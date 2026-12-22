@@ -2,10 +2,11 @@
 //! cast, and the subset's functions. `scripts/pg-oracle.py catalog` writes them from a real
 //! server into `pgcat/*.tsv`; they are parsed once, at first use.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use crate::types::Oid;
+use crate::types::{ANY, Oid};
 
 /// A `pg_type` row.
 #[derive(Debug)]
@@ -30,10 +31,7 @@ pub(crate) struct OpRow {
     pub left: Oid,
     pub right: Oid,
     pub result: Oid,
-    #[expect(
-        dead_code,
-        reason = "read by the planner: folding needs volatility, join reordering the commutator"
-    )]
+    /// The function it is.
     pub proc: Oid,
     #[expect(
         dead_code,
@@ -95,6 +93,28 @@ pub(crate) struct PgCatalog {
     pub system_relations: BTreeSet<&'static str>,
     /// Type OIDs by name.
     pub types_by_name: BTreeMap<&'static str, Oid>,
+}
+
+impl ProcRow {
+    /// Whether a call with `n` arguments may be of this function: `VARIADIC "any"` stands for
+    /// one or more arguments, any other `VARIADIC` is not supported.
+    pub fn takes(&self, n: usize) -> bool {
+        match self.variadic {
+            0 => self.args.len() == n,
+            ANY => self.args.len() <= n,
+            _ => false,
+        }
+    }
+
+    /// The types it declares for a call with `n` arguments, which it takes.
+    pub fn args_of(&self, n: usize) -> Cow<'_, [Oid]> {
+        if self.args.len() == n {
+            return Cow::Borrowed(&self.args);
+        }
+        let mut args = self.args.clone();
+        args.resize(n, ANY);
+        Cow::Owned(args)
+    }
 }
 
 const TYPES: &str = include_str!("pgcat/types.tsv");
@@ -220,6 +240,10 @@ mod tests {
         assert_eq!(pg.operators[pg.op_by_oid[&96]].name, "=");
         assert_eq!(pg.casts[&(23, 20)].context, b'i');
         assert!(pg.procs_by_name["count"].len() >= 2);
+        let ws = &pg.procs[pg.procs_by_name["concat_ws"][0]];
+        assert!(!ws.takes(1) && ws.takes(2) && ws.takes(4));
+        assert_eq!(&*ws.args_of(2), [25, ANY]);
+        assert_eq!(&*ws.args_of(4), [25, ANY, ANY, ANY]);
         assert!(pg.procs.iter().all(|p| !p.name.is_empty()));
     }
 }

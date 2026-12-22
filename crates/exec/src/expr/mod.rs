@@ -8,11 +8,12 @@ mod agg;
 mod fold;
 mod typing;
 
+pub use crate::func::Func;
 pub use agg::{AggExpr, AggFunc};
+pub use fold::Folding;
 pub use typing::can_cast;
 
-use crate::error::{ExecError, Result, SqlState};
-use crate::types::{Datum, SqlType, TypeKind};
+use crate::types::{Datum, SqlType};
 
 /// A binary operator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -109,81 +110,6 @@ pub enum UnaryOp {
     IsFalse,
     /// `IS NOT FALSE`.
     IsNotFalse,
-}
-
-/// A built-in scalar function, resolved by the planner from its name and
-/// argument types.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum Func {
-    /// `abs(x)` on any numeric kind.
-    Abs,
-    /// `lower(text)`.
-    Lower,
-    /// `upper(text)`.
-    Upper,
-    /// `char_length(text)` (also `length`), in characters.
-    CharLength,
-    /// `octet_length(text)`, in bytes.
-    OctetLength,
-    /// `substr(text, start [, count])`, 1-based, in characters.
-    Substr,
-    /// `floor(double precision)`.
-    Floor,
-    /// `ceil(double precision)`.
-    Ceil,
-    /// `round(double precision)`: ties to even, as Postgres's `rint` rounds.
-    Round,
-    /// `sqrt(double precision)`.
-    Sqrt,
-}
-
-impl Func {
-    /// The function's SQL name.
-    pub fn name(self) -> &'static str {
-        match self {
-            Func::Abs => "abs",
-            Func::Lower => "lower",
-            Func::Upper => "upper",
-            Func::CharLength => "char_length",
-            Func::OctetLength => "octet_length",
-            Func::Substr => "substr",
-            Func::Floor => "floor",
-            Func::Ceil => "ceil",
-            Func::Round => "round",
-            Func::Sqrt => "sqrt",
-        }
-    }
-
-    /// The result type for these argument types, or `42883`.
-    pub fn result_type(self, args: &[SqlType]) -> Result<SqlType> {
-        let kinds: Vec<TypeKind> = args.iter().map(|t| t.kind).collect();
-        let ok = match (self, kinds.as_slice()) {
-            (Func::Abs, [k]) if k.is_numeric() => Some(SqlType::of(*k)),
-            (Func::Lower | Func::Upper, [k]) if k.is_string() => Some(SqlType::TEXT),
-            (Func::CharLength | Func::OctetLength, [k]) if k.is_string() => Some(SqlType::INT4),
-            (Func::OctetLength, [TypeKind::Bytea]) => Some(SqlType::INT4),
-            (Func::Substr, [s, TypeKind::Int4]) if s.is_string() => Some(SqlType::TEXT),
-            (Func::Substr, [s, TypeKind::Int4, TypeKind::Int4]) if s.is_string() => {
-                Some(SqlType::TEXT)
-            }
-            (Func::Floor | Func::Ceil | Func::Round | Func::Sqrt, [TypeKind::Float8]) => {
-                Some(SqlType::FLOAT8)
-            }
-            _ => None,
-        };
-        ok.ok_or_else(|| {
-            let names: Vec<String> = args.iter().map(ToString::to_string).collect();
-            ExecError::new(
-                SqlState::UndefinedFunction,
-                format!(
-                    "function {}({}) does not exist",
-                    self.name(),
-                    names.join(", ")
-                ),
-            )
-        })
-    }
 }
 
 /// A scalar expression.

@@ -128,10 +128,6 @@ feature = "system columns"
 reason = "ctid, xmin and the rest have no meaning in pscale's storage"
 
 [[refused]]
-feature = "the variadic function concat"
-reason = "variadic calls are outside the M3 subset"
-
-[[refused]]
 feature = "type interval"
 reason = "outside the M3 types"
 
@@ -214,36 +210,12 @@ reason = "named windows arrive with window functions"
 masks = ["0A000"]
 
 [[refused]]
-feature = "function acosh"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
 feature = "function age"
 reason = "date and time constructors arrive with the executor's date kernels"
 
 [[refused]]
 feature = "function any_value"
 reason = "statistical aggregates arrive with the executor's aggregate kernels"
-
-[[refused]]
-feature = "function asind"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
-feature = "function asinh"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
-feature = "function atand"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
-feature = "function atanh"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
-feature = "function bit_count"
-reason = "bytea and bit functions arrive with the executor's bytea kernels"
 
 [[refused]]
 feature = "function booland_statefunc"
@@ -266,14 +238,6 @@ feature = "function corr"
 reason = "statistical aggregates arrive with the executor's aggregate kernels"
 
 [[refused]]
-feature = "function cosd"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
-feature = "function cosh"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
 feature = "function covar_pop"
 reason = "statistical aggregates arrive with the executor's aggregate kernels"
 
@@ -282,48 +246,12 @@ feature = "function date"
 reason = "date and time constructors arrive with the executor's date kernels"
 
 [[refused]]
-feature = "function decode"
-reason = "bytea and bit functions arrive with the executor's bytea kernels"
-
-[[refused]]
-feature = "function encode"
-reason = "bytea and bit functions arrive with the executor's bytea kernels"
-
-[[refused]]
-feature = "function erf"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
-feature = "function factorial"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
-feature = "function float4send"
-reason = "an internal support function; never callable in pscale"
-
-[[refused]]
 feature = "function float8"
 reason = "function-style casts to types outside M3 or not yet routed through the cast table"
 
 [[refused]]
-feature = "function float8send"
-reason = "an internal support function; never callable in pscale"
-
-[[refused]]
-feature = "function format"
-reason = "formatting functions arrive with the type I/O work"
-
-[[refused]]
 feature = "function generate_series(integer, integer)"
 reason = "set-returning functions arrive with functions in FROM"
-
-[[refused]]
-feature = "function get_bit"
-reason = "bytea and bit functions arrive with the executor's bytea kernels"
-
-[[refused]]
-feature = "function get_byte"
-reason = "bytea and bit functions arrive with the executor's bytea kernels"
 
 [[refused]]
 feature = "function int2"
@@ -336,10 +264,6 @@ reason = "function-style casts to types outside M3 or not yet routed through the
 [[refused]]
 feature = "function isfinite"
 reason = "date and time constructors arrive with the executor's date kernels"
-
-[[refused]]
-feature = "function log"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
 
 [[refused]]
 feature = "function make_date"
@@ -356,14 +280,6 @@ reason = "date and time constructors arrive with the executor's date kernels"
 [[refused]]
 feature = "function make_timestamptz"
 reason = "date and time constructors arrive with the executor's date kernels"
-
-[[refused]]
-feature = "function min_scale"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
-feature = "function overlay"
-reason = "formatting functions arrive with the type I/O work"
 
 [[refused]]
 feature = "function percentile_disc"
@@ -389,14 +305,6 @@ reason = "a system administration function; outside pscale's SQL surface"
 [[refused]]
 feature = "function pg_sleep"
 reason = "a system administration function; outside pscale's SQL surface"
-
-[[refused]]
-feature = "function position"
-reason = "formatting functions arrive with the type I/O work"
-
-[[refused]]
-feature = "function quote_literal"
-reason = "formatting functions arrive with the type I/O work"
 
 [[refused]]
 feature = "function regexp_count"
@@ -459,38 +367,6 @@ feature = "function regr_syy"
 reason = "statistical aggregates arrive with the executor's aggregate kernels"
 
 [[refused]]
-feature = "function set_bit"
-reason = "bytea and bit functions arrive with the executor's bytea kernels"
-
-[[refused]]
-feature = "function set_byte"
-reason = "bytea and bit functions arrive with the executor's bytea kernels"
-
-[[refused]]
-feature = "function sha224"
-reason = "bytea and bit functions arrive with the executor's bytea kernels"
-
-[[refused]]
-feature = "function sha256"
-reason = "bytea and bit functions arrive with the executor's bytea kernels"
-
-[[refused]]
-feature = "function sha384"
-reason = "bytea and bit functions arrive with the executor's bytea kernels"
-
-[[refused]]
-feature = "function sha512"
-reason = "bytea and bit functions arrive with the executor's bytea kernels"
-
-[[refused]]
-feature = "function sind"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
-feature = "function sinh"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
 feature = "function stddev"
 reason = "statistical aggregates arrive with the executor's aggregate kernels"
 
@@ -503,18 +379,6 @@ feature = "function stddev_samp"
 reason = "statistical aggregates arrive with the executor's aggregate kernels"
 
 [[refused]]
-feature = "function tand"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
-feature = "function tanh"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
-feature = "function to_bin"
-reason = "formatting functions arrive with the type I/O work"
-
-[[refused]]
 feature = "function to_char"
 reason = "formatting functions arrive with the type I/O work"
 
@@ -523,23 +387,11 @@ feature = "function to_date"
 reason = "formatting functions arrive with the type I/O work"
 
 [[refused]]
-feature = "function to_hex"
-reason = "formatting functions arrive with the type I/O work"
-
-[[refused]]
 feature = "function to_number"
 reason = "formatting functions arrive with the type I/O work"
 
 [[refused]]
-feature = "function to_oct"
-reason = "formatting functions arrive with the type I/O work"
-
-[[refused]]
 feature = "function to_timestamp"
-reason = "formatting functions arrive with the type I/O work"
-
-[[refused]]
-feature = "function unistr"
 reason = "formatting functions arrive with the type I/O work"
 
 [[refused]]
@@ -555,10 +407,6 @@ feature = "function variance"
 reason = "statistical aggregates arrive with the executor's aggregate kernels"
 
 [[refused]]
-feature = "function width_bucket"
-reason = "the executor's scalar kernels cover the M3 function list; more arrive with M3.6x"
-
-[[refused]]
 feature = "system catalogs"
 reason = "pscale exposes no pg_catalog or information_schema relations in M3"
 masks = ["0A000", "42703"]
@@ -566,10 +414,6 @@ masks = ["0A000", "42703"]
 [[refused]]
 feature = "the expression JsonArrayConstructor"
 reason = "no json types in the M3 subset"
-
-[[refused]]
-feature = "the variadic function concat_ws"
-reason = "variadic calls need arrays, outside the M3 subset"
 
 [[refused]]
 feature = "type char"
@@ -595,3 +439,35 @@ reason = "outside the M3 types (requirements: the v1 type list)"
 [[refused]]
 feature = "type timetz"
 reason = "outside the M3 types (requirements: the v1 type list)"
+
+[[refused]]
+feature = "function normalize"
+reason = "Unicode normal forms need tables no crate of the workspace has yet; M3.110 decides"
+
+[[refused]]
+feature = "function is_normalized"
+reason = "as normalize"
+
+[[refused]]
+feature = "function random_normal"
+reason = "volatile functions arrive with M3.104"
+
+[[refused]]
+feature = "function convert(bytea, name, name)"
+reason = "takes the type name, and encodings other than UTF-8; name arrives with M3.109"
+
+[[refused]]
+feature = "function convert_from(bytea, name)"
+reason = "takes the type name, and encodings other than UTF-8; name arrives with M3.109"
+
+[[refused]]
+feature = "function convert_to(text, name)"
+reason = "takes the type name, and encodings other than UTF-8; name arrives with M3.109"
+
+[[refused]]
+feature = "function length(bytea, name)"
+reason = "takes the type name, and encodings other than UTF-8; name arrives with M3.109"
+
+[[refused]]
+feature = "function setseed(double precision)"
+reason = "volatile functions arrive with M3.104"

@@ -1,0 +1,39 @@
+# Functions that bind over v1 types and are refused with 0A000 when planned: they have no
+# entry in the executor's table. A test compares this list with the table.
+clock_timestamp()	times, M3.103
+date_part(text, date)	date and time functions, M3.104
+date_part(text, timestamp with time zone)	date and time functions, M3.104
+date_part(text, timestamp without time zone)	date and time functions, M3.104
+date_trunc(text, timestamp with time zone)	date and time functions, M3.104
+date_trunc(text, timestamp with time zone, text)	date and time functions, M3.104
+date_trunc(text, timestamp without time zone)	date and time functions, M3.104
+erf(double precision)	no error function in Rust's std or the workspace's crates; M3.110 ports one
+erfc(double precision)	as erf
+exp(numeric)	over numeric: needs Postgres's digits past the 38 of a value; M3.110
+extract(text, date)	date and time functions, M3.104
+extract(text, timestamp with time zone)	date and time functions, M3.104
+extract(text, timestamp without time zone)	date and time functions, M3.104
+float4send(real)	an internal support function
+float8send(double precision)	an internal support function
+ln(numeric)	as exp over numeric
+log(numeric)	as exp over numeric
+log(numeric, numeric)	as exp over numeric
+log10(numeric)	as exp over numeric
+now()	times, M3.103
+pow(numeric, numeric)	as exp over numeric
+power(numeric, numeric)	as exp over numeric
+random()	volatile functions, M3.104
+random(bigint, bigint)	volatile functions, M3.104
+random(integer, integer)	volatile functions, M3.104
+random(numeric, numeric)	volatile functions, M3.104
+sqrt(numeric)	as exp over numeric
+statement_timestamp()	times, M3.103
+substring(text, text)	with a pattern: regular expressions, M3.108
+substring(text, text, text)	with a pattern: regular expressions, M3.108
+timezone(text, timestamp with time zone)	time zones, M3.103
+timezone(text, timestamp without time zone)	time zones, M3.103
+timezone(timestamp with time zone)	time zones, M3.103
+timezone(timestamp without time zone)	time zones, M3.103
+to_ascii(text)	other encodings than UTF-8
+to_ascii(text, integer)	other encodings than UTF-8
+transaction_timestamp()	times, M3.103

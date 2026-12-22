@@ -220,10 +220,10 @@ impl Binder<'_> {
         let p = match resolve::func(name, &inputs) {
             Ok(p) => p,
             Err(mut e) => {
-                let variadic = pg
-                    .procs_by_name
-                    .get(name)
-                    .is_some_and(|v| v.iter().any(|&i| pg.procs[i].variadic != 0));
+                let variadic = pg.procs_by_name.get(name).is_some_and(|v| {
+                    v.iter()
+                        .any(|&i| !matches!(pg.procs[i].variadic, 0 | types::ANY))
+                });
                 if variadic && e.code == SqlState::UNDEFINED_FUNCTION {
                     return Err(SqlError::unsupported(&format!(
                         "the variadic function {name}"
@@ -233,7 +233,8 @@ impl Binder<'_> {
                 return Err(e);
             }
         };
-        let result = resolve::resolve_polymorphic(p.result, &inputs, &p.args)?;
+        let declared = p.args_of(inputs.len());
+        let result = resolve::resolve_polymorphic(p.result, &inputs, &declared)?;
         if !is_supported(result)
             || p.retset
             || p.args
@@ -246,14 +247,19 @@ impl Binder<'_> {
             )));
         }
         let mut out = Vec::with_capacity(args.len());
-        for (e, d) in args.into_iter().zip(&p.args) {
+        for (e, d) in args.into_iter().zip(&*declared) {
             let target = if types::is_polymorphic(*d) {
-                resolve::resolve_polymorphic(*d, &inputs, &p.args)?
+                resolve::resolve_polymorphic(*d, &inputs, &declared)?
             } else if *d == types::ANY {
                 e.ty().oid
             } else {
                 *d
             };
+            // A parameter that nothing gives a type is refused once the statement is bound.
+            if *d == types::ANY && self.leave_untyped(&e) {
+                out.push(e);
+                continue;
+            }
             let e = if target == UNKNOWN {
                 self.resolve_unknown_as_text(e)
             } else {

@@ -11,32 +11,19 @@ impl Scope<'_> {
     pub(super) fn func(&self, name: &str, args: &[Ast]) -> R<Op> {
         let text = |i: usize| self.typed(&args[i], Some(SqlType::TEXT)).map(|x| x.0);
         let any = |i: usize| self.typed(&args[i], None);
-        let (func, exprs) = match (name, args.len()) {
-            ("lower", 1) => (Func::Lower, vec![text(0)?]),
-            ("upper", 1) => (Func::Upper, vec![text(0)?]),
-            ("char_length" | "character_length" | "length", 1) => {
-                (Func::CharLength, vec![text(0)?])
-            }
-            ("octet_length", 1) => (Func::OctetLength, vec![text(0)?]),
+        let int = |i: usize| self.typed(&args[i], Some(SqlType::INT4)).map(|x| x.0);
+        let exprs = match (name, args.len()) {
+            (
+                "lower" | "upper" | "char_length" | "character_length" | "length" | "octet_length",
+                1,
+            ) => vec![text(0)?],
             ("substr", 2 | 3) if matches!(args[1], Ast::Str(_)) => {
                 return unsupported("SUBSTRING with a pattern");
             }
-            ("substr", 2 | 3) => {
-                let mut v = vec![text(0)?];
-                for a in &args[1..] {
-                    v.push(self.typed(a, Some(SqlType::INT4))?.0);
-                }
-                (Func::Substr, v)
-            }
-            ("abs", 1) => (Func::Abs, vec![any(0)?.0]),
-            ("floor", 1) => (Func::Floor, vec![any(0)?.0]),
-            ("ceil" | "ceiling", 1) => (Func::Ceil, vec![any(0)?.0]),
-            ("round", 1) => (Func::Round, vec![any(0)?.0]),
-            ("round", 2) => (
-                Func::Round,
-                vec![any(0)?.0, self.typed(&args[1], Some(SqlType::INT4))?.0],
-            ),
-            ("sqrt", 1) => (Func::Sqrt, vec![any(0)?.0]),
+            ("substr", 2) => vec![text(0)?, int(1)?],
+            ("substr", 3) => vec![text(0)?, int(1)?, int(2)?],
+            ("abs" | "floor" | "ceil" | "ceiling" | "round" | "sqrt", 1) => vec![any(0)?.0],
+            ("round", 2) => vec![any(0)?.0, int(1)?],
             ("coalesce", _) => {
                 let t = self.common(args.iter())?;
                 let v = args
@@ -57,10 +44,14 @@ impl Scope<'_> {
             }
             _ => return unsupported(format!("function {name}/{}", args.len())),
         };
-        let e = Expr::Func { func, args: exprs };
-        match e.ty(&self.schema()) {
-            Ok(t) => Ok(Op::Typed(e, t)),
-            Err(x) => unsupported(format!("function {name}: {}", x.message)),
-        }
+        let schema = self.schema();
+        let kinds: Vec<_> = exprs
+            .iter()
+            .filter_map(|e| Some(e.ty(&schema).ok()?.kind))
+            .collect();
+        let Some(func) = Func::named(name, &kinds) else {
+            return unsupported(format!("function {name} of {kinds:?}"));
+        };
+        Ok(Op::Typed(Expr::Func { func, args: exprs }, func.ret()))
     }
 }

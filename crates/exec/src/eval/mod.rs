@@ -14,13 +14,13 @@ mod cmp;
 mod generic;
 mod io;
 mod logic;
-mod room;
+pub(crate) mod room;
 mod select;
-mod text;
+pub(crate) mod text;
 
 use std::borrow::Cow;
 
-use self::room::Room;
+use self::room::{Held, Room};
 use crate::batch::{Batch, Bitmap, Column, Sel, Values, offset};
 use crate::error::Result;
 use crate::expr::{BinaryOp, Expr, UnaryOp};
@@ -237,6 +237,20 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                 },
                 Val::Const(d, t) => Val::Const(if d.is_null() { d } else { ops::neg(&d)? }, t),
             }
+        }
+        Expr::Func { func, args } if func.has_kernel() => {
+            // A column holds its own memory; a constant's is held here.
+            let mut held = Held::new(env.budget);
+            let mut vals = Vec::with_capacity(args.len());
+            for a in args {
+                let v = eval(a, batch, sel, env)?;
+                if let Val::Const(d, _) = &v {
+                    held.keep(d)?;
+                }
+                vals.push(v);
+            }
+            let args = vals;
+            func.kernel(&args, batch.len, sel, env)?
         }
         Expr::And(args) => logic::and_or(args, true, batch, sel, env)?,
         Expr::Or(args) => logic::and_or(args, false, batch, sel, env)?,

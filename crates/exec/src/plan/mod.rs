@@ -237,7 +237,9 @@ pub enum PhysicalPlan {
 /// One value computed once at execution start, before any row is read, in
 /// order: an uncorrelated scalar subquery, or an expression over parameters
 /// and constants that Postgres folds at plan time (so its error, such as
-/// `22012` from `$1 / 0`, is raised even over an empty table).
+/// `22012` from `$1 / 0`, is raised even over an empty table). An expression
+/// that is [stable](Expr::is_stable) is computed on its first read, because
+/// Postgres computes it when a row does.
 #[derive(Clone, Debug, PartialEq)]
 pub enum InitValue {
     /// An expression over no columns; it may read earlier init values.

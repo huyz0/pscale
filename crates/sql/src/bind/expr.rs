@@ -51,6 +51,9 @@ impl Binder<'_> {
                     self.params.resize(i + 1, None);
                 }
                 let ty = self.params[i].unwrap_or(SqlType::new(UNKNOWN));
+                if ty.oid == UNKNOWN {
+                    self.untyped_at.entry(n).or_insert(p.location);
+                }
                 Ok(Expr::Param { n, ty })
             }
             N::AExpr(a) => self.a_expr(a),
@@ -76,9 +79,10 @@ impl Binder<'_> {
             N::NullTest(t) => {
                 let arg = self.expr(t.arg.as_deref().unwrap_or(&Node::default()))?;
                 // transformNullTest does not coerce, so an unknown parameter stays undetermined.
-                let arg = match arg {
-                    Expr::Param { .. } => arg,
-                    other => self.resolve_unknown_as_text(other),
+                let arg = if self.leave_untyped(&arg) {
+                    arg
+                } else {
+                    self.resolve_unknown_as_text(arg)
                 };
                 Ok(Expr::IsNull {
                     arg: Box::new(arg),

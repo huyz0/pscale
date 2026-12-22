@@ -173,7 +173,7 @@ impl Lowerer<'_> {
             return match row.name {
                 "-" if ty(a.ty())?.kind.is_numeric() => Ok(self.expr(a)?.unary(UnaryOp::Neg)),
                 "+" => self.expr(a),
-                _ => Err(unsupported_op(row.name, &[a.ty().oid])),
+                _ => self.operator_function(row, args),
             };
         }
         let op = match row.name {
@@ -193,7 +193,7 @@ impl Lowerer<'_> {
             "!~~" => BinaryOp::NotLike,
             "~~*" => BinaryOp::ILike,
             "!~~*" => BinaryOp::NotILike,
-            _ => return Err(unsupported_op(row.name, &[row.left, row.right])),
+            _ => return self.operator_function(row, args),
         };
         if op.is_pattern() || op == BinaryOp::Concat {
             return self.string_op(op, row, args);
@@ -206,6 +206,27 @@ impl Lowerer<'_> {
         }
         let (l, r) = self.pair(oid, args)?;
         Ok(l.binary(op, r))
+    }
+
+    /// An operator that is only a name for a function of the executor's table.
+    fn operator_function(&self, row: &OpRow, args: &[Expr]) -> SqlResult<X> {
+        let operands: Vec<Oid> = args.iter().map(|a| a.ty().oid).collect();
+        // `pg_proc` names some functions twice: for the operator and for calls.
+        let oid = match row.proc {
+            207 => 1394,
+            221 => 1395,
+            1230 => 1396,
+            1251 => 1397,
+            1253 => 1398,
+            1704 => 1705,
+            230 => 1344,
+            231 => 1345,
+            232 => 1368,
+            oid => oid,
+        };
+        let func = Func::by_oid(oid).ok_or_else(|| unsupported_op(row.name, &operands))?;
+        let args = self.list(args)?;
+        Ok(X::Func { func, args })
     }
 
     /// `||` and the pattern operators. `text || anything` is Postgres's `$1 || $2::text`; a
@@ -231,28 +252,25 @@ impl Lowerer<'_> {
     }
 
     fn func(&self, oid: Oid, args: &[Expr], _result: SqlType) -> SqlResult<X> {
-        let p =
-            pg().procs.iter().find(|p| p.oid == oid).ok_or_else(|| {
+        let mut lowered = self.list(args)?;
+        // `quote_literal(anyelement)` and `quote_nullable(anyelement)` are SQL functions of the
+        // argument's text.
+        let of_text = match oid {
+            1285 => Some(1283),
+            1290 => Some(1289),
+            _ => None,
+        };
+        if of_text.is_some() {
+            lowered = lowered.into_iter().map(|x| x.cast(XType::TEXT)).collect();
+        }
+        let oid = of_text.unwrap_or(oid);
+        let Some(func) = Func::by_oid(oid) else {
+            let p = pg().procs.iter().find(|p| p.oid == oid);
+            let p = p.ok_or_else(|| {
                 SqlError::internal(&format!("function {oid} is not in the catalog"))
             })?;
-        let func = match p.name {
-            "abs" => Func::Abs,
-            "lower" => Func::Lower,
-            "upper" => Func::Upper,
-            "length" | "char_length" | "character_length" => Func::CharLength,
-            "octet_length" => Func::OctetLength,
-            "substr" | "substring" => Func::Substr,
-            "floor" => Func::Floor,
-            "ceil" | "ceiling" => Func::Ceil,
-            "round" => Func::Round,
-            "sqrt" => Func::Sqrt,
-            _ => return Err(unsupported_func(p.name, &p.args)),
-        };
-        let lowered = self.list(args)?;
-        let kinds: Vec<XType> = args.iter().map(|a| ty(a.ty())).collect::<SqlResult<_>>()?;
-        if func.result_type(&kinds).is_err() {
             return Err(unsupported_func(p.name, &p.args));
-        }
+        };
         Ok(X::Func {
             func,
             args: lowered,

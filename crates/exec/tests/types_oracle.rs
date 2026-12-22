@@ -6,7 +6,7 @@ mod common;
 
 use common::recorded;
 use pscale_exec::expr::{BinaryOp, Expr, Func, UnaryOp};
-use pscale_exec::types::{Datum, SqlType};
+use pscale_exec::types::{Datum, SqlType, TypeKind};
 
 fn text(s: &str) -> Expr {
     Expr::lit(Datum::Text(s.into()))
@@ -388,7 +388,7 @@ fn operators(out: &mut Vec<Expr>) {
         let x = typed(a, SqlType::FLOAT4);
         out.push(x.clone().unary(UnaryOp::Neg));
         out.push(Expr::Func {
-            func: Func::Abs,
+            func: Func::named("abs", &[TypeKind::Float4]).unwrap(),
             args: vec![x.clone()],
         });
         for b in nums {
@@ -434,7 +434,7 @@ fn operators(out: &mut Vec<Expr>) {
     }
     for v in ["", "\\x00ff", "abc"] {
         out.push(Expr::Func {
-            func: Func::OctetLength,
+            func: Func::named("octet_length", &[TypeKind::Bytea]).unwrap(),
             args: vec![typed(v, SqlType::BYTEA)],
         });
         out.push(typed(v, SqlType::BYTEA).binary(BinaryOp::Concat, typed("\\x01", SqlType::BYTEA)));

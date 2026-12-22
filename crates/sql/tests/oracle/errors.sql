@@ -771,3 +771,41 @@ select s2.t.a from t x
 select * from t join w using (a, nosuch)
 --# describe
 select * from t join (select 1 as a, 1.5 as b) d using (b, a)
+--# describe
+select concat($1) from t
+--# describe
+select format($1, $2)
+--# describe
+select num_nulls(a, $1) from t
+--# describe
+select concat_ws($1, a, $2) from t
+--# describe
+select count($1) from t
+--# describe
+select normalize('a')
+--# describe
+select 'a' is normalized
+--# describe
+select random_normal()
+--# describe
+select convert_from('\x61', 'UTF8')
+--# describe
+select convert_to('a', 'UTF8')
+--# describe
+select convert('\x61', 'UTF8', 'LATIN1')
+--# describe
+select setseed(0.5)
+--# describe
+select length('a'::bytea, 'UTF8')
+--# describe
+select concat($1), $1::int4
+--# describe
+select concat($1) || $1
+--# describe
+select count(distinct $1), $1::int4 from t
+--# describe
+select $1::int4, count($1)
+--# describe
+select a from t where $1 is null or $1 = a
+--# describe
+select num_nulls(1, $2, $1), $1::int4

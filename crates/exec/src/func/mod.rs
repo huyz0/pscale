@@ -1,0 +1,260 @@
+//! The built-in functions, by their `pg_proc` OID (OQ-66). An entry has a
+//! batch kernel and a call on one row, both from one body, so that they
+//! cannot differ. A function without an entry is refused when a query is
+//! planned.
+
+mod any;
+mod bytea;
+mod cell;
+mod float;
+mod hash;
+mod int;
+mod kernel;
+mod numeric;
+mod string;
+#[cfg(test)]
+mod tests;
+mod unistr;
+
+use std::fmt;
+
+use crate::batch::Sel;
+use crate::error::Result;
+use crate::eval::Val;
+use crate::scalar::eval::Env;
+use crate::types::{Datum, SqlType, TypeKind};
+
+/// The function over the selected rows of a batch of so many rows.
+type Batch = for<'b> fn(&[Val<'b>], usize, Sel<'_>, &Env<'_>) -> Result<Val<'static>>;
+/// The function over one row.
+type Row = fn(&[Datum], &Env<'_>) -> Result<Datum>;
+
+/// How a function runs.
+#[derive(Clone, Copy)]
+enum Run {
+    /// Null if an argument is, and never called with one.
+    Strict(Batch, Row),
+    /// As `Strict`, row by row: it is null on some values too.
+    Row(Row),
+    /// Sees nulls, and takes any number of arguments of any type after
+    /// those declared.
+    Any(cell::AnyText),
+    /// Counts the arguments, of any type, that are null, or that are not.
+    Count(bool),
+}
+
+/// A function of `pg_proc`.
+struct Entry {
+    oid: u32,
+    name: &'static str,
+    args: &'static [TypeKind],
+    ret: TypeKind,
+    /// Whether its result depends on the session's settings.
+    stable: bool,
+    run: Run,
+}
+
+/// A function the executor runs.
+#[derive(Clone, Copy)]
+pub struct Func(&'static Entry);
+
+impl PartialEq for Func {
+    fn eq(&self, other: &Func) -> bool {
+        self.0.oid == other.0.oid
+    }
+}
+
+impl Eq for Func {}
+
+impl std::hash::Hash for Func {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.oid.hash(state);
+    }
+}
+
+impl fmt::Debug for Func {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}#{}", self.0.name, self.0.oid)
+    }
+}
+
+/// Every entry, a slice per module.
+static TABLES: [&[Entry]; 8] = [
+    float::TABLE,
+    int::TABLE,
+    numeric::TABLE,
+    numeric::NULLABLE,
+    string::TABLE,
+    bytea::TABLE,
+    hash::TABLE,
+    any::TABLE,
+];
+
+/// Whether a value of kind `given` is passed as `declared` without a cast.
+fn passes(given: TypeKind, declared: TypeKind) -> bool {
+    given == declared || (given == TypeKind::Varchar && declared == TypeKind::Text)
+}
+
+impl Func {
+    /// The function with this `pg_proc` OID, if the executor has it.
+    pub fn by_oid(oid: u32) -> Option<Func> {
+        Func::all().find(|f| f.0.oid == oid)
+    }
+
+    /// The function of this name that takes arguments of these kinds.
+    pub fn named(name: &str, args: &[TypeKind]) -> Option<Func> {
+        Func::all().find(|f| f.0.name == name && f.takes(args))
+    }
+
+    /// Every function.
+    pub fn all() -> impl Iterator<Item = Func> {
+        TABLES.iter().copied().flatten().map(Func)
+    }
+
+    /// Its `pg_proc` OID.
+    pub fn oid(self) -> u32 {
+        self.0.oid
+    }
+
+    /// Its SQL name.
+    pub fn name(self) -> &'static str {
+        self.0.name
+    }
+
+    /// The kinds of the arguments it declares.
+    pub fn args(self) -> &'static [TypeKind] {
+        self.0.args
+    }
+
+    /// Its result's type.
+    pub fn ret(self) -> SqlType {
+        SqlType::of(self.0.ret)
+    }
+
+    /// Whether a null argument makes its result null.
+    pub fn is_strict(self) -> bool {
+        !matches!(self.0.run, Run::Any(_) | Run::Count(_))
+    }
+
+    /// Whether its result depends on the session's settings, so that a
+    /// call on constants is not computed when the query is planned.
+    pub fn is_stable(self) -> bool {
+        self.0.stable
+    }
+
+    /// Whether it may be null though no argument is.
+    pub fn may_be_null(self) -> bool {
+        !matches!(self.0.run, Run::Strict(..) | Run::Count(_))
+    }
+
+    /// Whether it takes arguments of these kinds.
+    pub fn takes(self, args: &[TypeKind]) -> bool {
+        let declared = self.0.args;
+        (args.len() == declared.len() || (args.len() > declared.len() && !self.is_strict()))
+            && args.iter().zip(declared).all(|(g, d)| passes(*g, *d))
+    }
+
+    /// The function over one row's arguments.
+    pub fn call(self, args: &[Datum], env: &Env<'_>) -> Result<Datum> {
+        match self.0.run {
+            Run::Strict(..) | Run::Row(_) if args.iter().any(Datum::is_null) => Ok(Datum::Null),
+            Run::Strict(_, row) | Run::Row(row) => row(args, env),
+            Run::Any(f) => cell::any_row(f, args, env),
+            Run::Count(nulls) => {
+                let n = args.iter().filter(|d| d.is_null() == nulls).count();
+                Ok(Datum::Int4(n as i32))
+            }
+        }
+    }
+
+    /// Whether it runs over a batch at once.
+    pub(crate) fn has_kernel(self) -> bool {
+        !matches!(self.0.run, Run::Row(_))
+    }
+
+    /// The function over the rows `sel` of a batch of `n`; it has a kernel.
+    pub(crate) fn kernel(
+        self,
+        args: &[Val<'_>],
+        n: usize,
+        sel: Sel<'_>,
+        env: &Env<'_>,
+    ) -> Result<Val<'static>> {
+        let same = |a: &Val<'_>| match a {
+            Val::Const(d, _) => Some(d.clone()),
+            Val::Col(_) => None,
+        };
+        if self.is_strict() && args.iter().any(|a| matches!(a, Val::Const(Datum::Null, _))) {
+            return Ok(Val::Const(Datum::Null, self.ret()));
+        }
+        if let Some(d) = args.iter().map(same).collect::<Option<Vec<_>>>() {
+            return Ok(Val::Const(self.call(&d, env)?, self.ret()));
+        }
+        match self.0.run {
+            Run::Strict(batch, _) => batch(args, n, sel, env),
+            Run::Any(f) => cell::any_batch(f, args, n, sel, env),
+            Run::Count(nulls) => cell::count(nulls, args, n, sel),
+            Run::Row(_) => unreachable!("{self:?} has no kernel"),
+        }
+    }
+}
+
+/// Entries of strict functions. Each line is the OID, the name, the
+/// arguments as they are bound in the body, the result's type and the
+/// body: an expression of the result, or, after `|out|` (and `env`), of
+/// `Result<()>` that writes the result to `out`.
+macro_rules! table {
+    ($($oid:literal $name:literal ($($a:ident: $k:ident),*) -> $r:ident $(|$out:ident|)? = $body:expr;)*) => {
+        pub(super) static TABLE: &[$crate::func::Entry] = &[$(
+            $crate::func::Entry {
+                oid: $oid,
+                name: $name,
+                args: &[$(<$k as $crate::func::kernel::Arg>::KIND),*],
+                ret: <$r as $crate::func::kernel::Arg>::KIND,
+                stable: false,
+                run: table!(@run ($($a: $k),*) $r $(|$out|)? $body),
+            },
+        )*];
+    };
+    (@run ($($a:ident: $k:ident),*) $r:ident |$out:ident| $body:expr) => {
+        $crate::func::Run::Strict(
+            |args, n, sel, env| {
+                let mut each = args.iter();
+                $(let $a = $crate::func::kernel::Reader::<$k>::new(each.next().expect("an argument"));)*
+                let _ = &mut each;
+                let ty = <$r as $crate::func::kernel::Arg>::KIND;
+                $crate::func::kernel::bytes(ty, args, n, sel, env.budget, |i, $out| {
+                    $(let $a = $a.get(i);)*
+                    $body
+                })
+            },
+            |args, env| {
+                let mut each = args.iter();
+                $(let $a = <$k as $crate::func::kernel::Arg>::of(each.next().expect("an argument"));)*
+                let _ = &mut each;
+                $crate::func::kernel::one(<$r as $crate::func::kernel::Arg>::KIND, env.budget, |$out| $body)
+            },
+        )
+    };
+    (@run ($($a:ident: $k:ident),*) $r:ident $body:expr) => {
+        $crate::func::Run::Strict(
+            |args, n, sel, _| {
+                let mut each = args.iter();
+                $(let $a = $crate::func::kernel::Reader::<$k>::new(each.next().expect("an argument"));)*
+                let _ = &mut each;
+                $crate::func::kernel::fixed::<$r>(args, n, sel, |_i| {
+                    $(let $a = $a.get(_i);)*
+                    $body
+                })
+            },
+            |args, _| {
+                let mut each = args.iter();
+                $(let $a = <$k as $crate::func::kernel::Arg>::of(each.next().expect("an argument"));)*
+                let _ = &mut each;
+                let v: $crate::error::Result<<$r as $crate::func::kernel::Ret>::Item> = $body;
+                v.map(<$r as $crate::func::kernel::Ret>::datum)
+            },
+        )
+    };
+}
+use table;

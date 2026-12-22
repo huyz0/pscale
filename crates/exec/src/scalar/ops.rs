@@ -11,7 +11,7 @@ use super::datetime;
 pub use super::like::like;
 use super::{bytes, numeric, text};
 use crate::error::{ExecError, Result, SqlState};
-use crate::expr::{BinaryOp, Func};
+use crate::expr::BinaryOp;
 use crate::types::{Datum, Numeric, TypeKind, bpchar_trim, float8_cmp};
 
 /// `22003` with the message `int2pl` and friends raise.
@@ -239,89 +239,6 @@ pub fn neg(a: &Datum) -> Result<Datum> {
         }),
         _ => panic!("minus of {a:?}"),
     })
-}
-
-/// A scalar function on non-null arguments (every one is strict).
-pub fn func(f: Func, args: &[Datum]) -> Result<Datum> {
-    Ok(match (f, args) {
-        (Func::Abs, [Datum::Int2(x)]) => Datum::Int2(
-            x.checked_abs()
-                .ok_or_else(|| int_out_of_range(TypeKind::Int2))?,
-        ),
-        (Func::Abs, [Datum::Int4(x)]) => Datum::Int4(
-            x.checked_abs()
-                .ok_or_else(|| int_out_of_range(TypeKind::Int4))?,
-        ),
-        (Func::Abs, [Datum::Int8(x)]) => Datum::Int8(
-            x.checked_abs()
-                .ok_or_else(|| int_out_of_range(TypeKind::Int8))?,
-        ),
-        (Func::Abs, [Datum::Float4(x)]) => Datum::Float4(x.abs()),
-        (Func::Abs, [Datum::Float8(x)]) => Datum::Float8(x.abs()),
-        (Func::Abs, [Datum::Numeric(x)]) => Datum::Numeric(Numeric {
-            mantissa: x.mantissa.abs(),
-            scale: x.scale,
-        }),
-        (Func::Lower, [Datum::Text(s)]) => Datum::Text(s.to_ascii_lowercase().into()),
-        (Func::Upper, [Datum::Text(s)]) => Datum::Text(s.to_ascii_uppercase().into()),
-        (Func::CharLength, [Datum::Text(s)]) => Datum::Int4(s.chars().count() as i32),
-        (Func::CharLength, [Datum::Bpchar(s)]) => {
-            Datum::Int4(s.trim_end_matches(' ').chars().count() as i32)
-        }
-        (Func::OctetLength, [Datum::Text(s) | Datum::Bpchar(s)]) => Datum::Int4(s.len() as i32),
-        (Func::OctetLength, [Datum::Bytea(b)]) => Datum::Int4(b.len() as i32),
-        (Func::Substr, [Datum::Text(s), Datum::Int4(start)]) => {
-            Datum::Text(substr(s, *start, None)?.into())
-        }
-        (Func::Substr, [Datum::Text(s), Datum::Int4(start), Datum::Int4(n)]) => {
-            Datum::Text(substr(s, *start, Some(*n))?.into())
-        }
-        (Func::Floor, [Datum::Float8(x)]) => Datum::Float8(x.floor()),
-        (Func::Ceil, [Datum::Float8(x)]) => Datum::Float8(x.ceil()),
-        (Func::Round, [Datum::Float8(x)]) => Datum::Float8(x.round_ties_even()),
-        (Func::Sqrt, [Datum::Float8(x)]) => {
-            if *x < 0.0 {
-                return Err(ExecError::new(
-                    SqlState::InvalidArgumentForPowerFunction,
-                    "cannot take square root of a negative number",
-                ));
-            }
-            Datum::Float8(x.sqrt())
-        }
-        _ => panic!("function {f:?} on {args:?}"),
-    })
-}
-
-/// `text_substring`: 1-based start, which may be zero or negative.
-pub fn substr(s: &str, start: i32, count: Option<i32>) -> Result<&str> {
-    let s1 = start.max(1);
-    let take = match count {
-        None => None,
-        Some(n) if n < 0 => {
-            return Err(ExecError::new(
-                SqlState::SubstringError,
-                "negative substring length not allowed",
-            ));
-        }
-        Some(n) => match start.checked_add(n) {
-            None => None,
-            Some(e) if e < 1 => return Ok(""),
-            Some(e) => Some((e - s1).max(0) as usize),
-        },
-    };
-    let mut chars = s.char_indices().skip((s1 - 1) as usize);
-    let Some((from, _)) = chars.next() else {
-        return Ok("");
-    };
-    let to = match take {
-        None => s.len(),
-        Some(0) => from,
-        Some(n) => s[from..]
-            .char_indices()
-            .nth(n)
-            .map_or(s.len(), |(i, _)| from + i),
-    };
-    Ok(&s[from..to])
 }
 
 /// A value cast to `text`: the type's output function, except that `boolean`

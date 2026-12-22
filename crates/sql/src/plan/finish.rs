@@ -3,24 +3,24 @@
 //! it, over the schema it is evaluated against. A fold that fails (`1 / 0`) fails planning,
 //! as it does in Postgres, even when no row would reach it.
 
-use pscale_exec::expr::Expr as X;
+use pscale_exec::expr::{Expr as X, Folding};
 use pscale_exec::plan::PhysicalPlan as P;
 use pscale_exec::types::{Datum, Field};
 
 use super::lower::from_exec;
 use crate::error::SqlResult;
 
-fn fold(e: &mut X, input: &[Field]) -> SqlResult<()> {
-    *e = e.lower_in_lists().fold(input).map_err(from_exec)?;
+fn fold(e: &mut X, input: &[Field], f: &Folding<'_>) -> SqlResult<()> {
+    *e = e.lower_in_lists().fold_in(input, f).map_err(from_exec)?;
     Ok(())
 }
 
-fn fold_opt(e: &mut Option<X>, input: &[Field]) -> SqlResult<()> {
-    e.as_mut().map_or(Ok(()), |e| fold(e, input))
+fn fold_opt(e: &mut Option<X>, input: &[Field], f: &Folding<'_>) -> SqlResult<()> {
+    e.as_mut().map_or(Ok(()), |e| fold(e, input, f))
 }
 
-fn fold_named(es: &mut [(X, String)], input: &[Field]) -> SqlResult<()> {
-    es.iter_mut().try_for_each(|(e, _)| fold(e, input))
+fn fold_named(es: &mut [(X, String)], input: &[Field], f: &Folding<'_>) -> SqlResult<()> {
+    es.iter_mut().try_for_each(|(e, _)| fold(e, input, f))
 }
 
 fn schema(p: &P) -> SqlResult<Vec<Field>> {
@@ -42,16 +42,17 @@ fn never(e: &X) -> bool {
 /// emits: no index scan, point get or hash join yet.
 ///
 /// Lowers and folds every expression of `p`, inputs first; a scan or filter whose predicate
-/// folds to `false` or null becomes an empty `VALUES`, which reads nothing.
-pub(crate) fn finish(p: &mut P) -> SqlResult<()> {
-    finish_in(p, false)
+/// folds to `false` or null becomes an empty `VALUES`, which reads nothing. The statement's
+/// plans share `folding`.
+pub(crate) fn finish(p: &mut P, folding: &Folding<'_>) -> SqlResult<()> {
+    finish_in(p, false, folding)
 }
 
 /// `finish` under a restriction folded to `false` or null when `gated`: a LIMIT below a filter
 /// is a subquery Postgres plans separately, and it plans none under a constant-false
 /// restriction (`relation_excluded_by_constraints`), so nothing in it is folded; everything
 /// of this query level still is.
-fn finish_in(p: &mut P, gated: bool) -> SqlResult<()> {
+fn finish_in(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
     if gated && matches!(p, P::Limit { .. }) {
         *p = P::Values {
             schema: schema(p)?,
@@ -59,7 +60,7 @@ fn finish_in(p: &mut P, gated: bool) -> SqlResult<()> {
         };
         return Ok(());
     }
-    fold_node(p, gated)?;
+    fold_node(p, gated, folding)?;
     let empty = match p {
         P::SeqScan {
             filter: Some(f), ..
@@ -91,47 +92,51 @@ fn holds_param(p: &P) -> bool {
     }) || p.children().into_iter().any(holds_param)
 }
 
-fn fold_node(p: &mut P, gated: bool) -> SqlResult<()> {
+fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
     match p {
-        P::Values { rows, .. } => rows.iter_mut().flatten().try_for_each(|e| fold(e, &[])),
-        P::SeqScan { table, filter, .. } => fold_opt(filter, &table.columns),
+        P::Values { rows, .. } => rows
+            .iter_mut()
+            .flatten()
+            .try_for_each(|e| fold(e, &[], folding)),
+        P::SeqScan { table, filter, .. } => fold_opt(filter, &table.columns, folding),
         // The predicate first: one that folds to `false` or null gates the subqueries below.
         P::Filter { input, predicate } => {
-            fold(predicate, &schema(input)?)?;
+            fold(predicate, &schema(input)?, folding)?;
             let gated = gated || never(predicate);
-            finish_in(input, gated)
+            finish_in(input, gated, folding)
         }
         P::Project { input, exprs } => {
-            finish_in(input, gated)?;
-            fold_named(exprs, &schema(input)?)
+            finish_in(input, gated, folding)?;
+            fold_named(exprs, &schema(input)?, folding)
         }
         P::HashAggregate {
             input,
             group_by,
             aggs,
         } => {
-            finish_in(input, gated)?;
+            finish_in(input, gated, folding)?;
             let s = schema(input)?;
-            fold_named(group_by, &s)?;
+            fold_named(group_by, &s, folding)?;
             for (a, _) in aggs {
-                fold_opt(&mut a.arg, &s)?;
-                fold_opt(&mut a.filter, &s)?;
+                fold_opt(&mut a.arg, &s, folding)?;
+                fold_opt(&mut a.filter, &s, folding)?;
             }
             Ok(())
         }
         P::Sort { input, keys } => {
-            finish_in(input, gated)?;
+            finish_in(input, gated, folding)?;
             let s = schema(input)?;
-            keys.iter_mut().try_for_each(|k| fold(&mut k.expr, &s))
+            keys.iter_mut()
+                .try_for_each(|k| fold(&mut k.expr, &s, folding))
         }
         P::Limit {
             input,
             limit,
             offset,
         } => {
-            finish_in(input, gated)?;
-            fold_opt(limit, &[])?;
-            fold_opt(offset, &[])
+            finish_in(input, gated, folding)?;
+            fold_opt(limit, &[], folding)?;
+            fold_opt(offset, &[], folding)
         }
         P::NestedLoopJoin {
             left,
@@ -141,9 +146,13 @@ fn fold_node(p: &mut P, gated: bool) -> SqlResult<()> {
         } => {
             // A constant-false restriction above a join is a gating qual, not one on either
             // side's relation: Postgres still plans subqueries under it.
-            finish_in(left, false)?;
-            finish_in(right, false)?;
-            fold_opt(predicate, &[schema(left)?, schema(right)?].concat())
+            finish_in(left, false, folding)?;
+            finish_in(right, false, folding)?;
+            fold_opt(
+                predicate,
+                &[schema(left)?, schema(right)?].concat(),
+                folding,
+            )
         }
         P::Insert {
             table,
@@ -156,8 +165,8 @@ fn fold_node(p: &mut P, gated: bool) -> SqlResult<()> {
             source,
             returning,
         } => {
-            finish_in(source, gated)?;
-            fold_named(returning, &table.columns)
+            finish_in(source, gated, folding)?;
+            fold_named(returning, &table.columns, folding)
         }
         P::Update {
             table,
@@ -165,10 +174,12 @@ fn fold_node(p: &mut P, gated: bool) -> SqlResult<()> {
             source,
             returning,
         } => {
-            finish_in(source, gated)?;
+            finish_in(source, gated, folding)?;
             let s = schema(source)?;
-            assignments.iter_mut().try_for_each(|(_, e)| fold(e, &s))?;
-            fold_named(returning, &table.columns)
+            assignments
+                .iter_mut()
+                .try_for_each(|(_, e)| fold(e, &s, folding))?;
+            fold_named(returning, &table.columns, folding)
         }
         other => Err(crate::error::SqlError::internal(&format!(
             "finishing an unknown plan node {other:?}"

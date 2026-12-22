@@ -5,22 +5,68 @@
 //! arms; a subtree of constants is evaluated, and its error is the
 //! statement's, raised before any row is read.
 
-use super::{BinaryOp, Expr, UnaryOp};
-use crate::error::Result;
+use std::cell::RefCell;
+
+use super::{BinaryOp, Expr, Func, UnaryOp};
+use crate::error::{Result, SqlState};
+use crate::memory::{MemoryBudget, Reservation};
 use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Field, SqlType, TypeKind};
 
 impl Expr {
+    /// Whether an expression over no columns calls a function or a cast that
+    /// reads the session's settings, so that Postgres does not compute it
+    /// while it plans.
+    pub fn is_stable(&self) -> bool {
+        let mut stable = false;
+        self.visit(&mut |e| {
+            stable |= match e {
+                Expr::Func { func, .. } => func.is_stable(),
+                Expr::Cast { arg, to } | Expr::AssignCast { arg, to } => arg
+                    .ty(&[])
+                    .is_ok_and(|from| stable_cast(from.kind, to.kind)),
+                _ => false,
+            }
+        });
+        stable
+    }
+
     /// The simplified expression over `input`. `Param` stays a parameter
     /// (a generic plan); the planner substitutes a custom plan's values
     /// first if it wants them folded.
     pub fn fold(&self, input: &[Field]) -> Result<Expr> {
+        self.fold_in(input, &Folding::default())
+    }
+
+    /// Raises what computing the constant parts of an expression over no
+    /// columns raises, with `params` among them: for one that waits for the
+    /// session's settings, the errors Postgres raises while it plans.
+    pub fn check_constants(&self, params: &[Datum]) -> Result<()> {
+        let folding = Folding {
+            params,
+            ..Folding::default()
+        };
+        self.fold_in(&[], &folding).map(|_| ())
+    }
+
+    /// [`Expr::fold`] as part of a plan, whose expressions share `folding`.
+    pub fn fold_in(&self, input: &[Field], folding: &Folding<'_>) -> Result<Expr> {
         let ty = self.ty(input)?;
-        let f = |e: &Expr| e.fold(input);
+        let f = |e: &Expr| e.fold_in(input, folding);
         Ok(match self {
-            Expr::Column(_) | Expr::Literal { .. } | Expr::Param { .. } | Expr::InitRef { .. } => {
-                self.clone()
+            Expr::Param { index, ty } => {
+                let value = (*index as usize)
+                    .checked_sub(1)
+                    .and_then(|i| folding.params.get(i));
+                value.map_or_else(
+                    || self.clone(),
+                    |v| Expr::Literal {
+                        value: v.clone(),
+                        ty: *ty,
+                    },
+                )
             }
+            Expr::Column(_) | Expr::Literal { .. } | Expr::InitRef { .. } => self.clone(),
             Expr::Unary { op, arg } => {
                 let a = f(arg)?;
                 let strict = matches!(op, UnaryOp::Neg | UnaryOp::Not);
@@ -31,6 +77,7 @@ impl Expr {
                     },
                     strict,
                     ty,
+                    folding,
                 )?
             }
             Expr::Binary { op, left, right } => {
@@ -44,6 +91,7 @@ impl Expr {
                     },
                     strict,
                     ty,
+                    folding,
                 )?
             }
             Expr::Cast { arg, to } | Expr::AssignCast { arg, to } => {
@@ -64,29 +112,29 @@ impl Expr {
                         e
                     }
                 } else {
-                    rebuild(e, true, ty)?
+                    rebuild(e, true, ty, folding)?
                 }
             }
             Expr::Func { func, args } => {
                 let args = args.iter().map(f).collect::<Result<Vec<_>>>()?;
-                rebuild(Expr::Func { func: *func, args }, true, ty)?
+                call(*func, args, ty, folding)?
             }
             Expr::And(args) | Expr::Or(args) => {
                 let is_and = matches!(self, Expr::And(_));
-                bool_args(args, is_and, input)?
+                bool_args(args, is_and, input, folding)?
             }
             Expr::Case {
                 operand,
                 whens,
                 otherwise,
-            } => case(operand.as_deref(), whens, otherwise.as_deref(), ty, input)?,
+            } => case(operand.as_deref(), whens, otherwise.as_deref(), ty, &f)?,
             Expr::InList { arg, list, negated } => {
                 let e = Expr::InList {
                     arg: Box::new(f(arg)?),
                     list: list.iter().map(f).collect::<Result<Vec<_>>>()?,
                     negated: *negated,
                 };
-                rebuild(e, false, ty)?
+                rebuild(e, false, ty, folding)?
             }
             Expr::Coalesce(args) => {
                 let mut kept = Vec::new();
@@ -121,6 +169,7 @@ impl Expr {
                         },
                         false,
                         ty,
+                        folding,
                     )?
                 }
             }
@@ -154,8 +203,64 @@ fn children(e: &Expr) -> Vec<&Expr> {
     }
 }
 
-/// A node whose children are folded: null if strict with a null constant
-/// child, its value if every child is constant, else itself.
+/// What a plan's folded constants may take in all.
+const MAX_FOLDED: usize = 1 << 20;
+
+/// What the folding of one plan's expressions shares: the memory for the
+/// constants it makes, and values for its parameters, if they are known.
+pub struct Folding<'a> {
+    params: &'a [Datum],
+    budget: MemoryBudget,
+    kept: RefCell<Reservation>,
+}
+
+impl Default for Folding<'_> {
+    fn default() -> Self {
+        let budget = MemoryBudget::new(MAX_FOLDED);
+        Folding {
+            params: &[],
+            kept: RefCell::new(budget.reservation()),
+            budget,
+        }
+    }
+}
+
+impl Folding<'_> {
+    /// The value of `e`, whose operands are constants; `e` itself, to run
+    /// with the query, if there is no room for the value.
+    fn value(&self, e: Expr, ty: SqlType) -> Result<Expr> {
+        let env = Env {
+            budget: Some(&self.budget),
+            ..Env::default()
+        };
+        let value = eval_row(&e, &[], &env).and_then(|v| {
+            let bytes = v.bytes().map_or(0, <[u8]>::len);
+            self.kept.borrow_mut().grow(bytes)?;
+            Ok(v)
+        });
+        match value {
+            Ok(value) => Ok(Expr::Literal { value, ty }),
+            Err(error) if error.state == SqlState::OutOfMemory => Ok(e),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// A call whose arguments are folded. One whose result depends on the
+/// session runs with the query.
+fn call(func: Func, args: Vec<Expr>, ty: SqlType, folding: &Folding<'_>) -> Result<Expr> {
+    if func.is_strict() && args.iter().any(is_null) {
+        return Ok(Expr::null(ty));
+    }
+    let constant = !func.is_stable() && args.iter().all(is_const);
+    let e = Expr::Func { func, args };
+    if constant {
+        folding.value(e, ty)
+    } else {
+        Ok(e)
+    }
+}
+
 /// Casts through `date_in`/`date_out` and `timestamp_in`/`timestamp_out`
 /// are stable in Postgres (they read DateStyle), so the planner leaves a
 /// constant one unevaluated. `byteaout`, `float4out` and `float8out`,
@@ -170,28 +275,29 @@ fn stable_cast(from: TypeKind, to: TypeKind) -> bool {
     (text(from) && datetime(to)) || (styled && text(to))
 }
 
-fn rebuild(e: Expr, strict: bool, ty: SqlType) -> Result<Expr> {
+/// A node whose children are folded: null if strict with a null constant
+/// child, its value if every child is constant, else itself.
+fn rebuild(e: Expr, strict: bool, ty: SqlType, folding: &Folding<'_>) -> Result<Expr> {
     let kids = children(&e);
     if strict && kids.iter().any(|k| is_null(k)) {
         return Ok(Expr::null(ty));
     }
     if kids.iter().all(|k| is_const(k)) {
-        let value = eval_row(&e, &[], &Env::default())?;
-        return Ok(Expr::Literal { value, ty });
+        return folding.value(e, ty);
     }
     Ok(e)
 }
 
 /// `simplify_and_arguments` / `simplify_or_arguments`: nested arms
 /// flattened, the neutral constant dropped, the deciding one decides.
-fn bool_args(args: &[Expr], is_and: bool, input: &[Field]) -> Result<Expr> {
+fn bool_args(args: &[Expr], is_and: bool, input: &[Field], folding: &Folding<'_>) -> Result<Expr> {
     let decide = !is_and;
     let mut kept = Vec::new();
     let mut have_null = false;
     let mut pending: Vec<Expr> = args.to_vec();
     pending.reverse();
     while let Some(a) = pending.pop() {
-        let a = a.fold(input)?;
+        let a = a.fold_in(input, folding)?;
         match &a {
             Expr::And(inner) if is_and => pending.extend(inner.iter().rev().cloned()),
             Expr::Or(inner) if !is_and => pending.extend(inner.iter().rev().cloned()),
@@ -227,13 +333,13 @@ fn case(
     whens: &[(Expr, Expr)],
     otherwise: Option<&Expr>,
     ty: SqlType,
-    input: &[Field],
+    fold: &impl Fn(&Expr) -> Result<Expr>,
 ) -> Result<Expr> {
-    let operand = operand.map(|o| o.fold(input)).transpose()?;
+    let operand = operand.map(fold).transpose()?;
     let mut kept = Vec::new();
     let mut default = None;
     for (w, t) in whens {
-        let w = w.fold(input)?;
+        let w = fold(w)?;
         let test = match &operand {
             Some(o) if is_const(o) && is_const(&w) => {
                 let eq = o.clone().binary(BinaryOp::Eq, w.clone());
@@ -247,16 +353,16 @@ fn case(
         };
         match test {
             Some(Datum::Bool(true)) => {
-                default = Some(t.fold(input)?);
+                default = Some(fold(t)?);
                 break;
             }
             Some(_) => {}
-            None => kept.push((w, t.fold(input)?)),
+            None => kept.push((w, fold(t)?)),
         }
     }
     let default = match default {
         Some(d) => Some(d),
-        None => otherwise.map(|o| o.fold(input)).transpose()?,
+        None => otherwise.map(fold).transpose()?,
     };
     if kept.is_empty() {
         return Ok(default.unwrap_or_else(|| Expr::null(ty)));

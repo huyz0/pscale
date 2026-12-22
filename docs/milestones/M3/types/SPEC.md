@@ -42,8 +42,8 @@ FR-T3, group by group, each usable from psql when it merges. Decision OQ-66 has 
 - AC-204: over the wire each type is sent and taken in text and in binary with Postgres's bytes, and
   as a parameter (`crates/gateway/tests/oracle/`).
 - AC-205: every function in `pg_proc` that FR-T3 names runs, or is refused with `0A000` and listed
-  with its reason in `crates/sql/tests/oracle/differences.toml`. For each one that runs, recorded
-  Postgres answers over edge and random arguments match.
+  with its reason in `functions.tsv` or `differences.toml` in `crates/sql/tests/oracle/`. For each one
+  that runs, recorded Postgres answers over edge and random arguments match.
 - AC-206: a kernel over a batch with nulls and a random selection equals the same function called one
   row at a time, and raises only for selected rows.
 - AC-207: aggregates: random groups match recorded Postgres answers for each new aggregate, exactly
@@ -81,13 +81,14 @@ None: no object-store request.
 Hot paths: comparison, arithmetic and aggregation over the new fixed-width types, the string and date
 functions, `jsonb` field access, regular expression matching. `benches/kernels.rs` has a benchmark per
 kernel shape and per function family, with allocations per batch (0 per value for fixed-width and
-string results); `scripts/exec-vs-pg.sh` runs the same expression over 10⁶ rows on Postgres 17. Each is
-≥ 1× Postgres, goal 2×.
+string results), and `benches/funcs.rs` one per kind of function; `scripts/exec-funcs-vs-pg.sh` runs the
+same calls over 10⁶ rows on Postgres 17. Each is ≥ 1× Postgres, goal 2×.
 
 ## Risks
 
 - Float functions come from the platform's libm in Postgres and from Rust's std here (the same libm
-  on Linux/glibc). A difference in the last digit on another platform would show in AC-205.
+  on Linux/glibc, but `cbrt`, which Rust rounds correctly and glibc does not). The last digit changes
+  with the C library, so AC-205 compares floats to 1e-15 relative.
 - Time zone rules change: the zone data is pinned to one IANA release, which must be the one the
   recorded Postgres used, or AC-208 compares two histories.
 - A regular expression engine that backtracks can be made to run for hours. The engine must be
@@ -100,4 +101,4 @@ M3.100 this spec, `float4`, `char(n)`, `bytea`, `uuid`, `oid`. M3.101 the functi
 `timetz`, `timestamptz`, `interval` and time zones. M3.104 date and time functions, `to_char` and its
 inverses. M3.105 arrays, `ANY` and `ALL`, `array_agg`, `string_agg`. M3.106 functions in `FROM`. M3.107
 `json` and `jsonb`. M3.108 regular expressions. M3.109 the network, bit string, money and name types.
-M3.110 performance, mutation sweep, VERIFIED.md.
+M3.110 `erf`, and roots, powers and logarithms of `numeric`; performance, mutation sweep, VERIFIED.md.

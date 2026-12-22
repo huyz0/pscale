@@ -1330,3 +1330,95 @@ select * from (select sum(1/0) from t) x where false
 select * from (select a from t where a > 1/0 order by a) x where false
 --# rows
 select * from u where false and x = (select a from t where a > 1/0 limit 1)
+--# rows
+select a, concat(a, '-', c, null, f), concat_ws('/', a, c, g) from t order by a
+--# rows
+select concat('x'), concat_ws(null, 'a', 'b'), concat_ws(',', null, null), concat_ws('x')
+--# rows
+select concat_ws(',', 'a'), num_nulls(null, 1, 'x'), num_nonnulls(null, 1, 'x')
+--# rows
+select concat()
+--# rows
+select num_nulls()
+--# rows
+select concat_ws(',')
+--# rows
+select format('%s of %L is %I', a, c, c) from t where a < 4 order by a
+--# rows
+select format('100%%'), format('%s', null), format('%2$s-%1$s', 1, 'b')
+--# rows
+select format('%')
+--# rows
+select format('%I', null)
+--# rows
+select quote_literal(a), quote_literal(c), quote_nullable(b), quote_nullable('x'), quote_nullable(null) from t order by a
+--# rows
+select quote_literal(null), quote_ident('Mixed'), quote_ident(c) from t where a < 3 order by a
+--# rows
+select trim(both 'a' from c), trim(leading from '  x '), trim(trailing 'xy' from 'abxyx') from t where a < 4 order by a
+--# rows
+select overlay('abcdef' placing 'XX' from 3), overlay('abcdef' placing 'XX' from 3 for 0), position('na' in c) from t order by a
+--# rows
+select substring(c from 2 for 3), substring(c from 2), substring(c for 2), left(c, -1), right(c, 2) from t order by a
+--# rows
+select upper(c), count(*) from t group by upper(c) order by 1
+--# rows
+select a from t where length(c) > 5 and md5(c) like '%a%' order by a
+--# rows
+select a from t where starts_with(c, 'a') or lpad(c, 2) = 'ch' order by a
+--# rows
+select round(d, 1), trunc(d), ceil(d), floor(d), sign(d), abs(d), scale(d) from t order by a
+--# rows
+select round(b, -1), mod(b, 7), div(d, 2), gcd(b, 15), power(a, 2), sqrt(a::float8) from t order by a
+--# rows
+select ln(a), exp(0), sin(0), atan2(0, 1), pi(), degrees(pi()) from t where a = 1
+--# rows
+select encode(sha256('abc'::bytea), 'hex'), md5('abc'::bytea), encode('abc', 'base64'), decode('616263', 'hex')
+--# rows
+select width_bucket(d, 0, 10, 5), width_bucket(e, 0, 10, 5) from t where a in (1, 2, 6, 9) order by a
+--# rows
+select get_byte(c::bytea, 0) from t where c is not null order by a
+--# rows
+select scale(d) is null, a from t where scale(d) is not null order by a
+--# rows
+select repeat(c, 2) || reverse(c), split_part(c, 'a', 2), translate(c, 'an', 'x'), replace(c, 'an', '') from t order by a
+--# rows
+select a from t where chr(b) = 'x' and a = 100
+--# rows
+select concat(1, 2) = '12', coalesce(concat(null), 'n')
+--# rows
+select upper(1)
+--# rows
+select concat(distinct 1)
+--# rows
+select lower('A', 'B')
+--# rows
+select (1/0)::float8::text from s where false
+--# rows
+select (1/0)::float8::text from t where a > 100
+--# rows
+select ('2024-01-01'::date)::text || (1/0)::text from t where a > 100
+--# rows
+select a from t where c = (1/0)::float8::text and a > 100
+--# rows
+select concat('a', 1/0) from t where a > 100
+--# rows
+select upper(concat(1/0)) from t where a > 100
+--# rows
+select concat('a', case when a > 100 then 1/0 end) from t where a = 1
+--# rows
+select concat(1, 'x')::int from t where a > 100
+--# rows
+select 2.0::float8 ^ 3, @ (-5), @ b, |/ 16.0::float8, ||/ 8.0::float8, 'abc' ^@ 'a' from t where a = 1
+--# rows
+select a from t where c ^@ 'app' and @ d > 1 order by a
+--# rows
+select bit_length(repeat('x', 1000)), length(repeat('abc', 7)), repeat('abc', 5), repeat('', 3), repeat('a', -1)
+--# rows
+select quote_ident('select'), quote_ident('selects'), quote_ident('abort'), quote_ident('_a1'), quote_ident('1a'), quote_ident('')
+--# rows
+select translate(c, 'zyxwvutsrqponmlkjihgfedcbazyxwvutsrqponm', 'ZYXWVUTSRQPONMLKJIHGFEDCBA'), trim('zyxwvutsrqponmlkjihgfedcb' || 'zyxwvutsrqp' from c) from t order by a
+--# rows
+select translate('été noël zz', 'zyxwvutsrqponmlkjihgfedcbaéë', 'ZYXWVUTSRQPONMLKJIHGFEDCBAE'), btrim('ééabcë', 'zyxwvutsrqponmlkjihgfedcéë')
+--# rows
+select format('%I %L %s', 'select', 'it''s', 1.5), format('%I|%L|%10I', a, d, c) from t where a < 3 order by a

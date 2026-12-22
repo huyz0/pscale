@@ -1,0 +1,706 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(num_nulls(CAST('a''b\\'::text AS text)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('a''b\\'::text AS text)) AS text)	1
+SELECT CAST(concat(CAST('a''b\\'::text AS text)) AS text)	a'b\\
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('a''b\\'::text AS text)) AS text)	a'b\\
+SELECT CAST(concat_ws(NULL::text, CAST('a''b\\'::text AS text)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('a''b\\'::text AS text), NULL::text) AS text)	1
+SELECT CAST(num_nonnulls(CAST('a''b\\'::text AS text), NULL::text) AS text)	1
+SELECT CAST(concat(CAST('a''b\\'::text AS text), NULL::text) AS text)	a'b\\
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('a''b\\'::text AS text), NULL::text) AS text)	a'b\\
+SELECT CAST(concat_ws(NULL::text, CAST('a''b\\'::text AS text), NULL::text) AS text)	\\N
+SELECT CAST(num_nulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean)) AS text)	1
+SELECT CAST(num_nonnulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean)) AS text)	2
+SELECT CAST(concat(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean)) AS text)	a'b\\t
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean)) AS text)	a'b\\, t
+SELECT CAST(concat_ws(NULL::text, CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	1
+SELECT CAST(num_nonnulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	3
+SELECT CAST(concat(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	a'b\\t-12
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	a'b\\, t, -12
+SELECT CAST(concat_ws(NULL::text, CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	1
+SELECT CAST(num_nonnulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	4
+SELECT CAST(concat(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	a'b\\t-121.50
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	a'b\\, t, -12, 1.50
+SELECT CAST(concat_ws(NULL::text, CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	1
+SELECT CAST(num_nonnulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	5
+SELECT CAST(concat(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	a'b\\t-121.500.1
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	a'b\\, t, -12, 1.50, 0.1
+SELECT CAST(concat_ws(NULL::text, CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	1
+SELECT CAST(num_nonnulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	6
+SELECT CAST(concat(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	a'b\\t-121.500.1ab  
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	a'b\\, t, -12, 1.50, 0.1, ab  
+SELECT CAST(concat_ws(NULL::text, CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	\\N
+SELECT CAST(num_nulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	1
+SELECT CAST(num_nonnulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	7
+SELECT CAST(concat(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	a'b\\t-121.500.1ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	a'b\\, t, -12, 1.50, 0.1, ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	2
+SELECT CAST(num_nonnulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	7
+SELECT CAST(concat(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	a'b\\t-121.500.1ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	a'b\\, t, -12, 1.50, 0.1, ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	\\N
+SELECT CAST(num_nulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2
+SELECT CAST(num_nonnulls(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	8
+SELECT CAST(concat(CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	a'b\\t-121.500.1ab  \\x00ff2024-02-29
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	a'b\\, t, -12, 1.50, 0.1, ab  , \\x00ff, 2024-02-29
+SELECT CAST(concat_ws(NULL::text, CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\N
+SELECT CAST(num_nulls(NULL::text) AS text)	1
+SELECT CAST(num_nonnulls(NULL::text) AS text)	0
+SELECT CAST(concat(NULL::text) AS text)	
+SELECT CAST(concat_ws(CAST(', '::text AS text), NULL::text) AS text)	
+SELECT CAST(concat_ws(NULL::text, NULL::text) AS text)	\\N
+SELECT CAST(num_nulls(NULL::text, CAST('t'::text AS boolean)) AS text)	1
+SELECT CAST(num_nonnulls(NULL::text, CAST('t'::text AS boolean)) AS text)	1
+SELECT CAST(concat(NULL::text, CAST('t'::text AS boolean)) AS text)	t
+SELECT CAST(concat_ws(CAST(', '::text AS text), NULL::text, CAST('t'::text AS boolean)) AS text)	t
+SELECT CAST(concat_ws(NULL::text, NULL::text, CAST('t'::text AS boolean)) AS text)	\\N
+SELECT CAST(num_nulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	1
+SELECT CAST(num_nonnulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	2
+SELECT CAST(concat(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	t-12
+SELECT CAST(concat_ws(CAST(', '::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	t, -12
+SELECT CAST(concat_ws(NULL::text, NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	\\N
+SELECT CAST(num_nulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	1
+SELECT CAST(num_nonnulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	3
+SELECT CAST(concat(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	t-121.50
+SELECT CAST(concat_ws(CAST(', '::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	t, -12, 1.50
+SELECT CAST(concat_ws(NULL::text, NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	\\N
+SELECT CAST(num_nulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	1
+SELECT CAST(num_nonnulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	4
+SELECT CAST(concat(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	t-121.500.1
+SELECT CAST(concat_ws(CAST(', '::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	t, -12, 1.50, 0.1
+SELECT CAST(concat_ws(NULL::text, NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	\\N
+SELECT CAST(num_nulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	1
+SELECT CAST(num_nonnulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	5
+SELECT CAST(concat(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	t-121.500.1ab  
+SELECT CAST(concat_ws(CAST(', '::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	t, -12, 1.50, 0.1, ab  
+SELECT CAST(concat_ws(NULL::text, NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	\\N
+SELECT CAST(num_nulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	1
+SELECT CAST(num_nonnulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	6
+SELECT CAST(concat(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	t-121.500.1ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	t, -12, 1.50, 0.1, ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	\\N
+SELECT CAST(num_nulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	2
+SELECT CAST(num_nonnulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	6
+SELECT CAST(concat(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	t-121.500.1ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	t, -12, 1.50, 0.1, ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	\\N
+SELECT CAST(num_nulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2
+SELECT CAST(num_nonnulls(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	7
+SELECT CAST(concat(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	t-121.500.1ab  \\x00ff2024-02-29
+SELECT CAST(concat_ws(CAST(', '::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	t, -12, 1.50, 0.1, ab  , \\x00ff, 2024-02-29
+SELECT CAST(concat_ws(NULL::text, NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('t'::text AS boolean)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('t'::text AS boolean)) AS text)	1
+SELECT CAST(concat(CAST('t'::text AS boolean)) AS text)	t
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('t'::text AS boolean)) AS text)	t
+SELECT CAST(concat_ws(NULL::text, CAST('t'::text AS boolean)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	2
+SELECT CAST(concat(CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	t-12
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	t, -12
+SELECT CAST(concat_ws(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	3
+SELECT CAST(concat(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	t-121.50
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	t, -12, 1.50
+SELECT CAST(concat_ws(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	4
+SELECT CAST(concat(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	t-121.500.1
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	t, -12, 1.50, 0.1
+SELECT CAST(concat_ws(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	0
+SELECT CAST(num_nonnulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	5
+SELECT CAST(concat(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	t-121.500.1ab  
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	t, -12, 1.50, 0.1, ab  
+SELECT CAST(concat_ws(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	\\N
+SELECT CAST(num_nulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	6
+SELECT CAST(concat(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	t-121.500.1ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	t, -12, 1.50, 0.1, ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1
+SELECT CAST(num_nonnulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	6
+SELECT CAST(concat(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	t-121.500.1ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	t, -12, 1.50, 0.1, ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	\\N
+SELECT CAST(num_nulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	1
+SELECT CAST(num_nonnulls(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	7
+SELECT CAST(concat(CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	t-121.500.1ab  \\x00ff2024-02-29
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	t, -12, 1.50, 0.1, ab  , \\x00ff, 2024-02-29
+SELECT CAST(concat_ws(NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('-12'::text AS integer)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('-12'::text AS integer)) AS text)	1
+SELECT CAST(concat(CAST('-12'::text AS integer)) AS text)	-12
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('-12'::text AS integer)) AS text)	-12
+SELECT CAST(concat_ws(NULL::text, CAST('-12'::text AS integer)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	2
+SELECT CAST(concat(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	-121.50
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	-12, 1.50
+SELECT CAST(concat_ws(NULL::text, CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	3
+SELECT CAST(concat(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	-121.500.1
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	-12, 1.50, 0.1
+SELECT CAST(concat_ws(NULL::text, CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	0
+SELECT CAST(num_nonnulls(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	4
+SELECT CAST(concat(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	-121.500.1ab  
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	-12, 1.50, 0.1, ab  
+SELECT CAST(concat_ws(NULL::text, CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	\\N
+SELECT CAST(num_nulls(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	5
+SELECT CAST(concat(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	-121.500.1ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	-12, 1.50, 0.1, ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1
+SELECT CAST(num_nonnulls(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	5
+SELECT CAST(concat(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	-121.500.1ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	-12, 1.50, 0.1, ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	\\N
+SELECT CAST(num_nulls(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	1
+SELECT CAST(num_nonnulls(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	6
+SELECT CAST(concat(CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	-121.500.1ab  \\x00ff2024-02-29
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	-12, 1.50, 0.1, ab  , \\x00ff, 2024-02-29
+SELECT CAST(concat_ws(NULL::text, CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('1.50'::text AS numeric)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('1.50'::text AS numeric)) AS text)	1
+SELECT CAST(concat(CAST('1.50'::text AS numeric)) AS text)	1.50
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('1.50'::text AS numeric)) AS text)	1.50
+SELECT CAST(concat_ws(NULL::text, CAST('1.50'::text AS numeric)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	2
+SELECT CAST(concat(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	1.500.1
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	1.50, 0.1
+SELECT CAST(concat_ws(NULL::text, CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	0
+SELECT CAST(num_nonnulls(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	3
+SELECT CAST(concat(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	1.500.1ab  
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	1.50, 0.1, ab  
+SELECT CAST(concat_ws(NULL::text, CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	\\N
+SELECT CAST(num_nulls(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	4
+SELECT CAST(concat(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	1.500.1ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	1.50, 0.1, ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1
+SELECT CAST(num_nonnulls(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	4
+SELECT CAST(concat(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1.500.1ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1.50, 0.1, ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	\\N
+SELECT CAST(num_nulls(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	1
+SELECT CAST(num_nonnulls(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	5
+SELECT CAST(concat(CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	1.500.1ab  \\x00ff2024-02-29
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	1.50, 0.1, ab  , \\x00ff, 2024-02-29
+SELECT CAST(concat_ws(NULL::text, CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('0.1'::text AS double precision)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('0.1'::text AS double precision)) AS text)	1
+SELECT CAST(concat(CAST('0.1'::text AS double precision)) AS text)	0.1
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('0.1'::text AS double precision)) AS text)	0.1
+SELECT CAST(concat_ws(NULL::text, CAST('0.1'::text AS double precision)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	0
+SELECT CAST(num_nonnulls(CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	2
+SELECT CAST(concat(CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	0.1ab  
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	0.1, ab  
+SELECT CAST(concat_ws(NULL::text, CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	\\N
+SELECT CAST(num_nulls(CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	3
+SELECT CAST(concat(CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	0.1ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	0.1, ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1
+SELECT CAST(num_nonnulls(CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	3
+SELECT CAST(concat(CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	0.1ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	0.1, ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	\\N
+SELECT CAST(num_nulls(CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	1
+SELECT CAST(num_nonnulls(CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	4
+SELECT CAST(concat(CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	0.1ab  \\x00ff2024-02-29
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	0.1, ab  , \\x00ff, 2024-02-29
+SELECT CAST(concat_ws(NULL::text, CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\N
+SELECT CAST(num_nulls(CAST(CAST('ab'::text AS text) AS character(4))) AS text)	0
+SELECT CAST(num_nonnulls(CAST(CAST('ab'::text AS text) AS character(4))) AS text)	1
+SELECT CAST(concat(CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ab  
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ab  
+SELECT CAST(concat_ws(NULL::text, CAST(CAST('ab'::text AS text) AS character(4))) AS text)	\\N
+SELECT CAST(num_nulls(CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	0
+SELECT CAST(num_nonnulls(CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	2
+SELECT CAST(concat(CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	\\N
+SELECT CAST(num_nulls(CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1
+SELECT CAST(num_nonnulls(CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	2
+SELECT CAST(concat(CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ab  \\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ab  , \\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	\\N
+SELECT CAST(num_nulls(CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	1
+SELECT CAST(num_nonnulls(CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	3
+SELECT CAST(concat(CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ab  \\x00ff2024-02-29
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ab  , \\x00ff, 2024-02-29
+SELECT CAST(concat_ws(NULL::text, CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('\\x00ff'::text AS bytea)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('\\x00ff'::text AS bytea)) AS text)	1
+SELECT CAST(concat(CAST('\\x00ff'::text AS bytea)) AS text)	\\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('\\x00ff'::text AS bytea)) AS text)	\\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST('\\x00ff'::text AS bytea)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1
+SELECT CAST(num_nonnulls(CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1
+SELECT CAST(concat(CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	\\x00ff
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	\\x00ff
+SELECT CAST(concat_ws(NULL::text, CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	\\N
+SELECT CAST(num_nulls(CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	1
+SELECT CAST(num_nonnulls(CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2
+SELECT CAST(concat(CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\x00ff2024-02-29
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\x00ff, 2024-02-29
+SELECT CAST(concat_ws(NULL::text, CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\N
+SELECT CAST(num_nulls(NULL::integer) AS text)	1
+SELECT CAST(num_nonnulls(NULL::integer) AS text)	0
+SELECT CAST(concat(NULL::integer) AS text)	
+SELECT CAST(concat_ws(CAST(', '::text AS text), NULL::integer) AS text)	
+SELECT CAST(concat_ws(NULL::text, NULL::integer) AS text)	\\N
+SELECT CAST(num_nulls(NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	1
+SELECT CAST(num_nonnulls(NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	1
+SELECT CAST(concat(NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2024-02-29
+SELECT CAST(concat_ws(CAST(', '::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2024-02-29
+SELECT CAST(concat_ws(NULL::text, NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\N
+SELECT CAST(num_nulls(CAST('2024-02-29'::text AS date)) AS text)	0
+SELECT CAST(num_nonnulls(CAST('2024-02-29'::text AS date)) AS text)	1
+SELECT CAST(concat(CAST('2024-02-29'::text AS date)) AS text)	2024-02-29
+SELECT CAST(concat_ws(CAST(', '::text AS text), CAST('2024-02-29'::text AS date)) AS text)	2024-02-29
+SELECT CAST(concat_ws(NULL::text, CAST('2024-02-29'::text AS date)) AS text)	\\N
+SELECT CAST(format(CAST(''::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	
+SELECT CAST(format(CAST(''::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	
+SELECT CAST(format(CAST(''::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	
+SELECT CAST(format(CAST(''::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	
+SELECT CAST(format(CAST(''::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	
+SELECT CAST(format(CAST(''::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	
+SELECT CAST(format(CAST(''::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	
+SELECT CAST(format(CAST(''::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	
+SELECT CAST(format(CAST(''::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	
+SELECT CAST(format(CAST(''::text AS text), CAST('2024-02-29'::text AS date)) AS text)	
+SELECT CAST(format(CAST(''::text AS text)) AS text)	
+SELECT CAST(format(CAST('plain'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	plain
+SELECT CAST(format(CAST('plain'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	plain
+SELECT CAST(format(CAST('plain'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	plain
+SELECT CAST(format(CAST('plain'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	plain
+SELECT CAST(format(CAST('plain'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	plain
+SELECT CAST(format(CAST('plain'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	plain
+SELECT CAST(format(CAST('plain'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	plain
+SELECT CAST(format(CAST('plain'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	plain
+SELECT CAST(format(CAST('plain'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	plain
+SELECT CAST(format(CAST('plain'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	plain
+SELECT CAST(format(CAST('plain'::text AS text)) AS text)	plain
+SELECT CAST(format(CAST('%%'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	%
+SELECT CAST(format(CAST('%%'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	%
+SELECT CAST(format(CAST('%%'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	%
+SELECT CAST(format(CAST('%%'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	%
+SELECT CAST(format(CAST('%%'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	%
+SELECT CAST(format(CAST('%%'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	%
+SELECT CAST(format(CAST('%%'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	%
+SELECT CAST(format(CAST('%%'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	%
+SELECT CAST(format(CAST('%%'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	%
+SELECT CAST(format(CAST('%%'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	%
+SELECT CAST(format(CAST('%%'::text AS text)) AS text)	%
+SELECT CAST(format(CAST('%'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%'::text AS text)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	a'b\\
+SELECT CAST(format(CAST('%s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	
+SELECT CAST(format(CAST('%s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	t
+SELECT CAST(format(CAST('%s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	-12
+SELECT CAST(format(CAST('%s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1.50
+SELECT CAST(format(CAST('%s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	0.1
+SELECT CAST(format(CAST('%s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ab  
+SELECT CAST(format(CAST('%s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\x00ff
+SELECT CAST(format(CAST('%s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	
+SELECT CAST(format(CAST('%s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	2024-02-29
+SELECT CAST(format(CAST('%s'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%I'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	"a'b\\"
+SELECT CAST(format(CAST('%I'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22004 null values cannot be formatted as an SQL identifier
+SELECT CAST(format(CAST('%I'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	t
+SELECT CAST(format(CAST('%I'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	"-12"
+SELECT CAST(format(CAST('%I'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	"1.50"
+SELECT CAST(format(CAST('%I'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	"0.1"
+SELECT CAST(format(CAST('%I'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	"ab  "
+SELECT CAST(format(CAST('%I'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	"\\x00ff"
+SELECT CAST(format(CAST('%I'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22004 null values cannot be formatted as an SQL identifier
+SELECT CAST(format(CAST('%I'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	"2024-02-29"
+SELECT CAST(format(CAST('%I'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%L'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	E'a''b\\\\'
+SELECT CAST(format(CAST('%L'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	NULL
+SELECT CAST(format(CAST('%L'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	't'
+SELECT CAST(format(CAST('%L'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	'-12'
+SELECT CAST(format(CAST('%L'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	'1.50'
+SELECT CAST(format(CAST('%L'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	'0.1'
+SELECT CAST(format(CAST('%L'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	'ab  '
+SELECT CAST(format(CAST('%L'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	E'\\\\x00ff'
+SELECT CAST(format(CAST('%L'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	NULL
+SELECT CAST(format(CAST('%L'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	'2024-02-29'
+SELECT CAST(format(CAST('%L'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%s %s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	a'b\\ 
+SELECT CAST(format(CAST('%s %s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	 t
+SELECT CAST(format(CAST('%s %s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	t -12
+SELECT CAST(format(CAST('%s %s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	-12 1.50
+SELECT CAST(format(CAST('%s %s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1.50 0.1
+SELECT CAST(format(CAST('%s %s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	0.1 ab  
+SELECT CAST(format(CAST('%s %s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ab   \\x00ff
+SELECT CAST(format(CAST('%s %s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\x00ff 
+SELECT CAST(format(CAST('%s %s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	 2024-02-29
+SELECT CAST(format(CAST('%s %s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%s %s'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%2$s %1$s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	 a'b\\
+SELECT CAST(format(CAST('%2$s %1$s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	t 
+SELECT CAST(format(CAST('%2$s %1$s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	-12 t
+SELECT CAST(format(CAST('%2$s %1$s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	1.50 -12
+SELECT CAST(format(CAST('%2$s %1$s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	0.1 1.50
+SELECT CAST(format(CAST('%2$s %1$s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ab   0.1
+SELECT CAST(format(CAST('%2$s %1$s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\x00ff ab  
+SELECT CAST(format(CAST('%2$s %1$s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	 \\x00ff
+SELECT CAST(format(CAST('%2$s %1$s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2024-02-29 
+SELECT CAST(format(CAST('%2$s %1$s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%2$s %1$s'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%3$s %s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	t -12
+SELECT CAST(format(CAST('%3$s %s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	-12 1.50
+SELECT CAST(format(CAST('%3$s %s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	1.50 0.1
+SELECT CAST(format(CAST('%3$s %s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	0.1 ab  
+SELECT CAST(format(CAST('%3$s %s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ab   \\x00ff
+SELECT CAST(format(CAST('%3$s %s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\x00ff 
+SELECT CAST(format(CAST('%3$s %s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	 2024-02-29
+SELECT CAST(format(CAST('%3$s %s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%3$s %s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%3$s %s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%3$s %s'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%2$s %s %s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	 t -12
+SELECT CAST(format(CAST('%2$s %s %s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	t -12 1.50
+SELECT CAST(format(CAST('%2$s %s %s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	-12 1.50 0.1
+SELECT CAST(format(CAST('%2$s %s %s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	1.50 0.1 ab  
+SELECT CAST(format(CAST('%2$s %s %s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	0.1 ab   \\x00ff
+SELECT CAST(format(CAST('%2$s %s %s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ab   \\x00ff 
+SELECT CAST(format(CAST('%2$s %s %s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\x00ff  2024-02-29
+SELECT CAST(format(CAST('%2$s %s %s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%2$s %s %s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%2$s %s %s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%2$s %s %s'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%0$s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%0$s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%0$s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%0$s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%0$s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%0$s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%0$s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%0$s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%0$s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%0$s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%0$s'::text AS text)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%9$s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%9$s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%9$s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%9$s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%9$s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%9$s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%9$s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%9$s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%9$s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%9$s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%9$s'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%10s|'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	      a'b\\|
+SELECT CAST(format(CAST('%10s|'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	          |
+SELECT CAST(format(CAST('%10s|'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	         t|
+SELECT CAST(format(CAST('%10s|'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	       -12|
+SELECT CAST(format(CAST('%10s|'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	      1.50|
+SELECT CAST(format(CAST('%10s|'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	       0.1|
+SELECT CAST(format(CAST('%10s|'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	      ab  |
+SELECT CAST(format(CAST('%10s|'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	    \\x00ff|
+SELECT CAST(format(CAST('%10s|'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	          |
+SELECT CAST(format(CAST('%10s|'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	2024-02-29|
+SELECT CAST(format(CAST('%10s|'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%-10s|'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	a'b\\      |
+SELECT CAST(format(CAST('%-10s|'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	          |
+SELECT CAST(format(CAST('%-10s|'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	t         |
+SELECT CAST(format(CAST('%-10s|'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	-12       |
+SELECT CAST(format(CAST('%-10s|'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1.50      |
+SELECT CAST(format(CAST('%-10s|'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	0.1       |
+SELECT CAST(format(CAST('%-10s|'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ab        |
+SELECT CAST(format(CAST('%-10s|'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\x00ff    |
+SELECT CAST(format(CAST('%-10s|'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	          |
+SELECT CAST(format(CAST('%-10s|'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	2024-02-29|
+SELECT CAST(format(CAST('%-10s|'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%*s|'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22P02 invalid input syntax for type integer: "a'b\\"
+SELECT CAST(format(CAST('%*s|'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	t|
+SELECT CAST(format(CAST('%*s|'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22P02 invalid input syntax for type integer: "t"
+SELECT CAST(format(CAST('%*s|'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	1.50        |
+SELECT CAST(format(CAST('%*s|'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22P02 invalid input syntax for type integer: "1.50"
+SELECT CAST(format(CAST('%*s|'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "0.1"
+SELECT CAST(format(CAST('%*s|'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "ab  "
+SELECT CAST(format(CAST('%*s|'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "\\x00ff"
+SELECT CAST(format(CAST('%*s|'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2024-02-29|
+SELECT CAST(format(CAST('%*s|'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "2024-02-29"
+SELECT CAST(format(CAST('%*s|'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%-*s|'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22P02 invalid input syntax for type integer: "a'b\\"
+SELECT CAST(format(CAST('%-*s|'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	t|
+SELECT CAST(format(CAST('%-*s|'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22P02 invalid input syntax for type integer: "t"
+SELECT CAST(format(CAST('%-*s|'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	1.50        |
+SELECT CAST(format(CAST('%-*s|'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22P02 invalid input syntax for type integer: "1.50"
+SELECT CAST(format(CAST('%-*s|'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "0.1"
+SELECT CAST(format(CAST('%-*s|'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "ab  "
+SELECT CAST(format(CAST('%-*s|'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "\\x00ff"
+SELECT CAST(format(CAST('%-*s|'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2024-02-29|
+SELECT CAST(format(CAST('%-*s|'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "2024-02-29"
+SELECT CAST(format(CAST('%-*s|'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%*2$s|'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	t|
+SELECT CAST(format(CAST('%*2$s|'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22P02 invalid input syntax for type integer: "t"
+SELECT CAST(format(CAST('%*2$s|'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	1.50        |
+SELECT CAST(format(CAST('%*2$s|'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22P02 invalid input syntax for type integer: "1.50"
+SELECT CAST(format(CAST('%*2$s|'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22P02 invalid input syntax for type integer: "0.1"
+SELECT CAST(format(CAST('%*2$s|'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "ab  "
+SELECT CAST(format(CAST('%*2$s|'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "\\x00ff"
+SELECT CAST(format(CAST('%*2$s|'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2024-02-29|
+SELECT CAST(format(CAST('%*2$s|'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "2024-02-29"
+SELECT CAST(format(CAST('%*2$s|'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%*2$s|'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%4$*3$s|'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22P02 invalid input syntax for type integer: "t"
+SELECT CAST(format(CAST('%4$*3$s|'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	1.50        |
+SELECT CAST(format(CAST('%4$*3$s|'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22P02 invalid input syntax for type integer: "1.50"
+SELECT CAST(format(CAST('%4$*3$s|'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22P02 invalid input syntax for type integer: "0.1"
+SELECT CAST(format(CAST('%4$*3$s|'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22P02 invalid input syntax for type integer: "ab  "
+SELECT CAST(format(CAST('%4$*3$s|'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "\\x00ff"
+SELECT CAST(format(CAST('%4$*3$s|'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2024-02-29|
+SELECT CAST(format(CAST('%4$*3$s|'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "2024-02-29"
+SELECT CAST(format(CAST('%4$*3$s|'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%4$*3$s|'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%4$*3$s|'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%4$-*3$L|'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22P02 invalid input syntax for type integer: "t"
+SELECT CAST(format(CAST('%4$-*3$L|'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	'1.50'      |
+SELECT CAST(format(CAST('%4$-*3$L|'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22P02 invalid input syntax for type integer: "1.50"
+SELECT CAST(format(CAST('%4$-*3$L|'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22P02 invalid input syntax for type integer: "0.1"
+SELECT CAST(format(CAST('%4$-*3$L|'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22P02 invalid input syntax for type integer: "ab  "
+SELECT CAST(format(CAST('%4$-*3$L|'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "\\x00ff"
+SELECT CAST(format(CAST('%4$-*3$L|'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	'2024-02-29'|
+SELECT CAST(format(CAST('%4$-*3$L|'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "2024-02-29"
+SELECT CAST(format(CAST('%4$-*3$L|'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%4$-*3$L|'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%4$-*3$L|'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%*0$s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%*0$s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%*0$s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%*0$s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%*0$s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%*0$s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%*0$s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%*0$s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%*0$s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%*0$s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%*0$s'::text AS text)) AS text)	ERROR 22023 format specifies argument 0, but arguments are numbered from 1
+SELECT CAST(format(CAST('%*2s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 width argument position must be ended by "$"
+SELECT CAST(format(CAST('%*2s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 width argument position must be ended by "$"
+SELECT CAST(format(CAST('%*2s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 width argument position must be ended by "$"
+SELECT CAST(format(CAST('%*2s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 width argument position must be ended by "$"
+SELECT CAST(format(CAST('%*2s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 width argument position must be ended by "$"
+SELECT CAST(format(CAST('%*2s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 width argument position must be ended by "$"
+SELECT CAST(format(CAST('%*2s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 width argument position must be ended by "$"
+SELECT CAST(format(CAST('%*2s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 width argument position must be ended by "$"
+SELECT CAST(format(CAST('%*2s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 width argument position must be ended by "$"
+SELECT CAST(format(CAST('%*2s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 width argument position must be ended by "$"
+SELECT CAST(format(CAST('%*2s'::text AS text)) AS text)	ERROR 22023 width argument position must be ended by "$"
+SELECT CAST(format(CAST('%*'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%*'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%*'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%*'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%*'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%*'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%*'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%*'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%*'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%*'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%*'::text AS text)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%5'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%5'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%5'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%5'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%5'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%5'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%5'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%5'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%5'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%5'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%5'::text AS text)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%1$'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%1$'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%1$'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%1$'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%1$'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%1$'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%1$'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%1$'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%1$'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%1$'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%1$'::text AS text)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%-'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%-'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%-'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%-'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%-'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%-'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%-'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%-'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%-'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%-'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%-'::text AS text)) AS text)	ERROR 22023 unterminated format() type specifier
+SELECT CAST(format(CAST('%y'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 unrecognized format() type specifier "y"
+SELECT CAST(format(CAST('%y'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 unrecognized format() type specifier "y"
+SELECT CAST(format(CAST('%y'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 unrecognized format() type specifier "y"
+SELECT CAST(format(CAST('%y'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 unrecognized format() type specifier "y"
+SELECT CAST(format(CAST('%y'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 unrecognized format() type specifier "y"
+SELECT CAST(format(CAST('%y'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "y"
+SELECT CAST(format(CAST('%y'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "y"
+SELECT CAST(format(CAST('%y'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "y"
+SELECT CAST(format(CAST('%y'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "y"
+SELECT CAST(format(CAST('%y'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "y"
+SELECT CAST(format(CAST('%y'::text AS text)) AS text)	ERROR 22023 unrecognized format() type specifier "y"
+SELECT CAST(format(CAST('%é'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 unrecognized format() type specifier "é"
+SELECT CAST(format(CAST('%é'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 unrecognized format() type specifier "é"
+SELECT CAST(format(CAST('%é'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 unrecognized format() type specifier "é"
+SELECT CAST(format(CAST('%é'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 unrecognized format() type specifier "é"
+SELECT CAST(format(CAST('%é'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 unrecognized format() type specifier "é"
+SELECT CAST(format(CAST('%é'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "é"
+SELECT CAST(format(CAST('%é'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "é"
+SELECT CAST(format(CAST('%é'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "é"
+SELECT CAST(format(CAST('%é'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "é"
+SELECT CAST(format(CAST('%é'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "é"
+SELECT CAST(format(CAST('%é'::text AS text)) AS text)	ERROR 22023 unrecognized format() type specifier "é"
+SELECT CAST(format(CAST('%2$-5s|'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	     |
+SELECT CAST(format(CAST('%2$-5s|'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	t    |
+SELECT CAST(format(CAST('%2$-5s|'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	-12  |
+SELECT CAST(format(CAST('%2$-5s|'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	1.50 |
+SELECT CAST(format(CAST('%2$-5s|'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	0.1  |
+SELECT CAST(format(CAST('%2$-5s|'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ab   |
+SELECT CAST(format(CAST('%2$-5s|'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\x00ff|
+SELECT CAST(format(CAST('%2$-5s|'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	     |
+SELECT CAST(format(CAST('%2$-5s|'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2024-02-29|
+SELECT CAST(format(CAST('%2$-5s|'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%2$-5s|'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%1$s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	a'b\\
+SELECT CAST(format(CAST('%1$s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	
+SELECT CAST(format(CAST('%1$s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	t
+SELECT CAST(format(CAST('%1$s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	-12
+SELECT CAST(format(CAST('%1$s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1.50
+SELECT CAST(format(CAST('%1$s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	0.1
+SELECT CAST(format(CAST('%1$s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ab  
+SELECT CAST(format(CAST('%1$s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\x00ff
+SELECT CAST(format(CAST('%1$s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	
+SELECT CAST(format(CAST('%1$s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	2024-02-29
+SELECT CAST(format(CAST('%1$s'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%99999999999s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22003 number is out of range
+SELECT CAST(format(CAST('%99999999999s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22003 number is out of range
+SELECT CAST(format(CAST('%99999999999s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22003 number is out of range
+SELECT CAST(format(CAST('%99999999999s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22003 number is out of range
+SELECT CAST(format(CAST('%99999999999s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22003 number is out of range
+SELECT CAST(format(CAST('%99999999999s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22003 number is out of range
+SELECT CAST(format(CAST('%99999999999s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22003 number is out of range
+SELECT CAST(format(CAST('%99999999999s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22003 number is out of range
+SELECT CAST(format(CAST('%99999999999s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22003 number is out of range
+SELECT CAST(format(CAST('%99999999999s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22003 number is out of range
+SELECT CAST(format(CAST('%99999999999s'::text AS text)) AS text)	ERROR 22003 number is out of range
+SELECT CAST(format(CAST('%--5s|'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	a'b\\ |
+SELECT CAST(format(CAST('%--5s|'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	     |
+SELECT CAST(format(CAST('%--5s|'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	t    |
+SELECT CAST(format(CAST('%--5s|'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	-12  |
+SELECT CAST(format(CAST('%--5s|'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	1.50 |
+SELECT CAST(format(CAST('%--5s|'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	0.1  |
+SELECT CAST(format(CAST('%--5s|'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ab   |
+SELECT CAST(format(CAST('%--5s|'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	\\x00ff|
+SELECT CAST(format(CAST('%--5s|'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	     |
+SELECT CAST(format(CAST('%--5s|'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	2024-02-29|
+SELECT CAST(format(CAST('%--5s|'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%-5$s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 unrecognized format() type specifier "$"
+SELECT CAST(format(CAST('%-5$s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 unrecognized format() type specifier "$"
+SELECT CAST(format(CAST('%-5$s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 unrecognized format() type specifier "$"
+SELECT CAST(format(CAST('%-5$s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 unrecognized format() type specifier "$"
+SELECT CAST(format(CAST('%-5$s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 unrecognized format() type specifier "$"
+SELECT CAST(format(CAST('%-5$s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "$"
+SELECT CAST(format(CAST('%-5$s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "$"
+SELECT CAST(format(CAST('%-5$s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "$"
+SELECT CAST(format(CAST('%-5$s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "$"
+SELECT CAST(format(CAST('%-5$s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 unrecognized format() type specifier "$"
+SELECT CAST(format(CAST('%-5$s'::text AS text)) AS text)	ERROR 22023 unrecognized format() type specifier "$"
+SELECT CAST(format(CAST('é%5sé'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	é a'b\\é
+SELECT CAST(format(CAST('é%5sé'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	é     é
+SELECT CAST(format(CAST('é%5sé'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	é    té
+SELECT CAST(format(CAST('é%5sé'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	é  -12é
+SELECT CAST(format(CAST('é%5sé'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	é 1.50é
+SELECT CAST(format(CAST('é%5sé'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	é  0.1é
+SELECT CAST(format(CAST('é%5sé'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	é ab  é
+SELECT CAST(format(CAST('é%5sé'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	é\\x00ffé
+SELECT CAST(format(CAST('é%5sé'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	é     é
+SELECT CAST(format(CAST('é%5sé'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	é2024-02-29é
+SELECT CAST(format(CAST('é%5sé'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%*4$s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	1.50        
+SELECT CAST(format(CAST('%*4$s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22P02 invalid input syntax for type integer: "1.50"
+SELECT CAST(format(CAST('%*4$s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22P02 invalid input syntax for type integer: "0.1"
+SELECT CAST(format(CAST('%*4$s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22P02 invalid input syntax for type integer: "ab  "
+SELECT CAST(format(CAST('%*4$s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22P02 invalid input syntax for type integer: "\\x00ff"
+SELECT CAST(format(CAST('%*4$s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2024-02-29
+SELECT CAST(format(CAST('%*4$s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "2024-02-29"
+SELECT CAST(format(CAST('%*4$s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%*4$s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%*4$s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%*4$s'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%1$*1$s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22P02 invalid input syntax for type integer: "a'b\\"
+SELECT CAST(format(CAST('%1$*1$s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	
+SELECT CAST(format(CAST('%1$*1$s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22P02 invalid input syntax for type integer: "t"
+SELECT CAST(format(CAST('%1$*1$s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	-12         
+SELECT CAST(format(CAST('%1$*1$s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22P02 invalid input syntax for type integer: "1.50"
+SELECT CAST(format(CAST('%1$*1$s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "0.1"
+SELECT CAST(format(CAST('%1$*1$s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "ab  "
+SELECT CAST(format(CAST('%1$*1$s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "\\x00ff"
+SELECT CAST(format(CAST('%1$*1$s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	
+SELECT CAST(format(CAST('%1$*1$s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22P02 invalid input syntax for type integer: "2024-02-29"
+SELECT CAST(format(CAST('%1$*1$s'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%5$s'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	1.50
+SELECT CAST(format(CAST('%5$s'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	0.1
+SELECT CAST(format(CAST('%5$s'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ab  
+SELECT CAST(format(CAST('%5$s'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	\\x00ff
+SELECT CAST(format(CAST('%5$s'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	
+SELECT CAST(format(CAST('%5$s'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	2024-02-29
+SELECT CAST(format(CAST('%5$s'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%5$s'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%5$s'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%5$s'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%5$s'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%5$I'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	"1.50"
+SELECT CAST(format(CAST('%5$I'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	"0.1"
+SELECT CAST(format(CAST('%5$I'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	"ab  "
+SELECT CAST(format(CAST('%5$I'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	"\\x00ff"
+SELECT CAST(format(CAST('%5$I'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22004 null values cannot be formatted as an SQL identifier
+SELECT CAST(format(CAST('%5$I'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	"2024-02-29"
+SELECT CAST(format(CAST('%5$I'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%5$I'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%5$I'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%5$I'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%5$I'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%6$L'::text AS text), CAST('a''b\\'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%6$L'::text AS text), NULL::text, CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%6$L'::text AS text), CAST('t'::text AS boolean), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4))) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%6$L'::text AS text), CAST('-12'::text AS integer), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%6$L'::text AS text), CAST('1.50'::text AS numeric), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%6$L'::text AS text), CAST('0.1'::text AS double precision), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%6$L'::text AS text), CAST(CAST('ab'::text AS text) AS character(4)), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%6$L'::text AS text), CAST('\\x00ff'::text AS bytea), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%6$L'::text AS text), NULL::integer, CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%6$L'::text AS text), CAST('2024-02-29'::text AS date)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(CAST('%6$L'::text AS text)) AS text)	ERROR 22023 too few arguments for format()
+SELECT CAST(format(NULL::text, CAST('1'::text AS integer)) AS text)	\\N

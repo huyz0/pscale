@@ -11,6 +11,16 @@ use crate::batch::{Batch, Column};
 use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Func, UnaryOp};
 use crate::types::{Datum, Field, Numeric, Schema, SqlType, TypeKind};
 
+/// A call of the function of this name on arguments of these kinds.
+///
+/// # Panics
+///
+/// If the executor has no such function.
+pub fn call(name: &str, kinds: &[TypeKind], args: Vec<Expr>) -> Expr {
+    let func = Func::named(name, kinds).unwrap_or_else(|| panic!("no {name} of {kinds:?}"));
+    Expr::Func { func, args }
+}
+
 /// xorshift64*: small, seeded, good enough to pick test cases.
 #[derive(Clone, Debug)]
 pub struct Rng(u64);
@@ -295,19 +305,14 @@ pub fn random_expr(rng: &mut Rng, schema: &[Field], ty: SqlType, depth: u32) -> 
             sub(rng, SqlType::TEXT).binary(op, sub(rng, SqlType::TEXT))
         }
         (TypeKind::Text, 0) => sub(rng, ty).binary(BinaryOp::Concat, sub(rng, ty)),
-        (TypeKind::Text, 1) => Expr::Func {
-            func: rng.pick(&[Func::Lower, Func::Upper]),
-            args: vec![sub(rng, ty)],
-        },
+        (TypeKind::Text, 1) => call(rng.pick(&["lower", "upper"]), &[k], vec![sub(rng, ty)]),
         (TypeKind::Text, 2) => {
             let mut args = vec![sub(rng, ty), small_int(rng)];
             if rng.chance(2) {
                 args.push(small_int(rng));
             }
-            Expr::Func {
-                func: Func::Substr,
-                args,
-            }
+            let kinds = [k, TypeKind::Int4, TypeKind::Int4];
+            call("substr", &kinds[..args.len()], args)
         }
         (TypeKind::Text, 3) => {
             let from = rng.pick(&COMPARABLE);
@@ -325,10 +330,7 @@ pub fn random_expr(rng: &mut Rng, schema: &[Field], ty: SqlType, depth: u32) -> 
             if rng.chance(2) {
                 sub(rng, ty).unary(UnaryOp::Neg)
             } else {
-                Expr::Func {
-                    func: Func::Abs,
-                    args: vec![sub(rng, ty)],
-                }
+                call("abs", &[k], vec![sub(rng, ty)])
             }
         }
         (_, 2) if k.is_numeric() => {
@@ -353,14 +355,14 @@ pub fn random_expr(rng: &mut Rng, schema: &[Field], ty: SqlType, depth: u32) -> 
             let n = 1 + rng.below(5) as i32;
             sub(rng, from).cast(SqlType::bpchar(n))
         }
-        (TypeKind::Int4, 3) => Expr::Func {
-            func: Func::CharLength,
-            args: vec![sub(rng, SqlType::TEXT)],
-        },
-        (TypeKind::Float8, 3) => Expr::Func {
-            func: rng.pick(&[Func::Floor, Func::Ceil, Func::Round, Func::Sqrt]),
-            args: vec![sub(rng, ty)],
-        },
+        (TypeKind::Int4, 3) => {
+            let text = sub(rng, SqlType::TEXT);
+            call("char_length", &[TypeKind::Text], vec![text])
+        }
+        (TypeKind::Float8, 3) => {
+            let name = rng.pick(&["floor", "ceil", "round", "sqrt"]);
+            call(name, &[k], vec![sub(rng, ty)])
+        }
         (_, 4) => {
             let whens = (0..1 + rng.below(2))
                 .map(|_| (sub(rng, SqlType::BOOL), sub(rng, ty)))

@@ -1,7 +1,7 @@
 //! Expressions and values rendered as Postgres SQL, so the same case runs
 //! on Postgres and on the executor.
 
-use crate::expr::{BinaryOp, Expr, Func, UnaryOp};
+use crate::expr::{BinaryOp, Expr, UnaryOp};
 use crate::scalar::{Style, ops};
 use crate::types::{Datum, Field, SqlType};
 
@@ -43,21 +43,6 @@ fn op_sql(op: BinaryOp) -> &'static str {
     }
 }
 
-fn func_sql(f: Func) -> &'static str {
-    match f {
-        Func::Abs => "abs",
-        Func::Lower => "lower",
-        Func::Upper => "upper",
-        Func::CharLength => "char_length",
-        Func::OctetLength => "octet_length",
-        Func::Substr => "substr",
-        Func::Floor => "floor",
-        Func::Ceil => "ceil",
-        Func::Round => "round",
-        Func::Sqrt => "sqrt",
-    }
-}
-
 /// `e` as SQL over columns named by `schema`; parameters are inlined
 /// from `params`. Fully parenthesised, so precedence never matters.
 pub fn expr(e: &Expr, schema: &[Field], params: &[Datum]) -> String {
@@ -83,7 +68,14 @@ pub fn expr(e: &Expr, schema: &[Field], params: &[Datum]) -> String {
         Expr::Or(args) => format!("({})", args.iter().map(r).collect::<Vec<_>>().join(" OR ")),
         Expr::Cast { arg, to } => format!("CAST({} AS {})", r(arg), type_name(*to)),
         Expr::AssignCast { .. } => unreachable!("the generator makes no assignment casts"),
-        Expr::Func { func, args } => format!("{}({})", func_sql(*func), list(args)),
+        Expr::Func { func, args } => {
+            // Quoted, a name with a grammar of its own is a plain call.
+            let name = match func.name() {
+                n @ ("overlay" | "position" | "substring") => format!("\"{n}\""),
+                n => n.into(),
+            };
+            format!("{name}({})", list(args))
+        }
         Expr::Case {
             operand,
             whens,

@@ -7,7 +7,7 @@ use std::fmt;
 /// 131,072 (OQ-53).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Numeric {
-    /// The digits as an integer.
+    /// The digits as an integer; never `i128::MIN`, so it can be negated.
     pub mantissa: i128,
     /// Digits after the decimal point (`dscale`).
     pub scale: u16,

@@ -2,6 +2,8 @@
 
 mod build;
 mod finish;
+#[cfg(test)]
+mod functions_tests;
 pub(crate) mod generic;
 mod joinorder;
 mod lower;
@@ -323,9 +325,10 @@ pub(crate) fn plan_statement(
     };
     let mut root = root;
     let mut init = b.init;
+    let folding = pscale_exec::expr::Folding::default();
     for v in &mut init {
         if let pscale_exec::plan::InitValue::Subquery(p) = v {
-            finish::finish(p)?;
+            finish::finish(p, &folding)?;
             let empty = P::Values {
                 schema: Vec::new(),
                 rows: Vec::new(),
@@ -334,7 +337,7 @@ pub(crate) fn plan_statement(
             quals::order_quals(p);
         }
     }
-    finish::finish(&mut root)?;
+    finish::finish(&mut root, &folding)?;
     let mut root = paths::choose(root, &b.indexes, settings);
     quals::order_quals(&mut root);
     Ok(Query { init, root })

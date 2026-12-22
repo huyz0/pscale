@@ -140,7 +140,24 @@ pub fn answers(conn: &str, queries: &[String]) -> Vec<String> {
 
 /// Checks every case against `fixtures/<name>.tsv`, row at a time and as
 /// a batch; `PSCALE_RECORD=1` with `PSCALE_PG17` records the file first.
+#[allow(dead_code, reason = "each test uses one of the two")]
 pub fn check(name: &str, cases: &[Expr]) {
+    compare(name, cases, |ours, theirs| ours == theirs);
+}
+
+/// [`check`], where the last bits of a float may differ: they are the C
+/// library's, whose elementary functions change from version to version.
+#[allow(dead_code, reason = "each test uses one of the two")]
+pub fn check_near(name: &str, cases: &[Expr]) {
+    compare(name, cases, |ours, theirs| {
+        let near = |a: f64, b: f64| (a - b).abs() <= a.abs() * 1e-15;
+        ours == theirs
+            || matches!((ours.parse(), theirs.parse()), (Ok(a), Ok(b))
+                if ours.len() > 15 && near(a, b))
+    });
+}
+
+fn compare(name: &str, cases: &[Expr], same: impl Fn(&str, &str) -> bool) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(format!("{name}.tsv"));
@@ -167,7 +184,7 @@ pub fn check(name: &str, cases: &[Expr]) {
             .unwrap_or_else(|| panic!("{q} is not recorded: run with PSCALE_RECORD=1"));
         let row = show(eval_row(e, &[], &Env::default()));
         let batch = show(batched(e));
-        if &row != theirs || &batch != theirs {
+        if !same(&row, theirs) || !same(&batch, theirs) {
             diffs.push(format!(
                 "{q}\n  postgres: {theirs}\n  row:      {row}\n  batch:    {batch}"
             ));

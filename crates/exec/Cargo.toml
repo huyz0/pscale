@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 memchr = "=2.8.4"
+pscale-crypto = { path = "../crypto" }
 pscale-float = { path = "../float" }
 
 [dev-dependencies]
@@ -21,6 +22,10 @@ bench = false
 
 [[bench]]
 name = "kernels"
+harness = false
+
+[[bench]]
+name = "funcs"
 harness = false
 
 [[bench]]

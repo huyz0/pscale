@@ -33,13 +33,16 @@ pub(crate) fn overflow() -> ExecError {
     )
 }
 
-pub(super) fn pow10(n: u32) -> Result<i128> {
+pub(crate) fn pow10(n: u32) -> Result<i128> {
     10i128.checked_pow(n).ok_or_else(overflow)
 }
 
 /// The mantissa rescaled to `scale`, which is at least the current one.
-fn widen(n: Numeric, scale: u16) -> Result<i128> {
+pub(crate) fn widen(n: Numeric, scale: u16) -> Result<i128> {
     debug_assert!(scale >= n.scale);
+    if n.mantissa == 0 {
+        return Ok(0);
+    }
     n.mantissa
         .checked_mul(pow10(u32::from(scale - n.scale))?)
         .ok_or_else(overflow)
@@ -75,6 +78,7 @@ pub fn add(a: Numeric, b: Numeric) -> Result<Numeric> {
     let scale = a.scale.max(b.scale);
     let m = widen(a, scale)?
         .checked_add(widen(b, scale)?)
+        .filter(|m| *m != i128::MIN)
         .ok_or_else(overflow)?;
     Ok(Numeric { mantissa: m, scale })
 }
@@ -116,7 +120,11 @@ pub fn mul(a: Numeric, b: Numeric) -> Result<Numeric> {
             }
         });
     }
-    let m = a.mantissa.checked_mul(b.mantissa).ok_or_else(overflow)?;
+    let m = a
+        .mantissa
+        .checked_mul(b.mantissa)
+        .filter(|m| *m != i128::MIN)
+        .ok_or_else(overflow)?;
     let scale = i32::from(a.scale) + i32::from(b.scale);
     // Postgres caps the product's scale at its largest display scale and
     // rounds the rest away (half away from zero), as `numeric_mul` does.
@@ -132,7 +140,11 @@ pub fn mul(a: Numeric, b: Numeric) -> Result<Numeric> {
     } else {
         let d = 10i128.pow(excess as u32);
         let (q, r) = (m / d, m % d);
-        q + if r.abs() * 2 >= d { m.signum() } else { 0 }
+        q + if r.abs() >= d - r.abs() {
+            m.signum()
+        } else {
+            0
+        }
     };
     Ok(Numeric {
         mantissa,
@@ -328,20 +340,21 @@ pub fn apply_typmod(n: Numeric, precision: i32, scale: i32) -> Result<Numeric> {
             "A field with precision {precision}, scale {scale} cannot hold an infinite value."
         )));
     }
-    let r = rescale(n, scale as u16)?;
-    let int_digits = {
-        let int = r.mantissa.unsigned_abs() / 10u128.pow(scale as u32);
-        if int == 0 { 0 } else { int.ilog10() as i32 + 1 }
-    };
-    if int_digits > precision - scale {
-        let digits = precision - scale;
-        let bound = if digits > 0 { "10^" } else { "" };
-        return Err(field_overflow(format!(
-            "A field with precision {precision}, scale {scale} must round to an absolute value less than {bound}{}.",
-            if digits > 0 { digits } else { 1 }
-        )));
+    // In units of its last digit a value has at most `precision` digits, also where the scale is
+    // larger and the first of them come after zeros. One too long for a mantissa has more.
+    let limit = 10u128.pow(precision as u32);
+    match rescale(n, scale as u16) {
+        Ok(r) if r.mantissa.unsigned_abs() < limit => Ok(r),
+        _ => {
+            let bound = match precision - scale {
+                0 => "1".to_string(),
+                digits => format!("10^{digits}"),
+            };
+            Err(field_overflow(format!(
+                "A field with precision {precision}, scale {scale} must round to an absolute value less than {bound}."
+            )))
+        }
     }
-    Ok(r)
 }
 
 fn field_overflow(detail: String) -> ExecError {

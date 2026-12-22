@@ -164,7 +164,7 @@ pub fn queries() -> Vec<Query> {
                 vec![
                     op(c(S), Concat, txt("!")),
                     Expr::Func {
-                        func: pscale_exec::expr::Func::Upper,
+                        func: pscale_exec::expr::Func::by_oid(871).unwrap(),
                         args: vec![c(S)],
                     },
                 ],

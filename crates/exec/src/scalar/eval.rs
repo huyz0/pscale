@@ -5,6 +5,7 @@ use super::Style;
 pub use super::init::{Init, LazyValues};
 use super::ops;
 use crate::error::{ExecError, Result, SqlState};
+use crate::eval::room::Held;
 use crate::expr::{BinaryOp, Expr, UnaryOp};
 use crate::memory::MemoryBudget;
 use crate::types::Datum;
@@ -49,7 +50,11 @@ pub fn eval_row(e: &Expr, row: &[Datum], env: &Env<'_>) -> Result<Datum> {
             }
         }
         Expr::Binary { op, left, right } => {
-            let (l, r) = (eval_row(left, row, env)?, eval_row(right, row, env)?);
+            let mut held = Held::new(env.budget);
+            let l = eval_row(left, row, env)?;
+            held.keep(&l)?;
+            let r = eval_row(right, row, env)?;
+            held.keep(&r)?;
             match op {
                 BinaryOp::IsDistinctFrom | BinaryOp::IsNotDistinctFrom => {
                     let same = match (l.is_null(), r.is_null()) {
@@ -105,15 +110,8 @@ pub fn eval_row(e: &Expr, row: &[Datum], env: &Env<'_>) -> Result<Datum> {
             v => ops::assign_cast(&v, *to, env)?,
         },
         Expr::Func { func, args } => {
-            let vals = args
-                .iter()
-                .map(|a| eval_row(a, row, env))
-                .collect::<Result<Vec<_>>>()?;
-            if vals.iter().any(Datum::is_null) {
-                Datum::Null
-            } else {
-                ops::func(*func, &vals)?
-            }
+            let (vals, _held) = each(args, row, env)?;
+            func.call(&vals, env)?
         }
         Expr::Case {
             operand,
@@ -143,10 +141,7 @@ pub fn eval_row(e: &Expr, row: &[Datum], env: &Env<'_>) -> Result<Datum> {
             let a = eval_row(arg, row, env)?;
             // `x IN (..)` is `x = ANY (ARRAY[..])`: Postgres builds the whole
             // array first, so every element is evaluated and may raise.
-            let vals = list
-                .iter()
-                .map(|e| eval_row(e, row, env))
-                .collect::<Result<Vec<_>>>()?;
+            let (vals, _held) = each(list, row, env)?;
             if a.is_null() {
                 return Ok(Datum::Null);
             }
@@ -182,6 +177,18 @@ pub fn eval_row(e: &Expr, row: &[Datum], env: &Env<'_>) -> Result<Datum> {
             }
         }
     })
+}
+
+/// The value of each of `es`, and the memory they hold.
+fn each<'a>(es: &[Expr], row: &[Datum], env: &Env<'a>) -> Result<(Vec<Datum>, Held<'a>)> {
+    let mut held = Held::new(env.budget);
+    let mut vals = Vec::with_capacity(es.len());
+    for e in es {
+        let v = eval_row(e, row, env)?;
+        held.keep(&v)?;
+        vals.push(v);
+    }
+    Ok((vals, held))
 }
 
 /// `$n`, or `42P02` when it was not supplied.

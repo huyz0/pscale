@@ -106,6 +106,22 @@ fn quotients_of_tiny_dividends_round_at_the_display_scale() {
     }
 }
 
+/// `numeric(3, 6)` holds what is below 0.001, and a value too long for the
+/// scale is a field overflow.
+#[test]
+fn a_scale_past_the_precision_leaves_zeros_first() {
+    assert_eq!(apply_typmod(n(999, 6), 3, 6).unwrap(), n(999, 6));
+    assert_eq!(apply_typmod(n(-99_949, 8), 3, 6).unwrap(), n(-999, 6));
+    let detail = |x, p, s| {
+        let e = apply_typmod(x, p, s).unwrap_err();
+        assert_eq!(e.message, "numeric field overflow");
+        e.detail.unwrap()
+    };
+    assert!(detail(n(9_995, 7), 3, 6).ends_with("less than 10^-3."));
+    assert!(detail(n(1, 0), 3, 3).ends_with("less than 1."));
+    assert!(detail(n(10i128.pow(30), 0), 38, 20).ends_with("less than 10^18."));
+}
+
 /// `numeric(38, s)` is the widest the executor holds; wider or a negative
 /// scale is refused with `0A000`.
 #[test]

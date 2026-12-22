@@ -1,0 +1,144 @@
+//! Functions of the table over a batch: one or more of each kind of
+//! kernel, with the allocations each may make.
+
+use std::hint::black_box;
+
+use criterion::{Criterion, Throughput, criterion_group, criterion_main};
+use pscale_exec::batch::{BATCH_ROWS, Batch, Column, Sel};
+use pscale_exec::eval::eval;
+use pscale_exec::expr::Expr;
+use pscale_exec::scalar::eval::Env;
+use pscale_exec::testgen::call;
+use pscale_exec::types::{Datum, Numeric, SqlType, TypeKind};
+use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
+
+#[global_allocator]
+static GLOBAL: &StatsAlloc<std::alloc::System> = &INSTRUMENTED_SYSTEM;
+
+/// `i int4, f float8, n numeric, t text, b bytea, w text` of row `i`, the rows of
+/// `create table fb as select` in `scripts/exec-funcs-vs-pg.sh`.
+fn batch() -> Batch {
+    let mut cols = [const { Vec::new() }; 6];
+    for i in 0..BATCH_ROWS as i64 {
+        let words = format!("Row {} of the TABLE, {}", i * 7919 % 100_003, i % 97);
+        cols[0].push(Datum::Int4((i * 7919 % 100_003) as i32));
+        cols[1].push(Datum::Float8((i * 7919 % 100_003) as f64 / 64.0));
+        cols[2].push(Datum::Numeric(Numeric {
+            mantissa: (i * 7919 % 100_003).into(),
+            scale: 2,
+        }));
+        cols[3].push(Datum::Text(words.as_str().into()));
+        cols[4].push(Datum::Bytea(words.as_bytes().into()));
+        let name = format!("name_{}", i * 7919 % 100_003);
+        cols[5].push(Datum::Text(name.as_str().into()));
+    }
+    let types = [
+        SqlType::INT4,
+        SqlType::FLOAT8,
+        SqlType::NUMERIC,
+        SqlType::TEXT,
+        SqlType::BYTEA,
+        SqlType::TEXT,
+    ];
+    let cols = cols.iter().zip(types);
+    let cols = cols.map(|(d, ty)| Column::from_datums(ty, d).unwrap());
+    Batch::new(cols.collect(), BATCH_ROWS)
+}
+
+fn bench(c: &mut Criterion) {
+    use TypeKind::{Bytea, Float8, Int4, Numeric as Num, Text};
+    let b = batch();
+    let env = Env::default();
+    let [i, f, n, t, y, w] = [0, 1, 2, 3, 4, 5].map(Expr::Column);
+    let int = |v| Expr::lit(Datum::Int4(v));
+    let text = |s: &str| Expr::lit(Datum::Text(s.into()));
+    let cases: Vec<(&str, &[TypeKind], Vec<Expr>)> = vec![
+        ("abs", &[Int4], vec![i.clone()]),
+        ("sqrt", &[Float8], vec![f.clone()]),
+        ("floor", &[Float8], vec![f.clone()]),
+        (
+            "exp",
+            &[Float8],
+            vec![f.clone().binary(
+                pscale_exec::expr::BinaryOp::Div,
+                Expr::lit(Datum::Float8(1e4)),
+            )],
+        ),
+        ("round", &[Num, Int4], vec![n, int(1)]),
+        ("to_hex", &[Int4], vec![i.clone()]),
+        ("lower", &[Text], vec![t.clone()]),
+        ("length", &[Text], vec![t.clone()]),
+        (
+            "substr",
+            &[Text, Int4, Int4],
+            vec![t.clone(), int(5), int(6)],
+        ),
+        ("left", &[Text, Int4], vec![t.clone(), int(8)]),
+        ("btrim", &[Text], vec![t.clone()]),
+        ("strpos", &[Text, Text], vec![t.clone(), text("TABLE")]),
+        (
+            "replace",
+            &[Text, Text, Text],
+            vec![t.clone(), text("the"), text("a")],
+        ),
+        (
+            "split_part",
+            &[Text, Text, Int4],
+            vec![t.clone(), text(" "), int(3)],
+        ),
+        ("lpad", &[Text, Int4], vec![t.clone(), int(40)]),
+        ("reverse", &[Text], vec![t.clone()]),
+        (
+            "translate",
+            &[Text, Text, Text],
+            vec![t.clone(), text("abc"), text("xyz")],
+        ),
+        (
+            "translate_case",
+            &[Text, Text, Text],
+            vec![
+                t.clone(),
+                text("abcdefghijklmnopqrstuvwxyz"),
+                text("ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+            ],
+        ),
+        ("concat", &[Text, Int4], vec![t.clone(), i.clone()]),
+        (
+            "format",
+            &[Text, Text, Int4],
+            vec![text("%s-%s"), t.clone(), i.clone()],
+        ),
+        (
+            "format_ident",
+            &[Text, Text, Int4],
+            vec![text("%I=%L"), w.clone(), i],
+        ),
+        ("quote_ident", &[Text], vec![w]),
+        ("md5", &[Text], vec![t]),
+        ("sha256", &[Bytea], vec![y.clone()]),
+        ("encode", &[Bytea, Text], vec![y, text("base64")]),
+    ];
+    let mut g = c.benchmark_group("funcs");
+    g.throughput(Throughput::Elements(b.len as u64));
+    for (name, kinds, args) in cases {
+        let function = match name {
+            "format_ident" => "format",
+            "translate_case" => "translate",
+            name => name,
+        };
+        let e = call(function, kinds, args);
+        let mut run = || {
+            black_box(eval(&e, &b, Sel::All(b.len), &env).unwrap());
+        };
+        let region = Region::new(GLOBAL);
+        (0..100).for_each(|_| run());
+        let per = region.change().allocations as f64 / 100.0;
+        // The arguments, the result, and its text as it grows.
+        assert!(per <= 24.0, "{name} allocated {per} times per batch");
+        g.bench_function(name, |bn| bn.iter(&mut run));
+    }
+    g.finish();
+}
+
+criterion_group!(benches, bench);
+criterion_main!(benches);

@@ -9,7 +9,7 @@ use crate::error::SqlState;
 use crate::expr::{BinaryOp, Expr, Func, UnaryOp};
 use crate::scalar::eval::{Env, eval_row};
 use crate::testgen::{Rng, random_batch, random_expr};
-use crate::types::{Datum, Field, SqlType};
+use crate::types::{Datum, Field, SqlType, TypeKind};
 
 fn check(seed: u64) {
     let mut rng = Rng::new(seed);
@@ -183,7 +183,7 @@ fn overflow_is_22003_and_minus_one_modulo_is_zero() {
     );
     assert_eq!(
         st(Expr::Func {
-            func: Func::Abs,
+            func: Func::named("abs", &[TypeKind::Int4]).unwrap(),
             args: vec![Expr::col(0)]
         }),
         SqlState::NumericValueOutOfRange

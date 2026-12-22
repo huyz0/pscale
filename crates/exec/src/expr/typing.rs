@@ -1,6 +1,6 @@
 //! Typing of expressions against an input schema, with Postgres's operator rules.
 
-use super::{BinaryOp, Expr, UnaryOp};
+use super::{BinaryOp, Expr, Func, UnaryOp};
 use crate::error::{ExecError, Result, SqlState};
 use crate::types::{Datum, Field, SqlType, TypeKind};
 
@@ -55,7 +55,7 @@ impl Expr {
                     .iter()
                     .map(|a| a.ty(input))
                     .collect::<Result<Vec<_>>>()?;
-                func.result_type(&tys)
+                func_type(*func, &tys)
             }
             Expr::Case {
                 operand,
@@ -116,9 +116,10 @@ impl Expr {
                 BinaryOp::IsDistinctFrom | BinaryOp::IsNotDistinctFrom => false,
                 _ => left.nullable(input) || right.nullable(input),
             },
-            Expr::And(args) | Expr::Or(args) | Expr::Func { args, .. } => {
-                args.iter().any(|a| a.nullable(input))
+            Expr::Func { func, args } => {
+                func.may_be_null() || args.iter().any(|a| a.nullable(input))
             }
+            Expr::And(args) | Expr::Or(args) => args.iter().any(|a| a.nullable(input)),
             Expr::Cast { arg, .. } | Expr::AssignCast { arg, .. } => arg.nullable(input),
             Expr::Case {
                 whens, otherwise, ..
@@ -274,4 +275,21 @@ pub fn can_cast(from: TypeKind, to: TypeKind) -> bool {
         (Date, Timestamp) | (Timestamp, Date) => true,
         _ => false,
     }
+}
+
+/// The result type of `func` on these argument types, or `42883`.
+fn func_type(func: Func, args: &[SqlType]) -> Result<SqlType> {
+    let kinds: Vec<TypeKind> = args.iter().map(|t| t.kind).collect();
+    if func.takes(&kinds) {
+        return Ok(func.ret());
+    }
+    let names: Vec<String> = args.iter().map(ToString::to_string).collect();
+    Err(ExecError::new(
+        SqlState::UndefinedFunction,
+        format!(
+            "function {}({}) does not exist",
+            func.name(),
+            names.join(", ")
+        ),
+    ))
 }

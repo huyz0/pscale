@@ -1,0 +1,37 @@
+//! The catalog's functions against the executor's table.
+
+use std::collections::BTreeSet;
+
+use pscale_exec::expr::Func;
+
+use crate::pgcat::pg;
+use crate::resolve::func_signature;
+use crate::types::is_supported;
+
+const REFUSED: &str = include_str!("../../tests/oracle/functions.tsv");
+
+/// Every function that binds runs, or is listed with the reason it does not.
+#[test]
+fn a_function_that_does_not_run_is_listed() {
+    // SQL functions of `quote_literal(text)` and `quote_nullable(text)`.
+    let inlined = [1285, 1290];
+    let missing: BTreeSet<String> = pg()
+        .procs
+        .iter()
+        .filter(|p| p.kind == b'f' && !p.retset && is_supported(p.result))
+        .filter(|p| p.args.iter().all(|a| is_supported(*a)))
+        .filter(|p| Func::by_oid(p.oid).is_none() && !inlined.contains(&p.oid))
+        .map(|p| func_signature(p.name, &p.args))
+        .collect();
+    let listed: BTreeSet<String> = REFUSED
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .map(|l| {
+            l.split_once('\t')
+                .expect("a function and a reason")
+                .0
+                .to_string()
+        })
+        .collect();
+    assert_eq!(missing, listed);
+}
