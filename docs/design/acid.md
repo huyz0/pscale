@@ -153,7 +153,8 @@ pooled database.
   table. **Session-level advisory locks are logged** (acquire and release are small txlog
   records), so they survive a leader change, and die with their session, as in Postgres.
 - **Deadlocks**: a wait-for graph on each leader catches all deadlocks of a pooled database
-  (Postgres's `deadlock_timeout` behaviour); for cross-group waits, edge-chasing probes.
+  (Postgres's `deadlock_timeout` behaviour); a cycle over groups is searched by the leader where the wait lasted
+  (OQ-68, `model/GroupDeadlock.tla`).
 - **Sequences** behave as Postgres's: non-transactional, cached per session, gaps allowed.
 
 ## 5. Keeping transactions single-group

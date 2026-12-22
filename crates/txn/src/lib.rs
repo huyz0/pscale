@@ -21,13 +21,13 @@ use std::time::Duration;
 use pscale_clock::Timestamp;
 
 pub use engine::{
-    Base, Commit, Current, Engine, Insert, Known, LatestReader, Layout, Memory, RowLock, Settings,
-    Standing, TxnParts, View,
+    Base, Chain, Commit, Current, Engine, Insert, Known, LatestReader, Layout, Memory, RowLock,
+    Settings, Standing, TxnParts, View,
 };
 pub use error::TxnError;
 pub use lock::{LockMode, WaitPolicy};
 pub use record::{Branch, MAX_GROUPS, MovedRow, Outcome, Prepare, RecordError};
-pub use replica::{Message, Replica, ReplicaHost, Say, TxnName};
+pub use replica::{Message, Place, Probe, Replica, ReplicaHost, Say, Seek, Seeker, TxnName, Way};
 
 /// A transaction's id on its leader.
 pub type TxnId = u64;

@@ -55,6 +55,7 @@ impl Replica {
             self.spread.looked = Some(now);
             self.inquire();
             self.drop_unnamed();
+            self.go_on_chasing();
         }
     }
 
@@ -233,14 +234,15 @@ impl Replica {
         let now = self.engine.time();
         let timeout = self.engine.participant_timeout();
         let engine = &mut self.engine;
-        self.spread.names.retain(|_, (heard, ids)| {
-            ids.retain(|id| engine.is_open(*id));
+        for (heard, ids) in self.spread.names.values_mut() {
             if now.since(*heard) > timeout {
-                for id in ids.drain(..) {
-                    let _ = engine.rollback(id);
+                for id in &*ids {
+                    let _ = engine.is_open(*id).then(|| engine.rollback(*id));
                 }
             }
-            !ids.is_empty()
-        });
+            ids.retain(|id| engine.is_open(*id));
+        }
+        self.spread.names.retain(|_, (_, ids)| !ids.is_empty());
+        self.spread.named.retain(|id, _| engine.is_open(*id));
     }
 }

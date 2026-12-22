@@ -86,6 +86,66 @@ impl KeyLocks {
     }
 }
 
+/// One key's locks, gone through once for each mode however many wait.
+pub(crate) struct Walk<'a> {
+    held: &'a [(TxnId, LockMode, u32)],
+    queue: &'a [(TxnId, LockMode)],
+    /// Where each waiter is in the queue, by transaction.
+    order: Vec<(TxnId, usize)>,
+    /// For each mode, whether the holders were gone through, and how many of the queue.
+    gone: [(bool, usize); 4],
+}
+
+impl Walk<'_> {
+    /// How many wait: what it cost to begin.
+    pub(crate) fn len(&self) -> usize {
+        self.queue.len()
+    }
+    fn place(&self, txn: TxnId) -> Option<usize> {
+        let at = self.order.binary_search_by_key(&txn, |(t, _)| *t).ok()?;
+        Some(self.order[at].1)
+    }
+
+    /// Whether `txn`, which waits in `mode` and `holds` the key or not, waits for `other`.
+    pub(crate) fn waits_for(
+        &self,
+        txn: TxnId,
+        mode: LockMode,
+        holds: bool,
+        other: TxnId,
+        other_holds: bool,
+    ) -> bool {
+        let mut held = self.held.iter().filter(|_| other_holds);
+        held.any(|(t, m, _)| *t == other && m.conflicts(mode)) || {
+            let ahead = self.place(other).filter(|at| self.place(txn) > Some(*at));
+            !holds && ahead.is_some_and(|at| self.queue[at].1.conflicts(mode))
+        }
+    }
+
+    /// Tells `found` whom `txn` waits for, less those that this told of before to one that waits in
+    /// the same mode; `txn` itself may be among them. Returns how many it looked at.
+    pub(crate) fn blockers(
+        &mut self,
+        txn: TxnId,
+        mode: LockMode,
+        holds: bool,
+        mut found: impl FnMut(TxnId),
+    ) -> usize {
+        let place = self.place(txn).filter(|_| !holds).unwrap_or(0);
+        let (holders, ahead) = &mut self.gone[mode as usize];
+        let held = if *holders { &[][..] } else { self.held };
+        let queue = self.queue.get(*ahead..place).unwrap_or_default();
+        (*holders, *ahead) = (true, place.max(*ahead));
+        let held_against = held.iter().map(|(t, m, _)| (*t, *m));
+        for (t, m) in held_against.chain(queue.iter().copied()) {
+            if m.conflicts(mode) {
+                found(t);
+            }
+        }
+        held.len() + queue.len()
+    }
+}
+
 /// The lock table of one leader.
 #[derive(Debug, Default)]
 pub(crate) struct LockTable {
@@ -148,6 +208,20 @@ impl LockTable {
                 .map(|(t, _, _)| *t)
                 .chain(l.ahead(txn, mode).filter(move |_| queued))
         })
+    }
+
+    /// The locks of `key`, for a walk along who waits for whom.
+    pub(crate) fn walk(&self, key: &[u8]) -> Walk<'_> {
+        let locks = self.keys.get(key);
+        let (held, queue) = locks.map_or((&[][..], &[][..]), |l| (&l.held, &l.queue));
+        let mut order: Vec<_> = queue.iter().enumerate().map(|(i, w)| (w.0, i)).collect();
+        order.sort_unstable();
+        Walk {
+            held,
+            queue,
+            order,
+            gone: [(false, 0); 4],
+        }
     }
 
     /// Grants `mode` to `txn`; the caller checked [`LockTable::blocker`].

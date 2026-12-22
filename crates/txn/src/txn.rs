@@ -199,9 +199,19 @@ pub(crate) struct Txn {
     pub(crate) lock_bytes: usize,
     /// Its bytes counted in the engine's total.
     pub(crate) charged: usize,
-    pub(crate) waiting: Option<(Box<[u8]>, LockMode)>,
+    pub(crate) waiting: Option<Waiting>,
     /// Rows this transaction gave another key, or took theirs from.
     pub(crate) moves: Vec<Move>,
+}
+
+/// The queue a transaction stands in.
+#[derive(Debug)]
+pub(crate) struct Waiting {
+    pub(crate) key: Box<[u8]>,
+    pub(crate) mode: LockMode,
+    /// The same number later is the same wait, unbroken: no other of this transaction has it, short
+    /// of four billion waits of others between two of its own.
+    pub(crate) number: u32,
 }
 
 impl Txn {

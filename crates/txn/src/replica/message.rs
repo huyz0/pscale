@@ -2,9 +2,11 @@
 //! carries each message to whichever node leads [`Message::to`]'s group, or to every member; any
 //! may be lost, repeated or late.
 
+use std::time::Duration;
+
 use pscale_clock::Timestamp;
 
-use crate::{Branch, TxnError};
+use crate::{Branch, Chain, TxnError};
 
 /// One message about one part of a transaction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,4 +52,59 @@ pub struct TxnName {
     pub start: u64,
     /// The transaction there.
     pub number: u64,
+}
+
+/// How a transaction waits, through others of its group, for one that may wait in another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Way {
+    /// The part that waits, at the leader that saw it.
+    pub part: Branch,
+    /// From it on, each waits for the next.
+    pub chain: Chain,
+}
+
+/// Whose deadlock a [`Probe`] is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Seeker {
+    /// The transaction that waits.
+    pub name: TxnName,
+    /// Its part where it waits: who asks, and hears.
+    pub part: Branch,
+    /// Which of the leader's rounds of questions: answers to another are too late.
+    pub round: u64,
+}
+
+/// Where a [`Probe`] goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// To each group the transaction has a part in. The node its session is on knows them; a caller
+    /// may ask every group of the database instead.
+    Txn(TxnName),
+    /// To the group of this part.
+    Part(Branch),
+}
+
+/// One question or answer in the search for a deadlock over groups (decision OQ-68). Any may be
+/// lost, repeated or late.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Probe {
+    /// Where it goes.
+    pub to: Place,
+    /// Whose search it is.
+    pub from: Seeker,
+    /// What it says.
+    pub seek: Seek,
+}
+
+/// What a [`Probe`] says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Seek {
+    /// Whom does the transaction it goes to wait for? One that does not wait gives no answer.
+    Whom,
+    /// This one waits for each of those.
+    Waits(TxnName, Vec<(TxnName, Way)>),
+    /// The seeker's cycle: is this way in it, by number, still there? It asks for so long at most.
+    Still(usize, Way, Duration),
+    /// It is, and nobody on it will be the victim of this cycle.
+    Granted(usize),
 }

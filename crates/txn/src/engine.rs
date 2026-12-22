@@ -104,6 +104,8 @@ pub use prepared::{Parts as TxnParts, Standing};
 pub use read::LatestReader;
 pub use row::{Current, Insert};
 pub use view::View;
+pub(crate) use wait::Behind;
+pub use wait::Chain;
 
 struct Now(SimTime);
 
@@ -129,6 +131,8 @@ pub struct Engine {
     /// Unique inserts waiting for a key's writer, by key: they hear of its end whoever is next
     /// in the row's queue, since the key may be taken then.
     insert_waits: BTreeMap<Box<[u8]>, Vec<TxnId>>,
+    /// Waits begun so far.
+    waits: u32,
     /// Readers waiting for a committing writer, by writer.
     read_waits: BTreeMap<TxnId, Vec<TxnId>>,
     woken: Vec<TxnId>,
@@ -172,6 +176,7 @@ impl Engine {
             txns: BTreeMap::new(),
             next_id: 1,
             pending: BTreeMap::new(),
+            waits: 0,
             insert_waits: BTreeMap::new(),
             read_waits: BTreeMap::new(),
             woken: Vec::new(),
@@ -358,8 +363,8 @@ impl Engine {
             return err;
         };
         txn.state = State::Failed;
-        if let Some((key, _)) = txn.waiting.take() {
-            self.locks.dequeue(&key, id, false, &mut self.woken);
+        if let Some(w) = txn.waiting.take() {
+            self.locks.dequeue(&w.key, id, false, &mut self.woken);
         }
         if let Some(pos) = txn.savepoints.len().checked_sub(1) {
             self.drop_after(id, pos);
@@ -384,8 +389,8 @@ impl Engine {
             return;
         };
         let locked = std::mem::take(&mut txn.locked);
-        if let Some((key, _)) = txn.waiting.take() {
-            self.locks.dequeue(&key, id, false, &mut self.woken);
+        if let Some(w) = txn.waiting.take() {
+            self.locks.dequeue(&w.key, id, false, &mut self.woken);
         }
         let written: Vec<Box<[u8]>> = txn
             .writes

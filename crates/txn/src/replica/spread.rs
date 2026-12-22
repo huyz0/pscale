@@ -5,7 +5,9 @@
 //! A leader keeps everything here in memory only. What a new one needs is in the log: the
 //! prepares without an outcome, and in the deciding group the outcomes others may ask for.
 
+mod chase;
 mod pursue;
+mod questions;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,6 +60,9 @@ pub(super) struct Spread {
     asking: BTreeMap<Branch, SimTime>,
     /// Open transactions by name, and when it was last heard.
     names: BTreeMap<TxnName, (SimTime, Vec<TxnId>)>,
+    /// The names by transaction.
+    named: BTreeMap<TxnId, TxnName>,
+    chase: chase::Chase,
     out: Vec<Message>,
     /// It has taken over what an earlier leader left.
     adopted: bool,
@@ -68,6 +73,10 @@ pub(super) struct Spread {
 }
 
 impl Spread {
+    fn name_of(&self, id: TxnId) -> Option<TxnName> {
+        self.named.get(&id).copied()
+    }
+
     fn is_logging(&self, b: &Branch) -> bool {
         self.concluding.contains(b)
     }
@@ -113,6 +122,7 @@ impl Replica {
         let named = self.spread.names.entry(name).or_insert((now, vec![]));
         named.0 = now;
         named.1.push(id);
+        self.spread.named.insert(id, name);
         Some((id, self.branch(id)?))
     }
 

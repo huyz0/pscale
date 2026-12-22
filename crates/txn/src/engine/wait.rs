@@ -1,17 +1,20 @@
 //! Waits: the queue a transaction stands in, readers behind a commit on its way, deadlocks.
 
+use std::collections::{BTreeMap, VecDeque};
 use std::ops::Bound;
 
 use pscale_clock::Timestamp;
 
 use super::Engine;
+use crate::lock::Walk;
+use crate::txn::Waiting;
 use crate::{LockMode, Step, TxnError, TxnId};
 
 impl Engine {
     /// Takes `id` out of the queue it waits in, if any: the caller gave the wait up.
     pub fn cancel_wait(&mut self, id: TxnId) {
-        if let Some((key, _)) = self.txns.get_mut(&id).and_then(|t| t.waiting.take()) {
-            self.locks.dequeue(&key, id, false, &mut self.woken);
+        if let Some(w) = self.txns.get_mut(&id).and_then(|t| t.waiting.take()) {
+            self.locks.dequeue(&w.key, id, false, &mut self.woken);
         }
     }
 
@@ -24,21 +27,28 @@ impl Engine {
         blocker: TxnId,
     ) -> Step<T> {
         let txn = self.txns.get_mut(&id).expect("active");
-        if txn.waiting.as_ref().is_some_and(|(k, _)| **k != *key) {
-            self.cancel_wait(id);
+        match &txn.waiting {
+            Some(w) if *w.key == *key && w.mode == mode => return Step::Wait(blocker),
+            Some(w) if *w.key != *key => self.cancel_wait(id),
+            _ => {}
         }
         self.locks.enqueue(key, id, mode);
+        self.waits = self.waits.wrapping_add(1);
         let txn = self.txns.get_mut(&id).expect("active");
-        txn.waiting = Some((Box::from(key), mode));
+        txn.waiting = Some(Waiting {
+            key: Box::from(key),
+            mode,
+            number: self.waits,
+        });
         Step::Wait(blocker)
     }
 
     /// `id` got `mode` on `key`: it no longer waits, for it or for what it asked before.
     pub(super) fn stop_waiting(&mut self, id: TxnId, key: &[u8], mode: LockMode) {
         let txn = self.txns.get_mut(&id).expect("active");
-        if let Some((k, m)) = txn.waiting.take() {
-            let granted = *k == *key && m == mode;
-            self.locks.dequeue(&k, id, granted, &mut self.woken);
+        if let Some(w) = txn.waiting.take() {
+            let granted = *w.key == *key && w.mode == mode;
+            self.locks.dequeue(&w.key, id, granted, &mut self.woken);
         }
     }
 
@@ -105,23 +115,189 @@ impl Engine {
     /// Called when a waiter's `deadlock_timeout` expires: if its wait closes
     /// a cycle, it fails with `40P01`, as the waiter does in Postgres.
     pub fn check_deadlock(&mut self, id: TxnId) -> Result<(), TxnError> {
-        let Some((key, mode)) = self.txns.get(&id).and_then(|t| t.waiting.clone()) else {
-            return Ok(());
-        };
-        let mut stack: Vec<TxnId> = self.locks.blockers(&key, id, mode).collect();
-        let mut seen: Vec<TxnId> = Vec::new();
-        while let Some(t) = stack.pop() {
-            if t == id {
-                return Err(self.fail(id, TxnError::Deadlock));
-            }
-            if seen.contains(&t) {
-                continue;
-            }
-            seen.push(t);
-            if let Some((k, m)) = self.txns.get(&t).and_then(|x| x.waiting.as_ref()) {
-                stack.extend(self.locks.blockers(k, t, *m));
-            }
+        if self.behind(id, false, &mut 0).back {
+            return Err(self.fail(id, TxnError::Deadlock));
         }
         Ok(())
+    }
+
+    /// Whom `id` waits for, through others or not, by the shortest ways. Unless `whole`, it stops
+    /// once one leads back to `id`. `work` grows by the locks and waits looked at: each queue is
+    /// gone through once for each mode, however many wait in it.
+    pub(crate) fn behind(&self, id: TxnId, whole: bool, work: &mut usize) -> Behind {
+        let mut all = Behind::default();
+        let mut walks: BTreeMap<&[u8], Walk<'_>> = BTreeMap::new();
+        let mut next = VecDeque::from([id]);
+        while let Some(t) = next.pop_front() {
+            *work += 1;
+            let Some(w) = self.waiting(t) else {
+                all.ends.push(t);
+                continue;
+            };
+            let walk = walks.entry(&w.key).or_insert_with(|| {
+                let walk = self.locks.walk(&w.key);
+                *work += walk.len();
+                walk
+            });
+            let holds = self.holds(t, &w.key);
+            // Its own look left `id` out, if it waits for what it holds: it is asked for by name.
+            let id_holds = self.holds(id, &w.key);
+            all.back |= t != id && walk.waits_for(t, w.mode, holds, id, id_holds);
+            if all.back && !whole {
+                break;
+            }
+            *work += walk.blockers(t, w.mode, holds, |b| {
+                if b != id {
+                    all.from.entry(b).or_insert_with(|| {
+                        next.push_back(b);
+                        t
+                    });
+                }
+            });
+        }
+        all
+    }
+
+    /// The way to `last`, which `b` reached.
+    pub(crate) fn way(&self, b: &Behind, last: TxnId) -> Chain {
+        let mut waits = Vec::new();
+        let mut at = last;
+        while let Some(&t) = b.from.get(&at) {
+            waits.push((t, self.waiting(t).expect("reached through it").number));
+            at = t;
+        }
+        waits.reverse();
+        Chain { waits, last }
+    }
+
+    fn holds(&self, id: TxnId, key: &[u8]) -> bool {
+        self.txns.get(&id).is_some_and(|t| t.locked.contains(key))
+    }
+
+    fn waiting(&self, id: TxnId) -> Option<&Waiting> {
+        self.txns.get(&id)?.waiting.as_ref()
+    }
+
+    /// The number of the wait `id` is in.
+    pub(crate) fn wait_of(&self, id: TxnId) -> Option<u32> {
+        Some(self.waiting(id)?.number)
+    }
+
+    /// Whether everyone in `c` is still in the same wait, for the next.
+    pub(crate) fn still_waits(&self, c: &Chain) -> bool {
+        let next = c.waits.iter().skip(1).map(|(t, _)| *t).chain([c.last]);
+        c.waits.iter().zip(next).all(|(&(t, number), next)| {
+            let w = self.waiting(t).filter(|w| w.number == number);
+            w.is_some_and(|w| self.locks.blockers(&w.key, t, w.mode).any(|b| b == next))
+        })
+    }
+
+    /// `id` is the victim of a deadlock over groups.
+    pub(crate) fn fail_deadlock(&mut self, id: TxnId) {
+        self.fail(id, TxnError::Deadlock);
+    }
+}
+
+/// Whom a transaction waits for, through others or not.
+#[derive(Debug, Default)]
+pub(crate) struct Behind {
+    /// Who was reached, and through whom.
+    pub from: BTreeMap<TxnId, TxnId>,
+    /// Those of them that wait for nobody here.
+    pub ends: Vec<TxnId>,
+    /// Whether it waits for itself.
+    pub back: bool,
+}
+
+/// Transactions of one leader that wait each for the next.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Chain {
+    /// Each with the number of its wait.
+    pub waits: Vec<(TxnId, u32)>,
+    /// Whom the last of them waits for.
+    pub last: TxnId,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use pscale_sim::Entropy;
+
+    use super::*;
+    use crate::{BeginOptions, Isolation, Settings};
+
+    /// Whom `id` waits for, itself too if so, and those of them that wait for nobody.
+    fn slow(e: &Engine, id: TxnId) -> (BTreeSet<TxnId>, BTreeSet<TxnId>) {
+        let (mut seen, mut ends, mut next) = (BTreeSet::new(), BTreeSet::new(), vec![id]);
+        while let Some(t) = next.pop() {
+            match e.waiting(t) {
+                None => drop(ends.insert(t)),
+                Some(w) => {
+                    let all = e.locks.blockers(&w.key, t, w.mode);
+                    next.extend(all.filter(|b| seen.insert(*b)));
+                }
+            }
+        }
+        (seen, ends)
+    }
+
+    #[test]
+    fn a_walk_finds_what_every_lock_looked_at_finds() {
+        let modes = [
+            LockMode::KeyShare,
+            LockMode::Share,
+            LockMode::NoKeyUpdate,
+            LockMode::Update,
+        ];
+        let (mut cycles, mut ways) = (0, 0);
+        for seed in 0..2_000 {
+            let mut r = Entropy::new(seed);
+            let mut e = Engine::new(Settings::default(), Timestamp::ZERO);
+            let ids: Vec<_> = (0..2 + r.below(8))
+                .map(|_| e.begin(BeginOptions::new(Isolation::ReadCommitted)))
+                .collect();
+            for _ in 0..r.below(40) {
+                let id = ids[r.below(ids.len() as u64) as usize];
+                let (key, mode) = (
+                    [0, 0, 0, 0, 0, 0, 0, 1, r.below(4) as u8],
+                    modes[r.below(4) as usize],
+                );
+                if e.wait_of(id).is_none() {
+                    let _ = e.lock_object(id, &key, mode);
+                }
+            }
+            for id in ids.iter().filter(|id| e.wait_of(**id).is_some()) {
+                let (mut seen, ends) = slow(&e, *id);
+                let b = e.behind(*id, true, &mut 0);
+                assert_eq!(b.back, seen.remove(id), "seed {seed}: {id}");
+                assert_eq!(b.back, e.behind(*id, false, &mut 0).back, "seed {seed}");
+                assert!(b.from.keys().eq(&seen), "seed {seed}: {id}");
+                assert_eq!(BTreeSet::from_iter(b.ends.iter().copied()), ends);
+                for to in seen {
+                    let way = e.way(&b, to);
+                    assert_eq!((way.waits[0].0, way.last), (*id, to), "seed {seed}");
+                    assert!(e.still_waits(&way), "seed {seed}: {way:?}");
+                    ways += 1;
+                }
+                cycles += usize::from(b.back);
+            }
+        }
+        assert!(cycles > 500 && ways > 500, "{cycles} and {ways}");
+    }
+
+    /// A row that many wait for costs each search one look at its queue.
+    #[test]
+    fn a_long_queue_is_gone_through_once() {
+        let mut e = Engine::new(Settings::default(), Timestamp::ZERO);
+        let key = [0, 0, 0, 0, 0, 0, 0, 1, 1];
+        let mut last = 0;
+        for _ in 0..1_000 {
+            last = e.begin(BeginOptions::new(Isolation::ReadCommitted));
+            let _ = e.lock_object(last, &key, LockMode::Update);
+        }
+        let mut work = 0;
+        assert_eq!(e.behind(last, true, &mut work).ends.len(), 1);
+        assert!(work < 3_000, "{work}");
     }
 }

@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -79,6 +79,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-65 | **Two-phase commit across groups:** the first written group decides; committed once every group's prepare is durable, answered then; the decider logs the outcome before it tells the others. A branch is named by the leader that opened it, so "no" is final and needs no record. Real-time order by commit wait on a bounded clock, without read restarts |
 | OQ-66 | Built-in functions run from a **table keyed by `pg_proc` OID**, each entry a batch kernel and its scalar twin made by one macro; every type of FR-T1 gets a dense column where it has a fixed width, and shares the bytes column where it has not; time zones come from pinned IANA data |
 | OQ-67 | A warm point read finds its row through **head tables**: the few key bytes behind a shared prefix, side by side as integers, for the entries of a data block and the fences of an index partition. The file says only their shape; a decode makes them in the page. A row is handed on in the page it lies in, not copied |
+| OQ-68 | **Deadlocks across groups:** the leader where a wait has lasted `deadlock_timeout` asks group by group whom those in its way wait for; once that leads back it asks all of them again, and only if each is still in the same wait is it the victim, with `40P01` |
 
 ## Detail
 
@@ -2687,3 +2688,69 @@ short of NFR-L7's goal of 2x. Asked by Huy on 2026-12-22. Serves NFR-L7. Bytes:
 **Reopen if:** AC-139's point read is below 1.5x Postgres 17 on a quiet machine; a workload's cache
 hit rate falls by more than a point from the tables' 1/16 of its pages; or a profile on a node with tens of GiB of
 cache shows page walks among the top frames (then try huge pages again).
+
+### OQ-68: deadlocks across groups
+
+Decided while building M4.4. Inside one group the engine still walks its own lock table at once (OQ-44);
+this is for a cycle no single leader sees.
+
+**Decision**
+- **The waiter searches, and it is the victim,** as in Postgres: when its own `deadlock_timeout` expires, the
+  leader it waits at looks along the waits. Whoever closes the cycle last checks when the cycle is whole, so
+  every cycle has a waiter that finds it.
+- **The seeker asks; nobody forwards.** It asks each transaction in its way, by its name (OQ-65), whom it
+  waits for. The group where that one waits answers with those at the end of its local chain of waits, and
+  how each is reached. The seeker keeps whom it has seen, so each is asked once a round however many ways lead
+  to it.
+- **A cycle must be seen twice, the second time in its own order.** The waits were read at different times and
+  may never have been there at once. So the seeker looks at its own wait again, then asks for each next one
+  only once the one before is confirmed, each to be *the same wait* (a number, not only the same two
+  transactions). Whom a confirmed wait is for has waited without a break since it was first seen, so it
+  has let go of nothing and taken nothing: the cycle was there when the seeker looked at its own wait.
+- **The way back ends at the seeker,** also where it waits in the group that answers: past it the answer would
+  name only whom it waits for itself.
+- **One victim:** a waiter that is asking for its own cycle refuses another's question, unless the other has the
+  lower name; then it gives its own attempt up. One that confirms a wait does not ask while the
+  other still may, since its own failure, for another cycle, could make the other's needless. It asks for half
+  a second, says so in each question, and comes to nothing after that; the next attempt has twice as long, up
+  to 4 s.
+- **A promise holds for a cycle in one group too:** one that promised and closes such a cycle is not failed at
+  once, as its group's own check would, but looked at again when the promise ends.
+- **Any message may be lost.** A round without a result is followed by another after 0.5 s, 1 s, 2 s, up to 60 s,
+  for as long as the wait lasts. No answer is sent for a transaction that does not wait.
+- **A transaction waits in one group at a time,** as a Postgres backend waits for one lock. A statement
+  that locks rows in several groups must not wait in two of them at once.
+- **Bounds:** 1,000 transactions a search, 65,536 for all of a leader's, 10,000 waits an answer. Past
+  them a cycle may stay unseen until `lock_timeout`; Postgres has no such limit. From one
+  look to the next, ten a second, a leader goes through 10,000 locks and waits (and the queue it is at) for its own
+  rounds and for others' questions; the rest wait, 10,000 questions at most.
+  All questions about one transaction are answered from one walk, and a seeker's next round takes the place of its
+  last: with 1,000 or 3,500 waiters on each of two rows whose holders wait for each other the victim is known
+  within 1.8 s; a walk for each question took 51 s with 1,000 (simulated time). A cycle is confirmed one way after another, so one that
+  needs over 4 s for all is not ended: at 5 ms from group to group, 400 groups.
+- **Cost:** a wait shorter than `deadlock_timeout` (1 s) costs nothing. A longer one costs, for a row's
+  holder idle in its transaction, one question a round: 7 in the first minute. A walk goes through each queue
+  once for each lock mode, not once for each waiter: 2,000 waiters for one row take 0.84 s for all their first
+  checks, 67 s before, and no look takes over 3 ms (provisional).
+
+**Evidence**
+- `model/GroupDeadlock.tla`, three and four transactions: no victim without a cycle that was there, never two of
+  one, and every deadlock ends. Each of its six rules is shown to be needed. Two were missing in drafts:
+  TLC found the seeker's wait gone on behind another holder and come back, and reviews found the same of
+  a later member, which takes a fourth transaction to happen `[code]`.
+- `crates/txn/tests/deadlocks.rs` and `deadlock.rs`: 6,000 random schedules of up to nine transactions in
+  four groups against an oracle of their own, with no message late a
+  victim within 1.6 s; every ring of three and four over two groups; and each rule undone in the code fails a
+  test `[code]`.
+
+**Not chosen**
+- *Edge chasing as in Chandy, Misra and Haas,* probes forwarded from leader to leader (acid.md §4.1's first
+  text): the same row reached along many ways multiplies probes, and no one place knows the whole cycle to check
+  it again.
+- *One detector for the cell or the database:* one more role with a failover of its own, and work for waits
+  that are no deadlock.
+- *Wound-wait or wait-die:* aborts transactions that are in no deadlock, which Postgres never does.
+- *Only a timeout:* the same, and slower.
+
+**Reopen if:** statements lock in several groups in parallel; or searches take more than 1% of a leader's CPU
+in a workload with a hot row over groups; or a real cycle passes 1,000 transactions.
