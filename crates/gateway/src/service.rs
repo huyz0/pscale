@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_catalog::{Database, Directory};
+use pscale_crypto::SecureRandom;
+use pscale_exec::scalar::session::Session as Calls;
 use pscale_sim::{Clock, SimTime};
 use pscale_sql::cache::PlanCache;
 use pscale_store::Store;
@@ -53,11 +55,16 @@ pub(crate) struct Shared {
     pub(crate) deadlines: Arc<Deadlines>,
     open: Mutex<BTreeMap<u64, Arc<Open>>>,
     clock: Box<dyn Clock + Send + Sync>,
+    /// Makes a session its source of random bytes.
+    random: Randoms,
     next_row: AtomicI64,
     sessions: AtomicUsize,
     /// How many were ever opened: the last one's number.
     opened: AtomicU64,
 }
+
+/// Makes sources of random bytes that nobody can foretell: one for each session.
+pub type Randoms = fn() -> Box<dyn SecureRandom + Send>;
 
 /// A session counted, until dropped.
 pub(crate) struct Place(Arc<Shared>);
@@ -92,6 +99,12 @@ impl Shared {
         since_epoch(self.clock.now()).div_euclid(1_000)
     }
 
+    /// What the volatile functions of one session read.
+    pub(crate) fn calls(self: &Arc<Self>) -> Arc<Calls> {
+        let node = Arc::clone(self);
+        Arc::new(Calls::new(Box::new(move || node.now()), (self.random)()))
+    }
+
     /// An id for a row of a table without a primary key. They begin at the clock's nanoseconds,
     /// past any that an earlier process gave unless the clock went back; the insert notices.
     pub(crate) fn next_row_id(&self) -> i64 {
@@ -123,12 +136,14 @@ pub struct Gateway {
 
 impl Gateway {
     /// Serves the databases of `store` to `users`. `clock` counts from 1970-01-01, and `secret`
-    /// is a random value that stays the same from start to start.
+    /// is a random value that stays the same from start to start. `random` makes each session the
+    /// source of its UUIDs and of what it seeds `random()` with.
     pub async fn open(
         store: Store,
         clock: impl Clock + Send + Sync + 'static,
         users: BTreeMap<String, Verifier>,
         secret: [u8; 32],
+        random: Randoms,
         settings: Settings,
     ) -> std::result::Result<Self, pscale_catalog::Error> {
         let directory = Directory::open(store).await?;
@@ -140,6 +155,7 @@ impl Gateway {
                 open: Mutex::default(),
                 next_row: AtomicI64::new(since_epoch(clock.now()).max(1)),
                 clock: Box::new(clock),
+                random,
                 sessions: AtomicUsize::new(0),
                 opened: AtomicU64::new(0),
             }),

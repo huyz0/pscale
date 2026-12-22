@@ -300,7 +300,7 @@ fn type_size(oid: u32) -> i16 {
     match oid {
         types::BOOL => 1,
         types::INT2 => 2,
-        types::INT4 | types::DATE | types::FLOAT4 | types::OID => 4,
+        types::INT4 | types::DATE | types::FLOAT4 | types::OID | types::VOID => 4,
         types::INT8 | types::FLOAT8 | types::TIME | types::TIMESTAMP | types::TIMESTAMPTZ => 8,
         types::TIMETZ => 12,
         types::UUID | types::INTERVAL => 16,

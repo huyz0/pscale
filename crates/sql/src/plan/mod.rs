@@ -48,12 +48,28 @@ fn reorder(built: build::Built, want: &[ColId]) -> SqlResult<P> {
     Ok(built.plan)
 }
 
+/// Whether an expression of `inner`'s that differs from call to call would be computed other than
+/// once a row, or in another order than theirs, if `outer`, which only picks from them, computed it.
+fn draws_apart(inner: &P, outer: &[(X, String)]) -> bool {
+    let P::Project { exprs, .. } = inner else {
+        return false;
+    };
+    let is_drawn = |&i: &usize| exprs.get(i).is_some_and(|(e, _)| e.is_volatile());
+    let drawn = (0..exprs.len()).filter(is_drawn);
+    let read = outer.iter().filter_map(|(e, _)| match e {
+        X::Column(i) => Some(*i),
+        _ => None,
+    });
+    !drawn.eq(read.filter(is_drawn))
+}
+
 /// A projection of bare columns over another projection, as the one projection it amounts to.
 fn compose(p: P) -> P {
     match p {
         P::Project { input, exprs }
             if matches!(*input, P::Project { .. })
-                && exprs.iter().all(|(e, _)| matches!(e, X::Column(_))) =>
+                && exprs.iter().all(|(e, _)| matches!(e, X::Column(_)))
+                && !draws_apart(&input, &exprs) =>
         {
             let P::Project {
                 input: inner,

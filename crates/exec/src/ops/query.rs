@@ -16,6 +16,7 @@ use crate::memory::{MemoryBudget, Reservation};
 use crate::plan::{InitValue, Query};
 use crate::scalar::Style;
 use crate::scalar::eval::{Env, Init, LazyValues, eval_row};
+use crate::scalar::session::Session;
 use crate::types::{Datum, Schema};
 
 /// The init values of one run, each computed once: its value or its
@@ -162,6 +163,8 @@ pub struct Settings {
     pub style: Style,
     /// The transaction's start ([`Env::now`]).
     pub now: Option<i64>,
+    /// What volatile functions read ([`Env::session`]).
+    pub session: Option<Arc<Session>>,
     /// What its operators may keep in memory.
     pub budget: MemoryBudget,
     /// The session's request to stop.
@@ -194,6 +197,7 @@ fn lazy<'q>(
             init: Init::default(),
             style: &s.style,
             now: s.now,
+            session: s.session.as_deref(),
             budget: Some(&s.budget),
         },
         source,

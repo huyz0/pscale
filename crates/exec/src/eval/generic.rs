@@ -20,16 +20,47 @@ pub(super) fn per_row<'b>(
     sel: Sel<'_>,
     env: &Env<'_>,
 ) -> Result<Val<'b>> {
-    let mut out = Column::with_capacity(ty, batch.len)?;
-    // Only the columns the expression reads are turned into values.
+    let mut out = [Column::with_capacity(ty, batch.len)?];
+    fill(&[e], &mut out, batch, sel, env)?;
+    let [out] = out;
+    Ok(Val::Col(Cow::Owned(out)))
+}
+
+/// Evaluates all of `exprs` on one selected row after the other.
+pub(crate) fn rows(
+    exprs: &[&Expr],
+    batch: &Batch,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+) -> Result<Vec<Column>> {
+    let schema = super::schema_of(batch);
+    let mut out = exprs
+        .iter()
+        .map(|e| Column::with_capacity(e.ty(&schema)?, batch.len))
+        .collect::<Result<Vec<_>>>()?;
+    fill(exprs, &mut out, batch, sel, env)?;
+    Ok(out)
+}
+
+fn fill(
+    exprs: &[&Expr],
+    out: &mut [Column],
+    batch: &Batch,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+) -> Result<()> {
+    // Only the columns the expressions read are turned into values.
     let mut used = vec![false; batch.columns.len()];
-    e.visit(&mut |x| {
-        if let Expr::Column(i) = x {
-            used[*i] = true;
-        }
-    });
+    for e in exprs {
+        e.visit(&mut |x| {
+            if let Expr::Column(i) = x {
+                used[*i] = true;
+            }
+        });
+    }
     let mut row: Vec<Datum> = vec![Datum::Null; batch.columns.len()];
-    let mut room = Room::new(env.budget);
+    let mut rooms: Vec<Room<'_>> = out.iter().map(|_| Room::new(env.budget)).collect();
+    let nulls = |out: &mut [Column]| out.iter_mut().try_for_each(|c| c.push(&Datum::Null));
     let mut next = 0usize;
     let mut res = Ok(());
     sel.for_each(|i| {
@@ -37,7 +68,7 @@ pub(super) fn per_row<'b>(
             return;
         }
         while next < i {
-            res = out.push(&Datum::Null);
+            res = nulls(out);
             next += 1;
         }
         for (k, c) in batch.columns.iter().enumerate() {
@@ -45,19 +76,26 @@ pub(super) fn per_row<'b>(
                 row[k] = c.datum(i);
             }
         }
-        res = eval_row(e, &row, env).and_then(|v| {
-            if let (Values::Bytes { data, .. }, Some(b)) = (&out.values, v.bytes()) {
-                room.grow(data.len() + b.len())?;
+        for ((e, out), room) in exprs.iter().zip(out.iter_mut()).zip(&mut rooms) {
+            res = eval_row(e, &row, env).and_then(|v| {
+                if let (Values::Bytes { data, .. }, Some(b)) = (&out.values, v.bytes()) {
+                    room.grow(data.len() + b.len())?;
+                }
+                out.push(&v)
+            });
+            if res.is_err() {
+                return;
             }
-            out.push(&v)
-        });
+        }
         next = i + 1;
     });
     res?;
     while next < batch.len {
-        out.push(&Datum::Null)?;
+        nulls(out)?;
         next += 1;
     }
-    out.charge = room.charge();
-    Ok(Val::Col(Cow::Owned(out)))
+    for (out, room) in out.iter_mut().zip(rooms) {
+        out.charge = room.charge();
+    }
+    Ok(())
 }

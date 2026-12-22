@@ -8,11 +8,12 @@ pub mod common;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use pscale_crypto::{SecureRandom, SeededRandom};
 use pscale_gateway::{Gateway, Settings};
-use pscale_sim::{Clock, SimTime};
+use pscale_sim::{Clock, Entropy, SimTime};
 use pscale_store::Store;
 use pscale_wire::Server;
 use pscale_wire::scram::Verifier;
@@ -24,6 +25,13 @@ impl Clock for Since {
     fn now(&self) -> SimTime {
         SimTime::from_nanos(1_706_788_800_000_000_000) + self.0.elapsed()
     }
+}
+
+/// Another stream for each session.
+pub fn random() -> Box<dyn SecureRandom + Send> {
+    static SEED: AtomicU64 = AtomicU64::new(0);
+    let seed = SEED.fetch_add(1, Ordering::Relaxed);
+    Box::new(SeededRandom::new(Entropy::new(seed)))
 }
 
 /// A server that runs until dropped, with an empty database `o`.
@@ -84,7 +92,14 @@ pub fn start_with(store: Store, settings: Settings, workers: usize) -> Running {
         rt.block_on(async {
             let verifier = Verifier::from_password("secret", b"0123456789abcdef", 4096);
             let users = BTreeMap::from([("postgres".to_string(), verifier)]);
-            let g = Gateway::open(store.clone(), Since(start), users, [7; 32], settings);
+            let g = Gateway::open(
+                store.clone(),
+                Since(start),
+                users,
+                [7; 32],
+                random,
+                settings,
+            );
             let g = g.await.unwrap();
             g.ensure_database("o").await.unwrap();
             let deadlines = g.deadlines();

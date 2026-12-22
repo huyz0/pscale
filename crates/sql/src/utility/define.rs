@@ -122,6 +122,10 @@ impl<'a> Reader<'a> {
         let (table, name) = (self.table, &d.colname);
         let type_name = d.type_name.as_ref();
         let ty = column_type(type_name, self.sql)?;
+        if ty.is_some_and(|t| t.oid == types::VOID) {
+            let e = format!("column \"{name}\" has pseudo-type void");
+            return Err(SqlError::new(SqlState::INVALID_TABLE_DEFINITION, e));
+        }
         if ty.is_none() {
             self.refuse("this column type");
         }

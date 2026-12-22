@@ -6,7 +6,7 @@ use super::prefix::{Stop, first_failure};
 use super::{BoxedOp, Context, OUT_ROWS, Operator};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
-use crate::eval::{Val, eval, qual};
+use crate::eval::{Val, eval, per_row, qual};
 use crate::expr::Expr;
 use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Schema};
@@ -231,6 +231,9 @@ pub struct Project {
     /// not fit in the query's memory together.
     rest: Vec<u32>,
     piece: usize,
+    /// The expressions computed together, row by row: with several calls
+    /// that draw random numbers, the order they draw in is the rows'.
+    together: Vec<usize>,
 }
 
 impl Project {
@@ -247,7 +250,14 @@ impl Project {
             .iter()
             .map(|&i| i != usize::MAX && picks.iter().filter(|&&p| p == i).count() > 1)
             .collect();
+        let calls: Vec<usize> = exprs.iter().map(Expr::volatile_calls).collect();
+        let together = if calls.iter().sum::<usize>() > 1 {
+            (0..calls.len()).filter(|&k| calls[k] > 0).collect()
+        } else {
+            Vec::new()
+        };
         Project {
+            together,
             computed: Vec::with_capacity(exprs.len()),
             input,
             exprs,
@@ -287,7 +297,7 @@ impl Operator for Project {
         let n = self.batch.len;
         // Plain column references move (or, read twice, clone); the rest
         // evaluate over the live rows, all before any column moves.
-        let (exprs, batch, env) = (&self.exprs, &self.batch, &cx.env);
+        let (exprs, batch, env) = ((&self.exprs[..], &self.together[..]), &self.batch, &cx.env);
         if let Err(e) = compute(exprs, batch, batch.live(), env, &mut self.computed) {
             // The columns before the one that failed hold their memory.
             self.computed.clear();
@@ -343,23 +353,31 @@ impl Operator for Project {
     }
 }
 
-/// Evaluates every expression that is not a plain column over `sel`.
+/// Evaluates every expression that is not a plain column over `sel`, those
+/// numbered by the second list row by row.
 fn compute(
-    exprs: &[Expr],
+    (exprs, together): (&[Expr], &[usize]),
     batch: &Batch,
     sel: Sel<'_>,
     env: &Env<'_>,
     out: &mut Vec<Option<Column>>,
 ) -> Result<()> {
     out.clear();
-    for e in exprs {
+    for (k, e) in exprs.iter().enumerate() {
         out.push(match e {
             Expr::Column(_) => None,
+            _ if together.contains(&k) => None,
             _ => Some(match eval(e, batch, sel, env)? {
                 Val::Col(c) => c.into_owned(),
                 Val::Const(d, ty) => crate::eval::broadcast(&d, ty, batch.len, sel, env.budget)?,
             }),
         });
+    }
+    if !together.is_empty() {
+        let each: Vec<&Expr> = together.iter().map(|&k| &exprs[k]).collect();
+        for (k, c) in together.iter().zip(per_row(&each, batch, sel, env)?) {
+            out[*k] = Some(c);
+        }
     }
     Ok(())
 }

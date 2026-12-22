@@ -72,7 +72,7 @@ fn encode_row(row: &[Datum], schema: &[Field], out: &mut Vec<u8>) -> Result<()> 
                 out.extend_from_slice(&x.mantissa.to_le_bytes());
                 out.extend_from_slice(&x.scale.to_le_bytes());
             }
-            (TypeKind::Text | TypeKind::Varchar, Datum::Text(s))
+            (TypeKind::Text | TypeKind::Varchar | TypeKind::Void, Datum::Text(s))
             | (TypeKind::Bpchar, Datum::Bpchar(s)) => push_bytes(out, s.as_bytes())?,
             (TypeKind::Bytea, Datum::Bytea(b)) => push_bytes(out, b)?,
             (k, d) => {
@@ -228,7 +228,11 @@ impl Decoder {
                     (TypeKind::Timestamp | TypeKind::TimestampTz, false) => Step::Skip(8),
                     (TypeKind::Numeric, false) => Step::Skip(18),
                     (
-                        TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Bytea,
+                        TypeKind::Text
+                        | TypeKind::Varchar
+                        | TypeKind::Void
+                        | TypeKind::Bpchar
+                        | TypeKind::Bytea,
                         false,
                     ) => Step::SkipVar,
                     (TypeKind::Bool, true) => Step::Bool,
@@ -238,7 +242,10 @@ impl Decoder {
                     (TypeKind::Timestamp | TypeKind::TimestampTz, true) => Step::I64,
                     (TypeKind::Float8, true) => Step::F64,
                     (TypeKind::Numeric, true) => Step::Numeric,
-                    (TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar, true) => Step::Bytes,
+                    (
+                        TypeKind::Text | TypeKind::Varchar | TypeKind::Void | TypeKind::Bpchar,
+                        true,
+                    ) => Step::Bytes,
                     (k, _) => return Err(ExecError::unsupported(format!("type {}", k.name()))),
                 })
             })

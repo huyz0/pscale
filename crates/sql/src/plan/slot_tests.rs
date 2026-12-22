@@ -13,6 +13,7 @@ fn datum(value: Value, ty: u32) -> Datum {
         init: Init::Values(&[]),
         style: Default::default(),
         now: None,
+        session: None,
         budget: None,
     };
     let slot = Slot {

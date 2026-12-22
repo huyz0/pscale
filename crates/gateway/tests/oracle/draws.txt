@@ -1,0 +1,111 @@
+# Functions whose every call is another: random numbers, UUIDs and the clock. After setseed, each
+# row draws what Postgres draws for it.
+create table d (id int primary key, x float8, u uuid default gen_random_uuid(), at timestamptz default clock_timestamp())
+insert into d (id) values (1), (2), (3), (4), (5), (6), (7), (8), (9), (10)
+select count(distinct u), count(distinct at) > 1, min(substr(u::text, 15, 1)), max(substr(u::text, 15, 1)), bool_and(substr(u::text, 20, 1) in ('8', '9', 'a', 'b')) from d
+select setseed(0.5)
+select random()
+select id, random() from d
+select random(), id, random() from d where id < 6
+select id, random() + random(), case when id % 2 = 0 then random() else -random() end from d
+select round(random_normal()::numeric, 10) from d
+select round(random_normal(mean => 1, stddev => 0.1)::numeric, 10) from d
+select random_normal(3, 0), random_normal(stddev => 0)
+select random(1, 6), random(-2147483648, 2147483647), random(-9223372036854775808, 9223372036854775807) from d
+select random(-1e30, 1e30) from d
+select random(-0.4, 0.4), random(0, 1 - 1e-30), random(0, 0.9), random(-12345.678, 99999999999999999999.5) from d
+select random(0, id * 1000.05), random(id, id + 1), random(id * 10000000000, id * 10000000007) from d
+select random(3.14, 3.140), random(7, 7), random(1000000000001, 1000000000001)
+select random(0.0001, 0.0002), random(0, 10000), random(0.00, 10000.00) from d where id < 4
+select setseed(-1), setseed(1)
+select random()
+select setseed(0)::text = '', length(setseed(0.25)::text)
+select random()
+select setseed(id / 10.0), random() from d
+select setseed(null), random(1, null), random(null, 2.5), random_normal(null)
+select setseed(1.5)
+select setseed(-1.0000001)
+select setseed('nan')
+select setseed('-infinity')
+select random(1, 0)
+select random(1000000000001, 1000000000000)
+select random(-2.0, -3.0)
+select random('NaN'::numeric, 10)
+select random('-Inf'::numeric, 0)
+select random(0, 'NaN'::numeric)
+select random(0, 'Inf'::numeric)
+select setseed(0.5)
+select id from d where random() < 0.5
+select id from d where id > 3 and random() < 0.5
+select id from d order by random()
+select id, x from (select id, random() as x from d) s where x > 0.5
+update d set x = random()
+select id, x from d order by id
+insert into d (id, x) select id + 10, random(1, 100) from d returning id, x
+delete from d where id > 10 and random(0, 0) = 0
+select count(*) from d where random() is null
+select count(*) from d a, d b where random(0, 0) = 0 and a.id = b.id
+select count(*) from d where id = random(3, 3)
+select count(distinct random()), count(distinct now()), count(distinct statement_timestamp()) from d
+select bool_and(x = y) from (select x, x as y from (select random() as x from d) s) s
+select sum(random()) = sum(random()), sum(x) = sum(x) from d
+select count(*) from (select random() as r, count(*) from d group by random()) s
+select count(*) from d where (select random()) between 0 and 1
+select random() in (2, 3), random() between 0 and 1, nullif(random(0, 0), 0), coalesce(null, random(0, 0))
+select clock_timestamp() >= statement_timestamp(), statement_timestamp() = now(), clock_timestamp() < now() + interval '1 hour'
+select length(timeofday()) between 32 and 36, timeofday() like '%.______ 20__ %'
+begin
+select statement_timestamp() > now(), transaction_timestamp() = now()
+commit
+select statement_timestamp() = now()
+create table v (a void)
+select 'x'::void
+\parse r [23] select random($1, $1), $1 + random(0, 0), setseed(0.5) where random() < 1
+\describe s r
+\bind - r ['5'] [0]
+\describe p -
+\execute - 0
+\bind - r ['5'] [1]
+\execute - 0
+\sync
+select setseed(0.5)
+select id, random() from d order by id desc limit 3
+select count(*) from d where exists (select random() from d) and x = any (select x from d where random() >= 0)
+select id from d where random(id, id) in (select id from d where id < 3)
+select setseed(0.5)
+select case random(1, 2) when 1 then 'a' when 2 then 'b' else 'impossible' end from d
+select id from d where case random(1, 2) when 1 then false when 2 then false else true end
+update d set x = case random(1, 2) when 1 then 1 when 2 then 2 else 3 end
+select count(*) from d where x = 3
+select case floor(random() * 2) when 0 then 'a' when 1 then 'b' when null then 'c' else 'impossible' end = 'impossible' from d
+select case random(1, 1) when 1 then 'a' when 1.5 then 'b' end
+select setseed(0.3)
+select case (select random(1, 2)) when 1 then 'a' when 2 then 'b' else 'impossible' end from d
+select case (select random(1, 2) from d limit 1) + 1 when 2 then 'a' when 3 then 'b' else 'impossible' end
+select setseed(count(*)) from d group by 1
+select setseed(0.5)
+select b, a from (select random(1, 100) as a, random(1, 100) as b from d) s
+select a, 1, b from (select random(1, 100) as a, random(1, 100) as b from d) s
+select distinct setseed(0) from d
+select distinct * from (select id, setseed(0) from d) s
+select setseed(0) from d group by setseed(0)
+select setseed(0) from d group by 1
+select count(distinct setseed(0)) from d
+select id from d order by setseed(0)
+select setseed(0) from d order by 1 desc
+select setseed(0.5)
+select id, random(1, 100) from d order by x, id desc
+select id from d where random() < 0.6 and random() < 0.6
+create table at (t timestamptz)
+\parse late [] select now() > max(t), statement_timestamp() > max(t) from at
+\sync
+insert into at values (clock_timestamp())
+\describe s late
+\bind - late [] []
+\execute - 0
+\sync
+drop table at
+\parse v [] select $1::void
+\bind - v [''] []
+\sync
+drop table d

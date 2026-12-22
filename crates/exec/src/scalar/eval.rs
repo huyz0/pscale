@@ -4,6 +4,7 @@
 use super::Style;
 pub use super::init::{Init, LazyValues};
 use super::ops;
+use super::session::Session;
 use crate::error::{ExecError, Result, SqlState};
 use crate::eval::room::Held;
 use crate::expr::{BinaryOp, Expr, UnaryOp};
@@ -24,6 +25,8 @@ pub struct Env<'a> {
     /// for `now()` and its kin and for `now`, `today`, `yesterday` and
     /// `tomorrow` in input; `None` refuses them with `0A000`.
     pub now: Option<i64>,
+    /// What volatile functions read; `None` refuses them with `0A000`.
+    pub session: Option<&'a Session>,
     /// What large results are counted against; `None` counts nothing.
     pub budget: Option<&'a MemoryBudget>,
 }

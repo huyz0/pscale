@@ -144,6 +144,11 @@ fn database(master: &Key, db: u64) -> Key {
     master.derive(b"db", &[&db.to_be_bytes()])
 }
 
+/// The module's generator, for one session.
+pub(crate) fn secure_random() -> Box<dyn SecureRandom + Send> {
+    Box::new(ModuleRandom::new())
+}
+
 /// 128 random bits, for the name of a file.
 ///
 /// # Panics

@@ -1,0 +1,631 @@
+> create table d (id int primary key, x float8, u uuid default gen_random_uuid(), at timestamptz default clock_timestamp())
+done CREATE TABLE
+ready I
+> insert into d (id) values (1), (2), (3), (4), (5), (6), (7), (8), (9), (10)
+done INSERT 0 10
+ready I
+> select count(distinct u), count(distinct at) > 1, min(substr(u::text, 15, 1)), max(substr(u::text, 15, 1)), bool_and(substr(u::text, 20, 1) in ('8', '9', 'a', 'b')) from d
+columns count:20:8:-1:0 ?column?:16:1:-1:0 min:25:-1:-1:0 max:25:-1:-1:0 bool_and:16:1:-1:0
+row 10 | t | 4 | 4 | t
+done SELECT 1
+ready I
+> select setseed(0.5)
+columns setseed:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> select random()
+columns random:701:8:-1:0
+row 0.9851677175347999
+done SELECT 1
+ready I
+> select id, random() from d
+columns id:23:4:-1:0 random:701:8:-1:0
+row 1 | 0.825301858027981
+row 2 | 0.12974610012450416
+row 3 | 0.16356291958601088
+row 4 | 0.6476186144084
+row 5 | 0.8822771983038762
+row 6 | 0.1404566845227775
+row 7 | 0.15619865764623442
+row 8 | 0.5145227426983392
+row 9 | 0.7712969548127826
+row 10 | 0.48403393317276766
+done SELECT 10
+ready I
+> select random(), id, random() from d where id < 6
+columns random:701:8:-1:0 id:23:4:-1:0 random:701:8:-1:0
+row 0.9709894670705799 | 1 | 0.45481208559326447
+row 0.5385999182909114 | 2 | 0.7495564594841835
+row 0.4405985622389268 | 3 | 0.7424392403425444
+row 0.5835833950950005 | 4 | 0.9005839449158886
+row 0.8545986941779253 | 5 | 0.04538394427044845
+done SELECT 5
+ready I
+> select id, random() + random(), case when id % 2 = 0 then random() else -random() end from d
+columns id:23:4:-1:0 ?column?:701:8:-1:0 case:701:8:-1:0
+row 1 | 0.6170330602299974 | -0.9463511864902543
+row 2 | 0.9550667555691079 | 0.5891919642056744
+row 3 | 1.2129690726819526 | -0.6149010658310774
+row 4 | 1.2458128729709612 | 0.93425784656777
+row 5 | 1.0384905489512206 | -0.6032603136201364
+row 6 | 0.7400728983869969 | 0.9299038143151015
+row 7 | 0.7203132821229126 | -0.1574718226530334
+row 8 | 1.5850603303141921 | 0.09519684865071998
+row 9 | 0.8965895374741772 | -0.11707072541996966
+row 10 | 0.6491244705574781 | 0.5383793724073065
+done SELECT 10
+ready I
+> select round(random_normal()::numeric, 10) from d
+columns round:1700:-1:-1:0
+row 0.5791970017
+row 0.2778043566
+row -0.8971767783
+row 0.3964108003
+row 0.6921254215
+row -0.1652741837
+row -0.5679568790
+row -0.4141264245
+row -0.3783293267
+row 0.2293131922
+done SELECT 10
+ready I
+> select round(random_normal(mean => 1, stddev => 0.1)::numeric, 10) from d
+columns round:1700:-1:-1:0
+row 0.9030849908
+row 1.0148171483
+row 0.8723310992
+row 0.9603304772
+row 0.9560924753
+row 0.9566665957
+row 0.9417240613
+row 1.0416374693
+row 1.0547460656
+row 1.0565355226
+done SELECT 10
+ready I
+> select random_normal(3, 0), random_normal(stddev => 0)
+columns random_normal:701:8:-1:0 random_normal:701:8:-1:0
+row 3 | 0
+done SELECT 1
+ready I
+> select random(1, 6), random(-2147483648, 2147483647), random(-9223372036854775808, 9223372036854775807) from d
+columns random:23:4:-1:0 random:23:4:-1:0 random:20:8:-1:0
+row 3 | 1736562798 | -4892935391364316125
+row 1 | -740116631 | 7717954696464795366
+row 4 | 942109007 | -1098147048702415971
+row 1 | 971406585 | 2709320417952529696
+row 6 | 1351602990 | 9174203996364877322
+row 3 | -1196990308 | 3699578794706358361
+row 1 | -2116620040 | -5870028856798502256
+row 3 | 305983813 | -3901564134914793269
+row 5 | -1351749718 | 8064863083105604853
+row 3 | 834404943 | -2237184779672576606
+done SELECT 10
+ready I
+> select random(-1e30, 1e30) from d
+columns random:1700:-1:-1:0
+row 390432726959360940080114615131
+row -528947785546255151433331302561
+row 821326565232289301378442056764
+row -829596699318009946594014181788
+row -506523335175981861629613890831
+row -654202415471319907741412517410
+row 964596165581059632117298316519
+row -737891655624665807182598669399
+row 23180126637154245787480075710
+row 642887421417972891629171793493
+done SELECT 10
+ready I
+> select random(-0.4, 0.4), random(0, 1 - 1e-30), random(0, 0.9), random(-12345.678, 99999999999999999999.5) from d
+columns random:1700:-1:-1:0 random:1700:-1:-1:0 random:1700:-1:-1:0 random:1700:-1:-1:0
+row 0.0 | 0.431480342655738430021723823217 | 0.9 | 95922485964039510624.073
+row -0.1 | 0.512446444284795534946689014254 | 0.0 | 20430976403423360136.918
+row 0.0 | 0.917537262621920894947825136586 | 0.2 | 63946822568403465111.586
+row 0.1 | 0.673147256531270486078815095578 | 0.8 | 16413908582797374548.904
+row 0.1 | 0.451496560229763899712688949121 | 0.3 | 10422009837187522591.023
+row 0.1 | 0.022633905560147780796873390029 | 0.1 | 59278484528478775035.140
+row -0.3 | 0.200104318073443333972175878006 | 0.8 | 22030000414203761833.283
+row -0.2 | 0.750553246273768945188207552915 | 0.1 | 54284387642887174140.297
+row 0.4 | 0.111914188987986376990362685574 | 0.1 | 61610566384104846192.344
+row -0.4 | 0.130041161005134961735183389475 | 0.7 | 75358130564333122205.071
+done SELECT 10
+ready I
+> select random(0, id * 1000.05), random(id, id + 1), random(id * 10000000000, id * 10000000007) from d
+columns random:1700:-1:-1:0 random:23:4:-1:0 random:20:8:-1:0
+row 595.52 | 2 | 10000000005
+row 731.59 | 3 | 20000000013
+row 1308.57 | 4 | 30000000002
+row 1120.93 | 4 | 40000000005
+row 1502.75 | 6 | 50000000019
+row 1343.57 | 7 | 60000000042
+row 6428.02 | 8 | 70000000032
+row 4576.34 | 9 | 80000000037
+row 8774.86 | 9 | 90000000002
+row 3521.54 | 10 | 100000000048
+done SELECT 10
+ready I
+> select random(3.14, 3.140), random(7, 7), random(1000000000001, 1000000000001)
+columns random:1700:-1:-1:0 random:23:4:-1:0 random:20:8:-1:0
+row 3.140 | 7 | 1000000000001
+done SELECT 1
+ready I
+> select random(0.0001, 0.0002), random(0, 10000), random(0.00, 10000.00) from d where id < 4
+columns random:1700:-1:-1:0 random:23:4:-1:0 random:1700:-1:-1:0
+row 0.0001 | 778 | 4450.45
+row 0.0001 | 6675 | 3010.29
+row 0.0002 | 2299 | 4829.70
+done SELECT 3
+ready I
+> select setseed(-1), setseed(1)
+columns setseed:2278:4:-1:0 setseed:2278:4:-1:0
+row  | 
+done SELECT 1
+ready I
+> select random()
+columns random:701:8:-1:0
+row 0.3978842227698167
+done SELECT 1
+ready I
+> select setseed(0)::text = '', length(setseed(0.25)::text)
+columns ?column?:16:1:-1:0 length:23:4:-1:0
+row t | 0
+done SELECT 1
+ready I
+> select random()
+columns random:701:8:-1:0
+row 0.19726358498438978
+done SELECT 1
+ready I
+> select setseed(id / 10.0), random() from d
+columns setseed:2278:4:-1:0 random:701:8:-1:0
+row  | 0.7345507212519062
+row  | 0.9122153483715318
+row  | 0.662926946301782
+row  | 0.6722690410337004
+row  | 0.9851677175347999
+row  | 0.3509428661522387
+row  | 0.6430929329734036
+row  | 0.9817781805864059
+row  | 0.4518716493079147
+row  | 0.3978842227698167
+done SELECT 10
+ready I
+> select setseed(null), random(1, null), random(null, 2.5), random_normal(null)
+columns setseed:2278:4:-1:0 random:23:4:-1:0 random:1700:-1:-1:0 random_normal:701:8:-1:0
+row null | null | null | null
+done SELECT 1
+ready I
+> select setseed(1.5)
+columns setseed:2278:4:-1:0
+error | S ERROR | C 22023 | M setseed parameter 1.5 is out of allowed range [-1,1]
+ready I
+> select setseed(-1.0000001)
+columns setseed:2278:4:-1:0
+error | S ERROR | C 22023 | M setseed parameter -1 is out of allowed range [-1,1]
+ready I
+> select setseed('nan')
+columns setseed:2278:4:-1:0
+error | S ERROR | C 22023 | M setseed parameter NaN is out of allowed range [-1,1]
+ready I
+> select setseed('-infinity')
+columns setseed:2278:4:-1:0
+error | S ERROR | C 22023 | M setseed parameter -Infinity is out of allowed range [-1,1]
+ready I
+> select random(1, 0)
+columns random:23:4:-1:0
+error | S ERROR | C 22023 | M lower bound must be less than or equal to upper bound
+ready I
+> select random(1000000000001, 1000000000000)
+columns random:20:8:-1:0
+error | S ERROR | C 22023 | M lower bound must be less than or equal to upper bound
+ready I
+> select random(-2.0, -3.0)
+columns random:1700:-1:-1:0
+error | S ERROR | C 22023 | M lower bound must be less than or equal to upper bound
+ready I
+> select random('NaN'::numeric, 10)
+columns random:1700:-1:-1:0
+error | S ERROR | C 22023 | M lower bound cannot be NaN
+ready I
+> select random('-Inf'::numeric, 0)
+columns random:1700:-1:-1:0
+error | S ERROR | C 22023 | M lower bound cannot be infinity
+ready I
+> select random(0, 'NaN'::numeric)
+columns random:1700:-1:-1:0
+error | S ERROR | C 22023 | M upper bound cannot be NaN
+ready I
+> select random(0, 'Inf'::numeric)
+columns random:1700:-1:-1:0
+error | S ERROR | C 22023 | M upper bound cannot be infinity
+ready I
+> select setseed(0.5)
+columns setseed:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> select id from d where random() < 0.5
+columns id:23:4:-1:0
+row 3
+row 4
+row 7
+row 8
+done SELECT 4
+ready I
+> select id from d where id > 3 and random() < 0.5
+columns id:23:4:-1:0
+row 4
+row 6
+row 9
+done SELECT 3
+ready I
+> select id from d order by random()
+columns id:23:4:-1:0
+row 4
+row 9
+row 6
+row 5
+row 1
+row 10
+row 8
+row 3
+row 2
+row 7
+done SELECT 10
+ready I
+> select id, x from (select id, random() as x from d) s where x > 0.5
+columns id:23:4:-1:0 x:701:8:-1:0
+row 1 | 0.9849883558530457
+row 3 | 0.6149010658310774
+row 4 | 0.7399352534885313
+row 5 | 0.5058776194824299
+row 6 | 0.93425784656777
+row 7 | 0.9318721313469758
+row 9 | 0.6032603136201364
+row 10 | 0.6289440011066079
+done SELECT 8
+ready I
+> update d set x = random()
+done UPDATE 10
+ready I
+> select id, x from d order by id
+columns id:23:4:-1:0 x:701:8:-1:0
+row 1 | 0.111128897280389
+row 2 | 0.9299038143151015
+row 3 | 0.4887558781431425
+row 4 | 0.2315574039797701
+row 5 | 0.1574718226530334
+row 6 | 0.8271466435108188
+row 7 | 0.7579136868033733
+row 8 | 0.09519684865071998
+row 9 | 0.3401614093223926
+row 10 | 0.5564281281517847
+done SELECT 10
+ready I
+> insert into d (id, x) select id + 10, random(1, 100) from d returning id, x
+columns id:23:4:-1:0 x:701:8:-1:0
+row 11 | 15
+row 12 | 30
+row 13 | 54
+row 14 | 69
+row 15 | 59
+row 16 | 76
+row 17 | 5
+row 18 | 94
+row 19 | 97
+row 20 | 12
+done INSERT 0 10
+ready I
+> delete from d where id > 10 and random(0, 0) = 0
+done DELETE 10
+ready I
+> select count(*) from d where random() is null
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select count(*) from d a, d b where random(0, 0) = 0 and a.id = b.id
+columns count:20:8:-1:0
+row 10
+done SELECT 1
+ready I
+> select count(*) from d where id = random(3, 3)
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> select count(distinct random()), count(distinct now()), count(distinct statement_timestamp()) from d
+columns count:20:8:-1:0 count:20:8:-1:0 count:20:8:-1:0
+row 10 | 1 | 1
+done SELECT 1
+ready I
+> select bool_and(x = y) from (select x, x as y from (select random() as x from d) s) s
+columns bool_and:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select sum(random()) = sum(random()), sum(x) = sum(x) from d
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | t
+done SELECT 1
+ready I
+> select count(*) from (select random() as r, count(*) from d group by random()) s
+columns count:20:8:-1:0
+row 10
+done SELECT 1
+ready I
+> select count(*) from d where (select random()) between 0 and 1
+columns count:20:8:-1:0
+row 10
+done SELECT 1
+ready I
+> select random() in (2, 3), random() between 0 and 1, nullif(random(0, 0), 0), coalesce(null, random(0, 0))
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 nullif:23:4:-1:0 coalesce:23:4:-1:0
+row f | t | null | 0
+done SELECT 1
+ready I
+> select clock_timestamp() >= statement_timestamp(), statement_timestamp() = now(), clock_timestamp() < now() + interval '1 hour'
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | t
+done SELECT 1
+ready I
+> select length(timeofday()) between 32 and 36, timeofday() like '%.______ 20__ %'
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> select statement_timestamp() > now(), transaction_timestamp() = now()
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select statement_timestamp() = now()
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> create table v (a void)
+error | S ERROR | C 42P16 | M column "a" has pseudo-type void
+ready I
+> select 'x'::void
+columns void:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> \parse r [23] select random($1, $1), $1 + random(0, 0), setseed(0.5) where random() < 1
+> \describe s r
+> \bind - r ['5'] [0]
+> \describe p -
+> \execute - 0
+> \bind - r ['5'] [1]
+> \execute - 0
+> \sync
+parsed
+parameters 23
+columns random:23:4:-1:0 ?column?:23:4:-1:0 setseed:2278:4:-1:0
+bound
+columns random:23:4:-1:0 ?column?:23:4:-1:0 setseed:2278:4:-1:0
+row 5 | 5 | 
+done SELECT 1
+bound
+row \x00000005 | \x00000005 | 
+done SELECT 1
+ready I
+> select setseed(0.5)
+columns setseed:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> select id, random() from d order by id desc limit 3
+columns id:23:4:-1:0 random:701:8:-1:0
+row 10 | 0.9851677175347999
+row 9 | 0.825301858027981
+row 8 | 0.12974610012450416
+done SELECT 3
+ready I
+> select count(*) from d where exists (select random() from d) and x = any (select x from d where random() >= 0)
+columns count:20:8:-1:0
+row 10
+done SELECT 1
+ready I
+> select id from d where random(id, id) in (select id from d where id < 3)
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select setseed(0.5)
+columns setseed:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> select case random(1, 2) when 1 then 'a' when 2 then 'b' else 'impossible' end from d
+columns case:25:-1:-1:0
+row b
+row b
+row a
+row a
+row b
+row b
+row a
+row a
+row b
+row b
+done SELECT 10
+ready I
+> select id from d where case random(1, 2) when 1 then false when 2 then false else true end
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> update d set x = case random(1, 2) when 1 then 1 when 2 then 2 else 3 end
+done UPDATE 10
+ready I
+> select count(*) from d where x = 3
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select case floor(random() * 2) when 0 then 'a' when 1 then 'b' when null then 'c' else 'impossible' end = 'impossible' from d
+columns ?column?:16:1:-1:0
+row f
+row f
+row f
+row f
+row f
+row f
+row f
+row f
+row f
+row f
+done SELECT 10
+ready I
+> select case random(1, 1) when 1 then 'a' when 1.5 then 'b' end
+columns case:25:-1:-1:0
+row a
+done SELECT 1
+ready I
+> select setseed(0.3)
+columns setseed:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> select case (select random(1, 2)) when 1 then 'a' when 2 then 'b' else 'impossible' end from d
+columns case:25:-1:-1:0
+row b
+row b
+row b
+row b
+row b
+row b
+row b
+row b
+row b
+row b
+done SELECT 10
+ready I
+> select case (select random(1, 2) from d limit 1) + 1 when 2 then 'a' when 3 then 'b' else 'impossible' end
+columns case:25:-1:-1:0
+row a
+done SELECT 1
+ready I
+> select setseed(count(*)) from d group by 1
+error | S ERROR | C 42803 | M aggregate functions are not allowed in GROUP BY | P 16
+ready I
+> select setseed(0.5)
+columns setseed:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> select b, a from (select random(1, 100) as a, random(1, 100) as b from d) s
+columns b:23:4:-1:0 a:23:4:-1:0
+row 21 | 17
+row 18 | 83
+row 66 | 20
+row 62 | 99
+row 69 | 59
+row 57 | 96
+row 75 | 96
+row 48 | 6
+row 15 | 32
+row 30 | 76
+done SELECT 10
+ready I
+> select a, 1, b from (select random(1, 100) as a, random(1, 100) as b from d) s
+columns a:23:4:-1:0 ?column?:23:4:-1:0 b:23:4:-1:0
+row 79 | 1 | 95
+row 65 | 1 | 14
+row 78 | 1 | 81
+row 15 | 1 | 63
+row 30 | 1 | 21
+row 98 | 1 | 13
+row 44 | 1 | 72
+row 15 | 1 | 30
+row 54 | 1 | 69
+row 59 | 1 | 76
+done SELECT 10
+ready I
+> select distinct setseed(0) from d
+error | S ERROR | C 42883 | M could not identify an equality operator for type void | P 17
+ready I
+> select distinct * from (select id, setseed(0) from d) s
+error | S ERROR | C 42883 | M could not identify an equality operator for type void | P 17
+ready I
+> select setseed(0) from d group by setseed(0)
+error | S ERROR | C 42883 | M could not identify an equality operator for type void | P 35
+ready I
+> select setseed(0) from d group by 1
+error | S ERROR | C 42883 | M could not identify an equality operator for type void | P 35
+ready I
+> select count(distinct setseed(0)) from d
+error | S ERROR | C 42883 | M could not identify an equality operator for type void | P 23
+ready I
+> select id from d order by setseed(0)
+error | S ERROR | C 42883 | M could not identify an ordering operator for type void | H Use an explicit ordering operator or modify the query. | P 27
+ready I
+> select setseed(0) from d order by 1 desc
+error | S ERROR | C 42883 | M could not identify an ordering operator for type void | H Use an explicit ordering operator or modify the query. | P 35
+ready I
+> select setseed(0.5)
+columns setseed:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> select id, random(1, 100) from d order by x, id desc
+columns id:23:4:-1:0 random:23:4:-1:0
+row 9 | 17
+row 6 | 21
+row 3 | 83
+row 2 | 18
+row 1 | 20
+row 10 | 66
+row 8 | 99
+row 7 | 62
+row 5 | 59
+row 4 | 69
+done SELECT 10
+ready I
+> select id from d where random() < 0.6 and random() < 0.6
+columns id:23:4:-1:0
+row 5
+row 8
+done SELECT 2
+ready I
+> create table at (t timestamptz)
+done CREATE TABLE
+ready I
+> \parse late [] select now() > max(t), statement_timestamp() > max(t) from at
+> \sync
+parsed
+ready I
+> insert into at values (clock_timestamp())
+done INSERT 0 1
+ready I
+> \describe s late
+> \bind - late [] []
+> \execute - 0
+> \sync
+parameters 
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+bound
+row t | t
+done SELECT 1
+ready I
+> drop table at
+done DROP TABLE
+ready I
+> \parse v [] select $1::void
+> \bind - v [''] []
+> \sync
+parsed
+bound
+ready I
+> drop table d
+done DROP TABLE
+ready I

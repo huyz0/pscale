@@ -20,6 +20,7 @@ pub(crate) mod text;
 
 use std::borrow::Cow;
 
+pub(crate) use self::generic::rows as per_row;
 use self::room::{Held, Room};
 use crate::batch::{Batch, Bitmap, Column, Sel, Values, offset};
 use crate::error::Result;

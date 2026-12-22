@@ -179,6 +179,33 @@ impl Binder<'_> {
         })
     }
 
+    /// `get_sort_group_operators` for a key that rows are grouped by or made distinct on: its
+    /// type must have an equality.
+    pub(super) fn compared(&self, ty: u32, loc: i32) -> SqlResult<()> {
+        self.keyed(ty, "an equality", loc)
+    }
+
+    /// The same for a key that rows are sorted by: its type must have an order.
+    pub(super) fn ordered(&self, ty: u32, loc: i32) -> SqlResult<()> {
+        self.keyed(ty, "an ordering", loc)
+            .map_err(|e| e.with_hint("Use an explicit ordering operator or modify the query."))
+    }
+
+    /// `void` is the one supported type without any operator.
+    fn keyed(&self, ty: u32, what: &str, loc: i32) -> SqlResult<()> {
+        if ty != types::VOID {
+            return Ok(());
+        }
+        Err(self.err_at(
+            SqlState::UNDEFINED_FUNCTION,
+            format!(
+                "could not identify {what} operator for type {}",
+                type_name(ty)
+            ),
+            loc,
+        ))
+    }
+
     /// `make_op`: resolves the operator and coerces its arguments.
     pub(crate) fn make_op(
         &mut self,

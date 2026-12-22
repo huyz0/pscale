@@ -10,7 +10,7 @@ fn a_loop_of_savepoints_keeps_one_range() {
     let memory = MemoryBudget::new(1 << 20);
     let mut b = Block::new(1);
     b.begin(&[]).unwrap();
-    b.enter(&gucs, || 0);
+    b.enter(&gucs, 0);
     let first = b.mark();
     for _ in 0..100 {
         b.savepoint("s".into(), &gucs, memory.reservation())

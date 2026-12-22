@@ -111,6 +111,8 @@ fn over_slots(e: &X, first: u32) -> Option<bool> {
         X::Literal { .. } => Some(false),
         X::Param { index, .. } if *index > first => Some(true),
         X::Column(_) | X::Param { .. } | X::InitRef { .. } => None,
+        // Every row computes its own.
+        X::Func { func, .. } if func.is_volatile() => None,
         e => {
             let mut any = false;
             let mut ok = true;

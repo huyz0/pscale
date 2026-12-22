@@ -400,6 +400,7 @@ fn a_run_starts_its_init_values_before_the_first_batch() {
         params: Arc::from(vec![Datum::Int8(4)]),
         style: crate::scalar::Style::default(),
         now: None,
+        session: None,
         budget: MemoryBudget::new(1 << 20),
         interrupt: None,
     };

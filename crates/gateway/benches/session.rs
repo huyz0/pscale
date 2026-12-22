@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use pscale_crypto::Key;
+use pscale_crypto::SecureRandom;
 use pscale_crypto::module::ModuleAead;
 use pscale_gateway::{Gateway, Settings};
 use pscale_sim::{Clock, LogDisk, SimTime};
@@ -94,6 +95,10 @@ struct Bench {
     at: u64,
 }
 
+fn random() -> Box<dyn SecureRandom + Send> {
+    Box::new(CountingRandom(0))
+}
+
 impl Bench {
     fn new() -> Self {
         let rt = Builder::new_multi_thread()
@@ -106,7 +111,7 @@ impl Bench {
         let verifier = Verifier::from_password("secret", b"0123456789abcdef", 4096);
         let users = BTreeMap::from([("postgres".to_string(), verifier)]);
         let settings = Settings::default();
-        let gateway = Gateway::open(store, Steps::default(), users, [7; 32], settings);
+        let gateway = Gateway::open(store, Steps::default(), users, [7; 32], random, settings);
         let gateway = rt.block_on(gateway).unwrap();
         rt.block_on(gateway.ensure_database("postgres")).unwrap();
         let mut random = CountingRandom(0);

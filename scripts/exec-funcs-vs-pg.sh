@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Times the functions of crates/exec/benches/funcs.rs and times.rs on Postgres 17 and on pscale-exec, per
+# Times the functions of crates/exec/benches/funcs.rs, times.rs and draws.rs on Postgres 17 and on pscale-exec, per
 # call: Postgres over a million rows, less the same scan without the call. The numbers are
 # provisional on a shared machine; run it with nothing else running.
 #   PSCALE_PG17=<conninfo> scripts/exec-funcs-vs-pg.sh
@@ -54,7 +54,12 @@ ts_tstz|s::timestamptz|s
 tstz_out|z::text|z
 tstz_in|st::timestamptz|st
 interval_out|v::text|v
-interval_in|vt::interval|vt'
+interval_in|vt::interval|vt
+random|random()|1
+random_int|random(1, 1000)|1
+random_numeric|random(0, 999.99)|1
+uuid|gen_random_uuid()|1
+clock|clock_timestamp()|1'
 
 {
   echo "set timezone = 'America/New_York';
@@ -76,7 +81,7 @@ interval_in|vt::interval|vt'
   done <<<"$calls"
 } >"$tmp/pg.sql"
 psql -X -q -A -t "$PSCALE_PG17" -f "$tmp/pg.sql" >"$tmp/pg.txt"
-cargo bench -q -p pscale-exec --bench funcs --bench times -- --warm-up-time 0.3 --measurement-time 0.7 \
+cargo bench -q -p pscale-exec --bench funcs --bench times --bench draws -- --warm-up-time 0.3 --measurement-time 0.7 \
   --sample-size 20 --output-format bencher >"$tmp/ours.txt"
 
 python3 - "$tmp" "$rows" <<'P'

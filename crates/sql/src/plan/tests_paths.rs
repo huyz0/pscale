@@ -38,6 +38,27 @@ fn a_constant_on_the_left_bounds_the_index_from_the_column_side() {
     }
 }
 
+/// Each row has another value to compare with, so no index finds it and nothing is computed once.
+#[test]
+fn a_volatile_value_is_no_index_key() {
+    for sql in [
+        "select a from t where b = random(1, 9)",
+        "select a from t where random(1, 9) > b",
+    ] {
+        let p = body(sql, PlanSettings::default());
+        assert!(
+            matches!(
+                &p,
+                P::SeqScan {
+                    filter: Some(_),
+                    ..
+                }
+            ),
+            "{sql}: {p:?}"
+        );
+    }
+}
+
 /// The index that `sql` reads.
 fn index_of(c: &crate::MemCatalog, sql: &str) -> String {
     let b = crate::bind_sql(c, &crate::Settings::default(), sql, &[]).expect("binds");

@@ -9,6 +9,7 @@ use super::datetime::{
 };
 use super::dt_decode::Dtype;
 use super::dt_fields::days_in;
+use super::dt_out;
 use super::dt_out::{format_local, push_offset};
 use super::dt_parse;
 use super::dt_tables::{Abbrev, abbrev};
@@ -101,6 +102,15 @@ pub fn format_timestamptz(t: i64, style: &Style, out: &mut String) {
             out.push_str(name.get(..10).unwrap_or(name));
         });
     }
+}
+
+/// `timeofday`: `Tue Dec 22 15:07:00.000100 2026 UTC`.
+pub(crate) fn push_time_of_day(t: i64, zone: &Zone, out: &mut String) {
+    let at = zone.at(unix_seconds(t));
+    let local = t + i64::from(at.offset) * 1_000_000;
+    dt_out::push_clock(local, out);
+    out.push(' ');
+    out.push_str(at.abbreviation);
 }
 
 /// `timestamp2timestamptz`.

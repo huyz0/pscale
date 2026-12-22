@@ -67,6 +67,7 @@ FUNCTIONS = ["abs", "acos", "acosd", "acosh", "age", "any_value", "ascii", "asin
              "max", "md5", "min", "min_scale", "mod", "now", "num_nonnulls",
              "num_nulls", "octet_length", "overlaps", "overlay", "pi", "position", "pow", "power",
              "quote_ident", "quote_literal", "quote_nullable", "radians", "random",
+             "random_normal",
              "regr_avgx", "regr_avgy", "regr_count", "regr_intercept", "regr_r2", "regr_slope",
              "regr_sxx", "regr_sxy", "regr_syy", "repeat", "replace", "reverse", "right", "round",
              "rpad", "rtrim", "scale", "set_bit", "set_byte", "setseed", "sha224", "sha256",

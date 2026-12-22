@@ -34,6 +34,21 @@ impl Expr {
         stable
     }
 
+    /// How many calls it has of functions that may give another value each
+    /// time, so that it is computed for every row it is asked for.
+    pub fn volatile_calls(&self) -> usize {
+        let mut calls = 0;
+        self.visit(&mut |e| {
+            calls += usize::from(matches!(e, Expr::Func { func, .. } if func.is_volatile()));
+        });
+        calls
+    }
+
+    /// Whether it has any.
+    pub fn is_volatile(&self) -> bool {
+        self.volatile_calls() > 0
+    }
+
     /// The simplified expression over `input`. `Param` stays a parameter
     /// (a generic plan); the planner substitutes a custom plan's values
     /// first if it wants them folded.

@@ -1,13 +1,14 @@
-//! Pseudoconstant quals: the conjuncts of a `WHERE` that read no column,
-//! which Postgres moves into a gating `Result` evaluated once before its
+//! Pseudoconstant quals: the conjuncts of a `WHERE` that read no column and
+//! call no volatile function, which Postgres moves into a gating `Result` evaluated once before its
 //! input (`create_gating_plan`).
 
 use crate::expr::Expr;
 
-fn reads_columns(e: &Expr) -> bool {
-    let mut columns = false;
-    e.visit(&mut |x| columns |= matches!(x, Expr::Column(_)));
-    columns
+/// Whether `e` may differ from row to row.
+fn by_row(e: &Expr) -> bool {
+    let mut varies = e.is_volatile();
+    e.visit(&mut |x| varies |= matches!(x, Expr::Column(_)));
+    varies
 }
 
 fn and(mut args: Vec<Expr>) -> Option<Expr> {
@@ -18,16 +19,16 @@ fn and(mut args: Vec<Expr>) -> Option<Expr> {
     }
 }
 
-/// Splits `predicate` into the conjuncts over no column (the gate, a list
+/// Splits `predicate` into the conjuncts that are one value (the gate, a list
 /// tested in order like `ExecQual`, closed at the first that is not true)
 /// and the rest, each in its original order.
 pub(super) fn split(predicate: Expr) -> (Vec<Expr>, Option<Expr>) {
     let args = match predicate {
         Expr::And(args) => args,
-        e if reads_columns(&e) => return (Vec::new(), Some(e)),
+        e if by_row(&e) => return (Vec::new(), Some(e)),
         e => return (vec![e], None),
     };
-    let (rows, gate): (Vec<Expr>, Vec<Expr>) = args.into_iter().partition(reads_columns);
+    let (rows, gate): (Vec<Expr>, Vec<Expr>) = args.into_iter().partition(by_row);
     (gate, and(rows))
 }
 

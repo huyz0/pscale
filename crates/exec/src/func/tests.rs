@@ -2,8 +2,11 @@
 //! recorded answers do not reach: selections, constants, memory.
 
 use std::borrow::Cow;
+use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
 
 use proptest::prelude::*;
+use pscale_crypto::SeededRandom;
+use pscale_sim::Entropy;
 
 use super::Func;
 use crate::batch::{Batch, Column, Sel};
@@ -12,8 +15,19 @@ use crate::eval::{Val, eval};
 use crate::expr::{BinaryOp, Expr, Folding};
 use crate::memory::MemoryBudget;
 use crate::scalar::eval::{Env, eval_row};
+use crate::scalar::session::Session;
 use crate::testgen::{Rng, call};
 use crate::types::{Datum, Interval, Numeric, SqlType, TimeTz, TypeKind};
+
+/// A session whose clock moves at every look, seeded with the same
+/// numbers each time.
+fn session() -> Session {
+    let at = AtomicI64::new(760_000_000_123_456);
+    Session::new(
+        Box::new(move || at.fetch_add(1_000_001, Relaxed)),
+        Box::new(SeededRandom::new(Entropy::new(7))),
+    )
+}
 
 /// A value a function may be given; seldom one that takes much memory.
 fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
@@ -149,11 +163,13 @@ proptest! {
             let e = Expr::Func { func, args: args.collect() };
             let picked: Vec<u32> = (0..n as u32).filter(|_| !rng.chance(3)).collect();
             let sel = if rng.chance(2) { Sel::All(n) } else { Sel::Some(&picked) };
+            let (a, b) = (session(), session());
+            let [row, batched] = [&a, &b].map(|s| Env { session: Some(s), ..Env::default() });
             let mut each = Vec::new();
-            sel.for_each(|i| each.push((i, eval_row(&e, &rows[i], &Env::default()))));
+            sel.for_each(|i| each.push((i, eval_row(&e, &rows[i], &row))));
             let want: Result<Vec<(usize, Datum)>, ExecError> =
                 each.into_iter().map(|(i, r)| Ok((i, r?))).collect();
-            let got = eval(&e, &batch, sel, &Env::default()).map(|v| {
+            let got = eval(&e, &batch, sel, &batched).map(|v| {
                 let mut got = Vec::new();
                 sel.for_each(|i| got.push((i, match &v {
                     Val::Col(c) => c.datum(i),
@@ -401,4 +417,37 @@ fn only_a_null_or_a_function_that_makes_one_is_nullable() {
     };
     assert!(!nullable("upper", TypeKind::Text));
     assert!(nullable("scale", TypeKind::Numeric));
+}
+
+/// Without a session nothing is random and there is no time.
+#[test]
+fn a_volatile_function_needs_a_session() {
+    let volatile: Vec<Func> = Func::all().filter(|f| f.is_volatile()).collect();
+    assert_eq!(volatile.len(), 9);
+    for func in volatile {
+        let args = func.args().iter().map(|k| match k {
+            TypeKind::Int8 => Expr::lit(Datum::Int8(1)),
+            TypeKind::Int4 => Expr::lit(Datum::Int4(1)),
+            TypeKind::Numeric => Expr::lit(Datum::Numeric(Numeric::from_i64(1))),
+            _ => Expr::lit(Datum::Float8(0.5)),
+        });
+        let args = args.collect();
+        let e = Expr::Func { func, args };
+        assert!(e.is_volatile() && e.is_stable());
+        assert_eq!(e.fold(&[]).unwrap(), e);
+        let one = Batch::new(vec![], 1);
+        let got = eval(&e, &one, Sel::All(1), &Env::default()).unwrap_err();
+        assert_eq!(got.state, SqlState::FeatureNotSupported);
+        let got = eval_row(&e, &[], &Env::default()).unwrap_err();
+        assert_eq!(got.state, SqlState::FeatureNotSupported);
+        let s = session();
+        let env = Env {
+            session: Some(&s),
+            ..Env::default()
+        };
+        assert!(matches!(
+            eval(&e, &one, Sel::All(1), &env).unwrap(),
+            Val::Col(_)
+        ));
+    }
 }

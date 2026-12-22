@@ -274,6 +274,12 @@ fn as_join(c: &Expr, left: &Rel) -> SqlResult<Option<(JoinKind, Rel, Option<Expr
                 JoinKind::Semi
             }
         }
+        // The join would compute it anew for every row it is compared with.
+        SubqueryKind::Any { arg, .. } if arg.is_volatile() => {
+            return Err(SqlError::unsupported(
+                "IN (SELECT ...) of a volatile function",
+            ));
+        }
         SubqueryKind::Any { arg, op } => {
             let (id, ty) = right
                 .output()

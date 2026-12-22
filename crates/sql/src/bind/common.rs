@@ -5,10 +5,10 @@ use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{CaseExpr, Node};
 
 use super::{Binder, inner, string};
-use crate::error::{SqlResult, SqlState};
+use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::Expr;
 use crate::resolve::{self, Ctx};
-use crate::types::{SqlType, UNKNOWN, type_name};
+use crate::types::{Oid, SqlType, UNKNOWN, type_name};
 
 impl Binder<'_> {
     /// Column names after an alias's column list, with Postgres's error when it has too many.
@@ -76,6 +76,10 @@ impl Binder<'_> {
             }
             None => None,
         };
+        let operand = match operand {
+            Some(op) if op.draws() => Some(once(&mut conds)?),
+            _ => None,
+        };
         // transformCaseExpr puts the ELSE first when it picks the common type.
         let has_else = otherwise.is_some();
         let mut all: Vec<Expr> = otherwise.into_iter().collect();
@@ -91,6 +95,7 @@ impl Binder<'_> {
             None
         };
         Ok(Expr::Case {
+            operand,
             whens: conds.into_iter().zip(coerced).collect(),
             otherwise,
             ty,
@@ -236,6 +241,33 @@ pub fn location(n: &Node) -> i32 {
         Some(N::SetToDefault(d)) => d.location,
         _ => -1,
     }
+}
+
+/// The operand and the operator that every one of a CASE's comparisons shares, each comparison left
+/// as the value it compares with: Postgres computes the operand once, whatever each `WHEN` makes
+/// of it.
+fn once(conds: &mut [Expr]) -> SqlResult<(Box<Expr>, Oid)> {
+    let mut shared: Option<(Box<Expr>, Oid)> = None;
+    for c in conds {
+        let Expr::Op { oid, args, .. } = c else {
+            return Err(SqlError::internal("a CASE compares with an operator"));
+        };
+        let (oid, value) = (*oid, args.pop());
+        let (Some(value), Some(operand)) = (value, args.pop()) else {
+            return Err(SqlError::internal("a comparison takes two operands"));
+        };
+        match &shared {
+            None => shared = Some((Box::new(operand), oid)),
+            Some((o, op)) if **o == operand && *op == oid => {}
+            Some(_) => {
+                return Err(SqlError::unsupported(
+                    "CASE of a volatile function compared with several types",
+                ));
+            }
+        }
+        *c = value;
+    }
+    shared.ok_or_else(|| SqlError::internal("a CASE has a WHEN"))
 }
 
 #[cfg(test)]

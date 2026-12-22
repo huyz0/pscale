@@ -548,6 +548,7 @@
 6202	extract	25,1114	1700	f	i	t	0	f		
 6203	extract	25,1184	1700	f	s	t	0	f		
 6204	extract	25,1186	1700	f	i	t	0	f		
+6212	random_normal	701,701	701	f	v	t	0	f	mean,stddev	0, 1
 6214	pg_stat_get_io		2249	f	v	t	0	t		
 6219	erf	701	701	f	i	t	0	f		
 6220	erfc	701	701	f	i	t	0	f		

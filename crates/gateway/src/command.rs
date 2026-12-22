@@ -65,10 +65,9 @@ impl Session {
             Utility::Begin { modes, .. } => notices.extend(self.block.begin(modes)?),
             Utility::Commit { chain } | Utility::Rollback { chain } => {
                 let commit = matches!(u, Utility::Commit { .. });
-                let node = std::sync::Arc::clone(&self.node);
                 let end = self
                     .block
-                    .end(commit, *chain, &mut self.gucs, || node.now());
+                    .end(commit, *chain, &mut self.gucs, self.calls.statement());
                 let (committed, notice) = end.await?;
                 if !committed {
                     tag = "ROLLBACK";

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::scalar::eval::Env;
+use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
 use pscale_sql::cache::{CacheKey, Prepared};
 use pscale_sql::parse::{RawStmt, parse};
@@ -35,6 +36,8 @@ pub struct Session {
     pub(crate) db: Arc<Open>,
     pub(crate) gucs: Gucs,
     pub(crate) block: Block,
+    /// What its volatile functions read.
+    pub(crate) calls: Arc<Calls>,
     pub(crate) stop: Arc<Stop>,
     /// The plan cache's key, but for the catalog's version.
     pub(crate) key: CacheKey,
@@ -82,6 +85,7 @@ impl Session {
                 standard_conforming_strings: d.bind.standard_conforming_strings,
                 plan: d.plan.clone(),
             },
+            calls: node.calls(),
             node,
             db,
             gucs,
@@ -100,7 +104,7 @@ impl Session {
     /// `start_xact_command`: a statement, or a message that belongs to one, begins.
     fn enter(&mut self) -> Result<()> {
         let node = &self.node;
-        self.block.enter(&self.gucs, || node.now());
+        self.block.enter(&self.gucs, self.calls.statement());
         // What was asked of an earlier statement or message is forgotten, but the time of a batch
         // runs on between its messages.
         self.stop.interrupt.clear();
@@ -147,6 +151,7 @@ impl Session {
         Env {
             style: &self.gucs.get().style,
             now: Some(self.block.now()),
+            session: Some(&self.calls),
             ..Env::default()
         }
     }
@@ -238,6 +243,9 @@ impl Session {
             && !self.block.has_lost(p.mark);
         if !ends && !matches!(p.statement.kind(), Kind::Empty) {
             self.block.check_failed()?;
+        }
+        if out.rows() == 0 {
+            self.calls.begin();
         }
         self.enter()?;
         if p.rows.is_none() {
@@ -407,6 +415,7 @@ impl pscale_wire::Session for Session {
     }
 
     async fn query(&mut self, sql: &str) -> Answer<Portal> {
+        self.calls.begin();
         Ok(Portal(Run::Simple(Box::new(Simple {
             rest: self.split(sql)?,
             sql: sql.into(),
@@ -415,6 +424,7 @@ impl pscale_wire::Session for Session {
     }
 
     async fn parse(&mut self, sql: &str, types: &[u32]) -> Answer<(Statement, StatementDesc)> {
+        self.calls.begin();
         Ok(self.prepare(sql, types).await?)
     }
 
@@ -424,6 +434,7 @@ impl pscale_wire::Session for Session {
         params: Params<'_>,
         formats: &[Format],
     ) -> Answer<Portal> {
+        self.calls.begin();
         Ok(self.bind_portal(statement, params, formats).await?)
     }
 
@@ -461,6 +472,7 @@ impl pscale_wire::Session for Session {
     }
 
     async fn revalidate(&mut self, statement: &Statement) -> Answer<Option<StatementDesc>> {
+        self.calls.begin();
         Ok(self.recheck(statement).await?)
     }
 }

@@ -210,6 +210,7 @@ impl Node {
             SystemClock,
             BTreeMap::from([(config.user, verifier)]),
             secret,
+            crate::keys::secure_random,
             config.sql,
         );
         let gateway = gateway.await.map_err(Error::Catalog)?;

@@ -26,7 +26,7 @@ use pscale_exec::plan::PhysicalPlan as P;
 fn cost(e: &X) -> u64 {
     // Postgres folds an expression that reads no column to a constant before costing it (or
     // raises while planning); here it is folded, or computed once as an init value.
-    if !reads_columns(e) {
+    if !reads_columns(e) && !e.is_volatile() {
         return 0;
     }
     let own = match e {
@@ -102,6 +102,9 @@ fn reads_columns(e: &X) -> bool {
 
 /// An equality reading the row: its sides join an equivalence class.
 fn joins_class(e: &X) -> bool {
+    if e.is_volatile() {
+        return false;
+    }
     matches!(e, X::Binary { op: BinaryOp::Eq, left, right }
         if reads_columns(left) || reads_columns(right))
 }
@@ -158,7 +161,8 @@ pub(crate) fn order_quals(p: &mut P) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pscale_exec::types::Datum;
+    use pscale_exec::expr::Func;
+    use pscale_exec::types::{Datum, TypeKind};
 
     #[test]
     fn scan_filters_put_class_equalities_after_the_rest() {
@@ -200,6 +204,19 @@ mod tests {
         let mut e = X::And(vec![div.clone(), ne1.clone(), null.clone(), ne3.clone()]);
         order(&mut e);
         assert_eq!(e, X::And(vec![null, ne1, ne3, div]));
+    }
+
+    /// It is not folded away, and belongs to no equivalence class.
+    #[test]
+    fn a_volatile_call_costs_one_and_joins_no_class() {
+        let func = Func::named("random", &[TypeKind::Int4; 2]).expect("random");
+        let nine = || X::lit(Datum::Int4(9));
+        let args = vec![nine(), nine()];
+        let random = X::Func { func, args };
+        assert_eq!(cost(&random), 2);
+        let eq = X::col(0).binary(BinaryOp::Eq, random);
+        assert!(!joins_class(&eq));
+        assert!(joins_class(&X::col(0).binary(BinaryOp::Eq, nine())));
     }
 
     #[test]

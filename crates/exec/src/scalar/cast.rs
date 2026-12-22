@@ -220,6 +220,7 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
             Datum::Bytea(out.into())
         }
         TypeKind::Uuid => Datum::Uuid(bytes::parse_uuid(s)?),
+        TypeKind::Void => Datum::Text("".into()),
         TypeKind::Oid => Datum::Oid(bytes::parse_oid(s)?),
         TypeKind::Numeric => {
             let n = numeric::parse(s)?;
