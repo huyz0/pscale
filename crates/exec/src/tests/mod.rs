@@ -168,7 +168,7 @@ fn type_names_are_format_type_names() {
         .into_iter()
         .filter(|k| k.is_executed())
         .collect();
-    assert_eq!(executed.len(), 10);
+    assert_eq!(executed.len(), 15);
     assert!(TypeKind::Int2.is_integer() && !TypeKind::Float8.is_integer());
     assert!(TypeKind::Numeric.is_numeric() && !TypeKind::Text.is_numeric());
     assert!(TypeKind::Bpchar.is_string() && !TypeKind::Bytea.is_string());

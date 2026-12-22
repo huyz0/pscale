@@ -119,6 +119,13 @@ impl Builder {
                 right,
                 on,
             } => self.join(*kind, left, right, on.as_ref())?,
+            // `HAVING` alone makes one group, whatever the input holds:
+            // Postgres does not read it (`is_degenerate_grouping`).
+            Rel::Aggregate { groups, aggs, .. } if groups.is_empty() && aggs.is_empty() => self
+                .rel(&Rel::Values {
+                    rows: vec![Vec::new()],
+                    cols: Vec::new(),
+                })?,
             Rel::Aggregate {
                 input,
                 groups,

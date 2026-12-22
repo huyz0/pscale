@@ -50,8 +50,8 @@ impl Expr {
                 let a = f(arg)?;
                 let stable = stable_cast(a.ty(input)?.kind, to.kind);
                 let (arg, to) = (Box::new(a), *to);
-                // Only a `varchar(n)` target tells the two casts apart.
-                let e = if matches!(self, Expr::Cast { .. }) || !to.is_varchar_n() {
+                // Only a target with a length tells the two casts apart.
+                let e = if matches!(self, Expr::Cast { .. }) || !to.has_length() {
                     Expr::Cast { arg, to }
                 } else {
                     Expr::AssignCast { arg, to }
@@ -158,11 +158,16 @@ fn children(e: &Expr) -> Vec<&Expr> {
 /// child, its value if every child is constant, else itself.
 /// Casts through `date_in`/`date_out` and `timestamp_in`/`timestamp_out`
 /// are stable in Postgres (they read DateStyle), so the planner leaves a
-/// constant one unevaluated; every other executed cast is immutable.
+/// constant one unevaluated. `byteaout`, `float4out` and `float8out`,
+/// which Postgres folds as the session's `bytea_output` and
+/// `extra_float_digits` have it, wait for the session too. Every
+/// other executed cast is immutable.
 fn stable_cast(from: TypeKind, to: TypeKind) -> bool {
     let text = |k| matches!(k, TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar);
     let datetime = |k| matches!(k, TypeKind::Date | TypeKind::Timestamp);
-    (text(from) && datetime(to)) || (datetime(from) && text(to))
+    let styled =
+        datetime(from) || matches!(from, TypeKind::Bytea | TypeKind::Float4 | TypeKind::Float8);
+    (text(from) && datetime(to)) || (styled && text(to))
 }
 
 fn rebuild(e: Expr, strict: bool, ty: SqlType) -> Result<Expr> {

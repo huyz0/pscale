@@ -30,7 +30,8 @@ fn shared() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../exec/tests/regress/pg17")
 }
 
-/// The files run, by name.
+/// The files run, by name: all, or the one `PSCALE_ORACLE_ONLY` names, whose refused statements
+/// are then printed too.
 fn files() -> Vec<(String, String)> {
     let only = std::env::var("PSCALE_ORACLE_ONLY").ok();
     let mut all: Vec<(String, String)> = [dir().join("pg17"), shared()]
@@ -223,6 +224,12 @@ fn table(file: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Prints a line for a run with `--nocapture`.
+fn show(line: &str) {
+    use std::io::Write as _;
+    let _ = writeln!(std::io::stdout(), "{line}");
+}
+
 /// Runs one file and tells what is wrong with its answers.
 fn check(name: &str, text: &str, known: &BTreeMap<String, String>) -> (Counts, String) {
     let theirs = recorded(name);
@@ -248,6 +255,9 @@ fn check(name: &str, text: &str, known: &BTreeMap<String, String>) -> (Counts, S
                 let _ = writeln!(wrong, "{id} matches now: drop its row of known.tsv");
             }
         } else if is_refused(ours) {
+            if std::env::var("PSCALE_ORACLE_ONLY").is_ok() {
+                show(&format!("{id} refused: {sql} {ours:?}"));
+            }
             counts.refused += 1;
         } else if trail.depends(sql) {
             counts.depends += 1;
@@ -268,7 +278,6 @@ fn check(name: &str, text: &str, known: &BTreeMap<String, String>) -> (Counts, S
 
 #[test]
 fn the_files_answer_as_postgres_does() {
-    use std::io::Write as _;
     let (known, floors) = (table("known.tsv"), table("floors.tsv"));
     let mut wrong = String::new();
     // A few at a time: each has its own server.
@@ -283,14 +292,10 @@ fn the_files_answer_as_postgres_does() {
             wrong += &w;
             let floor = floors.get(&name).map_or("0\t0", |f| f);
             let is = format!("{}\t{}", n.matched, n.depends);
-            let _ = writeln!(
-                std::io::stdout(),
+            show(&format!(
                 "{name}\t{} matched, {} refused, {} depend on those, {} listed",
-                n.matched,
-                n.refused,
-                n.depends,
-                n.known
-            );
+                n.matched, n.refused, n.depends, n.known
+            ));
             if is != floor {
                 let _ = writeln!(wrong, "{name}: {is} match and depend, floors.tsv: {floor}");
             }

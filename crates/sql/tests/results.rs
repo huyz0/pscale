@@ -200,8 +200,9 @@ fn run_exec(q: &Query, tables: &Tables) -> Result<Vec<Vec<Datum>>, Failure> {
     let env = Env {
         params: &[],
         init: pscale_exec::scalar::eval::Init::Values(&[]),
-        date_style: Default::default(),
+        style: Default::default(),
         now: None,
+        budget: None,
     };
     Ok(pscale_exec::ops::run_query(q, &budget, env, &src)?)
 }

@@ -189,7 +189,7 @@ fn sql_type(t: &str) -> SqlType {
 fn ours(style: usize, ty: &str, input: &str) -> String {
     let (_, output, order) = STYLES[style];
     let env = Env {
-        date_style: DateStyle { output, order },
+        style: DateStyle { output, order }.into(),
         ..Env::default()
     };
     match ops::parse(input, sql_type(ty), &env) {
@@ -197,7 +197,7 @@ fn ours(style: usize, ty: &str, input: &str) -> String {
         Ok(d) => {
             assert!(!matches!(d, Datum::Null));
             let mut s = String::new();
-            ops::to_text(&d, env.date_style, &mut s);
+            ops::to_text(&d, env.style, &mut s);
             s
         }
     }

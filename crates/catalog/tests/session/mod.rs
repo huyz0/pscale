@@ -10,7 +10,7 @@ use std::sync::Arc;
 use common::{Disk, begin, open};
 use pscale_catalog::{Database, Directory, Error, Notice, Snapshot, TxnCatalog, entry, key};
 use pscale_exec::row;
-use pscale_exec::scalar::datetime::DateStyle;
+use pscale_exec::scalar::Style;
 use pscale_exec::types::Datum;
 use pscale_sql::parse::parse;
 use pscale_sql::utility::{Utility, utility};
@@ -30,7 +30,7 @@ pub struct Session {
     pub catalog: TxnCatalog,
     pub iso: Isolation,
     /// The `DateStyle` and time defaults are read under.
-    pub reads: (DateStyle, Option<i64>),
+    pub reads: (Style, Option<i64>),
 }
 
 impl Session {
@@ -40,7 +40,7 @@ impl Session {
             txn: begin(db.store(), iso),
             catalog: TxnCatalog::default(),
             iso,
-            reads: (DateStyle::default(), Some(0)),
+            reads: (Style::default(), Some(0)),
         }
     }
 
@@ -55,7 +55,7 @@ impl Session {
                 n.into_iter().collect()
             }
             Utility::CreateIndex(c) => {
-                let style = DateStyle::default();
+                let style = Style::default();
                 let n = db.create_index(t, &c, &p, style).await?;
                 n.into_iter().collect()
             }

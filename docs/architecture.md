@@ -120,8 +120,8 @@ node runs all of them.
 │              route, cancel by node id, drain, statement fingerprints        (OQ-23, OQ-24)   │
 │ EXECUTOR     pg_query parse, bind, plan (plan cache keyed by database, catalog version,       │
 │              role and RLS state), morsel executor, PL/pgSQL, triggers, distributed fragments, │
-│              2PC coordinator for a transaction it runs                              (OQ-27)  │
-│ TXN          timestamp cache, lock table, intents, SSI or timestamp ordering, 2PC participant│
+│              the root of a transaction it runs                                      (OQ-27)  │
+│ TXN          timestamp cache, lock table, intents, SSI or timestamp ordering, 2PC    (OQ-65)  │
 │ BUCKET       memtable per bucket (one arena per group), MVCC reads, manifest, epoch          │
 │ TXLOG        own Raft core and log engine: lead ~1 group, follow ~5; adaptive group commit    │
 │ ZONE REPLICA apply the log in this AZ, build folds locally, ask the leader for ReadIndex(t)  │
@@ -146,15 +146,15 @@ build N of them in one process (§8.3). A thin `main` wraps it.
 
 | Layer | Crates | Depends on |
 |---|---|---|
-| 0 Foundations | `pscale-core` (ids, errors, SQLSTATEs, budgets, `DbScoped<K>`), `pscale-sim` (the runtime traits: clock, spawn and executor, thread pools, entropy, network, file system, object store, KMS, CA; a real implementation and a deterministic one; security randomness is `pscale-crypto`'s `SecureRandom`, seeded from this entropy in simulation), `pscale-clock` (HLC, ClockBound, leases on `CLOCK_BOOTTIME`) | std; tokio only inside `pscale-sim`'s real implementation |
+| 0 Foundations | `pscale-core` (ids, errors, SQLSTATEs, budgets, `DbScoped<K>`), `pscale-sim` (the runtime traits: clock, spawn and executor, thread pools, entropy, network, file system, object store, KMS, CA; a real implementation and a deterministic one; security randomness is `pscale-crypto`'s `SecureRandom`, seeded from this entropy in simulation), `pscale-clock` (HLC, ClockBound, leases on `CLOCK_BOOTTIME`), `pscale-float` (a float's text, digit for digit Postgres's) | std; tokio only inside `pscale-sim`'s real implementation |
 | 1 I/O | `pscale-blob` (object store, S3 or GCS, metered; the only crate that imports `object_store`; also the small SigV4 client for KMS and ACM Private CA, signed through `pscale-crypto`, OQ-42), `pscale-cache` (own RAM + NVMe cache on a `BlockDevice`, OQ-45), `pscale-crypto` (key hierarchy, AEAD, MAC, security randomness; the only crate that depends on aws-lc-rs, OQ-42), `pscale-rpc` (inter-node streams over mTLS, forwarding) | 0 |
 | 2 Storage | `pscale-raft` (sans-I/O consensus core: no I/O, clock or threads), `pscale-logstore` (the NVMe log engine on the sim file system; stores records already encrypted), `pscale-sst` (format), `pscale-columnar` (column SSTs, v1.x, OQ-55), `pscale-txlog` (wires the two: transport, group commit, segments), `pscale-bucket` (memtable, MVCC, manifest, epoch); both Raft crates are our own (OQ-10). Planned for volume mode (M9): `pscale-volume` (SST files, holder reads, scrub) and `pscale-registers` (the cell register group) | 0–1 |
 | 3 Log consumers | `pscale-fold` (fold records, SST build, compaction, GC), `pscale-replica` (zone-replica apply and local fold) | 0–2 |
-| 4 Transactions | `pscale-txn` (timestamp cache, lock table, intents, SSI, timestamp ordering, 2PC participant; reaches other groups only through a `ParticipantResolver` trait), `pscale-store` (the async handle over one group: the engine and log behind one lock that reads share, waits as futures, group commit, replay; OQ-57) | 0–3 |
+| 4 Transactions | `pscale-txn` (timestamp cache, lock table, intents, SSI, timestamp ordering, 2PC as participant and coordinator, sans-I/O: messages to other groups go out through the node, OQ-65), `pscale-store` (the async handle over one group: the engine and log behind one lock that reads share, waits as futures, group commit, replay; OQ-57) | 0–3 |
 | 5 Placement and metadata | `pscale-placement` (gossip, rendezvous, bounded load, leader preferences), `pscale-meta` (directory, meta ranges, project records, cell membership, settings), `pscale-handover` (bucket move: drain, close, fold, CAS with `ts_floor`, open) | 0–4 |
-| 6 SQL | `pscale-catalog`, `pscale-sql` (pg_query binding, binder, planner), `pscale-exec` (executor, distributed fragments, 2PC coordinator), `pscale-search` (vector and text indexes over lucene-rust, v1.x, OQ-64), `pscale-plpgsql` | 0–5 |
+| 6 SQL | `pscale-catalog`, `pscale-sql` (pg_query binding, binder, planner), `pscale-exec` (executor, distributed fragments), `pscale-search` (vector and text indexes over lucene-rust, v1.x, OQ-64), `pscale-plpgsql` | 0–5 |
 | 7 Front | `pscale-wire` (on pgprox-proto), `pscale-gateway` (sessions, routing, auth) | 0–6 |
-| 8 Node | `pscale-obs` (metrics, per-db_id accounting, audit), `pscale-node` (wiring; implements `ParticipantResolver` from placement and meta; operator API) | all |
+| 8 Node | `pscale-obs` (metrics, per-db_id accounting, audit), `pscale-node` (wiring; delivers 2PC messages by placement and meta; operator API) | all |
 
 Every node role in §4 maps to one crate. `pg_query` is a C dependency, so it is isolated behind
 `pscale-sql`. `unsafe` is denied workspace-wide and allowed only item by item, Polars-style,
@@ -215,9 +215,10 @@ spent only when a filter is not resident (a new node or a lost NVMe).
    - Single group: one commit record. Group commit is adaptive: append at once when nothing is
      in flight, batch only behind an append in flight. The leader replies once 4 of 6 voters,
      2 in each AZ, have fsynced it.
-   - Several groups: OceanBase-style participant-as-coordinator 2PC, driven by the executor
-     (`pscale-exec`) on the first-write group's leader. Prepares go out in parallel, and the
-     leader replies once every prepare is durable, then waits out `commit_wait`
+   - Several groups: OceanBase-style participant-as-coordinator 2PC (OQ-65), run by the
+     replica (`pscale-txn`) of the first-write group's leader. Prepares go out in parallel, and the
+     leader replies once every prepare is durable, then waits until the clock's
+     earliest time passes the commit timestamp
      ([ACID §2](design/acid.md)). A spread database needs ClockBound (or PTP): without it the
      database is not spread, because a 250 ms `max_offset` would break NFR-L5.
 4. Apply: each record is applied into a staged write batch that is committed to the memtable

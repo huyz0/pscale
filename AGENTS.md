@@ -31,7 +31,7 @@ scripts/setup-hooks.sh     # once per clone: commit-msg, pre-commit, pre-push
 scripts/tree-checks.sh     # the no-build checks, seconds (pre-commit)
 scripts/gate.sh            # the gate on the crates this branch can break (pre-push, PR CI); run before calling work done
 scripts/gate.sh --all      # every crate (main and nightly CI)
-scripts/model-check.sh     # the TLA+ models in model/ (CI job model), about 30 min
+scripts/model-check.sh     # the TLA+ models in model/ (CI job model, sharded), an hour
 ```
 
 What each check enforces and cannot see: [docs/harness.md](docs/harness.md).

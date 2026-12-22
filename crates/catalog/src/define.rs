@@ -10,8 +10,8 @@ use std::sync::Arc;
 use pscale_exec::batch::Column;
 use pscale_exec::plan::TableRef;
 use pscale_exec::row::Decoder;
-use pscale_exec::scalar::datetime::DateStyle;
-use pscale_exec::scalar::ops::to_text;
+use pscale_exec::scalar::Style;
+use pscale_exec::scalar::ops::output;
 use pscale_exec::types::Datum;
 use pscale_sql::types::{INT8, SqlType};
 use pscale_sql::utility::{
@@ -95,7 +95,7 @@ fn creation_schema(table: &TableName, path: &[String]) -> Result<String, Error> 
 }
 
 /// `Key (a, b)=(1, x)`: `BuildIndexValueDescription`, as a unique violation's detail begins.
-pub fn key_text(table: &TableRef, columns: &[usize], row: &[Datum], style: DateStyle) -> String {
+pub fn key_text(table: &TableRef, columns: &[usize], row: &[Datum], style: Style) -> String {
     let mut out = String::from("Key (");
     for (i, c) in columns.iter().enumerate() {
         if i > 0 {
@@ -110,7 +110,7 @@ pub fn key_text(table: &TableRef, columns: &[usize], row: &[Datum], style: DateS
         }
         match &row[*c] {
             Datum::Null => out.push_str("null"),
-            d => to_text(d, style, &mut out),
+            d => output(d, style, &mut out),
         }
     }
     out.push(')');
@@ -244,7 +244,7 @@ impl Database {
         txn: &Txn,
         t: &CreateTable,
         path: &[String],
-        (style, now): (DateStyle, Option<i64>),
+        (style, now): (Style, Option<i64>),
     ) -> Result<Option<Notice>, Error> {
         let (db, schema) = (self.id(), creation_schema(&t.table, path)?);
         let (schema, name) = (&*schema, &*t.table.name);
@@ -343,7 +343,7 @@ impl Database {
         txn: &Txn,
         c: &CreateIndex,
         path: &[String],
-        style: DateStyle,
+        style: Style,
     ) -> Result<Option<Notice>, Error> {
         let found = self
             .find_and_lock(txn, &c.table, path, LockMode::NoKeyUpdate)
@@ -415,7 +415,7 @@ impl Database {
         txn: &Txn,
         table: &Table,
         index: &IndexDef,
-        style: DateStyle,
+        style: Style,
     ) -> Result<(), Error> {
         let rows = &table.rows;
         let mut wanted = vec![false; rows.columns.len()];

@@ -37,7 +37,9 @@ fn tests<'e>(e: &'e Expr, batch: &Batch, out: &mut [Option<Test<'e>>; 8]) -> Opt
         let fits = match (&batch.columns[col].values, value) {
             (Values::I16(_), Datum::Int2(_))
             | (Values::I32(_), Datum::Int4(_) | Datum::Date(_))
-            | (Values::I64(_), Datum::Int8(_) | Datum::Timestamp(_)) => true,
+            | (Values::I64(_), Datum::Int8(_) | Datum::Timestamp(_) | Datum::Oid(_))
+            | (Values::U128(_), Datum::Uuid(_)) => true,
+            (Values::F32(_), Datum::Float4(x)) => !x.is_nan(),
             (Values::F64(_), Datum::Float8(x)) => !x.is_nan(),
             _ => false,
         };
@@ -83,6 +85,22 @@ pub(super) fn try_select(e: &Expr, batch: &Batch, sel: Sel<'_>, out: &mut Vec<u3
     true
 }
 
+/// A float column's test. A NaN row is above every number (Postgres's
+/// float order); the constant is not NaN.
+macro_rules! floats {
+    ($op:expr, $v:expr, $x:expr, $valid:expr, $first:expr, $out:expr) => {{
+        let (v, x) = ($v, $x);
+        match $op {
+            BinaryOp::Eq => keep(v, $valid, $first, $out, |a| a == x),
+            BinaryOp::Ne => keep(v, $valid, $first, $out, |a| a != x),
+            BinaryOp::Lt => keep(v, $valid, $first, $out, |a| a < x),
+            BinaryOp::Le => keep(v, $valid, $first, $out, |a| a <= x),
+            BinaryOp::Gt => keep(v, $valid, $first, $out, |a| (a > x) | a.is_nan()),
+            _ => keep(v, $valid, $first, $out, |a| (a >= x) | a.is_nan()),
+        }
+    }};
+}
+
 /// Applies one test: from `first` into `out` when given, else narrowing
 /// `out` in place.
 fn run(
@@ -98,19 +116,12 @@ fn run(
         (Values::I64(v), Datum::Int8(x) | Datum::Timestamp(x)) => {
             ints(t.op, v, *x, valid, first, out)
         }
-        (Values::F64(v), Datum::Float8(x)) => {
-            let x = *x;
-            // A NaN row is above every number (Postgres's float order); the
-            // constant is not NaN.
-            match t.op {
-                BinaryOp::Eq => keep(v, valid, first, out, |a| a == x),
-                BinaryOp::Ne => keep(v, valid, first, out, |a| a != x),
-                BinaryOp::Lt => keep(v, valid, first, out, |a| a < x),
-                BinaryOp::Le => keep(v, valid, first, out, |a| a <= x),
-                BinaryOp::Gt => keep(v, valid, first, out, |a| (a > x) | a.is_nan()),
-                _ => keep(v, valid, first, out, |a| (a >= x) | a.is_nan()),
-            }
+        (Values::I64(v), Datum::Oid(x)) => ints(t.op, v, i64::from(*x), valid, first, out),
+        (Values::U128(v), Datum::Uuid(x)) => {
+            ints(t.op, v, u128::from_be_bytes(*x), valid, first, out)
         }
+        (Values::F32(v), Datum::Float4(x)) => floats!(t.op, v, *x, valid, first, out),
+        (Values::F64(v), Datum::Float8(x)) => floats!(t.op, v, *x, valid, first, out),
         _ => unreachable!("checked by tests()"),
     }
 }

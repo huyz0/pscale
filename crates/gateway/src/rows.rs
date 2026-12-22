@@ -1,7 +1,10 @@
 //! A query's batches as the wire sends them.
 
 use pscale_exec::batch::{Batch, Column, Values};
-use pscale_exec::scalar::datetime::{DateStyle, format_date, format_timestamp};
+use pscale_exec::scalar::bytes::{format_bytea, format_uuid};
+use pscale_exec::scalar::datetime::{format_date, format_timestamp};
+use pscale_exec::scalar::text::{format_float4, format_float8};
+use pscale_exec::scalar::{ByteaOutput, Style};
 use pscale_exec::types::{Numeric, TypeKind};
 use pscale_sql::OutputColumn;
 use pscale_sql::types;
@@ -29,7 +32,7 @@ impl Sender {
         &mut self,
         batch: &Batch,
         (from, n): (usize, usize),
-        style: DateStyle,
+        style: Style,
         formats: &[Format],
         out: &mut Output<'_>,
     ) {
@@ -66,7 +69,7 @@ impl Scratch {
     fn column<'a>(
         &'a mut self,
         c: &'a Column,
-        style: DateStyle,
+        style: Style,
         format: Format,
     ) -> pscale_wire::Column<'a> {
         use pscale_wire::Values as W;
@@ -93,7 +96,9 @@ impl Scratch {
             }
             Values::I16(v) => W::Int16(v),
             Values::I32(v) if c.ty.kind == TypeKind::Date => match shown {
-                true => texts(v, (offsets, text), |d, out| format_date(*d, style, out)),
+                true => texts(v, (offsets, text), |d, out| {
+                    format_date(*d, style.date, out)
+                }),
                 false => bytes(v, (offsets, data), |d, out| {
                     out.extend_from_slice(&d.to_be_bytes())
                 }),
@@ -101,12 +106,39 @@ impl Scratch {
             Values::I32(v) => W::Int32(v),
             Values::I64(v) if c.ty.kind == TypeKind::Timestamp && shown => {
                 texts(v, (offsets, text), |t, out| {
-                    format_timestamp(*t, style, out)
+                    format_timestamp(*t, style.date, out)
                 })
             }
+            Values::I64(v) if c.ty.kind == TypeKind::Oid => match shown {
+                true => W::Int64(v),
+                false => bytes(v, (offsets, data), |x, out| {
+                    out.extend_from_slice(&(*x as u32).to_be_bytes());
+                }),
+            },
             // In binary a timestamp is its microseconds.
             Values::I64(v) => W::Int64(v),
+            Values::F32(v) => match shown {
+                true => texts(v, (offsets, text), |x, out| {
+                    format_float4(*x, style.float_digits, out)
+                }),
+                false => bytes(v, (offsets, data), |x, out| {
+                    out.extend_from_slice(&x.to_be_bytes());
+                }),
+            },
+            Values::F64(v) if shown && style.float_digits < 1 => {
+                texts(v, (offsets, text), |x, out| {
+                    format_float8(*x, style.float_digits, out);
+                })
+            }
             Values::F64(v) => W::Float64(v),
+            Values::U128(v) => match shown {
+                true => texts(v, (offsets, text), |x, out| {
+                    format_uuid(x.to_be_bytes(), out);
+                }),
+                false => bytes(v, (offsets, data), |x, out| {
+                    out.extend_from_slice(&x.to_be_bytes());
+                }),
+            },
             Values::Numeric(v) => match shown {
                 true => texts(v, (offsets, text), |n, out| {
                     use std::fmt::Write;
@@ -114,6 +146,16 @@ impl Scratch {
                 }),
                 false => bytes(v, (offsets, data), |n, out| numeric_send(*n, out)),
             },
+            Values::Bytes { offsets: at, data } if c.ty.kind == TypeKind::Bytea => {
+                if shown && style.bytea == ByteaOutput::Escape {
+                    let each = at.windows(2).map(|w| &data[w[0] as usize..w[1] as usize]);
+                    texts(each, (offsets, text), |b, out| {
+                        format_bytea(b, style.bytea, out);
+                    })
+                } else {
+                    W::Bytea { offsets: at, data }
+                }
+            }
             Values::Bytes { offsets, data } => W::Text { offsets, data },
         };
         pscale_wire::Column {
@@ -124,9 +166,9 @@ impl Scratch {
 }
 
 fn texts<'a, T>(
-    v: &[T],
+    v: impl IntoIterator<Item = T>,
     (offsets, text): (&'a mut Vec<u32>, &'a mut String),
-    write: impl Fn(&T, &mut String),
+    write: impl Fn(T, &mut String),
 ) -> pscale_wire::Values<'a> {
     offsets.push(0);
     for x in v {
@@ -231,8 +273,9 @@ fn type_size(oid: u32) -> i16 {
     match oid {
         types::BOOL => 1,
         types::INT2 => 2,
-        types::INT4 | types::DATE | types::FLOAT4 => 4,
+        types::INT4 | types::DATE | types::FLOAT4 | types::OID => 4,
         types::INT8 | types::FLOAT8 | types::TIMESTAMP | types::TIMESTAMPTZ => 8,
+        types::UUID => 16,
         types::UNKNOWN => -2,
         _ => -1,
     }

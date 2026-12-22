@@ -203,11 +203,6 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         folds.iter().filter(|f| f.freeze_index > installed).count()
     }
 
-    /// Bytes of a fold built and not yet installed, held beside its frozen part.
-    pub fn pending_bytes(&self) -> usize {
-        self.built.as_ref().map_or(0, |(_, b)| b.object.len())
-    }
-
     fn adopt(&mut self, base: Option<Loaded>) {
         self.view = base.as_ref().map(|b| {
             let s = &self.storage;

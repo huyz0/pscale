@@ -34,6 +34,10 @@ impl State {
                 room(sum, groups, charge)?;
                 room(n, groups, charge)
             }
+            State::Float4Sum { sum, n } => {
+                room(sum, groups, charge)?;
+                room(n, groups, charge)
+            }
             State::FloatSum { sum, n } => {
                 room(sum, groups, charge)?;
                 room(n, groups, charge)

@@ -398,7 +398,7 @@ fn a_run_starts_its_init_values_before_the_first_batch() {
     let src: Arc<MemSource> = Arc::new(src);
     let settings = Settings {
         params: Arc::from(vec![Datum::Int8(4)]),
-        date_style: Env::default().date_style,
+        style: Env::default().style,
         now: None,
         budget: MemoryBudget::new(1 << 20),
         interrupt: None,

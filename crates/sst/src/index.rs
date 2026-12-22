@@ -408,4 +408,59 @@ mod tests {
         assert_eq!(wrap.end(), u64::MAX);
         assert!(Handle { offset: 20, len: 0 }.within(0, 100).is_err());
     }
+    /// The smallest entry there is, whose length every bound on offsets counts with.
+    fn smallest() -> BlockMeta {
+        BlockMeta {
+            zones: Vec::new(),
+            ..meta("", 5)
+        }
+    }
+
+    #[test]
+    fn an_offset_moved_by_one_byte_is_refused() {
+        let mut good = Vec::new();
+        encode_partition(&[smallest(), smallest(), smallest()], &mut good);
+        assert_eq!(good.len(), 1 + 3 * (MIN_ENTRY + 4));
+        let view = PartitionView::parse(&good).unwrap();
+        assert!((0..3).all(|i| view.fence(i).unwrap() == (&b""[..], 5)));
+        for (i, by) in [(0, 1), (1, -1), (2, -1), (2, 1)] {
+            let mut bad = good.clone();
+            let at = good.len() - 4 * (3 - i);
+            let o = u32::from_le_bytes(bad[at..at + 4].try_into().unwrap());
+            bad[at..at + 4].copy_from_slice(&o.checked_add_signed(by).unwrap().to_le_bytes());
+            assert!(PartitionView::parse(&bad).is_err(), "offset {i} by {by}");
+        }
+        // The first entry may begin nowhere but behind the count, the last must fit.
+        let mut one = Vec::new();
+        encode_partition(&[smallest()], &mut one);
+        for (o, whole) in [(0u32, false), (1, true), (2, false)] {
+            let at = one.len() - 4;
+            one[at..].copy_from_slice(&o.to_le_bytes());
+            assert_eq!(PartitionView::parse(&one).is_ok(), whole);
+            assert_eq!(PartitionView::open(&one).unwrap().fence(0).is_ok(), whole);
+        }
+    }
+
+    #[test]
+    fn an_entry_at_its_bounds_is_read_and_one_past_them_refused() {
+        let zones = |n| (0..n).map(|_| Zone::new(1)).collect();
+        let largest = |zones, size| BlockMeta {
+            zones,
+            size,
+            ..meta("b", 1)
+        };
+        const SIZE: u32 = MAX_BLOCK as u32;
+        for (m, fits) in [
+            (largest(zones(MAX_ZONE_COLUMNS), SIZE), true),
+            (largest(zones(MAX_ZONE_COLUMNS + 1), SIZE), false),
+            (largest(zones(0), SIZE + 1), false),
+        ] {
+            let mut out = Vec::new();
+            encode_partition(std::slice::from_ref(&m), &mut out);
+            assert_eq!(
+                decode_partition(&out, 0, u64::MAX).ok(),
+                fits.then(|| vec![m])
+            );
+        }
+    }
 }

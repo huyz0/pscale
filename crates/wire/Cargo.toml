@@ -17,6 +17,7 @@ testkit = ["tokio/time"]
 memchr = "2.8"
 unicode-normalization = { version = "0.1.24", default-features = false }
 pscale-crypto = { path = "../crypto" }
+pscale-float = { path = "../float" }
 tokio = { version = "1", default-features = false, features = ["net", "rt", "io-util", "sync", "time"] }
 
 [dev-dependencies]

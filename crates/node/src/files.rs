@@ -109,6 +109,25 @@ pub struct Close {
 impl Close {
     /// The least disk the cache can use: two of its regions.
     pub const DISK_MIN: u64 = 128 << 20;
+
+    /// The cache's shares of the memory: a fifth for what finds blocks, the rest for blocks.
+    fn cache(&self) -> CacheSettings {
+        let meta = self.memory / 5;
+        CacheSettings {
+            ram_data_bytes: self.memory - meta,
+            ram_meta_bytes: meta,
+            pages: PageSettings {
+                arena_bytes: self.memory + self.memory / 8,
+                overflow_bytes: (self.memory / 16).max(16 << 20),
+                lock: if self.unlocked {
+                    PageLock::AllowUnlocked
+                } else {
+                    PageLock::Required
+                },
+            },
+            ..CacheSettings::default()
+        }
+    }
 }
 
 impl Default for Close {
@@ -196,21 +215,7 @@ pub(crate) fn settings(
         }))
     };
     let device = (close.disk > 0).then(|| device(close.disk)).transpose()?;
-    let meta = close.memory / 5;
-    let cache = CacheSettings {
-        ram_data_bytes: close.memory - meta,
-        ram_meta_bytes: meta,
-        pages: PageSettings {
-            arena_bytes: close.memory + close.memory / 8,
-            overflow_bytes: (close.memory / 16).max(16 << 20),
-            lock: if close.unlocked {
-                PageLock::AllowUnlocked
-            } else {
-                PageLock::Required
-            },
-        },
-        ..CacheSettings::default()
-    };
+    let cache = close.cache();
     let cache = Cache::new(blob.clone(), device, &cache).map_err(|e| {
         other(format!(
             "the cache: {e} (memory that may not be locked needs --unlocked-cache)"
@@ -276,5 +281,69 @@ mod tests {
         let vars = [("GOOGLE_APPLICATION_CREDENTIALS", "/key.json")];
         let e = connect("gs://rows", &vars).unwrap_err();
         assert_eq!(e, "/key.json: no /key.json here");
+    }
+    fn dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("pscale-files-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_directory_goes_with_the_store_it_names() {
+        let dir = dir("pinned");
+        let rows = connect("s3://rows", &[]).unwrap();
+        assert!(!is_pinned(&dir, Some(&rows)).unwrap() && !is_pinned(&dir, None).unwrap());
+        fs::write(dir.join("store"), "s3://rows\n").unwrap();
+        assert!(is_pinned(&dir, Some(&rows)).unwrap());
+        let other = connect("s3://others", &[]).unwrap();
+        for objects in [None, Some(&other)] {
+            let e = is_pinned(&dir, objects).unwrap_err().to_string();
+            assert!(e.ends_with("has rows in s3://rows: it needs --store s3://rows"));
+        }
+        // A name that cannot be read is no missing one.
+        fs::remove_file(dir.join("store")).unwrap();
+        fs::create_dir(dir.join("store")).unwrap();
+        assert!(is_pinned(&dir, Some(&rows)).is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_cache_has_the_memory_it_is_given() {
+        let of = |memory| {
+            let close = Close {
+                memory,
+                ..Close::default()
+            };
+            let c = close.cache();
+            let pages = (c.pages.arena_bytes, c.pages.overflow_bytes);
+            ((c.ram_data_bytes, c.ram_meta_bytes), pages)
+        };
+        const M: usize = 1 << 20;
+        assert_eq!(of(80 * M), ((64 * M, 16 * M), (90 * M, 16 * M)));
+        assert_eq!(of(640 * M), ((512 * M, 128 * M), (720 * M, 40 * M)));
+    }
+
+    /// The disk keeps blocks only if it is asked to; each node has a bucket of its own.
+    #[tokio::test]
+    async fn the_disk_is_used_if_asked_for() {
+        let rows = connect("s3://rows", &[]).unwrap();
+        let mut buckets = Vec::new();
+        for disk in [0, Close::DISK_MIN] {
+            let dir = dir(&format!("disk-{disk}"));
+            let key = MasterKey::load(&dir, &dir.join("log")).unwrap();
+            let close = Close {
+                memory: 32 << 20,
+                disk,
+                unlocked: true,
+            };
+            let s = settings(&dir, &key, &rows, &close, false).unwrap();
+            let size = fs::metadata(dir.join("cache")).map(|m| m.len());
+            assert_eq!(size.ok(), (disk > 0).then_some(disk));
+            buckets.extend(s.layout.buckets());
+            drop(s);
+            fs::remove_dir_all(dir).unwrap();
+        }
+        assert!(buckets.len() == 2 && buckets[0] != buckets[1]);
     }
 }

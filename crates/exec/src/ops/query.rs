@@ -14,7 +14,7 @@ use crate::error::{ExecError, Result, SqlState};
 use crate::interrupt::Interrupt;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::plan::{InitValue, Query};
-use crate::scalar::datetime::DateStyle;
+use crate::scalar::Style;
 use crate::scalar::eval::{Env, Init, LazyValues, eval_row};
 use crate::types::{Datum, Schema};
 
@@ -157,8 +157,8 @@ impl Deref for Ready {
 pub struct Settings {
     /// `$1` is `params[0]`.
     pub params: Arc<[Datum]>,
-    /// The session's `DateStyle`.
-    pub date_style: DateStyle,
+    /// The session's settings for reading and writing values as text.
+    pub style: Style,
     /// The transaction's start ([`Env::now`]).
     pub now: Option<i64>,
     /// What its operators may keep in memory.
@@ -191,8 +191,9 @@ fn lazy<'q>(
         env: Env {
             params: &s.params,
             init: Init::default(),
-            date_style: s.date_style,
+            style: s.style,
             now: s.now,
+            budget: Some(&s.budget),
         },
         source,
         interrupt: s.interrupt.as_deref(),

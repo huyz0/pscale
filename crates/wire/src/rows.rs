@@ -11,7 +11,7 @@
 //! `extra_float_digits = 1`); binary output matches their `*send` functions.
 
 use crate::engine::Format;
-use crate::float;
+use pscale_float::{FLOAT_LEN, float8_out};
 
 /// One column's values.
 #[derive(Clone, Copy, Debug)]
@@ -193,10 +193,10 @@ fn value(out: &mut Cursor<'_>, col: &Column<'_>, row: usize, format: Format) {
             });
         }
         (Values::Float64(v), Format::Text) => {
-            let mut buf = [0u8; float::MAX_LEN];
-            let n = float::format(v[row], &mut buf);
-            out.len(n);
-            out.put(&buf[..n]);
+            let mut buf = [0u8; FLOAT_LEN];
+            let text = float8_out(v[row], &mut buf);
+            out.len(text.len());
+            out.put(text);
         }
         (Values::Float64(v), Format::Binary) => {
             out.len(8);
@@ -239,7 +239,7 @@ fn estimate(batch: &Batch<'_>) -> usize {
             Values::Int16(_) => 6,
             Values::Int32(_) => 11,
             Values::Int64(_) => 20,
-            Values::Float64(_) => float::MAX_LEN,
+            Values::Float64(_) => FLOAT_LEN,
             Values::Text { offsets, .. } => {
                 extra += var_bytes(offsets, batch);
                 0

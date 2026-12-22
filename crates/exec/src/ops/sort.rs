@@ -102,7 +102,9 @@ impl Sort {
                 if !matches!(k.expr, Expr::Column(_)) {
                     computed.push(match eval(&k.expr, &b, sel, &cx.env)? {
                         Val::Col(c) => c,
-                        Val::Const(d, ty) => Cow::Owned(broadcast(&d, ty, b.len)?),
+                        Val::Const(d, ty) => {
+                            Cow::Owned(broadcast(&d, ty, b.len, sel, cx.env.budget)?)
+                        }
                     });
                 }
             }

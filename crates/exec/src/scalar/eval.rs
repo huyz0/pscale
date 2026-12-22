@@ -1,11 +1,12 @@
 //! The row-at-a-time evaluator: the vectorized kernels' twin and oracle.
 //! Deliberately simple: one `Datum` at a time, Postgres's rules written out.
 
-use super::datetime::DateStyle;
+use super::Style;
 pub use super::init::{Init, LazyValues};
 use super::ops;
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::{BinaryOp, Expr, UnaryOp};
+use crate::memory::MemoryBudget;
 use crate::types::Datum;
 
 /// What an expression reads besides its row: `$n` parameters and init values.
@@ -15,12 +16,14 @@ pub struct Env<'a> {
     pub params: &'a [Datum],
     /// The query's init values, computed or computed on first read.
     pub init: Init<'a>,
-    /// The session's `DateStyle`, for date and timestamp input and output.
-    pub date_style: DateStyle,
+    /// The session's settings for reading and writing values as text.
+    pub style: Style,
     /// The transaction's start as local microseconds since 2000-01-01,
     /// for `now`, `today`, `yesterday` and `tomorrow` in input; `None`
     /// refuses them with `0A000`.
     pub now: Option<i64>,
+    /// What large results are counted against; `None` counts nothing.
+    pub budget: Option<&'a MemoryBudget>,
 }
 
 /// Evaluates `e` over one row.

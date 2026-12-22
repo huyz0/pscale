@@ -6,11 +6,13 @@
 //! does, and no key is a proper prefix of another.
 //!
 //! Values: integers, dates and timestamps big-endian with the sign bit flipped; `float8` with
-//! its sign bit flipped, or all bits if negative, `-0` as `0` and every NaN as the greatest;
+//! its sign bit flipped, or all bits if negative, `-0` as `0` and every NaN as the greatest, `float4`
+//! alike in four bytes; `oid` and `uuid` their big-endian bytes;
 //! `numeric` a class byte, then a decimal exponent and base-100 digits up to a zero byte, so
 //! `1.0` and `1.00` are one key; strings their bytes up to a zero byte, which Postgres refuses
-//! inside one. A key therefore decodes to a value *equal* to the one encoded: the row holds the
-//! exact one.
+//! inside one, `char(n)` without its padding; `bytea` its bytes, a zero inside written `0x00
+//! 0xFF`, up to `0x00 0x01`. A key therefore decodes to a value *equal* to the
+//! one encoded: the row holds the exact one.
 
 use std::ops::Bound;
 
@@ -50,10 +52,15 @@ pub fn begin(out: &mut Vec<u8>, db: u64, table: u32, index: u32) {
 
 /// Appends one column of a row that is written.
 pub fn push(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
-    if let Datum::Text(s) = value
-        && out.len() + 1 + s.len() >= MAX
-    {
-        let size = out.len() + 1 + s.len();
+    let len = match value {
+        Datum::Text(s) => s.len(),
+        Datum::Bpchar(s) => unpadded(s).len(),
+        // A zero byte takes two, and so does the end.
+        Datum::Bytea(b) => 1 + b.len() + b.iter().filter(|x| **x == 0).count(),
+        _ => 0,
+    };
+    let size = out.len() + 1 + len;
+    if len > 0 && size >= MAX {
         let message = format!("index row size {size} exceeds the maximum {MAX}");
         return Err(ExecError::new(SqlState::ProgramLimitExceeded, message));
     }
@@ -65,6 +72,11 @@ pub fn push(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
 pub fn find(out: &mut Vec<u8>, values: &[Datum]) -> Result<bool> {
     values.iter().try_for_each(|v| append(out, v))?;
     Ok(out.len() <= MAX)
+}
+
+/// A `char(n)` without its padding, which takes no part in comparisons.
+fn unpadded(s: &str) -> &str {
+    s.trim_end_matches(' ')
 }
 
 /// Appends one column, of a string at most what makes the key longer than any stored one.
@@ -83,7 +95,16 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         }
         Datum::Float8(v) => out.extend_from_slice(&float_bits(*v).to_be_bytes()),
         Datum::Numeric(v) => push_numeric(out, *v),
-        Datum::Text(s) => {
+        Datum::Oid(v) => out.extend_from_slice(&v.to_be_bytes()),
+        Datum::Float4(v) => out.extend_from_slice(&float4_bits(*v).to_be_bytes()),
+        Datum::Uuid(v) => out.extend_from_slice(v),
+        Datum::Bytea(b) => push_bytea(out, b),
+        Datum::Text(_) | Datum::Bpchar(_) => {
+            let s = match value {
+                Datum::Text(s) => s,
+                Datum::Bpchar(s) => unpadded(s),
+                _ => "",
+            };
             if s.as_bytes().contains(&0) {
                 return Err(ExecError::new(
                     SqlState::DataCorrupted,
@@ -96,6 +117,27 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         _ => return Err(ExecError::unsupported("a key of this type")),
     }
     Ok(())
+}
+
+/// Bytes up to `0x00 0x01`, a zero byte inside written as `0x00 0xFF`: the end sorts below every
+/// byte, and no value's encoding begins with another's.
+fn push_bytea(out: &mut Vec<u8>, b: &[u8]) {
+    for &x in &b[..b.len().min(MAX)] {
+        out.push(x);
+        if x == 0 {
+            out.push(0xFF);
+        }
+    }
+    out.extend([0, 1]);
+}
+
+fn float4_bits(v: f32) -> u32 {
+    const SIGN: u32 = 1 << 31;
+    if v.is_nan() {
+        return u32::MAX;
+    }
+    let bits = (v + 0.0).to_bits();
+    if bits & SIGN == 0 { bits | SIGN } else { !bits }
 }
 
 fn float_bits(v: f64) -> u64 {
@@ -221,6 +263,24 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
             };
             (d, rest)
         }
+        TypeKind::Oid => {
+            let (a, rest) = split(rest)?;
+            (Datum::Oid(u32::from_be_bytes(a)), rest)
+        }
+        TypeKind::Uuid => {
+            let (a, rest) = split(rest)?;
+            (Datum::Uuid(a), rest)
+        }
+        TypeKind::Bytea => take_bytea(rest)?,
+        TypeKind::Float4 => {
+            let (a, rest) = split(rest)?;
+            let v = match u32::from_be_bytes(a) {
+                u32::MAX => f32::NAN,
+                b if b >> 31 == 1 => f32::from_bits(b & !(1 << 31)),
+                b => f32::from_bits(!b),
+            };
+            (Datum::Float4(v), rest)
+        }
         TypeKind::Float8 => {
             let (a, rest) = split(rest)?;
             let bits = u64::from_be_bytes(a);
@@ -235,13 +295,34 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
             let (v, rest) = take_numeric(rest)?;
             (Datum::Numeric(v), rest)
         }
-        TypeKind::Text | TypeKind::Varchar => {
+        TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar => {
             let (s, rest) = split_at_byte(rest, 0)?;
             let s = std::str::from_utf8(s).map_err(|_| corrupt())?;
-            (Datum::Text(s.into()), rest)
+            let d = match kind {
+                TypeKind::Bpchar => Datum::Bpchar(s.into()),
+                _ => Datum::Text(s.into()),
+            };
+            (d, rest)
         }
         _ => return Err(corrupt()),
     })
+}
+
+/// What [`push_bytea`] wrote.
+fn take_bytea(mut bytes: &[u8]) -> Result<(Datum, &[u8])> {
+    let mut out = Vec::new();
+    loop {
+        let (part, rest) = split_at_byte(bytes, 0)?;
+        out.extend_from_slice(part);
+        match rest {
+            [0xFF, more @ ..] => {
+                out.push(0);
+                bytes = more;
+            }
+            [1, rest @ ..] => return Ok((Datum::Bytea(out.into()), rest)),
+            _ => return Err(corrupt()),
+        }
+    }
 }
 
 fn take_numeric(bytes: &[u8]) -> Result<(Numeric, &[u8])> {

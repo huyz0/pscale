@@ -29,10 +29,8 @@ insert into t values (12, '12', 'x', 3.7, 1, false, null, null) returning a, b, 
 insert into t values (20, 20, 'twenty', 20, 20, true, '2020-02-20', 20): DML
 insert into u values (null, null, null) returning *: DML
 select '2024-02-29'::date + 1: operator a cross-type operator(date, integer) in the executor is not supported
-select 'ab   '::char(3): input of type character is not supported yet
 select a from t where exists (select 1 from u where x = a) or b = 30: this subquery in the executor is not supported
 select a from t where g < now(): function now() in the executor is not supported
-select a, b::float4 from t: cast from integer to real is not supported
 select a, g - '2024-01-01' from t where g is not null: operator -(date, date) in the executor is not supported
 select a, g - 1 from t where g is not null and a <> 7: operator a cross-type operator(date, integer) in the executor is not supported
 select a, x from t full join u on a = x: FULL JOIN in the executor is not supported

@@ -2,7 +2,7 @@
 
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{Node, ParseResult, RawStmt, ResTarget, SelectStmt, a_const};
-use pscale_exec::scalar::datetime::DateStyle;
+use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops::to_text;
 
@@ -39,7 +39,7 @@ pub(super) fn default_text(
                 return Err(SqlError::unsupported("a date in this DEFAULT expression"));
             }
             let mut text = String::new();
-            to_text(&value, DateStyle::default(), &mut text);
+            to_text(&value, Style::default(), &mut text);
             let tree = fixed.get_or_insert_with(|| default.clone());
             if !replace(tree, i32::try_from(slot.loc).unwrap_or(-1), &text) {
                 return Err(SqlError::unsupported("a date in this DEFAULT expression"));

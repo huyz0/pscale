@@ -71,11 +71,15 @@ fn model_agg(a: &AggExpr, ty: SqlType, vals: &[Datum]) -> Result<Datum> {
         AggFunc::CountStar => Datum::Int8(vals.len() as i64),
         AggFunc::Count => Datum::Int8(live.len() as i64),
         _ if live.is_empty() => Datum::Null,
-        AggFunc::Avg if matches!(live[0], Datum::Float8(_)) => {
+        AggFunc::Avg if matches!(live[0], Datum::Float4(_) | Datum::Float8(_)) => {
             // float8_accum, Youngs-Cramer, overflow only from finite input.
             let (mut n, mut sx, mut sxx) = (0.0f64, 0.0f64, 0.0f64);
             for d in &live {
-                let Datum::Float8(x) = d else { unreachable!() };
+                let x = match d {
+                    Datum::Float4(x) => f64::from(*x),
+                    Datum::Float8(x) => *x,
+                    _ => unreachable!(),
+                };
                 let (n0, sx0) = (n, sx);
                 n += 1.0;
                 sx += x;
@@ -95,6 +99,14 @@ fn model_agg(a: &AggExpr, ty: SqlType, vals: &[Datum]) -> Result<Datum> {
             Datum::Float8(sx / n)
         }
         AggFunc::Sum | AggFunc::Avg => match live[0] {
+            Datum::Float4(_) => {
+                let mut s = -0.0;
+                for d in &live {
+                    let Datum::Float4(x) = d else { unreachable!() };
+                    s = ops::float4_arith(BinaryOp::Add, s, *x)?;
+                }
+                Datum::Float4(s)
+            }
             Datum::Float8(_) => {
                 let mut s = 0.0;
                 for (i, d) in live.iter().enumerate() {
@@ -234,6 +246,9 @@ fn same_rows(a: &[Vec<Datum>], b: &[Vec<Datum>]) -> bool {
         && a.iter().zip(b).all(|(x, y)| {
             x.len() == y.len()
                 && x.iter().zip(y).all(|(p, q)| match (p, q) {
+                    (Datum::Float4(u), Datum::Float4(v)) => {
+                        u.to_bits() == v.to_bits() || (u.is_nan() && v.is_nan())
+                    }
                     (Datum::Float8(u), Datum::Float8(v)) => {
                         u.to_bits() == v.to_bits() || (u.is_nan() && v.is_nan())
                     }

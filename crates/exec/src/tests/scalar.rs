@@ -28,7 +28,7 @@ fn float8_output_breaks_ties_to_even() {
         (2.860_631_690_591_000_3e17, "2.8606316905910003e+17"),
     ] {
         let mut s = String::new();
-        format_float8(v, &mut s);
+        format_float8(v, 1, &mut s);
         assert_eq!(s, pg, "{v:e}");
     }
 }
@@ -329,7 +329,7 @@ fn hex_floats_and_two_digit_exponents() {
         (1.5e-100, "1.5e-100"),
     ] {
         let mut out = String::new();
-        format_float8(v, &mut out);
+        format_float8(v, 1, &mut out);
         assert_eq!(out, want);
     }
 }

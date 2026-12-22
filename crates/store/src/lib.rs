@@ -14,6 +14,10 @@
 //!
 //! Design: decision OQ-57.
 
+// The tests' helpers name the crate from outside.
+#[cfg(test)]
+extern crate self as pscale_store;
+
 mod chunk;
 mod disk;
 mod error;

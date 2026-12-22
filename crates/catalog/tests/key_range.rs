@@ -129,35 +129,67 @@ fn ends_that_differ_before_their_last_column_are_refused() {
 fn a_string_with_a_zero_byte_is_no_key() {
     let e = key::push(&mut Vec::new(), &Datum::Text("a\0b".into())).unwrap_err();
     assert_eq!(e.state.code(), "XX001");
-    let e = key::push(&mut Vec::new(), &Datum::Uuid([0; 16])).unwrap_err();
+    let e = key::push(&mut Vec::new(), &Datum::Time(0)).unwrap_err();
     assert_eq!(e.state.code(), "0A000");
 }
+
+type AsKey = fn(&str) -> Datum;
+
+/// A string as each type a key may hold it in, and the longest one a key takes: the padding of
+/// `char(n)` needs no room, the end of a `bytea` two bytes.
+const STRINGS: [(AsKey, usize); 3] = [
+    (|s| Datum::Text(s.into()), ROOM),
+    (
+        |s| Datum::Bpchar(format!("{s}{}", " ".repeat(key::MAX)).into()),
+        ROOM,
+    ),
+    (|s| Datum::Bytea(s.as_bytes().into()), ROOM - 1),
+];
+const ROOM: usize = key::MAX - key::PREFIX - 2;
 
 #[test]
 fn a_key_past_the_limit_is_refused() {
     let mut k = Vec::new();
     key::begin(&mut k, 9, 5, 0);
-    let fits = "x".repeat(key::MAX - key::PREFIX - 2);
-    key::push(&mut k, &Datum::Text(fits.as_str().into())).unwrap();
-    assert_eq!(k.len(), key::MAX);
-    k.truncate(key::PREFIX);
-    let longer = Datum::Text(format!("{fits}x").into());
-    let e = key::push(&mut k, &longer).unwrap_err();
-    assert_eq!(e.state.code(), "54000");
+    let mut refused = |longer: Datum| {
+        k.truncate(key::PREFIX);
+        let e = key::push(&mut k, &longer).unwrap_err();
+        assert_eq!(e.state.code(), "54000");
+        assert_eq!(
+            e.message,
+            format!("index row size {} exceeds the maximum 8192", key::MAX)
+        );
+    };
+    for (string, room) in STRINGS {
+        refused(string(&"x".repeat(room + 1)));
+    }
+    // A zero byte takes two.
+    refused(Datum::Bytea(
+        format!("{}\0", "x".repeat(ROOM - 2)).as_bytes().into(),
+    ));
+    for (string, room) in STRINGS {
+        k.truncate(key::PREFIX);
+        key::push(&mut k, &string(&"x".repeat(room))).unwrap();
+        assert_eq!(k.len(), key::MAX);
+    }
 }
 
 /// No stored key is as long as a value may be that rows are compared with.
 #[test]
 fn a_longer_value_still_bounds_a_range() {
-    let text = |s: String| Datum::Text(s.into());
+    for (string, room) in STRINGS {
+        longer_value_bounds(string, room);
+    }
+}
+
+fn longer_value_bounds(text: AsKey, room: usize) {
     let mut prefix = Vec::new();
     key::begin(&mut prefix, 9, 5, 0);
     let stored = |s: &str| {
         let mut k = prefix.clone();
-        key::push(&mut k, &text(s.into())).unwrap();
+        key::push(&mut k, &text(s)).unwrap();
         k
     };
-    let room = key::MAX - key::PREFIX - 2;
     let rows = [
         "a".into(),
         "a".repeat(room),
@@ -171,7 +203,7 @@ fn a_longer_value_still_bounds_a_range() {
         .map(|(i, s): (_, &String)| (stored(s), i))
         .collect();
     for c in ["a", "x", "z"] {
-        let long = [text(c.repeat(1 << 20))];
+        let long = [text(&c.repeat(1 << 20))];
         let mut k = prefix.clone();
         assert!(!key::find(&mut k, &long).unwrap());
         for inclusive in [false, true] {
@@ -205,7 +237,7 @@ fn a_longer_value_still_bounds_a_range() {
         }
     }
     let mut k = prefix.clone();
-    assert!(key::find(&mut k, &[text(rows[1].clone())]).unwrap());
+    assert!(key::find(&mut k, &[text(&rows[1])]).unwrap());
     assert_eq!(k, stored(&rows[1]));
 }
 

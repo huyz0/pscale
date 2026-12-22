@@ -318,10 +318,11 @@ mod tests {
         let e = prepared(&c, "select 1 where 1 = 'x'", &Env::default()).expect_err("reads");
         assert_eq!((e.code.as_str(), e.position), ("22P02", Some(20)));
         let dmy = Env {
-            date_style: DateStyle {
+            style: DateStyle {
                 order: DateOrder::Dmy,
                 ..DateStyle::default()
-            },
+            }
+            .into(),
             ..Env::default()
         };
         let date = |p: &Prepared| p.program().map(|(_, v)| v.to_vec());

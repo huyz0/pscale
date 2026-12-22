@@ -1,0 +1,122 @@
+# real, char(n), bytea, uuid and oid in tables, keys, indexes and binary parameters.
+create table v (g real, c char(5), y bytea, u uuid, o oid)
+insert into v values (1.5, 'ab', '\x00ff', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 7), (0.1, 'ab   ', 'a\\b', '{A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A12}', 4294967295), ('nan', '', '', '00000000000000000000000000000000', 0), (null, null, null, null, null), ('-infinity', 'é', '\x', 'ffffffff-ffff-ffff-ffff-ffffffffffff', 2147483648)
+select * from v order by g
+select * from v order by c desc, o
+select * from v order by y nulls first, o desc
+select * from v order by u
+select * from v order by o desc
+insert into v (c) values ('abcdef')
+insert into v (c) values ('abcde   ') returning c, length(c), octet_length(c)
+insert into v (c) values ('ab'::char(3)) returning c, length(c), octet_length(c)
+insert into v (c) values (12345), (true), (1.25) returning c
+insert into v (c) values (123456)
+insert into v (g) values ('1e39')
+insert into v (g) values (3), (1.1::numeric), (2.2::float8), (9007199254740993) returning g
+insert into v (g) values ('1e300'::float8)
+insert into v (o) values (-1)
+insert into v (o) values (5::int8), (6::int2), (8) returning o
+insert into v (o) values (5000000000)
+insert into v (o) values (1.5)
+insert into v (u) values ('not a uuid')
+insert into v (y) values ('\x1')
+insert into v (y) values ('\400')
+insert into v (y) values (1)
+update v set c = 'zz' where c = 'ab' returning c, o
+update v set g = g * 2 where g = 1.5 returning g
+update v set y = y || '\x01'::bytea where o = 7 returning y
+delete from v where u > 'b0000000-0000-0000-0000-000000000000' returning u
+select c || '|', c || c, upper(c), c = 'zz ', c = 'zz '::text, c::text = 'zz' from v where o = 7
+select c like 'zz', c like 'zz   ', c::text like 'zz' from v where o = 7
+select count(distinct c), count(distinct g), count(distinct y), count(distinct u), count(distinct o) from v
+select sum(g), avg(g), min(g), max(g) from v where g < 100
+select min(c), max(c), min(o), max(o) from v
+select min(y) from v
+select min(u) from v
+select sum(o) from v
+select c, count(*) from v group by c order by c
+select g, count(*) from v group by g order by g
+select a.o, b.o from v a join v b on a.u = b.u order by 1
+select a.c, b.c from v a join (values ('zz'::char(2)), ('zz'::char(9)), ('q')) b(c) on a.c = b.c order by 1, 2
+select 0.1::real = 0.1::float8, 0.1::real = 0.1::numeric, 0.5::real = 0.5::float8
+select 1::real + 1::real, 1::real + 1::float8, 1::real + 1, 1::real + 1::numeric, 1::real / 3
+select 1::real / 0
+select 1e38::real * 10::real
+select 1e-38::real * 1e-38::real
+select 16777217::int4::real, 0.1::real::float8, 0.1::real::numeric, 1.7::real::int, 2.5::real::int2
+select 1e10::real::int4
+select 'abc'::char, 'abc'::char(2), 'abc'::char(5), 'abc'::bpchar || '|'
+select 7::oid = 7, 7::oid < 8::int8, 7::oid::text, (-1)::int4::oid, 3000000000::oid::int4, 3000000000::oid::int8
+select 1::oid + 1
+select 1::real::oid
+select 'a'::bytea = '\x61', 'a'::bytea < 'b'::bytea, octet_length('\x0001'::bytea), '\x01'::bytea || '\x02'::bytea
+select 1::int4::bytea
+select 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid = 'A0EEBC999C0B4EF8BB6D6BB9BD380A11'
+select 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid::text, 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::text::uuid
+select 1::uuid
+select null::uuid is null, coalesce(null::uuid, '00000000-0000-0000-0000-000000000001'), nullif('a'::bytea, 'a')
+select case when true then 1::real else 2::float8 end, case when false then 'a'::char(3) else 'b'::text end || '|'
+set bytea_output = 'escape'
+select '\x005c61ff7f'::bytea, '\x005c61ff7f'::bytea::text, y from v where o = 7
+set bytea_output = 'hex'
+set extra_float_digits = 0
+select 0.1::real + 0.2::real, 0.1::float8 + 0.2::float8, 1e15::float8, (1::real / 3)::text, (1::float8 / 3)::text
+set extra_float_digits = -15
+select 1234.5::real, 1234.5::float8, 0::real, 'nan'::float8
+# A constant repeated in GROUP BY or ORDER BY waits for the setting too.
+set extra_float_digits = 0
+select (0.1::float8 + 0.2::float8)::text from v group by (0.1::float8 + 0.2::float8)::text
+select (0.1::real + 0.2::real)::text from v order by (0.1::real + 0.2::real)::text
+set extra_float_digits = 3
+select 0.1::real + 0.2::real, 0.1::float8 + 0.2::float8
+# Each as a primary key and an index, with a search by both.
+create table ku (u uuid primary key, c char(3) unique, y bytea unique)
+insert into ku values ('00000000-0000-0000-0000-000000000001', 'a', '\x00'), ('00000000-0000-0000-0000-000000000002', 'b', '\x0000'), ('ff000000-0000-0000-0000-000000000000', 'b1', '\x00ff')
+insert into ku values ('00000000000000000000000000000001', 'z', 'z')
+insert into ku values ('00000000000000000000000000000009', 'a  ', 'z')
+insert into ku values ('00000000000000000000000000000009', 'z', '\000\377')
+select * from ku where u = '00000000-0000-0000-0000-000000000002'
+select * from ku where u > '00000000-0000-0000-0000-000000000001' order by u
+select * from ku where c = 'b'
+select * from ku where c >= 'b  ' order by c desc
+select * from ku where y > '\x00' order by y
+select * from ku where y <= '\x0000' order by y desc
+create table kg (g real primary key, o oid unique)
+insert into kg values (1.5, 1), ('-1.5', 4294967295), (0, 2147483648), ('nan', 0), ('inf', 3)
+insert into kg values ('-0', 9)
+insert into kg values (9, 3)
+insert into kg values ('nan', 9)
+select * from kg where g = 1.5
+select * from kg where g > 1 order by g
+select * from kg where g < 1.5::real order by g desc
+select * from kg where o >= 2147483648 order by o
+select * from kg where o = 4294967295
+# Parameters, text and binary, and results in binary.
+\parse p [700 1042 17 2950 26] select $1 as g, $2 as c, $3 as y, $4 as u, $5 as o
+\describe s p
+\bind - p ['1.5' 'ab ' '\x01' 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11' '7'] [1]
+\execute - 0
+\bind - p [x'3fc00000' x'616220' x'00ff' x'a0eebc999c0b4ef8bb6d6bb9bd380a11' x'ffffffff']
+\execute - 0
+\bind - p [x'7fc00000' null x'' null x'00000000'] [1]
+\execute - 0
+\bind - p [null null null null null] [1]
+\execute - 0
+\sync
+\bind - p [x'3fc0' null null null null]
+\sync
+\bind - p [null null null x'a0eebc99' null]
+\sync
+\bind - p [null null null null x'00']
+\sync
+\bind - p ['x' null null null null]
+\sync
+\bind - p [null null '\x0' null null]
+\sync
+\bind - p [null null null 'x' null]
+\sync
+\bind - p [null null null null 'x']
+\sync
+\bind - p [null x'c3' null null null]
+\sync
+drop table v, ku, kg

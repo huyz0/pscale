@@ -7,7 +7,7 @@ use pscale_exec::types::{Datum, SqlType as XType, TypeKind};
 
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{BoolTest, CastKind, ColId, Expr, Value};
-use crate::pgcat::pg;
+use crate::pgcat::{OpRow, pg};
 use crate::types::{self, Oid, SqlType};
 
 /// The executor's type for a bound type, or `0A000`.
@@ -195,6 +195,9 @@ impl Lowerer<'_> {
             "!~~*" => BinaryOp::NotILike,
             _ => return Err(unsupported_op(row.name, &[row.left, row.right])),
         };
+        if op.is_pattern() || op == BinaryOp::Concat {
+            return self.string_op(op, row, args);
+        }
         let common = common_kind(row.left, row.right)?;
         // Arithmetic yields its operands' kind: an operator whose result is another kind
         // (date + integer, say) is not one the executor's operators express.
@@ -203,6 +206,28 @@ impl Lowerer<'_> {
         }
         let (l, r) = self.pair(oid, args)?;
         Ok(l.binary(op, r))
+    }
+
+    /// `||` and the pattern operators. `text || anything` is Postgres's `$1 || $2::text`; a
+    /// `char(n)` is matched with its padding.
+    fn string_op(&self, op: BinaryOp, row: &OpRow, args: &[Expr]) -> SqlResult<X> {
+        let [l, r] = args else {
+            return Err(SqlError::internal("a string operator takes two operands"));
+        };
+        let side = |e: &Expr| -> SqlResult<X> {
+            let t = ty(e.ty())?;
+            let x = self.expr(e)?;
+            Ok(match t.kind {
+                TypeKind::Text | TypeKind::Varchar => x,
+                TypeKind::Bpchar if op.is_pattern() => x,
+                TypeKind::Bytea if row.left == row.right => x,
+                _ => x.cast(XType::TEXT),
+            })
+        };
+        if op.is_pattern() && row.left == types::BYTEA {
+            return Err(unsupported_op(row.name, &[row.left, row.right]));
+        }
+        Ok(side(l)?.binary(op, side(r)?))
     }
 
     fn func(&self, oid: Oid, args: &[Expr], _result: SqlType) -> SqlResult<X> {
@@ -258,7 +283,7 @@ pub(crate) fn agg_func(name: &str, star: bool) -> SqlResult<AggFunc> {
     })
 }
 
-fn op_row(oid: Oid) -> SqlResult<&'static crate::pgcat::OpRow> {
+fn op_row(oid: Oid) -> SqlResult<&'static OpRow> {
     let pg = pg();
     pg.op_by_oid
         .get(&oid)

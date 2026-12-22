@@ -14,6 +14,7 @@ pub mod memory;
 pub mod ops;
 pub mod plan;
 pub mod row;
+mod rows;
 pub mod scalar;
 pub mod testgen;
 pub mod types;

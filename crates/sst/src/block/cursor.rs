@@ -108,7 +108,8 @@ mod tests {
     fn a_cursor_walks_a_block_as_the_iterator_does() {
         let mut b = BlockBuilder::new();
         for i in 0..40u32 {
-            let k = format!("key{:04}", i / 2);
+            // Two versions of each key, and every other key goes on from the one before it.
+            let k = format!("key{:04}{}", i / 4, &"x"[..(i / 2 % 2) as usize]);
             b.add(&EntryRef {
                 key: k.as_bytes(),
                 ts: 100 - u64::from(i % 2),

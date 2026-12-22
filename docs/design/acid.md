@@ -59,21 +59,22 @@ answered as soon as every prepare is durable**: commit and clear records follow
 asynchronously `[src, research/oceanbase.md §3.2]`. Latency on the response path is two message
 round trips plus one log sync, against three syncs for presumed-abort 2PC `[src]`.
 
-pscale adopts it with these rules:
-- **Prepare = a quorum append in each participant's group**, issued in parallel, carrying
-  `(txn_id, participants, prepare_ts)`. The commit timestamp is `max(prepare_ts)` over
-  participants (§4).
-- **Outcome by status, not by a coordinator record**: a transaction is committed iff every
-  participant has a durable prepare. Every intent carries the participant list, so anyone who
-  finds a dangling intent can ask all participants.
-- **Abort is made durable before it is answered.** A participant with no prepare for the
-  transaction answers "no" only after durably logging `abort(txn_id)`; it then rejects any
-  prepare for that transaction that arrives later, so a delayed prepare cannot turn an abort into
-  a commit (CockroachDB's push that prevents a late write, in log form). A participant past its
-  retention window for an old transaction answers **"unknown"**, never "no"; outcomes are kept
-  for a retention window to answer late questions (OceanBase keeps 30 min `[src]`). This is
-  CockroachDB's parallel commits idea (implicitly committed when all writes are durable) with
-  OceanBase's participant-as-coordinator.
+pscale adopts it with these rules ([decisions](../decisions.md) OQ-65, checked by
+`model/TwoPhase.tla`):
+- **Prepare = a quorum append in each participant's group**, issued in parallel, carrying the
+  transaction's name, its participants, its prepare timestamp, its writes and every lock it holds.
+  The commit timestamp is the highest prepare timestamp (§4).
+- **Committed iff every participant has a durable prepare.** The client is answered then.
+- **The first written group decides and logs the outcome,** and only then tells the others. Anyone
+  in doubt asks that group. It keeps the outcome until every participant has logged it; the others
+  keep none.
+- **"No" is final without a log record.** A branch is named by its group, the term of the leader that
+  opened it and its id there, and lives in that leader's memory until prepared. A participant asked
+  about a branch it has no prepare for ends the branch and says no; no later prepare can match the
+  name. While its prepare is on its way to the log it says nothing.
+- **Only a leader that must know may say no**: one of the branch's term or later, with a durable record
+  of its own term, that skipped nothing of the database for a revoked key. OceanBase needs a
+  retention window and the answer "unknown" here `[src]`; CockroachDB prevents a late write by a push.
 - **Participants are groups, not buckets.** Several buckets in one group are one participant,
   so a group's prepare is one append (OceanBase's lesson: per-partition participants reached
   7.5 s commits at 10,000 participants; per-log-stream stayed ~60 ms `[src]`).
@@ -112,17 +113,18 @@ pooled database.
   leader starts its clock above that expiry and serves nothing before it (CockroachDB's rule on
   lease change). Only here does correctness lean on a
   clock, and only on bounded drift *rate* over one lease, as in
-  [AZ safety](az-safety-and-reliability.md) §5.
-- **Databases spread over several groups** (only those that outgrew one): every transaction of
-  such a database, single-group ones included, reads with HLC and an uncertainty window of
-  `max_offset` (10 ms with ClockBound, [decisions](../decisions.md) OQ-7) and restarts when it
-  sees a value inside it, as CockroachDB does. A cross-group commit's timestamp is the max of
-  the participants' prepare timestamps.
-- **Real-time order across groups is on by default** (`commit_wait = on` for multi-group
-  databases): a commit waits until ClockBound's earliest possible time passes its timestamp
-  before replying, as Spanner does. With ClockBound's typical bound (< 40 µs `[src]`) the wait
-  is usually well under a millisecond. Turning it off allows causal reverse between unrelated
-  transactions, which Postgres never shows; it is then a documented difference, not a silent one.
+  [AZ safety](az-safety-and-reliability.md) §5. In a spread database a snapshot can outlive the
+  leader that served it, in another group, so its new leaders also start at least twice
+  `max_offset` above their own latest time (OQ-65).
+- **Databases spread over several groups** (only those that outgrew one) need a clock with a known error
+  bound (ClockBound or PTP, [decisions](../decisions.md) OQ-7, OQ-61). A snapshot is
+  the latest time that bound allows, never a group's HLC; a group's clock follows every snapshot it serves, and a
+  cross-group commit's timestamp is the highest of its prepare timestamps.
+- **Real-time order across groups by commit wait**, as Spanner does: a commit of a spread database, a
+  one-group one included, is neither answered nor visible until the earliest possible time passes its
+  timestamp. With ClockBound's typical bound (< 40 µs `[src]`) that is usually over before the quorum
+  append is. There are no uncertainty restarts and no setting to turn the wait off (OQ-65;
+  `model/CommitWait.tla`).
 - **Handover keeps order**: a bucket moving between groups carries the highest timestamp read
   or committed on it (`ts_floor`, [decisions](../decisions.md) OQ-2), so the new group commits
   above every read and every commit the old group served.
@@ -186,7 +188,7 @@ pooled database.
 | **Postgres's own isolation suite** (`src/test/isolation`, the isolation tester's specs) run against pscale, with expected outputs unchanged | the same anomalies are allowed and forbidden as in Postgres, step by step |
 | **Hermitage** test matrix for Postgres | per-level anomaly table identical to Postgres's |
 | **Elle / Jepsen** (list-append, rw-register, bank) under node, AZ and clock faults | no G0–G2 anomalies at SERIALIZABLE, none beyond SI at REPEATABLE READ, no lost acked writes |
-| Deterministic simulator with crashes between every 2PC step | atomicity of multi-group transactions; "unknown" never turns into a wrong abort |
+| Deterministic simulator with crashes between every 2PC step | atomicity of multi-group transactions; none stays in doubt once faults stop |
 | TLA+ model of 1PC, 2PC and bucket handover with `ts_floor` | no committed write below a served read; no partial commit |
 
 These join the M2 to M4 exit criteria in the proposal.
@@ -197,7 +199,7 @@ These join the M2 to M4 exit criteria in the proposal.
 |---|---|
 | Log stream (not partition) is the unit of atomicity, replication and 2PC participation | it is exactly pscale's txlog group; OceanBase measured the difference (7.5 s vs ~60 ms at 10,000 participants) `[src]` |
 | 1PC for a single log stream; no global timestamp needed for it (Paetica) | most pscale transactions are single-group |
-| 2PC with participant-as-coordinator, answered when all prepares are durable; "unknown" not "no" | two round trips plus one log sync; safe recovery |
+| 2PC with participant-as-coordinator, answered when all prepares are durable | two round trips plus one log sync. Not its retained outcomes and "unknown" answers (OQ-65) |
 | Transfer between log streams as a logged distributed transaction, source authoritative until the destination's record is durable | matches the bucket handover; but pscale **drains** small buckets rather than migrating live transactions, which stalled OceanBase for hundreds of ms above 5,000 active transactions `[src]` |
 | Arbitration (witness) replicas that vote in elections and membership but store no log | candidate cheaper durability setting (`2F+2F+1A`, see below) |
 | In-process tenant units: per-tenant memory partitions, worker pools, IOPS and log-disk quotas | pscale's per-database budgets, but soft and on demand: an OceanBase tenant needs at least 4 GB `[src]`, which is a resource class, not a database |

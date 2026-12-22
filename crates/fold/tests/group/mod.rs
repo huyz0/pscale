@@ -24,8 +24,8 @@ use pscale_clock::Timestamp;
 use pscale_crypto::{Key, MacKey};
 use pscale_fold::compact::{Options, Policy};
 use pscale_fold::{
-    FoldError, Folder, Held, Host, Installed, Ledger, Record, Settings, Storage, Tenure, Work,
-    flush::flush, maintain,
+    Files, FoldError, Folder, Held, Host, Installed, Ledger, Record, Settings, Shared, Storage,
+    Tenure, Work, flush::flush, maintain,
 };
 use pscale_sst::WriterOptions;
 use pscale_sst::zone::NoZones;
@@ -266,6 +266,29 @@ impl Group {
         )
     }
 
+    /// Node `n`'s files, for its reads.
+    pub fn files(&self, n: usize) -> Files<NoZones> {
+        let storage = self.nodes[n].storage.clone();
+        let nonce = Arc::new(AtomicI64::new(1 << 40));
+        Files::new(
+            BUCKET,
+            Shared {
+                manifests: Arc::new(ObjectManifests::new(storage.blob.clone())),
+                storage,
+                mac: MacKey::new(&Key::from_bytes([3; 32])).into(),
+                node: n as u64,
+                settings: self.settings.clone(),
+                zones: NoZones,
+                random: Arc::new(move || nonce.fetch_add(1, Ordering::Relaxed) as u128),
+            },
+        )
+    }
+
+    /// Node `n`'s leadership.
+    pub fn tenure(&self, n: usize) -> Tenure {
+        self.nodes[n].state().tenure.clone().expect("elected")
+    }
+
     /// Writes the bucket's first manifest, as leader `n`.
     pub fn write(&self, n: usize, m: Manifest) {
         let fence = self.nodes[n].state().tenure.clone().unwrap().fence();
@@ -359,6 +382,16 @@ impl Group {
     /// The first index still in the log.
     pub fn first(&self) -> u64 {
         self.log.lock().unwrap().first
+    }
+
+    /// Every install record logged so far.
+    pub fn installs(&self) -> Vec<Installed> {
+        let log = self.log.lock().unwrap();
+        let installs = log.entries.iter().filter_map(|(_, e)| match e {
+            Entry::Record(Record::Installed(i)) => Some(i.clone()),
+            _ => None,
+        });
+        installs.collect()
     }
 
     pub fn served(&self, op: Op) -> u64 {

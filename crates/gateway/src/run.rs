@@ -9,7 +9,7 @@ use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::Ready;
 use pscale_exec::ops::{Run, Settings};
 use pscale_exec::plan::{PhysicalPlan, Query};
-use pscale_exec::scalar::datetime::DateStyle;
+use pscale_exec::scalar::Style;
 use pscale_exec::types::Datum;
 use pscale_sql::cache::{Cached, PlanCache};
 use pscale_sql::plan::Program;
@@ -60,7 +60,7 @@ pub(crate) struct Statement {
     pub(crate) txn: Arc<Txn>,
     pub(crate) view: View,
     pub(crate) db: u64,
-    pub(crate) style: DateStyle,
+    pub(crate) style: Style,
     params: Arc<[Datum]>,
     now: i64,
     /// What its queries and the rows it keeps may take together.
@@ -101,7 +101,7 @@ impl Statement {
     pub(crate) fn run(&self, query: &Arc<Ready>, rows: Written) -> Result<Run> {
         let settings = Settings {
             params: Arc::clone(&self.params),
-            date_style: self.style,
+            style: self.style,
             now: Some(self.now),
             budget: self.budget.clone(),
             interrupt: Some(Arc::clone(&self.stop.interrupt)),
@@ -158,7 +158,7 @@ pub(crate) struct Rows {
     pub(crate) tag: Tag,
     /// Rows sent by this `Execute`.
     sent: u64,
-    style: DateStyle,
+    style: Style,
     columns: Option<Arc<Cached>>,
     /// The plan it runs, even when the statement has another by now.
     _held: Option<Arc<Reservation>>,
@@ -207,7 +207,7 @@ impl Rows {
             at: 0,
             tag,
             sent: 0,
-            style: DateStyle::default(),
+            style: Style::default(),
             columns: None,
             _held: None,
             kept: None,
@@ -396,7 +396,7 @@ impl Session {
             txn: Arc::clone(&seen.txn),
             view: seen.view,
             db: self.db.data.id(),
-            style: self.gucs.get().date_style,
+            style: self.gucs.get().style,
             params,
             now: self.block.now(),
             budget: MemoryBudget::new(self.node.settings.query_memory),

@@ -8,9 +8,9 @@ use pscale_exec::ops::{Context, build, collect};
 use pscale_exec::plan::TableRef;
 use pscale_exec::scalar::datetime::{DateOrder, DateOutput, DateStyle};
 use pscale_exec::scalar::eval::Env;
-use pscale_exec::scalar::ops;
+use pscale_exec::scalar::{ByteaOutput, Style, ops};
 use pscale_exec::testgen::source::MemSource;
-use pscale_exec::types::{Datum, Field, TypeKind};
+use pscale_exec::types::{Datum, Field};
 
 use super::plan::{self, Stop};
 use super::query;
@@ -31,13 +31,9 @@ pub struct Db {
     tainted: Vec<String>,
     /// How psql shows a null (`\pset null`).
     pub null: String,
-    /// `DateStyle`: pg_regress starts every file at `Postgres, MDY`.
-    style: DateStyle,
-    /// `bytea_output = escape`: the executor writes hex only.
-    bytea_escape: bool,
-    /// `extra_float_digits` at or below zero: Postgres rounds float output
-    /// to 15 (or fewer) digits; the executor writes the shortest exact form.
-    float_rounded: bool,
+    /// `DateStyle`, `bytea_output` and `extra_float_digits`: pg_regress
+    /// starts every file at `Postgres, MDY` and the other defaults.
+    style: Style,
     /// Tables written inside the open transaction block, if one is open:
     /// a `ROLLBACK` the harness does not run taints them.
     txn: Option<Vec<String>>,
@@ -83,9 +79,7 @@ impl Db {
             tables: BTreeMap::new(),
             tainted: Vec::new(),
             null: String::new(),
-            style: REGRESS_STYLE,
-            bytea_escape: false,
-            float_rounded: false,
+            style: REGRESS_STYLE.into(),
             txn: None,
             changed: BTreeSet::new(),
             ticks: 0,
@@ -100,15 +94,15 @@ impl Db {
         match words.as_slice() {
             ["reset", "all"] => {
                 self.changed.clear();
-                self.bytea_escape = false;
-                self.float_rounded = false;
-                self.style = REGRESS_STYLE;
+                self.style = REGRESS_STYLE.into();
             }
             ["reset", name] => {
-                self.bytea_escape &= *name != "bytea_output";
-                self.float_rounded &= *name != "extra_float_digits";
-                if *name == "datestyle" {
-                    self.style = REGRESS_STYLE;
+                let initial = Style::from(REGRESS_STYLE);
+                match *name {
+                    "datestyle" => self.style.date = initial.date,
+                    "bytea_output" => self.style.bytea = initial.bytea,
+                    "extra_float_digits" => self.style.float_digits = initial.float_digits,
+                    _ => {}
                 }
                 self.changed.remove(*name);
             }
@@ -124,16 +118,19 @@ impl Db {
                 let name = name.split('=').next().unwrap_or(name);
                 let value = lower.split_once(name).map_or("", |x| x.1);
                 if name == "datestyle" {
-                    self.style = datestyle(self.style, value);
+                    self.style.date = datestyle(self.style.date, value);
                 } else if name == "bytea_output" {
-                    self.bytea_escape = !is_default(name, value);
+                    self.style.bytea = if value.contains("escape") {
+                        ByteaOutput::Escape
+                    } else {
+                        ByteaOutput::Hex
+                    };
                 } else if name == "extra_float_digits" {
                     let n = value
                         .trim()
                         .trim_start_matches("to")
                         .trim_start_matches('=');
-                    // Any value above zero gives the shortest exact output.
-                    self.float_rounded = n.trim().parse::<i32>().map_or(true, |n| n <= 0);
+                    self.style.float_digits = n.trim().parse().expect("a number of digits");
                 } else if name == "escape_string_warning" {
                     // Only adds WARNING lines, which are not compared.
                 } else if plan_only(name) {
@@ -166,7 +163,7 @@ impl Db {
     /// block (a file stays far from midnight).
     pub fn env(&self) -> Env<'static> {
         Env {
-            date_style: self.style,
+            style: self.style,
             now: Some(9_851 * 86_400_000_000 + 45_296_789_000 + self.ticks * 1_000_000),
             ..Env::default()
         }
@@ -314,16 +311,6 @@ impl Db {
                 };
                 let plan = query::select(s, table.map(|t| &t.0), env)?;
                 let schema = plan.schema()?;
-                if self.bytea_escape && schema.iter().any(|f| f.ty.kind == TypeKind::Bytea) {
-                    return Err(Stop::Unsupported("bytea_output escape".into()));
-                }
-                if self.float_rounded
-                    && schema
-                        .iter()
-                        .any(|f| matches!(f.ty.kind, TypeKind::Float4 | TypeKind::Float8))
-                {
-                    return Err(Stop::Unsupported("extra_float_digits <= 0 output".into()));
-                }
                 let mut src = MemSource::new();
                 if let Some((t, rows)) = table {
                     src.insert(t, rows)?;

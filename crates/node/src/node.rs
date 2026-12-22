@@ -192,10 +192,7 @@ impl Node {
         settings.txn.max_memory_bytes = config.data_memory;
         let mut files = None;
         if let Some(o) = &config.objects {
-            // Memory is let go in parts: what waits to be written is a part of what may be held.
-            let memory = &mut settings.txn;
-            memory.memtable_max_bytes = config.data_memory;
-            memory.fold_bytes = memory.fold_bytes.min(config.data_memory / 4);
+            let_go_in_parts(&mut settings, config.data_memory);
             let f = files::settings(&config.data, &key, o, &config.cache, config.direct)?;
             if !pinned {
                 files::pin(&config.data, o, &f).await?;
@@ -290,12 +287,36 @@ fn tick(store: Store, deadlines: Arc<Deadlines>, state: Arc<State>) -> io::Resul
         .spawn(body)
 }
 
+/// Memory of `held` bytes is let go in parts: what waits to be written is a part of what may be
+/// held.
+fn let_go_in_parts(settings: &mut pscale_store::Settings, held: usize) {
+    let memory = &mut settings.txn;
+    memory.memtable_max_bytes = held;
+    memory.fold_bytes = memory.fold_bytes.min(held / 4);
+}
+
+/// The reason said last, and when: one reason is not said over and over.
+#[derive(Default)]
+struct Said(Option<(String, Instant)>);
+
+impl Said {
+    /// Whether `e` is to be said at `now`; then it counts as said.
+    fn is_news(&mut self, e: &str, now: Instant) -> bool {
+        let last = self.0.as_ref();
+        let news = last.is_none_or(|(last, at)| last != e || now - *at >= SAY_AGAIN);
+        if news {
+            self.0 = Some((e.into(), now));
+        }
+        news
+    }
+}
+
 /// A thread of its own writes files out and merges them: that takes a core for seconds, which no
 /// session is to wait for.
 fn maintain(store: Store, rt: Handle, state: Arc<State>) -> io::Result<JoinHandle<()>> {
     let body = move || {
         let _watched = Watched(Arc::clone(&state));
-        let mut said: Option<(String, Instant)> = None;
+        let mut said = Said::default();
         let mut next = Instant::now();
         while !state.stop.load(Ordering::Relaxed) {
             thread::sleep(TICK);
@@ -310,13 +331,11 @@ fn maintain(store: Store, rt: Handle, state: Arc<State>) -> io::Result<JoinHandl
                     () = state.halt.notified() => Ok(()),
                 }
             });
-            // A round that fails is tried again; one reason is not said over and over.
+            // A round that fails is tried again.
             if let Err(e) = round {
-                let (e, now) = (e.to_string(), Instant::now());
-                let again = |(last, at): &(String, Instant)| *last == e && now - *at < SAY_AGAIN;
-                if !said.as_ref().is_some_and(again) {
+                let e = e.to_string();
+                if said.is_news(&e, Instant::now()) {
                     let _ = writeln!(io::stderr(), "pscale: the object store: {e}");
-                    said = Some((e, now));
                 }
             }
             next = Instant::now() + MAINTAIN;
@@ -344,6 +363,25 @@ mod tests {
             assert_eq!(ended.is_err(), panics);
             let failed = lock(&state.failed).as_ref().map(ToString::to_string);
             assert_eq!(failed, panics.then(|| StoreError::Stopped.to_string()));
+        }
+    }
+    #[test]
+    fn one_reason_is_said_every_ten_minutes_and_another_at_once() {
+        let mut said = Said::default();
+        let start = Instant::now();
+        let mut says = |e, secs| said.is_news(e, start + Duration::from_secs(secs));
+        assert!(says("a", 0) && !says("a", 1) && !says("a", 599) && says("a", 600));
+        assert!(!says("a", 1_199) && says("b", 1_199) && says("a", 1_199));
+    }
+
+    #[test]
+    fn a_fold_takes_a_quarter_of_the_memory_at_most() {
+        let most = pscale_store::Settings::default().txn.fold_bytes;
+        for (held, fold) in [(400, 100), (4 * most, most), (8 * most, most)] {
+            let mut settings = pscale_store::Settings::default();
+            let_go_in_parts(&mut settings, held);
+            let memory = settings.txn;
+            assert_eq!((memory.memtable_max_bytes, memory.fold_bytes), (held, fold));
         }
     }
 }

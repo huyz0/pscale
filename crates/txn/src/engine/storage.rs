@@ -178,3 +178,6 @@ impl Engine {
         holds.chain([self.data.installed_at]).min().unwrap_or(0)
     }
 }
+
+#[cfg(test)]
+mod tests;
