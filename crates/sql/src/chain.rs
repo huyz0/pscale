@@ -171,6 +171,8 @@ mod tests {
     #[test]
     fn long_chains_are_refused_and_separated_ones_are_not() {
         assert!(!too_long(&chain(MAX_CHAIN, " + "), true));
+        // Exactly the bound in operators passes; one more is refused.
+        assert!(!too_long(&chain(MAX_CHAIN + 1, " + "), true));
         assert!(too_long(&chain(MAX_CHAIN + 2, " + "), true));
         assert!(too_long(&chain(MAX_CHAIN + 2, "+"), true));
         assert!(too_long(&chain(MAX_CHAIN + 2, " is not "), true));
@@ -186,6 +188,23 @@ mod tests {
             "when x = 1 then 2 ".repeat(3 * MAX_CHAIN)
         );
         assert!(!too_long(&when, true));
+    }
+
+    #[test]
+    fn a_separator_ends_only_its_own_bracket_level() {
+        let half = MAX_CHAIN / 2 + 1;
+        let inner = vec!["1"; half].join("+");
+        // The comma inside the call ends the argument's chain, not the one around the call.
+        assert!(too_long(&format!("select {inner}+f({inner}, 1)"), true));
+        // After the call closes, the chain around it continues without the argument's.
+        assert!(!too_long(&format!("select f({inner}) + {inner}"), true));
+        // Array brackets and CASE are levels the same way.
+        assert!(too_long(&format!("select {inner}+array[{inner}, 1]"), true));
+        assert!(!too_long(&format!("select array[{inner}] + {inner}"), true));
+        assert!(!too_long(
+            &format!("select case when true then {inner} end + {inner}"),
+            true
+        ));
     }
 
     #[test]

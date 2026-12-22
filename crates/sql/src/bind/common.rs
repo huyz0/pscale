@@ -4,7 +4,7 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{CaseExpr, Node};
 
-use super::{Binder, inner, location, string};
+use super::{Binder, inner, string};
 use crate::error::{SqlResult, SqlState};
 use crate::ir::Expr;
 use crate::resolve::{self, Ctx};
@@ -17,12 +17,12 @@ impl Binder<'_> {
         base: Vec<std::sync::Arc<str>>,
         alias: Option<&pg_query::protobuf::Alias>,
         what: &str,
-        location: i32,
     ) -> SqlResult<Vec<std::sync::Arc<str>>> {
         let Some(a) = alias else { return Ok(base) };
         let given: Vec<&str> = a.colnames.iter().filter_map(string).collect();
         if given.len() > base.len() {
-            return Err(self.err_at(
+            // buildRelationAliases reports no position.
+            return Err(crate::SqlError::new(
                 SqlState::INVALID_COLUMN_REFERENCE,
                 format!(
                     "{what} \"{}\" has {} columns available but {} columns specified",
@@ -30,7 +30,6 @@ impl Binder<'_> {
                     base.len(),
                     given.len()
                 ),
-                location,
             ));
         }
         Ok(base
@@ -84,7 +83,7 @@ impl Binder<'_> {
         if has_else {
             result_locs.rotate_right(1);
         }
-        let ty = self.common_type(&all, "CASE", c.location)?;
+        let ty = self.common_type(&all, &result_locs, "CASE")?;
         let mut coerced = self.coerce_all(all, ty, &result_locs, "CASE")?;
         let otherwise = if has_else {
             Some(Box::new(coerced.remove(0)))
@@ -106,11 +105,24 @@ impl Binder<'_> {
         self.coerce_implicit(e, SqlType::new(crate::types::TEXT), location)
     }
 
-    /// `select_common_type` over bound expressions.
-    pub(crate) fn common_type(&mut self, es: &[Expr], what: &str, loc: i32) -> SqlResult<SqlType> {
+    /// `select_common_type` over bound expressions, `locs` their locations: a mismatch is
+    /// reported at the first input whose category differs from the first known input's.
+    pub(crate) fn common_type(
+        &mut self,
+        es: &[Expr],
+        locs: &[i32],
+        what: &str,
+    ) -> SqlResult<SqlType> {
         let types: Vec<u32> = es.iter().map(|e| e.ty().oid).collect();
         let oid = resolve::select_common_type(&types, what).map_err(|mut e| {
-            e.position = crate::error::char_position(self.sql, loc);
+            let known = |&(_, t): &(usize, &u32)| *t != crate::types::UNKNOWN;
+            let mut ks = types.iter().enumerate().filter(known);
+            let first = ks.next().map_or(0, |(_, t)| crate::types::category(*t));
+            let at = ks
+                .find(|(_, t)| crate::types::category(**t) != first)
+                .and_then(|(i, _)| locs.get(i).copied())
+                .unwrap_or(-1);
+            e.position = crate::error::char_position(self.sql, at);
             e
         })?;
         // A single input keeps its modifier, as select_common_typmod does when all agree.
@@ -184,6 +196,109 @@ impl Binder<'_> {
                 kind: crate::ir::CastKind::Relabel,
             };
         }
-        Ok(Some((self.new_col("", &shown.name), e)))
+        // Messages name a merged column by the input column it reads, as Postgres finds that
+        // column's Var inside the merged expression.
+        let rel = self.names.get(shown.id).0.to_string();
+        let id = self.new_col(&rel, &shown.name);
+        self.merged.push(id);
+        Ok(Some((id, e)))
+    }
+}
+
+/// `leftmost_loc`: the smaller of two locations, where -1 is none.
+pub(crate) fn leftmost(a: i32, b: i32) -> i32 {
+    if b < 0 || (a >= 0 && a < b) { a } else { b }
+}
+
+/// A parse-tree node's location, where it has one.
+pub fn location(n: &Node) -> i32 {
+    match inner(n) {
+        Some(N::ColumnRef(c)) => c.location,
+        Some(N::AConst(c)) => c.location,
+        // exprLocation: an operator or test at its leftmost part, its operand included.
+        Some(N::AExpr(e)) => leftmost(e.location, e.lexpr.as_deref().map_or(-1, location)),
+        Some(N::FuncCall(f)) => f.location,
+        // exprLocation: the leftmost of the cast and its argument.
+        Some(N::TypeCast(t)) => leftmost(t.location, t.arg.as_deref().map_or(-1, location)),
+        Some(N::ParamRef(p)) => p.location,
+        Some(N::BoolExpr(b)) => leftmost(b.location, b.args.first().map_or(-1, location)),
+        Some(N::SubLink(s)) => leftmost(s.location, s.testexpr.as_deref().map_or(-1, location)),
+        Some(N::CaseExpr(c)) => c.location,
+        Some(N::CoalesceExpr(c)) => c.location,
+        Some(N::NullTest(t)) => leftmost(t.location, t.arg.as_deref().map_or(-1, location)),
+        Some(N::BooleanTest(t)) => leftmost(t.location, t.arg.as_deref().map_or(-1, location)),
+        Some(N::ResTarget(r)) => r.location,
+        Some(N::RangeVar(r)) => r.location,
+        // A sort key is placed at its expression, whatever operator it names.
+        Some(N::SortBy(s)) => s.node.as_deref().map_or(-1, location),
+        Some(N::MinMaxExpr(m)) => m.location,
+        Some(N::SqlvalueFunction(f)) => f.location,
+        Some(N::SetToDefault(d)) => d.location,
+        _ => -1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pg_query::protobuf::Node;
+    use pg_query::protobuf::node::Node as N;
+
+    use super::{inner, location};
+
+    fn select(sql: &str) -> pg_query::protobuf::SelectStmt {
+        let stmts = crate::parse::parse(sql, true).expect("parses");
+        match stmts[0].stmt.as_deref().and_then(inner) {
+            Some(N::SelectStmt(s)) => (**s).clone(),
+            other => panic!("{sql}: {other:?}"),
+        }
+    }
+
+    fn first_value(sql: &str) -> Node {
+        match select(sql).target_list[0].node.as_ref() {
+            Some(N::ResTarget(r)) => r.val.as_deref().cloned().expect("value"),
+            other => panic!("{sql}: {other:?}"),
+        }
+    }
+
+    /// Each node at Postgres's exprLocation: its leftmost part, 0-based.
+    #[test]
+    fn nodes_are_placed_at_their_leftmost_part() {
+        for (sql, at) in [
+            ("select a", 7),
+            ("select 1", 7),
+            ("select a + 1", 7),
+            ("select -a", 7),
+            ("select abs(a)", 7),
+            ("select a::int4", 7),
+            ("select $1", 7),
+            ("select a and b", 7),
+            ("select not a", 7),
+            ("select a in (select 1)", 7),
+            ("select exists (select 1)", 7),
+            ("select case when a then 1 end", 7),
+            ("select coalesce(a, 1)", 7),
+            ("select a is null", 7),
+            ("select a is true", 7),
+            ("select greatest(a, 1)", 7),
+            ("select current_date", 7),
+        ] {
+            assert_eq!(location(&first_value(sql)), at, "{sql}");
+        }
+        let s = select("select x as y from t order by z desc");
+        assert_eq!(location(&s.target_list[0]), 7);
+        assert_eq!(location(&s.from_clause[0]), 19);
+        assert_eq!(location(&s.sort_clause[0]), 30);
+        let i = crate::parse::parse("insert into t (a) values (default)", true).expect("parses");
+        let Some(N::InsertStmt(ins)) = i[0].stmt.as_deref().and_then(inner) else {
+            panic!("insert");
+        };
+        let Some(N::SelectStmt(v)) = ins.select_stmt.as_deref().and_then(inner) else {
+            panic!("values");
+        };
+        let Some(N::List(row)) = inner(&v.values_lists[0]) else {
+            panic!("row");
+        };
+        assert_eq!(location(&row.items[0]), 26);
+        assert_eq!(location(&Node::default()), -1);
     }
 }

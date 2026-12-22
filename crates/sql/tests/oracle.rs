@@ -79,12 +79,21 @@ fn bind(c: &Corpus, sql: &str) -> Result<Bound, SqlError> {
     bind_sql(&c.catalog, &Settings::default(), sql, &[])
 }
 
+/// The recorder runs an `oper` case as `create temp view pg_oracle_v as <sql>`, so Postgres's
+/// positions there count this prefix.
+const OPER_PREFIX: u64 = "create temp view pg_oracle_v as ".len() as u64;
+
 fn expected_error(case: &Value) -> Option<(&str, &str, Option<u64>)> {
     let e = case.get("error")?;
+    let shift = if case["mode"] == "oper" {
+        OPER_PREFIX
+    } else {
+        0
+    };
     Some((
         e["code"].as_str()?,
         e["message"].as_str()?,
-        e["position"].as_u64(),
+        e["position"].as_u64().map(|p| p - shift),
     ))
 }
 
@@ -136,14 +145,11 @@ fn check_error(r: &mut Report, c: &Corpus, case: &Value, got: &SqlError) {
                     sql,
                     format!("{what} {ours:?}, Postgres {:?}", pg.as_str()),
                 );
-            } else if code == "42601" && position.map(|p| p as u32) != got.position {
+            } else if position.map(|p| p as u32) != got.position {
                 r.fail(
                     c.name,
                     sql,
-                    format!(
-                        "syntax error at {:?}, Postgres at {position:?}",
-                        got.position
-                    ),
+                    format!("error at {:?}, Postgres at {position:?}", got.position),
                 );
             }
         }
@@ -345,8 +351,8 @@ fn regress_names() -> Vec<&'static str> {
     names
 }
 
-/// AC-30, AC-33 and AC-34: SQLSTATE and message equal Postgres 17's; syntax errors at the same
-/// position.
+/// AC-30, AC-33 and AC-34: SQLSTATE, message, detail, hint and cursor position equal
+/// Postgres 17's.
 #[test]
 fn error_oracle() {
     run(&["errors"], "error oracle");

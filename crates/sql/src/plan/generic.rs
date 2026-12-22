@@ -97,7 +97,7 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
     for_each_expr(&mut bound.stmt, &mut |e| {
         slot_to_param(e, first, &mut slots, &mut by_loc)
     });
-    let mut query = super::plan_statement(bound.stmt, settings)?;
+    let mut query = super::plan_statement(bound.stmt, bound.next_col, settings)?;
     hoist(&mut query, first);
     let bytes = weight(&mut query);
     Ok(Generic {
@@ -306,17 +306,45 @@ fn weight(q: &mut Query) -> usize {
     1024 + 2 * n * std::mem::size_of::<X>()
 }
 
+/// Hoists every expression over slots alone into an init value. A hoisted value reads no init
+/// value, and a subquery init value may read one, so the hoisted values go first and the plan's
+/// own move past them: every init value then reads only earlier ones.
 fn hoist(q: &mut Query, first: u32) {
-    let base = q.init.len();
+    let own = q.init.len();
     let mut extra = Vec::new();
-    let mut f = |e: &mut X| hoist_expr(e, first, base, &mut extra);
+    let mut f = |e: &mut X| hoist_expr(e, first, own, &mut extra);
     for v in &mut q.init {
         if let InitValue::Subquery(p) = v {
             each_expr(p, &mut f);
         }
     }
     each_expr(&mut q.root, &mut f);
-    q.init.extend(extra);
+    if extra.is_empty() {
+        return;
+    }
+    let moved = extra.len();
+    let mut renumber = |e: &mut X| shift_inits(e, own, moved);
+    for v in &mut q.init {
+        match v {
+            InitValue::Subquery(p) => each_expr(p, &mut renumber),
+            InitValue::Expr(e) => renumber(e),
+        }
+    }
+    each_expr(&mut q.root, &mut renumber);
+    q.init.splice(0..0, extra);
+}
+
+/// Renumbers init references for `moved` hoisted values placed before the `own` there were.
+fn shift_inits(e: &mut X, own: usize, moved: usize) {
+    if let X::InitRef { index, .. } = e {
+        *index = if *index < own {
+            *index + moved
+        } else {
+            *index - own
+        };
+        return;
+    }
+    children_mut(e, &mut |c| shift_inits(c, own, moved));
 }
 
 /// Calls `f` on every expression of `p` and its inputs.
@@ -417,5 +445,50 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             each_expr(source, f);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+#[path = "generic_tests.rs"]
+mod weight_tests;
+
+#[cfg(test)]
+mod tests {
+    use pscale_exec::scalar::eval::{Env, Init};
+    use pscale_exec::types::Datum;
+
+    use super::Slot;
+    use crate::ir::Value;
+    use crate::types::{INT4, INT8, NUMERIC, SqlType, TEXT};
+
+    fn datum(value: Value, ty: u32) -> Datum {
+        let env = Env {
+            params: &[],
+            init: Init::Values(&[]),
+            date_style: Default::default(),
+            now: None,
+        };
+        let slot = Slot {
+            loc: 0,
+            value: value.clone(),
+            ty: SqlType::new(ty),
+        };
+        slot.datum(&value, &env).expect("converts")
+    }
+
+    /// Each value converts to its slot's type, by the fast paths or by evaluation.
+    #[test]
+    fn values_convert_to_their_slots_type() {
+        assert!(matches!(datum(Value::Int(5), INT4), Datum::Int4(5)));
+        assert!(matches!(datum(Value::Int(5), INT8), Datum::Int8(5)));
+        assert!(matches!(datum(Value::Int(5), NUMERIC), Datum::Numeric(_)));
+        assert!(matches!(
+            datum(Value::Str("12".into()), INT4),
+            Datum::Int4(12)
+        ));
+        assert!(matches!(
+            datum(Value::Str("x".into()), TEXT),
+            Datum::Text(_)
+        ));
     }
 }

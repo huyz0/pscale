@@ -156,7 +156,13 @@ impl Binder<'_> {
 
     /// The error for a column reference nothing resolves: a LATERAL reference across a join
     /// that forbids it, a missing table (`errorMissingRTE`), or a missing column.
-    pub(super) fn unresolved(&self, rel: Option<&str>, col: &str, loc: i32) -> SqlError {
+    pub(super) fn unresolved(
+        &self,
+        schema: Option<&str>,
+        rel: Option<&str>,
+        col: &str,
+        loc: i32,
+    ) -> SqlError {
         let blocked = self
             .scopes
             .iter()
@@ -181,10 +187,12 @@ impl Binder<'_> {
             Some(r) => {
                 // errorMissingRTE: searchRangeTableForRel finds an entry by its name, visible
                 // or not, or a table by its own name behind an alias.
-                let entry = self
-                    .range_table()
-                    .into_iter()
-                    .find(|(i, ..)| i.name.as_deref() == Some(r) || i.table.as_deref() == Some(r));
+                // A qualified table matches by its relation only in that schema (relid).
+                let entry = self.range_table().into_iter().find(|(i, ..)| {
+                    i.name.as_deref() == Some(r)
+                        || (i.table.as_deref() == Some(r)
+                            && schema.is_none_or(|s| i.table_schema.as_deref() == Some(s)))
+                });
                 match entry {
                     // A visible alias for the table named: the alias was meant.
                     Some((i, true, _)) if i.name.as_deref() != Some(r) => self
@@ -246,5 +254,65 @@ impl Binder<'_> {
                 self.missing_column(None, col, loc)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn levenshtein_counts_insertions_deletions_and_substitutions() {
+        assert_eq!(levenshtein("kitten", "sitting"), 3);
+        assert_eq!(levenshtein("abc", ""), 3);
+        assert_eq!(levenshtein("", "ab"), 2);
+        assert_eq!(levenshtein("a", "ab"), 1);
+        assert_eq!(levenshtein("xab", "ab"), 1);
+        assert_eq!(levenshtein("ab", "a"), 1);
+        assert_eq!(levenshtein("same", "same"), 0);
+    }
+
+    fn item(name: &str) -> Item {
+        Item {
+            name: Some(name.to_string()),
+            table: None,
+            schema: None,
+            table_schema: None,
+            cols: Vec::new(),
+            rel_visible: true,
+            cols_visible: true,
+            join: false,
+        }
+    }
+
+    fn fuzzy() -> Fuzzy<'static> {
+        Fuzzy {
+            distance: MAX_FUZZY_DISTANCE + 1,
+            first: None,
+            second: None,
+            exact: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_penalty_equal_to_the_best_distance_still_ties() {
+        let (p, q) = (item("p"), item("q"));
+        let mut f = fuzzy();
+        f.update(0, &p, "abcd", "abce");
+        assert_eq!(f.distance, 1);
+        // An exact name behind a penalty of the best distance ties with it (Postgres returns
+        // early only for a penalty above the distance).
+        f.update(1, &q, "abce", "abce");
+        assert_eq!(f.second.map(|(_, c)| c), Some("abce"));
+        // An empty name is never offered, at any penalty.
+        let mut g = fuzzy();
+        g.update(0, &p, "", "");
+        assert!(g.first.is_none());
+        // A penalty past the distance is skipped even for an exact name.
+        g.update(MAX_FUZZY_DISTANCE + 2, &p, "abce", "abce");
+        assert!(g.first.is_none());
+        // Only spellings within half the wanted name's length are offered.
+        g.update(0, &p, "zzzz", "abce");
+        assert!(g.first.is_none());
     }
 }

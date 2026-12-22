@@ -48,7 +48,7 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
   generated), the result column names, type OIDs and typmods, and the inferred type OID of each
   `$n`, equal Postgres 17's.
 - AC-33: Error oracle: for every statement of the error corpus (≥ 150), the SQLSTATE, primary
-  message, DETAIL and HINT equal Postgres 17's, covering at least `42601`, `42P01`, `42703`, `42702`, `42883`,
+  message, DETAIL, HINT and cursor position equal Postgres 17's, covering at least `42601`, `42P01`, `42703`, `42702`, `42883`,
   `42725`, `42804`, `42803`, `42P10`, `42P02`, `42P18`, `22023`. The literal-conversion codes
   Postgres raises at parse analysis (`22P02`, `22003`, `22007`, `22008`, `22009`, and `22023`
   for bytea hex input and unknown time zones) are raised at execution start here (OQ-52): the
@@ -83,7 +83,10 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
   into it. `enable_*` settings as Postgres: off makes a path cost-prohibitive, not impossible.
 - AC-41: Rewrites: a filter moves below a join to the side it reads, never into the nullable side
   of an outer join; a strict filter on the nullable side turns the outer join inner; `IN` and
-  `EXISTS` become semi joins, `NOT EXISTS` an anti join, `NOT IN` an anti join whose test is
+  a correlated `EXISTS` become semi joins, a correlated `NOT EXISTS` an anti join, an
+  uncorrelated `EXISTS` an init value that gates the query before its input is read (Postgres's
+  initplan), a filter folded to `false` or null leaves its input unplanned (Postgres's dummy
+  relation), `NOT IN` an anti join whose test is
   hashable only when both sides are provably non-null (otherwise `test IS NOT FALSE`, a nested
   loop); scans read only the columns the query uses; each node's conjuncts in Postgres's
   `order_qual_clauses` order (by cost, stable), since that order decides which row raises.
@@ -126,7 +129,7 @@ Design: [architecture](../../../architecture.md) §4 and §4.1 (layer 6), [routi
   costs ≤ 1× Postgres 17's parse, analyse and plan for it.
 - AC-53: `pscale-sql` holds the 95% line floor in the gate.
 - AC-54: `cargo mutants` over `pscale-sql` catches ≥ 90% of viable mutants; every survivor is
-  listed in VERIFIED.md with why it is equivalent or which test now catches it.
+  listed in [mutants.md](mutants.md) with why it is equivalent.
 - AC-55: Postgres's own tests for what this part ports: every query statement of ≥ 30 files of
   Postgres 17's `src/test/regress/sql` (parse analysis, expressions, the subset's types),
   ported with the suite's tables by `scripts/pg-oracle.py regress` and recorded from Postgres 17,

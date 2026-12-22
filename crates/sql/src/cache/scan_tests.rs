@@ -81,3 +81,78 @@ fn texts_differing_only_in_literals_share_a_template() {
     }
     assert_eq!(unquote("'it''s'"), "it's");
 }
+
+#[test]
+fn operators_like_the_forms_it_gives_up_on_still_scan() {
+    for text in [
+        "select a - 1 from t",
+        "select 4 / 2 * 3",
+        "select 2 */ 3",
+        "select a$b from t",
+        "select x from t where a = 1 - -1",
+        "'a'",
+    ] {
+        assert!(scan(text).is_some(), "{text}");
+    }
+    // A string glued to a name in any script is a typed literal: not modelled.
+    assert!(scan("select é'a'").is_none());
+}
+
+#[test]
+fn distinct_texts_hash_apart() {
+    let texts = [
+        "select a from t",
+        "select b from t",
+        "select a from u",
+        "select a from t where a = 1",
+        "select a from t where a = '1'",
+        "select a from t where a = 1.5",
+        "select a from t where b = 1",
+        "select \"a\" from t",
+    ];
+    let hashes: std::collections::BTreeSet<u64> =
+        texts.iter().map(|t| scan(t).expect("scans").hash).collect();
+    assert_eq!(hashes.len(), texts.len());
+}
+
+#[test]
+fn quoted_names_and_dots_scan_whole() {
+    // A doubled quote stays inside the name; the literal after it is found where it is.
+    for (text, at) in [
+        (r#"select "a""b", 1 from t"#, 15),
+        (r#"select """", 1 from t"#, 13),
+        (r#"select "t".a, 1 from t"#, 14),
+        ("select (t).a, 1 from t", 14),
+    ] {
+        let s = scan(text).unwrap_or_else(|| panic!("{text}"));
+        let starts: Vec<u32> = s.lits().iter().map(|l| l.start).collect();
+        assert_eq!(starts, vec![at], "{text}");
+    }
+}
+
+#[test]
+fn numbers_end_where_postgres_lexer_ends_them() {
+    let spans = |text: &str| -> Vec<(u32, u32, Class)> {
+        let s = scan(text).unwrap_or_else(|| panic!("{text}"));
+        s.lits().iter().map(|l| (l.start, l.end, l.class)).collect()
+    };
+    // `1..2` is not modelled, whichever way its dots are read.
+    assert!(scan("select 1..2").is_none());
+    assert_eq!(spans("select 1e+5"), vec![(7, 11, Class::Numeric)]);
+    assert_eq!(spans("select 2E-3"), vec![(7, 11, Class::Numeric)]);
+}
+
+#[test]
+fn a_doubled_quote_stays_inside_its_string() {
+    let s = scan("select 'it''s', 1").expect("scans");
+    let spans: Vec<(u32, u32)> = s.lits().iter().map(|l| (l.start, l.end)).collect();
+    assert_eq!(spans, vec![(7, 14), (16, 17)]);
+}
+
+#[test]
+fn a_newline_after_a_string_continues_it_only_into_another_string() {
+    let s = scan("select 'a'\n, 1").expect("scans");
+    let spans: Vec<(u32, u32)> = s.lits().iter().map(|l| (l.start, l.end)).collect();
+    assert_eq!(spans, vec![(7, 10), (13, 14)]);
+    assert!(scan("select 'a'\n'b'").is_none());
+}

@@ -109,8 +109,8 @@ impl Binder<'_> {
                 for a in &c.args {
                     args.push(self.expr(a)?);
                 }
-                let ty = self.common_type(&args, "COALESCE", c.location)?;
                 let locs: Vec<i32> = c.args.iter().map(location).collect();
+                let ty = self.common_type(&args, &locs, "COALESCE")?;
                 let args = self.coerce_all(args, ty, &locs, "COALESCE")?;
                 Ok(Expr::Coalesce { args, ty })
             }
@@ -123,8 +123,8 @@ impl Binder<'_> {
                     .iter()
                     .map(|a| self.expr(a))
                     .collect::<SqlResult<Vec<Expr>>>()?;
-                let ty = self.common_type(&args, what, m.location)?;
                 let locs: Vec<i32> = m.args.iter().map(location).collect();
+                let ty = self.common_type(&args, &locs, what)?;
                 let args = self.coerce_all(args, ty, &locs, what)?;
                 self.refuse_later("GREATEST and LEAST");
                 Ok(Expr::Coalesce { args, ty })
@@ -241,7 +241,7 @@ impl Binder<'_> {
         match names.as_slice() {
             [col] => self.lookup(None, col, c.location),
             [rel, col] => self.lookup(Some(rel), col, c.location),
-            [_schema, rel, col] => self.lookup(Some(rel), col, c.location),
+            [schema, rel, col] => self.lookup_in(Some(schema), Some(rel), col, c.location),
             _ => Err(self.err_at(
                 SqlState::SYNTAX_ERROR,
                 format!(
@@ -255,6 +255,17 @@ impl Binder<'_> {
 
     /// Finds a column by name, innermost query level first.
     pub(crate) fn lookup(&mut self, rel: Option<&str>, col: &str, loc: i32) -> SqlResult<Expr> {
+        self.lookup_in(None, rel, col, loc)
+    }
+
+    /// [`Self::lookup`] of `schema.rel.col`: only an unaliased table of that schema matches.
+    fn lookup_in(
+        &mut self,
+        schema: Option<&str>,
+        rel: Option<&str>,
+        col: &str,
+        loc: i32,
+    ) -> SqlResult<Expr> {
         let levels = self.scopes.len();
         for level in (0..levels).rev() {
             let scope = &self.scopes[level];
@@ -263,7 +274,11 @@ impl Binder<'_> {
             for item in &scope.items {
                 let reachable = match rel {
                     None => item.cols_visible,
-                    Some(r) => item.rel_visible && item.name.as_deref() == Some(r),
+                    Some(r) => {
+                        item.rel_visible
+                            && item.name.as_deref() == Some(r)
+                            && schema.is_none_or(|s| item.schema.as_deref() == Some(s))
+                    }
                 };
                 if !reachable {
                     continue;
@@ -298,7 +313,7 @@ impl Binder<'_> {
                 return Err(self.missing_column(Some(r), col, loc));
             }
         }
-        Err(self.unresolved(rel, col, loc))
+        Err(self.unresolved(schema, rel, col, loc))
     }
 
     /// `transformTypeCast`.
@@ -359,6 +374,11 @@ impl Binder<'_> {
         }
         // The grammar writes `char` with no length as pg_catalog.bpchar with typmod 1, and the
         // bare name `bpchar` with none; both arrive here with their modifiers spelled out.
+        if let Some(s) = qualifier(&t.names)
+            && s != "pg_catalog"
+        {
+            self.known_schema(s, t.location)?;
+        }
         types::resolve_type_name(qualifier(&t.names), name, &mods, false).map_err(|mut e| {
             if e.position.is_none() {
                 e.position = crate::error::char_position(self.sql, t.location);

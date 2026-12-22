@@ -767,3 +767,45 @@ select session_user
 select current_schema
 --# describe
 select localtimestamp
+--# describe
+select g from t union all select g from t
+--# describe
+select g from t union select s from v
+--# describe
+select g from t union select k from t
+--# describe
+select s from v union select 'x'::char(10)
+--# describe
+select case when d then g else g end, coalesce(g, g), coalesce(g, s) from t, v
+--# describe
+select public.t.a from t
+--# describe
+select s2.t.a from t
+--# describe
+select public.t.a from s2.t
+--# describe
+select public.t.a from t x
+--# describe
+select public.t.a from public.t
+--# describe
+update w set a = 1 returning public.w.a
+--# describe
+update w x set a = 1 returning public.w.a
+--# describe
+select nosuch.t.a from t
+--# describe
+select '1'::t.a%type
+--# describe
+select '1'::v.s%type
+--# describe
+select a, (select count(*) from u group by y having count(*) > a limit 1) from t
+--# describe
+select array(select 1)
+--# describe
+select (select a from t limit 1), (select 1 as q), (select 1), (select a + 1 from t limit 1)
+--# describe
+select (select 1 as q) as r
+--# describe
+select a x, a x from t order by x
+--# describe
+select lag(a, 1, 2.5) over () from t

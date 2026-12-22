@@ -7,7 +7,7 @@ use pscale_exec::types::Datum;
 use super::{PlanSettings, plan_with};
 use crate::{MemCatalog, Settings, bind_sql};
 
-const DDL: &str = "create table t (a int4 primary key, b int4, c text);
+pub(super) const DDL: &str = "create table t (a int4 primary key, b int4, c text);
     create index t_b on t (b);
     create table u (x int4, y text);
     create table k (p int4, q int4, r int4, primary key (p, q));
@@ -455,4 +455,27 @@ fn wide_joins() {
             "{n} relations"
         );
     }
+}
+
+#[test]
+fn the_binder_refuses_one_level_past_its_depth() {
+    // Debug frames of a binder 8,200 levels deep outgrow the default test thread's stack.
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(|| {
+            let c = crate::MemCatalog::new();
+            let s = crate::Settings::default();
+            let bind = |plus: u32| {
+                let sql = format!("select 1{}", " + 1".repeat(plus as usize));
+                crate::bind_sql(&c, &s, &sql, &[]).map(|_| ())
+            };
+            // `n` additions, left-deep, bind `n + 1` levels deep: each sum and the first `1`.
+            let deepest = crate::bind::MAX_DEPTH - 1;
+            assert!(bind(deepest).is_ok());
+            let e = bind(deepest + 1).expect_err("one level too deep");
+            assert_eq!(e.code.as_str(), "54001");
+        })
+        .expect("thread")
+        .join()
+        .expect("binds");
 }

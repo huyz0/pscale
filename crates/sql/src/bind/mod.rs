@@ -8,9 +8,11 @@ mod call;
 mod clause;
 mod coerce;
 mod common;
+pub use common::location;
 mod dml;
 mod expr;
 mod from;
+mod grouping;
 mod missing;
 mod names;
 mod ops;
@@ -147,6 +149,11 @@ pub(crate) struct Item {
     pub name: Option<String>,
     /// The table's own name when the item is a table, whatever its alias.
     pub table: Option<String>,
+    /// The table's schema when the item is a table without an alias: only such an item is
+    /// reached by a `schema.table.column` reference (scanNameSpaceForRelid).
+    pub schema: Option<String>,
+    /// The table's schema when the item is a table, aliased or not.
+    pub table_schema: Option<String>,
     /// Its columns.
     pub cols: Vec<ScopeCol>,
     /// Reachable as `name.col`.
@@ -196,6 +203,11 @@ pub(crate) struct Binder<'a> {
     /// Where each window function call bound so far starts, in the order they finished, so
     /// an expression can tell whether it holds one and where (`locate_windowfunc`).
     pub window_calls: Vec<i32>,
+    /// Every aggregate call's location, in binding order.
+    pub agg_calls: Vec<i32>,
+    /// JOIN USING columns coerced to a common type: an error about one has no position, as
+    /// the input column Postgres reports sits inside a coercion.
+    pub merged: Vec<ColId>,
     /// Slots whose literals a decision compared ([`Binder::same`]): bound as plain constants.
     pub pinned: std::cell::RefCell<Vec<u32>>,
 }
@@ -318,6 +330,8 @@ impl<'a> Binder<'a> {
             depth: 0,
             pending: None,
             window_calls: Vec::new(),
+            agg_calls: Vec::new(),
+            merged: Vec::new(),
             pinned: std::cell::RefCell::default(),
         }
     }
@@ -445,29 +459,4 @@ pub(crate) fn qualifier(names: &[Node]) -> Option<&str> {
     (names.len() >= 2)
         .then(|| string(&names[names.len() - 2]))
         .flatten()
-}
-
-/// A parse-tree node's location, where it has one.
-pub fn location(n: &Node) -> i32 {
-    match inner(n) {
-        Some(N::ColumnRef(c)) => c.location,
-        Some(N::AConst(c)) => c.location,
-        Some(N::AExpr(e)) => e.location,
-        Some(N::FuncCall(f)) => f.location,
-        Some(N::TypeCast(t)) => t.location,
-        Some(N::ParamRef(p)) => p.location,
-        Some(N::BoolExpr(b)) => b.location,
-        Some(N::SubLink(s)) => s.location,
-        Some(N::CaseExpr(c)) => c.location,
-        Some(N::CoalesceExpr(c)) => c.location,
-        Some(N::NullTest(t)) => t.location,
-        Some(N::BooleanTest(t)) => t.location,
-        Some(N::ResTarget(r)) => r.location,
-        Some(N::RangeVar(r)) => r.location,
-        Some(N::SortBy(s)) => s.location,
-        Some(N::MinMaxExpr(m)) => m.location,
-        Some(N::SqlvalueFunction(f)) => f.location,
-        Some(N::SetToDefault(d)) => d.location,
-        _ => -1,
-    }
 }

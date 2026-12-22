@@ -1,0 +1,248 @@
+//! The join cost model and the searches over it, checked against hand-computed costs and trees.
+
+use super::{Best, Cond, Group, Tree};
+use crate::ir::{Expr, Rel};
+use crate::types::SqlType;
+
+const BOOL: SqlType = SqlType::new(16);
+const INT4: SqlType = SqlType::new(23);
+/// `int4eq` and `int4lt` in `pg_operator`.
+const EQ: u32 = 96;
+const LT: u32 = 97;
+
+fn col(id: u32) -> Expr {
+    Expr::Col { id, ty: INT4 }
+}
+
+fn op(oid: u32, a: u32, b: u32) -> Expr {
+    Expr::Op {
+        oid,
+        args: vec![col(a), col(b)],
+        ty: BOOL,
+    }
+}
+
+fn cond(expr: Expr, rels: u64, sel: f64) -> Cond {
+    Cond { expr, rels, sel }
+}
+
+fn group(rows: &[f64], conds: Vec<Cond>) -> Group {
+    Group {
+        rels: rows
+            .iter()
+            .map(|_| Rel::Values {
+                rows: Vec::new(),
+                cols: Vec::new(),
+            })
+            .collect(),
+        rows: rows.to_vec(),
+        conds,
+    }
+}
+
+/// The tree as text: leaves by index, joins as `(left right)`.
+fn shape(t: &Tree) -> String {
+    match t {
+        Tree::Leaf(i) => i.to_string(),
+        Tree::Join(a, b) => format!("({} {})", shape(a), shape(b)),
+    }
+}
+
+fn check(b: &Best, rows: f64, cost: f64, tree: &str) {
+    assert_eq!(shape(&b.tree), tree);
+    assert!((b.rows - rows).abs() < 1e-9, "rows {} want {rows}", b.rows);
+    assert!((b.cost - cost).abs() < 1e-9, "cost {} want {cost}", b.cost);
+}
+
+#[test]
+fn a_join_costs_a_hash_or_a_nested_loop_by_its_conditions() {
+    let conds = |hash: Expr| {
+        vec![
+            cond(hash, 0b011, 0.01),
+            // Reads one side only, or a relation outside the join: not applied here.
+            cond(Expr::And(Vec::new()), 0b001, 0.1),
+            cond(Expr::And(Vec::new()), 0b010, 0.1),
+            cond(Expr::And(Vec::new()), 0b111, 0.1),
+        ]
+    };
+    let g = group(&[100.0, 10.0, 7.0], conds(op(EQ, 1, 2)));
+    let (a, b) = (g.leaf(0), g.leaf(1));
+    // Hash join: the larger side probes, the smaller builds, 1.5 per build row.
+    let want = 100.0 + 10.0 + (100.0 + 15.0) + 10.0;
+    check(&g.join(&a, 0b01, &b, 0b10), 10.0, want, "(0 1)");
+    check(&g.join(&b, 0b10, &a, 0b01), 10.0, want, "(0 1)");
+    // A comparison or an equality over expressions is joined by a nested loop.
+    for e in [
+        op(LT, 1, 2),
+        Expr::Op {
+            oid: EQ,
+            args: vec![col(1), Expr::Not(Box::new(col(2)))],
+            ty: BOOL,
+        },
+    ] {
+        let g = group(&[100.0, 10.0, 7.0], conds(e));
+        let want = 100.0 + 10.0 + 100.0 * 10.0 + 10.0;
+        check(
+            &g.join(&g.leaf(0), 0b01, &g.leaf(1), 0b10),
+            10.0,
+            want,
+            "(0 1)",
+        );
+    }
+    // Without a condition: a cross product, at least one row.
+    let g = group(&[0.25, 3.0], Vec::new());
+    let leaf = g.leaf(0);
+    check(&leaf, 1.0, 0.25, "0");
+    check(
+        &g.join(&leaf, 0b01, &g.leaf(1), 0b10),
+        3.0,
+        0.25 + 3.0 + 3.0 + 3.0,
+        "(1 0)",
+    );
+    // Equal sides keep the first on the left.
+    let g = group(&[4.0, 4.0], Vec::new());
+    check(
+        &g.join(&g.leaf(1), 0b10, &g.leaf(0), 0b01),
+        16.0,
+        4.0 + 4.0 + 16.0 + 16.0,
+        "(1 0)",
+    );
+}
+
+#[test]
+fn sides_connect_only_through_a_condition_within_both() {
+    let g = group(
+        &[1.0; 4],
+        vec![
+            cond(Expr::And(Vec::new()), 0b0011, 0.5),
+            cond(Expr::And(Vec::new()), 0b0100, 0.5),
+            cond(Expr::And(Vec::new()), 0b1110, 0.5),
+        ],
+    );
+    for (a, b, want) in [
+        (0b0001, 0b0010, true),
+        (0b0010, 0b0001, true),
+        (0b0001, 0b0100, false),
+        (0b0100, 0b1000, false),
+        (0b0110, 0b1000, true),
+        (0b0010, 0b1100, true),
+        (0b0001, 0b1110, true),
+        (0b0101, 0b1000, false),
+    ] {
+        assert_eq!(g.connected(a, b), want, "{a:04b} {b:04b}");
+    }
+    assert!(!group(&[1.0; 2], Vec::new()).connected(0b01, 0b10));
+}
+
+/// A chain `0 - 1 - 2` whose middle relation is large: joining the ends first is a cross
+/// product, cheaper than either connected join, yet planned only when nothing connects.
+fn chain() -> Group {
+    group(
+        &[10.0, 1000.0, 20.0],
+        vec![
+            cond(Expr::And(Vec::new()), 0b011, 0.001),
+            cond(Expr::And(Vec::new()), 0b110, 0.001),
+        ],
+    )
+}
+
+#[test]
+fn dynamic_programming_prefers_connected_splits_and_the_cheapest() {
+    // {0,1}: 10 + 1000 + 10,000 + 10 = 11,020 rows 10; {1,2}: 1000 + 20 + 20,000 + 20 = 21,040.
+    // Adding 2 to {0,1}: 11,020 + 20 + 200 + 1 = 11,241; adding 0 to {1,2}: 21,040 + 10 + 200
+    // + 1 = 21,251. The cross product {0,2} first is never tried.
+    check(&chain().dp(), 1.0, 11_241.0, "(2 (1 0))");
+    // Two relations with no condition: the cross product is the only plan.
+    check(
+        &group(&[2.0, 3.0], Vec::new()).dp(),
+        6.0,
+        2.0 + 3.0 + 6.0 + 6.0,
+        "(1 0)",
+    );
+    // Ties keep the first split found.
+    let g = group(&[5.0, 5.0, 5.0], Vec::new());
+    assert_eq!(shape(&g.dp().tree), "((0 2) 1)");
+}
+
+#[test]
+fn greedy_starts_smallest_and_adds_the_cheapest_connected() {
+    check(&chain().greedy(), 1.0, 11_241.0, "(2 (1 0))");
+    // The smallest is the start even when it is not the first.
+    let g = group(
+        &[1000.0, 10.0, 20.0],
+        vec![
+            cond(Expr::And(Vec::new()), 0b011, 0.001),
+            cond(Expr::And(Vec::new()), 0b101, 0.001),
+        ],
+    );
+    check(&g.greedy(), 1.0, 11_241.0, "(2 (0 1))");
+    // Nothing connects: the cheapest cross product.
+    let g = group(&[30.0, 2.0, 3.0], Vec::new());
+    assert_eq!(shape(&g.greedy().tree), "(0 (2 1))");
+    // Equal sizes start from the first.
+    let g = group(&[4.0, 4.0], Vec::new());
+    assert_eq!(shape(&g.greedy().tree), "(0 1)");
+}
+
+#[test]
+fn a_forced_order_is_left_deep() {
+    let g = chain();
+    let b = g.forced(&[2, 0, 1]);
+    assert_eq!(shape(&b.tree), "((2 0) 1)");
+    // {2,0} is a cross product of 200 rows; 1 joins both through each condition.
+    let first = 20.0 + 10.0 + 200.0 + 200.0;
+    let rows = (200.0f64 * 1000.0 * 0.001 * 0.001).max(1.0);
+    check(&b, rows, first + 1000.0 + 200_000.0 + rows, "((2 0) 1)");
+}
+
+#[test]
+fn a_forced_order_masks_each_join_by_every_relation_so_far() {
+    // 0 then 1, then 2 through the condition on {1, 2}: one row, not a cross product.
+    let b = chain().forced(&[0, 1, 2]);
+    assert_eq!(shape(&b.tree), "((0 1) 2)");
+    assert!((b.rows - 1.0).abs() < 1e-9, "{}", b.rows);
+}
+
+#[test]
+fn each_condition_reads_its_relations_and_estimates_from_their_statistics() {
+    use crate::catalog::{Catalog, ColumnStats, MemCatalog};
+    let mut c = MemCatalog::new();
+    c.apply_ddl("create table t (a int4, b int4); create table u (x int4)")
+        .expect("ddl");
+    let mut t = (*c.table("public", "t").expect("t")).clone();
+    t.rows = Some(10_000.0);
+    t.columns[1].stats = Some(ColumnStats {
+        null_frac: 0.0,
+        n_distinct: 500.0,
+    });
+    let scan = |table: crate::catalog::TableDef, cols: Vec<u32>| Rel::Scan {
+        table: std::sync::Arc::new(table),
+        cols,
+    };
+    let u = (*c.table("public", "u").expect("u")).clone();
+    let rels = vec![
+        scan(u, vec![1]),
+        Rel::Values {
+            rows: Vec::new(),
+            cols: vec![(5, INT4)],
+        },
+        scan(t, vec![2, 3]),
+    ];
+    let g = super::group(
+        rels,
+        vec![op(EQ, 1, 3), op(LT, 1, 5), op(EQ, 2, 2), op(EQ, 1, 2)],
+    );
+    let got: Vec<(u64, f64)> = g.conds.iter().map(|c| (c.rels, c.sel)).collect();
+    // t.b's 500 distinct values against u.x's default 200; a has no statistics.
+    let want = [
+        (0b101, 1.0 / 500.0),
+        (0b011, 1.0 / 3.0),
+        (0b100, 0.5),
+        (0b101, 1.0 / 200.0),
+    ];
+    assert_eq!(got.len(), want.len());
+    for ((rels, sel), (wr, ws)) in got.iter().zip(want) {
+        assert_eq!(*rels, wr);
+        assert!((sel - ws).abs() < 1e-12, "{sel} want {ws}");
+    }
+}
