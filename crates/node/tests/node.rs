@@ -67,6 +67,19 @@ fn a_node_finds_its_data_and_its_key_again() {
     let running = start(config(&data)).unwrap();
     let rows = login(&running.0).unwrap().query("select a from t");
     assert!(rows.contains(&"row 1".to_string()), "{rows:?}");
+    // Its clock is the machine's.
+    let time = login(&running.0)
+        .unwrap()
+        .query("select date 'now' > '2025-01-01' as at");
+    assert!(time.contains(&"row t".to_string()), "{time:?}");
+    // And it ends what runs too long.
+    let mut c = login(&running.0).unwrap();
+    let rows: Vec<String> = (2..1_000).map(|i| format!("({i})")).collect();
+    c.query(&format!("insert into t values {}", rows.join(",")));
+    c.query("set statement_timeout = '50ms'");
+    let end = c.query("select count(*) from t w, t x, t y, t z where w.a + x.a + y.a + z.a < 0");
+    assert!(end.iter().any(|l| l.contains("C 57014")), "{end:?}");
+    drop(c);
     stop(running);
     fs::remove_dir_all(&data).unwrap();
 }

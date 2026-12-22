@@ -35,6 +35,24 @@
 > \execute - 0
 > \bind - num [x'00000000f0000020'] [1]
 > \execute - 0
+> \bind - num [x'0001000000000000270f']
+> \execute - 0
+> \bind - num [x'0000007f00000000']
+> \execute - 0
+> \bind - num [x'0000000000003fff'] [1]
+> \execute - 0
+> \bind - num ['-1.5'] [1]
+> \execute - 0
+> \bind - num ['0.05'] [1]
+> \execute - 0
+> \bind - num ['0.000'] [1]
+> \execute - 0
+> \bind - num ['0.00005'] [1]
+> \execute - 0
+> \bind - num ['10000.0'] [1]
+> \execute - 0
+> \bind - num ['99999999999999999999999999999999999.999'] [1]
+> \execute - 0
 > \sync
 parsed
 bound
@@ -90,6 +108,33 @@ row -Infinity
 done SELECT 1
 bound
 row \x00000000f0000020
+done SELECT 1
+bound
+row 9999
+done SELECT 1
+bound
+row 0
+done SELECT 1
+bound
+row \x0000000000003fff
+done SELECT 1
+bound
+row \x000200004000000100011388
+done SELECT 1
+bound
+row \x0001ffff0000000201f4
+done SELECT 1
+bound
+row \x0000000000000003
+done SELECT 1
+bound
+row \x0001fffe000000051388
+done SELECT 1
+bound
+row \x00010001000000010001
+done SELECT 1
+bound
+row \x000a00080000000303e7270f270f270f270f270f270f270f270f2706
 done SELECT 1
 ready I
 > \bind - num [x'0001000000010000000a']
@@ -203,6 +248,10 @@ ready I
 > \bind - texts [x'e28228' null]
 > \sync
 error | S ERROR | C 22021 | M invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x28 | W unnamed portal parameter $1
+ready I
+> \bind - texts [x'c328' null]
+> \sync
+error | S ERROR | C 22021 | M invalid byte sequence for encoding "UTF8": 0xc3 0x28 | W unnamed portal parameter $1
 ready I
 > \bind - texts [x'f0908080' null] [1]
 > \execute - 0

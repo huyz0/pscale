@@ -2017,11 +2017,39 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   work `[doc]`. AC-107 measures it.
 - Reads sharing the lock, 8 clients on 4 cores, three interleaved runs of each (provisional):
   `agg_scan` 6 to 18 per second (Postgres 13); `select_pk` 46 to 44 µs of CPU each (Postgres 50),
-  31,176 to 31,466 per second (Postgres 41,364). About 18% of the machine is idle during the last:
-  the lock puts a thread to sleep in one lookup of twelve, and parked workers are woken in one of
-  six (`strace`). An event loop per core, tried, gave no more. With more clients the workers stay
-  awake: 24 clients 36,645 per second (Postgres 37,568), 64 clients 30,861 (26,727) at 48 µs of CPU
-  each (86). So the reopen condition holds for key lookups by few clients only.
+  31,176 to 31,466 per second (Postgres 41,364); 64 clients 30,861 (26,727).
+- Why Postgres answers more key lookups for 4 and 8 clients on the server's own cores though each
+  costs it about as much CPU: mostly where the threads run. In a scheduler trace (`sched_wakeup`, 4
+  clients) no wake-up of Postgres's leaves its core and none finds a core asleep: each backend
+  settles beside its client, which finds the answer there when it looks and never sleeps. A worker
+  of ours serves many clients, so 85 to 88% of the wake-ups cross cores and about 60% end in a
+  sleeping one, 21 µs until it runs on this virtual machine; the client's own CPU per lookup rises
+  too, 44 to 60 µs, and a third of the machine is idle.
+- Per second, medians of three one-second runs of each taken in turn, `release` build (provisional).
+  Separate cores are 2 for the server and 2 for the client, as when the application is on another
+  machine:
+
+  | clients | cores | Postgres | shared runtime | loop per core | the same, pinned |
+  |---|---|---|---|---|---|
+  | 4 | shared | 44,450 | 19,901 | 23,507 | 25,566 |
+  | 8 | shared | 39,827 | 27,328 | 30,125 | 32,312 |
+  | 16 | shared | 38,242 | 29,766 | 30,686 | 32,427 |
+  | 2 | separate | 14,971 | 15,857 | 15,138 | 16,532 |
+  | 4 | separate | 21,452 | 23,531 | 25,466 | 19,494 |
+  | 8 | separate | 27,342 | 33,635 | 34,354 | 21,037 |
+  | 16 | separate | 29,953 | 36,563 | 34,654 | 23,893 |
+  | 64 | separate | 21,469 | 31,063 | 29,883 | 27,438 |
+
+  With cores of its own the server is ahead of Postgres at 2 to 64 clients, at 0.61x to 0.81x of its
+  CPU, and level with one (AC-107). A loop per core pinned to where a connection's packets first came gets back
+  about 40% of the gap at 8 clients on shared cores and a quarter at 4, so placement is not all of
+  it: the rest is not explained. It loses up to 37% on separate cores, where the loops' loads
+  differ and nobody steals. The loop per core that is not pinned gains 10 to 18% at 4 and 8 clients
+  on shared cores, 2 to 8% there on separate ones, and loses 4 to 5% at 2, 16 and 64. Not taken yet:
+  it cannot share out sessions of unequal weight, which is what the pinned one lost by, and that
+  was not measured for it. Moving a connection whenever its client's core changes (20,697 and 19,546
+  at 4 and 8, all gather on one core) and yielding the core before a worker parks (no change beyond
+  the noise) gain nothing.
 - Postgres takes the same shape: `AccessShare` conflicts only with `AccessExclusive`, `RowExclusive`
   conflicts with `CREATE INDEX`'s `Share` (`lock.c`, `LockConflicts`), and each backend flushes the
   log itself, others waiting on it (`XLogFlush`) `[src]`.
@@ -2037,8 +2065,10 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   open one.
 - *A sequence for row ids:* a hot key per table.
 
-**Reopen if:** the lock shows above 10% of CPU or caps 8-client throughput below Postgres's on the
-same cores; a slow client holds a thread; a sync on the
+**Reopen if:** the lock shows above 10% of CPU; 8-client throughput falls below Postgres's with the
+client on cores of its own; on shared cores it is below now for key lookups at 4 to 16 clients,
+mostly from placement, accepted until a loop per core that can give work away is measured with
+sessions of unequal weight; a slow client holds a thread; a sync on the
 deployment's disk takes more than 200 µs at p99, which a session that begins during one waits (then
 always move); or the storage path cannot complete a read outside it.
 

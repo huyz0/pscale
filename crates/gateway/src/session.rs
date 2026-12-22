@@ -234,16 +234,12 @@ impl Session {
         max: u64,
         out: &mut Output<'_>,
     ) -> Result<Progress> {
-        let ends = matches!(p.statement.kind(), Kind::Command(u, _) if u.ends_failed_block());
+        let ends = matches!(p.statement.kind(), Kind::Command(u, _) if u.ends_failed_block())
+            && !self.block.has_lost(p.mark);
         if !ends && !matches!(p.statement.kind(), Kind::Empty) {
             self.block.check_failed()?;
         }
-        if out.rows() == 0 {
-            self.enter()?;
-        }
-        if !std::mem::replace(&mut p.begun, true) {
-            self.block.pipe();
-        }
+        self.enter()?;
         if p.rows.is_none() {
             if p.done {
                 let e = format!("portal \"{}\" cannot be run", p.name);
@@ -267,9 +263,8 @@ impl Session {
         let Some(rows) = &mut p.rows else {
             return Ok(Progress::Done);
         };
-        let before = out.rows();
         if rows.send(max, &p.formats, &mut self.sender, out)? {
-            if out.rows() - before == max {
+            if out.rows() == max {
                 rows.suspend(out);
                 self.deadline = None;
                 return Ok(Progress::Done);
@@ -333,7 +328,7 @@ impl Session {
         formats: &[Format],
     ) -> Result<Portal> {
         let ends = matches!(st.kind(), Kind::Command(u, _) if u.ends_failed_block());
-        if !ends && !matches!(st.kind(), Kind::Empty) {
+        if !ends {
             self.block.check_failed()?;
         }
         self.enter()?;
@@ -347,7 +342,6 @@ impl Session {
             params: Arc::default(),
             formats: formats.to_vec(),
             rows: None,
-            begun: false,
             done: false,
         };
         if let Kind::Planned(q) = st.kind() {

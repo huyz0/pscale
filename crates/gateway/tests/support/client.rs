@@ -15,6 +15,8 @@ pub struct Client {
     buf: Vec<u8>,
     key: [u8; 8],
     closed: bool,
+    /// The settings the server reported when the session began, in its order.
+    pub told: Vec<String>,
 }
 
 pub fn message(tag: u8, body: &[u8]) -> Vec<u8> {
@@ -35,6 +37,7 @@ impl Client {
             buf: Vec::new(),
             key: [0; 8],
             closed: false,
+            told: Vec::new(),
         };
         let mut body = 196_608u32.to_be_bytes().to_vec();
         for (k, v) in [("user", "postgres")].iter().chain(options) {
@@ -53,6 +56,7 @@ impl Client {
                 b'E' => return Err(describe(tag, &body)),
                 b'K' => c.key.copy_from_slice(&body[..8]),
                 b'R' if i32_at(&body, 0) == 10 => c.scram("secret"),
+                b'S' => c.told.push(describe(tag, &body)),
                 b'Z' => return Ok(c),
                 _ => {}
             }

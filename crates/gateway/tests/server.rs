@@ -5,8 +5,12 @@ mod client;
 #[path = "support/server.rs"]
 mod server;
 
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
 use client::Client;
-use pscale_gateway::Settings;
+use pscale_gateway::{Gateway, Settings};
+use pscale_wire::Service as _;
 
 fn login(server: &server::Running, database: &str) -> Result<Client, String> {
     Client::login(&server.addr, &[("database", database)])
@@ -93,4 +97,122 @@ fn a_value_longer_than_any_key_is_compared_with_keys() {
         let got = got.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("|");
         assert!(got.contains(want), "{}: {got}", &sql[..40]);
     }
+}
+
+struct Still;
+
+impl pscale_sim::Clock for Still {
+    fn now(&self) -> pscale_sim::SimTime {
+        pscale_sim::SimTime::from_nanos(1)
+    }
+}
+
+/// Whoever could work out the salt sent for an unknown user would know which users there are.
+#[test]
+fn an_unknown_users_salt_comes_from_the_nodes_secret() {
+    server::common::run(async {
+        let store = server::common::open(&server::common::Disk::default());
+        let users = BTreeMap::new();
+        let g = Gateway::open(store, Still, users, [7; 32], Settings::default());
+        assert_eq!(g.await.unwrap().mock_secret(), [7; 32]);
+    });
+}
+
+/// A planner setting takes effect at the next statement: rows come in the order of what is read.
+#[test]
+fn a_planner_setting_changes_the_next_plan() {
+    let server = server::start(Settings::default());
+    let mut c = login(&server, "o").unwrap();
+    c.query("create table t (a int primary key, b int)");
+    let rows: Vec<String> = (0..5_000).map(|i| format!("({i},{})", 5_000 - i)).collect();
+    c.query(&format!("insert into t values {}", rows.join(",")));
+    c.query("create index on t (b)");
+    let some = "select a from t where b between 10 and 11";
+    let (by_index, by_table) = (["row 4990", "row 4989"], ["row 4989", "row 4990"]);
+    assert_eq!(c.query(some)[1..3], by_index);
+    c.query("set enable_indexscan = off");
+    assert_eq!(c.query(some)[1..3], by_table);
+    c.query("reset enable_indexscan");
+    assert_eq!(c.query(some)[1..3], by_index);
+}
+
+/// A row limit past one batch of the executor's holds over all of them.
+#[test]
+fn a_portal_stops_at_a_limit_of_many_batches() {
+    let server = server::start(Settings::default());
+    let mut c = login(&server, "o").unwrap();
+    c.query("create table t (a int primary key)");
+    let rows: Vec<String> = (0..9_000).map(|i| format!("({i})")).collect();
+    c.query(&format!("insert into t values {}", rows.join(",")));
+    c.query("begin");
+    c.send(b'P', b"\0select a from t\0\0\0");
+    c.send(b'B', b"p\0\0\0\0\0\0\0\0");
+    let mut fetch = |n: u32| {
+        c.send(b'E', &[b"p\0", &n.to_be_bytes()[..]].concat());
+        c.send(b'S', &[]);
+        let end = c.until_ready();
+        let rows = end.iter().filter(|l| l.starts_with("row ")).count();
+        (rows, end[end.len() - 2].clone())
+    };
+    assert_eq!(fetch(7_000), (7_000, "suspended".into()));
+    assert_eq!(fetch(7_000), (2_000, "done SELECT 2000".into()));
+}
+
+/// Memory keeps what an open snapshot may look for, so an idle block that holds none lets it be
+/// written to files and freed. At READ COMMITTED only its open portals hold one.
+#[test]
+fn an_idle_block_holds_only_what_its_portals_read() {
+    let mut settings = pscale_store::Settings::default();
+    settings.txn.max_memory_bytes = 4 << 20;
+    settings.txn.fold_bytes = 1 << 20;
+    let server = server::start_on(server::over_files(settings), Settings::default());
+    let (mut c, mut writer) = (login(&server, "o").unwrap(), login(&server, "o").unwrap());
+    c.query("create table t (a int primary key, b text)");
+    let rows: Vec<String> = (0..5_000).map(|i| format!("({i},'old')")).collect();
+    c.query(&format!("insert into t values {}", rows.join(",")));
+    // Whether twenty versions of the last row, of which six fill the memory, went through it,
+    // each within `wait` seconds.
+    let mut rewrite = |wait| {
+        let long = "x".repeat(600 << 10);
+        (0..20).all(|i| {
+            let since = Instant::now();
+            loop {
+                let end = writer.query(&format!("update t set b = '{i}{long}' where a = 4999"));
+                if end[0] == "done UPDATE 1" {
+                    return true;
+                }
+                assert!(end[0].contains("| C 53200 |"), "{end:?}");
+                if since.elapsed() > Duration::from_secs(wait) {
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        })
+    };
+    c.query("begin; select count(*) from t");
+    assert!(rewrite(20), "READ COMMITTED sees a snapshot a statement");
+    c.query("rollback; begin isolation level repeatable read; select count(*) from t");
+    assert!(!rewrite(1), "REPEATABLE READ reads the first one again");
+    c.query("rollback");
+    let freed = (0..2_000).any(|_| {
+        std::thread::sleep(Duration::from_millis(10));
+        c.query("update t set b = 'old' where a = 4999")[0] == "done UPDATE 1"
+    });
+    assert!(freed, "the memory stays full");
+    c.query("begin");
+    c.send(b'P', b"\0select a, b from t\0\0\0");
+    c.send(b'B', b"p\0\0\0\0\0\0\0\0");
+    c.send(b'E', b"p\0\0\0\0\x01");
+    c.send(b'S', &[]);
+    c.until_ready();
+    c.query("select 1");
+    assert!(!rewrite(1), "the portal reads on");
+    c.send(b'E', b"p\0\0\0\0\0");
+    c.send(b'S', &[]);
+    let end = c.until_ready();
+    assert_eq!(end[end.len() - 3], "row 4999 | old");
+    c.send(b'C', b"Pp\0");
+    c.send(b'S', &[]);
+    c.until_ready();
+    assert!(rewrite(20), "the portal is closed");
 }

@@ -407,3 +407,52 @@ fn a_transaction_knows_the_live_rows_it_wrote() {
         assert_eq!(wrote, [false, false, true, false]);
     });
 }
+
+#[test]
+fn limits_changed_later_hold_for_the_next_wait() {
+    run(async {
+        let s = open(&Disk::default());
+        let a = begin(&s, ReadCommitted);
+        a.lock_object(&key("x"), Update).await.unwrap();
+        let b = begin(&s, ReadCommitted);
+        assert_ne!(a.id(), b.id());
+        b.set_limits(Limits {
+            lock: Some(Duration::from_millis(1)),
+            ..Limits::default()
+        });
+        let wait = b.lock_object(&key("x"), Update).await;
+        assert_eq!(wait, Err(StoreError::LockTimeout));
+    });
+}
+
+#[test]
+fn a_released_savepoint_is_gone() {
+    run(async {
+        let s = open(&Disk::default());
+        let t = begin(&s, ReadCommitted);
+        let save = t.savepoint().unwrap();
+        t.release(save).unwrap();
+        assert!(t.rollback_to(save).is_err());
+    });
+}
+
+/// Where a row went is remembered for the views that saw it at its old key.
+#[test]
+fn a_dropped_pin_lets_go_what_its_view_needed() {
+    run(async {
+        let s = open(&Disk::default());
+        put(&s, &[("a", "1")]).await;
+        let t = begin(&s, ReadCommitted);
+        let pin = t.pin(t.view().unwrap()).unwrap();
+        drop(t);
+        let w = begin(&s, ReadCommitted);
+        w.write(&key("a"), None).unwrap();
+        w.insert_unique(&key("b"), b"1").await.unwrap();
+        w.note_move(&key("a"), &key("b")).unwrap();
+        w.commit().await.unwrap();
+        drop(w);
+        let pinned = s.memory_bytes().unwrap();
+        drop(pin);
+        assert!(s.memory_bytes().unwrap() < pinned);
+    });
+}

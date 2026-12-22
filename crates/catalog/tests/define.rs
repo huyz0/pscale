@@ -90,10 +90,12 @@ fn a_block_sees_its_own_definitions_and_others_do_not() {
             Session::new(&db, ReadCommitted),
         );
         let before = b.catalog().await;
+        assert!(!a.catalog.is_private());
         a.ddl("create table t (a int primary key)").await.unwrap();
         assert!(a.catalog.is_private());
         let mine = a.catalog().await;
-        assert!(mine.find("public", "t").is_some());
+        // The first id of all is the first that Postgres gives a user's table.
+        assert_eq!(mine.find("public", "t").unwrap().def.id, 16_384);
         assert!(Arc::ptr_eq(&mine, &a.catalog().await), "made once");
         assert!(b.catalog().await.find("public", "t").is_none());
         // Another commit reaches a private catalog too.
@@ -116,7 +118,10 @@ fn a_block_sees_its_own_definitions_and_others_do_not() {
             .unwrap();
         drop(c);
         assert!(Arc::ptr_eq(&after, &b.catalog().await));
-        define(&db, &["create table gone (b int)"]).await;
+        define(&db, &["create table public.gone (b int)"]).await;
+        assert!(b.catalog().await.find("public", "gone").is_some());
+        define(&db, &["drop table gone"]).await;
+        assert!(b.catalog().await.find("public", "gone").is_none());
     });
 }
 
@@ -174,7 +179,10 @@ fn ids_are_never_given_twice() {
         // Databases too, and one database does not see another's tables.
         dir.create("e").await.unwrap();
         let e = dir.find("e").await.unwrap().unwrap();
-        assert!(e.id() > db.id());
+        dir.create("g").await.unwrap();
+        let g = dir.find("g").await.unwrap().unwrap();
+        // The directory has the first id for itself.
+        assert!(db.id() > 1 && e.id() > db.id() && g.id() > e.id());
         assert_eq!(
             Session::new(&e, ReadCommitted)
                 .catalog()
@@ -222,6 +230,9 @@ fn an_index_is_built_from_what_committed_not_from_the_snapshot() {
         let full = c.by_id(t).unwrap();
         assert_eq!((full.def.indexes.len(), full.indexes.len()), (0, 1));
         assert!(Arc::ptr_eq(&c, &old.catalog().await));
+        // Plans are kept by version: a catalog that hides an index is not the one that does not.
+        let newest = Session::new(&db, ReadCommitted).catalog().await.version();
+        assert!(c.version() > newest, "no commit has such a version");
         let mut new = Session::new(&db, RepeatableRead);
         assert_eq!(new.catalog().await.by_id(t).unwrap().def.indexes.len(), 1);
         let rows = through(&new, t, index).await;
@@ -380,6 +391,11 @@ fn errors_are_postgres_errors() {
                 "create table s.t (a int)",
                 "3F000",
                 "schema \"s\" does not exist",
+            ),
+            (
+                "create table pg_catalog.t (a int)",
+                "0A000",
+                "a table in a system schema is not supported",
             ),
             (
                 "create index on x (a)",

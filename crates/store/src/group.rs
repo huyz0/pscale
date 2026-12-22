@@ -441,7 +441,7 @@ impl State {
 
     /// Ends the store: whoever waits learns that it stopped, a commit on its way that its
     /// outcome is unknown.
-    fn stop(&mut self) {
+    pub(crate) fn stop(&mut self) {
         self.stopped = true;
         while let Some(&id) = self.committing.front() {
             self.file(id, Err(StoreError::Unknown));

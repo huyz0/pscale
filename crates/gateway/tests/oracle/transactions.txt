@@ -141,3 +141,23 @@ select * from t
 release a
 insert into t values (90,'x')
 rollback
+# The time stands still in a transaction, and moves between them.
+create table clock (n int, at timestamp)
+begin
+insert into clock values (1, 'now')
+create table later (n int, at timestamp default 'now')
+insert into later values (2)
+# Not the epoch, nor next to it.
+select at = 'now' as same, at between '1999-12-31 23:59:59' and '2000-01-01 00:00:01' as unset from clock
+select at = 'now' as same from later
+commit
+select at < 'now' as earlier from clock
+# After a COMMIT inside one message the rest of it is a block again.
+select 1; commit; set local work_mem = '3MB'
+show work_mem
+# A failed block: what cannot be parsed says so first, and a portal bound before runs no more.
+begin
+select 1/0
+select frm where
+select 1
+rollback

@@ -27,6 +27,9 @@ pscale-wire = { path = "../wire" }
 tikv-jemallocator = "0.6"
 tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 
+[dev-dependencies]
+pscale-crypto = { path = "../crypto", features = ["sim"] }
+
 [[bin]]
 name = "pscale"
 path = "src/main.rs"

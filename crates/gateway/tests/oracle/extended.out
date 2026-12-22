@@ -434,6 +434,19 @@ ready E
 > \sync
 error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
 ready E
+> \parse none
+> \bind - none
+> \execute - 0
+> \sync
+parsed
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> \bind - none
+> \execute - 0
+> \bind - s3
+> \sync
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
 > \parse r rollback
 > \bind - r
 > \execute - 0
@@ -585,31 +598,29 @@ ready I
 done CREATE TABLE
 ready I
 > \parse iu insert into u values ($1) returning a
-> \parse b begin
-> \parse c commit
-> \parse sp savepoint s
-> \parse rs rollback to s
-> \parse r rollback
-> begin
+> \sync
 parsed
-error | S ERROR | C 42P05 | M prepared statement "b" already exists
-no answer
+ready I
+> begin
+done BEGIN
+ready T
 > savepoint s
-no answer
+done SAVEPOINT
+ready T
 > \bind keep iu ['1']
 > \sync
-ready I
+bound
+ready T
 > \bind lost iu ['2']
 > rollback to s
 bound
-error | S ERROR | C 25P01 | M ROLLBACK TO SAVEPOINT can only be used in transaction blocks
-ready I
+done ROLLBACK
+ready T
 > \execute lost 0
 > \sync
 error | S ERROR | C 34000 | M portal "lost" does not exist
-ready I
+ready E
 > rollback
-notice | S WARNING | C 25P01 | M there is no transaction in progress
 done ROLLBACK
 ready I
 > begin
@@ -880,6 +891,492 @@ ready T
 > \sync
 error | S ERROR | C 34000 | M portal "" does not exist
 ready E
+> rollback
+done ROLLBACK
+ready I
+> \parse sl set local work_mem = '3MB'
+> \parse sp savepoint x
+> \parse ab select a from t where a = 1
+> \parse b begin
+> \parse c commit
+> \parse r rollback
+> \bind - sl
+> \execute - 0
+> \bind - sl
+> \execute - 0
+> \sync
+parsed
+parsed
+parsed
+parsed
+parsed
+parsed
+bound
+notice | S WARNING | C 25P01 | M SET LOCAL can only be used in transaction blocks
+done SET
+bound
+notice | S WARNING | C 25P01 | M SET LOCAL can only be used in transaction blocks
+done SET
+ready I
+> \bind - ab
+> \execute - 0
+> \bind - sp
+> \execute - 0
+> \sync
+bound
+row 1
+done SELECT 1
+bound
+error | S ERROR | C 25P01 | M SAVEPOINT can only be used in transaction blocks
+ready I
+> \bind - ab
+> \execute - 0
+> \bind - c
+> \execute - 0
+> \bind - sl
+> \execute - 0
+> \sync
+bound
+row 1
+done SELECT 1
+bound
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+bound
+notice | S WARNING | C 25P01 | M SET LOCAL can only be used in transaction blocks
+done SET
+ready I
+> \bind - ab
+> \execute - 0
+> \bind - r
+> \execute - 0
+> \sync
+bound
+row 1
+done SELECT 1
+bound
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> \bind - ab
+> \execute - 0
+> \bind - b
+> \execute - 0
+> \bind - b
+> \execute - 0
+> \bind - sl
+> \execute - 0
+> \sync
+bound
+row 1
+done SELECT 1
+bound
+done BEGIN
+bound
+notice | S WARNING | C 25001 | M there is already a transaction in progress
+done BEGIN
+bound
+done SET
+ready T
+> rollback
+done ROLLBACK
+ready I
+> \bind last ab
+> \sync
+bound
+ready I
+> begin
+done BEGIN
+ready T
+> \execute last 0
+> \sync
+error | S ERROR | C 34000 | M portal "last" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> create table v (a int primary key)
+done CREATE TABLE
+ready I
+> \parse iv insert into v values ($1) returning a
+> \sync
+parsed
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint one
+done SAVEPOINT
+ready T
+> \bind lost iv ['1']
+> \sync
+bound
+ready T
+> rollback to one
+done ROLLBACK
+ready T
+> \bind kept iv ['2']
+> \sync
+bound
+ready T
+> savepoint two
+done SAVEPOINT
+ready T
+> \bind other iv ['3']
+> \sync
+bound
+ready T
+> rollback to two
+done ROLLBACK
+ready T
+> \execute kept 0
+> \sync
+row 2
+done INSERT 0 1
+ready T
+> savepoint three
+done SAVEPOINT
+ready T
+> \execute lost 0
+> \sync
+error | S ERROR | C 34000 | M portal "lost" does not exist
+ready E
+> rollback to three
+done ROLLBACK
+ready T
+> \execute other 0
+> \sync
+error | S ERROR | C 34000 | M portal "other" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> \sync
+ready I
+> begin
+done BEGIN
+ready T
+> \bind end c
+> \bind last ab
+> \execute end 0
+> \execute last 0
+> \sync
+bound
+bound
+done COMMIT
+error | S ERROR | C 34000 | M portal "last" does not exist
+ready I
+> rollback
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \bind old iv ['1']
+> \sync
+bound
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> \execute old 0
+> \sync
+error | S ERROR | C 34000 | M portal "old" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> create table twice (a int primary key)
+done CREATE TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> \parse - insert into twice values (1)
+> \bind two - []
+> \execute two 0
+> \execute two 0
+> \sync
+parsed
+bound
+done INSERT 0 1
+error | S ERROR | C 55000 | M portal "two" cannot be run
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \parse - insert into twice values (1), (2) returning a
+> \bind two - []
+> \execute two 0
+> \execute two 0
+> \sync
+parsed
+bound
+row 1
+row 2
+done INSERT 0 2
+done INSERT 0 0
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \parse - insert into twice select 1 where 1 = 2 returning a
+> \bind two - []
+> \execute two 0
+> \execute two 0
+> \sync
+parsed
+bound
+done INSERT 0 0
+done INSERT 0 0
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \parse - delete from twice returning a
+> \bind two - []
+> \execute two 1
+> \execute two 1
+> \sync
+parsed
+bound
+done DELETE 0
+done DELETE 0
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \parse - show search_path
+> \bind two - []
+> \execute two 0
+> \execute two 0
+> \sync
+parsed
+bound
+row "$user", public
+done SHOW
+done SHOW
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \parse - set application_name = 'x'
+> \bind two - []
+> \execute two 0
+> \execute two 0
+> \sync
+parsed
+bound
+done SET
+error | S ERROR | C 55000 | M portal "two" cannot be run
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \parse - select 1 where 1 = 2
+> \bind two - []
+> \execute two 0
+> \execute two 0
+> \sync
+parsed
+bound
+done SELECT 0
+done SELECT 0
+ready T
+> rollback
+done ROLLBACK
+ready I
+> drop table twice
+done DROP TABLE
+ready I
+> set statement_timeout = '1min'
+done SET
+ready I
+> begin
+done BEGIN
+ready T
+> \parse - select a from (values (1), (2), (3), (4), (5)) v (a)
+> \bind five - []
+> \execute five 2
+> \execute five 2
+> \parse - select a from (values (6), (7), (8)) v (a)
+> \bind three - []
+> \execute three 2
+> \execute three 1
+> \execute three 1
+> \execute five 2
+> \sync
+parsed
+bound
+row 1
+row 2
+suspended
+row 3
+row 4
+suspended
+parsed
+bound
+row 6
+row 7
+suspended
+row 8
+suspended
+done SELECT 0
+row 5
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> reset statement_timeout
+done RESET
+ready I
+> \parse commits commit
+> \sync
+parsed
+ready I
+> begin
+done BEGIN
+ready T
+> \bind c commits []
+> \bind old iv ['1']
+> \execute c 0
+> begin
+bound
+bound
+done COMMIT
+done BEGIN
+ready T
+> \execute old 0
+> \sync
+error | S ERROR | C 34000 | M portal "old" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \bind before iv ['1']
+> \bind c commits []
+> \sync
+bound
+bound
+ready T
+> select 1/0
+error | S ERROR | C 22012 | M division by zero
+ready E
+> \execute before 0
+> \sync
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> \execute c 0
+> \sync
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> create table ten (i int)
+done CREATE TABLE
+ready I
+> insert into ten values (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)
+done INSERT 0 10
+ready I
+> begin
+done BEGIN
+ready T
+> set local statement_timeout = '200ms'
+done SET
+ready T
+> \parse - select count(*) from ten a, ten b, ten c, ten d, ten e, ten f, ten g, ten h, ten i, ten j where a.i + b.i + c.i + d.i + e.i + f.i + g.i + h.i + i.i + j.i < 0
+> \bind long - []
+> \sync
+parsed
+bound
+ready T
+> \execute long 0
+> \sync
+error | S ERROR | C 57014 | M canceling statement due to statement timeout
+ready E
+> rollback
+done ROLLBACK
+ready I
+> drop table ten
+done DROP TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> \bind c commits []
+> savepoint s
+bound
+done SAVEPOINT
+ready T
+> select 1/0
+error | S ERROR | C 22012 | M division by zero
+ready E
+> \execute c 0
+> \sync
+done ROLLBACK
+ready I
+> \parse back rollback to s
+> \sync
+parsed
+ready I
+> begin
+done BEGIN
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> \bind r back []
+> savepoint t
+bound
+done SAVEPOINT
+ready T
+> \bind lost back []
+> \sync
+bound
+ready T
+> select 1/0
+error | S ERROR | C 22012 | M division by zero
+ready E
+> \execute lost 0
+> \sync
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> \execute r 0
+> \sync
+done ROLLBACK
+ready T
+> select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready T
 > rollback
 done ROLLBACK
 ready I

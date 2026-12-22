@@ -563,6 +563,24 @@ ready I
 > @B set lock_timeout = 0
 done SET
 ready I
+> @B begin
+done BEGIN
+ready T
+> @B update t set b = 1 where a = 2
+done UPDATE 1
+ready T
+> @B set lock_timeout = '100ms'
+done SET
+ready T
+> @B update t set b = 1 where a = 1
+error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> @B set lock_timeout = 0
+done SET
+ready I
 > @B set statement_timeout = '100ms'
 done SET
 ready I

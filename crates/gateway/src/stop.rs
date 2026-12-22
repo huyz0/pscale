@@ -126,3 +126,25 @@ impl Drop for Deadline {
         due.remove(&self.key);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_deadline_is_over_when_its_time_came_not_before() {
+        let all = Arc::new(Deadlines::default());
+        let ms = Duration::from_millis;
+        all.tick(ms(100));
+        let stop = Arc::<Stop>::default();
+        let (soon, later) = (all.arm(ms(10), &stop), all.arm(ms(20), &stop));
+        for (now, over) in [
+            (110, (false, false)),
+            (111, (true, false)),
+            (121, (true, true)),
+        ] {
+            all.tick(ms(now));
+            assert_eq!((soon.is_over(), later.is_over()), over, "at {now}");
+        }
+    }
+}

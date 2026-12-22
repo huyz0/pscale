@@ -751,6 +751,20 @@ ready E
 done ROLLBACK
 ready I
 > @C \connect search_path=a,"B""c"
+parameter in_hot_standby=off
+parameter integer_datetimes=on
+parameter TimeZone=UTC
+parameter IntervalStyle=postgres
+parameter is_superuser=on
+parameter application_name=
+parameter default_transaction_read_only=off
+parameter scram_iterations=4096
+parameter DateStyle=ISO, MDY
+parameter standard_conforming_strings=on
+parameter session_authorization=postgres
+parameter client_encoding=UTF8
+parameter server_version=17.12
+parameter server_encoding=UTF8
 connected
 > @C show search_path
 columns search_path:25:-1:-1:0
@@ -762,6 +776,20 @@ error | S FATAL | C 22023 | M invalid value for parameter "search_path": ",a" | 
 > @E \connect search_path=a,
 error | S FATAL | C 22023 | M invalid value for parameter "search_path": "a," | D List syntax is invalid.
 > @F \connect search_path=
+parameter in_hot_standby=off
+parameter integer_datetimes=on
+parameter TimeZone=UTC
+parameter IntervalStyle=postgres
+parameter is_superuser=on
+parameter application_name=
+parameter default_transaction_read_only=off
+parameter scram_iterations=4096
+parameter DateStyle=ISO, MDY
+parameter standard_conforming_strings=on
+parameter session_authorization=postgres
+parameter client_encoding=UTF8
+parameter server_version=17.12
+parameter server_encoding=UTF8
 connected
 > @F show search_path
 columns search_path:25:-1:-1:0
@@ -771,6 +799,20 @@ ready I
 > @G \connect search_path="a
 error | S FATAL | C 22023 | M invalid value for parameter "search_path": ""a" | D List syntax is invalid.
 > @H \connect options=-c+work_mem=2MB+--statement-timeout=5s
+parameter in_hot_standby=off
+parameter integer_datetimes=on
+parameter TimeZone=UTC
+parameter IntervalStyle=postgres
+parameter is_superuser=on
+parameter application_name=
+parameter default_transaction_read_only=off
+parameter scram_iterations=4096
+parameter DateStyle=ISO, MDY
+parameter standard_conforming_strings=on
+parameter session_authorization=postgres
+parameter client_encoding=UTF8
+parameter server_version=17.12
+parameter server_encoding=UTF8
 connected
 > @H show work_mem
 columns work_mem:25:-1:-1:0
@@ -846,4 +888,391 @@ ready I
 > set timezone = '<+03>-3'
 done SET
 parameter TimeZone=<+03>-3
+ready I
+> set default_transaction_isolation = 'repeatable read'
+done SET
+ready I
+> begin
+done BEGIN
+ready T
+> show transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row repeatable read
+done SHOW
+ready T
+> commit
+done COMMIT
+ready I
+> set default_transaction_isolation = 'read uncommitted'
+done SET
+ready I
+> begin
+done BEGIN
+ready T
+> show transaction_isolation
+columns transaction_isolation:25:-1:-1:0
+row read uncommitted
+done SHOW
+ready T
+> commit
+done COMMIT
+ready I
+> reset default_transaction_isolation
+done RESET
+ready I
+> set datestyle = 'Postgres, DMY'
+done SET
+parameter DateStyle=Postgres, DMY
+ready I
+> select date '2024-03-04' as d, timestamp '2024-03-04 05:06:07.5' as t
+columns d:1082:4:-1:0 t:1114:8:-1:0
+row 04-03-2024 | Mon 04 Mar 05:06:07.5 2024
+done SELECT 1
+ready I
+> set datestyle = 'Postgres, MDY'
+done SET
+parameter DateStyle=Postgres, MDY
+ready I
+> select date '2024-03-04' as d, timestamp '2024-03-04 05:06:07.5' as t
+columns d:1082:4:-1:0 t:1114:8:-1:0
+row 03-04-2024 | Mon Mar 04 05:06:07.5 2024
+done SELECT 1
+ready I
+> set datestyle = 'German'
+done SET
+parameter DateStyle=German, DMY
+ready I
+> select date '2024-03-04' as d, timestamp '2024-03-04 05:06:07.5' as t
+columns d:1082:4:-1:0 t:1114:8:-1:0
+row 04.03.2024 | 04.03.2024 05:06:07.5
+done SELECT 1
+ready I
+> set datestyle = 'SQL, DMY'
+done SET
+parameter DateStyle=SQL, DMY
+ready I
+> select date '2024-03-04' as d, timestamp '2024-03-04 05:06:07.5' as t
+columns d:1082:4:-1:0 t:1114:8:-1:0
+row 04/03/2024 | 04/03/2024 05:06:07.5
+done SELECT 1
+ready I
+> reset datestyle
+done RESET
+parameter DateStyle=ISO, MDY
+ready I
+> \parse every show all
+> \describe s every
+> \sync
+parsed
+parameters 
+columns name:25:-1:-1:0 setting:25:-1:-1:0 description:25:-1:-1:0
+ready I
+> show constraint_exclusion
+columns constraint_exclusion:25:-1:-1:0
+row partition
+done SHOW
+ready I
+> set constraint_exclusion = maybe
+error | S ERROR | C 22023 | M invalid value for parameter "constraint_exclusion": "maybe" | H Available values: partition, on, off.
+ready I
+> show effective_cache_size
+columns effective_cache_size:25:-1:-1:0
+row 4GB
+done SHOW
+ready I
+> set effective_cache_size = '1MB'
+done SET
+ready I
+> show effective_cache_size
+columns effective_cache_size:25:-1:-1:0
+row 1MB
+done SHOW
+ready I
+> set effective_cache_size = 0
+error | S ERROR | C 22023 | M 0 8kB is outside the valid range for parameter "effective_cache_size" (1 8kB .. 2147483647 8kB)
+ready I
+> set synchronous_commit = 'false'
+done SET
+ready I
+> show synchronous_commit
+columns synchronous_commit:25:-1:-1:0
+row off
+done SHOW
+ready I
+> set synchronous_commit = 'yes'
+done SET
+ready I
+> show synchronous_commit
+columns synchronous_commit:25:-1:-1:0
+row on
+done SHOW
+ready I
+> set synchronous_commit = no
+done SET
+ready I
+> show synchronous_commit
+columns synchronous_commit:25:-1:-1:0
+row off
+done SHOW
+ready I
+> set synchronous_commit = 1
+done SET
+ready I
+> show synchronous_commit
+columns synchronous_commit:25:-1:-1:0
+row on
+done SHOW
+ready I
+> set synchronous_commit = 0
+done SET
+ready I
+> show synchronous_commit
+columns synchronous_commit:25:-1:-1:0
+row off
+done SHOW
+ready I
+> reset synchronous_commit
+done RESET
+ready I
+> set work_mem = '131072B'
+done SET
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 128kB
+done SHOW
+ready I
+> set work_mem = '1048576B'
+done SET
+ready I
+> show work_mem
+columns work_mem:25:-1:-1:0
+row 1MB
+done SHOW
+ready I
+> reset work_mem
+done RESET
+ready I
+> set effective_cache_size = '81920B'
+done SET
+ready I
+> show effective_cache_size
+columns effective_cache_size:25:-1:-1:0
+row 80kB
+done SHOW
+ready I
+> set effective_cache_size = '64kB'
+done SET
+ready I
+> show effective_cache_size
+columns effective_cache_size:25:-1:-1:0
+row 64kB
+done SHOW
+ready I
+> set effective_cache_size = 1000
+done SET
+ready I
+> show effective_cache_size
+columns effective_cache_size:25:-1:-1:0
+row 8000kB
+done SHOW
+ready I
+> set effective_cache_size = '1GB'
+done SET
+ready I
+> show effective_cache_size
+columns effective_cache_size:25:-1:-1:0
+row 1GB
+done SHOW
+ready I
+> set effective_cache_size = '1TB'
+done SET
+ready I
+> show effective_cache_size
+columns effective_cache_size:25:-1:-1:0
+row 1TB
+done SHOW
+ready I
+> reset effective_cache_size
+done RESET
+ready I
+> set idle_in_transaction_session_timeout = 0
+done SET
+ready I
+> set idle_in_transaction_session_timeout = 1
+done SET
+ready I
+> set extra_float_digits = 1
+done SET
+ready I
+> set extra_float_digits = 0
+done SET
+ready I
+> set client_encoding = 'latin1'
+done SET
+parameter client_encoding=LATIN1
+ready I
+> set random_page_cost = 0.00001
+done SET
+ready I
+> show random_page_cost
+columns random_page_cost:25:-1:-1:0
+row 1e-05
+done SHOW
+ready I
+> set random_page_cost = 123456789
+done SET
+ready I
+> show random_page_cost
+columns random_page_cost:25:-1:-1:0
+row 1.23457e+08
+done SHOW
+ready I
+> set random_page_cost = 0
+done SET
+ready I
+> show random_page_cost
+columns random_page_cost:25:-1:-1:0
+row 0
+done SHOW
+ready I
+> reset random_page_cost
+done RESET
+ready I
+> set cursor_tuple_fraction = 1
+done SET
+ready I
+> show cursor_tuple_fraction
+columns cursor_tuple_fraction:25:-1:-1:0
+row 1
+done SHOW
+ready I
+> set cursor_tuple_fraction = 1.00001
+error | S ERROR | C 22023 | M 1.00001 is outside the valid range for parameter "cursor_tuple_fraction" (0 .. 1)
+ready I
+> reset cursor_tuple_fraction
+done RESET
+ready I
+> set statement_timeout = 2147483647
+done SET
+ready I
+> show statement_timeout
+columns statement_timeout:25:-1:-1:0
+row 2147483647ms
+done SHOW
+ready I
+> set statement_timeout = 2147483648
+error | S ERROR | C 22023 | M invalid value for parameter "statement_timeout": "2147483648" | H Value exceeds integer range.
+ready I
+> reset statement_timeout
+done RESET
+ready I
+> set search_path = _a, a_b, a1, "1a", "a-b", "É"
+done SET
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row _a, a_b, a1, "1a", "a-b", "É"
+done SHOW
+ready I
+> reset search_path
+done RESET
+ready I
+> create table sp (a int)
+done CREATE TABLE
+ready I
+> select count(*) from sp
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> set search_path = nowhere
+done SET
+ready I
+> select count(*) from sp
+error | S ERROR | C 42P01 | M relation "sp" does not exist | P 22
+ready I
+> reset search_path
+done RESET
+ready I
+> select count(*) from sp
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> set datestyle = 'german, mdy'
+done SET
+parameter DateStyle=German, MDY
+ready I
+> show datestyle
+columns DateStyle:25:-1:-1:0
+row German, MDY
+done SHOW
+ready I
+> set datestyle = 'ymd, german'
+done SET
+parameter DateStyle=German, YMD
+ready I
+> show datestyle
+columns DateStyle:25:-1:-1:0
+row German, YMD
+done SHOW
+ready I
+> set datestyle = 'eurox'
+done SET
+parameter DateStyle=German, DMY
+ready I
+> show datestyle
+columns DateStyle:25:-1:-1:0
+row German, DMY
+done SHOW
+ready I
+> set datestyle = 'noneurox'
+done SET
+parameter DateStyle=German, MDY
+ready I
+> show datestyle
+columns DateStyle:25:-1:-1:0
+row German, MDY
+done SHOW
+ready I
+> reset datestyle
+done RESET
+parameter DateStyle=ISO, MDY
+ready I
+> set a.b$c1 = 2
+done SET
+ready I
+> show a.b$c1
+columns a.b$c1:25:-1:-1:0
+row 2
+done SHOW
+ready I
+> set a."1b" = 2
+error | S ERROR | C 42602 | M invalid configuration parameter name "a.1b" | D Custom parameter names must be two or more simple identifiers separated by dots.
+ready I
+> set a."b-c" = 2
+error | S ERROR | C 42602 | M invalid configuration parameter name "a.b-c" | D Custom parameter names must be two or more simple identifiers separated by dots.
+ready I
+> set datestyle = 'german, noneuro'
+done SET
+parameter DateStyle=German, MDY
+ready I
+> show datestyle
+columns DateStyle:25:-1:-1:0
+row German, MDY
+done SHOW
+ready I
+> set datestyle = 'german, euro'
+done SET
+parameter DateStyle=German, DMY
+ready I
+> show datestyle
+columns DateStyle:25:-1:-1:0
+row German, DMY
+done SHOW
+ready I
+> reset datestyle
+done RESET
+parameter DateStyle=ISO, MDY
 ready I

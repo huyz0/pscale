@@ -8,6 +8,12 @@
 #
 #   scripts/server-vs-pg.sh                     every workload
 #   scripts/server-vs-pg.sh select_pk 8         one workload, one number of clients
+#   PSCALE_CORES=separate scripts/server-vs-pg.sh select_pk 8
+#
+# The client runs on the server's cores unless PSCALE_CORES=separate gives each half of them,
+# as when the application is on another machine. Transactions per second depend on it: on
+# shared cores a Postgres backend settles beside its own client, and no wake-up leaves the
+# core (OQ-57).
 #
 # Both keep their data in a new temporary directory on the same file system and
 # sync every commit. Not a gate: numbers on a shared cloud host are provisional.
@@ -19,6 +25,21 @@ cargo build -q --profile dist -p pscale-node
 load="$(cargo bench -q -p pscale-node --bench load --no-run --message-format json |
   sed -n 's/.*"executable":"\([^"]*load-[^"]*\)".*/\1/p' | tail -1)"
 [[ -x "$load" ]] || { echo "server-vs-pg.sh: no load client was built" >&2; exit 2; }
+
+server=() client=()
+case "${PSCALE_CORES:-shared}" in
+shared) ;;
+separate)
+  cores="$(nproc)"
+  ((cores >= 2)) || { echo "server-vs-pg.sh: separate cores need two" >&2; exit 2; }
+  server=(taskset -c "0-$((cores / 2 - 1))")
+  client=(taskset -c "$((cores / 2))-$((cores - 1))")
+  ;;
+*)
+  echo "server-vs-pg.sh: PSCALE_CORES is shared or separate" >&2
+  exit 2
+  ;;
+esac
 
 tmp="$(mktemp -d /var/tmp/pscale-vs-pg.XXXXXX)"
 chmod 755 "$tmp"
@@ -39,10 +60,10 @@ if [[ "$(id -u)" == 0 ]]; then
   chown nobody "$tmp/pg"
 fi
 "${as[@]}" "$bin/initdb" -D "$tmp/pg" -U postgres -A trust --locale=C.UTF-8 -E UTF8 >/dev/null
-"${as[@]}" "$bin/postgres" -D "$tmp/pg" -p 6432 -k '' -c shared_buffers=512MB \
+"${server[@]}" "${as[@]}" "$bin/postgres" -D "$tmp/pg" -p 6432 -k '' -c shared_buffers=512MB \
   -c max_parallel_workers_per_gather=0 >"$tmp/pg.log" 2>&1 &
 pgpid=$!
-PSCALE_PASSWORD=secret ./target/dist/pscale --data "$tmp/ps" --listen 127.0.0.1:6433 \
+PSCALE_PASSWORD=secret "${server[@]}" ./target/dist/pscale --data "$tmp/ps" --listen 127.0.0.1:6433 \
   >"$tmp/ps.log" 2>&1 &
 pscale=$!
 for _ in $(seq 100); do
@@ -60,13 +81,12 @@ printf '%-13s %7s %10s %10s %10s %10s %6s\n' \
 for s in "${sizes[@]}"; do
   read -r name count <<<"$s"
   [[ -z "${1:-}" || "$1" == "$name" ]] || continue
-  for clients in 1 8; do
-    [[ -z "${2:-}" || "$2" == "$clients" ]] || continue
+  for clients in ${2:-1 8}; do
     : >"$tmp/pg.out"
     : >"$tmp/ps.out"
     for _ in 1 2 3; do
-      "$load" 127.0.0.1:6432 "$pgpid" "$name" "$count" "$clients" >>"$tmp/pg.out"
-      "$load" 127.0.0.1:6433 "$pscale" "$name" "$count" "$clients" >>"$tmp/ps.out"
+      "${client[@]}" "$load" 127.0.0.1:6432 "$pgpid" "$name" "$count" "$clients" >>"$tmp/pg.out"
+      "${client[@]}" "$load" 127.0.0.1:6433 "$pscale" "$name" "$count" "$clients" >>"$tmp/ps.out"
     done
     best() { sort -g -k"$2" "$1" | { [[ $2 == 3 ]] && tail -1 || head -1; } | cut -d' ' -f"$2"; }
     pg_us="$(best "$tmp/pg.out" 4)" ps_us="$(best "$tmp/ps.out" 4)"

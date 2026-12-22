@@ -258,12 +258,9 @@ fn numeric_send(n: Numeric, out: &mut Vec<u8>) {
         rest /= 10_000;
         used += 1;
     }
-    // Zero groups at either end are not sent.
+    // Zero groups at the end are not sent; the first of a number is none.
     let low = groups[..used].iter().take_while(|g| **g == 0).count();
-    while used > low && groups[used - 1] == 0 {
-        used -= 1;
-    }
-    let digits = &groups[low.min(used)..used];
+    let digits = &groups[low..used];
     let weight = if digits.is_empty() {
         0
     } else {
@@ -307,7 +304,6 @@ fn type_size(oid: u32) -> i16 {
         types::INT8 | types::FLOAT8 | types::TIME | types::TIMESTAMP | types::TIMESTAMPTZ => 8,
         types::TIMETZ => 12,
         types::UUID | types::INTERVAL => 16,
-        types::UNKNOWN => -2,
         _ => -1,
     }
 }

@@ -4,13 +4,8 @@ use std::time::Duration;
 
 use pscale_txn::{BeginOptions, Isolation};
 
+use crate::tests::{cell, common};
 use crate::{Limits, Store};
-
-#[path = "../../tests/common/files.rs"]
-#[allow(dead_code)]
-mod cell;
-#[path = "../../tests/common/mod.rs"]
-mod common;
 
 /// A store of the cell whose one row was folded and is all told.
 async fn at_rest(cell: &mut cell::Cell) -> Store {

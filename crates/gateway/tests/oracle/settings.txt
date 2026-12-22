@@ -227,3 +227,106 @@ reset lc_messages
 reset lc_time
 set timezone = 'Mars/Olympus-Mons'
 set timezone = '<+03>-3'
+# What a session's defaults do.
+set default_transaction_isolation = 'repeatable read'
+begin
+show transaction_isolation
+commit
+set default_transaction_isolation = 'read uncommitted'
+begin
+show transaction_isolation
+commit
+reset default_transaction_isolation
+set datestyle = 'Postgres, DMY'
+select date '2024-03-04' as d, timestamp '2024-03-04 05:06:07.5' as t
+set datestyle = 'Postgres, MDY'
+select date '2024-03-04' as d, timestamp '2024-03-04 05:06:07.5' as t
+set datestyle = 'German'
+select date '2024-03-04' as d, timestamp '2024-03-04 05:06:07.5' as t
+set datestyle = 'SQL, DMY'
+select date '2024-03-04' as d, timestamp '2024-03-04 05:06:07.5' as t
+reset datestyle
+\parse every show all
+\describe s every
+\sync
+show constraint_exclusion
+set constraint_exclusion = maybe
+show effective_cache_size
+set effective_cache_size = '1MB'
+show effective_cache_size
+set effective_cache_size = 0
+set synchronous_commit = 'false'
+show synchronous_commit
+set synchronous_commit = 'yes'
+show synchronous_commit
+set synchronous_commit = no
+show synchronous_commit
+set synchronous_commit = 1
+show synchronous_commit
+set synchronous_commit = 0
+show synchronous_commit
+reset synchronous_commit
+set work_mem = '131072B'
+show work_mem
+set work_mem = '1048576B'
+show work_mem
+reset work_mem
+set effective_cache_size = '81920B'
+show effective_cache_size
+set effective_cache_size = '64kB'
+show effective_cache_size
+set effective_cache_size = 1000
+show effective_cache_size
+set effective_cache_size = '1GB'
+show effective_cache_size
+set effective_cache_size = '1TB'
+show effective_cache_size
+reset effective_cache_size
+set idle_in_transaction_session_timeout = 0
+set idle_in_transaction_session_timeout = 1
+set extra_float_digits = 1
+set extra_float_digits = 0
+set client_encoding = 'latin1'
+set random_page_cost = 0.00001
+show random_page_cost
+set random_page_cost = 123456789
+show random_page_cost
+set random_page_cost = 0
+show random_page_cost
+reset random_page_cost
+set cursor_tuple_fraction = 1
+show cursor_tuple_fraction
+set cursor_tuple_fraction = 1.00001
+reset cursor_tuple_fraction
+set statement_timeout = 2147483647
+show statement_timeout
+set statement_timeout = 2147483648
+reset statement_timeout
+set search_path = _a, a_b, a1, "1a", "a-b", "É"
+show search_path
+reset search_path
+# A plan kept for one search_path is not another's.
+create table sp (a int)
+select count(*) from sp
+set search_path = nowhere
+select count(*) from sp
+reset search_path
+select count(*) from sp
+set datestyle = 'german, mdy'
+show datestyle
+set datestyle = 'ymd, german'
+show datestyle
+set datestyle = 'eurox'
+show datestyle
+set datestyle = 'noneurox'
+show datestyle
+reset datestyle
+set a.b$c1 = 2
+show a.b$c1
+set a."1b" = 2
+set a."b-c" = 2
+set datestyle = 'german, noneuro'
+show datestyle
+set datestyle = 'german, euro'
+show datestyle
+reset datestyle

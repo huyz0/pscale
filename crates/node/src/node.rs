@@ -347,8 +347,46 @@ fn maintain(store: Store, rt: Handle, state: Arc<State>) -> io::Result<JoinHandl
 }
 
 #[cfg(test)]
+#[path = "../../store/tests/common/mod.rs"]
+mod common;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The clock's thread is the one that sees a store stop while no session commits.
+    #[test]
+    fn a_node_whose_store_stops_has_stopped() {
+        common::run(async {
+            let disk = common::Disk::default();
+            let mut settings = pscale_store::Settings::default();
+            settings.log.store.file_bytes = 64 << 10;
+            let store = common::open_with(&disk, settings);
+            let state = Arc::new(State::default());
+            let ticks = tick(store.clone(), Arc::default(), Arc::clone(&state)).unwrap();
+            disk.0.lock().unwrap().full = true;
+            let t = common::begin(&store, pscale_txn::Isolation::ReadCommitted);
+            t.write(&common::key("a"), Some(&[0; 100_000])).unwrap();
+            t.commit().await.unwrap_err();
+            ticks.join().unwrap();
+            let failed = lock(&state.failed).as_ref().map(ToString::to_string);
+            assert_eq!(failed, Some(StoreError::Stopped.to_string()));
+        });
+    }
+
+    #[test]
+    fn a_configuration_is_shown_without_its_password() {
+        let c = Config {
+            user: "ann".into(),
+            password: "hunter2".into(),
+            ..Config::default()
+        };
+        let shown = format!("{c:?}");
+        assert!(
+            shown.contains("ann") && !shown.contains("hunter2"),
+            "{shown}"
+        );
+    }
 
     #[test]
     fn a_node_whose_thread_panics_has_stopped() {
@@ -365,6 +403,7 @@ mod tests {
             assert_eq!(failed, panics.then(|| StoreError::Stopped.to_string()));
         }
     }
+
     #[test]
     fn one_reason_is_said_every_ten_minutes_and_another_at_once() {
         let mut said = Said::default();

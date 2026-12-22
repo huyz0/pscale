@@ -13,7 +13,7 @@ use pscale_logstore::AlignedBuf;
 use pscale_sim::LogDisk;
 
 /// A flush buffer grown past this by a large commit is not kept.
-const SPARE_BYTES: usize = 8 << 20;
+pub(crate) const SPARE_BYTES: usize = 8 << 20;
 
 /// The real disk, shared by the node's wrapper and the flushing session.
 #[derive(Clone)]
@@ -47,7 +47,7 @@ impl SharedDisk {
 pub(crate) struct Flush {
     file: u64,
     offset: u64,
-    data: AlignedBuf,
+    pub(crate) data: AlignedBuf,
 }
 
 impl Flush {
@@ -59,12 +59,12 @@ impl Flush {
 
 /// See the module docs.
 pub(crate) struct StagedDisk {
-    disk: SharedDisk,
+    pub(crate) disk: SharedDisk,
     /// Whether writes are staged; while the store opens they are not.
     staging: bool,
     staged: Option<Flush>,
     /// The last flush's buffer, reused.
-    spare: Flush,
+    pub(crate) spare: Flush,
     /// The taken flush's result, until the node asks for it.
     synced: Option<io::Result<()>>,
 }

@@ -182,6 +182,12 @@ update t set b = 0 where a = 1
 @B select 1
 @B rollback
 @B set lock_timeout = 0
+@B begin
+@B update t set b = 1 where a = 2
+@B set lock_timeout = '100ms'
+@B update t set b = 1 where a = 1
+@B rollback
+@B set lock_timeout = 0
 @B set statement_timeout = '100ms'
 @B update t set b = 1 where a = 1
 @B set statement_timeout = 0

@@ -199,6 +199,14 @@ select 1/0
 \sync
 \describe s s3
 \sync
+\parse none
+\bind - none
+\execute - 0
+\sync
+\bind - none
+\execute - 0
+\bind - s3
+\sync
 \parse r rollback
 \bind - r
 \execute - 0
@@ -271,11 +279,7 @@ create table g (a int, b text, c int)
 # A portal lasts as long as the subtransaction or the transaction it was made in.
 create table u (a int primary key)
 \parse iu insert into u values ($1) returning a
-\parse b begin
-\parse c commit
-\parse sp savepoint s
-\parse rs rollback to s
-\parse r rollback
+\sync
 begin
 savepoint s
 \bind keep iu ['1']
@@ -404,4 +408,216 @@ begin
 select 7
 \execute - 1
 \sync
+rollback
+# What a batch is while it lasts: no block, whatever ran before.
+\parse sl set local work_mem = '3MB'
+\parse sp savepoint x
+\parse ab select a from t where a = 1
+\parse b begin
+\parse c commit
+\parse r rollback
+\bind - sl
+\execute - 0
+\bind - sl
+\execute - 0
+\sync
+\bind - ab
+\execute - 0
+\bind - sp
+\execute - 0
+\sync
+\bind - ab
+\execute - 0
+\bind - c
+\execute - 0
+\bind - sl
+\execute - 0
+\sync
+\bind - ab
+\execute - 0
+\bind - r
+\execute - 0
+\sync
+\bind - ab
+\execute - 0
+\bind - b
+\execute - 0
+\bind - b
+\execute - 0
+\bind - sl
+\execute - 0
+\sync
+rollback
+# A portal ends with its transaction, though another begins.
+\bind last ab
+\sync
+begin
+\execute last 0
+\sync
+rollback
+# What each of two savepoints undid is gone, and what was bound between them is not.
+create table v (a int primary key)
+\parse iv insert into v values ($1) returning a
+\sync
+begin
+savepoint one
+\bind lost iv ['1']
+\sync
+rollback to one
+\bind kept iv ['2']
+\sync
+savepoint two
+\bind other iv ['3']
+\sync
+rollback to two
+\execute kept 0
+\sync
+savepoint three
+\execute lost 0
+\sync
+rollback to three
+\execute other 0
+\sync
+rollback
+# Nor does one bound last live on when the same batch commits.
+\sync
+begin
+\bind end c
+\bind last ab
+\execute end 0
+\execute last 0
+\sync
+rollback
+# A portal of an ended transaction is not one of the next, whatever else was bound since.
+begin
+\bind old iv ['1']
+\sync
+commit
+begin
+\execute old 0
+\sync
+rollback
+# What runs a second time, and what cannot.
+create table twice (a int primary key)
+begin
+\parse - insert into twice values (1)
+\bind two - []
+\execute two 0
+\execute two 0
+\sync
+rollback
+begin
+\parse - insert into twice values (1), (2) returning a
+\bind two - []
+\execute two 0
+\execute two 0
+\sync
+rollback
+begin
+\parse - insert into twice select 1 where 1 = 2 returning a
+\bind two - []
+\execute two 0
+\execute two 0
+\sync
+rollback
+begin
+\parse - delete from twice returning a
+\bind two - []
+\execute two 1
+\execute two 1
+\sync
+rollback
+begin
+\parse - show search_path
+\bind two - []
+\execute two 0
+\execute two 0
+\sync
+rollback
+begin
+\parse - set application_name = 'x'
+\bind two - []
+\execute two 0
+\execute two 0
+\sync
+rollback
+begin
+\parse - select 1 where 1 = 2
+\bind two - []
+\execute two 0
+\execute two 0
+\sync
+rollback
+drop table twice
+# A timeout that is far away ends nothing, though a batch has many messages.
+set statement_timeout = '1min'
+begin
+\parse - select a from (values (1), (2), (3), (4), (5)) v (a)
+\bind five - []
+\execute five 2
+\execute five 2
+\parse - select a from (values (6), (7), (8)) v (a)
+\bind three - []
+\execute three 2
+\execute three 1
+\execute three 1
+\execute five 2
+\sync
+rollback
+reset statement_timeout
+# Nor when one batch ends the first transaction and begins the next.
+\parse commits commit
+\sync
+begin
+\bind c commits []
+\bind old iv ['1']
+\execute c 0
+begin
+\execute old 0
+\sync
+rollback
+# A portal bound before its block failed, and one that ends the block.
+begin
+\bind before iv ['1']
+\bind c commits []
+\sync
+select 1/0
+\execute before 0
+\sync
+\execute c 0
+\sync
+rollback
+# The time of a statement counts from its Execute when nothing else came with it.
+create table ten (i int)
+insert into ten values (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)
+begin
+set local statement_timeout = '200ms'
+\parse - select count(*) from ten a, ten b, ten c, ten d, ten e, ten f, ten g, ten h, ten i, ten j where a.i + b.i + c.i + d.i + e.i + f.i + g.i + h.i + i.i + j.i < 0
+\bind long - []
+\sync
+\execute long 0
+\sync
+rollback
+drop table ten
+# A failure takes only the portals bound since the newest savepoint.
+begin
+\bind c commits []
+savepoint s
+select 1/0
+\execute c 0
+\sync
+\parse back rollback to s
+\sync
+begin
+savepoint s
+\bind r back []
+savepoint t
+\bind lost back []
+\sync
+select 1/0
+\execute lost 0
+\sync
+\execute r 0
+\sync
+select 1
 rollback

@@ -81,43 +81,57 @@ fn recorded(text: &str) -> Vec<Step> {
     out
 }
 
+/// Runs one script; returns which rows of `rows` it met, and what else differs.
+fn check(name: &str, text: &str, rows: &[Difference]) -> (Vec<usize>, String) {
+    let out = std::fs::read_to_string(dir().join(format!("{name}.out")));
+    let theirs = recorded(&out.unwrap_or_else(|_| panic!("{name} was never recorded")));
+    let lines: Vec<&String> = theirs.iter().map(|s| &s.line).collect();
+    let steps = script::steps(text);
+    assert!(
+        lines == steps.iter().collect::<Vec<_>>(),
+        "{name}.out is stale: run scripts/server-oracle.sh --record"
+    );
+    let server = server::start(pscale_gateway::Settings::default());
+    let (mut used, mut wrong) = (Vec::new(), String::new());
+    for (ours, theirs) in script::run(&server.addr, text, &theirs).iter().zip(&theirs) {
+        if ours.answer == theirs.answer {
+            continue;
+        }
+        let row = rows
+            .iter()
+            .position(|d| d.file == name && d.line == ours.line && d.ours == ours.answer);
+        if let Some(i) = row {
+            used.push(i);
+            continue;
+        }
+        let _ = writeln!(wrong, "{name}: {}", ours.line);
+        for (who, s) in [("ours", &ours.answer), ("theirs", &theirs.answer)] {
+            s.iter().for_each(|l| {
+                let _ = writeln!(wrong, "  {who:6} {l}");
+            });
+        }
+    }
+    (used, wrong)
+}
+
 #[test]
 fn sessions_answer_as_postgres_does() {
     let rows = differences();
     let mut used = vec![false; rows.len()];
     let mut wrong = String::new();
-    for (name, text) in scripts() {
-        let out = std::fs::read_to_string(dir().join(format!("{name}.out")));
-        let theirs = recorded(&out.unwrap_or_else(|_| panic!("{name} was never recorded")));
-        let lines: Vec<&String> = theirs.iter().map(|s| &s.line).collect();
-        let steps = script::steps(&text);
-        assert!(
-            lines == steps.iter().collect::<Vec<_>>(),
-            "{name}.out is stale: run scripts/server-oracle.sh --record"
-        );
-        let server = server::start(pscale_gateway::Settings::default());
-        for (ours, theirs) in script::run(&server.addr, &text, &theirs)
-            .iter()
-            .zip(&theirs)
-        {
-            if ours.answer == theirs.answer {
-                continue;
-            }
-            let row = rows
-                .iter()
-                .position(|d| d.file == name && d.line == ours.line && d.ours == ours.answer);
-            if let Some(i) = row {
-                used[i] = true;
-                continue;
-            }
-            let _ = writeln!(wrong, "{name}: {}", ours.line);
-            for (who, s) in [("ours", &ours.answer), ("theirs", &theirs.answer)] {
-                s.iter().for_each(|l| {
-                    let _ = writeln!(wrong, "  {who:6} {l}");
-                });
-            }
+    // At once: they mostly wait for sleeps and locks, and each has its own server.
+    std::thread::scope(|s| {
+        let rows = &rows;
+        let running: Vec<_> = scripts()
+            .into_iter()
+            .map(|(name, text)| s.spawn(move || check(&name, &text, rows)))
+            .collect();
+        for r in running {
+            let (met, w) = r.join().unwrap();
+            met.into_iter().for_each(|i| used[i] = true);
+            wrong += &w;
         }
-    }
+    });
     if std::env::var("PSCALE_ORACLE_ONLY").is_err() {
         for (d, _) in rows.iter().zip(&used).filter(|(_, u)| !**u) {
             let _ = writeln!(

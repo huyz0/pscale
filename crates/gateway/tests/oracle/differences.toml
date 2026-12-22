@@ -293,3 +293,21 @@ parsed
 error | S ERROR | C 0A000 | M a parameter of type json is not supported
 ready I
 '''
+
+[[difference]]
+file = '''settings'''
+line = '''set idle_in_transaction_session_timeout = 1'''
+ours = '''
+error | S ERROR | C 0A000 | M idle_in_transaction_session_timeout is not supported
+ready I
+'''
+why = '''nothing ends an idle session yet: refused, not taken and then ignored'''
+
+[[difference]]
+file = '''settings'''
+line = '''set client_encoding = 'latin1''''
+ours = '''
+error | S ERROR | C 0A000 | M client encoding latin1 is not supported
+ready I
+'''
+why = '''text goes to and from the client in UTF-8 only'''

@@ -204,3 +204,14 @@ impl Service for Gateway {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn time_is_counted_from_the_year_2000() {
+        assert_eq!(since_epoch(SimTime::from_nanos(EPOCH + 5)), 5);
+        assert_eq!(since_epoch(SimTime::from_nanos(EPOCH - 5)), -5);
+    }
+}
