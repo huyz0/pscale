@@ -123,3 +123,42 @@ fn the_first_failing_row_names_a_projections_error() {
     let err = super::ops::run(&plan, &src, &MemoryBudget::new(1 << 20)).unwrap_err();
     assert_eq!(err.state, crate::error::SqlState::NumericValueOutOfRange);
 }
+
+/// A key that matches thousands of rows on each side gives pairs in
+/// batches of at most `BATCH_ROWS`, every pair once.
+#[test]
+fn join_pairs_come_out_in_batches_of_at_most_batch_rows() {
+    use crate::plan::JoinKind;
+    let field = || vec![Field::new("k", SqlType::INT8, false)];
+    let l = table(field());
+    let r = crate::plan::TableRef {
+        id: 8,
+        ..table(field())
+    };
+    let mut src = MemSource::new();
+    src.insert(&l, &vec![vec![Datum::Int8(0)]; 3]).unwrap();
+    src.insert(&r, &vec![vec![Datum::Int8(0)]; 3 * BATCH_ROWS + 1])
+        .unwrap();
+    let scan = |t: &crate::plan::TableRef| PhysicalPlan::SeqScan {
+        table: t.clone(),
+        projection: vec![0],
+        filter: None,
+    };
+    let hash = PhysicalPlan::HashJoin {
+        left: Box::new(scan(&l)),
+        right: Box::new(scan(&r)),
+        kind: JoinKind::Inner,
+        keys: vec![(Expr::col(0), Expr::col(0))],
+        residual: None,
+    };
+    let nested = PhysicalPlan::NestedLoopJoin {
+        left: Box::new(scan(&l)),
+        right: Box::new(scan(&r)),
+        kind: JoinKind::Inner,
+        predicate: Some(Expr::col(0).binary(BinaryOp::Eq, Expr::col(1))),
+    };
+    for plan in [hash, nested] {
+        let got = drain(&plan, &src);
+        assert_eq!(got.len(), 3 * (3 * BATCH_ROWS + 1), "{plan:?}");
+    }
+}
