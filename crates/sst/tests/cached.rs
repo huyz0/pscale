@@ -191,8 +191,15 @@ fn revoking_a_database_drops_its_pages_and_its_key_stops_every_read() {
     let r = Rig::roomy(&bytes);
     let k = key(DB, b"k000777");
     let get = |k: &[u8]| block_on(&r.time, Sst::new(&m, &keys).get(&r.obj, k, 9));
-    let want = get(&k).unwrap();
-    assert!(r.cache.stats().page_bytes > 0);
+    // A row in hand holds the page it lies in; one detached does not.
+    let row = get(&k).unwrap();
+    let want = row.clone().detached();
+    assert_eq!(row, want);
+    r.cache.revoke(DB);
+    assert_eq!(r.cache.stats().page_bytes, 32 << 10, "the row's");
+    drop(row);
+    assert_eq!(r.cache.stats().page_bytes, 0, "zeroed once it is dropped");
+    assert_eq!(get(&k).unwrap(), want);
     let report = r.cache.revoke(DB);
     assert!(report.unlinked_entries >= 2, "region and block pages");
     assert_eq!(r.cache.stats().page_bytes, 0, "freed (and zeroed) at once");
@@ -263,7 +270,7 @@ fn exhausted_pages_refuse_the_read_without_condemning_the_bytes() {
         },
     );
     let k = key(DB, b"k000100");
-    let want = r.get(&m, &k, 9).unwrap();
+    let want = r.get(&m, &k, 9).unwrap().detached();
     r.cache.revoke(DB);
     assert_eq!(r.cache.stats().page_bytes, 0);
     // Another database's block takes every page, and its reader holds it.

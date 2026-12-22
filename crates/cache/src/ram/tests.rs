@@ -151,6 +151,21 @@ fn shards_split_the_capacity() {
     assert!(ram.bytes().0 >= 12 * 100 * CHARGE, "every shard is used");
 }
 
+#[test]
+fn shards_take_even_shares_and_count_what_they_answer() {
+    // Room for twice the entries, so that only an uneven spread evicts any.
+    let ram = Ram::new(16 * 200 * CHARGE, 0, 16);
+    (0..1_600).for_each(|i| put(&ram, i, CacheClass::Data));
+    assert!(ram.shards.iter().all(|s| {
+        let s = s.lock().unwrap();
+        let held = (s.small_bytes + s.main_bytes) / CHARGE;
+        (50..=200).contains(&held)
+    }));
+    assert_eq!(ram.hits(), 0);
+    let found = (0..2_000).filter(|&i| hit(&ram, i)).count();
+    assert_eq!((found, ram.hits()), (1_600, 1_600));
+}
+
 fn put_owned(ram: &Ram, i: u64, class: CacheClass, db: u64) -> bool {
     let k = key(i);
     let h = k.hash64();

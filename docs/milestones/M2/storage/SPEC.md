@@ -120,8 +120,8 @@ LIST anywhere. Nothing per database or per elapsed time; an idle bucket makes no
 
 ## Performance budget
 
-Point read, version in memory: ≤ 10% over today's engine read. Warm from files: ≤ 2.45 µs (2× over
-Postgres 17's 4.9 µs index probe). Scan from files: ≥ 1× Postgres 17's sequential scan per row,
+Point read, version in memory: ≤ 10% over today's engine read. Warm from files: ≤ 2.45 µs, and ≥ 1× Postgres
+17's index probe on the same machine, goal 2× (OQ-67). Scan from files: ≥ 1× Postgres 17's sequential scan per row,
 goal 2×, no allocation per row. Flush: ≥ 1× `COPY` into a table with a primary key. The engine's
 lock is held for no work that grows with the size of a fold.
 

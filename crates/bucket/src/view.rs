@@ -9,7 +9,7 @@ use std::pin::pin;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use futures_util::future::{poll_immediate, try_join, try_join_all};
+use futures_util::future::{TryFutureExt, poll_immediate, ready, try_join, try_join_all};
 use pscale_blob::BlobError;
 use pscale_cache::{Cache, CacheClass, CachedObject};
 use pscale_clock::Timestamp;
@@ -53,7 +53,8 @@ impl Chain {
 pub struct Found {
     /// The commit timestamp (of the delete, for a deleted key).
     pub ts: Timestamp,
-    /// The value.
+    /// The value. It may lie in a page of the cache, which then lives as long as it does: a
+    /// caller that waits for anything copies it first.
     pub value: Option<Bytes>,
 }
 
@@ -179,8 +180,11 @@ impl View {
             match poll_immediate(first.as_mut()).await {
                 Some(got) => newer(&mut best, got?),
                 None => {
-                    let rest = candidates.map(|(_, f)| self.lookup(f, key, at));
-                    let (one, others) = try_join(first, try_join_all(rest)).await?;
+                    // No row waits for the others in the page it lies in.
+                    let row = |l: Lookup| ready(Ok(l.detached()));
+                    best = best.detached();
+                    let rest = candidates.map(|(_, f)| self.lookup(f, key, at).and_then(row));
+                    let (one, others) = try_join(first.and_then(row), try_join_all(rest)).await?;
                     newer(&mut best, one);
                     others.into_iter().for_each(|l| newer(&mut best, l));
                     break;

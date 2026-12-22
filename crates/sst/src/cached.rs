@@ -11,10 +11,11 @@ use crate::error::{Error, Result};
 use crate::index::Handle;
 use crate::scan::{Action, DEFAULT_GAP, coalesce};
 use crate::source::{Bufs, Decode, Out, Sections};
-use bytes::Bytes;
+use bytes::{Buf, Bytes};
 use futures_util::future::try_join_all;
 use pscale_blob::BlobError;
 use pscale_cache::{CachedObject, PageSink};
+use std::ops::Range;
 use std::sync::Mutex;
 
 /// An [`Out`] over a cache decode's [`PageSink`].
@@ -156,6 +157,19 @@ impl Sections for CachedObject {
         let run = |raw: Bytes, sink: &mut PageSink<'_>| hook.run(raw, sink);
         let got = self.read_decoded(db, h.offset, h.len, &run).await;
         hook.finish(db, got)
+    }
+
+    #[inline]
+    fn hit(&self, h: Handle) -> Option<Bytes> {
+        self.decoded_hit(h.offset, h.len)
+    }
+
+    /// The page itself, cut down: no copy, and no second count of its readers.
+    #[inline]
+    fn part(mut page: Bytes, at: Range<usize>) -> Bytes {
+        page.truncate(at.end);
+        page.advance(at.start);
+        page
     }
 
     fn seeded(&self, db: u64, h: Handle, sealed: &[u8], decode: &Decode<'_>) -> Result<Bytes> {

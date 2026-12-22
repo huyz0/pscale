@@ -1,98 +1,30 @@
 //! Data blocks: prefix-compressed entries with a restart point every 16 entries
 //! ([SST format](../../../docs/design/sst-format.md) §3).
 
-use crate::codec::{Cursor, put_varint};
+use crate::codec::Cursor;
 use crate::entry::{EntryRef, Kind, MAX_KEY, MAX_VALUE, cmp_entry};
 use crate::error::{Error, Result};
 use std::cmp::Ordering;
 
+mod build;
 mod cursor;
 mod find;
+mod table;
+pub use build::BlockBuilder;
 pub use cursor::BlockCursor;
 pub use find::Point;
+use table::Table;
+pub use table::{fill, room};
 
 /// Entries between restart points.
 pub const RESTART_INTERVAL: usize = 16;
 /// The uncompressed size a block is cut at.
 pub const TARGET_BLOCK: usize = 32 * 1024;
+/// The trailer: how many restarts, then the head table's entries, width and prefix length.
+const TRAILER: usize = 4 + 2 + 1 + 1;
 
-/// Builds one block in a buffer it keeps between blocks.
-#[derive(Debug, Default)]
-pub struct BlockBuilder {
-    buf: Vec<u8>,
-    restarts: Vec<u32>,
-    count: usize,
-    last_key: Vec<u8>,
-}
-
-impl BlockBuilder {
-    /// An empty builder.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Entries added since the last reset.
-    pub fn len(&self) -> usize {
-        self.count
-    }
-
-    /// True when no entry has been added since the last reset.
-    pub fn is_empty(&self) -> bool {
-        self.count == 0
-    }
-
-    /// The block's size if finished now.
-    pub fn size(&self) -> usize {
-        self.buf.len() + 4 * self.restarts.len() + 4
-    }
-
-    /// The most the block grows by when `e` is added.
-    pub fn growth(e: &EntryRef<'_>) -> usize {
-        3 * 10 + e.key.len() + 9 + e.value.len() + 4
-    }
-
-    /// Appends `e`, which the caller has checked sorts after the previous entry.
-    pub fn add(&mut self, e: &EntryRef<'_>) {
-        let shared = if self.count.is_multiple_of(RESTART_INTERVAL) {
-            self.restarts.push(self.buf.len() as u32);
-            0
-        } else {
-            self.last_key
-                .iter()
-                .zip(e.key)
-                .take_while(|(a, b)| a == b)
-                .count()
-        };
-        put_varint(&mut self.buf, shared as u64);
-        put_varint(&mut self.buf, (e.key.len() - shared) as u64);
-        put_varint(&mut self.buf, e.value.len() as u64);
-        self.buf.extend_from_slice(&e.key[shared..]);
-        self.buf.extend_from_slice(&e.ts.to_be_bytes());
-        self.buf.push(e.kind as u8);
-        self.buf.extend_from_slice(e.value);
-        self.last_key.clear();
-        self.last_key.extend_from_slice(e.key);
-        self.count += 1;
-    }
-
-    /// Appends the restart array and returns the finished block; `reset` before reuse.
-    pub fn finish(&mut self) -> &[u8] {
-        for r in &self.restarts {
-            self.buf.extend_from_slice(&r.to_le_bytes());
-        }
-        self.buf
-            .extend_from_slice(&(self.restarts.len() as u32).to_le_bytes());
-        &self.buf
-    }
-
-    /// Empties the builder, keeping its buffers.
-    pub fn reset(&mut self) {
-        self.buf.clear();
-        self.restarts.clear();
-        self.last_key.clear();
-        self.count = 0;
-    }
-}
+/// Cache lines of a page's end that hold the heads of a few hundred short ones.
+const TABLE_LINES: usize = 8;
 
 /// Asks for the cache line `at` is on, if there is one.
 #[inline]
@@ -109,11 +41,25 @@ fn prefetch(at: Option<&u8>) {
     let _ = at;
 }
 
+/// Asks for the end of a page a point read is about to open: a head table's prefix and heads lie
+/// there, and only the trailer behind them says where.
+#[inline]
+pub(crate) fn prefetch_table(page: &[u8]) {
+    for line in 0..TABLE_LINES {
+        prefetch(
+            page.len()
+                .checked_sub(line * 64 + 1)
+                .and_then(|at| page.get(at)),
+        );
+    }
+}
+
 /// A decoded view of one block's bytes.
 #[derive(Clone, Copy, Debug)]
 pub struct Block<'a> {
     entries: &'a [u8],
     restarts: &'a [u8],
+    table: Option<Table<'a>>,
 }
 
 impl<'a> Block<'a> {
@@ -133,24 +79,29 @@ impl<'a> Block<'a> {
 
     /// Checks the restart count only, for a lookup: it follows few offsets, each checked as it is
     /// read, and the page's seal vouches for the rest.
+    #[inline]
     pub(crate) fn open(payload: &'a [u8]) -> Result<Self> {
-        if payload.len() < 4 {
-            return Err(Error::Corrupt("block shorter than its restart count"));
-        }
-        let (rest, n) = payload.split_at(payload.len() - 4);
-        let n = u32::from_le_bytes([n[0], n[1], n[2], n[3]]) as usize;
+        let Some((rest, t)) = payload.split_last_chunk::<TRAILER>() else {
+            return Err(Error::Corrupt("block shorter than its trailer"));
+        };
+        let n = u32::from_le_bytes([t[0], t[1], t[2], t[3]]) as usize;
+        let (rest, table) = Table::split(rest, u16::from_le_bytes([t[4], t[5]]), t[6], t[7])?;
         let Some(len) = n.checked_mul(4).filter(|&l| l <= rest.len()) else {
             return Err(Error::Corrupt("restart count"));
         };
         let (entries, restarts) = rest.split_at(rest.len() - len);
-        let block = Block { entries, restarts };
+        let block = Block {
+            entries,
+            restarts,
+            table,
+        };
         if n == 0 && !entries.is_empty() {
             return Err(Error::Corrupt("entries without a restart point"));
         }
         Ok(block)
     }
 
-    /// The entries, without the restart array: what a [`BlockCursor`] steps through.
+    /// The entries, without what follows them: what a [`BlockCursor`] steps through.
     pub fn entries(&self) -> &'a [u8] {
         self.entries
     }
@@ -395,8 +346,8 @@ mod tests {
     #[test]
     fn corrupt_blocks_are_refused_not_misread() {
         assert!(Block::parse(&[1, 0]).is_err());
-        assert!(Block::parse(&[0, 0, 0, 0, 9, 0, 0, 0]).is_err());
-        assert!(Block::parse(&[7, 1, 2, 0, 0, 0, 0]).is_err());
+        assert!(Block::parse(&[0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0]).is_err());
+        assert!(Block::parse(&[7, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
         let es = sample(40);
         let good = build(&es);
         // Every single-byte change either fails to decode or decodes to something; it never panics.
@@ -413,7 +364,8 @@ mod tests {
             }
         }
         // Restart offsets that do not ascend from 0, or lie outside.
-        let at = good.len() - 4 * (es.len().div_ceil(RESTART_INTERVAL) + 1);
+        let end = good.len() - TRAILER;
+        let at = end - 4 * es.len().div_ceil(RESTART_INTERVAL);
         let (first, next) = (at..at + 4, at + 4..at + 8);
         let second = good[next.clone()].to_vec();
         for (r, offset) in [
@@ -426,7 +378,7 @@ mod tests {
             assert!(Block::parse(&bad).is_err(), "{offset:?}");
         }
         let mut bad = good.clone();
-        for r in bad[at..good.len() - 4].chunks_exact_mut(4) {
+        for r in bad[at..end].chunks_exact_mut(4) {
             r.copy_from_slice(&u32::MAX.to_le_bytes());
         }
         assert!(Block::open(&bad).unwrap().find(b"key00007", 5).is_err());
@@ -442,13 +394,12 @@ mod tests {
             kind: Kind::Put,
             value: b"v",
         };
-        assert!(BlockBuilder::growth(&e) >= 3 + 8 + 1 + 1 + 3);
         b.add(&e);
         assert_eq!(b.len(), 1);
         let size = b.size();
         assert_eq!(b.finish().len(), size);
         b.reset();
         assert!(b.is_empty());
-        assert_eq!(b.size(), 4);
+        assert_eq!(b.size(), TRAILER);
     }
 }

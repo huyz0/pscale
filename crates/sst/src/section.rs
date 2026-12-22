@@ -162,8 +162,9 @@ fn u32_at(b: &[u8], at: usize) -> usize {
 impl<'a> SectionView<'a> {
     /// Reads the trailer and checks the table's bounds.
     pub fn parse(buf: &'a [u8]) -> Result<Self> {
-        let bad = Error::Corrupt("section page");
-        let t = buf.len().checked_sub(TRAILER).ok_or(bad)?;
+        let Some(t) = buf.len().checked_sub(TRAILER) else {
+            return Err(Error::Corrupt("section page"));
+        };
         let tr = &buf[t..];
         let entries = u64::from_le_bytes(tr[..8].try_into().expect("8 bytes"));
         let (plain_len, nidx, nfil, ntomb) = (
@@ -188,11 +189,10 @@ impl<'a> SectionView<'a> {
 
     fn at(&self, row: usize) -> Result<Cursor<'a>> {
         let p = u32_at(self.table, row * 4);
-        let rest = self
-            .plain
-            .get(p..)
-            .ok_or(Error::Corrupt("section page position"))?;
-        Ok(Cursor::new(rest))
+        match self.plain.get(p..) {
+            Some(rest) => Ok(Cursor::new(rest)),
+            None => Err(Error::Corrupt("section page position")),
+        }
     }
 
     /// Point entries of the database in this SST.
@@ -247,8 +247,9 @@ impl<'a> SectionView<'a> {
         let (mut lo, mut hi) = (0, self.nidx);
         while lo < hi {
             let mid = (lo + hi) / 2;
-            let (k, t, _) = self.index(mid)?;
-            if cmp_entry(k, t, key, ts) == Ordering::Less {
+            let mut c = self.at(mid)?;
+            let k = c.bytes(MAX_KEY)?;
+            if cmp_entry(k, c.u64()?, key, ts) == Ordering::Less {
                 lo = mid + 1;
             } else {
                 hi = mid;
@@ -257,22 +258,27 @@ impl<'a> SectionView<'a> {
         Ok((lo < self.nidx).then_some(lo))
     }
 
-    /// The filter partition whose key range holds `key`.
+    /// The filter partition whose key range holds `key`; none, too, if no entry's does.
     pub fn find_filter(&self, key: &[u8]) -> Result<Option<Handle>> {
         let (mut lo, mut hi) = (0, self.nfil);
+        // The partition at `hi`: its first key, and what of its row is still to be read.
+        let mut at = None;
         while lo < hi {
             let mid = (lo + hi) / 2;
-            if cmp_key(self.filter(mid)?.1, key) == Ordering::Less {
+            let mut c = self.at(self.nidx + mid)?;
+            let first = c.bytes(MAX_KEY)?;
+            if cmp_key(c.bytes(MAX_KEY)?, key) == Ordering::Less {
                 lo = mid + 1;
             } else {
-                hi = mid;
+                (hi, at) = (mid, Some((first, c)));
             }
         }
-        if lo == self.nfil {
-            return Ok(None);
+        match at {
+            Some((first, mut c)) if cmp_key(first, key) != Ordering::Greater => {
+                Handle::decode(&mut c).map(Some)
+            }
+            _ => Ok(None),
         }
-        let (first, _, h) = self.filter(lo)?;
-        Ok((cmp_key(first, key) != Ordering::Greater).then_some(h))
     }
 
     /// The timestamp of the newest range tombstone covering `key` at or below `ts`.

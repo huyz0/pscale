@@ -7,11 +7,11 @@
 
 use crate::block::{BlockBuilder, TARGET_BLOCK};
 use crate::bound::db_of;
-use crate::codec::{Codec, put_varint};
+use crate::codec::Codec;
 use crate::crypt::{self, Cipher, Keyring, Place, SectionKind};
 use crate::entry::{self, EntryRef, Kind, MAX_KEY, RangeTombstone, cmp_entry};
 use crate::error::{Error, Result};
-use crate::index::{BlockMeta, FLAG_CONTINUES, Handle};
+use crate::index::{BlockMeta, FLAG_CONTINUES, Handle, assemble};
 use crate::meta::{self, DB_LEN, MAX_PREFIXES, MAX_TOMBSTONE_BYTES, MAX_TOMBSTONES};
 use crate::reader::successor;
 use crate::ribbon;
@@ -42,6 +42,9 @@ pub struct WriterOptions {
     pub index_partition: usize,
     /// Hashes (distinct keys and their prefixes) a filter partition is cut at.
     pub filter_keys: usize,
+    /// Whether data blocks ask for head tables (OQ-67): point reads of cached blocks take about a
+    /// quarter less time, decoding a block about 2 µs more. Readers take both.
+    pub head_tables: bool,
 }
 
 impl Default for WriterOptions {
@@ -53,6 +56,7 @@ impl Default for WriterOptions {
             block_size: TARGET_BLOCK,
             index_partition: TARGET_INDEX_PARTITION,
             filter_keys: FILTER_PARTITION_KEYS,
+            head_tables: true,
         }
     }
 }
@@ -154,6 +158,7 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
         }
         out.write_all(&meta::header()).map_err(Error::Write)?;
         let ncols = zones.columns().len();
+        let block = BlockBuilder::limited(opts.block_size).tables(opts.head_tables);
         Ok(SstWriter {
             out,
             offset: meta::HEADER_LEN as u64,
@@ -171,7 +176,7 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             keys,
             sst_id,
             digest: None,
-            block: BlockBuilder::new(),
+            block,
             sealed: Vec::new(),
             scratch: crate::codec::Scratch::default(),
             col_buf: Vec::with_capacity(if ncols > 0 { 64 } else { 0 }),
@@ -255,7 +260,7 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             let crosses = e.key.len().min(b) != self.open.first_key.len().min(b)
                 || e.key[..e.key.len().min(b)]
                     != self.open.first_key[..self.open.first_key.len().min(b)];
-            if crosses || self.block.size() + BlockBuilder::growth(&e) > self.opts.block_size {
+            if crosses || !self.block.fits(&e) {
                 self.flush_block(!new_key)?;
             }
         }
@@ -364,8 +369,8 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
         let di = self.dbs.len() - 1;
         let start = self.offset;
         let mut block = std::mem::take(&mut self.block);
+        let size = block.size() as u32;
         let payload = block.finish();
-        let size = payload.len() as u32;
         let r = self.seal_at(di, payload, self.opts.codec, SectionKind::Block);
         self.block = block;
         r?;
@@ -402,13 +407,8 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
     }
 
     fn flush_index(&mut self, last_key: Vec<u8>, last_ts: u64) {
-        let mut p = Vec::with_capacity(self.part.len() + 4 * self.part_offsets.len() + 4);
-        put_varint(&mut p, self.part_offsets.len() as u64);
-        let head = p.len() as u32;
-        p.extend_from_slice(&self.part);
-        for o in &self.part_offsets {
-            p.extend_from_slice(&(head + o).to_le_bytes());
-        }
+        let mut p = Vec::new();
+        assemble(&self.part, &self.part_offsets, &mut p);
         let d = self.dbs.last_mut().expect("a database");
         d.index.push((last_key, last_ts, p));
         self.part.clear();

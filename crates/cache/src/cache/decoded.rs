@@ -42,7 +42,6 @@ impl Cache {
         let dkey = key.decoded();
         let dhash = dkey.hash64();
         if let Some(b) = self.0.ram.get(&dkey, dhash) {
-            self.0.counters.ram_hits.fetch_add(1, Ordering::Relaxed);
             return Ok(b);
         }
         let ticket = self.0.pages.begin(db);

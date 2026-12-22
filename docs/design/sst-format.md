@@ -1,10 +1,11 @@
-# SST format v3: the bytes
+# SST format v4: the bytes
 
 **Status:** M2, 2026-12-20; v2 seals every section under its database's key (OQ-48). v3, 2026-12-21: an index entry
-says what its block decodes to (OQ-58). The byte layout of the table file and of the bucket manifest's SST
+says what its block decodes to (OQ-58). v4, 2026-12-22: blocks and index partitions say what lookup
+table their page gets (OQ-67). The byte layout of the table file and of the bucket manifest's SST
 set that [storage format](storage-format.md) designs; the reasons are there and in
-[decisions](../decisions.md) OQ-17 to OQ-19, OQ-43 and OQ-48. Code: `crates/sst`. No v1 or v2
-object was ever stored, so v3 readers refuse both.
+[decisions](../decisions.md) OQ-17 to OQ-19, OQ-43 and OQ-48. Code: `crates/sst`. No bucket
+that is kept holds an earlier version, so v4 readers refuse them.
 
 Integers are little-endian unless named `be`. `varint` is LEB128 (u64, at most 10 bytes).
 
@@ -28,6 +29,11 @@ section) is stored **sealed**:
 ciphertext(payload ‖ codec: u8) ‖ tag: 16 B ‖ nonce: 12 B ‖ crc32c(everything before): u32
 ```
 
+The plaintext of a data block and of an index partition ends with one thing more, `room: u32`: how
+many bytes longer than the decoded payload its page is, for the table made on decoding (§3, §4). A
+reader sizes the page from it before it decompresses, and refuses a room larger than the payload or
+other than the decoded payload calls for.
+
 `codec` is `0` none, `1` lz4 (block format), `2` zstd. A compressed payload starts with its
 uncompressed length as a varint and is kept only when it saves at least 1/8; otherwise codec 0.
 A database section is always stored with codec 0 (readers refuse another): its page's position
@@ -42,7 +48,7 @@ approves) and stored after the tag; one SST key seals far fewer than 2³² secti
 of associated data are
 
 ```
-"PSST" ‖ version: u32be (2) ‖ sst_id: u128be ‖ db_id: u64be ‖ key_version: u32be ‖ kind: u8 ‖ offset: u64be
+"PSST" ‖ version: u32be (4) ‖ sst_id: u128be ‖ db_id: u64be ‖ key_version: u32be ‖ kind: u8 ‖ offset: u64be
 ```
 
 where `kind` is 1 data block, 2 index partition, 3 filter partition, 4 database section. A section
@@ -65,7 +71,7 @@ the caller), so it never spans two databases or tables. Its database is the lead
 bytes (8: the big-endian `db_id`), and every key is at least `db_len` bytes long.
 
 ```
-entry*  restarts: u32 × R  R: u32
+entry*  restarts: u32 × R  R: u32  n: u16  width: u8  prefix: u8
 entry := shared: varint  unshared: varint  vlen: varint  key[shared..]  ts: u64be  kind: u8  value
 ```
 
@@ -73,11 +79,33 @@ entry := shared: varint  unshared: varint  vlen: varint  key[shared..]  ts: u64b
 restart point, every 16 entries. A seek binary-searches the restarts, then walks at most 15
 entries. Decoding borrows key suffixes and values from the block.
 
+**The head table** takes a point read to its entry without that search (OQ-67). The writer only
+chooses its shape, in the trailer: `n` entries, heads of `width & 0x7F` bytes (2, 4 or 8), behind the
+`prefix` bytes that all keys of the block begin with (at most 255); the top bit of `width` says that
+the table is still to be made. All three are 0 for a block without one. A decoder makes the table in
+the page, between the restarts and the trailer, and clears that bit:
+
+```
+entry*  restarts: u32 × R  position: u16 × n  head: width bytes × n  prefix bytes  trailer
+```
+
+`position` is where an entry starts. `head` is the key's first `width` bytes behind the prefix, zeros
+past its end, read as a big-endian number and stored little-endian, so heads ascend as keys do. A
+lookup compares the prefix, finds the first head not below the key's, and reads the entry there; heads that
+are equal are settled by the entries, and after four of those it falls back to the restarts. The
+shape is a function of the entries: the narrowest width that tells at least 15 of 16 keys from the one
+before (versions of one key count as told), if the table then takes at most 1/16 of the entries'
+bytes; a block of 64 KiB of entries or more, or of one entry, has none. The table counts toward the 32 KiB
+at which a block is cut; if only the table would pass it, the block goes without. A writer may be told to give
+no block one (`head_tables`).
+
 ## 4. Index partitions and zone maps
 
-A partition is `count: varint ‖ entry × count ‖ offset: u32 × count`, where each offset is the
-entry's position from the start of the payload: a point read binary-searches the fences in place
-without decoding the partition. One entry per data block, in block order:
+A partition is `count: varint ‖ prefix: bytes ‖ made: u8 ‖ entry × count ‖ offset: u32 × count`,
+where each offset is the entry's position from the start of the payload, `prefix` is what every
+fence begins with (at most 255 bytes) and `made` is 0. Its page has the fences' heads behind the
+offsets, 8 bytes each as in §3, made on decoding, and `made` 1: a point read searches the heads,
+then among fences of equal heads the entries in place. One entry per data block, in block order:
 
 ```
 entry := last_key_len: varint  last_key  last_ts: u64  handle  size: u32  entries: u32  min_ts: u64  max_ts: u64
@@ -86,8 +114,8 @@ zone_count: u8  zone*
 zone := col: u16  nulls: u32  values: u32  min_len: u8  min  max_len: u8  max  max_truncated: u8
 ```
 
-`handle` is `offset: u64 ‖ len: u32` (12 B). `size` is the block's length once opened and
-decompressed: a scan sizes its rounds by it, since a sealed 4 KiB may hold a value of 1 MiB; a
+`handle` is `offset: u64 ‖ len: u32` (12 B). `size` is the length of the block's page, opened,
+decompressed and with its table: a scan sizes its rounds by it, since a sealed 4 KiB may hold a value of 1 MiB; a
 scan refuses a block that decodes to another length. A reader refuses a block handle outside the data
 region `[16, 16 + data_bytes)`. Partitions are cut at 32 KiB (so 16 to 64 KiB as the design says)
 and at every change of database, so each is sealed under one database's key. `min`/`max` are the
@@ -149,7 +177,7 @@ lengths, timestamps and handles, in clear ([security](security.md) §3.3). `byte
 `len: varint ‖ bytes`.
 
 ```
-directory := version: varint (2)  sst_id: u128  object_len: u64  entries: varint  data_bytes: varint
+directory := version: varint (4)  sst_id: u128  object_len: u64  entries: varint  data_bytes: varint
   min_ts: u64  max_ts: u64  codec: u8  boundary_len: u8  db_len: u8 (8)
   prefix_lens: bytes (one u8 each, at most 4)  zone_count: u8  zone_col: u16 × zone_count
   db_count: varint
@@ -211,7 +239,7 @@ fetches it.
 
 The writer's **plaintext** is a function of its entries, its options and its `sst_id` only: no
 clock, no hash-map order, no padding. The ciphertext is not, because the module draws each nonce.
-So the fold record carries a **content digest**, SHA-256 over every section's `payload ‖ codec`
+So the fold record carries a **content digest**, SHA-256 over every section's plaintext (`payload ‖ codec`, and `room` where §2 has it)
 in offset order and then the directory's payload (last, as the writer streams it), and a zone replica that folds the same entries
 checks its digest against it (OQ-21); its local sections have the same offsets and lengths, and
 each opens on its own.

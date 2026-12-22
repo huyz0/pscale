@@ -15,8 +15,9 @@ use crate::zone::MAX_ZONE_COLUMNS;
 pub use crate::footer::{footer, header, parse_footer};
 pub use crate::section::{DbSection, FilterPart, IndexPart};
 
-/// The format version this crate writes and reads; v1 and v2 were never stored and are refused.
-pub const FORMAT_VERSION: u32 = 3;
+/// The format version this crate writes and reads; no bucket that is kept holds an earlier one, and they
+/// are refused.
+pub const FORMAT_VERSION: u32 = 4;
 /// The magic at both ends of an SST.
 pub const MAGIC: &[u8; 8] = b"PSCALSST";
 /// Header bytes.

@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -78,6 +78,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-64 | `pscale-search` **depends on lucene-rust** by git revision, through its new `lucene-mvcc` crate, which keeps versions over the buffer structures of lucene-rust's realtime search; columnar encodings stay ported (OQ-55) |
 | OQ-65 | **Two-phase commit across groups:** the first written group decides; committed once every group's prepare is durable, answered then; the decider logs the outcome before it tells the others. A branch is named by the leader that opened it, so "no" is final and needs no record. Real-time order by commit wait on a bounded clock, without read restarts |
 | OQ-66 | Built-in functions run from a **table keyed by `pg_proc` OID**, each entry a batch kernel and its scalar twin made by one macro; every type of FR-T1 gets a dense column where it has a fixed width, and shares the bytes column where it has not; time zones come from pinned IANA data |
+| OQ-67 | A warm point read finds its row through **head tables**: the few key bytes behind a shared prefix, side by side as integers, for the entries of a data block and the fences of an index partition. The file says only their shape; a decode makes them in the page. A row is handed on in the page it lies in, not copied |
 
 ## Detail
 
@@ -2177,7 +2178,7 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   (15 min, OQ-34), or the group at half its cap, the largest bucket first.
 - **Two seams** for a mode without an object store: SST bytes go through `pscale-blob`'s
   `Transport`, and the manifest through a `ManifestStore` trait whose version is opaque.
-- **A scan's bytes:** the index entry of a block says what it decodes to (SST format v3), so a
+- **A scan's bytes:** the index entry of a block says how long its page is (SST format v3), so a
   scan bounds what it holds before it reads, at 8 MiB shared by its chains; a guess from the last
   round's blocks held 146 MB where small rows turned into large compressible ones.
 
@@ -2598,3 +2599,61 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
 
 **Reopen if:** a benchmark shows the table's kernels below 1x Postgres for a common function; or a type
 in the bytes column spends more on choosing its comparison than on comparing.
+
+### OQ-67: how a warm point read finds its row in a file
+
+The M2 storage part left the point read from warm files at about 1.1 to 1.25x Postgres 17 (AC-139),
+short of NFR-L7's goal of 2x. Asked by Huy on 2026-12-22. Serves NFR-L7. Bytes:
+[SST format](design/sst-format.md) §2 to §4.
+
+**Decision**
+- **A data block's page holds a table of its keys' heads** and positions: 2, 4 or 8 bytes a key behind the
+  prefix all keys share. A read counts the heads below its own with SIMD over neighbouring cache
+  lines and goes to one entry, where the search over restarts waited for memory at each of about six
+  steps and then walked up to 15 entries. An index partition's page holds the same for its fences.
+- **The table is made on decoding, not stored.** The file carries its shape in the block's trailer and
+  the room it needs in the section's plaintext, so a decoder sizes the page before it decompresses.
+- **Only where it pays:** a table takes at most 1/16 of its entries' bytes and must tell 15 of 16
+  keys apart. Blocks of tiny rows go without and are searched as before. It is chosen per block from
+  its keys. A miss
+  pays about 2 µs a block, so it is a switch, `WriterOptions::head_tables`, on by default. Readers
+  take both kinds of block; turning it off changes only files written afterwards. Today it is set
+  for each writer. The setting per database comes with the settings layer: a block never spans two
+  databases, so the writer can choose at each one's start.
+- **A found row is a part of its page,** counted by reference, not a copy. The store hands it to a
+  synchronous closure, so a page is held for no wait; a cold read that waits for further files
+  copies the rows it has first (security §3.5 holds as written).
+- **Smaller cuts:** keys compare inline eight bytes at a time and never through `memcmp`; a hit in
+  the cache is looked for before a decode hook is made ready; hits are counted under the shard lock
+  already held; the key range of a section is left to its filter partitions' ranges, which cover it.
+
+**Evidence** `[measured]`, provisional: a shared 4-core cloud host
+- `store files/get`, 200,000 warm rows of 100 bytes, against Postgres 17.12's nested-loop index
+  probe, alternating with it and with the build before, nine rounds twice; minimum of the rounds:
+  Postgres 1,782 and 1,845 ns, before 1,530 and 1,672, now 804 and 830, 2.2x both times; median of
+  the rounds' ratios: 1.95x and 1.73x (the host's other tenants slow both sides, unevenly). An
+  absent key: 1,229 and 1,228 against 330 and 356 (3.7x and 3.4x). Instructions a read: 7,600 to 4,600.
+- The tables alone: 1,177 ns a read with `head_tables` off, 873 with it on (minimum of seven alternating
+  runs, 26% less), the rest of the gain being the smaller cuts and the index partitions' heads.
+- Tables stored in the file made compressed writes and first reads 17 to 31% slower, since heads hardly
+  compress; a table made from entries just decompressed, and so in the CPU's caches, takes 1.1 µs a
+  32 KiB block by itself (`block/fill_32k`); the larger page and the index partition's heads add the rest. Flush, merge and GC take about 2% more instructions, a warm scan 0.4%.
+- **What a miss pays** (six alternating runs, minimum): a read whose zstd block is decoded from
+  memory 57.1 to 61.3 µs (+7%), a scan that decodes every lz4 block 2.04 to 2.27 ms for 20,000 rows (+11%),
+  before any wait for NVMe or the object store, which takes tens of µs to tens of ms.
+- Inline comparisons took 16 to 19% off a read: `memcmp` calls, some for empty tails, were 15% of it.
+- What is left is mostly two cache misses that depend on each other, the page's table and the row,
+  and about 20 atomic operations a read.
+
+**Not chosen**
+- *A hash index in the block* (RocksDB's data block hash index `[doc]`): one line fewer to read at best, but it answers only
+  exact keys, not the seek of a scan or the newest version at a snapshot, and needs a byte a key more to be
+  as selective.
+- *A row cache in front of the files:* memory for every row twice, and one more thing to revoke.
+- *Huge pages for the cache's arena:* 3 to 12% faster over 2,000,000 rows and 4 to 8% slower over 200,000,
+  both within the noise of this host. Left for a machine with a large cache.
+- *A prefetch of the page's end under the shard lock:* no gain measured, so no `unsafe` for it.
+
+**Reopen if:** AC-139's point read is below 1.5x Postgres 17 on a quiet machine; a workload's cache
+hit rate falls by more than a point from the tables' 1/16 of its pages; or a profile on a node with tens of GiB of
+cache shows page walks among the top frames (then try huge pages again).

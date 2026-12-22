@@ -5,14 +5,15 @@
 
 use bytes::Bytes;
 use criterion::{Criterion, Throughput, criterion_main};
-use pscale_sst::block::{Block, BlockBuilder, TARGET_BLOCK};
+use pscale_sst::block::{Block, BlockBuilder, TARGET_BLOCK, fill, room};
 use pscale_sst::codec::Codec;
 use pscale_sst::crypt::{Place, SectionKind, open_section, seal_section};
 use pscale_sst::read::MemObject;
 use pscale_sst::ribbon::{self, Filter};
+use pscale_sst::scan::{Scan, ScanSpec};
 use pscale_sst::source::Memo;
 use pscale_sst::zone::NoZones;
-use pscale_sst::{EntryRef, Keyring, Kind, Sst, SstWriter, Uncached, WriterOptions};
+use pscale_sst::{EntryRef, KeyRange, Keyring, Kind, Sst, SstWriter, Uncached, WriterOptions};
 
 mod testkit {
     use pscale_sst as sst;
@@ -39,7 +40,7 @@ fn row(i: u32) -> (Vec<u8>, Vec<u8>) {
 
 /// One full block of 200-byte rows and its keys.
 fn block() -> (Vec<u8>, Vec<Vec<u8>>) {
-    let mut b = BlockBuilder::new();
+    let mut b = BlockBuilder::limited(TARGET_BLOCK);
     let mut keys = Vec::new();
     for i in 0.. {
         let (k, v) = row(i);
@@ -49,7 +50,7 @@ fn block() -> (Vec<u8>, Vec<Vec<u8>>) {
             kind: Kind::Put,
             value: &v,
         };
-        if b.size() + BlockBuilder::growth(&e) > TARGET_BLOCK {
+        if !b.fits(&e) {
             break;
         }
         b.add(&e);
@@ -58,8 +59,17 @@ fn block() -> (Vec<u8>, Vec<Vec<u8>>) {
     (b.finish().to_vec(), keys)
 }
 
+/// The page of a block as it is stored.
+fn page(stored: &[u8]) -> Vec<u8> {
+    let mut page = stored.to_vec();
+    page.resize(stored.len() + room(stored), 0);
+    fill(&mut page, stored.len()).unwrap();
+    page
+}
+
 fn block_benches(c: &mut Criterion) {
-    let (bytes, keys) = block();
+    let (stored, keys) = block();
+    let bytes = page(&stored);
     let mut g = c.benchmark_group("block");
     g.throughput(Throughput::Elements(1));
     g.bench_function("seek_32k", |b| {
@@ -70,7 +80,23 @@ fn block_benches(c: &mut Criterion) {
             black_box(it.seek(black_box(&keys[i]), 9).unwrap());
         });
     });
+    g.bench_function("find_32k", |b| {
+        let mut i = 0usize;
+        b.iter(|| {
+            i = (i + 37) % keys.len();
+            black_box(Block::parse(&bytes).unwrap().find(black_box(&keys[i]), 9)).unwrap();
+        });
+    });
     g.throughput(Throughput::Elements(keys.len() as u64));
+    g.bench_function("fill_32k", |b| {
+        let mut page = bytes.clone();
+        let trailer = stored.len() - 8;
+        b.iter(|| {
+            // The table lies over the stored trailer.
+            page[trailer..stored.len()].copy_from_slice(&stored[trailer..]);
+            fill(black_box(&mut page), stored.len()).unwrap();
+        });
+    });
     g.bench_function("iter_32k", |b| {
         let mut key = Vec::with_capacity(64);
         b.iter(|| {
@@ -175,7 +201,21 @@ fn read_benches(c: &mut Criterion) {
             black_box(block_on(&cached.0, sst.get(&cached.1, black_box(&keys[i]), 9)).unwrap())
         });
     });
-    // One sealed 32 KiB LZ4 block opened: CRC, AEAD and LZ4, as on a miss (AC-39: at most 25 µs).
+    // A scan that opens every block, as on a cache that has none: what a table no scan reads costs.
+    g.throughput(Throughput::Elements(20_000));
+    g.bench_function("scan_cold", |b| {
+        let spec = ScanSpec::new(KeyRange::new(&row(0).0, &row(20_000).0), 9);
+        b.iter(|| {
+            pollster::block_on(async {
+                let mut s = Scan::plan(&sst, &obj, &spec).await.unwrap();
+                while let Some(blocks) = s.next_round(&sst, &obj).await.unwrap() {
+                    black_box(&blocks);
+                }
+            })
+        });
+    });
+    // One sealed 32 KiB LZ4 block opened: CRC, AEAD, LZ4 and its table, as on a miss (AC-39: at
+    // most 25 µs).
     let (block, _) = block();
     let place = Place {
         sst_id: SST_ID,
@@ -198,7 +238,13 @@ fn read_benches(c: &mut Criterion) {
     .unwrap();
     g.throughput(Throughput::Bytes(block.len() as u64));
     g.bench_function("open_sealed_32k", |b| {
-        b.iter(|| black_box(open_section(black_box(&sealed), 1 << 20, &*cipher, &place).unwrap()));
+        b.iter(|| {
+            let mut page = open_section(black_box(&sealed), 1 << 20, &*cipher, &place).unwrap();
+            let stored = page.len();
+            page.resize(stored + room(&page), 0);
+            fill(&mut page, stored).unwrap();
+            black_box(page)
+        });
     });
     g.finish();
     cold_benches(c, &ring, &keys);
