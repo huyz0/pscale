@@ -21,10 +21,30 @@ use pscale_exec::plan::{PhysicalPlan, TableRef};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops;
 use pscale_exec::testgen::source::MemSource;
-use pscale_exec::testgen::{Rng, random_aggs, random_batch, random_spreads, sql};
+use pscale_exec::testgen::{Rng, random_aggs, random_batch, random_ordered, random_spreads, sql};
 use pscale_exec::types::{Datum, Field, TypeKind};
 
-const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/agg.tsv");
+/// Which aggregates a check is about.
+#[derive(Clone, Copy, PartialEq)]
+enum Set {
+    /// Those for which the order of a group's rows is nothing.
+    Any,
+    /// Those with an order, and those that give every value.
+    Ordered,
+}
+
+impl Set {
+    fn fixture(self) -> &'static str {
+        match self {
+            Set::Any => concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/agg.tsv"),
+            Set::Ordered => concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/agg_ordered.tsv"
+            ),
+        }
+    }
+}
+
 const RECORDED: u64 = 300;
 const QUERIES_PER_TABLE: usize = 4;
 
@@ -35,7 +55,7 @@ struct Table {
     queries: Vec<(Vec<Expr>, Vec<AggExpr>)>,
 }
 
-fn table(seed: u64) -> Table {
+fn table(set: Set, seed: u64) -> Table {
     let mut rng = Rng::new(seed);
     let n = match seed % 10 {
         0 => 0,
@@ -50,6 +70,10 @@ fn table(seed: u64) -> Table {
                 .map(|_| Expr::col(rng.below(schema.len() as u64) as usize))
                 .collect();
             let mut keys: Vec<Expr> = keys;
+            if set == Set::Ordered {
+                keys.retain(|k| exact(k, &schema));
+                return (keys, random_ordered(&mut rng, &schema));
+            }
             let mut aggs = random_aggs(&mut rng, &schema);
             aggs.extend(random_spreads(&mut rng, &schema));
             // Postgres puts a small row in the room an earlier page has left,
@@ -63,17 +87,7 @@ fn table(seed: u64) -> Table {
                 // of `-0` and `0` (or `1 mon` and `30 days`) a key or `min`
                 // shows, and a float sum's rounding, follow that order.
                 // Both answers are right; these columns stay out.
-                let exact = |e: &Expr| {
-                    e.ty(&schema).is_ok_and(|t| {
-                        !matches!(
-                            t.kind,
-                            TypeKind::Float4
-                                | TypeKind::Float8
-                                | TypeKind::Numeric
-                                | TypeKind::Interval
-                        )
-                    })
-                };
+                let exact = |e: &Expr| exact(e, &schema);
                 keys.retain(|k: &Expr| exact(k));
                 aggs.retain(|a: &AggExpr| a.arg.as_ref().is_none_or(exact));
                 // Nor is the sorted input's first value the table's.
@@ -90,6 +104,17 @@ fn table(seed: u64) -> Table {
         rows,
         queries,
     }
+}
+
+/// Whether equal values of `e` look the same.
+fn exact(e: &Expr, schema: &[Field]) -> bool {
+    let twofold = [
+        TypeKind::Float4,
+        TypeKind::Float8,
+        TypeKind::Numeric,
+        TypeKind::Interval,
+    ];
+    e.ty(schema).is_ok_and(|t| !twofold.contains(&t.kind))
 }
 
 fn query_sql(keys: &[Expr], aggs: &[AggExpr], schema: &[Field]) -> String {
@@ -161,10 +186,10 @@ fn ours(t: &Table, keys: &[Expr], aggs: &[AggExpr]) -> (String, String) {
 }
 
 /// Postgres's answers, per query of each seed, in order.
-fn theirs(conn: &str, seeds: std::ops::Range<u64>) -> Vec<String> {
+fn theirs(set: Set, conn: &str, seeds: std::ops::Range<u64>) -> Vec<String> {
     let mut answers = Vec::new();
     for seed in seeds {
-        let t = table(seed);
+        let t = table(set, seed);
         let mut script = String::from(pg::RUNNER);
         script.push_str("SET extra_float_digits = 1;\n");
         // A sort moves the rows of a group about, and `any_value` with them.
@@ -200,11 +225,15 @@ fn theirs(conn: &str, seeds: std::ops::Range<u64>) -> Vec<String> {
 }
 
 /// Differences that are not explained, after counting the explained ones.
-fn compare(seeds: std::ops::Range<u64>, answers: &[String]) -> (usize, usize, Vec<String>) {
+fn compare(
+    set: Set,
+    seeds: std::ops::Range<u64>,
+    answers: &[String],
+) -> (usize, usize, Vec<String>) {
     let (mut cases, mut explained, mut diffs) = (0, 0, Vec::new());
     let mut at = 0;
     for seed in seeds {
-        let t = table(seed);
+        let t = table(set, seed);
         for (k, a) in &t.queries {
             let want = &answers[at];
             at += 1;
@@ -254,19 +283,28 @@ fn unesc(s: &str) -> String {
 
 #[test]
 fn aggregates_match_recorded_postgres() {
+    recorded(Set::Any);
+}
+
+#[test]
+fn ordered_aggregates_match_recorded_postgres() {
+    recorded(Set::Ordered);
+}
+
+fn recorded(set: Set) {
     if std::env::var("PSCALE_RECORD").is_ok_and(|v| v == "1") {
         let conn = pg::conninfo().expect("PSCALE_PG17 names a Postgres 17");
-        let answers = theirs(&conn, 0..RECORDED);
+        let answers = theirs(set, &conn, 0..RECORDED);
         let mut file = String::from(
             "# Recorded from Postgres 17 by crates/exec/tests/agg_vs_pg.rs (PSCALE_RECORD=1):\n# case<TAB>sorted rows joined by U+001E, or ERROR <sqlstate>.\n",
         );
         for (i, a) in answers.iter().enumerate() {
             file.push_str(&format!("{i}\t{}\n", esc(a)));
         }
-        std::fs::write(FIXTURE, file).expect("fixture written");
+        std::fs::write(set.fixture(), file).expect("fixture written");
     }
     let file =
-        std::fs::read_to_string(FIXTURE).expect("fixtures/agg.tsv: record it with PSCALE_RECORD=1");
+        std::fs::read_to_string(set.fixture()).expect("a fixture: record it with PSCALE_RECORD=1");
     let recorded: BTreeMap<usize, String> = file
         .lines()
         .filter(|l| !l.starts_with('#'))
@@ -281,7 +319,7 @@ fn aggregates_match_recorded_postgres() {
         RECORDED as usize * QUERIES_PER_TABLE,
         "re-record"
     );
-    let (cases, explained, diffs) = compare(0..RECORDED, &answers);
+    let (cases, explained, diffs) = compare(set, 0..RECORDED, &answers);
     assert!(
         diffs.is_empty(),
         "{} of {cases} differ ({explained} explained):\n{}",
@@ -304,14 +342,16 @@ fn aggregates_match_live_postgres() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(100);
     let seeds = RECORDED..RECORDED + n;
-    let answers = theirs(&conn, seeds.clone());
-    let (cases, explained, diffs) = compare(seeds, &answers);
-    for d in diffs.iter().take(20) {
-        eprintln!("{d}");
+    for set in [Set::Any, Set::Ordered] {
+        let answers = theirs(set, &conn, seeds.clone());
+        let (cases, explained, diffs) = compare(set, seeds.clone(), &answers);
+        for d in diffs.iter().take(20) {
+            eprintln!("{d}");
+        }
+        eprintln!(
+            "{cases} queries, {explained} explained, {} differ",
+            diffs.len()
+        );
+        assert!(diffs.is_empty());
     }
-    eprintln!(
-        "{cases} queries, {explained} explained, {} differ",
-        diffs.len()
-    );
-    assert!(diffs.is_empty());
 }

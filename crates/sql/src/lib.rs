@@ -46,6 +46,20 @@ pub fn bind_sql(
     sql: &str,
     param_types: &[types::SqlType],
 ) -> SqlResult<Bound> {
+    bind_one(catalog, settings, sql, Some(param_types))
+}
+
+/// Parses and binds a simple query, which has no parameters: a `$n` in it is 42P02.
+pub fn bind_simple(catalog: &dyn Catalog, settings: &Settings, sql: &str) -> SqlResult<Bound> {
+    bind_one(catalog, settings, sql, None)
+}
+
+fn bind_one(
+    catalog: &dyn Catalog,
+    settings: &Settings,
+    sql: &str,
+    param_types: Option<&[types::SqlType]>,
+) -> SqlResult<Bound> {
     let stmts = parse::parse(sql, settings.standard_conforming_strings)?;
     match stmts.as_slice() {
         [one] => bind::bind(catalog, settings, sql, one, param_types),

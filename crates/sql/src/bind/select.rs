@@ -11,11 +11,12 @@ use crate::types::{SqlType, UNKNOWN};
 
 impl Binder<'_> {
     /// Binds a `SELECT` (or `VALUES`) at the current query level, which the caller has
-    /// pushed. Returns the relation and its visible columns.
+    /// pushed. Returns the relation and its visible columns. Where its rows are `inserted`,
+    /// literals and parameters of no type are left for the caller in [`Binder::bare`].
     pub(crate) fn select_stmt(
         &mut self,
         s: &SelectStmt,
-        _expected: Option<usize>,
+        inserted: bool,
     ) -> SqlResult<(Rel, Vec<OutputColumn>)> {
         if self.scopes.is_empty() {
             self.scopes.push(super::Scope::default());
@@ -28,7 +29,7 @@ impl Binder<'_> {
             // own errors are Postgres's; the set operation is refused after.
             for leg in [s.larg.as_deref(), s.rarg.as_deref()].into_iter().flatten() {
                 self.scopes.push(super::Scope::default());
-                let bound = self.select_stmt(leg, None);
+                let bound = self.select_stmt(leg, false);
                 self.scopes.pop();
                 bound?;
             }
@@ -126,7 +127,8 @@ impl Binder<'_> {
         self.clause = Clause::Other;
 
         // Unknown-typed outputs resolve to text (resolveTargetListUnknowns).
-        for t in &mut targets {
+        self.bare.clear();
+        for (i, t) in targets.iter_mut().enumerate() {
             let e = std::mem::replace(
                 &mut t.expr,
                 Expr::Const {
@@ -135,6 +137,14 @@ impl Binder<'_> {
                     slot: None,
                 },
             );
+            let untyped = matches!(e, Expr::Const { .. } | Expr::Param { .. });
+            // One it sorts or groups by has become text.
+            let key = distinct || order.iter().any(|k| k.0 == i) || groups.contains(&i);
+            if inserted && !key && !t.junk && untyped && e.ty().oid == UNKNOWN {
+                self.bare.push((i, e));
+                t.expr = self.resolve_unknown_as_text(t.expr.clone());
+                continue;
+            }
             t.expr = self.resolve_unknown_as_text(e);
         }
 

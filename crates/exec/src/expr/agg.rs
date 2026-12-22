@@ -3,6 +3,7 @@
 use super::Expr;
 use super::typing::{expect_bool, mismatch};
 use crate::error::{ExecError, Result, SqlState};
+use crate::plan::SortKey;
 use crate::types::{Field, SqlType, TypeKind};
 
 /// An aggregate function.
@@ -41,6 +42,10 @@ pub enum AggFunc {
     StddevPop,
     /// `stddev_samp(x)` and `stddev(x)`.
     StddevSamp,
+    /// `array_agg(x)`: every value, null or not.
+    ArrayAgg,
+    /// `string_agg(x, delimiter)`.
+    StringAgg,
     /// A function of the pairs `(y, x)` in which neither is null.
     Regr(Regr),
 }
@@ -107,6 +112,8 @@ const NAMES: &[(&str, AggFunc)] = &[
     ("bit_or", AggFunc::BitOr),
     ("bit_xor", AggFunc::BitXor),
     ("any_value", AggFunc::AnyValue),
+    ("array_agg", AggFunc::ArrayAgg),
+    ("string_agg", AggFunc::StringAgg),
     ("var_pop", AggFunc::VarPop),
     ("var_samp", AggFunc::VarSamp),
     ("variance", AggFunc::VarSamp),
@@ -150,8 +157,10 @@ pub struct AggExpr {
     pub arg: Option<Expr>,
     /// Its second argument, for a function of two.
     pub second: Option<Expr>,
-    /// `DISTINCT`: each distinct non-null value once per group.
+    /// `DISTINCT`: each distinct value once per group.
     pub distinct: bool,
+    /// `ORDER BY`: the order in which a group's values are taken.
+    pub order: Vec<SortKey>,
     /// `FILTER (WHERE ..)`: rows where it is not true are skipped.
     pub filter: Option<Expr>,
 }
@@ -164,6 +173,7 @@ impl AggExpr {
             arg,
             second: None,
             distinct: false,
+            order: Vec::new(),
             filter: None,
         }
     }
@@ -174,6 +184,20 @@ impl AggExpr {
             second: Some(x),
             ..AggExpr::new(AggFunc::Regr(func), Some(y))
         }
+    }
+
+    /// The expressions it holds.
+    pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
+        let args = self.arg.iter().chain(&self.second);
+        args.chain(self.order.iter().map(|k| &k.expr))
+            .chain(&self.filter)
+    }
+
+    /// The expressions it holds, to change.
+    pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        let args = self.arg.iter_mut().chain(&mut self.second);
+        args.chain(self.order.iter_mut().map(|k| &mut k.expr))
+            .chain(&mut self.filter)
     }
 
     /// The result type as Postgres 17 gives it: `count` is `bigint`;
@@ -195,7 +219,10 @@ impl AggExpr {
             (_, Some(a)) => a.ty(input)?,
         };
         let second = self.second.as_ref().map(|e| e.ty(input)).transpose()?;
-        if second.is_some() != matches!(self.func, AggFunc::Regr(_)) {
+        for k in &self.order {
+            k.expr.ty(input)?;
+        }
+        if second.is_some() != matches!(self.func, AggFunc::Regr(_) | AggFunc::StringAgg) {
             return Err(mismatch(format!("{:?} takes other arguments", self.func)));
         }
         use TypeKind::{Bool, Float4, Float8, Int2, Int4, Int8, Numeric};
@@ -217,6 +244,13 @@ impl AggExpr {
                 Some(SqlType::of(k))
             }
             (AggFunc::AnyValue, k) => Some(SqlType::of(k)),
+            (AggFunc::ArrayAgg, k @ TypeKind::Array(_)) => Some(SqlType::of(k)),
+            (AggFunc::ArrayAgg, k) => k.array().map(SqlType::of),
+            (AggFunc::StringAgg, k) => match (is_text(k), k, second.map(|t| t.kind)) {
+                (true, _, Some(d)) if is_text(d) => Some(SqlType::TEXT),
+                (_, TypeKind::Bytea, Some(TypeKind::Bytea)) => Some(SqlType::of(k)),
+                _ => None,
+            },
             (AggFunc::VarPop | AggFunc::VarSamp | AggFunc::StddevPop | AggFunc::StddevSamp, k) => {
                 match k {
                     Int2 | Int4 | Int8 | Numeric => Some(SqlType::NUMERIC),
@@ -246,6 +280,10 @@ impl AggExpr {
             AggFunc::Count | AggFunc::CountStar | AggFunc::Regr(Regr::Count)
         )
     }
+}
+
+fn is_text(k: TypeKind) -> bool {
+    matches!(k, TypeKind::Text | TypeKind::Varchar)
 }
 
 /// Kinds Postgres 17 has `min` and `max` for, besides the strings: not

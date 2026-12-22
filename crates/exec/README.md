@@ -28,10 +28,11 @@ The vectorized executor (OQ-53): what a planned query runs on.
 - `row`: the row value a table stores (null bitmap, then little-endian values) and its decoder,
   which appends only the wanted columns to a batch with no per-row allocation.
 - `ops`: pull operators, each filling the caller's batch and reusing its buffers: `VALUES`, scan
-  (every row, an index's range or one primary key; decode, filter, project), filter, project, sort (normalized first key, stable; top-N with a
+  (every row, an index's range or one primary key; decode, filter, project), filter, project, sort (a first key of eight bytes, or its first eight, stable; top-N with a
   cut-off when a constant `LIMIT` sits on it), `LIMIT`/`OFFSET` and `HashAggregate` (keys hashed a
   column at a time into an open-addressing group table, aggregate states in per-group vectors
-  updated a batch at a time; `tests/agg_vs_pg.rs` against Postgres). `build` refuses nodes, types
+  updated a batch at a time; `array_agg`, `string_agg` and any with an `ORDER BY` keep their rows as
+  columns, sort them once and deal them to the groups; `tests/agg_vs_pg.rs` against Postgres). `build` refuses nodes, types
   and expressions it does not run with `0A000`. Rows are read through `TableSource`,
   whose cursors own what they read. `Run` is a query pulled a batch at a time: it borrows nothing,
   so a session keeps it as a portal; `run_query` runs one to its end.

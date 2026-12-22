@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use super::{Ctx, can_coerce, select_candidate};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::pgcat::{ProcRow, pg};
-use crate::types::{Oid, type_name};
+use crate::types::{ANY, Oid, type_name};
 
 /// A function's name without the schema all are in.
 pub fn plain_name(name: &str) -> &str {
@@ -28,12 +28,12 @@ pub fn call_signature(name: &str, args: &[Oid], names: &[&str]) -> String {
 
 /// `func_get_detail` for a plain call, whose name may begin with `pg_catalog.`: the one `pg_proc` row `name(args)` resolves to.
 pub fn func(name: &str, inputs: &[Oid]) -> SqlResult<&'static ProcRow> {
-    func_of(name, inputs, &[], false).map(|c| c.proc)
+    func_of(name, inputs, &[], Call::Plain).map(|c| c.proc)
 }
 
 /// [`func`] for a call with `OVER`, where window functions are candidates too.
 pub fn window_func(name: &str, inputs: &[Oid], names: &[&str]) -> SqlResult<&'static ProcRow> {
-    func_of(name, inputs, names, true).map(|c| c.proc)
+    func_of(name, inputs, names, Call::Window).map(|c| c.proc)
 }
 
 /// [`func`] for a call whose last arguments are named, or that leaves some to their defaults:
@@ -43,9 +43,31 @@ pub fn named_func(
     inputs: &[Oid],
     names: &[&str],
 ) -> SqlResult<(&'static ProcRow, Vec<usize>)> {
-    let c = func_of(name, inputs, names, false)?;
+    let c = func_of(name, inputs, names, Call::Plain)?;
     let at = c.at.unwrap_or_else(|| (0..inputs.len()).collect());
     Ok((c.proc, at))
+}
+
+/// [`named_func`] for a call whose last argument is `VARIADIC`: an array in the place of
+/// a function's last arguments, which is one argument to one that has no such.
+pub fn variadic_func(
+    name: &str,
+    inputs: &[Oid],
+    names: &[&str],
+) -> SqlResult<(&'static ProcRow, Vec<usize>)> {
+    let c = func_of(name, inputs, names, Call::Variadic)?;
+    let at = c.at.unwrap_or_else(|| (0..inputs.len()).collect());
+    Ok((c.proc, at))
+}
+
+/// How a call is written.
+#[derive(Clone, Copy, PartialEq)]
+enum Call {
+    Plain,
+    /// With `OVER`.
+    Window,
+    /// With `VARIADIC`.
+    Variadic,
 }
 
 /// A function a call may be of.
@@ -92,14 +114,15 @@ impl Callee {
     }
 }
 
-fn func_of(name: &str, inputs: &[Oid], names: &[&str], window: bool) -> SqlResult<Callee> {
+fn func_of(name: &str, inputs: &[Oid], names: &[&str], call: Call) -> SqlResult<Callee> {
     let pg = pg();
     let shown = name;
     let name = plain_name(name);
     let all = pg.procs_by_name.get(name).into_iter().flatten();
     let mut all: Vec<Callee> = all
         .map(|&i| &pg.procs[i])
-        .filter(|p| window || p.kind != b'w')
+        .filter(|p| call == Call::Window || p.kind != b'w')
+        .filter(|p| p.variadic != ANY || call != Call::Variadic || p.args.len() == inputs.len())
         .filter_map(|p| Callee::new(p, inputs.len(), names))
         .collect();
     if let Some(i) = all.iter().position(|c| *c.args == *inputs) {

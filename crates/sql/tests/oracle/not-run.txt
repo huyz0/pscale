@@ -13,6 +13,7 @@ insert into s (k, v) values (5, 'abcdefghijk'): DML
 insert into s (v) values ('x'): DML
 insert into s values (6, 'x', '2024-02-30 00:00:00'): DML
 insert into t (a) values (null): DML
+insert into t (a, b) select '900', '7' returning a, b: DML
 insert into t (a, b) select x + 50, z from u where x is not null: DML
 insert into t (a, b) values (21, 1), (22, 2), (23, null): DML
 insert into t (a, b) values (24, 'x'): DML

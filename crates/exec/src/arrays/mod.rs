@@ -6,6 +6,7 @@
 //! row and a batch both run, so that they cannot differ.
 
 mod any;
+mod assign;
 mod build;
 mod call;
 mod change;
@@ -40,6 +41,10 @@ pub enum ArrayOp {
     /// `a[i:j][:k]`: the array, then the bounds that are given, those of the
     /// first dimension first.
     Slice(Box<[Bounds]>),
+    /// `SET a[i] = x`, or `SET a[i:j] = b` where there are bounds: the array,
+    /// the subscripts as in the two above, then the element or the array
+    /// that is assigned; gives the array changed.
+    Set(Option<Box<[Bounds]>>),
     /// `x op ANY (a)` or, if `all`, `x op ALL (a)`.
     Any {
         /// The operator.
@@ -96,13 +101,26 @@ impl ArrayOp {
                 Test::Func(f) => f.takes(&[value.kind, element.kind]).then(|| f.ret().kind),
             };
         }
-        let (array, bounds) = args.split_first()?;
+        let (array, mut bounds) = args.split_first()?;
         let element = array.element()?;
-        let (given, kind) = match self {
-            ArrayOp::Slice(b) => {
-                let count = |b: &Bounds| usize::from(b.lower) + usize::from(b.upper);
-                (b.iter().map(count).sum(), array.kind)
+        if let ArrayOp::Set(slice) = self {
+            let (value, given) = bounds.split_last()?;
+            let of = if slice.is_some() { *array } else { element };
+            if plain(value.kind) != plain(of.kind) {
+                return None;
             }
+            bounds = given;
+        }
+        let count = |b: &[Bounds]| {
+            let each = b
+                .iter()
+                .map(|b| usize::from(b.lower) + usize::from(b.upper));
+            each.sum()
+        };
+        let (given, kind) = match self {
+            ArrayOp::Slice(b) => (count(b), array.kind),
+            ArrayOp::Set(Some(b)) => (count(b), array.kind),
+            ArrayOp::Set(None) => (bounds.len().max(1), array.kind),
             _ => (bounds.len().max(1), element.kind),
         };
         let ints = bounds.iter().all(|t| t.kind == TypeKind::Int4);
@@ -112,7 +130,7 @@ impl ArrayOp {
     /// Whether a null argument makes its result null.
     pub fn is_strict(&self) -> bool {
         match self {
-            ArrayOp::Build { .. } | ArrayOp::Any { .. } => false,
+            ArrayOp::Build { .. } | ArrayOp::Set(_) | ArrayOp::Any { .. } => false,
             ArrayOp::Element | ArrayOp::Slice(_) => true,
             ArrayOp::Call(f) => f.is_strict(),
         }
@@ -120,7 +138,10 @@ impl ArrayOp {
 
     /// Whether it may be null though no argument is.
     pub fn may_be_null(&self) -> bool {
-        !matches!(self, ArrayOp::Build { .. } | ArrayOp::Slice(_))
+        !matches!(
+            self,
+            ArrayOp::Build { .. } | ArrayOp::Slice(_) | ArrayOp::Set(_)
+        )
     }
 
     /// Whether its result depends on the session or the moment.
@@ -185,6 +206,7 @@ impl ArrayOp {
             ArrayOp::Build { nested } => build::build(cx, *nested, args, out),
             ArrayOp::Element => slice::element(args, out),
             ArrayOp::Slice(bounds) => slice::slice(bounds, args, out),
+            ArrayOp::Set(bounds) => assign::set(bounds.as_deref(), args, out),
             ArrayOp::Any { test, all } => any::test(cx, test, *all, args, out),
             ArrayOp::Call(f) => f.run(cx, args, out),
         }

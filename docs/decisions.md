@@ -2616,6 +2616,13 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   the table: they are polymorphic, and their body is written over packed values, so that one serves every
   element type, a row and a batch. `x = ANY (constant)` and `x <> ALL (constant)` over a column are a loop for
   each element, or a hash table when there are many; `x IN (constants)` is folded into the same.
+- **An aggregate that needs an order, or all its values, keeps its rows as columns** with their groups beside
+  them, sorts them once over all groups, and deals them out in that order; Postgres sorts each group alone. Rows
+  that tie stay in the order they came, which Postgres leaves open. A text sorts by its first eight bytes as a
+  number first, then by all of it where those are equal.
+- **`SET a[i] = x` is an expression** that gives the whole array changed, nested where a statement assigns to
+  several places of one column, as Postgres's rewriter nests them. `f(VARIADIC a)` of a function of values of any
+  types is an operation on the array, with a body of its own that reads the elements where they lie.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.

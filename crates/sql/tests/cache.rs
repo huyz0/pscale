@@ -254,8 +254,7 @@ fn error_corpus_mutations_fail_as_fresh_plans() {
     let mut cache = PlanCache::new(64 << 20);
     let fresh = |sql: &str| -> Result<(), String> {
         let code = |e: pscale_sql::SqlError| e.code.as_str().to_string();
-        let bound =
-            pscale_sql::bind_sql(&c.catalog, &Settings::default(), sql, &[]).map_err(code)?;
+        let bound = pscale_sql::bind_simple(&c.catalog, &Settings::default(), sql).map_err(code)?;
         let q = pscale_sql::plan::plan_with(&bound, &PlanSettings::default()).map_err(code)?;
         refeval::run(&q, &mut Tables::new(), &[])
             .map(drop)

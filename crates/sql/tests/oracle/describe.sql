@@ -968,3 +968,189 @@ select array[b] from arr group by a
 select (array[1, a[1]])[2] from arr group by b
 --# describe
 select count(b), a[array_length(array[b], 1)] from arr group by a
+--# describe
+select string_agg(distinct b, ',' order by a) from t
+--# describe
+select string_agg(distinct b, ',' order by b::varchar) from t
+--# describe
+select string_agg(distinct b::varchar, ',' order by b) from t
+--# describe
+select string_agg(distinct b::varchar, ',' order by b::varchar) from t
+--# describe
+select array_agg(distinct a order by a, b) from t
+--# describe
+select array_agg('x') from t
+--# describe
+select array_agg(null) from t
+--# describe
+select array_agg($1) from t
+--# describe
+select string_agg(a, ',') from t
+--# describe
+select string_agg(b) from t
+--# describe
+select string_agg(b, 1) from t
+--# describe
+select string_agg('a', 'b')
+--# describe
+select array_agg(a, b) from t
+--# describe
+select array_agg(a order by bount(*)) from t
+--# describe
+select array_agg(a order by b using <) from t
+--# describe
+select array_agg(a order by 5) from t
+--# describe
+select array_agg(a order by nope) from t
+--# describe
+select array(select a, b from t)
+--# describe
+select array(select t from t)
+--# describe
+select array(select null::void)
+--# describe
+select array(select array[a] from t), array(select b::varchar(3) from t)
+--# describe
+select array_agg(a order by a) over () from t
+--# describe
+select array_agg(t) from t
+--# describe
+select array_agg(distinct a order by 1) from t
+--# describe
+select a, array_agg(b order by a) from t
+--# describe
+select b from t group by b order by array_agg(a order by b, a)
+--# describe
+select array_agg(b::varchar(2)), array_agg(c::numeric(5,1)), string_agg(b::varchar(2), ',') from t
+--# describe
+update arr set a[1] = 2, a[2] = 3 returning a
+--# describe
+update arr set a[1] = 2, a = '{}'
+--# describe
+update arr set a = '{}', a[1] = 2
+--# describe
+update arr set a[1] = 'x', b[2] = 5
+--# describe
+update arr set a[1] = true
+--# describe
+update arr set a[1:2] = 5
+--# describe
+update arr set a[1:2] = '{1,2}', n[1] = 1234.567, v[1] = 'abc', ts[1] = '2024-01-01'
+--# describe
+update arr set a['x'] = 5
+--# describe
+update arr set a[now()] = 5
+--# describe
+update arr set a[1] = default
+--# describe
+update arr set (a[1], a[2]) = row(1, default)
+--# describe
+update arr set (a[1], b[2]) = row(1, 'x')
+--# describe
+update arr set a.x = 1
+--# describe
+update arr set a[1].x = 1
+--# describe
+update arr set a[1:2].x = 1
+--# describe
+update arr set a.* = 1
+--# describe
+update arr set a[1].* = 1
+--# describe
+update t set a[1] = 1
+--# describe
+update t set b.x = default
+--# describe
+update arr set a[nope] = 1
+--# describe
+update arr set a[count(*)] = 1
+--# describe
+update arr set a[1][1][1][1][1][1][1] = 1
+--# describe
+update arr set a[$1] = $2, b[$3:] = $4
+--# describe
+insert into arr (a[1], a[2], b[1:2]) values (1, 2, '{x,y}') returning *
+--# describe
+insert into arr (a[1], a) values (1, '{}')
+--# describe
+insert into arr (a, a[1]) values ('{}', 1)
+--# describe
+insert into arr (a[1], a[1]) select a, c from t
+--# describe
+insert into arr (a[1]) values (default)
+--# describe
+insert into arr (a[1]) values (1), (default)
+--# describe
+insert into arr (a[1]) values ('x')
+--# describe
+insert into arr (a[1]) values (true)
+--# describe
+insert into arr (a[1]) select true
+--# describe
+insert into arr (a[a[1]]) values (1)
+--# describe
+insert into arr (a[count(*)]) values (1)
+--# describe
+insert into arr (a[max(1) over ()]) values (1)
+--# describe
+insert into arr (a.x) values (1)
+--# describe
+insert into t (a[1]) values (1)
+--# describe
+insert into arr (a[$1], b[2]) values ($2, $3), (5, 'x')
+--# describe
+insert into arr (n[1:2][3]) values ('{{1}}')
+--# describe
+select a[now()] from arr
+--# describe
+select a[1:true] from arr
+--# describe
+insert into arr values (b)
+--# describe
+insert into arr select aa
+--# describe
+insert into arr select arr.a
+--# describe
+insert into t (a, c, h) select '5', $1, '2024-01-01' from u order by 2 returning a
+--# describe
+insert into t (a) select 'x'
+--# describe
+insert into t (a, b) select distinct '5', x::text from u limit 1
+--# describe
+select abs(variadic 1)
+--# describe
+select abs(variadic array[1])
+--# describe
+select concat(variadic 1)
+--# describe
+select concat(variadic '{a}')
+--# describe
+select concat(variadic $1)
+--# describe
+select concat(1, variadic array[1])
+--# describe
+select concat_ws(',', 1, variadic array[1])
+--# describe
+select max(variadic 1), max(variadic array[1]), count(variadic array[1])
+--# describe
+select nope(variadic array[1])
+--# describe
+select nope(1, variadic array[1])
+--# describe
+select concat(variadic a := array[1])
+--# describe
+select array_append(array[1], variadic 2)
+--# describe
+select concat_ws($1, variadic a), format($2, variadic b), num_nulls(variadic v) from arr
+--# describe
+select make_interval(variadic 1)
+--# describe
+select format(variadic 'a')
+--# describe
+select format(variadic array['a'])
+--# describe
+select string_agg(distinct b, ',' order by b, ',') from t
+--# describe
+select string_agg(distinct b, $1 order by b, $1) from t
+--# describe
+select string_agg(distinct b::varchar, ',' order by b::varchar) from t

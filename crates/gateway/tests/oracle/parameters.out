@@ -311,3 +311,12 @@ bound
 row f
 done SELECT 1
 ready I
+> select $1
+error | S ERROR | C 42P02 | M there is no parameter $1 | P 8
+ready I
+> select 1 where 5 = $1
+error | S ERROR | C 42P02 | M there is no parameter $1 | P 20
+ready I
+> select string_agg('a', ',' order by $2)
+error | S ERROR | C 42P02 | M there is no parameter $2 | P 37
+ready I

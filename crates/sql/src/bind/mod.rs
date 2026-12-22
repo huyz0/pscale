@@ -5,6 +5,7 @@
 
 mod agg;
 mod array;
+mod assign;
 mod call;
 mod clause;
 mod coerce;
@@ -191,10 +192,14 @@ pub(crate) struct Binder<'a> {
     next_col: ColId,
     /// Each `$n`'s type, once known.
     pub params: Vec<Option<SqlType>>,
+    /// Whether `$n` is an error, as in a simple query.
+    no_params: bool,
     /// Where each `$n` was first met before it had a type.
     untyped_at: std::collections::BTreeMap<u32, i32>,
     /// Those used where nothing gives them one, in that order.
     untyped: Vec<u32>,
+    /// The columns of the rows to insert that are literals or parameters of no type yet.
+    bare: Vec<(usize, crate::ir::Expr)>,
     /// Query levels, innermost last.
     pub scopes: Vec<Scope>,
     /// The clause being bound, for the aggregate rules.
@@ -231,11 +236,11 @@ pub fn bind(
     settings: &Settings,
     sql: &str,
     raw: &RawStmt,
-    param_types: &[SqlType],
+    param_types: Option<&[SqlType]>,
 ) -> SqlResult<Bound> {
     let mut b = Binder::new(catalog, settings, sql);
-    b.params = param_types
-        .iter()
+    b.no_params = param_types.is_none();
+    b.params = (param_types.unwrap_or_default().iter())
         .map(|t| (t.oid != 0).then_some(*t))
         .collect();
     let node = raw
@@ -245,7 +250,7 @@ pub fn bind(
         .ok_or_else(|| SqlError::new(SqlState::SYNTAX_ERROR, "empty statement"))?;
     let stmt = match node {
         N::SelectStmt(s) => {
-            let (rel, output) = b.select_stmt(s, None)?;
+            let (rel, output) = b.select_stmt(s, false)?;
             Statement::Select { rel, output }
         }
         N::InsertStmt(s) => b.insert(s)?,
@@ -332,7 +337,9 @@ impl<'a> Binder<'a> {
             next_col: 0,
             params: Vec::new(),
             untyped_at: std::collections::BTreeMap::new(),
+            no_params: false,
             untyped: Vec::new(),
+            bare: Vec::new(),
             scopes: Vec::new(),
             clause: Clause::Other,
             names: Names::default(),

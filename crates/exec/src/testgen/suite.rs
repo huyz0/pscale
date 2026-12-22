@@ -73,6 +73,22 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
             filter,
         })
     };
+    // One aggregate of column 1 by column 0, in the order of column `by`.
+    let gathered = |columns: Vec<usize>, func: AggFunc, by: Option<usize>| {
+        let mut a = AggExpr::new(func, Some(Expr::Column(1)));
+        if func == AggFunc::StringAgg {
+            a.second = Some(Expr::lit(Datum::Text(",".into())));
+        }
+        a.order = by
+            .map(|c| SortKey::asc(Expr::Column(c)))
+            .into_iter()
+            .collect();
+        PhysicalPlan::HashAggregate {
+            input: scan(columns, None),
+            group_by: vec![(Expr::Column(0), "g".into())],
+            aggs: vec![(a, "all".into())],
+        }
+    };
     let by_v = vec![SortKey::asc(Expr::Column(1)), SortKey::asc(Expr::Column(0))];
     // An anti join on g with a residual over v, the left side's ids below
     // `ids`: columns (a.g, a.v, b.g, b.v).
@@ -164,6 +180,20 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                 group_by: vec![(Expr::Column(0), "g".into())],
                 aggs: vec![],
             },
+        ),
+        // SELECT g, array_agg(id) FROM t GROUP BY g
+        ("array_agg", gathered(vec![2, 0], AggFunc::ArrayAgg, None)),
+        // SELECT g, array_agg(id ORDER BY v) FROM t GROUP BY g
+        (
+            "array_agg_order",
+            gathered(vec![2, 0, 3], AggFunc::ArrayAgg, Some(2)),
+        ),
+        // SELECT g, string_agg(s, ',') FROM t GROUP BY g
+        ("string_agg", gathered(vec![2, 4], AggFunc::StringAgg, None)),
+        // SELECT g, string_agg(s, ',' ORDER BY s) FROM t GROUP BY g
+        (
+            "string_agg_order",
+            gathered(vec![2, 4], AggFunc::StringAgg, Some(1)),
         ),
         // SELECT count(*), sum(k), avg(v), max(s) FROM t
         (

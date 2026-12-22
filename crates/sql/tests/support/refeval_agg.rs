@@ -7,7 +7,7 @@ use pscale_exec::ExecError;
 use pscale_exec::expr::{AggExpr, AggFunc, BinaryOp, Expr};
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::run_query;
-use pscale_exec::plan::{PhysicalPlan as P, Query};
+use pscale_exec::plan::{PhysicalPlan as P, Query, SortKey};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::{numeric, ops};
 use pscale_exec::testgen::source::MemSource;
@@ -59,7 +59,8 @@ impl Eval<'_, '_> {
         if !matches!(
             a.func,
             F::Count | F::CountStar | F::Sum | F::Avg | F::Min | F::Max | F::BoolAnd | F::BoolOr
-        ) || (ty.kind == TypeKind::Interval && matches!(a.func, F::Sum | F::Avg))
+        ) || !a.order.is_empty()
+            || (ty.kind == TypeKind::Interval && matches!(a.func, F::Sum | F::Avg))
         {
             return self.executed(a, input, rows);
         }
@@ -162,7 +163,12 @@ impl Eval<'_, '_> {
     /// The executor's own aggregate over the group's arguments: what the plan gives it is
     /// checked here, and its arithmetic against Postgres's recorded results.
     fn executed(&self, a: &AggExpr, input: &[Field], rows: &[Vec<Datum>]) -> Result<Datum> {
-        let args: Vec<&Expr> = a.arg.iter().chain(&a.second).collect();
+        let args: Vec<&Expr> = a
+            .arg
+            .iter()
+            .chain(&a.second)
+            .chain(a.order.iter().map(|k| &k.expr))
+            .collect();
         let fields = args.iter().map(|e| Ok(Field::new("x", e.ty(input)?, true)));
         let schema = fields.collect::<Result<Vec<Field>>>()?;
         let mut values = Vec::new();
@@ -182,6 +188,13 @@ impl Eval<'_, '_> {
         let mut over = AggExpr::new(a.func, Some(Expr::col(0)));
         over.second = a.second.as_ref().map(|_| Expr::col(1));
         over.distinct = a.distinct;
+        // A key that is an argument is the argument's column.
+        let column = |e: &Expr| args.iter().position(|a| *a == e).unwrap_or(0);
+        let keys = a.order.iter().map(|k| SortKey {
+            expr: Expr::col(column(&k.expr)),
+            ..k.clone()
+        });
+        over.order = keys.collect();
         let plan = P::HashAggregate {
             input: Box::new(P::Values {
                 schema,

@@ -2,7 +2,8 @@
 
 use super::Rng;
 use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Regr};
-use crate::types::{Datum, Field, TypeKind};
+use crate::plan::SortKey;
+use crate::types::{Datum, Field, SqlType, TypeKind};
 
 /// One to four random aggregates over [`super::schema`]'s columns, a quarter
 /// with a `FILTER` on a boolean column, a fifth of those with an argument
@@ -97,6 +98,73 @@ pub fn random_spreads(rng: &mut Rng, schema: &[Field]) -> Vec<AggExpr> {
                 a.filter = Some(col(rng, &[T::Bool]));
             }
             a.distinct = a.second.is_none() && a.func != F::AnyValue && rng.chance(6);
+            a
+        })
+        .collect()
+}
+
+/// One to three random aggregates that take a group's values in an order, or give them all. The
+/// arguments are keys too, so that rows that tie are alike.
+pub fn random_ordered(rng: &mut Rng, schema: &[Field]) -> Vec<AggExpr> {
+    use {AggFunc as F, TypeKind as T};
+    let col = |rng: &mut Rng, kinds: &[TypeKind]| {
+        // Of these, equal values may be shown in two ways.
+        let twofold = [T::Float4, T::Float8, T::Numeric, T::Interval];
+        let of = |i: &usize| match kinds {
+            [] => !twofold.contains(&schema[*i].ty.kind),
+            _ => kinds.contains(&schema[*i].ty.kind),
+        };
+        let cs: Vec<usize> = (0..schema.len()).filter(of).collect();
+        Expr::col(rng.pick(&cs))
+    };
+    let strings = |rng: &mut Rng| {
+        let kind = rng.pick(&[T::Text, T::Bytea]);
+        let given = match kind {
+            T::Text => Datum::Text(", ".into()),
+            _ => Datum::Bytea([0, 255].into()),
+        };
+        let other = match rng.below(4) {
+            0 => col(rng, &[kind]),
+            1 => Expr::null(SqlType::of(kind)),
+            _ => Expr::lit(given),
+        };
+        AggExpr {
+            second: Some(other),
+            ..AggExpr::new(F::StringAgg, Some(col(rng, &[kind])))
+        }
+    };
+    (0..1 + rng.below(3))
+        .map(|_| {
+            let mut a = match rng.below(8) {
+                0..=3 => AggExpr::new(F::ArrayAgg, Some(col(rng, &[]))),
+                4 | 5 => strings(rng),
+                6 => AggExpr::new(
+                    rng.pick(&[F::Sum, F::Avg]),
+                    Some(col(rng, &[T::Float8, T::Float4])),
+                ),
+                _ => AggExpr::new(F::AnyValue, Some(col(rng, &[]))),
+            };
+            let args: Vec<Expr> = a.arg.iter().chain(&a.second).cloned().collect();
+            a.distinct = a.func != F::Sum && a.func != F::Avg && rng.chance(3);
+            let mut keys = Vec::new();
+            if !a.distinct {
+                keys.extend(
+                    (0..rng.below(3)).map(|_| Expr::col(rng.below(schema.len() as u64) as usize)),
+                );
+            }
+            keys.extend(args);
+            if a.distinct && rng.chance(2) {
+                keys.truncate(rng.below(2) as usize);
+            }
+            let keys = keys.into_iter().map(|expr| SortKey {
+                expr,
+                descending: rng.chance(3),
+                nulls_first: rng.chance(3),
+            });
+            a.order = keys.collect();
+            if rng.chance(4) {
+                a.filter = Some(col(rng, &[T::Bool]));
+            }
             a
         })
         .collect()

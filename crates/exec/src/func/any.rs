@@ -241,6 +241,28 @@ fn format(args: &[Cell<'_>], style: &Style, out: &mut Out<'_>) -> Result<bool> {
     Ok(true)
 }
 
+/// `format` of the elements of an array.
+pub(crate) fn format_array(
+    text: Option<&[u8]>,
+    values: Option<ArrayRef<'_>>,
+    style: &Style,
+    out: &mut Out<'_>,
+) -> Result<bool> {
+    let n = values.map_or(0, |a| a.len());
+    let _held = out.beside((n + 1) * size_of::<Cell<'_>>())?;
+    let mut args = Vec::with_capacity(n + 1);
+    args.push(text.map_or(Cell::Null, Cell::Text));
+    args.extend(values.into_iter().flat_map(|a| {
+        (0..n).map(move |i| match (a.item(i), a.element()) {
+            (None, _) => Cell::Null,
+            (Some(b), TypeKind::Bpchar) => Cell::Bpchar(b),
+            (Some(b), k) if k.is_string() => Cell::Text(b),
+            _ => Cell::Other(a.datum(i)),
+        })
+    }));
+    format(&args, style, out)
+}
+
 /// `[position$][-][width]`: the position, whether to align left, and the
 /// width.
 fn parse(spec: &mut Specifier<'_>) -> Result<(Option<usize>, bool, Width)> {

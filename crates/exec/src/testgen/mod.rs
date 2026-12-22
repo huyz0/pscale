@@ -8,7 +8,7 @@ pub mod source;
 pub mod sql;
 pub mod suite;
 
-pub use aggs::{random_aggs, random_spreads};
+pub use aggs::{random_aggs, random_ordered, random_spreads};
 
 use crate::batch::{Batch, Column};
 use crate::expr::{BinaryOp, Expr, Func, UnaryOp};

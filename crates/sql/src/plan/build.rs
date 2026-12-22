@@ -2,9 +2,7 @@
 //! laid out by ordinal, and its expressions are lowered over its input's layout.
 
 use pscale_exec::expr::{AggExpr, AggFunc, Expr as X};
-use pscale_exec::plan::{
-    IndexRef, InitValue, JoinKind as XJoin, PhysicalPlan as P, SortKey as XSort, TableRef,
-};
+use pscale_exec::plan::{IndexRef, InitValue, JoinKind as XJoin, PhysicalPlan as P, TableRef};
 use pscale_exec::types::Field;
 
 use super::lower::{Lowerer, agg_func, ty};
@@ -151,6 +149,7 @@ impl Builder {
                                 arg,
                                 second: a.second.as_ref().map(|e| low.expr(e)).transpose()?,
                                 distinct: a.distinct,
+                                order: low.sort_keys(&a.order)?,
                                 filter: a.filter.as_ref().map(|f| low.expr(f)).transpose()?,
                             },
                             name(*id),
@@ -173,16 +172,7 @@ impl Builder {
             Rel::Sort { input, keys } => {
                 let b = self.rel(input)?;
                 let low = Lowerer { layout: &b.layout };
-                let keys = keys
-                    .iter()
-                    .map(|k| {
-                        Ok(XSort {
-                            expr: low.expr(&k.expr)?,
-                            descending: k.descending,
-                            nulls_first: k.nulls_first,
-                        })
-                    })
-                    .collect::<SqlResult<_>>()?;
+                let keys = low.sort_keys(keys)?;
                 Built {
                     plan: P::Sort {
                         input: Box::new(b.plan),

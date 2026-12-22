@@ -133,7 +133,7 @@ pub(super) fn cut(
         return empty(out);
     }
     // Each dimension's first element and how many there are of it.
-    let mut spans = [(0, 1); MAX_DIMS];
+    let mut spans: Spans = [(0, 1); MAX_DIMS];
     let mut dims = [Dim { len: 1, lower: 1 }; MAX_DIMS];
     for (i, d) in a.dims().enumerate() {
         let (lower, upper) = limits.get(i).copied().unwrap_or_default();
@@ -148,21 +148,36 @@ pub(super) fn cut(
         dims[i].len = len;
     }
     let (spans, dims) = (&spans[..ndim], &dims[..ndim]);
-    // Runs of elements that lie side by side: the innermost dimension's.
-    let (first, run) = spans[ndim - 1];
-    let runs: usize = spans[..ndim - 1].iter().map(|s| s.1).product();
+    let run = spans[ndim - 1].1;
     let (writer, data) = out.array(0)?;
-    for r in 0..runs {
+    for at in starts(a, spans) {
+        writer.extend(a, at..at + run, data)?;
+    }
+    out.finish(dims)
+}
+
+/// For each dimension, how many elements are in front of a slice's first and
+/// how many it has.
+pub(super) type Spans = [(usize, usize); MAX_DIMS];
+
+/// Where in `a` each run of elements begins that lie side by side in a slice:
+/// the part of its innermost dimension, for each place in the others.
+pub(super) fn starts<'s>(
+    a: &'s ArrayRef<'_>,
+    spans: &'s [(usize, usize)],
+) -> impl Iterator<Item = usize> + 's {
+    let inner = spans.len() - 1;
+    let runs: usize = spans[..inner].iter().map(|s| s.1).product();
+    (0..runs).map(move |r| {
         // The run's place in each outer dimension, from the innermost out.
-        let (mut rest, mut at) = (r, first);
-        let mut stride = a.dim(ndim - 1).map_or(1, |d| d.len as usize);
-        for i in (0..ndim - 1).rev() {
+        let (mut rest, mut at) = (r, spans[inner].0);
+        let mut stride = a.dim(inner).map_or(1, |d| d.len as usize);
+        for i in (0..inner).rev() {
             let (from, len) = spans[i];
             at += (from + rest % len) * stride;
             rest /= len;
             stride *= a.dim(i).map_or(1, |d| d.len as usize);
         }
-        writer.extend(a, at..at + run, data)?;
-    }
-    out.finish(dims)
+        at
+    })
 }

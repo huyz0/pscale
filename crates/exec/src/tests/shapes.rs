@@ -104,6 +104,7 @@ fn every_node_lists_its_expressions_and_inputs() {
                         arg: Some(Expr::col(0)),
                         second: None,
                         distinct: false,
+                        order: Vec::new(),
                         filter: Some(Expr::lit(Datum::Bool(true))),
                     },
                     "s".into(),

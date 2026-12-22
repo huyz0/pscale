@@ -118,9 +118,7 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             let s = schema(input)?;
             fold_named(group_by, &s, folding)?;
             for (a, _) in aggs {
-                fold_opt(&mut a.arg, &s, folding)?;
-                fold_opt(&mut a.second, &s, folding)?;
-                fold_opt(&mut a.filter, &s, folding)?;
+                a.exprs_mut().try_for_each(|e| fold(e, &s, folding))?;
             }
             Ok(())
         }

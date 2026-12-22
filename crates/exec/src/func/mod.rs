@@ -14,6 +14,7 @@ mod hash;
 mod int;
 pub(crate) mod kernel;
 mod numeric;
+mod out;
 mod overlaps;
 mod parts;
 mod string;
@@ -21,6 +22,8 @@ mod string;
 mod tests;
 mod unistr;
 mod zoned;
+
+pub(crate) use any::format_array;
 
 use std::fmt;
 

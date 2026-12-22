@@ -25,6 +25,11 @@ impl Lowerer<'_> {
             ArrayForm::Build { nested } => ArrayOp::Build { nested: *nested },
             ArrayForm::Element => ArrayOp::Element,
             ArrayForm::Slice(bounds) => ArrayOp::Slice(bounds.as_slice().into()),
+            ArrayForm::Set(bounds) => ArrayOp::Set(bounds.as_deref().map(Into::into)),
+            ArrayForm::Variadic(oid) => {
+                let f = ArrayFunc::variadic(*oid);
+                ArrayOp::Call(f.ok_or_else(|| SqlError::unsupported("VARIADIC"))?)
+            }
             ArrayForm::Any { op, all } => return self.any(*op, *all, args),
         };
         Ok(X::Array {

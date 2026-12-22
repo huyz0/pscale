@@ -1,7 +1,8 @@
 //! Between arrays and texts whose parts stand apart.
 
-use super::call::{Arg, Cx, Sink};
+use super::call::{Arg, Cx, Sink, array};
 use crate::error::Result;
+use crate::func::format_array;
 use crate::scalar::array::item_text;
 use crate::types::TypeKind;
 use crate::types::array::{ArrayRef, Dim};
@@ -35,6 +36,19 @@ pub(super) fn join(cx: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Res
         }
     }
     Ok(true)
+}
+
+/// `num_nulls (VARIADIC a)`, or `num_nonnulls`.
+pub(super) fn count(a: Arg<'_>, nulls: bool, out: &mut Sink<'_, '_>) -> Result<bool> {
+    let a = array(a);
+    let n = (0..a.len()).filter(|i| a.is_null(*i) == nulls).count();
+    out.int(Some(n as i32))
+}
+
+/// `format (f, VARIADIC a)`: without an array, as without values.
+pub(super) fn format(cx: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Result<bool> {
+    let values = args[1].map(ArrayRef::of);
+    format_array(args[0], values, cx.env.style, out.out)
 }
 
 /// `string_to_array`: the parts of a text between those that are the second
