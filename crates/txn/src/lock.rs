@@ -44,16 +44,14 @@ pub enum WaitPolicy {
 struct KeyLocks {
     /// (holder, mode, savepoint depth at which it was taken)
     held: Vec<(TxnId, LockMode, u32)>,
-    /// Waiters in arrival order; a release empties it and each woken one queues again.
-    waiting: Vec<TxnId>,
-    /// Waiters of a queued (object) lock in arrival order; each stays until granted or gone,
-    /// so a later request cannot pass it.
+    /// Waiters in arrival order; each stays until granted or gone, so a later waiter cannot pass
+    /// it.
     queue: Vec<(TxnId, LockMode)>,
 }
 
 impl KeyLocks {
     fn is_empty(&self) -> bool {
-        self.held.is_empty() && self.waiting.is_empty() && self.queue.is_empty()
+        self.held.is_empty() && self.queue.is_empty()
     }
 }
 
@@ -68,6 +66,24 @@ impl KeyLocks {
             .filter(move |(_, m)| m.conflicts(mode))
             .map(|(t, _)| *t)
     }
+
+    fn holder_against(&self, txn: TxnId, mode: LockMode) -> Option<TxnId> {
+        let mut held = self.held.iter();
+        held.find(|(t, m, _)| *t != txn && m.conflicts(mode))
+            .map(|(t, _, _)| *t)
+    }
+
+    fn is_queued(&self, txn: TxnId) -> bool {
+        self.queue.iter().any(|(t, _)| *t == txn)
+    }
+
+    /// The waiters that nothing blocks any more.
+    fn ready(&self) -> impl Iterator<Item = TxnId> + '_ {
+        let free = |(t, m): &&(TxnId, LockMode)| {
+            self.holder_against(*t, *m).is_none() && self.ahead(*t, *m).next().is_none()
+        };
+        self.queue.iter().filter(free).map(|(t, _)| *t)
+    }
 }
 
 /// The lock table of one leader.
@@ -79,12 +95,18 @@ pub(crate) struct LockTable {
 impl LockTable {
     /// The first other transaction holding a mode that conflicts with `mode`.
     pub(crate) fn blocker(&self, key: &[u8], txn: TxnId, mode: LockMode) -> Option<TxnId> {
+        self.keys.get(key)?.holder_against(txn, mode)
+    }
+
+    /// What a request for a row waits for: a conflicting holder or, if it had to wait already,
+    /// an earlier waiter it conflicts with. One that no holder blocks passes those who wait, as
+    /// in Postgres, where only a waiter takes the row's heavyweight lock.
+    pub(crate) fn row_blocker(&self, key: &[u8], txn: TxnId, mode: LockMode) -> Option<TxnId> {
         let locks = self.keys.get(key)?;
-        locks
-            .held
-            .iter()
-            .find(|(t, m, _)| *t != txn && m.conflicts(mode))
-            .map(|(t, _, _)| *t)
+        locks.holder_against(txn, mode).or_else(|| {
+            let queued = locks.is_queued(txn);
+            locks.ahead(txn, mode).find(|_| queued)
+        })
     }
 
     /// What a queued request waits for: a conflicting holder, or an earlier waiter it
@@ -95,16 +117,17 @@ impl LockTable {
             .or_else(|| self.keys.get(key)?.ahead(txn, mode).next())
     }
 
-    /// Puts `txn` in the queue of a queued lock, where it keeps its place across retries.
-    pub(crate) fn enqueue_mode(&mut self, key: &[u8], txn: TxnId, mode: LockMode) {
+    /// Puts `txn` in the key's queue, where it keeps its place across retries.
+    pub(crate) fn enqueue(&mut self, key: &[u8], txn: TxnId, mode: LockMode) {
         let locks = self.keys.entry(Box::from(key)).or_default();
-        if !locks.queue.iter().any(|(t, _)| *t == txn) {
-            locks.queue.push((txn, mode));
+        match locks.queue.iter_mut().find(|(t, _)| *t == txn) {
+            Some((_, m)) => *m = mode,
+            None => locks.queue.push((txn, mode)),
         }
     }
 
-    /// Every other transaction `txn` waits for on `key` in `mode`: conflicting holders, and in
-    /// a queued lock the conflicting waiters ahead of it.
+    /// Every other transaction `txn` waits for on `key` in `mode`: conflicting holders, and the
+    /// conflicting waiters ahead of it.
     pub(crate) fn blockers<'a>(
         &'a self,
         key: &[u8],
@@ -112,7 +135,7 @@ impl LockTable {
         mode: LockMode,
     ) -> impl Iterator<Item = TxnId> + 'a {
         self.keys.get(key).into_iter().flat_map(move |l| {
-            let queued = l.queue.iter().any(|(t, _)| *t == txn);
+            let queued = l.is_queued(txn);
             l.held
                 .iter()
                 .filter(move |(t, m, _)| *t != txn && m.conflicts(mode))
@@ -136,16 +159,8 @@ impl LockTable {
         new_key
     }
 
-    /// Queues `txn` behind the holders of `key`.
-    pub(crate) fn enqueue(&mut self, key: &[u8], txn: TxnId) {
-        let locks = self.keys.entry(Box::from(key)).or_default();
-        if !locks.waiting.contains(&txn) {
-            locks.waiting.push(txn);
-        }
-    }
-
-    /// Removes `txn` from `key`'s queue. If it gave up, whoever waited behind it in a queued
-    /// lock is appended to `woken`; if it was granted, they now wait for the holder instead.
+    /// Removes `txn` from `key`'s queue. If it gave up, whom it alone kept waiting is appended to
+    /// `woken`; if it was granted, they now wait for the holder instead.
     pub(crate) fn dequeue(
         &mut self,
         key: &[u8],
@@ -154,11 +169,10 @@ impl LockTable {
         woken: &mut Vec<TxnId>,
     ) {
         if let Some(locks) = self.keys.get_mut(key) {
-            locks.waiting.retain(|t| *t != txn);
             if let Some(at) = locks.queue.iter().position(|(t, _)| *t == txn) {
                 locks.queue.remove(at);
                 if !granted {
-                    woken.extend(locks.queue[at..].iter().map(|(t, _)| *t));
+                    woken.extend(locks.ready());
                 }
             }
             if locks.is_empty() {
@@ -168,7 +182,7 @@ impl LockTable {
     }
 
     /// Releases what `txn` holds on `key` taken at a depth above `depth`
-    /// (all of it for depth 0), and appends the key's waiters to `woken`.
+    /// (all of it for depth 0), and appends the waiters it blocked last to `woken`.
     pub(crate) fn release(
         &mut self,
         key: &[u8],
@@ -184,8 +198,7 @@ impl LockTable {
             .held
             .retain(|(t, _, d)| *t != txn || above.is_some_and(|a| *d <= a));
         if locks.held.len() != before {
-            woken.append(&mut locks.waiting);
-            woken.extend(locks.queue.iter().map(|(t, _)| *t));
+            woken.extend(locks.ready());
         }
         if locks.is_empty() {
             self.keys.remove(key);
@@ -255,7 +268,7 @@ mod tests {
         let mut t = LockTable::default();
         t.grant(b"k", 1, KeyShare, 0);
         t.grant(b"k", 1, Update, 2);
-        t.enqueue(b"k", 2);
+        t.enqueue(b"k", 2, Share);
         let mut woken = Vec::new();
         t.release(b"k", 1, Some(1), &mut woken);
         assert_eq!(woken, vec![2]);
@@ -264,6 +277,7 @@ mod tests {
         assert_eq!(t.blocker(b"k", 2, Share), None);
         t.release(b"k", 1, None, &mut woken);
         assert!(!t.holds(b"k", 1));
+        t.dequeue(b"k", 2, false, &mut woken);
         assert_eq!(t.len(), 0);
         t.release(b"absent", 1, None, &mut woken);
         t.dequeue(b"absent", 1, false, &mut woken);
@@ -272,11 +286,51 @@ mod tests {
     #[test]
     fn dequeue_forgets_an_empty_key() {
         let mut t = LockTable::default();
-        t.enqueue(b"k", 3);
-        t.enqueue(b"k", 3);
-        assert_eq!(t.keys[&b"k"[..]].waiting, vec![3]);
+        t.enqueue(b"k", 3, Share);
+        t.enqueue(b"k", 3, Update);
+        assert_eq!(t.keys[&b"k"[..]].queue, vec![(3, Update)]);
         t.dequeue(b"k", 3, false, &mut Vec::new());
         assert_eq!(t.len(), 0);
         assert_eq!(t.blockers(b"none", 1, Update).count(), 0);
+    }
+
+    #[test]
+    fn rows_go_to_their_waiters_in_order() {
+        let mut t = LockTable::default();
+        let woken = |t: &mut LockTable, of: TxnId| {
+            let mut woken = Vec::new();
+            t.release(b"k", of, None, &mut woken);
+            woken
+        };
+        t.grant(b"k", 1, Update, 0);
+        for (id, mode) in [
+            (2, NoKeyUpdate),
+            (3, NoKeyUpdate),
+            (4, KeyShare),
+            (5, Update),
+        ] {
+            assert_eq!(t.row_blocker(b"k", id, mode), Some(1));
+            t.enqueue(b"k", id, mode);
+        }
+        // Only those who can have it now: 4 shares it with 2, whatever becomes of 3.
+        assert_eq!(woken(&mut t, 1), [2, 4]);
+        assert_eq!(t.row_blocker(b"k", 3, NoKeyUpdate), Some(2));
+        assert_eq!(t.row_blocker(b"k", 2, NoKeyUpdate), None);
+        // One that never waited passes them, and they wait on.
+        assert_eq!(t.row_blocker(b"k", 6, Update), None);
+        t.grant(b"k", 6, Update, 0);
+        assert_eq!(t.row_blocker(b"k", 2, NoKeyUpdate), Some(6));
+        assert_eq!(woken(&mut t, 6), [2, 4]);
+        // The first gives up: the next is woken.
+        let mut next = Vec::new();
+        t.dequeue(b"k", 2, false, &mut next);
+        assert_eq!(next, [3, 4]);
+        // Granted: who waits behind waits for it.
+        t.grant(b"k", 3, NoKeyUpdate, 0);
+        next.clear();
+        t.dequeue(b"k", 3, true, &mut next);
+        assert!(next.is_empty());
+        assert_eq!(woken(&mut t, 3), [4]);
+        assert_eq!(t.blockers(b"k", 5, Update).collect::<Vec<_>>(), [4]);
     }
 }

@@ -18,10 +18,7 @@ impl Engine {
     ) -> Result<Step<()>, TxnError> {
         self.active(id)?;
         if let Some(blocker) = self.locks.queued_blocker(key, id, mode) {
-            self.locks.enqueue_mode(key, id, mode);
-            let txn = self.txns.get_mut(&id).expect("active");
-            txn.waiting = Some((Box::from(key), mode));
-            return Ok(Step::Wait(blocker));
+            return Ok(self.wait_for(id, key, mode, blocker));
         }
         self.stop_waiting(id, key, mode);
         self.hold(id, key, mode)?;

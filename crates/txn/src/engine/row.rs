@@ -96,14 +96,11 @@ impl Engine {
                 self.snapshot(id)?;
                 self.conflict_in(id, key)?;
             }
-            self.stop_waiting(id, key, LockMode::Update);
+            self.cancel_wait(id);
             return Ok(Step::Done(Insert::Exists));
         }
-        if let Some(blocker) = self.locks.blocker(key, id, LockMode::Update) {
-            self.locks.enqueue(key, id);
-            let txn = self.txns.get_mut(&id).expect("active");
-            txn.waiting = Some((Box::from(key), LockMode::Update));
-            return Ok(Step::Wait(blocker));
+        if let Some(blocker) = self.locks.row_blocker(key, id, LockMode::Update) {
+            return Ok(self.wait_for(id, key, LockMode::Update, blocker));
         }
         self.snapshot(id)?;
         self.stop_waiting(id, key, LockMode::Update);
@@ -129,16 +126,13 @@ impl Engine {
         let mut seen = view.ts;
         let mut changed = false;
         loop {
-            if let Some(blocker) = self.locks.blocker(&at, id, mode) {
-                self.locks.enqueue(&at, id);
-                let txn = self.txns.get_mut(&id).expect("active");
-                txn.waiting = Some((at, mode));
-                return Ok(Step::Wait(blocker));
+            if let Some(blocker) = self.locks.row_blocker(&at, id, mode) {
+                return Ok(self.wait_for(id, &at, mode, blocker));
             }
-            self.stop_waiting(id, &at, mode);
             let txn = &self.txns[&id];
             // An own write is the row's newest version, and this transaction holds its lock.
             if txn.writes.written_after(&at, view.mark) {
+                self.cancel_wait(id);
                 return Ok(Step::Done(Current::SelfModified));
             }
             if txn.writes.get(&at).is_some() {
@@ -149,7 +143,13 @@ impl Engine {
             };
             let txn = &self.txns[&id];
             if txn.opts.isolation >= Isolation::RepeatableRead {
-                return Err(self.fail(id, TxnError::SerializationFailure));
+                let moved = self.moves.to.contains_key(&(at.clone(), next));
+                let error = if !moved && self.is_deleted(&at, next) {
+                    TxnError::ConcurrentDelete
+                } else {
+                    TxnError::SerializationFailure
+                };
+                return Err(self.fail(id, error));
             }
             changed = true;
             seen = next;
@@ -158,9 +158,11 @@ impl Engine {
                 at = new.clone();
             }
             if self.is_deleted(&at, next) {
+                self.cancel_wait(id);
                 return Ok(Step::Done(Current::Deleted));
             }
         }
+        self.stop_waiting(id, &at, mode);
         self.hold(id, &at, mode)?;
         Ok(Step::Done(if changed {
             Current::Changed(at)
