@@ -5,12 +5,30 @@
 //! arms; a subtree of constants is evaluated, and its error is the
 //! statement's, raised before any row is read.
 
-use super::{BinaryOp, Expr, UnaryOp};
-use crate::error::Result;
+use super::{BinaryOp, Expr, Func, UnaryOp};
+use crate::error::{Result, SqlState};
+use crate::memory::MemoryBudget;
 use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Field, SqlType, TypeKind};
 
 impl Expr {
+    /// Whether an expression over no columns calls a function or a cast that
+    /// reads the session's settings, so that Postgres does not compute it
+    /// while it plans.
+    pub fn is_stable(&self) -> bool {
+        let mut stable = false;
+        self.visit(&mut |e| {
+            stable |= match e {
+                Expr::Func { func, .. } => func.is_stable(),
+                Expr::Cast { arg, to } | Expr::AssignCast { arg, to } => arg
+                    .ty(&[])
+                    .is_ok_and(|from| stable_cast(from.kind, to.kind)),
+                _ => false,
+            }
+        });
+        stable
+    }
+
     /// The simplified expression over `input`. `Param` stays a parameter
     /// (a generic plan); the planner substitutes a custom plan's values
     /// first if it wants them folded.
@@ -69,7 +87,7 @@ impl Expr {
             }
             Expr::Func { func, args } => {
                 let args = args.iter().map(f).collect::<Result<Vec<_>>>()?;
-                rebuild(Expr::Func { func: *func, args }, true, ty)?
+                call(*func, args, ty)?
             }
             Expr::And(args) | Expr::Or(args) => {
                 let is_and = matches!(self, Expr::And(_));
@@ -151,6 +169,31 @@ fn children(e: &Expr) -> Vec<&Expr> {
         Expr::Func { args, .. } => args.iter().collect(),
         Expr::InList { arg, list, .. } => std::iter::once(&**arg).chain(list).collect(),
         _ => vec![],
+    }
+}
+
+/// The longest string a call on constants is folded to.
+const MAX_FOLDED: usize = 1 << 20;
+
+/// A call whose arguments are folded. One whose result depends on the
+/// session, or is too long to keep in a plan, runs with the query.
+fn call(func: Func, args: Vec<Expr>, ty: SqlType) -> Result<Expr> {
+    if func.is_strict() && args.iter().any(is_null) {
+        return Ok(Expr::null(ty));
+    }
+    let e = Expr::Func { func, args };
+    if func.is_stable() || !children(&e).into_iter().all(is_const) {
+        return Ok(e);
+    }
+    let budget = MemoryBudget::new(MAX_FOLDED);
+    let env = Env {
+        budget: Some(&budget),
+        ..Env::default()
+    };
+    match eval_row(&e, &[], &env) {
+        Ok(value) => Ok(Expr::Literal { value, ty }),
+        Err(error) if error.state == SqlState::OutOfMemory => Ok(e),
+        Err(error) => Err(error),
     }
 }
 

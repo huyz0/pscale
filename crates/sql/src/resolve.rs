@@ -419,9 +419,7 @@ fn func_of(name: &str, inputs: &[Oid], window: bool) -> SqlResult<&'static ProcR
         .map(|v| {
             v.iter()
                 .map(|&i| &pg.procs[i])
-                .filter(|p| {
-                    p.args.len() == inputs.len() && p.variadic == 0 && (window || p.kind != b'w')
-                })
+                .filter(|p| p.takes(inputs.len()) && (window || p.kind != b'w'))
                 .collect()
         })
         .unwrap_or_default();
@@ -434,7 +432,7 @@ fn func_of(name: &str, inputs: &[Oid], window: bool) -> SqlResult<&'static ProcR
     let matching: Vec<&ProcRow> = all
         .iter()
         .copied()
-        .filter(|p| can_coerce(inputs, &p.args, Ctx::Implicit))
+        .filter(|p| can_coerce(inputs, &p.args_of(inputs.len()), Ctx::Implicit))
         .collect();
     let undefined = || {
         SqlError::new(
@@ -449,7 +447,8 @@ fn func_of(name: &str, inputs: &[Oid], window: bool) -> SqlResult<&'static ProcR
         0 => Err(undefined()),
         1 => Ok(matching[0]),
         _ => {
-            let cands: Vec<&[Oid]> = matching.iter().map(|p| p.args.as_slice()).collect();
+            let args: Vec<_> = matching.iter().map(|p| p.args_of(inputs.len())).collect();
+            let cands: Vec<&[Oid]> = args.iter().map(|a| &**a).collect();
             select_candidate(inputs, &cands)
                 .map(|k| matching[k])
                 .ok_or_else(|| {

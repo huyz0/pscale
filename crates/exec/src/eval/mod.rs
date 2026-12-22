@@ -14,9 +14,9 @@ mod cmp;
 mod generic;
 mod io;
 mod logic;
-mod room;
+pub(crate) mod room;
 mod select;
-mod text;
+pub(crate) mod text;
 
 use std::borrow::Cow;
 
@@ -237,6 +237,13 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                 },
                 Val::Const(d, t) => Val::Const(if d.is_null() { d } else { ops::neg(&d)? }, t),
             }
+        }
+        Expr::Func { func, args } if func.has_kernel() => {
+            let args = args
+                .iter()
+                .map(|a| eval(a, batch, sel, env))
+                .collect::<Result<Vec<_>>>()?;
+            func.kernel(&args, batch.len, sel, env)?
         }
         Expr::And(args) => logic::and_or(args, true, batch, sel, env)?,
         Expr::Or(args) => logic::and_or(args, false, batch, sel, env)?,

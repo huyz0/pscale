@@ -109,11 +109,7 @@ pub fn eval_row(e: &Expr, row: &[Datum], env: &Env<'_>) -> Result<Datum> {
                 .iter()
                 .map(|a| eval_row(a, row, env))
                 .collect::<Result<Vec<_>>>()?;
-            if vals.iter().any(Datum::is_null) {
-                Datum::Null
-            } else {
-                ops::func(*func, &vals)?
-            }
+            func.call(&vals, env)?
         }
         Expr::Case {
             operand,

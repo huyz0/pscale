@@ -188,7 +188,7 @@ pub(super) fn like(
 
 /// Writes `v` in decimal into `out`, as `int8out` does.
 #[inline]
-fn push_int(out: &mut Vec<u8>, v: i64) {
+pub(crate) fn push_int(out: &mut Vec<u8>, v: i64) {
     let mut buf = [0u8; 20];
     let mut i = buf.len();
     let mut m = v.unsigned_abs();

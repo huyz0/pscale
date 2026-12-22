@@ -3,7 +3,7 @@
 use super::plan::t;
 use crate::error::SqlState;
 use crate::expr::{BinaryOp, Expr, Func, UnaryOp};
-use crate::types::{Datum, SqlType};
+use crate::types::{Datum, SqlType, TypeKind};
 
 #[test]
 fn expression_types_follow_postgres_operators() {
@@ -42,7 +42,7 @@ fn expression_types_follow_postgres_operators() {
     );
     assert_eq!(
         ty(Expr::Func {
-            func: Func::Substr,
+            func: Func::named("substr", &[TypeKind::Text, TypeKind::Int4]).unwrap(),
             args: vec![Expr::col(3), Expr::lit(Datum::Int4(2))]
         })
         .unwrap(),
@@ -50,7 +50,7 @@ fn expression_types_follow_postgres_operators() {
     );
     assert_eq!(
         ty(Expr::Func {
-            func: Func::Abs,
+            func: Func::named("abs", &[TypeKind::Int8]).unwrap(),
             args: vec![Expr::col(0)]
         })
         .unwrap(),
@@ -58,7 +58,7 @@ fn expression_types_follow_postgres_operators() {
     );
     assert_eq!(
         ty(Expr::Func {
-            func: Func::CharLength,
+            func: Func::named("char_length", &[TypeKind::Text]).unwrap(),
             args: vec![Expr::col(5)]
         })
         .unwrap(),
@@ -66,7 +66,7 @@ fn expression_types_follow_postgres_operators() {
     );
     assert_eq!(
         ty(Expr::Func {
-            func: Func::Round,
+            func: Func::named("round", &[TypeKind::Float8]).unwrap(),
             args: vec![Expr::col(2)]
         })
         .unwrap(),
@@ -166,7 +166,7 @@ fn expression_type_errors_carry_postgres_sqlstates() {
     );
     assert_eq!(
         st(Expr::Func {
-            func: Func::Lower,
+            func: Func::named("lower", &[TypeKind::Text]).unwrap(),
             args: vec![Expr::col(1)]
         }),
         SqlState::UndefinedFunction

@@ -23,6 +23,27 @@ fn sha256_matches_fips_180_4_abc() {
     assert_eq!(sha256(b"abc").to_vec(), want);
 }
 
+/// FIPS 180-4's example message under the other digests.
+#[test]
+fn sha2_family_matches_fips_180_4_abc() {
+    assert_eq!(
+        sha224(b"abc").to_vec(),
+        hex("23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7")
+    );
+    assert_eq!(
+        sha384(b"abc").to_vec(),
+        hex(
+            "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7"
+        )
+    );
+    assert_eq!(
+        sha512(b"abc").to_vec(),
+        hex(
+            "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+        )
+    );
+}
+
 #[test]
 fn streaming_sha256_equals_one_shot_for_every_split() {
     let data: Vec<u8> = (0..300u32).map(|i| (i * 7 + 3) as u8).collect();

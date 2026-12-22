@@ -10,11 +10,11 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use common::pg;
-use pscale_exec::expr::{BinaryOp, Expr, Func};
+use pscale_exec::expr::{BinaryOp, Expr};
 use pscale_exec::scalar::eval::{Env, eval_row};
 use pscale_exec::scalar::ops;
 use pscale_exec::testgen::sql;
-use pscale_exec::types::{Datum, SqlType};
+use pscale_exec::types::{Datum, SqlType, TypeKind};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/scalar.tsv");
 
@@ -29,9 +29,7 @@ fn cast(e: Expr, to: SqlType) -> Expr {
     }
 }
 
-fn func(f: Func, args: Vec<Expr>) -> Expr {
-    Expr::Func { func: f, args }
-}
+use pscale_exec::testgen::call as func;
 
 /// Every case, in a fixed order.
 fn cases() -> Vec<Expr> {
@@ -308,8 +306,8 @@ fn cases() -> Vec<Expr> {
         "1e300",
         "-0",
     ] {
-        for g in [Func::Floor, Func::Ceil, Func::Round, Func::Sqrt, Func::Abs] {
-            out.push(func(g, vec![f(v)]));
+        for g in ["floor", "ceil", "round", "sqrt", "abs"] {
+            out.push(func(g, &[TypeKind::Float8], vec![f(v)]));
         }
     }
     for (s, k) in [
@@ -318,20 +316,15 @@ fn cases() -> Vec<Expr> {
         ("-9223372036854775808", SqlType::INT8),
         ("-5", SqlType::INT4),
     ] {
-        out.push(func(Func::Abs, vec![cast(text(s), k)]));
+        out.push(func("abs", &[k.kind], vec![cast(text(s), k)]));
         out.push(Expr::Unary {
             op: pscale_exec::expr::UnaryOp::Neg,
             arg: Box::new(cast(text(s), k)),
         });
     }
     for s in ["Abc", "ÉÀé", "", "straße", "ǅ"] {
-        for g in [
-            Func::Lower,
-            Func::Upper,
-            Func::CharLength,
-            Func::OctetLength,
-        ] {
-            out.push(func(g, vec![text(s)]));
+        for g in ["lower", "upper", "char_length", "octet_length"] {
+            out.push(func(g, &[TypeKind::Text], vec![text(s)]));
         }
         for (start, count) in [
             (1, None),
@@ -346,7 +339,8 @@ fn cases() -> Vec<Expr> {
             if let Some(c) = count {
                 args.push(int(c));
             }
-            out.push(func(Func::Substr, args));
+            let kinds = [TypeKind::Text, TypeKind::Int4, TypeKind::Int4];
+            out.push(func("substr", &kinds[..args.len()], args));
         }
     }
     for (a, op, b) in [

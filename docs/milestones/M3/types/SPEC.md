@@ -81,13 +81,14 @@ None: no object-store request.
 Hot paths: comparison, arithmetic and aggregation over the new fixed-width types, the string and date
 functions, `jsonb` field access, regular expression matching. `benches/kernels.rs` has a benchmark per
 kernel shape and per function family, with allocations per batch (0 per value for fixed-width and
-string results); `scripts/exec-vs-pg.sh` runs the same expression over 10⁶ rows on Postgres 17. Each is
-≥ 1× Postgres, goal 2×.
+string results), and `benches/funcs.rs` one per kind of function; `scripts/exec-funcs-vs-pg.sh` runs the
+same calls over 10⁶ rows on Postgres 17. Each is ≥ 1× Postgres, goal 2×.
 
 ## Risks
 
 - Float functions come from the platform's libm in Postgres and from Rust's std here (the same libm
-  on Linux/glibc). A difference in the last digit on another platform would show in AC-205.
+  on Linux/glibc, but `cbrt`, which Rust rounds correctly and glibc does not). The last digit changes
+  with the C library, so AC-205 compares floats to 1e-15 relative.
 - Time zone rules change: the zone data is pinned to one IANA release, which must be the one the
   recorded Postgres used, or AC-208 compares two histories.
 - A regular expression engine that backtracks can be made to run for hours. The engine must be

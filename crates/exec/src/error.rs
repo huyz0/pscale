@@ -22,6 +22,14 @@ pub enum SqlState {
     SubstringError,
     /// `2201F`: the square root of a negative number.
     InvalidArgumentForPowerFunction,
+    /// `2201E`
+    InvalidArgumentForLog,
+    /// `2201G`
+    InvalidArgumentForWidthBucket,
+    /// `2202E`
+    ArraySubscriptError,
+    /// `22004`
+    NullValueNotAllowed,
     /// `22025`: a `LIKE` pattern ending in its escape character.
     InvalidEscapeSequence,
     /// `22001`: a string longer than its `varchar(n)` or `char(n)`.
@@ -74,6 +82,10 @@ impl SqlState {
             SqlState::InvalidDatetimeFormat => "22007",
             SqlState::SubstringError => "22011",
             SqlState::InvalidArgumentForPowerFunction => "2201F",
+            SqlState::InvalidArgumentForLog => "2201E",
+            SqlState::InvalidArgumentForWidthBucket => "2201G",
+            SqlState::ArraySubscriptError => "2202E",
+            SqlState::NullValueNotAllowed => "22004",
             SqlState::InvalidEscapeSequence => "22025",
             SqlState::StringDataRightTruncation => "22001",
             SqlState::DatetimeFieldOverflow => "22008",
@@ -124,6 +136,12 @@ impl ExecError {
     /// Adds Postgres's detail line.
     pub fn with_detail(mut self, detail: impl Into<Box<str>>) -> ExecError {
         self.detail = Some(detail.into());
+        self
+    }
+
+    /// Adds Postgres's hint line.
+    pub fn with_hint(mut self, hint: &'static str) -> ExecError {
+        self.hint = Some(hint);
         self
     }
 

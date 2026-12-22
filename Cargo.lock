@@ -1582,6 +1582,7 @@ dependencies = [
  "criterion 0.8.2",
  "memchr",
  "proptest",
+ "pscale-crypto",
  "pscale-float",
  "stats_alloc",
 ]

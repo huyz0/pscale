@@ -260,6 +260,9 @@ fn check(name: &str, text: &str, known: &BTreeMap<String, String>) -> (Counts, S
             }
             counts.refused += 1;
         } else if trail.depends(sql) {
+            if std::env::var("PSCALE_ORACLE_ONLY").is_ok() {
+                show(&format!("{id} depends: {sql} {ours:?} {theirs:?}"));
+            }
             counts.depends += 1;
         } else if known.contains_key(&id) {
             counts.known += 1;

@@ -22,6 +22,9 @@ The vectorized executor (OQ-53): what a planned query runs on.
   OR-reduced error flag (errors only for selected, valid rows), lazy `AND`/`OR`, `LIKE` matchers;
   anything else falls back to the scalar evaluator per row. A filter that is a fixed-width column
   against a constant, or an `AND` of such, narrows the selection directly (`eval::select`).
+- `func`: the built-in functions, a table keyed by `pg_proc` OID (OQ-66). One line of a module's
+  `table!` is a function: a batch kernel and a call on one row from the same body. A new entry is
+  compared with the row call by `func/tests.rs` and with Postgres by `tests/func_oracle.rs`.
 - `row`: the row value a table stores (null bitmap, then little-endian values) and its decoder,
   which appends only the wanted columns to a batch with no per-row allocation.
 - `ops`: pull operators, each filling the caller's batch and reusing its buffers: `VALUES`, scan
@@ -52,6 +55,7 @@ Date and timestamp input is Postgres's `ParseDateTime` and `DecodeDateTime` port
 Benchmarks: `cargo bench -p pscale-exec --bench kernels` (time per row, allocations per batch) and
 `--bench ops` (the operator suite over 10⁶ rows; asserts at most 2 allocations per batch for a
 scan, filter and project pipeline). `scripts/exec-vs-pg.sh` times the same queries on Postgres 17.
+`--bench funcs` times functions, and `scripts/exec-funcs-vs-pg.sh` the same calls on Postgres 17.
 
 Design: [decisions](../../docs/decisions.md) OQ-53, OQ-40; spec
 [M3 exec](../../docs/milestones/M3/exec/SPEC.md).

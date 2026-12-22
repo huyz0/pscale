@@ -57,10 +57,11 @@ impl Lazy<'_> {
         }
     }
 
-    /// Computes the expressions, before the first row.
+    /// Computes the expressions Postgres computes while it plans, before the
+    /// first row.
     fn start(&self) -> Result<()> {
         for (i, v) in self.init.iter().enumerate() {
-            if matches!(v, InitValue::Expr(_)) {
+            if matches!(v, InitValue::Expr(e) if !e.is_stable()) {
                 self.get(i)?;
             }
         }

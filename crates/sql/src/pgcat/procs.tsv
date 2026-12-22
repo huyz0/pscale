@@ -1,6 +1,16 @@
 # Postgres 17.12 pg_catalog, by scripts/pg-oracle.py catalog. Do not edit.
+320	width_bucket	701,701,701,23	23	f	i	t	0	f
+438	num_nulls	2276	23	f	i	f	2276	f
+440	num_nonnulls	2276	23	f	i	f	2276	f
 720	octet_length	17	23	f	i	t	0	f
+721	get_byte	17,23	23	f	i	t	0	f
+722	set_byte	17,23,23	17	f	i	t	0	f
+723	get_bit	17,20	23	f	i	t	0	f
+724	set_bit	17,20,23	17	f	i	t	0	f
+749	overlay	17,17,23,23	17	f	i	t	0	f
+752	overlay	17,17,23	17	f	i	t	0	f
 753	trunc	829	829	f	i	t	0	f
+849	position	25,25	23	f	i	t	0	f
 868	strpos	25,25	23	f	i	t	0	f
 870	lower	25	25	f	i	t	0	f
 871	upper	25	25	f	i	t	0	f
@@ -41,22 +51,32 @@
 1217	date_trunc	25,1184	1184	f	s	t	0	f
 1218	date_trunc	25,1186	1186	f	i	t	0	f
 1273	date_part	25,1266	701	f	i	t	0	f
+1282	quote_ident	25	25	f	i	t	0	f
+1283	quote_literal	25	25	f	i	t	0	f
 1284	date_trunc	25,1184,25	1184	f	i	t	0	f
+1285	quote_literal	2283	25	f	s	t	0	f
+1289	quote_nullable	25	25	f	i	f	0	f
+1290	quote_nullable	2283	25	f	s	f	0	f
 1293	unnest	4537	3831	f	i	t	0	t
 1299	now		1184	f	s	t	0	f
 1317	length	25	23	f	i	t	0	f
 1318	length	1042	23	f	i	t	0	f
+1340	log	701	701	f	i	t	0	f
 1341	ln	701	701	f	i	t	0	f
 1342	round	701	701	f	i	t	0	f
 1343	trunc	701	701	f	i	t	0	f
 1344	sqrt	701	701	f	i	t	0	f
 1345	cbrt	701	701	f	i	t	0	f
+1346	pow	701,701	701	f	i	t	0	f
 1347	exp	701	701	f	i	t	0	f
+1367	character_length	1042	23	f	i	t	0	f
 1368	power	701,701	701	f	i	t	0	f
+1369	character_length	25	23	f	i	t	0	f
 1371	pg_lock_status		2249	f	v	t	0	t
 1372	char_length	1042	23	f	i	t	0	f
 1374	octet_length	25	23	f	i	t	0	f
 1375	octet_length	1042	23	f	i	t	0	f
+1376	factorial	20	1700	f	i	t	0	f
 1381	char_length	25	23	f	i	t	0	f
 1384	date_part	25,1082	701	f	i	t	0	f
 1385	date_part	25,1083	701	f	i	t	0	f
@@ -65,13 +85,21 @@
 1396	abs	20	20	f	i	t	0	f
 1397	abs	23	23	f	i	t	0	f
 1398	abs	21	21	f	i	t	0	f
+1404	overlay	25,25,23,23	25	f	i	t	0	f
+1405	overlay	25,25,23	25	f	i	t	0	f
 1481	log10	1700	1700	f	i	t	0	f
 1530	length	601	701	f	i	t	0	f
 1531	length	602	701	f	i	t	0	f
 1598	random		701	f	v	t	0	f
+1599	setseed	701	2278	f	v	t	0	f
+1600	asin	701	701	f	i	t	0	f
+1601	acos	701	701	f	i	t	0	f
+1602	atan	701	701	f	i	t	0	f
+1603	atan2	701,701	701	f	i	t	0	f
 1604	sin	701	701	f	i	t	0	f
 1605	cos	701	701	f	i	t	0	f
 1606	tan	701	701	f	i	t	0	f
+1607	cot	701	701	f	i	t	0	f
 1608	degrees	701	701	f	i	t	0	f
 1609	radians	701	701	f	i	t	0	f
 1610	pi		701	f	i	t	0	f
@@ -83,6 +111,7 @@
 1682	octet_length	1560	23	f	i	t	0	f
 1686	pg_get_keywords		2249	f	s	t	0	t
 1689	aclexplode	1034	2249	f	s	t	0	t
+1698	position	1560,1560	23	f	i	t	0	f
 1699	substring	1560,23	1560	f	i	t	0	f
 1705	abs	1700	1700	f	i	t	0	f
 1706	sign	1700	1700	f	i	t	0	f
@@ -93,15 +122,30 @@
 1711	ceil	1700	1700	f	i	t	0	f
 1712	floor	1700	1700	f	i	t	0	f
 1713	length	17,19	23	f	s	t	0	f
+1714	convert_from	17,19	25	f	s	t	0	f
+1717	convert_to	25,19	17	f	s	t	0	f
 1728	mod	1700,1700	1700	f	i	t	0	f
 1730	sqrt	1700	1700	f	i	t	0	f
 1732	exp	1700	1700	f	i	t	0	f
 1734	ln	1700	1700	f	i	t	0	f
+1736	log	1700,1700	1700	f	i	t	0	f
+1738	pow	1700,1700	1700	f	i	t	0	f
+1741	log	1700	1700	f	i	t	0	f
+1810	bit_length	17	23	f	i	t	0	f
+1811	bit_length	25	23	f	i	t	0	f
+1812	bit_length	1560	23	f	i	t	0	f
+1813	convert	17,19,19	17	f	s	t	0	f
+1845	to_ascii	25	25	f	i	t	0	f
+1846	to_ascii	25,23	25	f	i	t	0	f
+1847	to_ascii	25,19	25	f	i	t	0	f
 1936	pg_stat_get_backend_idset		23	f	s	t	0	t
+1946	encode	17,25	25	f	i	t	0	f
+1947	decode	25,25	17	f	i	t	0	f
 1973	div	1700,1700	1700	f	i	t	0	f
 2010	length	17	23	f	i	t	0	f
 2012	substring	17,23,23	17	f	i	t	0	f
 2013	substring	17,23	17	f	i	t	0	f
+2014	position	17,17	23	f	i	t	0	f
 2015	btrim	17,17	17	f	i	t	0	f
 2020	date_trunc	25,1114	1114	f	i	t	0	f
 2021	date_part	25,1114	701	f	i	t	0	f
@@ -119,6 +163,8 @@
 2086	substr	17,23	17	f	i	t	0	f
 2087	replace	25,25,25	25	f	i	t	0	f
 2088	split_part	25,25,23	25	f	i	t	0	f
+2089	to_hex	23	25	f	i	t	0	f
+2090	to_hex	20	25	f	i	t	0	f
 2100	avg	20	1700	a	i	f	0	f
 2101	avg	23	1700	a	i	f	0	f
 2102	avg	21	1700	a	i	f	0	f
@@ -167,6 +213,7 @@
 2147	count	2276	20	a	i	f	0	f
 2167	ceiling	1700	1700	f	i	t	0	f
 2169	power	1700,1700	1700	f	i	t	0	f
+2170	width_bucket	1700,1700,1700,23	23	f	i	t	0	f
 2244	max	1042	1042	a	i	f	0	f
 2245	min	1042	1042	a	i	f	0	f
 2282	pg_get_backend_memory_contexts		2249	f	v	t	0	t
@@ -175,8 +222,18 @@
 2308	ceil	701	701	f	i	t	0	f
 2309	floor	701	701	f	i	t	0	f
 2310	sign	701	701	f	i	t	0	f
+2311	md5	25	25	f	i	t	0	f
 2320	ceiling	701	701	f	i	t	0	f
+2321	md5	17	25	f	i	t	0	f
 2331	unnest	2277	2283	f	i	t	0	t
+2425	float4send	700	17	f	i	t	0	f
+2427	float8send	701	17	f	i	t	0	f
+2462	sinh	701	701	f	i	t	0	f
+2463	cosh	701	701	f	i	t	0	f
+2464	tanh	701	701	f	i	t	0	f
+2465	asinh	701	701	f	i	t	0	f
+2466	acosh	701	701	f	i	t	0	f
+2467	atanh	701	701	f	i	t	0	f
 2510	pg_prepared_statement		2249	f	s	t	0	t
 2511	pg_cursor		2249	f	s	t	0	t
 2517	bool_and	16	16	a	i	f	0	f
@@ -188,6 +245,14 @@
 2647	transaction_timestamp		1184	f	s	t	0	f
 2648	statement_timestamp		1184	f	s	t	0	f
 2649	clock_timestamp		1184	f	v	t	0	f
+2731	asind	701	701	f	i	t	0	f
+2732	acosd	701	701	f	i	t	0	f
+2733	atand	701	701	f	i	t	0	f
+2734	atan2d	701,701	701	f	i	t	0	f
+2735	sind	701	701	f	i	t	0	f
+2736	cosd	701	701	f	i	t	0	f
+2737	tand	701	701	f	i	t	0	f
+2738	cotd	701	701	f	i	t	0	f
 2763	regexp_matches	25,25	1009	f	i	t	0	t
 2764	regexp_matches	25,25,25	1009	f	i	t	0	t
 2765	regexp_split_to_table	25,25	25	f	i	t	0	t
@@ -197,6 +262,10 @@
 2803	count		20	a	i	f	0	f
 2856	pg_timezone_names		2249	f	s	t	0	t
 2947	txid_snapshot_xip	2970	20	f	i	t	0	t
+3030	overlay	1560,1560,23,23	1560	f	i	t	0	f
+3031	overlay	1560,1560,23	1560	f	i	t	0	f
+3032	get_bit	1560,23	23	f	i	t	0	f
+3033	set_bit	1560,23,23	1560	f	i	t	0	f
 3035	pg_listening_channels		25	f	s	t	0	t
 3058	concat	2276	25	f	s	f	2276	f
 3059	concat_ws	25,2276	25	f	s	f	2276	f
@@ -224,6 +293,7 @@
 3114	nth_value	2283,23	2283	w	i	t	0	f
 3205	json_to_recordset	114	2249	f	s	f	0	t
 3208	jsonb_each	3802	2249	f	i	t	0	t
+3218	width_bucket	5077,5078	23	f	i	t	0	f
 3219	jsonb_array_elements	3802	3802	f	i	t	0	t
 3259	generate_series	1700,1700,1700	1700	f	i	t	0	t
 3260	generate_series	1700,1700	1700	f	i	t	0	t
@@ -236,6 +306,10 @@
 3354	pg_ls_waldir		2249	f	v	t	0	t
 3400	pg_config		2249	f	s	t	0	t
 3401	pg_hba_file_rules		2249	f	v	t	0	t
+3419	sha224	17	17	f	i	t	0	f
+3420	sha256	17	17	f	i	t	0	f
+3421	sha384	17	17	f	i	t	0	f
+3422	sha512	17	17	f	i	t	0	f
 3423	pg_partition_tree	2205	2249	f	v	t	0	t
 3425	pg_partition_ancestors	2205	2205	f	v	t	0	t
 3427	pg_mcv_list_items	5017	2249	f	s	t	0	t
@@ -245,6 +319,8 @@
 3526	max	3500	3500	a	i	f	0	f
 3527	min	3500	3500	a	i	f	0	f
 3538	string_agg	25,25	25	a	i	f	0	f
+3539	format	25,2276	25	f	s	f	2276	f
+3540	format	25	25	f	s	f	0	f
 3545	string_agg	17,17	17	a	i	f	0	f
 3564	max	869	869	a	i	f	0	f
 3565	min	869	869	a	i	f	0	f
@@ -283,10 +359,13 @@
 4190	min	3220	3220	a	i	f	0	f
 4235	lower	4537	2283	f	i	t	0	f
 4236	upper	4537	2283	f	i	t	0	f
+4350	normalize	25,25	25	f	i	t	0	f
+4351	is_normalized	25,25	16	f	i	t	0	f
 4568	pg_event_trigger_ddl_commands		2249	f	s	t	0	t
 5029	pg_ls_tmpdir		2249	f	v	t	0	t
 5030	pg_ls_tmpdir	26	2249	f	v	t	0	t
 5031	pg_ls_archive_statusdir		2249	f	v	t	0	t
+5042	min_scale	1700	23	f	i	t	0	f
 5043	trim_scale	1700	1700	f	i	t	0	f
 5044	gcd	23,23	23	f	i	t	0	f
 5045	gcd	20,20	20	f	i	t	0	f
@@ -304,17 +383,23 @@
 6159	pg_get_catalog_foreign_keys		2249	f	s	t	0	t
 6160	string_to_table	25,25	25	f	i	f	0	t
 6161	string_to_table	25,25,25	25	f	i	f	0	t
+6162	bit_count	1560	20	f	i	t	0	f
+6163	bit_count	17	20	f	i	t	0	f
 6183	ts_debug	3734,25	2249	f	s	t	0	t
 6184	ts_debug	25	2249	f	s	t	0	t
 6195	ltrim	17,17	17	f	i	t	0	f
 6196	rtrim	17,17	17	f	i	t	0	f
+6198	unistr	25	25	f	i	t	0	f
 6199	extract	25,1082	1700	f	i	t	0	f
 6200	extract	25,1083	1700	f	i	t	0	f
 6201	extract	25,1266	1700	f	i	t	0	f
 6202	extract	25,1114	1700	f	i	t	0	f
 6203	extract	25,1184	1700	f	s	t	0	f
 6204	extract	25,1186	1700	f	i	t	0	f
+6212	random_normal	701,701	701	f	v	t	0	f
 6214	pg_stat_get_io		2249	f	v	t	0	t
+6219	erf	701	701	f	i	t	0	f
+6220	erfc	701	701	f	i	t	0	f
 6224	pg_get_wal_resource_managers		2249	f	v	t	0	t
 6248	pg_stat_get_recovery_prefetch		2249	f	v	t	0	t
 6250	pg_ident_file_mappings		2249	f	v	t	0	t
@@ -325,6 +410,10 @@
 6318	pg_get_wait_events		2249	f	v	t	0	t
 6321	pg_available_wal_summaries		2249	f	v	t	0	t
 6322	pg_wal_summary_contents	20,3220,3220	2249	f	v	t	0	t
+6330	to_bin	23	25	f	i	t	0	f
+6331	to_bin	20	25	f	i	t	0	f
+6332	to_oct	23	25	f	i	t	0	f
+6333	to_oct	20	25	f	i	t	0	f
 6334	timezone	1184	1114	f	s	t	0	f
 6335	timezone	1114	1184	f	s	t	0	f
 6336	timezone	1266	1266	f	s	t	0	f

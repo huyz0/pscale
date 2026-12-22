@@ -5,7 +5,7 @@
 use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Func, UnaryOp};
 use crate::plan::{IndexRef, JoinKind, KeyBound, PhysicalPlan, SortKey, TableRef};
 use crate::testgen::sql;
-use crate::types::{Datum, Field, SqlType};
+use crate::types::{Datum, Field, SqlType, TypeKind};
 
 fn table() -> TableRef {
     TableRef {
@@ -301,7 +301,7 @@ fn every_expression_shape_has_nullability_and_sql() {
         ),
         (
             Expr::Func {
-                func: Func::Upper,
+                func: Func::named("upper", &[TypeKind::Text]).unwrap(),
                 args: vec![b()],
             },
             true,

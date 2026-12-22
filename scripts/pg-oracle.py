@@ -49,16 +49,23 @@ ROOT = Path(__file__).resolve().parent.parent
 ORACLE = ROOT / "crates" / "sql" / "tests" / "oracle"
 CONNINFO = os.environ.get("PGORACLE", "host=/tmp/pg17 port=5417 user=postgres dbname=postgres")
 
-FUNCTIONS = ["abs", "lower", "upper", "length", "char_length", "octet_length", "substr",
-             "substring", "btrim", "ltrim", "rtrim", "replace", "strpos", "left", "right",
-             "repeat", "reverse", "round", "trunc", "floor", "ceil", "ceiling", "sqrt", "power",
-             "mod", "sign", "div", "date_trunc", "date_part", "extract", "now",
-             "count", "sum", "avg", "min", "max", "bool_and", "bool_or", "every",
-             "string_agg", "starts_with", "initcap", "lpad", "rpad", "exp", "ln", "log10",
-             "cbrt", "random", "clock_timestamp", "statement_timestamp",
-             "transaction_timestamp", "timezone", "split_part", "translate",
-             "ascii", "chr", "gcd", "lcm", "trim_scale", "scale", "pi",
-             "degrees", "radians", "sin", "cos", "tan", "concat", "concat_ws"]
+FUNCTIONS = ["abs", "acos", "acosd", "acosh", "ascii", "asin", "asind", "asinh", "atan", "atan2",
+             "atan2d", "atand", "atanh", "avg", "bit_count", "bit_length", "bool_and", "bool_or",
+             "btrim", "cbrt", "ceil", "ceiling", "char_length", "character_length", "chr",
+             "clock_timestamp", "concat", "concat_ws", "convert", "convert_from", "convert_to",
+             "cos", "cosd", "cosh", "cot", "cotd", "count", "date_part", "date_trunc", "decode",
+             "degrees", "div", "encode", "erf", "erfc", "every", "exp", "extract", "factorial",
+             "float4send", "float8send", "floor", "format", "gcd", "get_bit", "get_byte", "initcap",
+             "is_normalized", "lcm", "left", "length", "ln", "log", "log10", "lower", "lpad",
+             "ltrim", "max", "md5", "min", "min_scale", "mod", "normalize", "now", "num_nonnulls",
+             "num_nulls", "octet_length", "overlay", "pi", "position", "pow", "power",
+             "quote_ident", "quote_literal", "quote_nullable", "radians", "random", "random_normal",
+             "repeat", "replace", "reverse", "right", "round", "rpad", "rtrim", "scale", "set_bit",
+             "set_byte", "setseed", "sha224", "sha256", "sha384", "sha512", "sign", "sin", "sind",
+             "sinh", "split_part", "sqrt", "starts_with", "statement_timestamp", "string_agg",
+             "strpos", "substr", "substring", "sum", "tan", "tand", "tanh", "timezone", "to_ascii",
+             "to_bin", "to_hex", "to_oct", "transaction_timestamp", "translate", "trim_scale",
+             "trunc", "unistr", "upper", "width_bucket"]
 
 
 class Pq:

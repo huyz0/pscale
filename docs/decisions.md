@@ -2450,6 +2450,11 @@ back, compacted).
   picks the comparison. `char(n)` keeps its padding in the column and drops it to compare, hash and
   sort, as Postgres does.
 - **Time zones:** IANA data compiled in from one pinned release, the one the recorded Postgres uses.
+- **`md5` is computed in `pscale-exec`,** `sha224` to `sha512` in `pscale-crypto`: MD5 is not an approved
+  algorithm, so the FIPS module may refuse it, and here it is a function on values that no safety
+  rests on.
+- **A stable function of constants alone** (`concat`, `format`) runs once, on its first read, and an
+  immutable one when the query starts, so each error comes where Postgres raises it.
 
 **Evidence**
 - Postgres 17's `pg_proc` has over 3,000 rows `[code]`. An enum variant per function, as the first ten

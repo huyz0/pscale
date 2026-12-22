@@ -9,6 +9,7 @@ mod bitmap;
 pub mod error;
 pub mod eval;
 pub mod expr;
+pub mod func;
 pub mod interrupt;
 pub mod memory;
 pub mod ops;

@@ -231,28 +231,25 @@ impl Lowerer<'_> {
     }
 
     fn func(&self, oid: Oid, args: &[Expr], _result: SqlType) -> SqlResult<X> {
-        let p =
-            pg().procs.iter().find(|p| p.oid == oid).ok_or_else(|| {
+        let mut lowered = self.list(args)?;
+        // `quote_literal(anyelement)` and `quote_nullable(anyelement)` are SQL functions of the
+        // argument's text.
+        let of_text = match oid {
+            1285 => Some(1283),
+            1290 => Some(1289),
+            _ => None,
+        };
+        if of_text.is_some() {
+            lowered = lowered.into_iter().map(|x| x.cast(XType::TEXT)).collect();
+        }
+        let oid = of_text.unwrap_or(oid);
+        let Some(func) = Func::by_oid(oid) else {
+            let p = pg().procs.iter().find(|p| p.oid == oid);
+            let p = p.ok_or_else(|| {
                 SqlError::internal(&format!("function {oid} is not in the catalog"))
             })?;
-        let func = match p.name {
-            "abs" => Func::Abs,
-            "lower" => Func::Lower,
-            "upper" => Func::Upper,
-            "length" | "char_length" | "character_length" => Func::CharLength,
-            "octet_length" => Func::OctetLength,
-            "substr" | "substring" => Func::Substr,
-            "floor" => Func::Floor,
-            "ceil" | "ceiling" => Func::Ceil,
-            "round" => Func::Round,
-            "sqrt" => Func::Sqrt,
-            _ => return Err(unsupported_func(p.name, &p.args)),
-        };
-        let lowered = self.list(args)?;
-        let kinds: Vec<XType> = args.iter().map(|a| ty(a.ty())).collect::<SqlResult<_>>()?;
-        if func.result_type(&kinds).is_err() {
             return Err(unsupported_func(p.name, &p.args));
-        }
+        };
         Ok(X::Func {
             func,
             args: lowered,

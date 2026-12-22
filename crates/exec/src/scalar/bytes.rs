@@ -10,7 +10,7 @@ fn invalid(ty: &str, s: &str) -> ExecError {
     )
 }
 
-const HEX: &[u8; 16] = b"0123456789abcdef";
+pub(crate) const HEX: &[u8; 16] = b"0123456789abcdef";
 
 /// Appends `b` in lower-case hexadecimal.
 pub fn push_hex(b: &[u8], out: &mut String) {
@@ -73,7 +73,7 @@ fn nibble(c: u8) -> Option<u8> {
 }
 
 /// `hex_decode`: pairs of digits, with blanks between pairs.
-fn decode_hex(s: &str, out: &mut Vec<u8>) -> Result<()> {
+pub(crate) fn decode_hex(s: &str, out: &mut Vec<u8>) -> Result<()> {
     let bad = |m: String| ExecError::new(SqlState::InvalidParameterValue, m);
     let digit = |i: usize| {
         nibble(s.as_bytes()[i]).ok_or_else(|| {
@@ -114,6 +114,11 @@ pub fn parse_bytea(s: &str, out: &mut Vec<u8>) -> Result<()> {
     if let Some(h) = s.strip_prefix("\\x") {
         return decode_hex(h, out);
     }
+    decode_escape(s, out)
+}
+
+/// The escape format alone.
+pub(crate) fn decode_escape(s: &str, out: &mut Vec<u8>) -> Result<()> {
     let mut rest = s.as_bytes();
     loop {
         rest = match rest {

@@ -15,7 +15,7 @@ mod random;
 #[cfg(any(test, feature = "sim"))]
 pub use aead::SeededAead;
 pub use aead::{Aead, NONCE_LEN, Nonce, TAG_LEN};
-pub use digest::{SHA256_LEN, Sha256, sha256};
+pub use digest::{SHA256_LEN, Sha256, sha224, sha256, sha384, sha512};
 pub use error::CryptoError;
 pub use kdf::{LOG_RUN, hkdf_sha256, log_key, sst_key};
 pub use key::{KEY_LEN, Key};
