@@ -157,6 +157,12 @@ impl Replica {
         self.serves().then_some(&mut self.engine)
     }
 
+    /// Ends `id` if it is open and not on its way to the log, whether or not this node serves now.
+    pub fn rollback(&mut self, id: TxnId) {
+        // Refused where a step-down ended it.
+        let _ = self.engine.rollback(id);
+    }
+
     /// The same for reads that change nothing.
     pub fn shared(&self) -> Option<&Engine> {
         self.serves().then_some(&self.engine)

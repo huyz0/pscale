@@ -1,0 +1,295 @@
+//! What a change of leader does to sessions, to files and to a group that lost its quorum.
+
+#[path = "common/files.rs"]
+#[allow(dead_code)]
+mod cell;
+mod cluster;
+mod common;
+
+use std::time::Duration;
+
+use bytes::Bytes;
+use cell::{Cell, small};
+use cluster::World;
+use common::{Pinned, begin, key, poll};
+use pscale_blob::Op;
+use pscale_crypto::MacKey;
+use pscale_store::{Ended, Store, StoreError, Txn};
+use pscale_txlog::{ConfigClient, config};
+use pscale_txn::Isolation::ReadCommitted;
+use pscale_txn::LockMode;
+
+async fn put(w: &mut World, s: &Store, k: &str, v: &str) -> Result<Ended, StoreError> {
+    let t = begin(s, ReadCommitted);
+    t.write(&key(k), Some(v.as_bytes())).unwrap();
+    w.until(t.commit()).await
+}
+
+async fn get(w: &mut World, s: &Store, k: &str) -> Option<String> {
+    let t = begin(s, ReadCommitted);
+    let view = t.view().unwrap();
+    let text = |v: Option<&[u8]>| v.map(|v| String::from_utf8(v.to_vec()).unwrap());
+    let r = w.until(t.read(view, &key(k), text)).await;
+    r.unwrap()
+}
+
+/// The leader's store, once there is one.
+fn leader(w: &mut World, group: u64) -> Store {
+    let id = w.elect(group);
+    w.store(id, group)
+}
+
+fn seconds(n: u64) -> Duration {
+    Duration::from_secs(n)
+}
+
+/// A transaction that waits for `k`.
+fn waiter(s: &Store, k: &'static str) -> Pinned<Result<Txn, StoreError>> {
+    let t = begin(s, ReadCommitted);
+    Box::pin(async move {
+        t.lock_object(&key(k), LockMode::Update).await?;
+        Ok(t)
+    })
+}
+
+#[test]
+fn who_waits_for_a_lock_learns_that_the_leader_is_gone() {
+    common::run(async {
+        let mut w = World::new(1, 3, 1);
+        w.start_all();
+        let id = w.elect(1);
+        let s = w.store(id, 1);
+        let mut first = waiter(&s, "a");
+        let first = poll(&mut first).unwrap().unwrap();
+        let mut second = waiter(&s, "a");
+        assert!(poll(&mut second).is_none());
+        w.net.lock().unwrap().alone.insert(id);
+        w.run(seconds(2));
+        assert!(matches!(
+            poll(&mut second),
+            Some(Err(StoreError::NotServing))
+        ));
+        assert_eq!(first.view().unwrap_err(), StoreError::NotServing);
+        // The next leader knows nothing of it; the old one, back again, says who that is.
+        let next = w.elect(1);
+        assert_ne!(next, id);
+        let new = w.store(next, 1);
+        put(&mut w, &new, "a", "1").await.unwrap();
+        w.net.lock().unwrap().alone.clear();
+        w.run(seconds(1));
+        assert_eq!(s.leader(), Some(next));
+        assert!(!s.serves());
+    });
+}
+
+/// A leader that nobody answers for a second does not serve, but may still lead when they are back.
+#[test]
+fn a_leader_that_did_not_serve_for_a_moment_kept_no_lock_of_who_left() {
+    common::run(async {
+        let mut w = World::new(1, 3, 1);
+        w.start_all();
+        let id = w.elect(1);
+        let s = w.store(id, 1);
+        let mut left = waiter(&s, "a");
+        let left = poll(&mut left).unwrap().unwrap();
+        w.net.lock().unwrap().alone.insert(id);
+        while s.serves() {
+            w.step();
+        }
+        drop(left);
+        w.net.lock().unwrap().alone.clear();
+        w.run(Duration::from_millis(100));
+        assert!(s.serves(), "it led all the time");
+        assert!(poll(&mut waiter(&s, "a")).unwrap().is_ok());
+    });
+}
+
+#[test]
+fn a_commit_without_a_second_copy_is_not_acknowledged() {
+    common::run(async {
+        let mut w = World::new(2, 3, 1);
+        w.start_all();
+        let id = w.elect(1);
+        let s = w.store(id, 1);
+        w.net.lock().unwrap().alone.insert(id);
+        let t = begin(&s, ReadCommitted);
+        t.write(&key("a"), Some(b"1")).unwrap();
+        let mut c: Pinned<_> = Box::pin(async move { t.commit().await });
+        for _ in 0..500 {
+            assert!(poll(&mut c).is_none(), "acknowledged by one disk");
+            w.step();
+        }
+        w.run(seconds(2));
+        assert_eq!(poll(&mut c), Some(Err(StoreError::Unknown)));
+    });
+}
+
+/// Rows folded by one leader, and those it had only in its log, are the next one's.
+#[test]
+fn the_next_leader_has_the_files_and_the_log() {
+    common::run(async {
+        let mut w = World::new(3, 3, 2);
+        (w.cell, w.settings) = (Some(Cell::default()), small());
+        w.start_all();
+        // Two groups that write the same keys: each has its own.
+        for round in 0..2 {
+            for group in 1..=2 {
+                let s = leader(&mut w, group);
+                for i in 0..40 {
+                    let v = format!("{group}-{round}-{i}");
+                    put(&mut w, &s, &format!("{i:02}"), &v).await.unwrap();
+                }
+                w.until(s.maintain()).await.unwrap();
+                put(&mut w, &s, "after", &format!("{group}-{round}"))
+                    .await
+                    .unwrap();
+            }
+            let folded = w.cell.as_ref().unwrap().served();
+            assert!(folded[1] > 0, "it wrote files");
+            let old = w.elect(1);
+            w.net.lock().unwrap().alone.insert(old);
+            w.run(seconds(3));
+            for group in 1..=2 {
+                let id = w.elect(group);
+                assert_ne!(id, old);
+                let s = w.store(id, group);
+                for i in [0, 7, 39] {
+                    let v = get(&mut w, &s, &format!("{i:02}")).await;
+                    assert_eq!(v, Some(format!("{group}-{round}-{i}")));
+                }
+                let v = get(&mut w, &s, "after").await;
+                assert_eq!(v, Some(format!("{group}-{round}")));
+            }
+            w.net.lock().unwrap().alone.clear();
+            w.run(seconds(1));
+        }
+    });
+}
+
+fn mac() -> MacKey {
+    MacKey::from_slice(&[7; 32])
+}
+
+/// Six nodes, three of which are lost for good.
+async fn half_lost(with_records: bool) -> (World, Vec<u64>) {
+    let mut w = World::new(4, 6, 1);
+    w.start_all();
+    let s = leader(&mut w, 1);
+    put(&mut w, &s, "a", "1").await.unwrap();
+    let lost = [s.leader().unwrap(), 1, 2, 3, 4];
+    let mut gone: Vec<u64> = Vec::new();
+    for id in lost {
+        if gone.len() < 3 && !gone.contains(&id) {
+            gone.push(id);
+        }
+    }
+    drop(s);
+    let mut cell = Cell::default();
+    let left: Vec<u64> = (1..=6).filter(|id| !gone.contains(id)).collect();
+    // They run beside the nodes.
+    let mut keepers: Vec<Pinned<()>> = Vec::new();
+    if with_records {
+        for &id in &left {
+            cell.shared(id);
+            let blob = cell.blob.clone().unwrap();
+            let client = ConfigClient::new(blob, mac(), id, id << 32);
+            let s = w.store(id, 1);
+            keepers.push(Box::pin(async move { s.keep_config(client).await }));
+        }
+    }
+    w.cell = None;
+    let served = cell.served();
+    for k in &mut keepers {
+        assert!(poll(k).is_none());
+    }
+    assert_eq!(
+        cell.served(),
+        served,
+        "nothing is asked for while all is well"
+    );
+    for id in gone {
+        w.crash(id);
+    }
+    for _ in 0..30_000 {
+        w.step();
+        for k in &mut keepers {
+            let _ = poll(k);
+        }
+        tokio::task::yield_now().await;
+    }
+    if with_records {
+        let [gets, puts, _, lists] = cell.served();
+        assert!(gets > 0 && puts > 0 && lists == 0);
+        let (r, record) = (cell.blob.as_ref().unwrap(), config::key(1));
+        let r = r.get(
+            &record,
+            pscale_blob::ByteRange::Full,
+            pscale_blob::Priority::Foreground,
+        );
+        let r = config::decode(&mac(), 1, &r.await.unwrap().bytes).unwrap();
+        assert_eq!(r.voters.iter().copied().collect::<Vec<_>>(), left);
+        assert!(r.epoch > 0);
+        // Once it is over nothing is asked for.
+        let before = cell.objects.served(Op::Get) + cell.objects.served(Op::Put);
+        for _ in 0..15_000 {
+            w.step();
+            for k in &mut keepers {
+                let _ = poll(k);
+            }
+            tokio::task::yield_now().await;
+        }
+        let after = cell.objects.served(Op::Get) + cell.objects.served(Op::Put);
+        assert_eq!(before, after);
+    }
+    (w, left)
+}
+
+#[test]
+fn a_group_that_lost_its_quorum_is_recovered_through_the_object_store() {
+    common::run(async {
+        let (mut w, left) = half_lost(true).await;
+        let id = w.elect(1);
+        assert!(left.contains(&id));
+        let s = w.store(id, 1);
+        assert_eq!(get(&mut w, &s, "a").await.as_deref(), Some("1"));
+        put(&mut w, &s, "a", "2").await.unwrap();
+    });
+}
+
+#[test]
+fn without_an_object_store_it_waits_for_its_quorum() {
+    common::run(async {
+        let (mut w, left) = half_lost(false).await;
+        assert!(w.serving(1).is_empty());
+        let lost = (1..=6).find(|id| !left.contains(id)).unwrap();
+        w.start(lost);
+        let s = leader(&mut w, 1);
+        assert_eq!(get(&mut w, &s, "a").await.as_deref(), Some("1"));
+    });
+}
+
+#[test]
+fn a_node_does_not_open_the_log_of_a_group_it_is_not_in() {
+    let mut w = World::new(5, 3, 2);
+    w.start_all();
+    w.elect(2);
+    w.nodes.get_mut(&1).unwrap().store = None;
+    w.groups.pop();
+    let e = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.start(1)));
+    let e = *e.unwrap_err().downcast::<String>().unwrap();
+    assert!(e.contains("the log holds group 2"), "{e}");
+}
+
+#[test]
+fn what_is_no_message_of_the_log_is_refused() {
+    let mut w = World::new(6, 3, 1);
+    w.start_all();
+    let s = w.store(1, 1);
+    assert!(s.receive(2, Bytes::from_static(b"\x09")).is_err());
+    assert!(s.receive(2, Bytes::from_static(b"\x01")).is_ok());
+    assert!(s.group(9).is_none());
+    // A server of one node hears nobody.
+    let one = common::open(&common::Disk::default());
+    assert!(one.receive(2, Bytes::from_static(b"\x09")).is_ok());
+    assert!(one.serves() && one.leader() == Some(1));
+}

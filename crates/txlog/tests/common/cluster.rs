@@ -10,7 +10,7 @@ use std::time::Duration;
 use pscale_raft::{ConfigRecord, Index, Membership, NodeId as RaftId, Term};
 use pscale_sim::{Actor, Config as WorldConfig, Ctx, Entropy, NodeId, Profile, SimDisk, World};
 use pscale_txlog::{
-    Applied, Batch, ConfigRequest, Dropped, GroupId, Host, Node, Settings, SubmitError,
+    Applied, Batch, ConfigRequest, Dropped, GroupId, Host, Node, Settings, SubmitError, wire,
 };
 
 pub use super::app::App;
@@ -48,6 +48,10 @@ pub struct Out {
 
 impl Host for Out {
     fn send(&mut self, to: RaftId, batch: Batch) {
+        // As it goes over a wire.
+        let (from, mut bytes) = (batch[0].msg.from, Vec::new());
+        wire::encode(&batch, &mut bytes);
+        assert_eq!(wire::decode(from, to, bytes.into()).as_ref(), Ok(&batch));
         self.sends.push((to, batch));
     }
     fn sync(&mut self) {

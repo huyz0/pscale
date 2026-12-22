@@ -1,0 +1,223 @@
+//! A node among others: the messages between the groups' members, a clock that a held-up process
+//! cannot outrun, and the config records of the object store.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use bytes::Bytes;
+use pscale_logstore::OpenError;
+use pscale_raft::{ConfigRecord, NodeId};
+use pscale_sim::{Clock, LogDisk};
+use pscale_txlog::wire::{self, NotABatch};
+use pscale_txlog::{Batch, ConfigClient, ConfigError, ConfigRequest, GroupId, Node};
+use tokio::sync::Notify;
+
+use crate::disk::StagedDisk;
+use crate::group::{Hosts, State};
+use crate::keys::Keys;
+use crate::store::{GroupSettings, Locked, Settings, Store};
+
+/// A tick of the log's clock.
+const TICK: Duration = Duration::from_millis(10);
+/// How far that clock may stay behind before nothing is served by it. The lease of a leader ends
+/// 150 ms before another can be elected, and this comes out of that.
+const LATE: Duration = Duration::from_millis(30);
+
+/// The way to the other nodes.
+pub trait Peers: Send + Sync {
+    /// Sends `message` to `to`, or drops it: whoever needs an answer asks again. Never waits.
+    fn send(&self, to: NodeId, message: &[u8]);
+}
+
+/// This node among the others of its cluster.
+pub struct Cluster {
+    /// Its id.
+    pub node: NodeId,
+    /// How long the machine has run, by a clock that is never set and that goes on while the machine
+    /// sleeps: leases are counted by it.
+    pub uptime: Box<dyn Clock + Send + Sync>,
+    /// The way to the others.
+    pub peers: Arc<dyn Peers>,
+}
+
+pub(crate) struct Member {
+    pub(crate) node: NodeId,
+    pub(crate) uptime: Box<dyn Clock + Send + Sync>,
+    peers: Arc<dyn Peers>,
+    /// The groups' first voters, for the config records nobody has written yet.
+    voters: Vec<(GroupId, Vec<NodeId>)>,
+    /// The config store was asked for something.
+    pub(crate) asked: Notify,
+    /// After so many ticks at once every lease is over, and more change nothing.
+    enough: u64,
+}
+
+impl Member {
+    pub(crate) fn send(&self, out: &[(NodeId, Batch)]) {
+        let mut bytes = Vec::new();
+        for (to, batch) in out {
+            wire::encode(batch, &mut bytes);
+            self.peers.send(*to, &bytes);
+        }
+    }
+
+    /// Whether the leases may have run out unnoticed.
+    pub(crate) fn is_late(&self, s: &State) -> bool {
+        self.uptime.now().since(s.ticked) >= LATE
+    }
+
+    /// Ticks as often as time has passed.
+    pub(crate) fn catch_up(&self, s: &mut State) {
+        let passed = self.uptime.now().since(s.ticked);
+        let ticks = (passed.as_nanos() / TICK.as_nanos()) as u64;
+        s.ticked = s.ticked + TICK * u32::try_from(ticks).unwrap_or(u32::MAX);
+        for _ in 0..ticks.min(self.enough) {
+            s.call(|node, host| node.tick(host));
+        }
+    }
+}
+
+impl Store {
+    /// Opens this node's `groups` in `disk`, each with voters on other nodes too. None serves yet:
+    /// [`Store::tick`] and [`Store::receive`] let them elect their leaders. Answers the first group;
+    /// [`Store::group`] has the others.
+    ///
+    /// # Panics
+    ///
+    /// Without a group.
+    pub fn join(
+        disk: impl LogDisk + Send + 'static,
+        keys: Keys,
+        clock: impl Clock + Send + Sync + 'static,
+        settings: Settings,
+        groups: Vec<GroupSettings>,
+        cluster: Cluster,
+    ) -> Result<Self, OpenError> {
+        assert!(!groups.is_empty(), "a node with no group");
+        let member = Member {
+            node: cluster.node,
+            uptime: cluster.uptime,
+            peers: cluster.peers,
+            voters: groups.iter().map(|g| (g.id, g.voters.clone())).collect(),
+            asked: Notify::new(),
+            enough: settings.log.raft.election_ticks,
+        };
+        Self::of(disk, keys, clock, settings, groups, Some(member))
+    }
+
+    /// The group `id` of this node.
+    pub fn group(&self, id: GroupId) -> Option<Store> {
+        let at = self.lock().groups.iter().position(|g| g.id == id)?;
+        Some(Store {
+            all: self.all.clone(),
+            at,
+        })
+    }
+
+    /// Who leads the group, as far as this node knows.
+    pub fn leader(&self) -> Option<NodeId> {
+        let g = self.lock();
+        g.node.raft(g.groups[self.at].id)?.leader()
+    }
+
+    /// Whether this node serves the group now.
+    pub fn serves(&self) -> bool {
+        self.with(|_| ()).is_ok()
+    }
+
+    /// A message that node `from` sent with [`Peers::send`], for any group. Writes what follows from
+    /// it to the disk before it returns, unless another thread is doing so.
+    pub fn receive(&self, from: NodeId, message: Bytes) -> Result<(), NotABatch> {
+        let Some(member) = &self.all.member else {
+            return Ok(());
+        };
+        let batch = wire::decode(from, member.node, message)?;
+        let mut g = self.lock();
+        if g.stopped {
+            return Ok(());
+        }
+        let now = self.all.clock.now();
+        g.groups.iter_mut().for_each(|g| g.replica.advance(now));
+        // First, or a word of the leader would count from before it came.
+        member.catch_up(&mut g);
+        self.call(g, |node, host| node.receive(host, batch));
+        Ok(())
+    }
+
+    /// A call on the node, whose writes go to the disk before it returns unless another thread is
+    /// writing: that one takes them along.
+    fn call(&self, mut g: Locked<'_>, f: impl FnOnce(&mut Node<StagedDisk, Keys>, &mut Hosts<'_>)) {
+        if g.stopped {
+            return;
+        }
+        g.call(f);
+        if g.io.sync && !g.flushing {
+            drop(self.flush(g, None));
+        }
+    }
+
+    /// Reads and writes the groups' config records on the object store when a group has lost its
+    /// quorum (OQ-50). The runtime runs it beside [`Store::tick`] for as long as the node runs;
+    /// without it such a group waits for its quorum. It makes no request before.
+    pub async fn keep_config(&self, mut client: ConfigClient) {
+        let Some(member) = &self.all.member else {
+            return;
+        };
+        loop {
+            let asks = std::mem::take(&mut self.lock().io.asks);
+            if asks.is_empty() {
+                member.asked.notified().await;
+            }
+            for ask in asks {
+                // One that fails is as good as lost: a node that sees no leader asks again, and a
+                // recovery without an answer gives up.
+                let _ = self.answer(member, &mut client, ask).await;
+            }
+        }
+    }
+
+    async fn answer(
+        &self,
+        member: &Member,
+        client: &mut ConfigClient,
+        ask: ConfigRequest,
+    ) -> Result<(), ConfigError> {
+        match ask {
+            ConfigRequest::Read { group } => {
+                let found = match client.read(group).await? {
+                    Some(found) => Some(found),
+                    None => {
+                        // Nothing has changed since the group was made.
+                        let first = member.voters.iter().find(|(id, _)| *id == group);
+                        let record = ConfigRecord {
+                            voters: first.iter().flat_map(|(_, v)| v).copied().collect(),
+                            ..ConfigRecord::default()
+                        };
+                        let written = client.cas(group, None, &record).await?;
+                        written.map(|version| (record, version))
+                    }
+                };
+                // Another node was first: the next question finds its record.
+                if let Some((record, version)) = found {
+                    self.call(self.lock(), |node, host| {
+                        node.config_read(host, group, record, version)
+                    });
+                }
+            }
+            ConfigRequest::Cas {
+                group,
+                origin,
+                expected,
+                record,
+            } => {
+                let r = client.cas(group, expected, &record).await;
+                let version = r.as_ref().ok().cloned().flatten();
+                self.call(self.lock(), |node, host| {
+                    node.cas_done(host, group, origin, version)
+                });
+                r?;
+            }
+        }
+        Ok(())
+    }
+}

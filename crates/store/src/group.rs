@@ -1,68 +1,45 @@
-//! The group behind its lock: start and replay, the engine's turn, commits and flushes.
+//! What the lock guards: the log's node, and of each group its replica, its sessions and the commits
+//! that wait.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::io;
-use std::sync::{Arc, RwLock, RwLockWriteGuard};
-use std::time::Duration;
+use std::sync::Arc;
 
-use pscale_logstore::OpenError;
-use pscale_raft::{Config, Index, Membership, NodeId, ProposeError, Term};
-use pscale_sim::{Clock, Entropy, LogDisk, SimTime};
+use pscale_raft::{Index, NodeId, ProposeError, Term};
+use pscale_sim::SimTime;
 use pscale_txlog::{Applied, Batch, ConfigRequest, Dropped, GroupId, Host, Node, SealError};
-use pscale_txn::{BeginOptions, Commit, Engine, Isolation, Replica, TxnId};
+use pscale_txn::{RecordError, Replica, ReplicaHost, TxnId};
 use tokio::sync::Notify;
 
 use crate::StoreError;
-use crate::disk::{SharedDisk, StagedDisk};
-use crate::files::{Buckets, FileSettings};
+use crate::disk::StagedDisk;
 use crate::keys::Keys;
-use crate::txn::{Limits, Txn, blocking};
 
-/// The one group of a single-node store.
-const GROUP: GroupId = 1;
-const NODE: NodeId = 1;
-/// Ticks a sole voter needs at most to elect itself, wait out a lease and serve.
-const START_TICKS: usize = 10_000;
-
-/// How a store runs.
-#[derive(Clone, Debug)]
-pub struct Settings {
-    /// The engine's limits.
-    pub txn: pscale_txn::Settings,
-    /// The log's settings; the group's own id and node are the store's.
-    pub log: pscale_txlog::Settings,
-    /// Seeds the election timeouts.
-    pub seed: u64,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            txn: pscale_txn::Settings::default(),
-            log: pscale_txlog::Settings::default(),
-            seed: 1,
-        }
-    }
-}
-
-/// What the node asked of its runtime. A sole voter sends nothing and has no config store.
+/// What the node asked of its runtime. A sole voter sends nothing and asks for no config record.
 #[derive(Debug, Default)]
 pub(crate) struct Events {
     /// A flush is staged.
-    sync: bool,
-    /// The group stopped at an entry it cannot open.
-    fault: Option<SealError>,
+    pub(crate) sync: bool,
+    /// What to send once the lock is free.
+    pub(crate) out: Vec<(NodeId, Batch)>,
+    /// Requests to the config store.
+    pub(crate) asks: Vec<ConfigRequest>,
+    /// A group stopped at an entry it cannot open.
+    pub(crate) fault: Option<SealError>,
 }
 
 impl Host for Events {
-    fn send(&mut self, _: NodeId, _: Batch) {}
+    fn send(&mut self, to: NodeId, batch: Batch) {
+        self.out.push((to, batch));
+    }
     fn sync(&mut self) {
         self.sync = true;
     }
     fn apply(&mut self, _: Applied<'_>) {}
     fn proposed(&mut self, _: GroupId, _: u64, _: Term, _: Index) {}
     fn dropped(&mut self, _: GroupId, _: u64, _: Dropped) {}
-    fn config(&mut self, _: ConfigRequest) {}
+    fn config(&mut self, req: ConfigRequest) {
+        self.asks.push(req);
+    }
     fn fault(&mut self, _: GroupId, _: Index, e: SealError) {
         self.fault = Some(e);
     }
@@ -70,355 +47,103 @@ impl Host for Events {
     fn change_refused(&mut self, _: GroupId, _: ProposeError) {}
 }
 
-/// Everything the lock guards.
-pub(crate) struct State {
+/// Tells each group's replica what happened to it. Any call on the node may move any group.
+pub(crate) struct Hosts<'a> {
+    before: &'a mut [Group],
+    /// Those after one that hears for itself.
+    after: &'a mut [Group],
+    io: &'a mut Events,
+}
+
+impl<'a> Hosts<'a> {
+    fn all(groups: &'a mut [Group], io: &'a mut Events) -> Self {
+        Self {
+            before: groups,
+            after: &mut [],
+            io,
+        }
+    }
+
+    fn of(&mut self, group: GroupId) -> Option<ReplicaHost<'_, Events>> {
+        let mut all = self.before.iter_mut().chain(self.after.iter_mut());
+        let g = all.find(|g| g.id == group)?;
+        Some(g.replica.host(self.io))
+    }
+}
+
+impl Host for Hosts<'_> {
+    fn send(&mut self, to: NodeId, batch: Batch) {
+        self.io.send(to, batch);
+    }
+    fn sync(&mut self) {
+        self.io.sync();
+    }
+    fn entry(&mut self, group: GroupId, term: Term, index: Index) {
+        if let Some(mut h) = self.of(group) {
+            h.entry(group, term, index);
+        }
+    }
+    fn apply(&mut self, a: Applied<'_>) {
+        if let Some(mut h) = self.of(a.group) {
+            h.apply(a);
+        }
+    }
+    fn proposed(&mut self, group: GroupId, window: u64, term: Term, index: Index) {
+        if let Some(mut h) = self.of(group) {
+            h.proposed(group, window, term, index);
+        }
+    }
+    fn dropped(&mut self, group: GroupId, window: u64, why: Dropped) {
+        if let Some(mut h) = self.of(group) {
+            h.dropped(group, window, why);
+        }
+    }
+    fn config(&mut self, req: ConfigRequest) {
+        self.io.config(req);
+    }
+    fn fault(&mut self, group: GroupId, index: Index, e: SealError) {
+        self.io.fault(group, index, e);
+    }
+    fn parked(&mut self, group: GroupId, index: Index, db: u64) {
+        if let Some(mut h) = self.of(group) {
+            h.parked(group, index, db);
+        }
+    }
+    fn change_refused(&mut self, group: GroupId, why: ProposeError) {
+        self.io.change_refused(group, why);
+    }
+}
+
+/// One group of this node.
+pub(crate) struct Group {
+    pub(crate) id: GroupId,
     pub(crate) replica: Replica,
-    pub(crate) node: Node<StagedDisk, Keys>,
-    pub(crate) events: Events,
     /// Whom to wake, by open transaction.
     pub(crate) sessions: BTreeMap<TxnId, Arc<Notify>>,
     /// Commits in the log without an outcome yet, oldest first.
     pub(crate) committing: VecDeque<TxnId>,
-    outcomes: BTreeMap<TxnId, Result<(), StoreError>>,
-    /// Scratch of [`State::settle`].
+    pub(crate) outcomes: BTreeMap<TxnId, Result<(), StoreError>>,
+    /// Scratch of [`Group::settle`].
     settled: Vec<(TxnId, Result<(), StoreError>)>,
-    /// The session that began the last transaction.
-    session: Option<u64>,
-    /// Until when others than that one count as at work.
-    shared_until: SimTime,
-    /// A session is writing a flush outside the lock.
-    flushing: bool,
-    /// The record that the replica could not apply.
-    fault: Option<pscale_txn::RecordError>,
-    /// The log or the replay failed: nothing is served until a restart.
-    pub(crate) stopped: bool,
+    /// The term it serves in.
+    serving: Option<Term>,
 }
 
-/// How long after another session's last transaction a session is the only one at work.
-const ALONE_AFTER: Duration = Duration::from_secs(1);
-
-pub(crate) struct Shared {
-    pub(crate) state: RwLock<State>,
-    disk: SharedDisk,
-    pub(crate) clock: Box<dyn Clock + Send + Sync>,
-    /// Each bucket's files; none for data kept in memory.
-    pub(crate) files: Buckets,
-}
-
-/// One group on this node (see the crate docs). Clones share it.
-#[derive(Clone)]
-pub struct Store(pub(crate) Arc<Shared>);
-
-/// What `COMMIT` found when it last looked.
-pub(crate) enum Committing {
-    Done(Result<(), StoreError>),
-    /// Someone else flushes; wait to be woken.
-    Wait,
-}
-
-impl Store {
-    /// Opens the store in `disk`: replays the log, becomes the group's leader and serves. A new
-    /// disk gets an empty group. Blocks on the disk; nobody else can be waiting yet.
-    pub fn open(
-        disk: impl LogDisk + Send + 'static,
-        keys: Keys,
-        clock: impl Clock + Send + Sync + 'static,
-        settings: Settings,
-    ) -> Result<Self, OpenError> {
-        Self::start(disk, keys, clock, settings, None)
-    }
-
-    /// The same with the data folded into files: memory and the log hold recent commits only.
-    pub fn open_with_files(
-        disk: impl LogDisk + Send + 'static,
-        keys: Keys,
-        clock: impl Clock + Send + Sync + 'static,
-        settings: Settings,
-        files: FileSettings,
-    ) -> Result<Self, OpenError> {
-        Self::start(disk, keys, clock, settings, Some(files))
-    }
-
-    fn start(
-        disk: impl LogDisk + Send + 'static,
-        keys: Keys,
-        clock: impl Clock + Send + Sync + 'static,
-        settings: Settings,
-        files: Option<FileSettings>,
-    ) -> Result<Self, OpenError> {
-        let disk = SharedDisk::new(Box::new(disk));
-        let mut log = settings.log.clone();
-        log.raft = Config {
-            id: NODE,
-            group: GROUP,
-            // Room for the largest transaction the engine accepts, sealed, beside others.
-            max_uncommitted_bytes: log
-                .raft
-                .max_uncommitted_bytes
-                .max(settings.txn.max_write_bytes.saturating_mul(2)),
-            ..log.raft
-        };
-        let staged = StagedDisk::new(disk.clone());
-        let mut node = Node::open(NODE, staged, keys, log, Entropy::new(settings.seed))?;
-        // Ignored when the disk holds the group.
-        node.create_group(GROUP, Membership::new([NODE]), 0, None);
-        let mut s = State {
-            replica: match &files {
-                Some(f) => Replica::with_files(settings.txn, GROUP, &f.layout),
-                None => Replica::new(settings.txn, GROUP),
-            },
-            node,
-            events: Events::default(),
+impl Group {
+    pub(crate) fn new(id: GroupId, replica: Replica) -> Self {
+        Self {
+            id,
+            replica,
             sessions: BTreeMap::new(),
             committing: VecDeque::new(),
             outcomes: BTreeMap::new(),
             settled: Vec::new(),
-            session: None,
-            shared_until: SimTime::ZERO,
-            flushing: false,
-            fault: None,
-            stopped: false,
-        };
-        s.start(&clock)?;
-        s.node.disk_mut().start_staging();
-        Ok(Self(Arc::new(Shared {
-            state: RwLock::new(s),
-            disk,
-            clock: Box::new(clock),
-            files: files.map(Buckets::new).unwrap_or_default(),
-        })))
-    }
-
-    /// Starts a transaction whose waits end after `limits`.
-    pub fn begin(&self, opts: BeginOptions, limits: Limits) -> Result<Txn, StoreError> {
-        let notify = Arc::new(Notify::new());
-        let tracked = opts.isolation == Isolation::Serializable;
-        let mut g = self.lock();
-        let id = self.turn(&mut g, |e| e.begin(opts))?;
-        if limits.session.is_none() || limits.session != g.session {
-            g.session = limits.session;
-            g.shared_until = self.0.clock.now() + ALONE_AFTER;
-        }
-        g.sessions.insert(id, Arc::clone(&notify));
-        Ok(Txn::new(self.clone(), id, notify, limits, tracked))
-    }
-
-    /// Bytes of data in memory, counted against `txn.max_memory_bytes`.
-    pub fn memory_bytes(&self) -> Result<usize, StoreError> {
-        self.with(|e| e.memory_bytes())
-    }
-
-    /// Advances the log's clock by one tick (10 ms) and flushes what nobody else does: a commit
-    /// whose session went away. The runtime calls it on a timer; an error says that the store
-    /// stopped, and the process must restart.
-    pub fn tick(&self) -> Result<(), StoreError> {
-        let mut g = self.lock();
-        let s = &mut *g;
-        if s.stopped {
-            return Err(StoreError::Stopped);
-        }
-        s.replica.advance(self.0.clock.now());
-        s.node.tick(&mut s.replica.host(&mut s.events));
-        s.settle();
-        if !s.flushing && (s.events.sync || !s.committing.is_empty()) {
-            g = self.flush(g, None);
-        }
-        if g.stopped {
-            return Err(StoreError::Stopped);
-        }
-        // Freed without the lock: it takes time in proportion to what was folded.
-        let gone = g.replica.take_gone();
-        drop(g);
-        drop(gone);
-        Ok(())
-    }
-
-    pub(crate) fn lock(&self) -> RwLockWriteGuard<'_, State> {
-        self.0.state.write().unwrap_or_else(|poisoned| {
-            // The panic may have left the engine half changed: nobody uses it again, and
-            // whoever waits is told.
-            let mut g = poisoned.into_inner();
-            if !g.stopped {
-                g.stop();
-            }
-            g
-        })
-    }
-
-    /// One operation on the engine, then wakes whom it released.
-    pub(crate) fn with<R>(&self, f: impl FnOnce(&mut Engine) -> R) -> Result<R, StoreError> {
-        self.turn(&mut self.lock(), f)
-    }
-
-    /// A read that changes nothing, beside others like it; `None` where `f` says that it has more
-    /// to do, or the store does not serve.
-    pub(crate) fn shared<R>(&self, f: impl FnOnce(&Engine) -> Option<R>) -> Option<R> {
-        let s = self.0.state.read().ok()?;
-        if s.stopped {
-            return None;
-        }
-        f(s.replica.shared()?)
-    }
-
-    fn turn<R>(&self, s: &mut State, f: impl FnOnce(&mut Engine) -> R) -> Result<R, StoreError> {
-        if s.stopped {
-            return Err(StoreError::Stopped);
-        }
-        s.replica.advance(self.0.clock.now());
-        let e = s.replica.engine().ok_or(StoreError::NotServing)?;
-        let r = f(e);
-        s.wake();
-        Ok(r)
-    }
-
-    /// Forgets `id`'s session, and rolls it back if it is still open.
-    pub(crate) fn end(&self, id: TxnId, rollback: bool) {
-        let mut g = self.lock();
-        g.sessions.remove(&id);
-        g.outcomes.remove(&id);
-        if rollback {
-            // Refused by a store that stopped or lost its leadership: both ended it already.
-            let _ = self.turn(&mut g, |e| e.rollback(id));
-        }
-        if !g.flushing {
-            // The next flush may have been this session's to write.
-            g.hand_over();
+            serving: None,
         }
     }
 
-    /// Hands `id`'s commit to the log. `Some` if it needs no flush.
-    pub(crate) fn submit(&self, id: TxnId) -> Result<Option<Commit>, StoreError> {
-        let mut g = self.lock();
-        let s = &mut *g;
-        if s.stopped {
-            return Err(StoreError::Stopped);
-        }
-        s.replica.advance(self.0.clock.now());
-        let c = s.replica.commit(id, &mut s.node, &mut s.events);
-        if matches!(c, Ok(Commit::Pending(_))) {
-            s.committing.push_back(id);
-        }
-        s.settle();
-        Ok(match c? {
-            Commit::Pending(_) => None,
-            c => Some(c),
-        })
-    }
-
-    /// `id`'s outcome, flushing the log itself if nobody does.
-    pub(crate) fn outcome(&self, id: TxnId) -> Committing {
-        let mut g = self.lock();
-        if !g.outcomes.contains_key(&id) && !g.flushing {
-            g = self.flush(g, Some(id));
-        }
-        match g.outcomes.remove(&id) {
-            Some(r) => Committing::Done(r),
-            // It stopped before this commit was handed over or after its outcome was told.
-            None if g.stopped => Committing::Done(Err(StoreError::Unknown)),
-            None => Committing::Wait,
-        }
-    }
-
-    /// Closes the open window and makes what is staged durable, writing without the lock, until
-    /// `id`'s commit has its outcome (one flush for the timer's `None`); then hands the next
-    /// window to the session that has waited longest for it, so no session flushes for others
-    /// longer than it waits for itself.
-    fn flush<'a>(
-        &'a self,
-        mut g: RwLockWriteGuard<'a, State>,
-        id: Option<TxnId>,
-    ) -> RwLockWriteGuard<'a, State> {
-        if g.stopped {
-            return g;
-        }
-        let s = &mut *g;
-        if !s.events.sync {
-            s.node.close_windows(&mut s.replica.host(&mut s.events));
-            s.settle();
-        }
-        while !g.stopped && std::mem::take(&mut g.events.sync) {
-            let Some(mut flush) = g.node.disk_mut().take() else {
-                break;
-            };
-            g.flushing = true;
-            let alone = flush.is_small() && g.shared_until <= self.0.clock.now();
-            drop(g);
-            let broken = Broken(self);
-            // Meanwhile this thread serves nobody: a session that comes now waits for one short
-            // write and its sync.
-            let r = if alone {
-                self.0.disk.flush(&mut flush)
-            } else {
-                blocking(|| self.0.disk.flush(&mut flush))
-            };
-            std::mem::forget(broken);
-            g = self.lock();
-            g.flushing = false;
-            if g.stopped {
-                break;
-            }
-            let s = &mut *g;
-            s.node.disk_mut().done(flush, r);
-            s.replica.advance(self.0.clock.now());
-            // A failed sync stops the node, which `settle` sees.
-            let _ = s.node.synced(&mut s.replica.host(&mut s.events));
-            s.settle();
-            if id.is_none_or(|id| s.outcomes.contains_key(&id)) {
-                break;
-            }
-        }
-        g.hand_over();
-        g
-    }
-}
-
-/// Dropped by a panic while flushing: the flush it had taken is lost, so the store stops.
-struct Broken<'a>(&'a Store);
-
-impl Drop for Broken<'_> {
-    fn drop(&mut self) {
-        self.0.lock().stop();
-    }
-}
-
-impl State {
-    /// Ticks until this node leads and serves: a sole voter waits for nobody, so its clock may
-    /// run ahead of the wall's.
-    fn start(&mut self, clock: &impl Clock) -> io::Result<()> {
-        for _ in 0..START_TICKS {
-            self.replica.advance(clock.now());
-            self.node.tick(&mut self.replica.host(&mut self.events));
-            while std::mem::take(&mut self.events.sync) {
-                self.node.synced(&mut self.replica.host(&mut self.events))?;
-            }
-            self.settle();
-            if self.stopped {
-                let why = match (self.events.fault, self.fault) {
-                    (Some(SealError::Version(v)), _) => {
-                        format!("its entries are in format {v}, which is not read any more")
-                    }
-                    (Some(e), _) => format!("{e:?}"),
-                    (None, Some(f)) => f.to_string(),
-                    (None, None) => "the log failed".to_owned(),
-                };
-                return Err(io::Error::other(format!("the log does not replay: {why}")));
-            }
-            if self.replica.engine().is_some() {
-                return Ok(());
-            }
-        }
-        Err(io::Error::other("the group did not elect this node"))
-    }
-
-    /// After a call on the node: follows its role, drops the log folds made needless, and files
-    /// the commits it settled.
-    pub(crate) fn settle(&mut self) {
-        self.replica.observe(&self.node);
-        self.replica.purge(&mut self.node, &mut self.events);
-        self.fault = self.replica.take_fault().or(self.fault);
-        if self.node.failed() || self.events.fault.is_some() || self.fault.is_some() {
-            self.stop();
-        }
+    /// Files the commits that are settled, and wakes whom that or a lost leadership released.
+    fn settle(&mut self) {
         let mut settled = std::mem::take(&mut self.settled);
         settled.extend(self.replica.take_acked().map(|id| (id, Ok(()))));
         let failed = self.replica.take_failed().into_iter();
@@ -429,24 +154,13 @@ impl State {
             self.file(id, outcome);
         }
         self.settled = settled;
+        let serving = self.replica.tenure().map(|t| t.fence().term);
+        if serving != self.serving {
+            // Whoever waits for a lock or a commit asks again, and learns that nobody will come.
+            self.wake_all();
+            self.serving = serving;
+        }
         self.wake();
-    }
-
-    /// Wakes the oldest commit's session, to write the next flush.
-    fn hand_over(&self) {
-        if let Some(n) = self.committing.iter().find_map(|id| self.sessions.get(id)) {
-            n.notify_one();
-        }
-    }
-
-    /// Ends the store: whoever waits learns that it stopped, a commit on its way that its
-    /// outcome is unknown.
-    pub(crate) fn stop(&mut self) {
-        self.stopped = true;
-        while let Some(&id) = self.committing.front() {
-            self.file(id, Err(StoreError::Unknown));
-        }
-        self.sessions.values().for_each(|n| n.notify_one());
     }
 
     /// Records a commit's outcome and wakes its session, if it still has one.
@@ -461,7 +175,7 @@ impl State {
         }
     }
 
-    fn wake(&mut self) {
+    pub(crate) fn wake(&mut self) {
         let Some(e) = self.replica.engine() else {
             return;
         };
@@ -470,5 +184,132 @@ impl State {
                 n.notify_one();
             }
         }
+    }
+
+    fn wake_all(&self) {
+        self.sessions.values().for_each(|n| n.notify_one());
+    }
+
+    /// Whoever waits learns that the store stopped, a commit on its way that its outcome is
+    /// unknown.
+    fn stop(&mut self) {
+        while let Some(&id) = self.committing.front() {
+            self.file(id, Err(StoreError::Unknown));
+        }
+        self.wake_all();
+    }
+}
+
+/// Everything the lock guards.
+pub(crate) struct State {
+    pub(crate) node: Node<StagedDisk, Keys>,
+    pub(crate) io: Events,
+    pub(crate) groups: Vec<Group>,
+    /// The session that began the last transaction.
+    pub(crate) session: Option<u64>,
+    /// Until when others than that one count as at work.
+    pub(crate) shared_until: SimTime,
+    /// The time up to which the log's clock has ticked.
+    pub(crate) ticked: SimTime,
+    /// A thread is writing a flush outside the lock.
+    pub(crate) flushing: bool,
+    /// The first record that a replica could not apply.
+    fault: Option<RecordError>,
+    /// The log or the replay failed: nothing is served until a restart.
+    pub(crate) stopped: bool,
+}
+
+impl State {
+    pub(crate) fn new(node: Node<StagedDisk, Keys>, groups: Vec<Group>, now: SimTime) -> Self {
+        Self {
+            node,
+            io: Events::default(),
+            groups,
+            session: None,
+            shared_until: SimTime::ZERO,
+            ticked: now,
+            flushing: false,
+            fault: None,
+            stopped: false,
+        }
+    }
+
+    /// A call on the node, and what follows from it for every group.
+    pub(crate) fn call<R>(
+        &mut self,
+        f: impl FnOnce(&mut Node<StagedDisk, Keys>, &mut Hosts<'_>) -> R,
+    ) -> R {
+        let r = f(
+            &mut self.node,
+            &mut Hosts::all(&mut self.groups, &mut self.io),
+        );
+        for at in 0..self.groups.len() {
+            self.settle(at);
+        }
+        r
+    }
+
+    /// The same by the replica of the group at `at`; the caller then calls [`State::settle`].
+    pub(crate) fn of<R>(
+        &mut self,
+        at: usize,
+        f: impl FnOnce(&mut Replica, &mut Node<StagedDisk, Keys>, &mut Hosts<'_>) -> R,
+    ) -> R {
+        let (before, rest) = self.groups.split_at_mut(at);
+        let (group, after) = rest.split_first_mut().expect("a group of this store");
+        let io = &mut self.io;
+        f(
+            &mut group.replica,
+            &mut self.node,
+            &mut Hosts { before, after, io },
+        )
+    }
+
+    /// Follows the role of the group at `at`, drops the log folds made needless, and files the
+    /// commits that are settled.
+    pub(crate) fn settle(&mut self, at: usize) {
+        self.of(at, |r, node, others| {
+            r.observe(node);
+            r.purge(node, others);
+        });
+        let group = &mut self.groups[at];
+        self.fault = group.replica.take_fault().or(self.fault);
+        group.settle();
+        if self.node.failed() || self.io.fault.is_some() || self.fault.is_some() {
+            self.stop();
+        }
+    }
+
+    /// Why the store stopped, in words.
+    pub(crate) fn why(&self) -> String {
+        match (self.io.fault, self.fault) {
+            (Some(SealError::Version(v)), _) => {
+                format!("its entries are in format {v}, which is not read any more")
+            }
+            (Some(e), _) => format!("{e:?}"),
+            (None, Some(f)) => f.to_string(),
+            (None, None) => "the log failed".to_owned(),
+        }
+    }
+
+    /// Wakes a session that waits for its commit, to write the next flush if there is one.
+    pub(crate) fn hand_over(&self) {
+        let waits = |g: &Group| !g.committing.is_empty();
+        if !self.groups.iter().any(waits) || !(self.io.sync || self.node.has_open_window()) {
+            return;
+        }
+        let mut waiting = self.groups.iter().filter_map(|g| {
+            let mut ids = g.committing.iter();
+            ids.find_map(|id| g.sessions.get(id))
+        });
+        if let Some(n) = waiting.next() {
+            n.notify_one();
+        }
+    }
+
+    /// Ends the store.
+    pub(crate) fn stop(&mut self) {
+        self.stopped = true;
+        self.groups.iter_mut().for_each(Group::stop);
     }
 }

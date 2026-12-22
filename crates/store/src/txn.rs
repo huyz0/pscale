@@ -15,9 +15,9 @@ use tokio::sync::Notify;
 use tokio::time::sleep;
 
 use crate::chunk::fill;
-use crate::group::{Committing, Store};
 use crate::merge::is_known;
 use crate::pin::Pin;
+use crate::store::{Committing, Store};
 use crate::{Chunk, StoreError};
 
 /// How long a transaction waits for a lock. They stand in for

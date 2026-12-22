@@ -2,7 +2,7 @@
 
 use pscale_txn::View;
 
-use crate::group::Store;
+use crate::store::Store;
 
 /// A view kept readable ([`Txn::pin`](crate::Txn::pin)).
 pub struct Pin {

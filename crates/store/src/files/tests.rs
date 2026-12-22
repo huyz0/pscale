@@ -25,7 +25,7 @@ async fn at_rest(cell: &mut cell::Cell) -> Store {
 fn a_record_whose_outcome_is_told_is_waited_for_no_more() {
     common::run(async {
         let s = at_rest(&mut cell::Cell::default()).await;
-        assert!(s.lock().sessions.is_empty());
+        assert!(s.lock().groups[0].sessions.is_empty());
     });
 }
 
@@ -35,7 +35,7 @@ fn a_bucket_whose_last_round_failed_has_work() {
     common::run(async {
         let s = at_rest(&mut cell::Cell::default()).await;
         assert!(s.work_on(7).is_none());
-        s.0.files.pace(7, |p| p.failures = 1);
+        s.files().pace(7, |p| p.failures = 1);
         assert!(s.work_on(7).is_some());
     });
 }

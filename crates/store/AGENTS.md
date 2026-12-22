@@ -1,15 +1,15 @@
 # pscale-store: notes for agents
 
-- Nothing under the lock may block, sync or await. A new slow step goes through `blocking`
-  with the guard dropped, as `Store::flush` does.
+- Nothing under the lock may block, sync, send or await. A slow step goes through `blocking` with the
+  guard dropped, as `Store::flush` does; `Locked` sends when dropped.
 - An acknowledgement comes only from `State::settle`, after `Node::synced`. `StagedDisk::sync`
-  must never succeed for a flush nobody synced: `tests/crash.rs` is the check.
-- After every node call run `settle`: a missed one leaves a committer asleep for ever.
-- `Store::shared` is for engine calls through `&Engine` that leave no trace: no timer moves, nobody
-  is woken, and the caller falls back to the exclusive call when it answers `None`.
-- A read asks memory and takes the files in one engine call (`Txn::ask`): files taken at another
-  moment may miss a part that was dropped between.
-- A session is woken through its own `Notify`, whose stored permit makes a wake before the wait
-  safe; do not replace it with a broadcast.
-- Every wait must end if the store stops: `State::stop` wakes all sessions, and the retry fails.
-  A panic with the lock held alone or in a flush stops it too, by whoever locks next (`Store::lock`).
+  must never succeed for a flush nobody synced: `tests/crash.rs` checks it.
+- A call on the node may move every group: use `State::call`, or `State::of` and then `settle`. A missed
+  one leaves a committer asleep.
+- `Store::shared` is for `&Engine` calls that leave no trace; the caller asks alone on `None`.
+- What rests on a lease asks `Member::is_late` first; `tests/members.rs` stalls leaders to check it.
+- A read asks memory and takes the files in one engine call (`Txn::ask`), or a part dropped between
+  is missed.
+- A session is woken by its own `Notify`, whose permit makes an early wake safe: no broadcast.
+- Every wait must end if the store stops: `State::stop` wakes all, and the retry fails. A panic under
+  the lock or in a flush stops it too (`Store::lock`).

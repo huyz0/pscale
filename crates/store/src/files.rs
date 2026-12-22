@@ -9,11 +9,17 @@ use pscale_clock::Timestamp;
 use pscale_fold::{FoldError, Host, Record, Shared, Tenure, Work, later};
 use pscale_sim::SimTime;
 use pscale_sst::zone::NoZones;
-use pscale_txn::{Layout, TxnId};
+use pscale_txlog::Node;
+use pscale_txn::{Layout, Replica, TxnId};
 use tokio::sync::Notify;
 
 use crate::StoreError;
-use crate::group::{Committing, State, Store};
+use crate::disk::StagedDisk;
+use crate::group::Hosts;
+use crate::keys::Keys;
+use crate::store::{Committing, Store};
+
+type Log = Node<StagedDisk, Keys>;
 
 /// The first wait after a failed round of a bucket's work, and the longest, doubling in between.
 const RETRY: Duration = Duration::from_secs(1);
@@ -78,9 +84,9 @@ impl Store {
     /// later, each time it fails twice as much later.
     pub async fn maintain(&self) -> Result<(), FoldError> {
         let mut result = Ok(());
-        for (&bucket, files) in &self.0.files.list {
-            let now = self.0.clock.now();
-            if now < self.0.files.pace(bucket, |p| p.not_before) {
+        for (&bucket, files) in &self.files().list {
+            let now = self.all.clock.now();
+            if now < self.files().pace(bucket, |p| p.not_before) {
                 continue;
             }
             let Some(tenure) = self.work_on(bucket) else {
@@ -91,7 +97,7 @@ impl Store {
                 bucket,
             };
             let done = files.maintain(&tenure, &host).await;
-            self.0.files.pace(bucket, |p| match &done {
+            self.files().pace(bucket, |p| match &done {
                 Ok(again) => {
                     *p = Pace {
                         again: *again,
@@ -116,15 +122,16 @@ impl Store {
         if g.stopped {
             return None;
         }
-        g.replica.advance(self.0.clock.now());
+        let g = &mut g.groups[self.at];
+        g.replica.advance(self.all.clock.now());
         let tenure = g.replica.tenure().cloned()?;
         let (now, folded) = (g.replica.now(), g.replica.folded(bucket) > 0);
-        let pace = self.0.files.pace(bucket, |p| {
+        let pace = self.files().pace(bucket, |p| {
             if p.fence != Some(tenure.fence()) {
                 // An earlier leader may have left objects to delete, if the log, which goes back
                 // to the group's last folds, has one of this bucket: one look at the manifest
                 // once their time has come.
-                let look = later(now, self.0.files.retire_after);
+                let look = later(now, self.files().retire_after);
                 p.again = folded.then_some(look);
                 p.fence = Some(tenure.fence());
             }
@@ -143,26 +150,28 @@ impl Store {
             if g.stopped {
                 return Err(StoreError::Stopped);
             }
+            let g = &g.groups[self.at];
             let tenure = g.replica.tenure().cloned();
             (
                 tenure.ok_or(StoreError::NotServing)?,
                 g.replica.known(bucket),
             )
         };
-        let files = self.0.files.of(bucket).load(&tenure, &known).await;
+        let files = self.files().of(bucket).load(&tenure, &known).await;
         let files = files.map_err(|e| StoreError::from(&e))?;
-        self.shown(|s| s.replica.show_first(&tenure, bucket, files));
+        self.shown(|r| r.show_first(&tenure, bucket, files));
         Ok(())
     }
 
     /// One change of the files shown, then frees the memory they cover without the lock.
-    fn shown(&self, f: impl FnOnce(&mut State)) {
+    fn shown(&self, f: impl FnOnce(&mut Replica)) {
         let mut g = self.lock();
         if g.stopped {
             return;
         }
-        f(&mut g);
-        let gone = g.replica.take_gone();
+        let replica = &mut g.groups[self.at].replica;
+        f(replica);
+        let gone = replica.take_gone();
         drop(g);
         drop(gone);
     }
@@ -192,22 +201,23 @@ impl<'a> BucketHost<'a> {
     async fn append(
         &self,
         tenure: &Tenure,
-        submit: impl FnOnce(&mut State) -> Option<TxnId> + Send,
+        submit: impl FnOnce(&mut Replica, &mut Log, &mut Hosts<'_>) -> Option<TxnId> + Send,
     ) -> Result<(), FoldError> {
         let w = {
             let mut g = self.store.lock();
             if g.stopped {
                 return Err(FoldError::Over);
             }
-            g.replica.advance(self.store.0.clock.now());
-            let id = submit(&mut g);
+            let at = self.store.at;
+            g.groups[at].replica.advance(self.store.all.clock.now());
+            let id = g.of(at, submit);
             let notify = Arc::new(Notify::new());
             if let Some(id) = id {
-                g.sessions.insert(id, notify.clone());
-                g.committing.push_back(id);
+                g.groups[at].sessions.insert(id, notify.clone());
+                g.groups[at].committing.push_back(id);
             }
-            g.settle();
-            let refused = if tenure.is_over() || g.replica.tenure().is_none() {
+            g.settle(at);
+            let refused = if tenure.is_over() || g.groups[at].replica.tenure().is_none() {
                 FoldError::Over
             } else {
                 FoldError::Log
@@ -231,25 +241,26 @@ impl<'a> BucketHost<'a> {
 
 impl Host for BucketHost<'_> {
     fn due(&self) -> bool {
-        self.store.lock().replica.fold_due(self.bucket)
+        let g = self.store.lock();
+        g.groups[self.store.at].replica.fold_due(self.bucket)
     }
 
     fn work(&self) -> Work {
         let mut g = self.store.lock();
-        g.replica.advance(self.store.0.clock.now());
-        let work = g.replica.fold_work(self.bucket);
+        let replica = &mut g.groups[self.store.at].replica;
+        replica.advance(self.store.all.clock.now());
+        let work = replica.fold_work(self.bucket);
         work.expect("the layout's bucket")
     }
 
     fn random(&self) -> u128 {
-        let random = self.store.0.files.random.as_ref();
+        let random = self.store.files().random.as_ref();
         random.expect("a store with files")()
     }
 
     async fn log(&self, tenure: &Tenure, record: Record) -> Result<(), FoldError> {
-        self.append(tenure, |s| {
-            s.replica
-                .log_record(tenure, &record, &mut s.node, &mut s.events)
+        self.append(tenure, |r, log, others| {
+            r.log_record(tenure, &record, log, others)
         })
         .await
     }
@@ -261,23 +272,22 @@ impl Host for BucketHost<'_> {
         folds: Vec<Fold>,
         settled: u64,
     ) -> Result<(), FoldError> {
-        self.append(tenure, |s| {
-            s.replica.log_installed(
+        self.append(tenure, |r, log, others| {
+            r.log_installed(
                 tenure,
                 self.bucket,
                 freeze_index,
                 folds,
                 settled,
-                &mut s.node,
-                &mut s.events,
+                log,
+                others,
             )
         })
         .await
     }
 
     fn show(&self, tenure: &Tenure, files: Option<Arc<Files>>) {
-        self.store
-            .shown(|s| s.replica.show(tenure, self.bucket, files));
+        self.store.shown(|r| r.show(tenure, self.bucket, files));
     }
 }
 

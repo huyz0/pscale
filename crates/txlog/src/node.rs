@@ -295,6 +295,11 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         self.pump(host);
     }
 
+    /// Whether [`Node::close_windows`] has something to close.
+    pub fn has_open_window(&self) -> bool {
+        self.groups.values().any(|g| !g.window.recs.is_empty())
+    }
+
     /// Closes every open window: one entry per group (the `txlog.window` timer).
     pub fn close_windows(&mut self, host: &mut impl Host) {
         self.ids.clear();

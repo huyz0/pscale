@@ -80,8 +80,9 @@ impl StagedDisk {
         }
     }
 
-    pub(crate) fn start_staging(&mut self) {
-        self.staging = true;
+    /// Whether writes are staged from now on, or go to the disk at once.
+    pub(crate) fn stage(&mut self, staging: bool) {
+        self.staging = staging;
     }
 
     /// The flush to write and sync outside the lock.
@@ -154,7 +155,7 @@ mod tests {
         d.create(1).unwrap();
         d.write_at(1, 0, &[1; 4096]).unwrap();
         d.sync(1).unwrap();
-        d.start_staging();
+        d.stage(true);
         d.write_at(1, 4096, &[2; 4096]).unwrap();
         assert!(d.sync(1).is_err(), "nobody synced it");
         assert!(d.write_at(1, 8192, &[3; 4096]).is_err(), "one at a time");

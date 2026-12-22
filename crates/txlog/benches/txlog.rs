@@ -7,15 +7,18 @@
 use std::alloc::System;
 use std::collections::BTreeMap;
 use std::hint::black_box;
+use std::sync::Arc;
 
+use bytes::Bytes;
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use pscale_crypto::Key;
 use pscale_crypto::module::ModuleAead;
-use pscale_raft::{Config, Index, Membership, NodeId, Role, Term};
+use pscale_raft::{Body, Config, Entry, EntryKind, Index, Membership, Message, NodeId, Role, Term};
 use pscale_sim::{Entropy, LogDisk};
+use pscale_txlog::wire::{decode, encode};
 use pscale_txlog::{
-    Applied, Batch, Ciphers, ConfigRequest, Dropped, GroupId, Host, Node, SealError, Sealer,
-    Settings,
+    Applied, Batch, Ciphers, ConfigRequest, Dropped, Envelope, GroupId, Host, Node, SealError,
+    Sealer, Settings,
 };
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
@@ -250,5 +253,49 @@ fn bench(c: &mut Criterion) {
     g.finish();
 }
 
-criterion_group!(benches, bench);
+/// What a leader sends each follower for one window, and the follower's reading of it.
+fn wire(c: &mut Criterion) {
+    let entry = |bytes| Entry {
+        term: 3,
+        index: 8,
+        kind: EntryKind::Normal,
+        data: Bytes::from(vec![7; bytes]),
+    };
+    let mut g = c.benchmark_group("wire");
+    for (name, bytes) in [("window of 25 KB", 25_000), ("window of 1 MiB", 1 << 20)] {
+        let body = Body::Append {
+            prev_index: 7,
+            prev_term: 3,
+            entries: Arc::from([entry(bytes)]),
+            commit: 7,
+            ctx: 1,
+        };
+        let msg = Message {
+            from: 1,
+            to: 2,
+            term: 3,
+            epoch: 0,
+            body,
+        };
+        let (batch, mut out) = (vec![Envelope { group: 1, msg }], Vec::new());
+        g.throughput(Throughput::Bytes(bytes as u64));
+        per_window(name, 0, || {
+            encode(black_box(&batch), &mut out);
+        });
+        g.bench_function(format!("encode/{name}"), |b| {
+            b.iter(|| encode(black_box(&batch), &mut out))
+        });
+        let sent = Bytes::from(out.clone());
+        // The batch, and the entries as they are read and as they are shared.
+        per_window(name, 3, || {
+            black_box(decode(1, 2, sent.clone()).unwrap());
+        });
+        g.bench_function(format!("decode/{name}"), |b| {
+            b.iter(|| decode(1, 2, black_box(sent.clone())).unwrap())
+        });
+    }
+    g.finish();
+}
+
+criterion_group!(benches, bench, wire);
 criterion_main!(benches);
