@@ -1,7 +1,7 @@
 # pscale-sql: surviving mutants
 
 The mutants `cargo mutants` leaves alive in `pscale-sql` on the merged tree, each with why no
-test tells it from the original (AC-54); totals and method are in VERIFIED.md. Each entry is
+test tells it from the original (AC-54); totals and method are in [VERIFIED.md](VERIFIED.md). Each entry is
 `file:line:column: mutation`, as cargo-mutants names it.
 
 | Survivors | Why they survive |
