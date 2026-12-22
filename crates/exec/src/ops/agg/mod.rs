@@ -12,6 +12,7 @@ mod distinct;
 #[cfg(test)]
 mod distinct_tests;
 mod reserve;
+mod single;
 mod state;
 #[cfg(test)]
 mod state_tests;

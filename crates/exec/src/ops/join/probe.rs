@@ -1,44 +1,61 @@
-//! Probing: the candidate right rows of each left row, by hash chain or,
-//! for a nested loop, every right row.
+//! Probing: the candidate right rows of each left row, by hash slot or,
+//! for a nested loop, every right row. A cursor is a position in the
+//! slot's run of rows (for a nested loop, the right row itself).
 
-use super::{Join, NONE};
+use super::{Build, Join, NONE};
+use crate::batch::BATCH_ROWS;
 use crate::ops::{OUT_ROWS, hash};
 
 impl Join {
-    /// The first right row in the chain of the left row at `rows[i]`.
+    /// The end of the candidates of the left row at `rows[i]`: its slot's
+    /// last position plus one, or, for a nested loop, the right row count.
+    fn end(&self, i: usize) -> u32 {
+        let b = &self.build;
+        if self.right_keys.is_empty() {
+            b.rows as u32
+        } else {
+            b.starts[((self.phashes[i] as usize) & (b.starts.len() - 2)) + 1]
+        }
+    }
+
+    /// The first candidate position of the left row at `rows[i]`.
     pub(super) fn first(&self, i: usize) -> u32 {
         let b = &self.build;
-        if !self.right_keys.is_empty() {
-            b.heads[(self.phashes[i] as usize) & (b.heads.len() - 1)]
-        } else if b.rows > 0 {
+        let p = if self.right_keys.is_empty() {
             0
         } else {
-            NONE
-        }
+            b.starts[(self.phashes[i] as usize) & (b.starts.len() - 2)]
+        };
+        if p < self.end(i) { p } else { NONE }
     }
 
-    /// The right row after `c` in its chain.
-    pub(super) fn after(&self, c: u32) -> u32 {
-        let b = &self.build;
-        if !self.right_keys.is_empty() {
-            b.next[c as usize]
-        } else if (c as usize) + 1 < b.rows {
-            c + 1
+    /// The candidate position after `p` of the left row at `rows[i]`.
+    pub(super) fn after(&self, i: usize, p: u32) -> u32 {
+        if p + 1 < self.end(i) { p + 1 } else { NONE }
+    }
+
+    /// The right row at candidate position `p`.
+    pub(super) fn right(&self, p: u32) -> u32 {
+        if self.right_keys.is_empty() {
+            p
         } else {
-            NONE
+            self.build.order[p as usize]
         }
     }
 
-    /// Whether right row `c` has the keys of the left row at `rows[i]` (a
-    /// null left key matching no right row, whose keys are never null).
-    pub(super) fn hit(&self, i: usize, c: u32) -> bool {
-        let (b, r) = (&self.build, c as usize);
+    /// Whether the right row at position `p` has the keys of the left row
+    /// at `rows[i]` (a null left key matching no right row, whose keys are
+    /// never null).
+    pub(super) fn hit(&self, i: usize, p: u32) -> bool {
+        let b = &self.build;
         self.right_keys.is_empty()
-            || (b.hashes[r] == self.phashes[i]
-                && b.keys
+            || (b.hashes[p as usize] == self.phashes[i] && {
+                let r = b.order[p as usize] as usize;
+                b.keys
                     .iter()
                     .enumerate()
-                    .all(|(n, k)| hash::eq_at(self.pkey(n), self.rows[i] as usize, k, r)))
+                    .all(|(n, k)| hash::eq_at(self.pkey(n), self.rows[i] as usize, k, r))
+            })
     }
 
     /// Fills `pl`/`pr` with up to `OUT_ROWS` matching pairs from the
@@ -55,9 +72,9 @@ impl Join {
             while c != NONE && self.pl.len() < OUT_ROWS {
                 if self.hit(self.at, c) {
                     self.pl.push(self.rows[self.at]);
-                    self.pr.push(c);
+                    self.pr.push(self.right(c));
                 }
-                c = self.after(c);
+                c = self.after(self.at, c);
             }
             if c != NONE {
                 self.chain = c;
@@ -98,10 +115,10 @@ impl Join {
                 while c != NONE && took < each && self.pl.len() < OUT_ROWS {
                     if self.hit(i, c) {
                         self.pl.push(self.rows[i]);
-                        self.pr.push(c);
+                        self.pr.push(self.right(c));
                         took += 1;
                     }
-                    c = self.after(c);
+                    c = self.after(i, c);
                 }
                 self.tried[i] = c;
             }
@@ -126,5 +143,59 @@ impl Join {
             self.tail += 1;
         }
         !self.pl.is_empty()
+    }
+}
+
+impl Build {
+    /// Lays the rows out by hash slot (`slots` of them, a power of two),
+    /// each hash cut to `mask`. Hashed twice, a chunk at a time, so no
+    /// row-order copy of the hashes is held beside them: the caller has
+    /// charged the starts, order and hashes, and a chunk of row numbers
+    /// and of hashes.
+    pub(super) fn slot(&mut self, slots: usize, mask: u64) {
+        let n = self.rows;
+        self.starts = vec![0; slots + 1];
+        self.order = vec![0; n];
+        self.hashes = vec![0; n];
+        let mut at: Vec<u32> = Vec::with_capacity(BATCH_ROWS);
+        let mut chunk: Vec<u64> = Vec::with_capacity(BATCH_ROWS);
+        let mut hashed = |start: usize, chunk: &mut Vec<u64>| {
+            let end = (start + BATCH_ROWS).min(n);
+            at.clear();
+            at.extend(start as u32..end as u32);
+            chunk.clear();
+            chunk.resize(end - start, 0);
+            for k in &self.keys {
+                hash::hash_column(k, &at, chunk);
+            }
+            for h in chunk.iter_mut() {
+                *h = hash::finish(*h) & mask;
+            }
+        };
+        // Each slot's end: its count, summed.
+        for start in (0..n).step_by(BATCH_ROWS) {
+            hashed(start, &mut chunk);
+            for &h in &chunk {
+                self.starts[(h as usize) & (slots - 1)] += 1;
+            }
+        }
+        let mut sum = 0;
+        for s in &mut self.starts[..slots] {
+            sum += *s;
+            *s = sum;
+        }
+        self.starts[slots] = sum;
+        // Each row placed before the rows already in its slot, so a
+        // chain runs newest first as Postgres's hash buckets do: a semi
+        // join stops at the same pair. The slots' ends become starts.
+        for start in (0..n).step_by(BATCH_ROWS) {
+            hashed(start, &mut chunk);
+            for (i, &h) in chunk.iter().enumerate() {
+                let s = &mut self.starts[(h as usize) & (slots - 1)];
+                *s -= 1;
+                self.order[*s as usize] = (start + i) as u32;
+                self.hashes[*s as usize] = h;
+            }
+        }
     }
 }

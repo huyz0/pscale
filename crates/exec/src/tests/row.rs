@@ -198,3 +198,144 @@ fn a_decoder_keeps_validity_right_across_batches() {
     d.finish(&mut cols);
     assert!(cols[0].validity.is_none());
 }
+
+/// A cursor over encoded rows, as a scan's source hands them out.
+struct Encoded(Vec<Vec<u8>>, usize);
+
+impl crate::ops::RowCursor for Encoded {
+    fn next_row(&mut self) -> crate::error::Result<Option<&[u8]>> {
+        self.1 += 1;
+        Ok(self.0.get(self.1 - 1).map(Vec::as_slice))
+    }
+}
+
+/// Schemas of every column order, runs of up to 12 fixed-width columns
+/// first (the decoder reads at most 8 by their null byte), decoded a
+/// batch at a time from a cursor: the values, nulls included, are the
+/// input's, the batches split anywhere.
+#[test]
+fn rows_decode_in_batches_whatever_the_column_order() {
+    use crate::testgen::{schema, value};
+    let all = schema();
+    let fixed: Vec<_> = all
+        .iter()
+        .filter(|f| !matches!(f.ty.kind.name(), "text" | "bytea" | "bpchar"))
+        .cloned()
+        .collect();
+    for seed in 0..200 {
+        let mut rng = Rng::new(seed);
+        let lead = rng.below(13) as usize;
+        let mut s: Vec<Field> = (0..lead).map(|_| rng.pick(&fixed)).collect();
+        for _ in 0..rng.below(6) {
+            s.push(rng.pick(&all));
+        }
+        if s.is_empty() {
+            s.push(rng.pick(&all));
+        }
+        let wanted: Vec<bool> = s.iter().map(|_| !rng.chance(4)).collect();
+        let n = 1 + rng.below(90) as usize;
+        let rows: Vec<Vec<Datum>> = (0..n)
+            .map(|_| {
+                s.iter()
+                    .map(|f| {
+                        if rng.chance(3) {
+                            Datum::Null
+                        } else {
+                            value(&mut rng, f.ty.kind)
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        let encoded = rows
+            .iter()
+            .map(|r| {
+                let mut b = Vec::new();
+                encode(r, &s, &mut b).unwrap();
+                b
+            })
+            .collect();
+        let mut cursor = Encoded(encoded, 0);
+        let mut d = Decoder::new(&s, &wanted).unwrap();
+        let mut done = 0;
+        while done < n {
+            let mut cols = columns(&s);
+            let max = 1 + rng.below(40) as usize;
+            let (got, end) = d.rows(&mut cursor, &mut cols, max).unwrap();
+            d.finish(&mut cols);
+            assert_eq!(end, got < max, "seed {seed}");
+            for (c, col) in cols.iter().enumerate() {
+                if !wanted[c] {
+                    assert!(col.is_empty());
+                    continue;
+                }
+                assert_eq!(col.len(), got);
+                for i in 0..got {
+                    assert_eq!(
+                        format!("{:?}", col.datum(i)),
+                        format!("{:?}", rows[done + i][c]),
+                        "seed {seed} col {c} row {}",
+                        done + i
+                    );
+                }
+            }
+            done += got;
+        }
+    }
+}
+
+/// Nine fixed-width columns, then a string: every cut of a row, nulls in
+/// the first eight or not, is `XX001`.
+#[test]
+fn a_cut_row_with_a_fixed_prefix_is_an_error() {
+    let mut schema: Vec<Field> = (0..9)
+        .map(|i| Field::new(format!("c{i}"), SqlType::INT8, true))
+        .collect();
+    schema.push(Field::new("t", SqlType::TEXT, true));
+    let all = vec![true; schema.len()];
+    for nulls in [0u32, 0b1010_0101, 0b1_1111_1111] {
+        let row: Vec<Datum> = (0..10)
+            .map(|i| {
+                if nulls >> i & 1 == 1 {
+                    Datum::Null
+                } else if i == 9 {
+                    Datum::Text("abc".into())
+                } else {
+                    Datum::Int8(i64::from(i) * 1000 - 3)
+                }
+            })
+            .collect();
+        let mut good = Vec::new();
+        encode(&row, &schema, &mut good).unwrap();
+        let mut cols = columns(&schema);
+        decode_into(&good, &schema, &all, &mut cols).unwrap();
+        for (c, want) in row.iter().enumerate() {
+            assert_eq!(format!("{:?}", cols[c].datum(0)), format!("{want:?}"));
+        }
+        for cut in 0..good.len() {
+            let e = decode_into(&good[..cut], &schema, &all, &mut columns(&schema)).unwrap_err();
+            assert_eq!(
+                e.state,
+                SqlState::DataCorrupted,
+                "nulls {nulls:b} cut {cut}"
+            );
+        }
+    }
+}
+
+/// A boolean byte past 1 among the leading fixed-width columns, read by
+/// offset, is `XX001` as it is after a string.
+#[test]
+fn a_bad_boolean_in_the_fixed_prefix_is_an_error() {
+    let schema = [
+        Field::new("b", SqlType::BOOL, true),
+        Field::new("a", SqlType::INT4, true),
+        Field::new("t", SqlType::TEXT, true),
+    ];
+    let mut buf = Vec::new();
+    let row = [Datum::Bool(true), Datum::Int4(5), Datum::Text("x".into())];
+    encode(&row, &schema, &mut buf).unwrap();
+    buf[3] = 2; // count, bitmap, then the boolean
+    let e = decode_into(&buf, &schema, &[true; 3], &mut columns(&schema)).unwrap_err();
+    assert_eq!(e.state, SqlState::DataCorrupted);
+}

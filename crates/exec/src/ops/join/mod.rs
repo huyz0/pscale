@@ -42,9 +42,13 @@ struct Build {
     keys: Vec<Column>,
     /// Every right column, plus one null row at the end.
     cols: Vec<Column>,
-    /// Chain heads by hash slot, and each row's next row in its chain.
-    heads: Vec<u32>,
-    next: Vec<u32>,
+    /// The rows of each hash slot's chain, contiguous: slot `s`'s chain
+    /// is `order[starts[s]..starts[s + 1]]`, newest row first, and
+    /// `hashes` holds each position's row's hash. A chain is walked by
+    /// position, so the walk reads memory in order instead of following
+    /// links.
+    starts: Vec<u32>,
+    order: Vec<u32>,
     hashes: Vec<u64>,
     rows: usize,
 }
@@ -70,10 +74,12 @@ pub struct Join {
     /// Pairs gathered for a semi or anti join's residual.
     scratch: Batch,
     phashes: Vec<u64>,
-    /// The next row of `rows` and its next candidate (`NONE`: start).
+    /// The next row of `rows` and its next candidate position (`NONE`:
+    /// start).
     at: usize,
     chain: u32,
-    /// Per position in `rows`: the next right row to try (semi, anti).
+    /// Per position in `rows`: the next candidate position to try (semi,
+    /// anti).
     tried: Vec<u32>,
     /// Positions in `rows` still open (semi, anti).
     open: Vec<u32>,
@@ -190,30 +196,8 @@ impl Join {
             (2 * n).next_power_of_two().max(16)
         };
         if slots > 0 {
-            // Heads, next links and hashes, plus a chunk of row numbers.
-            r.grow(slots * 4 + n * 12 + BATCH_ROWS * 4)?;
-            b.heads = vec![NONE; slots];
-            b.next = vec![NONE; n];
-            b.hashes = vec![0; n];
-            let mut at: Vec<u32> = Vec::with_capacity(BATCH_ROWS);
-            for start in (0..n).step_by(BATCH_ROWS) {
-                let end = (start + BATCH_ROWS).min(n);
-                at.clear();
-                at.extend(start as u32..end as u32);
-                for k in &b.keys {
-                    hash::hash_column(k, &at, &mut b.hashes[start..end]);
-                }
-            }
-            // Each row pushed on its chain's head, so a chain runs newest
-            // first as Postgres's hash buckets do: a semi join stops at
-            // the same pair.
-            for i in 0..n {
-                let h = hash::finish(b.hashes[i]) & self.hash_mask;
-                b.hashes[i] = h;
-                let s = (h as usize) & (slots - 1);
-                b.next[i] = b.heads[s];
-                b.heads[s] = i as u32;
-            }
+            r.grow((slots + 1) * 4 + n * 12 + BATCH_ROWS * 12)?;
+            b.slot(slots, self.hash_mask);
         }
         for c in &mut b.cols {
             c.push(&Datum::Null)?;

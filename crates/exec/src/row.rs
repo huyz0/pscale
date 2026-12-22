@@ -155,6 +155,37 @@ pub struct Decoder {
     steps: Vec<Step>,
     /// `(column, row)` of each null appended since the last `finish`.
     nulls: Vec<(u32, u32)>,
+    /// The leading fixed-width columns (at most 8, before the first
+    /// string), read at offsets looked up by their null bitmap byte rather
+    /// than found by walking the row.
+    prefix: Prefix,
+}
+
+/// The fixed-width columns a row value starts with: at most 8, so their
+/// nulls are one bitmap byte, and each of the 256 bytes has its offsets.
+#[derive(Debug, Default)]
+struct Prefix {
+    /// How many columns.
+    cols: usize,
+    /// `(column, step)` of each wanted one.
+    wanted: Vec<(usize, Step)>,
+    /// For each null byte (the prefix's bits), each wanted column's
+    /// offset, then the prefix's length: `wanted.len() + 1` entries.
+    offsets: Vec<u32>,
+}
+
+/// The width of a fixed-width step, `None` for a string.
+fn width(step: Step) -> Option<usize> {
+    Some(match step {
+        Step::Skip(w) => w,
+        Step::Bool => 1,
+        Step::I16 => 2,
+        Step::I32 | Step::F32 | Step::Oid => 4,
+        Step::I64 | Step::F64 => 8,
+        Step::Uuid => 16,
+        Step::Numeric => 18,
+        Step::SkipVar | Step::Bytes | Step::Bytea => return None,
+    })
 }
 
 impl Decoder {
@@ -193,10 +224,38 @@ impl Decoder {
                     (k, _) => return Err(ExecError::unsupported(format!("type {}", k.name()))),
                 })
             })
-            .collect::<Result<_>>()?;
+            .collect::<Result<Vec<Step>>>()?;
+        let widths: Vec<usize> = steps.iter().take(8).map_while(|&s| width(s)).collect();
+        let mut prefix = Prefix {
+            cols: widths.len(),
+            ..Prefix::default()
+        };
+        for (i, &step) in steps.iter().enumerate().take(prefix.cols) {
+            if !matches!(step, Step::Skip(_)) {
+                prefix.wanted.push((i, step));
+            }
+        }
+        if prefix.cols > 0 {
+            let per = prefix.wanted.len() + 1;
+            prefix.offsets.reserve_exact(256 * per);
+            for mask in 0..256usize {
+                let mut at = 0;
+                let mut wanted = prefix.wanted.iter().map(|&(i, _)| i).peekable();
+                for (i, &w) in widths.iter().enumerate() {
+                    if wanted.next_if_eq(&i).is_some() {
+                        prefix.offsets.push(at as u32);
+                    }
+                    if mask >> i & 1 == 0 {
+                        at += w;
+                    }
+                }
+                prefix.offsets.push(at as u32);
+            }
+        }
         Ok(Decoder {
             steps,
             nulls: Vec::new(),
+            prefix,
         })
     }
 
@@ -206,12 +265,44 @@ impl Decoder {
         self.nulls.clear();
     }
 
+    /// Decodes up to `max` rows from `cursor` into `cols`; returns how many,
+    /// and whether the cursor is at its end. On an error the batch is
+    /// abandoned, as with `row`.
+    pub fn rows(
+        &mut self,
+        cursor: &mut dyn crate::ops::RowCursor,
+        cols: &mut [Column],
+        max: usize,
+    ) -> Result<(usize, bool)> {
+        let base = self.base(cols);
+        for n in 0..max {
+            match cursor.next_row()? {
+                Some(row) => self.decode(row, cols, base + n as u32)?,
+                None => return Ok((n, true)),
+            }
+        }
+        Ok((max, false))
+    }
+
     /// Decodes one row value and appends it to `cols` (the table's
     /// columns in order; only the wanted ones are touched). On an error
     /// the columns may hold part of the row: the batch is abandoned.
     /// `finish` must run before the columns are read.
-    #[inline]
     pub fn row(&mut self, bytes: &[u8], cols: &mut [Column]) -> Result<()> {
+        let at = self.base(cols);
+        self.decode(bytes, cols, at)
+    }
+
+    /// The row number the next row decodes to: every wanted column holds
+    /// as many rows as the others.
+    fn base(&self, cols: &[Column]) -> u32 {
+        let wanted = self.steps.iter().zip(cols);
+        let mut wanted = wanted.filter(|(s, _)| !matches!(s, Step::Skip(_) | Step::SkipVar));
+        wanted.next().map_or(0, |(_, c)| c.len() as u32)
+    }
+
+    #[inline(always)]
+    fn decode(&mut self, bytes: &[u8], cols: &mut [Column], at: u32) -> Result<()> {
         let mut r = Reader { rest: bytes };
         let n = usize::from(u16::from_le_bytes(r.array()?));
         if n != self.steps.len() || n > cols.len() {
@@ -221,10 +312,29 @@ impl Decoder {
             )));
         }
         let nulls = r.take(n.div_ceil(8))?;
-        for (i, (&step, c)) in self.steps.iter().zip(cols.iter_mut()).enumerate() {
+        let mut start = 0;
+        if self.prefix.cols > 0 {
+            let mask = usize::from(nulls[0]) & ((1 << self.prefix.cols) - 1);
+            let per = self.prefix.wanted.len() + 1;
+            let offsets = &self.prefix.offsets[mask * per..(mask + 1) * per];
+            let body = r.take(offsets[per - 1] as usize)?;
+            for (&(i, step), &off) in self.prefix.wanted.iter().zip(offsets) {
+                let c = &mut cols[i];
+                if mask >> i & 1 == 1 {
+                    self.nulls.push((i as u32, at));
+                    push_default(&mut c.values)?;
+                } else {
+                    fixed(step, &body[off as usize..], &mut c.values)?;
+                }
+            }
+            start = self.prefix.cols;
+        }
+        let cols = &mut cols[..n];
+        for i in start..n {
+            let (step, c) = (self.steps[i], &mut cols[i]);
             if nulls[i / 8] >> (i % 8) & 1 == 1 {
                 if !matches!(step, Step::Skip(_) | Step::SkipVar) {
-                    self.nulls.push((i as u32, c.len() as u32));
+                    self.nulls.push((i as u32, at));
                     push_default(&mut c.values)?;
                 }
                 continue;
@@ -311,6 +421,38 @@ impl Decoder {
         }
         self.nulls.clear();
     }
+}
+
+/// Appends the fixed-width value at the start of `v` (at least as long as
+/// the step's width) to `out`.
+#[inline(always)]
+fn fixed(step: Step, v: &[u8], out: &mut Values) -> Result<()> {
+    fn le<const N: usize>(v: &[u8]) -> [u8; N] {
+        let mut a = [0; N];
+        a.copy_from_slice(&v[..N]);
+        a
+    }
+    match (step, out) {
+        (Step::Bool, Values::Bool(out)) => {
+            if v[0] > 1 {
+                return Err(corrupt("a boolean byte past 1".into()));
+            }
+            out.push(v[0]);
+        }
+        (Step::I16, Values::I16(out)) => out.push(i16::from_le_bytes(le(v))),
+        (Step::I32, Values::I32(out)) => out.push(i32::from_le_bytes(le(v))),
+        (Step::I64, Values::I64(out)) => out.push(i64::from_le_bytes(le(v))),
+        (Step::F64, Values::F64(out)) => out.push(f64::from_le_bytes(le(v))),
+        (Step::F32, Values::F32(out)) => out.push(f32::from_le_bytes(le(v))),
+        (Step::Oid, Values::I64(out)) => out.push(i64::from(u32::from_le_bytes(le(v)))),
+        (Step::Uuid, Values::U128(out)) => out.push(u128::from_be_bytes(le(v))),
+        (Step::Numeric, Values::Numeric(out)) => out.push(Numeric {
+            mantissa: i128::from_le_bytes(le(v)),
+            scale: u16::from_le_bytes(le(&v[16..])),
+        }),
+        _ => return Err(corrupt("a column of another type".into())),
+    }
+    Ok(())
 }
 
 /// Decodes one row value and appends it to `cols`, which hold the table's
