@@ -1,0 +1,1743 @@
+> 0 SELECT 1 AS one WHERE 1 IN (SELECT 1)
+columns one:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 1 SELECT 1 AS zero WHERE 1 NOT IN (SELECT 1)
+columns zero:23:4:-1:0
+done SELECT 0
+ready I
+> 2 SELECT 1 AS zero WHERE 1 IN (SELECT 2)
+columns zero:23:4:-1:0
+done SELECT 0
+ready I
+> 3 SELECT * FROM (SELECT 1 AS x) ss
+columns x:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 4 SELECT * FROM ((SELECT 1 AS x)) ss
+columns x:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 5 SELECT * FROM ((SELECT 1 AS x)), ((SELECT * FROM ((SELECT 2 AS y))))
+columns x:23:4:-1:0 y:23:4:-1:0
+row 1 | 2
+done SELECT 1
+ready I
+> 6 (SELECT 2) UNION SELECT 2
+columns ?column?:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 7 ((SELECT 2)) UNION SELECT 2
+columns ?column?:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 8 SELECT ((SELECT 2) UNION SELECT 2)
+columns ?column?:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 9 SELECT (((SELECT 2)) UNION SELECT 2)
+columns ?column?:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 10 SELECT (SELECT ARRAY[1,2,3])[1]
+columns array:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 11 SELECT ((SELECT ARRAY[1,2,3]))[2]
+columns array:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> 12 SELECT (((SELECT ARRAY[1,2,3])))[3]
+columns array:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> 13 CREATE TABLE SUBSELECT_TBL (
+done CREATE TABLE
+ready I
+> 14 INSERT INTO SUBSELECT_TBL VALUES (1, 2, 3)
+done INSERT 0 1
+ready I
+> 15 INSERT INTO SUBSELECT_TBL VALUES (2, 3, 4)
+done INSERT 0 1
+ready I
+> 16 INSERT INTO SUBSELECT_TBL VALUES (3, 4, 5)
+done INSERT 0 1
+ready I
+> 17 INSERT INTO SUBSELECT_TBL VALUES (1, 1, 1)
+done INSERT 0 1
+ready I
+> 18 INSERT INTO SUBSELECT_TBL VALUES (2, 2, 2)
+done INSERT 0 1
+ready I
+> 19 INSERT INTO SUBSELECT_TBL VALUES (3, 3, 3)
+done INSERT 0 1
+ready I
+> 20 INSERT INTO SUBSELECT_TBL VALUES (6, 7, 8)
+done INSERT 0 1
+ready I
+> 21 INSERT INTO SUBSELECT_TBL VALUES (8, 9, NULL)
+done INSERT 0 1
+ready I
+> 22 SELECT * FROM SUBSELECT_TBL
+columns f1:23:4:-1:0 f2:23:4:-1:0 f3:701:8:-1:0
+row 1 | 1 | 1
+row 1 | 2 | 3
+row 2 | 2 | 2
+row 2 | 3 | 4
+row 3 | 3 | 3
+row 3 | 4 | 5
+row 6 | 7 | 8
+row 8 | 9 | null
+done SELECT 8
+ready I
+> 23 SELECT f1 AS "Constant Select" FROM SUBSELECT_TBL
+columns Constant Select:23:4:-1:0
+row 1
+row 1
+done SELECT 2
+ready I
+> 24 SELECT f1 AS "Uncorrelated Field" FROM SUBSELECT_TBL
+columns Uncorrelated Field:23:4:-1:0
+row 1
+row 1
+row 2
+row 2
+row 3
+row 3
+done SELECT 6
+ready I
+> 25 SELECT f1 AS "Uncorrelated Field" FROM SUBSELECT_TBL
+columns Uncorrelated Field:23:4:-1:0
+row 1
+row 1
+row 2
+row 2
+row 3
+row 3
+done SELECT 6
+ready I
+> 26 SELECT f1, f2
+columns f1:23:4:-1:0 f2:23:4:-1:0
+row 1 | 2
+row 6 | 7
+row 8 | 9
+done SELECT 3
+ready I
+> 27 SELECT f1 AS "Correlated Field", f2 AS "Second Field"
+columns Correlated Field:23:4:-1:0 Second Field:23:4:-1:0
+row 1 | 1
+row 1 | 2
+row 2 | 2
+row 2 | 3
+row 3 | 3
+row 3 | 4
+done SELECT 6
+ready I
+> 28 SELECT f1 AS "Correlated Field", f3 AS "Second Field"
+columns Correlated Field:23:4:-1:0 Second Field:701:8:-1:0
+row 1 | 1
+row 2 | 2
+row 2 | 4
+row 3 | 3
+row 3 | 5
+done SELECT 5
+ready I
+> 29 SELECT f1 AS "Correlated Field", f3 AS "Second Field"
+columns Correlated Field:23:4:-1:0 Second Field:701:8:-1:0
+row 1 | 3
+row 2 | 4
+row 3 | 5
+row 6 | 8
+done SELECT 4
+ready I
+> 30 SELECT f1 AS "Correlated Field"
+columns Correlated Field:23:4:-1:0
+row 1
+row 2
+row 2
+row 3
+row 3
+done SELECT 5
+ready I
+> 31 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row           Output: subselect_tbl.f1, subselect_tbl.f2
+row     ->  Result
+row   Output: (((1 = (SubPlan 1).col1) AND (2 = (SubPlan 1).col2)))
+row   SubPlan 1
+row Seq Scan on public.subselect_tbl
+done EXPLAIN
+ready I
+> 32 SELECT ROW(1, 2) = (SELECT f1, f2) AS eq FROM SUBSELECT_TBL
+columns eq:16:1:-1:0
+row f
+row f
+row f
+row f
+row f
+row f
+row f
+row t
+done SELECT 8
+ready I
+> 33 EXPLAIN (VERBOSE, COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row           Output: 3, 4
+row     ->  Result
+row   InitPlan 1
+row   Output: ((1 = (InitPlan 1).col1) AND (2 = (InitPlan 1).col2))
+row Seq Scan on public.subselect_tbl
+done EXPLAIN
+ready I
+> 34 SELECT ROW(1, 2) = (SELECT 3, 4) AS eq FROM SUBSELECT_TBL
+columns eq:16:1:-1:0
+row f
+row f
+row f
+row f
+row f
+row f
+row f
+row f
+done SELECT 8
+ready I
+> 35 SELECT ROW(1, 2) = (SELECT f1, f2 FROM SUBSELECT_TBL)
+columns ?column?:16:1:-1:0
+error | S ERROR | C 21000 | M more than one row returned by a subquery used as an expression
+ready I
+> 36 SELECT count FROM (SELECT COUNT(DISTINCT name) FROM road)
+error | S ERROR | C 42P01 | M relation "road" does not exist | P 53
+ready I
+> 37 SELECT COUNT(*) FROM (SELECT DISTINCT name FROM road)
+error | S ERROR | C 42P01 | M relation "road" does not exist | P 49
+ready I
+> 38 SELECT * FROM (SELECT * FROM int4_tbl), (VALUES (123456)) WHERE f1 = column1
+columns f1:23:4:-1:0 column1:23:4:-1:0
+row 123456 | 123456
+done SELECT 1
+ready I
+> 39 CREATE VIEW view_unnamed_ss AS
+done CREATE VIEW
+ready I
+> 40 SELECT * FROM view_unnamed_ss
+columns a1:23:4:-1:0 q1:20:8:-1:0 q2:20:8:-1:0
+row 0 | 123 | 456
+row 0 | 123 | 4567890123456789
+row 0 | 4567890123456789 | -4567890123456789
+row 0 | 4567890123456789 | 123
+row 0 | 4567890123456789 | 4567890123456789
+done SELECT 5
+ready I
+> 41 DROP VIEW view_unnamed_ss
+done DROP VIEW
+ready I
+> 42 CREATE VIEW view_unnamed_ss_locking AS
+done CREATE VIEW
+ready I
+> 43 DROP VIEW view_unnamed_ss_locking
+done DROP VIEW
+ready I
+> 44 SELECT ss.f1 AS "Correlated Field", ss.f3 AS "Second Field"
+columns Correlated Field:23:4:-1:0 Second Field:701:8:-1:0
+row 2 | 2
+row 2 | 4
+row 3 | 3
+row 3 | 5
+row 6 | 8
+row 8 | null
+done SELECT 6
+ready I
+> 45 select q1, float8(count(*)) / (select count(*) from int8_tbl)
+columns q1:20:8:-1:0 ?column?:701:8:-1:0
+row 123 | 0.4
+row 4567890123456789 | 0.6
+done SELECT 2
+ready I
+> 46 SELECT *, pg_typeof(f1) FROM
+columns f1:25:-1:-1:0 pg_typeof:2206:4:-1:0
+row foo | text
+row foo | text
+row foo | text
+done SELECT 3
+ready I
+> 47 explain (verbose, costs off) select '42' union all select '43'
+columns QUERY PLAN:25:-1:-1:0
+row         Output: '42'::text
+row         Output: '43'::text
+row   ->  Result
+row   ->  Result
+row Append
+done EXPLAIN
+ready I
+> 48 explain (verbose, costs off) select '42' union all select 43
+columns QUERY PLAN:25:-1:-1:0
+row         Output: 42
+row         Output: 43
+row   ->  Result
+row   ->  Result
+row Append
+done EXPLAIN
+ready I
+> 49 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                   Output: 1
+row                 Output: (InitPlan 1).col1
+row             ->  Result
+row           ->  Result
+row           InitPlan 1
+row           Output: ((InitPlan 1).col1)
+row     ->  Materialize
+row   Output: (ALL (1 = (SubPlan 2).col1))
+row   SubPlan 2
+row Result
+done EXPLAIN
+ready I
+> 50 select 1 = all (select (select 1))
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 51 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on int4_tbl i
+row               Group Key: i.f1
+row         ->  HashAggregate
+row   ->  Hash
+row   ->  Seq Scan on int4_tbl o
+row   Hash Cond: (o.f1 = i.f1)
+row Hash Join
+done EXPLAIN
+ready I
+> 52 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on int4_tbl i
+row   ->  Hash
+row   ->  Seq Scan on int4_tbl o
+row   Hash Cond: (o.f1 = i.f1)
+row Hash Anti Join
+done EXPLAIN
+ready I
+> 53 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Filter: (f1 = o.f1)
+row           ->  Seq Scan on int4_tbl i
+row     ->  Limit
+row   Filter: EXISTS(SubPlan 1)
+row   SubPlan 1
+row Seq Scan on int4_tbl o
+done EXPLAIN
+ready I
+> 54 select count(*) from
+columns count:20:8:-1:0
+row 100
+done SELECT 1
+ready I
+> 55 select count(distinct ss.ten) from
+columns count:20:8:-1:0
+row 10
+done SELECT 1
+ready I
+> 56 select count(*) from
+columns count:20:8:-1:0
+row 100
+done SELECT 1
+ready I
+> 57 select count(distinct ss.ten) from
+columns count:20:8:-1:0
+row 10
+done SELECT 1
+ready I
+> 58 CREATE TEMP TABLE foo (id integer)
+done CREATE TABLE
+ready I
+> 59 CREATE TEMP TABLE bar (id1 integer, id2 integer)
+done CREATE TABLE
+ready I
+> 60 INSERT INTO foo VALUES (1)
+done INSERT 0 1
+ready I
+> 61 INSERT INTO bar VALUES (1, 1)
+done INSERT 0 1
+ready I
+> 62 INSERT INTO bar VALUES (2, 2)
+done INSERT 0 1
+ready I
+> 63 INSERT INTO bar VALUES (3, 1)
+done INSERT 0 1
+ready I
+> 64 SELECT * FROM foo WHERE id IN
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 65 SELECT * FROM foo WHERE id IN
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 66 SELECT * FROM foo WHERE id IN
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 67 SELECT * FROM foo WHERE id IN
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 68 SELECT * FROM foo WHERE id IN
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 69 SELECT * FROM foo WHERE id IN
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 70 CREATE TABLE orderstest (
+done CREATE TABLE
+ready I
+> 71 INSERT INTO orderstest VALUES (1, 1, false)
+done INSERT 0 1
+ready I
+> 72 INSERT INTO orderstest VALUES (66, 5, false)
+done INSERT 0 1
+ready I
+> 73 INSERT INTO orderstest VALUES (66, 6, false)
+done INSERT 0 1
+ready I
+> 74 INSERT INTO orderstest VALUES (66, 7, false)
+done INSERT 0 1
+ready I
+> 75 INSERT INTO orderstest VALUES (66, 1, true)
+done INSERT 0 1
+ready I
+> 76 INSERT INTO orderstest VALUES (66, 8, false)
+done INSERT 0 1
+ready I
+> 77 INSERT INTO orderstest VALUES (66, 1, false)
+done INSERT 0 1
+ready I
+> 78 INSERT INTO orderstest VALUES (77, 1, false)
+done INSERT 0 1
+ready I
+> 79 INSERT INTO orderstest VALUES (1, 1, false)
+done INSERT 0 1
+ready I
+> 80 INSERT INTO orderstest VALUES (66, 1, false)
+done INSERT 0 1
+ready I
+> 81 INSERT INTO orderstest VALUES (1, 1, false)
+done INSERT 0 1
+ready I
+> 82 CREATE VIEW orders_view AS
+done CREATE VIEW
+ready I
+> 83 SELECT * FROM orders_view
+columns approver_ref:23:4:-1:0 po_ref:23:4:-1:0 ordercanceled:16:1:-1:0 Approved:25:-1:-1:0 Status:25:-1:-1:0 Status_OK:25:-1:-1:0
+row 1 | 1 | f | --- | --- | ---
+row 1 | 1 | f | --- | --- | ---
+row 1 | 1 | f | --- | --- | ---
+row 66 | 1 | f | Approved | Approved | Approved
+row 66 | 1 | f | Approved | Approved | Approved
+row 66 | 1 | t | Approved | Canceled | Canceled
+row 66 | 5 | f | Approved | PO | PO
+row 66 | 6 | f | Approved | PO | PO
+row 66 | 7 | f | Approved | PO | PO
+row 66 | 8 | f | Approved | PO | PO
+row 77 | 1 | f | Approved | Approved | Approved
+done SELECT 11
+ready I
+> 84 DROP TABLE orderstest cascade
+notice | S NOTICE | C 00000 | M drop cascades to view orders_view
+done DROP TABLE
+ready I
+> 85 create temp table parts (
+done CREATE TABLE
+ready I
+> 86 create temp table shipped (
+done CREATE TABLE
+ready I
+> 87 create temp view shipped_view as
+done CREATE VIEW
+ready I
+> 88 create rule shipped_view_insert as on insert to shipped_view do instead
+done CREATE RULE
+ready I
+> 89 insert into parts (partnum, cost) values (1, 1234.56)
+done INSERT 0 1
+ready I
+> 90 insert into shipped_view (ordnum, partnum, value)
+done INSERT 0 1
+ready I
+> 91 select * from shipped_view
+columns ttype:1042:-1:6:0 ordnum:23:4:-1:0 partnum:25:-1:-1:0 value:701:8:-1:0
+row wt | 0 | 1 | 1234.56
+done SELECT 1
+ready I
+> 92 create rule shipped_view_update as on update to shipped_view do instead
+done CREATE RULE
+ready I
+> 93 update shipped_view set value = 11
+done UPDATE 1
+ready I
+> 94 select * from shipped_view
+columns ttype:1042:-1:6:0 ordnum:23:4:-1:0 partnum:25:-1:-1:0 value:701:8:-1:0
+row wt | 0 | 1 | 11
+done SELECT 1
+ready I
+> 95 select f1, ss1 as relabel from
+columns f1:23:4:-1:0 relabel:20:8:-1:0
+row -123456 | 2147483647
+row -2147483647 | 0
+row 0 | 2147607103
+row 123456 | 2147607103
+row 2147483647 | 2147483647
+done SELECT 5
+ready I
+> 96 select * from (
+columns max:23:4:-1:0
+row 9997
+done SELECT 1
+ready I
+> 97 select * from (
+columns min:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 98 create temp table numeric_table (num_col numeric)
+done CREATE TABLE
+ready I
+> 99 insert into numeric_table values (1), (1.000000000000000000001), (2), (3)
+done INSERT 0 4
+ready I
+> 100 create temp table float_table (float_col float8)
+done CREATE TABLE
+ready I
+> 101 insert into float_table values (1), (2), (3)
+done INSERT 0 3
+ready I
+> 102 select * from float_table
+columns float_col:701:8:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 103 select * from numeric_table
+columns num_col:1700:-1:-1:0
+row 1
+row 1.000000000000000000001
+row 2
+row 3
+done SELECT 4
+ready I
+> 104 create temp table ta (id int primary key, val int)
+done CREATE TABLE
+ready I
+> 105 insert into ta values(1,1)
+done INSERT 0 1
+ready I
+> 106 insert into ta values(2,2)
+done INSERT 0 1
+ready I
+> 107 create temp table tb (id int primary key, aval int)
+done CREATE TABLE
+ready I
+> 108 insert into tb values(1,1)
+done INSERT 0 1
+ready I
+> 109 insert into tb values(2,1)
+done INSERT 0 1
+ready I
+> 110 insert into tb values(3,2)
+done INSERT 0 1
+ready I
+> 111 insert into tb values(4,2)
+done INSERT 0 1
+ready I
+> 112 create temp table tc (id int primary key, aid int)
+done CREATE TABLE
+ready I
+> 113 insert into tc values(1,1)
+done INSERT 0 1
+ready I
+> 114 insert into tc values(2,2)
+done INSERT 0 1
+ready I
+> 115 select
+columns min_tb_id:23:4:-1:0
+row 1
+row 3
+done SELECT 2
+ready I
+> 116 create temp table t1 (f1 numeric(14,0), f2 varchar(30))
+done CREATE TABLE
+ready I
+> 117 select * from
+columns f1:1700:-1:917508:0 f2:1043:-1:34:0 fs:1043:-1:34:0
+done SELECT 0
+ready I
+> 118 create temp table table_a(id integer)
+done CREATE TABLE
+ready I
+> 119 insert into table_a values (42)
+done INSERT 0 1
+ready I
+> 120 create temp view view_a as select * from table_a
+done CREATE VIEW
+ready I
+> 121 select view_a from view_a
+columns view_a:21999:-1:-1:0
+row (42)
+done SELECT 1
+ready I
+> 122 select (select view_a) from view_a
+columns view_a:21999:-1:-1:0
+row (42)
+done SELECT 1
+ready I
+> 123 select (select (select view_a)) from view_a
+columns view_a:21999:-1:-1:0
+row (42)
+done SELECT 1
+ready I
+> 124 select (select (a.*)::text) from view_a a
+columns a:25:-1:-1:0
+row (42)
+done SELECT 1
+ready I
+> 125 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row     ->  Result
+row   ->  Seq Scan on int4_tbl
+row   SubPlan 1
+row Aggregate
+done EXPLAIN
+ready I
+> 126 select (1 = any(array_agg(f1))) = any (select false) from int4_tbl
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 127 select q from (select max(f1) from int4_tbl group by f1 order by f1) q
+columns q:2249:-1:-1:0
+row (-2147483647)
+row (-123456)
+row (0)
+row (123456)
+row (2147483647)
+done SELECT 5
+ready I
+> 128 with q as (select max(f1) from int4_tbl group by f1 order by f1)
+columns q:2249:-1:-1:0
+row (-2147483647)
+row (-123456)
+row (0)
+row (123456)
+row (2147483647)
+done SELECT 5
+ready I
+> 129 begin
+done BEGIN
+ready T
+> 130 delete from road
+error | S ERROR | C 42P01 | M relation "road" does not exist | P 13
+ready E
+> 131 rollback
+done ROLLBACK
+ready I
+> 132 select
+columns qq1:16:1:-1:0
+done SELECT 0
+ready I
+> 133 select 1 from ((select (select 1) as x) ss1 cross join int4_tbl i4) j
+columns ?column?:23:4:-1:0
+row 1
+row 1
+row 1
+row 1
+row 1
+done SELECT 5
+ready I
+> 134 select 1 from ((select (select 1) as x) ss1 cross join int4_tbl i4) j
+columns ?column?:23:4:-1:0
+done SELECT 0
+ready I
+> 135 select 1 from ((select (select 1) as x) ss1 cross join int4_tbl i4) j
+columns ?column?:23:4:-1:0
+done SELECT 0
+ready I
+> 136 create temp table upsert(key int4 primary key, val text)
+done CREATE TABLE
+ready I
+> 137 insert into upsert values(1, 'val') on conflict (key) do update set val = 'not seen'
+done INSERT 0 1
+ready I
+> 138 insert into upsert values(1, 'val') on conflict (key) do update set val = 'seen with subselect ' || (select f1 from int4_tbl where f1 != 0 limit 1)::text
+done INSERT 0 1
+ready I
+> 139 select * from upsert
+columns key:23:4:-1:0 val:25:-1:-1:0
+row 1 | seen with subselect 123456
+done SELECT 1
+ready I
+> 140 with aa as (select 'int4_tbl' u from int4_tbl limit 1)
+columns key:23:4:-1:0 val:25:-1:-1:0
+row 1 | int4_tbl
+row 999 | y
+done INSERT 0 2
+ready I
+> 141 create temp table outer_7597 (f1 int4, f2 int4)
+done CREATE TABLE
+ready I
+> 142 insert into outer_7597 values (0, 0)
+done INSERT 0 1
+ready I
+> 143 insert into outer_7597 values (1, 0)
+done INSERT 0 1
+ready I
+> 144 insert into outer_7597 values (0, null)
+done INSERT 0 1
+ready I
+> 145 insert into outer_7597 values (1, null)
+done INSERT 0 1
+ready I
+> 146 create temp table inner_7597(c1 int8, c2 int8)
+done CREATE TABLE
+ready I
+> 147 insert into inner_7597 values(0, null)
+done INSERT 0 1
+ready I
+> 148 select * from outer_7597 where (f1, f2) not in (select * from inner_7597)
+columns f1:23:4:-1:0 f2:23:4:-1:0
+row 1 | 0
+row 1 | null
+done SELECT 2
+ready I
+> 149 create temp table outer_text (f1 text, f2 text)
+done CREATE TABLE
+ready I
+> 150 insert into outer_text values ('a', 'a')
+done INSERT 0 1
+ready I
+> 151 insert into outer_text values ('b', 'a')
+done INSERT 0 1
+ready I
+> 152 insert into outer_text values ('a', null)
+done INSERT 0 1
+ready I
+> 153 insert into outer_text values ('b', null)
+done INSERT 0 1
+ready I
+> 154 create temp table inner_text (c1 text, c2 text)
+done CREATE TABLE
+ready I
+> 155 insert into inner_text values ('a', null)
+done INSERT 0 1
+ready I
+> 156 insert into inner_text values ('123', '456')
+done INSERT 0 1
+ready I
+> 157 select * from outer_text where (f1, f2) not in (select * from inner_text)
+columns f1:25:-1:-1:0 f2:25:-1:-1:0
+row b | a
+row b | null
+done SELECT 2
+ready I
+> 158 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Output: 'bar'::name
+row                 Output: 'bar'::name
+row           ->  Result
+row           ->  Result
+row     ->  Append
+row   Output: (ANY ('foo'::text = (hashed SubPlan 1).col1))
+row   SubPlan 1
+row Result
+done EXPLAIN
+ready I
+> 159 select 'foo'::text in (select 'bar'::name union all select 'bar'::name)
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 160 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Output: '("(1)")'::record
+row           ->  Result
+row           Output: '("(1)")'::record
+row     ->  Materialize
+row   Output: (ANY ('("(1)")'::record = (SubPlan 1).col1))
+row   SubPlan 1
+row Result
+done EXPLAIN
+ready I
+> 161 select row(row(row(1))) = any (select row(row(1)))
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 162 select '1'::text in (select '1'::name union all select '1'::name)
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 163 select * from int8_tbl where q1 in (select c1 from inner_text)
+error | S ERROR | C 42883 | M operator does not exist: bigint = text | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 33
+ready I
+> 164 begin
+done BEGIN
+ready T
+> 165 create function bogus_int8_text_eq(int8, text) returns boolean
+done CREATE FUNCTION
+ready T
+> 166 create operator = (procedure=bogus_int8_text_eq, leftarg=int8, rightarg=text)
+done CREATE OPERATOR
+ready T
+> 167 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row     ->  Seq Scan on inner_text
+row   Filter: (ANY ((q1)::text = (hashed SubPlan 1).col1))
+row   SubPlan 1
+row Seq Scan on int8_tbl
+done EXPLAIN
+ready T
+> 168 select * from int8_tbl where q1 in (select c1 from inner_text)
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+done SELECT 2
+ready T
+> 169 create or replace function bogus_int8_text_eq(int8, text) returns boolean
+done CREATE FUNCTION
+ready T
+> 170 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row     ->  Seq Scan on inner_text
+row   Filter: (ANY (((q1)::text = (hashed SubPlan 1).col1) AND ((q1)::text = (hashed SubPlan 1).col1)))
+row   SubPlan 1
+row Seq Scan on int8_tbl
+done EXPLAIN
+ready T
+> 171 select * from int8_tbl where q1 in (select c1 from inner_text)
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+done SELECT 2
+ready T
+> 172 create or replace function bogus_int8_text_eq(int8, text) returns boolean
+done CREATE FUNCTION
+ready T
+> 173 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row           ->  Seq Scan on inner_text
+row     ->  Materialize
+row   Filter: (ANY ((SubPlan 1).col1 = (q1)::text))
+row   SubPlan 1
+row Seq Scan on int8_tbl
+done EXPLAIN
+ready T
+> 174 select * from int8_tbl where q1 in (select c1 from inner_text)
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+done SELECT 2
+ready T
+> 175 rollback
+done ROLLBACK
+ready I
+> 176 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row           ->  Seq Scan on tenk1 k
+row         Filter: ((ANY (unique2 = (hashed SubPlan 2).col1)) OR (ten < 0))
+row         SubPlan 2
+row   ->  Seq Scan on tenk1 t
+row Aggregate
+done EXPLAIN
+ready I
+> 177 select count(*) from tenk1 t
+columns count:20:8:-1:0
+row 10000
+done SELECT 1
+ready I
+> 178 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Index Cond: (unique1 = t.unique2)
+row               Index Cond: (thousand = 1)
+row           ->  Index Only Scan using tenk1_unique1 on tenk1 k
+row         ->  Bitmap Index Scan on tenk1_thous_tenthous
+row         Filter: (EXISTS(SubPlan 1) OR (ten < 0))
+row         Recheck Cond: (thousand = 1)
+row         SubPlan 1
+row   ->  Bitmap Heap Scan on tenk1 t
+row Aggregate
+done EXPLAIN
+ready I
+> 179 select count(*) from tenk1 t
+columns count:20:8:-1:0
+row 10
+done SELECT 1
+ready I
+> 180 create temp table exists_tbl (c1 int, c2 int, c3 int) partition by list (c1)
+done CREATE TABLE
+ready I
+> 181 create temp table exists_tbl_null partition of exists_tbl for values in (null)
+done CREATE TABLE
+ready I
+> 182 create temp table exists_tbl_def partition of exists_tbl default
+done CREATE TABLE
+ready I
+> 183 insert into exists_tbl select x, x/2, x+1 from generate_series(0,10) x
+done INSERT 0 11
+ready I
+> 184 analyze exists_tbl
+done ANALYZE
+ready I
+> 185 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                       Filter: (t1_1.c1 = c2)
+row                       Filter: (t1_1.c1 = c2)
+row                 ->  Seq Scan on exists_tbl_def t2_2
+row                 ->  Seq Scan on exists_tbl_def t2_5
+row                 ->  Seq Scan on exists_tbl_null t2_1
+row                 ->  Seq Scan on exists_tbl_null t2_4
+row           ->  Append
+row           ->  Append
+row         Filter: ((ANY (c1 = (hashed SubPlan 2).col1)) OR (c3 < 0))
+row         Filter: (EXISTS(SubPlan 1) OR (c3 < 0))
+row         SubPlan 1
+row         SubPlan 2
+row   ->  Seq Scan on exists_tbl_def t1_2
+row   ->  Seq Scan on exists_tbl_null t1_1
+row Append
+done EXPLAIN
+ready I
+> 186 select * from exists_tbl t1
+columns c1:23:4:-1:0 c2:23:4:-1:0 c3:23:4:-1:0
+row 0 | 0 | 1
+row 1 | 0 | 2
+row 2 | 1 | 3
+row 3 | 1 | 4
+row 4 | 2 | 5
+row 5 | 2 | 6
+done SELECT 6
+ready I
+> 187 select a.thousand from tenk1 a, tenk1 b
+columns thousand:23:4:-1:0
+done SELECT 0
+ready I
+> 188 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row           Output: now()
+row           Output: now()
+row     ->  Result
+row     ->  Result
+row   InitPlan 1
+row   InitPlan 2
+row   Output: (InitPlan 1).col1, (InitPlan 2).col1
+row Values Scan on "*VALUES*"
+done EXPLAIN
+ready I
+> 189 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Output: random()
+row           ->  Result
+row         InitPlan 1
+row         Output: (InitPlan 1).col1
+row   ->  Values Scan on "*VALUES*"
+row   Output: ss.x, ss.x
+row Subquery Scan on ss
+done EXPLAIN
+ready I
+> 190 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row           One-Time Filter: ("*VALUES*".column1 = "*VALUES*".column1)
+row           One-Time Filter: ("*VALUES*".column1 = "*VALUES*".column1)
+row           Output: now()
+row           Output: now()
+row     ->  Result
+row     ->  Result
+row   Output: (SubPlan 1), (SubPlan 2)
+row   SubPlan 1
+row   SubPlan 2
+row Values Scan on "*VALUES*"
+done EXPLAIN
+ready I
+> 191 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 One-Time Filter: ("*VALUES*".column1 = "*VALUES*".column1)
+row                 Output: random()
+row           ->  Result
+row         Output: (SubPlan 1)
+row         SubPlan 1
+row   ->  Values Scan on "*VALUES*"
+row   Output: ss.x, ss.x
+row Subquery Scan on ss
+done EXPLAIN
+ready I
+> 192 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                       Filter: (int4_tbl.f1 <= o.hundred)
+row                       Output: int4_tbl.f1
+row                     Index Cond: (i.unique1 = o.unique1)
+row                 ->  Seq Scan on public.int4_tbl
+row               ->  Bitmap Index Scan on onek_unique1
+row               Filter: (o.ten = 0)
+row               Output: (ANY (i.ten = (hashed SubPlan 1).col1)), random()
+row               Output: o.unique1, o.unique2, o.two, o.four, o.ten, o.twenty, o.hundred, o.thousand, o.twothousand, o.fivethous, o.tenthous, o.odd, o.even, o.stringu1, o.stringu2, o.string4
+row               Recheck Cond: (i.unique1 = o.unique1)
+row               SubPlan 1
+row         ->  Bitmap Heap Scan on public.onek i
+row         ->  Seq Scan on public.onek o
+row         Output: ((ANY (i.ten = (hashed SubPlan 1).col1)))
+row   ->  Nested Loop
+row   Output: sum((((ANY (i.ten = (hashed SubPlan 1).col1))))::integer)
+row Aggregate
+done EXPLAIN
+ready I
+> 193 select sum(ss.tst::int) from
+columns sum:20:8:-1:0
+row 100
+done SELECT 1
+ready I
+> 194 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: i4.f1
+row   ->  Seq Scan on int4_tbl i4
+row         SubPlan 2
+row           ->  Aggregate
+row                 ->  Seq Scan on onek
+row                       Filter: ((two = ((ANY (0 = (hashed SubPlan 1).col1)))::integer) AND (four = ((ANY (0 = (hashed SubPlan 1).col1)))::integer))
+row                       SubPlan 1
+row                         ->  Result
+done EXPLAIN
+ready I
+> 195 select i4.f1, (select count(*) from onek
+columns f1:23:4:-1:0 count:20:8:-1:0
+row -2147483647 | 250
+row -123456 | 250
+row 0 | 250
+row 123456 | 250
+row 2147483647 | 250
+done SELECT 5
+ready I
+> 196 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                                             Index Cond: (unique1 = o.unique1)
+row                                             Index Cond: (unique1 = o.unique2)
+row                                       ->  Bitmap Index Scan on onek_unique1
+row                                       ->  Bitmap Index Scan on onek_unique1
+row                                       Recheck Cond: (unique1 = o.unique1)
+row                                       Recheck Cond: (unique1 = o.unique2)
+row                                 ->  Bitmap Heap Scan on onek i1
+row                                 ->  Bitmap Heap Scan on onek i2
+row                           ->  Subquery Scan on "*SELECT* 1"
+row                           ->  Subquery Scan on "*SELECT* 2"
+row                     ->  Append
+row               ->  HashSetOp Except
+row               Filter: (ten = 1)
+row         ->  Seq Scan on onek o
+row         ->  Subquery Scan on ss
+row   ->  Nested Loop
+row Aggregate
+done EXPLAIN
+ready I
+> 197 select count(*) from
+columns count:20:8:-1:0
+row 100
+done SELECT 1
+ready I
+> 198 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                             Filter: (a < 10)
+row                       ->  Result
+row                       ->  WorkTable Scan on x x_1
+row                 ->  Recursive Union
+row               CTE x
+row               Filter: (ten = 1)
+row         ->  CTE Scan on x
+row         ->  Seq Scan on onek o
+row   ->  Nested Loop
+row Aggregate
+done EXPLAIN
+ready I
+> 199 select sum(o.four), sum(ss.a) from
+columns sum:20:8:-1:0 sum:20:8:-1:0
+row 1700 | 5350
+done SELECT 1
+ready I
+> 200 create temp table notinouter (a int)
+done CREATE TABLE
+ready I
+> 201 create temp table notininner (b int not null)
+done CREATE TABLE
+ready I
+> 202 insert into notinouter values (null), (1)
+done INSERT 0 2
+ready I
+> 203 select * from notinouter where a not in (select b from notininner)
+columns a:23:4:-1:0
+row 1
+row null
+done SELECT 2
+ready I
+> 204 create temp table nocolumns()
+done CREATE TABLE
+ready I
+> 205 select exists(select * from nocolumns)
+columns exists:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 206 select val.x
+columns x:23:4:-1:0
+row 10
+row 102
+row 103
+row 104
+row 105
+row 106
+row 107
+row 108
+row 109
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 17
+ready I
+> 207 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row           Output: "*VALUES*_1".column1
+row     ->  Values Scan on "*VALUES*_1"
+row   Output: "*VALUES*".column1
+row   SubPlan 1
+row Values Scan on "*VALUES*"
+done EXPLAIN
+ready I
+> 208 select * from
+columns column1:16:1:-1:0
+row f
+row t
+done SELECT 2
+ready I
+> 209 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     Output: b.ten
+row               ->  Seq Scan on public.tenk1 b
+row               Group Key: b.ten
+row               Output: b.ten
+row           Output: a.unique1
+row         ->  HashAggregate
+row         Output: b.ten
+row         Output: int4_tbl.f1
+row     ->  Seq Scan on public.tenk1 a
+row   ->  Hash
+row   ->  Seq Scan on public.int4_tbl
+row   Hash Cond: (CASE WHEN (ANY (int4_tbl.f1 = (hashed SubPlan 1).col1)) THEN int4_tbl.f1 ELSE NULL::integer END = b.ten)
+row   Inner Unique: true
+row   Output: int4_tbl.f1
+row   SubPlan 1
+row Hash Join
+done EXPLAIN
+ready I
+> 210 select * from int4_tbl where
+columns f1:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 211 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                                             Output: i.f1
+row                                       ->  Seq Scan on public.int4_tbl i
+row                                       Group Key: i.f1
+row                                       Output: i.f1
+row                                 ->  HashAggregate
+row                                 Output: generate_series(1, 50), i.f1
+row                           ->  ProjectSet
+row                           Output: i.f1, ((generate_series(1, 50)) / 10)
+row                     ->  Result
+row                     Filter: ("ANY_subquery".f1 = "ANY_subquery".g)
+row                     Output: "ANY_subquery".f1, "ANY_subquery".g
+... 14 more lines, 14a71b930e549cb4
+ready I
+> 212 select * from int4_tbl o where (f1, f1) in
+columns f1:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 213 select (select q from
+columns q:2249:-1:-1:0
+row (1,2,3)
+row (1,2,3)
+row (4,5,6.0)
+row (4,5,6.0)
+row (4,5,6.0)
+done SELECT 5
+ready I
+> 214 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Nested Loop
+row   Output: i4.f1, ((i4.f1 > 1)), (1)
+row   ->  Seq Scan on public.int4_tbl i4
+row         Output: i4.f1
+row         Filter: (i4.f1 >= 0)
+row   ->  Append
+row         ->  Subquery Scan on t1
+row               Output: (i4.f1 > 1), 1
+row               Filter: (i4.f1 > 1)
+row               ->  Sort
+row                     Output: (random())
+row                     Sort Key: (random())
+row                     ->  Result
+row                           Output: random()
+row         ->  Result
+row               Output: true, 2
+done EXPLAIN
+ready I
+> 215 select * from
+columns f1:23:4:-1:0 b:16:1:-1:0 id:23:4:-1:0
+row 0 | t | 2
+row 123456 | t | 1
+row 123456 | t | 2
+row 2147483647 | t | 1
+row 2147483647 | t | 2
+done SELECT 5
+ready I
+> 216 create temp sequence ts1
+done CREATE SEQUENCE
+ready I
+> 217 select * from
+columns ten:23:4:-1:0
+row 0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 10
+ready I
+> 218 select nextval('ts1')
+columns nextval:20:8:-1:0
+row 11
+done SELECT 1
+ready I
+> 219 create function tattle(x int, y int) returns bool
+done CREATE FUNCTION
+ready I
+> 220 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Result
+row         Output: 9, unnest('{1,2,3,11,12,13}'::integer[])
+row   ->  ProjectSet
+row   Filter: tattle(ss.x, 8)
+row   Output: ss.x, ss.u
+row Subquery Scan on ss
+done EXPLAIN
+ready I
+> 221 select * from
+columns x:23:4:-1:0 u:23:4:-1:0
+notice | S NOTICE | C 00000 | M x = 9, y = 8 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+row 9 | 1
+notice | S NOTICE | C 00000 | M x = 9, y = 8 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+row 9 | 2
+notice | S NOTICE | C 00000 | M x = 9, y = 8 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+row 9 | 3
+notice | S NOTICE | C 00000 | M x = 9, y = 8 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+row 9 | 11
+notice | S NOTICE | C 00000 | M x = 9, y = 8 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+row 9 | 12
+notice | S NOTICE | C 00000 | M x = 9, y = 8 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+row 9 | 13
+done SELECT 6
+ready I
+> 222 alter function tattle(x int, y int) stable
+done ALTER FUNCTION
+ready I
+> 223 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         One-Time Filter: tattle(9, 8)
+row   ->  Result
+row   Output: 9, unnest('{1,2,3,11,12,13}'::integer[])
+row ProjectSet
+done EXPLAIN
+ready I
+> 224 select * from
+columns x:23:4:-1:0 u:23:4:-1:0
+notice | S NOTICE | C 00000 | M x = 9, y = 8 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+row 9 | 1
+row 9 | 11
+row 9 | 12
+row 9 | 13
+row 9 | 2
+row 9 | 3
+done SELECT 6
+ready I
+> 225 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Result
+row         Output: 9, unnest('{1,2,3,11,12,13}'::integer[])
+row   ->  ProjectSet
+row   Filter: tattle(ss.x, ss.u)
+row   Output: ss.x, ss.u
+row Subquery Scan on ss
+done EXPLAIN
+ready I
+> 226 select * from
+columns x:23:4:-1:0 u:23:4:-1:0
+notice | S NOTICE | C 00000 | M x = 9, y = 1 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+row 9 | 1
+notice | S NOTICE | C 00000 | M x = 9, y = 2 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+row 9 | 2
+notice | S NOTICE | C 00000 | M x = 9, y = 3 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+row 9 | 3
+notice | S NOTICE | C 00000 | M x = 9, y = 11 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+notice | S NOTICE | C 00000 | M x = 9, y = 12 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+notice | S NOTICE | C 00000 | M x = 9, y = 13 | W PL/pgSQL function tattle(integer,integer) line 3 at RAISE
+done SELECT 3
+ready I
+> 227 drop function tattle(x int, y int)
+done DROP FUNCTION
+ready I
+> 228 create table sq_limit (pk int primary key, c1 int, c2 int)
+done CREATE TABLE
+ready I
+> 229 insert into sq_limit values
+done INSERT 0 8
+ready I
+> 230 create function explain_sq_limit() returns setof text language plpgsql as
+done CREATE FUNCTION
+ready I
+> 231 select * from explain_sq_limit()
+columns explain_sq_limit:25:-1:-1:0
+row               ->  Seq Scan on sq_limit (actual rows=8 loops=1)
+row               Sort Key: sq_limit.c1, sq_limit.pk
+row               Sort Method: top-N heapsort  Memory: xxx
+row         ->  Sort (actual rows=3 loops=1)
+row   ->  Subquery Scan on x (actual rows=3 loops=1)
+row Limit (actual rows=3 loops=1)
+done SELECT 6
+ready I
+> 232 select * from (select pk,c2 from sq_limit order by c1,pk) as x limit 3
+columns pk:23:4:-1:0 c2:23:4:-1:0
+row 1 | 1
+row 5 | 1
+row 2 | 2
+done SELECT 3
+ready I
+> 233 drop function explain_sq_limit()
+done DROP FUNCTION
+ready I
+> 234 drop table sq_limit
+done DROP TABLE
+ready I
+> 235 begin
+done BEGIN
+ready T
+> 236 declare c1 scroll cursor for
+done DECLARE CURSOR
+ready T
+> 237 move forward all in c1
+done MOVE 2
+ready T
+> 238 fetch backward all in c1
+columns i:23:4:-1:0
+row 1
+row 4
+done FETCH 2
+ready T
+> 239 commit
+done COMMIT
+ready I
+> 240 begin
+done BEGIN
+ready T
+> 241 create temp table json_tab (a int)
+done CREATE TABLE
+ready T
+> 242 insert into json_tab values (1)
+done INSERT 0 1
+ready T
+> 243 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         One-Time Filter: false
+row         Output: JSON_ARRAY(1, a RETURNING json)
+row         Output: t1.a
+row   ->  Result
+row   ->  Seq Scan on pg_temp.json_tab t1
+row   Join Filter: false
+row   Output: t1.a, (JSON_ARRAY(1, a RETURNING json))
+row Nested Loop Left Join
+done EXPLAIN
+ready T
+> 244 select * from json_tab t1 left join (select json_array(1, a) from json_tab t2) s on false
+columns a:23:4:-1:0 json_array:114:-1:-1:0
+row 1 | null
+done SELECT 1
+ready T
+> 245 rollback
+done ROLLBACK
+ready I
+> 246 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: ((attrelid = c.oid) AND (attnum = 1))
+row         Index Cond: (relname = 'tenk1'::name)
+row   ->  Index Scan using pg_attribute_relid_attnum_index on pg_attribute a
+row   ->  Index Scan using pg_class_relname_nsp_index on pg_class c
+row Nested Loop
+done EXPLAIN
+ready I
+> 247 select tname, attname from (
+columns tname:19:64:-1:0 attname:19:64:-1:0
+row tenk1 | unique1
+done SELECT 1
+ready I
+> 248 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Output: t1.ten, (sum((t1.ten + t2.ten)))
+row   Sort Key: t1.ten
+row   ->  HashAggregate
+row         Output: t1.ten, sum((t1.ten + t2.ten))
+row         Group Key: t1.ten
+row         ->  Merge Left Join
+row               Output: t1.ten, t2.ten
+row               Merge Cond: (t1.unique1 = t2.fivethous)
+row               ->  Index Scan using tenk1_unique1 on public.tenk1 t1
+row                     Output: t1.unique1, t1.unique2, t1.two, t1.four, t1.ten, t1.twenty, t1.hundred, t1.thousand, t1.twothousand, t1.fivethous, t1.tenthous, t1.odd, t1.even, t1.stringu1, t1.stringu2, t1.string4
+row               ->  Sort
+row                     Output: t2.ten, t2.fivethous
+row                     Sort Key: t2.fivethous
+row                     ->  Seq Scan on public.tenk1 t2
+row                           Output: t2.ten, t2.fivethous
+done EXPLAIN
+ready I
+> 249 select t1.ten, sum(x) from
+columns ten:23:4:-1:0 sum:20:8:-1:0
+row 0 | 0
+row 1 | 2000
+row 2 | 4000
+row 3 | 6000
+row 4 | 8000
+row 5 | 10000
+row 6 | 12000
+row 7 | 14000
+row 8 | 16000
+row 9 | 18000
+done SELECT 10
+ready I
+> 250 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Output: t1.q1, ((t2.q1 + t3.q1))
+row   Sort Key: t1.q1, ((t2.q1 + t3.q1))
+row   ->  Merge Left Join
+row         Output: t1.q1, (t2.q1 + t3.q1)
+row         Merge Cond: (t1.q2 = t2.q2)
+row         ->  Sort
+row               Output: t1.q1, t1.q2
+row               Sort Key: t1.q2
+row               ->  Seq Scan on public.int8_tbl t1
+row                     Output: t1.q1, t1.q2
+... 17 more lines, e1a080fe95a6915c
+ready I
+> 251 select t1.q1, x from
+columns q1:20:8:-1:0 x:20:8:-1:0
+row 123 | 246
+row 123 | 246
+row 123 | 4567890123456912
+row 123 | 4567890123456912
+row 123 | 9135780246913578
+row 4567890123456789 | 246
+row 4567890123456789 | 4567890123456912
+row 4567890123456789 | 4567890123456912
+row 4567890123456789 | 9135780246913578
+row 4567890123456789 | 9135780246913578
+row 4567890123456789 | 9135780246913578
+done SELECT 11
+ready I
+> 252 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   Filter: (subselect_tbl.f1 = 1)
+row   Output: subselect_tbl.f1
+row Seq Scan on public.subselect_tbl
+done EXPLAIN
+ready I
+> 253 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row           Output: subselect_tbl.f1
+row     ->  Seq Scan on public.subselect_tbl
+row   CTE x
+row   Filter: (x.f1 = 1)
+row   Output: x.f1
+row CTE Scan on x
+done EXPLAIN
+ready I
+> 254 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   Filter: (subselect_tbl.f1 = 1)
+row   Output: subselect_tbl.f1, now()
+row Seq Scan on public.subselect_tbl
+done EXPLAIN
+ready I
+> 255 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row           Output: subselect_tbl.f1, random()
+row     ->  Seq Scan on public.subselect_tbl
+row   CTE x
+row   Filter: (x.f1 = 1)
+row   Output: x.f1, x.random
+row CTE Scan on x
+done EXPLAIN
+ready I
+> 256 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                       Output: subselect_tbl.f1, subselect_tbl.ctid
+row                 ->  Seq Scan on public.subselect_tbl
+row                 Output: subselect_tbl.f1, subselect_tbl.ctid
+row           ->  LockRows
+row           Output: ss.f1
+row     ->  Subquery Scan on ss
+row   CTE x
+row   Filter: (x.f1 = 1)
+row   Output: x.f1
+row CTE Scan on x
+done EXPLAIN
+ready I
+> 257 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               Output: x.f1, x.n
+row               Output: x2.f1, x2.n
+row           Output: subselect_tbl.f1, now()
+row         ->  CTE Scan on x
+row         ->  CTE Scan on x x2
+row         Output: x.f1, x.n
+row         Output: x2.f1, x2.n
+row         Sort Key: x.n
+row         Sort Key: x2.n
+row     ->  Seq Scan on public.subselect_tbl
+row   ->  Sort
+row   ->  Sort
+row   CTE x
+row   Merge Cond: (x.n = x2.n)
+row   Output: x.f1, x.n, x2.f1, x2.n
+row Merge Join
+done EXPLAIN
+ready I
+> 258 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                     Output: subselect_tbl_1.f1
+row               ->  Seq Scan on public.subselect_tbl subselect_tbl_1
+row               Output: subselect_tbl.f1, subselect_tbl.f2, subselect_tbl.f3
+row               Output: subselect_tbl_1.f1
+row         ->  Materialize
+row         ->  Seq Scan on public.subselect_tbl
+row         Output: subselect_tbl.f1, subselect_tbl_1.f1
+row   ->  Nested Loop
+row   One-Time Filter: (now() = now())
+row   Output: subselect_tbl.f1, now(), subselect_tbl_1.f1, now()
+row Result
+done EXPLAIN
+ready I
+> 259 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                         Output: x_1.a
+row                       Output: z.a
+row                       Output: z1.a
+row                   ->  WorkTable Scan on x x_1
+row                 ->  CTE Scan on z
+row                 ->  CTE Scan on z z1
+row                 CTE z
+row                 Join Filter: (length((z.a || z1.a)) < 5)
+row                 Output: "*VALUES*".column1
+row                 Output: (z.a || z1.a)
+row           ->  Nested Loop
+row           ->  Values Scan on "*VALUES*"
+row     ->  Recursive Union
+row   CTE x
+row   Output: x.a
+row CTE Scan on x
+done EXPLAIN
+ready I
+> 260 with recursive x(a) as
+columns a:25:-1:-1:0
+row a
+row aa
+row aaaa
+row aaab
+row aaba
+row aabb
+row ab
+row abaa
+row abab
+row abba
+row abbb
+... 13 more lines, 22dbb86cdcda49fd
+ready I
+> 261 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                 Filter: (length((x_1.a || x_1.a)) < 5)
+row                 Output: "*VALUES*".column1
+row                 Output: (x_1.a || x_1.a)
+row           ->  Values Scan on "*VALUES*"
+row           ->  WorkTable Scan on x x_1
+row     ->  Recursive Union
+row   CTE x
+row   Output: x.a
+row CTE Scan on x
+done EXPLAIN
+ready I
+> 262 with recursive x(a) as
+columns a:25:-1:-1:0
+row a
+row aa
+row aaaa
+row b
+row bb
+row bbbb
+done SELECT 6
+ready I
+> 263 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   Output: int4_tbl.f1
+row Seq Scan on public.int4_tbl
+done EXPLAIN
+ready I
+> 264 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row           Output: int4_tbl.f1
+row     ->  Seq Scan on public.int4_tbl
+row   CTE x
+row   Output: x.f1
+row CTE Scan on x
+done EXPLAIN
+ready I
+> 265 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   Output: 2
+row Result
+done EXPLAIN
+ready I
+> 266 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   Output: subselect_tbl.f1, subselect_tbl.f2, subselect_tbl.f3
+row Seq Scan on public.subselect_tbl
+done EXPLAIN
+ready I
+> 267 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on tenk2 b
+row               Group Key: b.odd, b.hundred
+row         ->  HashAggregate
+row   ->  Hash
+row   ->  Seq Scan on tenk1 a
+row   Hash Cond: ((a.odd = b.odd) AND (a.hundred = b.hundred))
+row Hash Join
+done EXPLAIN
+ready I
+> 268 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row           Filter: (odd = b.odd)
+row         ->  Seq Scan on tenk2 b
+row     ->  Seq Scan on tenk2 c
+row   ->  Materialize
+row   ->  Seq Scan on tenk1 a
+row   Join Filter: (ANY (a.hundred = (SubPlan 1).col1))
+row   SubPlan 1
+row Nested Loop Semi Join
+done EXPLAIN
+ready I
+> 269 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row           Filter: (odd = b.odd)
+row         ->  Seq Scan on tenk2 b
+row     ->  Seq Scan on tenk2 c
+row   ->  Materialize
+row   ->  Seq Scan on tenk1 a
+row   Join Filter: (ANY (a.hundred = (SubPlan 1).col1))
+row   SubPlan 1
+row Nested Loop Left Join
+done EXPLAIN
+ready I
+> 270 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row           Filter: (odd = a.odd)
+row         ->  Seq Scan on tenk2 b
+row     ->  Seq Scan on tenk2 c
+row   ->  Materialize
+row   ->  Seq Scan on tenk1 a
+row   Join Filter: (ANY (b.hundred = (SubPlan 1).col1))
+row   SubPlan 1
+row Nested Loop Left Join
+done EXPLAIN
+ready I
+> 271 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                           ->  Seq Scan on tenk2 c
+row                           Group Key: c.odd, c.hundred
+row                     ->  HashAggregate
+row               ->  Hash
+row               ->  Seq Scan on tenk2 b
+row               Hash Cond: ((b.odd = c.odd) AND (b.hundred = c.hundred))
+row         ->  Hash Join
+row   ->  Materialize
+row   ->  Seq Scan on tenk1 a
+row Nested Loop Left Join
+done EXPLAIN
+ready I
+> 272 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                           ->  Seq Scan on tenk2 c
+row                           Group Key: c.odd, c.hundred
+row                           Index Cond: (thousand < 750)
+row                     ->  Bitmap Index Scan on tenk1_thous_tenthous
+row                     ->  HashAggregate
+row                     Recheck Cond: (thousand < 750)
+row               ->  Bitmap Heap Scan on tenk1 a
+row               ->  Hash
+row               Hash Cond: (a.hundred = c.hundred)
+row         ->  Hash Join
+row         ->  Seq Scan on tenk2 b
+row         Sort Key: b.odd
+row         Sort Key: c.odd
+row   ->  Sort
+row   ->  Sort
+row   Merge Cond: (c.odd = b.odd)
+row Merge Join
+done EXPLAIN
+ready I
+> 273 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row                                 Filter: (odd = b.odd)
+row                           ->  Seq Scan on tenk2 c
+row                     ->  Aggregate
+row                     Filter: (b.hundred = "ANY_subquery".min)
+row               ->  Seq Scan on tenk2 b
+row               ->  Subquery Scan on "ANY_subquery"
+row         ->  Nested Loop
+row   ->  Materialize
+row   ->  Seq Scan on tenk1 a
+row Nested Loop Left Join
+done EXPLAIN
+ready I

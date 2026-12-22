@@ -6,6 +6,7 @@ pub(crate) mod generic;
 mod joinorder;
 mod lower;
 mod paths;
+pub mod program;
 mod prune;
 mod pushdown;
 mod quals;
@@ -30,6 +31,7 @@ pub use build::table_ref;
 pub(crate) use generic::literals;
 pub use generic::{Generic, Slot, plan_generic};
 pub use lower::from_exec;
+pub use program::Program;
 
 /// `built`, which must produce exactly the columns `want` in that order: every statement's
 /// relation ends in the projection that orders them.
@@ -87,6 +89,34 @@ fn compose(p: P) -> P {
         }
         p => p,
     }
+}
+
+/// `exprs` over `p`: read through `p`'s own projection where that only picks columns.
+pub(crate) fn compose_over(p: P, mut exprs: Vec<(X, String)>) -> P {
+    let input = match p {
+        P::Project {
+            input,
+            exprs: inner,
+        } if inner.iter().all(|(e, _)| matches!(e, X::Column(_))) => {
+            for (e, _) in &mut exprs {
+                renumber(e, &|i| match &inner[i].0 {
+                    X::Column(c) => *c,
+                    _ => i,
+                });
+            }
+            input
+        }
+        p => Box::new(p),
+    };
+    P::Project { input, exprs }
+}
+
+/// Replaces each column of `e` by the one `f` gives.
+fn renumber(e: &mut X, f: &dyn Fn(usize) -> usize) {
+    if let X::Column(i) = e {
+        *i = f(*i);
+    }
+    generic::children_mut(e, &mut |c| renumber(c, f));
 }
 
 fn returning(r: &[(OutputColumn, Expr)], row: &[ColId]) -> SqlResult<Vec<(X, String)>> {

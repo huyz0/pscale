@@ -16,6 +16,24 @@ impl Engine {
         }
     }
 
+    /// `id` waits for `mode` on `key`, which `blocker` keeps from it, and for nothing else.
+    pub(super) fn wait_for<T>(
+        &mut self,
+        id: TxnId,
+        key: &[u8],
+        mode: LockMode,
+        blocker: TxnId,
+    ) -> Step<T> {
+        let txn = self.txns.get_mut(&id).expect("active");
+        if txn.waiting.as_ref().is_some_and(|(k, _)| **k != *key) {
+            self.cancel_wait(id);
+        }
+        self.locks.enqueue(key, id, mode);
+        let txn = self.txns.get_mut(&id).expect("active");
+        txn.waiting = Some((Box::from(key), mode));
+        Step::Wait(blocker)
+    }
+
     /// `id` got `mode` on `key`: it no longer waits, for it or for what it asked before.
     pub(super) fn stop_waiting(&mut self, id: TxnId, key: &[u8], mode: LockMode) {
         let txn = self.txns.get_mut(&id).expect("active");

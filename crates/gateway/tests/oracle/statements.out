@@ -1,0 +1,375 @@
+> create table t (id int primary key, a int not null default 5, b text default 'x' || 'y', c varchar(3), n numeric(6,2), f float8, ts timestamp, d date, ok bool, l int8, s int2)
+done CREATE TABLE
+ready I
+> insert into t values (1)
+done INSERT 0 1
+ready I
+> insert into t (id,a) values (2,default),(3,7)
+done INSERT 0 2
+ready I
+> insert into t values (4,null)
+error | S ERROR | C 23502 | M null value in column "a" of relation "t" violates not-null constraint | D Failing row contains (4, null, xy, null, null, null, null, null, null, null, null). | s public | t t | c a
+ready I
+> insert into t (a) values (1)
+error | S ERROR | C 23502 | M null value in column "id" of relation "t" violates not-null constraint | D Failing row contains (null, 1, xy, null, null, null, null, null, null, null, null). | s public | t t | c id
+ready I
+> insert into t values (5,1,'q','toolong')
+error | S ERROR | C 22001 | M value too long for type character varying(3)
+ready I
+> insert into t values (5,1,'q','abc  ',12345.678)
+error | S ERROR | C 22003 | M numeric field overflow | D A field with precision 6, scale 2 must round to an absolute value less than 10^4.
+ready I
+> insert into t values (5,1,'q','abc  ',1234.567,1.25,'2020-01-02 03:04:05','2020-01-02',true,9e15,32767) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0 c:1043:-1:7:0 n:1700:-1:393222:0 f:701:8:-1:0 ts:1114:8:-1:0 d:1082:4:-1:0 ok:16:1:-1:0 l:20:8:-1:0 s:21:2:-1:0
+row 5 | 1 | q | abc | 1234.57 | 1.25 | 2020-01-02 03:04:05 | 2020-01-02 | t | 9000000000000000 | 32767
+done INSERT 0 1
+ready I
+> insert into t select id+10, a, b from t where id<4 returning id, a+1 as a1, b
+columns id:23:4:-1:0 a1:23:4:-1:0 b:25:-1:-1:0
+row 11 | 6 | xy
+row 12 | 6 | xy
+row 13 | 8 | xy
+done INSERT 0 3
+ready I
+> insert into t (id) values (1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t (id) values (20),(20)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(20) already exists. | s public | t t | n t_pkey
+ready I
+> select id,a,b,c from t order by id
+columns id:23:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0 c:1043:-1:7:0
+row 1 | 5 | xy | null
+row 2 | 5 | xy | null
+row 3 | 7 | xy | null
+row 5 | 1 | q | abc
+row 11 | 5 | xy | null
+row 12 | 5 | xy | null
+row 13 | 7 | xy | null
+done SELECT 7
+ready I
+> update t set a=null where id=1
+error | S ERROR | C 23502 | M null value in column "a" of relation "t" violates not-null constraint | D Failing row contains (1, null, xy, null, null, null, null, null, null, null, null). | s public | t t | c a
+ready I
+> update t set id=2 where id=1
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(2) already exists. | s public | t t | n t_pkey
+ready I
+> update t set id=id+100
+done UPDATE 7
+ready I
+> update t set id=id-100 where id>=100
+done UPDATE 7
+ready I
+> update t set a=a+1, b=b||a::text where id in (1,2) returning *
+columns id:23:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0 c:1043:-1:7:0 n:1700:-1:393222:0 f:701:8:-1:0 ts:1114:8:-1:0 d:1082:4:-1:0 ok:16:1:-1:0 l:20:8:-1:0 s:21:2:-1:0
+row 1 | 6 | xy5 | null | null | null | null | null | null | null | null
+row 2 | 6 | xy5 | null | null | null | null | null | null | null | null
+done UPDATE 2
+ready I
+> update t set a=x.a from (values (11,99),(12,98)) x(k,a) where x.k=t.id returning t.id, t.a, x.k
+columns id:23:4:-1:0 a:23:4:-1:0 k:23:4:-1:0
+row 11 | 99 | 11
+row 12 | 98 | 12
+done UPDATE 2
+ready I
+> delete from t where id in (select id-10 from t where id>10) returning id
+columns id:23:4:-1:0
+row 3
+row 1
+row 2
+done DELETE 3
+ready I
+> delete from t where id in (11,12)
+done DELETE 2
+ready I
+> select count(*), sum(a), min(b), max(ts), avg(n) from t
+columns count:20:8:-1:0 sum:20:8:-1:0 min:25:-1:-1:0 max:1114:8:-1:0 avg:1700:-1:-1:0
+row 2 | 8 | q | 2020-01-02 03:04:05 | 1234.5700000000000000
+done SELECT 1
+ready I
+> create unique index t_ab on t(a,b)
+done CREATE INDEX
+ready I
+> insert into t values (30,1,'k'),(31,1,'k')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_ab" | D Key (a, b)=(1, k) already exists. | s public | t t | n t_ab
+ready I
+> insert into t values (30,1,null),(31,1,null)
+done INSERT 0 2
+ready I
+> update t set b='z' where id=30
+done UPDATE 1
+ready I
+> update t set b='z' where id=31
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_ab" | D Key (a, b)=(1, z) already exists. | s public | t t | n t_ab
+ready I
+> insert into t values (32,1,'z')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_ab" | D Key (a, b)=(1, z) already exists. | s public | t t | n t_ab
+ready I
+> delete from t where id=30
+done DELETE 1
+ready I
+> insert into t values (33,1,'z')
+done INSERT 0 1
+ready I
+> select id,a,b from t order by 1
+columns id:23:4:-1:0 a:23:4:-1:0 b:25:-1:-1:0
+row 5 | 1 | q
+row 13 | 7 | xy
+row 31 | 1 | null
+row 33 | 1 | z
+done SELECT 4
+ready I
+> create index t_c on t(c)
+done CREATE INDEX
+ready I
+> create index on t(d,ts)
+done CREATE INDEX
+ready I
+> create index on t(b)
+done CREATE INDEX
+ready I
+> create index t_c on t(a)
+error | S ERROR | C 42P07 | M relation "t_c" already exists
+ready I
+> create unique index if not exists t_c on t(b)
+notice | S NOTICE | C 42P07 | M relation "t_c" already exists, skipping
+done CREATE INDEX
+ready I
+> select id from t where c='abc'
+columns id:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> select id from t where b='z'
+columns id:23:4:-1:0
+row 33
+done SELECT 1
+ready I
+> select id from t where b>'a' order by b, id
+columns id:23:4:-1:0
+row 5
+row 13
+row 33
+done SELECT 3
+ready I
+> select (select 1 + 2), (select (select 1 + 2) + 3), (select n from (values (10 + 1), ((select 7))) v (n) order by n limit 1)
+columns ?column?:23:4:-1:0 ?column?:23:4:-1:0 n:23:4:-1:0
+row 3 | 6 | 7
+done SELECT 1
+ready I
+> create table nk (x int, y text)
+done CREATE TABLE
+ready I
+> insert into nk values (1,'a'),(1,'a'),(2,null)
+done INSERT 0 3
+ready I
+> select * from nk
+columns x:23:4:-1:0 y:25:-1:-1:0
+row 1 | a
+row 1 | a
+row 2 | null
+done SELECT 3
+ready I
+> update nk set y='b' where x=1 returning x,y
+columns x:23:4:-1:0 y:25:-1:-1:0
+row 1 | b
+row 1 | b
+done UPDATE 2
+ready I
+> delete from nk where y='b'
+done DELETE 2
+ready I
+> select * from nk
+columns x:23:4:-1:0 y:25:-1:-1:0
+row 2 | null
+done SELECT 1
+ready I
+> insert into nk default values
+done INSERT 0 1
+ready I
+> select * from nk
+columns x:23:4:-1:0 y:25:-1:-1:0
+row 2 | null
+row null | null
+done SELECT 2
+ready I
+> create unique index on nk(x)
+done CREATE INDEX
+ready I
+> insert into nk values (2,'dup')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "nk_x_idx" | D Key (x)=(2) already exists. | s public | t nk | n nk_x_idx
+ready I
+> create table dd (a int primary key, a int)
+error | S ERROR | C 42701 | M column "a" specified more than once
+ready I
+> create table t (a int)
+error | S ERROR | C 42P07 | M relation "t" already exists
+ready I
+> create table if not exists t (a int)
+notice | S NOTICE | C 42P07 | M relation "t" already exists, skipping
+done CREATE TABLE
+ready I
+> create table p (a int, b int, primary key (a,b), unique(b))
+done CREATE TABLE
+ready I
+> insert into p values (1,1),(2,1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "p_b_key" | D Key (b)=(1) already exists. | s public | t p | n p_b_key
+ready I
+> insert into p values (1,1),(1,1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "p_pkey" | D Key (a, b)=(1, 1) already exists. | s public | t p | n p_pkey
+ready I
+> insert into p values (1,null)
+error | S ERROR | C 23502 | M null value in column "b" of relation "p" violates not-null constraint | D Failing row contains (1, null). | s public | t p | c b
+ready I
+> create table badt (a nosuch)
+error | S ERROR | C 42704 | M type "nosuch" does not exist | P 22
+ready I
+> create table badd (a int default 'zz')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "zz" | P 34
+ready I
+> create table nope.t (a int)
+error | S ERROR | C 3F000 | M schema "nope" does not exist | P 14
+ready I
+> drop table nope
+error | S ERROR | C 42P01 | M table "nope" does not exist
+ready I
+> drop table if exists nope
+notice | S NOTICE | C 00000 | M table "nope" does not exist, skipping
+done DROP TABLE
+ready I
+> drop table t, nope
+error | S ERROR | C 42P01 | M table "nope" does not exist
+ready I
+> drop table p, dd
+error | S ERROR | C 42P01 | M table "dd" does not exist
+ready I
+> drop table t, nk
+done DROP TABLE
+ready I
+> select * from t
+error | S ERROR | C 42P01 | M relation "t" does not exist | P 15
+ready I
+> drop table t
+error | S ERROR | C 42P01 | M table "t" does not exist
+ready I
+> insert into nosuch values (1)
+error | S ERROR | C 42P01 | M relation "nosuch" does not exist | P 13
+ready I
+> update nosuch set a=1
+error | S ERROR | C 42P01 | M relation "nosuch" does not exist | P 8
+ready I
+> delete from nosuch
+error | S ERROR | C 42P01 | M relation "nosuch" does not exist | P 13
+ready I
+> create table w (a int)
+done CREATE TABLE
+ready I
+> insert into w values (1,2)
+error | S ERROR | C 42601 | M INSERT has more expressions than target columns | P 25
+ready I
+> insert into w (b) values (1)
+error | S ERROR | C 42703 | M column "b" of relation "w" does not exist | P 16
+ready I
+> insert into w values ('x')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | P 23
+ready I
+> insert into w values ('5'),(6.5)
+done INSERT 0 2
+ready I
+> select * from w
+columns a:23:4:-1:0
+row 5
+row 7
+done SELECT 2
+ready I
+> update w set b=1
+error | S ERROR | C 42703 | M column "b" of relation "w" does not exist | P 14
+ready I
+> update w set a='q'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "q" | P 16
+ready I
+> delete from w where b=1
+error | S ERROR | C 42703 | M column "b" does not exist | P 21
+ready I
+> insert into w values (99999999999)
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> insert into w values (5000000000 - 1)
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> truncate w
+done TRUNCATE TABLE
+ready I
+> alter table w add b int
+done ALTER TABLE
+ready I
+> create view v as select 1
+done CREATE VIEW
+ready I
+> explain select 1
+columns QUERY PLAN:25:-1:-1:0
+row Result  (cost=0.00..0.01 rows=1 width=4)
+done EXPLAIN
+ready I
+> copy w to stdout
+H \x00000200000000
+c 
+done COPY 0
+ready I
+> vacuum
+done VACUUM
+ready I
+> analyze
+done ANALYZE
+ready I
+> listen x
+done LISTEN
+ready I
+> create schema q
+done CREATE SCHEMA
+ready I
+> create sequence s
+done CREATE SEQUENCE
+ready I
+> grant select on w to postgres
+done GRANT
+ready I
+> lock table w
+error | S ERROR | C 25P01 | M LOCK TABLE can only be used in transaction blocks
+ready I
+> declare c cursor for select 1
+error | S ERROR | C 25P01 | M DECLARE CURSOR can only be used in transaction blocks
+ready I
+> prepare p as select 1
+done PREPARE
+ready I
+> do $$ begin end $$
+done DO
+ready I
+> create function f() returns int as 'select 1' language sql
+done CREATE FUNCTION
+ready I
+> merge into w using w w2 on true when matched then delete
+done MERGE 0
+ready I
+> select * from w for update
+columns a:23:4:-1:0 b:23:4:-1:0
+done SELECT 0
+ready I
+> select current_user
+columns current_user:19:64:-1:0
+row postgres
+done SELECT 1
+ready I
+> select pg_sleep(0)
+columns pg_sleep:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> with x as (delete from w returning *) select * from x
+columns a:23:4:-1:0 b:23:4:-1:0
+done SELECT 0
+ready I
+> syntax error here
+error | S ERROR | C 42601 | M syntax error at or near "syntax" | P 1
+ready I

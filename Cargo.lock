@@ -1604,6 +1604,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-gateway"
+version = "0.1.0"
+dependencies = [
+ "pscale-catalog",
+ "pscale-crypto",
+ "pscale-exec",
+ "pscale-sim",
+ "pscale-sql",
+ "pscale-store",
+ "pscale-txlog",
+ "pscale-txn",
+ "pscale-wire",
+ "tokio",
+]
+
+[[package]]
 name = "pscale-logstore"
 version = "0.1.0"
 dependencies = [
@@ -1616,6 +1632,23 @@ dependencies = [
  "pscale-sim",
  "stats_alloc",
  "tempfile",
+]
+
+[[package]]
+name = "pscale-node"
+version = "0.1.0"
+dependencies = [
+ "pscale-catalog",
+ "pscale-crypto",
+ "pscale-gateway",
+ "pscale-logstore",
+ "pscale-sim",
+ "pscale-sql",
+ "pscale-store",
+ "pscale-txlog",
+ "pscale-wire",
+ "tikv-jemallocator",
+ "tokio",
 ]
 
 [[package]]

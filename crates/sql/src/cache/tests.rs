@@ -393,6 +393,7 @@ fn an_entry_counts_each_part_it_holds() {
         .map(|c| std::mem::size_of_val(c) + c.name.len())
         .sum();
     let template = e.template.as_ref().map_or(0, Template::bytes);
+    assert!(path_bytes(&k.search_path) > 40);
     assert!(template > 0 && slots > 0 && columns > 0);
     let expected = text.len()
         + std::mem::size_of::<Entry>()
@@ -400,6 +401,7 @@ fn an_entry_counts_each_part_it_holds() {
         + e.plan.generic.bytes
         + slots
         + columns
+        + path_bytes(&k.search_path)
         + 64;
     assert_eq!((e.bytes, cache.held()), (expected, expected));
 }

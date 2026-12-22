@@ -1,0 +1,297 @@
+> 0 CREATE TABLE CASE_TBL (
+done CREATE TABLE
+ready I
+> 1 CREATE TABLE CASE2_TBL (
+done CREATE TABLE
+ready I
+> 2 INSERT INTO CASE_TBL VALUES (1, 10.1)
+done INSERT 0 1
+ready I
+> 3 INSERT INTO CASE_TBL VALUES (2, 20.2)
+done INSERT 0 1
+ready I
+> 4 INSERT INTO CASE_TBL VALUES (3, -30.3)
+done INSERT 0 1
+ready I
+> 5 INSERT INTO CASE_TBL VALUES (4, NULL)
+done INSERT 0 1
+ready I
+> 6 INSERT INTO CASE2_TBL VALUES (1, -1)
+done INSERT 0 1
+ready I
+> 7 INSERT INTO CASE2_TBL VALUES (2, -2)
+done INSERT 0 1
+ready I
+> 8 INSERT INTO CASE2_TBL VALUES (3, -3)
+done INSERT 0 1
+ready I
+> 9 INSERT INTO CASE2_TBL VALUES (2, -4)
+done INSERT 0 1
+ready I
+> 10 INSERT INTO CASE2_TBL VALUES (1, NULL)
+done INSERT 0 1
+ready I
+> 11 INSERT INTO CASE2_TBL VALUES (NULL, -6)
+done INSERT 0 1
+ready I
+> 12 SELECT '3' AS "One",
+columns One:25:-1:-1:0 Simple WHEN:23:4:-1:0
+row 3 | 3
+done SELECT 1
+ready I
+> 13 SELECT '<NULL>' AS "One",
+columns One:25:-1:-1:0 Simple default:23:4:-1:0
+row <NULL> | null
+done SELECT 1
+ready I
+> 14 SELECT '3' AS "One",
+columns One:25:-1:-1:0 Simple ELSE:23:4:-1:0
+row 3 | 3
+done SELECT 1
+ready I
+> 15 SELECT '4' AS "One",
+columns One:25:-1:-1:0 ELSE default:23:4:-1:0
+row 4 | 4
+done SELECT 1
+ready I
+> 16 SELECT '6' AS "One",
+columns One:25:-1:-1:0 Two WHEN with default:23:4:-1:0
+row 6 | 6
+done SELECT 1
+ready I
+> 17 SELECT '7' AS "None",
+columns None:25:-1:-1:0 NULL on no matches:23:4:-1:0
+row 7 | null
+done SELECT 1
+ready I
+> 18 SELECT CASE WHEN 1=0 THEN 1/0 WHEN 1=1 THEN 1 ELSE 2/0 END
+columns case:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 19 SELECT CASE 1 WHEN 0 THEN 1/0 WHEN 1 THEN 1 ELSE 2/0 END
+columns case:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 20 SELECT CASE WHEN i > 100 THEN 1/0 ELSE 0 END FROM case_tbl
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 21 SELECT CASE 'a' WHEN 'a' THEN 1 ELSE 2 END
+columns case:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> 22 SELECT
+columns >= 3 or Null:23:4:-1:0
+row 3
+row 4
+row null
+row null
+done SELECT 4
+ready I
+> 23 SELECT
+columns Simplest Math:23:4:-1:0
+row 1
+row 2
+row 6
+row 8
+done SELECT 4
+ready I
+> 24 SELECT i AS "Value",
+columns Value:23:4:-1:0 Category:25:-1:-1:0
+row 1 | one
+row 2 | two
+row 3 | big
+row 4 | big
+done SELECT 4
+ready I
+> 25 SELECT
+columns Category:25:-1:-1:0
+row big
+row big
+row one
+row two
+done SELECT 4
+ready I
+> 26 SELECT * FROM CASE_TBL WHERE COALESCE(f,i) = 4
+columns i:23:4:-1:0 f:701:8:-1:0
+row 4 | null
+done SELECT 1
+ready I
+> 27 SELECT * FROM CASE_TBL WHERE NULLIF(f,i) = 2
+columns i:23:4:-1:0 f:701:8:-1:0
+done SELECT 0
+ready I
+> 28 SELECT COALESCE(a.f, b.i, b.j)
+columns coalesce:701:8:-1:0
+row -30.3
+row -30.3
+row -30.3
+row -30.3
+row -30.3
+row -30.3
+row -6
+row 1
+row 1
+row 10.1
+row 10.1
+... 15 more lines, 452f30c911dfee09
+ready I
+> 29 SELECT *
+columns i:23:4:-1:0 f:701:8:-1:0 i:23:4:-1:0 j:23:4:-1:0
+row 4 | null | 2 | -2
+row 4 | null | 2 | -4
+done SELECT 2
+ready I
+> 30 SELECT NULLIF(a.i,b.i) AS "NULLIF(a.i,b.i)",
+columns NULLIF(a.i,b.i):23:4:-1:0 NULLIF(b.i,4):23:4:-1:0
+row 1 | 2
+row 1 | 2
+row 1 | 3
+row 1 | null
+row 2 | 1
+row 2 | 1
+row 2 | 3
+row 2 | null
+row 3 | 1
+row 3 | 1
+row 3 | 2
+... 15 more lines, e7347c2805666dc0
+ready I
+> 31 SELECT *
+columns i:23:4:-1:0 f:701:8:-1:0 i:23:4:-1:0 j:23:4:-1:0
+row 4 | null | 2 | -2
+row 4 | null | 2 | -4
+done SELECT 2
+ready I
+> 32 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   One-Time Filter: false
+row Result
+done EXPLAIN
+ready I
+> 33 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   One-Time Filter: false
+row Result
+done EXPLAIN
+ready I
+> 34 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   One-Time Filter: false
+row Result
+done EXPLAIN
+ready I
+> 35 UPDATE CASE_TBL
+done UPDATE 4
+ready I
+> 36 SELECT * FROM CASE_TBL
+columns i:23:4:-1:0 f:701:8:-1:0
+row -3 | -30.3
+row -4 | null
+row 2 | 10.1
+row 4 | 20.2
+done SELECT 4
+ready I
+> 37 UPDATE CASE_TBL
+done UPDATE 4
+ready I
+> 38 SELECT * FROM CASE_TBL
+columns i:23:4:-1:0 f:701:8:-1:0
+row -12 | null
+row -9 | -30.3
+row 4 | 10.1
+row 8 | 20.2
+done SELECT 4
+ready I
+> 39 UPDATE CASE_TBL
+done UPDATE 1
+ready I
+> 40 SELECT * FROM CASE_TBL
+columns i:23:4:-1:0 f:701:8:-1:0
+row -12 | null
+row -8 | 10.1
+row -9 | -30.3
+row 8 | 20.2
+done SELECT 4
+ready I
+> 41 BEGIN
+done BEGIN
+ready T
+> 42 CREATE FUNCTION vol(text) returns text as
+done CREATE FUNCTION
+ready T
+> 43 SELECT CASE
+columns case:25:-1:-1:0
+row bar recognized
+done SELECT 1
+ready T
+> 44 CREATE DOMAIN foodomain AS text
+done CREATE DOMAIN
+ready T
+> 45 CREATE FUNCTION volfoo(text) returns foodomain as
+done CREATE FUNCTION
+ready T
+> 46 CREATE FUNCTION inline_eq(foodomain, foodomain) returns boolean as
+done CREATE FUNCTION
+ready T
+> 47 CREATE OPERATOR = (procedure = inline_eq,
+done CREATE OPERATOR
+ready T
+> 48 SELECT CASE volfoo('bar') WHEN 'foo'::foodomain THEN 'is foo' ELSE 'is not foo' END
+columns case:25:-1:-1:0
+row is not foo
+done SELECT 1
+ready T
+> 49 ROLLBACK
+done ROLLBACK
+ready I
+> 50 BEGIN
+done BEGIN
+ready T
+> 51 CREATE DOMAIN arrdomain AS int[]
+done CREATE DOMAIN
+ready T
+> 52 CREATE FUNCTION make_ad(int,int) returns arrdomain as
+done CREATE FUNCTION
+ready T
+> 53 CREATE FUNCTION ad_eq(arrdomain, arrdomain) returns boolean as
+done CREATE FUNCTION
+ready T
+> 54 CREATE OPERATOR = (procedure = ad_eq,
+done CREATE OPERATOR
+ready T
+> 55 SELECT CASE make_ad(1,2)
+columns case:25:-1:-1:0
+row right
+done SELECT 1
+ready T
+> 56 SELECT NULLIF(make_ad(1,2), array[2,3]::arrdomain)
+columns nullif:1007:-1:-1:0
+row {1,2}
+done SELECT 1
+ready T
+> 57 ROLLBACK
+done ROLLBACK
+ready I
+> 58 BEGIN
+done BEGIN
+ready T
+> 59 CREATE TYPE casetestenum AS ENUM ('e', 'f', 'g')
+done CREATE TYPE
+ready T
+> 60 SELECT
+columns array:1009:-1:-1:0
+row {a,b,c,d,e,f,g}
+done SELECT 1
+ready T
+> 61 ROLLBACK
+done ROLLBACK
+ready I
+> 62 DROP TABLE CASE_TBL
+done DROP TABLE
+ready I
+> 63 DROP TABLE CASE2_TBL
+done DROP TABLE
+ready I

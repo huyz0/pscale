@@ -1,0 +1,963 @@
+> 0 CREATE TABLE TIMESTAMP_TBL (d1 timestamp(2) without time zone)
+done CREATE TABLE
+ready I
+> 1 BEGIN
+done BEGIN
+ready T
+> 2 INSERT INTO TIMESTAMP_TBL VALUES ('today')
+done INSERT 0 1
+ready T
+> 3 INSERT INTO TIMESTAMP_TBL VALUES ('yesterday')
+done INSERT 0 1
+ready T
+> 4 INSERT INTO TIMESTAMP_TBL VALUES ('tomorrow')
+done INSERT 0 1
+ready T
+> 5 INSERT INTO TIMESTAMP_TBL VALUES ('tomorrow EST')
+done INSERT 0 1
+ready T
+> 6 INSERT INTO TIMESTAMP_TBL VALUES ('tomorrow zulu')
+done INSERT 0 1
+ready T
+> 7 SELECT count(*) AS One FROM TIMESTAMP_TBL WHERE d1 = timestamp without time zone 'today'
+columns one:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> 8 SELECT count(*) AS Three FROM TIMESTAMP_TBL WHERE d1 = timestamp without time zone 'tomorrow'
+columns three:20:8:-1:0
+row 3
+done SELECT 1
+ready T
+> 9 SELECT count(*) AS One FROM TIMESTAMP_TBL WHERE d1 = timestamp without time zone 'yesterday'
+columns one:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> 10 COMMIT
+done COMMIT
+ready I
+> 11 DELETE FROM TIMESTAMP_TBL
+done DELETE 5
+ready I
+> 12 INSERT INTO TIMESTAMP_TBL VALUES ('now')
+done INSERT 0 1
+ready I
+> 13 SELECT pg_sleep(0.1)
+columns pg_sleep:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> 14 BEGIN
+done BEGIN
+ready T
+> 15 INSERT INTO TIMESTAMP_TBL VALUES ('now')
+done INSERT 0 1
+ready T
+> 16 SELECT pg_sleep(0.1)
+columns pg_sleep:2278:4:-1:0
+row 
+done SELECT 1
+ready T
+> 17 INSERT INTO TIMESTAMP_TBL VALUES ('now')
+done INSERT 0 1
+ready T
+> 18 SELECT pg_sleep(0.1)
+columns pg_sleep:2278:4:-1:0
+row 
+done SELECT 1
+ready T
+> 19 SELECT count(*) AS two FROM TIMESTAMP_TBL WHERE d1 = timestamp(2) without time zone 'now'
+columns two:20:8:-1:0
+row 2
+done SELECT 1
+ready T
+> 20 SELECT count(d1) AS three, count(DISTINCT d1) AS two FROM TIMESTAMP_TBL
+columns three:20:8:-1:0 two:20:8:-1:0
+row 3 | 2
+done SELECT 1
+ready T
+> 21 COMMIT
+done COMMIT
+ready I
+> 22 TRUNCATE TIMESTAMP_TBL
+done TRUNCATE TABLE
+ready I
+> 23 INSERT INTO TIMESTAMP_TBL VALUES ('-infinity')
+done INSERT 0 1
+ready I
+> 24 INSERT INTO TIMESTAMP_TBL VALUES ('infinity')
+done INSERT 0 1
+ready I
+> 25 INSERT INTO TIMESTAMP_TBL VALUES ('epoch')
+done INSERT 0 1
+ready I
+> 26 SELECT timestamp 'infinity' = timestamp '+infinity' AS t
+columns t:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 27 INSERT INTO TIMESTAMP_TBL VALUES ('Mon Feb 10 17:32:01 1997 PST')
+done INSERT 0 1
+ready I
+> 28 INSERT INTO TIMESTAMP_TBL VALUES ('Mon Feb 10 17:32:01.000001 1997 PST')
+done INSERT 0 1
+ready I
+> 29 INSERT INTO TIMESTAMP_TBL VALUES ('Mon Feb 10 17:32:01.999999 1997 PST')
+done INSERT 0 1
+ready I
+> 30 INSERT INTO TIMESTAMP_TBL VALUES ('Mon Feb 10 17:32:01.4 1997 PST')
+done INSERT 0 1
+ready I
+> 31 INSERT INTO TIMESTAMP_TBL VALUES ('Mon Feb 10 17:32:01.5 1997 PST')
+done INSERT 0 1
+ready I
+> 32 INSERT INTO TIMESTAMP_TBL VALUES ('Mon Feb 10 17:32:01.6 1997 PST')
+done INSERT 0 1
+ready I
+> 33 INSERT INTO TIMESTAMP_TBL VALUES ('1997-01-02')
+done INSERT 0 1
+ready I
+> 34 INSERT INTO TIMESTAMP_TBL VALUES ('1997-01-02 03:04:05')
+done INSERT 0 1
+ready I
+> 35 INSERT INTO TIMESTAMP_TBL VALUES ('1997-02-10 17:32:01-08')
+done INSERT 0 1
+ready I
+> 36 INSERT INTO TIMESTAMP_TBL VALUES ('1997-02-10 17:32:01-0800')
+done INSERT 0 1
+ready I
+> 37 INSERT INTO TIMESTAMP_TBL VALUES ('1997-02-10 17:32:01 -08:00')
+done INSERT 0 1
+ready I
+> 38 INSERT INTO TIMESTAMP_TBL VALUES ('19970210 173201 -0800')
+done INSERT 0 1
+ready I
+> 39 INSERT INTO TIMESTAMP_TBL VALUES ('1997-06-10 17:32:01 -07:00')
+done INSERT 0 1
+ready I
+> 40 INSERT INTO TIMESTAMP_TBL VALUES ('2001-09-22T18:19:20')
+done INSERT 0 1
+ready I
+> 41 INSERT INTO TIMESTAMP_TBL VALUES ('2000-03-15 08:14:01 GMT+8')
+done INSERT 0 1
+ready I
+> 42 INSERT INTO TIMESTAMP_TBL VALUES ('2000-03-15 13:14:02 GMT-1')
+done INSERT 0 1
+ready I
+> 43 INSERT INTO TIMESTAMP_TBL VALUES ('2000-03-15 12:14:03 GMT-2')
+done INSERT 0 1
+ready I
+> 44 INSERT INTO TIMESTAMP_TBL VALUES ('2000-03-15 03:14:04 PST+8')
+done INSERT 0 1
+ready I
+> 45 INSERT INTO TIMESTAMP_TBL VALUES ('2000-03-15 02:14:05 MST+7:00')
+done INSERT 0 1
+ready I
+> 46 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 10 17:32:01 1997 -0800')
+done INSERT 0 1
+ready I
+> 47 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 10 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 48 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 10 5:32PM 1997')
+done INSERT 0 1
+ready I
+> 49 INSERT INTO TIMESTAMP_TBL VALUES ('1997/02/10 17:32:01-0800')
+done INSERT 0 1
+ready I
+> 50 INSERT INTO TIMESTAMP_TBL VALUES ('1997-02-10 17:32:01 PST')
+done INSERT 0 1
+ready I
+> 51 INSERT INTO TIMESTAMP_TBL VALUES ('Feb-10-1997 17:32:01 PST')
+done INSERT 0 1
+ready I
+> 52 INSERT INTO TIMESTAMP_TBL VALUES ('02-10-1997 17:32:01 PST')
+done INSERT 0 1
+ready I
+> 53 INSERT INTO TIMESTAMP_TBL VALUES ('19970210 173201 PST')
+done INSERT 0 1
+ready I
+> 54 set datestyle to ymd
+done SET
+parameter DateStyle=ISO, YMD
+ready I
+> 55 INSERT INTO TIMESTAMP_TBL VALUES ('97FEB10 5:32:01PM UTC')
+done INSERT 0 1
+ready I
+> 56 INSERT INTO TIMESTAMP_TBL VALUES ('97/02/10 17:32:01 UTC')
+done INSERT 0 1
+ready I
+> 57 reset datestyle
+done RESET
+parameter DateStyle=ISO, MDY
+ready I
+> 58 INSERT INTO TIMESTAMP_TBL VALUES ('1997.041 17:32:01 UTC')
+done INSERT 0 1
+ready I
+> 59 INSERT INTO TIMESTAMP_TBL VALUES ('19970210 173201 America/New_York')
+done INSERT 0 1
+ready I
+> 60 INSERT INTO TIMESTAMP_TBL VALUES ('19970710 173201 America/Does_not_exist')
+error | S ERROR | C 22023 | M time zone "america/does_not_exist" not recognized | P 35
+ready I
+> 61 SELECT pg_input_is_valid('now', 'timestamp')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 62 SELECT pg_input_is_valid('garbage', 'timestamp')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 63 SELECT pg_input_is_valid('2001-01-01 00:00 Nehwon/Lankhmar', 'timestamp')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 64 SELECT * FROM pg_input_error_info('garbage', 'timestamp')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type timestamp: "garbage" | null | null | 22007
+done SELECT 1
+ready I
+> 65 SELECT * FROM pg_input_error_info('2001-01-01 00:00 Nehwon/Lankhmar', 'timestamp')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row time zone "nehwon/lankhmar" not recognized | null | null | 22023
+done SELECT 1
+ready I
+> 66 INSERT INTO TIMESTAMP_TBL VALUES ('1997-06-10 18:32:01 PDT')
+done INSERT 0 1
+ready I
+> 67 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 10 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 68 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 11 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 69 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 12 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 70 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 13 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 71 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 14 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 72 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 15 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 73 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 16 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 74 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 16 17:32:01 0097 BC')
+done INSERT 0 1
+ready I
+> 75 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 16 17:32:01 0097')
+done INSERT 0 1
+ready I
+> 76 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 16 17:32:01 0597')
+done INSERT 0 1
+ready I
+> 77 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 16 17:32:01 1097')
+done INSERT 0 1
+ready I
+> 78 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 16 17:32:01 1697')
+done INSERT 0 1
+ready I
+> 79 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 16 17:32:01 1797')
+done INSERT 0 1
+ready I
+> 80 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 16 17:32:01 1897')
+done INSERT 0 1
+ready I
+> 81 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 16 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 82 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 16 17:32:01 2097')
+done INSERT 0 1
+ready I
+> 83 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 28 17:32:01 1996')
+done INSERT 0 1
+ready I
+> 84 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 29 17:32:01 1996')
+done INSERT 0 1
+ready I
+> 85 INSERT INTO TIMESTAMP_TBL VALUES ('Mar 01 17:32:01 1996')
+done INSERT 0 1
+ready I
+> 86 INSERT INTO TIMESTAMP_TBL VALUES ('Dec 30 17:32:01 1996')
+done INSERT 0 1
+ready I
+> 87 INSERT INTO TIMESTAMP_TBL VALUES ('Dec 31 17:32:01 1996')
+done INSERT 0 1
+ready I
+> 88 INSERT INTO TIMESTAMP_TBL VALUES ('Jan 01 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 89 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 28 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 90 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 29 17:32:01 1997')
+error | S ERROR | C 22008 | M date/time field value out of range: "Feb 29 17:32:01 1997" | P 35
+ready I
+> 91 INSERT INTO TIMESTAMP_TBL VALUES ('Mar 01 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 92 INSERT INTO TIMESTAMP_TBL VALUES ('Dec 30 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 93 INSERT INTO TIMESTAMP_TBL VALUES ('Dec 31 17:32:01 1997')
+done INSERT 0 1
+ready I
+> 94 INSERT INTO TIMESTAMP_TBL VALUES ('Dec 31 17:32:01 1999')
+done INSERT 0 1
+ready I
+> 95 INSERT INTO TIMESTAMP_TBL VALUES ('Jan 01 17:32:01 2000')
+done INSERT 0 1
+ready I
+> 96 INSERT INTO TIMESTAMP_TBL VALUES ('Dec 31 17:32:01 2000')
+done INSERT 0 1
+ready I
+> 97 INSERT INTO TIMESTAMP_TBL VALUES ('Jan 01 17:32:01 2001')
+done INSERT 0 1
+ready I
+> 98 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 16 17:32:01 -0097')
+error | S ERROR | C 22009 | M time zone displacement out of range: "Feb 16 17:32:01 -0097" | P 35
+ready I
+> 99 INSERT INTO TIMESTAMP_TBL VALUES ('Feb 16 17:32:01 5097 BC')
+error | S ERROR | C 22008 | M timestamp out of range: "Feb 16 17:32:01 5097 BC" | P 35
+ready I
+> 100 SELECT d1 FROM TIMESTAMP_TBL
+columns d1:1114:8:2:0
+row -infinity
+row 0097-02-16 17:32:01
+row 0097-02-16 17:32:01 BC
+row 0597-02-16 17:32:01
+row 1097-02-16 17:32:01
+row 1697-02-16 17:32:01
+row 1797-02-16 17:32:01
+row 1897-02-16 17:32:01
+row 1970-01-01 00:00:00
+row 1996-02-28 17:32:01
+row 1996-02-29 17:32:01
+... 56 more lines, 6e0fbfdf9d773ad4
+ready I
+> 101 SELECT '4714-11-24 00:00:00 BC'::timestamp
+columns timestamp:1114:8:-1:0
+row 4714-11-24 00:00:00 BC
+done SELECT 1
+ready I
+> 102 SELECT '4714-11-23 23:59:59 BC'::timestamp
+error | S ERROR | C 22008 | M timestamp out of range: "4714-11-23 23:59:59 BC" | P 8
+ready I
+> 103 SELECT '294276-12-31 23:59:59'::timestamp
+columns timestamp:1114:8:-1:0
+row 294276-12-31 23:59:59
+done SELECT 1
+ready I
+> 104 SELECT '294277-01-01 00:00:00'::timestamp
+error | S ERROR | C 22008 | M timestamp out of range: "294277-01-01 00:00:00" | P 8
+ready I
+> 105 SELECT d1 FROM TIMESTAMP_TBL
+columns d1:1114:8:2:0
+row 1997-01-02 03:04:05
+row 1997-02-10 17:32:00
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+... 40 more lines, 47bb24b56e3b3fac
+ready I
+> 106 SELECT d1 FROM TIMESTAMP_TBL
+columns d1:1114:8:2:0
+row -infinity
+row 0097-02-16 17:32:01
+row 0097-02-16 17:32:01 BC
+row 0597-02-16 17:32:01
+row 1097-02-16 17:32:01
+row 1697-02-16 17:32:01
+row 1797-02-16 17:32:01
+row 1897-02-16 17:32:01
+row 1970-01-01 00:00:00
+row 1996-02-28 17:32:01
+row 1996-02-29 17:32:01
+row 1996-03-01 17:32:01
+row 1996-12-30 17:32:01
+row 1996-12-31 17:32:01
+row 1997-01-01 17:32:01
+done SELECT 15
+ready I
+> 107 SELECT d1 FROM TIMESTAMP_TBL
+columns d1:1114:8:2:0
+row 1997-01-02 00:00:00
+done SELECT 1
+ready I
+> 108 SELECT d1 FROM TIMESTAMP_TBL
+columns d1:1114:8:2:0
+row -infinity
+row 0097-02-16 17:32:01
+row 0097-02-16 17:32:01 BC
+row 0597-02-16 17:32:01
+row 1097-02-16 17:32:01
+row 1697-02-16 17:32:01
+row 1797-02-16 17:32:01
+row 1897-02-16 17:32:01
+row 1970-01-01 00:00:00
+row 1996-02-28 17:32:01
+row 1996-02-29 17:32:01
+... 55 more lines, 753dc33eeaacd654
+ready I
+> 109 SELECT d1 FROM TIMESTAMP_TBL
+columns d1:1114:8:2:0
+row -infinity
+row 0097-02-16 17:32:01
+row 0097-02-16 17:32:01 BC
+row 0597-02-16 17:32:01
+row 1097-02-16 17:32:01
+row 1697-02-16 17:32:01
+row 1797-02-16 17:32:01
+row 1897-02-16 17:32:01
+row 1970-01-01 00:00:00
+row 1996-02-28 17:32:01
+row 1996-02-29 17:32:01
+row 1996-03-01 17:32:01
+row 1996-12-30 17:32:01
+row 1996-12-31 17:32:01
+row 1997-01-01 17:32:01
+row 1997-01-02 00:00:00
+done SELECT 16
+ready I
+> 110 SELECT d1 FROM TIMESTAMP_TBL
+columns d1:1114:8:2:0
+row 1997-01-02 00:00:00
+row 1997-01-02 03:04:05
+row 1997-02-10 17:32:00
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+row 1997-02-10 17:32:01
+... 41 more lines, 73ec1d76719c8f3f
+ready I
+> 111 SELECT d1 - timestamp without time zone '1997-01-02' AS diff
+columns diff:1186:16:-1:0
+row -06:27:59
+row -1 days -06:27:59
+row -2 days -06:27:59
+row -306 days -06:27:59
+row -307 days -06:27:59
+row -308 days -06:27:59
+row -9863 days
+row 00:00:00
+row 03:04:05
+row 1093 days 17:32:01
+row 1094 days 17:32:01
+... 46 more lines, 88630ff2edc31da3
+ready I
+> 112 SELECT date_trunc( 'week', timestamp '2004-02-29 15:44:17.71393' ) AS week_trunc
+columns week_trunc:1114:8:-1:0
+row 2004-02-23 00:00:00
+done SELECT 1
+ready I
+> 113 SELECT
+columns str:25:-1:-1:0 interval:25:-1:-1:0 equal:16:1:-1:0
+row day | 1 d | t
+row hour | 1 h | t
+row microsecond | 1 us | t
+row millisecond | 1 ms | t
+row minute | 1 m | t
+row second | 1 s | t
+row week | 7 d | t
+done SELECT 7
+ready I
+> 114 SELECT
+columns str:25:-1:-1:0 interval:25:-1:-1:0 equal:16:1:-1:0
+row day | 1 d | t
+row hour | 1 h | t
+row microsecond | 1 us | t
+row millisecond | 1 ms | t
+row minute | 1 m | t
+row second | 1 s | t
+row week | 7 d | t
+done SELECT 7
+ready I
+> 115 SELECT
+columns str:25:-1:-1:0 interval:25:-1:-1:0 equal:16:1:-1:0
+row day | 1 d | t
+row hour | 1 h | t
+row microsecond | 1 us | t
+row millisecond | 1 ms | t
+row minute | 1 m | t
+row second | 1 s | t
+row week | 7 d | t
+done SELECT 7
+ready I
+> 116 SELECT
+columns str:25:-1:-1:0 interval:25:-1:-1:0 equal:16:1:-1:0
+row day | 1 d | t
+row hour | 1 h | t
+row microsecond | 1 us | t
+row millisecond | 1 ms | t
+row minute | 1 m | t
+row second | 1 s | t
+row week | 7 d | t
+done SELECT 7
+ready I
+> 117 SELECT
+columns interval:25:-1:-1:0 ts:1114:8:-1:0 origin:1114:8:-1:0 date_bin:1114:8:-1:0
+row 1 hour 30 minutes | 2020-02-11 15:44:17.71393 | 2001-01-01 00:00:00 | 2020-02-11 15:00:00
+row 10 seconds | 2020-02-11 15:44:17.71393 | 2001-01-01 00:00:00 | 2020-02-11 15:44:10
+row 100 milliseconds | 2020-02-11 15:44:17.71393 | 2001-01-01 00:00:00 | 2020-02-11 15:44:17.7
+row 15 days | 2020-02-11 15:44:17.71393 | 2001-01-01 00:00:00 | 2020-02-06 00:00:00
+row 15 minutes | 2020-02-11 15:44:17.71393 | 2001-01-01 00:00:00 | 2020-02-11 15:30:00
+row 2 hours | 2020-02-11 15:44:17.71393 | 2001-01-01 00:00:00 | 2020-02-11 14:00:00
+row 250 microseconds | 2020-02-11 15:44:17.71393 | 2001-01-01 00:00:00 | 2020-02-11 15:44:17.71375
+done SELECT 7
+ready I
+> 118 SELECT date_bin('5 min'::interval, timestamp '2020-02-01 01:01:01', timestamp '2020-02-01 00:02:30')
+columns date_bin:1114:8:-1:0
+row 2020-02-01 00:57:30
+done SELECT 1
+ready I
+> 119 SELECT date_bin('30 minutes'::interval, timestamp '2024-02-01 15:00:00', timestamp '2024-02-01 17:00:00')
+columns date_bin:1114:8:-1:0
+row 2024-02-01 15:00:00
+done SELECT 1
+ready I
+> 120 SELECT date_bin('5 months'::interval, timestamp '2020-02-01 01:01:01', timestamp '2001-01-01')
+error | S ERROR | C 0A000 | M timestamps cannot be binned into intervals containing months or years
+ready I
+> 121 SELECT date_bin('5 years'::interval,  timestamp '2020-02-01 01:01:01', timestamp '2001-01-01')
+error | S ERROR | C 0A000 | M timestamps cannot be binned into intervals containing months or years
+ready I
+> 122 SELECT date_bin('0 days'::interval, timestamp '1970-01-01 01:00:00' , timestamp '1970-01-01 00:00:00')
+error | S ERROR | C 22008 | M stride must be greater than zero
+ready I
+> 123 SELECT date_bin('-2 days'::interval, timestamp '1970-01-01 01:00:00' , timestamp '1970-01-01 00:00:00')
+error | S ERROR | C 22008 | M stride must be greater than zero
+ready I
+> 124 select date_bin('15 minutes'::interval, timestamp '294276-12-30', timestamp '4000-12-20 BC')
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 125 select date_bin('200000000 days'::interval, '2024-02-01'::timestamp, '2024-01-01'::timestamp)
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 126 select date_bin('365000 days'::interval, '4400-01-01 BC'::timestamp, '4000-01-01 BC'::timestamp)
+error | S ERROR | C 22008 | M timestamp out of range
+ready I
+> 127 SELECT d1 - timestamp without time zone '1997-01-02' AS diff
+columns diff:1186:16:-1:0
+row -06:27:59
+row -1 days -06:27:59
+row -2 days -06:27:59
+row -306 days -06:27:59
+row -307 days -06:27:59
+row -308 days -06:27:59
+row -9863 days
+row 00:00:00
+row 03:04:05
+row 1093 days 17:32:01
+row 1094 days 17:32:01
+... 46 more lines, 88630ff2edc31da3
+ready I
+> 128 SELECT d1 as "timestamp",
+columns timestamp:1114:8:2:0 year:701:8:-1:0 month:701:8:-1:0 day:701:8:-1:0 hour:701:8:-1:0 minute:701:8:-1:0 second:701:8:-1:0
+row -infinity | -Infinity | null | null | null | null | null
+row 0097-02-16 17:32:01 BC | -97 | 2 | 16 | 17 | 32 | 1
+row 0097-02-16 17:32:01 | 97 | 2 | 16 | 17 | 32 | 1
+row 0597-02-16 17:32:01 | 597 | 2 | 16 | 17 | 32 | 1
+row 1097-02-16 17:32:01 | 1097 | 2 | 16 | 17 | 32 | 1
+row 1697-02-16 17:32:01 | 1697 | 2 | 16 | 17 | 32 | 1
+row 1797-02-16 17:32:01 | 1797 | 2 | 16 | 17 | 32 | 1
+row 1897-02-16 17:32:01 | 1897 | 2 | 16 | 17 | 32 | 1
+row 1970-01-01 00:00:00 | 1970 | 1 | 1 | 0 | 0 | 0
+row 1996-02-28 17:32:01 | 1996 | 2 | 28 | 17 | 32 | 1
+row 1996-02-29 17:32:01 | 1996 | 2 | 29 | 17 | 32 | 1
+... 56 more lines, 8ded44bfb782705f
+ready I
+> 129 SELECT d1 as "timestamp",
+columns timestamp:1114:8:2:0 quarter:701:8:-1:0 msec:701:8:-1:0 usec:701:8:-1:0
+row -infinity | null | null | null
+row 0097-02-16 17:32:01 BC | 1 | 1000 | 1000000
+row 0097-02-16 17:32:01 | 1 | 1000 | 1000000
+row 0597-02-16 17:32:01 | 1 | 1000 | 1000000
+row 1097-02-16 17:32:01 | 1 | 1000 | 1000000
+row 1697-02-16 17:32:01 | 1 | 1000 | 1000000
+row 1797-02-16 17:32:01 | 1 | 1000 | 1000000
+row 1897-02-16 17:32:01 | 1 | 1000 | 1000000
+row 1970-01-01 00:00:00 | 1 | 0 | 0
+row 1996-02-28 17:32:01 | 1 | 1000 | 1000000
+row 1996-02-29 17:32:01 | 1 | 1000 | 1000000
+... 56 more lines, 47c323a5b46149c6
+ready I
+> 130 SELECT d1 as "timestamp",
+columns timestamp:1114:8:2:0 isoyear:701:8:-1:0 week:701:8:-1:0 isodow:701:8:-1:0 dow:701:8:-1:0 doy:701:8:-1:0
+row -infinity | -Infinity | null | null | null | null
+row 0097-02-16 17:32:01 BC | -97 | 7 | 2 | 2 | 47
+row 0097-02-16 17:32:01 | 97 | 7 | 6 | 6 | 47
+row 0597-02-16 17:32:01 | 597 | 7 | 4 | 4 | 47
+row 1097-02-16 17:32:01 | 1097 | 7 | 2 | 2 | 47
+row 1697-02-16 17:32:01 | 1697 | 7 | 6 | 6 | 47
+row 1797-02-16 17:32:01 | 1797 | 7 | 4 | 4 | 47
+row 1897-02-16 17:32:01 | 1897 | 7 | 2 | 2 | 47
+row 1970-01-01 00:00:00 | 1970 | 1 | 4 | 4 | 1
+row 1996-02-28 17:32:01 | 1996 | 9 | 3 | 3 | 59
+row 1996-02-29 17:32:01 | 1996 | 9 | 4 | 4 | 60
+... 56 more lines, fa5d53abcc10f465
+ready I
+> 131 SELECT d1 as "timestamp",
+columns timestamp:1114:8:2:0 decade:701:8:-1:0 century:701:8:-1:0 millennium:701:8:-1:0 julian:701:8:-1:0 epoch:701:8:-1:0
+row -infinity | -Infinity | -Infinity | -Infinity | -Infinity | -Infinity
+row 0097-02-16 17:32:01 BC | -10 | -1 | -1 | 1686043 | -65192711279
+row 0097-02-16 17:32:01 | 9 | 1 | 1 | 1756537 | -59102029679
+row 0597-02-16 17:32:01 | 59 | 6 | 1 | 1939158 | -43323575279
+row 1097-02-16 17:32:01 | 109 | 11 | 2 | 2121779 | -27545120879
+row 1697-02-16 17:32:01 | 169 | 17 | 2 | 2340925 | -8610906479
+row 1797-02-16 17:32:01 | 179 | 18 | 2 | 2377449 | -5455232879
+row 1897-02-16 17:32:01 | 189 | 19 | 2 | 2413973 | -2299559279
+row 1970-01-01 00:00:00 | 197 | 20 | 2 | 2440588 | 0
+row 1996-02-28 17:32:01 | 199 | 20 | 2 | 2450143 | 825528721
+row 1996-02-29 17:32:01 | 199 | 20 | 2 | 2450144 | 825615121
+... 56 more lines, 73487fe0429a0e9f
+ready I
+> 132 SELECT d1 as "timestamp",
+columns timestamp:1114:8:2:0 microseconds:1700:-1:-1:0 milliseconds:1700:-1:-1:0 seconds:1700:-1:-1:0 julian:1700:-1:-1:0 epoch:1700:-1:-1:0
+row -infinity | null | null | null | -Infinity | -Infinity
+row 0097-02-16 17:32:01 BC | 1000000 | 1000.000 | 1.000000 | 1686043 | -65192711279.000000
+row 0097-02-16 17:32:01 | 1000000 | 1000.000 | 1.000000 | 1756537 | -59102029679.000000
+row 0597-02-16 17:32:01 | 1000000 | 1000.000 | 1.000000 | 1939158 | -43323575279.000000
+row 1097-02-16 17:32:01 | 1000000 | 1000.000 | 1.000000 | 2121779 | -27545120879.000000
+row 1697-02-16 17:32:01 | 1000000 | 1000.000 | 1.000000 | 2340925 | -8610906479.000000
+row 1797-02-16 17:32:01 | 1000000 | 1000.000 | 1.000000 | 2377449 | -5455232879.000000
+row 1897-02-16 17:32:01 | 1000000 | 1000.000 | 1.000000 | 2413973 | -2299559279.000000
+row 1970-01-01 00:00:00 | 0 | 0.000 | 0.000000 | 2440588 | 0.000000
+row 1996-02-28 17:32:01 | 1000000 | 1000.000 | 1.000000 | 2450143 | 825528721.000000
+row 1996-02-29 17:32:01 | 1000000 | 1000.000 | 1.000000 | 2450144 | 825615121.000000
+... 56 more lines, d6f8d686860b9602
+ready I
+> 133 SELECT date_part('epoch', '294270-01-01 00:00:00'::timestamp)
+columns date_part:701:8:-1:0
+row 9224097091200
+done SELECT 1
+ready I
+> 134 SELECT extract(epoch from '294270-01-01 00:00:00'::timestamp)
+columns extract:1700:-1:-1:0
+row 9224097091200.000000
+done SELECT 1
+ready I
+> 135 SELECT extract(epoch from '5000-01-01 00:00:00'::timestamp)
+columns extract:1700:-1:-1:0
+row 95617584000.000000
+done SELECT 1
+ready I
+> 136 SELECT timestamp '294276-12-31 23:59:59' - timestamp '1999-12-23 19:59:04.224193' AS ok
+columns ok:1186:16:-1:0
+row 106751991 days 04:00:54.775807
+done SELECT 1
+ready I
+> 137 SELECT timestamp '294276-12-31 23:59:59' - timestamp '1999-12-23 19:59:04.224192' AS overflows
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 138 SELECT to_char(d1, 'DAY Day day DY Dy dy MONTH Month month RM MON Mon mon')
+columns to_char:25:-1:-1:0
+row FRIDAY    Friday    friday    FRI Fri fri DECEMBER  December  december  XII  DEC Dec dec
+row FRIDAY    Friday    friday    FRI Fri fri FEBRUARY  February  february  II   FEB Feb feb
+row FRIDAY    Friday    friday    FRI Fri fri FEBRUARY  February  february  II   FEB Feb feb
+row FRIDAY    Friday    friday    FRI Fri fri MARCH     March     march     III  MAR Mar mar
+row MONDAY    Monday    monday    MON Mon mon DECEMBER  December  december  XII  DEC Dec dec
+row MONDAY    Monday    monday    MON Mon mon FEBRUARY  February  february  II   FEB Feb feb
+row MONDAY    Monday    monday    MON Mon mon FEBRUARY  February  february  II   FEB Feb feb
+row MONDAY    Monday    monday    MON Mon mon FEBRUARY  February  february  II   FEB Feb feb
+row MONDAY    Monday    monday    MON Mon mon FEBRUARY  February  february  II   FEB Feb feb
+row MONDAY    Monday    monday    MON Mon mon FEBRUARY  February  february  II   FEB Feb feb
+row MONDAY    Monday    monday    MON Mon mon FEBRUARY  February  february  II   FEB Feb feb
+... 56 more lines, 2e95425b0f2986bb
+ready I
+> 139 SELECT to_char(d1, 'FMDAY FMDay FMday FMMONTH FMMonth FMmonth FMRM')
+columns to_char:25:-1:-1:0
+row FRIDAY Friday friday DECEMBER December december XII
+row FRIDAY Friday friday FEBRUARY February february II
+row FRIDAY Friday friday FEBRUARY February february II
+row FRIDAY Friday friday MARCH March march III
+row MONDAY Monday monday DECEMBER December december XII
+row MONDAY Monday monday FEBRUARY February february II
+row MONDAY Monday monday FEBRUARY February february II
+row MONDAY Monday monday FEBRUARY February february II
+row MONDAY Monday monday FEBRUARY February february II
+row MONDAY Monday monday FEBRUARY February february II
+row MONDAY Monday monday FEBRUARY February february II
+... 56 more lines, 4576e5ddc027415b
+ready I
+> 140 SELECT to_char(d1, 'Y,YYY YYYY YYY YY Y CC Q MM WW DDD DD D J')
+columns to_char:25:-1:-1:0
+row 0,097 0097 097 97 7 -01 1 02 07 047 16 3 1686042
+row 0,097 0097 097 97 7 01 1 02 07 047 16 7 1756536
+row 0,597 0597 597 97 7 06 1 02 07 047 16 5 1939157
+row 1,097 1097 097 97 7 11 1 02 07 047 16 3 2121778
+row 1,697 1697 697 97 7 17 1 02 07 047 16 7 2340924
+row 1,797 1797 797 97 7 18 1 02 07 047 16 5 2377448
+row 1,897 1897 897 97 7 19 1 02 07 047 16 3 2413972
+row 1,970 1970 970 70 0 20 1 01 01 001 01 5 2440588
+row 1,996 1996 996 96 6 20 1 02 09 059 28 4 2450142
+row 1,996 1996 996 96 6 20 1 02 09 060 29 5 2450143
+row 1,996 1996 996 96 6 20 1 03 09 061 01 6 2450144
+... 56 more lines, 3e2aedba2556e7c0
+ready I
+> 141 SELECT to_char(d1, 'FMY,YYY FMYYYY FMYYY FMYY FMY FMCC FMQ FMMM FMWW FMDDD FMDD FMD FMJ')
+columns to_char:25:-1:-1:0
+row 0,097 97 97 97 7 -1 1 2 7 47 16 3 1686042
+row 0,097 97 97 97 7 1 1 2 7 47 16 7 1756536
+row 0,597 597 597 97 7 6 1 2 7 47 16 5 1939157
+row 1,097 1097 97 97 7 11 1 2 7 47 16 3 2121778
+row 1,697 1697 697 97 7 17 1 2 7 47 16 7 2340924
+row 1,797 1797 797 97 7 18 1 2 7 47 16 5 2377448
+row 1,897 1897 897 97 7 19 1 2 7 47 16 3 2413972
+row 1,970 1970 970 70 0 20 1 1 1 1 1 5 2440588
+row 1,996 1996 996 96 6 20 1 2 9 59 28 4 2450142
+row 1,996 1996 996 96 6 20 1 2 9 60 29 5 2450143
+row 1,996 1996 996 96 6 20 1 3 9 61 1 6 2450144
+... 56 more lines, 23c761c6be0f6242
+ready I
+> 142 SELECT to_char(d1, 'HH HH12 HH24 MI SS SSSS')
+columns to_char:25:-1:-1:0
+row 01 01 13 14 02 47642
+row 02 02 02 14 05 8045
+row 03 03 03 04 05 11045
+row 03 03 03 14 04 11644
+row 05 05 17 32 00 63120
+row 05 05 17 32 01 63121
+row 05 05 17 32 01 63121
+row 05 05 17 32 01 63121
+row 05 05 17 32 01 63121
+row 05 05 17 32 01 63121
+row 05 05 17 32 01 63121
+... 56 more lines, c38dbabfdd666d69
+ready I
+> 143 SELECT to_char(d1, E'"HH:MI:SS is" HH:MI:SS "\\"text between quote marks\\""')
+columns to_char:25:-1:-1:0
+row HH:MI:SS is 01:14:02 "text between quote marks"
+row HH:MI:SS is 02:14:05 "text between quote marks"
+row HH:MI:SS is 03:04:05 "text between quote marks"
+row HH:MI:SS is 03:14:04 "text between quote marks"
+row HH:MI:SS is 05:32:00 "text between quote marks"
+row HH:MI:SS is 05:32:01 "text between quote marks"
+row HH:MI:SS is 05:32:01 "text between quote marks"
+row HH:MI:SS is 05:32:01 "text between quote marks"
+row HH:MI:SS is 05:32:01 "text between quote marks"
+row HH:MI:SS is 05:32:01 "text between quote marks"
+row HH:MI:SS is 05:32:01 "text between quote marks"
+... 56 more lines, cf6d63702ff71975
+ready I
+> 144 SELECT to_char(d1, 'HH24--text--MI--text--SS')
+columns to_char:25:-1:-1:0
+row 00--text--00--text--00
+row 00--text--00--text--00
+row 02--text--14--text--05
+row 03--text--04--text--05
+row 03--text--14--text--04
+row 08--text--14--text--01
+row 12--text--14--text--03
+row 13--text--14--text--02
+row 17--text--32--text--00
+row 17--text--32--text--01
+row 17--text--32--text--01
+... 56 more lines, 4906fec7bc95d406
+ready I
+> 145 SELECT to_char(d1, 'YYYYTH YYYYth Jth')
+columns to_char:25:-1:-1:0
+row 0097TH 0097th 1686042nd
+row 0097TH 0097th 1756536th
+row 0597TH 0597th 1939157th
+row 1097TH 1097th 2121778th
+row 1697TH 1697th 2340924th
+row 1797TH 1797th 2377448th
+row 1897TH 1897th 2413972nd
+row 1970TH 1970th 2440588th
+row 1996TH 1996th 2450142nd
+row 1996TH 1996th 2450143rd
+row 1996TH 1996th 2450144th
+... 56 more lines, 2299464906a9c7c6
+ready I
+> 146 SELECT to_char(d1, 'YYYY A.D. YYYY a.d. YYYY bc HH:MI:SS P.M. HH:MI:SS p.m. HH:MI:SS pm')
+columns to_char:25:-1:-1:0
+row 0097 A.D. 0097 a.d. 0097 ad 05:32:01 P.M. 05:32:01 p.m. 05:32:01 pm
+row 0097 B.C. 0097 b.c. 0097 bc 05:32:01 P.M. 05:32:01 p.m. 05:32:01 pm
+row 0597 A.D. 0597 a.d. 0597 ad 05:32:01 P.M. 05:32:01 p.m. 05:32:01 pm
+row 1097 A.D. 1097 a.d. 1097 ad 05:32:01 P.M. 05:32:01 p.m. 05:32:01 pm
+row 1697 A.D. 1697 a.d. 1697 ad 05:32:01 P.M. 05:32:01 p.m. 05:32:01 pm
+row 1797 A.D. 1797 a.d. 1797 ad 05:32:01 P.M. 05:32:01 p.m. 05:32:01 pm
+row 1897 A.D. 1897 a.d. 1897 ad 05:32:01 P.M. 05:32:01 p.m. 05:32:01 pm
+row 1970 A.D. 1970 a.d. 1970 ad 12:00:00 A.M. 12:00:00 a.m. 12:00:00 am
+row 1996 A.D. 1996 a.d. 1996 ad 05:32:01 P.M. 05:32:01 p.m. 05:32:01 pm
+row 1996 A.D. 1996 a.d. 1996 ad 05:32:01 P.M. 05:32:01 p.m. 05:32:01 pm
+row 1996 A.D. 1996 a.d. 1996 ad 05:32:01 P.M. 05:32:01 p.m. 05:32:01 pm
+... 56 more lines, 9807500f48bcc41c
+ready I
+> 147 SELECT to_char(d1, 'IYYY IYY IY I IW IDDD ID')
+columns to_char:25:-1:-1:0
+row 0097 097 97 7 07 044 2
+row 0097 097 97 7 07 048 6
+row 0597 597 97 7 07 046 4
+row 1097 097 97 7 07 044 2
+row 1697 697 97 7 07 048 6
+row 1797 797 97 7 07 046 4
+row 1897 897 97 7 07 044 2
+row 1970 970 70 0 01 004 4
+row 1996 996 96 6 09 059 3
+row 1996 996 96 6 09 060 4
+row 1996 996 96 6 09 061 5
+... 56 more lines, f996a071e7ffff99
+ready I
+> 148 SELECT to_char(d1, 'FMIYYY FMIYY FMIY FMI FMIW FMIDDD FMID')
+columns to_char:25:-1:-1:0
+row 1097 97 97 7 7 44 2
+row 1697 697 97 7 7 48 6
+row 1797 797 97 7 7 46 4
+row 1897 897 97 7 7 44 2
+row 1970 970 70 0 1 4 4
+row 1996 996 96 6 9 59 3
+row 1996 996 96 6 9 60 4
+row 1996 996 96 6 9 61 5
+row 1997 997 97 7 1 1 1
+row 1997 997 97 7 1 2 2
+row 1997 997 97 7 1 3 3
+... 56 more lines, 56a831cc379e9a1d
+ready I
+> 149 SELECT to_char(d, 'FF1 FF2 FF3 FF4 FF5 FF6  ff1 ff2 ff3 ff4 ff5 ff6  MS US')
+columns to_char:25:-1:-1:0
+row 0 00 000 0000 00000 000000  0 00 000 0000 00000 000000  000 000000
+row 7 78 780 7800 78000 780000  7 78 780 7800 78000 780000  780 780000
+row 7 78 789 7890 78901 789010  7 78 789 7890 78901 789010  789 789010
+row 7 78 789 7890 78901 789012  7 78 789 7890 78901 789012  789 789012
+done SELECT 4
+ready I
+> 150 SELECT i,
+columns i:23:4:-1:0 to_char:25:-1:-1:0 to_char:25:-1:-1:0
+row -1 | xii  | XII 
+row -10 | iii  | III 
+row -11 | ii   | II  
+row -12 | i    | I   
+row -13 | xii  | XII 
+row -2 | xi   | XI  
+row -3 | x    | X   
+row -4 | ix   | IX  
+row -5 | viii | VIII
+row -6 | vii  | VII 
+row -7 | vi   | VI  
+... 18 more lines, 9899322f3d99a0a0
+ready I
+> 151 SELECT make_timestamp(2014, 12, 28, 6, 30, 45.887)
+columns make_timestamp:1114:8:-1:0
+row 2014-12-28 06:30:45.887
+done SELECT 1
+ready I
+> 152 SELECT make_timestamp(-44, 3, 15, 12, 30, 15)
+columns make_timestamp:1114:8:-1:0
+row 0044-03-15 12:30:15 BC
+done SELECT 1
+ready I
+> 153 select make_timestamp(0, 7, 15, 12, 30, 15)
+error | S ERROR | C 22008 | M date field value out of range: 0-07-15
+ready I
+> 154 select * from generate_series('2020-01-01 00:00'::timestamp,
+columns generate_series:1114:8:-1:0
+row 2020-01-01 00:00:00
+row 2020-01-01 01:00:00
+row 2020-01-01 02:00:00
+row 2020-01-01 03:00:00
+row 2020-01-01 04:00:00
+row 2020-01-01 05:00:00
+row 2020-01-01 06:00:00
+row 2020-01-01 07:00:00
+row 2020-01-01 08:00:00
+row 2020-01-01 09:00:00
+row 2020-01-01 10:00:00
+... 19 more lines, 572653b30a80c2b2
+ready I
+> 155 select generate_series('2022-01-01 00:00'::timestamp,
+columns generate_series:1114:8:-1:0
+row 2022-01-01 00:00:00
+row 2022-02-01 00:00:00
+row 2022-03-01 00:00:00
+row 2022-04-01 00:00:00
+row 2022-05-01 00:00:00
+row 2022-06-01 00:00:00
+row 2022-07-01 00:00:00
+row 2022-08-01 00:00:00
+row 2022-09-01 00:00:00
+row 2022-10-01 00:00:00
+done SELECT 10
+ready I
+> 156 select * from generate_series('2020-01-01 00:00'::timestamp,
+columns generate_series:1114:8:-1:0
+error | S ERROR | C 22023 | M step size cannot equal zero
+ready I
+> 157 select generate_series(timestamp '1995-08-06 12:12:12', timestamp '1996-08-06 12:12:12', interval 'infinity')
+columns generate_series:1114:8:-1:0
+error | S ERROR | C 22023 | M step size cannot be infinite
+ready I
+> 158 select generate_series(timestamp '1995-08-06 12:12:12', timestamp '1996-08-06 12:12:12', interval '-infinity')
+columns generate_series:1114:8:-1:0
+error | S ERROR | C 22023 | M step size cannot be infinite
+ready I
+> 159 select timestamp 'infinity' - timestamp 'infinity'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 160 select timestamp 'infinity' - timestamp '-infinity'
+columns ?column?:1186:16:-1:0
+row infinity
+done SELECT 1
+ready I
+> 161 select timestamp '-infinity' - timestamp 'infinity'
+columns ?column?:1186:16:-1:0
+row -infinity
+done SELECT 1
+ready I
+> 162 select timestamp '-infinity' - timestamp '-infinity'
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 163 select timestamp 'infinity' - timestamp '1995-08-06 12:12:12'
+columns ?column?:1186:16:-1:0
+row infinity
+done SELECT 1
+ready I
+> 164 select timestamp '-infinity' - timestamp '1995-08-06 12:12:12'
+columns ?column?:1186:16:-1:0
+row -infinity
+done SELECT 1
+ready I
+> 165 select age(timestamp 'infinity')
+columns age:1186:16:-1:0
+row -infinity
+done SELECT 1
+ready I
+> 166 select age(timestamp '-infinity')
+columns age:1186:16:-1:0
+row infinity
+done SELECT 1
+ready I
+> 167 select age(timestamp 'infinity', timestamp 'infinity')
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 168 select age(timestamp 'infinity', timestamp '-infinity')
+columns age:1186:16:-1:0
+row infinity
+done SELECT 1
+ready I
+> 169 select age(timestamp '-infinity', timestamp 'infinity')
+columns age:1186:16:-1:0
+row -infinity
+done SELECT 1
+ready I
+> 170 select age(timestamp '-infinity', timestamp '-infinity')
+error | S ERROR | C 22008 | M interval out of range
+ready I

@@ -2,7 +2,8 @@
 
 use std::ops::{Bound, ControlFlow};
 use std::pin::pin;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use pscale_clock::Timestamp;
@@ -55,8 +56,8 @@ pub struct Txn {
     store: Store,
     id: TxnId,
     notify: Arc<Notify>,
-    limits: Limits,
-    open: bool,
+    limits: Mutex<Limits>,
+    open: AtomicBool,
 }
 
 /// Runs `f`, which blocks the thread (a disk write, a long scan), letting the runtime move its
@@ -74,8 +75,8 @@ impl Txn {
             store,
             id,
             notify,
-            limits,
-            open: true,
+            limits: Mutex::new(limits),
+            open: AtomicBool::new(true),
         }
     }
 
@@ -85,8 +86,12 @@ impl Txn {
     }
 
     /// Changes how long its waits last.
-    pub fn set_limits(&mut self, limits: Limits) {
-        self.limits = limits;
+    pub fn set_limits(&self, limits: Limits) {
+        *self.limits.lock().unwrap_or_else(PoisonError::into_inner) = limits;
+    }
+
+    fn limits(&self) -> Limits {
+        *self.limits.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Starts a statement: at READ COMMITTED the next [`Txn::view`] is a fresh snapshot.
@@ -237,10 +242,12 @@ impl Txn {
     }
 
     /// `COMMIT`: once this returns, the transaction's writes survive a crash. A failed
-    /// transaction rolls back instead, and says so.
-    pub async fn commit(mut self) -> Result<Ended, StoreError> {
+    /// transaction rolls back instead, and says so. Whatever is asked of it afterwards fails.
+    pub async fn commit(&self) -> Result<Ended, StoreError> {
         // The engine ends it now, whatever the answer.
-        self.open = false;
+        if !self.open.swap(false, Ordering::Relaxed) {
+            return Err(StoreError::Txn(TxnError::NoSuchTxn));
+        }
         if let Some(c) = self.store.submit(self.id)? {
             return Ok(match c {
                 Commit::RolledBack => Ended::RolledBack,
@@ -255,9 +262,11 @@ impl Txn {
         }
     }
 
-    /// `ROLLBACK`.
-    pub fn rollback(self) {
-        drop(self);
+    /// `ROLLBACK`. Whatever is asked of it afterwards fails.
+    pub fn rollback(&self) {
+        if self.open.swap(false, Ordering::Relaxed) {
+            self.store.end(self.id, true);
+        }
     }
 
     /// One operation that cannot wait.
@@ -288,8 +297,9 @@ impl Txn {
         }
         // However the wait ends, no queue keeps an entry of it.
         let _leave = Leave(self);
+        let limits = self.limits();
         let waiting = async {
-            let mut check = pin!(sleep(self.limits.deadlock));
+            let mut check = pin!(sleep(limits.deadlock));
             let mut checked = false;
             loop {
                 tokio::select! {
@@ -307,12 +317,12 @@ impl Txn {
                 // Still blocked, maybe by another holder: a new wait, with a check of its own.
                 // A check still due stays due, however often others wake this one.
                 if checked {
-                    check.set(sleep(self.limits.deadlock));
+                    check.set(sleep(limits.deadlock));
                     checked = false;
                 }
             }
         };
-        let Some(limit) = self.limits.lock else {
+        let Some(limit) = limits.lock else {
             return waiting.await;
         };
         tokio::select! {
@@ -351,7 +361,7 @@ fn check_key(key: &[u8]) {
 
 impl Drop for Txn {
     fn drop(&mut self) {
-        self.store.end(self.id, self.open);
+        self.store.end(self.id, *self.open.get_mut());
     }
 }
 

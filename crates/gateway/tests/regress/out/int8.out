@@ -1,0 +1,954 @@
+> 0 INSERT INTO INT8_TBL(q1) VALUES ('      ')
+error | S ERROR | C 22P02 | M invalid input syntax for type bigint: "      " | P 34
+ready I
+> 1 INSERT INTO INT8_TBL(q1) VALUES ('xxx')
+error | S ERROR | C 22P02 | M invalid input syntax for type bigint: "xxx" | P 34
+ready I
+> 2 INSERT INTO INT8_TBL(q1) VALUES ('3908203590239580293850293850329485')
+error | S ERROR | C 22003 | M value "3908203590239580293850293850329485" is out of range for type bigint | P 34
+ready I
+> 3 INSERT INTO INT8_TBL(q1) VALUES ('-1204982019841029840928340329840934')
+error | S ERROR | C 22003 | M value "-1204982019841029840928340329840934" is out of range for type bigint | P 34
+ready I
+> 4 INSERT INTO INT8_TBL(q1) VALUES ('- 123')
+error | S ERROR | C 22P02 | M invalid input syntax for type bigint: "- 123" | P 34
+ready I
+> 5 INSERT INTO INT8_TBL(q1) VALUES ('  345     5')
+error | S ERROR | C 22P02 | M invalid input syntax for type bigint: "  345     5" | P 34
+ready I
+> 6 INSERT INTO INT8_TBL(q1) VALUES ('')
+error | S ERROR | C 22P02 | M invalid input syntax for type bigint: "" | P 34
+ready I
+> 7 SELECT * FROM INT8_TBL
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 5
+ready I
+> 8 SELECT pg_input_is_valid('34', 'int8')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 9 SELECT pg_input_is_valid('asdf', 'int8')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 10 SELECT pg_input_is_valid('10000000000000000000', 'int8')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 11 SELECT * FROM pg_input_error_info('10000000000000000000', 'int8')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row value "10000000000000000000" is out of range for type bigint | null | null | 22003
+done SELECT 1
+ready I
+> 12 SELECT * FROM INT8_TBL WHERE q2 = 4567890123456789
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 4567890123456789
+row 4567890123456789 | 4567890123456789
+done SELECT 2
+ready I
+> 13 SELECT * FROM INT8_TBL WHERE q2 <> 4567890123456789
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+done SELECT 3
+ready I
+> 14 SELECT * FROM INT8_TBL WHERE q2 < 4567890123456789
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+done SELECT 3
+ready I
+> 15 SELECT * FROM INT8_TBL WHERE q2 > 4567890123456789
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done SELECT 0
+ready I
+> 16 SELECT * FROM INT8_TBL WHERE q2 <= 4567890123456789
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 5
+ready I
+> 17 SELECT * FROM INT8_TBL WHERE q2 >= 4567890123456789
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 4567890123456789
+row 4567890123456789 | 4567890123456789
+done SELECT 2
+ready I
+> 18 SELECT * FROM INT8_TBL WHERE q2 = 456
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+done SELECT 1
+ready I
+> 19 SELECT * FROM INT8_TBL WHERE q2 <> 456
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 4
+ready I
+> 20 SELECT * FROM INT8_TBL WHERE q2 < 456
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+done SELECT 2
+ready I
+> 21 SELECT * FROM INT8_TBL WHERE q2 > 456
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 4567890123456789
+row 4567890123456789 | 4567890123456789
+done SELECT 2
+ready I
+> 22 SELECT * FROM INT8_TBL WHERE q2 <= 456
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+done SELECT 3
+ready I
+> 23 SELECT * FROM INT8_TBL WHERE q2 >= 456
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | 4567890123456789
+done SELECT 3
+ready I
+> 24 SELECT * FROM INT8_TBL WHERE 123 = q1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+done SELECT 2
+ready I
+> 25 SELECT * FROM INT8_TBL WHERE 123 <> q1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 3
+ready I
+> 26 SELECT * FROM INT8_TBL WHERE 123 < q1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 3
+ready I
+> 27 SELECT * FROM INT8_TBL WHERE 123 > q1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done SELECT 0
+ready I
+> 28 SELECT * FROM INT8_TBL WHERE 123 <= q1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 5
+ready I
+> 29 SELECT * FROM INT8_TBL WHERE 123 >= q1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+done SELECT 2
+ready I
+> 30 SELECT * FROM INT8_TBL WHERE q2 = '456'::int2
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+done SELECT 1
+ready I
+> 31 SELECT * FROM INT8_TBL WHERE q2 <> '456'::int2
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 4
+ready I
+> 32 SELECT * FROM INT8_TBL WHERE q2 < '456'::int2
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+done SELECT 2
+ready I
+> 33 SELECT * FROM INT8_TBL WHERE q2 > '456'::int2
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 4567890123456789
+row 4567890123456789 | 4567890123456789
+done SELECT 2
+ready I
+> 34 SELECT * FROM INT8_TBL WHERE q2 <= '456'::int2
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+done SELECT 3
+ready I
+> 35 SELECT * FROM INT8_TBL WHERE q2 >= '456'::int2
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | 4567890123456789
+done SELECT 3
+ready I
+> 36 SELECT * FROM INT8_TBL WHERE '123'::int2 = q1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+done SELECT 2
+ready I
+> 37 SELECT * FROM INT8_TBL WHERE '123'::int2 <> q1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 3
+ready I
+> 38 SELECT * FROM INT8_TBL WHERE '123'::int2 < q1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 3
+ready I
+> 39 SELECT * FROM INT8_TBL WHERE '123'::int2 > q1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done SELECT 0
+ready I
+> 40 SELECT * FROM INT8_TBL WHERE '123'::int2 <= q1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 5
+ready I
+> 41 SELECT * FROM INT8_TBL WHERE '123'::int2 >= q1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+done SELECT 2
+ready I
+> 42 SELECT q1 AS plus, -q1 AS minus FROM INT8_TBL
+columns plus:20:8:-1:0 minus:20:8:-1:0
+row 123 | -123
+row 123 | -123
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | -4567890123456789
+done SELECT 5
+ready I
+> 43 SELECT q1, q2, q1 + q2 AS plus FROM INT8_TBL
+columns q1:20:8:-1:0 q2:20:8:-1:0 plus:20:8:-1:0
+row 123 | 456 | 579
+row 123 | 4567890123456789 | 4567890123456912
+row 4567890123456789 | -4567890123456789 | 0
+row 4567890123456789 | 123 | 4567890123456912
+row 4567890123456789 | 4567890123456789 | 9135780246913578
+done SELECT 5
+ready I
+> 44 SELECT q1, q2, q1 - q2 AS minus FROM INT8_TBL
+columns q1:20:8:-1:0 q2:20:8:-1:0 minus:20:8:-1:0
+row 123 | 456 | -333
+row 123 | 4567890123456789 | -4567890123456666
+row 4567890123456789 | -4567890123456789 | 9135780246913578
+row 4567890123456789 | 123 | 4567890123456666
+row 4567890123456789 | 4567890123456789 | 0
+done SELECT 5
+ready I
+> 45 SELECT q1, q2, q1 * q2 AS multiply FROM INT8_TBL
+columns q1:20:8:-1:0 q2:20:8:-1:0 multiply:20:8:-1:0
+row 123 | 456 | 56088
+row 123 | 4567890123456789 | 561850485185185047
+row 4567890123456789 | 123 | 561850485185185047
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 46 SELECT q1, q2, q1 * q2 AS multiply FROM INT8_TBL
+columns q1:20:8:-1:0 q2:20:8:-1:0 multiply:20:8:-1:0
+row 123 | 456 | 56088
+row 123 | 4567890123456789 | 561850485185185047
+row 4567890123456789 | 123 | 561850485185185047
+done SELECT 3
+ready I
+> 47 SELECT q1, q2, q1 / q2 AS divide, q1 % q2 AS mod FROM INT8_TBL
+columns q1:20:8:-1:0 q2:20:8:-1:0 divide:20:8:-1:0 mod:20:8:-1:0
+row 123 | 456 | 0 | 123
+row 123 | 4567890123456789 | 0 | 123
+row 4567890123456789 | -4567890123456789 | -1 | 0
+row 4567890123456789 | 123 | 37137318076884 | 57
+row 4567890123456789 | 4567890123456789 | 1 | 0
+done SELECT 5
+ready I
+> 48 SELECT q1, float8(q1) FROM INT8_TBL
+columns q1:20:8:-1:0 float8:701:8:-1:0
+row 123 | 123
+row 123 | 123
+row 4567890123456789 | 4.567890123456789e+15
+row 4567890123456789 | 4.567890123456789e+15
+row 4567890123456789 | 4.567890123456789e+15
+done SELECT 5
+ready I
+> 49 SELECT q2, float8(q2) FROM INT8_TBL
+columns q2:20:8:-1:0 float8:701:8:-1:0
+row -4567890123456789 | -4.567890123456789e+15
+row 123 | 123
+row 456 | 456
+row 4567890123456789 | 4.567890123456789e+15
+row 4567890123456789 | 4.567890123456789e+15
+done SELECT 5
+ready I
+> 50 SELECT 37 + q1 AS plus4 FROM INT8_TBL
+columns plus4:20:8:-1:0
+row 160
+row 160
+row 4567890123456826
+row 4567890123456826
+row 4567890123456826
+done SELECT 5
+ready I
+> 51 SELECT 37 - q1 AS minus4 FROM INT8_TBL
+columns minus4:20:8:-1:0
+row -4567890123456752
+row -4567890123456752
+row -4567890123456752
+row -86
+row -86
+done SELECT 5
+ready I
+> 52 SELECT 2 * q1 AS "twice int4" FROM INT8_TBL
+columns twice int4:20:8:-1:0
+row 246
+row 246
+row 9135780246913578
+row 9135780246913578
+row 9135780246913578
+done SELECT 5
+ready I
+> 53 SELECT q1 * 2 AS "twice int4" FROM INT8_TBL
+columns twice int4:20:8:-1:0
+row 246
+row 246
+row 9135780246913578
+row 9135780246913578
+row 9135780246913578
+done SELECT 5
+ready I
+> 54 SELECT q1 + 42::int4 AS "8plus4", q1 - 42::int4 AS "8minus4", q1 * 42::int4 AS "8mul4", q1 / 42::int4 AS "8div4" FROM INT8_TBL
+columns 8plus4:20:8:-1:0 8minus4:20:8:-1:0 8mul4:20:8:-1:0 8div4:20:8:-1:0
+row 165 | 81 | 5166 | 2
+row 165 | 81 | 5166 | 2
+row 4567890123456831 | 4567890123456747 | 191851385185185138 | 108759288653733
+row 4567890123456831 | 4567890123456747 | 191851385185185138 | 108759288653733
+row 4567890123456831 | 4567890123456747 | 191851385185185138 | 108759288653733
+done SELECT 5
+ready I
+> 55 SELECT 246::int4 + q1 AS "4plus8", 246::int4 - q1 AS "4minus8", 246::int4 * q1 AS "4mul8", 246::int4 / q1 AS "4div8" FROM INT8_TBL
+columns 4plus8:20:8:-1:0 4minus8:20:8:-1:0 4mul8:20:8:-1:0 4div8:20:8:-1:0
+row 369 | 123 | 30258 | 2
+row 369 | 123 | 30258 | 2
+row 4567890123457035 | -4567890123456543 | 1123700970370370094 | 0
+row 4567890123457035 | -4567890123456543 | 1123700970370370094 | 0
+row 4567890123457035 | -4567890123456543 | 1123700970370370094 | 0
+done SELECT 5
+ready I
+> 56 SELECT q1 + 42::int2 AS "8plus2", q1 - 42::int2 AS "8minus2", q1 * 42::int2 AS "8mul2", q1 / 42::int2 AS "8div2" FROM INT8_TBL
+columns 8plus2:20:8:-1:0 8minus2:20:8:-1:0 8mul2:20:8:-1:0 8div2:20:8:-1:0
+row 165 | 81 | 5166 | 2
+row 165 | 81 | 5166 | 2
+row 4567890123456831 | 4567890123456747 | 191851385185185138 | 108759288653733
+row 4567890123456831 | 4567890123456747 | 191851385185185138 | 108759288653733
+row 4567890123456831 | 4567890123456747 | 191851385185185138 | 108759288653733
+done SELECT 5
+ready I
+> 57 SELECT 246::int2 + q1 AS "2plus8", 246::int2 - q1 AS "2minus8", 246::int2 * q1 AS "2mul8", 246::int2 / q1 AS "2div8" FROM INT8_TBL
+columns 2plus8:20:8:-1:0 2minus8:20:8:-1:0 2mul8:20:8:-1:0 2div8:20:8:-1:0
+row 369 | 123 | 30258 | 2
+row 369 | 123 | 30258 | 2
+row 4567890123457035 | -4567890123456543 | 1123700970370370094 | 0
+row 4567890123457035 | -4567890123456543 | 1123700970370370094 | 0
+row 4567890123457035 | -4567890123456543 | 1123700970370370094 | 0
+done SELECT 5
+ready I
+> 58 SELECT q2, abs(q2) FROM INT8_TBL
+columns q2:20:8:-1:0 abs:20:8:-1:0
+row -4567890123456789 | 4567890123456789
+row 123 | 123
+row 456 | 456
+row 4567890123456789 | 4567890123456789
+row 4567890123456789 | 4567890123456789
+done SELECT 5
+ready I
+> 59 SELECT min(q1), min(q2) FROM INT8_TBL
+columns min:20:8:-1:0 min:20:8:-1:0
+row 123 | -4567890123456789
+done SELECT 1
+ready I
+> 60 SELECT max(q1), max(q2) FROM INT8_TBL
+columns max:20:8:-1:0 max:20:8:-1:0
+row 4567890123456789 | 4567890123456789
+done SELECT 1
+ready I
+> 61 SELECT to_char(q1, '9G999G999G999G999G999'), to_char(q2, '9,999,999,999,999,999')
+columns to_char:25:-1:-1:0 to_char:25:-1:-1:0
+row                    123 |                    456
+row                    123 |  4,567,890,123,456,789
+row  4,567,890,123,456,789 |                    123
+row  4,567,890,123,456,789 |  4,567,890,123,456,789
+row  4,567,890,123,456,789 | -4,567,890,123,456,789
+done SELECT 5
+ready I
+> 62 SELECT to_char(q1, '9G999G999G999G999G999D999G999'), to_char(q2, '9,999,999,999,999,999.999,999')
+columns to_char:25:-1:-1:0 to_char:25:-1:-1:0
+row                    123.000,000 |                    456.000,000
+row                    123.000,000 |  4,567,890,123,456,789.000,000
+row  4,567,890,123,456,789.000,000 |                    123.000,000
+row  4,567,890,123,456,789.000,000 |  4,567,890,123,456,789.000,000
+row  4,567,890,123,456,789.000,000 | -4,567,890,123,456,789.000,000
+done SELECT 5
+ready I
+> 63 SELECT to_char( (q1 * -1), '9999999999999999PR'), to_char( (q2 * -1), '9999999999999999.999PR')
+columns to_char:25:-1:-1:0 to_char:25:-1:-1:0
+row              <123> |              <456.000>
+row              <123> | <4567890123456789.000>
+row <4567890123456789> |              <123.000>
+row <4567890123456789> |  4567890123456789.000 
+row <4567890123456789> | <4567890123456789.000>
+done SELECT 5
+ready I
+> 64 SELECT to_char( (q1 * -1), '9999999999999999S'), to_char( (q2 * -1), 'S9999999999999999')
+columns to_char:25:-1:-1:0 to_char:25:-1:-1:0
+row              123- |              -456
+row              123- | -4567890123456789
+row 4567890123456789- |              -123
+row 4567890123456789- | +4567890123456789
+row 4567890123456789- | -4567890123456789
+done SELECT 5
+ready I
+> 65 SELECT to_char(q2, 'MI9999999999999999')     FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row               123
+row               456
+row  4567890123456789
+row  4567890123456789
+row -4567890123456789
+done SELECT 5
+ready I
+> 66 SELECT to_char(q2, 'FMS9999999999999999')    FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row +123
+row +456
+row +4567890123456789
+row +4567890123456789
+row -4567890123456789
+done SELECT 5
+ready I
+> 67 SELECT to_char(q2, 'FM9999999999999999THPR') FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row 123RD
+row 4567890123456789TH
+row 4567890123456789TH
+row 456TH
+row <4567890123456789>
+done SELECT 5
+ready I
+> 68 SELECT to_char(q2, 'SG9999999999999999th')   FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row +             123rd
+row +             456th
+row +4567890123456789th
+row +4567890123456789th
+row -4567890123456789
+done SELECT 5
+ready I
+> 69 SELECT to_char(q2, '0999999999999999')       FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row  0000000000000123
+row  0000000000000456
+row  4567890123456789
+row  4567890123456789
+row -4567890123456789
+done SELECT 5
+ready I
+> 70 SELECT to_char(q2, 'S0999999999999999')      FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row +0000000000000123
+row +0000000000000456
+row +4567890123456789
+row +4567890123456789
+row -4567890123456789
+done SELECT 5
+ready I
+> 71 SELECT to_char(q2, 'FM0999999999999999')     FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row -4567890123456789
+row 0000000000000123
+row 0000000000000456
+row 4567890123456789
+row 4567890123456789
+done SELECT 5
+ready I
+> 72 SELECT to_char(q2, 'FM9999999999999999.000') FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row -4567890123456789.000
+row 123.000
+row 456.000
+row 4567890123456789.000
+row 4567890123456789.000
+done SELECT 5
+ready I
+> 73 SELECT to_char(q2, 'L9999999999999999.000')  FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row                123.000
+row                456.000
+row   4567890123456789.000
+row   4567890123456789.000
+row  -4567890123456789.000
+done SELECT 5
+ready I
+> 74 SELECT to_char(q2, 'FM9999999999999999.999') FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row -4567890123456789.
+row 123.
+row 456.
+row 4567890123456789.
+row 4567890123456789.
+done SELECT 5
+ready I
+> 75 SELECT to_char(q2, 'S 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 . 9 9 9') FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row                            +1 2 3 . 0 0 0
+row                            +4 5 6 . 0 0 0
+row  +4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 . 0 0 0
+row  +4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 . 0 0 0
+row  -4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 . 0 0 0
+done SELECT 5
+ready I
+> 76 SELECT to_char(q2, E'99999 "text" 9999 "9999" 999 "\\"text between quote marks\\"" 9999') FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row       text      9999     "text between quote marks"   123
+row       text      9999     "text between quote marks"   456
+row  45678 text 9012 9999 345 "text between quote marks" 6789
+row  45678 text 9012 9999 345 "text between quote marks" 6789
+row -45678 text 9012 9999 345 "text between quote marks" 6789
+done SELECT 5
+ready I
+> 77 SELECT to_char(q2, '999999SG9999999999')     FROM INT8_TBL
+columns to_char:25:-1:-1:0
+row       +       123
+row       +       456
+row 456789+0123456789
+row 456789+0123456789
+row 456789-0123456789
+done SELECT 5
+ready I
+> 78 select '-9223372036854775808'::int8
+columns int8:20:8:-1:0
+row -9223372036854775808
+done SELECT 1
+ready I
+> 79 select '-9223372036854775809'::int8
+error | S ERROR | C 22003 | M value "-9223372036854775809" is out of range for type bigint | P 8
+ready I
+> 80 select '9223372036854775807'::int8
+columns int8:20:8:-1:0
+row 9223372036854775807
+done SELECT 1
+ready I
+> 81 select '9223372036854775808'::int8
+error | S ERROR | C 22003 | M value "9223372036854775808" is out of range for type bigint | P 8
+ready I
+> 82 select -('-9223372036854775807'::int8)
+columns ?column?:20:8:-1:0
+row 9223372036854775807
+done SELECT 1
+ready I
+> 83 select -('-9223372036854775808'::int8)
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 84 select 0::int8 - '-9223372036854775808'::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 85 select '9223372036854775800'::int8 + '9223372036854775800'::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 86 select '-9223372036854775800'::int8 + '-9223372036854775800'::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 87 select '9223372036854775800'::int8 - '-9223372036854775800'::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 88 select '-9223372036854775800'::int8 - '9223372036854775800'::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 89 select '9223372036854775800'::int8 * '9223372036854775800'::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 90 select '9223372036854775800'::int8 / '0'::int8
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 91 select '9223372036854775800'::int8 % '0'::int8
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 92 select abs('-9223372036854775808'::int8)
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 93 select '9223372036854775800'::int8 + '100'::int4
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 94 select '-9223372036854775800'::int8 - '100'::int4
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 95 select '9223372036854775800'::int8 * '100'::int4
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 96 select '100'::int4 + '9223372036854775800'::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 97 select '-100'::int4 - '9223372036854775800'::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 98 select '100'::int4 * '9223372036854775800'::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 99 select '9223372036854775800'::int8 + '100'::int2
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 100 select '-9223372036854775800'::int8 - '100'::int2
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 101 select '9223372036854775800'::int8 * '100'::int2
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 102 select '-9223372036854775808'::int8 / '0'::int2
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 103 select '100'::int2 + '9223372036854775800'::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 104 select '-100'::int2 - '9223372036854775800'::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 105 select '100'::int2 * '9223372036854775800'::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 106 select '100'::int2 / '0'::int8
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 107 SELECT CAST(q1 AS int4) FROM int8_tbl WHERE q2 = 456
+columns q1:23:4:-1:0
+row 123
+done SELECT 1
+ready I
+> 108 SELECT CAST(q1 AS int4) FROM int8_tbl WHERE q2 <> 456
+columns q1:23:4:-1:0
+row 123
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> 109 SELECT CAST(q1 AS int2) FROM int8_tbl WHERE q2 = 456
+columns q1:21:2:-1:0
+row 123
+done SELECT 1
+ready I
+> 110 SELECT CAST(q1 AS int2) FROM int8_tbl WHERE q2 <> 456
+columns q1:21:2:-1:0
+row 123
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 111 SELECT CAST('42'::int2 AS int8), CAST('-37'::int2 AS int8)
+columns int8:20:8:-1:0 int8:20:8:-1:0
+row 42 | -37
+done SELECT 1
+ready I
+> 112 SELECT CAST(q1 AS float4), CAST(q2 AS float8) FROM INT8_TBL
+columns q1:700:4:-1:0 q2:701:8:-1:0
+row 123 | 4.567890123456789e+15
+row 123 | 456
+row 4.56789e+15 | -4.567890123456789e+15
+row 4.56789e+15 | 123
+row 4.56789e+15 | 4.567890123456789e+15
+done SELECT 5
+ready I
+> 113 SELECT CAST('36854775807.0'::float4 AS int8)
+columns int8:20:8:-1:0
+row 36854775808
+done SELECT 1
+ready I
+> 114 SELECT CAST('922337203685477580700.0'::float8 AS int8)
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 115 SELECT CAST(q1 AS oid) FROM INT8_TBL
+columns q1:26:4:-1:0
+row 123
+row 123
+error | S ERROR | C 22003 | M OID out of range
+ready I
+> 116 SELECT oid::int8 FROM pg_class WHERE relname = 'pg_class'
+columns oid:20:8:-1:0
+row 1259
+done SELECT 1
+ready I
+> 117 SELECT q1, q2, q1 & q2 AS "and", q1 | q2 AS "or", q1 # q2 AS "xor", ~q1 AS "not" FROM INT8_TBL
+columns q1:20:8:-1:0 q2:20:8:-1:0 and:20:8:-1:0 or:20:8:-1:0 xor:20:8:-1:0 not:20:8:-1:0
+row 123 | 456 | 72 | 507 | 435 | -124
+row 123 | 4567890123456789 | 17 | 4567890123456895 | 4567890123456878 | -124
+row 4567890123456789 | -4567890123456789 | 1 | -1 | -2 | -4567890123456790
+row 4567890123456789 | 123 | 17 | 4567890123456895 | 4567890123456878 | -4567890123456790
+row 4567890123456789 | 4567890123456789 | 4567890123456789 | 4567890123456789 | 0 | -4567890123456790
+done SELECT 5
+ready I
+> 118 SELECT q1, q1 << 2 AS "shl", q1 >> 3 AS "shr" FROM INT8_TBL
+columns q1:20:8:-1:0 shl:20:8:-1:0 shr:20:8:-1:0
+row 123 | 492 | 15
+row 123 | 492 | 15
+row 4567890123456789 | 18271560493827156 | 570986265432098
+row 4567890123456789 | 18271560493827156 | 570986265432098
+row 4567890123456789 | 18271560493827156 | 570986265432098
+done SELECT 5
+ready I
+> 119 SELECT * FROM generate_series('+4567890123456789'::int8, '+4567890123456799'::int8)
+columns generate_series:20:8:-1:0
+row 4567890123456789
+row 4567890123456790
+row 4567890123456791
+row 4567890123456792
+row 4567890123456793
+row 4567890123456794
+row 4567890123456795
+row 4567890123456796
+row 4567890123456797
+row 4567890123456798
+row 4567890123456799
+done SELECT 11
+ready I
+> 120 SELECT * FROM generate_series('+4567890123456789'::int8, '+4567890123456799'::int8, 0)
+columns generate_series:20:8:-1:0
+error | S ERROR | C 22023 | M step size cannot equal zero
+ready I
+> 121 SELECT * FROM generate_series('+4567890123456789'::int8, '+4567890123456799'::int8, 2)
+columns generate_series:20:8:-1:0
+row 4567890123456789
+row 4567890123456791
+row 4567890123456793
+row 4567890123456795
+row 4567890123456797
+row 4567890123456799
+done SELECT 6
+ready I
+> 122 SELECT (-1::int8<<63)::text
+columns text:25:-1:-1:0
+row -9223372036854775808
+done SELECT 1
+ready I
+> 123 SELECT ((-1::int8<<63)+1)::text
+columns text:25:-1:-1:0
+row -9223372036854775807
+done SELECT 1
+ready I
+> 124 SELECT (-9223372036854775808)::int8 * (-1)::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 125 SELECT (-9223372036854775808)::int8 / (-1)::int8
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 126 SELECT (-9223372036854775808)::int8 % (-1)::int8
+columns ?column?:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 127 SELECT (-9223372036854775808)::int8 * (-1)::int4
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 128 SELECT (-9223372036854775808)::int8 / (-1)::int4
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 129 SELECT (-9223372036854775808)::int8 % (-1)::int4
+columns ?column?:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 130 SELECT (-9223372036854775808)::int8 * (-1)::int2
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 131 SELECT (-9223372036854775808)::int8 / (-1)::int2
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 132 SELECT (-9223372036854775808)::int8 % (-1)::int2
+columns ?column?:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 133 SELECT x, x::int8 AS int8_value
+columns x:701:8:-1:0 int8_value:20:8:-1:0
+row -0.5 | 0
+row -1.5 | -2
+row -2.5 | -2
+row 0 | 0
+row 0.5 | 0
+row 1.5 | 2
+row 2.5 | 2
+done SELECT 7
+ready I
+> 134 SELECT x, x::int8 AS int8_value
+columns x:1700:-1:-1:0 int8_value:20:8:-1:0
+row -0.5 | -1
+row -1.5 | -2
+row -2.5 | -3
+row 0.0 | 0
+row 0.5 | 1
+row 1.5 | 2
+row 2.5 | 3
+done SELECT 7
+ready I
+> 135 SELECT a, b, gcd(a, b), gcd(a, -b), gcd(b, a), gcd(-b, a)
+columns a:20:8:-1:0 b:20:8:-1:0 gcd:20:8:-1:0 gcd:20:8:-1:0 gcd:20:8:-1:0 gcd:20:8:-1:0
+row -288484263558 | 29893644334 | 6835958 | 6835958 | 6835958 | 6835958
+row -9223372036854775808 | 1 | 1 | 1 | 1 | 1
+row -9223372036854775808 | 4611686018427387904 | 4611686018427387904 | 4611686018427387904 | 4611686018427387904 | 4611686018427387904
+row -9223372036854775808 | 9223372036854775807 | 1 | 1 | 1 | 1
+row 0 | 0 | 0 | 0 | 0 | 0
+row 0 | 29893644334 | 29893644334 | 29893644334 | 29893644334 | 29893644334
+row 288484263558 | 29893644334 | 6835958 | 6835958 | 6835958 | 6835958
+done SELECT 7
+ready I
+> 136 SELECT gcd((-9223372036854775808)::int8, 0::int8)
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 137 SELECT gcd((-9223372036854775808)::int8, (-9223372036854775808)::int8)
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 138 SELECT a, b, lcm(a, b), lcm(a, -b), lcm(b, a), lcm(-b, a)
+columns a:20:8:-1:0 b:20:8:-1:0 lcm:20:8:-1:0 lcm:20:8:-1:0 lcm:20:8:-1:0 lcm:20:8:-1:0
+row -288484263558 | 29893644334 | 1261541684539134 | 1261541684539134 | 1261541684539134 | 1261541684539134
+row -9223372036854775808 | 0 | 0 | 0 | 0 | 0
+row 0 | 0 | 0 | 0 | 0 | 0
+row 0 | 29893644334 | 0 | 0 | 0 | 0
+row 288484263558 | 29893644334 | 1261541684539134 | 1261541684539134 | 1261541684539134 | 1261541684539134
+row 29893644334 | 29893644334 | 29893644334 | 29893644334 | 29893644334 | 29893644334
+done SELECT 6
+ready I
+> 139 SELECT lcm((-9223372036854775808)::int8, 1::int8)
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 140 SELECT lcm(9223372036854775807::int8, 9223372036854775806::int8)
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 141 SELECT int8 '0b100101'
+columns int8:20:8:-1:0
+row 37
+done SELECT 1
+ready I
+> 142 SELECT int8 '0o273'
+columns int8:20:8:-1:0
+row 187
+done SELECT 1
+ready I
+> 143 SELECT int8 '0x42F'
+columns int8:20:8:-1:0
+row 1071
+done SELECT 1
+ready I
+> 144 SELECT int8 '0b'
+error | S ERROR | C 22P02 | M invalid input syntax for type bigint: "0b" | P 13
+ready I
+> 145 SELECT int8 '0o'
+error | S ERROR | C 22P02 | M invalid input syntax for type bigint: "0o" | P 13
+ready I
+> 146 SELECT int8 '0x'
+error | S ERROR | C 22P02 | M invalid input syntax for type bigint: "0x" | P 13
+ready I
+> 147 SELECT int8 '0b111111111111111111111111111111111111111111111111111111111111111'
+columns int8:20:8:-1:0
+row 9223372036854775807
+done SELECT 1
+ready I
+> 148 SELECT int8 '0b1000000000000000000000000000000000000000000000000000000000000000'
+error | S ERROR | C 22003 | M value "0b1000000000000000000000000000000000000000000000000000000000000000" is out of range for type bigint | P 13
+ready I
+> 149 SELECT int8 '0o777777777777777777777'
+columns int8:20:8:-1:0
+row 9223372036854775807
+done SELECT 1
+ready I
+> 150 SELECT int8 '0o1000000000000000000000'
+error | S ERROR | C 22003 | M value "0o1000000000000000000000" is out of range for type bigint | P 13
+ready I
+> 151 SELECT int8 '0x7FFFFFFFFFFFFFFF'
+columns int8:20:8:-1:0
+row 9223372036854775807
+done SELECT 1
+ready I
+> 152 SELECT int8 '0x8000000000000000'
+error | S ERROR | C 22003 | M value "0x8000000000000000" is out of range for type bigint | P 13
+ready I
+> 153 SELECT int8 '-0b1000000000000000000000000000000000000000000000000000000000000000'
+columns int8:20:8:-1:0
+row -9223372036854775808
+done SELECT 1
+ready I
+> 154 SELECT int8 '-0b1000000000000000000000000000000000000000000000000000000000000001'
+error | S ERROR | C 22003 | M value "-0b1000000000000000000000000000000000000000000000000000000000000001" is out of range for type bigint | P 13
+ready I
+> 155 SELECT int8 '-0o1000000000000000000000'
+columns int8:20:8:-1:0
+row -9223372036854775808
+done SELECT 1
+ready I
+> 156 SELECT int8 '-0o1000000000000000000001'
+error | S ERROR | C 22003 | M value "-0o1000000000000000000001" is out of range for type bigint | P 13
+ready I
+> 157 SELECT int8 '-0x8000000000000000'
+columns int8:20:8:-1:0
+row -9223372036854775808
+done SELECT 1
+ready I
+> 158 SELECT int8 '-0x8000000000000001'
+error | S ERROR | C 22003 | M value "-0x8000000000000001" is out of range for type bigint | P 13
+ready I
+> 159 SELECT int8 '1_000_000'
+columns int8:20:8:-1:0
+row 1000000
+done SELECT 1
+ready I
+> 160 SELECT int8 '1_2_3'
+columns int8:20:8:-1:0
+row 123
+done SELECT 1
+ready I
+> 161 SELECT int8 '0x1EEE_FFFF'
+columns int8:20:8:-1:0
+row 518979583
+done SELECT 1
+ready I
+> 162 SELECT int8 '0o2_73'
+columns int8:20:8:-1:0
+row 187
+done SELECT 1
+ready I
+> 163 SELECT int8 '0b_10_0101'
+columns int8:20:8:-1:0
+row 37
+done SELECT 1
+ready I
+> 164 SELECT int8 '_100'
+error | S ERROR | C 22P02 | M invalid input syntax for type bigint: "_100" | P 13
+ready I
+> 165 SELECT int8 '100_'
+error | S ERROR | C 22P02 | M invalid input syntax for type bigint: "100_" | P 13
+ready I
+> 166 SELECT int8 '100__000'
+error | S ERROR | C 22P02 | M invalid input syntax for type bigint: "100__000" | P 13
+ready I

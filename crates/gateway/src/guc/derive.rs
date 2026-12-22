@@ -1,0 +1,102 @@
+//! The settings the session reads on every statement, parsed once per `SET`.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use pscale_exec::scalar::datetime::DateStyle;
+use pscale_sql::plan::PlanSettings;
+use pscale_sql::utility::Level;
+
+use super::{find, value};
+
+/// The settings in the form their readers want.
+#[derive(Clone, Debug)]
+pub struct Derived {
+    /// What binding depends on: `search_path` with `$user` in place, and
+    /// `standard_conforming_strings`.
+    pub bind: pscale_sql::Settings,
+    /// The planner's `enable_*`.
+    pub plan: PlanSettings,
+    /// `DateStyle`.
+    pub date_style: DateStyle,
+    /// `statement_timeout`, unless 0.
+    pub statement_timeout: Option<Duration>,
+    /// `lock_timeout` and `deadlock_timeout`.
+    pub limits: pscale_store::Limits,
+    /// `default_transaction_isolation`.
+    pub level: Level,
+    /// `default_transaction_read_only`.
+    pub read_only: bool,
+    /// `default_transaction_deferrable`.
+    pub deferrable: bool,
+    /// `client_min_messages` lets a `NOTICE` through.
+    pub notices: bool,
+    /// `client_min_messages` lets a `WARNING` through.
+    pub warnings: bool,
+}
+
+/// The level that `default_transaction_isolation` names.
+pub(crate) fn level(name: &str) -> Level {
+    match name {
+        "read uncommitted" => Level::ReadUncommitted,
+        "repeatable read" => Level::RepeatableRead,
+        "serializable" => Level::Serializable,
+        _ => Level::ReadCommitted,
+    }
+}
+
+impl Derived {
+    pub(super) fn new(user: &str, text: &[Arc<str>]) -> Self {
+        let get = |name: &str| find(name).map_or("", |(i, _)| &*text[i]);
+        let on = |name: &str| get(name) == "on";
+        let time = |name: &str| {
+            let ms = value::millis(get(name));
+            (ms > 0).then(|| Duration::from_millis(ms))
+        };
+        let path = value::split_list(get("search_path")).unwrap_or_default();
+        let user_schema = |s: String| if s == "$user" { user.to_string() } else { s };
+        let messages = get("client_min_messages");
+        Derived {
+            bind: pscale_sql::Settings {
+                search_path: path.into_iter().map(user_schema).collect(),
+                standard_conforming_strings: on("standard_conforming_strings"),
+            },
+            plan: PlanSettings {
+                indexscan: on("enable_indexscan"),
+                seqscan: on("enable_seqscan"),
+                hashjoin: on("enable_hashjoin"),
+                nestloop: on("enable_nestloop"),
+                join_order: None,
+            },
+            date_style: style(get("DateStyle")),
+            statement_timeout: time("statement_timeout"),
+            limits: pscale_store::Limits {
+                deadlock: time("deadlock_timeout").unwrap_or(Duration::from_secs(1)),
+                lock: time("lock_timeout"),
+            },
+            level: level(get("default_transaction_isolation")),
+            read_only: on("default_transaction_read_only"),
+            deferrable: on("default_transaction_deferrable"),
+            notices: !matches!(messages, "warning" | "error"),
+            warnings: messages != "error",
+        }
+    }
+}
+
+fn style(text: &str) -> DateStyle {
+    use pscale_exec::scalar::datetime::{DateOrder, DateOutput};
+    let (format, order) = text.split_once(", ").unwrap_or(("ISO", "MDY"));
+    DateStyle {
+        output: match format {
+            "SQL" => DateOutput::Sql,
+            "Postgres" => DateOutput::Postgres,
+            "German" => DateOutput::German,
+            _ => DateOutput::Iso,
+        },
+        order: match order {
+            "YMD" => DateOrder::Ymd,
+            "DMY" => DateOrder::Dmy,
+            _ => DateOrder::Mdy,
+        },
+    }
+}

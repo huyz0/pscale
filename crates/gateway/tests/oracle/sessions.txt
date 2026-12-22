@@ -1,0 +1,200 @@
+# Two and three sessions at once: isolation levels, waits, conflicts, deadlocks and cancels.
+create table t (a int primary key, b int)
+insert into t values (1, 10), (2, 20), (3, 30)
+# Read committed: a statement sees what committed before it.
+begin
+update t set b = 11 where a = 1
+@B select * from t order by a
+@B insert into t values (4, 40)
+select * from t order by a
+commit
+@B select * from t order by a
+# An update waits, and then works on the row as it is.
+begin
+update t set b = b + 100 where a = 1
+@B & update t set b = b + 1 where a = 1 returning *
+commit
+@B ?
+# It waits, the row no longer matches.
+begin
+update t set b = 0 where a = 2
+@B & update t set b = b + 1 where b = 20
+commit
+@B ?
+# It waits, the row is gone.
+begin
+delete from t where a = 3
+@B & delete from t where a = 3 returning *
+commit
+@B ?
+# It waits for a transaction that rolls back.
+begin
+delete from t where a = 4
+@B & update t set b = 44 where a = 4 returning *
+rollback
+@B ?
+# A moved row is not the row that was asked for.
+begin
+update t set a = 40 where a = 4
+@B & update t set b = 45 where a = 4 returning *
+commit
+@B ?
+select * from t order by a
+# A unique key waits for the other transaction's row.
+begin
+insert into t values (5, 50)
+@B & insert into t values (5, 51)
+commit
+@B ?
+begin
+insert into t values (6, 60)
+@B & insert into t values (6, 61)
+rollback
+@B ?
+begin
+delete from t where a = 6
+@B & insert into t values (6, 62)
+commit
+@B ?
+select * from t order by a
+# Repeatable read: one snapshot, and an error for a changed row.
+begin isolation level repeatable read
+select count(*) from t
+@B insert into t values (7, 70)
+@B update t set b = 1 where a = 1
+select count(*) from t
+update t set b = 2 where a = 7
+update t set b = 2 where a = 1
+commit
+begin isolation level repeatable read
+select 1 from t where a = 1
+@B begin
+@B update t set b = 3 where a = 1
+& update t set b = 4 where a = 1
+@B commit
+?
+rollback
+begin isolation level repeatable read
+select 1 from t where a = 1
+@B begin
+@B update t set b = 3 where a = 1
+& update t set b = 4 where a = 1
+@B rollback
+?
+commit
+select * from t where a = 1
+# Its snapshot is the first query's, not BEGIN's.
+begin isolation level repeatable read
+@B insert into t values (8, 80)
+select count(*) from t
+@B insert into t values (9, 90)
+select count(*) from t
+insert into t values (9, 91)
+rollback
+# Write skew: serializable refuses it.
+create table duty (who text primary key, on_call bool)
+insert into duty values ('x', true), ('y', true)
+begin isolation level serializable
+@B begin isolation level serializable
+select count(*) from duty where on_call
+@B select count(*) from duty where on_call
+update duty set on_call = false where who = 'x'
+@B update duty set on_call = false where who = 'y'
+commit
+@B commit
+@B rollback
+select * from duty order by who
+update duty set on_call = true
+begin isolation level repeatable read
+@B begin isolation level repeatable read
+select count(*) from duty where on_call
+@B select count(*) from duty where on_call
+update duty set on_call = false where who = 'x'
+@B update duty set on_call = false where who = 'y'
+commit
+@B commit
+select * from duty order by who
+# A savepoint undone gives its locks back.
+begin
+savepoint s
+update t set b = 5 where a = 5
+@B & update t set b = 6 where a = 5
+rollback to s
+@B ?
+commit
+# DDL waits for writers, writers for DDL.
+begin
+insert into t values (10, 100)
+@B & create index t_b on t (b)
+commit
+@B ?
+begin
+create index t_b2 on t (b)
+@B & insert into t values (11, 110)
+@C select count(*) from t
+commit
+@B ?
+select a from t where b = 110
+create table gone (a int)
+insert into gone values (1)
+begin
+insert into gone values (2)
+@B & drop table gone
+commit
+@B ?
+select * from gone
+create table gone (a int)
+begin
+drop table gone
+@B & insert into gone values (1)
+commit
+@B ?
+create table gone (a int)
+begin
+drop table gone
+@B & insert into gone values (1)
+rollback
+@B ?
+select * from gone
+# What another session defines is seen once it commits.
+begin
+create table fresh (a int)
+insert into fresh values (1)
+@B select * from fresh
+commit
+@B select * from fresh
+begin isolation level repeatable read
+select count(*) from fresh
+@B create index fresh_a on fresh (a)
+@B insert into fresh values (2)
+select a from fresh where a = 2
+insert into fresh values (3)
+commit
+select a from fresh where a > 0 order by a
+# Timeouts and cancels.
+begin
+update t set b = 0 where a = 1
+@B set lock_timeout = '100ms'
+@B update t set b = 1 where a = 1
+@B insert into t values (1, 1)
+@B begin
+@B update t set b = 1 where a = 1
+@B select 1
+@B rollback
+@B set lock_timeout = 0
+@B set statement_timeout = '100ms'
+@B update t set b = 1 where a = 1
+@B set statement_timeout = 0
+@B & update t set b = 1 where a = 1
+@B \cancel
+@B ?
+@B select 1
+@B & begin; update t set b = 1 where a = 1; commit
+@B \cancel
+@B ?
+@B rollback
+rollback
+set statement_timeout = '200ms'
+select count(*) from t x, t y, t z, t w, t v, t u, t s, t r, t q, t p
+set statement_timeout = 0
+select 1

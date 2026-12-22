@@ -1,0 +1,48 @@
+constraint_exclusion	enum partition,on,off	partition	Enables the planner to use constraints to optimize queries.
+cpu_index_tuple_cost	real 0 max	0.005	Sets the planner's estimate of the cost of processing each index entry during an index scan.
+cpu_operator_cost	real 0 max	0.0025	Sets the planner's estimate of the cost of processing each operator or function call.
+cursor_tuple_fraction	real 0 1	0.1	Sets the planner's estimate of the fraction of a cursor's rows that will be retrieved.
+default_table_access_method	enum heap	heap	Sets the default table access method for new tables.
+default_toast_compression	enum pglz	pglz	Sets the default compression method for compressible values.
+effective_cache_size	blocks 1 2147483647	4GB	Sets the planner's assumption about the total size of the data caches.
+effective_io_concurrency	int 0 1000	1	Number of simultaneous requests that can be handled efficiently by the disk subsystem.
+enable_async_append	bool	on	Enables the planner's use of async append plans.
+enable_gathermerge	bool	on	Enables the planner's use of gather merge plans.
+enable_group_by_reordering	bool	on	Enables reordering of GROUP BY keys.
+enable_parallel_append	bool	on	Enables the planner's use of parallel append plans.
+enable_parallel_hash	bool	on	Enables the planner's use of parallel hash plans.
+enable_partition_pruning	bool	on	Enables plan-time and execution-time partition pruning.
+enable_partitionwise_aggregate	bool	off	Enables partitionwise aggregation and grouping.
+enable_partitionwise_join	bool	off	Enables partitionwise join.
+enable_presorted_aggregate	bool	on	Enables the planner's ability to produce plans that provide presorted input for ORDER BY / DISTINCT aggregate functions.
+enable_tidscan	bool	on	Enables the planner's use of TID scan plans.
+geqo_effort	int 1 10	5	GEQO: effort is used to set the default for other GEQO parameters.
+geqo_generations	int 0 2147483647	0	GEQO: number of iterations of the algorithm.
+geqo_pool_size	int 0 2147483647	0	GEQO: number of individuals in the population.
+geqo_seed	real 0 1	0	GEQO: seed for random path selection.
+geqo_selection_bias	real 1.5 2	2	GEQO: selective pressure within the population.
+geqo_threshold	int 2 2147483647	12	Sets the threshold of FROM items beyond which GEQO is used.
+hash_mem_multiplier	real 1 1000	2	Multiple of "work_mem" to use for hash tables.
+jit_above_cost	real -1 max	100000	Perform JIT compilation if query is more expensive.
+jit_inline_above_cost	real -1 max	500000	Perform JIT inlining if query is more expensive.
+jit_optimize_above_cost	real -1 max	500000	Optimize JIT-compiled functions if query is more expensive.
+maintenance_io_concurrency	int 0 1000	10	A variant of "effective_io_concurrency" that is used for maintenance work.
+maintenance_work_mem	kilobytes 64 2147483647	64MB	Sets the maximum memory to be used for maintenance operations.
+max_parallel_maintenance_workers	int 0 1024	2	Sets the maximum number of parallel processes per maintenance operation.
+max_parallel_workers	int 0 1024	8	Sets the maximum number of parallel workers that can be active at one time.
+max_parallel_workers_per_gather	int 0 1024	2	Sets the maximum number of parallel processes per executor node.
+min_parallel_index_scan_size	blocks 0 715827882	512kB	Sets the minimum amount of index data for a parallel scan.
+min_parallel_table_scan_size	blocks 0 715827882	8MB	Sets the minimum amount of table data for a parallel scan.
+parallel_leader_participation	bool	on	Controls whether Gather and Gather Merge also run subplans.
+parallel_setup_cost	real 0 max	1000	Sets the planner's estimate of the cost of starting up worker processes for parallel query.
+parallel_tuple_cost	real 0 max	0.1	Sets the planner's estimate of the cost of passing each tuple (row) from worker to leader backend.
+quote_all_identifiers	bool	off	When generating SQL fragments, quote all identifiers.
+recursive_worktable_factor	real 0.001 1e+06	10	Sets the planner's estimate of the average size of a recursive query's working table.
+synchronize_seqscans	bool	on	Enable synchronized sequential scans.
+temp_buffers	blocks 100 1073741823	8MB	Sets the maximum number of temporary buffers used by each session.
+vacuum_cost_delay	millis 0 100	0	Vacuum cost delay in milliseconds.
+vacuum_cost_limit	int 1 10000	200	Vacuum cost amount available before napping.
+vacuum_cost_page_dirty	int 0 10000	20	Vacuum cost for a page dirtied by vacuum.
+vacuum_cost_page_hit	int 0 10000	1	Vacuum cost for a page found in the buffer cache.
+vacuum_cost_page_miss	int 0 10000	2	Vacuum cost for a page not found in the buffer cache.
+default_with_oids	bool	off	Create new tables with OIDs by default.

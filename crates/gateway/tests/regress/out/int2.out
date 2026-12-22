@@ -1,0 +1,403 @@
+> 0 INSERT INTO INT2_TBL(f1) VALUES ('34.5')
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "34.5" | P 34
+ready I
+> 1 INSERT INTO INT2_TBL(f1) VALUES ('100000')
+error | S ERROR | C 22003 | M value "100000" is out of range for type smallint | P 34
+ready I
+> 2 INSERT INTO INT2_TBL(f1) VALUES ('asdf')
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "asdf" | P 34
+ready I
+> 3 INSERT INTO INT2_TBL(f1) VALUES ('    ')
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "    " | P 34
+ready I
+> 4 INSERT INTO INT2_TBL(f1) VALUES ('- 1234')
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "- 1234" | P 34
+ready I
+> 5 INSERT INTO INT2_TBL(f1) VALUES ('4 444')
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "4 444" | P 34
+ready I
+> 6 INSERT INTO INT2_TBL(f1) VALUES ('123 dt')
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "123 dt" | P 34
+ready I
+> 7 INSERT INTO INT2_TBL(f1) VALUES ('')
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "" | P 34
+ready I
+> 8 SELECT * FROM INT2_TBL
+columns f1:21:2:-1:0
+row -1234
+row -32767
+row 0
+row 1234
+row 32767
+done SELECT 5
+ready I
+> 9 SELECT pg_input_is_valid('34', 'int2')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 10 SELECT pg_input_is_valid('asdf', 'int2')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 11 SELECT pg_input_is_valid('50000', 'int2')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 12 SELECT * FROM pg_input_error_info('50000', 'int2')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row value "50000" is out of range for type smallint | null | null | 22003
+done SELECT 1
+ready I
+> 13 SELECT pg_input_is_valid(' 1 3  5 ', 'int2vector')
+columns pg_input_is_valid:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 14 SELECT * FROM pg_input_error_info('1 asdf', 'int2vector')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type smallint: "asdf" | null | null | 22P02
+done SELECT 1
+ready I
+> 15 SELECT * FROM pg_input_error_info('50000', 'int2vector')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row value "50000" is out of range for type smallint | null | null | 22003
+done SELECT 1
+ready I
+> 16 SELECT * FROM INT2_TBL AS f(a, b)
+error | S ERROR | C 42P10 | M table "f" has 1 columns available but 2 columns specified
+ready I
+> 17 SELECT * FROM (TABLE int2_tbl) AS s (a, b)
+error | S ERROR | C 42P10 | M table "s" has 1 columns available but 2 columns specified
+ready I
+> 18 SELECT i.* FROM INT2_TBL i WHERE i.f1 <> int2 '0'
+columns f1:21:2:-1:0
+row -1234
+row -32767
+row 1234
+row 32767
+done SELECT 4
+ready I
+> 19 SELECT i.* FROM INT2_TBL i WHERE i.f1 <> int4 '0'
+columns f1:21:2:-1:0
+row -1234
+row -32767
+row 1234
+row 32767
+done SELECT 4
+ready I
+> 20 SELECT i.* FROM INT2_TBL i WHERE i.f1 = int2 '0'
+columns f1:21:2:-1:0
+row 0
+done SELECT 1
+ready I
+> 21 SELECT i.* FROM INT2_TBL i WHERE i.f1 = int4 '0'
+columns f1:21:2:-1:0
+row 0
+done SELECT 1
+ready I
+> 22 SELECT i.* FROM INT2_TBL i WHERE i.f1 < int2 '0'
+columns f1:21:2:-1:0
+row -1234
+row -32767
+done SELECT 2
+ready I
+> 23 SELECT i.* FROM INT2_TBL i WHERE i.f1 < int4 '0'
+columns f1:21:2:-1:0
+row -1234
+row -32767
+done SELECT 2
+ready I
+> 24 SELECT i.* FROM INT2_TBL i WHERE i.f1 <= int2 '0'
+columns f1:21:2:-1:0
+row -1234
+row -32767
+row 0
+done SELECT 3
+ready I
+> 25 SELECT i.* FROM INT2_TBL i WHERE i.f1 <= int4 '0'
+columns f1:21:2:-1:0
+row -1234
+row -32767
+row 0
+done SELECT 3
+ready I
+> 26 SELECT i.* FROM INT2_TBL i WHERE i.f1 > int2 '0'
+columns f1:21:2:-1:0
+row 1234
+row 32767
+done SELECT 2
+ready I
+> 27 SELECT i.* FROM INT2_TBL i WHERE i.f1 > int4 '0'
+columns f1:21:2:-1:0
+row 1234
+row 32767
+done SELECT 2
+ready I
+> 28 SELECT i.* FROM INT2_TBL i WHERE i.f1 >= int2 '0'
+columns f1:21:2:-1:0
+row 0
+row 1234
+row 32767
+done SELECT 3
+ready I
+> 29 SELECT i.* FROM INT2_TBL i WHERE i.f1 >= int4 '0'
+columns f1:21:2:-1:0
+row 0
+row 1234
+row 32767
+done SELECT 3
+ready I
+> 30 SELECT i.* FROM INT2_TBL i WHERE (i.f1 % int2 '2') = int2 '1'
+columns f1:21:2:-1:0
+row 32767
+done SELECT 1
+ready I
+> 31 SELECT i.* FROM INT2_TBL i WHERE (i.f1 % int4 '2') = int2 '0'
+columns f1:21:2:-1:0
+row -1234
+row 0
+row 1234
+done SELECT 3
+ready I
+> 32 SELECT i.f1, i.f1 * int2 '2' AS x FROM INT2_TBL i
+columns f1:21:2:-1:0 x:21:2:-1:0
+row -1234 | -2468
+row 0 | 0
+row 1234 | 2468
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 33 SELECT i.f1, i.f1 * int2 '2' AS x FROM INT2_TBL i
+columns f1:21:2:-1:0 x:21:2:-1:0
+row -1234 | -2468
+row 0 | 0
+row 1234 | 2468
+done SELECT 3
+ready I
+> 34 SELECT i.f1, i.f1 * int4 '2' AS x FROM INT2_TBL i
+columns f1:21:2:-1:0 x:23:4:-1:0
+row -1234 | -2468
+row -32767 | -65534
+row 0 | 0
+row 1234 | 2468
+row 32767 | 65534
+done SELECT 5
+ready I
+> 35 SELECT i.f1, i.f1 + int2 '2' AS x FROM INT2_TBL i
+columns f1:21:2:-1:0 x:21:2:-1:0
+row -1234 | -1232
+row 0 | 2
+row 1234 | 1236
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 36 SELECT i.f1, i.f1 + int2 '2' AS x FROM INT2_TBL i
+columns f1:21:2:-1:0 x:21:2:-1:0
+row -1234 | -1232
+row -32767 | -32765
+row 0 | 2
+row 1234 | 1236
+done SELECT 4
+ready I
+> 37 SELECT i.f1, i.f1 + int4 '2' AS x FROM INT2_TBL i
+columns f1:21:2:-1:0 x:23:4:-1:0
+row -1234 | -1232
+row -32767 | -32765
+row 0 | 2
+row 1234 | 1236
+row 32767 | 32769
+done SELECT 5
+ready I
+> 38 SELECT i.f1, i.f1 - int2 '2' AS x FROM INT2_TBL i
+columns f1:21:2:-1:0 x:21:2:-1:0
+row -1234 | -1236
+row 0 | -2
+row 1234 | 1232
+row 32767 | 32765
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 39 SELECT i.f1, i.f1 - int2 '2' AS x FROM INT2_TBL i
+columns f1:21:2:-1:0 x:21:2:-1:0
+row -1234 | -1236
+row 0 | -2
+row 1234 | 1232
+row 32767 | 32765
+done SELECT 4
+ready I
+> 40 SELECT i.f1, i.f1 - int4 '2' AS x FROM INT2_TBL i
+columns f1:21:2:-1:0 x:23:4:-1:0
+row -1234 | -1236
+row -32767 | -32769
+row 0 | -2
+row 1234 | 1232
+row 32767 | 32765
+done SELECT 5
+ready I
+> 41 SELECT i.f1, i.f1 / int2 '2' AS x FROM INT2_TBL i
+columns f1:21:2:-1:0 x:21:2:-1:0
+row -1234 | -617
+row -32767 | -16383
+row 0 | 0
+row 1234 | 617
+row 32767 | 16383
+done SELECT 5
+ready I
+> 42 SELECT i.f1, i.f1 / int4 '2' AS x FROM INT2_TBL i
+columns f1:21:2:-1:0 x:23:4:-1:0
+row -1234 | -617
+row -32767 | -16383
+row 0 | 0
+row 1234 | 617
+row 32767 | 16383
+done SELECT 5
+ready I
+> 43 SELECT (-1::int2<<15)::text
+columns text:25:-1:-1:0
+row -32768
+done SELECT 1
+ready I
+> 44 SELECT ((-1::int2<<15)+1::int2)::text
+columns text:25:-1:-1:0
+row -32767
+done SELECT 1
+ready I
+> 45 SELECT (-32768)::int2 * (-1)::int2
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 46 SELECT (-32768)::int2 / (-1)::int2
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 47 SELECT (-32768)::int2 % (-1)::int2
+columns ?column?:21:2:-1:0
+row 0
+done SELECT 1
+ready I
+> 48 SELECT x, x::int2 AS int2_value
+columns x:701:8:-1:0 int2_value:21:2:-1:0
+row -0.5 | 0
+row -1.5 | -2
+row -2.5 | -2
+row 0 | 0
+row 0.5 | 0
+row 1.5 | 2
+row 2.5 | 2
+done SELECT 7
+ready I
+> 49 SELECT x, x::int2 AS int2_value
+columns x:1700:-1:-1:0 int2_value:21:2:-1:0
+row -0.5 | -1
+row -1.5 | -2
+row -2.5 | -3
+row 0.0 | 0
+row 0.5 | 1
+row 1.5 | 2
+row 2.5 | 3
+done SELECT 7
+ready I
+> 50 SELECT int2 '0b100101'
+columns int2:21:2:-1:0
+row 37
+done SELECT 1
+ready I
+> 51 SELECT int2 '0o273'
+columns int2:21:2:-1:0
+row 187
+done SELECT 1
+ready I
+> 52 SELECT int2 '0x42F'
+columns int2:21:2:-1:0
+row 1071
+done SELECT 1
+ready I
+> 53 SELECT int2 '0b'
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "0b" | P 13
+ready I
+> 54 SELECT int2 '0o'
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "0o" | P 13
+ready I
+> 55 SELECT int2 '0x'
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "0x" | P 13
+ready I
+> 56 SELECT int2 '0b111111111111111'
+columns int2:21:2:-1:0
+row 32767
+done SELECT 1
+ready I
+> 57 SELECT int2 '0b1000000000000000'
+error | S ERROR | C 22003 | M value "0b1000000000000000" is out of range for type smallint | P 13
+ready I
+> 58 SELECT int2 '0o77777'
+columns int2:21:2:-1:0
+row 32767
+done SELECT 1
+ready I
+> 59 SELECT int2 '0o100000'
+error | S ERROR | C 22003 | M value "0o100000" is out of range for type smallint | P 13
+ready I
+> 60 SELECT int2 '0x7FFF'
+columns int2:21:2:-1:0
+row 32767
+done SELECT 1
+ready I
+> 61 SELECT int2 '0x8000'
+error | S ERROR | C 22003 | M value "0x8000" is out of range for type smallint | P 13
+ready I
+> 62 SELECT int2 '-0b1000000000000000'
+columns int2:21:2:-1:0
+row -32768
+done SELECT 1
+ready I
+> 63 SELECT int2 '-0b1000000000000001'
+error | S ERROR | C 22003 | M value "-0b1000000000000001" is out of range for type smallint | P 13
+ready I
+> 64 SELECT int2 '-0o100000'
+columns int2:21:2:-1:0
+row -32768
+done SELECT 1
+ready I
+> 65 SELECT int2 '-0o100001'
+error | S ERROR | C 22003 | M value "-0o100001" is out of range for type smallint | P 13
+ready I
+> 66 SELECT int2 '-0x8000'
+columns int2:21:2:-1:0
+row -32768
+done SELECT 1
+ready I
+> 67 SELECT int2 '-0x8001'
+error | S ERROR | C 22003 | M value "-0x8001" is out of range for type smallint | P 13
+ready I
+> 68 SELECT int2 '1_000'
+columns int2:21:2:-1:0
+row 1000
+done SELECT 1
+ready I
+> 69 SELECT int2 '1_2_3'
+columns int2:21:2:-1:0
+row 123
+done SELECT 1
+ready I
+> 70 SELECT int2 '0xE_FF'
+columns int2:21:2:-1:0
+row 3839
+done SELECT 1
+ready I
+> 71 SELECT int2 '0o2_73'
+columns int2:21:2:-1:0
+row 187
+done SELECT 1
+ready I
+> 72 SELECT int2 '0b_10_0101'
+columns int2:21:2:-1:0
+row 37
+done SELECT 1
+ready I
+> 73 SELECT int2 '_100'
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "_100" | P 13
+ready I
+> 74 SELECT int2 '100_'
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "100_" | P 13
+ready I
+> 75 SELECT int2 '10__000'
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "10__000" | P 13
+ready I

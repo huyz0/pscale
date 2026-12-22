@@ -1,0 +1,529 @@
+> 0 SELECT ''::text AS two, unique1, unique2, stringu1
+columns two:25:-1:-1:0 unique1:23:4:-1:0 unique2:23:4:-1:0 stringu1:25:-1:-1:0
+row  | 51 | 76 | ZBAAAA
+row  | 52 | 985 | ACAAAA
+done SELECT 2
+ready I
+> 1 SELECT ''::text AS five, unique1, unique2, stringu1
+columns five:25:-1:-1:0 unique1:23:4:-1:0 unique2:23:4:-1:0 stringu1:25:-1:-1:0
+row  | 61 | 560 | JCAAAA
+row  | 62 | 633 | KCAAAA
+row  | 63 | 296 | LCAAAA
+row  | 64 | 479 | MCAAAA
+row  | 65 | 64 | NCAAAA
+done SELECT 5
+ready I
+> 2 SELECT ''::text AS two, unique1, unique2, stringu1
+columns two:25:-1:-1:0 unique1:23:4:-1:0 unique2:23:4:-1:0 stringu1:25:-1:-1:0
+row  | 61 | 560 | JCAAAA
+row  | 62 | 633 | KCAAAA
+done SELECT 2
+ready I
+> 3 SELECT ''::text AS three, unique1, unique2, stringu1
+columns three:25:-1:-1:0 unique1:23:4:-1:0 unique2:23:4:-1:0 stringu1:25:-1:-1:0
+row  | 121 | 700 | REAAAA
+row  | 122 | 519 | SEAAAA
+row  | 123 | 777 | TEAAAA
+done SELECT 3
+ready I
+> 4 SELECT ''::text AS zero, unique1, unique2, stringu1
+columns zero:25:-1:-1:0 unique1:23:4:-1:0 unique2:23:4:-1:0 stringu1:25:-1:-1:0
+done SELECT 0
+ready I
+> 5 SELECT ''::text AS eleven, unique1, unique2, stringu1
+columns eleven:25:-1:-1:0 unique1:23:4:-1:0 unique2:23:4:-1:0 stringu1:25:-1:-1:0
+row  | 10 | 520 | KAAAAA
+row  | 9 | 49 | JAAAAA
+row  | 8 | 653 | IAAAAA
+row  | 7 | 647 | HAAAAA
+row  | 6 | 978 | GAAAAA
+row  | 5 | 541 | FAAAAA
+row  | 4 | 833 | EAAAAA
+row  | 3 | 431 | DAAAAA
+row  | 2 | 326 | CAAAAA
+row  | 1 | 214 | BAAAAA
+row  | 0 | 998 | AAAAAA
+done SELECT 11
+ready I
+> 6 SELECT ''::text AS ten, unique1, unique2, stringu1
+columns ten:25:-1:-1:0 unique1:23:4:-1:0 unique2:23:4:-1:0 stringu1:25:-1:-1:0
+row  | 990 | 369 | CMAAAA
+row  | 991 | 426 | DMAAAA
+row  | 992 | 363 | EMAAAA
+row  | 993 | 661 | FMAAAA
+row  | 994 | 695 | GMAAAA
+row  | 995 | 144 | HMAAAA
+row  | 996 | 258 | IMAAAA
+row  | 997 | 21 | JMAAAA
+row  | 998 | 549 | KMAAAA
+row  | 999 | 152 | LMAAAA
+done SELECT 10
+ready I
+> 7 SELECT ''::text AS five, unique1, unique2, stringu1
+columns five:25:-1:-1:0 unique1:23:4:-1:0 unique2:23:4:-1:0 stringu1:25:-1:-1:0
+row  | 990 | 369 | CMAAAA
+row  | 991 | 426 | DMAAAA
+row  | 992 | 363 | EMAAAA
+row  | 993 | 661 | FMAAAA
+row  | 994 | 695 | GMAAAA
+done SELECT 5
+ready I
+> 8 SELECT ''::text AS five, unique1, unique2, stringu1
+columns five:25:-1:-1:0 unique1:23:4:-1:0 unique2:23:4:-1:0 stringu1:25:-1:-1:0
+row  | 900 | 913 | QIAAAA
+row  | 901 | 931 | RIAAAA
+row  | 902 | 702 | SIAAAA
+row  | 903 | 641 | TIAAAA
+row  | 904 | 793 | UIAAAA
+done SELECT 5
+ready I
+> 9 select * from int8_tbl limit (case when random() < 0.5 then null::bigint end)
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 5
+ready I
+> 10 select * from int8_tbl offset (case when random() < 0.5 then null::bigint end)
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done SELECT 5
+ready I
+> 11 begin
+done BEGIN
+ready T
+> 12 declare c1 cursor for select * from int8_tbl limit 10
+done DECLARE CURSOR
+ready T
+> 13 fetch all in c1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done FETCH 5
+ready T
+> 14 fetch 1 in c1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 15 fetch backward 1 in c1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | -4567890123456789
+done FETCH 1
+ready T
+> 16 fetch backward all in c1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done FETCH 4
+ready T
+> 17 fetch backward 1 in c1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 18 fetch all in c1
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 123
+row 4567890123456789 | 4567890123456789
+done FETCH 5
+ready T
+> 19 declare c2 cursor for select * from int8_tbl limit 3
+done DECLARE CURSOR
+ready T
+> 20 fetch all in c2
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | 123
+done FETCH 3
+ready T
+> 21 fetch 1 in c2
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 22 fetch backward 1 in c2
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | 123
+done FETCH 1
+ready T
+> 23 fetch backward all in c2
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+done FETCH 2
+ready T
+> 24 fetch backward 1 in c2
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 25 fetch all in c2
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+row 4567890123456789 | 123
+done FETCH 3
+ready T
+> 26 declare c3 cursor for select * from int8_tbl offset 3
+done DECLARE CURSOR
+ready T
+> 27 fetch all in c3
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 4567890123456789
+done FETCH 2
+ready T
+> 28 fetch 1 in c3
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 29 fetch backward 1 in c3
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | -4567890123456789
+done FETCH 1
+ready T
+> 30 fetch backward all in c3
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | 4567890123456789
+done FETCH 1
+ready T
+> 31 fetch backward 1 in c3
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 32 fetch all in c3
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 4567890123456789 | -4567890123456789
+row 4567890123456789 | 4567890123456789
+done FETCH 2
+ready T
+> 33 declare c4 cursor for select * from int8_tbl offset 10
+done DECLARE CURSOR
+ready T
+> 34 fetch all in c4
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 35 fetch 1 in c4
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 36 fetch backward 1 in c4
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 37 fetch backward all in c4
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 38 fetch backward 1 in c4
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 39 fetch all in c4
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 40 declare c5 cursor for select * from int8_tbl order by q1 fetch first 2 rows with ties
+done DECLARE CURSOR
+ready T
+> 41 fetch all in c5
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+done FETCH 2
+ready T
+> 42 fetch 1 in c5
+columns q1:20:8:-1:0 q2:20:8:-1:0
+done FETCH 0
+ready T
+> 43 fetch backward 1 in c5
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 4567890123456789
+done FETCH 1
+ready T
+> 44 fetch backward 1 in c5
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+done FETCH 1
+ready T
+> 45 fetch all in c5
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 4567890123456789
+done FETCH 1
+ready T
+> 46 fetch backward all in c5
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+done FETCH 2
+ready T
+> 47 fetch all in c5
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+done FETCH 2
+ready T
+> 48 fetch backward all in c5
+columns q1:20:8:-1:0 q2:20:8:-1:0
+row 123 | 456
+row 123 | 4567890123456789
+done FETCH 2
+ready T
+> 49 rollback
+done ROLLBACK
+ready I
+> 50 SELECT
+columns z:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+row 10
+done SELECT 10
+ready I
+> 51 create temp sequence testseq
+done CREATE SEQUENCE
+ready I
+> 52 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   Output: unique1, unique2, (nextval('testseq'::regclass))
+row   ->  Index Scan using tenk1_unique2 on public.tenk1
+row         Output: unique1, unique2, nextval('testseq'::regclass)
+done EXPLAIN
+ready I
+> 53 select unique1, unique2, nextval('testseq')
+columns unique1:23:4:-1:0 unique2:23:4:-1:0 nextval:20:8:-1:0
+row 8800 | 0 | 1
+row 1891 | 1 | 2
+row 3420 | 2 | 3
+row 9850 | 3 | 4
+row 7164 | 4 | 5
+row 8009 | 5 | 6
+row 5057 | 6 | 7
+row 6701 | 7 | 8
+row 4321 | 8 | 9
+row 3043 | 9 | 10
+done SELECT 10
+ready I
+> 54 select currval('testseq')
+columns currval:20:8:-1:0
+row 10
+done SELECT 1
+ready I
+> 55 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   Output: unique1, unique2, (nextval('testseq'::regclass)), tenthous
+row   ->  Result
+row         Output: unique1, unique2, nextval('testseq'::regclass), tenthous
+row         ->  Sort
+row               Output: unique1, unique2, tenthous
+row               Sort Key: tenk1.tenthous
+row               ->  Seq Scan on public.tenk1
+row                     Output: unique1, unique2, tenthous
+done EXPLAIN
+ready I
+> 56 select unique1, unique2, nextval('testseq')
+columns unique1:23:4:-1:0 unique2:23:4:-1:0 nextval:20:8:-1:0
+row 0 | 9998 | 11
+row 1 | 2838 | 12
+row 2 | 2716 | 13
+row 3 | 5679 | 14
+row 4 | 1621 | 15
+row 5 | 5557 | 16
+row 6 | 2855 | 17
+row 7 | 8518 | 18
+row 8 | 5435 | 19
+row 9 | 4463 | 20
+done SELECT 10
+ready I
+> 57 select currval('testseq')
+columns currval:20:8:-1:0
+row 20
+done SELECT 1
+ready I
+> 58 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   Output: unique1, unique2, (generate_series(1, 10))
+row   ->  ProjectSet
+row         Output: unique1, unique2, generate_series(1, 10)
+row         ->  Index Scan using tenk1_unique2 on public.tenk1
+row               Output: unique1, unique2, two, four, ten, twenty, hundred, thousand, twothousand, fivethous, tenthous, odd, even, stringu1, stringu2, string4
+done EXPLAIN
+ready I
+> 59 select unique1, unique2, generate_series(1,10)
+columns unique1:23:4:-1:0 unique2:23:4:-1:0 generate_series:23:4:-1:0
+row 8800 | 0 | 1
+row 8800 | 0 | 2
+row 8800 | 0 | 3
+row 8800 | 0 | 4
+row 8800 | 0 | 5
+row 8800 | 0 | 6
+row 8800 | 0 | 7
+done SELECT 7
+ready I
+> 60 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   Output: unique1, unique2, (generate_series(1, 10)), tenthous
+row   ->  ProjectSet
+row         Output: unique1, unique2, generate_series(1, 10), tenthous
+row         ->  Sort
+row               Output: unique1, unique2, tenthous
+row               Sort Key: tenk1.tenthous
+row               ->  Seq Scan on public.tenk1
+row                     Output: unique1, unique2, tenthous
+done EXPLAIN
+ready I
+> 61 select unique1, unique2, generate_series(1,10)
+columns unique1:23:4:-1:0 unique2:23:4:-1:0 generate_series:23:4:-1:0
+row 0 | 9998 | 1
+row 0 | 9998 | 2
+row 0 | 9998 | 3
+row 0 | 9998 | 4
+row 0 | 9998 | 5
+row 0 | 9998 | 6
+row 0 | 9998 | 7
+done SELECT 7
+ready I
+> 62 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Result
+row   Output: generate_series(0, 2), generate_series(((random() * '0.1'::double precision))::integer, 2)
+row ProjectSet
+done EXPLAIN
+ready I
+> 63 select generate_series(0,2) as s1, generate_series((random()*.1)::int,2) as s2
+columns s1:23:4:-1:0 s2:23:4:-1:0
+row 0 | 0
+row 1 | 1
+row 2 | 2
+done SELECT 3
+ready I
+> 64 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Output: (generate_series(0, 2)), (generate_series(((random() * '0.1'::double precision))::integer, 2))
+row   Sort Key: (generate_series(((random() * '0.1'::double precision))::integer, 2)) DESC
+row   ->  ProjectSet
+row         Output: generate_series(0, 2), generate_series(((random() * '0.1'::double precision))::integer, 2)
+row         ->  Result
+done EXPLAIN
+ready I
+> 65 select generate_series(0,2) as s1, generate_series((random()*.1)::int,2) as s2
+columns s1:23:4:-1:0 s2:23:4:-1:0
+row 2 | 2
+row 1 | 1
+row 0 | 0
+done SELECT 3
+ready I
+> 66 explain (verbose, costs off)
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   Output: (sum(tenthous)), (((sum(tenthous))::double precision + (random() * '0'::double precision))), thousand
+row   ->  GroupAggregate
+row         Output: sum(tenthous), ((sum(tenthous))::double precision + (random() * '0'::double precision)), thousand
+row         Group Key: tenk1.thousand
+row         ->  Index Only Scan using tenk1_thous_tenthous on public.tenk1
+row               Output: thousand, tenthous
+done EXPLAIN
+ready I
+> 67 select sum(tenthous) as s1, sum(tenthous) + random()*0 as s2
+columns s1:20:8:-1:0 s2:701:8:-1:0
+row 45000 | 45000
+row 45010 | 45010
+row 45020 | 45020
+done SELECT 3
+ready I
+> 68 SELECT  thousand
+columns thousand:23:4:-1:0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+done SELECT 10
+ready I
+> 69 SELECT  thousand
+columns thousand:23:4:-1:0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+done SELECT 10
+ready I
+> 70 SELECT  thousand
+columns thousand:23:4:-1:0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+row 0
+done SELECT 10
+ready I
+> 71 SELECT  thousand
+columns thousand:23:4:-1:0
+row 0
+row 0
+done SELECT 2
+ready I
+> 72 SELECT  thousand
+error | S ERROR | C 42601 | M SKIP LOCKED and WITH TIES options cannot be used together
+ready I
+> 73 SELECT ''::text AS two, unique1, unique2, stringu1
+error | S ERROR | C 42601 | M WITH TIES cannot be specified without ORDER BY clause
+ready I
+> 74 CREATE VIEW limit_thousand_v_1 AS SELECT thousand FROM onek WHERE thousand < 995
+done CREATE VIEW
+ready I
+> 75 CREATE VIEW limit_thousand_v_2 AS SELECT thousand FROM onek WHERE thousand < 995
+done CREATE VIEW
+ready I
+> 76 CREATE VIEW limit_thousand_v_3 AS SELECT thousand FROM onek WHERE thousand < 995
+error | S ERROR | C 2201W | M row count cannot be null in FETCH FIRST ... WITH TIES clause
+ready I
+> 77 CREATE VIEW limit_thousand_v_3 AS SELECT thousand FROM onek WHERE thousand < 995
+done CREATE VIEW
+ready I
+> 78 CREATE VIEW limit_thousand_v_4 AS SELECT thousand FROM onek WHERE thousand < 995
+done CREATE VIEW
+ready I
+> 79 CREATE VIEW limit_thousand_v_5 AS SELECT thousand FROM onek WHERE thousand < 995
+done CREATE VIEW
+ready I

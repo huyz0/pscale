@@ -1,0 +1,35 @@
+> 0 CREATE TABLE delete_test (
+done CREATE TABLE
+ready I
+> 1 INSERT INTO delete_test (a) VALUES (10)
+done INSERT 0 1
+ready I
+> 2 INSERT INTO delete_test (a, b) VALUES (50, repeat('x', 10000))
+done INSERT 0 1
+ready I
+> 3 INSERT INTO delete_test (a) VALUES (100)
+done INSERT 0 1
+ready I
+> 4 DELETE FROM delete_test AS dt WHERE dt.a > 75
+done DELETE 1
+ready I
+> 5 DELETE FROM delete_test dt WHERE delete_test.a > 25
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "delete_test" | H Perhaps you meant to reference the table alias "dt". | P 34
+ready I
+> 6 SELECT id, a, char_length(b) FROM delete_test
+columns id:23:4:-1:0 a:23:4:-1:0 char_length:23:4:-1:0
+row 1 | 10 | null
+row 2 | 50 | 10000
+done SELECT 2
+ready I
+> 7 DELETE FROM delete_test WHERE a > 25
+done DELETE 1
+ready I
+> 8 SELECT id, a, char_length(b) FROM delete_test
+columns id:23:4:-1:0 a:23:4:-1:0 char_length:23:4:-1:0
+row 1 | 10 | null
+done SELECT 1
+ready I
+> 9 DROP TABLE delete_test
+done DROP TABLE
+ready I

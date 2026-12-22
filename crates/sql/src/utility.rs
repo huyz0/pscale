@@ -109,6 +109,8 @@ pub enum Utility {
     Show(String),
     /// `DISCARD ALL`.
     DiscardAll,
+    /// `DEALLOCATE ALL`.
+    DeallocateAll,
     /// `DISCARD PLANS`, `SEQUENCES` or `TEMP`, by its tag.
     Discard(&'static str),
     /// `CREATE TABLE`.
@@ -137,6 +139,7 @@ impl Utility {
             Utility::Reset(_) | Utility::ResetAll => "RESET",
             Utility::Show(_) => "SHOW",
             Utility::DiscardAll => "DISCARD ALL",
+            Utility::DeallocateAll => "DEALLOCATE ALL",
             Utility::Discard(tag) => tag,
             Utility::CreateTable(_) => "CREATE TABLE",
             Utility::CreateIndex(_) => "CREATE INDEX",
@@ -181,6 +184,7 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
             Ok(DiscardMode::DiscardTemp) => Utility::Discard("DISCARD TEMP"),
             _ => Utility::DiscardAll,
         },
+        N::DeallocateStmt(d) if d.isall => Utility::DeallocateAll,
         N::CreateStmt(c) => Utility::CreateTable(Box::new(define::create_table(c, sql)?)),
         N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),
         N::DropStmt(d) => Utility::DropTable(index::drop_table(d)?),

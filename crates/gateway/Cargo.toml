@@ -1,0 +1,32 @@
+[package]
+name = "pscale-gateway"
+version = "0.1.0"
+description = "SQL sessions: transaction blocks, settings, prepared statements, reads and writes over the stored catalog"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pscale-catalog = { path = "../catalog" }
+pscale-exec = { path = "../exec" }
+pscale-sim = { path = "../sim" }
+pscale-sql = { path = "../sql" }
+pscale-store = { path = "../store" }
+pscale-txn = { path = "../txn" }
+pscale-wire = { path = "../wire" }
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync"] }
+
+[dev-dependencies]
+pscale-crypto = { path = "../crypto", features = ["sim"] }
+pscale-txlog = { path = "../txlog" }
+tokio = { version = "1", default-features = false, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
+
+[lib]
+bench = false
+
+[package.metadata.pscale]
+cold = "not cold: the benchmarks against Postgres (benches/session.rs, AC-107) are task M3.96"
+
+[lints]
+workspace = true

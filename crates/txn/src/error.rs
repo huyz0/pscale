@@ -11,6 +11,8 @@ pub enum TxnError {
     /// `40001`: a concurrent change, an SSI dangerous structure, or a
     /// leader change.
     SerializationFailure,
+    /// `40001`: the row to change was deleted since the transaction's snapshot.
+    ConcurrentDelete,
     /// `40P01`: this waiter closed a cycle of lock waits.
     Deadlock,
     /// `55P03`: `NOWAIT` met a conflicting lock.
@@ -37,7 +39,7 @@ impl TxnError {
     /// The Postgres SQLSTATE.
     pub fn sqlstate(self) -> &'static str {
         match self {
-            TxnError::SerializationFailure => "40001",
+            TxnError::SerializationFailure | TxnError::ConcurrentDelete => "40001",
             TxnError::Deadlock => "40P01",
             TxnError::LockNotAvailable => "55P03",
             TxnError::WriteSetTooLarge => "54000",
@@ -52,10 +54,12 @@ impl TxnError {
     }
 }
 
-impl fmt::Display for TxnError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let text = match self {
+impl TxnError {
+    /// What went wrong, without the SQLSTATE.
+    pub fn message(self) -> &'static str {
+        match self {
             TxnError::SerializationFailure => "could not serialize access",
+            TxnError::ConcurrentDelete => "could not serialize access due to concurrent delete",
             TxnError::Deadlock => "deadlock detected",
             TxnError::LockNotAvailable => "could not obtain lock on row",
             TxnError::WriteSetTooLarge => "transaction write set exceeds max_write_bytes",
@@ -68,8 +72,13 @@ impl fmt::Display for TxnError {
             }
             TxnError::NoSuchTxn => "there is no transaction in progress",
             TxnError::NoSuchSavepoint => "savepoint does not exist",
-        };
-        write!(f, "{text} ({})", self.sqlstate())
+        }
+    }
+}
+
+impl fmt::Display for TxnError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} ({})", self.message(), self.sqlstate())
     }
 }
 

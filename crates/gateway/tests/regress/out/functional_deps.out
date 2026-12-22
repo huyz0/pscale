@@ -1,0 +1,129 @@
+> 0 CREATE TEMP TABLE articles (
+done CREATE TABLE
+ready I
+> 1 CREATE TEMP TABLE articles_in_category (
+done CREATE TABLE
+ready I
+> 2 SELECT id, keywords, title, body, created
+columns id:23:4:-1:0 keywords:25:-1:-1:0 title:25:-1:-1:0 body:25:-1:-1:0 created:1082:4:-1:0
+done SELECT 0
+ready I
+> 3 SELECT id, keywords, title, body, created
+error | S ERROR | C 42803 | M column "articles.id" must appear in the GROUP BY clause or be used in an aggregate function | P 8
+ready I
+> 4 SELECT id, keywords, title, body, created
+error | S ERROR | C 42803 | M column "articles.id" must appear in the GROUP BY clause or be used in an aggregate function | P 8
+ready I
+> 5 SELECT id, keywords, title, body, created
+error | S ERROR | C 42803 | M column "articles.id" must appear in the GROUP BY clause or be used in an aggregate function | P 8
+ready I
+> 6 SELECT a.id, a.keywords, a.title, a.body, a.created
+columns id:23:4:-1:0 keywords:25:-1:-1:0 title:25:-1:-1:0 body:25:-1:-1:0 created:1082:4:-1:0
+done SELECT 0
+ready I
+> 7 SELECT a.id, a.keywords, a.title, a.body, a.created
+error | S ERROR | C 42803 | M column "a.id" must appear in the GROUP BY clause or be used in an aggregate function | P 8
+ready I
+> 8 SELECT a.id, a.keywords, a.title, a.body, a.created
+columns id:23:4:-1:0 keywords:25:-1:-1:0 title:25:-1:-1:0 body:25:-1:-1:0 created:1082:4:-1:0
+done SELECT 0
+ready I
+> 9 SELECT a.id, a.keywords, a.title, a.body, a.created
+error | S ERROR | C 42803 | M column "a.id" must appear in the GROUP BY clause or be used in an aggregate function | P 8
+ready I
+> 10 SELECT aic.changed
+columns changed:1082:4:-1:0
+done SELECT 0
+ready I
+> 11 SELECT aic.changed
+error | S ERROR | C 42803 | M column "aic.changed" must appear in the GROUP BY clause or be used in an aggregate function | P 8
+ready I
+> 12 CREATE TEMP TABLE products (product_id int, name text, price numeric)
+done CREATE TABLE
+ready I
+> 13 CREATE TEMP TABLE sales (product_id int, units int)
+done CREATE TABLE
+ready I
+> 14 SELECT product_id, p.name, (sum(s.units) * p.price) AS sales
+columns product_id:23:4:-1:0 name:25:-1:-1:0 sales:1700:-1:-1:0
+done SELECT 0
+ready I
+> 15 SELECT product_id, p.name, (sum(s.units) * p.price) AS sales
+error | S ERROR | C 42803 | M column "p.name" must appear in the GROUP BY clause or be used in an aggregate function | P 20
+ready I
+> 16 ALTER TABLE products ADD PRIMARY KEY (product_id)
+done ALTER TABLE
+ready I
+> 17 SELECT product_id, p.name, (sum(s.units) * p.price) AS sales
+columns product_id:23:4:-1:0 name:25:-1:-1:0 sales:1700:-1:-1:0
+done SELECT 0
+ready I
+> 18 CREATE TEMP TABLE node (
+done CREATE TABLE
+ready I
+> 19 CREATE TEMP TABLE users (
+done CREATE TABLE
+ready I
+> 20 SELECT u.uid, u.name FROM node n
+columns uid:23:4:-1:0 name:1043:-1:64:0
+done SELECT 0
+ready I
+> 21 SELECT u.uid, u.name FROM node n
+columns uid:23:4:-1:0 name:1043:-1:64:0
+done SELECT 0
+ready I
+> 22 CREATE TEMP VIEW fdv1 AS
+error | S ERROR | C 42803 | M column "articles.id" must appear in the GROUP BY clause or be used in an aggregate function | P 33
+ready I
+> 23 CREATE TEMP VIEW fdv1 AS
+done CREATE VIEW
+ready I
+> 24 ALTER TABLE articles DROP CONSTRAINT articles_pkey RESTRICT
+error | S ERROR | C 2BP01 | M cannot drop constraint articles_pkey on table articles because other objects depend on it | D view fdv1 depends on constraint articles_pkey on table articles | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 25 DROP VIEW fdv1
+done DROP VIEW
+ready I
+> 26 CREATE TEMP VIEW fdv2 AS
+done CREATE VIEW
+ready I
+> 27 ALTER TABLE articles DROP CONSTRAINT articles_pkey RESTRICT
+error | S ERROR | C 2BP01 | M cannot drop constraint articles_pkey on table articles because other objects depend on it | D view fdv2 depends on constraint articles_pkey on table articles | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 28 ALTER TABLE articles_in_category DROP CONSTRAINT articles_in_category_pkey RESTRICT
+error | S ERROR | C 2BP01 | M cannot drop constraint articles_in_category_pkey on table articles_in_category because other objects depend on it | D view fdv2 depends on constraint articles_in_category_pkey on table articles_in_category | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 29 DROP VIEW fdv2
+done DROP VIEW
+ready I
+> 30 CREATE TEMP VIEW fdv3 AS
+done CREATE VIEW
+ready I
+> 31 ALTER TABLE articles DROP CONSTRAINT articles_pkey RESTRICT
+error | S ERROR | C 2BP01 | M cannot drop constraint articles_pkey on table articles because other objects depend on it | D view fdv3 depends on constraint articles_pkey on table articles | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 32 DROP VIEW fdv3
+done DROP VIEW
+ready I
+> 33 CREATE TEMP VIEW fdv4 AS
+done CREATE VIEW
+ready I
+> 34 ALTER TABLE articles DROP CONSTRAINT articles_pkey RESTRICT
+error | S ERROR | C 2BP01 | M cannot drop constraint articles_pkey on table articles because other objects depend on it | D view fdv4 depends on constraint articles_pkey on table articles | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 35 DROP VIEW fdv4
+done DROP VIEW
+ready I
+> 36 PREPARE foo AS
+done PREPARE
+ready I
+> 37 EXECUTE foo
+columns id:23:4:-1:0 keywords:25:-1:-1:0 title:25:-1:-1:0 body:25:-1:-1:0 created:1082:4:-1:0
+done SELECT 0
+ready I
+> 38 ALTER TABLE articles DROP CONSTRAINT articles_pkey RESTRICT
+done ALTER TABLE
+ready I
+> 39 EXECUTE foo
+error | S ERROR | C 42803 | M column "articles.keywords" must appear in the GROUP BY clause or be used in an aggregate function | P 29
+ready I

@@ -1,0 +1,70 @@
+permutation foo_select bar_insert foo_insert foo_commit trouble_update bar_select bar_commit trouble_abort
+step foo_select: SELECT * FROM txn0 WHERE id = 42;
+answer foo_select
+  columns id:23:4:-1:0 val:25:-1:-1:0
+  done SELECT 0
+  ready T
+step bar_insert: INSERT INTO txn0 SELECT 42, 'bar_insert';
+answer bar_insert
+  done INSERT 0 1
+  ready T
+step foo_insert: INSERT INTO txn1 SELECT 7, 'foo_insert';
+answer foo_insert
+  done INSERT 0 1
+  ready T
+step foo_commit: COMMIT;
+answer foo_commit
+  done COMMIT
+  ready I
+step trouble_update: UPDATE txn1 SET val = 'add physical version for "bar_select"' WHERE id = 7;
+answer trouble_update
+  done UPDATE 1
+  ready T
+step bar_select: SELECT * FROM txn1 WHERE id = 7;
+answer bar_select
+  columns id:23:4:-1:0 val:25:-1:-1:0
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step bar_commit: COMMIT;
+answer bar_commit
+  done ROLLBACK
+  ready I
+step trouble_abort: ABORT;
+answer trouble_abort
+  done ROLLBACK
+  ready I
+permutation foo_select bar_insert foo_insert foo_commit trouble_delete bar_select bar_commit trouble_abort
+step foo_select: SELECT * FROM txn0 WHERE id = 42;
+answer foo_select
+  columns id:23:4:-1:0 val:25:-1:-1:0
+  done SELECT 0
+  ready T
+step bar_insert: INSERT INTO txn0 SELECT 42, 'bar_insert';
+answer bar_insert
+  done INSERT 0 1
+  ready T
+step foo_insert: INSERT INTO txn1 SELECT 7, 'foo_insert';
+answer foo_insert
+  done INSERT 0 1
+  ready T
+step foo_commit: COMMIT;
+answer foo_commit
+  done COMMIT
+  ready I
+step trouble_delete: DELETE FROM txn1 WHERE id = 7;
+answer trouble_delete
+  done DELETE 1
+  ready T
+step bar_select: SELECT * FROM txn1 WHERE id = 7;
+answer bar_select
+  columns id:23:4:-1:0 val:25:-1:-1:0
+  error | S ERROR | C 40001 | M could not serialize access due to read/write dependencies among transactions | H The transaction might succeed if retried.
+  ready E
+step bar_commit: COMMIT;
+answer bar_commit
+  done ROLLBACK
+  ready I
+step trouble_abort: ABORT;
+answer trouble_abort
+  done ROLLBACK
+  ready I
