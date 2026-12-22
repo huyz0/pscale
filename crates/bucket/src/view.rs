@@ -14,7 +14,7 @@ use pscale_blob::BlobError;
 use pscale_cache::{Cache, CacheClass, CachedObject};
 use pscale_clock::Timestamp;
 use pscale_sst::entry::cmp_key;
-use pscale_sst::manifest::chains;
+use pscale_sst::manifest::sorted_files;
 use pscale_sst::{Error, KeyRange, Keyring, Lookup, Result, Sst, SstMeta};
 
 use crate::manifest::Manifest;
@@ -29,7 +29,8 @@ pub(crate) struct File {
     pub(crate) extent: KeyRange,
 }
 
-/// Files with disjoint extents, in key order: a sorted run, or one L0 file.
+/// Files with disjoint extents, in key order: the run, or one L0 file, which a compaction may have
+/// cut into several.
 pub(crate) struct Chain {
     pub(crate) files: Vec<File>,
     /// The newest version in any of them.
@@ -84,13 +85,7 @@ impl View {
     /// The files `manifest` names, read through `cache` and opened under `keys`. No request.
     pub fn new(manifest: Arc<Manifest>, cache: &Cache, keys: Arc<dyn Keyring>) -> Self {
         let ssts = &manifest.set.ssts;
-        let (l0, run): (Vec<usize>, Vec<usize>) =
-            (0..ssts.len()).partition(|&i| ssts[i].level == 0);
-        let extents: Vec<KeyRange> = run.iter().map(|&i| ssts[i].extent()).collect();
-        let groups = chains(&extents)
-            .into_iter()
-            .map(|c| c.into_iter().map(|i| run[i]).collect())
-            .chain(l0.into_iter().map(|i| vec![i]));
+        let groups = sorted_files(&ssts.iter().collect::<Vec<_>>(), &KeyRange::all()).into_iter();
         let mut chains: Vec<Chain> = groups
             .map(|group: Vec<usize>| Chain {
                 max_ts: group

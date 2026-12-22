@@ -14,7 +14,7 @@ pub mod store;
 mod view;
 
 pub use cursor::{At, Cursor, SCAN_BYTES};
-pub use manifest::{Fence, Loaded, Manifest, ManifestError, Manifests, Retired, Written};
+pub use manifest::{Fence, Fold, Loaded, Manifest, ManifestError, Manifests, Retired, Written};
 pub use memtable::{ApplyError, Entry, Memtable, ScanVersions, VersionRef};
 pub use merge::{CHUNK_BYTES, CHUNK_ROWS, Chunk, MergeScan};
 pub use parts::{Frozen, Merged, Parts};

@@ -87,7 +87,7 @@ struct Db {
 
 /// Receives, in order, each section's `payload ‖ codec` and then the directory payload: the
 /// plaintext a fold record's content digest covers.
-pub type DigestSink<'k> = Box<dyn FnMut(&[u8]) + 'k>;
+pub type DigestSink<'k> = Box<dyn FnMut(&[u8]) + Send + 'k>;
 
 /// Builds one SST into `W`, sealing every section under its database's key.
 pub struct SstWriter<'k, W: Write, Z: ZoneExtractor> {

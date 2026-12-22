@@ -3,7 +3,8 @@
 //!
 //! `"PSCM" | format u8 | bucket u64 | writer u64 | nonce u64 | epoch u64 | term u64 | seq u64 |
 //! owner_group u64 | folded_through u64 | freeze_index u64 | gc_horizon u64 | next_l0 u64 |
-//! retired count u32 | (id u128, at u64)* | SST set | tag [32]`, integers big-endian, the tag
+//! retired count u32 | (id u128, at u64)* | folds count u32 | (freeze u64, id u128, digest [32])* |
+//! SST set | tag [32]`, integers big-endian, the tag
 //! HMAC-SHA-256 under the cell integrity key over everything before it. The bucket inside means
 //! a manifest copied to another bucket's key fails its check.
 
@@ -23,8 +24,10 @@ pub const FORMAT: u8 = 1;
 const TAG: usize = 32;
 /// The most objects a manifest lists for deletion: a compaction waits for deletes past half.
 pub const MAX_RETIRED: usize = 40_000;
-/// The largest manifest: a full SST set, a full list, and the rest. No reader takes in more.
-pub const MAX_BYTES: usize = MAX_SET_BYTES + 24 * MAX_RETIRED + (64 << 10);
+/// The most folds it carries for the next install record: a fold waits past them.
+pub const MAX_FOLDS: usize = 100;
+/// The largest manifest: a full SST set, full lists, and the rest. No reader takes in more.
+pub const MAX_BYTES: usize = MAX_SET_BYTES + 24 * MAX_RETIRED + 56 * MAX_FOLDS + (4 << 10);
 /// Conditional writes tried before an outcome is given up as unknown.
 const ATTEMPTS: usize = 4;
 
@@ -45,6 +48,17 @@ pub struct Retired {
     pub id: u128,
     /// When it was retired, a timestamp of the writer's clock.
     pub at: u64,
+}
+
+/// A fold the manifest took: what an install record names it by (OQ-21).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fold {
+    /// The log index of the freeze whose part it holds.
+    pub freeze_index: u64,
+    /// The SST's id.
+    pub id: u128,
+    /// The digest of its content: equal on every node that builds it from the log.
+    pub digest: [u8; 32],
 }
 
 /// A bucket's manifest.
@@ -68,6 +82,8 @@ pub struct Manifest {
     pub next_l0: u64,
     /// Objects to delete.
     pub retired: Vec<Retired>,
+    /// The folds no install record its writer applied covers yet, oldest first.
+    pub folds: Vec<Fold>,
     /// The files.
     pub set: SstSet,
 }
@@ -85,7 +101,7 @@ pub enum ManifestError {
     Fenced(Fence),
     /// An edit names an object that is, or was, on its way to deletion.
     Retired(u128),
-    /// Past [`MAX_BYTES`] or [`MAX_RETIRED`]: nothing was written.
+    /// Past [`MAX_BYTES`], [`MAX_RETIRED`] or [`MAX_FOLDS`]: nothing was written.
     TooLarge,
     /// The set of files does not encode or open.
     Set(pscale_sst::Error),
@@ -139,7 +155,9 @@ impl Reader<'_> {
 impl Manifest {
     fn encode(&self, mac: &MacKey, stamp: Stamp) -> Result<Bytes, ManifestError> {
         let set = self.set.encode().map_err(ManifestError::Set)?;
-        let mut out = Vec::with_capacity(128 + 24 * self.retired.len() + set.len() + TAG);
+        let mut out = Vec::with_capacity(
+            128 + 24 * self.retired.len() + 56 * self.folds.len() + set.len() + TAG,
+        );
         out.extend_from_slice(MAGIC);
         out.push(FORMAT);
         for v in [
@@ -162,8 +180,15 @@ impl Manifest {
             out.extend_from_slice(&r.id.to_be_bytes());
             out.extend_from_slice(&r.at.to_be_bytes());
         }
+        out.extend_from_slice(&(self.folds.len() as u32).to_be_bytes());
+        for f in &self.folds {
+            out.extend_from_slice(&f.freeze_index.to_be_bytes());
+            out.extend_from_slice(&f.id.to_be_bytes());
+            out.extend_from_slice(&f.digest);
+        }
         out.extend_from_slice(&set);
-        if out.len() + TAG > MAX_BYTES || self.retired.len() > MAX_RETIRED {
+        let full = self.retired.len() > MAX_RETIRED || self.folds.len() > MAX_FOLDS;
+        if full || out.len() + TAG > MAX_BYTES {
             return Err(ManifestError::TooLarge);
         }
         let tag = mac.sign(&out);
@@ -216,6 +241,14 @@ impl Manifest {
                 m.retired.push(Retired {
                     id: u128::from_be_bytes(r.take::<16>()?),
                     at: r.u64()?,
+                });
+            }
+            let n = u32::from_be_bytes(r.take::<4>()?);
+            for _ in 0..n {
+                m.folds.push(Fold {
+                    freeze_index: r.u64()?,
+                    id: u128::from_be_bytes(r.take::<16>()?),
+                    digest: r.take::<32>()?,
                 });
             }
             Some((m, stamp))
@@ -296,6 +329,11 @@ impl Manifests {
             nonce,
             seen: (0, 0),
         }
+    }
+
+    /// The bucket.
+    pub fn bucket(&self) -> u64 {
+        self.bucket
     }
 
     async fn read(&mut self) -> Result<Option<(Loaded, Stamp)>, ManifestError> {
