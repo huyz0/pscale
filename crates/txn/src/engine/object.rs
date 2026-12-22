@@ -17,11 +17,12 @@ impl Engine {
         mode: LockMode,
     ) -> Result<Step<()>, TxnError> {
         self.active(id)?;
-        if let Some(blocker) = self.locks.queued_blocker(key, id, mode) {
-            return Ok(self.wait_for(id, key, mode, blocker));
+        let at = self.keys.enter(key);
+        if let Some(blocker) = self.keys[at].locks.queued_blocker(id, mode) {
+            return Ok(self.wait_for(id, at, mode, blocker));
         }
-        self.stop_waiting(id, key, mode);
-        self.hold(id, key, mode)?;
+        self.stop_waiting(id, at, mode);
+        self.hold(id, at, mode)?;
         Ok(Step::Done(()))
     }
 
@@ -41,7 +42,9 @@ impl Engine {
             // SSI tracks a transaction from its snapshot.
             self.snapshot(id)?;
         }
-        self.put(id, key, value)
+        self.check_size(id, key, value)?;
+        let at = self.keys.enter(key);
+        self.put(id, at, key, value)
     }
 
     /// Fails the transaction as an error in a statement does: under a savepoint only the

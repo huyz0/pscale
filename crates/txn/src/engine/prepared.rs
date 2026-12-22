@@ -8,7 +8,6 @@ use pscale_clock::Timestamp;
 
 use super::write::LOCK_OVERHEAD;
 use super::{Engine, Now, row};
-use crate::lock::LockTable;
 use crate::txn::{State, Txn, WRITE_OVERHEAD};
 use crate::{
     BeginOptions, Branch, Isolation, MAX_GROUPS, Outcome, Prepare, RecordError, TxnError, TxnId,
@@ -104,15 +103,19 @@ impl Engine {
         // It reads nothing more: its snapshot holds back no version.
         txn.snapshot = None;
         let moves = std::mem::take(&mut txn.moves);
+        let locks = txn.touched.iter().filter_map(|k| {
+            let slot = &self.keys[*k];
+            Some((Box::from(slot.key()), slot.locks.mode_of(id)?))
+        });
+        let mut locks: Vec<(Box<[u8]>, _)> = locks.collect();
+        locks.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         let record = Box::new(Prepare {
             branch: parts.branch,
             decider: parts.decider,
             others: parts.others,
             ts,
             writes,
-            locks: (txn.locked.iter())
-                .filter_map(|k| Some((k.clone(), self.locks.mode_of(k, id)?)))
-                .collect(),
+            locks,
             moves: moves.into_iter().map(|(_, old, new)| (old, new)).collect(),
         });
         append(&record);
@@ -148,7 +151,6 @@ impl Engine {
         self.raise_floor(p.ts);
         let id = self.fresh_id();
         let mut txn = Txn::new(BeginOptions::new(Isolation::ReadCommitted));
-        txn.locked = p.locks.iter().map(|(k, _)| k.clone()).collect();
         let writes = p
             .writes
             .iter()
@@ -164,24 +166,31 @@ impl Engine {
     }
 
     /// Puts prepared `txn` among the open ones with its locks and its pending writes.
-    fn reinstate(&mut self, id: TxnId, txn: Txn) {
+    fn reinstate(&mut self, id: TxnId, mut txn: Txn) {
         let p = txn.state.prepare().expect("prepared");
+        let mut touched = Vec::with_capacity(p.locks.len());
         for (key, mode) in &p.locks {
-            self.locks.grant(key, id, *mode, 0);
+            let at = self.keys.enter(key);
+            self.keys[at].locks.grant(id, *mode, 0);
+            touched.push(at);
         }
-        for (key, _) in &p.writes {
-            self.pending.entry(key.clone()).or_default().push(id);
+        for (i, (key, _)) in (0..).zip(&p.writes) {
+            let at = self.keys.enter(key);
+            if !self.keys[at].is_touched_by(id) {
+                touched.push(at);
+            }
+            self.keys[at].write(id, i);
         }
         self.doubt.open.insert(p.branch, id);
         self.committing.insert(id);
         self.buffered += txn.charged;
+        txn.touched = touched;
         self.txns.insert(id, txn);
     }
 
     /// The transactions that a lost leadership does not end, for [`Engine::step_down`].
     pub(super) fn keep_prepared(&mut self) {
-        self.locks = LockTable::default();
-        self.pending.clear();
+        self.keys.clear();
         self.committing.clear();
         self.doubt.open.clear();
         self.settle.step_down();
@@ -227,12 +236,12 @@ impl Engine {
         self.logged(index);
         let waits = self.note_commit(p.first_key(), ts);
         let moves = p.moves.into_iter().map(|(old, new)| (0, old, new));
-        self.land(id, &p.writes, moves.collect(), ts, waits)
+        self.land(&p.writes, moves.collect(), ts)
             .map_err(RecordError::OutOfOrder)?;
         if waits {
-            self.hold_back(id, txn.locked, txn.charged, p.writes, ts, false);
+            self.hold_back(id, txn.touched, txn.charged, p.writes, ts, false);
         } else {
-            self.let_go(id, &txn.locked, &p.writes, ts);
+            self.let_go(id, &txn.touched, &p.writes, ts);
         }
         Ok(())
     }
@@ -298,14 +307,10 @@ impl Engine {
         if self.doubt.open.is_empty() {
             return false;
         }
-        let all = std::ops::Bound::Unbounded;
-        self.txns[&id]
-            .writes
-            .range(all, all, usize::MAX)
-            .any(|(k, _)| {
-                let writers = self.pending.get(k).map_or(&[][..], Vec::as_slice);
-                writers.iter().any(|w| *w != id && self.is_preparing(*w))
-            })
+        self.txns[&id].writes.keys().any(|k| {
+            let mut others = self.keys[k].writers().iter().map(|w| w.txn);
+            others.any(|w| w != id && self.is_preparing(w))
+        })
     }
 
     /// The lowest timestamp a transaction in doubt may commit at.

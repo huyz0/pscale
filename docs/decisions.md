@@ -81,6 +81,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-67 | A warm point read finds its row through **head tables**: the few key bytes behind a shared prefix, side by side as integers, for the entries of a data block and the fences of an index partition. The file says only their shape; a decode makes them in the page. A row is handed on in the page it lies in, not copied |
 | OQ-68 | **Deadlocks across groups:** the leader where a wait has lasted `deadlock_timeout` asks group by group whom those in its way wait for; once that leads back it asks all of them again, and only if each is still in the same wait is it the victim, with `40P01` |
 | OQ-69 | **A server of several nodes:** a session runs at the leader of its database's anchor group and any other node relays it; the transaction handle has a part in each group it touches, local or over `pscale-rpc` (mutual TLS over TCP); a spread database is marked in its id, and each table lives whole in one group, the anchor's unless said otherwise |
+| OQ-71 | **What a written row costs:** everything open transactions do to a key is in one hash table, looked up once a row; a transaction's writes are a plain list, put in key order only if it scans; rows reach the engine many at a time |
 | OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time through lucene-rust's pager, once failures, revocation and announced reads are right there |
 
 ## Detail
@@ -2928,6 +2929,45 @@ session run, and how do a database's tables come to lie in several groups?
 **Reopen if:** relaying costs more CPU than PgBouncer does for the same work (AC-41); or statements that
 touch another group's rows are over 10% of a workload before fragments are built; or the one lock of a node
 that leads two busy groups costs over 10% of its throughput.
+
+### OQ-71: what a written row costs
+
+**Question.** Inserts, updates and deletes cost more CPU than Postgres's. Where does it go, and
+what has to change?
+
+**Decision**
+- **One hash table for the keys that open transactions have to do with** (`pscale-txn`'s `keys.rs`). A
+  key's locks, its queue, its writers and the inserts that wait for them are one slot; an operation
+  looks the key up once and names the slot from then on. Slots lie in chunks that never move and are given
+  back when empty. It is hashed by foldhash with 128 secret bits drawn at each start, its shared constants
+  included: with those left at their public default a `bytea` key can be made to collide whatever the
+  seed. So nobody can work out colliding keys beforehand; foldhash does not promise more against
+  someone who measures times. Nothing
+  depends on the order of the table: what must be in key order (a prepare's locks) is sorted.
+- **A transaction's writes are a list in the order they were made,** each with the one before it of the same key.
+  The slot says where the newest is, so a statement's view of its own transaction is still a length.
+  Keys written in rising order need no index for a range scan; others get one at the transaction's
+  first scan, under the engine's lock.
+- **SSI finds writers in a scanned range by asking each transaction it tracks,** not from an index over all pending
+  keys that every other transaction would pay for.
+
+**Evidence** (4 shared cores, provisional)
+- One client, one row: 33 µs of kernel time on both servers, the disk write and the answer; 22 µs of
+  pscale's own against 16 µs of Postgres's. A row of a 100-row insert took some fifteen tree lookups and ten
+  allocations `[code]`.
+- `benches/engine.rs`, before and after: a one-row write 1.34 → 0.93 µs, an update and an insert 3.20 → 1.83 µs, at
+  SERIALIZABLE 2.43 → 1.6 to 1.8 µs; 5 and 10 allocations `[code]`.
+- Never handing the runtime's other tasks away before a small flush (`block_in_place`) saved only 5%
+  with 8 and 32 clients, so OQ-57's rule stays `[code]`.
+
+**Not chosen**
+- *An ordered tree with cheaper nodes* (an adaptive radix tree): still one descent for each of four structures,
+  and only SSI's range question used the order.
+- *Locks in the memtable's versions,* as Postgres keeps them in the tuple: a row in the files has no version in
+  memory, and one that is only locked would have to be brought there.
+
+**Reopen if:** SERIALIZABLE range scans beside thousands of open transactions spend over 5% of their time looking
+for writers; or a node's open transactions hold tens of millions of keys.
 
 ### OQ-72: how a search reads its files from the object store
 

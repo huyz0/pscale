@@ -8,7 +8,7 @@ use pscale_bucket::{Chunk, View as Files};
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 
-use super::{Engine, Memory, View, bounds_or_empty};
+use super::{Engine, Memory, View};
 use crate::{Step, TxnError, TxnId};
 
 /// The bounds of `r`.
@@ -42,7 +42,7 @@ impl Engine {
         end: Bound<&[u8]>,
         mut visit: impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
     ) -> Result<Step<Memory<()>>, TxnError> {
-        self.active(id)?;
+        self.active(id)?.writes.put_in_order();
         let last = match self.scan_from(id, view, start, end, &mut visit) {
             Ok(Memory::Has(last)) => last,
             Ok(Memory::Below(base)) => return Ok(Step::Done(Memory::Below(base))),
@@ -83,7 +83,7 @@ impl Engine {
         end: Bound<&[u8]>,
         mut visit: impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
     ) -> Result<Memory<()>, TxnError> {
-        self.active(id)?;
+        self.active(id)?.writes.put_in_order();
         if let Some(base) = self.data.scan_base(start, end, Timestamp::MAX) {
             return Ok(Memory::Below(base));
         }
@@ -116,7 +116,7 @@ impl Engine {
         range: &KeyRange,
         chunk: &mut Chunk,
     ) -> Result<Step<Memory<Option<Arc<Files>>>>, TxnError> {
-        self.active(id)?;
+        self.active(id)?.writes.put_in_order();
         match self.chunk_from(id, view, range, chunk) {
             Ok(files) => Ok(Step::Done(files)),
             Err(w) => Ok(self.wait_for_commit(id, w)),
@@ -189,8 +189,12 @@ impl Engine {
             return Err(self.fail(id, TxnError::OutOfPredicateLocks));
         }
         let mut pairs = Vec::new();
-        for (_, writers) in self.pending.range::<[u8], _>(bounds_or_empty(start, end)) {
-            pairs.extend(writers.iter().filter(|w| **w != id).map(|w| (id, *w)));
+        // Nobody else's write makes an edge.
+        for w in self.ssi.all_tracked().filter(|w| *w != id) {
+            let writer = self.txns.get_mut(&w);
+            if writer.is_some_and(|txn| txn.writes_in(start, end)) {
+                pairs.push((id, w));
+            }
         }
         let ts = view.ts;
         let newer: Vec<(Box<[u8]>, Timestamp)> = self

@@ -1,6 +1,6 @@
 //! Reads that change nothing in the engine, so that many threads make them at once. They answer
-//! `None` where a read has more to do (SSI's locks, a wait, an error that ends the transaction):
-//! the caller then makes the same read alone.
+//! `None` where a read has more to do (SSI's locks, a wait, own writes to put in order, an error
+//! that ends the transaction): the caller then makes the same read alone.
 
 use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
@@ -32,11 +32,10 @@ impl Engine {
         if !self.is_untracked(id) {
             return None;
         }
-        if let Some(own) = self.txns[&id].writes.get_at(key, view.mark) {
+        if let Some(own) = self.own_write(id, key, view.mark) {
             return Some(Memory::Has(own));
         }
-        let writers = self.pending.get(key).map(Vec::as_slice).unwrap_or(&[]);
-        if self.committing_below(writers, view.ts).is_some() {
+        if self.committing_below(self.writers(key), view.ts).is_some() {
             return None;
         }
         let seen = self.data.get(key, view.ts);
@@ -52,7 +51,7 @@ impl Engine {
         end: Bound<&[u8]>,
         mut visit: impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
     ) -> Option<Memory<()>> {
-        if !self.is_untracked(id) {
+        if !self.is_untracked(id) || !self.txns[&id].writes.is_ordered() {
             return None;
         }
         let r = self.scan_from(id, view, start, end, &mut visit).ok()?;
@@ -67,7 +66,7 @@ impl Engine {
         range: &KeyRange,
         chunk: &mut Chunk,
     ) -> Option<Memory<Option<Arc<Files>>>> {
-        if !self.is_untracked(id) {
+        if !self.is_untracked(id) || !self.txns[&id].writes.is_ordered() {
             return None;
         }
         self.chunk_from(id, view, range, chunk).ok()

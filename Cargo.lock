@@ -1923,6 +1923,8 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "criterion 0.8.2",
+ "foldhash",
+ "hashbrown",
  "proptest",
  "pscale-blob",
  "pscale-bucket",
@@ -1934,6 +1936,7 @@ dependencies = [
  "pscale-sim",
  "pscale-sst",
  "pscale-txlog",
+ "smallvec",
  "stats_alloc",
 ]
 

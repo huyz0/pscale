@@ -18,7 +18,7 @@ use client::Client;
 const ACCOUNTS: u64 = 100_000;
 const BIG: u64 = 1_000_000;
 
-const WORKLOADS: [(&str, &[&str]); 5] = [
+const WORKLOADS: [(&str, &[&str]); 12] = [
     (
         "select_pk",
         &["select abalance from accounts where aid = $1"],
@@ -45,6 +45,40 @@ const WORKLOADS: [(&str, &[&str]); 5] = [
         &["insert into one (id, a, b) values ($1, $2, 'a text of some length')"],
     ),
     (
+        "insert_indexed",
+        &["insert into indexed (id, a, b, c) values ($1, $2, $2 % 1000, 'a text of some length')"],
+    ),
+    (
+        "insert_100",
+        &[
+            "insert into one (id, a, b) select $1 + a.i * 10 + b.i, $2, 'a text of some length' \
+           from ten a, ten b",
+        ],
+    ),
+    (
+        "update_pk",
+        &["update accounts set abalance = abalance + $1 where aid = $2"],
+    ),
+    (
+        "update_100",
+        &["update accounts set abalance = abalance + $1 where aid between $2 and $2 + 99"],
+    ),
+    ("delete_pk", &["delete from one where id = $1"]),
+    (
+        "delete_100",
+        &["delete from one where id between $1 and $1 + 99"],
+    ),
+    (
+        "copy_10k",
+        &[
+            "begin",
+            "insert into bulk select aid, bid, abalance, filler from accounts where aid <= 10000",
+            "update bulk set abalance = abalance + 1",
+            "delete from bulk",
+            "commit",
+        ],
+    ),
+    (
         "agg_scan",
         &["select b, count(*), sum(v) from big group by b"],
     ),
@@ -65,7 +99,7 @@ fn run(c: &mut Client, sql: &str) {
 /// The tables; the one for `agg_scan` is filled only if `big`.
 fn setup(c: &mut Client, big: bool) {
     for t in [
-        "accounts", "tellers", "branches", "history", "one", "big", "ten",
+        "accounts", "tellers", "branches", "history", "one", "indexed", "bulk", "big", "ten",
     ] {
         run(c, &format!("drop table if exists {t}"));
     }
@@ -81,6 +115,10 @@ fn setup(c: &mut Client, big: bool) {
         "create table branches (bid int primary key, bbalance int, filler text)",
         "create table history (tid int, bid int, aid int, delta int, mtime timestamp)",
         "create table one (id int primary key, a int, b text)",
+        "create table indexed (id int primary key, a int, b int, c text)",
+        "create index on indexed (a)",
+        "create index on indexed (b)",
+        "create table bulk (aid int primary key, bid int, abalance int, filler text)",
         "create table big (id int primary key, b int, v int)",
         &format!(
             "insert into accounts select a.i*10000+b.i*1000+c.i*100+d.i*10+e.i+1, 1, 0, '{filler}'
@@ -124,6 +162,35 @@ fn execute(c: &mut Client, i: usize, params: &[String]) {
     }
 }
 
+/// Empties the table that `name` inserts into, or fills the one it deletes from with `count` rows
+/// or ranges for each of `n` clients; false if it needs neither, so that it may run beforehand.
+fn prepare(c: &mut Client, name: &str, count: u64, n: u64) -> bool {
+    match name {
+        "insert_one" | "insert_100" => run(c, "delete from one"),
+        "insert_indexed" => run(c, "delete from indexed"),
+        "delete_pk" | "delete_100" => {
+            run(c, "delete from one");
+            let rows = if name == "delete_pk" {
+                count
+            } else {
+                count * 100
+            };
+            assert!(rows <= ACCOUNTS, "{name}: at most {ACCOUNTS} rows a client");
+            for who in 100..100 + n {
+                run(
+                    c,
+                    &format!(
+                        "insert into one select {who} * 10000000 + aid - 1, 1, \
+                         'a text of some length' from accounts where aid <= {rows}"
+                    ),
+                );
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
 /// One client's transactions; `who` tells its keys from the others'.
 fn work(c: &mut Client, name: &str, count: u64, who: u64) {
     let mut x = who.wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
@@ -148,7 +215,16 @@ fn work(c: &mut Client, name: &str, count: u64, who: u64) {
                 execute(c, 5, &[tid, bid, aid, delta]);
                 execute(c, 6, &[]);
             }
-            "insert_one" => execute(c, 0, &[(who * 10_000_000 + k).to_string(), aid]),
+            "insert_one" | "insert_indexed" => {
+                execute(c, 0, &[(who * 10_000_000 + k).to_string(), aid]);
+            }
+            "insert_100" => {
+                execute(c, 0, &[(who * 10_000_000 + k * 100).to_string(), aid]);
+            }
+            "update_pk" | "update_100" => execute(c, 0, &["1".to_string(), aid]),
+            "delete_pk" => execute(c, 0, &[(who * 10_000_000 + k).to_string()]),
+            "delete_100" => execute(c, 0, &[(who * 10_000_000 + k * 100).to_string()]),
+            "copy_10k" => (0..5).for_each(|i| execute(c, i, &[])),
             "agg_scan" => execute(c, 0, &[]),
             _ => execute(c, 0, &[aid]),
         }
@@ -190,9 +266,7 @@ fn main() {
             let pid: u32 = pid.parse().expect("a pid");
             let (count, n): (u64, u64) = (count.parse().expect("n"), clients.parse().expect("n"));
             let (_, sqls) = WORKLOADS.iter().find(|w| w.0 == name).expect("a workload");
-            if name == "insert_one" {
-                run(&mut login(address), "delete from one");
-            }
+            let fresh = prepare(&mut login(address), name, count / n, n);
             let mut all: Vec<Client> = (0..n).map(|_| login(address)).collect();
             for (who, c) in (0..).zip(&mut all) {
                 for (i, sql) in sqls.iter().enumerate() {
@@ -201,7 +275,7 @@ fn main() {
                     let end = c.until_ready();
                     assert!(end[0].starts_with("parse"), "{end:?}");
                 }
-                if name != "insert_one" {
+                if !fresh {
                     work(c, name, (count / 20).min(500), who);
                 }
             }

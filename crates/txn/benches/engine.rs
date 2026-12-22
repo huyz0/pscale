@@ -103,7 +103,7 @@ fn bench(c: &mut Criterion) {
             black_box(e.commit(t, &mut Discard).unwrap());
         };
         // A transaction map node, SIREAD entries at SERIALIZABLE.
-        per_op("read txn", 8, &mut read_txn);
+        per_op("read txn", 5, &mut read_txn);
         c.bench_function(&format!("engine/read_txn/{iso:?}"), |b| {
             b.iter(&mut read_txn)
         });
@@ -118,8 +118,8 @@ fn bench(c: &mut Criterion) {
             black_box(e.commit(t, &mut Discard).unwrap());
             e.on_durable(t);
         };
-        // Buffered key and value, lock entry, pending index, the memtable version.
-        per_op("write txn", 24, &mut write_txn);
+        // The lists of keys and writes, the memtable version; the key's place is one freed before.
+        per_op("write txn", 6, &mut write_txn);
         c.bench_function(&format!("engine/write_txn/{iso:?}"), |b| {
             b.iter(&mut write_txn)
         });
@@ -143,8 +143,8 @@ fn bench(c: &mut Criterion) {
             black_box(e.commit(t, &mut Discard).unwrap());
             e.on_durable(t);
         };
-        // Two buffered writes and three locks, each with its own key copies.
-        per_op("dml txn", 60, &mut dml_txn);
+        // Two buffered writes and three locks.
+        per_op("dml txn", 11, &mut dml_txn);
         c.bench_function(&format!("engine/dml_txn/{iso:?}"), |b| b.iter(&mut dml_txn));
     }
 }

@@ -149,11 +149,11 @@ pub(crate) fn secure_random() -> Box<dyn SecureRandom + Send> {
     Box::new(ModuleRandom::new())
 }
 
-/// 128 random bits, for the name of a file.
+/// 128 random bits, for the name of a file or the seed of a hash.
 ///
 /// # Panics
 ///
-/// If the crypto module's generator fails: no file may be written then.
+/// If the crypto module's generator fails: no file may be written then, and no node starts.
 pub(crate) fn random() -> u128 {
     let mut b = [0; 16];
     let filled = ModuleRandom::new().fill(&mut b);

@@ -8,6 +8,7 @@ const MAX_KEY: usize = 8 << 10;
 const MAX_VALUE: usize = 1 << 20;
 
 use super::Engine;
+use crate::keys::KeyId;
 use crate::txn::State;
 use crate::{Isolation, LockMode, RowLock, Step, TxnError, TxnId, WaitPolicy};
 
@@ -20,9 +21,13 @@ impl Engine {
         mode: LockMode,
         policy: WaitPolicy,
     ) -> Result<Step<RowLock>, TxnError> {
-        self.acquire(id, key, mode, policy, false)
+        Ok(match self.acquire(id, key, mode, policy, false)? {
+            Step::Wait(w) => Step::Wait(w),
+            Step::Done((outcome, _)) => Step::Done(outcome),
+        })
     }
 
+    /// [`Engine::lock_row`], with the locked key's place.
     fn acquire(
         &mut self,
         id: TxnId,
@@ -30,14 +35,16 @@ impl Engine {
         mode: LockMode,
         policy: WaitPolicy,
         for_write: bool,
-    ) -> Result<Step<RowLock>, TxnError> {
+    ) -> Result<Step<(RowLock, Option<KeyId>)>, TxnError> {
         // Its snapshot need not hold memory, so a newer version could go unseen ([`View`]).
         self.writable(id)?;
         let ts = self.snapshot(id)?;
-        if let Some(w) = self.settling_writer(key) {
+        let look = self.keys.look(key);
+        let slot = look.id.map(|at| &self.keys[at]);
+        if let Some(w) = slot.and_then(|s| self.settling_writer(s.writers())) {
             return match policy {
                 WaitPolicy::NoWait => Err(self.fail(id, TxnError::LockNotAvailable)),
-                WaitPolicy::SkipLocked => Ok(Step::Done(RowLock::Skipped)),
+                WaitPolicy::SkipLocked => Ok(Step::Done((RowLock::Skipped, None))),
                 WaitPolicy::Block => Ok(self.wait_for_commit(id, w)),
             };
         }
@@ -45,7 +52,7 @@ impl Engine {
         let newest = self.data.newest_held(key).filter(|v| v.ts > ts);
         let mut outcome = RowLock::Locked;
         if let Some(newest) = newest
-            && txn.writes.get(key).is_none()
+            && slot.is_none_or(|s| s.write_of(id).is_none())
             && (mode != LockMode::KeyShare || self.changed_after(key, ts, mode).is_some())
         {
             // Committed already: it fails whoever holds the row now, NOWAIT too.
@@ -60,27 +67,32 @@ impl Engine {
         }
         if outcome == RowLock::Deleted {
             self.cancel_wait(id);
-            return Ok(Step::Done(outcome));
+            return Ok(Step::Done((outcome, None)));
         }
-        if let Some(blocker) = self.locks.row_blocker(key, id, mode) {
+        let blocker = slot.and_then(|s| s.locks.row_blocker(id, mode));
+        let at = self.keys.enter_at(key, look);
+        if let Some(blocker) = blocker {
             return match policy {
                 WaitPolicy::NoWait => Err(self.fail(id, TxnError::LockNotAvailable)),
-                WaitPolicy::SkipLocked => Ok(Step::Done(RowLock::Skipped)),
-                WaitPolicy::Block => Ok(self.wait_for(id, key, mode, blocker)),
+                WaitPolicy::SkipLocked => Ok(Step::Done((RowLock::Skipped, None))),
+                WaitPolicy::Block => Ok(self.wait_for(id, at, mode, blocker)),
             };
         }
-        self.stop_waiting(id, key, mode);
-        self.hold(id, key, mode)?;
-        Ok(Step::Done(outcome))
+        self.stop_waiting(id, at, mode);
+        self.hold(id, at, mode)?;
+        Ok(Step::Done((outcome, Some(at))))
     }
 
     /// Grants `mode` on `key` to `id`, which nothing blocks, and charges it.
-    pub(super) fn hold(&mut self, id: TxnId, key: &[u8], mode: LockMode) -> Result<(), TxnError> {
+    pub(super) fn hold(&mut self, id: TxnId, key: KeyId, mode: LockMode) -> Result<(), TxnError> {
         let txn = self.txns.get_mut(&id).expect("active");
-        self.locks.grant(key, id, mode, txn.depth);
-        if !txn.locked.contains(key) {
-            txn.locked.insert(Box::from(key));
-            txn.lock_bytes += LOCK_OVERHEAD + key.len();
+        let slot = &mut self.keys[key];
+        let known = slot.is_touched_by(id);
+        if slot.locks.grant(id, mode, txn.depth) {
+            if !known {
+                txn.touched.push(key);
+            }
+            txn.lock_bytes += LOCK_OVERHEAD + slot.key().len();
             self.charge(id)?;
         }
         Ok(())
@@ -105,16 +117,17 @@ impl Engine {
         } else {
             LockMode::NoKeyUpdate
         };
-        match self.acquire(id, key, mode, WaitPolicy::Block, true)? {
+        let at = match self.acquire(id, key, mode, WaitPolicy::Block, true)? {
             Step::Wait(w) => return Ok(Step::Wait(w)),
-            Step::Done(_) => {}
-        }
-        self.put(id, key, value)?;
+            Step::Done((_, at)) => at.expect("a write skips no row and waits for a deleted one"),
+        };
+        self.check_size(id, key, value)?;
+        self.put(id, at, key, value)?;
         Ok(Step::Done(()))
     }
 
-    /// Buffers a write whose conflicts are decided, with SSI's edges from its readers.
-    pub(super) fn put(
+    /// Refuses a write no file could hold.
+    pub(super) fn check_size(
         &mut self,
         id: TxnId,
         key: &[u8],
@@ -123,12 +136,25 @@ impl Engine {
         if key.len() > MAX_KEY || value.is_some_and(|v| v.len() > MAX_VALUE) {
             return Err(self.fail(id, TxnError::RowTooLarge));
         }
+        Ok(())
+    }
+
+    /// Buffers a write of `key`, whose place is `at`, once its size is checked and its conflicts
+    /// are decided, with SSI's edges from its readers.
+    pub(super) fn put(
+        &mut self,
+        id: TxnId,
+        at: KeyId,
+        key: &[u8],
+        value: Option<&[u8]>,
+    ) -> Result<(), TxnError> {
         let txn = self.txns.get_mut(&id).expect("active");
-        let first = txn.writes.get(key).is_none();
-        txn.writes.put(key, value);
-        if first {
-            self.pending.entry(Box::from(key)).or_default().push(id);
+        let slot = &mut self.keys[at];
+        if !slot.is_touched_by(id) {
+            txn.touched.push(at);
         }
+        let prev = slot.write(id, txn.writes.next());
+        txn.writes.put(at, prev, key, value);
         self.charge(id)?;
         if self.is_serializable(id) {
             self.ssi.note_write(id);
@@ -173,7 +199,7 @@ impl Engine {
     }
 
     /// Undoes what `id` did after its savepoint at index `pos`: truncates the
-    /// write set, unpends the dropped keys and releases the locks taken deeper
+    /// write set, gives up the dropped keys and releases the locks taken deeper
     /// than the savepoint, waking their waiters. Postgres does this when the
     /// subtransaction aborts, which is at the error, not at `ROLLBACK TO`.
     pub(super) fn drop_after(&mut self, id: TxnId, pos: usize) {
@@ -181,25 +207,29 @@ impl Engine {
             return;
         };
         let (depth, len) = txn.savepoints[pos];
-        let dropped = txn.writes.truncate(len);
         let kept = txn.moves.partition_point(|(at, _, _)| *at <= len);
         for (_, old, new) in txn.moves.drain(kept..) {
             txn.lock_bytes -= super::row::move_bytes(&old, new.as_deref());
         }
-        let locked: Vec<Box<[u8]>> = txn.locked.iter().cloned().collect();
-        for key in &locked {
-            self.locks.release(key, id, Some(depth), &mut self.woken);
-        }
-        let txn = self.txns.get_mut(&id).expect("present");
-        for key in locked {
-            if !self.locks.holds(&key, id) {
-                txn.locked.remove(&key);
-                txn.lock_bytes -= LOCK_OVERHEAD + key.len();
+        for &key in &txn.touched {
+            let slot = &mut self.keys[key];
+            let held = slot.locks.holds(id);
+            slot.locks.release(id, Some(depth), &mut self.woken);
+            if held && !slot.locks.holds(id) {
+                txn.lock_bytes -= LOCK_OVERHEAD + slot.key().len();
             }
         }
-        for key in &dropped {
-            self.unpend(key, id);
-        }
+        txn.writes.truncate(len, |key, prev| match prev {
+            Some(at) => _ = self.keys[key].write(id, at),
+            None => self.keys[key].unwrite(id, &mut self.woken),
+        });
+        txn.touched.retain(|&key| {
+            let stays = self.keys[key].is_touched_by(id);
+            if !stays {
+                self.keys.tidy(key);
+            }
+            stays
+        });
         self.recharge(id);
     }
 

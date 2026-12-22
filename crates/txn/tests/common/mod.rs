@@ -33,6 +33,19 @@ pub struct H {
     t: u64,
     /// The serializable transactions.
     tracked: Vec<TxnId>,
+    begun: Vec<TxnId>,
+}
+
+/// Whatever a test did, no key keeps its place once no transaction is open.
+impl Drop for H {
+    fn drop(&mut self) {
+        for t in self.begun.drain(..) {
+            let _ = self.e.rollback(t);
+        }
+        if self.e.open() == 0 && !std::thread::panicking() {
+            assert_eq!(self.e.keys_in_use(), 0, "a key is left behind");
+        }
+    }
 }
 
 /// Data of an engine without files is all in memory.
@@ -52,8 +65,18 @@ pub fn shared_read(e: &mut Engine, t: TxnId, k: &[u8]) -> Option<Option<Vec<u8>>
     Some(got.has().expect(NO_FILES).map(<[u8]>::to_vec))
 }
 
-/// [`shared_read`] for a scan of everything.
+/// [`shared_read`] for a scan of everything. Own writes made out of key order are put in order
+/// by the first scan alone: where there is no answer it asks again after one, of no rows.
 pub fn shared_scan(e: &mut Engine, t: TxnId) -> Option<Vec<(Vec<u8>, Vec<u8>)>> {
+    scan_beside(e, t).or_else(|| {
+        let none = (Bound::Included(&b""[..]), Bound::Excluded(&b""[..]));
+        let one = |_: &[u8], _: &[u8]| panic!("a row of an empty range");
+        e.scan_latest(t, none.0, none.1, one).ok()?;
+        scan_beside(e, t)
+    })
+}
+
+fn scan_beside(e: &mut Engine, t: TxnId) -> Option<Vec<(Vec<u8>, Vec<u8>)>> {
     let view = e.view(t).ok()?;
     let mut rows = Vec::new();
     let got = e.shared_scan(t, view, Bound::Unbounded, Bound::Unbounded, |k, v| {
@@ -89,6 +112,7 @@ impl H {
             log: txlog::TxlogLog::new(),
             t: 0,
             tracked: Vec::new(),
+            begun: Vec::new(),
         }
     }
 
@@ -114,6 +138,7 @@ impl H {
         let serializable = opts.isolation == Isolation::Serializable;
         let t = self.e.begin(opts);
         self.tracked.extend(serializable.then_some(t));
+        self.begun.push(t);
         t
     }
 

@@ -74,9 +74,11 @@ done
 "$load" 127.0.0.1:6433 "$pscale" setup
 
 # Workload and transactions, enough for a second or so of either server's CPU time.
-sizes=("select_pk 40000" "select_range 10000" "tpcb_like 4000" "insert_one 16000" "agg_scan 8")
+sizes=("select_pk 40000" "select_range 10000" "tpcb_like 4000" "insert_one 16000" "agg_scan 8"
+  "insert_indexed 8000" "insert_100 1500" "update_pk 10000" "update_100 1000" "delete_pk 10000"
+  "delete_100 1000" "copy_10k 10")
 slow=0
-printf '%-13s %7s %10s %10s %10s %10s %6s\n' \
+printf '%-14s %7s %10s %10s %10s %10s %6s\n' \
   workload clients pg_tps ps_tps pg_us ps_us ratio
 for s in "${sizes[@]}"; do
   read -r name count <<<"$s"
@@ -91,7 +93,7 @@ for s in "${sizes[@]}"; do
     best() { sort -g -k"$2" "$1" | { [[ $2 == 3 ]] && tail -1 || head -1; } | cut -d' ' -f"$2"; }
     pg_us="$(best "$tmp/pg.out" 4)" ps_us="$(best "$tmp/ps.out" 4)"
     ratio="$(awk "BEGIN{printf \"%.2f\", $ps_us / $pg_us}")"
-    printf '%-13s %7s %10s %10s %10s %10s %6s\n' "$name" "$clients" \
+    printf '%-14s %7s %10s %10s %10s %10s %6s\n' "$name" "$clients" \
       "$(best "$tmp/pg.out" 3)" "$(best "$tmp/ps.out" 3)" "$pg_us" "$ps_us" "$ratio"
     if awk "BEGIN{exit !($ratio > 1)}"; then slow=1; fi
   done

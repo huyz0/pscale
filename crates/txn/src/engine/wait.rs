@@ -6,6 +6,7 @@ use std::ops::Bound;
 use pscale_clock::Timestamp;
 
 use super::Engine;
+use crate::keys::{KeyId, Writer};
 use crate::lock::Walk;
 use crate::txn::Waiting;
 use crate::{LockMode, Step, TxnError, TxnId};
@@ -14,7 +15,8 @@ impl Engine {
     /// Takes `id` out of the queue it waits in, if any: the caller gave the wait up.
     pub fn cancel_wait(&mut self, id: TxnId) {
         if let Some(w) = self.txns.get_mut(&id).and_then(|t| t.waiting.take()) {
-            self.locks.dequeue(&w.key, id, false, &mut self.woken);
+            self.keys[w.key].locks.dequeue(id, false, &mut self.woken);
+            self.keys.tidy(w.key);
         }
     }
 
@@ -22,54 +24,76 @@ impl Engine {
     pub(super) fn wait_for<T>(
         &mut self,
         id: TxnId,
-        key: &[u8],
+        key: KeyId,
         mode: LockMode,
         blocker: TxnId,
     ) -> Step<T> {
         let txn = self.txns.get_mut(&id).expect("active");
         match &txn.waiting {
-            Some(w) if *w.key == *key && w.mode == mode => return Step::Wait(blocker),
-            Some(w) if *w.key != *key => self.cancel_wait(id),
+            Some(w) if w.key == key && w.mode == mode => return Step::Wait(blocker),
+            Some(w) if w.key != key => self.cancel_wait(id),
             _ => {}
         }
-        self.locks.enqueue(key, id, mode);
+        self.keys[key].locks.enqueue(id, mode);
         self.waits = self.waits.wrapping_add(1);
         let txn = self.txns.get_mut(&id).expect("active");
         txn.waiting = Some(Waiting {
-            key: Box::from(key),
+            key,
             mode,
             number: self.waits,
         });
         Step::Wait(blocker)
     }
 
-    /// `id` got `mode` on `key`: it no longer waits, for it or for what it asked before.
-    pub(super) fn stop_waiting(&mut self, id: TxnId, key: &[u8], mode: LockMode) {
+    /// `id` gets `mode` on `key` next: it no longer waits, for it or for what it asked before.
+    #[inline]
+    pub(super) fn stop_waiting(&mut self, id: TxnId, key: KeyId, mode: LockMode) {
         let txn = self.txns.get_mut(&id).expect("active");
         if let Some(w) = txn.waiting.take() {
-            let granted = *w.key == *key && w.mode == mode;
-            self.locks.dequeue(&w.key, id, granted, &mut self.woken);
-        }
-    }
-
-    /// `id` writes `key` no more: it committed or gave the write up.
-    pub(super) fn unpend(&mut self, key: &[u8], id: TxnId) {
-        if !self.insert_waits.is_empty() {
-            let told = self.insert_waits.remove(key);
-            self.woken.extend(told.into_iter().flatten());
-        }
-        if let Some(writers) = self.pending.get_mut(key) {
-            writers.retain(|w| *w != id);
-            if writers.is_empty() {
-                self.pending.remove(key);
+            let granted = w.key == key && w.mode == mode;
+            let locks = &mut self.keys[w.key].locks;
+            locks.dequeue(id, granted, &mut self.woken);
+            if w.key != key {
+                self.keys.tidy(w.key);
             }
         }
     }
 
+    /// `id` ends without a commit: gives up every key it `touched`, and tells who waited.
+    pub(super) fn leave(&mut self, id: TxnId, touched: &[KeyId]) {
+        for &key in touched {
+            let slot = &mut self.keys[key];
+            slot.unwrite(id, &mut self.woken);
+            slot.locks.release(id, None, &mut self.woken);
+            self.keys.tidy(key);
+        }
+        self.woken
+            .extend(self.read_waits.remove(&id).unwrap_or_default());
+    }
+
+    /// The writers of `key` that have not ended.
+    #[inline]
+    pub(super) fn writers(&self, key: &[u8]) -> &[Writer] {
+        self.keys
+            .find(key)
+            .map_or(&[], |at| self.keys[at].writers())
+    }
+
+    /// `id`'s own write of `key` that is newest among its first `mark`: `Some(None)` is a delete.
+    #[inline]
+    pub(super) fn own_write(&self, id: TxnId, key: &[u8], mark: usize) -> Option<Option<&[u8]>> {
+        let writes = &self.txns[&id].writes;
+        if writes.is_empty() {
+            return None;
+        }
+        let at = self.keys[self.keys.find(key)?].write_of(id)?;
+        writes.get_at(at, mark)
+    }
+
     /// A writer of `key` whose commit or prepare is in the log at or below `ts`: a reader must
     /// wait for what becomes of it.
-    pub(super) fn committing_below(&self, writers: &[TxnId], ts: Timestamp) -> Option<TxnId> {
-        writers.iter().copied().find(|w| {
+    pub(super) fn committing_below(&self, writers: &[Writer], ts: Timestamp) -> Option<TxnId> {
+        writers.iter().map(|w| w.txn).find(|w| {
             let logged = self.txns.get(w).and_then(|t| t.state.logged());
             logged.is_some_and(|(at, _)| at <= ts)
         })
@@ -126,7 +150,7 @@ impl Engine {
     /// gone through once for each mode, however many wait in it.
     pub(crate) fn behind(&self, id: TxnId, whole: bool, work: &mut usize) -> Behind {
         let mut all = Behind::default();
-        let mut walks: BTreeMap<&[u8], Walk<'_>> = BTreeMap::new();
+        let mut walks: BTreeMap<KeyId, Walk<'_>> = BTreeMap::new();
         let mut next = VecDeque::from([id]);
         while let Some(t) = next.pop_front() {
             *work += 1;
@@ -134,14 +158,14 @@ impl Engine {
                 all.ends.push(t);
                 continue;
             };
-            let walk = walks.entry(&w.key).or_insert_with(|| {
-                let walk = self.locks.walk(&w.key);
+            let walk = walks.entry(w.key).or_insert_with(|| {
+                let walk = self.keys[w.key].locks.walk();
                 *work += walk.len();
                 walk
             });
-            let holds = self.holds(t, &w.key);
+            let holds = self.keys[w.key].locks.holds(t);
             // Its own look left `id` out, if it waits for what it holds: it is asked for by name.
-            let id_holds = self.holds(id, &w.key);
+            let id_holds = self.keys[w.key].locks.holds(id);
             all.back |= t != id && walk.waits_for(t, w.mode, holds, id, id_holds);
             if all.back && !whole {
                 break;
@@ -170,10 +194,6 @@ impl Engine {
         Chain { waits, last }
     }
 
-    fn holds(&self, id: TxnId, key: &[u8]) -> bool {
-        self.txns.get(&id).is_some_and(|t| t.locked.contains(key))
-    }
-
     fn waiting(&self, id: TxnId) -> Option<&Waiting> {
         self.txns.get(&id)?.waiting.as_ref()
     }
@@ -188,7 +208,10 @@ impl Engine {
         let next = c.waits.iter().skip(1).map(|(t, _)| *t).chain([c.last]);
         c.waits.iter().zip(next).all(|(&(t, number), next)| {
             let w = self.waiting(t).filter(|w| w.number == number);
-            w.is_some_and(|w| self.locks.blockers(&w.key, t, w.mode).any(|b| b == next))
+            w.is_some_and(|w| {
+                let mut all = self.keys[w.key].locks.blockers(t, w.mode);
+                all.any(|b| b == next)
+            })
         })
     }
 
@@ -234,7 +257,7 @@ mod tests {
             match e.waiting(t) {
                 None => drop(ends.insert(t)),
                 Some(w) => {
-                    let all = e.locks.blockers(&w.key, t, w.mode);
+                    let all = e.keys[w.key].locks.blockers(t, w.mode);
                     next.extend(all.filter(|b| seen.insert(*b)));
                 }
             }

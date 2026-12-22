@@ -89,7 +89,7 @@ impl Engine {
 
     /// [`Engine::version_at`] with nothing to change, or whose commit it must wait for.
     pub(super) fn version_from(&self, view: View, key: &[u8]) -> Result<Memory<Timestamp>, TxnId> {
-        let writers = self.pending.get(key).map_or(&[][..], Vec::as_slice);
+        let writers = self.writers(key);
         if let Some(w) = self.committing_below(writers, view.ts) {
             return Err(w);
         }

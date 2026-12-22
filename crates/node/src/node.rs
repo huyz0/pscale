@@ -190,6 +190,7 @@ impl Node {
         let verifier = Verifier::from_password(&config.password, &salt[..16], ITERATIONS);
         let mut settings = pscale_store::Settings::default();
         settings.txn.max_memory_bytes = config.data_memory;
+        settings.txn.key_seed = crate::keys::random();
         let mut files = None;
         if let Some(o) = &config.objects {
             let_go_in_parts(&mut settings, config.data_memory);

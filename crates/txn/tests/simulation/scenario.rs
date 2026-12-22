@@ -386,6 +386,11 @@ pub fn run(seed: u64, iso: Isolation) -> Run {
     let Node::Leader(l) = world.node(0) else {
         unreachable!()
     };
+    assert_eq!(
+        l.engine.keys_in_use(),
+        0,
+        "seed {seed}: a key is left behind"
+    );
     let durable: Vec<u64> = l
         .log
         .iter()

@@ -10,6 +10,7 @@
 
 mod engine;
 mod error;
+mod keys;
 mod lock;
 mod record;
 mod replica;
