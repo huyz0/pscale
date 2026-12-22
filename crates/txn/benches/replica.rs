@@ -6,26 +6,22 @@
 //! asserted against a budget. With `PSCALE_TXN_LOOP=<windows>` it runs that many windows and
 //! exits, for an instruction count under callgrind (`scripts/txlog-vs-pg.sh`).
 
+mod leader;
+
 use std::alloc::System;
-use std::collections::BTreeMap;
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use pscale_crypto::Key;
-use pscale_crypto::module::ModuleAead;
-use pscale_raft::{Config, Index, Membership, NodeId, Role, Term};
-use pscale_sim::{Entropy, LogDisk, SimTime};
-use pscale_txlog::{
-    Applied, Batch, Ciphers, ConfigRequest, Dropped, GroupId, Host, Node, SealError, Settings,
-};
-use pscale_txn::{BeginOptions, Commit, CommitLog, CommitRecord, Engine, Isolation, Replica, Step};
+use leader::{DB, Leader};
+use pscale_sim::SimTime;
+use pscale_txlog::GroupId;
+use pscale_txn::{BeginOptions, Commit, CommitLog, CommitRecord, Engine, Isolation, Step};
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
 #[global_allocator]
 static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 
 const TXNS: usize = 100;
-const DBS: [u64; 1] = [11];
 const GROUP: GroupId = 1;
 /// Allocations the log adds per window, over the engine committing the same transactions
 /// to a log that discards them and making each window durable at once. None is per
@@ -33,171 +29,52 @@ const GROUP: GroupId = 1;
 /// when Raft first hands it out (1). The log key is derived once per 1,024 entries.
 const LOG_BUDGET: usize = 2;
 
-/// The production key source: each database's DEK, ciphers whose nonces the module chooses.
-struct Prod {
-    deks: BTreeMap<u64, Key>,
-}
-
-impl Prod {
-    fn new() -> Self {
-        let deks = DBS
-            .iter()
-            .map(|&db| (db, Key::from_bytes([db as u8; 32])))
-            .collect();
-        Self { deks }
-    }
-}
-
-impl Ciphers for Prod {
-    type Aead = ModuleAead;
-    fn dek(&self, db: u64) -> Option<Key> {
-        self.deks.get(&db).cloned()
-    }
-    fn revoked(&self, _: u64) -> bool {
-        false
-    }
-    fn aead(&mut self, key: &Key) -> ModuleAead {
-        ModuleAead::new(key)
-    }
-}
-
-/// A disk that takes writes and keeps nothing: the bench measures the node's work, not a
-/// simulated disk's copies (a real one is a `pwrite` of the buffer under direct I/O).
-#[derive(Default)]
-struct NullDisk {
-    files: Vec<u64>,
-    bytes: u64,
-}
-
-impl LogDisk for NullDisk {
-    fn list(&mut self) -> std::io::Result<Vec<u64>> {
-        Ok(self.files.clone())
-    }
-    fn create(&mut self, file: u64) -> std::io::Result<()> {
-        self.files.push(file);
-        Ok(())
-    }
-    fn write_at(&mut self, _: u64, _: u64, data: &[u8]) -> std::io::Result<()> {
-        self.bytes += black_box(data).len() as u64;
-        Ok(())
-    }
-    fn sync(&mut self, _: u64) -> std::io::Result<()> {
-        Ok(())
-    }
-    fn read_all(&mut self, _: u64, out: &mut Vec<u8>) -> std::io::Result<()> {
-        out.clear();
-        Ok(())
-    }
-    fn remove(&mut self, file: u64) -> std::io::Result<()> {
-        self.files.retain(|&f| f != file);
-        Ok(())
-    }
-}
-
-/// A runtime that drops sends; a flush is durable when asked.
-#[derive(Default)]
-struct Sink {
-    sync: bool,
-}
-
-impl Host for Sink {
-    fn send(&mut self, _: NodeId, batch: Batch) {
-        black_box(batch);
-    }
-    fn sync(&mut self) {
-        self.sync = true;
-    }
-    fn apply(&mut self, a: Applied<'_>) {
-        black_box(a.data);
-    }
-    fn proposed(&mut self, _: GroupId, _: u64, _: Term, _: Index) {}
-    fn dropped(&mut self, _: GroupId, _: u64, why: Dropped) {
-        panic!("dropped: {why:?}");
-    }
-    fn config(&mut self, _: ConfigRequest) {}
-    fn fault(&mut self, _: GroupId, _: Index, err: SealError) {
-        panic!("fault: {err:?}");
-    }
-    fn change_refused(&mut self, _: GroupId, why: pscale_raft::ProposeError) {
-        panic!("change refused: {why:?}");
-    }
-    fn parked(&mut self, _: GroupId, _: Index, db: u64) {
-        panic!("parked: {db}");
-    }
-}
-
-struct Leader {
-    node: Node<NullDisk, Prod>,
-    sink: Sink,
-    replica: Replica,
+/// The leader of the group that all is written in.
+struct One {
+    l: Leader,
     now: u64,
     next_key: u64,
 }
 
-impl Leader {
+impl One {
     fn new() -> Self {
-        let mut s = Settings::new();
-        s.raft = Config::new(1, GROUP);
-        s.store.file_bytes = 8 << 20;
-        let mut node = Node::open(1, NullDisk::default(), Prod::new(), s, Entropy::new(1)).unwrap();
-        node.create_group(
-            GROUP,
-            Membership::new([1]),
-            0,
-            Some(pscale_blob::Version::new("1")),
-        );
-        let mut l = Self {
-            node,
-            sink: Sink::default(),
-            replica: Replica::new(pscale_txn::Settings::default(), GROUP),
+        Self {
+            l: Leader::of(GROUP),
             now: 0,
             next_key: 0,
-        };
-        for _ in 0..1_100 {
-            let mut h = l.replica.host(&mut l.sink);
-            l.node.tick(&mut h);
-            l.drain();
         }
-        assert_eq!(l.node.raft(GROUP).unwrap().role(), Role::Leader);
-        assert!(l.replica.engine().is_some(), "serving");
-        l
-    }
-
-    fn drain(&mut self) {
-        while std::mem::take(&mut self.sink.sync) {
-            let mut h = self.replica.host(&mut self.sink);
-            self.node.synced(&mut h).unwrap();
-        }
-        self.replica.observe(&self.node);
     }
 
     /// One window: `TXNS` single-row transactions, committed and acknowledged.
     fn window(&mut self, value: &[u8]) {
         self.now += 1_000_000;
-        self.replica.advance(SimTime::from_nanos(self.now));
+        self.l.replica.advance(SimTime::from_nanos(self.now));
         for _ in 0..TXNS {
             let mut key = [0u8; 16];
-            key[..8].copy_from_slice(&DBS[0].to_be_bytes());
+            key[..8].copy_from_slice(&DB.to_be_bytes());
             key[8..].copy_from_slice(&(self.next_key % 10_000).to_be_bytes());
             self.next_key += 1;
-            let e = self.replica.engine().expect("serving");
+            let e = self.l.replica.engine().expect("serving");
             let id = e.begin(BeginOptions::new(Isolation::ReadCommitted));
             assert_eq!(e.write(id, &key, Some(value), false), Ok(Step::Done(())));
-            let c = self.replica.commit(id, &mut self.node, &mut self.sink);
+            let c = self
+                .l
+                .replica
+                .commit(id, &mut self.l.node, &mut self.l.sink);
             assert!(matches!(c, Ok(Commit::Pending(_))));
         }
-        let mut h = self.replica.host(&mut self.sink);
-        self.node.close_windows(&mut h);
-        self.drain();
+        let mut h = self.l.replica.host(&mut self.l.sink);
+        self.l.node.close_windows(&mut h);
+        self.l.drain();
         assert_eq!(
-            black_box(self.replica.take_acked()).len(),
+            black_box(self.l.replica.take_acked()).len(),
             TXNS,
             "all acknowledged"
         );
-        let commit = self.node.raft(GROUP).unwrap().commit();
-        let mut h = self.replica.host(&mut self.sink);
-        self.node.purge(&mut h, GROUP, commit);
-        self.drain();
+        let commit = self.l.node.raft(GROUP).unwrap().commit();
+        let mut h = self.l.replica.host(&mut self.l.sink);
+        self.l.node.purge(&mut h, GROUP, commit);
+        self.l.drain();
     }
 }
 
@@ -223,7 +100,7 @@ fn engine_alone(value: &[u8], windows: usize) -> u64 {
         e.advance(SimTime::from_nanos(now));
         for _ in 0..TXNS {
             let mut key = [0u8; 16];
-            key[..8].copy_from_slice(&DBS[0].to_be_bytes());
+            key[..8].copy_from_slice(&DB.to_be_bytes());
             key[8..].copy_from_slice(&(next % 10_000).to_be_bytes());
             next += 1;
             let id = e.begin(BeginOptions::new(Isolation::ReadCommitted));
@@ -249,7 +126,7 @@ fn engine_alone(value: &[u8], windows: usize) -> u64 {
 
 fn bench(c: &mut Criterion) {
     let value = [7u8; 100];
-    let mut l = Leader::new();
+    let mut l = One::new();
     if let Some(n) = std::env::var("PSCALE_TXN_LOOP")
         .ok()
         .and_then(|v| v.parse().ok())

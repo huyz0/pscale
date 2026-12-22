@@ -2,6 +2,7 @@
 //! question sent again, the end of a part nobody names.
 
 use std::collections::BTreeSet;
+use std::collections::btree_map::Entry;
 use std::time::Duration;
 
 use pscale_clock::Timestamp;
@@ -31,7 +32,7 @@ impl Replica {
                 if let Some((decider, db)) = l.ack {
                     self.spread.say(decider, l.branch, db, Say::Ack);
                 }
-                self.spread.news = true;
+                self.spread.news.push(l.branch);
                 self.concluded(l.branch);
             } else {
                 self.voted(id);
@@ -42,14 +43,23 @@ impl Replica {
         }
         if !self.spread.adopted {
             self.adopt();
-            (self.spread.adopted, self.spread.news) = (true, true);
+            self.spread.adopted = true;
+            self.spread.looked = None;
         }
-        self.decide(node, host);
         let now = self.engine.time();
         let looks = (self.spread.looked).is_none_or(|at| now.since(at) >= LOOK);
-        if looks || self.spread.news {
-            self.spread.news = false;
-            self.tell();
+        let mut which = std::mem::take(&mut self.spread.stirred);
+        if looks {
+            which = self.spread.deciding.keys().copied().collect();
+        }
+        which.sort_unstable();
+        which.dedup();
+        self.decide(&which, node, host);
+        let news = std::mem::take(&mut self.spread.news);
+        if looks {
+            self.tell_all();
+        } else {
+            news.iter().for_each(|b| self.tell(b));
         }
         if looks {
             self.spread.looked = Some(now);
@@ -64,7 +74,9 @@ impl Replica {
         let Some((_, p)) = self.branch(id).and_then(|b| self.engine.prepared(&b)) else {
             return;
         };
-        if p.decider != p.branch {
+        if p.decider == p.branch {
+            self.spread.stirred.push(p.branch);
+        } else {
             let (to, from, ts) = (p.decider, p.branch, p.ts);
             let db = db_of(first_key(p));
             self.spread.say(to, from, db, Say::Yes(ts));
@@ -82,7 +94,7 @@ impl Replica {
                 // A group that did not answer in time gives no reason.
                 let why = d.refused.unwrap_or(TxnError::SerializationFailure);
                 self.failed.extend(d.client.then_some((d.id, why)));
-                let others: Vec<Branch> = d.others.into_keys().collect();
+                let others: Vec<Branch> = d.others.into_iter().map(|(o, _)| o).collect();
                 self.abort_others(b, d.db, &others);
             }
             // The client may have to wait for the clocks still.
@@ -116,12 +128,21 @@ impl Replica {
         }
     }
 
-    fn decide<D: LogDisk, C: Ciphers, H: Host>(&mut self, node: &mut Node<D, C>, host: &mut H) {
+    /// Goes on with `which` of those decided here.
+    fn decide<D: LogDisk, C: Ciphers, H: Host>(
+        &mut self,
+        which: &[Branch],
+        node: &mut Node<D, C>,
+        host: &mut H,
+    ) {
         let now = self.engine.time();
         let timeout = self.engine.participant_timeout();
         let mut conclude = Vec::new();
         let mut ended = Vec::new();
-        for (b, d) in &mut self.spread.deciding {
+        for b in which {
+            let Some(d) = self.spread.deciding.get_mut(b) else {
+                continue;
+            };
             let own = match self.engine.standing(b) {
                 Standing::Prepared(ts) => Some(ts),
                 Standing::Preparing => None,
@@ -134,7 +155,7 @@ impl Replica {
             };
             if let (Some(own), None) = (own, d.outcome) {
                 let all: Option<Timestamp> =
-                    (d.others.values()).try_fold(own, |max, ts| ts.map(|ts| max.max(ts)));
+                    (d.others.iter()).try_fold(own, |max, (_, ts)| ts.map(|ts| max.max(ts)));
                 let late = d.ours && now.since(d.since) > timeout;
                 d.outcome = match all {
                     Some(ts) => Some(Some(ts)),
@@ -165,8 +186,12 @@ impl Replica {
                 }
                 _ => {}
             }
+            if d.client && matches!(d.outcome, Some(Some(_))) {
+                // The clock says when.
+                self.spread.stirred.push(*b);
+            }
             if let (Some(ts), Some(_)) = (d.outcome, own) {
-                let keep = ts.map_or(vec![], |_| d.others.keys().copied().collect());
+                let keep = ts.map_or(vec![], |_| d.others.iter().map(|(o, _)| *o).collect());
                 conclude.push((*b, ts, keep));
             }
         }
@@ -174,35 +199,48 @@ impl Replica {
             if let Some(d) = self.spread.deciding.remove(&b)
                 && d.outcome.is_none()
             {
-                let others: Vec<Branch> = d.others.into_keys().collect();
+                let others: Vec<Branch> = d.others.into_iter().map(|(o, _)| o).collect();
                 self.abort_others(b, d.db, &others);
             }
         }
         for (b, ts, others) in conclude {
             self.conclude(b, ts, others, node, host);
+            if !self.spread.is_logging(&b) {
+                self.spread.stirred.push(b);
+            }
         }
     }
 
     /// Tells the other parts of what committed here, until each says that it logged it.
-    fn tell(&mut self) {
+    fn tell_all(&mut self) {
+        let kept: Vec<_> = (self.engine.kept_outcomes().map(|(_, o)| o.branch)).collect();
+        kept.iter().for_each(|b| self.tell(b));
+    }
+
+    fn tell(&mut self, b: &Branch) {
         let now = self.engine.time();
+        let Some(o) = self.engine.kept_outcome(b) else {
+            return;
+        };
         let s = &mut self.spread;
-        for (_, o) in self.engine.kept_outcomes() {
-            let first = !s.telling.contains_key(&o.branch);
-            let all = || (o.others.iter().copied().collect(), now);
-            let (left, told) = s.telling.entry(o.branch).or_insert_with(all);
-            if !first && now.since(*told) < RESEND {
-                continue;
+        let left = match s.telling.entry(*b) {
+            Entry::Occupied(e) => {
+                let (left, told) = e.into_mut();
+                if now.since(*told) < RESEND {
+                    return;
+                }
+                *told = now;
+                left
             }
-            *told = now;
-            let say = o.commit_ts.map_or(Say::Abort, Say::Commit);
-            s.out.extend(left.iter().map(|to| Message {
-                to: *to,
-                from: o.branch,
-                db: o.db,
-                say,
-            }));
-        }
+            Entry::Vacant(e) => &mut e.insert((o.others.clone(), now)).0,
+        };
+        let say = o.commit_ts.map_or(Say::Abort, Say::Commit);
+        s.out.extend(left.iter().map(|to| Message {
+            to: *to,
+            from: o.branch,
+            db: o.db,
+            say,
+        }));
     }
 
     /// Asks the deciding group about what is prepared here and hears nothing.

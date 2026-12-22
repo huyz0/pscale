@@ -301,7 +301,8 @@ fn a_group_that_never_answers_does_not_hold_the_others() {
     s.kept = vec![name(1)];
     s.steps(990);
     assert_eq!(s.end(parts[0]), None, "it may answer yet");
-    s.steps(20);
+    // Who is late is looked for every tenth of a second.
+    s.steps(30);
     let failed = End::Aborted(TxnError::SerializationFailure);
     assert_eq!(s.end(parts[0]), Some(failed));
     s.heal();

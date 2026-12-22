@@ -96,7 +96,7 @@ for w in 300 600; do
   PSCALE_TXN_LOOP=$w valgrind --tool=callgrind --callgrind-out-file="$tmp/ps$w.cg" "$bin" --bench \
     >/dev/null 2>"$tmp/ps.err" || { cat "$tmp/ps.err" >&2; exit 2; }
 done
-win='^<replica::Leader>::window$'
+win='^<replica::One>::window$'
 eng='^<pscale_txn::engine::Engine>::(begin|write|commit(::<.*>)?|on_durable)$'
 # Engine::commit's inclusive count holds the record's hand-off to the log: added back.
 sub='^<pscale_txn::replica::Submit<.*> as pscale_txn::CommitLog>::append$'

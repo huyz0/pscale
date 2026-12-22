@@ -255,6 +255,12 @@ impl Engine {
         self.doubt.kept.iter().map(|((i, _), o)| (*i, o))
     }
 
+    /// The one of [`Engine::kept_outcomes`] that is of `branch`.
+    pub(crate) fn kept_outcome(&self, branch: &Branch) -> Option<&Outcome> {
+        let index = self.doubt.kept_at.get(branch)?;
+        self.doubt.kept.get(&(*index, *branch))
+    }
+
     /// The prepares whose outcome this group does not know, with their log indexes.
     pub fn in_doubt(&self) -> impl Iterator<Item = (u64, &Prepare)> {
         let open = self.doubt.open.values().filter_map(|id| self.txns.get(id));

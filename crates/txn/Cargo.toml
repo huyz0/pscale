@@ -36,5 +36,9 @@ harness = false
 name = "replica"
 harness = false
 
+[[bench]]
+name = "spread"
+harness = false
+
 [lints]
 workspace = true
