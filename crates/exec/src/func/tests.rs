@@ -9,7 +9,7 @@ use super::Func;
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, SqlState};
 use crate::eval::{Val, eval};
-use crate::expr::Expr;
+use crate::expr::{BinaryOp, Expr, Folding};
 use crate::memory::MemoryBudget;
 use crate::scalar::eval::{Env, eval_row};
 use crate::testgen::{Rng, call};
@@ -38,6 +38,15 @@ fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
             },
             Numeric::from_i64(small.into()),
             Numeric::NAN,
+            Numeric::NEG_INFINITY,
+            Numeric {
+                mantissa: i128::MAX,
+                scale: 0,
+            },
+            Numeric {
+                mantissa: -i128::MAX,
+                scale: rng.clone().pick(&[0, 38, 16_383]),
+            },
         ])),
         TypeKind::Text => Datum::Text(word().into()),
         TypeKind::Bpchar => Datum::Bpchar(word().into()),
@@ -165,6 +174,112 @@ fn a_long_result_is_refused_before_it_is_built() {
     assert_eq!(budget.used(), 0);
     assert_eq!(of(100_000).unwrap_err().state, SqlState::OutOfMemory);
     assert_eq!(budget.used(), 0);
+}
+
+/// Calls that take many times the budget if each of their parts is only
+/// checked alone, or after it is written.
+#[test]
+fn a_call_s_parts_count_together() {
+    let budget = MemoryBudget::new(4 << 20);
+    let env = Env {
+        budget: Some(&budget),
+        ..Env::default()
+    };
+    let refused = |name: &str, kinds: &[TypeKind], args: Vec<Expr>| {
+        let e = call(name, kinds, args);
+        let got = eval_row(&e, &[], &env).unwrap_err();
+        assert_eq!(got.state, SqlState::OutOfMemory, "{name}");
+        let one = Batch::new(vec![], 1);
+        let got = eval(&e, &one, Sel::All(1), &env).unwrap_err();
+        assert_eq!(got.state, SqlState::OutOfMemory, "{name}");
+        assert_eq!(budget.used(), 0);
+    };
+    let mb = || repeat("a", 1_000_000);
+    refused("num_nulls", &[TypeKind::Text; 5], vec![mb(); 5]);
+    refused("concat", &[TypeKind::Text; 5], vec![mb(); 5]);
+    let ones = std::iter::repeat_n(Expr::lit(Datum::Int4(1)), 9);
+    let kinds: Vec<TypeKind> = [TypeKind::Text; 1]
+        .into_iter()
+        .chain([TypeKind::Int4; 9])
+        .collect();
+    refused(
+        "concat_ws",
+        &kinds,
+        std::iter::once(mb()).chain(ones).collect(),
+    );
+    let bytes = || Expr::lit(Datum::Bytea(vec![0; 300_000].into()));
+    let kinds = [TypeKind::Text, TypeKind::Bytea];
+    refused("format", &kinds, vec![text(&"%1$s%1$L".repeat(5)), bytes()]);
+    let escape = vec![
+        Expr::lit(Datum::Bytea(vec![0; 2_000_000].into())),
+        text("escape"),
+    ];
+    refused("encode", &[TypeKind::Bytea, TypeKind::Text], escape);
+    let list = Expr::InList {
+        arg: Box::new(text("b")),
+        list: vec![mb(); 5],
+        negated: false,
+    };
+    assert_eq!(
+        eval_row(&list, &[], &env).unwrap_err().state,
+        SqlState::OutOfMemory
+    );
+    let deep = (0..5).fold(mb(), |e, _| mb().binary(BinaryOp::Concat, e));
+    assert_eq!(
+        eval_row(&deep, &[], &env).unwrap_err().state,
+        SqlState::OutOfMemory
+    );
+}
+
+#[test]
+fn what_a_plan_s_constants_take_is_bounded_together() {
+    let folding = Folding::default();
+    let e = repeat("abcd", 100_000);
+    let folded = (0..100)
+        .filter(|_| e.fold_in(&[], &folding).unwrap() != e)
+        .count();
+    assert_eq!(folded, 2);
+    // A constant that takes nothing still folds.
+    let n = call("length", &[TypeKind::Text], vec![text("abc")]);
+    assert_eq!(n.fold_in(&[], &folding).unwrap(), Expr::lit(Datum::Int4(3)));
+    // `||` counts too.
+    let twice = e.clone().binary(BinaryOp::Concat, e.clone());
+    assert_eq!(twice.fold_in(&[], &folding).unwrap(), twice);
+}
+
+#[test]
+fn a_length_in_bits_past_an_int4_is_refused() {
+    use super::string::bits;
+    assert_eq!(bits((1 << 28) - 1), Ok(i32::MAX - 7));
+    let e = bits(1 << 28).unwrap_err();
+    assert_eq!(e.message, "integer out of range");
+}
+
+#[test]
+fn the_numeric_no_magnitude_fits_is_never_made() {
+    let n = |mantissa, scale| Expr::lit(Datum::Numeric(Numeric { mantissa, scale }));
+    let state = |op, a: Expr, b: Expr| {
+        eval_row(&a.binary(op, b), &[], &Env::default())
+            .unwrap_err()
+            .state
+    };
+    let range = SqlState::NumericValueOutOfRange;
+    assert_eq!(state(BinaryOp::Sub, n(-i128::MAX, 0), n(1, 0)), range);
+    assert_eq!(state(BinaryOp::Mul, n(-(1 << 126), 0), n(2, 0)), range);
+    let lcm = call(
+        "lcm",
+        &[TypeKind::Numeric; 2],
+        vec![n(1 << 126, 0), n(1 << 127 >> 1, 0)],
+    );
+    assert!(eval_row(&lcm, &[], &Env::default()).is_ok());
+    // The most digits a product's scale can lose.
+    let small = n(9 * 10i128.pow(37), 16_383);
+    let product = small.binary(BinaryOp::Mul, n(1, 38));
+    let want = Datum::Numeric(Numeric {
+        mantissa: 1,
+        scale: 16_383,
+    });
+    assert_eq!(eval_row(&product, &[], &Env::default()), Ok(want));
 }
 
 #[test]

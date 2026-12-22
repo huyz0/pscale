@@ -1,0 +1,24 @@
+# Functions that bind over v1 types and are refused with 0A000 when planned: some or all of
+# their signatures have no entry in the executor's table. A test compares this with the table.
+clock_timestamp	times, M3.103
+date_part	date and time functions, M3.104
+date_trunc	date and time functions, M3.104
+erf	no error function in Rust's std or the workspace's crates; M3.110 ports one
+erfc	as erf
+exp	over numeric: needs Postgres's digits past the 38 of a value; M3.110
+extract	date and time functions, M3.104
+float4send	an internal support function
+float8send	an internal support function
+ln	as exp over numeric
+log	as exp over numeric
+log10	as exp over numeric
+now	times, M3.103
+pow	as exp over numeric
+power	as exp over numeric
+random	volatile functions, M3.104
+sqrt	as exp over numeric
+statement_timestamp	times, M3.103
+substring	with a pattern: regular expressions, M3.108
+timezone	time zones, M3.103
+to_ascii	other encodings than UTF-8
+transaction_timestamp	times, M3.103

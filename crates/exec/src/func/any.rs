@@ -1,6 +1,8 @@
 //! Functions of values of any type: `concat`, `format`, counting nulls,
 //! and quoting.
 
+use std::sync::LazyLock;
+
 use super::cell::{AnyText, Cell};
 use super::kernel::Out;
 use super::string::{chars, put};
@@ -67,7 +69,7 @@ fn join(by: &[u8], args: &[Cell<'_>], style: Style, out: &mut Out<'_>) -> Result
     let mut first = true;
     for v in args.iter().filter(|v| !v.is_null()) {
         if !first {
-            out.put(by);
+            out.put(by)?;
         }
         first = false;
         out.print(v, style)?;
@@ -77,16 +79,17 @@ fn join(by: &[u8], args: &[Cell<'_>], style: Style, out: &mut Out<'_>) -> Result
 
 fn quote_nullable(args: &[Cell<'_>], _: Style, out: &mut Out<'_>) -> Result<bool> {
     match args {
-        [Cell::Text(s)] => push_literal(s, out.buffer()),
-        _ => out.put(b"NULL"),
+        [Cell::Text(s)] => push_literal(s, out)?,
+        _ => out.put(b"NULL")?,
     }
     Ok(true)
 }
 
 /// `quote_literal`: in quotes, and as an `E` string where it has a
 /// backslash.
-pub(super) fn push_literal(s: &[u8], out: &mut Vec<u8>) {
-    out.reserve(s.len() + 3);
+pub(super) fn push_literal(s: &[u8], out: &mut Out<'_>) -> Result<()> {
+    out.reserve(2 * s.len() + 3)?;
+    let out = out.buffer();
     if s.contains(&b'\\') {
         out.push(b'E');
     }
@@ -98,23 +101,35 @@ pub(super) fn push_literal(s: &[u8], out: &mut Vec<u8>) {
         out.push(b);
     }
     out.push(b'\'');
+    Ok(())
 }
 
-/// The keywords that are not free to use as names, sorted.
-static KEYWORDS: &str = include_str!("keywords.txt");
+/// The keywords that are not free to use as names, by their first letter.
+static KEYWORDS: LazyLock<[Vec<&[u8]>; 26]> = LazyLock::new(|| {
+    let mut by_letter = [const { Vec::new() }; 26];
+    for k in include_str!("keywords.txt").lines().map(str::as_bytes) {
+        by_letter[usize::from(k[0] - b'a')].push(k);
+    }
+    by_letter
+});
 
 fn is_keyword(s: &[u8]) -> bool {
-    KEYWORDS.lines().any(|k| k.as_bytes() == s)
+    let first = s.first().map_or(0, |b| b.wrapping_sub(b'a'));
+    KEYWORDS
+        .get(usize::from(first))
+        .is_some_and(|all| all.contains(&s))
 }
 
 /// `quote_identifier`: in double quotes unless it is a name without them.
-pub(super) fn push_ident(s: &[u8], out: &mut Vec<u8>) {
+pub(super) fn push_ident(s: &[u8], out: &mut Out<'_>) -> Result<()> {
     let safe = matches!(s, [b'a'..=b'z' | b'_', ..])
         && s.iter()
             .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'));
     if safe && !is_keyword(s) {
-        return out.extend_from_slice(s);
+        return out.put(s);
     }
+    out.reserve(2 * s.len() + 2)?;
+    let out = out.buffer();
     out.push(b'"');
     for &b in s {
         if b == b'"' {
@@ -123,6 +138,7 @@ pub(super) fn push_ident(s: &[u8], out: &mut Vec<u8>) {
         out.push(b);
     }
     out.push(b'"');
+    Ok(())
 }
 
 fn invalid(message: impl Into<String>) -> ExecError {
@@ -198,11 +214,11 @@ fn format(args: &[Cell<'_>], style: Style, out: &mut Out<'_>) -> Result<bool> {
             .ok_or_else(|| invalid("too few arguments for format()"))
     };
     while let Some(at) = memchr::memchr(b'%', rest.as_bytes()) {
-        out.put(&rest.as_bytes()[..at]);
+        out.put(&rest.as_bytes()[..at])?;
         let after = &rest[at + 1..];
         let mut spec = Specifier::new(after)?;
         if let Some(tail) = after.strip_prefix('%') {
-            out.byte(b'%');
+            out.byte(b'%')?;
             rest = tail;
             continue;
         }
@@ -286,16 +302,10 @@ fn convert(
                 "null values cannot be formatted as an SQL identifier",
             ));
         }
-        ('L', Cell::Null) => out.put(b"NULL"),
+        ('L', Cell::Null) => out.put(b"NULL")?,
+        ('I', _) => out.with_text(v, style, |out, s| push_ident(s, out))?,
+        ('L', _) => out.with_text(v, style, |out, s| push_literal(s, out))?,
         _ => out.print(v, style)?,
-    }
-    if kind != 's' && !v.is_null() {
-        let plain = out.written()[from..].to_vec();
-        out.cut(from);
-        match kind {
-            'I' => push_ident(&plain, out.buffer()),
-            _ => push_literal(&plain, out.buffer()),
-        }
     }
     if width == 0 {
         return Ok(());

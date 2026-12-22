@@ -55,17 +55,17 @@ FUNCTIONS = ["abs", "acos", "acosd", "acosh", "ascii", "asin", "asind", "asinh",
              "clock_timestamp", "concat", "concat_ws", "convert", "convert_from", "convert_to",
              "cos", "cosd", "cosh", "cot", "cotd", "count", "date_part", "date_trunc", "decode",
              "degrees", "div", "encode", "erf", "erfc", "every", "exp", "extract", "factorial",
-             "float4send", "float8send", "floor", "format", "gcd", "get_bit", "get_byte", "initcap",
-             "is_normalized", "lcm", "left", "length", "ln", "log", "log10", "lower", "lpad",
-             "ltrim", "max", "md5", "min", "min_scale", "mod", "normalize", "now", "num_nonnulls",
-             "num_nulls", "octet_length", "overlay", "pi", "position", "pow", "power",
-             "quote_ident", "quote_literal", "quote_nullable", "radians", "random", "random_normal",
-             "repeat", "replace", "reverse", "right", "round", "rpad", "rtrim", "scale", "set_bit",
-             "set_byte", "setseed", "sha224", "sha256", "sha384", "sha512", "sign", "sin", "sind",
-             "sinh", "split_part", "sqrt", "starts_with", "statement_timestamp", "string_agg",
-             "strpos", "substr", "substring", "sum", "tan", "tand", "tanh", "timezone", "to_ascii",
-             "to_bin", "to_hex", "to_oct", "transaction_timestamp", "translate", "trim_scale",
-             "trunc", "unistr", "upper", "width_bucket"]
+             "float4send", "float8send", "floor", "format", "gcd", "get_bit", "get_byte",
+             "initcap", "lcm", "left", "length", "ln", "log", "log10", "lower", "lpad", "ltrim",
+             "max", "md5", "min", "min_scale", "mod", "now", "num_nonnulls", "num_nulls",
+             "octet_length", "overlay", "pi", "position", "pow", "power", "quote_ident",
+             "quote_literal", "quote_nullable", "radians", "random", "repeat", "replace",
+             "reverse", "right", "round", "rpad", "rtrim", "scale", "set_bit", "set_byte",
+             "setseed", "sha224", "sha256", "sha384", "sha512", "sign", "sin", "sind", "sinh",
+             "split_part", "sqrt", "starts_with", "statement_timestamp", "string_agg", "strpos",
+             "substr", "substring", "sum", "tan", "tand", "tanh", "timezone", "to_ascii", "to_bin",
+             "to_hex", "to_oct", "transaction_timestamp", "translate", "trim_scale", "trunc",
+             "unistr", "upper", "width_bucket"]
 
 
 class Pq:

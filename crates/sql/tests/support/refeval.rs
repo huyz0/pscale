@@ -61,17 +61,16 @@ pub fn run(q: &Query, tables: &mut Tables, params: &[Datum]) -> Result<Vec<Vec<D
     };
     let outcome = (|| {
         for (i, v) in q.init.iter().enumerate() {
-            if matches!(v, InitValue::Expr(_)) {
-                lazy.get(i)?;
+            match v {
+                // Waits for the settings; its constant parts raise all the same.
+                InitValue::Expr(e) if e.is_stable() => e.check_constants(params)?,
+                InitValue::Expr(_) => {
+                    lazy.get(i)?;
+                }
+                _ => {}
             }
         }
-        let env = Env {
-            params,
-            init: Init::Lazy(&lazy),
-            style: Default::default(),
-            now: None,
-            budget: None,
-        };
+        let env = lazy.env();
         Eval { env, tables }.node(&q.root)
     })();
     // A failure inside an init subquery crossed the executor's error type: report it as raised.
@@ -89,14 +88,16 @@ struct RefLazy<'q> {
 }
 
 impl RefLazy<'_> {
-    fn compute(&self, index: usize) -> Result<Datum> {
-        let env = Env {
+    fn env(&self) -> Env<'_> {
+        Env {
             params: self.params,
             init: Init::Lazy(self),
-            style: Default::default(),
-            now: None,
-            budget: None,
-        };
+            ..Env::default()
+        }
+    }
+
+    fn compute(&self, index: usize) -> Result<Datum> {
+        let env = self.env();
         match &self.init[index] {
             InitValue::Expr(e) => eval_row(e, &[], &env).map_err(Failure::from),
             InitValue::Subquery(p) => {

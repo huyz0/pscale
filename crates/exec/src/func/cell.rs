@@ -53,24 +53,37 @@ impl<'a> Cell<'a> {
 
 impl Out<'_> {
     /// Appends the text a value prints as; nothing for null.
+    #[inline]
     pub(super) fn print(&mut self, v: &Cell<'_>, style: Style) -> Result<()> {
         match v {
-            Cell::Null => {}
-            Cell::Text(s) | Cell::Bpchar(s) => {
-                self.reserve(s.len())?;
-                self.put(s);
-            }
             Cell::Other(Datum::Int4(n)) => push_int(self.buffer(), (*n).into()),
             Cell::Other(Datum::Int8(n)) => push_int(self.buffer(), *n),
-            Cell::Other(d) => {
-                self.scratch.clear();
-                ops::output(d, style, &mut self.scratch);
-                let text = std::mem::take(&mut self.scratch);
-                self.put(text.as_bytes());
-                self.scratch = text;
-            }
+            _ => return self.with_text(v, style, |out, s| out.put(s)),
         }
         Ok(())
+    }
+
+    /// Has `f` append what it makes of the text a value prints as, which is
+    /// empty for null.
+    pub(super) fn with_text(
+        &mut self,
+        v: &Cell<'_>,
+        style: Style,
+        f: impl FnOnce(&mut Self, &[u8]) -> Result<()>,
+    ) -> Result<()> {
+        let d = match v {
+            Cell::Null => return f(self, b""),
+            Cell::Text(s) | Cell::Bpchar(s) => return f(self, s),
+            Cell::Other(d) => d,
+        };
+        // Only a `bytea` prints as something long.
+        self.reserve(2 * d.bytes().map_or(0, <[u8]>::len))?;
+        self.scratch.clear();
+        ops::output(d, style, &mut self.scratch);
+        let text = std::mem::take(&mut self.scratch);
+        let done = f(self, text.as_bytes());
+        self.scratch = text;
+        done
     }
 }
 

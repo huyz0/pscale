@@ -173,7 +173,7 @@ impl Lowerer<'_> {
             return match row.name {
                 "-" if ty(a.ty())?.kind.is_numeric() => Ok(self.expr(a)?.unary(UnaryOp::Neg)),
                 "+" => self.expr(a),
-                _ => Err(unsupported_op(row.name, &[a.ty().oid])),
+                _ => self.operator_function(row, args),
             };
         }
         let op = match row.name {
@@ -193,7 +193,7 @@ impl Lowerer<'_> {
             "!~~" => BinaryOp::NotLike,
             "~~*" => BinaryOp::ILike,
             "!~~*" => BinaryOp::NotILike,
-            _ => return Err(unsupported_op(row.name, &[row.left, row.right])),
+            _ => return self.operator_function(row, args),
         };
         if op.is_pattern() || op == BinaryOp::Concat {
             return self.string_op(op, row, args);
@@ -206,6 +206,27 @@ impl Lowerer<'_> {
         }
         let (l, r) = self.pair(oid, args)?;
         Ok(l.binary(op, r))
+    }
+
+    /// An operator that is only a name for a function of the executor's table.
+    fn operator_function(&self, row: &OpRow, args: &[Expr]) -> SqlResult<X> {
+        let operands: Vec<Oid> = args.iter().map(|a| a.ty().oid).collect();
+        // `pg_proc` names some functions twice: for the operator and for calls.
+        let oid = match row.proc {
+            207 => 1394,
+            221 => 1395,
+            1230 => 1396,
+            1251 => 1397,
+            1253 => 1398,
+            1704 => 1705,
+            230 => 1344,
+            231 => 1345,
+            232 => 1368,
+            oid => oid,
+        };
+        let func = Func::by_oid(oid).ok_or_else(|| unsupported_op(row.name, &operands))?;
+        let args = self.list(args)?;
+        Ok(X::Func { func, args })
     }
 
     /// `||` and the pattern operators. `text || anything` is Postgres's `$1 || $2::text`; a

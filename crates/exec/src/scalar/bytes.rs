@@ -72,16 +72,23 @@ fn nibble(c: u8) -> Option<u8> {
     }
 }
 
+/// The character that starts at byte `i` of a text, for a message.
+pub(crate) fn char_at(s: &[u8], i: usize) -> char {
+    String::from_utf8_lossy(&s[i..s.len().min(i + 4)])
+        .chars()
+        .next()
+        .unwrap_or_default()
+}
+
 /// `hex_decode`: pairs of digits, with blanks between pairs.
-pub(crate) fn decode_hex(s: &str, out: &mut Vec<u8>) -> Result<()> {
+pub(crate) fn decode_hex(b: &[u8], out: &mut Vec<u8>) -> Result<()> {
     let bad = |m: String| ExecError::new(SqlState::InvalidParameterValue, m);
     let digit = |i: usize| {
-        nibble(s.as_bytes()[i]).ok_or_else(|| {
-            let c = s[i..].chars().next().unwrap_or_default();
+        nibble(b[i]).ok_or_else(|| {
+            let c = char_at(b, i);
             bad(format!("invalid hexadecimal digit: \"{c}\""))
         })
     };
-    let b = s.as_bytes();
     // Pairs up to the first blank or error, which is found again below.
     let (pairs, _) = b.as_chunks::<2>();
     let from = out.len();
@@ -112,14 +119,14 @@ pub(crate) fn decode_hex(s: &str, out: &mut Vec<u8>) -> Result<()> {
 /// appended to `out`; never longer than `s`.
 pub fn parse_bytea(s: &str, out: &mut Vec<u8>) -> Result<()> {
     if let Some(h) = s.strip_prefix("\\x") {
-        return decode_hex(h, out);
+        return decode_hex(h.as_bytes(), out);
     }
-    decode_escape(s, out)
+    decode_escape(s.as_bytes(), out)
 }
 
 /// The escape format alone.
-pub(crate) fn decode_escape(s: &str, out: &mut Vec<u8>) -> Result<()> {
-    let mut rest = s.as_bytes();
+pub(crate) fn decode_escape(s: &[u8], out: &mut Vec<u8>) -> Result<()> {
+    let mut rest = s;
     loop {
         rest = match rest {
             [] => return Ok(()),

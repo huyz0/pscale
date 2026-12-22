@@ -31,10 +31,7 @@ pub(crate) struct OpRow {
     pub left: Oid,
     pub right: Oid,
     pub result: Oid,
-    #[expect(
-        dead_code,
-        reason = "read by the planner: folding needs volatility, join reordering the commutator"
-    )]
+    /// The function it is.
     pub proc: Oid,
     #[expect(
         dead_code,

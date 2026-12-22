@@ -93,7 +93,9 @@ impl Binder<'_> {
                 } else {
                     d
                 };
-                let e = if target == UNKNOWN {
+                // A parameter that nothing gives a type is refused once the statement is bound.
+                let keep = d == types::ANY && matches!(e, Expr::Param { .. });
+                let e = if target == UNKNOWN && !keep {
                     self.resolve_unknown_as_text(e)
                 } else {
                     e

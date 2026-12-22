@@ -12,8 +12,12 @@ use crate::eval::{Val, and_validity};
 use crate::memory::MemoryBudget;
 use crate::types::{Datum, Numeric, SqlType, TypeKind};
 
-/// The longest value, as Postgres's `MaxAllocSize`.
-const MAX_VALUE: usize = 0x3FFF_FFFF;
+/// The longest value: Postgres's `MaxAllocSize` less its header.
+const LONGEST: usize = 0x3FFF_FFFF - 4;
+
+pub(super) fn too_long() -> ExecError {
+    ExecError::new(SqlState::ProgramLimitExceeded, "requested length too large")
+}
 
 /// A type an argument is read as.
 pub(super) trait Arg {
@@ -275,11 +279,8 @@ impl Out<'_> {
     /// Makes room for `n` more bytes of this value, or refuses it:
     /// `54000` past a gigabyte, `53200` past the query's memory.
     pub(super) fn reserve(&mut self, n: usize) -> Result<()> {
-        if self.len().saturating_add(n) > MAX_VALUE - 4 {
-            return Err(ExecError::new(
-                SqlState::ProgramLimitExceeded,
-                "requested length too large",
-            ));
+        if self.len().saturating_add(n) > LONGEST {
+            return Err(too_long());
         }
         self.room.grow(self.data.len() + n)?;
         self.data.reserve(n);
@@ -291,16 +292,23 @@ impl Out<'_> {
         self.data.len() - self.from
     }
 
-    pub(super) fn put(&mut self, b: &[u8]) {
+    /// Appends `b`, once there is room for it as [`Out::reserve`] says.
+    #[inline]
+    pub(super) fn put(&mut self, b: &[u8]) -> Result<()> {
+        if self.data.capacity() - self.data.len() < b.len() {
+            self.reserve(b.len())?;
+        }
         self.data.extend_from_slice(b);
+        Ok(())
     }
 
-    pub(super) fn byte(&mut self, b: u8) {
-        self.data.push(b);
+    #[inline]
+    pub(super) fn byte(&mut self, b: u8) -> Result<()> {
+        self.put(&[b])
     }
 
-    pub(super) fn char(&mut self, c: char) {
-        self.put(c.encode_utf8(&mut [0; 4]).as_bytes());
+    pub(super) fn char(&mut self, c: char) -> Result<()> {
+        self.put(c.encode_utf8(&mut [0; 4]).as_bytes())
     }
 
     /// This value's bytes so far.
@@ -311,16 +319,14 @@ impl Out<'_> {
     /// Where this value ends, with room in the budget for what is written.
     #[inline]
     fn end(&mut self) -> Result<u32> {
+        if self.len() > LONGEST {
+            return Err(too_long());
+        }
         self.room.grow(self.data.len())?;
         offset(self.data.len())
     }
 
-    /// Takes back all after the first `len` bytes of this value.
-    pub(super) fn cut(&mut self, len: usize) {
-        self.data.truncate(self.from + len);
-    }
-
-    /// For functions that append to a buffer.
+    /// For functions that append to a buffer they have reserved room in.
     pub(super) fn buffer(&mut self) -> &mut Vec<u8> {
         &mut self.data
     }
@@ -382,7 +388,7 @@ pub(super) fn one(
 ) -> Result<Datum> {
     let mut out = Out::new(budget);
     f(&mut out)?;
-    out.room.grow(out.data.len())?;
+    out.end()?;
     Ok(match ty {
         TypeKind::Bytea => Datum::Bytea(out.data.into()),
         // Every function writes whole characters.

@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "c1430b98b9d7d20b399f9bc24245e4e0c4e4fe088db89599e93fd7d48a0c7a05", "cases": [
+{"server_version": 170012, "corpus_sha256": "fcfff8aabccd728ad1f0f53cc2f2eea841e9aae427706bda515912e3193db4a8", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -380,5 +380,18 @@
 {"mode": "describe", "sql": "select public.t.a from t x", "error": {"code": "42P01", "message": "invalid reference to FROM-clause entry for table \"t\"", "position": 8, "hint": "Perhaps you meant to reference the table alias \"x\"."}},
 {"mode": "describe", "sql": "select s2.t.a from t x", "error": {"code": "42P01", "message": "missing FROM-clause entry for table \"t\"", "position": 8}},
 {"mode": "describe", "sql": "select * from t join w using (a, nosuch)", "error": {"code": "42703", "message": "column \"nosuch\" specified in USING clause does not exist in left table", "position": null}},
-{"mode": "describe", "sql": "select * from t join (select 1 as a, 1.5 as b) d using (b, a)", "error": {"code": "42883", "message": "operator does not exist: text = numeric", "position": null, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}}
+{"mode": "describe", "sql": "select * from t join (select 1 as a, 1.5 as b) d using (b, a)", "error": {"code": "42883", "message": "operator does not exist: text = numeric", "position": null, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select concat($1) from t", "error": {"code": "42P18", "message": "could not determine data type of parameter $1", "position": null}},
+{"mode": "describe", "sql": "select format($1, $2)", "error": {"code": "42P18", "message": "could not determine data type of parameter $2", "position": null}},
+{"mode": "describe", "sql": "select num_nulls(a, $1) from t", "error": {"code": "42P18", "message": "could not determine data type of parameter $1", "position": null}},
+{"mode": "describe", "sql": "select concat_ws($1, a, $2) from t", "error": {"code": "42P18", "message": "could not determine data type of parameter $2", "position": null}},
+{"mode": "describe", "sql": "select count($1) from t", "error": {"code": "42P18", "message": "could not determine data type of parameter $1", "position": null}},
+{"mode": "describe", "sql": "select normalize('a')", "describe": {"columns": [["normalize", 25, -1]], "params": []}},
+{"mode": "describe", "sql": "select 'a' is normalized", "describe": {"columns": [["is_normalized", 16, -1]], "params": []}},
+{"mode": "describe", "sql": "select random_normal()", "describe": {"columns": [["random_normal", 701, -1]], "params": []}},
+{"mode": "describe", "sql": "select convert_from('\\x61', 'UTF8')", "describe": {"columns": [["convert_from", 25, -1]], "params": []}},
+{"mode": "describe", "sql": "select convert_to('a', 'UTF8')", "describe": {"columns": [["convert_to", 17, -1]], "params": []}},
+{"mode": "describe", "sql": "select convert('\\x61', 'UTF8', 'LATIN1')", "describe": {"columns": [["convert", 17, -1]], "params": []}},
+{"mode": "describe", "sql": "select setseed(0.5)", "describe": {"columns": [["setseed", 2278, -1]], "params": []}},
+{"mode": "describe", "sql": "select length('a'::bytea, 'UTF8')", "describe": {"columns": [["length", 23, -1]], "params": []}}
 ]}

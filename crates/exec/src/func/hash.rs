@@ -19,7 +19,7 @@ table! {
 
 fn md5_hex(b: &[u8], out: &mut Out<'_>) -> Result<()> {
     for x in md5(b) {
-        out.put(&[HEX[usize::from(x >> 4)], HEX[usize::from(x & 15)]]);
+        out.put(&[HEX[usize::from(x >> 4)], HEX[usize::from(x & 15)]])?;
     }
     Ok(())
 }

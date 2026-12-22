@@ -61,8 +61,12 @@ impl Lazy<'_> {
     /// first row.
     fn start(&self) -> Result<()> {
         for (i, v) in self.init.iter().enumerate() {
-            if matches!(v, InitValue::Expr(e) if !e.is_stable()) {
-                self.get(i)?;
+            match v {
+                InitValue::Expr(e) if e.is_stable() => e.check_constants(self.env.params)?,
+                InitValue::Expr(_) => {
+                    self.get(i)?;
+                }
+                InitValue::Subquery(_) => {}
             }
         }
         Ok(())
@@ -112,11 +116,7 @@ impl LazyValues for Lazy<'_> {
 }
 
 fn heap_bytes(d: &Datum) -> usize {
-    match d {
-        Datum::Text(s) => s.len(),
-        Datum::Bytea(b) => b.len(),
-        _ => 0,
-    }
+    d.bytes().map_or(0, <[u8]>::len)
 }
 
 /// A query with what checking it for the executor found, kept from its first

@@ -359,8 +359,6 @@
 4190	min	3220	3220	a	i	f	0	f
 4235	lower	4537	2283	f	i	t	0	f
 4236	upper	4537	2283	f	i	t	0	f
-4350	normalize	25,25	25	f	i	t	0	f
-4351	is_normalized	25,25	16	f	i	t	0	f
 4568	pg_event_trigger_ddl_commands		2249	f	s	t	0	t
 5029	pg_ls_tmpdir		2249	f	v	t	0	t
 5030	pg_ls_tmpdir	26	2249	f	v	t	0	t
@@ -396,7 +394,6 @@
 6202	extract	25,1114	1700	f	i	t	0	f
 6203	extract	25,1184	1700	f	s	t	0	f
 6204	extract	25,1186	1700	f	i	t	0	f
-6212	random_normal	701,701	701	f	v	t	0	f
 6214	pg_stat_get_io		2249	f	v	t	0	t
 6219	erf	701	701	f	i	t	0	f
 6220	erfc	701	701	f	i	t	0	f

@@ -5,7 +5,7 @@
 use memchr::memmem;
 
 use super::any::{push_ident, push_literal};
-use super::kernel::{Bool, Bpchar, Int4, Out, Text};
+use super::kernel::{Bool, Bpchar, Int4, Out, Text, too_long};
 use super::table;
 use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::ops::int_out_of_range;
@@ -13,7 +13,7 @@ use crate::types::{TypeKind, bpchar_trim};
 
 table! {
     1620 "ascii" (s: Text) -> Int4 = Ok(first_char(s).map_or(0, |c| c as i32));
-    1811 "bit_length" (s: Text) -> Int4 = Ok(s.len() as i32 * 8);
+    1811 "bit_length" (s: Text) -> Int4 = bits(s.len());
     884 "btrim" (s: Text, set: Text) -> Text |out| = put(trim(s, set, true, true), out);
     885 "btrim" (s: Text) -> Text |out| = put(trim(s, b" ", true, true), out);
     1372 "char_length" (s: Bpchar) -> Int4 = Ok(chars(bpchar_trim(s)));
@@ -35,8 +35,8 @@ table! {
     1404 "overlay" (s: Text, with: Text, from: Int4, n: Int4) -> Text |out| = overlay(s, with, from, n, out);
     1405 "overlay" (s: Text, with: Text, from: Int4) -> Text |out| = overlay(s, with, from, chars(with), out);
     849 "position" (s: Text, find: Text) -> Int4 = Ok(position(s, find));
-    1282 "quote_ident" (s: Text) -> Text |out| = { push_ident(s, out.buffer()); Ok(()) };
-    1283 "quote_literal" (s: Text) -> Text |out| = { push_literal(s, out.buffer()); Ok(()) };
+    1282 "quote_ident" (s: Text) -> Text |out| = push_ident(s, out);
+    1283 "quote_literal" (s: Text) -> Text |out| = push_literal(s, out);
     1622 "repeat" (s: Text, n: Int4) -> Text |out| = repeat(s, n, out);
     2087 "replace" (s: Text, from: Text, to: Text) -> Text |out| = replace(s, from, to, out);
     3062 "reverse" (s: Text) -> Text |out| = reverse(s, out);
@@ -59,9 +59,17 @@ table! {
 
 /// Writes the whole result.
 pub(super) fn put(s: &[u8], out: &mut Out<'_>) -> Result<()> {
-    out.put(s);
-    Ok(())
+    out.put(s)
 }
+
+/// The length in bits.
+pub(super) fn bits(bytes: usize) -> Result<i32> {
+    i32::try_from(8 * bytes as u64).map_err(|_| int_out_of_range(TypeKind::Int4))
+}
+
+/// A set of characters no longer than this is searched from its start;
+/// the time for a longer one would grow with both texts.
+const FEW: usize = 32;
 
 /// Whether a UTF-8 byte starts a character.
 #[inline]
@@ -193,7 +201,15 @@ fn trim<'a>(mut s: &'a [u8], set: &[u8], start: bool, end: bool) -> &'a [u8] {
         }
         return s;
     }
-    let trims = |c: &[u8]| each_char(set).any(|t| t == c);
+    let sorted = (set.len() > FEW).then(|| {
+        let mut all: Vec<&[u8]> = each_char(set).collect();
+        all.sort_unstable();
+        all
+    });
+    let trims = |c: &[u8]| match &sorted {
+        Some(all) => all.binary_search(&c).is_ok(),
+        None => each_char(set).any(|t| t == c),
+    };
     while start && !s.is_empty() && trims(&s[..width(s)]) {
         s = &s[width(s)..];
     }
@@ -209,13 +225,13 @@ fn trim<'a>(mut s: &'a [u8], set: &[u8], start: bool, end: bool) -> &'a [u8] {
 
 /// Copies `s` and changes the copy in place.
 fn mapped(s: &[u8], out: &mut Out<'_>, f: impl Fn(&mut [u8])) -> Result<()> {
-    out.put(s);
+    out.put(s)?;
     f(out.written());
     Ok(())
 }
 
 fn initcap(s: &[u8], out: &mut Out<'_>) -> Result<()> {
-    out.put(s);
+    out.put(s)?;
     let mut inside = false;
     for b in out.written() {
         if inside {
@@ -238,17 +254,10 @@ fn chr(n: i32, out: &mut Out<'_>) -> Result<()> {
         Ok(0) => bad("null character not permitted".into()),
         Ok(n) if n > 0x10_FFFF => bad(format!("requested character too large for encoding: {n}")),
         Ok(n) => match char::from_u32(n) {
-            Some(c) => {
-                out.char(c);
-                Ok(())
-            }
+            Some(c) => out.char(c),
             None => bad(format!("requested character not valid for encoding: {n}")),
         },
     }
-}
-
-fn too_long() -> ExecError {
-    ExecError::new(SqlState::ProgramLimitExceeded, "requested length too large")
 }
 
 /// `lpad` and `rpad`: `s` cut to `n` characters, or filled up to them.
@@ -266,25 +275,32 @@ fn pad(s: &[u8], n: i32, fill: &[u8], before: bool, out: &mut Out<'_>) -> Result
     let part = &fill[..skip(fill, missing - whole * chars(fill) as usize)];
     out.reserve(s.len() + whole * fill.len() + part.len())?;
     if !before {
-        out.put(s);
+        out.put(s)?;
     }
     for _ in 0..whole {
-        out.put(fill);
+        out.put(fill)?;
     }
-    out.put(part);
+    out.put(part)?;
     if before {
-        out.put(s);
+        out.put(s)?;
     }
     Ok(())
 }
 
 fn repeat(s: &[u8], n: i32, out: &mut Out<'_>) -> Result<()> {
     let n = usize::try_from(n).unwrap_or(0);
-    out.reserve(s.len().saturating_mul(n))?;
-    if !s.is_empty() {
-        for _ in 0..n {
-            out.put(s);
-        }
+    let len = s.len().saturating_mul(n);
+    out.reserve(len)?;
+    if len == 0 {
+        return Ok(());
+    }
+    // What is there is copied behind itself, twice as much each time.
+    let to = out.buffer();
+    let from = to.len();
+    to.extend_from_slice(s);
+    while to.len() < from + len {
+        let more = (to.len() - from).min(from + len - to.len());
+        to.extend_from_within(from..from + more);
     }
     Ok(())
 }
@@ -296,8 +312,8 @@ fn overlay(s: &[u8], with: &[u8], from: i32, n: i32, out: &mut Out<'_>) -> Resul
     let after = from
         .checked_add(n)
         .ok_or_else(|| int_out_of_range(TypeKind::Int4))?;
-    out.put(substring(s, 1, Some(from - 1))?);
-    out.put(with);
+    out.put(substring(s, 1, Some(from - 1))?)?;
+    out.put(with)?;
     put(substring(s, after, None)?, out)
 }
 
@@ -313,15 +329,15 @@ fn replace(s: &[u8], from: &[u8], to: &[u8], out: &mut Out<'_>) -> Result<()> {
     let mut rest = s;
     while let Some(at) = search(rest, from) {
         out.reserve(at + to.len())?;
-        out.put(&rest[..at]);
-        out.put(to);
+        out.put(&rest[..at])?;
+        out.put(to)?;
         rest = &rest[at + from.len()..];
     }
     put(rest, out)
 }
 
 fn reverse(s: &[u8], out: &mut Out<'_>) -> Result<()> {
-    out.put(s);
+    out.put(s)?;
     let to = out.written();
     if s.is_ascii() {
         to.reverse();
@@ -373,20 +389,36 @@ fn split_part<'a>(s: &'a [u8], by: &[u8], n: i32) -> Result<&'a [u8]> {
 }
 
 fn translate(s: &[u8], from: &[u8], to: &[u8], out: &mut Out<'_>) -> Result<()> {
+    if from.len() > FEW {
+        let mut to = each_char(to);
+        let mut pairs: Vec<(&[u8], &[u8])> = each_char(from)
+            .map(|c| (c, to.next().unwrap_or_default()))
+            .collect();
+        // Stable, so the first place of a repeated character stays first.
+        pairs.sort_by_key(|p| p.0);
+        pairs.dedup_by_key(|p| p.0);
+        for c in each_char(s) {
+            out.put(match pairs.binary_search_by_key(&c, |p| p.0) {
+                Ok(i) => pairs[i].1,
+                Err(_) => c,
+            })?;
+        }
+        return Ok(());
+    }
     if from.is_ascii() && to.is_ascii() {
         // The first place of a repeated character counts.
         for &b in s {
             match from.iter().position(|f| *f == b) {
-                None => out.byte(b),
-                Some(i) => out.put(to.get(i..=i).unwrap_or_default()),
+                None => out.byte(b)?,
+                Some(i) => out.put(to.get(i..=i).unwrap_or_default())?,
             }
         }
         return Ok(());
     }
     for c in each_char(s) {
         match each_char(from).position(|f| f == c) {
-            None => out.put(c),
-            Some(i) => out.put(each_char(to).nth(i).unwrap_or_default()),
+            None => out.put(c)?,
+            Some(i) => out.put(each_char(to).nth(i).unwrap_or_default())?,
         }
     }
     Ok(())
@@ -403,7 +435,7 @@ fn unistr(mut s: &[u8], out: &mut Out<'_>) -> Result<()> {
             if first.is_some() {
                 return Err(pair());
             }
-            out.byte(b);
+            out.byte(b)?;
             s = rest;
             continue;
         }
@@ -411,7 +443,7 @@ fn unistr(mut s: &[u8], out: &mut Out<'_>) -> Result<()> {
             if first.is_some() {
                 return Err(pair());
             }
-            out.byte(b'\\');
+            out.byte(b'\\')?;
             s = tail;
             continue;
         }
@@ -438,10 +470,10 @@ fn unistr(mut s: &[u8], out: &mut Out<'_>) -> Result<()> {
         match (first.take(), code) {
             (Some(high), 0xDC00..=0xDFFF) => {
                 let c = 0x1_0000 + ((high & 0x3FF) << 10) + (code & 0x3FF);
-                out.char(char::from_u32(c).ok_or_else(pair)?);
+                out.char(char::from_u32(c).ok_or_else(pair)?)?;
             }
             (None, 0xD800..=0xDBFF) => first = Some(code),
-            (None, _) => out.char(char::from_u32(code).ok_or_else(pair)?),
+            (None, _) => out.char(char::from_u32(code).ok_or_else(pair)?)?,
             _ => return Err(pair()),
         }
     }

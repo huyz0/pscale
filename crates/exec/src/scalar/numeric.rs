@@ -78,6 +78,7 @@ pub fn add(a: Numeric, b: Numeric) -> Result<Numeric> {
     let scale = a.scale.max(b.scale);
     let m = widen(a, scale)?
         .checked_add(widen(b, scale)?)
+        .filter(|m| *m != i128::MIN)
         .ok_or_else(overflow)?;
     Ok(Numeric { mantissa: m, scale })
 }
@@ -119,7 +120,11 @@ pub fn mul(a: Numeric, b: Numeric) -> Result<Numeric> {
             }
         });
     }
-    let m = a.mantissa.checked_mul(b.mantissa).ok_or_else(overflow)?;
+    let m = a
+        .mantissa
+        .checked_mul(b.mantissa)
+        .filter(|m| *m != i128::MIN)
+        .ok_or_else(overflow)?;
     let scale = i32::from(a.scale) + i32::from(b.scale);
     // Postgres caps the product's scale at its largest display scale and
     // rounds the rest away (half away from zero), as `numeric_mul` does.
@@ -135,7 +140,11 @@ pub fn mul(a: Numeric, b: Numeric) -> Result<Numeric> {
     } else {
         let d = 10i128.pow(excess as u32);
         let (q, r) = (m / d, m % d);
-        q + if r.abs() * 2 >= d { m.signum() } else { 0 }
+        q + if r.abs() >= d - r.abs() {
+            m.signum()
+        } else {
+            0
+        }
     };
     Ok(Numeric {
         mantissa,

@@ -42,8 +42,8 @@ FR-T3, group by group, each usable from psql when it merges. Decision OQ-66 has 
 - AC-204: over the wire each type is sent and taken in text and in binary with Postgres's bytes, and
   as a parameter (`crates/gateway/tests/oracle/`).
 - AC-205: every function in `pg_proc` that FR-T3 names runs, or is refused with `0A000` and listed
-  with its reason in `crates/sql/tests/oracle/differences.toml`. For each one that runs, recorded
-  Postgres answers over edge and random arguments match.
+  with its reason in `functions.tsv` or `differences.toml` in `crates/sql/tests/oracle/`. For each one
+  that runs, recorded Postgres answers over edge and random arguments match.
 - AC-206: a kernel over a batch with nulls and a random selection equals the same function called one
   row at a time, and raises only for selected rows.
 - AC-207: aggregates: random groups match recorded Postgres answers for each new aggregate, exactly
@@ -101,4 +101,4 @@ M3.100 this spec, `float4`, `char(n)`, `bytea`, `uuid`, `oid`. M3.101 the functi
 `timetz`, `timestamptz`, `interval` and time zones. M3.104 date and time functions, `to_char` and its
 inverses. M3.105 arrays, `ANY` and `ALL`, `array_agg`, `string_agg`. M3.106 functions in `FROM`. M3.107
 `json` and `jsonb`. M3.108 regular expressions. M3.109 the network, bit string, money and name types.
-M3.110 performance, mutation sweep, VERIFIED.md.
+M3.110 `erf`, and roots, powers and logarithms of `numeric`; performance, mutation sweep, VERIFIED.md.

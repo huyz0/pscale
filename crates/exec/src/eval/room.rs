@@ -6,10 +6,37 @@
 use crate::batch::Charge;
 use crate::error::Result;
 use crate::memory::{MemoryBudget, Reservation};
+use crate::types::Datum;
 
 /// A column's bytes that are not counted, so that ordinary batches need no
 /// reservation: 128 bytes a row.
 pub(crate) const FREE: usize = 256 << 10;
+
+/// The memory of values kept while others are computed, or a function of
+/// them runs.
+pub(crate) struct Held<'a> {
+    room: Room<'a>,
+    bytes: usize,
+}
+
+impl<'a> Held<'a> {
+    pub(crate) fn new(budget: Option<&'a MemoryBudget>) -> Held<'a> {
+        Held {
+            room: Room::new(budget),
+            bytes: 0,
+        }
+    }
+
+    /// Counts `d` too, or fails with `53200`.
+    #[inline]
+    pub(crate) fn keep(&mut self, d: &Datum) -> Result<()> {
+        let Some(b) = d.bytes() else {
+            return Ok(());
+        };
+        self.bytes += b.len();
+        self.room.fit(self.bytes)
+    }
+}
 
 /// The reservation of one column while it is built.
 pub(crate) struct Room<'a> {

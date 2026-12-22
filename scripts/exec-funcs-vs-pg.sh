@@ -29,6 +29,8 @@ reverse|reverse(t)|t
 translate|translate(t, '\''abc'\'', '\''xyz'\'')|t
 concat|concat(t, i)|t
 format|format('\''%s-%s'\'', t, i)|t
+format_ident|format('\''%I=%L'\'', w, i)|w
+quote_ident|quote_ident(w)|w
 md5|md5(t)|t
 sha256|sha256(b)|b
 encode|encode(b, '\''base64'\'')|b'
@@ -37,7 +39,7 @@ encode|encode(b, '\''base64'\'')|b'
   echo "create temp table fb as select (i * 7919 % 100003)::int4 as i,
     (i * 7919 % 100003) / 64.0::float8 as f, ((i * 7919 % 100003) / 100.0)::numeric(12,2) as n,
     format('Row %s of the TABLE, %s', i * 7919 % 100003, i % 97) as t,
-    format('Row %s of the TABLE, %s', i * 7919 % 100003, i % 97)::bytea as b
+    format('Row %s of the TABLE, %s', i * 7919 % 100003, i % 97)::bytea as b, format('name_%s', i * 7919 % 100003) as w
     from generate_series(0, $((rows - 1))::int8) i;
   analyze fb; set jit = off; set max_parallel_workers_per_gather = 0;"
   while IFS='|' read -r name call column; do

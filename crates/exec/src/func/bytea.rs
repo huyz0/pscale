@@ -3,16 +3,16 @@
 use memchr::memmem;
 
 use super::kernel::{Bytea, Int4, Int8, Out, Text};
-use super::string::{put, slice};
+use super::string::{bits, put, slice};
 use super::table;
 use crate::error::{ExecError, Result, SqlState};
-use crate::scalar::bytes::{HEX, decode_escape, decode_hex};
+use crate::scalar::bytes::{HEX, char_at, decode_escape, decode_hex};
 use crate::scalar::ops::int_out_of_range;
 use crate::types::TypeKind;
 
 table! {
     6163 "bit_count" (b: Bytea) -> Int8 = Ok(b.iter().map(|x| i64::from(x.count_ones())).sum());
-    1810 "bit_length" (b: Bytea) -> Int4 = Ok(b.len() as i32 * 8);
+    1810 "bit_length" (b: Bytea) -> Int4 = bits(b.len());
     2015 "btrim" (b: Bytea, set: Bytea) -> Bytea |out| = put(trim(b, set, true, true), out);
     1947 "decode" (s: Text, format: Text) -> Bytea |out| = decode(s, format, out);
     1946 "encode" (b: Bytea, format: Text) -> Text |out| = encode(b, format, out);
@@ -56,7 +56,7 @@ fn bit(b: &[u8], n: i64) -> Result<(usize, usize)> {
 
 fn set_byte(b: &[u8], n: i32, to: i32, out: &mut Out<'_>) -> Result<()> {
     let i = index(b.len() as i64, n.into())?;
-    out.put(b);
+    out.put(b)?;
     out.written()[i] = to as u8;
     Ok(())
 }
@@ -66,7 +66,7 @@ fn set_bit(b: &[u8], n: i64, to: i32, out: &mut Out<'_>) -> Result<()> {
     if !(0..=1).contains(&to) {
         return Err(invalid("new bit must be 0 or 1"));
     }
-    out.put(b);
+    out.put(b)?;
     let byte = &mut out.written()[i];
     *byte = *byte & !(1 << k) | (to as u8) << k;
     Ok(())
@@ -88,8 +88,8 @@ fn overlay(b: &[u8], with: &[u8], from: i32, n: i32, out: &mut Out<'_>) -> Resul
     let after = from
         .checked_add(n)
         .ok_or_else(|| int_out_of_range(TypeKind::Int4))?;
-    out.put(part(b, 1, Some(from - 1))?);
-    out.put(with);
+    out.put(part(b, 1, Some(from - 1))?)?;
+    out.put(with)?;
     put(part(b, after, None)?, out)
 }
 
@@ -143,11 +143,12 @@ fn encode(b: &[u8], format: &[u8], out: &mut Out<'_>) -> Result<()> {
         }
         Format::Base64 => encode_base64(b, out)?,
         Format::Escape => {
+            out.reserve(b.len())?;
             for &x in b {
                 match x {
-                    b'\\' => out.put(b"\\\\"),
-                    1..=127 => out.byte(x),
-                    _ => out.put(&[b'\\', b'0' + (x >> 6), b'0' + (x >> 3 & 7), b'0' + (x & 7)]),
+                    b'\\' => out.put(b"\\\\")?,
+                    1..=127 => out.byte(x)?,
+                    _ => out.put(&[b'\\', b'0' + (x >> 6), b'0' + (x >> 3 & 7), b'0' + (x & 7)])?,
                 }
             }
         }
@@ -156,13 +157,12 @@ fn encode(b: &[u8], format: &[u8], out: &mut Out<'_>) -> Result<()> {
 }
 
 fn decode(s: &[u8], format: &[u8], out: &mut Out<'_>) -> Result<()> {
-    let text = std::str::from_utf8(s).expect("text is UTF-8");
     let format = Format::named(format)?;
     out.reserve(s.len())?;
     match format {
-        Format::Hex => decode_hex(text, out.buffer()),
-        Format::Base64 => decode_base64(text, out),
-        Format::Escape => decode_escape(text, out.buffer()),
+        Format::Hex => decode_hex(s, out.buffer()),
+        Format::Base64 => decode_base64(s, out),
+        Format::Escape => decode_escape(s, out.buffer()),
     }
 }
 
@@ -184,17 +184,17 @@ fn encode_base64(b: &[u8], out: &mut Out<'_>) -> Result<()> {
         match *rest {
             [a] => {
                 let [x, y, ..] = digits(u32::from(a) << 16);
-                out.put(&[x, y, b'=', b'=']);
+                out.put(&[x, y, b'=', b'='])?;
             }
             [a, b] => {
                 let [x, y, z, _] = digits(u32::from(a) << 16 | u32::from(b) << 8);
-                out.put(&[x, y, z, b'=']);
+                out.put(&[x, y, z, b'='])?;
             }
             _ => {}
         }
         // Also after a last line that is full.
         if line.len() == LINE {
-            out.byte(b'\n');
+            out.byte(b'\n')?;
         }
     }
     Ok(())
@@ -211,11 +211,11 @@ const VALUES: [u8; 256] = {
     t
 };
 
-fn decode_base64(s: &str, out: &mut Out<'_>) -> Result<()> {
+fn decode_base64(s: &[u8], out: &mut Out<'_>) -> Result<()> {
     let (mut buf, mut count) = (0u32, 0);
     // How many digits a group cut short by `=` had.
     let mut end = 0;
-    for (i, &c) in s.as_bytes().iter().enumerate() {
+    for (i, &c) in s.iter().enumerate() {
         let value = match c {
             b' ' | b'\t' | b'\n' | b'\r' => continue,
             b'=' => {
@@ -229,7 +229,7 @@ fn decode_base64(s: &str, out: &mut Out<'_>) -> Result<()> {
             }
             _ => match VALUES[usize::from(c)] {
                 255 => {
-                    let c = s[i..].chars().next().unwrap_or_default();
+                    let c = char_at(s, i);
                     return Err(invalid(format!(
                         "invalid symbol \"{c}\" found while decoding base64 sequence"
                     )));
@@ -241,7 +241,7 @@ fn decode_base64(s: &str, out: &mut Out<'_>) -> Result<()> {
         count += 1;
         if count == 4 {
             let [_, bytes @ ..] = buf.to_be_bytes();
-            out.put(&bytes[..if end == 0 { 3 } else { end - 1 }]);
+            out.put(&bytes[..if end == 0 { 3 } else { end - 1 }])?;
             (buf, count) = (0, 0);
         }
     }

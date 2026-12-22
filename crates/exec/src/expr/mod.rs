@@ -10,6 +10,7 @@ mod typing;
 
 pub use crate::func::Func;
 pub use agg::{AggExpr, AggFunc};
+pub use fold::Folding;
 pub use typing::can_cast;
 
 use crate::types::{Datum, SqlType};

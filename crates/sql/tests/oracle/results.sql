@@ -1392,3 +1392,33 @@ select upper(1)
 select concat(distinct 1)
 --# rows
 select lower('A', 'B')
+--# rows
+select (1/0)::float8::text from s where false
+--# rows
+select (1/0)::float8::text from t where a > 100
+--# rows
+select ('2024-01-01'::date)::text || (1/0)::text from t where a > 100
+--# rows
+select a from t where c = (1/0)::float8::text and a > 100
+--# rows
+select concat('a', 1/0) from t where a > 100
+--# rows
+select upper(concat(1/0)) from t where a > 100
+--# rows
+select concat('a', case when a > 100 then 1/0 end) from t where a = 1
+--# rows
+select concat(1, 'x')::int from t where a > 100
+--# rows
+select 2.0::float8 ^ 3, @ (-5), @ b, |/ 16.0::float8, ||/ 8.0::float8, 'abc' ^@ 'a' from t where a = 1
+--# rows
+select a from t where c ^@ 'app' and @ d > 1 order by a
+--# rows
+select bit_length(repeat('x', 1000)), length(repeat('abc', 7)), repeat('abc', 5), repeat('', 3), repeat('a', -1)
+--# rows
+select quote_ident('select'), quote_ident('selects'), quote_ident('abort'), quote_ident('_a1'), quote_ident('1a'), quote_ident('')
+--# rows
+select translate(c, 'zyxwvutsrqponmlkjihgfedcbazyxwvutsrqponm', 'ZYXWVUTSRQPONMLKJIHGFEDCBA'), trim('zyxwvutsrqponmlkjihgfedcb' || 'zyxwvutsrqp' from c) from t order by a
+--# rows
+select translate('été noël zz', 'zyxwvutsrqponmlkjihgfedcbaéë', 'ZYXWVUTSRQPONMLKJIHGFEDCBAE'), btrim('ééabcë', 'zyxwvutsrqponmlkjihgfedcéë')
+--# rows
+select format('%I %L %s', 'select', 'it''s', 1.5), format('%I|%L|%10I', a, d, c) from t where a < 3 order by a

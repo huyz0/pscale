@@ -196,8 +196,8 @@ fn lcm(a: Numeric, b: Numeric) -> Result<Numeric> {
         return Ok(number(0, scale));
     }
     let d = common_divisor(a.unsigned_abs(), b.unsigned_abs()) as i128;
-    let m = (a / d).checked_mul(b).ok_or_else(overflow)?;
-    Ok(number(m.abs(), scale))
+    let m = (a / d).checked_mul(b).and_then(i128::checked_abs);
+    Ok(number(m.ok_or_else(overflow)?, scale))
 }
 
 fn factorial(n: i64) -> Result<Numeric> {

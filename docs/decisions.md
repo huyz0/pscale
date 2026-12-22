@@ -2436,8 +2436,9 @@ back, compacted).
 
 **Decision**
 - **One table, keyed by `pg_proc` OID.** The binder already names each function, operator and cast
-  by its catalog row; an operator reaches the table through `oprcode`, a cast through `castfunc`. An
-  OID without an entry is refused at planning with `0A000`, never at a row.
+  by its catalog row; an operator without a kernel of its own reaches the table through `oprcode`. An
+  OID without an entry is refused at planning with `0A000`, never at a row, and is listed with its
+  reason in `crates/sql/tests/oracle/functions.tsv`, which a test compares with the table.
 - **An entry is a batch kernel and its scalar twin, from one body.** A macro turns a function over
   values (`f64`, `&str`, a writer for the result) into a loop over the selected rows and into a call
   on one row for constant folding. A strict function never sees a null. Results that are strings are
@@ -2452,9 +2453,14 @@ back, compacted).
 - **Time zones:** IANA data compiled in from one pinned release, the one the recorded Postgres uses.
 - **`md5` is computed in `pscale-exec`,** `sha224` to `sha512` in `pscale-crypto`: MD5 is not an approved
   algorithm, so the FIPS module may refuse it, and here it is a function on values that no safety
-  rests on.
-- **A stable function of constants alone** (`concat`, `format`) runs once, on its first read, and an
-  immutable one when the query starts, so each error comes where Postgres raises it.
+  rests on. The refusal of `md5()` in a FIPS build (OQ-42 rule 6) comes with the first FIPS build of
+  the node; there is none yet.
+- **A stable function of constants alone** (`concat`, `format`) runs once, on its first read. Its
+  immutable parts are computed when the query starts and their errors raised then, as Postgres
+  raises them at planning.
+- **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
+  plan and runs with the query, under the query's budget. Values kept while a call's other arguments
+  are computed count against that budget, and a string is counted before it is written.
 
 **Evidence**
 - Postgres 17's `pg_proc` has over 3,000 rows `[code]`. An enum variant per function, as the first ten

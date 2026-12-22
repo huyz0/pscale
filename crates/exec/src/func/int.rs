@@ -62,7 +62,7 @@ fn digits(v: u64, bits: u32, out: &mut Out<'_>) -> Result<()> {
     let count = (64 - v.leading_zeros()).div_ceil(bits).max(1);
     for k in (0..count).rev() {
         let digit = v >> (k * bits) & ((1 << bits) - 1);
-        out.byte(b"0123456789abcdef"[digit as usize]);
+        out.byte(b"0123456789abcdef"[digit as usize])?;
     }
     Ok(())
 }

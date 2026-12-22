@@ -15,10 +15,10 @@ use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 #[global_allocator]
 static GLOBAL: &StatsAlloc<std::alloc::System> = &INSTRUMENTED_SYSTEM;
 
-/// `i int4, f float8, n numeric, t text, b bytea` of row `i`, the rows of
+/// `i int4, f float8, n numeric, t text, b bytea, w text` of row `i`, the rows of
 /// `create table fb as select` in `scripts/exec-funcs-vs-pg.sh`.
 fn batch() -> Batch {
-    let mut cols = [vec![], vec![], vec![], vec![], vec![]];
+    let mut cols = [const { Vec::new() }; 6];
     for i in 0..BATCH_ROWS as i64 {
         let words = format!("Row {} of the TABLE, {}", i * 7919 % 100_003, i % 97);
         cols[0].push(Datum::Int4((i * 7919 % 100_003) as i32));
@@ -29,6 +29,8 @@ fn batch() -> Batch {
         }));
         cols[3].push(Datum::Text(words.as_str().into()));
         cols[4].push(Datum::Bytea(words.as_bytes().into()));
+        let name = format!("name_{}", i * 7919 % 100_003);
+        cols[5].push(Datum::Text(name.as_str().into()));
     }
     let types = [
         SqlType::INT4,
@@ -36,6 +38,7 @@ fn batch() -> Batch {
         SqlType::NUMERIC,
         SqlType::TEXT,
         SqlType::BYTEA,
+        SqlType::TEXT,
     ];
     let cols = cols.iter().zip(types);
     let cols = cols.map(|(d, ty)| Column::from_datums(ty, d).unwrap());
@@ -46,7 +49,7 @@ fn bench(c: &mut Criterion) {
     use TypeKind::{Bytea, Float8, Int4, Numeric as Num, Text};
     let b = batch();
     let env = Env::default();
-    let [i, f, n, t, y] = [0, 1, 2, 3, 4].map(Expr::Column);
+    let [i, f, n, t, y, w] = [0, 1, 2, 3, 4, 5].map(Expr::Column);
     let int = |v| Expr::lit(Datum::Int4(v));
     let text = |s: &str| Expr::lit(Datum::Text(s.into()));
     let cases: Vec<(&str, &[TypeKind], Vec<Expr>)> = vec![
@@ -94,8 +97,14 @@ fn bench(c: &mut Criterion) {
         (
             "format",
             &[Text, Text, Int4],
-            vec![text("%s-%s"), t.clone(), i],
+            vec![text("%s-%s"), t.clone(), i.clone()],
         ),
+        (
+            "format_ident",
+            &[Text, Text, Int4],
+            vec![text("%I=%L"), w.clone(), i],
+        ),
+        ("quote_ident", &[Text], vec![w]),
         ("md5", &[Text], vec![t]),
         ("sha256", &[Bytea], vec![y.clone()]),
         ("encode", &[Bytea, Text], vec![y, text("base64")]),
@@ -103,20 +112,20 @@ fn bench(c: &mut Criterion) {
     let mut g = c.benchmark_group("funcs");
     g.throughput(Throughput::Elements(b.len as u64));
     for (name, kinds, args) in cases {
-        let e = call(name, kinds, args);
+        let function = if name == "format_ident" {
+            "format"
+        } else {
+            name
+        };
+        let e = call(function, kinds, args);
         let mut run = || {
             black_box(eval(&e, &b, Sel::All(b.len), &env).unwrap());
         };
         let region = Region::new(GLOBAL);
         (0..100).for_each(|_| run());
         let per = region.change().allocations as f64 / 100.0;
-        // The arguments, the result, and its text as it grows; `concat` and
-        // `format` go row by row.
-        let budget = match name {
-            "concat" | "format" => 16.0 * BATCH_ROWS as f64,
-            _ => 24.0,
-        };
-        assert!(per <= budget, "{name} allocated {per} times per batch");
+        // The arguments, the result, and its text as it grows.
+        assert!(per <= 24.0, "{name} allocated {per} times per batch");
         g.bench_function(name, |bn| bn.iter(&mut run));
     }
     g.finish();
