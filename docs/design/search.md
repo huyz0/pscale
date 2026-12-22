@@ -194,7 +194,7 @@ opensearch-serverless against the branch before it merges. M10 needs rows 1 to 6
 | 5, done | points, ranges, prefix, wildcard and regexp over the buffer | cases in the model test, alone, combined and as a vector search's filter, over buffered, sealed and merged versions |
 | 6, done | a key filter per segment; the newest commit after a snapshot that changed a row a filter matches (without a use since OQ-65: no read restarts); attaching segments backfilled from the table's rows under commits already applied; an index of a key range over a larger one's segments, after a split | the model test, with splits, and with three nodes that take commits, seal, merge and restart before each attaches the backfill, at another time. No test splits an index while it is being built (row 6b) |
 | 6b | in `pscale-search`, the storage adapter; the size of the changes a build keeps | §7's oracle; a split during a build; bytes and requests read at open; a leader deposed between its seal and the manifest edit |
-| 7 | cached column chunks over the buffer; a snapshot gives readers and masks | columns equal a sealed index's |
+| 7, done | cached column chunks over the buffer; a snapshot gives readers and masks | the model test: columns of every type equal the visible rows' values, buffered, sealed and merged, with and without a filter |
 | 8 | sorting; aggregations, put together in `pscale-search` | equal to a sort of the visible rows, ties included, and to aggregates over them |
 | 9 | highlighting, in `pscale-search`, from the fetched row's text | `ts_headline` equals Postgres 17's; never text of a hidden version |
 
@@ -214,8 +214,21 @@ segment in place of its own window. The manifest may list a segment sealed durin
 **Ranges and patterns over the buffer** (row 5). A run of buffered rows gets a points tree the first time a range
 reads its field. Later ranges on the same fields use it, whatever the text beside them, while it stays among
 the few most recently used. A repeated pattern looks only at the terms added since it last ran. Refused
-still, over sealed segments too: fuzzy terms, spans, anything that reads doc values (row 7), a range of another
+still, over sealed segments too: fuzzy terms, spans, a clause that reads doc values, a range of another
 shape than the field's points, and a regexp that does not parse, needs too large an automaton or is over 1,000 bytes.
+
+**Columns over the buffer** (row 7). A field may have doc values of any of Lucene's five types. The buffer keeps them
+once, with each document, so a commit pays only for storing them. `columns(fields, filter)` on a snapshot gives a list of
+segments, each with a reader, the documents to look at and what to add to a document's number to find its key. A sealed
+segment is read as it is. Buffered rows come in runs of up to 65,536, encoded on the first read of those fields and
+then shared, whichever snapshot asks; after a commit only the last, small run is made again.
+
+- A run may hold rows committed after the snapshot: a caller looks only at the documents it is told to.
+- A run has no skip index, and its fields say so. A sort or a count would take a field that claims one and has none to be empty.
+- Values are at most 32,766 bytes, and `buffered_bytes()` tells the caller what the buffer holds, to seal in time.
+- Over 200,000 buffered rows (provisional, one core): the first `sum` of a column takes 13 ms and later ones 0.8, the same as from
+  a sealed segment; Postgres 16 takes 21 ms each time. Counting by a column of 1,000 values takes 33 ms, then 2 to 5; Postgres 44.
+  After a commit the columns are ready again in about 0.1 ms.
 
 **Building an index over existing rows** (row 6). The backfill reads at a timestamp `B`, after §3's three
 steps for a search at `B`: the index skips changes at or below `B`, so a transaction still able to commit there
