@@ -1,8 +1,10 @@
 //! Limits of reading and printing; the rest is checked against Postgres in
 //! `tests/json_oracle.rs`.
 
+use super::get::{self, Step};
 use super::{jsonb_in, jsonb_out, output};
 use crate::error::SqlState;
+use crate::func::kernel::Out;
 use crate::memory::MemoryBudget;
 use crate::scalar::eval::Env;
 use crate::scalar::ops::{parse, to_text};
@@ -86,4 +88,30 @@ fn a_long_text_is_counted_while_it_is_written() {
     let mut start = String::new();
     output(&b, 20_000, &mut start);
     assert!(start.len() < 100_000 && out.starts_with(&start) && start.len() > 16_000);
+}
+
+/// A stored `json` is checked to be UTF-8 alone, so damage may leave any
+/// text: it is answered somehow, or refused.
+#[test]
+fn damaged_texts_are_looked_into_without_harm() {
+    let whole = br#"{"a\u0041": [1, {"b": "x\\"}, "]"], "b" : null, "c":-1.5e3}"#;
+    let steps = [Step::Key(b"b"), Step::Element(-1), Step::Element(1)];
+    let look = |text: &[u8]| {
+        for step in &steps {
+            let mut out = Out::new(None);
+            let _ = get::json(text, step, &mut out);
+            let _ = get::json_text(text, step, &mut out);
+        }
+        let _ = (get::json_length(text), get::json_type(text));
+    };
+    for i in 0..whole.len() {
+        look(&whole[..i]);
+        look(&whole[i..]);
+        for c in *b"\"\\{}[],: 1" {
+            let mut text = whole.to_vec();
+            text[i] = c;
+            look(&text);
+            look(&text[whole.len() / 2..]);
+        }
+    }
 }

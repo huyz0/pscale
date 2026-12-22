@@ -314,3 +314,7 @@ reason = "an aggregate's own function, which nothing but the aggregate calls"
 [[refused]]
 feature = "function float8_regr_combine"
 reason = "an aggregate's own function, which nothing but the aggregate calls"
+
+[[refused]]
+feature = "function pg_logical_slot_get_changes(name, pg_lsn, integer, text[])"
+reason = "there is no logical replication here"

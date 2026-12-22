@@ -2663,6 +2663,11 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   the statement's timeout, as Postgres's is, through a check at every new state and every way that is tried; so is reading a pattern. Groups may be 500
   deep, and as many may follow each other; Postgres stops where its stack ends. Case and the classes are
   those of the `C` collation, the only one there is.
+- **A value is taken out of a `json` without parsing it:** the text was checked when it was read, so what the
+  path does not lead into is skipped by its brackets and quotes. Escapes such as `\u0000`, which `json`
+  keeps and no text can hold, are an error anywhere in the document, as in Postgres, so a text with `\u`
+  in it is parsed first. `#>` takes the last of two equal keys on its last step only, and counts a place
+  from the end by the first array of its level, both as Postgres does.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.

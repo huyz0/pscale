@@ -98,7 +98,14 @@ jsonb_eq|jb = jb|jb
 jsonb_lt|jb < '\''{"id": 5}'\''|jb
 jsonb_contains|jb @> '\''{"tags": ["tag_5"]}'\''|jb
 jsonb_contains_deep|jb @> '\''{"active": true, "address": {"geo": [12.5]}}'\''|jb
-jsonb_int|jn::int4|jn'
+jsonb_int|jn::int4|jn
+jsonb_get|jb -> '\''active'\''|jb
+jsonb_get_text|jb ->> '\''name'\''|jb
+jsonb_path_text|jb #>> '\''{address,geo,1}'\''|jb
+jsonb_exists|jb ? '\''note'\''|jb
+json_get|js -> '\''active'\''|js
+json_get_text|js ->> '\''name'\''|js
+json_path_text|js #>> '\''{address,geo,1}'\''|js'
 calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 
 {
@@ -110,7 +117,7 @@ calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
     s, s at time zone 'UTC' as z, v,
     to_char((i * 7919 % 100003) / 100.0, 'FM99,999.00') as nt, to_char(s at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') as zt, (s at time zone 'UTC')::text as st, v::text as vt,
     ia, ia::text as iat, array[format('name_%s', n), 'x', format('name_%s', n)] as ta,
-    jt, jt::jsonb as jb, n::text::jsonb as jn
+    jt, jt::jsonb as jb, jt::json as js, n::text::jsonb as jn
     from generate_series(0, $((rows - 1))::int8) i,
     lateral (select i * 7919 % 100003 as n) n,
     lateral (select timestamp '2000-01-01' + n * 7654.321987 * interval '1 second' as s,

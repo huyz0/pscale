@@ -133,6 +133,14 @@ impl<'a> Item<'a> {
         }
     }
 
+    /// An array or an object, of a document's bytes.
+    pub(crate) fn nested(bytes: &'a [u8]) -> Item<'a> {
+        Item {
+            tag: Tag::Container,
+            bytes,
+        }
+    }
+
     /// The array or object it is.
     #[inline]
     pub(crate) fn container(self) -> Option<JsonbRef<'a>> {
@@ -283,7 +291,13 @@ impl<'a> JsonbRef<'a> {
         let (mut from, mut to) = (0, self.len);
         while from < to {
             let mid = (from + to) / 2;
-            match key_order(self.key(mid), key) {
+            let start = self.start(mid);
+            let len = (self.entry(mid) as usize & MAX_BYTES) - start;
+            // Its bytes are looked at only if the length is right.
+            let order = len
+                .cmp(&key.len())
+                .then_with(|| self.data[start..start + len].cmp(key));
+            match order {
                 Ordering::Less => from = mid + 1,
                 Ordering::Greater => to = mid,
                 Ordering::Equal => return Some(mid),
@@ -296,6 +310,29 @@ impl<'a> JsonbRef<'a> {
     #[inline]
     pub(crate) fn get(&self, key: &[u8]) -> Option<Item<'a>> {
         self.find(key).map(|i| self.value(i))
+    }
+
+    /// Element `at` of an array, or from its end if that is negative; a
+    /// scalar is the only element of itself, as in Postgres.
+    #[inline]
+    pub(crate) fn element(&self, at: i32) -> Option<Item<'a>> {
+        let at = match at {
+            0.. => at as usize,
+            _ => self.len.checked_sub(at.unsigned_abs() as usize)?,
+        };
+        (self.shape != Shape::Object && at < self.len).then(|| self.value(at))
+    }
+
+    /// Whether `key` is a key of it, or a string among its elements
+    /// (`jsonb ? text`).
+    #[inline]
+    pub(crate) fn has(&self, key: &[u8]) -> bool {
+        match self.shape {
+            Shape::Object => self.find(key).is_some(),
+            _ => self
+                .values()
+                .any(|v| v.tag == Tag::String && v.bytes == key),
+        }
     }
 }
 

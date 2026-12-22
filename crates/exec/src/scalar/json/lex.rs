@@ -61,7 +61,7 @@ fn special(w: u64) -> u64 {
 
 /// How many bytes of `b` come before the first that [`is_special`].
 #[inline]
-fn plain(b: &[u8]) -> usize {
+pub(super) fn plain(b: &[u8]) -> usize {
     let (words, rest) = b.as_chunks::<8>();
     for (i, w) in words.iter().enumerate() {
         let found = special(u64::from_le_bytes(*w));

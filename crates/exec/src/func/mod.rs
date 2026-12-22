@@ -280,9 +280,10 @@ impl Func {
 /// Entries of strict functions. Each line is the OID, the name, the
 /// arguments as they are bound in the body, the result's type and the
 /// body: an expression of the result, or, after `|out|` (and `env`), of
-/// `Result<()>` that writes the result to `out`.
+/// `Result<()>` that writes the result to `out`; after `|out| or null` of
+/// `Result<bool>`, whether there is one.
 macro_rules! table {
-    ($($oid:literal $name:literal ($($a:ident: $k:ident),*) -> $r:ident $(|$out:ident|)? = $body:expr;)*) => {
+    ($($oid:literal $name:literal ($($a:ident: $k:ident),*) -> $r:ident $(|$out:ident| $(or $null:ident)?)? = $body:expr;)*) => {
         pub(super) static TABLE: &[$crate::func::Entry] = &[$(
             $crate::func::Entry {
                 oid: $oid,
@@ -290,9 +291,28 @@ macro_rules! table {
                 args: &[$(<$k as $crate::func::kernel::Arg>::KIND),*],
                 ret: <$r as $crate::func::kernel::Arg>::KIND,
                 stable: false,
-                run: table!(@run ($($a: $k),*) $r $(|$out|)? $body),
+                run: table!(@run ($($a: $k),*) $r $(|$out| $(or $null)?)? $body),
             },
         )*];
+    };
+    (@run ($($a:ident: $k:ident),*) $r:ident |$out:ident| or $null:ident $body:expr) => {
+        $crate::func::Run::Partial(
+            |args, n, sel, env| {
+                let mut each = args.iter();
+                $(let $a = $crate::func::kernel::Reader::<$k>::new(each.next().expect("an argument"));)*
+                let ty = <$r as $crate::func::kernel::Arg>::KIND;
+                $crate::func::kernel::some_bytes(ty, args, n, sel, env.budget, |i, $out| {
+                    $(let $a = $a.get(i);)*
+                    $body
+                })
+            },
+            |args, env| {
+                let mut each = args.iter();
+                $(let $a = <$k as $crate::func::kernel::Arg>::of(each.next().expect("an argument"));)*
+                let ty = <$r as $crate::func::kernel::Arg>::KIND;
+                $crate::func::kernel::one_or_null(ty, env.budget, |$out| $body)
+            },
+        )
     };
     (@run ($($a:ident: $k:ident),*) $r:ident |$out:ident| $body:expr) => {
         $crate::func::Run::Strict(

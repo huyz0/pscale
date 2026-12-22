@@ -401,7 +401,7 @@ pub fn func_signature(name: &str, args: &[Oid]) -> String {
 }
 
 mod funcs;
-pub use funcs::{call_signature, func, named_func, plain_name, variadic_func, window_func};
+pub use funcs::{call_signature, func, named_func, variadic_func, window_func};
 
 mod polymorphic;
 pub use polymorphic::resolve_polymorphic;

@@ -4,6 +4,7 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
+use pscale_exec::arrays::{ArrayFunc, ArrayOp};
 use pscale_exec::batch::{BATCH_ROWS, Batch, Column, Sel};
 use pscale_exec::eval::{Val, eval};
 use pscale_exec::expr::{BinaryOp, Expr};
@@ -37,7 +38,7 @@ fn document(n: usize) -> String {
     )
 }
 
-/// The document as text and as `jsonb`, and its number as text and as `jsonb`.
+/// The document and its number as text, then as `jsonb`, and the document as `json`.
 fn batch(env: &Env<'_>) -> Batch {
     let n = |r: usize| r * 7919 % 100_003;
     let texts = |f: &dyn Fn(usize) -> String| {
@@ -45,9 +46,13 @@ fn batch(env: &Env<'_>) -> Batch {
         Column::from_datums(SqlType::TEXT, &rows.collect::<Vec<_>>()).unwrap()
     };
     let mut cols = vec![texts(&document), texts(&|n| n.to_string())];
-    for c in 0..2 {
+    for (c, to) in [
+        (0, TypeKind::Jsonb),
+        (1, TypeKind::Jsonb),
+        (0, TypeKind::Json),
+    ] {
         let b = Batch::new(cols.clone(), BATCH_ROWS);
-        let e = cast(Expr::Column(c), TypeKind::Jsonb);
+        let e = cast(Expr::Column(c), to);
         match eval(&e, &b, Sel::All(b.len), env).unwrap() {
             Val::Col(c) => cols.push(c.into_owned()),
             Val::Const(..) => unreachable!("its argument is a column"),
@@ -60,7 +65,7 @@ fn bench(c: &mut Criterion) {
     use TypeKind::{Int4, Json, Jsonb, Text};
     let env = Env::default();
     let b = batch(&env);
-    let [text, _, doc, number] = [0, 1, 2, 3].map(Expr::Column);
+    let [text, _, doc, number, json] = [0, 1, 2, 3, 4].map(Expr::Column);
     let constant = |s: &str| {
         let e = cast(Expr::lit(Datum::Text(s.into())), Jsonb);
         Expr::Literal {
@@ -74,6 +79,26 @@ fn bench(c: &mut Criterion) {
             &[Jsonb, Jsonb],
             vec![doc.clone(), constant(s)],
         )
+    };
+    let get = |name: &str, of: &Expr, kind, key: &str| {
+        let key = Expr::lit(Datum::Text(key.into()));
+        call(name, &[kind, Text], vec![of.clone(), key])
+    };
+    // `{address,geo,1}`
+    let steps = ["address", "geo", "1"].map(|s| Expr::lit(Datum::Text(s.into())));
+    let texts = Expr::Array {
+        op: ArrayOp::Build { nested: false },
+        args: steps.to_vec(),
+        ty: SqlType::of(Text.array().unwrap()),
+    };
+    let steps = Expr::Literal {
+        value: eval_row(&texts, &[], &env).unwrap(),
+        ty: SqlType::of(Text.array().unwrap()),
+    };
+    let path = |oid, of: &Expr, ty| Expr::Array {
+        op: ArrayOp::Call(ArrayFunc::by_oid(oid).unwrap()),
+        args: vec![of.clone(), steps.clone()],
+        ty,
     };
     let cases = [
         ("json_in", cast(text.clone(), Json)),
@@ -90,6 +115,22 @@ fn bench(c: &mut Criterion) {
             contains("{\"active\": true, \"address\": {\"geo\": [12.5]}}"),
         ),
         ("jsonb_int", cast(number, Int4)),
+        (
+            "jsonb_get",
+            get("jsonb_object_field", &doc, Jsonb, "active"),
+        ),
+        (
+            "jsonb_get_text",
+            get("jsonb_object_field_text", &doc, Jsonb, "name"),
+        ),
+        ("jsonb_path_text", path(3940, &doc, SqlType::TEXT)),
+        ("jsonb_exists", get("jsonb_exists", &doc, Jsonb, "note")),
+        ("json_get", get("json_object_field", &json, Json, "active")),
+        (
+            "json_get_text",
+            get("json_object_field_text", &json, Json, "name"),
+        ),
+        ("json_path_text", path(3953, &json, SqlType::TEXT)),
     ];
     let mut g = c.benchmark_group("funcs");
     g.throughput(Throughput::Elements(BATCH_ROWS as u64));

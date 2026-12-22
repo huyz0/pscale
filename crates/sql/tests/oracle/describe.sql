@@ -1232,3 +1232,45 @@ select '{1}'::json[] < '{1}'::json[]
 select x from (values ('{1}'::json[])) v(x) order by x
 --# describe
 select distinct x from (values ('{1}'::json[])) v(x)
+--# describe
+select '{"a": 1}'::jsonb -> 'a', '{"a": 1}'::json ->> 'a', '[1]'::jsonb -> 0, '[1]'::json ->> -1
+--# describe
+select '{"a": 1}' -> 'a'
+--# describe
+select '{"a": 1}'::jsonb -> 1.5
+--# describe
+select '{"a": 1}'::jsonb -> $1, $2 ->> 'a'
+--# describe
+select $1::jsonb #> $2, '{}'::json #>> '{a,b}', $1 ? $3
+--# describe
+select '{}'::json ? 'a'
+--# describe
+select '{}'::jsonb ?| array['a'], '{}'::jsonb ?& '{a}', '{}'::jsonb ?| 'a'
+--# describe
+select jsonb_extract_path('{}', 'a'), json_extract_path_text('{}', 'a', 'b'::varchar)
+--# describe
+select jsonb_extract_path('{}')
+--# describe
+select jsonb_extract_path('{}', 1)
+--# describe
+select jsonb_extract_path('{}', variadic array['a', 'b']), json_extract_path('{}', variadic '{a}')
+--# describe
+select jsonb_extract_path('{}', 'a', variadic array['b'])
+--# describe
+select jsonb_extract_path('{}', variadic 'a'::text)
+--# describe
+select jsonb_extract_path(from_json => '{}', path_elems => array['a'])
+--# describe
+select jsonb_extract_path(from_json => '{}', variadic path_elems => array['a'])
+--# describe
+select jsonb_extract_path('{}', $1, $2)
+--# describe
+select jsonb_typeof('1'), json_typeof('1'), jsonb_array_length('[]'), json_array_length('[]')
+--# describe
+select jsonb_typeof('1'::json)
+--# describe
+select x -> 'a' -> 0 ->> 'b' from (values ('{}'::jsonb)) v(x) where x ? 'a' group by x order by x -> 'a'
+--# describe
+select jsonb_extract_path(path_elems => array['a'], variadic from_json => '{"a": 1}'::jsonb)
+--# describe
+select data from pg_logical_slot_get_changes('s', null, null)

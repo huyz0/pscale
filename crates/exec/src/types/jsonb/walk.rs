@@ -81,27 +81,36 @@ impl<'a> Place<'a> {
 /// How many containers around another are kept without an allocation.
 const NEAR: usize = 4;
 
-/// The places in the containers around another.
-#[derive(Default)]
-pub(crate) struct Around<'a> {
-    /// The first of them, and those further in.
-    near: [Option<Place<'a>>; NEAR],
-    far: Vec<Place<'a>>,
+/// What is known of the containers around another.
+pub(crate) struct Around<T> {
+    /// Of the first of them, and of those further in.
+    near: [Option<T>; NEAR],
+    far: Vec<T>,
     len: usize,
 }
 
-impl<'a> Around<'a> {
+impl<T> Default for Around<T> {
+    fn default() -> Around<T> {
+        Around {
+            near: [const { None }; NEAR],
+            far: Vec::new(),
+            len: 0,
+        }
+    }
+}
+
+impl<T: Copy> Around<T> {
     #[inline]
-    pub(crate) fn push(&mut self, place: Place<'a>) {
+    pub(crate) fn push(&mut self, outer: T) {
         match self.near.get_mut(self.len) {
-            Some(near) => *near = Some(place),
-            None => self.far.push(place),
+            Some(near) => *near = Some(outer),
+            None => self.far.push(outer),
         }
         self.len += 1;
     }
 
     #[inline]
-    pub(crate) fn pop(&mut self) -> Option<Place<'a>> {
+    pub(crate) fn pop(&mut self) -> Option<T> {
         self.len = self.len.checked_sub(1)?;
         match self.near.get(self.len) {
             Some(near) => *near,
@@ -110,6 +119,7 @@ impl<'a> Around<'a> {
     }
 
     /// How many there are.
+    #[inline]
     pub(crate) fn len(&self) -> usize {
         self.len
     }
@@ -121,7 +131,7 @@ pub struct Walk<'a> {
     now: Option<Place<'a>>,
     /// Whether the value of a key is next.
     keyed: bool,
-    around: Around<'a>,
+    around: Around<Place<'a>>,
     /// A container to go into.
     enter: Option<JsonbRef<'a>>,
 }

@@ -1,5 +1,6 @@
 //! JSON as text: read, checked, turned into `jsonb` and back.
 
+pub(crate) mod get;
 mod lex;
 mod parse;
 mod print;
