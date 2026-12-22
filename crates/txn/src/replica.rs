@@ -175,6 +175,11 @@ impl Replica {
         self.acked.extend(self.engine.take_settled());
     }
 
+    /// [`Engine::set_spread`], leader or follower.
+    pub fn set_spread(&mut self, db: u64, spread: bool) {
+        self.engine.set_spread(db, spread);
+    }
+
     /// The first bucket's memory as this node applied it, leader or follower.
     pub fn memory(&self) -> &pscale_bucket::Parts {
         self.engine.memory()

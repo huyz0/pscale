@@ -3,6 +3,8 @@
 mod groups;
 mod three;
 
+use std::time::Duration;
+
 use groups::*;
 use pscale_txn::{Branch, LockMode, Message, Say};
 use three::*;
@@ -20,6 +22,15 @@ fn begun(n: u64) -> (Groups, Vec<Branch>) {
 fn agreed(s: &Groups, parts: &[Branch], what: &str) -> bool {
     let all: Vec<_> = (0..s.g.len()).map(|g| s.newest(g, 1)).collect();
     assert!(all.iter().all(|v| *v == all[0]), "{what}: {all:?}");
+    let promised = s.sent.iter().filter_map(|m| match m.say {
+        Say::Yes(ts) => Some(ts),
+        _ => None,
+    });
+    let least = promised.max().unwrap_or_default();
+    assert!(
+        all[0].is_none_or(|(ts, _)| ts >= least),
+        "{what}: too early"
+    );
     match s.end(parts[0]) {
         Some(End::Committed) => assert!(all[0].is_some(), "{what}: lost, though told"),
         Some(End::Aborted(_)) => assert!(all[0].is_none(), "{what}: committed, though told not"),
@@ -226,8 +237,10 @@ fn a_part_nobody_names_ends_and_a_named_one_stays() {
 #[test]
 fn nobody_sees_a_commit_before_the_clocks_are_past_it() {
     let (mut s, parts) = begun(2);
+    s.g.iter_mut()
+        .for_each(|t| t.pace = Duration::from_millis(1));
     let (mut seen, mut told) = ([None; 2], None);
-    for _ in 0..40 {
+    for _ in 0..60 {
         s.step();
         for (g, seen) in seen.iter_mut().enumerate() {
             let earliest = (s.g[g].now + s.g[g].ahead).as_nanos() / 1_000 - 4_000;
@@ -255,7 +268,6 @@ fn nobody_sees_a_commit_before_the_clocks_are_past_it() {
 /// AC-19: two groups change leader back to back, each clock wrong the other way.
 #[test]
 fn a_new_leader_prepares_above_every_snapshot_of_the_one_before() {
-    use std::time::Duration;
     for skew in [[8, 0], [0, 8], [8, 8]] {
         let mut s = Groups::new(2);
         for t in &mut s.g {
@@ -319,7 +331,7 @@ fn a_new_leaders_clock_starts_above_what_any_right_clock_gave() {
     s.until(|s| s.g[1].leader(&others).is_some());
     let latest = (s.g[1].now + s.g[1].ahead).as_nanos() / 1_000 + 4_000;
     // From here on time crawls: it serves at once.
-    s.g[1].pace = std::time::Duration::from_micros(10);
+    s.g[1].pace = Duration::from_micros(10);
     s.until(|s| s.leader(1).is_some_and(|n| n != l));
     let e = s.rep(1).engine().unwrap();
     let id = e.begin(BeginOptions::new(RR));
@@ -378,4 +390,43 @@ fn only_a_leader_that_must_know_says_there_is_none() {
     let e = s.rep(1).engine().unwrap();
     let w = e.write(b.id, &key(2), Some(&[1]), false);
     assert_eq!(w, Err(TxnError::NoSuchTxn));
+}
+
+#[test]
+fn a_group_that_never_answers_does_not_hold_the_others() {
+    let mut s = Groups::new(2);
+    let parts = [s.write(0, name(1), 1, 7), s.write(1, name(1), 1, 7)];
+    (0..3).for_each(|i| s.cut(1, i));
+    s.steps(300);
+    s.commit(0, &parts).unwrap();
+    s.kept = vec![name(1)];
+    s.steps(990);
+    assert_eq!(s.end(parts[0]), None, "it may answer yet");
+    s.steps(20);
+    let failed = End::Aborted(TxnError::SerializationFailure);
+    assert_eq!(s.end(parts[0]), Some(failed));
+    s.heal();
+    s.until(|s| s.leader(1).is_some());
+    s.steps(100);
+    assert!(!agreed(&s, &parts, "no answer"));
+    s.check_clean(&[1]);
+}
+
+/// AC-11: a new leader serves only once it may show all that it replayed.
+#[test]
+fn a_new_leader_waits_for_the_commits_of_the_one_before() {
+    let mut s = Groups::new(1);
+    let error = Duration::from_secs(4);
+    s.g[0].error = Some(error);
+    s.steps(1);
+    (s.g[0].reps.iter_mut()).for_each(|r| r.set_spread(DB, true));
+    let l = s.leader(0).unwrap();
+    s.g[0].write(l, 1);
+    s.steps(2);
+    let (ts, _) = s.newest(0, 0).expect("applied");
+    s.cut(0, l);
+    s.until(|s| s.leader(0).is_some_and(|n| n != l));
+    let earliest = s.g[0].now.as_nanos() / 1_000 - 4_000_000;
+    assert!(earliest > ts.micros(), "{earliest} {ts:?}");
+    assert!(earliest < ts.micros() + 100_000, "and no longer");
 }
