@@ -1,6 +1,6 @@
 # Vector and full-text search over transactional rows
 
-**Status:** v0.3, 2026-12-22 (§5: rows 1 to 4 of the plan are built). Decisions: [OQ-63](../decisions.md#oq-63-vector-and-full-text-indexes)
+**Status:** v0.3, 2026-12-22 (§5: rows 1 to 5 of the plan are built). Decisions: [OQ-63](../decisions.md#oq-63-vector-and-full-text-indexes)
 and [OQ-64](../decisions.md#oq-64-pscale-depends-on-lucene-rust-for-search). Requirements: FR-Q9, FR-I3,
 FR-I4, FR-I6, FR-I7, FR-I8 (v1.x, milestone M10). Evidence:
 [research/search-vector-and-fulltext.md](../research/search-vector-and-fulltext.md).
@@ -16,7 +16,7 @@ sees, the transaction's own writes included.
 |---|---|---|
 | `tsvector @@ tsquery`, `ts_rank` | `USING gin` | Postgres's own results. The index finds candidates, the row decides. Ranking reads the row, as in Postgres |
 | `body <@> 'words'` with `ORDER BY … LIMIT` | `USING bm25` | BM25 top k, phrases included. The operator follows pg_textsearch |
-| `<->`, `<#>`, `<=>` on `vector` | `USING hnsw`, `USING ivfflat` | pgvector's syntax and operators. Both build centroids (§4), with a notice for `hnsw`. `<+>` (L1) scans exactly until lucene-rust has it |
+| `<->`, `<#>`, `<=>` on `vector` | `USING hnsw`, `USING ivfflat` | pgvector's syntax and operators. Both build centroids (§4), with a notice for `hnsw`. `<+>` (L1) scans exactly (§5) |
 | hybrid | both | two top-k scans fused in SQL; no new syntax |
 | `ORDER BY` a column, `count`, `GROUP BY` over a search | `gin`, `bm25` | the same answers as from the rows; the index gives them where that is cheaper (FR-I8) |
 | `ts_headline` | — | Postgres's, from the row's text |
@@ -193,7 +193,7 @@ opensearch-serverless against the branch before it merges. M10 needs rows 1 to 6
 | 2, done | `lucene-mvcc` on it, with any postings cache it needs; a seal that skips dead versions and does not hold every document in RAM twice | the model test, only extended; scores equal the old buffer; heap, open and search with exact statistics within OQ-64's bounds |
 | 3, done | merges of sealed segments under a horizon, with IVF rebuilt from the merged clusters | the model test with random merges and old snapshots; peak memory, measured but not yet held by a test; recall held to 0.95 after merges |
 | 4, done | sealing up to a log position while later commits go on; attaching a segment another node sealed in place of the buffer it covers; opening one without reading each document's timestamps or looking up each ended key; compact timestamps in RAM | the model test with three nodes, handovers and restarts; time and heap at open. Bytes read at open are not measured: `pscale-search`'s range source will count them |
-| 5 | points, ranges, prefix, wildcard and regexp over the buffer; L1 | cases in the model test replace today's refusals |
+| 5, done | points, ranges, prefix, wildcard and regexp over the buffer | cases in the model test, alone, combined and as a vector search's filter, over buffered, sealed and merged versions |
 | 6 | a key filter per segment; the newest begin timestamp among matches, for uncertainty restarts; attaching a backfilled segment under commits already applied (a change to a key the index does not know yet keeps its end, and attaching applies it); masking by key range after a split; in `pscale-search`, the storage adapter | §7's oracle; bytes and requests read at open; a leader deposed between its seal and the manifest edit |
 | 7 | cached column chunks over the buffer; a snapshot gives readers and masks | columns equal a sealed index's |
 | 8 | sorting; aggregations, put together in `pscale-search` | equal to a sort of the visible rows, ties included, and to aggregates over them |
@@ -211,6 +211,17 @@ segment in place of its own window. The manifest may list a segment sealed durin
 - A new leader goes on from the windows it holds. A node whose own seal or merge did not reach the manifest
   (deposed in between) already searches that segment, and cannot attach the one that did: it reopens the
   index from the manifest's segments and replays the log after them. No test covers this yet (row 6).
+
+**Ranges and patterns over the buffer** (row 5). A run of buffered rows gets a points tree the first time a range
+reads its field. Later ranges on the same fields use it, whatever the text beside them, while it stays among
+the few most recently used. A repeated pattern looks only at the terms added since it last ran. Refused
+still, over sealed segments too: fuzzy terms, spans, anything that reads doc values (row 7), a range of another
+shape than the field's points, and a regexp that does not parse, needs too large an automaton or is over 1,000 bytes.
+
+**L1 is not in the plan.** It needs a fifth value in the distance function lucene-rust and opensearch-serverless
+share, with its own SIMD kernels and quantizer bounds, and few workloads order by L1: of pgvector's two index
+types only `hnsw` has it. `CREATE INDEX` with `vector_l1_ops` is accepted with a notice and builds nothing, and
+`<+>` scans exactly. A database whose `<+>` searches scan more than 100,000 rows each reopens this.
 
 **To win back** (numbers provisional). Row 2 made two paths slower than the buffer it replaced. The first phrase search for
 terms not asked for before is fixed (20.5 ms to 11.4 on one machine; the old buffer took about 11). A seal
@@ -237,7 +248,7 @@ finds it cheaper than fetching the rows.
 | Phrases in BM25 | not at 4.3.5 BP1 | often missing | yes |
 | Idle cost | — | — | zero requests |
 
-**Better is a claim to prove.** Only `lucene-mvcc`, up to row 4 of the plan, exists and is measured; the rest of
+**Better is a claim to prove.** Only `lucene-mvcc`, up to row 5 of the plan, exists and is measured; the rest of
 the pscale column is design. The likely weak spots: a cold vector query pays store round trips a RAM
 graph does not, and a warm RAM graph can beat centroids at high recall.
 

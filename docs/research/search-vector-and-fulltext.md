@@ -169,3 +169,23 @@ machine; 1,000,000 versions of one word and 100,000 of them written again in a s
   so that one case got slower; log replay and merges read them too. Ends, and which versions a seal or merge left out, are in one small file beside the
   segment; what is held is about 43 bytes for each ended version.
 - **Three nodes over one log,** with random handovers, merges and restarts, answer as the model does.
+
+### Ranges and patterns over the buffer (lucene-rust PR 936)
+
+110,000 buffered versions of 20 words, a number and a unique id, on one 4-core cloud VM, provisional; the ranges
+of several runs, whose speed differed by up to two times.
+
+| | In the buffer | Sealed |
+|---|---|---|
+| First range on a field | 23 to 45 ms | 0.1 to 0.4 ms |
+| Later ranges, 1% of the rows | 0.07 to 0.14 ms | 0.02 to 0.04 ms |
+| Later ranges, half the rows | 0.2 to 0.5 ms | 0.2 to 0.3 ms |
+| A range after each commit | 0.3 to 0.45 ms | |
+| A new prefix, about 10 terms | 0.7 to 1.6 ms | 0.04 to 0.06 ms |
+| A prefix over 110,000 distinct ids, after each commit | 0.7 ms | |
+
+- **The first range pays for the trees:** 7 to 13 ms for a run of 65,536 values, kept for later ranges on the same fields.
+- **A prefix after a commit looks only at the terms added since.** Before it remembered the terms it had
+  matched, it took 3.9 ms.
+- A new prefix is more than ten times slower in the buffer than sealed: the buffer's terms are not kept in order, so
+  each new pattern looks at all of them.
