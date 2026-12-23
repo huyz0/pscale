@@ -103,17 +103,73 @@ fn a_reader_asks_by_address() {
     let bytes = bytes(&space);
     let file = &bytes[PAGE - 1..3 * PAGE + 1];
     assert_eq!(pager.resident(file), Some(false));
-    pager.announce(file);
+    pager.announce(&[file]);
     assert_eq!(source.fetches(), [[0, 1, 2, 3]]);
     assert_eq!(pager.resident(file), Some(true));
     assert_eq!(pager.resident(&bytes[4 * PAGE - 1..4 * PAGE]), Some(true));
     assert_eq!(pager.resident(&bytes[4 * PAGE - 1..=4 * PAGE]), Some(false));
-    pager.announce(&bytes[5 * PAGE..]);
-    assert_eq!(source.fetches().len(), 2);
-    let elsewhere = vec![1u8; 100];
+    // Of one space, of another, of none, and of the first again.
+    let (elsewhere, others) = (vec![1u8; 100], Pages::new(3, Mode::Now));
+    let other = self::space(&group, &others, 2);
+    let theirs = &self::bytes(&other)[PAGE..=PAGE];
+    pager.announce(&[
+        &bytes[..1],
+        theirs,
+        &elsewhere,
+        &file[..0],
+        &bytes[5 * PAGE..],
+    ]);
+    assert_eq!(source.fetches(), [vec![0, 1, 2, 3], vec![5]]);
+    assert_eq!(others.fetches(), [[1]]);
     assert_eq!(pager.resident(&elsewhere), None);
     assert_eq!(pager.resident(&file[..0]), None);
-    pager.announce(&elsewhere);
+    pager.announce(&[&elsewhere]);
+}
+
+#[test]
+fn a_reader_asks_by_file() {
+    let pager = Pager::get().unwrap();
+    let (group, source) = (group(8, PATIENT), Pages::new(2, Mode::Now));
+    let space = space(&group, &source, 7);
+    // It begins and ends within a page.
+    let file = &bytes(&space)[PAGE - 1..5 * PAGE + 1];
+    let (last, end) = (file.len() - 1, file.len());
+    assert!(pager.announce_in(file, &[]));
+    assert!(pager.announce_in(file, &[(5, 0), (end, 3), (usize::MAX, 1)]));
+    assert!(source.fetches().is_empty());
+    assert!(!pager.announce_in(file, &[(0, 1), (1, PAGE), (PAGE + 1, 1)]));
+    assert_eq!(source.fetches(), [[0, 1, 2]], "neighbours together");
+    assert!(pager.announce_in(file, &[(0, 1), (1, 2 * PAGE)]));
+    // Past the end of the file is not its.
+    assert!(!pager.announce_in(file, &[(PAGE, PAGE), (last, usize::MAX)]));
+    assert_eq!(source.fetches()[1..], [[5]]);
+    assert!(pager.announce_in(file, &[(last, 1)]));
+    assert!(!pager.announce_in(file, &[(0, end)]));
+    assert_eq!(source.fetches()[2..], [[3, 4]]);
+    assert!(!pager.announce_in(&[1], &[(0, 1)]), "nobody's memory");
+}
+
+/// More than fits, which goes through at once: none of it pushes out what was asked for with it, in one space or
+/// in two.
+#[test]
+fn an_announcement_takes_no_page_from_itself() {
+    let pager = Pager::get().unwrap();
+    for spaces in [1, 2] {
+        let (group, source) = (group(8, PATIENT), Pages::new(6, Mode::Now));
+        let of: Vec<_> = (0..spaces).map(|_| space(&group, &source, 40)).collect();
+        // Every other one, the last first.
+        let ranges = (0..20).rev().map(|n| (n * 2 * PAGE, 1));
+        if let [only] = &of[..] {
+            let ranges: Vec<_> = ranges.collect();
+            assert!(!pager.announce_in(bytes(only), &ranges));
+        } else {
+            let in_each = |(at, len)| of.iter().map(move |s| &bytes(s)[at..at + len]);
+            pager.announce(&ranges.flat_map(in_each).collect::<Vec<_>>());
+        }
+        let usage = group.usage();
+        // Three quarters of what the group may have.
+        assert_eq!((usage.fetched, usage.evicted), (6, 0));
+    }
 }
 
 /// One line of `/proc/self/smaps` for the mappings that `space` lies in, in the order they lie.

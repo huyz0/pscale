@@ -29,7 +29,7 @@ The *storage* part reads each segment whole; that stays, for small segments and 
   Nothing decoded in a search outlives it.
 - **Reads are announced together,** over all segments at once. Text: the dictionary blocks, then the postings and positions, as far as the term's
   counts say they go, up to 1 MiB a list, and read ahead from there. Vectors, in clusters: the lists of all segments are scanned, then all are reranked. A graph is a chain of
-  reads, so a paged index refuses that format. The hits' keys are in the heads. A fault is the exception.
+  reads, so a segment that has one (an HNSW graph's file) is written without pages, and stays whole. The hits' keys are in the heads. A fault is the exception.
 - **A page leaves by being moved out.** `mremap` with `MREMAP_DONTUNMAP` takes it from the mapping in one step, to a place reserved for that, then it is zeroed and freed. A
   reader finds the page or faults, never zeros. The kernel then forgets that the mapping was locked and still counts the page as locked, so the page is unlocked for the move, and locked again before another is installed; if that fails the group closes.
   Closing a group first marks its segments failed for good, waits for installs under way and refuses new ones, then takes out every page. Who faults after it gets zeros.
@@ -116,5 +116,5 @@ LIST is never used.
 - M10.9: lucene-rust: `mvcc.keys`, its columns in files of their own, `reopen`, announcements over all segments, merges from other directories (AC-32, AC-33, AC-39).
 - M10.10: heads in the pack, the source of pages, paged `PackDirectory` (AC-31, AC-35, AC-36, AC-43).
 - M10.11: `SearchIndex` over paged segments, whose calls that read heads end with a check that these were not closed; heads and pages
-  count towards what the node may lock (`span_bytes`), not only the database's budget; the oracle (AC-30, AC-34, AC-38 to AC-40).
+  count towards what the node may lock (`span_bytes`) and the database's budget; the oracle (AC-30, AC-34, AC-38 to AC-40).
 - M10.12: measurements, mutation testing, `VERIFIED.md` (AC-41, AC-44).

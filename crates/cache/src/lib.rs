@@ -23,6 +23,6 @@ pub use key::{BlockKey, CacheClass};
 pub use nvme::{NvmeSettings, NvmeStats};
 pub use pages::{
     CacheError, Grant, KEPT_MAX, KeptKind, KeptWork, PAGE, PageLock, PageSettings, PageSink,
-    RevokeReport, Span, wipe,
+    Reserved, RevokeReport, Span, wipe,
 };
 pub use ram::{ENTRY_OVERHEAD, Ram};

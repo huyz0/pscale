@@ -145,3 +145,35 @@ fn the_kernel_holds_spans_locked_and_out_of_core_dumps() {
         }
     }
 }
+
+#[test]
+fn what_is_reserved_leaves_less_for_spans() {
+    let p = pages(2 * EXTENT);
+    let g = grant(&p, 1);
+    assert!(g.reserve(2 * EXTENT + 1).is_err());
+    assert!(g.reserve(usize::MAX).is_err());
+    let mut kept = g.reserve(EXTENT).unwrap();
+    assert_eq!((kept.bytes(), p.span_bytes()), (EXTENT, EXTENT));
+    // The mapping that small spans left for the next goes, if its room is asked for.
+    drop(g.span(1).unwrap());
+    assert_eq!(p.span_bytes(), 2 * EXTENT);
+    let more = g.reserve(EXTENT).unwrap();
+    assert_eq!(p.span_bytes(), 2 * EXTENT);
+    refused(g.span(1));
+    drop(more);
+
+    let span = g.span(1).unwrap();
+    assert!(g.reserve(1).is_err());
+    kept.shrink(EXTENT + 1);
+    assert_eq!(kept.bytes(), EXTENT);
+    kept.shrink(EXTENT - 1);
+    assert_eq!((kept.bytes(), p.span_bytes()), (EXTENT - 1, 2 * EXTENT - 1));
+    let one = g.reserve(1).unwrap();
+    assert!(g.reserve(1).is_err());
+    drop((one, kept, span));
+    assert_eq!(p.span_bytes(), EXTENT);
+
+    // Those of a database whose key is revoked get none.
+    p.bump(1);
+    assert!(g.reserve(1).is_err());
+}

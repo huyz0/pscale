@@ -21,7 +21,7 @@ pub mod paged;
 pub mod set;
 
 pub use directory::PackDirectory;
-pub use index::{Definition, IndexError, Refused, SearchIndex};
+pub use index::{Definition, Files, IndexError, Refused, SearchIndex};
 pub use memory::{Memory, Room};
 pub use pack::{Pack, PackRef, PackWriter, Region};
 pub use paged::{Limits, Pages, Tasks};

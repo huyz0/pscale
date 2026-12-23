@@ -4,6 +4,8 @@ mod alone;
 mod beside;
 #[path = "../common/mod.rs"]
 mod common;
+mod node;
+mod paged;
 mod rows;
 mod steps;
 mod table;
@@ -34,9 +36,13 @@ fn say(what: &str) {
 }
 
 /// A life of the buckets. What is wrong with it, if anything; otherwise the searches, and how
-/// many of them were refused.
-fn run(seed: u64, planted: Option<Fault>) -> Result<(u64, BTreeMap<String, u64>), String> {
-    let mut w = World::new(seed);
+/// many of them were refused; and the pages that had to go.
+fn run(
+    seed: u64,
+    planted: Option<Fault>,
+    wide: bool,
+) -> Result<(u64, u64, BTreeMap<String, u64>), String> {
+    let mut w = World::of(seed, wide);
     w.planted = planted;
     let trouble = seed % 4;
     for _ in 0..160 {
@@ -100,55 +106,79 @@ fn run(seed: u64, planted: Option<Fault>) -> Result<(u64, BTreeMap<String, u64>)
         w.audit()?;
     }
     w.settle()?;
-    Ok((w.searches, w.refused))
+    Ok((w.searches, w.evicted, w.refused))
 }
 
 /// Seeds of a run: more of them with `PSCALE_SEARCH_SEEDS`, or just `PSCALE_SEARCH_SEED`.
-fn seeds(part: u64) -> impl Iterator<Item = u64> {
+fn seeds(part: u64, most: u64) -> impl Iterator<Item = u64> {
     let set = |name| Some(std::env::var(name).ok()?.parse::<u64>().unwrap());
     let one = set("PSCALE_SEARCH_SEED").map(|seed| seed..=seed);
-    let seeds = one.unwrap_or(1..=set("PSCALE_SEARCH_SEEDS").unwrap_or(48));
+    let seeds = one.unwrap_or(1..=set("PSCALE_SEARCH_SEEDS").unwrap_or(most));
     seeds.filter(move |seed| seed % 4 == part)
 }
 
-fn every_answer_is_right(part: u64) {
-    let (mut searches, mut refused) = (0, BTreeMap::new());
-    for seed in seeds(part) {
-        let (s, r) = run(seed, None).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+fn every_answer_is_right(part: u64, wide: bool) {
+    let (mut searches, mut evicted, mut refused) = (0, 0, BTreeMap::new());
+    for seed in seeds(part, if wide { 16 } else { 48 }) {
+        let (s, e, r) = run(seed, None, wide).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         searches += s;
+        evicted += e;
         for (why, count) in r {
             *refused.entry(why).or_insert(0) += count;
         }
     }
-    say(&format!("of {searches} searches refused: {refused:?}"));
+    say(&format!(
+        "of {searches} searches refused: {refused:?}; {evicted} pages went"
+    ));
+    assert_eq!(evicted > 0, wide);
     let refused: u64 = refused.values().sum();
     assert!(refused * 5 <= searches, "more than a fifth");
 }
 
 #[test]
 fn every_answer_is_right_in_calm() {
-    every_answer_is_right(0);
+    every_answer_is_right(0, false);
+}
+
+#[test]
+fn every_answer_is_right_by_page_in_calm() {
+    every_answer_is_right(0, true);
 }
 
 #[test]
 fn every_answer_is_right_with_revokes_and_little_memory() {
-    every_answer_is_right(1);
+    every_answer_is_right(1, false);
+}
+
+#[test]
+fn every_answer_is_right_by_page_with_revokes_and_little_memory() {
+    every_answer_is_right(1, true);
 }
 
 #[test]
 fn every_answer_is_right_with_a_failing_store() {
-    every_answer_is_right(2);
+    every_answer_is_right(2, false);
+}
+
+#[test]
+fn every_answer_is_right_by_page_with_a_failing_store() {
+    every_answer_is_right(2, true);
 }
 
 #[test]
 fn every_answer_is_right_with_all_of_it() {
-    every_answer_is_right(3);
+    every_answer_is_right(3, false);
+}
+
+#[test]
+fn every_answer_is_right_by_page_with_all_of_it() {
+    every_answer_is_right(3, true);
 }
 
 /// Some run fails, and for what the fault did.
 fn is_found(fault: Fault, by: &str) {
     let found = (1..=200).find(|seed| {
-        let run = catch_unwind(AssertUnwindSafe(|| run(*seed, Some(fault))));
+        let run = catch_unwind(AssertUnwindSafe(|| run(*seed, Some(fault), false)));
         let said = match run {
             Ok(Ok(_)) => return false,
             Ok(Err(e)) => e,

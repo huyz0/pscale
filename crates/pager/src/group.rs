@@ -1,6 +1,6 @@
 //! The spaces of one database, as those who read them and those who fill them see them.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::error::Error;
 use std::fmt;
 use std::ops::Range;
@@ -191,17 +191,8 @@ impl Group {
         let id = state.next;
         state.next += 1;
         state.usage.pinned += there.len();
-        let member = Member {
-            region: Arc::clone(&region),
-            source: Arc::clone(&source),
-            flags: Arc::clone(&flags),
-            pages: are,
-            waits: BTreeMap::new(),
-            zeros: BTreeSet::new(),
-            failure: None,
-            watches: BTreeMap::new(),
-            alarm: None,
-        };
+        let (of, from) = (Arc::clone(&region), Arc::clone(&source));
+        let member = Member::new(of, from, Arc::clone(&flags), are);
         state.members.insert(id, member);
         drop(state);
         let entry = Entry {
@@ -227,8 +218,12 @@ impl Group {
         spaces: impl IntoIterator<Item = &'a Space>,
     ) -> Result<Watch, PageError> {
         let now = Instant::now();
-        let ours = |space: &&Space| Arc::ptr_eq(&space.group.0, &self.0);
-        let spaces: Vec<&Space> = spaces.into_iter().inspect(|s| assert!(ours(s))).collect();
+        // Most often an index has fewer.
+        let mut ids = Vec::with_capacity(16);
+        for space in spaces {
+            assert!(Arc::ptr_eq(&space.group.0, &self.0));
+            ids.push(space.id);
+        }
         let mut state = self.0.lock();
         let s = &mut *state;
         if let Some(why) = &s.closed {
@@ -236,15 +231,15 @@ impl Group {
         }
         let watch = s.next;
         s.next += 1;
-        let mut watching = Watch {
+        let watching = Watch {
             group: self.clone(),
             watch,
-            spaces: Vec::new(),
+            spaces: ids,
             failed: Arc::default(),
         };
         let mut refused = None;
-        for space in spaces {
-            let Some(member) = s.members.get_mut(&space.id) else {
+        for id in &watching.spaces {
+            let Some(member) = s.members.get_mut(id) else {
                 continue;
             };
             if let Some(failure) = &member.failure {
@@ -264,8 +259,7 @@ impl Group {
                 began: now,
                 failed: Arc::clone(&watching.failed),
             };
-            member.watches.insert(watch, looking);
-            watching.spaces.push(space.id);
+            member.look(watch, looking);
         }
         // First the lock, which the end of a watch takes.
         drop(state);
@@ -344,7 +338,7 @@ impl Space {
 
     /// Fetches those of `pages` that are missing, together, as far as there is room. Returns at once.
     pub fn announce(&self, pages: Range<usize>) {
-        self.group.0.announce(self.id, &self.flags, pages);
+        self.group.0.announce(self.id, &self.flags, pages, &mut 0);
     }
 
     /// Whether all of `pages` are there.
@@ -413,7 +407,7 @@ impl Drop for Watch {
         let mut state = self.group.0.lock();
         for id in &self.spaces {
             if let Some(member) = state.members.get_mut(id) {
-                member.watches.remove(&self.watch);
+                member.look_away(self.watch);
             }
         }
     }

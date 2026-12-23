@@ -206,7 +206,8 @@ impl<'k> PackWriter<'k> {
         }
     }
 
-    /// Has segments of more than `bytes` read a page at a time. Without this, none is.
+    /// Has segments of more than `bytes` read a page at a time, but for those with a graph of vectors.
+    /// Without this, none is.
     #[must_use]
     pub fn with_whole_max(mut self, bytes: u64) -> Self {
         self.whole_max = bytes;
@@ -256,7 +257,8 @@ impl<'k> PackWriter<'k> {
             return Err(Error::TooLarge("the files of a search segment"));
         }
         let bytes: u64 = files.iter().map(|(_, bytes)| bytes.len() as u64).sum();
-        let layout = Layout::new(self.out.len() as u64, files, bytes > self.whole_max);
+        let pages = bytes > self.whole_max && region::may_page(files);
+        let layout = Layout::new(self.out.len() as u64, files, pages);
         let region = layout.region;
         if region.offset + region.stored() > MAX_PACK {
             return Err(Error::TooLarge("a search pack"));

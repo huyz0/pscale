@@ -74,10 +74,7 @@ impl Shared {
         }
         // Whose fault it is, is not known. By the oldest watch, one search that takes longer than the
         // limit would fail every other that misses a page.
-        let began = member
-            .watches
-            .last_key_value()
-            .map_or(now, |(_, watch)| watch.began);
+        let began = member.newest().unwrap_or(now);
         let until = *member
             .waits
             .entry(page)
@@ -136,22 +133,28 @@ impl Shared {
         starts.push((Arc::clone(&member.source), fills.collect()));
     }
 
-    /// Fetches those of `pages` that are missing, as far as there is room.
-    pub fn announce(self: &Arc<Self>, id: u64, flags: &Flags, pages: Range<usize>) {
+    /// Fetches those of `pages` that are missing, as far as there is room. `asked` counts what
+    /// was fetched of all that is announced together.
+    pub fn announce(
+        self: &Arc<Self>,
+        id: u64,
+        flags: &Flags,
+        pages: Range<usize>,
+        asked: &mut usize,
+    ) {
         let mut pages = pages.start..pages.end.min(flags.0.len());
         // Most often all are there, which takes no lock.
         let Some(first) = pages.find(|page| !flags.use_page(*page)) else {
             return;
         };
         let mut next = Some(first..pages.end);
-        let mut asked = 0;
         while let Some(pages) = next {
-            next = self.announce_some(id, flags, pages, &mut asked);
+            next = self.announce_some(id, flags, pages, asked);
         }
     }
 
     /// Announces the first of `pages`, until as many others had to go for them as may in one turn.
-    /// Returns those that are left. `asked` counts what the whole announcement fetches.
+    /// Returns those that are left.
     fn announce_some(
         self: &Arc<Self>,
         id: u64,

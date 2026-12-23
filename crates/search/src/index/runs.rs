@@ -115,6 +115,9 @@ pub(super) struct Runs {
     pub(super) horizon: u64,
     /// A merge is under way.
     pub(super) merging: bool,
+    /// Segments could not be read by page: they stay whole until the set changes, so that not every call
+    /// of [`SearchIndex::follow`] reads them once more.
+    pub(super) unread: bool,
 }
 
 impl Runs {
@@ -128,7 +131,23 @@ impl Runs {
             reached,
             horizon: index.horizon,
             merging: false,
+            unread: false,
         }
+    }
+
+    /// It has all that the set's `index` has.
+    pub(super) fn saw(&mut self, index: &Index) {
+        self.unread &= self.reached == index.reached;
+        self.reached = index.reached;
+        self.horizon = self.horizon.max(index.horizon);
+    }
+
+    /// Refuses a merge while another is under way, or the set lacks one.
+    pub(super) fn may_merge(&self) -> Result<()> {
+        if self.merging || self.saved.iter().any(|r| !r.sources.is_empty()) {
+            return Err(IndexError::Stale("another merge is under way"));
+        }
+        Ok(())
     }
 
     /// The merge that the set lacks.
@@ -178,6 +197,8 @@ impl SearchIndex {
         let dir = self.directory();
         let configure = &self.definition.configure;
         let sealed = guarded(|| live.inner.seal_with(&dir, horizon, |w| configure(w)))?;
+        // The ends in it are of versions that heads have.
+        self.files.check()?;
         live.settle()?;
         let Some(stats) = sealed else {
             return Ok(None);

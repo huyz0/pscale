@@ -110,28 +110,63 @@ impl Pager {
         (page < entry.pages).then(|| (entry.clone(), page))
     }
 
-    /// Announces `bytes`, if a space has them ([`Space::announce`](crate::Space::announce)): for a
-    /// reader that knows its files by their slices only.
-    pub fn announce(&self, bytes: &[u8]) {
-        if let Some((entry, pages)) = self.pages(bytes)
-            && let Some(group) = entry.group.upgrade()
+    /// Announces `ranges` as far as spaces have them ([`Space::announce`](crate::Space::announce)), all at
+    /// once: for a reader that knows its files by their slices only.
+    pub fn announce(&self, ranges: &[&[u8]]) {
+        let mut missing = Missing::new();
         {
-            group.announce(entry.id, &entry.flags, pages);
+            let spaces = self.spaces.read().unwrap_or_else(|e| e.into_inner());
+            // Most often they are all of one space, and all there.
+            let mut last = None;
+            for bytes in ranges {
+                let Some((space, pages)) = pages(&spaces, last, bytes) else {
+                    continue;
+                };
+                last = Some(space);
+                let (base, entry) = space;
+                if !entry.flags.use_pages(pages.clone()) {
+                    let of = missing.entry(base);
+                    of.or_insert_with(|| (entry.clone(), vec![])).1.push(pages);
+                }
+            }
         }
+        fetch(missing);
+    }
+
+    /// [`Self::announce`] for `ranges` (offset, length) of a `file` that lies in one space. Whether
+    /// all of them were there.
+    pub fn announce_in(&self, file: &[u8], ranges: &[(usize, usize)]) -> bool {
+        let mut missing = Vec::new();
+        let (base, entry) = {
+            let spaces = self.spaces.read().unwrap_or_else(|e| e.into_inner());
+            let Some(((base, entry), _)) = pages(&spaces, None, file) else {
+                return false;
+            };
+            let from = file.as_ptr() as usize - base;
+            for &(at, len) in ranges {
+                let end = at.saturating_add(len).min(file.len());
+                if at >= end {
+                    continue;
+                }
+                let pages = (from + at) / PAGE..(from + end - 1) / PAGE + 1;
+                if !entry.flags.use_pages(pages.clone()) {
+                    missing.push(pages);
+                }
+            }
+            if missing.is_empty() {
+                return true;
+            }
+            (base, entry.clone())
+        };
+        fetch(Missing::from([(base, (entry, missing))]));
+        false
     }
 
     /// Whether all of `bytes` are there, if a space has them.
     pub fn resident(&self, bytes: &[u8]) -> Option<bool> {
-        let (entry, pages) = self.pages(bytes)?;
+        let spaces = self.spaces.read().unwrap_or_else(|e| e.into_inner());
+        let ((_, entry), pages) = pages(&spaces, None, bytes)?;
         Some(entry.flags.here(pages))
-    }
-
-    fn pages(&self, bytes: &[u8]) -> Option<(Entry, Range<usize>)> {
-        let at = bytes.as_ptr() as usize;
-        let last = at + bytes.len().checked_sub(1)?;
-        let (entry, first) = self.find(at)?;
-        let end = first + (last / PAGE - at / PAGE) + 1;
-        Some((entry, first..end))
     }
 
     pub(crate) fn add(&self, base: usize, entry: Entry) {
@@ -148,4 +183,46 @@ impl Pager {
     pub fn group(self: &Arc<Self>, pages: usize, settings: crate::Settings) -> Group {
         Group::new(Arc::clone(self), pages, settings)
     }
+}
+
+type Placed<'a> = (usize, &'a Entry);
+
+/// Pages to fetch, some of them missing, of the space at each address.
+type Missing = BTreeMap<usize, (Entry, Vec<Range<usize>>)>;
+
+/// Fetches what is missing of these, neighbours together. None pushes out another.
+fn fetch(missing: Missing) {
+    let mut asked = BTreeMap::new();
+    for (entry, mut ranges) in missing.into_values() {
+        let Some(group) = entry.group.upgrade() else {
+            continue;
+        };
+        ranges.sort_unstable_by_key(|pages| pages.start);
+        let asked = asked.entry(entry.group.as_ptr()).or_insert(0);
+        let mut ranges = ranges.into_iter().peekable();
+        while let Some(mut pages) = ranges.next() {
+            while let Some(next) = ranges.next_if(|next| next.start <= pages.end) {
+                pages.end = pages.end.max(next.end);
+            }
+            group.announce(entry.id, &entry.flags, pages, asked);
+        }
+    }
+}
+
+/// The space that has `bytes`, which may be `last`, and their pages.
+#[inline]
+fn pages<'a>(
+    spaces: &'a BTreeMap<usize, Entry>,
+    last: Option<Placed<'a>>,
+    bytes: &[u8],
+) -> Option<(Placed<'a>, Range<usize>)> {
+    let at = bytes.as_ptr() as usize;
+    let end = at + bytes.len().checked_sub(1)?;
+    let has = |(base, entry): &Placed<'_>| at >= *base && (at - base) / PAGE < entry.pages;
+    let space = last.filter(has).or_else(|| {
+        let (base, entry) = spaces.range(..=at).next_back()?;
+        Some((*base, entry)).filter(has)
+    })?;
+    let base = space.0;
+    Some((space, (at - base) / PAGE..(end - base) / PAGE + 1))
 }

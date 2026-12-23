@@ -15,7 +15,7 @@ use lucene_store::{
 use pscale_blob::BlobError;
 use pscale_pager::Space;
 
-use crate::memory::{Held, Kept, Room};
+use crate::memory::{Kept, Locked, Room};
 use crate::pack::{PackWriter, Placed};
 use crate::{Error, Result};
 
@@ -32,7 +32,7 @@ enum Body {
     Paged {
         space: Space,
         /// The memory of what stays.
-        _head: Held,
+        _head: Locked,
     },
 }
 
@@ -104,7 +104,7 @@ impl PackDirectory {
     pub(crate) fn paged(
         room: Room,
         space: Space,
-        head: Held,
+        head: Locked,
         files: Vec<(String, Range<usize>)>,
     ) -> Self {
         Self::with(room, Some(Body::Paged { space, _head: head }), files)
