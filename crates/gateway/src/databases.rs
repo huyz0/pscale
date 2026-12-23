@@ -26,7 +26,10 @@ pub type Asked<'a, T> = Pin<Box<dyn Future<Output = Result<T, PgError>> + Send +
 pub trait Elsewhere: Send + Sync {
     /// Where database `name` is, `None` if there is none.
     fn find<'a>(&'a self, name: &'a str) -> Asked<'a, Option<Home>>;
-    /// Creates database `name`, in group `anchor` if one is named.
+    /// Looks for the node that serves the directory, for the next [`create`](Self::create).
+    fn seek(&self) -> Asked<'_, ()>;
+    /// Creates database `name`, in group `anchor` if one is named. It may be done though nobody waits
+    /// for it any more.
     fn create<'a>(&'a self, name: &'a str, anchor: Option<u64>) -> Asked<'a, ()>;
 }
 
@@ -110,7 +113,7 @@ impl Databases {
     }
 
     /// What this node remembers of database `name`.
-    pub fn known(&self, name: &str) -> Option<Home> {
+    fn known(&self, name: &str) -> Option<Home> {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         known.get(name).copied()
     }
@@ -128,7 +131,8 @@ impl Databases {
         if let Ok(Some(home)) = found {
             let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
             if known.len() >= KNOWN {
-                known.pop_first();
+                // Those in use are soon back.
+                known.clear();
             }
             known.insert(name.into(), home);
         }
@@ -155,9 +159,18 @@ impl Databases {
         }
     }
 
-    /// Whether one that serves the directory may be found at another time.
-    pub(crate) fn may_wait(&self) -> bool {
+    /// Whether another node may serve the directory.
+    pub(crate) fn is_shared(&self) -> bool {
         self.elsewhere.is_some()
+    }
+
+    /// Looks for who serves the directory: what may take long before a [`create`](Self::create), and
+    /// changes nothing.
+    pub(crate) async fn seek(&self) -> Result<(), PgError> {
+        match &self.elsewhere {
+            Some(to) if !self.store.as_ref().is_some_and(Store::serves) => to.seek().await,
+            _ => Ok(()),
+        }
     }
 
     /// The same if this node serves the directory; else `57P03`.

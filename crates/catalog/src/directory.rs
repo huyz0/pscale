@@ -7,10 +7,13 @@ use pscale_txn::{BeginOptions, Insert, Isolation};
 use tokio::sync::Mutex;
 
 use crate::Error;
-use crate::stored::{At, Cursor, DATABASES, corrupt, text};
+use crate::stored::{ANCHORS, At, Cursor, DATABASES, corrupt, text};
 
 /// The directory's own database; those of users follow. Database 0 is the storage path's.
 const DIRECTORY: u64 = 1;
+
+/// The group that keeps the directory, and every database that no row says is elsewhere.
+const FIRST: u64 = 1;
 
 /// Where a database is, which never changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +38,7 @@ impl Directory {
         let mut next = DIRECTORY + 1;
         let rows = DATABASES.all(&txn, DIRECTORY, At::Latest, None).await?;
         for row in rows.iter() {
-            next = next.max(home_of(row)?.id + 1);
+            next = next.max(id_of(row)? + 1);
         }
         drop(txn);
         Ok(Directory {
@@ -44,12 +47,21 @@ impl Directory {
         })
     }
 
-    /// Where the database `name` is, `None` if there is none. One read in memory.
+    /// Where the database `name` is, `None` if there is none. Two reads in memory.
     pub async fn find(&self, name: &str) -> Result<Option<Home>, Error> {
-        let row = DATABASES
-            .latest(&begin(&self.store)?, DIRECTORY, &[text(name)])
-            .await?;
-        row.map(home_of).transpose()
+        let txn = begin(&self.store)?;
+        let row = DATABASES.latest(&txn, DIRECTORY, &[text(name)]).await?;
+        let Some(id) = row.map(id_of).transpose()? else {
+            return Ok(None);
+        };
+        // Written with the name, so it is there if the name is.
+        let row = ANCHORS.latest(&txn, DIRECTORY, &[number(id)?]).await?;
+        let group = row.map_or(Ok(FIRST), |row| {
+            let mut c = Cursor::new(row);
+            c.long()?;
+            c.long()
+        })?;
+        Ok(Some(Home { id, group }))
     }
 
     /// `CREATE DATABASE`, in a transaction of its own. `anchor` picks the group by the id.
@@ -60,8 +72,7 @@ impl Directory {
             id,
             group: anchor(id),
         };
-        let number = |n| i64::try_from(n).map(Datum::Int8).map_err(|_| corrupt());
-        let row = [text(name), number(id)?, number(home.group)?];
+        let row = [text(name), number(id)?];
         let (key, value) = (DATABASES.key(DIRECTORY, &row)?, DATABASES.value(&row)?);
         let txn = begin(&self.store)?;
         if txn.insert_unique(&key, &value).await? == Insert::Exists {
@@ -70,6 +81,9 @@ impl Directory {
                 format!("database \"{name}\" already exists"),
             )
             .into());
+        }
+        if home.group != FIRST {
+            ANCHORS.put(&txn, DIRECTORY, &[number(id)?, number(home.group)?])?;
         }
         // Whatever the commit's outcome, the id is not given again.
         *next += 1;
@@ -83,11 +97,12 @@ fn begin(store: &Store) -> Result<Txn, Error> {
     Ok(store.begin(opts, Limits::default())?)
 }
 
-fn home_of(row: Vec<Datum>) -> Result<Home, Error> {
+fn number(n: u64) -> Result<Datum, Error> {
+    i64::try_from(n).map(Datum::Int8).map_err(|_| corrupt())
+}
+
+fn id_of(row: Vec<Datum>) -> Result<u64, Error> {
     let mut c = Cursor::new(row);
     c.text()?;
-    Ok(Home {
-        id: c.long()?,
-        group: c.long()?,
-    })
+    c.long()
 }

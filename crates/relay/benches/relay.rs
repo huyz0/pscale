@@ -23,11 +23,17 @@ type Way = Arc<OnceLock<Weak<Network>>>;
 struct Second(Way);
 
 impl Nodes for Second {
-    async fn serving(&self, _: &str) -> Option<NodeId> {
+    type Home = ();
+
+    async fn find(&self, _: &str) -> Option<()> {
+        Some(())
+    }
+
+    async fn serving(&self, (): &()) -> Option<NodeId> {
         Some(2)
     }
 
-    fn is_still(&self, _: &str, _: NodeId) -> bool {
+    fn is_still(&self, (): &(), _: NodeId) -> bool {
         true
     }
 

@@ -165,6 +165,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
         W: AsyncWrite + Send + Unpin,
     {
         let mut since = Instant::now();
+        let mut home = None;
         loop {
             // What a session gave back is large only if it began with a large message.
             if c.held.is_none() {
@@ -178,7 +179,15 @@ impl<S: Service, N: Nodes> Relay<S, N> {
                 refuse(&mut c.to, &nobody()).await?;
                 return Ok(());
             }
-            let Some(at) = self.nodes.serving(&c.startup.database).await else {
+            // One that is not there yet may be at the next look.
+            if home.is_none() || !c.began {
+                home = self.nodes.find(&c.startup.database).await;
+            }
+            let at = match &home {
+                Some(home) => self.nodes.serving(home).await.map(|n| (n, home)),
+                None => None,
+            };
+            let Some((at, home)) = at else {
                 sleep(LOOK).await;
                 continue;
             };
@@ -186,7 +195,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             let next = if at == self.me {
                 self.here(&mut c, &mut from, &mut rng).await?
             } else {
-                self.there(at, &mut c, &mut from).await?
+                self.there((at, home), &mut c, &mut from).await?
             };
             match next {
                 (Next::Over, _) => return Ok(()),
@@ -255,7 +264,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
     /// Has node `at` run the session, and passes on what both sides say.
     async fn there<R, W>(
         &self,
-        at: NodeId,
+        (at, home): (NodeId, &N::Home),
         c: &mut Client<W>,
         from: &mut R,
     ) -> io::Result<(Next, bool)>
@@ -298,13 +307,13 @@ impl<S: Service, N: Nodes> Relay<S, N> {
         if !discard(&mut c.discard, &mut c.input, from).await? {
             return Ok((Next::Over, true));
         }
-        self.pass(at, &channel, c, from).await
+        self.pass((at, home), &channel, c, from).await
     }
 
     /// Passes on what the client and node at the other end of `channel` say, until one is done or lost.
     async fn pass<R, W>(
         &self,
-        at: NodeId,
+        (at, home): (NodeId, &N::Home),
         channel: &Channel,
         c: &mut Client<W>,
         from: &mut R,
@@ -320,8 +329,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             ended: AtomicBool::new(false),
             idle: AtomicBool::new(c.status == TxStatus::Idle),
         };
-        let database = c.startup.database.clone();
-        let there = || self.nodes.is_still(&database, at);
+        let there = || self.nodes.is_still(home, at);
         c.settled();
         let (mut input, mut held) = (std::mem::take(&mut c.input), c.held.take());
         let end = tokio::select! {

@@ -34,11 +34,15 @@ pub use said::KINDS;
 
 /// The nodes a session may run at.
 pub trait Nodes: Send + Sync + 'static {
-    /// The node that serves `database`, none if that cannot be told now. It may ask others, but not
-    /// for long. For a database that nobody has, any node whose service says so.
-    fn serving(&self, database: &str) -> impl Future<Output = Option<NodeId>> + Send;
+    /// What tells where a database's data is, which never changes.
+    type Home: Send + Sync;
+    /// Where `database` is, none if that cannot be told now. It may ask others, but not for long. For
+    /// a database that nobody has, anything that leads to a node whose service says so.
+    fn find(&self, database: &str) -> impl Future<Output = Option<Self::Home>> + Send;
+    /// The node that serves `home`, none if that cannot be told now. It may ask, too.
+    fn serving(&self, home: &Self::Home) -> impl Future<Output = Option<NodeId>> + Send;
     /// Whether that is still `node`, as far as this one knows.
-    fn is_still(&self, database: &str, node: NodeId) -> bool;
+    fn is_still(&self, home: &Self::Home, node: NodeId) -> bool;
     /// A channel to `node`, if it is reached.
     fn open(&self, node: NodeId) -> Option<Channel>;
 }

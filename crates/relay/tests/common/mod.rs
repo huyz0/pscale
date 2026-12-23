@@ -28,11 +28,17 @@ pub struct Ways {
 }
 
 impl Nodes for Ways {
-    async fn serving(&self, _: &str) -> Option<NodeId> {
+    type Home = ();
+
+    async fn find(&self, _: &str) -> Option<()> {
+        Some(())
+    }
+
+    async fn serving(&self, (): &()) -> Option<NodeId> {
         self.world.lock().leader
     }
 
-    fn is_still(&self, _: &str, node: NodeId) -> bool {
+    fn is_still(&self, (): &(), node: NodeId) -> bool {
         self.world.lock().leader == Some(node)
     }
 

@@ -116,7 +116,10 @@ impl Guide {
     }
 
     async fn ask_voters(&self, group: GroupId, way: &Way) -> Option<u64> {
-        let mut next: VecDeque<u64> = self.known(group).into_iter().collect();
+        let last = self.known(group);
+        // One that is only slow is not to lose its sessions here.
+        let mut slow = None;
+        let mut next: VecDeque<u64> = last.into_iter().collect();
         next.extend(&way.voters);
         let mut done = Vec::new();
         while let Some(n) = next.pop_front() {
@@ -129,10 +132,11 @@ impl Guide {
                 Ok(Answer::NotHere(Some(other))) if way.voters.contains(&other) => {
                     next.push_front(other);
                 }
+                Err(Silent::Lost) if last == Some(n) => slow = last,
                 _ => {}
             }
         }
-        None
+        slow
     }
 
     async fn ask(&self, node: u64, q: &Question, wait: Duration) -> Result<Answer, Silent> {
@@ -193,9 +197,9 @@ impl Guide {
         }
     }
 
-    /// Asks whoever serves the directory.
+    /// Asks whoever serves the directory, as far as is known.
     async fn directory(&self, q: Question, wait: Duration) -> Result<Answer, PgError> {
-        let to = self.serving(DIRECTORY).await;
+        let to = self.known(DIRECTORY);
         let to = to.filter(|n| *n != self.links.node()).ok_or_else(nobody)?;
         match self.ask(to, &q, wait).await {
             Ok(Answer::Failed(code, message)) => Err(PgError::error(code, message)),
@@ -217,10 +221,21 @@ pub(crate) struct Directory(pub(crate) Arc<Guide>);
 impl Elsewhere for Directory {
     fn find<'a>(&'a self, name: &'a str) -> Asked<'a, Option<Home>> {
         Box::pin(async move {
+            self.seek().await?;
             match self.0.directory(Question::Find(name.into()), SAY).await? {
                 Answer::Found(home) => Ok(home),
                 _ => Err(nobody()),
             }
+        })
+    }
+
+    fn seek(&self) -> Asked<'_, ()> {
+        Box::pin(async move {
+            self.0
+                .serving(DIRECTORY)
+                .await
+                .map(|_| ())
+                .ok_or_else(nobody)
         })
     }
 
@@ -237,18 +252,27 @@ pub(crate) struct Ways {
 }
 
 impl Nodes for Ways {
-    async fn serving(&self, database: &str) -> Option<u64> {
+    /// A database's group; none if there is no such database, which this node can say as well as another.
+    type Home = Option<GroupId>;
+
+    async fn find(&self, database: &str) -> Option<Self::Home> {
         match self.gateway.databases().find(database).await {
-            Ok(Some(home)) => self.guide.serving(home.group).await,
+            Ok(home) => Some(home.map(|h| h.group)),
             Err(e) if e.code == code::CANNOT_CONNECT_NOW => None,
-            // This node can tell the client as well as another.
-            Ok(None) | Err(_) => Some(self.guide.links.node()),
+            // It will fail for the session too, and tell the client why.
+            Err(_) => Some(None),
         }
     }
 
-    fn is_still(&self, database: &str, node: u64) -> bool {
-        let home = self.gateway.databases().known(database);
-        home.is_some_and(|h| self.guide.known(h.group) == Some(node))
+    async fn serving(&self, home: &Self::Home) -> Option<u64> {
+        match home {
+            Some(group) => self.guide.serving(*group).await,
+            None => Some(self.guide.links.node()),
+        }
+    }
+
+    fn is_still(&self, home: &Self::Home, node: u64) -> bool {
+        home.is_some_and(|g| self.guide.known(g) == Some(node))
     }
 
     fn open(&self, node: u64) -> Option<Channel> {

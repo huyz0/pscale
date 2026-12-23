@@ -3002,7 +3002,7 @@ session run, and how do a database's tables come to lie in several groups?
 - **So only one process runs a database's SQL.** The catalog cache, plan cache and counters (table ids, hidden
   row ids) stay as OQ-57 has them, thrown away and seeded again at each new term of the anchor group.
 - **The directory is group 1's,** and any node asks its leader to find or create a database; only that
-  leader gives out ids. A database's row names its anchor group: the one asked for, or by default one chosen by
+  leader gives out ids. It names each database's anchor group: the one asked for, or by default one chosen by
   rendezvous hashing of its id. Since it never changes, a node asks for it once. `CREATE DATABASE d WITH anchor = n` names one.
 - **The transaction handle spans groups, not the executor.** `Txn` finds the group of a key by its table and
   opens a part there at the first touch: a call on this node's replica, or a request to the node that

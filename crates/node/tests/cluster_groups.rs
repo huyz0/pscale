@@ -11,6 +11,9 @@ mod nodes;
 #[allow(dead_code)]
 mod running;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
 use client::Client;
 use nodes::Nodes;
 
@@ -151,7 +154,7 @@ fn no_database_is_made_while_nobody_has_the_directory() {
     assert_eq!(rows(&mut nodes.client_of(3, "b"), "select 1"), ["1"]);
     let create = |c: &mut Client| c.send(b'Q', b"create database x\0");
     create(&mut c);
-    assert!(!c.answers(std::time::Duration::from_secs(5)));
+    assert!(!c.answers(Duration::from_secs(5)));
     c.cancel();
     let e = c.until_ready();
     assert!(e[0].contains("57014") && e[1] == "ready I", "{e:?}");
@@ -161,4 +164,57 @@ fn no_database_is_made_while_nobody_has_the_directory() {
     create(&mut c);
     nodes.start(1);
     assert_eq!(c.until_ready(), ["done CREATE DATABASE", "ready I"]);
+}
+
+/// Made at the same time by sessions of other groups while the directory's leader is lost, databases
+/// are apart, and none is said to be there already or not to be done when it may be.
+#[test]
+fn databases_made_at_once_are_apart() {
+    let mut nodes = Nodes::in_groups("groups-once", 5, &format!("{GROUPS}group 3 5\n"));
+    let mut c = nodes.client(5);
+    ok(
+        &mut c,
+        "create database c with anchor = 3",
+        "CREATE DATABASE",
+    );
+    let clients: Vec<_> = (0..4).map(|_| nodes.client_of(5, "c")).collect();
+    let stop = AtomicBool::new(false);
+    let work = |w: usize, mut c: Client| {
+        let mut made = Vec::new();
+        for i in 0.. {
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            let name = format!("d{w}x{i}");
+            match &*c.query(&format!("create database {name}"))[0] {
+                "done CREATE DATABASE" => made.push(name),
+                // The lost one says so if it was certainly not done.
+                e => assert!(e.contains("08007") || e.contains("40001"), "{e}"),
+            }
+        }
+        made
+    };
+    let made: Vec<String> = std::thread::scope(|s| {
+        let work = &work;
+        let clients = clients.into_iter().enumerate();
+        let workers: Vec<_> = clients.map(|(w, c)| s.spawn(move || work(w, c))).collect();
+        for _ in 0..3 {
+            std::thread::sleep(Duration::from_millis(400));
+            let leader = nodes.leader_of(1);
+            nodes.stop(leader);
+            nodes.leader_of(1);
+            nodes.start(leader);
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        stop.store(true, Ordering::Relaxed);
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().unwrap())
+            .collect()
+    });
+    assert!(made.len() > 40, "{}", made.len());
+    for (i, name) in made.iter().enumerate() {
+        let mut c = nodes.client_of(1 + i as u64 % 5, name);
+        ok(&mut c, "create table one (a int)", "CREATE TABLE");
+    }
 }

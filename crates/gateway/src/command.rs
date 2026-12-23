@@ -183,10 +183,17 @@ impl Session {
     async fn create_database(&mut self, name: &str, anchor: Option<u64>) -> Result<()> {
         let start = self.node.now();
         loop {
-            // Not under `unless`: what another node was asked for may be done.
-            let made = self.node.databases.create(name, anchor).await;
+            let sought = async {
+                let r = self.node.databases.seek().await;
+                Ok::<_, PgError>(r)
+            };
+            let made = match self.stop.unless(sought).await? {
+                // Not under `unless`: what another node was asked for may be done.
+                Ok(()) => self.node.databases.create(name, anchor).await,
+                e => e,
+            };
             let nobody = |e: &PgError| e.code == pscale_wire::code::CANNOT_CONNECT_NOW;
-            if !(self.node.databases.may_wait() && made.as_ref().is_err_and(nobody)) {
+            if !(self.node.databases.is_shared() && made.as_ref().is_err_and(nobody)) {
                 return Ok(made?);
             }
             if self.node.now() - start > DIRECTORY_WAIT {

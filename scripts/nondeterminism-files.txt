@@ -39,6 +39,7 @@ crates/node/src/said.rs  the binary's messages on standard error, one a while, b
 crates/node/tests/cluster.rs  real nodes over TCP, waited for by Instant
 crates/node/tests/cluster_kill.rs  real processes killed under load, timed by Instant
 crates/node/tests/cluster_sessions.rs  clients on threads while nodes stop
+crates/node/tests/cluster_groups.rs  clients on threads while nodes stop
 crates/node/tests/support/nodes.rs  real nodes, waited for by Instant
 crates/relay/src/front.rs  a client's cancel key from the module's DRBG (ModuleRandom), and waiting for a node by Tokio's Instant, which tests pause
 crates/relay/src/host.rs  the DRBG that a connection wants
