@@ -60,6 +60,11 @@ pub fn start(settings: Settings) -> Running {
 
 /// A store that writes its rows to files.
 pub fn over_files(store: pscale_store::Settings) -> Store {
+    over_cell(store).0
+}
+
+/// The same, with the process's cell.
+pub fn over_cell(store: pscale_store::Settings) -> (Store, cell::Cell) {
     let mut cell = cell::Cell::default();
     if store.txn.fold_bytes > 4 << 10 {
         let policy = cell.fold.policy;
@@ -67,7 +72,7 @@ pub fn over_files(store: pscale_store::Settings) -> Store {
         cell.fold.policy = policy;
         cell.cache_bytes = 64 << 20;
     }
-    cell.open(store)
+    (cell.open(store), cell)
 }
 
 pub fn start_on(store: Store, settings: Settings) -> Running {

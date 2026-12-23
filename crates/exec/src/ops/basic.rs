@@ -98,6 +98,8 @@ impl Operator for ValuesOp {
         &self.schema
     }
 
+    fn rest(&mut self) {}
+
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         cx.check()?;
         if self.at >= self.rows.len() {
@@ -185,6 +187,10 @@ impl Filter {
 impl Operator for Filter {
     fn schema(&self) -> &Arc<Schema> {
         self.input.schema()
+    }
+
+    fn rest(&mut self) {
+        self.input.rest();
     }
 
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
@@ -359,6 +365,10 @@ impl Operator for Project {
             cut.column = self.picks[cut.column];
             self.input.cut(cut);
         }
+    }
+
+    fn rest(&mut self) {
+        self.input.rest();
     }
 
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {

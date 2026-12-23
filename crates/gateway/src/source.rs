@@ -228,6 +228,11 @@ impl Chunks {
         Ok(Some(self.next - 1))
     }
 
+    /// Holds no page of the cache and no file until the next row is asked for, which may be long.
+    fn rest(&mut self) {
+        self.chunk.rest();
+    }
+
     /// Ends the scan with the chunk held and gives the rest of it in parts, each a scan of its
     /// own; none if it is short.
     fn split(&mut self) -> Result<Vec<Chunks>> {
@@ -274,6 +279,10 @@ impl RowCursor for Rows {
         Ok(self.0.advance()?.map(|i| self.0.chunk.row(i).1))
     }
 
+    fn rest(&mut self) {
+        self.0.rest();
+    }
+
     fn split(&mut self) -> Result<Vec<Cursor>> {
         let parts = self.0.split()?;
         Ok(parts
@@ -312,6 +321,10 @@ impl RowCursor for Indexed {
             return Err(corrupt("an index entry without its row"));
         }
         Ok(Some(&self.row))
+    }
+
+    fn rest(&mut self) {
+        self.entries.rest();
     }
 
     fn split(&mut self) -> Result<Vec<Cursor>> {

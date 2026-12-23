@@ -41,6 +41,8 @@ pub struct Cell {
     pub endpoint: Option<Arc<dyn Transport>>,
     /// The current process's client.
     pub blob: Option<Blob>,
+    /// The cache of each process so far.
+    pub caches: Vec<Cache>,
 }
 
 /// Files of a few blocks, merged at every second one.
@@ -94,6 +96,7 @@ impl Default for Cell {
             cache_bytes: 1 << 20,
             endpoint: None,
             blob: None,
+            caches: Vec::new(),
         }
     }
 }
@@ -113,6 +116,7 @@ impl Cell {
             cache_bytes: self.cache_bytes,
             endpoint: self.endpoint.clone(),
             blob: None,
+            caches: Vec::new(),
         }
     }
 
@@ -148,6 +152,7 @@ impl Cell {
         };
         let cache = Cache::new(blob.clone(), None, &cache).unwrap();
         self.blob = Some(blob.clone());
+        self.caches.push(cache.clone());
         let seed = self.seed.clone();
         Shared {
             manifests: Arc::new(ObjectManifests::new(blob.clone())),

@@ -118,8 +118,9 @@ impl Sections for CachedObject {
         CachedObject::read_suffix(self, len).await.map_err(blob)
     }
 
-    /// One round: the handles that are not at hand coalesce as [`crate::Uncached`] coalesces them,
-    /// and each run is one `read_blocks_decoded` (one GET for its misses), all runs at once.
+    /// One round: the handles coalesce as [`crate::Uncached`] coalesces them, those at hand too, so
+    /// that they split no run, and each run is one `read_blocks_decoded` (one GET) of what is not at
+    /// hand, all runs at once.
     async fn pages(&self, db: u64, handles: &[Handle], decode: &Decode<'_>) -> Result<Vec<Bytes>> {
         let mut pages = Vec::with_capacity(handles.len());
         let mut missing: Vec<(usize, Handle)> = Vec::new();
@@ -133,9 +134,11 @@ impl Sections for CachedObject {
         if missing.is_empty() {
             return Ok(pages);
         }
-        let mut sorted: Vec<(u64, u32, Action)> = missing
+        let mut wanted: Vec<(u64, u32)> = missing.iter().map(|(_, h)| (h.offset, h.len)).collect();
+        wanted.sort_unstable();
+        let mut sorted: Vec<(u64, u32, Action)> = handles
             .iter()
-            .map(|(_, h)| (h.offset, h.len, Action::Read))
+            .map(|h| (h.offset, h.len, Action::Read))
             .collect();
         sorted.sort_unstable_by_key(|b| (b.0, b.1));
         sorted.dedup_by_key(|b| (b.0, b.1));
@@ -148,8 +151,10 @@ impl Sections for CachedObject {
                 r.blocks
                     .iter()
                     .map(|&(off, len, _)| (r.offset + u64::from(off), len))
+                    .filter(|b| wanted.binary_search(b).is_ok())
                     .collect()
             })
+            .filter(|b: &Vec<_>| !b.is_empty())
             .collect();
         let got = try_join_all(blocks.iter().map(|b| self.read_blocks_decoded(db, b, &run))).await;
         let got: Vec<Bytes> = hook.finish(db, got)?.into_iter().flatten().collect();

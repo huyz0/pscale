@@ -27,7 +27,12 @@ pub fn key(group: GroupId, k: impl AsRef<[u8]>) -> Vec<u8> {
 
 /// Three nodes and as many groups, each led by another, and who leads them.
 pub fn world(seed: u64, groups: u64) -> (World, Vec<NodeId>) {
-    let mut w = World::new(seed, 3, groups);
+    begun(World::new(seed, 3, groups))
+}
+
+/// Starts the three nodes of `w`, with its settings but for what such databases need.
+pub fn begun(mut w: World) -> (World, Vec<NodeId>) {
+    let groups = w.groups.len() as u64;
     w.settings.clock_error = Some(ERROR);
     w.settings.txn.snapshot_keep = Duration::from_secs(60);
     w.settings.txn.several_groups = true;

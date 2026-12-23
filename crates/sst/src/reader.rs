@@ -252,16 +252,23 @@ impl<'m> Sst<'m> {
         let fbytes = match in_region(fh)? {
             Some(b) => b,
             None => {
-                fpage = self
-                    .page(src, row, fh, SectionKind::Filter, MAX_PARTITION)
-                    .await?;
+                fpage = match src.hit(fh) {
+                    Some(page) => page,
+                    // Not worth a read for a key that no partition reaches.
+                    None if sec.find_index(key, ts)?.is_none() => return Ok(None),
+                    None => {
+                        let kind = SectionKind::Filter;
+                        let dec = section_decoder(self.meta, row, self.keys, kind, MAX_PARTITION);
+                        src.page(row.db_id, fh, &dec).await?
+                    }
+                };
                 fpage.as_ref()
             }
         };
         if !Filter::parse(fbytes)?.may_contain(ribbon::key_hash(key)) {
             return Ok(None);
         }
-        // Not before the filter: most files a point read asks do not have the key.
+        // Not before a filter at hand: most files a point read asks do not have the key.
         let Some(pi) = sec.find_index(key, ts)? else {
             return Ok(None);
         };

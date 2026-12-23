@@ -279,6 +279,11 @@ impl Run {
         let lazy = lazy(&self.query, &self.kept, &self.settings, source, shared);
         self.op.next(&lazy.context(), out)
     }
+
+    /// Lets go of what others may need until the next [`Run::next`], which may be long in coming.
+    pub fn rest(&mut self) {
+        self.op.rest();
+    }
 }
 
 /// Runs `q` and returns its rows; `env` gives the parameters, date style

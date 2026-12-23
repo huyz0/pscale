@@ -56,20 +56,21 @@ fn a_chunk_lends_long_values_and_lets_go_of_them() {
     for (i, (page, at)) in rows.iter().enumerate() {
         assert!(c.push_from(Slack::new(&[i as u8, 7, 7], 2), page, at.clone()));
     }
-    let check = |c: &Chunk| {
+    let check = |c: &Chunk, lent: usize| {
         assert_eq!(c.len(), rows.len());
         for (i, (page, at)) in rows.iter().enumerate() {
             assert_eq!(c.row(i), (&[i as u8, 7][..], &page[at.clone()]));
         }
-        assert_eq!(c.held(), 10 + 63 + 64 + 400);
+        assert_eq!(c.held(), 10 + 63 + lent);
     };
-    check(&c);
+    // Both pages, whatever its rows take of them.
+    check(&c, 800);
     assert!(!one.is_unique() && !two.is_unique());
     let mut wire = vec![];
     c.finish(true);
     c.put(&mut wire);
     c.rest();
-    check(&c);
+    check(&c, 64 + 400);
     assert!(one.is_unique() && two.is_unique());
     assert!(c.more());
     // Another node's copy of it is the same, whether its values were lent or not.
@@ -78,7 +79,7 @@ fn a_chunk_lends_long_values_and_lets_go_of_them() {
     assert_eq!(wire, again);
     let mut there = Chunk::new();
     there.fill_with(&wire).unwrap();
-    check(&there);
+    check(&there, 64 + 400);
     // A chunk filled again holds no page of the last.
     c.push_from(Slack::new(b"k", 1), &one, 0..100);
     c.clear();

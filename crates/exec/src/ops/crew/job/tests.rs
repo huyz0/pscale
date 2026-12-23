@@ -8,20 +8,25 @@ use crate::plan::{PhysicalPlan, Query};
 use crate::testgen::source::MemSource;
 use crate::types::Schema;
 
-/// Every part is two empty batches long.
-struct Two(Arc<Schema>, u32);
+/// Every part is two empty batches long. The last counts how often one was told to rest.
+struct Two(Arc<Schema>, u32, Arc<AtomicU32>);
 
 impl Operator for Two {
     fn schema(&self) -> &Arc<Schema> {
         &self.0
     }
+
+    fn rest(&mut self) {
+        self.2.fetch_add(1, Relaxed);
+    }
+
     fn next(&mut self, _: &Context<'_>, _: &mut Batch) -> Result<bool> {
         let more = self.1 > 0;
         self.1 -= u32::from(more);
         Ok(more)
     }
     fn fork(&self, _: &Known) -> Option<BoxedOp> {
-        Some(Box::new(Two(Arc::clone(&self.0), 0)))
+        Some(Box::new(Two(Arc::clone(&self.0), 0, Arc::clone(&self.2))))
     }
     fn feed(&mut self, _: Part) {
         self.1 = 2;
@@ -70,10 +75,10 @@ impl Task for Parts {
 
 /// A job of part 0, begun, and `more` others.
 fn job(more: usize) -> Arc<Job<Parts>> {
-    called(more, &Arc::default())
+    called(more, &Arc::default(), &Arc::default())
 }
 
-fn called(more: usize, crew: &Arc<Nobody>) -> Arc<Job<Parts>> {
+fn called(more: usize, crew: &Arc<Nobody>, rests: &Arc<AtomicU32>) -> Arc<Job<Parts>> {
     let settings = Settings {
         params: [].into(),
         style: Default::default(),
@@ -93,12 +98,12 @@ fn called(more: usize, crew: &Arc<Nobody>) -> Arc<Job<Parts>> {
     let shared = Arc::new(Shared::new(helpers, &settings, &source, &query));
     let schema = Arc::<Schema>::default();
     let first = Worker {
-        op: Box::new(Two(Arc::clone(&schema), 2)),
+        op: Box::new(Two(Arc::clone(&schema), 2, Arc::clone(rests))),
         own: (),
         part: Some(0),
         batch: Batch::empty(),
     };
-    let copy = Box::new(Two(schema, 0));
+    let copy = Box::new(Two(schema, 0, Arc::clone(rests)));
     let parts = (0..more).map(|_| Box::new(Nothing) as Part).collect();
     let task = Parts::default();
     Arc::new(Job::new(task, shared, Known(vec![]), copy, first, parts))
@@ -130,6 +135,24 @@ fn the_lowest_part_goes_first_and_none_after_the_last_wanted() {
     assert!(j.finish().is_ok());
 }
 
+/// A worker that a helper has while the query's thread goes away rests once it is put down.
+#[test]
+fn workers_rest_while_the_querys_thread_is_away() {
+    let rests = Arc::default();
+    let j = called(3, &Arc::default(), &rests);
+    let patterns = j.shared.patterns();
+    let cx = &j.shared.context(&j.known, &patterns);
+    let away = j.take_up(0).unwrap();
+    j.turn(cx, 1).unwrap();
+    assert_eq!(rests.load(Relaxed), 0);
+    j.rest();
+    assert_eq!(rests.load(Relaxed), 1, "the one put down");
+    j.lay_down(away);
+    assert_eq!(rests.load(Relaxed), 2, "the helper's");
+    j.turn(cx, 1).unwrap();
+    assert_eq!(rests.load(Relaxed), 2, "nobody is away");
+}
+
 #[test]
 fn a_helper_leaves_after_the_batch_it_is_told() {
     let j = job(3);
@@ -153,7 +176,7 @@ fn a_helper_leaves_after_the_batch_it_is_told() {
 #[test]
 fn help_is_called_while_cores_are_idle_and_there_is_work() {
     let crew = Arc::<Nobody>::default();
-    let j = called(1, &crew);
+    let j = called(1, &crew, &Arc::default());
     let mut watch = Watch::default();
     let mut calls = |n: u32| {
         let before = crew.1.load(Relaxed);

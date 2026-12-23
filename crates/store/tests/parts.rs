@@ -17,7 +17,7 @@ use pscale_store::{At, Chunk, Ended, Limits, PART_KEYS, StoreError, Txn};
 use pscale_txlog::GroupId;
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
 use pscale_txn::{Current, Insert, LockMode, TxnError, View};
-use spanning::{apart, begin, begin_with, key};
+use spanning::{apart, begin, begin_with, begun, key};
 
 type Row = Option<Vec<u8>>;
 
@@ -284,6 +284,60 @@ fn a_scan_of_another_nodes_rows_comes_in_chunks() {
             };
             w.until(scan).await;
         }
+    });
+}
+
+/// Rows sent to the session's node keep no page of the cache where they were read.
+#[test]
+fn a_scan_served_to_another_node_holds_no_page_once_it_is_over() {
+    run(async {
+        let (mut w, leaders) = (0..200)
+            .map(|seed| {
+                let mut w = World::new(seed, 3, 2);
+                w.settings = cell::small();
+                w.cell = Some(cell::Cell::default());
+                begun(w)
+            })
+            .find(|(_, leaders)| leaders[0] != leaders[1])
+            .expect("a seed");
+        let k = |i: u8| key(2, [i]);
+        let t = begin(&w, leaders[0], ReadCommitted);
+        let fill = async {
+            t.view().unwrap();
+            let at = t.at(2).await.unwrap();
+            for i in 0..100 {
+                at.write(&k(i), Some(&[i; 100])).await.unwrap();
+            }
+        };
+        w.until(fill).await;
+        assert_eq!(w.until(t.commit()).await, Ok(Ended::Committed));
+        let there = w.store(leaders[1], 2);
+        for _ in 0..3 {
+            w.run(Duration::from_secs(61));
+            w.until(there.maintain()).await.unwrap();
+        }
+        let t = begin(&w, leaders[0], ReadCommitted);
+        let scan = async {
+            let v = t.view().unwrap();
+            let mut c = Chunk::new();
+            let (from, to) = (k(0), k(100));
+            let (from, to) = (Included(&from[..]), Excluded(&to[..]));
+            t.at(2)
+                .await
+                .unwrap()
+                .scan(v, from, to, &mut c)
+                .await
+                .unwrap();
+            assert!(c.len() == 100 && !c.more());
+            assert!((0..100).all(|i| c.row(i).1 == [i as u8; 100]));
+        };
+        w.until(scan).await;
+        // The transaction goes on, and so does its part there.
+        let caches = &w.cell.as_ref().unwrap().caches;
+        let revoked: Vec<_> = caches.iter().map(|c| c.revoke(spanning::DB)).collect();
+        assert!(revoked.iter().any(|r| r.unlinked_entries > 0));
+        assert!(revoked.iter().all(|r| r.pinned == 0), "{revoked:?}");
+        drop(t);
     });
 }
 

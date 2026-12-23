@@ -9,6 +9,10 @@ pub trait RowCursor {
     /// The next row value, or `None` at the end.
     fn next_row(&mut self) -> Result<Option<&[u8]>>;
 
+    /// Lets go of what others may need while no row is asked for, maybe for long: a suspended
+    /// portal's. It goes on after the last row it gave.
+    fn rest(&mut self) {}
+
     /// Ends this cursor soon after the last row it gave and returns cursors
     /// over the rows after that, in order, which other threads may read at
     /// the same time. Empty, and nothing changes, if they are few or cannot

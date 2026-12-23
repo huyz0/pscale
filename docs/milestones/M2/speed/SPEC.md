@@ -36,7 +36,8 @@ else here has a measured downside, so nothing else has a switch.
 - AC-251: A cursor entered at a key takes at most one restart interval of steps to its first entry,
   whichever key of the block it is.
 - AC-252: A round of which some blocks are in the cache gives each handle its own block's page, in
-  any order asked, with one GET for the others, and none once all are there.
+  any order asked, with one GET for the others, also over a long gap of blocks at hand, and none once
+  all are there. A key past every index partition costs no read of its filter.
 - AC-253: The arena's mapping is marked for huge pages where the kernel has them, and still
   locked and left out of core dumps.
 - AC-254: The two benchmarks and the script run; their numbers before and after, and Postgres's,
@@ -45,9 +46,12 @@ else here has a measured downside, so nothing else has a switch.
 - AC-255: A run through a block gives the rows and values that steps would, for every snapshot, bound,
   start and stop, and damaged bytes never panic it; scans that use runs equal the history over files,
   memory, tombstones, drops and clips, and one taken again after a run repeats no row.
-- AC-256: A chunk holds at most 16 pages of the cache, counts lent bytes in what it holds, and lets go
+- AC-256: A chunk holds at most 16 pages of the cache, counts them whole in what it holds, and lets go
   of every page when it rests or is filled again; its form on the wire is the same either way.
 - AC-257: `flush/rows` and `flush/tiny` take at least 10% less time than before, `compact/*` no more.
+- AC-258: A suspended portal holds no page of the cache and no file, whatever operators and helpers its
+  query has, and reads on from where it was; nor does a part that another node's session scanned to
+  the end.
 
 ## Performance budget
 

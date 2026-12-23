@@ -76,6 +76,9 @@ pub trait Operator {
     /// once warm. A batch may have no live rows.
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool>;
 
+    /// Has the cursors below it rest ([`RowCursor::rest`]) until the next batch is asked for.
+    fn rest(&mut self);
+
     /// A copy to run over other parts of the scan that drives this operator,
     /// at the same time on another thread; none if its rows depend on more
     /// than a scan's row, or on something not computed yet.

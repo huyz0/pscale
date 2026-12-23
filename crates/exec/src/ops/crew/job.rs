@@ -4,7 +4,7 @@
 //! put down inside a part is taken up before a new part is begun.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use super::{Help, Known, Shared, Watch};
@@ -94,6 +94,8 @@ pub struct Job<T: Task> {
     put_down: Condvar,
     /// Parts from here on are not wanted.
     until: AtomicU32,
+    /// The query's thread is away: workers put down rest.
+    resting: AtomicBool,
 }
 
 /// What a turn of the query's thread came to.
@@ -130,6 +132,7 @@ impl<T: Task> Job<T> {
             }),
             put_down: Condvar::new(),
             until: AtomicU32::new(u32::MAX),
+            resting: AtomicBool::new(false),
         }
     }
 
@@ -209,8 +212,14 @@ impl<T: Task> Job<T> {
         s.idle.retain(|w| w.part.is_none_or(|p| p < part));
     }
 
-    fn lay_down(&self, w: Option<Worker<T::Own>>) {
+    fn lay_down(&self, mut w: Option<Worker<T::Own>>) {
         let mut s = self.lock();
+        // Under the lock: whoever goes away rests those put down before.
+        if self.resting.load(Relaxed)
+            && let Some(w) = &mut w
+        {
+            w.op.rest();
+        }
         let until = self.until.load(Relaxed);
         s.idle
             .extend(w.filter(|w| w.part.is_none_or(|p| p < until)));
@@ -219,9 +228,18 @@ impl<T: Task> Job<T> {
         self.put_down.notify_all();
     }
 
+    /// The query's thread goes away until the next [`Job::turn`]: the workers put down rest, and
+    /// those that helpers still run do once they are.
+    pub(crate) fn rest(&self) {
+        let mut s = self.lock();
+        self.resting.store(true, Relaxed);
+        s.idle.iter_mut().for_each(|w| w.op.rest());
+    }
+
     /// One batch by the query's own thread, of the lowest part up to `upto`
     /// that nobody works on.
     pub(crate) fn turn(&self, cx: &Context<'_>, upto: u32) -> Result<Turn> {
+        self.resting.store(false, Relaxed);
         let Some(mut w) = self.take_up(upto)? else {
             let s = self.lock();
             return Ok(if s.running > 0 {

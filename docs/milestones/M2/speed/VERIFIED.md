@@ -6,12 +6,13 @@ Postgres took turns and the minimum is compared. Postgres is 17.12 (`scripts/pg1
 
 - AC-250: `a_short_range_allocates_no_more_in_a_large_table`.
 - AC-251: `a_cursor_walks_a_block_as_the_iterator_does` (every key of the block).
-- AC-252: `a_round_with_some_blocks_cached_reads_the_others`.
+- AC-252: `a_round_with_some_blocks_cached_reads_the_others`, `blocks_at_hand_do_not_split_a_read`, `a_key_past_every_partition_costs_no_read`; the last two fail without their fix (two GETs, one GET).
 - AC-253: `the_kernel_holds_the_arena_locked_and_out_of_core_dumps` reads the mapping's flags; on this machine 512 MB of the bench's arena lay in huge pages.
 - AC-254: `scripts/shapes-vs-pg.sh`, `cargo bench -p pscale-bucket --bench shapes`; the tables below.
 - AC-255: `a_run_gives_what_steps_would`, `a_run_over_damaged_bytes_ends`, `a_run_goes_as_far_as_one_block_answers_alone`, `point_reads_and_scans_equal_the_history`, `tombstones_and_drops_hide_older_rows`, `clips_hide_keys_outside_them`, `scans_equal_the_history_whatever_moves_between_chunks`, `a_scan_retaken_after_a_run_repeats_no_row`. Planted faults: no stop at the other file's key, no stop at the range's end, a wrong look at shared prefixes, a source left out of order, a settled key forgotten: each fails at least one of them.
 - AC-256: `a_chunk_lends_long_values_and_lets_go_of_them`, `a_chunk_holds_no_more_than_a_few_pages`, `a_chunk_is_full_by_the_bytes_it_was_lent`.
 - AC-257: `cargo bench -p pscale-fold --bench compact`; the last table.
+- AC-258: `a_suspended_portal_holds_no_page_of_the_cache`, `a_query_at_rest_has_no_cursor_awake` (random plans, alone and with simulated helpers), `workers_rest_while_the_querys_thread_is_away`, `a_scan_served_to_another_node_holds_no_page_once_it_is_over`, `a_scan_keeps_its_files_until_it_rests_or_ends`. Each new one was seen failing with its part of the change taken out.
 
 ## Reads through the store
 
@@ -70,6 +71,8 @@ Below the goal of 2x, and why:
 | cold_zstd | 53,490, 50,751 | 745, 723 | 221, 212 |
 | cold_plain | 19,407, 14,148 | 521, 454 | 120, 95 |
 
+- Two numbers of the table are the machine's, not the change's. Measured again by themselves, medians of six
+  alternating rounds: versions_4_newest absent 353 before and 318 now, cold_lz4 get 22,791 and 23,084.
 - Twelve L0 files over the run cost a lookup about 200 ns each, so it is slower than one index probe of
   Postgres. Each is a filter in memory of its own; compaction starts at fewer files.
 - A read that misses decodes a block: of a scan's time 41% is lz4 or 56% zstd, whose decoders were left alone.

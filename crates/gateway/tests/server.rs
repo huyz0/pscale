@@ -165,6 +165,69 @@ fn a_portal_stops_at_a_limit_of_many_batches() {
     assert_eq!(fetch(7_000), (2_000, "done SELECT 2000".into()));
 }
 
+/// The rows of a page are plaintext: whoever takes a database's key back finds no page held by a
+/// client that will ask for more later, or not. The portal reads on all the same.
+#[test]
+fn a_suspended_portal_holds_no_page_of_the_cache() {
+    let mut settings = pscale_store::Settings::default();
+    settings.txn.fold_bytes = 64 << 10;
+    let (store, cell) = server::over_cell(settings);
+    let server = server::start_on(store, Settings::default());
+    let mut c = login(&server, "o").unwrap();
+    c.query("create table t (a int primary key, b text)");
+    let long = "x".repeat(200);
+    let rows: Vec<String> = (0..3_000).map(|i| format!("({i},'{i}{long}')")).collect();
+    c.query(&format!("insert into t values {}", rows.join(",")));
+    let cache = &cell.caches[0];
+    let until = Instant::now() + Duration::from_secs(20);
+    while cell.served()[1] == 0 {
+        assert!(Instant::now() < until, "no file was written");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for sql in [
+        "select a, b from t",
+        "select x.a, y.b from t x join t y on x.a = y.a where x.a >= 0 limit 2900",
+    ] {
+        c.query("begin");
+        c.send(b'P', &[b"\0", sql.as_bytes(), b"\0\0\0"].concat());
+        c.send(b'B', b"p\0\0\0\0\0\0\0\0");
+        c.send(b'E', b"p\0\0\0\0\x0a");
+        c.send(b'S', &[]);
+        let first = c.until_ready();
+        assert_eq!(first[first.len() - 2], "suspended", "{first:?}");
+        // Folds of a moment ago may hold some still.
+        let mut unlinked = 0;
+        let held = |unlinked: &mut u64| {
+            let all = (0..100_000).map(|db| cache.revoke(db));
+            all.fold(0, |n, r| {
+                *unlinked += r.unlinked_entries;
+                n + r.pinned
+            })
+        };
+        let until = Instant::now() + Duration::from_secs(5);
+        while held(&mut unlinked) > 0 {
+            assert!(Instant::now() < until, "{sql}: pages are held");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(unlinked > 0, "{sql}: it read no file");
+        c.send(b'E', b"p\0\0\0\0\0");
+        c.send(b'S', &[]);
+        let rest = c.until_ready();
+        let got: Vec<_> = first
+            .iter()
+            .chain(&rest)
+            .filter(|l| l.starts_with("row "))
+            .collect();
+        let n = if sql.contains("limit") { 2_900 } else { 3_000 };
+        assert_eq!(got.len(), n, "{sql}");
+        assert!(
+            (0..n).all(|i| *got[i] == format!("row {i} | {i}{long}")),
+            "{sql}"
+        );
+        c.query("commit");
+    }
+}
+
 /// Memory keeps what an open snapshot may look for, so an idle block that holds none lets it be
 /// written to files and freed. At READ COMMITTED only its open portals hold one.
 #[test]

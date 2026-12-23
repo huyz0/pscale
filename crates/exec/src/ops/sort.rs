@@ -212,6 +212,10 @@ impl Operator for Sort {
         self.bound = Some(rows);
     }
 
+    fn rest(&mut self) {
+        self.input.rest();
+    }
+
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         cx.check()?;
         if !self.sorted {

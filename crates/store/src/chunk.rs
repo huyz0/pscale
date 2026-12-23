@@ -125,10 +125,12 @@ impl Chunk {
         self.at == At::Middle
     }
 
-    /// Bytes of its rows, and of those on their way here from another node.
+    /// Bytes it keeps: its rows with the whole pages some lie in, and the rows on their way here
+    /// from another node.
     pub fn held(&self) -> usize {
         let coming = self.ahead.as_ref();
-        self.bytes() + coming.map_or(0, |_| CHUNK_BYTES.max(self.bytes()))
+        let pages: usize = self.pages.iter().map(Bytes::len).sum();
+        self.data.len() + pages + coming.map_or(0, |_| CHUNK_BYTES.max(self.bytes()))
     }
 
     /// Bytes of its rows, wherever they lie.
@@ -222,6 +224,7 @@ impl Chunk {
         Some(())
     }
 
+    /// Lets go of its rows: the scan goes on after them.
     pub(crate) fn clear(&mut self) {
         self.data.clear();
         self.rows.clear();
