@@ -56,7 +56,7 @@ impl Rows {
 
 /// What reads row values.
 enum Reader {
-    Many(Late),
+    Many(Box<Late>),
     One(Decoder),
 }
 
@@ -199,7 +199,7 @@ impl Scan {
         let columns = &self.table.columns;
         self.reader = Some(match self.rows {
             Rows::One(_) => Reader::One(Decoder::new(columns, &self.wanted)?),
-            _ => Reader::Many(Late::new(columns, &self.wanted, &self.tested)),
+            _ => Reader::Many(Box::new(Late::new(columns, &self.wanted, &self.tested))),
         });
         Ok(())
     }
@@ -302,7 +302,7 @@ impl Operator for Scan {
         {
             cut.column = c;
             if !std::mem::replace(&mut self.tested[c], true) {
-                *rows = Late::new(&self.table.columns, &self.wanted, &self.tested);
+                **rows = Late::new(&self.table.columns, &self.wanted, &self.tested);
             }
             self.cut = Some(cut);
         }

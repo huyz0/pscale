@@ -149,6 +149,7 @@ fn shortest(mut run: impl FnMut() -> usize) -> f64 {
     best.as_secs_f64() * 1e3
 }
 
+#[expect(clippy::print_stdout, reason = "a bench tells what it measured")]
 fn main() {
     if let Some(dir) = std::env::var_os("PSCALE_SHAPES_DUMP") {
         tables::dump(dir.as_ref());

@@ -40,7 +40,7 @@ impl Cut {
                 (Values::F64(v), Values::F64(last)) if !last[0].is_nan() => {
                     let (v, last) = (&v[..n], last[0]);
                     return match self.key.descending {
-                        true => retain(n, sel, all, |i| !(v[i] < last)),
+                        true => retain(n, sel, all, |i| v[i] >= last || v[i].is_nan()),
                         false => retain(n, sel, all, |i| v[i] <= last),
                     };
                 }

@@ -13,7 +13,7 @@ use crate::types::TypeKind;
 /// How many strings are digested at once: the words of the widest vectors.
 const LANES: usize = 8;
 
-const fn entry<A: Arg>(oid: u32, args: &'static [TypeKind]) -> Entry
+const fn entry<A>(oid: u32, args: &'static [TypeKind]) -> Entry
 where
     A: for<'a> Arg<Ref<'a> = &'a [u8]>,
 {
