@@ -150,17 +150,11 @@ impl<S: Service, N: Nodes> Relay<S, N> {
     fn admit(&self, key: u32, flag: &CancelFlag) -> io::Result<u32> {
         let at = self.all.partition_point(|n| *n < self.me) as u32;
         let mut clients = lock(&self.clients);
-        for _ in 0..1 << COUNTER {
-            let n = self.next.fetch_add(1, Ordering::Relaxed) % (1 << COUNTER);
-            let pid = at << COUNTER | n;
-            // Zero is no process.
-            if pid != 0 && !clients.contains_key(&pid) {
-                let place = Place::Here(flag.clone());
-                clients.insert(pid, Known { key, place });
-                return Ok(pid);
-            }
-        }
-        Err(io::Error::other("no process id is free"))
+        let free = free_pid(at, &self.next, |pid| clients.contains_key(&pid));
+        let pid = free.ok_or_else(|| io::Error::other("no process id is free"))?;
+        let place = Place::Here(flag.clone());
+        clients.insert(pid, Known { key, place });
+        Ok(pid)
     }
 
     /// Says where client `pid`'s session is now.
@@ -203,11 +197,51 @@ impl<S: Service, N: Nodes> Relay<S, N> {
     }
 }
 
+/// The next process id of the node at `at` that no session has.
+fn free_pid(at: u32, next: &AtomicU32, is_taken: impl Fn(u32) -> bool) -> Option<u32> {
+    let ids = (0..1 << COUNTER).map(|_| {
+        let n = next.fetch_add(1, Ordering::Relaxed) % (1 << COUNTER);
+        at << COUNTER | n
+    });
+    // Zero is no process.
+    ids.filter(|pid| *pid != 0).find(|pid| !is_taken(*pid))
+}
+
 /// Runs `f` when dropped.
 struct Finally<F: FnMut()>(F);
 
 impl<F: FnMut()> Drop for Finally<F> {
     fn drop(&mut self) {
         (self.0)();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_process_id_is_a_free_one_of_its_node() {
+        let last = (1 << COUNTER) - 1;
+        let node = 3 << COUNTER;
+        for (at, next, taken, pid) in [
+            (3, 5, vec![], Some(node | 5)),
+            (3, 5, vec![node | 5, node | 6], Some(node | 7)),
+            // The numbers begin again, but for the one that is no process.
+            (3, last, vec![node | last], Some(node)),
+            (0, last, vec![last], Some(1)),
+            // The counter itself begins again.
+            (3, u32::MAX, vec![node | last], Some(node)),
+        ] {
+            let next = AtomicU32::new(next);
+            assert_eq!(
+                free_pid(at, &next, |p| taken.contains(&p)),
+                pid,
+                "{taken:?}"
+            );
+        }
+        assert_eq!(free_pid(3, &AtomicU32::new(1), |_| true), None);
+        let highest = free_pid(MAX_NODES as u32 - 1, &AtomicU32::new(last), |_| false);
+        assert_eq!(highest, Some(i32::MAX as u32));
     }
 }

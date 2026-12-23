@@ -25,7 +25,9 @@ impl State {
         ) -> Result<()> {
             if groups > v.capacity() {
                 let cap = groups.max(2 * v.capacity());
-                charge((cap - v.capacity()) * std::mem::size_of::<T>())?;
+                // While the values move both buffers are there; what is held is counted anew
+                // after each batch.
+                charge(cap * std::mem::size_of::<T>())?;
                 v.reserve_exact(cap - v.len());
             }
             Ok(())

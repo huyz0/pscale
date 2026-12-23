@@ -5,6 +5,7 @@ mod common;
 
 use std::collections::BTreeSet;
 
+use common::several::{lead, route};
 use common::solo::{G, Rec, exchange, leader, multi, node, pair, settle};
 use pscale_raft::{ProposeError, Role};
 use pscale_txlog::{ConfigRequest, Dropped, GroupId, SealError, Settings, SubmitError};
@@ -326,51 +327,6 @@ fn group_commit_one_entry_per_group_one_sync_and_one_batch_per_destination() {
     assert!(ha.config.is_empty() && hb.config.is_empty());
 }
 
-/// Three nodes; messages to or from a node in `cut` are lost.
-fn route(ns: &mut [(common::solo::N, Rec)], cut: &[usize]) {
-    for _ in 0..50 {
-        let mut moved = false;
-        for i in 0..ns.len() {
-            settle(&mut ns[i].0, &mut ns[i].1);
-            for (to, batch) in std::mem::take(&mut ns[i].1.sent) {
-                let j = (to - 1) as usize;
-                if cut.contains(&i) || cut.contains(&j) {
-                    continue;
-                }
-                moved = true;
-                let (n, h) = &mut ns[j];
-                n.receive(h, batch);
-            }
-        }
-        if !moved {
-            return;
-        }
-    }
-}
-
-fn lead(ns: &mut [(common::solo::N, Rec)], cut: &[usize]) -> usize {
-    for _ in 0..5_000 {
-        for (n, h) in ns.iter_mut() {
-            n.tick(h);
-        }
-        route(ns, cut);
-        let l = (0..ns.len())
-            .filter(|i| !cut.contains(i))
-            .find(|&i| ns[i].0.raft(G).unwrap().role() == Role::Leader);
-        if let Some(l) = l {
-            // Past the new leader's lease, so it takes writes.
-            for _ in 0..200 {
-                for (n, h) in ns.iter_mut() {
-                    n.tick(h);
-                }
-                route(ns, cut);
-            }
-            return l;
-        }
-    }
-    panic!("no leader");
-}
-
 #[test]
 fn a_window_overwritten_by_a_later_leader_is_dropped() {
     let mut ns: Vec<_> = (1..=3)
@@ -447,53 +403,4 @@ fn an_open_window_is_dropped_when_its_leader_steps_down() {
         ns.iter()
             .all(|(_, h)| h.applied.iter().all(|r| &r.3[..] != b"open"))
     );
-}
-
-/// AC-43: a member that is away holds the log for as long as what it lacks is within the bound, to the
-/// byte, and no longer; nor does one that lacks what is gone already.
-#[test]
-fn the_log_waits_for_a_member_up_to_the_bound() {
-    // What two windows take, of which the member lacks one, then both.
-    let all = [1, 2, 3];
-    let run = |retained: usize| {
-        let mut ns: Vec<_> = (1..=3)
-            .map(|id| (common::solo::keeping(id, &all, retained), Rec::default()))
-            .collect();
-        let l = lead(&mut ns, &[]);
-        let away = [(l + 1) % 3];
-        let had = ns[l].0.raft(G).unwrap().last_index();
-        let mut held = Vec::new();
-        for _ in 0..2 {
-            let (n, h) = &mut ns[l];
-            n.submit(h, G, 10, &[7; 100]).unwrap();
-            n.close_windows(h);
-            route(&mut ns, &away);
-            let n = &ns[l].0;
-            let needed = n.applied(G).unwrap() + 1;
-            assert_eq!(needed, n.raft(G).unwrap().last_index() + 1);
-            let lacks = n.raft(G).unwrap().bytes(had + 1, needed - 1);
-            held.push((lacks, n.purge_below(G, needed).unwrap() == needed));
-        }
-        // Purged beyond it, the log is kept for it no more, however little is left.
-        let (n, h) = &mut ns[l];
-        n.purge(h, G, had + 1);
-        let needed = n.applied(G).unwrap() + 1;
-        assert_eq!(n.purge_below(G, needed), Some(needed));
-        held
-    };
-    let held = run(usize::MAX);
-    let ((one, a), (two, b)) = (held[0], held[1]);
-    assert!(0 < one && one < two && !a && !b, "{held:?}");
-    for (retained, gone) in [
-        (one - 1, [true, true]),
-        (one, [false, true]),
-        (two - 1, [false, true]),
-        (two, [false, false]),
-    ] {
-        assert_eq!(
-            run(retained).iter().map(|h| h.1).collect::<Vec<_>>(),
-            gone,
-            "{retained}"
-        );
-    }
 }

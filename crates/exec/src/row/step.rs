@@ -40,6 +40,14 @@ pub(super) enum Step {
 }
 
 impl Step {
+    /// Whether what it reads has a length before it.
+    pub(super) fn is_string(self) -> bool {
+        matches!(
+            self,
+            Step::Bytes | Step::Bytea | Step::Jsonb | Step::Packed(_) | Step::Array(_)
+        )
+    }
+
     /// The step for a column of `kind`, appended if it is wanted (`keep`).
     pub(super) fn of(kind: TypeKind, keep: bool) -> Step {
         if !keep {

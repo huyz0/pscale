@@ -136,6 +136,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_long_failure_fits_in_an_answer() {
+        // Two bytes to a letter, and one before them: the bound is within one.
+        let long = format!("x{}", "é".repeat(MAX));
+        let said = Answer::failed(&PgError::error(*b"58000", long.clone()));
+        let Answer::Failed(code, cut) = said else {
+            panic!("{said:?}");
+        };
+        assert_eq!((&code, cut.len()), (b"58000", MAX / 2 - 1));
+        assert!(long.starts_with(&cut));
+    }
+
+    #[test]
     fn questions_and_answers_arrive_as_they_were_said() {
         for q in [
             Question::Serves(7),

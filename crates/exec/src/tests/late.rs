@@ -1,15 +1,40 @@
 //! Rows walked for a filter first and for the other columns once it kept them ([`Late`]) are
 //! those that a [`Block`] of every column gives.
 
+use std::cell::Cell;
+
 use super::row::Encoded;
 use crate::batch::Column;
-use crate::row::{Block, Late, encode};
+use crate::ops::RowCursor;
+use crate::row::{Block, Gathered, Late, encode};
 use crate::testgen::{Rng, value};
 use crate::types::{Datum, Field, SqlType, TypeKind};
 
 fn columns(schema: &[Field]) -> Vec<Column> {
     let one = |f: &Field| Column::with_capacity(f.ty, 4).unwrap();
     schema.iter().map(one).collect()
+}
+
+/// Rows that lie in memory, lent up to `.1` at once, but for every third batch.
+struct Lending(Vec<Vec<u8>>, usize, usize, Cell<usize>);
+
+impl RowCursor for Lending {
+    fn next_row(&mut self) -> crate::error::Result<Option<&[u8]>> {
+        self.2 += 1;
+        Ok(self.0.get(self.2 - 1).map(Vec::as_slice))
+    }
+
+    fn lends(&self) -> bool {
+        self.3.set(self.3.get() + 1);
+        !self.3.get().is_multiple_of(3)
+    }
+
+    fn rows<'a>(&'a mut self, max: usize, rows: &mut Vec<&'a [u8]>) -> crate::error::Result<()> {
+        let from = self.2;
+        self.2 = self.0.len().min(from + self.1.min(max));
+        rows.extend(self.0[from..self.2].iter().map(Vec::as_slice));
+        Ok(())
+    }
 }
 
 const KINDS: [TypeKind; 6] = [
@@ -50,25 +75,38 @@ fn the_rows_a_filter_keeps_are_whole() {
             })
             .collect();
         let total = rows.len();
-        let mut plain = Encoded(rows.clone(), 0);
-        let mut cursor = Encoded(rows, 0);
+        let lie: Vec<&[u8]> = rows.iter().map(Vec::as_slice).collect();
+        let mut cursor: Box<dyn RowCursor> = match rng.chance(2) {
+            true => Box::new(Encoded(rows.clone(), 0)),
+            false => Box::new(Lending(
+                rows.clone(),
+                1 + rng.below(99) as usize,
+                0,
+                Cell::new(0),
+            )),
+        };
+        let mut gathered = Gathered::default();
         let mut block = Block::new(&schema, &wanted);
         let mut late = Late::new(&schema, &wanted, &tested);
         let (mut want, mut got) = (columns(&schema), columns(&schema));
         let mut done = 0;
         while done < total {
             let max = 1 + rng.below(150) as usize;
-            let (n, end) = late.fill(&mut cursor, max).unwrap();
-            assert_eq!(block.fill(&mut plain, max).unwrap(), end, "seed {seed}");
-            assert_eq!(n, block.len(), "seed {seed}");
-            late.first(&mut got, |c| tested[c]).unwrap();
+            let mut rows = Vec::new();
+            gathered.fill(&mut *cursor, max, &mut rows).unwrap();
+            let n = rows.len();
+            assert!(0 < n && n <= max, "seed {seed}");
+            let lie = &lie[done..done + n];
+            assert_eq!(rows, lie, "seed {seed}");
+            block.walk(lie, |_| true).unwrap();
+            late.first(&rows, &mut got, |c| tested[c]).unwrap();
             // Few of them, most of them, all or none.
             let share = rng.below(5);
             let kept: Vec<u32> = (0..n as u32).filter(|_| rng.below(4) < share).collect();
             let few = rng.chance(2);
-            late.rest(&mut got, (&kept, n), few, |c| !tested[c])
+            late.rest(&rows, &mut got, (&kept, few), |c| !tested[c])
                 .unwrap();
-            block.read(&mut want, None, |_| true).unwrap();
+            block.read(lie, &mut want, None, |_| true).unwrap();
             for c in (0..width).filter(|&c| wanted[c]) {
                 let all: Vec<u32> = (0..n as u32).collect();
                 let picks = if few && !tested[c] { &kept } else { &all };
@@ -98,11 +136,14 @@ fn large_rows_put_aside_are_cut() {
     let mut cursor = Encoded(vec![row(50_000), row(3 << 20), row(1), row(2)], 0);
     let tested = [true, false, false, false, false];
     let mut late = Late::new(&schema, &[true; 5], &tested);
+    let mut gathered = Gathered::default();
     let mut cols = columns(&schema);
-    for (n, last, len) in [(2, false, 3 << 20), (2, true, 2)] {
-        assert_eq!(late.fill(&mut cursor, 1024).unwrap(), (n, last));
-        late.first(&mut cols, |c| tested[c]).unwrap();
-        late.rest(&mut cols, (&[1], 20), true, |c| !tested[c])
+    for len in [3 << 20, 2] {
+        let mut rows = Vec::new();
+        gathered.fill(&mut cursor, 1024, &mut rows).unwrap();
+        assert_eq!(rows.len(), 2);
+        late.first(&rows, &mut cols, |c| tested[c]).unwrap();
+        late.rest(&rows, &mut cols, (&[1], true), |c| !tested[c])
             .unwrap();
         assert_eq!(cols[4].values.bytes(0).len(), len);
     }
@@ -125,9 +166,10 @@ fn a_character_cut_between_rows_is_refused() {
         b
     };
     let read = |rows: Vec<Vec<u8>>| {
+        let rows: Vec<&[u8]> = rows.iter().map(Vec::as_slice).collect();
         let mut block = Block::new(&schema, &[true]);
-        block.fill(&mut Encoded(rows, 0), 9).unwrap();
-        block.read(&mut columns(&schema), None, |_| true)
+        block.walk(&rows, |_| true).unwrap();
+        block.read(&rows, &mut columns(&schema), None, |_| true)
     };
     let e = "\u{e9}".as_bytes();
     assert!(read(vec![row(e), row(b"e"), row(e)]).is_ok());

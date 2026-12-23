@@ -68,3 +68,35 @@ proptest! {
         prop_assert!(contents.copies.len() <= 4 * files.len());
     }
 }
+
+/// A segment is read whole if it is no larger than it may be for that, or has a graph.
+#[test]
+fn which_segments_are_read_by_page() {
+    let keys = TestKeys::new();
+    let paged = |whole_max, kinds: &[&str]| {
+        let file = |kind: &&str| (format!("a.{kind}"), bytes(1, 5 * BLOCK));
+        let files: Files = kinds.iter().map(file).collect();
+        let w = PackWriter::new(NAME, &keys, Vec::new());
+        let mut w = w.with_whole_max(whole_max);
+        w.add(1, &borrowed(&files)).unwrap().region.paged > 0
+    };
+    let len = 5 * BLOCK as u64;
+    assert!(paged(len - 1, &["vec"]) && !paged(len, &["vec"]));
+    assert!(!paged(0, &["vec", "vex"]));
+}
+
+/// An estimate is what a pack's room is reserved by: little more than what a file of pages takes.
+#[test]
+fn an_estimate_is_no_more_than_the_copies_too_large() {
+    let keys = TestKeys::new();
+    let file = bytes(1, 40 * BLOCK);
+    let mut w = PackWriter::new(NAME, &keys, Vec::new()).with_whole_max(0);
+    w.add(1, &[("a.doc", &file)]).unwrap();
+    let estimate = PackWriter::estimate([("a.doc", file.len() as u64)]);
+    let len = w.len() as u64;
+    // It may have copies of two blocks at each end, and has one here.
+    assert!(
+        (len..len + 3 * BLOCK as u64).contains(&estimate),
+        "{estimate} for {len}"
+    );
+}

@@ -36,8 +36,10 @@ const SHORT_WALK: usize = 8;
 /// How many writes are searched for one by one after a walk ended.
 const REST: usize = 32;
 
-/// How many keys further on [`Memtable::iter`] asks for.
+/// How many keys further on [`Memtable::iter`] and a scan ask for.
 const AHEAD: usize = 16;
+/// A scan that ends within so many entries asks for none.
+const SHORT_SCAN: usize = 4;
 /// The cache lines of a value it asks for; the processor sees where a longer one goes on.
 const LINES: usize = 4;
 
@@ -304,6 +306,8 @@ impl Memtable {
     ) -> ScanVersions<'a> {
         ScanVersions {
             range: self.range(start, end),
+            ahead: None,
+            given: 0,
             ts,
         }
     }
@@ -341,14 +345,27 @@ type Chains<'a> = btree_map::Range<'a, Box<[u8]>, Chain>;
 #[derive(Debug)]
 pub struct ScanVersions<'a> {
     range: Chains<'a>,
+    /// Where it asks for memory, once it is more than a few entries long.
+    ahead: Option<Chains<'a>>,
+    given: usize,
     ts: Timestamp,
 }
 
 impl<'a> Iterator for ScanVersions<'a> {
     type Item = Entry<'a>;
 
+    #[inline]
     fn next(&mut self) -> Option<Entry<'a>> {
         let (key, chain) = self.range.next()?;
+        if let Some(ahead) = &mut self.ahead {
+            ahead.next().into_iter().for_each(|(k, c)| ask_newest(k, c));
+        } else {
+            self.given += 1;
+            if self.given == SHORT_SCAN {
+                let ahead = self.ahead.insert(self.range.clone());
+                ahead.take(AHEAD).for_each(|(k, c)| ask_newest(k, c));
+            }
+        }
         Some(Entry {
             key,
             visible: visible(chain, self.ts),
@@ -360,10 +377,20 @@ impl<'a> Iterator for ScanVersions<'a> {
 /// Asks for the memory of a key and its versions' values.
 fn ask(key: &[u8], chain: &Chain) {
     prefetch(key.first());
-    for value in chain.iter().filter_map(|v| v.value.as_deref()) {
-        for line in value.chunks(64).take(LINES) {
-            prefetch(line.first());
-        }
+    chain.iter().for_each(ask_value);
+}
+
+/// Asks for a key and its newest value, the one a scan nearly always reads: a key may have
+/// thousands of others.
+fn ask_newest(key: &[u8], chain: &Chain) {
+    prefetch(key.first());
+    chain.last().into_iter().for_each(ask_value);
+}
+
+fn ask_value(version: &Version) {
+    let value = version.value.as_deref().unwrap_or_default();
+    for line in value.chunks(64).take(LINES) {
+        prefetch(line.first());
     }
 }
 

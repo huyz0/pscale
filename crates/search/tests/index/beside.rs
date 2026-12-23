@@ -15,21 +15,25 @@ use crate::table::{KEY, Mine, Table};
 use crate::world::Changes;
 
 /// Stops the writer of one segment until told to go on.
-struct Gate {
-    armed: AtomicBool,
-    there: Barrier,
-    on: Barrier,
+pub struct Gate {
+    pub armed: AtomicBool,
+    pub there: Barrier,
+    pub on: Barrier,
 }
 
 impl Gate {
     fn new() -> (Arc<Self>, Definition) {
+        Self::on(definition())
+    }
+
+    pub fn on(definition: Definition) -> (Arc<Self>, Definition) {
         let gate = Arc::new(Gate {
             armed: AtomicBool::new(false),
             there: Barrier::new(2),
             on: Barrier::new(2),
         });
         let of = Arc::clone(&gate);
-        let definition = definition().with_writer(move |_| {
+        let definition = definition.with_writer(move |_| {
             if of.armed.swap(false, Ordering::SeqCst) {
                 of.there.wait();
                 of.on.wait();
@@ -69,7 +73,7 @@ fn a_merge_holds_nothing_up() {
     gate.armed.store(true, Ordering::SeqCst);
     let mut rng = Rng(78);
     thread::scope(|s| {
-        let merge = s.spawn(|| a.index.merge(0..2, 0));
+        let merge = s.spawn(|| table.merge(0, &a, 0..2, 0));
         gate.there.wait();
         fold(0, &a);
         // Its own segment it has.
@@ -110,7 +114,7 @@ fn the_end_of_a_build_waits_for_a_merge() {
     }
     gate.armed.store(true, Ordering::SeqCst);
     thread::scope(|s| {
-        let merge = s.spawn(|| a.index.merge(0..2, 0));
+        let merge = s.spawn(|| table.merge(0, &a, 0..2, 0));
         gate.there.wait();
         built(&table, build, 0);
         let followed = table.follow(0, &a);
@@ -146,7 +150,7 @@ fn a_build_ends_after_a_merge_beside_it() {
         table.fold(0, &a, position, 0).unwrap();
         table.follow(0, &a).unwrap();
     }
-    a.index.merge(0..2, 0).unwrap();
+    table.merge(0, &a, 0..2, 0).unwrap();
     assert!(table.add_merged(0, &a).unwrap());
     built(&table, build, before);
     for _ in 0..2 {
@@ -229,7 +233,7 @@ fn an_instance_takes_over_what_another_wrote() {
                     let count = by.index.segments(0).unwrap().len();
                     let first = rng.next(count as u64 + 1) as usize;
                     let of = first..(first + 3).min(count);
-                    if !of.is_empty() && by.index.merge(of, 0).is_ok() {
+                    if !of.is_empty() && table.merge(i, by, of, 0).is_ok() {
                         table.add_merged(i, by).unwrap();
                     }
                 }
@@ -352,111 +356,123 @@ impl Drop for Ends<'_> {
 #[test]
 fn all_at_once_is_right() {
     for seed in 1..=6 {
-        let table = Table::new(definition());
-        let mine = table.open(0, &table.set());
-        let (applied, frozen) = (AtomicU64::new(0), AtomicU64::new(0));
-        let done = AtomicBool::new(false);
-        let (searches, merges) = (AtomicU64::new(0), AtomicU64::new(0));
-        let rng = |n: u64| Rng(seed * 100 + n);
-        let goes_on = || {
-            thread::yield_now();
-            !done.load(Ordering::SeqCst)
-        };
-        let old = |rng: &mut Rng| {
-            let ts = applied.load(Ordering::SeqCst);
-            ts.saturating_sub(4 + rng.next(4))
-        };
-        thread::scope(|s| {
-            s.spawn(|| {
-                let _ends = Ends(&done);
-                let mut rng = rng(1);
-                while goes_on() {
-                    let last = frozen.load(Ordering::SeqCst);
-                    let set = table.set();
-                    if last > set.position() || set.get(KEY).unwrap().behind {
-                        let to = match set.get(KEY).unwrap().behind {
-                            true => set.position(),
-                            false => last,
-                        };
-                        let horizon = old(&mut rng);
-                        table.fold(0, &mine, to, horizon).unwrap();
-                    }
+        all_at_once(seed, &Table::new(definition()));
+    }
+}
+
+/// The same while large segments are read by page, those that this instance wrote itself from when the
+/// set has them.
+#[test]
+fn all_at_once_is_right_by_page() {
+    for seed in 1..=3 {
+        all_at_once(seed, &Table::wide());
+    }
+}
+
+fn all_at_once(seed: u64, table: &Table) {
+    let mine = table.open(0, &table.set());
+    let (applied, frozen) = (AtomicU64::new(0), AtomicU64::new(0));
+    let done = AtomicBool::new(false);
+    let (searches, merges) = (AtomicU64::new(0), AtomicU64::new(0));
+    let rng = |n: u64| Rng(seed * 100 + n);
+    let goes_on = || {
+        thread::yield_now();
+        !done.load(Ordering::SeqCst)
+    };
+    let old = |rng: &mut Rng| {
+        let ts = applied.load(Ordering::SeqCst);
+        ts.saturating_sub(4 + rng.next(4))
+    };
+    thread::scope(|s| {
+        s.spawn(|| {
+            let _ends = Ends(&done);
+            let mut rng = rng(1);
+            while goes_on() {
+                let last = frozen.load(Ordering::SeqCst);
+                let set = table.set();
+                if last > set.position() || set.get(KEY).unwrap().behind {
+                    let to = match set.get(KEY).unwrap().behind {
+                        true => set.position(),
+                        false => last,
+                    };
+                    let horizon = old(&mut rng);
+                    table.fold(0, &mine, to, horizon).unwrap();
                 }
-            });
-            s.spawn(|| {
-                let _ends = Ends(&done);
-                let mut rng = rng(2);
-                while goes_on() {
-                    let count = mine.index.segments(0).unwrap().len();
-                    if count == 0 {
-                        continue;
-                    }
-                    let first = rng.next(count as u64) as usize;
-                    let of = first..(first + 1 + rng.next(3) as usize).min(count);
-                    match mine.index.merge(of, old(&mut rng)) {
-                        // The last one may have gone to a set that went on.
-                        Ok(()) | Err(IndexError::Stale(_)) => {
-                            if table.add_merged(0, &mine).unwrap() {
-                                merges.fetch_add(1, Ordering::Relaxed);
-                            }
+            }
+        });
+        s.spawn(|| {
+            let _ends = Ends(&done);
+            let mut rng = rng(2);
+            while goes_on() {
+                let count = mine.index.segments(0).unwrap().len();
+                if count == 0 {
+                    continue;
+                }
+                let first = rng.next(count as u64) as usize;
+                let of = first..(first + 1 + rng.next(3) as usize).min(count);
+                match table.merge(0, &mine, of, old(&mut rng)) {
+                    // The last one may have gone to a set that went on.
+                    Ok(()) | Err(IndexError::Stale(_)) => {
+                        if table.add_merged(0, &mine).unwrap() {
+                            merges.fetch_add(1, Ordering::Relaxed);
                         }
+                    }
+                    Err(e) => panic!("{e:?}"),
+                }
+            }
+        });
+        for n in 3..5 {
+            let (rng, goes_on, done) = (&rng, &goes_on, &done);
+            let (applied, searches, table, mine) = (&applied, &searches, &table, &mine);
+            s.spawn(move || {
+                let _ends = Ends(done);
+                let mut rng = rng(n);
+                while goes_on() {
+                    let ts = applied.load(Ordering::SeqCst);
+                    match table.check(mine, ts - rng.next(3).min(ts), &mut rng) {
+                        Ok(()) => drop(searches.fetch_add(1, Ordering::Relaxed)),
+                        Err(IndexError::Refused(Refused::TooOld)) => {}
                         Err(e) => panic!("{e:?}"),
                     }
                 }
             });
-            for n in 3..5 {
-                let (rng, goes_on, done) = (&rng, &goes_on, &done);
-                let (applied, searches, table, mine) = (&applied, &searches, &table, &mine);
-                s.spawn(move || {
-                    let _ends = Ends(done);
-                    let mut rng = rng(n);
-                    while goes_on() {
-                        let ts = applied.load(Ordering::SeqCst);
-                        match table.check(mine, ts - rng.next(3).min(ts), &mut rng) {
-                            Ok(()) => drop(searches.fetch_add(1, Ordering::Relaxed)),
-                            Err(IndexError::Refused(Refused::TooOld)) => {}
-                            Err(e) => panic!("{e:?}"),
-                        }
-                    }
-                });
+        }
+        // Commits, windows and edits come one at a time.
+        let _ends = Ends(&done);
+        let mut rng = rng(5);
+        let follow = || match table.follow(0, &mine) {
+            Ok(()) | Err(IndexError::Busy) => {}
+            Err(e) => panic!("{e:?}"),
+        };
+        // On a busy machine the others may take longer than 200 commits do.
+        let enough = || {
+            let merges = merges.load(Ordering::Relaxed);
+            let edits = table.shared().sets.len() as u64;
+            merges > 5 && edits > merges + 5 && searches.load(Ordering::Relaxed) > 10
+        };
+        for _ in (0..).take_while(|n| *n < 200 || (*n < 20_000 && !enough())) {
+            let ts = table.commit(&[&mine], &mut rng);
+            applied.store(ts, Ordering::SeqCst);
+            if rng.one_in(4) {
+                frozen.store(table.freeze(&[&mine]), Ordering::SeqCst);
             }
-            // Commits, windows and edits come one at a time.
-            let _ends = Ends(&done);
-            let mut rng = rng(5);
-            let follow = || match table.follow(0, &mine) {
-                Ok(()) | Err(IndexError::Busy) => {}
-                Err(e) => panic!("{e:?}"),
-            };
-            // On a busy machine the others may take longer than 200 commits do.
-            let enough = || {
-                let merges = merges.load(Ordering::Relaxed);
-                let edits = table.shared().sets.len() as u64;
-                merges > 5 && edits > merges + 5 && searches.load(Ordering::Relaxed) > 10
-            };
-            for _ in (0..).take_while(|n| *n < 200 || (*n < 20_000 && !enough())) {
-                let ts = table.commit(&[&mine], &mut rng);
-                applied.store(ts, Ordering::SeqCst);
-                if rng.one_in(4) {
-                    frozen.store(table.freeze(&[&mine]), Ordering::SeqCst);
-                }
+            follow();
+            while goes_on() && frozen.load(Ordering::SeqCst) > table.set().position() + 20 {
                 follow();
-                while goes_on() && frozen.load(Ordering::SeqCst) > table.set().position() + 20 {
-                    follow();
-                    thread::yield_now();
-                }
+                thread::yield_now();
             }
-            done.store(true, Ordering::SeqCst);
-        });
-        table.follow(0, &mine).unwrap();
-        let mut rng = rng(6);
-        let ts = applied.load(Ordering::SeqCst);
-        table.check(&mine, ts, &mut rng).unwrap();
-        table.check_sets(&mut rng);
-        let edits = table.shared().sets.len();
-        let [searches, merges] = [searches, merges].map(AtomicU64::into_inner);
-        crate::say(&format!(
-            "{edits} edits, {merges} of them merges, {searches} searches"
-        ));
-        assert!(merges > 5 && edits as u64 > merges + 5 && searches > 10);
-    }
+        }
+        done.store(true, Ordering::SeqCst);
+    });
+    table.follow(0, &mine).unwrap();
+    let mut rng = rng(6);
+    let ts = applied.load(Ordering::SeqCst);
+    table.check(&mine, ts, &mut rng).unwrap();
+    table.check_sets(&mut rng);
+    let edits = table.shared().sets.len();
+    let [searches, merges] = [searches, merges].map(AtomicU64::into_inner);
+    crate::say(&format!(
+        "{edits} edits, {merges} of them merges, {searches} searches"
+    ));
+    assert!(merges > 5 && edits as u64 > merges + 5 && searches > 10);
 }

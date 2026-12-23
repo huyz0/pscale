@@ -70,7 +70,26 @@ mod linux {
         let bytes = &bytes(&all)[PAGE + 5..3 * PAGE];
         group.throughput(Throughput::Elements(1));
         group.bench_function("announce_what_is_there", |b| {
-            b.iter(|| pager.announce(black_box(bytes)));
+            b.iter(|| pager.announce(black_box(&[bytes])));
+        });
+        // As the rows that a vector search looks at again: places of one file.
+        let places: Vec<_> = (0..64).map(|n| (n * 40_503 % (47 * PAGE), 512)).collect();
+        group.throughput(Throughput::Elements(64));
+        group.bench_function("announce_64_places_that_are_there", |b| {
+            b.iter(|| assert!(pager.announce_in(self::bytes(&all), black_box(&places))));
+        });
+        // What each search does over an index of ten segments, though all of their pages are there.
+        let (pages, _first) = space(64, 1);
+        let more: Vec<_> = (0..10)
+            .map(|_| {
+                pages
+                    .space(Arc::new(Ready(vec![7; PAGE])), 1, [])
+                    .expect("a space")
+            })
+            .collect();
+        group.throughput(Throughput::Elements(1));
+        group.bench_function("watch_ten_spaces", |b| {
+            b.iter(|| pages.watch(black_box(&more)).unwrap().check().unwrap());
         });
         group.finish();
     }

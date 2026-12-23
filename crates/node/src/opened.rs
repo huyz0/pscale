@@ -214,6 +214,23 @@ mod tests {
     }
 
     #[test]
+    fn the_groups_of_a_node_share_its_memory() {
+        let dir = std::env::temp_dir().join(format!("pscale-share-{}", std::process::id()));
+        let config = Config {
+            data: dir.clone(),
+            direct: false,
+            data_memory: 300 << 20,
+            ..Config::default()
+        };
+        let rt = crate::runtime(Some(1)).unwrap();
+        for groups in [&[1][..], &[1, 2, 5]] {
+            let o = rt.block_on(Opened::open(&config, groups)).ok().unwrap();
+            assert_eq!(o.settings.txn.max_memory_bytes, (300 << 20) / groups.len());
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_fold_takes_a_quarter_of_the_memory_at_most() {
         let most = pscale_store::Settings::default().txn.fold_bytes;
         for (held, fold) in [(400, 100), (4 * most, most), (8 * most, most)] {

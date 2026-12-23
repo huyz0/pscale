@@ -10,7 +10,7 @@ use pscale_search::set::{IndexKey, Merge, Segment};
 use pscale_search::{IndexError, Pack, PackRef, PackWriter, Refused, Seal, State};
 use pscale_sst::bound::{Bound, Role};
 
-use crate::rows::{change, definition, key};
+use crate::rows::{change, define, key};
 use crate::world::{Bucket, Entry, INDEXES, KEYS, World};
 
 /// What an implementation could get wrong.
@@ -79,6 +79,11 @@ impl World {
         });
     }
 
+    /// Above which segments are read by page.
+    pub fn whole_max(&self) -> u64 {
+        if self.wide { 64 << 10 } else { u64::MAX }
+    }
+
     fn horizon(&mut self) -> u64 {
         self.ts - (2 + self.rng.next(6)).min(self.ts)
     }
@@ -140,8 +145,8 @@ impl World {
             return;
         }
         let (horizon, name) = (self.horizon(), self.name(b));
-        let keys = Arc::clone(&self.keys);
-        let mut pack = PackWriter::new(name, &*keys, Vec::new());
+        let (keys, whole_max) = (Arc::clone(&self.keys), self.whole_max());
+        let mut pack = PackWriter::new(name, &*keys, Vec::new()).with_whole_max(whole_max);
         let mut seals = BTreeMap::new();
         for (n, index) in INDEXES.into_iter().enumerate() {
             self.follow(b, i, n);
@@ -164,8 +169,8 @@ impl World {
             return;
         }
         let (horizon, name) = (self.horizon(), self.name(b));
-        let keys = Arc::clone(&self.keys);
-        let mut pack = PackWriter::new(name, &*keys, Vec::new());
+        let (keys, whole_max) = (Arc::clone(&self.keys), self.whole_max());
+        let mut pack = PackWriter::new(name, &*keys, Vec::new()).with_whole_max(whole_max);
         let seal = self.seal(b, i, n, (position, horizon), &mut pack);
         if let Some(seal) = self.sealed(b, i, n, horizon, seal) {
             self.work(i, b, pack.finish(), Edit::CatchUp(n, seal));
@@ -189,15 +194,20 @@ impl World {
         if run.is_empty() {
             return;
         }
-        let keys = Arc::clone(&self.keys);
-        let mut pack = PackWriter::new(name, &*keys, Vec::new());
-        let merged = match slot.index.merge(run, horizon) {
+        let (keys, whole_max) = (Arc::clone(&self.keys), self.whole_max());
+        let mut pack = PackWriter::new(name, &*keys, Vec::new()).with_whole_max(whole_max);
+        let cache = &self.instances[i].cache;
+        let slot = &self.instances[i].slots[&(b, n)];
+        let sources = slot.index.sources(cache, &*keys, run);
+        let sources = block_on(&self.time, sources);
+        let merged = match sources.and_then(|of| slot.index.merge(of, horizon)) {
             // One from before that the set does not have yet goes again.
             Ok(()) | Err(IndexError::Stale(_)) => slot.index.add_merged(&mut pack),
             Err(e) => Err(e),
         };
         match merged {
             Ok(Some(mut merged)) => {
+                let slot = self.instances[i].slots.get_mut(&(b, n)).unwrap();
                 slot.horizon = slot.horizon.max(horizon);
                 if self.planted == Some(Fault::HorizonLost) {
                     merged.horizon = 0;
@@ -226,7 +236,7 @@ impl World {
         let keys = Arc::clone(&self.keys);
         let room = self.room(i, n);
         let built = (|| {
-            let mut build = Build::new(&room, &definition(), None)?;
+            let mut build = Build::new(&room, &define(self.wide), None)?;
             while !by_commit.is_empty() {
                 for _ in 0..=self.rng.next(20) {
                     if by_commit.is_empty() {
@@ -237,6 +247,7 @@ impl World {
                     build.add(ts, rows.iter().map(change).collect())?;
                 }
                 let mut pack = PackWriter::new(self.name(b), &*keys, Vec::new());
+                pack = pack.with_whole_max(self.whole_max());
                 segments.extend(build.write(&mut pack)?);
                 packs.extend(pack.finish());
             }

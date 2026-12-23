@@ -18,7 +18,7 @@ use pscale_pager::{Fill, Group, PAGE, PageError, Pager, Settings, Source, Usage,
 use pscale_sst::crypt::crc_ok;
 
 use crate::directory::PackDirectory;
-use crate::memory::{Held, Kept, Room};
+use crate::memory::{Held, Kept, Locked, Room};
 use crate::open::read_error;
 use crate::pack::{BLOCK, Block, Contents, OVERHEAD, Opener, Placed, Region};
 use crate::{Error, Result};
@@ -63,7 +63,9 @@ struct Shared {
     tasks: Arc<dyn Tasks>,
     scratches: [Mutex<Kept>; SCRATCHES],
     reads: Mutex<Reads>,
-    _held: Held,
+    _pages: Locked,
+    /// Of what is under way, still sealed.
+    _under_way: Held,
 }
 
 /// Reads that wait, and the pages of those that do not.
@@ -102,8 +104,12 @@ impl ExternalPager for Lucene {
         self.0.resident(bytes)
     }
 
-    fn announce(&self, bytes: &[u8]) {
-        self.0.announce(bytes);
+    fn announce(&self, ranges: &[&[u8]]) {
+        self.0.announce(ranges);
+    }
+
+    fn announce_in(&self, file: &[u8], ranges: &[(usize, usize)]) -> bool {
+        self.0.announce_in(file, ranges)
     }
 
     fn list_ahead(&self) -> usize {
@@ -129,8 +135,9 @@ impl Pages {
         let failed = |e| read_error(room.db(), e);
         // What a group holds at the least.
         let pages = (limits.bytes / PAGE).max(2);
-        let held = pages.saturating_add(pages.min(UNDER_WAY));
-        let held = room.memory().hold(held.saturating_mul(PAGE));
+        let locked = room.hold_locked(pages.saturating_mul(PAGE));
+        let locked = locked.map_err(failed)?;
+        let under_way = room.memory().hold(pages.min(UNDER_WAY) * PAGE);
         let scratch = || room.span(BLOCK + OVERHEAD).map(Mutex::new).map_err(failed);
         let settings = Settings {
             limit: limits.wait,
@@ -144,7 +151,8 @@ impl Pages {
             tasks,
             scratches: [scratch()?, scratch()?, scratch()?, scratch()?],
             reads: Mutex::default(),
-            _held: held.map_err(failed)?,
+            _pages: locked,
+            _under_way: under_way.map_err(failed)?,
         }))))
     }
 
@@ -175,10 +183,13 @@ impl Pages {
         self.0.group.set_budget(self.0.most.min(bytes / PAGE));
     }
 
-    /// Fails once these are closed, which they also do themselves if the kernel fails them. From then
+    /// Fails once the database was revoked or these are closed, which they also do themselves if the kernel fails them. From then
     /// on heads read as zeros too: what a commit, a seal or an open made of one is worth
     /// something only if this says so after its last read.
     pub fn check(&self) -> std::result::Result<(), PageError> {
+        let room = &self.0.room;
+        let granted = room.check().map_err(|e| read_error(room.db(), e));
+        granted.map_err(PageError::new)?;
         self.0.group.check()
     }
 
@@ -196,7 +207,7 @@ impl Pages {
         at: &Placed,
         head: &[u8],
         contents: Contents,
-        mut held: Held,
+        mut held: Locked,
     ) -> Result<PackDirectory> {
         let whole = contents.whole.div_ceil(PAGE);
         // The last page of a segment may be a short one: what follows it is read by nobody.
@@ -206,7 +217,7 @@ impl Pages {
         // No more than it is: of the head's last page, and that of its whole files, one may be short.
         let bytes = (whole + contents.copies.len()) * PAGE;
         let room = &self.0.room;
-        held.resize(bytes).map_err(|e| read_error(room.db(), e))?;
+        held.shrink(bytes);
         let object = cache.object(at.pack.key(), None, CacheClass::Data);
         let object = object.with_priority(Priority::Foreground);
         let source = Arc::new(Blocks {

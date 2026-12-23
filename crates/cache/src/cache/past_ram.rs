@@ -70,6 +70,18 @@ impl CachedObject {
             .await
     }
 
+    /// Puts `bytes`, which are the object's from `offset`, on NVMe, where a read past RAM of that range
+    /// finds them: for whoever wrote the object. The verifier is not asked.
+    pub fn admit_past_ram(&self, offset: u64, bytes: &Bytes) {
+        let Ok(len) = u32::try_from(bytes.len()) else {
+            return;
+        };
+        let key = BlockKey::new(self.key.clone(), offset, len);
+        let hash = key.hash64();
+        self.cache
+            .admit(&key, hash, bytes, self.class, Admit::NvmeOnly);
+    }
+
     /// [`CachedObject::read_past_ram`] of each of `blocks`, given as `(offset, len)`, which follow
     /// one another. One GET fetches those that are not on NVMe, and what lies between them. Each
     /// has an error of its own, so that a damaged one leaves the others be.
@@ -177,6 +189,24 @@ mod tests {
             (hits + 1, 0)
         );
     }
+
+    #[test]
+    fn what_is_admitted_past_ram_needs_no_get() {
+        let r = rig();
+        let o = r.cache.object(obj(), Some(1 << 20), CacheClass::Data);
+        let at = |i: u64| i * u64::from(BLOCK);
+        for i in [3, 4] {
+            o.admit_past_ram(at(i), &expect(i).into());
+        }
+        assert_eq!(r.cache.ram_bytes(), (0, 0));
+        let blocks = [(at(3), BLOCK), (at(4), BLOCK)];
+        let read = block_on(&r.time, o.read_blocks_past_ram(&blocks));
+        let read: Vec<_> = read.into_iter().map(Result::unwrap).collect();
+        assert_eq!(read, [expect(3), expect(4)]);
+        let read = block_on(&r.time, o.read_past_ram(at(3), BLOCK)).unwrap();
+        assert_eq!((&read[..], r.gets()), (&expect(3)[..], 0));
+    }
+
     #[test]
     fn blocks_past_ram_share_a_get_and_no_error() {
         let r = rig();

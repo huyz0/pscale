@@ -1,6 +1,6 @@
 //! Warm searches of a sealed index in locked memory, and of the same files in lucene-rust's own
 //! memory directory (AC-18). With `PSCALE_SEARCH_VS_PG=<directory>`, the rows and queries that
-//! `scripts/search-vs-pg.sh` asks Postgres too (AC-19).
+//! `scripts/search-vs-pg.sh` asks Postgres too (AC-19). With `PSCALE_SEARCH_PAGED=1`, segments read a page at a time.
 
 use std::hint::black_box;
 use std::sync::Arc;
@@ -22,6 +22,8 @@ use pscale_search::{Memory, PackDirectory, PackRef, PackWriter, Room, open};
 
 #[path = "../../tests/common/mod.rs"]
 mod common;
+#[cfg(target_os = "linux")]
+mod paged;
 mod vs_pg;
 use common::TestKeys;
 
@@ -47,26 +49,28 @@ impl Rng {
         (0..50).map(&mut word).collect()
     }
 
-    fn vector(&mut self) -> Vec<f32> {
+    fn vector(&mut self, dimensions: usize) -> Vec<f32> {
         let mut at = |_| self.next(2_000) as f32 / 1_000.0 - 1.0;
-        (0..DIMENSIONS).map(&mut at).collect()
+        (0..dimensions).map(&mut at).collect()
     }
 }
 
-fn schema() -> Schema {
+fn schema(dimensions: usize) -> Schema {
     let body = FieldInfo::new("body", 0).with_index_options(IndexOptions::DocsAndFreqsAndPositions);
     let vector = (VectorEncoding::Float32, VectorSimilarityFunction::Euclidean);
-    let vec = FieldInfo::new("vec", 1).with_vectors(DIMENSIONS as i32, vector.0, vector.1);
+    let vec = FieldInfo::new("vec", 1).with_vectors(dimensions as i32, vector.0, vector.1);
     Schema::new(vec![body, vec]).unwrap()
 }
 
-/// Rows sealed as one segment, with the vectors in clusters of 64 or in a graph.
+/// Rows, numbered from `first`, sealed as one segment, with the vectors in clusters of 64 or in a graph.
 fn sealed(
+    dimensions: usize,
+    first: u64,
     rows: impl Iterator<Item = (Vec<String>, Vec<f32>)>,
     graph: bool,
 ) -> ByteBuffersDirectory {
-    let index = VersionedIndex::new(schema()).unwrap();
-    let mut rows = (0u64..).zip(rows).peekable();
+    let index = VersionedIndex::new(schema(dimensions)).unwrap();
+    let mut rows = (first..).zip(rows).peekable();
     for ts in 1.. {
         if rows.peek().is_none() {
             break;
@@ -149,10 +153,10 @@ fn searches() -> Vec<(&'static str, Search)> {
         })
     };
     let phrase = PhraseQuery::new("body", vec![b"w0".to_vec(), b"w1".to_vec()]);
-    let near = KnnTarget::Float(Rng(77).vector());
+    let near = KnnTarget::Float(Rng(77).vector(DIMENSIONS));
     vec![
-        ("one_term", text(any(vec![term("w500")]))),
-        ("two_terms", text(any(vec![term("w500"), term("w3000")]))),
+        ("one_term", text(any(vec![term("w498")]))),
+        ("two_terms", text(any(vec![term("w498"), term("w2994")]))),
         ("phrase", text(any(vec![Clause::Phrase(phrase)]))),
         (
             "vector",
@@ -168,11 +172,11 @@ fn searches() -> Vec<(&'static str, Search)> {
 #[expect(clippy::print_stdout, reason = "a bench tells what it measured")]
 fn warm() {
     let mut rng = Rng(9);
-    let rows = (0..ROWS).map(|_| (rng.words(), rng.vector()));
-    let own = sealed(rows, false);
+    let rows = (0..ROWS).map(|_| (rng.words(), rng.vector(DIMENSIONS)));
+    let own = sealed(DIMENSIONS, 0, rows, false);
     let spans = packed(&own);
     let of = |dir: &dyn Directory| {
-        let index = VersionedIndex::open(schema(), &[dir]).unwrap();
+        let index = VersionedIndex::open(schema(DIMENSIONS), &[dir]).unwrap();
         index.snapshot(ROWS).unwrap()
     };
     let both = [of(&own), of(&spans)];
@@ -200,6 +204,10 @@ fn warm() {
 }
 
 fn benches() {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("PSCALE_SEARCH_PAGED").is_some() {
+        return paged::run();
+    }
     match std::env::var_os("PSCALE_SEARCH_VS_PG") {
         Some(dir) => vs_pg::run(dir.as_ref()),
         None => warm(),

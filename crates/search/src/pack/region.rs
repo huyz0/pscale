@@ -181,6 +181,16 @@ const PAGED: [&str; 9] = [
     "tim", "doc", "pos", "pay", "dvd", "kdd", "vec", "ivp", "ivv",
 ];
 
+/// The kind of file that has a vector field's graph. A search follows it from node to node, each a read of
+/// its own if they are not in memory: a segment with one is read whole.
+const GRAPH: &str = "vex";
+
+/// Whether the segment may be read a page at a time.
+pub(super) fn may_page(files: &[(&str, &[u8])]) -> bool {
+    let graph = |name: &str| name.rsplit_once('.').is_some_and(|(_, kind)| kind == GRAPH);
+    !files.iter().any(|(name, _)| graph(name))
+}
+
 /// Whether the file may follow the head of a segment that has pages. Of a small one the head would
 /// have a copy of all of it.
 fn is_paged(name: &str, len: u64) -> bool {

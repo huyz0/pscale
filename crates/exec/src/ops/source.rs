@@ -13,6 +13,22 @@ pub trait RowCursor {
     /// portal's. It goes on after the last row it gave.
     fn rest(&mut self) {}
 
+    /// Whether [`RowCursor::rows`] gives many rows at once from where they lie; asked before each
+    /// batch.
+    fn lends(&self) -> bool {
+        false
+    }
+
+    /// Adds some of the next rows to `rows`, at most `max` and none only at the end. They stay
+    /// where they are until the cursor is asked for more; how many bytes that keeps from others is
+    /// the cursor's to bound.
+    fn rows<'a>(&'a mut self, max: usize, rows: &mut Vec<&'a [u8]>) -> Result<()> {
+        if max > 0 {
+            rows.extend(self.next_row()?);
+        }
+        Ok(())
+    }
+
     /// Ends this cursor soon after the last row it gave and returns cursors
     /// over the rows after that, in order, which other threads may read at
     /// the same time. Empty, and nothing changes, if they are few or cannot

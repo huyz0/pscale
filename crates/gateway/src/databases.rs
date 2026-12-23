@@ -217,6 +217,74 @@ impl Databases {
 mod tests {
     use super::*;
 
+    /// Another node with the directory, which has one database, and what it was asked.
+    #[derive(Clone, Default)]
+    struct There(Arc<Mutex<Vec<String>>>);
+
+    impl There {
+        fn asked(&self, what: String) {
+            self.0.lock().unwrap().push(what);
+        }
+
+        fn heard(&self) -> Vec<String> {
+            std::mem::take(&mut self.0.lock().unwrap())
+        }
+    }
+
+    impl Elsewhere for There {
+        fn find<'a>(&'a self, name: &'a str) -> Asked<'a, Option<Home>> {
+            self.asked(format!("find {name}"));
+            let home = Home { id: 9, group: 2 };
+            Box::pin(async move { Ok((name != "b").then_some(home)) })
+        }
+
+        fn seek(&self) -> Asked<'_, ()> {
+            self.asked("seek".into());
+            Box::pin(async { Ok(()) })
+        }
+
+        fn create<'a>(&'a self, name: &'a str, _: Wanted) -> Asked<'a, ()> {
+            self.asked(format!("create {name}"));
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    #[test]
+    fn a_node_without_the_directory_asks_the_one_that_has_it() {
+        let rt = tokio::runtime::Builder::new_current_thread().build();
+        rt.unwrap().block_on(asks());
+    }
+
+    async fn asks() {
+        let there = There::default();
+        let d = Databases::among(None, vec![1, 2], there.clone());
+        assert!(d.is_shared());
+        assert_eq!(d.groups(), [1, 2]);
+        // Once: a database stays where it is.
+        for name in ["a", "c", "a", "c"] {
+            assert_eq!(
+                d.find(name).await.unwrap().map(|h| (h.id, h.group)),
+                Some((9, 2))
+            );
+        }
+        assert_eq!(there.heard(), ["find a", "find c"]);
+        // One that is not there may be the next time.
+        for _ in 0..2 {
+            assert!(d.find("b").await.unwrap().is_none());
+        }
+        assert_eq!(there.heard(), ["find b", "find b"]);
+        d.seek().await.unwrap();
+        d.create("c", Wanted::default()).await.unwrap();
+        assert_eq!(there.heard(), ["seek", "create c"]);
+        // What is wrong with it this node can say.
+        let wanted = Wanted {
+            anchor: Some(3),
+            ..Wanted::default()
+        };
+        assert_eq!(d.create("c", wanted).await.unwrap_err().code, *b"22023");
+        assert_eq!(there.heard(), [""; 0]);
+    }
+
     #[test]
     fn databases_are_spread_over_the_groups() {
         let mut each = BTreeMap::<u64, u32>::new();

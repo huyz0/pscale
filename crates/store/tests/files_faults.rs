@@ -160,3 +160,62 @@ fn what_is_given_up_halfway_leaves_nothing_behind() {
         assert!(rows == want.into_iter().collect::<Vec<_>>());
     });
 }
+
+/// A fold that one process logged and could not write, and the next wrote and could not log: the
+/// one after knows the files for the group's own by the terms its log went through.
+#[test]
+fn a_fold_that_a_later_term_began_again_is_known_by_the_log() {
+    run(async {
+        for writes in 0..6 {
+            let mut cell = Cell::default();
+            let mut rng = Entropy::new(writes);
+            let s = cell.open(small());
+            // One whole fold, so that the next begins without a look at the files.
+            put(&s, &key("a"), &[0; 2_000]).await.unwrap();
+            s.maintain().await.unwrap();
+            put(&s, &key("a"), &[1; 2_000]).await.unwrap();
+            cell.objects.set_faults(Faults {
+                server_error: 1.0,
+                ..Faults::NONE
+            });
+            s.maintain().await.unwrap_err();
+            cell.objects.set_faults(Faults::NONE);
+            cell.disk.crash(&mut rng);
+            let s = cell.open(small());
+            {
+                let mut d = cell.disk.0.lock().unwrap();
+                d.dies_after = Some(d.ops + writes);
+            }
+            let _ = s.maintain().await;
+            cell.disk.crash(&mut rng);
+            let s = cell.open(small());
+            let r = s.maintain().await;
+            assert!(r.is_ok(), "{writes}: {r:?}");
+            let got = newest(&s, &key("a")).await.unwrap();
+            assert_eq!(got.unwrap(), [1; 2_000], "{writes}");
+        }
+    });
+}
+
+/// The record of its last fold went with the log, which other buckets let go of since.
+#[test]
+fn a_bucket_folded_before_the_log_begins_goes_on() {
+    run(async {
+        let mut cell = Cell::default();
+        cell.layout = Layout::new([(0, 1), (8, 2)]);
+        let other = [&8u64.to_be_bytes()[..], b"a"].concat();
+        let s = cell.open(small());
+        put(&s, &other, &[1; 2_000]).await.unwrap();
+        s.maintain().await.unwrap();
+        for i in 0..5 {
+            put(&s, &key("a"), &[i; 2_000]).await.unwrap();
+            s.maintain().await.unwrap();
+        }
+        drop(s);
+        let s = cell.open(small());
+        put(&s, &other, &[2; 2_000]).await.unwrap();
+        s.maintain().await.unwrap();
+        assert!(s.memory_bytes().unwrap() < 1_000);
+        assert_eq!(newest(&s, &other).await.unwrap().unwrap(), [2; 2_000]);
+    });
+}

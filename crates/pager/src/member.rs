@@ -33,6 +33,12 @@ impl Flags {
         was & HERE != 0
     }
 
+    /// Uses those of `pages` that are there, up to the first that is not. Whether all are.
+    pub fn use_pages(&self, pages: Range<usize>) -> bool {
+        let end = pages.end.min(self.0.len());
+        (pages.start..end).all(|page| self.use_page(page))
+    }
+
     /// Whether all of `pages` are there. It uses none.
     pub fn here(&self, pages: Range<usize>) -> bool {
         let here = |page: &AtomicU8| page.load(Ordering::Relaxed) & HERE != 0;
@@ -74,22 +80,60 @@ pub(crate) struct Member {
     pub waits: BTreeMap<usize, Instant>,
     pub zeros: BTreeSet<usize>,
     pub failure: Option<Failure>,
-    /// The watches that go on, the oldest first.
-    pub watches: BTreeMap<u64, Looking>,
+    /// The watches that go on, the oldest first. A search begins and ends one: this needs no memory
+    /// for it but the first time.
+    watches: Vec<(u64, Looking)>,
     /// When the pager's thread looks at `waits` next, if it was told to.
     pub alarm: Option<Instant>,
 }
 
 impl Member {
+    /// One that has `pages`, nobody waits for and nobody watches.
+    pub fn new(
+        region: Arc<Region>,
+        source: Arc<dyn Source>,
+        flags: Arc<Flags>,
+        pages: Vec<Page>,
+    ) -> Self {
+        Member {
+            region,
+            source,
+            flags,
+            pages,
+            waits: BTreeMap::new(),
+            zeros: BTreeSet::new(),
+            failure: None,
+            watches: Vec::new(),
+            alarm: None,
+        }
+    }
+
     /// Noted before any zeros are there, so that no search that sees them misses it.
     pub fn fail(&mut self, now: Instant, error: &PageError) {
-        for watch in self.watches.values() {
+        for (_, watch) in &self.watches {
             let _ = watch.failed.set(error.clone());
         }
         self.failure = Some(Failure {
             at: now,
             error: error.clone(),
         });
+    }
+
+    /// A watch begins, whose number is higher than those of all before.
+    pub fn look(&mut self, watch: u64, looking: Looking) {
+        self.watches.push((watch, looking));
+    }
+
+    /// `watch` ends, if it goes on here.
+    pub fn look_away(&mut self, watch: u64) {
+        if let Ok(at) = self.watches.binary_search_by_key(&watch, |(id, _)| *id) {
+            self.watches.remove(at);
+        }
+    }
+
+    /// When the newest watch began.
+    pub fn newest(&self) -> Option<Instant> {
+        self.watches.last().map(|(_, watch)| watch.began)
     }
 
     /// Answers who waits for `page`, which is missing, with zeros. The failure is noted.

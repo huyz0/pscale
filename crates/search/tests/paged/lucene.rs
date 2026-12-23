@@ -91,7 +91,7 @@ fn found(of: &Snapshot) -> Vec<String> {
     let phrase = PhraseQuery::new("body", vec![b"w0".to_vec(), b"w1".to_vec()]);
     let any = [
         vec![term("w500")],
-        vec![term("w500"), term("w3000")],
+        vec![term("w500"), term("w3008")],
         vec![Clause::Phrase(phrase)],
     ];
     let mut all: Vec<_> = any

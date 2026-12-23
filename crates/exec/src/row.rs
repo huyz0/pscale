@@ -31,7 +31,7 @@ use crate::types::{Datum, Field, TypeKind};
 mod prefix;
 
 pub use block::Block;
-pub use late::Late;
+pub use late::{Gathered, Late};
 
 /// Appends the encoding of `row` (one value per field of `schema`); on an
 /// error `out` is left as it was.

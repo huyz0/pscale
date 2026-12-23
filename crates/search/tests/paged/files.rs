@@ -201,6 +201,55 @@ fn memory_is_held_before_it_is_used() {
     assert_eq!(memory.used(), held);
 }
 
+/// The room for a head, held when it is not known how many pages it takes, shrinks to those.
+#[test]
+fn a_head_holds_what_its_pages_take() {
+    let r = rig();
+    let at = r.put(0, &[(1, &vec![("a.doc".to_owned(), bytes(2, 40 * PAGE))])]);
+    let memory = Memory::new(200 * PAGE);
+    let room = Room::new(&r.cache, 1, &memory);
+    let tasks = Arc::new(OnRuntime(r.runtime.handle().clone()));
+    let pages = Pages::new(&r.cache, &room, tasks, limits(10));
+    let pages = pages.unwrap().unwrap();
+    let held = memory.used();
+    let dirs = r.open(&pages, &at).unwrap();
+    assert_eq!((pages.usage().pinned, at[0].region.head()), (2, 3));
+    assert_eq!(memory.used() - held, 2 * PAGE);
+    drop(dirs);
+    assert_eq!(memory.used(), held);
+}
+
+/// What lucene-rust asks of the pages goes to them.
+#[test]
+fn lucene_announces_what_it_reads() {
+    let r = rig();
+    let files = four(1);
+    let at = r.put(0, &[(1, &files)]);
+    let pages = r.pages(1, 64);
+    let dirs = r.open(&pages, &at).unwrap();
+    let watch = pages.watch(&dirs).unwrap();
+    let file = dirs[0].open("_0.doc").unwrap();
+    let ranges = [(3 * PAGE, PAGE), (6 * PAGE + 1, 2 * PAGE)];
+    let announce = || lucene_store::announce_in(&file, &ranges);
+    assert_eq!(announce(), Some(false));
+    let there = |(at, len): (usize, usize)| {
+        let all = &file[at..at + len];
+        assert_eq!(all, &files[0].1[at..at + len]);
+        // Who waited for a page may go on a moment before the pager counts it.
+        (0..5_000).any(|_| {
+            std::thread::sleep(Duration::from_millis(1));
+            lucene_store::is_resident(all)
+        })
+    };
+    assert!(ranges.into_iter().all(there));
+    assert_eq!((announce(), pages.usage().pages), (Some(true), 4));
+    assert!(!lucene_store::is_resident(&file[..]));
+    // Lists are announced ahead by more than the page they begin on.
+    assert!(lucene_store::list_ahead(&file) > PAGE);
+    assert_eq!(lucene_store::announce_in(&files[0].1, &ranges), None);
+    watch.check().unwrap();
+}
+
 /// Where `what` is, a page at most each, in the memory that is kept out of core dumps (`dd`), or locked in RAM (`lo`): spans, pages and
 /// what decrypts into them.
 fn seen(what: &[u8], flag: &str) -> usize {
@@ -241,7 +290,10 @@ fn pages_are_locked_where_they_must_be() {
             .collect();
         let files = vec![("a.doc".to_owned(), mark.repeat(9 * PAGE / 32))];
         let at = r.put(0, &[(1, &files)]);
+        // The first span takes all that is left for its mapping: some is kept for the head's pages.
+        let aside = r.cache.grant(1).reserve(1 << 20).unwrap();
         let pages = r.pages(1, 8);
+        drop(aside);
         let dirs = r.open(&pages, &at).unwrap();
         let watch = pages.watch(&dirs).unwrap();
         let file = dirs[0].open("a.doc").unwrap();
@@ -251,8 +303,14 @@ fn pages_are_locked_where_they_must_be() {
         assert_eq!(pages.usage().pages, 4);
         // Of the kernel's pages, 16 are one of ours. Its first and last stay as copies.
         let all = usize::from(locked > 0) * (4 + 2) * 16;
-        assert_eq!(seen(&mark, "lo"), all);
-        assert_eq!(seen(&mark, "dd"), (4 + 2) * 16);
+        // What the last page was decrypted in is wiped a moment after the page is there.
+        for (flag, all) in [("lo", all), ("dd", (4 + 2) * 16)] {
+            let wiped = |_| {
+                std::thread::sleep(Duration::from_millis(1));
+                seen(&mark, flag) == all
+            };
+            assert!((0..1_000).any(wiped), "{flag}: {}", seen(&mark, flag));
+        }
     }
 }
 
@@ -373,4 +431,31 @@ fn so_many_reads_are_under_way_and_no_more() {
     assert_eq!(pages.usage().fetching, 0);
     // One announcement asks for three quarters of what may be there: 18 reads of 16, and one of 12.
     assert_eq!(pages.usage().pages, 300 - 12);
+}
+
+/// AC-43: a search on the only thread of the runtime that fetches its pages, where it does not
+/// belong, waits as long as it may and fails. The fetch follows once it has given the thread back.
+#[test]
+fn a_search_on_the_only_thread_ends_at_its_limit() {
+    let r = rig();
+    let files = vec![("a.doc".to_owned(), bytes(1, 3 * PAGE))];
+    let at = r.put(0, &[(1, &files)]);
+    let tasks = Arc::new(OnRuntime(r.runtime.handle().clone()));
+    let wait = Duration::from_millis(100);
+    let limits = Limits { wait, ..limits(8) };
+    let room = r.room(1, 1 << 30);
+    let pages = Pages::new(&r.cache, &room, tasks, limits).unwrap().unwrap();
+    let dirs = r.open(&pages, &at).unwrap();
+    let search = Arc::new(move || {
+        let watch = pages.watch(&dirs).unwrap();
+        let found = read(&dirs[0], "a.doc");
+        watch.check().map(|()| found)
+    });
+    let here = Arc::clone(&search);
+    let there = r.runtime.spawn(async move { here() });
+    let failed = r.runtime.block_on(there).unwrap().unwrap_err();
+    assert!(failed.to_string().contains("in time"), "{failed}");
+    // Under the same limit, which a busy machine may miss now and then.
+    let found = (0..100).find_map(|_| search().ok());
+    assert_eq!(found.as_ref(), Some(&files[0].1));
 }
