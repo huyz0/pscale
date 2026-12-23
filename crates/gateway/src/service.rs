@@ -102,10 +102,16 @@ impl Shared {
         since_epoch(self.clock.now()).div_euclid(1_000)
     }
 
-    /// What the volatile functions of one session read.
-    pub(crate) fn calls(self: &Arc<Self>, lent: &Arc<Lent>, stop: &Arc<Stop>) -> Arc<Calls> {
+    /// What the volatile functions of one session of `database` read.
+    pub(crate) fn calls(
+        self: &Arc<Self>,
+        database: &str,
+        lent: &Arc<Lent>,
+        stop: &Arc<Stop>,
+    ) -> Arc<Calls> {
         let node = Arc::clone(self);
         let caller = Caller {
+            database: database.into(),
             lent: Arc::clone(lent),
             stop: Arc::clone(stop),
             asleep: Arc::clone(&self.asleep),

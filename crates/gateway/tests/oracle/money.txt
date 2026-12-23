@@ -1,0 +1,45 @@
+# Money: in keys and defaults, as text and in binary.
+create table m (k money primary key, d money not null default '9.99', a money[], n numeric(6,2))
+insert into m values ('1', '2', '{1,null,"$3,000.5"}', 5), ('-1', default, '{}', '7'::money), ('$1,000.01', 3, null, null), (4, 2.345, array['1'::money], 1)
+insert into m (k) values ('$1')
+insert into m (k) values (null)
+insert into m (k, d) values ('5', null)
+insert into m (k) values ('one')
+insert into m (k) values ('92233720368547758.08'), ('92233720368547758.07')
+insert into m (k) values ('92233720368547758.07'), ('-92233720368547758.08')
+insert into m (k) values (1.5::float8)
+select * from m order by k
+select * from m order by k desc
+select k from m where k = '4'
+select k from m where k > '-1' and k < 1000.01 order by k
+select k from m where k > '-1' and k < '$1,000.01' order by k
+select d, count(*), sum(k), min(k), max(k) from m where k < '$1,000,000' and k > '-1' group by d order by d
+select sum(k) from m
+select k * 2, k / 4, k / '2'::money, k::numeric, k::text, cash_words(k) from m where k = '1'
+select x.k, y.d from m x join m y on x.k * 2 = y.d order by 1, 2
+update m set d = k + '1', n = k where k = '4' returning *
+update m set d = d * 1.5::float8 where k = '1' returning k, d
+delete from m where k = '-1' returning k
+select k, d from m order by k
+create table c (p money, q int, primary key (p, q))
+insert into c values ('1', 2), ('-1', 5), ('1', 1), ('0', 0)
+select * from c order by p, q
+select * from c where p = '1' and q > 1
+\parse p [790 791] select $1, $2, $1 * 2
+\describe s p
+\bind - p ['$12.50' '{1,2.5,NULL}']
+\execute - 0
+\bind - p ['$12.50' '{1,2.5,NULL}'] [1]
+\execute - 0
+\bind - p [x'00000000000004e2' null]
+\execute - 0
+\sync
+\bind - p [x'000004e2' null]
+\sync
+\parse q [] select k, d from m where k = $1 and d <> $2
+\describe s q
+\bind - q [x'0000000000000190' '0']
+\execute - 0
+\sync
+drop table c
+drop table m

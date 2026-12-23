@@ -17,7 +17,8 @@ mod io;
 mod logic;
 pub(crate) mod room;
 mod select;
-pub(crate) mod text;
+pub(crate) mod strings;
+mod text;
 
 use std::borrow::Cow;
 
@@ -130,8 +131,8 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
         Expr::Param { index, ty } => Val::Const(param(env, *index)?.clone(), *ty),
         Expr::InitRef { index, ty } => Val::Const(env.init.get(*index)?, *ty),
         Expr::Binary { op, left, right } if op.is_comparison() && !is_distinct_op(*op) => {
-            let l = eval(left, batch, sel, env)?;
-            let r = eval(right, batch, sel, env)?;
+            let l = eval(strings::as_stored(left, batch)?, batch, sel, env)?;
+            let r = eval(strings::as_stored(right, batch)?, batch, sel, env)?;
             cmp::compare(*op, l, r, batch.len, sel)?
         }
         Expr::Binary { op, left, right } if op.is_arithmetic() => {
@@ -149,8 +150,8 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             concat(&[side(left)?, side(right)?], batch.len, sel, env.budget)?
         }
         Expr::Binary { op, left, right } if op.is_pattern() => {
-            let l = eval(left, batch, sel, env)?;
-            let r = eval(right, batch, sel, env)?;
+            let l = eval(strings::as_stored(left, batch)?, batch, sel, env)?;
+            let r = eval(strings::as_stored(right, batch)?, batch, sel, env)?;
             let ci = matches!(op, BinaryOp::ILike | BinaryOp::NotILike);
             let negate = matches!(op, BinaryOp::NotLike | BinaryOp::NotILike);
             match (l, r) {
@@ -175,44 +176,11 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             }
         }
         Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
-            if to.kind == TypeKind::Varchar
-                && to.has_length()
-                && matches!(arg_kind(arg, batch)?, TypeKind::Text | TypeKind::Varchar) =>
+            if to.kind.is_string() && arg_kind(arg, batch)?.is_string() =>
         {
-            let assign = matches!(e, Expr::AssignCast { .. });
-            match eval(arg, batch, sel, env)? {
-                Val::Col(c) => match text::to_varchar(&c, *to, assign, batch.len, sel)? {
-                    Some(v) => v,
-                    None => generic::per_row(e, ty()?, batch, sel, env)?,
-                },
-                Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
-            }
-        }
-        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
-            if to.kind == TypeKind::Bpchar && arg_kind(arg, batch)?.is_string() =>
-        {
-            let assign = matches!(e, Expr::AssignCast { .. });
-            match eval(arg, batch, sel, env)? {
-                Val::Col(c) => {
-                    match bpchar::to_bpchar(&c, *to, assign, batch.len, sel, env.budget)? {
-                        Some(v) => v,
-                        None => generic::per_row(e, ty()?, batch, sel, env)?,
-                    }
-                }
-                Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
-            }
-        }
-        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
-            if matches!(to.kind, TypeKind::Text | TypeKind::Varchar)
-                && !to.has_length()
-                && arg_kind(arg, batch)? == TypeKind::Bpchar =>
-        {
-            match eval(arg, batch, sel, env)? {
-                Val::Col(c) => match bpchar::from_bpchar(&c, *to, batch.len)? {
-                    Some(v) => v,
-                    None => generic::per_row(e, ty()?, batch, sel, env)?,
-                },
-                Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
+            match strings::cast(e, arg, *to, batch, sel, env)? {
+                Some(v) => typed(v, *to),
+                None => generic::per_row(e, ty()?, batch, sel, env)?,
             }
         }
         Expr::Cast { arg, to } | Expr::AssignCast { arg, to }

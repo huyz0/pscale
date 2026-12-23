@@ -112,7 +112,8 @@ impl State {
                 avg: func == AggFunc::Avg,
                 v: Vec::new(),
             },
-            (AggFunc::Min | AggFunc::Max | AggFunc::AnyValue, Some(k)) => {
+            (AggFunc::Sum, Some(k @ T::Money))
+            | (AggFunc::Min | AggFunc::Max | AggFunc::AnyValue, Some(k)) => {
                 State::Pick(Pick::new(func, k).ok_or_else(|| unsupported(func, arg))?)
             }
             (AggFunc::BoolAnd | AggFunc::BoolOr, Some(T::Bool)) => State::Bool {

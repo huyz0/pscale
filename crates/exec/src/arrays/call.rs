@@ -258,6 +258,7 @@ pub(crate) fn push_packed(values: &mut Values, kind: TypeKind, b: &[u8]) {
         Values::I16(v) => v.push(i16::from_le_bytes(le(b))),
         Values::I32(v) => v.push(i32::from_le_bytes(le(b))),
         Values::I64(v) if kind == TypeKind::Oid => v.push(u32::from_le_bytes(le(b)).into()),
+        Values::I64(v) if kind == TypeKind::Char => v.push(b[0].into()),
         Values::I64(v) => v.push(i64::from_le_bytes(le(b))),
         Values::F32(v) => v.push(f32::from_le_bytes(le(b))),
         Values::F64(v) => v.push(f64::from_le_bytes(le(b))),

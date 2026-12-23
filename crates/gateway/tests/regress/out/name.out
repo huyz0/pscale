@@ -1,0 +1,189 @@
+> 0 SELECT name 'name string' = name 'name string' AS "True"
+columns True:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 1 SELECT name 'name string' = name 'name string ' AS "False"
+columns False:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 2 CREATE TABLE NAME_TBL(f1 name)
+done CREATE TABLE
+ready I
+> 3 INSERT INTO NAME_TBL(f1) VALUES ('1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQR')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO NAME_TBL(f1) VALUES ('1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopqr')
+done INSERT 0 1
+ready I
+> 5 INSERT INTO NAME_TBL(f1) VALUES ('asdfghjkl;')
+done INSERT 0 1
+ready I
+> 6 INSERT INTO NAME_TBL(f1) VALUES ('343f%2a')
+done INSERT 0 1
+ready I
+> 7 INSERT INTO NAME_TBL(f1) VALUES ('d34aaasdf')
+done INSERT 0 1
+ready I
+> 8 INSERT INTO NAME_TBL(f1) VALUES ('')
+done INSERT 0 1
+ready I
+> 9 INSERT INTO NAME_TBL(f1) VALUES ('1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ')
+done INSERT 0 1
+ready I
+> 10 SELECT * FROM NAME_TBL
+columns f1:19:64:-1:0
+row 
+row 1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQ
+row 1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQ
+row 1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopq
+row 343f%2a
+row asdfghjkl;
+row d34aaasdf
+done SELECT 7
+ready I
+> 11 SELECT c.f1 FROM NAME_TBL c WHERE c.f1 <> '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQR'
+columns f1:19:64:-1:0
+row 
+row 1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopq
+row 343f%2a
+row asdfghjkl;
+row d34aaasdf
+done SELECT 5
+ready I
+> 12 SELECT c.f1 FROM NAME_TBL c WHERE c.f1 = '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQR'
+columns f1:19:64:-1:0
+row 1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQ
+row 1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQ
+done SELECT 2
+ready I
+> 13 SELECT c.f1 FROM NAME_TBL c WHERE c.f1 < '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQR'
+columns f1:19:64:-1:0
+row 
+done SELECT 1
+ready I
+> 14 SELECT c.f1 FROM NAME_TBL c WHERE c.f1 <= '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQR'
+columns f1:19:64:-1:0
+row 
+row 1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQ
+row 1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQ
+done SELECT 3
+ready I
+> 15 SELECT c.f1 FROM NAME_TBL c WHERE c.f1 > '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQR'
+columns f1:19:64:-1:0
+row 1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopq
+row 343f%2a
+row asdfghjkl;
+row d34aaasdf
+done SELECT 4
+ready I
+> 16 SELECT c.f1 FROM NAME_TBL c WHERE c.f1 >= '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQR'
+columns f1:19:64:-1:0
+row 1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQ
+row 1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQ
+row 1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopq
+row 343f%2a
+row asdfghjkl;
+row d34aaasdf
+done SELECT 6
+ready I
+> 17 SELECT c.f1 FROM NAME_TBL c WHERE c.f1 ~ '.*'
+columns f1:19:64:-1:0
+row 
+row 1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQ
+row 1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQ
+row 1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopq
+row 343f%2a
+row asdfghjkl;
+row d34aaasdf
+done SELECT 7
+ready I
+> 18 SELECT c.f1 FROM NAME_TBL c WHERE c.f1 !~ '.*'
+columns f1:19:64:-1:0
+done SELECT 0
+ready I
+> 19 SELECT c.f1 FROM NAME_TBL c WHERE c.f1 ~ '[0-9]'
+columns f1:19:64:-1:0
+row 1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQ
+row 1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQ
+row 1234567890abcdefghijklmnopqrstuvwxyz1234567890abcdefghijklmnopq
+row 343f%2a
+row d34aaasdf
+done SELECT 5
+ready I
+> 20 SELECT c.f1 FROM NAME_TBL c WHERE c.f1 ~ '.*asdf.*'
+columns f1:19:64:-1:0
+row asdfghjkl;
+row d34aaasdf
+done SELECT 2
+ready I
+> 21 DROP TABLE NAME_TBL
+done DROP TABLE
+ready I
+> 22 DO $$
+notice | S NOTICE | C 00000 | M schemax.tabley | W PL/pgSQL function inline_code_block line 5 at RAISE
+notice | S NOTICE | C 00000 | M "SchemaX"."TableY" | W PL/pgSQL function inline_code_block line 7 at RAISE
+done DO
+ready I
+> 23 SELECT parse_ident('foo.boo')
+columns parse_ident:1009:-1:-1:0
+row {foo,boo}
+done SELECT 1
+ready I
+> 24 SELECT parse_ident('foo.boo[]')
+error | S ERROR | C 22023 | M string is not a valid identifier: "foo.boo[]"
+ready I
+> 25 SELECT parse_ident('foo.boo[]', strict => false)
+columns parse_ident:1009:-1:-1:0
+row {foo,boo}
+done SELECT 1
+ready I
+> 26 SELECT parse_ident(' ')
+error | S ERROR | C 22023 | M string is not a valid identifier: " "
+ready I
+> 27 SELECT parse_ident(' .aaa')
+error | S ERROR | C 22023 | M string is not a valid identifier: " .aaa" | D No valid identifier before ".".
+ready I
+> 28 SELECT parse_ident(' aaa . ')
+error | S ERROR | C 22023 | M string is not a valid identifier: " aaa . " | D No valid identifier after ".".
+ready I
+> 29 SELECT parse_ident('aaa.a%b')
+error | S ERROR | C 22023 | M string is not a valid identifier: "aaa.a%b"
+ready I
+> 30 SELECT parse_ident(E'X\rXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX')
+error | S ERROR | C 22023 | M string is not a valid identifier: "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+ready I
+> 31 SELECT length(a[1]), length(a[2]) from parse_ident('"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx".yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy') as a
+columns length:23:4:-1:0 length:23:4:-1:0
+row 414 | 289
+done SELECT 1
+ready I
+> 32 SELECT parse_ident(' first . "  second  " ."   third   ". "  ' || repeat('x',66) || '"')
+columns parse_ident:1009:-1:-1:0
+row {first,"  second  ","   third   ","  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+done SELECT 1
+ready I
+> 33 SELECT parse_ident(' first . "  second  " ."   third   ". "  ' || repeat('x',66) || '"')::name[]
+columns parse_ident:1003:-1:-1:0
+row {first,"  second  ","   third   ","  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+done SELECT 1
+ready I
+> 34 SELECT parse_ident(E'"c".X XXXX\002XXXXXX')
+error | S ERROR | C 22023 | M string is not a valid identifier: ""c".X XXXXXXXXXX"
+ready I
+> 35 SELECT parse_ident('1020')
+error | S ERROR | C 22023 | M string is not a valid identifier: "1020"
+ready I
+> 36 SELECT parse_ident('10.20')
+error | S ERROR | C 22023 | M string is not a valid identifier: "10.20"
+ready I
+> 37 SELECT parse_ident('.')
+error | S ERROR | C 22023 | M string is not a valid identifier: "." | D No valid identifier before ".".
+ready I
+> 38 SELECT parse_ident('.1020')
+error | S ERROR | C 22023 | M string is not a valid identifier: ".1020" | D No valid identifier before ".".
+ready I
+> 39 SELECT parse_ident('xxx.1020')
+error | S ERROR | C 22023 | M string is not a valid identifier: "xxx.1020" | D No valid identifier after ".".
+ready I

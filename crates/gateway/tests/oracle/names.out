@@ -1,0 +1,220 @@
+> create table n (k name primary key, c "char" not null default 'x', a name[], b "char"[])
+done CREATE TABLE
+ready I
+> insert into n values ('b', 'q', '{x,NULL,"y z"}', '{a,"",b}'), ('a', default, '{}', null), (repeat('long', 20), '\377', null, '{"\\200"}')
+done INSERT 0 3
+ready I
+> insert into n (k) values ('b')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "n_pkey" | D Key (k)=(b) already exists. | s public | t n | n n_pkey
+ready I
+> insert into n (k) values (null)
+error | S ERROR | C 23502 | M null value in column "k" of relation "n" violates not-null constraint | D Failing row contains (null, x, null, null). | s public | t n | c k
+ready I
+> insert into n (k) values (repeat('long', 30)::text)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "n_pkey" | D Key (k)=(longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglon) already exists. | s public | t n | n n_pkey
+ready I
+> insert into n (k, c) values ('c', 'cd'), ('d', 5)
+error | S ERROR | C 42804 | M column "c" is of type "char" but expression is of type integer | H You will need to rewrite or cast the expression. | P 48
+ready I
+> insert into n (k, c) values ('c', 'cd'), ('d', 5::"char"), ('e', '')
+done INSERT 0 3
+ready I
+> select * from n order by k
+columns k:19:64:-1:0 c:18:1:-1:0 a:1003:-1:-1:0 b:1002:-1:-1:0
+row a | x | {} | null
+row b | q | {x,NULL,"y z"} | {a,"",b}
+row c | c | null | null
+row d | \x05 | null | null
+row e |  | null | null
+row longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglon | \377 | null | {"\\200"}
+done SELECT 6
+ready I
+> select * from n order by k desc
+columns k:19:64:-1:0 c:18:1:-1:0 a:1003:-1:-1:0 b:1002:-1:-1:0
+row longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglon | \377 | null | {"\\200"}
+row e |  | null | null
+row d | \x05 | null | null
+row c | c | null | null
+row b | q | {x,NULL,"y z"} | {a,"",b}
+row a | x | {} | null
+done SELECT 6
+ready I
+> select k from n where k = 'b'
+columns k:19:64:-1:0
+row b
+done SELECT 1
+ready I
+> select k from n where k = 'b'::text
+columns k:19:64:-1:0
+row b
+done SELECT 1
+ready I
+> select k from n where k > 'a' and k < 'c'::text order by k
+columns k:19:64:-1:0
+row b
+done SELECT 1
+ready I
+> select c, count(*) from n group by c order by c
+columns c:18:1:-1:0 count:20:8:-1:0
+row  | 1
+row \x05 | 1
+row c | 1
+row q | 1
+row x | 1
+row \377 | 1
+done SELECT 6
+ready I
+> select x.k from n x join n y on x.k = y.k and x.c < 'r' order by 1
+columns k:19:64:-1:0
+row b
+row c
+row d
+row e
+done SELECT 4
+ready I
+> update n set k = 'z', c = 'z' where k = 'a' returning *
+columns k:19:64:-1:0 c:18:1:-1:0 a:1003:-1:-1:0 b:1002:-1:-1:0
+row z | z | {} | null
+done UPDATE 1
+ready I
+> delete from n where c = 'z' returning k
+columns k:19:64:-1:0
+row z
+done DELETE 1
+ready I
+> create table m (c "char", n int, primary key (c, n))
+done CREATE TABLE
+ready I
+> insert into m values ('\200', 1), ('a', 2), ('', 3), ('a', 1)
+done INSERT 0 4
+ready I
+> select * from m order by c, n
+columns c:18:1:-1:0 n:23:4:-1:0
+row  | 3
+row a | 1
+row a | 2
+row \200 | 1
+done SELECT 4
+ready I
+> select * from m where c = 'a' order by n desc
+columns c:18:1:-1:0 n:23:4:-1:0
+row a | 2
+row a | 1
+done SELECT 2
+ready I
+> select c from m where c > 'A' order by c
+columns c:18:1:-1:0
+row a
+row a
+row \200
+done SELECT 3
+ready I
+> \parse p [19 18 1003 1002] select $1, $2, $3, $4, $1 || 'x'
+> \describe s p
+> \bind - p ['abc' 'q' '{a,b}' '{c,"\\377"}']
+> \execute - 0
+> \bind - p ['abc' 'q' '{a,b}' '{c,"\\377"}'] [1]
+> \execute - 0
+> \bind - p [x'c3a9' x'ff' null null]
+> \execute - 0
+> \bind - p [null x'00' null null] [1]
+> \execute - 0
+> \sync
+parsed
+parameters 19 18 1003 1002
+columns ?column?:19:64:-1:0 ?column?:18:1:-1:0 ?column?:1003:-1:-1:0 ?column?:1002:-1:-1:0 ?column?:25:-1:-1:0
+bound
+row abc | q | {a,b} | {c,"\\377"} | abcx
+done SELECT 1
+bound
+row abc | q | \x000000010000000000000013000000020000000100000001610000000162 | \x0000000100000000000000120000000200000001000000016300000001ff | abcx
+done SELECT 1
+bound
+row é | \377 | null | null | éx
+done SELECT 1
+bound
+row null | \x00 | null | null | null
+done SELECT 1
+ready I
+> \bind - p [null x'6162' null null]
+> \sync
+error | S ERROR | C 22P03 | M incorrect binary data format in bind parameter 2 | W unnamed portal parameter $2
+ready I
+> \bind - p [x'313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334353637383930313233' null null null]
+> \execute - 0
+> \sync
+bound
+row 123456789012345678901234567890123456789012345678901234567890123 | null | null | null | 123456789012345678901234567890123456789012345678901234567890123x
+done SELECT 1
+ready I
+> \bind - p [x'31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334' null null null]
+> \sync
+error | S ERROR | C 42622 | M identifier too long | D Identifier must be less than 64 characters. | W unnamed portal parameter $1
+ready I
+> \bind - p [null x'' null null]
+> \sync
+error | S ERROR | C 08P01 | M no data left in message | W unnamed portal parameter $2
+ready I
+> \bind - p [null null x'00000001000000000000001300000001000000010000004031323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334' null]
+> \sync
+error | S ERROR | C 42622 | M identifier too long | D Identifier must be less than 64 characters. | W unnamed portal parameter $3
+ready I
+> \parse q [] select k, c from n where k = $1 or c = $2 order by k
+> \describe s q
+> \bind - q ['b' 'x']
+> \execute - 0
+> \sync
+parsed
+parameters 19 18
+columns k:19:64:-1:0 c:18:1:-1:0
+bound
+row b | q
+done SELECT 1
+ready I
+> select current_user = session_user, current_role = user, current_catalog = current_database(), current_schema, current_schema(), current_user = current_setting('session_authorization')
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 current_schema:19:64:-1:0 current_schema:19:64:-1:0 ?column?:16:1:-1:0
+row t | t | t | public | public | t
+done SELECT 1
+ready I
+> set search_path to nowhere, public
+done SET
+ready I
+> select current_schema
+columns current_schema:19:64:-1:0
+row public
+done SELECT 1
+ready I
+> set search_path to pg_catalog, public
+done SET
+ready I
+> select current_schema()
+columns current_schema:19:64:-1:0
+row pg_catalog
+done SELECT 1
+ready I
+> set search_path to nowhere
+done SET
+ready I
+> select current_schema, current_schema is null
+columns current_schema:19:64:-1:0 ?column?:16:1:-1:0
+row null | t
+done SELECT 1
+ready I
+> reset search_path
+done RESET
+ready I
+> select k from n where k <> current_user order by k
+columns k:19:64:-1:0
+row b
+row c
+row d
+row e
+row longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglon
+done SELECT 5
+ready I
+> drop table m
+done DROP TABLE
+ready I
+> drop table n
+done DROP TABLE
+ready I

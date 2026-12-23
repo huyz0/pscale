@@ -12,6 +12,7 @@ create_index:503	a refused function creates the table
 create_index:597	the schema that search_path names was refused
 create_index:599	the schema on its search path was refused
 guc:137	plpgsql is never loaded in Postgres at that point, and its prefix free
+guc:157	SET SESSION AUTHORIZATION was refused
 guc:158	Postgres reports the user again though it did not change
 interval:333	a numeric literal of more digits than numeric has here (OQ-53): another message
 json:36	the hint names the limit that is, not the one max_stack_depth was set to

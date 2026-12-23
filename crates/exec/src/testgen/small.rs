@@ -1,4 +1,4 @@
-//! Random addresses, bit strings and the other small types.
+//! Random addresses, bit strings, amounts of money and the other small types.
 
 use super::Rng;
 use crate::scalar::bits_made::Writer;
@@ -40,6 +40,11 @@ pub(super) fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
             kind,
             rng.pick(&[0, -1, i64::MIN, i64::MAX, 0x0800_2BFF_FE01_0203]),
         ),
+        TypeKind::Money => Datum::Word(
+            kind,
+            rng.pick(&[0, 1, -5, 100, 123_456_789, -99_999, i64::MIN, i64::MAX]),
+        ),
+        TypeKind::Char => Datum::Word(kind, rng.pick(&[0, 1, 32, 65, 92, 97, 127, 128, 255])),
         _ => unreachable!("{kind:?} is made elsewhere"),
     }
 }

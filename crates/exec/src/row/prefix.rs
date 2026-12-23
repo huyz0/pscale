@@ -1,6 +1,6 @@
 //! Where the fixed-width columns that a row value starts with are, by which of them are null.
 
-use super::{Step, width};
+use super::Step;
 
 /// The fixed-width columns a row value starts with: at most 8, so their
 /// nulls are one bitmap byte, and each of the 256 bytes has its offsets.
@@ -17,7 +17,7 @@ pub(super) struct Prefix {
 
 impl Prefix {
     pub(super) fn new(steps: &[Step]) -> Prefix {
-        let widths: Vec<usize> = steps.iter().take(8).map_while(|&s| width(s)).collect();
+        let widths: Vec<usize> = steps.iter().take(8).map_while(|&s| s.width()).collect();
         let mut prefix = Prefix {
             cols: widths.len(),
             ..Prefix::default()

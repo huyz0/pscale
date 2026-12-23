@@ -1,0 +1,168 @@
+> create table m (k money primary key, d money not null default '9.99', a money[], n numeric(6,2))
+done CREATE TABLE
+ready I
+> insert into m values ('1', '2', '{1,null,"$3,000.5"}', 5), ('-1', default, '{}', '7'::money), ('$1,000.01', 3, null, null), (4, 2.345, array['1'::money], 1)
+done INSERT 0 4
+ready I
+> insert into m (k) values ('$1')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "m_pkey" | D Key (k)=($1.00) already exists. | s public | t m | n m_pkey
+ready I
+> insert into m (k) values (null)
+error | S ERROR | C 23502 | M null value in column "k" of relation "m" violates not-null constraint | D Failing row contains (null, $9.99, null, null). | s public | t m | c k
+ready I
+> insert into m (k, d) values ('5', null)
+error | S ERROR | C 23502 | M null value in column "d" of relation "m" violates not-null constraint | D Failing row contains ($5.00, null, null, null). | s public | t m | c d
+ready I
+> insert into m (k) values ('one')
+error | S ERROR | C 22P02 | M invalid input syntax for type money: "one" | P 27
+ready I
+> insert into m (k) values ('92233720368547758.08'), ('92233720368547758.07')
+error | S ERROR | C 22003 | M value "92233720368547758.08" is out of range for type money | P 27
+ready I
+> insert into m (k) values ('92233720368547758.07'), ('-92233720368547758.08')
+done INSERT 0 2
+ready I
+> insert into m (k) values (1.5::float8)
+error | S ERROR | C 42804 | M column "k" is of type money but expression is of type double precision | H You will need to rewrite or cast the expression. | P 27
+ready I
+> select * from m order by k
+columns k:790:8:-1:0 d:790:8:-1:0 a:791:-1:-1:0 n:1700:-1:393222:0
+row -$92,233,720,368,547,758.08 | $9.99 | null | null
+row -$1.00 | $9.99 | {} | 7.00
+row $1.00 | $2.00 | {$1.00,NULL,"$3,000.50"} | 5.00
+row $4.00 | $2.35 | {$1.00} | 1.00
+row $1,000.01 | $3.00 | null | null
+row $92,233,720,368,547,758.07 | $9.99 | null | null
+done SELECT 6
+ready I
+> select * from m order by k desc
+columns k:790:8:-1:0 d:790:8:-1:0 a:791:-1:-1:0 n:1700:-1:393222:0
+row $92,233,720,368,547,758.07 | $9.99 | null | null
+row $1,000.01 | $3.00 | null | null
+row $4.00 | $2.35 | {$1.00} | 1.00
+row $1.00 | $2.00 | {$1.00,NULL,"$3,000.50"} | 5.00
+row -$1.00 | $9.99 | {} | 7.00
+row -$92,233,720,368,547,758.08 | $9.99 | null | null
+done SELECT 6
+ready I
+> select k from m where k = '4'
+columns k:790:8:-1:0
+row $4.00
+done SELECT 1
+ready I
+> select k from m where k > '-1' and k < 1000.01 order by k
+error | S ERROR | C 42883 | M operator does not exist: money < numeric | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 38
+ready I
+> select k from m where k > '-1' and k < '$1,000.01' order by k
+columns k:790:8:-1:0
+row $1.00
+row $4.00
+done SELECT 2
+ready I
+> select d, count(*), sum(k), min(k), max(k) from m where k < '$1,000,000' and k > '-1' group by d order by d
+columns d:790:8:-1:0 count:20:8:-1:0 sum:790:8:-1:0 min:790:8:-1:0 max:790:8:-1:0
+row $2.00 | 1 | $1.00 | $1.00 | $1.00
+row $2.35 | 1 | $4.00 | $4.00 | $4.00
+row $3.00 | 1 | $1,000.01 | $1,000.01 | $1,000.01
+done SELECT 3
+ready I
+> select sum(k) from m
+columns sum:790:8:-1:0
+error | S ERROR | C 22003 | M money out of range
+ready I
+> select k * 2, k / 4, k / '2'::money, k::numeric, k::text, cash_words(k) from m where k = '1'
+columns ?column?:790:8:-1:0 ?column?:790:8:-1:0 ?column?:701:8:-1:0 k:1700:-1:-1:0 k:25:-1:-1:0 cash_words:25:-1:-1:0
+row $2.00 | $0.25 | 0.5 | 1.00 | $1.00 | One dollar and zero cents
+done SELECT 1
+ready I
+> select x.k, y.d from m x join m y on x.k * 2 = y.d order by 1, 2
+columns k:790:8:-1:0 d:790:8:-1:0
+error | S ERROR | C 22003 | M money out of range
+ready I
+> update m set d = k + '1', n = k where k = '4' returning *
+columns k:790:8:-1:0 d:790:8:-1:0 a:791:-1:-1:0 n:1700:-1:393222:0
+row $4.00 | $5.00 | {$1.00} | 4.00
+done UPDATE 1
+ready I
+> update m set d = d * 1.5::float8 where k = '1' returning k, d
+columns k:790:8:-1:0 d:790:8:-1:0
+row $1.00 | $3.00
+done UPDATE 1
+ready I
+> delete from m where k = '-1' returning k
+columns k:790:8:-1:0
+row -$1.00
+done DELETE 1
+ready I
+> select k, d from m order by k
+columns k:790:8:-1:0 d:790:8:-1:0
+row -$92,233,720,368,547,758.08 | $9.99
+row $1.00 | $3.00
+row $4.00 | $5.00
+row $1,000.01 | $3.00
+row $92,233,720,368,547,758.07 | $9.99
+done SELECT 5
+ready I
+> create table c (p money, q int, primary key (p, q))
+done CREATE TABLE
+ready I
+> insert into c values ('1', 2), ('-1', 5), ('1', 1), ('0', 0)
+done INSERT 0 4
+ready I
+> select * from c order by p, q
+columns p:790:8:-1:0 q:23:4:-1:0
+row -$1.00 | 5
+row $0.00 | 0
+row $1.00 | 1
+row $1.00 | 2
+done SELECT 4
+ready I
+> select * from c where p = '1' and q > 1
+columns p:790:8:-1:0 q:23:4:-1:0
+row $1.00 | 2
+done SELECT 1
+ready I
+> \parse p [790 791] select $1, $2, $1 * 2
+> \describe s p
+> \bind - p ['$12.50' '{1,2.5,NULL}']
+> \execute - 0
+> \bind - p ['$12.50' '{1,2.5,NULL}'] [1]
+> \execute - 0
+> \bind - p [x'00000000000004e2' null]
+> \execute - 0
+> \sync
+parsed
+parameters 790 791
+columns ?column?:790:8:-1:0 ?column?:791:-1:-1:0 ?column?:790:8:-1:0
+bound
+row $12.50 | {$1.00,$2.50,NULL} | $25.00
+done SELECT 1
+bound
+row \x00000000000004e2 | \x00000001000000010000031600000003000000010000000800000000000000640000000800000000000000faffffffff | \x00000000000009c4
+done SELECT 1
+bound
+row $12.50 | null | $25.00
+done SELECT 1
+ready I
+> \bind - p [x'000004e2' null]
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \parse q [] select k, d from m where k = $1 and d <> $2
+> \describe s q
+> \bind - q [x'0000000000000190' '0']
+> \execute - 0
+> \sync
+parsed
+parameters 790 790
+columns k:790:8:-1:0 d:790:8:-1:0
+bound
+row $4.00 | $5.00
+done SELECT 1
+ready I
+> drop table c
+done DROP TABLE
+ready I
+> drop table m
+done DROP TABLE
+ready I

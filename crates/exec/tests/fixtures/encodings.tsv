@@ -1,0 +1,1471 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'UTF8'::text) AS text)	
+SELECT CAST(length(CAST(''::text AS bytea), 'UTF8'::text) AS text)	0
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'utf-8'::text) AS text)	
+SELECT CAST(length(CAST(''::text AS bytea), 'utf-8'::text) AS text)	0
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'Unicode'::text) AS text)	
+SELECT CAST(length(CAST(''::text AS bytea), 'Unicode'::text) AS text)	0
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'LATIN1'::text) AS text)	
+SELECT CAST(length(CAST(''::text AS bytea), 'LATIN1'::text) AS text)	0
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'iso_8859-1'::text) AS text)	
+SELECT CAST(length(CAST(''::text AS bytea), 'iso_8859-1'::text) AS text)	0
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'ISO88591'::text) AS text)	
+SELECT CAST(length(CAST(''::text AS bytea), 'ISO88591'::text) AS text)	0
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'SQL_ASCII'::text) AS text)	
+SELECT CAST(length(CAST(''::text AS bytea), 'SQL_ASCII'::text) AS text)	0
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'sqlascii'::text) AS text)	
+SELECT CAST(length(CAST(''::text AS bytea), 'sqlascii'::text) AS text)	0
+SELECT CAST(convert_from(CAST(''::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST(''::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST(''::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST(''::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST(''::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST(''::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST(''::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST(''::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST(''::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST(''::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST(''::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	\\x
+SELECT CAST(convert(CAST(''::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\x
+SELECT CAST(convert(CAST(''::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\x
+SELECT CAST(convert(CAST(''::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\x
+SELECT CAST(convert(CAST(''::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\x
+SELECT CAST(convert(CAST(''::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\x
+SELECT CAST(convert(CAST(''::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\x
+SELECT CAST(convert(CAST(''::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST(''::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'UTF8'::text) AS text)	a
+SELECT CAST(length(CAST('a'::text AS bytea), 'UTF8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'utf-8'::text) AS text)	a
+SELECT CAST(length(CAST('a'::text AS bytea), 'utf-8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'Unicode'::text) AS text)	a
+SELECT CAST(length(CAST('a'::text AS bytea), 'Unicode'::text) AS text)	1
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'LATIN1'::text) AS text)	a
+SELECT CAST(length(CAST('a'::text AS bytea), 'LATIN1'::text) AS text)	1
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'iso_8859-1'::text) AS text)	a
+SELECT CAST(length(CAST('a'::text AS bytea), 'iso_8859-1'::text) AS text)	1
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'ISO88591'::text) AS text)	a
+SELECT CAST(length(CAST('a'::text AS bytea), 'ISO88591'::text) AS text)	1
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'SQL_ASCII'::text) AS text)	a
+SELECT CAST(length(CAST('a'::text AS bytea), 'SQL_ASCII'::text) AS text)	1
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'sqlascii'::text) AS text)	a
+SELECT CAST(length(CAST('a'::text AS bytea), 'sqlascii'::text) AS text)	1
+SELECT CAST(convert_from(CAST('a'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('a'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('a'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('a'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('a'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('a'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('a'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('a'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('a'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('a'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('a'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	\\x61
+SELECT CAST(convert(CAST('a'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\x61
+SELECT CAST(convert(CAST('a'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\x61
+SELECT CAST(convert(CAST('a'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\x61
+SELECT CAST(convert(CAST('a'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\x61
+SELECT CAST(convert(CAST('a'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\x61
+SELECT CAST(convert(CAST('a'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\x61
+SELECT CAST(convert(CAST('a'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('a'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'UTF8'::text) AS text)	abc
+SELECT CAST(length(CAST('abc'::text AS bytea), 'UTF8'::text) AS text)	3
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'utf-8'::text) AS text)	abc
+SELECT CAST(length(CAST('abc'::text AS bytea), 'utf-8'::text) AS text)	3
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'Unicode'::text) AS text)	abc
+SELECT CAST(length(CAST('abc'::text AS bytea), 'Unicode'::text) AS text)	3
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'LATIN1'::text) AS text)	abc
+SELECT CAST(length(CAST('abc'::text AS bytea), 'LATIN1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'iso_8859-1'::text) AS text)	abc
+SELECT CAST(length(CAST('abc'::text AS bytea), 'iso_8859-1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'ISO88591'::text) AS text)	abc
+SELECT CAST(length(CAST('abc'::text AS bytea), 'ISO88591'::text) AS text)	3
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'SQL_ASCII'::text) AS text)	abc
+SELECT CAST(length(CAST('abc'::text AS bytea), 'SQL_ASCII'::text) AS text)	3
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'sqlascii'::text) AS text)	abc
+SELECT CAST(length(CAST('abc'::text AS bytea), 'sqlascii'::text) AS text)	3
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('abc'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('abc'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('abc'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('abc'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('abc'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('abc'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('abc'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('abc'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('abc'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	\\x616263
+SELECT CAST(convert(CAST('abc'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\x616263
+SELECT CAST(convert(CAST('abc'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\x616263
+SELECT CAST(convert(CAST('abc'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\x616263
+SELECT CAST(convert(CAST('abc'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\x616263
+SELECT CAST(convert(CAST('abc'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\x616263
+SELECT CAST(convert(CAST('abc'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\x616263
+SELECT CAST(convert(CAST('abc'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('abc'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'iso_8859-1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'iso_8859-1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'ISO88591'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'ISO88591'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "SQL_ASCII": 0x00
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "SQL_ASCII": 0x00
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "SQL_ASCII": 0x00
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "SQL_ASCII": 0x00
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\x00'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\x00'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\x00'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\x00'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\x00'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(convert(CAST('\\x00'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(convert(CAST('\\x00'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(convert(CAST('\\x00'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "SQL_ASCII": 0x00
+SELECT CAST(convert(CAST('\\x00'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "SQL_ASCII": 0x00
+SELECT CAST(convert(CAST('\\x00'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(convert(CAST('\\x00'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(convert(CAST('\\x00'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\x00'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'iso_8859-1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'iso_8859-1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'ISO88591'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'ISO88591'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "SQL_ASCII": 0x00
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "SQL_ASCII": 0x00
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "SQL_ASCII": 0x00
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "SQL_ASCII": 0x00
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\x610062'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\x610062'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\x610062'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(convert(CAST('\\x610062'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(convert(CAST('\\x610062'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(convert(CAST('\\x610062'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "SQL_ASCII": 0x00
+SELECT CAST(convert(CAST('\\x610062'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "SQL_ASCII": 0x00
+SELECT CAST(convert(CAST('\\x610062'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x00
+SELECT CAST(convert(CAST('\\x610062'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "LATIN1": 0x00
+SELECT CAST(convert(CAST('\\x610062'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\x610062'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'UTF8'::text) AS text)	
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'UTF8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'utf-8'::text) AS text)	
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'utf-8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'Unicode'::text) AS text)	
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'Unicode'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'LATIN1'::text) AS text)	
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'LATIN1'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'iso_8859-1'::text) AS text)	
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'iso_8859-1'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'ISO88591'::text) AS text)	
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'ISO88591'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'SQL_ASCII'::text) AS text)	
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'SQL_ASCII'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'sqlascii'::text) AS text)	
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'sqlascii'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\x7f'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\x7f'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\x7f'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	\\x7f
+SELECT CAST(convert(CAST('\\x7f'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\x7f
+SELECT CAST(convert(CAST('\\x7f'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\x7f
+SELECT CAST(convert(CAST('\\x7f'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\x7f
+SELECT CAST(convert(CAST('\\x7f'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\x7f
+SELECT CAST(convert(CAST('\\x7f'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\x7f
+SELECT CAST(convert(CAST('\\x7f'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\x7f
+SELECT CAST(convert(CAST('\\x7f'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\x7f'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x80
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x80
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x80
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x80
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x80
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x80
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'LATIN1'::text) AS text)	
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'LATIN1'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'iso_8859-1'::text) AS text)	
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'iso_8859-1'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'ISO88591'::text) AS text)	
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'ISO88591'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x80
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'SQL_ASCII'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x80
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'sqlascii'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\x80'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\x80'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\x80'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\x80'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\x80'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x80
+SELECT CAST(convert(CAST('\\x80'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc280
+SELECT CAST(convert(CAST('\\x80'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\x80
+SELECT CAST(convert(CAST('\\x80'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\x80
+SELECT CAST(convert(CAST('\\x80'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x80
+SELECT CAST(convert(CAST('\\x80'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0x80
+SELECT CAST(convert(CAST('\\x80'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\x80
+SELECT CAST(convert(CAST('\\x80'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\x80'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xbf
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xbf
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xbf
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xbf
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xbf
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xbf
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'LATIN1'::text) AS text)	¿
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'LATIN1'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'iso_8859-1'::text) AS text)	¿
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'iso_8859-1'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'ISO88591'::text) AS text)	¿
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'ISO88591'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xbf
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'SQL_ASCII'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xbf
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'sqlascii'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xbf'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xbf'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xbf'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xbf
+SELECT CAST(convert(CAST('\\xbf'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc2bf
+SELECT CAST(convert(CAST('\\xbf'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xbf
+SELECT CAST(convert(CAST('\\xbf'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xbf
+SELECT CAST(convert(CAST('\\xbf'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xbf
+SELECT CAST(convert(CAST('\\xbf'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xbf
+SELECT CAST(convert(CAST('\\xbf'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xbf
+SELECT CAST(convert(CAST('\\xbf'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xbf'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc0 0x80
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc0 0x80
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc0 0x80
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc0 0x80
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc0 0x80
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc0 0x80
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'LATIN1'::text) AS text)	À
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'LATIN1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'iso_8859-1'::text) AS text)	À
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'iso_8859-1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'ISO88591'::text) AS text)	À
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'ISO88591'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc0 0x80
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'SQL_ASCII'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc0 0x80
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'sqlascii'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xc080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xc080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xc080'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc0 0x80
+SELECT CAST(convert(CAST('\\xc080'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc380c280
+SELECT CAST(convert(CAST('\\xc080'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xc080
+SELECT CAST(convert(CAST('\\xc080'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xc080
+SELECT CAST(convert(CAST('\\xc080'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc0 0x80
+SELECT CAST(convert(CAST('\\xc080'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc0 0x80
+SELECT CAST(convert(CAST('\\xc080'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xc080
+SELECT CAST(convert(CAST('\\xc080'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xc080'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc1 0xbf
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc1 0xbf
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc1 0xbf
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc1 0xbf
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc1 0xbf
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc1 0xbf
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'LATIN1'::text) AS text)	Á¿
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'LATIN1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'iso_8859-1'::text) AS text)	Á¿
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'iso_8859-1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'ISO88591'::text) AS text)	Á¿
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'ISO88591'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc1 0xbf
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'SQL_ASCII'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc1 0xbf
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'sqlascii'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xc1bf'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xc1bf'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xc1bf'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc1 0xbf
+SELECT CAST(convert(CAST('\\xc1bf'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc381c2bf
+SELECT CAST(convert(CAST('\\xc1bf'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xc1bf
+SELECT CAST(convert(CAST('\\xc1bf'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xc1bf
+SELECT CAST(convert(CAST('\\xc1bf'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc1 0xbf
+SELECT CAST(convert(CAST('\\xc1bf'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc1 0xbf
+SELECT CAST(convert(CAST('\\xc1bf'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xc1bf
+SELECT CAST(convert(CAST('\\xc1bf'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xc1bf'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'UTF8'::text) AS text)	
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'UTF8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'utf-8'::text) AS text)	
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'utf-8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'Unicode'::text) AS text)	
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'Unicode'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'LATIN1'::text) AS text)	Â
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'LATIN1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'iso_8859-1'::text) AS text)	Â
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'iso_8859-1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'ISO88591'::text) AS text)	Â
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'ISO88591'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'SQL_ASCII'::text) AS text)	
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'SQL_ASCII'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'sqlascii'::text) AS text)	
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'sqlascii'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xc280'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xc280'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xc280'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	\\x80
+SELECT CAST(convert(CAST('\\xc280'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc382c280
+SELECT CAST(convert(CAST('\\xc280'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xc280
+SELECT CAST(convert(CAST('\\xc280'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xc280
+SELECT CAST(convert(CAST('\\xc280'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\xc280
+SELECT CAST(convert(CAST('\\xc280'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\xc280
+SELECT CAST(convert(CAST('\\xc280'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xc280
+SELECT CAST(convert(CAST('\\xc280'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xc280'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'UTF8'::text) AS text)	ÿa
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'UTF8'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'utf-8'::text) AS text)	ÿa
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'utf-8'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'Unicode'::text) AS text)	ÿa
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'Unicode'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'LATIN1'::text) AS text)	Ã¿a
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'LATIN1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'iso_8859-1'::text) AS text)	Ã¿a
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'iso_8859-1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'ISO88591'::text) AS text)	Ã¿a
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'ISO88591'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'SQL_ASCII'::text) AS text)	ÿa
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'SQL_ASCII'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'sqlascii'::text) AS text)	ÿa
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'sqlascii'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xc3bf61'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xc3bf61'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xc3bf61'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	\\xff61
+SELECT CAST(convert(CAST('\\xc3bf61'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc383c2bf61
+SELECT CAST(convert(CAST('\\xc3bf61'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xc3bf61
+SELECT CAST(convert(CAST('\\xc3bf61'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xc3bf61
+SELECT CAST(convert(CAST('\\xc3bf61'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\xc3bf61
+SELECT CAST(convert(CAST('\\xc3bf61'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\xc3bf61
+SELECT CAST(convert(CAST('\\xc3bf61'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xc3bf61
+SELECT CAST(convert(CAST('\\xc3bf61'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xc3bf61'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'UTF8'::text) AS text)	Ā
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'UTF8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'utf-8'::text) AS text)	Ā
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'utf-8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'Unicode'::text) AS text)	Ā
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'Unicode'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'LATIN1'::text) AS text)	Ä
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'LATIN1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'iso_8859-1'::text) AS text)	Ä
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'iso_8859-1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'ISO88591'::text) AS text)	Ä
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'ISO88591'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'SQL_ASCII'::text) AS text)	Ā
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'SQL_ASCII'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'sqlascii'::text) AS text)	Ā
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'sqlascii'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xc480'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xc480'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xc480'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22P05 character with byte sequence 0xc4 0x80 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert(CAST('\\xc480'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc384c280
+SELECT CAST(convert(CAST('\\xc480'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xc480
+SELECT CAST(convert(CAST('\\xc480'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xc480
+SELECT CAST(convert(CAST('\\xc480'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\xc480
+SELECT CAST(convert(CAST('\\xc480'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\xc480
+SELECT CAST(convert(CAST('\\xc480'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xc480
+SELECT CAST(convert(CAST('\\xc480'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xc480'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'LATIN1'::text) AS text)	Ã
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'LATIN1'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'iso_8859-1'::text) AS text)	Ã
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'iso_8859-1'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'ISO88591'::text) AS text)	Ã
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'ISO88591'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'SQL_ASCII'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'sqlascii'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xc3'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xc3'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xc3'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(convert(CAST('\\xc3'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc383
+SELECT CAST(convert(CAST('\\xc3'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xc3
+SELECT CAST(convert(CAST('\\xc3'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xc3
+SELECT CAST(convert(CAST('\\xc3'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(convert(CAST('\\xc3'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(convert(CAST('\\xc3'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xc3
+SELECT CAST(convert(CAST('\\xc3'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xc3'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'LATIN1'::text) AS text)	aÃ
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'LATIN1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'iso_8859-1'::text) AS text)	aÃ
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'iso_8859-1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'ISO88591'::text) AS text)	aÃ
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'ISO88591'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'SQL_ASCII'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'sqlascii'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\x61c3'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\x61c3'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\x61c3'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(convert(CAST('\\x61c3'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\x61c383
+SELECT CAST(convert(CAST('\\x61c3'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\x61c3
+SELECT CAST(convert(CAST('\\x61c3'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\x61c3
+SELECT CAST(convert(CAST('\\x61c3'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(convert(CAST('\\x61c3'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3
+SELECT CAST(convert(CAST('\\x61c3'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\x61c3
+SELECT CAST(convert(CAST('\\x61c3'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\x61c3'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3 0x61
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3 0x61
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3 0x61
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3 0x61
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3 0x61
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3 0x61
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'LATIN1'::text) AS text)	Ãa
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'LATIN1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'iso_8859-1'::text) AS text)	Ãa
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'iso_8859-1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'ISO88591'::text) AS text)	Ãa
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'ISO88591'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3 0x61
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'SQL_ASCII'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3 0x61
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'sqlascii'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xc361'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xc361'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xc361'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3 0x61
+SELECT CAST(convert(CAST('\\xc361'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc38361
+SELECT CAST(convert(CAST('\\xc361'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xc361
+SELECT CAST(convert(CAST('\\xc361'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xc361
+SELECT CAST(convert(CAST('\\xc361'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3 0x61
+SELECT CAST(convert(CAST('\\xc361'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xc3 0x61
+SELECT CAST(convert(CAST('\\xc361'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xc361
+SELECT CAST(convert(CAST('\\xc361'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xc361'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'UTF8'::text) AS text)	ࠀ
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'UTF8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'utf-8'::text) AS text)	ࠀ
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'utf-8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'Unicode'::text) AS text)	ࠀ
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'Unicode'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'LATIN1'::text) AS text)	à 
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'LATIN1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'iso_8859-1'::text) AS text)	à 
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'iso_8859-1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'ISO88591'::text) AS text)	à 
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'ISO88591'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'SQL_ASCII'::text) AS text)	ࠀ
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'SQL_ASCII'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'sqlascii'::text) AS text)	ࠀ
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'sqlascii'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xe0a080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xe0a080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xe0a080'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22P05 character with byte sequence 0xe0 0xa0 0x80 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert(CAST('\\xe0a080'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3a0c2a0c280
+SELECT CAST(convert(CAST('\\xe0a080'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xe0a080
+SELECT CAST(convert(CAST('\\xe0a080'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xe0a080
+SELECT CAST(convert(CAST('\\xe0a080'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\xe0a080
+SELECT CAST(convert(CAST('\\xe0a080'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\xe0a080
+SELECT CAST(convert(CAST('\\xe0a080'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xe0a080
+SELECT CAST(convert(CAST('\\xe0a080'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xe0a080'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe0 0x9f 0x80
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe0 0x9f 0x80
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe0 0x9f 0x80
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe0 0x9f 0x80
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe0 0x9f 0x80
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe0 0x9f 0x80
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'LATIN1'::text) AS text)	à
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'LATIN1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'iso_8859-1'::text) AS text)	à
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'iso_8859-1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'ISO88591'::text) AS text)	à
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'ISO88591'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe0 0x9f 0x80
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'SQL_ASCII'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe0 0x9f 0x80
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'sqlascii'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xe09f80'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xe09f80'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xe09f80'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe0 0x9f 0x80
+SELECT CAST(convert(CAST('\\xe09f80'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3a0c29fc280
+SELECT CAST(convert(CAST('\\xe09f80'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xe09f80
+SELECT CAST(convert(CAST('\\xe09f80'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xe09f80
+SELECT CAST(convert(CAST('\\xe09f80'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe0 0x9f 0x80
+SELECT CAST(convert(CAST('\\xe09f80'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe0 0x9f 0x80
+SELECT CAST(convert(CAST('\\xe09f80'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xe09f80
+SELECT CAST(convert(CAST('\\xe09f80'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xe09f80'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'UTF8'::text) AS text)	퟿
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'UTF8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'utf-8'::text) AS text)	퟿
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'utf-8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'Unicode'::text) AS text)	퟿
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'Unicode'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'LATIN1'::text) AS text)	í¿
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'LATIN1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'iso_8859-1'::text) AS text)	í¿
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'iso_8859-1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'ISO88591'::text) AS text)	í¿
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'ISO88591'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'SQL_ASCII'::text) AS text)	퟿
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'SQL_ASCII'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'sqlascii'::text) AS text)	퟿
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'sqlascii'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xed9fbf'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xed9fbf'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xed9fbf'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22P05 character with byte sequence 0xed 0x9f 0xbf in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert(CAST('\\xed9fbf'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3adc29fc2bf
+SELECT CAST(convert(CAST('\\xed9fbf'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xed9fbf
+SELECT CAST(convert(CAST('\\xed9fbf'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xed9fbf
+SELECT CAST(convert(CAST('\\xed9fbf'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\xed9fbf
+SELECT CAST(convert(CAST('\\xed9fbf'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\xed9fbf
+SELECT CAST(convert(CAST('\\xed9fbf'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xed9fbf
+SELECT CAST(convert(CAST('\\xed9fbf'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xed9fbf'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xed 0xa0 0x80
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xed 0xa0 0x80
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xed 0xa0 0x80
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xed 0xa0 0x80
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xed 0xa0 0x80
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xed 0xa0 0x80
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'LATIN1'::text) AS text)	í 
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'LATIN1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'iso_8859-1'::text) AS text)	í 
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'iso_8859-1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'ISO88591'::text) AS text)	í 
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'ISO88591'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xed 0xa0 0x80
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'SQL_ASCII'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xed 0xa0 0x80
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'sqlascii'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xeda080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xeda080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xeda080'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xed 0xa0 0x80
+SELECT CAST(convert(CAST('\\xeda080'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3adc2a0c280
+SELECT CAST(convert(CAST('\\xeda080'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xeda080
+SELECT CAST(convert(CAST('\\xeda080'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xeda080
+SELECT CAST(convert(CAST('\\xeda080'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xed 0xa0 0x80
+SELECT CAST(convert(CAST('\\xeda080'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xed 0xa0 0x80
+SELECT CAST(convert(CAST('\\xeda080'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xeda080
+SELECT CAST(convert(CAST('\\xeda080'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xeda080'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'LATIN1'::text) AS text)	â
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'LATIN1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'iso_8859-1'::text) AS text)	â
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'iso_8859-1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'ISO88591'::text) AS text)	â
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'ISO88591'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'SQL_ASCII'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'sqlascii'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xe282'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xe282'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xe282'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82
+SELECT CAST(convert(CAST('\\xe282'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3a2c282
+SELECT CAST(convert(CAST('\\xe282'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xe282
+SELECT CAST(convert(CAST('\\xe282'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xe282
+SELECT CAST(convert(CAST('\\xe282'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82
+SELECT CAST(convert(CAST('\\xe282'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82
+SELECT CAST(convert(CAST('\\xe282'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xe282
+SELECT CAST(convert(CAST('\\xe282'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xe282'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x61
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x61
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x61
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x61
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x61
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x61
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'LATIN1'::text) AS text)	âa
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'LATIN1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'iso_8859-1'::text) AS text)	âa
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'iso_8859-1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'ISO88591'::text) AS text)	âa
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'ISO88591'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x61
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'SQL_ASCII'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x61
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'sqlascii'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xe28261'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xe28261'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xe28261'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x61
+SELECT CAST(convert(CAST('\\xe28261'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3a2c28261
+SELECT CAST(convert(CAST('\\xe28261'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xe28261
+SELECT CAST(convert(CAST('\\xe28261'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xe28261
+SELECT CAST(convert(CAST('\\xe28261'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x61
+SELECT CAST(convert(CAST('\\xe28261'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe2 0x82 0x61
+SELECT CAST(convert(CAST('\\xe28261'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xe28261
+SELECT CAST(convert(CAST('\\xe28261'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xe28261'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'UTF8'::text) AS text)	€
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'UTF8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'utf-8'::text) AS text)	€
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'utf-8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'Unicode'::text) AS text)	€
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'Unicode'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'LATIN1'::text) AS text)	â¬
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'LATIN1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'iso_8859-1'::text) AS text)	â¬
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'iso_8859-1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'ISO88591'::text) AS text)	â¬
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'ISO88591'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'SQL_ASCII'::text) AS text)	€
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'SQL_ASCII'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'sqlascii'::text) AS text)	€
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'sqlascii'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xe282ac'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xe282ac'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xe282ac'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22P05 character with byte sequence 0xe2 0x82 0xac in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert(CAST('\\xe282ac'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3a2c282c2ac
+SELECT CAST(convert(CAST('\\xe282ac'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xe282ac
+SELECT CAST(convert(CAST('\\xe282ac'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xe282ac
+SELECT CAST(convert(CAST('\\xe282ac'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\xe282ac
+SELECT CAST(convert(CAST('\\xe282ac'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\xe282ac
+SELECT CAST(convert(CAST('\\xe282ac'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xe282ac
+SELECT CAST(convert(CAST('\\xe282ac'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xe282ac'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'UTF8'::text) AS text)	𐀀
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'UTF8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'utf-8'::text) AS text)	𐀀
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'utf-8'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'Unicode'::text) AS text)	𐀀
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'Unicode'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'LATIN1'::text) AS text)	ð
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'LATIN1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'iso_8859-1'::text) AS text)	ð
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'iso_8859-1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'ISO88591'::text) AS text)	ð
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'ISO88591'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'SQL_ASCII'::text) AS text)	𐀀
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'SQL_ASCII'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'sqlascii'::text) AS text)	𐀀
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'sqlascii'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xf0908080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xf0908080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xf0908080'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22P05 character with byte sequence 0xf0 0x90 0x80 0x80 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert(CAST('\\xf0908080'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3b0c290c280c280
+SELECT CAST(convert(CAST('\\xf0908080'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xf0908080
+SELECT CAST(convert(CAST('\\xf0908080'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xf0908080
+SELECT CAST(convert(CAST('\\xf0908080'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\xf0908080
+SELECT CAST(convert(CAST('\\xf0908080'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\xf0908080
+SELECT CAST(convert(CAST('\\xf0908080'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xf0908080
+SELECT CAST(convert(CAST('\\xf0908080'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xf0908080'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x8f 0x80 0x80
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x8f 0x80 0x80
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x8f 0x80 0x80
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x8f 0x80 0x80
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x8f 0x80 0x80
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x8f 0x80 0x80
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'LATIN1'::text) AS text)	ð
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'LATIN1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'iso_8859-1'::text) AS text)	ð
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'iso_8859-1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'ISO88591'::text) AS text)	ð
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'ISO88591'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x8f 0x80 0x80
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'SQL_ASCII'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x8f 0x80 0x80
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'sqlascii'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xf08f8080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xf08f8080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xf08f8080'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x8f 0x80 0x80
+SELECT CAST(convert(CAST('\\xf08f8080'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3b0c28fc280c280
+SELECT CAST(convert(CAST('\\xf08f8080'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xf08f8080
+SELECT CAST(convert(CAST('\\xf08f8080'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xf08f8080
+SELECT CAST(convert(CAST('\\xf08f8080'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x8f 0x80 0x80
+SELECT CAST(convert(CAST('\\xf08f8080'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x8f 0x80 0x80
+SELECT CAST(convert(CAST('\\xf08f8080'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xf08f8080
+SELECT CAST(convert(CAST('\\xf08f8080'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xf08f8080'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'UTF8'::text) AS text)	1
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'utf-8'::text) AS text)	1
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'Unicode'::text) AS text)	1
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'LATIN1'::text) AS text)	4
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'iso_8859-1'::text) AS text)	4
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'ISO88591'::text) AS text)	4
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'SQL_ASCII'::text) AS text)	4
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'sqlascii'::text) AS text)	4
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(length(CAST('\\xf48fbfbf'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xf48fbfbf'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22P05 character with byte sequence 0xf4 0x8f 0xbf 0xbf in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert(CAST('\\xf48fbfbf'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3b4c28fc2bfc2bf
+SELECT CAST(convert(CAST('\\xf48fbfbf'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xf48fbfbf
+SELECT CAST(convert(CAST('\\xf48fbfbf'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xf48fbfbf
+SELECT CAST(convert(CAST('\\xf48fbfbf'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\xf48fbfbf
+SELECT CAST(convert(CAST('\\xf48fbfbf'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\xf48fbfbf
+SELECT CAST(convert(CAST('\\xf48fbfbf'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xf48fbfbf
+SELECT CAST(convert(CAST('\\xf48fbfbf'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xf48fbfbf'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf4 0x90 0x80 0x80
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf4 0x90 0x80 0x80
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf4 0x90 0x80 0x80
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf4 0x90 0x80 0x80
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf4 0x90 0x80 0x80
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf4 0x90 0x80 0x80
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'LATIN1'::text) AS text)	ô
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'LATIN1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'iso_8859-1'::text) AS text)	ô
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'iso_8859-1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'ISO88591'::text) AS text)	ô
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'ISO88591'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf4 0x90 0x80 0x80
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'SQL_ASCII'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf4 0x90 0x80 0x80
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'sqlascii'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xf4908080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xf4908080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xf4908080'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf4 0x90 0x80 0x80
+SELECT CAST(convert(CAST('\\xf4908080'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3b4c290c280c280
+SELECT CAST(convert(CAST('\\xf4908080'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xf4908080
+SELECT CAST(convert(CAST('\\xf4908080'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xf4908080
+SELECT CAST(convert(CAST('\\xf4908080'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf4 0x90 0x80 0x80
+SELECT CAST(convert(CAST('\\xf4908080'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf4 0x90 0x80 0x80
+SELECT CAST(convert(CAST('\\xf4908080'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xf4908080
+SELECT CAST(convert(CAST('\\xf4908080'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xf4908080'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80 0x61
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80 0x61
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80 0x61
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80 0x61
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80 0x61
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80 0x61
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'LATIN1'::text) AS text)	ða
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'LATIN1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'iso_8859-1'::text) AS text)	ða
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'iso_8859-1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'ISO88591'::text) AS text)	ða
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'ISO88591'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80 0x61
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'SQL_ASCII'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80 0x61
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'sqlascii'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xf0908061'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xf0908061'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xf0908061'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80 0x61
+SELECT CAST(convert(CAST('\\xf0908061'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3b0c290c28061
+SELECT CAST(convert(CAST('\\xf0908061'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xf0908061
+SELECT CAST(convert(CAST('\\xf0908061'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xf0908061
+SELECT CAST(convert(CAST('\\xf0908061'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80 0x61
+SELECT CAST(convert(CAST('\\xf0908061'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80 0x61
+SELECT CAST(convert(CAST('\\xf0908061'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xf0908061
+SELECT CAST(convert(CAST('\\xf0908061'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xf0908061'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'LATIN1'::text) AS text)	ð
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'LATIN1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'iso_8859-1'::text) AS text)	ð
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'iso_8859-1'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'ISO88591'::text) AS text)	ð
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'ISO88591'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'SQL_ASCII'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'sqlascii'::text) AS text)	3
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xf09080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xf09080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xf09080'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80
+SELECT CAST(convert(CAST('\\xf09080'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3b0c290c280
+SELECT CAST(convert(CAST('\\xf09080'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xf09080
+SELECT CAST(convert(CAST('\\xf09080'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xf09080
+SELECT CAST(convert(CAST('\\xf09080'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80
+SELECT CAST(convert(CAST('\\xf09080'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf0 0x90 0x80
+SELECT CAST(convert(CAST('\\xf09080'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xf09080
+SELECT CAST(convert(CAST('\\xf09080'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xf09080'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf5 0x80 0x80 0x80
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf5 0x80 0x80 0x80
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf5 0x80 0x80 0x80
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf5 0x80 0x80 0x80
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf5 0x80 0x80 0x80
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf5 0x80 0x80 0x80
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'LATIN1'::text) AS text)	õ
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'LATIN1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'iso_8859-1'::text) AS text)	õ
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'iso_8859-1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'ISO88591'::text) AS text)	õ
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'ISO88591'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf5 0x80 0x80 0x80
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'SQL_ASCII'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf5 0x80 0x80 0x80
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'sqlascii'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xf5808080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xf5808080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xf5808080'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf5 0x80 0x80 0x80
+SELECT CAST(convert(CAST('\\xf5808080'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3b5c280c280c280
+SELECT CAST(convert(CAST('\\xf5808080'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xf5808080
+SELECT CAST(convert(CAST('\\xf5808080'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xf5808080
+SELECT CAST(convert(CAST('\\xf5808080'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf5 0x80 0x80 0x80
+SELECT CAST(convert(CAST('\\xf5808080'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf5 0x80 0x80 0x80
+SELECT CAST(convert(CAST('\\xf5808080'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xf5808080
+SELECT CAST(convert(CAST('\\xf5808080'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xf5808080'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf8
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf8
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf8
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf8
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf8
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf8
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'LATIN1'::text) AS text)	ø
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'LATIN1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'iso_8859-1'::text) AS text)	ø
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'iso_8859-1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'ISO88591'::text) AS text)	ø
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'ISO88591'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf8
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'SQL_ASCII'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf8
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'sqlascii'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xf8888080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xf8888080'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xf8888080'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf8
+SELECT CAST(convert(CAST('\\xf8888080'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3b8c288c280c280
+SELECT CAST(convert(CAST('\\xf8888080'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xf8888080
+SELECT CAST(convert(CAST('\\xf8888080'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xf8888080
+SELECT CAST(convert(CAST('\\xf8888080'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf8
+SELECT CAST(convert(CAST('\\xf8888080'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xf8
+SELECT CAST(convert(CAST('\\xf8888080'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xf8888080
+SELECT CAST(convert(CAST('\\xf8888080'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xf8888080'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xff
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xff
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xff
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xff
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xff
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xff
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'LATIN1'::text) AS text)	ÿ
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'LATIN1'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'iso_8859-1'::text) AS text)	ÿ
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'iso_8859-1'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'ISO88591'::text) AS text)	ÿ
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'ISO88591'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xff
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'SQL_ASCII'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xff
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'sqlascii'::text) AS text)	1
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xff'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xff'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xff'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xff'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xff'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xff
+SELECT CAST(convert(CAST('\\xff'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3bf
+SELECT CAST(convert(CAST('\\xff'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xff
+SELECT CAST(convert(CAST('\\xff'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xff
+SELECT CAST(convert(CAST('\\xff'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xff
+SELECT CAST(convert(CAST('\\xff'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xff
+SELECT CAST(convert(CAST('\\xff'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xff
+SELECT CAST(convert(CAST('\\xff'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xff'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xfe
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xfe
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xfe
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xfe
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xfe
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xfe
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'LATIN1'::text) AS text)	þa
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'LATIN1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'iso_8859-1'::text) AS text)	þa
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'iso_8859-1'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'ISO88591'::text) AS text)	þa
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'ISO88591'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xfe
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'SQL_ASCII'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xfe
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'sqlascii'::text) AS text)	2
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\xfe61'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\xfe61'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\xfe61'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xfe
+SELECT CAST(convert(CAST('\\xfe61'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\xc3be61
+SELECT CAST(convert(CAST('\\xfe61'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\xfe61
+SELECT CAST(convert(CAST('\\xfe61'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\xfe61
+SELECT CAST(convert(CAST('\\xfe61'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xfe
+SELECT CAST(convert(CAST('\\xfe61'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xfe
+SELECT CAST(convert(CAST('\\xfe61'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\xfe61
+SELECT CAST(convert(CAST('\\xfe61'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\xfe61'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe9 0xff 0x62
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe9 0xff 0x62
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe9 0xff 0x62
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'utf-8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe9 0xff 0x62
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe9 0xff 0x62
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'Unicode'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe9 0xff 0x62
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'LATIN1'::text) AS text)	aéÿb
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'LATIN1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'iso_8859-1'::text) AS text)	aéÿb
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'iso_8859-1'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'ISO88591'::text) AS text)	aéÿb
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'ISO88591'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe9 0xff 0x62
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'SQL_ASCII'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'sqlascii'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe9 0xff 0x62
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'sqlascii'::text) AS text)	4
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\x61e9ff62'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\x61e9ff62'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\x61e9ff62'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe9 0xff 0x62
+SELECT CAST(convert(CAST('\\x61e9ff62'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\x61c3a9c3bf62
+SELECT CAST(convert(CAST('\\x61e9ff62'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\x61e9ff62
+SELECT CAST(convert(CAST('\\x61e9ff62'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\x61e9ff62
+SELECT CAST(convert(CAST('\\x61e9ff62'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe9 0xff 0x62
+SELECT CAST(convert(CAST('\\x61e9ff62'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	ERROR 22021 invalid byte sequence for encoding "UTF8": 0xe9 0xff 0x62
+SELECT CAST(convert(CAST('\\x61e9ff62'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\x61e9ff62
+SELECT CAST(convert(CAST('\\x61e9ff62'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\x61e9ff62'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'UTF8'::text) AS text)	abécd“
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'UTF8'::text) AS text)	6
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'utf-8'::text) AS text)	abécd“
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'utf-8'::text) AS text)	6
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'Unicode'::text) AS text)	abécd“
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'Unicode'::text) AS text)	6
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'LATIN1'::text) AS text)	abÃ©cdâ
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'LATIN1'::text) AS text)	9
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'iso_8859-1'::text) AS text)	abÃ©cdâ
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'iso_8859-1'::text) AS text)	9
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'ISO88591'::text) AS text)	abÃ©cdâ
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'ISO88591'::text) AS text)	9
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'SQL_ASCII'::text) AS text)	abécd“
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'SQL_ASCII'::text) AS text)	9
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'sqlascii'::text) AS text)	abécd“
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'sqlascii'::text) AS text)	9
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid source encoding name ""
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), ''::text) AS text)	ERROR 22023 invalid encoding name ""
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid source encoding name "-"
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), '-'::text) AS text)	ERROR 22023 invalid encoding name "-"
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid source encoding name "utf"
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'utf'::text) AS text)	ERROR 22023 invalid encoding name "utf"
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid source encoding name "utf88"
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'utf88'::text) AS text)	ERROR 22023 invalid encoding name "utf88"
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid source encoding name "latin"
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'latin'::text) AS text)	ERROR 22023 invalid encoding name "latin"
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid source encoding name "latin11"
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'latin11'::text) AS text)	ERROR 22023 invalid encoding name "latin11"
+SELECT CAST(convert_from(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid source encoding name "anamethatislongerthananyknownone"
+SELECT CAST(length(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'UTF8'::text, 'LATIN1'::text) AS text)	ERROR 22P05 character with byte sequence 0xe2 0x80 0x9c in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'LATIN1'::text, 'UTF8'::text) AS text)	\\x6162c383c2a96364c3a2c280c29c
+SELECT CAST(convert(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'LATIN1'::text, 'SQL_ASCII'::text) AS text)	\\x6162c3a96364e2809c
+SELECT CAST(convert(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'SQL_ASCII'::text, 'LATIN1'::text) AS text)	\\x6162c3a96364e2809c
+SELECT CAST(convert(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'SQL_ASCII'::text, 'UTF8'::text) AS text)	\\x6162c3a96364e2809c
+SELECT CAST(convert(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'UTF8'::text, 'SQL_ASCII'::text) AS text)	\\x6162c3a96364e2809c
+SELECT CAST(convert(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'LATIN1'::text, 'LATIN1'::text) AS text)	\\x6162c3a96364e2809c
+SELECT CAST(convert(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'x'::text, 'UTF8'::text) AS text)	ERROR 22023 invalid source encoding name "x"
+SELECT CAST(convert(CAST('\\x6162c3a96364e2809c'::text AS bytea), 'UTF8'::text, 'x'::text) AS text)	ERROR 22023 invalid destination encoding name "x"
+SELECT CAST(convert_to(''::text, 'UTF8'::text) AS text)	\\x
+SELECT CAST(convert_to(''::text, 'utf-8'::text) AS text)	\\x
+SELECT CAST(convert_to(''::text, 'Unicode'::text) AS text)	\\x
+SELECT CAST(convert_to(''::text, 'LATIN1'::text) AS text)	\\x
+SELECT CAST(convert_to(''::text, 'iso_8859-1'::text) AS text)	\\x
+SELECT CAST(convert_to(''::text, 'ISO88591'::text) AS text)	\\x
+SELECT CAST(convert_to(''::text, 'SQL_ASCII'::text) AS text)	\\x
+SELECT CAST(convert_to(''::text, 'sqlascii'::text) AS text)	\\x
+SELECT CAST(convert_to(''::text, ''::text) AS text)	ERROR 22023 invalid destination encoding name ""
+SELECT CAST(convert_to(''::text, '-'::text) AS text)	ERROR 22023 invalid destination encoding name "-"
+SELECT CAST(convert_to(''::text, 'utf'::text) AS text)	ERROR 22023 invalid destination encoding name "utf"
+SELECT CAST(convert_to(''::text, 'utf88'::text) AS text)	ERROR 22023 invalid destination encoding name "utf88"
+SELECT CAST(convert_to(''::text, 'latin'::text) AS text)	ERROR 22023 invalid destination encoding name "latin"
+SELECT CAST(convert_to(''::text, 'latin11'::text) AS text)	ERROR 22023 invalid destination encoding name "latin11"
+SELECT CAST(convert_to(''::text, 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid destination encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert_to('a'::text, 'UTF8'::text) AS text)	\\x61
+SELECT CAST(convert_to('a'::text, 'utf-8'::text) AS text)	\\x61
+SELECT CAST(convert_to('a'::text, 'Unicode'::text) AS text)	\\x61
+SELECT CAST(convert_to('a'::text, 'LATIN1'::text) AS text)	\\x61
+SELECT CAST(convert_to('a'::text, 'iso_8859-1'::text) AS text)	\\x61
+SELECT CAST(convert_to('a'::text, 'ISO88591'::text) AS text)	\\x61
+SELECT CAST(convert_to('a'::text, 'SQL_ASCII'::text) AS text)	\\x61
+SELECT CAST(convert_to('a'::text, 'sqlascii'::text) AS text)	\\x61
+SELECT CAST(convert_to('a'::text, ''::text) AS text)	ERROR 22023 invalid destination encoding name ""
+SELECT CAST(convert_to('a'::text, '-'::text) AS text)	ERROR 22023 invalid destination encoding name "-"
+SELECT CAST(convert_to('a'::text, 'utf'::text) AS text)	ERROR 22023 invalid destination encoding name "utf"
+SELECT CAST(convert_to('a'::text, 'utf88'::text) AS text)	ERROR 22023 invalid destination encoding name "utf88"
+SELECT CAST(convert_to('a'::text, 'latin'::text) AS text)	ERROR 22023 invalid destination encoding name "latin"
+SELECT CAST(convert_to('a'::text, 'latin11'::text) AS text)	ERROR 22023 invalid destination encoding name "latin11"
+SELECT CAST(convert_to('a'::text, 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid destination encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert_to('é'::text, 'UTF8'::text) AS text)	\\xc3a9
+SELECT CAST(convert_to('é'::text, 'utf-8'::text) AS text)	\\xc3a9
+SELECT CAST(convert_to('é'::text, 'Unicode'::text) AS text)	\\xc3a9
+SELECT CAST(convert_to('é'::text, 'LATIN1'::text) AS text)	\\xe9
+SELECT CAST(convert_to('é'::text, 'iso_8859-1'::text) AS text)	\\xe9
+SELECT CAST(convert_to('é'::text, 'ISO88591'::text) AS text)	\\xe9
+SELECT CAST(convert_to('é'::text, 'SQL_ASCII'::text) AS text)	\\xc3a9
+SELECT CAST(convert_to('é'::text, 'sqlascii'::text) AS text)	\\xc3a9
+SELECT CAST(convert_to('é'::text, ''::text) AS text)	ERROR 22023 invalid destination encoding name ""
+SELECT CAST(convert_to('é'::text, '-'::text) AS text)	ERROR 22023 invalid destination encoding name "-"
+SELECT CAST(convert_to('é'::text, 'utf'::text) AS text)	ERROR 22023 invalid destination encoding name "utf"
+SELECT CAST(convert_to('é'::text, 'utf88'::text) AS text)	ERROR 22023 invalid destination encoding name "utf88"
+SELECT CAST(convert_to('é'::text, 'latin'::text) AS text)	ERROR 22023 invalid destination encoding name "latin"
+SELECT CAST(convert_to('é'::text, 'latin11'::text) AS text)	ERROR 22023 invalid destination encoding name "latin11"
+SELECT CAST(convert_to('é'::text, 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid destination encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert_to('aéüb'::text, 'UTF8'::text) AS text)	\\x61c3a9c3bc62
+SELECT CAST(convert_to('aéüb'::text, 'utf-8'::text) AS text)	\\x61c3a9c3bc62
+SELECT CAST(convert_to('aéüb'::text, 'Unicode'::text) AS text)	\\x61c3a9c3bc62
+SELECT CAST(convert_to('aéüb'::text, 'LATIN1'::text) AS text)	\\x61e9fc62
+SELECT CAST(convert_to('aéüb'::text, 'iso_8859-1'::text) AS text)	\\x61e9fc62
+SELECT CAST(convert_to('aéüb'::text, 'ISO88591'::text) AS text)	\\x61e9fc62
+SELECT CAST(convert_to('aéüb'::text, 'SQL_ASCII'::text) AS text)	\\x61c3a9c3bc62
+SELECT CAST(convert_to('aéüb'::text, 'sqlascii'::text) AS text)	\\x61c3a9c3bc62
+SELECT CAST(convert_to('aéüb'::text, ''::text) AS text)	ERROR 22023 invalid destination encoding name ""
+SELECT CAST(convert_to('aéüb'::text, '-'::text) AS text)	ERROR 22023 invalid destination encoding name "-"
+SELECT CAST(convert_to('aéüb'::text, 'utf'::text) AS text)	ERROR 22023 invalid destination encoding name "utf"
+SELECT CAST(convert_to('aéüb'::text, 'utf88'::text) AS text)	ERROR 22023 invalid destination encoding name "utf88"
+SELECT CAST(convert_to('aéüb'::text, 'latin'::text) AS text)	ERROR 22023 invalid destination encoding name "latin"
+SELECT CAST(convert_to('aéüb'::text, 'latin11'::text) AS text)	ERROR 22023 invalid destination encoding name "latin11"
+SELECT CAST(convert_to('aéüb'::text, 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid destination encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert_to('€'::text, 'UTF8'::text) AS text)	\\xe282ac
+SELECT CAST(convert_to('€'::text, 'utf-8'::text) AS text)	\\xe282ac
+SELECT CAST(convert_to('€'::text, 'Unicode'::text) AS text)	\\xe282ac
+SELECT CAST(convert_to('€'::text, 'LATIN1'::text) AS text)	ERROR 22P05 character with byte sequence 0xe2 0x82 0xac in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert_to('€'::text, 'iso_8859-1'::text) AS text)	ERROR 22P05 character with byte sequence 0xe2 0x82 0xac in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert_to('€'::text, 'ISO88591'::text) AS text)	ERROR 22P05 character with byte sequence 0xe2 0x82 0xac in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert_to('€'::text, 'SQL_ASCII'::text) AS text)	\\xe282ac
+SELECT CAST(convert_to('€'::text, 'sqlascii'::text) AS text)	\\xe282ac
+SELECT CAST(convert_to('€'::text, ''::text) AS text)	ERROR 22023 invalid destination encoding name ""
+SELECT CAST(convert_to('€'::text, '-'::text) AS text)	ERROR 22023 invalid destination encoding name "-"
+SELECT CAST(convert_to('€'::text, 'utf'::text) AS text)	ERROR 22023 invalid destination encoding name "utf"
+SELECT CAST(convert_to('€'::text, 'utf88'::text) AS text)	ERROR 22023 invalid destination encoding name "utf88"
+SELECT CAST(convert_to('€'::text, 'latin'::text) AS text)	ERROR 22023 invalid destination encoding name "latin"
+SELECT CAST(convert_to('€'::text, 'latin11'::text) AS text)	ERROR 22023 invalid destination encoding name "latin11"
+SELECT CAST(convert_to('€'::text, 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid destination encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert_to('a日'::text, 'UTF8'::text) AS text)	\\x61e697a5
+SELECT CAST(convert_to('a日'::text, 'utf-8'::text) AS text)	\\x61e697a5
+SELECT CAST(convert_to('a日'::text, 'Unicode'::text) AS text)	\\x61e697a5
+SELECT CAST(convert_to('a日'::text, 'LATIN1'::text) AS text)	ERROR 22P05 character with byte sequence 0xe6 0x97 0xa5 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert_to('a日'::text, 'iso_8859-1'::text) AS text)	ERROR 22P05 character with byte sequence 0xe6 0x97 0xa5 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert_to('a日'::text, 'ISO88591'::text) AS text)	ERROR 22P05 character with byte sequence 0xe6 0x97 0xa5 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert_to('a日'::text, 'SQL_ASCII'::text) AS text)	\\x61e697a5
+SELECT CAST(convert_to('a日'::text, 'sqlascii'::text) AS text)	\\x61e697a5
+SELECT CAST(convert_to('a日'::text, ''::text) AS text)	ERROR 22023 invalid destination encoding name ""
+SELECT CAST(convert_to('a日'::text, '-'::text) AS text)	ERROR 22023 invalid destination encoding name "-"
+SELECT CAST(convert_to('a日'::text, 'utf'::text) AS text)	ERROR 22023 invalid destination encoding name "utf"
+SELECT CAST(convert_to('a日'::text, 'utf88'::text) AS text)	ERROR 22023 invalid destination encoding name "utf88"
+SELECT CAST(convert_to('a日'::text, 'latin'::text) AS text)	ERROR 22023 invalid destination encoding name "latin"
+SELECT CAST(convert_to('a日'::text, 'latin11'::text) AS text)	ERROR 22023 invalid destination encoding name "latin11"
+SELECT CAST(convert_to('a日'::text, 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid destination encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert_to('ÿĀ'::text, 'UTF8'::text) AS text)	\\xc3bfc480
+SELECT CAST(convert_to('ÿĀ'::text, 'utf-8'::text) AS text)	\\xc3bfc480
+SELECT CAST(convert_to('ÿĀ'::text, 'Unicode'::text) AS text)	\\xc3bfc480
+SELECT CAST(convert_to('ÿĀ'::text, 'LATIN1'::text) AS text)	ERROR 22P05 character with byte sequence 0xc4 0x80 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert_to('ÿĀ'::text, 'iso_8859-1'::text) AS text)	ERROR 22P05 character with byte sequence 0xc4 0x80 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert_to('ÿĀ'::text, 'ISO88591'::text) AS text)	ERROR 22P05 character with byte sequence 0xc4 0x80 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert_to('ÿĀ'::text, 'SQL_ASCII'::text) AS text)	\\xc3bfc480
+SELECT CAST(convert_to('ÿĀ'::text, 'sqlascii'::text) AS text)	\\xc3bfc480
+SELECT CAST(convert_to('ÿĀ'::text, ''::text) AS text)	ERROR 22023 invalid destination encoding name ""
+SELECT CAST(convert_to('ÿĀ'::text, '-'::text) AS text)	ERROR 22023 invalid destination encoding name "-"
+SELECT CAST(convert_to('ÿĀ'::text, 'utf'::text) AS text)	ERROR 22023 invalid destination encoding name "utf"
+SELECT CAST(convert_to('ÿĀ'::text, 'utf88'::text) AS text)	ERROR 22023 invalid destination encoding name "utf88"
+SELECT CAST(convert_to('ÿĀ'::text, 'latin'::text) AS text)	ERROR 22023 invalid destination encoding name "latin"
+SELECT CAST(convert_to('ÿĀ'::text, 'latin11'::text) AS text)	ERROR 22023 invalid destination encoding name "latin11"
+SELECT CAST(convert_to('ÿĀ'::text, 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid destination encoding name "anamethatislongerthananyknownone"
+SELECT CAST(convert_to('🦀'::text, 'UTF8'::text) AS text)	\\xf09fa680
+SELECT CAST(convert_to('🦀'::text, 'utf-8'::text) AS text)	\\xf09fa680
+SELECT CAST(convert_to('🦀'::text, 'Unicode'::text) AS text)	\\xf09fa680
+SELECT CAST(convert_to('🦀'::text, 'LATIN1'::text) AS text)	ERROR 22P05 character with byte sequence 0xf0 0x9f 0xa6 0x80 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert_to('🦀'::text, 'iso_8859-1'::text) AS text)	ERROR 22P05 character with byte sequence 0xf0 0x9f 0xa6 0x80 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert_to('🦀'::text, 'ISO88591'::text) AS text)	ERROR 22P05 character with byte sequence 0xf0 0x9f 0xa6 0x80 in encoding "UTF8" has no equivalent in encoding "LATIN1"
+SELECT CAST(convert_to('🦀'::text, 'SQL_ASCII'::text) AS text)	\\xf09fa680
+SELECT CAST(convert_to('🦀'::text, 'sqlascii'::text) AS text)	\\xf09fa680
+SELECT CAST(convert_to('🦀'::text, ''::text) AS text)	ERROR 22023 invalid destination encoding name ""
+SELECT CAST(convert_to('🦀'::text, '-'::text) AS text)	ERROR 22023 invalid destination encoding name "-"
+SELECT CAST(convert_to('🦀'::text, 'utf'::text) AS text)	ERROR 22023 invalid destination encoding name "utf"
+SELECT CAST(convert_to('🦀'::text, 'utf88'::text) AS text)	ERROR 22023 invalid destination encoding name "utf88"
+SELECT CAST(convert_to('🦀'::text, 'latin'::text) AS text)	ERROR 22023 invalid destination encoding name "latin"
+SELECT CAST(convert_to('🦀'::text, 'latin11'::text) AS text)	ERROR 22023 invalid destination encoding name "latin11"
+SELECT CAST(convert_to('🦀'::text, 'anamethatislongerthananyknownone'::text) AS text)	ERROR 22023 invalid destination encoding name "anamethatislongerthananyknownone"

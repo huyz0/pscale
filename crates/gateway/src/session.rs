@@ -92,7 +92,7 @@ impl Session {
                 standard_conforming_strings: d.bind.standard_conforming_strings,
                 plan: d.plan.clone(),
             },
-            calls: node.calls(&lent, &stop),
+            calls: node.calls(&startup.database, &lent, &stop),
             lent,
             node,
             db,

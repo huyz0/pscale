@@ -29,32 +29,57 @@ struct Pieces<'p> {
     last: Option<&'p [u8]>,
 }
 
+/// The longest pattern that is taken apart, once a batch; longer ones are matched as they are.
+const LONGEST: usize = 1 << 10;
+
+/// What is between the `%` of a pattern for `LIKE`, without its escapes. `None` if it has a `_`,
+/// ends with an escape of nothing, or is long.
+fn literals(p: &[u8]) -> Option<Vec<Vec<u8>>> {
+    if p.len() > LONGEST {
+        return None;
+    }
+    let mut all = vec![Vec::new()];
+    let mut rest = p.iter();
+    while let Some(&b) = rest.next() {
+        let c = match b {
+            b'_' => return None,
+            b'%' => {
+                // One `%` after another adds nothing.
+                if all.len() == 1 || all.last().is_some_and(|l| !l.is_empty()) {
+                    all.push(Vec::new());
+                }
+                continue;
+            }
+            b'\\' => *rest.next()?,
+            b => b,
+        };
+        all.last_mut()?.push(c);
+    }
+    Some(all)
+}
+
 impl<'p> Pieces<'p> {
-    /// The pieces of a pattern with no `_` and no escape, for `LIKE`.
-    fn new(p: &'p [u8]) -> Option<Pieces<'p>> {
-        if p.iter().any(|&b| b == b'_' || b == b'\\') {
-            return None;
-        }
-        let mut parts = p.split(|&b| b == b'%');
+    fn new(literals: &'p [Vec<u8>]) -> Pieces<'p> {
+        let mut parts = literals.iter().map(Vec::as_slice);
         let first = parts.next().unwrap_or(&[]);
         let rest: Vec<&[u8]> = parts.collect();
         let Some((&last, middle)) = rest.split_last() else {
-            return Some(Pieces {
+            return Pieces {
                 first,
                 middle: Vec::new(),
                 last: None,
-            });
+            };
         };
         let middle = middle
             .iter()
             .filter(|m| !m.is_empty())
             .map(|m| Finder::new(*m))
             .collect();
-        Some(Pieces {
+        Pieces {
             first,
             middle,
             last: Some(last),
-        })
+        }
     }
 
     fn matches(&self, t: &[u8]) -> bool {
@@ -101,15 +126,15 @@ enum Matcher<'p> {
 }
 
 impl<'p> Matcher<'p> {
-    fn new(p: &'p [u8]) -> Option<Matcher<'p>> {
-        let pieces = Pieces::new(p)?;
-        Some(match (pieces.first, pieces.middle.len(), pieces.last) {
+    fn new(literals: &'p [Vec<u8>]) -> Matcher<'p> {
+        let pieces = Pieces::new(literals);
+        match (pieces.first, pieces.middle.len(), pieces.last) {
             (first, 0, None) => Matcher::Exact(first),
             (first, 0, Some(&[])) => Matcher::Prefix(first),
             (&[], 0, Some(last)) => Matcher::Suffix(last),
             (&[], 1, Some(&[])) => Matcher::Contains(pieces.middle[0].clone()),
             _ => Matcher::Pieces(pieces),
-        })
+        }
     }
 }
 
@@ -153,7 +178,8 @@ pub(super) fn like(
     };
     let row = |i: usize| &data[offsets[i] as usize..offsets[i + 1] as usize];
     let mut out = vec![0u8; n];
-    match if ci { None } else { Matcher::new(p) } {
+    let literals = if ci { None } else { literals(p) };
+    match literals.as_deref().map(Matcher::new) {
         // One loop per matcher kind, so the test inlines into it.
         Some(Matcher::Exact(x)) => each(offsets, data, sel, &mut out, negate, |t| same(t, x)),
         Some(Matcher::Prefix(x)) => each(offsets, data, sel, &mut out, negate, |t| {
@@ -197,8 +223,16 @@ pub(super) fn to_varchar(
     n: usize,
     sel: Sel<'_>,
 ) -> Result<Option<Val<'static>>> {
-    let (Some(max), TypeKind::Text | TypeKind::Varchar) = (to.max_chars(), c.ty.kind) else {
+    if !matches!(
+        c.ty.kind,
+        TypeKind::Text | TypeKind::Varchar | TypeKind::Name
+    ) {
         return Ok(None);
+    }
+    // How much of a value is left, if not all.
+    let cut = |b: &[u8]| match to.max_chars() {
+        Some(max) => char_cut(b, max),
+        None => Some(crate::scalar::name::cut(b)).filter(|n| *n < b.len()),
     };
     let Values::Bytes { data: src, .. } = &c.values else {
         return Ok(None);
@@ -208,10 +242,10 @@ pub(super) fn to_varchar(
     sel.for_each(|i| {
         if res.is_ok() && c.is_valid(i) {
             let b = c.values.bytes(i);
-            match if assign {
+            match if assign && to.kind != TypeKind::Name {
                 length_excess(b, to)
             } else {
-                Ok(char_cut(b, max))
+                Ok(cut(b))
             } {
                 Ok(cut) => clip |= cut.is_some(),
                 Err(e) => res = Err(e),
@@ -226,7 +260,7 @@ pub(super) fn to_varchar(
         let mut data = Vec::with_capacity(src.len());
         for i in 0..n {
             let b = c.values.bytes(i);
-            data.extend_from_slice(&b[..char_cut(b, max).unwrap_or(b.len())]);
+            data.extend_from_slice(&b[..cut(b).unwrap_or(b.len())]);
             offsets.push(crate::batch::offset(data.len())?);
         }
         Values::Bytes { offsets, data }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Times the functions of crates/exec/benches/funcs.rs, times.rs, draws.rs, formats.rs, arrays.rs,
-# json.rs, patterns.rs, nets.rs and bits.rs on Postgres 17 and on pscale-exec, per call: Postgres over a million rows, less the same scan without the call. The numbers are
+# json.rs, patterns.rs, nets.rs, bits.rs, money.rs and names.rs on Postgres 17 and on pscale-exec, per call: Postgres over a million rows, less the same scan without the call. The numbers are
 # provisional on a shared machine; run it with nothing else running.
 #   PSCALE_PG17=<conninfo> scripts/exec-funcs-vs-pg.sh
 # PSCALE_ONLY is a pattern of the names to run, such as 'jsonb?_.*'; all by default.
@@ -184,7 +184,25 @@ jsonb_path_exists|jsonb_path_exists(jb, '\''$.address.geo[1] ? (@ > 90 && @ < 17
 jsonb_path_like|jsonb_path_exists(jb, '\''$.name ? (@ like_regex "_9+[0-4]")'\'')|jb
 jsonb_path_deep|jsonb_path_exists(jb, '\''$.** ? (@ == "Springfield")'\'')|jb
 jsonb_path_first|jsonb_path_query_first(jb, '\''$.address.geo[*] ? (@ > 100)'\'')|jb
-jsonb_path_array|jsonb_path_query_array(jb, '\''$.address.geo[1] * 2'\'')|jb'
+jsonb_path_array|jsonb_path_query_array(jb, '\''$.address.geo[1] * 2'\'')|jb
+money_out|mo::text|mo
+money_in|mot::money|mot
+money_add|mo + mo|mo
+money_int|mo * 3|mo
+money_float|mo * 1.1::float8|mo
+money_div|mo / '\''3'\''::money|mo
+money_numeric|mo::numeric|mo
+money_words|cash_words(mo)|mo
+money_lt|mo < '\''500'\''|mo
+name_cut|nl::name|nl
+name_eq|nm = '\''orders_50'\''|nm
+name_like|nm like '\''%\_50%'\''|nm
+varchar_lt|vc < '\''orders_50'\''|vc
+char_out|nc::text|nc
+char_eq|nc = '\''F'\''|nc
+char_int|nc::int|nc
+convert_from|convert_from(nb, '\''UTF8'\'')|nb
+convert_to|convert_to(nl, '\''LATIN1'\'')|nl'
 calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 
 {
@@ -200,7 +218,11 @@ calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
     at::inet as a, at, a6t::inet as a6, a6t, mt::macaddr as m, mt::macaddr::text as mt,
     pt, pt::jsonpath as pp,
     n::bit(24)::\"bit\" as bi, n::bit(24)::text as bit,
-    repeat(n::bit(24)::text, 21)::varbit as bl, repeat(n::bit(24)::text, 21) as blt
+    repeat(n::bit(24)::text, 21)::varbit as bl, repeat(n::bit(24)::text, 21) as blt,
+     ((n * 12345 - 99999) / 100.0)::money as mo, ((n * 12345 - 99999) / 100.0)::money::text as mot,
+     ('orders_' || n)::name as nm, repeat('pg_index_é', 7) || n as nl,
+     chr((65 + n % 26)::int)::\"char\" as nc, convert_to(repeat('café ', 8) || n, 'UTF8') as nb,
+     ('orders_' || n)::varchar as vc
     from generate_series(0, $((rows - 1))::int8) i,
     lateral (select i * 7919 % 100003 as n) n,
     lateral (select timestamp '2000-01-01' + n * 7654.321987 * interval '1 second' as s,
@@ -222,7 +244,7 @@ calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 } >"$tmp/pg.sql"
 psql -X -q -A -t -v ON_ERROR_STOP=1 "$PSCALE_PG17" -f "$tmp/pg.sql" >"$tmp/pg.txt"
 cargo bench -q -p pscale-exec --bench funcs --bench times --bench draws \
-  --bench formats --bench arrays --bench json --bench patterns --bench nets --bench bits -- --warm-up-time 0.3 --measurement-time 0.7 \
+  --bench formats --bench arrays --bench json --bench patterns --bench nets --bench bits --bench money --bench names -- --warm-up-time 0.3 --measurement-time 0.7 \
   --sample-size 20 --output-format bencher "funcs/(${PSCALE_ONLY:-.*})\$" >"$tmp/ours.txt"
 
 python3 - "$tmp" "$rows" <<'P'

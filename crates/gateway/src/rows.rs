@@ -180,11 +180,16 @@ impl Scratch {
                     out.extend_from_slice(&(*x as u32).to_be_bytes());
                 }),
             },
-            Values::I64(v) if matches!(c.ty.kind, TypeKind::Macaddr | TypeKind::Macaddr8) => {
+            Values::I64(v)
+                if matches!(
+                    c.ty.kind,
+                    TypeKind::Macaddr | TypeKind::Macaddr8 | TypeKind::Money | TypeKind::Char
+                ) =>
+            {
                 match shown {
                     true => texts(v, (offsets, text), |x, out| word_out(c.ty.kind, *x, out)),
                     false => bytes(v, (offsets, data), |x, out| {
-                        nets::send_mac(*x, c.ty.kind, out);
+                        nets::send_word(*x, c.ty.kind, out);
                     }),
                 }
             }
@@ -461,12 +466,13 @@ pub(crate) fn field(name: &str, oid: u32, typmod: i32) -> Field {
 /// `pg_type.typlen`.
 fn type_size(oid: u32) -> i16 {
     match oid {
-        types::BOOL => 1,
+        types::BOOL | types::CHAR => 1,
+        types::NAME => 64,
         types::INT2 => 2,
         types::INT4 | types::DATE | types::FLOAT4 | types::OID | types::VOID => 4,
         types::INT8 | types::FLOAT8 | types::TIME | types::TIMESTAMP | types::TIMESTAMPTZ => 8,
         types::MACADDR => 6,
-        types::MACADDR8 => 8,
+        types::MACADDR8 | types::MONEY => 8,
         types::TIMETZ => 12,
         types::UUID | types::INTERVAL => 16,
         _ => -1,

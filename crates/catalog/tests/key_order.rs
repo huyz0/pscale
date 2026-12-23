@@ -16,7 +16,7 @@ use pscale_exec::types::{Datum, SqlType, TypeKind};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/key_order.txt");
 
-const TYPES: [(&str, TypeKind); 32] = [
+const TYPES: [(&str, TypeKind); 35] = [
     ("bool", TypeKind::Bool),
     ("int2", TypeKind::Int2),
     ("int4", TypeKind::Int4),
@@ -40,6 +40,9 @@ const TYPES: [(&str, TypeKind); 32] = [
     ("cidr", TypeKind::Cidr),
     ("macaddr", TypeKind::Macaddr),
     ("macaddr8", TypeKind::Macaddr8),
+    ("money", TypeKind::Money),
+    ("name", TypeKind::Name),
+    ("\"char\"", TypeKind::Char),
     ("varbit", TypeKind::Varbit),
     ("varbit[]", TypeKind::Varbit.array().unwrap()),
     ("inet[]", TypeKind::Inet.array().unwrap()),
@@ -211,6 +214,18 @@ fn values(name: &str) -> &'static str {
                                             hours => ((random() - 0.5) * 48)::int)
              FROM generate_series(1, 200)
              UNION ALL SELECT (random() - 0.5) * 10 ^ (random() * 5) * interval '1 day 1 mon'
+             FROM generate_series(1, 200)"
+        }
+        "\"char\"" => "SELECT n::\"char\" v FROM generate_series(-128, 127) n",
+        "name" => {
+            "SELECT unnest(ARRAY['', ' ', 'a', 'A', 'aa', 'ab', 'a!', 'z', 'é', '日本', E'\\x01'])::name v
+             UNION SELECT repeat(left(md5(random()::text), 2), (random() * 40)::int)::name
+             FROM generate_series(1, 200)"
+        }
+        "money" => {
+            "SELECT unnest(ARRAY['0', '0.01', '-0.01', '1', '-1', '2.56', '-2.56', '92233720368547758.07',
+                 '-92233720368547758.08'])::money v
+             UNION ALL SELECT (((random() - 0.5) * 10 ^ (random() * 16))::numeric)::money
              FROM generate_series(1, 200)"
         }
         // Numbers in containers and alone, some of more digits than a `numeric` has here.

@@ -1,0 +1,1082 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(CAST('-130'::integer AS "char") AS text)	ERROR 22003 "char" out of range
+SELECT CAST(CAST('-129'::integer AS "char") AS text)	ERROR 22003 "char" out of range
+SELECT CAST(CAST('-128'::integer AS "char") AS text)	\\200
+SELECT CAST(CAST('-127'::integer AS "char") AS text)	\\201
+SELECT CAST(CAST('-126'::integer AS "char") AS text)	\\202
+SELECT CAST(CAST('-125'::integer AS "char") AS text)	\\203
+SELECT CAST(CAST('-124'::integer AS "char") AS text)	\\204
+SELECT CAST(CAST('-123'::integer AS "char") AS text)	\\205
+SELECT CAST(CAST('-122'::integer AS "char") AS text)	\\206
+SELECT CAST(CAST('-121'::integer AS "char") AS text)	\\207
+SELECT CAST(CAST('-120'::integer AS "char") AS text)	\\210
+SELECT CAST(CAST('-119'::integer AS "char") AS text)	\\211
+SELECT CAST(CAST('-118'::integer AS "char") AS text)	\\212
+SELECT CAST(CAST('-117'::integer AS "char") AS text)	\\213
+SELECT CAST(CAST('-116'::integer AS "char") AS text)	\\214
+SELECT CAST(CAST('-115'::integer AS "char") AS text)	\\215
+SELECT CAST(CAST('-114'::integer AS "char") AS text)	\\216
+SELECT CAST(CAST('-113'::integer AS "char") AS text)	\\217
+SELECT CAST(CAST('-112'::integer AS "char") AS text)	\\220
+SELECT CAST(CAST('-111'::integer AS "char") AS text)	\\221
+SELECT CAST(CAST('-110'::integer AS "char") AS text)	\\222
+SELECT CAST(CAST('-109'::integer AS "char") AS text)	\\223
+SELECT CAST(CAST('-108'::integer AS "char") AS text)	\\224
+SELECT CAST(CAST('-107'::integer AS "char") AS text)	\\225
+SELECT CAST(CAST('-106'::integer AS "char") AS text)	\\226
+SELECT CAST(CAST('-105'::integer AS "char") AS text)	\\227
+SELECT CAST(CAST('-104'::integer AS "char") AS text)	\\230
+SELECT CAST(CAST('-103'::integer AS "char") AS text)	\\231
+SELECT CAST(CAST('-102'::integer AS "char") AS text)	\\232
+SELECT CAST(CAST('-101'::integer AS "char") AS text)	\\233
+SELECT CAST(CAST('-100'::integer AS "char") AS text)	\\234
+SELECT CAST(CAST('-99'::integer AS "char") AS text)	\\235
+SELECT CAST(CAST('-98'::integer AS "char") AS text)	\\236
+SELECT CAST(CAST('-97'::integer AS "char") AS text)	\\237
+SELECT CAST(CAST('-96'::integer AS "char") AS text)	\\240
+SELECT CAST(CAST('-95'::integer AS "char") AS text)	\\241
+SELECT CAST(CAST('-94'::integer AS "char") AS text)	\\242
+SELECT CAST(CAST('-93'::integer AS "char") AS text)	\\243
+SELECT CAST(CAST('-92'::integer AS "char") AS text)	\\244
+SELECT CAST(CAST('-91'::integer AS "char") AS text)	\\245
+SELECT CAST(CAST('-90'::integer AS "char") AS text)	\\246
+SELECT CAST(CAST('-89'::integer AS "char") AS text)	\\247
+SELECT CAST(CAST('-88'::integer AS "char") AS text)	\\250
+SELECT CAST(CAST('-87'::integer AS "char") AS text)	\\251
+SELECT CAST(CAST('-86'::integer AS "char") AS text)	\\252
+SELECT CAST(CAST('-85'::integer AS "char") AS text)	\\253
+SELECT CAST(CAST('-84'::integer AS "char") AS text)	\\254
+SELECT CAST(CAST('-83'::integer AS "char") AS text)	\\255
+SELECT CAST(CAST('-82'::integer AS "char") AS text)	\\256
+SELECT CAST(CAST('-81'::integer AS "char") AS text)	\\257
+SELECT CAST(CAST('-80'::integer AS "char") AS text)	\\260
+SELECT CAST(CAST('-79'::integer AS "char") AS text)	\\261
+SELECT CAST(CAST('-78'::integer AS "char") AS text)	\\262
+SELECT CAST(CAST('-77'::integer AS "char") AS text)	\\263
+SELECT CAST(CAST('-76'::integer AS "char") AS text)	\\264
+SELECT CAST(CAST('-75'::integer AS "char") AS text)	\\265
+SELECT CAST(CAST('-74'::integer AS "char") AS text)	\\266
+SELECT CAST(CAST('-73'::integer AS "char") AS text)	\\267
+SELECT CAST(CAST('-72'::integer AS "char") AS text)	\\270
+SELECT CAST(CAST('-71'::integer AS "char") AS text)	\\271
+SELECT CAST(CAST('-70'::integer AS "char") AS text)	\\272
+SELECT CAST(CAST('-69'::integer AS "char") AS text)	\\273
+SELECT CAST(CAST('-68'::integer AS "char") AS text)	\\274
+SELECT CAST(CAST('-67'::integer AS "char") AS text)	\\275
+SELECT CAST(CAST('-66'::integer AS "char") AS text)	\\276
+SELECT CAST(CAST('-65'::integer AS "char") AS text)	\\277
+SELECT CAST(CAST('-64'::integer AS "char") AS text)	\\300
+SELECT CAST(CAST('-63'::integer AS "char") AS text)	\\301
+SELECT CAST(CAST('-62'::integer AS "char") AS text)	\\302
+SELECT CAST(CAST('-61'::integer AS "char") AS text)	\\303
+SELECT CAST(CAST('-60'::integer AS "char") AS text)	\\304
+SELECT CAST(CAST('-59'::integer AS "char") AS text)	\\305
+SELECT CAST(CAST('-58'::integer AS "char") AS text)	\\306
+SELECT CAST(CAST('-57'::integer AS "char") AS text)	\\307
+SELECT CAST(CAST('-56'::integer AS "char") AS text)	\\310
+SELECT CAST(CAST('-55'::integer AS "char") AS text)	\\311
+SELECT CAST(CAST('-54'::integer AS "char") AS text)	\\312
+SELECT CAST(CAST('-53'::integer AS "char") AS text)	\\313
+SELECT CAST(CAST('-52'::integer AS "char") AS text)	\\314
+SELECT CAST(CAST('-51'::integer AS "char") AS text)	\\315
+SELECT CAST(CAST('-50'::integer AS "char") AS text)	\\316
+SELECT CAST(CAST('-49'::integer AS "char") AS text)	\\317
+SELECT CAST(CAST('-48'::integer AS "char") AS text)	\\320
+SELECT CAST(CAST('-47'::integer AS "char") AS text)	\\321
+SELECT CAST(CAST('-46'::integer AS "char") AS text)	\\322
+SELECT CAST(CAST('-45'::integer AS "char") AS text)	\\323
+SELECT CAST(CAST('-44'::integer AS "char") AS text)	\\324
+SELECT CAST(CAST('-43'::integer AS "char") AS text)	\\325
+SELECT CAST(CAST('-42'::integer AS "char") AS text)	\\326
+SELECT CAST(CAST('-41'::integer AS "char") AS text)	\\327
+SELECT CAST(CAST('-40'::integer AS "char") AS text)	\\330
+SELECT CAST(CAST('-39'::integer AS "char") AS text)	\\331
+SELECT CAST(CAST('-38'::integer AS "char") AS text)	\\332
+SELECT CAST(CAST('-37'::integer AS "char") AS text)	\\333
+SELECT CAST(CAST('-36'::integer AS "char") AS text)	\\334
+SELECT CAST(CAST('-35'::integer AS "char") AS text)	\\335
+SELECT CAST(CAST('-34'::integer AS "char") AS text)	\\336
+SELECT CAST(CAST('-33'::integer AS "char") AS text)	\\337
+SELECT CAST(CAST('-32'::integer AS "char") AS text)	\\340
+SELECT CAST(CAST('-31'::integer AS "char") AS text)	\\341
+SELECT CAST(CAST('-30'::integer AS "char") AS text)	\\342
+SELECT CAST(CAST('-29'::integer AS "char") AS text)	\\343
+SELECT CAST(CAST('-28'::integer AS "char") AS text)	\\344
+SELECT CAST(CAST('-27'::integer AS "char") AS text)	\\345
+SELECT CAST(CAST('-26'::integer AS "char") AS text)	\\346
+SELECT CAST(CAST('-25'::integer AS "char") AS text)	\\347
+SELECT CAST(CAST('-24'::integer AS "char") AS text)	\\350
+SELECT CAST(CAST('-23'::integer AS "char") AS text)	\\351
+SELECT CAST(CAST('-22'::integer AS "char") AS text)	\\352
+SELECT CAST(CAST('-21'::integer AS "char") AS text)	\\353
+SELECT CAST(CAST('-20'::integer AS "char") AS text)	\\354
+SELECT CAST(CAST('-19'::integer AS "char") AS text)	\\355
+SELECT CAST(CAST('-18'::integer AS "char") AS text)	\\356
+SELECT CAST(CAST('-17'::integer AS "char") AS text)	\\357
+SELECT CAST(CAST('-16'::integer AS "char") AS text)	\\360
+SELECT CAST(CAST('-15'::integer AS "char") AS text)	\\361
+SELECT CAST(CAST('-14'::integer AS "char") AS text)	\\362
+SELECT CAST(CAST('-13'::integer AS "char") AS text)	\\363
+SELECT CAST(CAST('-12'::integer AS "char") AS text)	\\364
+SELECT CAST(CAST('-11'::integer AS "char") AS text)	\\365
+SELECT CAST(CAST('-10'::integer AS "char") AS text)	\\366
+SELECT CAST(CAST('-9'::integer AS "char") AS text)	\\367
+SELECT CAST(CAST('-8'::integer AS "char") AS text)	\\370
+SELECT CAST(CAST('-7'::integer AS "char") AS text)	\\371
+SELECT CAST(CAST('-6'::integer AS "char") AS text)	\\372
+SELECT CAST(CAST('-5'::integer AS "char") AS text)	\\373
+SELECT CAST(CAST('-4'::integer AS "char") AS text)	\\374
+SELECT CAST(CAST('-3'::integer AS "char") AS text)	\\375
+SELECT CAST(CAST('-2'::integer AS "char") AS text)	\\376
+SELECT CAST(CAST('-1'::integer AS "char") AS text)	\\377
+SELECT CAST(CAST('0'::integer AS "char") AS text)	
+SELECT CAST(CAST('1'::integer AS "char") AS text)	
+SELECT CAST(CAST('2'::integer AS "char") AS text)	
+SELECT CAST(CAST('3'::integer AS "char") AS text)	
+SELECT CAST(CAST('4'::integer AS "char") AS text)	
+SELECT CAST(CAST('5'::integer AS "char") AS text)	
+SELECT CAST(CAST('6'::integer AS "char") AS text)	
+SELECT CAST(CAST('7'::integer AS "char") AS text)	
+SELECT CAST(CAST('8'::integer AS "char") AS text)	
+SELECT CAST(CAST('9'::integer AS "char") AS text)	\t
+SELECT CAST(CAST('10'::integer AS "char") AS text)	\n
+SELECT CAST(CAST('11'::integer AS "char") AS text)	
+SELECT CAST(CAST('12'::integer AS "char") AS text)	
+SELECT CAST(CAST('14'::integer AS "char") AS text)	
+SELECT CAST(CAST('15'::integer AS "char") AS text)	
+SELECT CAST(CAST('16'::integer AS "char") AS text)	
+SELECT CAST(CAST('17'::integer AS "char") AS text)	
+SELECT CAST(CAST('18'::integer AS "char") AS text)	
+SELECT CAST(CAST('19'::integer AS "char") AS text)	
+SELECT CAST(CAST('20'::integer AS "char") AS text)	
+SELECT CAST(CAST('21'::integer AS "char") AS text)	
+SELECT CAST(CAST('22'::integer AS "char") AS text)	
+SELECT CAST(CAST('23'::integer AS "char") AS text)	
+SELECT CAST(CAST('24'::integer AS "char") AS text)	
+SELECT CAST(CAST('25'::integer AS "char") AS text)	
+SELECT CAST(CAST('26'::integer AS "char") AS text)	
+SELECT CAST(CAST('27'::integer AS "char") AS text)	
+SELECT CAST(CAST('28'::integer AS "char") AS text)	
+SELECT CAST(CAST('29'::integer AS "char") AS text)	
+SELECT CAST(CAST('30'::integer AS "char") AS text)	
+SELECT CAST(CAST('31'::integer AS "char") AS text)	
+SELECT CAST(CAST('32'::integer AS "char") AS text)	 
+SELECT CAST(CAST('33'::integer AS "char") AS text)	!
+SELECT CAST(CAST('34'::integer AS "char") AS text)	"
+SELECT CAST(CAST('35'::integer AS "char") AS text)	#
+SELECT CAST(CAST('36'::integer AS "char") AS text)	$
+SELECT CAST(CAST('37'::integer AS "char") AS text)	%
+SELECT CAST(CAST('38'::integer AS "char") AS text)	&
+SELECT CAST(CAST('39'::integer AS "char") AS text)	'
+SELECT CAST(CAST('40'::integer AS "char") AS text)	(
+SELECT CAST(CAST('41'::integer AS "char") AS text)	)
+SELECT CAST(CAST('42'::integer AS "char") AS text)	*
+SELECT CAST(CAST('43'::integer AS "char") AS text)	+
+SELECT CAST(CAST('44'::integer AS "char") AS text)	,
+SELECT CAST(CAST('45'::integer AS "char") AS text)	-
+SELECT CAST(CAST('46'::integer AS "char") AS text)	.
+SELECT CAST(CAST('47'::integer AS "char") AS text)	/
+SELECT CAST(CAST('48'::integer AS "char") AS text)	0
+SELECT CAST(CAST('49'::integer AS "char") AS text)	1
+SELECT CAST(CAST('50'::integer AS "char") AS text)	2
+SELECT CAST(CAST('51'::integer AS "char") AS text)	3
+SELECT CAST(CAST('52'::integer AS "char") AS text)	4
+SELECT CAST(CAST('53'::integer AS "char") AS text)	5
+SELECT CAST(CAST('54'::integer AS "char") AS text)	6
+SELECT CAST(CAST('55'::integer AS "char") AS text)	7
+SELECT CAST(CAST('56'::integer AS "char") AS text)	8
+SELECT CAST(CAST('57'::integer AS "char") AS text)	9
+SELECT CAST(CAST('58'::integer AS "char") AS text)	:
+SELECT CAST(CAST('59'::integer AS "char") AS text)	;
+SELECT CAST(CAST('60'::integer AS "char") AS text)	<
+SELECT CAST(CAST('61'::integer AS "char") AS text)	=
+SELECT CAST(CAST('62'::integer AS "char") AS text)	>
+SELECT CAST(CAST('63'::integer AS "char") AS text)	?
+SELECT CAST(CAST('64'::integer AS "char") AS text)	@
+SELECT CAST(CAST('65'::integer AS "char") AS text)	A
+SELECT CAST(CAST('66'::integer AS "char") AS text)	B
+SELECT CAST(CAST('67'::integer AS "char") AS text)	C
+SELECT CAST(CAST('68'::integer AS "char") AS text)	D
+SELECT CAST(CAST('69'::integer AS "char") AS text)	E
+SELECT CAST(CAST('70'::integer AS "char") AS text)	F
+SELECT CAST(CAST('71'::integer AS "char") AS text)	G
+SELECT CAST(CAST('72'::integer AS "char") AS text)	H
+SELECT CAST(CAST('73'::integer AS "char") AS text)	I
+SELECT CAST(CAST('74'::integer AS "char") AS text)	J
+SELECT CAST(CAST('75'::integer AS "char") AS text)	K
+SELECT CAST(CAST('76'::integer AS "char") AS text)	L
+SELECT CAST(CAST('77'::integer AS "char") AS text)	M
+SELECT CAST(CAST('78'::integer AS "char") AS text)	N
+SELECT CAST(CAST('79'::integer AS "char") AS text)	O
+SELECT CAST(CAST('80'::integer AS "char") AS text)	P
+SELECT CAST(CAST('81'::integer AS "char") AS text)	Q
+SELECT CAST(CAST('82'::integer AS "char") AS text)	R
+SELECT CAST(CAST('83'::integer AS "char") AS text)	S
+SELECT CAST(CAST('84'::integer AS "char") AS text)	T
+SELECT CAST(CAST('85'::integer AS "char") AS text)	U
+SELECT CAST(CAST('86'::integer AS "char") AS text)	V
+SELECT CAST(CAST('87'::integer AS "char") AS text)	W
+SELECT CAST(CAST('88'::integer AS "char") AS text)	X
+SELECT CAST(CAST('89'::integer AS "char") AS text)	Y
+SELECT CAST(CAST('90'::integer AS "char") AS text)	Z
+SELECT CAST(CAST('91'::integer AS "char") AS text)	[
+SELECT CAST(CAST('92'::integer AS "char") AS text)	\\
+SELECT CAST(CAST('93'::integer AS "char") AS text)	]
+SELECT CAST(CAST('94'::integer AS "char") AS text)	^
+SELECT CAST(CAST('95'::integer AS "char") AS text)	_
+SELECT CAST(CAST('96'::integer AS "char") AS text)	`
+SELECT CAST(CAST('97'::integer AS "char") AS text)	a
+SELECT CAST(CAST('98'::integer AS "char") AS text)	b
+SELECT CAST(CAST('99'::integer AS "char") AS text)	c
+SELECT CAST(CAST('100'::integer AS "char") AS text)	d
+SELECT CAST(CAST('101'::integer AS "char") AS text)	e
+SELECT CAST(CAST('102'::integer AS "char") AS text)	f
+SELECT CAST(CAST('103'::integer AS "char") AS text)	g
+SELECT CAST(CAST('104'::integer AS "char") AS text)	h
+SELECT CAST(CAST('105'::integer AS "char") AS text)	i
+SELECT CAST(CAST('106'::integer AS "char") AS text)	j
+SELECT CAST(CAST('107'::integer AS "char") AS text)	k
+SELECT CAST(CAST('108'::integer AS "char") AS text)	l
+SELECT CAST(CAST('109'::integer AS "char") AS text)	m
+SELECT CAST(CAST('110'::integer AS "char") AS text)	n
+SELECT CAST(CAST('111'::integer AS "char") AS text)	o
+SELECT CAST(CAST('112'::integer AS "char") AS text)	p
+SELECT CAST(CAST('113'::integer AS "char") AS text)	q
+SELECT CAST(CAST('114'::integer AS "char") AS text)	r
+SELECT CAST(CAST('115'::integer AS "char") AS text)	s
+SELECT CAST(CAST('116'::integer AS "char") AS text)	t
+SELECT CAST(CAST('117'::integer AS "char") AS text)	u
+SELECT CAST(CAST('118'::integer AS "char") AS text)	v
+SELECT CAST(CAST('119'::integer AS "char") AS text)	w
+SELECT CAST(CAST('120'::integer AS "char") AS text)	x
+SELECT CAST(CAST('121'::integer AS "char") AS text)	y
+SELECT CAST(CAST('122'::integer AS "char") AS text)	z
+SELECT CAST(CAST('123'::integer AS "char") AS text)	{
+SELECT CAST(CAST('124'::integer AS "char") AS text)	|
+SELECT CAST(CAST('125'::integer AS "char") AS text)	}
+SELECT CAST(CAST('126'::integer AS "char") AS text)	~
+SELECT CAST(CAST('127'::integer AS "char") AS text)	
+SELECT CAST(CAST('128'::integer AS "char") AS text)	ERROR 22003 "char" out of range
+SELECT CAST(CAST('129'::integer AS "char") AS text)	ERROR 22003 "char" out of range
+SELECT CAST(CAST(CAST('\\001'::text AS "char") AS integer) AS text)	1
+SELECT CAST(CAST(CAST('\\001'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\001'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\002'::text AS "char") AS integer) AS text)	2
+SELECT CAST(CAST(CAST('\\002'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\002'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\003'::text AS "char") AS integer) AS text)	3
+SELECT CAST(CAST(CAST('\\003'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\003'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\004'::text AS "char") AS integer) AS text)	4
+SELECT CAST(CAST(CAST('\\004'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\004'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\005'::text AS "char") AS integer) AS text)	5
+SELECT CAST(CAST(CAST('\\005'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\005'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\006'::text AS "char") AS integer) AS text)	6
+SELECT CAST(CAST(CAST('\\006'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\006'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\007'::text AS "char") AS integer) AS text)	7
+SELECT CAST(CAST(CAST('\\007'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\007'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\010'::text AS "char") AS integer) AS text)	8
+SELECT CAST(CAST(CAST('\\010'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\010'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\011'::text AS "char") AS integer) AS text)	9
+SELECT CAST(CAST(CAST('\\011'::text AS "char") AS text) AS text)	\t
+SELECT CAST((CAST('\\011'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\012'::text AS "char") AS integer) AS text)	10
+SELECT CAST(CAST(CAST('\\012'::text AS "char") AS text) AS text)	\n
+SELECT CAST((CAST('\\012'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\013'::text AS "char") AS integer) AS text)	11
+SELECT CAST(CAST(CAST('\\013'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\013'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\014'::text AS "char") AS integer) AS text)	12
+SELECT CAST(CAST(CAST('\\014'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\014'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\016'::text AS "char") AS integer) AS text)	14
+SELECT CAST(CAST(CAST('\\016'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\016'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\017'::text AS "char") AS integer) AS text)	15
+SELECT CAST(CAST(CAST('\\017'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\017'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\020'::text AS "char") AS integer) AS text)	16
+SELECT CAST(CAST(CAST('\\020'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\020'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\021'::text AS "char") AS integer) AS text)	17
+SELECT CAST(CAST(CAST('\\021'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\021'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\022'::text AS "char") AS integer) AS text)	18
+SELECT CAST(CAST(CAST('\\022'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\022'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\023'::text AS "char") AS integer) AS text)	19
+SELECT CAST(CAST(CAST('\\023'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\023'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\024'::text AS "char") AS integer) AS text)	20
+SELECT CAST(CAST(CAST('\\024'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\024'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\025'::text AS "char") AS integer) AS text)	21
+SELECT CAST(CAST(CAST('\\025'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\025'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\026'::text AS "char") AS integer) AS text)	22
+SELECT CAST(CAST(CAST('\\026'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\026'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\027'::text AS "char") AS integer) AS text)	23
+SELECT CAST(CAST(CAST('\\027'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\027'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\030'::text AS "char") AS integer) AS text)	24
+SELECT CAST(CAST(CAST('\\030'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\030'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\031'::text AS "char") AS integer) AS text)	25
+SELECT CAST(CAST(CAST('\\031'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\031'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\032'::text AS "char") AS integer) AS text)	26
+SELECT CAST(CAST(CAST('\\032'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\032'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\033'::text AS "char") AS integer) AS text)	27
+SELECT CAST(CAST(CAST('\\033'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\033'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\034'::text AS "char") AS integer) AS text)	28
+SELECT CAST(CAST(CAST('\\034'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\034'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\035'::text AS "char") AS integer) AS text)	29
+SELECT CAST(CAST(CAST('\\035'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\035'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\036'::text AS "char") AS integer) AS text)	30
+SELECT CAST(CAST(CAST('\\036'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\036'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\037'::text AS "char") AS integer) AS text)	31
+SELECT CAST(CAST(CAST('\\037'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\037'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\040'::text AS "char") AS integer) AS text)	32
+SELECT CAST(CAST(CAST('\\040'::text AS "char") AS text) AS text)	 
+SELECT CAST((CAST('\\040'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\041'::text AS "char") AS integer) AS text)	33
+SELECT CAST(CAST(CAST('\\041'::text AS "char") AS text) AS text)	!
+SELECT CAST((CAST('\\041'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\042'::text AS "char") AS integer) AS text)	34
+SELECT CAST(CAST(CAST('\\042'::text AS "char") AS text) AS text)	"
+SELECT CAST((CAST('\\042'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\043'::text AS "char") AS integer) AS text)	35
+SELECT CAST(CAST(CAST('\\043'::text AS "char") AS text) AS text)	#
+SELECT CAST((CAST('\\043'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\044'::text AS "char") AS integer) AS text)	36
+SELECT CAST(CAST(CAST('\\044'::text AS "char") AS text) AS text)	$
+SELECT CAST((CAST('\\044'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\045'::text AS "char") AS integer) AS text)	37
+SELECT CAST(CAST(CAST('\\045'::text AS "char") AS text) AS text)	%
+SELECT CAST((CAST('\\045'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\046'::text AS "char") AS integer) AS text)	38
+SELECT CAST(CAST(CAST('\\046'::text AS "char") AS text) AS text)	&
+SELECT CAST((CAST('\\046'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\047'::text AS "char") AS integer) AS text)	39
+SELECT CAST(CAST(CAST('\\047'::text AS "char") AS text) AS text)	'
+SELECT CAST((CAST('\\047'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\050'::text AS "char") AS integer) AS text)	40
+SELECT CAST(CAST(CAST('\\050'::text AS "char") AS text) AS text)	(
+SELECT CAST((CAST('\\050'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\051'::text AS "char") AS integer) AS text)	41
+SELECT CAST(CAST(CAST('\\051'::text AS "char") AS text) AS text)	)
+SELECT CAST((CAST('\\051'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\052'::text AS "char") AS integer) AS text)	42
+SELECT CAST(CAST(CAST('\\052'::text AS "char") AS text) AS text)	*
+SELECT CAST((CAST('\\052'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\053'::text AS "char") AS integer) AS text)	43
+SELECT CAST(CAST(CAST('\\053'::text AS "char") AS text) AS text)	+
+SELECT CAST((CAST('\\053'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\054'::text AS "char") AS integer) AS text)	44
+SELECT CAST(CAST(CAST('\\054'::text AS "char") AS text) AS text)	,
+SELECT CAST((CAST('\\054'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\055'::text AS "char") AS integer) AS text)	45
+SELECT CAST(CAST(CAST('\\055'::text AS "char") AS text) AS text)	-
+SELECT CAST((CAST('\\055'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\056'::text AS "char") AS integer) AS text)	46
+SELECT CAST(CAST(CAST('\\056'::text AS "char") AS text) AS text)	.
+SELECT CAST((CAST('\\056'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\057'::text AS "char") AS integer) AS text)	47
+SELECT CAST(CAST(CAST('\\057'::text AS "char") AS text) AS text)	/
+SELECT CAST((CAST('\\057'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\060'::text AS "char") AS integer) AS text)	48
+SELECT CAST(CAST(CAST('\\060'::text AS "char") AS text) AS text)	0
+SELECT CAST((CAST('\\060'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\061'::text AS "char") AS integer) AS text)	49
+SELECT CAST(CAST(CAST('\\061'::text AS "char") AS text) AS text)	1
+SELECT CAST((CAST('\\061'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\062'::text AS "char") AS integer) AS text)	50
+SELECT CAST(CAST(CAST('\\062'::text AS "char") AS text) AS text)	2
+SELECT CAST((CAST('\\062'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\063'::text AS "char") AS integer) AS text)	51
+SELECT CAST(CAST(CAST('\\063'::text AS "char") AS text) AS text)	3
+SELECT CAST((CAST('\\063'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\064'::text AS "char") AS integer) AS text)	52
+SELECT CAST(CAST(CAST('\\064'::text AS "char") AS text) AS text)	4
+SELECT CAST((CAST('\\064'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\065'::text AS "char") AS integer) AS text)	53
+SELECT CAST(CAST(CAST('\\065'::text AS "char") AS text) AS text)	5
+SELECT CAST((CAST('\\065'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\066'::text AS "char") AS integer) AS text)	54
+SELECT CAST(CAST(CAST('\\066'::text AS "char") AS text) AS text)	6
+SELECT CAST((CAST('\\066'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\067'::text AS "char") AS integer) AS text)	55
+SELECT CAST(CAST(CAST('\\067'::text AS "char") AS text) AS text)	7
+SELECT CAST((CAST('\\067'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\070'::text AS "char") AS integer) AS text)	56
+SELECT CAST(CAST(CAST('\\070'::text AS "char") AS text) AS text)	8
+SELECT CAST((CAST('\\070'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\071'::text AS "char") AS integer) AS text)	57
+SELECT CAST(CAST(CAST('\\071'::text AS "char") AS text) AS text)	9
+SELECT CAST((CAST('\\071'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\072'::text AS "char") AS integer) AS text)	58
+SELECT CAST(CAST(CAST('\\072'::text AS "char") AS text) AS text)	:
+SELECT CAST((CAST('\\072'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\073'::text AS "char") AS integer) AS text)	59
+SELECT CAST(CAST(CAST('\\073'::text AS "char") AS text) AS text)	;
+SELECT CAST((CAST('\\073'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\074'::text AS "char") AS integer) AS text)	60
+SELECT CAST(CAST(CAST('\\074'::text AS "char") AS text) AS text)	<
+SELECT CAST((CAST('\\074'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\075'::text AS "char") AS integer) AS text)	61
+SELECT CAST(CAST(CAST('\\075'::text AS "char") AS text) AS text)	=
+SELECT CAST((CAST('\\075'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\076'::text AS "char") AS integer) AS text)	62
+SELECT CAST(CAST(CAST('\\076'::text AS "char") AS text) AS text)	>
+SELECT CAST((CAST('\\076'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\077'::text AS "char") AS integer) AS text)	63
+SELECT CAST(CAST(CAST('\\077'::text AS "char") AS text) AS text)	?
+SELECT CAST((CAST('\\077'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\100'::text AS "char") AS integer) AS text)	64
+SELECT CAST(CAST(CAST('\\100'::text AS "char") AS text) AS text)	@
+SELECT CAST((CAST('\\100'::text AS "char") < CAST('A'::text AS "char")) AS text)	true
+SELECT CAST(CAST(CAST('\\101'::text AS "char") AS integer) AS text)	65
+SELECT CAST(CAST(CAST('\\101'::text AS "char") AS text) AS text)	A
+SELECT CAST((CAST('\\101'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\102'::text AS "char") AS integer) AS text)	66
+SELECT CAST(CAST(CAST('\\102'::text AS "char") AS text) AS text)	B
+SELECT CAST((CAST('\\102'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\103'::text AS "char") AS integer) AS text)	67
+SELECT CAST(CAST(CAST('\\103'::text AS "char") AS text) AS text)	C
+SELECT CAST((CAST('\\103'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\104'::text AS "char") AS integer) AS text)	68
+SELECT CAST(CAST(CAST('\\104'::text AS "char") AS text) AS text)	D
+SELECT CAST((CAST('\\104'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\105'::text AS "char") AS integer) AS text)	69
+SELECT CAST(CAST(CAST('\\105'::text AS "char") AS text) AS text)	E
+SELECT CAST((CAST('\\105'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\106'::text AS "char") AS integer) AS text)	70
+SELECT CAST(CAST(CAST('\\106'::text AS "char") AS text) AS text)	F
+SELECT CAST((CAST('\\106'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\107'::text AS "char") AS integer) AS text)	71
+SELECT CAST(CAST(CAST('\\107'::text AS "char") AS text) AS text)	G
+SELECT CAST((CAST('\\107'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\110'::text AS "char") AS integer) AS text)	72
+SELECT CAST(CAST(CAST('\\110'::text AS "char") AS text) AS text)	H
+SELECT CAST((CAST('\\110'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\111'::text AS "char") AS integer) AS text)	73
+SELECT CAST(CAST(CAST('\\111'::text AS "char") AS text) AS text)	I
+SELECT CAST((CAST('\\111'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\112'::text AS "char") AS integer) AS text)	74
+SELECT CAST(CAST(CAST('\\112'::text AS "char") AS text) AS text)	J
+SELECT CAST((CAST('\\112'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\113'::text AS "char") AS integer) AS text)	75
+SELECT CAST(CAST(CAST('\\113'::text AS "char") AS text) AS text)	K
+SELECT CAST((CAST('\\113'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\114'::text AS "char") AS integer) AS text)	76
+SELECT CAST(CAST(CAST('\\114'::text AS "char") AS text) AS text)	L
+SELECT CAST((CAST('\\114'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\115'::text AS "char") AS integer) AS text)	77
+SELECT CAST(CAST(CAST('\\115'::text AS "char") AS text) AS text)	M
+SELECT CAST((CAST('\\115'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\116'::text AS "char") AS integer) AS text)	78
+SELECT CAST(CAST(CAST('\\116'::text AS "char") AS text) AS text)	N
+SELECT CAST((CAST('\\116'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\117'::text AS "char") AS integer) AS text)	79
+SELECT CAST(CAST(CAST('\\117'::text AS "char") AS text) AS text)	O
+SELECT CAST((CAST('\\117'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\120'::text AS "char") AS integer) AS text)	80
+SELECT CAST(CAST(CAST('\\120'::text AS "char") AS text) AS text)	P
+SELECT CAST((CAST('\\120'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\121'::text AS "char") AS integer) AS text)	81
+SELECT CAST(CAST(CAST('\\121'::text AS "char") AS text) AS text)	Q
+SELECT CAST((CAST('\\121'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\122'::text AS "char") AS integer) AS text)	82
+SELECT CAST(CAST(CAST('\\122'::text AS "char") AS text) AS text)	R
+SELECT CAST((CAST('\\122'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\123'::text AS "char") AS integer) AS text)	83
+SELECT CAST(CAST(CAST('\\123'::text AS "char") AS text) AS text)	S
+SELECT CAST((CAST('\\123'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\124'::text AS "char") AS integer) AS text)	84
+SELECT CAST(CAST(CAST('\\124'::text AS "char") AS text) AS text)	T
+SELECT CAST((CAST('\\124'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\125'::text AS "char") AS integer) AS text)	85
+SELECT CAST(CAST(CAST('\\125'::text AS "char") AS text) AS text)	U
+SELECT CAST((CAST('\\125'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\126'::text AS "char") AS integer) AS text)	86
+SELECT CAST(CAST(CAST('\\126'::text AS "char") AS text) AS text)	V
+SELECT CAST((CAST('\\126'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\127'::text AS "char") AS integer) AS text)	87
+SELECT CAST(CAST(CAST('\\127'::text AS "char") AS text) AS text)	W
+SELECT CAST((CAST('\\127'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\130'::text AS "char") AS integer) AS text)	88
+SELECT CAST(CAST(CAST('\\130'::text AS "char") AS text) AS text)	X
+SELECT CAST((CAST('\\130'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\131'::text AS "char") AS integer) AS text)	89
+SELECT CAST(CAST(CAST('\\131'::text AS "char") AS text) AS text)	Y
+SELECT CAST((CAST('\\131'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\132'::text AS "char") AS integer) AS text)	90
+SELECT CAST(CAST(CAST('\\132'::text AS "char") AS text) AS text)	Z
+SELECT CAST((CAST('\\132'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\133'::text AS "char") AS integer) AS text)	91
+SELECT CAST(CAST(CAST('\\133'::text AS "char") AS text) AS text)	[
+SELECT CAST((CAST('\\133'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\134'::text AS "char") AS integer) AS text)	92
+SELECT CAST(CAST(CAST('\\134'::text AS "char") AS text) AS text)	\\
+SELECT CAST((CAST('\\134'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\135'::text AS "char") AS integer) AS text)	93
+SELECT CAST(CAST(CAST('\\135'::text AS "char") AS text) AS text)	]
+SELECT CAST((CAST('\\135'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\136'::text AS "char") AS integer) AS text)	94
+SELECT CAST(CAST(CAST('\\136'::text AS "char") AS text) AS text)	^
+SELECT CAST((CAST('\\136'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\137'::text AS "char") AS integer) AS text)	95
+SELECT CAST(CAST(CAST('\\137'::text AS "char") AS text) AS text)	_
+SELECT CAST((CAST('\\137'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\140'::text AS "char") AS integer) AS text)	96
+SELECT CAST(CAST(CAST('\\140'::text AS "char") AS text) AS text)	`
+SELECT CAST((CAST('\\140'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\141'::text AS "char") AS integer) AS text)	97
+SELECT CAST(CAST(CAST('\\141'::text AS "char") AS text) AS text)	a
+SELECT CAST((CAST('\\141'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\142'::text AS "char") AS integer) AS text)	98
+SELECT CAST(CAST(CAST('\\142'::text AS "char") AS text) AS text)	b
+SELECT CAST((CAST('\\142'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\143'::text AS "char") AS integer) AS text)	99
+SELECT CAST(CAST(CAST('\\143'::text AS "char") AS text) AS text)	c
+SELECT CAST((CAST('\\143'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\144'::text AS "char") AS integer) AS text)	100
+SELECT CAST(CAST(CAST('\\144'::text AS "char") AS text) AS text)	d
+SELECT CAST((CAST('\\144'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\145'::text AS "char") AS integer) AS text)	101
+SELECT CAST(CAST(CAST('\\145'::text AS "char") AS text) AS text)	e
+SELECT CAST((CAST('\\145'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\146'::text AS "char") AS integer) AS text)	102
+SELECT CAST(CAST(CAST('\\146'::text AS "char") AS text) AS text)	f
+SELECT CAST((CAST('\\146'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\147'::text AS "char") AS integer) AS text)	103
+SELECT CAST(CAST(CAST('\\147'::text AS "char") AS text) AS text)	g
+SELECT CAST((CAST('\\147'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\150'::text AS "char") AS integer) AS text)	104
+SELECT CAST(CAST(CAST('\\150'::text AS "char") AS text) AS text)	h
+SELECT CAST((CAST('\\150'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\151'::text AS "char") AS integer) AS text)	105
+SELECT CAST(CAST(CAST('\\151'::text AS "char") AS text) AS text)	i
+SELECT CAST((CAST('\\151'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\152'::text AS "char") AS integer) AS text)	106
+SELECT CAST(CAST(CAST('\\152'::text AS "char") AS text) AS text)	j
+SELECT CAST((CAST('\\152'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\153'::text AS "char") AS integer) AS text)	107
+SELECT CAST(CAST(CAST('\\153'::text AS "char") AS text) AS text)	k
+SELECT CAST((CAST('\\153'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\154'::text AS "char") AS integer) AS text)	108
+SELECT CAST(CAST(CAST('\\154'::text AS "char") AS text) AS text)	l
+SELECT CAST((CAST('\\154'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\155'::text AS "char") AS integer) AS text)	109
+SELECT CAST(CAST(CAST('\\155'::text AS "char") AS text) AS text)	m
+SELECT CAST((CAST('\\155'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\156'::text AS "char") AS integer) AS text)	110
+SELECT CAST(CAST(CAST('\\156'::text AS "char") AS text) AS text)	n
+SELECT CAST((CAST('\\156'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\157'::text AS "char") AS integer) AS text)	111
+SELECT CAST(CAST(CAST('\\157'::text AS "char") AS text) AS text)	o
+SELECT CAST((CAST('\\157'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\160'::text AS "char") AS integer) AS text)	112
+SELECT CAST(CAST(CAST('\\160'::text AS "char") AS text) AS text)	p
+SELECT CAST((CAST('\\160'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\161'::text AS "char") AS integer) AS text)	113
+SELECT CAST(CAST(CAST('\\161'::text AS "char") AS text) AS text)	q
+SELECT CAST((CAST('\\161'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\162'::text AS "char") AS integer) AS text)	114
+SELECT CAST(CAST(CAST('\\162'::text AS "char") AS text) AS text)	r
+SELECT CAST((CAST('\\162'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\163'::text AS "char") AS integer) AS text)	115
+SELECT CAST(CAST(CAST('\\163'::text AS "char") AS text) AS text)	s
+SELECT CAST((CAST('\\163'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\164'::text AS "char") AS integer) AS text)	116
+SELECT CAST(CAST(CAST('\\164'::text AS "char") AS text) AS text)	t
+SELECT CAST((CAST('\\164'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\165'::text AS "char") AS integer) AS text)	117
+SELECT CAST(CAST(CAST('\\165'::text AS "char") AS text) AS text)	u
+SELECT CAST((CAST('\\165'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\166'::text AS "char") AS integer) AS text)	118
+SELECT CAST(CAST(CAST('\\166'::text AS "char") AS text) AS text)	v
+SELECT CAST((CAST('\\166'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\167'::text AS "char") AS integer) AS text)	119
+SELECT CAST(CAST(CAST('\\167'::text AS "char") AS text) AS text)	w
+SELECT CAST((CAST('\\167'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\170'::text AS "char") AS integer) AS text)	120
+SELECT CAST(CAST(CAST('\\170'::text AS "char") AS text) AS text)	x
+SELECT CAST((CAST('\\170'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\171'::text AS "char") AS integer) AS text)	121
+SELECT CAST(CAST(CAST('\\171'::text AS "char") AS text) AS text)	y
+SELECT CAST((CAST('\\171'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\172'::text AS "char") AS integer) AS text)	122
+SELECT CAST(CAST(CAST('\\172'::text AS "char") AS text) AS text)	z
+SELECT CAST((CAST('\\172'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\173'::text AS "char") AS integer) AS text)	123
+SELECT CAST(CAST(CAST('\\173'::text AS "char") AS text) AS text)	{
+SELECT CAST((CAST('\\173'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\174'::text AS "char") AS integer) AS text)	124
+SELECT CAST(CAST(CAST('\\174'::text AS "char") AS text) AS text)	|
+SELECT CAST((CAST('\\174'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\175'::text AS "char") AS integer) AS text)	125
+SELECT CAST(CAST(CAST('\\175'::text AS "char") AS text) AS text)	}
+SELECT CAST((CAST('\\175'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\176'::text AS "char") AS integer) AS text)	126
+SELECT CAST(CAST(CAST('\\176'::text AS "char") AS text) AS text)	~
+SELECT CAST((CAST('\\176'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\177'::text AS "char") AS integer) AS text)	127
+SELECT CAST(CAST(CAST('\\177'::text AS "char") AS text) AS text)	
+SELECT CAST((CAST('\\177'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\200'::text AS "char") AS integer) AS text)	-128
+SELECT CAST(CAST(CAST('\\200'::text AS "char") AS text) AS text)	\\200
+SELECT CAST((CAST('\\200'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\201'::text AS "char") AS integer) AS text)	-127
+SELECT CAST(CAST(CAST('\\201'::text AS "char") AS text) AS text)	\\201
+SELECT CAST((CAST('\\201'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\202'::text AS "char") AS integer) AS text)	-126
+SELECT CAST(CAST(CAST('\\202'::text AS "char") AS text) AS text)	\\202
+SELECT CAST((CAST('\\202'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\203'::text AS "char") AS integer) AS text)	-125
+SELECT CAST(CAST(CAST('\\203'::text AS "char") AS text) AS text)	\\203
+SELECT CAST((CAST('\\203'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\204'::text AS "char") AS integer) AS text)	-124
+SELECT CAST(CAST(CAST('\\204'::text AS "char") AS text) AS text)	\\204
+SELECT CAST((CAST('\\204'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\205'::text AS "char") AS integer) AS text)	-123
+SELECT CAST(CAST(CAST('\\205'::text AS "char") AS text) AS text)	\\205
+SELECT CAST((CAST('\\205'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\206'::text AS "char") AS integer) AS text)	-122
+SELECT CAST(CAST(CAST('\\206'::text AS "char") AS text) AS text)	\\206
+SELECT CAST((CAST('\\206'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\207'::text AS "char") AS integer) AS text)	-121
+SELECT CAST(CAST(CAST('\\207'::text AS "char") AS text) AS text)	\\207
+SELECT CAST((CAST('\\207'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\210'::text AS "char") AS integer) AS text)	-120
+SELECT CAST(CAST(CAST('\\210'::text AS "char") AS text) AS text)	\\210
+SELECT CAST((CAST('\\210'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\211'::text AS "char") AS integer) AS text)	-119
+SELECT CAST(CAST(CAST('\\211'::text AS "char") AS text) AS text)	\\211
+SELECT CAST((CAST('\\211'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\212'::text AS "char") AS integer) AS text)	-118
+SELECT CAST(CAST(CAST('\\212'::text AS "char") AS text) AS text)	\\212
+SELECT CAST((CAST('\\212'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\213'::text AS "char") AS integer) AS text)	-117
+SELECT CAST(CAST(CAST('\\213'::text AS "char") AS text) AS text)	\\213
+SELECT CAST((CAST('\\213'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\214'::text AS "char") AS integer) AS text)	-116
+SELECT CAST(CAST(CAST('\\214'::text AS "char") AS text) AS text)	\\214
+SELECT CAST((CAST('\\214'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\215'::text AS "char") AS integer) AS text)	-115
+SELECT CAST(CAST(CAST('\\215'::text AS "char") AS text) AS text)	\\215
+SELECT CAST((CAST('\\215'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\216'::text AS "char") AS integer) AS text)	-114
+SELECT CAST(CAST(CAST('\\216'::text AS "char") AS text) AS text)	\\216
+SELECT CAST((CAST('\\216'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\217'::text AS "char") AS integer) AS text)	-113
+SELECT CAST(CAST(CAST('\\217'::text AS "char") AS text) AS text)	\\217
+SELECT CAST((CAST('\\217'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\220'::text AS "char") AS integer) AS text)	-112
+SELECT CAST(CAST(CAST('\\220'::text AS "char") AS text) AS text)	\\220
+SELECT CAST((CAST('\\220'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\221'::text AS "char") AS integer) AS text)	-111
+SELECT CAST(CAST(CAST('\\221'::text AS "char") AS text) AS text)	\\221
+SELECT CAST((CAST('\\221'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\222'::text AS "char") AS integer) AS text)	-110
+SELECT CAST(CAST(CAST('\\222'::text AS "char") AS text) AS text)	\\222
+SELECT CAST((CAST('\\222'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\223'::text AS "char") AS integer) AS text)	-109
+SELECT CAST(CAST(CAST('\\223'::text AS "char") AS text) AS text)	\\223
+SELECT CAST((CAST('\\223'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\224'::text AS "char") AS integer) AS text)	-108
+SELECT CAST(CAST(CAST('\\224'::text AS "char") AS text) AS text)	\\224
+SELECT CAST((CAST('\\224'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\225'::text AS "char") AS integer) AS text)	-107
+SELECT CAST(CAST(CAST('\\225'::text AS "char") AS text) AS text)	\\225
+SELECT CAST((CAST('\\225'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\226'::text AS "char") AS integer) AS text)	-106
+SELECT CAST(CAST(CAST('\\226'::text AS "char") AS text) AS text)	\\226
+SELECT CAST((CAST('\\226'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\227'::text AS "char") AS integer) AS text)	-105
+SELECT CAST(CAST(CAST('\\227'::text AS "char") AS text) AS text)	\\227
+SELECT CAST((CAST('\\227'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\230'::text AS "char") AS integer) AS text)	-104
+SELECT CAST(CAST(CAST('\\230'::text AS "char") AS text) AS text)	\\230
+SELECT CAST((CAST('\\230'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\231'::text AS "char") AS integer) AS text)	-103
+SELECT CAST(CAST(CAST('\\231'::text AS "char") AS text) AS text)	\\231
+SELECT CAST((CAST('\\231'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\232'::text AS "char") AS integer) AS text)	-102
+SELECT CAST(CAST(CAST('\\232'::text AS "char") AS text) AS text)	\\232
+SELECT CAST((CAST('\\232'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\233'::text AS "char") AS integer) AS text)	-101
+SELECT CAST(CAST(CAST('\\233'::text AS "char") AS text) AS text)	\\233
+SELECT CAST((CAST('\\233'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\234'::text AS "char") AS integer) AS text)	-100
+SELECT CAST(CAST(CAST('\\234'::text AS "char") AS text) AS text)	\\234
+SELECT CAST((CAST('\\234'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\235'::text AS "char") AS integer) AS text)	-99
+SELECT CAST(CAST(CAST('\\235'::text AS "char") AS text) AS text)	\\235
+SELECT CAST((CAST('\\235'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\236'::text AS "char") AS integer) AS text)	-98
+SELECT CAST(CAST(CAST('\\236'::text AS "char") AS text) AS text)	\\236
+SELECT CAST((CAST('\\236'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\237'::text AS "char") AS integer) AS text)	-97
+SELECT CAST(CAST(CAST('\\237'::text AS "char") AS text) AS text)	\\237
+SELECT CAST((CAST('\\237'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\240'::text AS "char") AS integer) AS text)	-96
+SELECT CAST(CAST(CAST('\\240'::text AS "char") AS text) AS text)	\\240
+SELECT CAST((CAST('\\240'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\241'::text AS "char") AS integer) AS text)	-95
+SELECT CAST(CAST(CAST('\\241'::text AS "char") AS text) AS text)	\\241
+SELECT CAST((CAST('\\241'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\242'::text AS "char") AS integer) AS text)	-94
+SELECT CAST(CAST(CAST('\\242'::text AS "char") AS text) AS text)	\\242
+SELECT CAST((CAST('\\242'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\243'::text AS "char") AS integer) AS text)	-93
+SELECT CAST(CAST(CAST('\\243'::text AS "char") AS text) AS text)	\\243
+SELECT CAST((CAST('\\243'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\244'::text AS "char") AS integer) AS text)	-92
+SELECT CAST(CAST(CAST('\\244'::text AS "char") AS text) AS text)	\\244
+SELECT CAST((CAST('\\244'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\245'::text AS "char") AS integer) AS text)	-91
+SELECT CAST(CAST(CAST('\\245'::text AS "char") AS text) AS text)	\\245
+SELECT CAST((CAST('\\245'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\246'::text AS "char") AS integer) AS text)	-90
+SELECT CAST(CAST(CAST('\\246'::text AS "char") AS text) AS text)	\\246
+SELECT CAST((CAST('\\246'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\247'::text AS "char") AS integer) AS text)	-89
+SELECT CAST(CAST(CAST('\\247'::text AS "char") AS text) AS text)	\\247
+SELECT CAST((CAST('\\247'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\250'::text AS "char") AS integer) AS text)	-88
+SELECT CAST(CAST(CAST('\\250'::text AS "char") AS text) AS text)	\\250
+SELECT CAST((CAST('\\250'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\251'::text AS "char") AS integer) AS text)	-87
+SELECT CAST(CAST(CAST('\\251'::text AS "char") AS text) AS text)	\\251
+SELECT CAST((CAST('\\251'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\252'::text AS "char") AS integer) AS text)	-86
+SELECT CAST(CAST(CAST('\\252'::text AS "char") AS text) AS text)	\\252
+SELECT CAST((CAST('\\252'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\253'::text AS "char") AS integer) AS text)	-85
+SELECT CAST(CAST(CAST('\\253'::text AS "char") AS text) AS text)	\\253
+SELECT CAST((CAST('\\253'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\254'::text AS "char") AS integer) AS text)	-84
+SELECT CAST(CAST(CAST('\\254'::text AS "char") AS text) AS text)	\\254
+SELECT CAST((CAST('\\254'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\255'::text AS "char") AS integer) AS text)	-83
+SELECT CAST(CAST(CAST('\\255'::text AS "char") AS text) AS text)	\\255
+SELECT CAST((CAST('\\255'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\256'::text AS "char") AS integer) AS text)	-82
+SELECT CAST(CAST(CAST('\\256'::text AS "char") AS text) AS text)	\\256
+SELECT CAST((CAST('\\256'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\257'::text AS "char") AS integer) AS text)	-81
+SELECT CAST(CAST(CAST('\\257'::text AS "char") AS text) AS text)	\\257
+SELECT CAST((CAST('\\257'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\260'::text AS "char") AS integer) AS text)	-80
+SELECT CAST(CAST(CAST('\\260'::text AS "char") AS text) AS text)	\\260
+SELECT CAST((CAST('\\260'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\261'::text AS "char") AS integer) AS text)	-79
+SELECT CAST(CAST(CAST('\\261'::text AS "char") AS text) AS text)	\\261
+SELECT CAST((CAST('\\261'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\262'::text AS "char") AS integer) AS text)	-78
+SELECT CAST(CAST(CAST('\\262'::text AS "char") AS text) AS text)	\\262
+SELECT CAST((CAST('\\262'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\263'::text AS "char") AS integer) AS text)	-77
+SELECT CAST(CAST(CAST('\\263'::text AS "char") AS text) AS text)	\\263
+SELECT CAST((CAST('\\263'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\264'::text AS "char") AS integer) AS text)	-76
+SELECT CAST(CAST(CAST('\\264'::text AS "char") AS text) AS text)	\\264
+SELECT CAST((CAST('\\264'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\265'::text AS "char") AS integer) AS text)	-75
+SELECT CAST(CAST(CAST('\\265'::text AS "char") AS text) AS text)	\\265
+SELECT CAST((CAST('\\265'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\266'::text AS "char") AS integer) AS text)	-74
+SELECT CAST(CAST(CAST('\\266'::text AS "char") AS text) AS text)	\\266
+SELECT CAST((CAST('\\266'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\267'::text AS "char") AS integer) AS text)	-73
+SELECT CAST(CAST(CAST('\\267'::text AS "char") AS text) AS text)	\\267
+SELECT CAST((CAST('\\267'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\270'::text AS "char") AS integer) AS text)	-72
+SELECT CAST(CAST(CAST('\\270'::text AS "char") AS text) AS text)	\\270
+SELECT CAST((CAST('\\270'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\271'::text AS "char") AS integer) AS text)	-71
+SELECT CAST(CAST(CAST('\\271'::text AS "char") AS text) AS text)	\\271
+SELECT CAST((CAST('\\271'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\272'::text AS "char") AS integer) AS text)	-70
+SELECT CAST(CAST(CAST('\\272'::text AS "char") AS text) AS text)	\\272
+SELECT CAST((CAST('\\272'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\273'::text AS "char") AS integer) AS text)	-69
+SELECT CAST(CAST(CAST('\\273'::text AS "char") AS text) AS text)	\\273
+SELECT CAST((CAST('\\273'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\274'::text AS "char") AS integer) AS text)	-68
+SELECT CAST(CAST(CAST('\\274'::text AS "char") AS text) AS text)	\\274
+SELECT CAST((CAST('\\274'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\275'::text AS "char") AS integer) AS text)	-67
+SELECT CAST(CAST(CAST('\\275'::text AS "char") AS text) AS text)	\\275
+SELECT CAST((CAST('\\275'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\276'::text AS "char") AS integer) AS text)	-66
+SELECT CAST(CAST(CAST('\\276'::text AS "char") AS text) AS text)	\\276
+SELECT CAST((CAST('\\276'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\277'::text AS "char") AS integer) AS text)	-65
+SELECT CAST(CAST(CAST('\\277'::text AS "char") AS text) AS text)	\\277
+SELECT CAST((CAST('\\277'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\300'::text AS "char") AS integer) AS text)	-64
+SELECT CAST(CAST(CAST('\\300'::text AS "char") AS text) AS text)	\\300
+SELECT CAST((CAST('\\300'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\301'::text AS "char") AS integer) AS text)	-63
+SELECT CAST(CAST(CAST('\\301'::text AS "char") AS text) AS text)	\\301
+SELECT CAST((CAST('\\301'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\302'::text AS "char") AS integer) AS text)	-62
+SELECT CAST(CAST(CAST('\\302'::text AS "char") AS text) AS text)	\\302
+SELECT CAST((CAST('\\302'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\303'::text AS "char") AS integer) AS text)	-61
+SELECT CAST(CAST(CAST('\\303'::text AS "char") AS text) AS text)	\\303
+SELECT CAST((CAST('\\303'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\304'::text AS "char") AS integer) AS text)	-60
+SELECT CAST(CAST(CAST('\\304'::text AS "char") AS text) AS text)	\\304
+SELECT CAST((CAST('\\304'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\305'::text AS "char") AS integer) AS text)	-59
+SELECT CAST(CAST(CAST('\\305'::text AS "char") AS text) AS text)	\\305
+SELECT CAST((CAST('\\305'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\306'::text AS "char") AS integer) AS text)	-58
+SELECT CAST(CAST(CAST('\\306'::text AS "char") AS text) AS text)	\\306
+SELECT CAST((CAST('\\306'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\307'::text AS "char") AS integer) AS text)	-57
+SELECT CAST(CAST(CAST('\\307'::text AS "char") AS text) AS text)	\\307
+SELECT CAST((CAST('\\307'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\310'::text AS "char") AS integer) AS text)	-56
+SELECT CAST(CAST(CAST('\\310'::text AS "char") AS text) AS text)	\\310
+SELECT CAST((CAST('\\310'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\311'::text AS "char") AS integer) AS text)	-55
+SELECT CAST(CAST(CAST('\\311'::text AS "char") AS text) AS text)	\\311
+SELECT CAST((CAST('\\311'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\312'::text AS "char") AS integer) AS text)	-54
+SELECT CAST(CAST(CAST('\\312'::text AS "char") AS text) AS text)	\\312
+SELECT CAST((CAST('\\312'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\313'::text AS "char") AS integer) AS text)	-53
+SELECT CAST(CAST(CAST('\\313'::text AS "char") AS text) AS text)	\\313
+SELECT CAST((CAST('\\313'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\314'::text AS "char") AS integer) AS text)	-52
+SELECT CAST(CAST(CAST('\\314'::text AS "char") AS text) AS text)	\\314
+SELECT CAST((CAST('\\314'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\315'::text AS "char") AS integer) AS text)	-51
+SELECT CAST(CAST(CAST('\\315'::text AS "char") AS text) AS text)	\\315
+SELECT CAST((CAST('\\315'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\316'::text AS "char") AS integer) AS text)	-50
+SELECT CAST(CAST(CAST('\\316'::text AS "char") AS text) AS text)	\\316
+SELECT CAST((CAST('\\316'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\317'::text AS "char") AS integer) AS text)	-49
+SELECT CAST(CAST(CAST('\\317'::text AS "char") AS text) AS text)	\\317
+SELECT CAST((CAST('\\317'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\320'::text AS "char") AS integer) AS text)	-48
+SELECT CAST(CAST(CAST('\\320'::text AS "char") AS text) AS text)	\\320
+SELECT CAST((CAST('\\320'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\321'::text AS "char") AS integer) AS text)	-47
+SELECT CAST(CAST(CAST('\\321'::text AS "char") AS text) AS text)	\\321
+SELECT CAST((CAST('\\321'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\322'::text AS "char") AS integer) AS text)	-46
+SELECT CAST(CAST(CAST('\\322'::text AS "char") AS text) AS text)	\\322
+SELECT CAST((CAST('\\322'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\323'::text AS "char") AS integer) AS text)	-45
+SELECT CAST(CAST(CAST('\\323'::text AS "char") AS text) AS text)	\\323
+SELECT CAST((CAST('\\323'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\324'::text AS "char") AS integer) AS text)	-44
+SELECT CAST(CAST(CAST('\\324'::text AS "char") AS text) AS text)	\\324
+SELECT CAST((CAST('\\324'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\325'::text AS "char") AS integer) AS text)	-43
+SELECT CAST(CAST(CAST('\\325'::text AS "char") AS text) AS text)	\\325
+SELECT CAST((CAST('\\325'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\326'::text AS "char") AS integer) AS text)	-42
+SELECT CAST(CAST(CAST('\\326'::text AS "char") AS text) AS text)	\\326
+SELECT CAST((CAST('\\326'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\327'::text AS "char") AS integer) AS text)	-41
+SELECT CAST(CAST(CAST('\\327'::text AS "char") AS text) AS text)	\\327
+SELECT CAST((CAST('\\327'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\330'::text AS "char") AS integer) AS text)	-40
+SELECT CAST(CAST(CAST('\\330'::text AS "char") AS text) AS text)	\\330
+SELECT CAST((CAST('\\330'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\331'::text AS "char") AS integer) AS text)	-39
+SELECT CAST(CAST(CAST('\\331'::text AS "char") AS text) AS text)	\\331
+SELECT CAST((CAST('\\331'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\332'::text AS "char") AS integer) AS text)	-38
+SELECT CAST(CAST(CAST('\\332'::text AS "char") AS text) AS text)	\\332
+SELECT CAST((CAST('\\332'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\333'::text AS "char") AS integer) AS text)	-37
+SELECT CAST(CAST(CAST('\\333'::text AS "char") AS text) AS text)	\\333
+SELECT CAST((CAST('\\333'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\334'::text AS "char") AS integer) AS text)	-36
+SELECT CAST(CAST(CAST('\\334'::text AS "char") AS text) AS text)	\\334
+SELECT CAST((CAST('\\334'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\335'::text AS "char") AS integer) AS text)	-35
+SELECT CAST(CAST(CAST('\\335'::text AS "char") AS text) AS text)	\\335
+SELECT CAST((CAST('\\335'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\336'::text AS "char") AS integer) AS text)	-34
+SELECT CAST(CAST(CAST('\\336'::text AS "char") AS text) AS text)	\\336
+SELECT CAST((CAST('\\336'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\337'::text AS "char") AS integer) AS text)	-33
+SELECT CAST(CAST(CAST('\\337'::text AS "char") AS text) AS text)	\\337
+SELECT CAST((CAST('\\337'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\340'::text AS "char") AS integer) AS text)	-32
+SELECT CAST(CAST(CAST('\\340'::text AS "char") AS text) AS text)	\\340
+SELECT CAST((CAST('\\340'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\341'::text AS "char") AS integer) AS text)	-31
+SELECT CAST(CAST(CAST('\\341'::text AS "char") AS text) AS text)	\\341
+SELECT CAST((CAST('\\341'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\342'::text AS "char") AS integer) AS text)	-30
+SELECT CAST(CAST(CAST('\\342'::text AS "char") AS text) AS text)	\\342
+SELECT CAST((CAST('\\342'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\343'::text AS "char") AS integer) AS text)	-29
+SELECT CAST(CAST(CAST('\\343'::text AS "char") AS text) AS text)	\\343
+SELECT CAST((CAST('\\343'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\344'::text AS "char") AS integer) AS text)	-28
+SELECT CAST(CAST(CAST('\\344'::text AS "char") AS text) AS text)	\\344
+SELECT CAST((CAST('\\344'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\345'::text AS "char") AS integer) AS text)	-27
+SELECT CAST(CAST(CAST('\\345'::text AS "char") AS text) AS text)	\\345
+SELECT CAST((CAST('\\345'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\346'::text AS "char") AS integer) AS text)	-26
+SELECT CAST(CAST(CAST('\\346'::text AS "char") AS text) AS text)	\\346
+SELECT CAST((CAST('\\346'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\347'::text AS "char") AS integer) AS text)	-25
+SELECT CAST(CAST(CAST('\\347'::text AS "char") AS text) AS text)	\\347
+SELECT CAST((CAST('\\347'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\350'::text AS "char") AS integer) AS text)	-24
+SELECT CAST(CAST(CAST('\\350'::text AS "char") AS text) AS text)	\\350
+SELECT CAST((CAST('\\350'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\351'::text AS "char") AS integer) AS text)	-23
+SELECT CAST(CAST(CAST('\\351'::text AS "char") AS text) AS text)	\\351
+SELECT CAST((CAST('\\351'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\352'::text AS "char") AS integer) AS text)	-22
+SELECT CAST(CAST(CAST('\\352'::text AS "char") AS text) AS text)	\\352
+SELECT CAST((CAST('\\352'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\353'::text AS "char") AS integer) AS text)	-21
+SELECT CAST(CAST(CAST('\\353'::text AS "char") AS text) AS text)	\\353
+SELECT CAST((CAST('\\353'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\354'::text AS "char") AS integer) AS text)	-20
+SELECT CAST(CAST(CAST('\\354'::text AS "char") AS text) AS text)	\\354
+SELECT CAST((CAST('\\354'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\355'::text AS "char") AS integer) AS text)	-19
+SELECT CAST(CAST(CAST('\\355'::text AS "char") AS text) AS text)	\\355
+SELECT CAST((CAST('\\355'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\356'::text AS "char") AS integer) AS text)	-18
+SELECT CAST(CAST(CAST('\\356'::text AS "char") AS text) AS text)	\\356
+SELECT CAST((CAST('\\356'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\357'::text AS "char") AS integer) AS text)	-17
+SELECT CAST(CAST(CAST('\\357'::text AS "char") AS text) AS text)	\\357
+SELECT CAST((CAST('\\357'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\360'::text AS "char") AS integer) AS text)	-16
+SELECT CAST(CAST(CAST('\\360'::text AS "char") AS text) AS text)	\\360
+SELECT CAST((CAST('\\360'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\361'::text AS "char") AS integer) AS text)	-15
+SELECT CAST(CAST(CAST('\\361'::text AS "char") AS text) AS text)	\\361
+SELECT CAST((CAST('\\361'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\362'::text AS "char") AS integer) AS text)	-14
+SELECT CAST(CAST(CAST('\\362'::text AS "char") AS text) AS text)	\\362
+SELECT CAST((CAST('\\362'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\363'::text AS "char") AS integer) AS text)	-13
+SELECT CAST(CAST(CAST('\\363'::text AS "char") AS text) AS text)	\\363
+SELECT CAST((CAST('\\363'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\364'::text AS "char") AS integer) AS text)	-12
+SELECT CAST(CAST(CAST('\\364'::text AS "char") AS text) AS text)	\\364
+SELECT CAST((CAST('\\364'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\365'::text AS "char") AS integer) AS text)	-11
+SELECT CAST(CAST(CAST('\\365'::text AS "char") AS text) AS text)	\\365
+SELECT CAST((CAST('\\365'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\366'::text AS "char") AS integer) AS text)	-10
+SELECT CAST(CAST(CAST('\\366'::text AS "char") AS text) AS text)	\\366
+SELECT CAST((CAST('\\366'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\367'::text AS "char") AS integer) AS text)	-9
+SELECT CAST(CAST(CAST('\\367'::text AS "char") AS text) AS text)	\\367
+SELECT CAST((CAST('\\367'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\370'::text AS "char") AS integer) AS text)	-8
+SELECT CAST(CAST(CAST('\\370'::text AS "char") AS text) AS text)	\\370
+SELECT CAST((CAST('\\370'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\371'::text AS "char") AS integer) AS text)	-7
+SELECT CAST(CAST(CAST('\\371'::text AS "char") AS text) AS text)	\\371
+SELECT CAST((CAST('\\371'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\372'::text AS "char") AS integer) AS text)	-6
+SELECT CAST(CAST(CAST('\\372'::text AS "char") AS text) AS text)	\\372
+SELECT CAST((CAST('\\372'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\373'::text AS "char") AS integer) AS text)	-5
+SELECT CAST(CAST(CAST('\\373'::text AS "char") AS text) AS text)	\\373
+SELECT CAST((CAST('\\373'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\374'::text AS "char") AS integer) AS text)	-4
+SELECT CAST(CAST(CAST('\\374'::text AS "char") AS text) AS text)	\\374
+SELECT CAST((CAST('\\374'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\375'::text AS "char") AS integer) AS text)	-3
+SELECT CAST(CAST(CAST('\\375'::text AS "char") AS text) AS text)	\\375
+SELECT CAST((CAST('\\375'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\376'::text AS "char") AS integer) AS text)	-2
+SELECT CAST(CAST(CAST('\\376'::text AS "char") AS text) AS text)	\\376
+SELECT CAST((CAST('\\376'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(CAST('\\377'::text AS "char") AS integer) AS text)	-1
+SELECT CAST(CAST(CAST('\\377'::text AS "char") AS text) AS text)	\\377
+SELECT CAST((CAST('\\377'::text AS "char") < CAST('A'::text AS "char")) AS text)	false
+SELECT CAST(CAST(''::text AS "char") AS text)	
+SELECT CAST(CAST(CAST(CAST(''::text AS text) AS "char") AS character varying) AS text)	
+SELECT CAST(CAST(CAST(''::text AS character(5)) AS "char") AS text)	 
+SELECT CAST(CAST(CAST(CAST(''::text AS name) AS text) AS "char") AS text)	
+SELECT CAST(CAST(' '::text AS "char") AS text)	 
+SELECT CAST(CAST(CAST(CAST(' '::text AS text) AS "char") AS character varying) AS text)	 
+SELECT CAST(CAST(CAST(' '::text AS character(5)) AS "char") AS text)	 
+SELECT CAST(CAST(CAST(CAST(' '::text AS name) AS text) AS "char") AS text)	 
+SELECT CAST(CAST('ab'::text AS "char") AS text)	a
+SELECT CAST(CAST(CAST(CAST('ab'::text AS text) AS "char") AS character varying) AS text)	a
+SELECT CAST(CAST(CAST('ab'::text AS character(5)) AS "char") AS text)	a
+SELECT CAST(CAST(CAST(CAST('ab'::text AS name) AS text) AS "char") AS text)	a
+SELECT CAST(CAST('é'::text AS "char") AS text)	\\303
+SELECT CAST(CAST(CAST(CAST('é'::text AS text) AS "char") AS character varying) AS text)	\\303
+SELECT CAST(CAST(CAST('é'::text AS character(5)) AS "char") AS text)	\\303
+SELECT CAST(CAST(CAST(CAST('é'::text AS name) AS text) AS "char") AS text)	\\303
+SELECT CAST(CAST('\\'::text AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\'::text AS text) AS "char") AS character varying) AS text)	\\
+SELECT CAST(CAST(CAST('\\'::text AS character(5)) AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\'::text AS name) AS text) AS "char") AS text)	\\
+SELECT CAST(CAST('\\1'::text AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\1'::text AS text) AS "char") AS character varying) AS text)	\\
+SELECT CAST(CAST(CAST('\\1'::text AS character(5)) AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\1'::text AS name) AS text) AS "char") AS text)	\\
+SELECT CAST(CAST('\\12'::text AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\12'::text AS text) AS "char") AS character varying) AS text)	\\
+SELECT CAST(CAST(CAST('\\12'::text AS character(5)) AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\12'::text AS name) AS text) AS "char") AS text)	\\
+SELECT CAST(CAST('\\12x'::text AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\12x'::text AS text) AS "char") AS character varying) AS text)	\\
+SELECT CAST(CAST(CAST('\\12x'::text AS character(5)) AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\12x'::text AS name) AS text) AS "char") AS text)	\\
+SELECT CAST(CAST('\\1234'::text AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\1234'::text AS text) AS "char") AS character varying) AS text)	\\
+SELECT CAST(CAST(CAST('\\1234'::text AS character(5)) AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\1234'::text AS name) AS text) AS "char") AS text)	\\
+SELECT CAST(CAST('\\400'::text AS "char") AS text)	
+SELECT CAST(CAST(CAST(CAST('\\400'::text AS text) AS "char") AS character varying) AS text)	
+SELECT CAST(CAST(CAST('\\400'::text AS character(5)) AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\400'::text AS name) AS text) AS "char") AS text)	
+SELECT CAST(CAST('\\777'::text AS "char") AS text)	\\377
+SELECT CAST(CAST(CAST(CAST('\\777'::text AS text) AS "char") AS character varying) AS text)	\\377
+SELECT CAST(CAST(CAST('\\777'::text AS character(5)) AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\777'::text AS name) AS text) AS "char") AS text)	\\377
+SELECT CAST(CAST('\\189'::text AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\189'::text AS text) AS "char") AS character varying) AS text)	\\
+SELECT CAST(CAST(CAST('\\189'::text AS character(5)) AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\189'::text AS name) AS text) AS "char") AS text)	\\
+SELECT CAST(CAST('\\18'::text AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\18'::text AS text) AS "char") AS character varying) AS text)	\\
+SELECT CAST(CAST(CAST('\\18'::text AS character(5)) AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\18'::text AS name) AS text) AS "char") AS text)	\\
+SELECT CAST(CAST('\\000'::text AS "char") AS text)	
+SELECT CAST(CAST(CAST(CAST('\\000'::text AS text) AS "char") AS character varying) AS text)	
+SELECT CAST(CAST(CAST('\\000'::text AS character(5)) AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\000'::text AS name) AS text) AS "char") AS text)	
+SELECT CAST(CAST('\\x41'::text AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\x41'::text AS text) AS "char") AS character varying) AS text)	\\
+SELECT CAST(CAST(CAST('\\x41'::text AS character(5)) AS "char") AS text)	\\
+SELECT CAST(CAST(CAST(CAST('\\x41'::text AS name) AS text) AS "char") AS text)	\\

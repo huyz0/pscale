@@ -1,5 +1,5 @@
 //! The aggregates that give one of their values: `min`, `max` and
-//! `any_value`, which is the first; and those that combine bit strings.
+//! `any_value`, which is the first; and those that combine bit strings or add `money`.
 
 use std::cmp::Ordering;
 
@@ -9,6 +9,7 @@ use crate::error::Result;
 use crate::expr::AggFunc;
 use crate::scalar::bits::Bits;
 use crate::scalar::bits_made::same_size;
+use crate::scalar::money::out_of_range;
 use crate::scalar::numeric;
 use crate::types::{Interval, Numeric, SqlType, TypeKind, array, bpchar_trim, float8_cmp};
 
@@ -39,14 +40,14 @@ impl Pick {
             func,
             vals: match kind {
                 T::Int2 | T::Int4 | T::Int8 | T::Date | T::Oid => Kept::Ints(Vec::new()),
-                T::Time | T::Timestamp | T::TimestampTz => Kept::Ints(Vec::new()),
+                T::Time | T::Timestamp | T::TimestampTz | T::Money => Kept::Ints(Vec::new()),
                 T::Interval => Kept::Intervals(Vec::new()),
                 T::TimeTz => Kept::Wides(Vec::new()),
                 T::Bool if any => Kept::Ints(Vec::new()),
                 T::Float4 | T::Float8 => Kept::Floats(Vec::new()),
                 T::Numeric => Kept::Nums(Vec::new()),
-                T::Macaddr | T::Macaddr8 if any => Kept::Ints(Vec::new()),
-                T::Cidr | T::Bit | T::Varbit if any => Kept::Bytes(Vec::new(), 0),
+                T::Macaddr | T::Macaddr8 | T::Char if any => Kept::Ints(Vec::new()),
+                T::Cidr | T::Bit | T::Varbit | T::Name if any => Kept::Bytes(Vec::new(), 0),
                 T::Inet | T::Text | T::Varchar | T::Bpchar | T::Array(_) => {
                     Kept::Bytes(Vec::new(), 0)
                 }
@@ -97,11 +98,25 @@ impl Pick {
         match self.func {
             AggFunc::Max => self.fold(c, rows, gid, Ordering::is_ge),
             AggFunc::Min => self.fold(c, rows, gid, Ordering::is_le),
+            AggFunc::Sum => self.add(c, rows, gid),
             AggFunc::BitAnd => self.combine(c, rows, gid, "AND", |a, b| a & b),
             AggFunc::BitOr => self.combine(c, rows, gid, "OR", |a, b| a | b),
             AggFunc::BitXor => self.combine(c, rows, gid, "XOR", |a, b| a ^ b),
             _ => self.fold(c, rows, gid, |_| false),
         }
+    }
+
+    /// [`Pick::update`] for the sum of `money`, which is refused as soon as it is too much.
+    fn add(&mut self, c: &Column, rows: impl Iterator<Item = usize>, gid: &[u32]) -> Result<()> {
+        let (Kept::Ints(sums), Values::I64(v)) = (&mut self.vals, &c.values) else {
+            return Err(mismatch(c));
+        };
+        for r in rows {
+            let g = gid[r] as usize;
+            sums[g] = sums[g].checked_add(v[r]).ok_or_else(out_of_range)?;
+            self.set[g] = true;
+        }
+        Ok(())
     }
 
     /// [`Pick::update`] for bit strings of one length, which are combined into

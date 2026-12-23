@@ -287,7 +287,7 @@ impl Lowerer<'_> {
             let t = ty(e.ty())?;
             let x = self.expr(e)?;
             Ok(match t.kind {
-                TypeKind::Text | TypeKind::Varchar => x,
+                TypeKind::Text | TypeKind::Varchar | TypeKind::Name => x,
                 TypeKind::Bpchar if op.is_pattern() => x,
                 TypeKind::Bytea if row.left == row.right => x,
                 _ => x.cast(XType::TEXT),
@@ -311,6 +311,8 @@ impl Lowerer<'_> {
                 lowered = lowered.into_iter().map(|x| x.cast(XType::TEXT)).collect();
                 if oid == 1285 { 1283 } else { 1289 }
             }
+            // `text(name)` and `text("char")`, which the executor has as casts.
+            (406 | 946, [_]) => return Ok(lowered.remove(0).cast(XType::TEXT)),
             // `substring($1, similar_to_escape($2, $3))`.
             (2074, [_, _, _]) => {
                 let args = lowered.split_off(1);
@@ -406,6 +408,8 @@ pub(super) fn common_kind(row: &OpRow, left: &Expr) -> SqlResult<TypeKind> {
         TypeKind::Int8 => Some((0, 3)),
         TypeKind::Float4 => Some((1, 1)),
         TypeKind::Float8 => Some((1, 2)),
+        TypeKind::Name => Some((3, 1)),
+        TypeKind::Text => Some((3, 2)),
         TypeKind::Date => Some((2, 1)),
         TypeKind::Timestamp => Some((2, 2)),
         TypeKind::TimestampTz => Some((2, 3)),

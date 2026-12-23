@@ -53,7 +53,7 @@ fn flip(op: BinaryOp) -> Option<BinaryOp> {
 }
 
 /// The column whose values `e` has, and orders as: the column itself, or it as the type whose
-/// operators its own has: a `cidr` as an `inet`, a `varchar` as `text`.
+/// operators its own has: a `cidr` as an `inet`, a `varchar` or a `name` as `text`.
 fn column(e: &X, cols: &[Field]) -> Option<usize> {
     let (c, to) = match e {
         X::Column(c) => (*c, None),
@@ -68,7 +68,7 @@ fn column(e: &X, cols: &[Field]) -> Option<usize> {
         (from, to),
         (_, None)
             | (TypeKind::Cidr, Some(TypeKind::Inet))
-            | (TypeKind::Varchar, Some(TypeKind::Text))
+            | (TypeKind::Varchar | TypeKind::Name, Some(TypeKind::Text))
     );
     alike.then_some(c)
 }

@@ -43,6 +43,11 @@ pub(super) fn function_of(row: &OpRow) -> Option<Func> {
         230 => 1344,
         231 => 1345,
         232 => 1368,
+        // Those of `name`, which are those of `text`.
+        79 => 1254,
+        1252 => 1256,
+        1240 => 1238,
+        1241 => 1239,
         oid => oid,
     })
 }

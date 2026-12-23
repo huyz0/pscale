@@ -942,6 +942,21 @@ ready I
 > create table d (a int default generate_series(1, 2))
 error | S ERROR | C 0A000 | M set-returning functions are not allowed in DEFAULT expressions | P 31
 ready I
+> select unnest('{a,NULL,b}'::"char"[]), unnest('{x,NULL}'::name[]), unnest('{1,-2.5}'::money[]), unnest('{1,NULL,4294967295}'::oid[]), unnest('{08:00:2b:01:02:03}'::macaddr[])
+columns unnest:18:1:-1:0 unnest:19:64:-1:0 unnest:790:8:-1:0 unnest:26:4:-1:0 unnest:829:6:-1:0
+row a | x | $1.00 | 1 | 08:00:2b:01:02:03
+row null | null | -$2.50 | null | null
+row b | null | null | 4294967295 | null
+done SELECT 3
+ready I
+> select x, count(*) from unnest(('{' || repeat('a,b,"",', 1000) || '\\377}')::"char"[]) x group by x order by x
+columns x:18:1:-1:0 count:20:8:-1:0
+row  | 1000
+row a | 1000
+row b | 1000
+row \377 | 1
+done SELECT 4
+ready I
 > drop table s
 done DROP TABLE
 ready I

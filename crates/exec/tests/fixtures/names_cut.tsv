@@ -1,0 +1,445 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(CAST(CAST(CAST(''::text AS text) AS name) AS text) AS text)	
+SELECT CAST(CAST(CAST(CAST(''::text AS character varying) AS name) AS character varying(3)) AS text)	
+SELECT CAST(CAST(CAST(CAST(''::text AS character(66)) AS name) AS text) AS text)	
+SELECT CAST(CAST(CAST(CAST(''::text AS text) AS name) AS character(5)) AS text)	
+SELECT CAST((CAST(CAST(''::text AS text) AS name) = CAST(''::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST(''::text AS text) AS name) < CAST('a'::text AS name)) AS text)	true
+SELECT CAST(CAST(CAST(CAST(' '::text AS text) AS name) AS text) AS text)	 
+SELECT CAST(CAST(CAST(CAST(' '::text AS character varying) AS name) AS character varying(3)) AS text)	 
+SELECT CAST(CAST(CAST(CAST(' '::text AS character(66)) AS name) AS text) AS text)	
+SELECT CAST(CAST(CAST(CAST(' '::text AS text) AS name) AS character(5)) AS text)	
+SELECT CAST((CAST(CAST(' '::text AS text) AS name) = CAST(' '::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST(' '::text AS text) AS name) < CAST('a'::text AS name)) AS text)	true
+SELECT CAST(CAST(CAST(CAST('a'::text AS text) AS name) AS text) AS text)	a
+SELECT CAST(CAST(CAST(CAST('a'::text AS character varying) AS name) AS character varying(3)) AS text)	a
+SELECT CAST(CAST(CAST(CAST('a'::text AS character(66)) AS name) AS text) AS text)	a
+SELECT CAST(CAST(CAST(CAST('a'::text AS text) AS name) AS character(5)) AS text)	a
+SELECT CAST((CAST(CAST('a'::text AS text) AS name) = CAST('a'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('a'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST(' a '::text AS text) AS name) AS text) AS text)	 a 
+SELECT CAST(CAST(CAST(CAST(' a '::text AS character varying) AS name) AS character varying(3)) AS text)	 a 
+SELECT CAST(CAST(CAST(CAST(' a '::text AS character(66)) AS name) AS text) AS text)	 a
+SELECT CAST(CAST(CAST(CAST(' a '::text AS text) AS name) AS character(5)) AS text)	 a
+SELECT CAST((CAST(CAST(' a '::text AS text) AS name) = CAST(' a '::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST(' a '::text AS text) AS name) < CAST('a'::text AS name)) AS text)	true
+SELECT CAST(CAST(CAST(CAST('é'::text AS text) AS name) AS text) AS text)	é
+SELECT CAST(CAST(CAST(CAST('é'::text AS character varying) AS name) AS character varying(3)) AS text)	é
+SELECT CAST(CAST(CAST(CAST('é'::text AS character(66)) AS name) AS text) AS text)	é
+SELECT CAST(CAST(CAST(CAST('é'::text AS text) AS name) AS character(5)) AS text)	é
+SELECT CAST((CAST(CAST('é'::text AS text) AS name) = CAST('é'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('é'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('日本'::text AS text) AS name) AS text) AS text)	日本
+SELECT CAST(CAST(CAST(CAST('日本'::text AS character varying) AS name) AS character varying(3)) AS text)	日本
+SELECT CAST(CAST(CAST(CAST('日本'::text AS character(66)) AS name) AS text) AS text)	日本
+SELECT CAST(CAST(CAST(CAST('日本'::text AS text) AS name) AS character(5)) AS text)	日本
+SELECT CAST((CAST(CAST('日本'::text AS text) AS name) = CAST('日本'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('日本'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaxx'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  x'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'::text AS text) AS name) AS text) AS text)	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+SELECT CAST(CAST(CAST(CAST('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'::text AS character varying) AS name) AS character varying(3)) AS text)	xxx
+SELECT CAST(CAST(CAST(CAST('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'::text AS character(66)) AS name) AS text) AS text)	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+SELECT CAST(CAST(CAST(CAST('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'::text AS text) AS name) AS character(5)) AS text)	xxxxx
+SELECT CAST((CAST(CAST('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'::text AS text) AS name) = CAST('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéé'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  é'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé'::text AS text) AS name) AS text) AS text)	ééééééééééééééééééééééééééééééé
+SELECT CAST(CAST(CAST(CAST('éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé'::text AS character varying) AS name) AS character varying(3)) AS text)	ééé
+SELECT CAST(CAST(CAST(CAST('éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé'::text AS character(66)) AS name) AS text) AS text)	ééééééééééééééééééééééééééééééé
+SELECT CAST(CAST(CAST(CAST('éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé'::text AS text) AS name) AS character(5)) AS text)	ééééé
+SELECT CAST((CAST(CAST('éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé'::text AS text) AS name) = CAST('éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa日日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日'::text AS text) AS name) AS text) AS text)	日日日日日日日日日日日日日日日日日日日日日
+SELECT CAST(CAST(CAST(CAST('日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日'::text AS character varying) AS name) AS character varying(3)) AS text)	日日日
+SELECT CAST(CAST(CAST(CAST('日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日'::text AS character(66)) AS name) AS text) AS text)	日日日日日日日日日日日日日日日日日日日日日
+SELECT CAST(CAST(CAST(CAST('日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日'::text AS text) AS name) AS character(5)) AS text)	日日日日日
+SELECT CAST((CAST(CAST('日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日'::text AS text) AS name) = CAST('日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text)) AS text)	true
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🦀🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	aaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS character(66)) AS name) AS text) AS text)	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+SELECT CAST(CAST(CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) AS character(5)) AS text)	aaaaa
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) = CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false
+SELECT CAST(CAST(CAST(CAST('🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀'::text AS text) AS name) AS text) AS text)	🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀
+SELECT CAST(CAST(CAST(CAST('🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀'::text AS character varying) AS name) AS character varying(3)) AS text)	🦀🦀🦀
+SELECT CAST(CAST(CAST(CAST('🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀'::text AS character(66)) AS name) AS text) AS text)	🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀
+SELECT CAST(CAST(CAST(CAST('🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀'::text AS text) AS name) AS character(5)) AS text)	🦀🦀🦀🦀🦀
+SELECT CAST((CAST(CAST('🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀'::text AS text) AS name) = CAST('🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀'::text AS text)) AS text)	false
+SELECT CAST((CAST(CAST('🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀'::text AS text) AS name) < CAST('a'::text AS name)) AS text)	false

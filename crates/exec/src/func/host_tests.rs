@@ -22,6 +22,10 @@ impl Host for Fake {
         Ok((name == "server_version").then(|| "17.12".into()))
     }
 
+    fn identity(&self, of: Identity) -> Result<Option<String>> {
+        Ok((of != Identity::Schema).then(|| format!("{of:?}")))
+    }
+
     fn no_setting(&self, name: &str) -> ExecError {
         ExecError::new(SqlState::InternalError, name)
     }
@@ -194,4 +198,21 @@ fn a_server_is_asked_and_there_must_be_one() {
     assert!(v.ends_with("64-bit"), "{v}");
     let e = eval_row(&version, &[], &env(&alone)).unwrap_err();
     assert_eq!(e.state, SqlState::FeatureNotSupported);
+}
+
+#[test]
+fn a_session_names_who_it_is_and_what_it_is_connected_to() {
+    let mut s = session_at(|| NOW);
+    s = s.with_host(Box::<Fake>::default());
+    let named = |f: &str| {
+        let e = call(f, &[], vec![]);
+        assert_eq!(e.ty(&[]).unwrap(), SqlType::of(TypeKind::Name), "{f}");
+        eval_row(&e, &[], &env(&s)).unwrap()
+    };
+    let text = |s: &str| Datum::Text(s.into());
+    assert_eq!(named("current_user"), text("CurrentUser"));
+    assert_eq!(named("session_user"), text("SessionUser"));
+    assert_eq!(named("current_database"), text("Database"));
+    assert_eq!(named("current_schema"), Datum::Null);
+    assert_eq!(named("getdatabaseencoding"), text("UTF8"));
 }

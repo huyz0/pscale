@@ -14,18 +14,19 @@
 //! 0xFF`, up to `0x00 0x01`; an array its elements as columns up to a zero byte, then how many
 //! dimensions it has, their lengths and their lower bounds; a `jsonb` as the module `jsonb` says;
 //! `macaddr` and `macaddr8` the number a column holds, `inet` and `cidr` the bytes, filled up with zeros
-//! to 10 of IPv4 and 34 of IPv6. A key therefore decodes to a value *equal* to the
+//! to 10 of IPv4 and 34 of IPv6; a `"char"` its byte. A key therefore decodes to a value *equal* to the
 //! one encoded: the row holds the exact one.
 
 mod array;
 mod bits;
 mod jsonb;
 mod net;
+mod numeric;
 
 use std::ops::Bound;
 
 use pscale_exec::ops::KeyEnd;
-use pscale_exec::types::{Datum, Interval, Numeric, TimeTz, TypeKind};
+use pscale_exec::types::{Datum, Interval, TimeTz, TypeKind};
 use pscale_exec::{ExecError, Result, SqlState};
 
 /// Bytes before a key's columns.
@@ -41,14 +42,6 @@ const VALUE: u8 = 1;
 const NULL: u8 = 2;
 /// Above every column, so that it follows all keys that begin with what stands before it.
 const AFTER: u8 = 0xFF;
-
-/// The classes of a `numeric`, in Postgres's order.
-const NEG_INFINITY: u8 = 1;
-const NEGATIVE: u8 = 2;
-const ZERO: u8 = 3;
-const POSITIVE: u8 = 4;
-const INFINITY: u8 = 5;
-const NAN: u8 = 6;
 
 /// Writes the prefix of `index` of `table` over `out`; index 0 is the table's rows.
 pub fn begin(out: &mut Vec<u8>, db: u64, table: u32, index: u32) {
@@ -106,6 +99,7 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Bool(b) => out.push(u8::from(*b)),
         Datum::Int2(v) => out.extend_from_slice(&(*v ^ i16::MIN).to_be_bytes()),
         Datum::Int4(v) | Datum::Date(v) => out.extend_from_slice(&(*v ^ i32::MIN).to_be_bytes()),
+        Datum::Word(TypeKind::Char, v) => out.push(*v as u8),
         Datum::Int8(v)
         | Datum::Time(v)
         | Datum::Timestamp(v)
@@ -118,7 +112,7 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
             out.extend_from_slice(&(v.span() ^ i128::MIN).to_be_bytes());
         }
         Datum::Float8(v) => out.extend_from_slice(&float_bits(*v).to_be_bytes()),
-        Datum::Numeric(v) => push_numeric(out, *v),
+        Datum::Numeric(v) => numeric::push(out, *v),
         Datum::Oid(v) => out.extend_from_slice(&v.to_be_bytes()),
         Datum::Float4(v) => out.extend_from_slice(&float4_bits(*v).to_be_bytes()),
         Datum::Uuid(v) => out.extend_from_slice(v),
@@ -176,65 +170,6 @@ fn float_bits(v: f64) -> u64 {
     // Adding zero turns -0 into 0.
     let bits = (v + 0.0).to_bits();
     if bits & SIGN == 0 { bits | SIGN } else { !bits }
-}
-
-fn push_numeric(out: &mut Vec<u8>, v: Numeric) {
-    if v.is_special() {
-        out.push(match v.mantissa {
-            0 => NAN,
-            m if m > 0 => INFINITY,
-            _ => NEG_INFINITY,
-        });
-        return;
-    }
-    let mut digits = v.mantissa.unsigned_abs();
-    if digits == 0 {
-        out.push(ZERO);
-        return;
-    }
-    let count = digits.ilog10() + 1;
-    // The value is 0.d1d2d3… × 10^exponent, d1 not zero.
-    let exponent = count as i32 - i32::from(v.scale);
-    // Pairs of digits from the first, each plus one so that none is the zero that ends them.
-    let mut pairs = [0u8; 20];
-    let mut n = count.div_ceil(2) as usize;
-    if count % 2 == 1 {
-        pairs[n - 1] = (digits % 10) as u8 * 10 + 1;
-        digits /= 10;
-        fill_pairs(&mut pairs[..n - 1], digits);
-    } else {
-        fill_pairs(&mut pairs[..n], digits);
-    }
-    while pairs[n - 1] == 1 {
-        n -= 1;
-    }
-    let from = out.len();
-    out.push(POSITIVE);
-    // A scale is at most 16,383, a count 39.
-    out.extend_from_slice(&((exponent + 0x8000) as u16).to_be_bytes());
-    out.extend_from_slice(&pairs[..n]);
-    out.push(0);
-    if v.mantissa < 0 {
-        out[from] = NEGATIVE;
-        out[from + 1..].iter_mut().for_each(|b| *b = !*b);
-    }
-}
-
-/// The base-100 digits of `v`, most significant first, each plus one.
-fn fill_pairs(pairs: &mut [u8], mut v: u128) {
-    let mut at = pairs.len();
-    while v > u128::from(u64::MAX) {
-        at -= 1;
-        pairs[at] = (v % 100) as u8 + 1;
-        v /= 100;
-    }
-    // Division of 64-bit numbers is many times faster, and nearly every value is one.
-    let mut v = v as u64;
-    while at > 0 {
-        at -= 1;
-        pairs[at] = (v % 100) as u8 + 1;
-        v /= 100;
-    }
 }
 
 #[cold]
@@ -310,13 +245,17 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
             let (a, rest) = split(rest)?;
             (Datum::Uuid(a), rest)
         }
-        TypeKind::Macaddr | TypeKind::Macaddr8 => {
+        TypeKind::Macaddr | TypeKind::Macaddr8 | TypeKind::Money => {
             let (a, rest) = split(rest)?;
             let v = i64::from_be_bytes(a) ^ i64::MIN;
             if kind == TypeKind::Macaddr && v >> 48 != 0 {
                 return Err(corrupt());
             }
             (Datum::Word(kind, v), rest)
+        }
+        TypeKind::Char => {
+            let ([c], rest) = split(rest)?;
+            (Datum::Word(kind, c.into()), rest)
         }
         TypeKind::Inet | TypeKind::Cidr => net::take(rest, kind)?,
         TypeKind::Bit | TypeKind::Varbit => bits::take(rest, kind)?,
@@ -343,10 +282,10 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
             (Datum::Float8(v), rest)
         }
         TypeKind::Numeric => {
-            let (v, rest) = take_numeric(rest)?;
+            let (v, rest) = numeric::take(rest)?;
             (Datum::Numeric(v), rest)
         }
-        TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar => {
+        TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Name => {
             let (s, rest) = split_at_byte(rest, 0)?;
             let s = std::str::from_utf8(s).map_err(|_| corrupt())?;
             let d = match kind {
@@ -374,58 +313,6 @@ fn take_bytea(mut bytes: &[u8]) -> Result<(Datum, &[u8])> {
             _ => return Err(corrupt()),
         }
     }
-}
-
-fn take_numeric(bytes: &[u8]) -> Result<(Numeric, &[u8])> {
-    let ([class], rest) = split::<1>(bytes)?;
-    let flip = match class {
-        NEG_INFINITY => return Ok((Numeric::NEG_INFINITY, rest)),
-        ZERO => return Ok((Numeric::from_i64(0), rest)),
-        INFINITY => return Ok((Numeric::INFINITY, rest)),
-        NAN => return Ok((Numeric::NAN, rest)),
-        POSITIVE => 0,
-        NEGATIVE => 0xFF,
-        _ => return Err(corrupt()),
-    };
-    let ([hi, lo], rest) = split::<2>(rest)?;
-    let exponent = i32::from(u16::from_be_bytes([hi ^ flip, lo ^ flip])) - 0x8000;
-    let (pairs, rest) = split_at_byte(rest, flip)?;
-    let mut mantissa = 0u128;
-    let mut count = 2 * pairs.len() as i32;
-    for p in pairs {
-        let pair = u128::from((p ^ flip).checked_sub(1).ok_or_else(corrupt)?);
-        // The last pair of 39 digits holds one, and a zero that does not fit beside them.
-        (mantissa, count) = match mantissa.checked_mul(100).and_then(|m| m.checked_add(pair)) {
-            Some(m) => (m, count),
-            None => {
-                let m = mantissa.checked_mul(10);
-                let m = m.and_then(|m| m.checked_add(pair / 10));
-                (m.ok_or_else(corrupt)?, count - 1)
-            }
-        };
-    }
-    while mantissa.is_multiple_of(10) && count > exponent {
-        mantissa /= 10;
-        count -= 1;
-    }
-    let scale = match u16::try_from(count - exponent) {
-        Ok(s) => s,
-        Err(_) => {
-            // An integer whose trailing zeros were cut.
-            let zeros = (exponent - count) as u32;
-            let m = 10u128
-                .checked_pow(zeros)
-                .and_then(|p| mantissa.checked_mul(p));
-            mantissa = m.ok_or_else(corrupt)?;
-            0
-        }
-    };
-    let mantissa = if flip == 0 {
-        i128::try_from(mantissa).map_err(|_| corrupt())?
-    } else {
-        0i128.checked_sub_unsigned(mantissa).ok_or_else(corrupt)?
-    };
-    Ok((Numeric { mantissa, scale }, rest))
 }
 
 /// A range of keys.

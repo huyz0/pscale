@@ -4,7 +4,7 @@
 use std::cmp::Ordering;
 
 use pscale_exec::error::{ExecError, SqlState};
-use pscale_exec::expr::{AggExpr, AggFunc, BinaryOp, Expr};
+use pscale_exec::expr::{AggExpr, AggFunc, BinaryOp, Expr, Func};
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::run_query;
 use pscale_exec::plan::{PhysicalPlan as P, Query, SortKey};
@@ -147,7 +147,15 @@ impl Eval<'_, '_> {
                 }
                 let mut sum = ops::cast(&vals[0], acc_ty, &self.env)?;
                 for v in &vals[1..] {
-                    sum = ops::binary(BinaryOp::Add, &sum, &ops::cast(v, acc_ty, &self.env)?)?;
+                    let v = ops::cast(v, acc_ty, &self.env)?;
+                    sum = match acc_ty.kind {
+                        // `cash_pl`.
+                        TypeKind::Money => {
+                            let add = Func::by_oid(894).expect("in the table");
+                            add.call(&[sum, v], &self.env)?
+                        }
+                        _ => ops::binary(BinaryOp::Add, &sum, &v)?,
+                    };
                 }
                 if a.func == AggFunc::Sum {
                     sum

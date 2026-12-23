@@ -141,6 +141,12 @@ kinds! {
     Bit "bit" 1560 1561 -1;
     /// `bit varying`.
     Varbit "bit varying" 1562 1563 -1;
+    /// `money`.
+    Money "money" 790 791 8;
+    /// `name`: a text of at most 63 bytes.
+    Name "name" 19 1003 64;
+    /// `"char"`: one byte.
+    Char "\"char\"" 18 1002 1;
     /// `void`, what a function without a result returns: an empty string.
     Void "void" 2278 0 4;
 }
@@ -184,9 +190,12 @@ impl TypeKind {
             )
     }
 
-    /// The string kinds whose values are text: `text`, `varchar`, `char`.
+    /// The string kinds whose values are text: `text`, `varchar`, `char(n)`, `name`.
     pub fn is_string(self) -> bool {
-        matches!(self, TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar)
+        matches!(
+            self,
+            TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Name
+        )
     }
 }
 

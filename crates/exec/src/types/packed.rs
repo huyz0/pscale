@@ -12,7 +12,7 @@ use crate::scalar::numeric;
 #[inline]
 pub(crate) const fn width(kind: TypeKind) -> Option<usize> {
     Some(match kind {
-        TypeKind::Bool => 1,
+        TypeKind::Bool | TypeKind::Char => 1,
         TypeKind::Int2 => 2,
         TypeKind::Int4 | TypeKind::Date | TypeKind::Float4 | TypeKind::Oid => 4,
         TypeKind::Int8
@@ -20,6 +20,7 @@ pub(crate) const fn width(kind: TypeKind) -> Option<usize> {
         | TypeKind::Time
         | TypeKind::Macaddr
         | TypeKind::Macaddr8
+        | TypeKind::Money
         | TypeKind::Timestamp
         | TypeKind::TimestampTz => 8,
         TypeKind::TimeTz => 12,
@@ -44,6 +45,7 @@ pub(crate) fn pack(d: &Datum, out: &mut Vec<u8>) {
         Datum::Bool(b) => out.push(u8::from(*b)),
         Datum::Int2(x) => out.extend_from_slice(&x.to_le_bytes()),
         Datum::Int4(x) | Datum::Date(x) => out.extend_from_slice(&x.to_le_bytes()),
+        Datum::Word(TypeKind::Char, x) => out.push(*x as u8),
         Datum::Int8(x)
         | Datum::Time(x)
         | Datum::Timestamp(x)
@@ -123,7 +125,8 @@ pub(crate) fn unpack(kind: TypeKind, b: &[u8]) -> Datum {
         TypeKind::Float8 => Datum::Float8(f64::from_le_bytes(le(b))),
         TypeKind::Int8 => Datum::Int8(int8()),
         TypeKind::Time => Datum::Time(int8()),
-        TypeKind::Macaddr | TypeKind::Macaddr8 => Datum::Word(kind, int8()),
+        TypeKind::Macaddr | TypeKind::Macaddr8 | TypeKind::Money => Datum::Word(kind, int8()),
+        TypeKind::Char => Datum::Word(kind, b[0].into()),
         TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit => {
             Datum::Packed(kind, b.into())
         }
@@ -139,7 +142,7 @@ pub(crate) fn unpack(kind: TypeKind, b: &[u8]) -> Datum {
         TypeKind::Json => Datum::Json(text()),
         TypeKind::JsonPath => Datum::JsonPath(text()),
         TypeKind::Jsonb => Datum::Jsonb(b.into()),
-        TypeKind::Text | TypeKind::Varchar | TypeKind::Void => Datum::Text(text()),
+        TypeKind::Text | TypeKind::Varchar | TypeKind::Name | TypeKind::Void => Datum::Text(text()),
     }
 }
 
@@ -173,7 +176,13 @@ macro_rules! with_cmp {
                 let $cmp = c::int4;
                 $body
             }
-            K::Int8 | K::Time | K::Timestamp | K::TimestampTz | K::Macaddr | K::Macaddr8 => {
+            K::Int8
+            | K::Time
+            | K::Timestamp
+            | K::TimestampTz
+            | K::Macaddr
+            | K::Macaddr8
+            | K::Money => {
                 let $cmp = c::int8;
                 $body
             }

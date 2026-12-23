@@ -117,18 +117,23 @@ impl Datum {
     }
 
     /// Whether this value can stand for a column of type `ty`: null fits
-    /// any type, a text value fits `text` and `varchar`, and an array of
-    /// texts one of `varchar`s.
+    /// any type, a text value fits `text`, `varchar` and `name`, and an array of
+    /// texts one of `varchar`s or `name`s.
     pub fn fits(&self, ty: SqlType) -> bool {
         match self.kind() {
             None => true,
             Some(TypeKind::Text) => {
-                matches!(ty.kind, TypeKind::Text | TypeKind::Varchar | TypeKind::Void)
+                matches!(
+                    ty.kind,
+                    TypeKind::Text | TypeKind::Varchar | TypeKind::Name | TypeKind::Void
+                )
             }
             Some(k) => {
                 k == ty.kind
                     || self.is_text_array()
-                        && ty.element().is_some_and(|e| e.kind == TypeKind::Varchar)
+                        && ty
+                            .element()
+                            .is_some_and(|e| matches!(e.kind, TypeKind::Varchar | TypeKind::Name))
             }
         }
     }

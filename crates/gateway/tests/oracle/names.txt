@@ -1,0 +1,60 @@
+# `name` and `"char"`: in keys and defaults, as text and in binary; who asks.
+create table n (k name primary key, c "char" not null default 'x', a name[], b "char"[])
+insert into n values ('b', 'q', '{x,NULL,"y z"}', '{a,"",b}'), ('a', default, '{}', null), (repeat('long', 20), '\377', null, '{"\\200"}')
+insert into n (k) values ('b')
+insert into n (k) values (null)
+insert into n (k) values (repeat('long', 30)::text)
+insert into n (k, c) values ('c', 'cd'), ('d', 5)
+insert into n (k, c) values ('c', 'cd'), ('d', 5::"char"), ('e', '')
+select * from n order by k
+select * from n order by k desc
+select k from n where k = 'b'
+select k from n where k = 'b'::text
+select k from n where k > 'a' and k < 'c'::text order by k
+select c, count(*) from n group by c order by c
+select x.k from n x join n y on x.k = y.k and x.c < 'r' order by 1
+update n set k = 'z', c = 'z' where k = 'a' returning *
+delete from n where c = 'z' returning k
+create table m (c "char", n int, primary key (c, n))
+insert into m values ('\200', 1), ('a', 2), ('', 3), ('a', 1)
+select * from m order by c, n
+select * from m where c = 'a' order by n desc
+select c from m where c > 'A' order by c
+\parse p [19 18 1003 1002] select $1, $2, $3, $4, $1 || 'x'
+\describe s p
+\bind - p ['abc' 'q' '{a,b}' '{c,"\\377"}']
+\execute - 0
+\bind - p ['abc' 'q' '{a,b}' '{c,"\\377"}'] [1]
+\execute - 0
+\bind - p [x'c3a9' x'ff' null null]
+\execute - 0
+\bind - p [null x'00' null null] [1]
+\execute - 0
+\sync
+\bind - p [null x'6162' null null]
+\sync
+\bind - p [x'313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334353637383930313233' null null null]
+\execute - 0
+\sync
+\bind - p [x'31323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334' null null null]
+\sync
+\bind - p [null x'' null null]
+\sync
+\bind - p [null null x'00000001000000000000001300000001000000010000004031323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334' null]
+\sync
+\parse q [] select k, c from n where k = $1 or c = $2 order by k
+\describe s q
+\bind - q ['b' 'x']
+\execute - 0
+\sync
+select current_user = session_user, current_role = user, current_catalog = current_database(), current_schema, current_schema(), current_user = current_setting('session_authorization')
+set search_path to nowhere, public
+select current_schema
+set search_path to pg_catalog, public
+select current_schema()
+set search_path to nowhere
+select current_schema, current_schema is null
+reset search_path
+select k from n where k <> current_user order by k
+drop table m
+drop table n

@@ -93,6 +93,8 @@ impl Values {
             | TypeKind::TimestampTz
             | TypeKind::Macaddr
             | TypeKind::Macaddr8
+            | TypeKind::Money
+            | TypeKind::Char
             | TypeKind::Oid => Values::I64(Vec::with_capacity(cap)),
             TypeKind::Float4 => Values::F32(Vec::with_capacity(cap)),
             TypeKind::Uuid | TypeKind::TimeTz => Values::U128(Vec::with_capacity(cap)),
@@ -101,6 +103,7 @@ impl Values {
             TypeKind::Numeric => Values::Numeric(Vec::with_capacity(cap)),
             TypeKind::Text
             | TypeKind::Varchar
+            | TypeKind::Name
             | TypeKind::Void
             | TypeKind::Bpchar
             | TypeKind::Bytea

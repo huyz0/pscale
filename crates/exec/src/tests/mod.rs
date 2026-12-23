@@ -28,7 +28,7 @@ use std::cmp::Ordering;
 /// `SELECT typname, oid, typlen FROM pg_type` on Postgres 17, for every kind.
 #[test]
 fn oids_and_lengths_match_pg_type() {
-    let pg: [(TypeKind, u32, i16); 29] = [
+    let pg: [(TypeKind, u32, i16); 32] = [
         (TypeKind::Bool, 16, 1),
         (TypeKind::Int2, 21, 2),
         (TypeKind::Int4, 23, 4),
@@ -57,6 +57,9 @@ fn oids_and_lengths_match_pg_type() {
         (TypeKind::Macaddr8, 774, 8),
         (TypeKind::Bit, 1560, -1),
         (TypeKind::Varbit, 1562, -1),
+        (TypeKind::Money, 790, 8),
+        (TypeKind::Name, 19, 64),
+        (TypeKind::Char, 18, 1),
         (TypeKind::Void, 2278, 4),
     ];
     for (kind, oid, len) in pg {
@@ -184,6 +187,9 @@ fn type_names_are_format_type_names() {
             "macaddr8",
             "bit",
             "bit varying",
+            "money",
+            "name",
+            "\"char\"",
             "void",
         ]
     );
@@ -222,6 +228,8 @@ fn datums_know_their_kind() {
         Datum::Jsonb(Box::new([])),
         Datum::Word(TypeKind::Macaddr, 1),
         Datum::Word(TypeKind::Macaddr8, 1),
+        Datum::Word(TypeKind::Money, 1),
+        Datum::Word(TypeKind::Char, 65),
         Datum::Packed(TypeKind::Inet, [2, 1, 2, 3, 4, 32].into()),
         Datum::Packed(TypeKind::Cidr, [2, 1, 2, 3, 4, 32].into()),
         Datum::Packed(TypeKind::Bit, [128, 7].into()),

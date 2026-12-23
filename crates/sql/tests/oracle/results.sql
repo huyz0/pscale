@@ -2686,6 +2686,52 @@ select '12'::varbit
 --# rows
 select length(format('%*s', (repeat('0', 1100000) || '101')::varbit, 'x')), length(format('%*s', repeat('0', 1100000)::varbit, 'x')), format('%*s', '0101'::bit(4), 'x')
 --# rows
+select '$1,234.56'::money, '-1'::money, 5::money, 5::int8::money, 5::int2::money, 12.345::money, 12.345::money::numeric, 12.345::money::numeric(5,1), money '3'
+--# rows
+select m, m + '1', m - '$1'::money, m * 2, 2 * m, m / 2, m * 1.5::float8, m / 3::real, m / '2'::money, cash_words(m) from (values ('100.50'::money), ('-3'), (null)) v(m) order by m
+--# rows
+select 12.5::numeric * '1'::money
+--# rows
+select '1'::money * 1.5
+--# rows
+select '1'::money + 1
+--# rows
+select -'1'::money
+--# rows
+select '1'::money::int4
+--# rows
+select 1.5::float8::money
+--# rows
+select '1'::money / 0
+--# rows
+select '1'::money / 0::float8
+--# rows
+select '1'::money / '0'::money
+--# rows
+select 'x'::money
+--# rows
+select '92233720368547758.08'::money
+--# rows
+select 92233720368547759::money
+--# rows
+select '92233720368547758.07'::money + '0.01'
+--# rows
+select sum(m), min(m), max(m), any_value('1'::money), count(distinct m), array_agg(m order by m desc) from (values ('100.50'::money), ('-3'), (null), ('-3')) v(m)
+--# rows
+select avg('1'::money)
+--# rows
+select g % 2, sum(g::money), max(g::money) from generate_series(1, 5) g group by 1 order by 1
+--# rows
+select sum(m) from (values ('92233720368547758.07'::money), ('0.01')) v(m)
+--# rows
+select m from (values ('2'::money), ('10'), ('-1')) v(m) where m > '0' and m between '1' and '5' and m <> '3' and m in ('2', '4') order by m
+--# rows
+select array['1'::money, '2.5'], '{1,"$1,000.00"}'::money[], coalesce(null, '1'::money), money('5'), money(5), '5'::money::text, format('%s', '5'::money), to_json('5'::money), concat('5'::money)
+--# rows
+select '1'::money = 1
+--# rows
+select cashlarger('1', '2'), '1'::money < '2', 7.005::numeric::money, (-7.005)::money, '1'::money::float8
+--# rows
 select 'xg'::bit(4)
 --# rows
 select '{5,6,null}'::int[]::bit(4)[], (select array[5, 3])::bit(4)[], array[5, 6]::int8[]::bit(4)[]::int4[], (select array[5, -3]::int8[])::bit(70)[], '{5,3}'::int[]::"bit"[], '{5,3}'::int[]::bit[]
@@ -2853,3 +2899,81 @@ select jsonb_path_match('true', '$')
 select jsonb_path_match('null', '$')
 --# rows
 select jsonb_path_match('1', '$')
+--# rows
+select n, n::text || '!', length(n), upper(n), n = 'b', n < 'b'::text, 'b'::text >= n, n like 'a%', n ~ '^[ab]' from (values ('a'::name), ('b'), (null), ('')) v(n) order by n
+--# rows
+select repeat('x', 70)::name, repeat('é', 40)::varchar::name, (repeat('a', 60) || '   b')::char(70)::name || '|', 'abc'::name::varchar(2), 'abc'::name::char(5) || '|'
+--# rows
+select n::name, count(*), max(n::name), min(n::name) from (values ('a'), ('b'), ('a'), (repeat('c', 80))) v(n) group by 1 order by 1
+--# rows
+select n::name from (values ('a'), ('b'), (null)) v(n) where n::name in ('a', 'c') or n::name is null order by 1 nulls first
+--# rows
+select n ~* 'A', n !~ 'a', n !~* 'A', n !~~ 'a', n ~~* 'A', n !~~* 'A', n <> 'a'::name, n >= 'a'::name from (values ('a'::name), ('b')) v(n)
+--# rows
+select a.n, b.t from (values ('a'::name), ('b')) a(n) join (values ('b'::text), ('c')) b(t) on a.n = b.t
+--# rows
+select array_agg(n order by n desc), array['x'::name, 'y'], '{a,"b c"}'::name[], to_json('x'::name), concat('x'::name, 1), format('%I', 'A b'::name), coalesce(null, 'q'::name) from (values ('a'::name), ('b')) v(n)
+--# rows
+select greatest('a'::name, 'b'), greatest(B'01', B'1'), least('$1'::money, '-2'), nullif('a'::name, 'a'), case when true then 'x'::name else 'y' end
+--# rows
+select c, c::text, c::int, c = 'a', c < 'b', c > ' ', c::varchar, c::char(3) || '|' from (values ('a'::"char"), ('\377'), (''), ('abc'), ('\101'), (null)) v(c) order by c
+--# rows
+select 'xyz'::text::"char", '\200'::text::"char", ''::text::"char", 65::"char", (-1)::"char", 127::"char"::int, 'x'::name::text::"char"
+--# rows
+select 128::"char"
+--# rows
+select n::"char" from (values (1), (-129)) v(n)
+--# rows
+select array['a'::"char", '\377'], '{a,b}'::"char"[], array_agg(c order by c), count(distinct c), to_json('a'::"char") from (values ('a'::"char"), ('b'), ('a')) v(c)
+--# rows
+select c, count(*) from (values ('a'::"char"), ('\200'), ('a'), ('')) v(c) group by c order by c desc
+--# rows
+select convert_from('\x636166c3a9', 'UTF8'), convert_from('\x636166e9', 'latin1'), convert_from('\x6162', 'sql_ascii'), convert_to('café', 'ISO-8859-1'), convert_to('é', 'unicode'), convert_to('é', 'SQL_ASCII'), convert('\xe9ff61', 'LATIN1', 'UTF8'), convert('\xc3a961', 'UTF8', 'LATIN1')
+--# rows
+select length('\xc3a961'::bytea, 'UTF8'), length('\xc3a961'::bytea, 'LATIN1'), getdatabaseencoding(), length(''::bytea, 'UTF8')
+--# rows
+select convert_from('\x61ff62', 'UTF8')
+--# rows
+select convert_from('\x61e282', 'UTF8')
+--# rows
+select convert_from('\x6100', 'LATIN1')
+--# rows
+select convert_to('a€', 'LATIN1')
+--# rows
+select convert_from('\xe9', 'SQL_ASCII')
+--# rows
+select convert_from('\x61', 'nope')
+--# rows
+select convert_to('a', 'nope')
+--# rows
+select length('\x61'::bytea, 'nope')
+--# rows
+select x, x like 'a\_%', x like '%\%', x like 'a\\b', x like '%\\%c%', x like '\a%\c', x like '%\_\_%', x not like '\%%', x like 'a_\_' from (values ('a_b'), ('a%'), ('a\b'), ('%'), ('a__'), ('ab\xc'), (''), (null), ('abc')) v(x) order by x
+--# rows
+select x like 'ab\' from (values ('ab'), ('abc')) v(x)
+--# rows
+select x like 'b\' from (values ('ab'), ('a')) v(x)
+--# rows
+select text(n), text('\377'::"char"), length(n::text), text(null::name) from (values ('a'::name), (repeat('b', 70))) v(n) order by 1
+--# rows
+select true::name, '{t,f}'::bool[]::name[], x::name, true::varchar from (values (true), (false)) v(x) order by 3
+--# rows
+select '1'::money in (1, 2)
+--# rows
+select '1'::money in ('1', '2'), 'a'::name in ('b', 'a'::text), 1 in (2, 1.0), x in ('1', '2'::money) from (values ('2'::money)) v(x)
+--# rows
+select 0.12345678901234567890123456789012345678::money, 1.2345678901234567890123456789012345678::money, 1.005::money, (-1.005)::money, 1.5::numeric::money, 1e16::numeric::money, 0.1::money, '-0.004999'::numeric::money, 92233720368547758.07::money
+--# rows
+select x like 'a%%b', x like '%%', x like '%%%b%%', x like '%%\%%%' from (values ('ab'), (''), ('a%b'), ('b')) v(x)
+--# rows
+select 1e17::numeric::money
+--# rows
+select 'NaN'::numeric::money
+--# rows
+select repeat('a', 1100) like repeat('a', n) || '%', repeat('a', 1100) like repeat('a', n) || '%b', repeat('ab', 600) like repeat('%b', n / 2) || '%' from (values (1022), (1023), (1024), (1025)) v(n)
+--# rows
+select '1.1.1.1'::cidr in ('1', '1.1.1.1'::cidr), 'a'::varchar in ('b', 'a'::varchar), 'a'::varchar not in ('b', 'a'::varchar, null)
+--# rows
+select x in ('1', '1.5', y) from (values (1, 1.5)) v(x, y)
+--# rows
+select x, y, x in (1, 2, y), x not in (1, 2, y), x in (y), x in (y, 1), x in (y, y + 1), x in (7, 1.0, y, null), 3 in (x, y) from (values (1, 5), (3, 3), (4, 3), (6, 5), (null, 3), (3, null)) v(x, y) order by 1, 2

@@ -53,8 +53,8 @@ impl Binder<'_> {
         Ok((args, names))
     }
 
-    /// `transformSQLValueFunction`, of the time: what the transaction's start is in the
-    /// session's zone.
+    /// `transformSQLValueFunction`: of the time, what the transaction's start is in the session's
+    /// zone; of who asks, the function that tells it.
     pub(super) fn value_function(&mut self, f: &SqlValueFunction) -> SqlResult<Expr> {
         let ty = match Op::try_from(f.op) {
             Ok(Op::SvfopCurrentDate) => DATE,
@@ -62,21 +62,27 @@ impl Binder<'_> {
             Ok(Op::SvfopCurrentTimestamp | Op::SvfopCurrentTimestampN) => TIMESTAMPTZ,
             Ok(Op::SvfopLocaltime | Op::SvfopLocaltimeN) => TIME,
             Ok(Op::SvfopLocaltimestamp | Op::SvfopLocaltimestampN) => TIMESTAMP,
+            Ok(Op::SvfopCurrentRole | Op::SvfopCurrentUser | Op::SvfopUser) => {
+                return self.nullary("current_user", f.location);
+            }
+            Ok(Op::SvfopSessionUser) => return self.nullary("session_user", f.location),
+            Ok(Op::SvfopCurrentCatalog) => return self.nullary("current_database", f.location),
+            Ok(Op::SvfopCurrentSchema) => return self.nullary("current_schema", f.location),
             _ => return Err(SqlError::unsupported("SQL value functions")),
         };
-        let now = self.make_func(
-            "now",
-            Vec::new(),
-            &[],
-            (f.location, self.set_calls.len()),
-            None,
-        )?;
+        let now = self.nullary("now", f.location)?;
         let target = SqlType {
             typmod: f.typmod.min(MOST_DIGITS),
             ..SqlType::new(ty)
         };
         let cast = self.coerce(now, target, Ctx::Explicit, f.location)?;
         cast.ok_or_else(|| SqlError::unsupported("SQL value functions"))
+    }
+
+    /// A call of a function without arguments.
+    fn nullary(&mut self, name: &str, location: i32) -> SqlResult<Expr> {
+        let at = (location, self.set_calls.len());
+        self.make_func(name, Vec::new(), &[], at, None)
     }
 }
 

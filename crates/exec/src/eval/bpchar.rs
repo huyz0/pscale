@@ -82,7 +82,7 @@ pub(super) fn from_bpchar(c: &Column, to: SqlType, n: usize) -> Result<Option<Va
     let (Values::Bytes { data: src, .. }, TypeKind::Bpchar) = (&c.values, c.ty.kind) else {
         return Ok(None);
     };
-    if to.max_chars().is_some() {
+    if to.max_chars().is_some() || to.kind == TypeKind::Name {
         return Ok(None);
     }
     let mut offsets = Vec::with_capacity(n + 1);

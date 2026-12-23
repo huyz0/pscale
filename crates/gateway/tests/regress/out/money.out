@@ -1,0 +1,495 @@
+> 0 CREATE TABLE money_data (m money)
+done CREATE TABLE
+ready I
+> 1 INSERT INTO money_data VALUES ('123')
+done INSERT 0 1
+ready I
+> 2 SELECT * FROM money_data
+columns m:790:8:-1:0
+row $123.00
+done SELECT 1
+ready I
+> 3 SELECT m + '123' FROM money_data
+columns ?column?:790:8:-1:0
+row $246.00
+done SELECT 1
+ready I
+> 4 SELECT m + '123.45' FROM money_data
+columns ?column?:790:8:-1:0
+row $246.45
+done SELECT 1
+ready I
+> 5 SELECT m - '123.45' FROM money_data
+columns ?column?:790:8:-1:0
+row -$0.45
+done SELECT 1
+ready I
+> 6 SELECT m / '2'::money FROM money_data
+columns ?column?:701:8:-1:0
+row 61.5
+done SELECT 1
+ready I
+> 7 SELECT m * 2 FROM money_data
+columns ?column?:790:8:-1:0
+row $246.00
+done SELECT 1
+ready I
+> 8 SELECT 2 * m FROM money_data
+columns ?column?:790:8:-1:0
+row $246.00
+done SELECT 1
+ready I
+> 9 SELECT m / 2 FROM money_data
+columns ?column?:790:8:-1:0
+row $61.50
+done SELECT 1
+ready I
+> 10 SELECT m * 2::int2 FROM money_data
+columns ?column?:790:8:-1:0
+row $246.00
+done SELECT 1
+ready I
+> 11 SELECT 2::int2 * m FROM money_data
+columns ?column?:790:8:-1:0
+row $246.00
+done SELECT 1
+ready I
+> 12 SELECT m / 2::int2 FROM money_data
+columns ?column?:790:8:-1:0
+row $61.50
+done SELECT 1
+ready I
+> 13 SELECT m * 2::int8 FROM money_data
+columns ?column?:790:8:-1:0
+row $246.00
+done SELECT 1
+ready I
+> 14 SELECT 2::int8 * m FROM money_data
+columns ?column?:790:8:-1:0
+row $246.00
+done SELECT 1
+ready I
+> 15 SELECT m / 2::int8 FROM money_data
+columns ?column?:790:8:-1:0
+row $61.50
+done SELECT 1
+ready I
+> 16 SELECT m * 2::float8 FROM money_data
+columns ?column?:790:8:-1:0
+row $246.00
+done SELECT 1
+ready I
+> 17 SELECT 2::float8 * m FROM money_data
+columns ?column?:790:8:-1:0
+row $246.00
+done SELECT 1
+ready I
+> 18 SELECT m / 2::float8 FROM money_data
+columns ?column?:790:8:-1:0
+row $61.50
+done SELECT 1
+ready I
+> 19 SELECT m * 2::float4 FROM money_data
+columns ?column?:790:8:-1:0
+row $246.00
+done SELECT 1
+ready I
+> 20 SELECT 2::float4 * m FROM money_data
+columns ?column?:790:8:-1:0
+row $246.00
+done SELECT 1
+ready I
+> 21 SELECT m / 2::float4 FROM money_data
+columns ?column?:790:8:-1:0
+row $61.50
+done SELECT 1
+ready I
+> 22 SELECT m = '$123.00' FROM money_data
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 23 SELECT m != '$124.00' FROM money_data
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 24 SELECT m <= '$123.00' FROM money_data
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 25 SELECT m >= '$123.00' FROM money_data
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 26 SELECT m < '$124.00' FROM money_data
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 27 SELECT m > '$122.00' FROM money_data
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 28 SELECT m = '$123.01' FROM money_data
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 29 SELECT m != '$123.00' FROM money_data
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 30 SELECT m <= '$122.99' FROM money_data
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 31 SELECT m >= '$123.01' FROM money_data
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 32 SELECT m > '$124.00' FROM money_data
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 33 SELECT m < '$122.00' FROM money_data
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 34 SELECT cashlarger(m, '$124.00') FROM money_data
+columns cashlarger:790:8:-1:0
+row $124.00
+done SELECT 1
+ready I
+> 35 SELECT cashsmaller(m, '$124.00') FROM money_data
+columns cashsmaller:790:8:-1:0
+row $123.00
+done SELECT 1
+ready I
+> 36 SELECT cash_words(m) FROM money_data
+columns cash_words:25:-1:-1:0
+row One hundred twenty three dollars and zero cents
+done SELECT 1
+ready I
+> 37 SELECT cash_words(m + '1.23') FROM money_data
+columns cash_words:25:-1:-1:0
+row One hundred twenty four dollars and twenty three cents
+done SELECT 1
+ready I
+> 38 DELETE FROM money_data
+done DELETE 1
+ready I
+> 39 INSERT INTO money_data VALUES ('$123.45')
+done INSERT 0 1
+ready I
+> 40 SELECT * FROM money_data
+columns m:790:8:-1:0
+row $123.45
+done SELECT 1
+ready I
+> 41 DELETE FROM money_data
+done DELETE 1
+ready I
+> 42 INSERT INTO money_data VALUES ('$123.451')
+done INSERT 0 1
+ready I
+> 43 SELECT * FROM money_data
+columns m:790:8:-1:0
+row $123.45
+done SELECT 1
+ready I
+> 44 DELETE FROM money_data
+done DELETE 1
+ready I
+> 45 INSERT INTO money_data VALUES ('$123.454')
+done INSERT 0 1
+ready I
+> 46 SELECT * FROM money_data
+columns m:790:8:-1:0
+row $123.45
+done SELECT 1
+ready I
+> 47 DELETE FROM money_data
+done DELETE 1
+ready I
+> 48 INSERT INTO money_data VALUES ('$123.455')
+done INSERT 0 1
+ready I
+> 49 SELECT * FROM money_data
+columns m:790:8:-1:0
+row $123.46
+done SELECT 1
+ready I
+> 50 DELETE FROM money_data
+done DELETE 1
+ready I
+> 51 INSERT INTO money_data VALUES ('$123.456')
+done INSERT 0 1
+ready I
+> 52 SELECT * FROM money_data
+columns m:790:8:-1:0
+row $123.46
+done SELECT 1
+ready I
+> 53 DELETE FROM money_data
+done DELETE 1
+ready I
+> 54 INSERT INTO money_data VALUES ('$123.459')
+done INSERT 0 1
+ready I
+> 55 SELECT * FROM money_data
+columns m:790:8:-1:0
+row $123.46
+done SELECT 1
+ready I
+> 56 SELECT '1234567890'::money
+columns money:790:8:-1:0
+row $1,234,567,890.00
+done SELECT 1
+ready I
+> 57 SELECT '12345678901234567'::money
+columns money:790:8:-1:0
+row $12,345,678,901,234,567.00
+done SELECT 1
+ready I
+> 58 SELECT '123456789012345678'::money
+error | S ERROR | C 22003 | M value "123456789012345678" is out of range for type money | P 8
+ready I
+> 59 SELECT '9223372036854775807'::money
+error | S ERROR | C 22003 | M value "9223372036854775807" is out of range for type money | P 8
+ready I
+> 60 SELECT '-12345'::money
+columns money:790:8:-1:0
+row -$12,345.00
+done SELECT 1
+ready I
+> 61 SELECT '-1234567890'::money
+columns money:790:8:-1:0
+row -$1,234,567,890.00
+done SELECT 1
+ready I
+> 62 SELECT '-12345678901234567'::money
+columns money:790:8:-1:0
+row -$12,345,678,901,234,567.00
+done SELECT 1
+ready I
+> 63 SELECT '-123456789012345678'::money
+error | S ERROR | C 22003 | M value "-123456789012345678" is out of range for type money | P 8
+ready I
+> 64 SELECT '-9223372036854775808'::money
+error | S ERROR | C 22003 | M value "-9223372036854775808" is out of range for type money | P 8
+ready I
+> 65 SELECT '(1)'::money
+columns money:790:8:-1:0
+row -$1.00
+done SELECT 1
+ready I
+> 66 SELECT '($123,456.78)'::money
+columns money:790:8:-1:0
+row -$123,456.78
+done SELECT 1
+ready I
+> 67 SELECT pg_input_is_valid('\x0001', 'money')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 68 SELECT * FROM pg_input_error_info('\x0001', 'money')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type money: "\x0001" | null | null | 22P02
+done SELECT 1
+ready I
+> 69 SELECT pg_input_is_valid('192233720368547758.07', 'money')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 70 SELECT * FROM pg_input_error_info('192233720368547758.07', 'money')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row value "192233720368547758.07" is out of range for type money | null | null | 22003
+done SELECT 1
+ready I
+> 71 SELECT '-92233720368547758.08'::money
+columns money:790:8:-1:0
+row -$92,233,720,368,547,758.08
+done SELECT 1
+ready I
+> 72 SELECT '92233720368547758.07'::money
+columns money:790:8:-1:0
+row $92,233,720,368,547,758.07
+done SELECT 1
+ready I
+> 73 SELECT '-92233720368547758.09'::money
+error | S ERROR | C 22003 | M value "-92233720368547758.09" is out of range for type money | P 8
+ready I
+> 74 SELECT '92233720368547758.08'::money
+error | S ERROR | C 22003 | M value "92233720368547758.08" is out of range for type money | P 8
+ready I
+> 75 SELECT '-92233720368547758.085'::money
+error | S ERROR | C 22003 | M value "-92233720368547758.085" is out of range for type money | P 8
+ready I
+> 76 SELECT '92233720368547758.075'::money
+error | S ERROR | C 22003 | M value "92233720368547758.075" is out of range for type money | P 8
+ready I
+> 77 SELECT '878.08'::money / 11::float8
+columns ?column?:790:8:-1:0
+row $79.83
+done SELECT 1
+ready I
+> 78 SELECT '878.08'::money / 11::float4
+columns ?column?:790:8:-1:0
+row $79.83
+done SELECT 1
+ready I
+> 79 SELECT '878.08'::money / 11::bigint
+columns ?column?:790:8:-1:0
+row $79.82
+done SELECT 1
+ready I
+> 80 SELECT '878.08'::money / 11::int
+columns ?column?:790:8:-1:0
+row $79.82
+done SELECT 1
+ready I
+> 81 SELECT '878.08'::money / 11::smallint
+columns ?column?:790:8:-1:0
+row $79.82
+done SELECT 1
+ready I
+> 82 SELECT '90000000000000099.00'::money / 10::bigint
+columns ?column?:790:8:-1:0
+row $9,000,000,000,000,009.90
+done SELECT 1
+ready I
+> 83 SELECT '90000000000000099.00'::money / 10::int
+columns ?column?:790:8:-1:0
+row $9,000,000,000,000,009.90
+done SELECT 1
+ready I
+> 84 SELECT '90000000000000099.00'::money / 10::smallint
+columns ?column?:790:8:-1:0
+row $9,000,000,000,000,009.90
+done SELECT 1
+ready I
+> 85 SELECT 1234567890::money
+columns money:790:8:-1:0
+row $1,234,567,890.00
+done SELECT 1
+ready I
+> 86 SELECT 12345678901234567::money
+columns money:790:8:-1:0
+row $12,345,678,901,234,567.00
+done SELECT 1
+ready I
+> 87 SELECT (-12345)::money
+columns money:790:8:-1:0
+row -$12,345.00
+done SELECT 1
+ready I
+> 88 SELECT (-1234567890)::money
+columns money:790:8:-1:0
+row -$1,234,567,890.00
+done SELECT 1
+ready I
+> 89 SELECT (-12345678901234567)::money
+columns money:790:8:-1:0
+row -$12,345,678,901,234,567.00
+done SELECT 1
+ready I
+> 90 SELECT 1234567890::int4::money
+columns money:790:8:-1:0
+row $1,234,567,890.00
+done SELECT 1
+ready I
+> 91 SELECT 12345678901234567::int8::money
+columns money:790:8:-1:0
+row $12,345,678,901,234,567.00
+done SELECT 1
+ready I
+> 92 SELECT 12345678901234567::numeric::money
+columns money:790:8:-1:0
+row $12,345,678,901,234,567.00
+done SELECT 1
+ready I
+> 93 SELECT (-1234567890)::int4::money
+columns money:790:8:-1:0
+row -$1,234,567,890.00
+done SELECT 1
+ready I
+> 94 SELECT (-12345678901234567)::int8::money
+columns money:790:8:-1:0
+row -$12,345,678,901,234,567.00
+done SELECT 1
+ready I
+> 95 SELECT (-12345678901234567)::numeric::money
+columns money:790:8:-1:0
+row -$12,345,678,901,234,567.00
+done SELECT 1
+ready I
+> 96 SELECT '12345678901234567'::money::numeric
+columns numeric:1700:-1:-1:0
+row 12345678901234567.00
+done SELECT 1
+ready I
+> 97 SELECT '-12345678901234567'::money::numeric
+columns numeric:1700:-1:-1:0
+row -12345678901234567.00
+done SELECT 1
+ready I
+> 98 SELECT '92233720368547758.07'::money::numeric
+columns numeric:1700:-1:-1:0
+row 92233720368547758.07
+done SELECT 1
+ready I
+> 99 SELECT '-92233720368547758.08'::money::numeric
+columns numeric:1700:-1:-1:0
+row -92233720368547758.08
+done SELECT 1
+ready I
+> 100 SELECT '92233720368547758.07'::money + '0.01'::money
+error | S ERROR | C 22003 | M money out of range
+ready I
+> 101 SELECT '-92233720368547758.08'::money - '0.01'::money
+error | S ERROR | C 22003 | M money out of range
+ready I
+> 102 SELECT '92233720368547758.07'::money * 2::float8
+error | S ERROR | C 22003 | M money out of range
+ready I
+> 103 SELECT '-1'::money / 1.175494e-38::float4
+error | S ERROR | C 22003 | M money out of range
+ready I
+> 104 SELECT '92233720368547758.07'::money * 2::int4
+error | S ERROR | C 22003 | M money out of range
+ready I
+> 105 SELECT '-92233720368547758.08'::money * -1::int8
+error | S ERROR | C 22003 | M money out of range
+ready I
+> 106 SELECT '-92233720368547758.08'::money / -1::int8
+error | S ERROR | C 22003 | M money out of range
+ready I
+> 107 SELECT '-92233720368547758.08'::money / -1::int4
+error | S ERROR | C 22003 | M money out of range
+ready I
+> 108 SELECT '-92233720368547758.08'::money / -1::int2
+error | S ERROR | C 22003 | M money out of range
+ready I
+> 109 SELECT '1'::money / 0::int2
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 110 SELECT '42'::money * 'inf'::float8
+error | S ERROR | C 22003 | M money out of range
+ready I
+> 111 SELECT '42'::money * '-inf'::float8
+error | S ERROR | C 22003 | M money out of range
+ready I
+> 112 SELECT '42'::money * 'nan'::float4
+error | S ERROR | C 22003 | M money out of range
+ready I
