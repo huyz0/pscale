@@ -81,6 +81,7 @@ fn a_session_outlives_the_node_it_ran_on() {
         "set lock_timeout = 5",
         "begin",
         "set lock_timeout = 6",
+        "set application_name = 'inside'",
         "insert into t values (3)",
     ] {
         let answer = block.query(sql);
@@ -122,12 +123,15 @@ fn a_session_outlives_the_node_it_ran_on() {
     // In a block: lost as if another transaction had been in its way.
     let answer = block.query("select a from t");
     assert_eq!((code(&answer), last(&answer)), ("40001", "ready E"));
+    // The client is told that what it was told in the block holds no longer.
+    assert!(answer.contains(&"parameter application_name=".into()));
     assert_eq!(code(&block.query("select 1")), "25P02");
     assert_eq!(last(&block.query("rollback")), "ready I");
     assert_eq!(block.query("show lock_timeout")[1], "row 5ms");
     execute(&mut block, "in");
     assert!(sync(&mut block).contains(&"row 7".into()));
-    assert_eq!(undone.query("rollback"), ["done ROLLBACK", "ready I"]);
+    let answer = undone.query("rollback");
+    assert_eq!((&*answer[0], last(&answer)), ("done ROLLBACK", "ready I"));
     assert_eq!(code(&failed.query("select 1")), "25P02");
     assert_eq!(failed.query("commit"), ["done ROLLBACK", "ready I"]);
     let rows = idle.query("select a from t order by a");
