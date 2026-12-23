@@ -15,7 +15,7 @@ Postgres 17.12 built there, the client on a core of its own; times are that mach
 - AC-237: `cargo bench -p pscale-exec --bench ops -- helpers`, a million rows, the median: see the table below; `a_short_query_asks_nobody` (crates/exec/tests/spread.rs) runs 24,000 rows with the node's settings beside idle cores, and was seen to fail when eight batches were enough.
 - AC-238: `scripts/server-vs-pg.sh mixed`, exit 0 on 2026-12-22 and, after the review's changes, twice on 2026-12-23: the table below is the last. Against three processes that take every core, 99th percentile of key lookups with helpers 7.3 ms, without 7.4 ms. Forty pairs of runs of eight clients at full speed beside a scan: +0.9% ± 1.5% throughput with helpers.
 - AC-239: `the_setting_bounds_the_helpers` (parallel.rs), `a_node_has_a_helper_for_each_further_core_until_it_ends` (node.rs), `half_a_core_counts_as_one` (src/ops/crew/pool.rs), and `operators_over_a_scan_have_helpers`, `a_value_not_computed_yet_is_waited_for` (spread.rs) for which queries have them.
-- AC-241: `ranges_put_together_are_the_whole_sort`, `numerics_have_one_unit_in_all_chunks` (seen to fail with a unit for each chunk), `many_rows_of_one_key_stay_together`, `ranges_have_about_as_many_rows_as_chunks` (crates/exec/src/ops/ranges_tests.rs) against the sort of one thread; `a_long_sort_has_helpers_of_its_own` (spread.rs), which also takes it alone within a small budget; the tests in src/ops/crew/steps/tests.rs (each step once, a stop, a panic). Times and the measurement beside short statements are below.
+- AC-241: `ranges_put_together_are_the_whole_sort`, `numerics_have_one_unit_in_all_chunks` (seen to fail with a unit for each chunk), `many_rows_of_one_key_stay_together`, `ranges_have_about_as_many_rows_as_chunks` (crates/exec/src/ops/ranges_tests.rs) against the sort of one thread, the last with one value and three in all rows; `a_long_sort_has_helpers_of_its_own` (spread.rs), which also takes it alone within a small budget; the tests in src/ops/crew/steps/tests.rs (each step once, a stop, a panic). Times and the measurement beside short statements are below.
 - AC-240: `scripts/gate.sh`, 97.6% line coverage of the crates changed and those that use them; `cargo mutants --in-diff` over all that this part adds or changes, 744 mutants in exec, bucket, sst, store, txn, gateway, node and wire. The gaps it showed have tests (among them that two workers' groups are added up at all, that a thread stands back, that a helper's long search ends with its query); [mutants.md](mutants.md) lists the rest with reasons.
 
 ## Measurements
@@ -29,9 +29,21 @@ One query over a million rows with 0 and 3 helpers (`ops -- helpers`, millisecon
 | 1,000 groups | 47 | 24.4 | 1.9 |
 | 100,000 groups | 117 | 77 | 1.5 |
 | hash join | 345 | 99 | 3.5 |
-| sort | 81 | 49 | 1.7 |
+| sort | 85.1 | 41.0 | 2.1 |
 
-The same million rows sorted through `psql`, the median of seven: `float8` 90 → 38 ms, `numeric` 186 → 76, `numeric desc, int` 173 → 66, `text` 180 → 91.
+A million rows sorted through `psql`, medians in milliseconds; "main" is the server before sorts had helpers. Where
+"alone" and "main" differ, ten more runs in alternating order did not repeat it (0.94 to 1.06), and the code is the same.
+
+| `order by` | main, alone | alone | 3 helpers |
+|---|---|---|---|
+| `int` | 141 | 130 | 71 |
+| `numeric` | 211 | 236 | 91 |
+| `numeric desc, int` | 199 | 196 | 90 |
+| `text`, eight bytes | 181 | 228 | 98 |
+| `text`, all beginning alike | 714 | 632 | 274 |
+| `float8` | 100 | 97 | 46 |
+| five values, `int` | 261 | 319 | 119 |
+| nearly all null, `int` | 268 | 232 | 118 |
 
 A long query among short statements (`mixed`, 2026-12-23; servers on three cores, the client on the fourth). Short is `select_pk`, or `tpcb_like` in the last row; its times are 99th percentiles in µs, the long query is counted in scans a second.
 
@@ -63,6 +75,6 @@ server, 6.7 → 10.6 beside key lookups (Postgres, which sorts with one thread h
 | with helpers | 1,133 | 3,086 | 8,065 | 11.1 |
 
 So the slowest hundredth of lookups waits 0.13 ms longer. Main without this change does no better (40 runs in turn:
-1,380 there, 1,174 here, in a noisier hour). It is mostly the store's lock, for which short statements wait more often
-when more scans run. Taken out: cutting a scan held it for 0.35 ms, and now lets others in after 32 keys. Tried
+1,380 there, 1,174 here, in a noisier hour). In traces of the scheduler and of futexes, waits for the
+store's lock cover 40 to 90% of the difference: more scans run, and short statements wait for them more often. Taken out: cutting a scan held it for 0.35 ms, and now lets others in after 32 keys. Tried
 without effect: scans that look for others every 8 rows instead of 32.

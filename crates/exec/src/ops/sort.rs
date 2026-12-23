@@ -90,7 +90,7 @@ impl Sort {
 
     /// Lets other threads help with a long one that keeps every row.
     pub(crate) fn with_helpers(mut self, shared: Option<&Arc<Shared>>) -> Sort {
-        self.shared = shared.filter(|_| self.bound.is_none()).cloned();
+        self.shared = shared.cloned();
         self
     }
 
@@ -201,9 +201,13 @@ impl Sort {
 
     /// The same with other threads' help; false if it is not for them.
     fn sort_helped(&mut self, cx: &Context<'_>) -> Result<bool> {
-        let Some(shared) = self.shared.as_ref().filter(|s| s.helpers.crew.idle() > 0) else {
+        let idle = |s: &&Arc<Shared>| s.helpers.crew.idle() > 0;
+        let Some(shared) = self.shared.as_ref().filter(idle) else {
             return Ok(false);
         };
+        if self.bound.is_some() {
+            return Ok(false);
+        }
         let rows = Rows {
             columns: std::mem::take(&mut self.rows),
             keys: Arc::clone(&self.keys),
@@ -218,9 +222,9 @@ impl Sort {
         }
         let (rows, order) = ranges::sort(rows, shared, &mut self.watch, cx)?;
         self.rows = rows.columns;
-        self.order = order.unwrap_or_default();
+        self.order = order;
         self.work.resize(self.order.len() * 4)?;
-        Ok(self.order.len() == self.kept)
+        Ok(true)
     }
 
     /// Keeps only the rows in `order`, in that order.

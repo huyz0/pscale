@@ -30,7 +30,7 @@ impl Crew for One {
     }
 }
 
-fn check(columns: Vec<Column>, keys: &[SortKey], len: usize) -> bool {
+fn check(columns: Vec<Column>, keys: &[SortKey], len: usize) {
     let source = MemSource::new();
     let budget = MemoryBudget::new(1 << 30);
     let cx = Context {
@@ -53,15 +53,13 @@ fn check(columns: Vec<Column>, keys: &[SortKey], len: usize) -> bool {
     sort_rows(&rows.keys(), len, &mut want, &mut Vec::new());
     let shared = shared(Arc::new(One::default()), &Arc::default());
     let (_, got) = sort(rows, &shared, &mut Watch::default(), &cx).unwrap();
-    assert!(got.as_ref().is_none_or(|g| *g == want), "{keys:?}");
-    got.is_some()
+    assert!(got == want, "{keys:?}");
 }
 
 /// Of every type, any way round, with and without nulls and a second key.
 #[test]
 fn ranges_put_together_are_the_whole_sort() {
     let mut rng = Rng::new(11);
-    let (mut helped, mut alone) = (0, 0);
     let kinds = TypeKind::ALL.into_iter().filter(|k| k.array().is_some());
     for kind in kinds.filter(|k| *k != TypeKind::Varchar && k.is_comparable()) {
         for round in 0..16 {
@@ -81,13 +79,9 @@ fn ranges_put_together_are_the_whole_sort() {
                 nulls_first: rng.chance(2),
             };
             let keys = [key(0), key(1)];
-            match check(columns, &keys[..1 + round % 2], len) {
-                true => helped += 1,
-                false => alone += 1,
-            }
+            check(columns, &keys[..1 + round % 2], len);
         }
     }
-    assert!(helped > 10 * 16 && alone < helped, "{helped} {alone}");
 }
 
 /// Few values, so that some have more rows than a chunk; and one, or none.
@@ -103,10 +97,10 @@ fn many_rows_of_one_key_stay_together() {
         };
         let first = column(&mut |r| Datum::Int8(r.below(values) as i64));
         let second = column(&mut |r| Datum::Int8(r.below(1 << 40) as i64));
-        assert!(check(vec![first.clone(), second], &keys, len));
-        assert!(check(vec![first], &keys[..1], len));
+        check(vec![first.clone(), second], &keys, len);
+        check(vec![first], &keys[..1], len);
         let nothing = column(&mut |_| Datum::Null);
-        assert!(check(vec![nothing], &keys[..1], len));
+        check(vec![nothing], &keys[..1], len);
     }
 }
 
@@ -139,25 +133,42 @@ fn numerics_have_one_unit_in_all_chunks() {
             })
             .collect();
         let column = Column::from_datums(SqlType::of(TypeKind::Numeric), &all).unwrap();
-        assert!(check(vec![column], &keys, all.len()));
+        check(vec![column], &keys, all.len());
     }
 }
 
+/// However many rows have one key, one step takes few of them: whoever takes it can leave soon.
 #[test]
 fn ranges_have_about_as_many_rows_as_chunks() {
-    let n = 40 * 1_024u64;
-    let chunks: Vec<Vec<Pair>> = (0..40)
-        .map(|c| (c..n).step_by(40).map(|k| (k * 7, k as u32)).collect())
-        .collect();
-    let ends = cuts(&chunks, 1_024);
-    assert!((38..=40).contains(&ends.len()), "{}", ends.len());
-    let mut last = 0;
-    for e in ends {
-        let rows = (e - last) / 7;
-        assert!((512..2_048).contains(&rows), "{rows}");
-        last = e;
+    let (len, each) = (40 * 1_024usize, 1_024);
+    let mut rng = Rng::new(9);
+    let column = |all: Vec<i64>| {
+        let all: Vec<Datum> = all.into_iter().map(Datum::Int8).collect();
+        Column::from_datums(SqlType::INT8, &all).unwrap()
+    };
+    let second = column((0..len).map(|_| rng.below(1 << 40) as i64).collect());
+    let keys = [0, 1].map(|c| SortKey::asc(Expr::Column(c)));
+    for values in [1, 3, 1 << 30] {
+        let first = column((0..len).map(|_| rng.below(values) as i64).collect());
+        let keys: Vec<Key<'_>> = [&first, &second].into_iter().zip(&keys).collect();
+        for ties in [&keys[1..], &[]] {
+            let chunks = (0..len as u32).collect::<Vec<u32>>();
+            let chunks = chunks.chunks(each).map(|c| {
+                let mut c: Vec<Pair> = Vec::from_iter(c.iter().map(|&r| {
+                    let Datum::Int8(v) = first.datum(r as usize) else {
+                        unreachable!("no nulls")
+                    };
+                    (v as u64, r)
+                }));
+                c.sort_unstable_by(|&a, &b| compare(ties, a, b));
+                c
+            });
+            let runs = Runs::cut(chunks.collect(), 0, ties, each);
+            assert!((38..=40).contains(&runs.len()), "{}", runs.len());
+            let sizes = (0..runs.len()).map(|i| runs.merge(i, ties).len());
+            let sizes: Vec<usize> = sizes.collect();
+            assert_eq!(sizes.iter().sum::<usize>(), len);
+            assert!(sizes.iter().all(|n| (256..2_048).contains(n)), "{sizes:?}");
+        }
     }
-    // A key ends one range at most.
-    let same = vec![vec![(5, 0); 4_096], vec![(9, 0); 4_096]];
-    assert_eq!(cuts(&same, 1_024), [5, 9]);
 }

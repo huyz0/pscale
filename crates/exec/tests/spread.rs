@@ -273,6 +273,20 @@ fn a_long_sort_has_helpers_of_its_own() {
         assert!(helped(1 << 30) > 0);
         if !scanned {
             assert_eq!(helped(3 << 20), 0);
+            // One that keeps the first rows only is taken alone, however many these are.
+            let q = Query {
+                init: vec![],
+                root: PhysicalPlan::Limit {
+                    input: Box::new(q.root.clone()),
+                    limit: Some(Expr::lit(Datum::Int8(66_000))),
+                    offset: None,
+                },
+            };
+            let crew = Simulated::new(1);
+            let helpers = Some(eager(Arc::clone(&crew) as _));
+            let got = query_answer(q, &src, helpers, 1 << 30);
+            assert!(got.0 == alone.0[..66_000], "{:?}", got.1);
+            assert_eq!(crew.helped.load(SeqCst), 0);
         }
     }
 }
