@@ -6,16 +6,20 @@
 //! - [`directory`] and [`open`]: a segment's files in locked memory, read from a pack or
 //!   being written.
 //! - [`memory`]: a database's budget for all of that.
+//! - [`index`]: one bucket's part of an index, open: it takes commits, answers searches, and
+//!   writes and merges segments.
 //! - [`set`]: which segments each index of a bucket has, and in what state it is: plain data
 //!   that the bucket's manifest will carry.
 
 pub mod directory;
+pub mod index;
 pub mod memory;
 pub mod open;
 pub mod pack;
 pub mod set;
 
 pub use directory::PackDirectory;
+pub use index::{Definition, IndexError, Refused, SearchIndex};
 pub use memory::{Memory, Room};
 pub use pack::{Pack, PackRef, PackWriter, Region};
 pub use pscale_sst::{Error, Keyring, Result};

@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pscale_sst::bound::Bound;
 
-pub use edit::{Refused, Seal, Why};
+pub use edit::{Merge, Refused, Seal, Why};
 pub use encode::MAX_BYTES;
 
 use crate::pack::{PackRef, Placed};
@@ -26,8 +26,8 @@ pub type IndexKey = (u64, u64);
 pub struct Segment {
     /// Where it is.
     pub at: Placed,
-    /// The row versions in it.
-    pub versions: u64,
+    /// Bytes of heap that an index takes for it while it is open, beside its files.
+    pub heap: u64,
 }
 
 impl Segment {
@@ -108,6 +108,8 @@ pub struct IndexSet {
     pub(crate) position: u64,
     /// How often the bucket went to another log: positions of different logs do not compare.
     pub(crate) log: u64,
+    /// What makes positions of different logs compare: see [`IndexSet::shift`].
+    pub(crate) shift: u64,
     /// The builds started so far, those of dropped indexes included.
     pub(crate) builds: u64,
     pub(crate) indexes: BTreeMap<IndexKey, Index>,
@@ -120,6 +122,7 @@ impl IndexSet {
             bucket,
             position,
             log: 0,
+            shift: 0,
             builds: 0,
             indexes: BTreeMap::new(),
         }
@@ -138,6 +141,12 @@ impl IndexSet {
     /// Tells the log that the position is in from those the bucket was in before.
     pub fn log(&self) -> u64 {
         self.log
+    }
+
+    /// With this added, modulo 2^64, a position of this log is no lower than any of the logs
+    /// before. Segments keep the position they reach that way.
+    pub fn shift(&self) -> u64 {
+        self.shift
     }
 
     /// The indexes, by database and id.

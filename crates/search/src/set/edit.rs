@@ -1,12 +1,24 @@
 //! The edits of an [`IndexSet`].
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use pscale_sst::bound::Bound;
 use pscale_sst::{Error, Result};
 
 use super::{Index, IndexKey, IndexSet, MAX_BYTES, MAX_SEGMENTS, Segment, State};
 use crate::pack::PackRef;
+
+/// Segments that were merged into one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Merge {
+    /// The [`Segment::id`]s of those it takes the place of, which follow one another.
+    pub sources: Vec<(PackRef, u64)>,
+    /// What it wrote.
+    pub merged: Segment,
+    /// The horizon it was written under.
+    pub horizon: u64,
+}
 
 /// What an index sealed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -25,6 +37,10 @@ pub struct Seal {
     pub segments: Vec<Segment>,
     /// The horizon they were sealed under.
     pub horizon: u64,
+    /// The merge that the instance searched when it sealed, if the set lacks it. A merge leaves
+    /// out what ended by its horizon, so these segments do not say that it ended: with the
+    /// merge's sources they would bring it back.
+    pub merge: Option<Merge>,
 }
 
 /// Why a fold left out a seal.
@@ -59,13 +75,37 @@ pub type Bounds = (Option<Bound>, Option<Bound>);
 const SEGMENT_BYTES: usize = 60;
 const INDEX_BYTES: usize = 80;
 /// What a set without indexes encodes to at most.
-const SET_BYTES: usize = 80;
+const SET_BYTES: usize = 100;
 /// What indexes and segments may bring the set to: half of what it may encode to. The rest is
 /// for the bounds that splits add.
 const BUDGET: usize = MAX_BYTES / 2;
 
 impl Index {
+    /// Where the sources of `merge` are.
+    fn sources(&self, merge: &Merge) -> Option<Range<usize>> {
+        let n = merge.sources.len();
+        let mut runs = self.segments.windows(n.max(1));
+        let is = |run: &[Segment]| {
+            run.iter()
+                .map(Segment::id)
+                .eq(merge.sources.iter().copied())
+        };
+        let first = runs.position(is)?;
+        Some(first..first + n)
+    }
+
+    fn replace(&mut self, sources: Range<usize>, merge: &Merge) {
+        self.segments.splice(sources, [merge.merged]);
+        self.horizon = self.horizon.max(merge.horizon);
+    }
+
+    /// Takes in a seal that [`Index::follows`] and [`Index::grows`] have seen.
     fn attach(&mut self, seal: Seal) {
+        if let Some(merge) = &seal.merge
+            && let Some(sources) = self.sources(merge)
+        {
+            self.replace(sources, merge);
+        }
         self.segments.extend(seal.segments);
         self.horizon = self.horizon.max(seal.horizon);
         self.reached = seal.to;
@@ -73,9 +113,22 @@ impl Index {
     }
 
     /// Whether `seal` is of this build and holds just the commits of `log` that it lacks up to
-    /// `position`.
+    /// `position`, and what it merged is here.
     fn follows(&self, seal: &Seal, log: u64, position: u64) -> bool {
         (seal.build, seal.log, seal.from, seal.to) == (self.build, log, self.reached, position)
+            && seal
+                .merge
+                .as_ref()
+                .is_none_or(|m| self.sources(m).is_some())
+    }
+
+    /// How many segments more it has with `seal`: none if there are fewer.
+    fn grows(&self, seal: &Seal) -> usize {
+        let merged = seal
+            .merge
+            .as_ref()
+            .map_or(0, |m| m.sources.len().saturating_sub(1));
+        seal.segments.len().saturating_sub(merged)
     }
 
     /// The bytes it takes at most.
@@ -180,7 +233,7 @@ impl IndexSet {
             let Some(seal) = seal else {
                 continue;
             };
-            let more = seal.segments.len();
+            let more = index.grows(&seal);
             if !index.follows(&seal, log, position) {
                 refused.push((key, Why::Stale));
             } else if index.segments.len() + more > MAX_SEGMENTS || more * SEGMENT_BYTES > spare {
@@ -203,32 +256,18 @@ impl IndexSet {
         if index.state == State::Invalid || !index.behind || !index.follows(&seal, log, position) {
             return Err(Error::Stale("the search index did not wait for this seal"));
         }
-        self.has_room(&self.indexes[&key], seal.segments.len())?;
+        let more = index.grows(&seal);
+        self.has_room(&self.indexes[&key], more)?;
         self.index(key)?.attach(seal);
         Ok(())
     }
 
-    /// `merged`, written under `horizon`, takes the place of `sources`, segments that follow one
-    /// another.
-    pub fn merge(
-        &mut self,
-        key: IndexKey,
-        sources: &[(PackRef, u64)],
-        merged: Segment,
-        horizon: u64,
-    ) -> Result<()> {
-        if sources.is_empty() {
-            return Err(Error::Internal("a merge of no search segments"));
-        }
+    /// What a merge wrote takes the place of its sources.
+    pub fn merge(&mut self, key: IndexKey, merge: &Merge) -> Result<()> {
         let index = self.index(key)?;
-        let mut runs = index.segments.windows(sources.len());
-        let first = runs
-            .position(|run| run.iter().map(Segment::id).eq(sources.iter().copied()))
-            .ok_or(Error::Stale("the merged search segments are gone"))?;
-        index
-            .segments
-            .splice(first..first + sources.len(), [merged]);
-        index.horizon = index.horizon.max(horizon);
+        let sources = index.sources(merge);
+        let sources = sources.ok_or(Error::Stale("the merged search segments are gone"))?;
+        index.replace(sources, merge);
         Ok(())
     }
 
@@ -286,6 +325,10 @@ impl IndexSet {
             }
             index.reached = position;
         }
+        self.shift = self
+            .shift
+            .wrapping_add(self.position)
+            .wrapping_sub(position);
         self.position = position;
         self.log += 1;
     }
@@ -295,7 +338,7 @@ impl IndexSet {
     /// this bucket's until a merge. Refused when the bounds are too many bytes for one set.
     pub fn split(&self, child: u64, mut bounds: BTreeMap<IndexKey, Bounds>) -> Result<IndexSet> {
         let mut set = IndexSet::new(child, self.position);
-        (set.log, set.builds) = (self.log, self.builds);
+        (set.log, set.shift, set.builds) = (self.log, self.shift, self.builds);
         for (&key, index) in &self.indexes {
             let Some((start, end)) = bounds.remove(&key) else {
                 continue;

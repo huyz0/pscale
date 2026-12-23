@@ -14,7 +14,7 @@ fn largest(n: u64) -> Segment {
                 table: u32::MAX,
             },
         },
-        versions: u64::MAX,
+        heap: u64::MAX,
     }
 }
 
@@ -200,9 +200,9 @@ struct Raw {
 
 /// A signed set at position 20 with 5 builds and `packs` packs, all in the first.
 fn by_hand(packs: &[u8], indexes: &[Raw]) -> Vec<u8> {
-    let mut out = b"PSIX\x01".to_vec();
+    let mut out = b"PSIX\x02".to_vec();
     let put = |out: &mut Vec<u8>, of: &[u64]| of.iter().for_each(|v| put_varint(out, *v));
-    put(&mut out, &[7, 20, 0, 5, packs.len() as u64]);
+    put(&mut out, &[7, 20, 0, 0, 5, packs.len() as u64]);
     for p in packs {
         out.push(7);
         out.extend_from_slice(&[*p; 16]);
@@ -350,7 +350,7 @@ fn a_thousand_indexes_of_ten_segments_take_a_megabyte_at_most() {
                     table: 700,
                 },
             },
-            versions: 1 << 24,
+            heap: 1 << 24,
         });
         set.complete(key, build, segments.collect()).unwrap();
     }
