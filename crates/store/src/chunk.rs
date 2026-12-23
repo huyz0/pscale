@@ -148,8 +148,9 @@ impl Chunk {
         }
     }
 
-    /// Gives up the files a scan holds open and the pages of its rows, for one that rests for long
-    /// (a suspended portal): it goes on after the last row all the same.
+    /// Gives up its place in the files as well, so that those a merge replaced can be deleted, for
+    /// a scan that rests for long: it goes on after the last row all the same, but reads as one
+    /// that begins there.
     pub fn rest(&mut self) {
         self.keep();
         self.merge = None;

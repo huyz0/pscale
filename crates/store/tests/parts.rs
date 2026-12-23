@@ -274,6 +274,8 @@ fn a_scan_of_another_nodes_rows_comes_in_chunks() {
                     if rows > N / 2 {
                         // A portal that rests, and one that goes elsewhere in between.
                         c.rest();
+                    } else {
+                        c.pause();
                     }
                     get(&at, v, &k(5)).await.unwrap();
                 }

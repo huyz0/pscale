@@ -51,7 +51,8 @@ else here has a measured downside, so nothing else has a switch.
 - AC-257: `flush/rows` and `flush/tiny` take at least 10% less time than before, `compact/*` no more.
 - AC-258: A suspended portal holds no page of the cache, whatever operators and helpers its query has,
   nor does a scan served to another node between two chunks. Each reads on from where it was, and a
-  scan so paused makes the requests it would have made without while the cache keeps its blocks.
+  scan so paused makes the requests it would have made without while the cache keeps its blocks. It
+  keeps its files, as before: those a merge replaced stay on this node until it goes on or closes.
 
 ## Performance budget
 
