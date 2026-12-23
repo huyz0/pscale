@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use super::{Job, Shared, Task, Turn, Watch, begin};
 use crate::batch::{Batch, Column};
 use crate::error::Result;
+use crate::expr::Expr;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::ops::{BoxedOp, Context, Operator, Wanted};
 use crate::types::Schema;
@@ -216,6 +217,10 @@ impl Operator for Gather {
 
     fn expect(&mut self, rows: usize) {
         self.op.expect(rows);
+    }
+
+    fn fields(&mut self, column: usize, names: Vec<Expr>) {
+        self.op.fields(column, names);
     }
 
     fn finds(&self, columns: &[Option<usize>]) -> bool {

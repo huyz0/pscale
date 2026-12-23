@@ -11,6 +11,7 @@ mod basic;
 mod crew;
 mod cut;
 mod expand;
+mod fields;
 mod gate;
 mod hash;
 mod join;
@@ -125,6 +126,10 @@ pub trait Operator {
     /// Says, between batches, that rows outside `cut` are no longer wanted. They may still come:
     /// an operator that cannot tell, or that would have to fail on such a row, takes no notice.
     fn cut(&mut self, _cut: Cut) {}
+
+    /// Says, before the first batch, that of the `jsonb` documents in output column `column` only the fields
+    /// that `names` name are read (a key, or an object with those keys). The others may be left out.
+    fn fields(&mut self, _column: usize, _names: Vec<Expr>) {}
 }
 
 /// An operator tree ready to run.
@@ -408,11 +413,12 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
         PhysicalPlan::Filter { input, predicate } => {
             Box::new(Filter::new(child(0, input)?, predicate.clone()))
         }
-        PhysicalPlan::Project { input, exprs } => Box::new(Project::new(
-            child(0, input)?,
-            exprs.iter().map(|(e, _)| e.clone()).collect(),
-            schema,
-        )),
+        PhysicalPlan::Project { input, exprs } => {
+            let mut input = child(0, input)?;
+            let exprs: Vec<Expr> = exprs.iter().map(|(e, _)| e.clone()).collect();
+            fields::tell(&mut input, &exprs);
+            Box::new(Project::new(input, exprs, schema))
+        }
         PhysicalPlan::Expand {
             input,
             carry,
@@ -436,10 +442,12 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             let funcs = aggs.iter().map(|(a, _)| a);
             let parts = agg::adds_up(keys.clone(), funcs.clone(), &node.children[0].schema)?;
             let shared = with.shared.filter(|_| parts && crew::spreads(input));
-            let input = match shared {
+            let mut input = match shared {
                 Some(_) => child(0, input)?,
                 None => whole(0, input)?,
             };
+            let read = keys.clone().chain(funcs.clone().flat_map(fields::of_agg));
+            fields::tell(&mut input, read);
             let (keys, funcs) = (keys.cloned().collect(), funcs.cloned().collect());
             let agg = HashAggregate::new(input, keys, funcs, schema, budget)?;
             Box::new(agg.with_helpers(shared))

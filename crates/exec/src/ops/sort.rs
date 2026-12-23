@@ -10,6 +10,7 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use super::crew::{Shared, Watch};
+use super::fields::pass;
 use super::order::{compare_at, sort_rows};
 use super::ranges::{self, Rows};
 use super::{BoxedOp, Context, Cut, OUT_ROWS, Operator};
@@ -245,6 +246,11 @@ impl Sort {
 impl Operator for Sort {
     fn schema(&self) -> &Arc<Schema> {
         &self.schema
+    }
+
+    fn fields(&mut self, column: usize, names: Vec<Expr>) {
+        let keys = self.keys.iter().map(|k| &k.expr);
+        pass(&mut *self.input, keys, column, names);
     }
 
     fn bound(&mut self, rows: u64) {

@@ -22,6 +22,7 @@ use pscale_exec::plan::{IndexRef, PhysicalPlan, Query, TableRef};
 use pscale_exec::testgen::Rng;
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::testgen::suite;
+use pscale_exec::types::jsonb::{Builder, Item, Shape};
 use pscale_exec::types::{Datum, Field, Numeric, SqlType, TypeKind};
 
 #[test]
@@ -413,4 +414,80 @@ fn a_query_given_up_halfway_gives_everything_back() {
             }
         }
     });
+}
+
+/// Helpers read of documents what the query does, and no more: here the rest of each is damaged.
+#[test]
+fn helpers_read_the_same_fields_of_documents() {
+    let t = TableRef {
+        id: 1,
+        name: "t".into(),
+        columns: vec![
+            Field::new("id", SqlType::INT8, false),
+            Field::new("d", SqlType::JSONB, true),
+        ],
+        primary_key: vec![0],
+    };
+    let rows: Vec<Vec<Datum>> = (0..20_000)
+        .map(|i| {
+            let a = (i % 90).to_string();
+            let mut b = Builder::new(None);
+            b.begin(Shape::Object).unwrap();
+            for s in [b"a", a.as_bytes(), b"z", &[0xff; 999]] {
+                b.copy(Item::string(s)).unwrap();
+            }
+            b.end();
+            vec![Datum::Int8(i), b.build().unwrap()]
+        })
+        .collect();
+    let mut src = MemSource::new();
+    src.insert(&t, &rows).unwrap();
+    let src = Arc::new(src.with_parts(1_000));
+    let field = |key: &str| Expr::Func {
+        func: Func::by_oid(3214).unwrap(),
+        args: vec![Expr::col(1), Expr::lit(Datum::Text(key.into()))],
+    };
+    let scan = || {
+        Box::new(PhysicalPlan::SeqScan {
+            table: t.clone(),
+            projection: vec![0, 1],
+            filter: None,
+        })
+    };
+    let of = |key| {
+        [
+            PhysicalPlan::Project {
+                input: scan(),
+                exprs: vec![(field(key), "a".into())],
+            },
+            PhysicalPlan::HashAggregate {
+                input: scan(),
+                group_by: vec![],
+                aggs: vec![(AggExpr::new(AggFunc::Max, Some(field(key))), "m".into())],
+            },
+            // This one takes the rows in their order, from one thread.
+            PhysicalPlan::HashAggregate {
+                input: scan(),
+                group_by: vec![],
+                aggs: vec![(
+                    AggExpr::new(AggFunc::ArrayAgg, Some(field(key))),
+                    "m".into(),
+                )],
+            },
+        ]
+    };
+    let mut helped = 0;
+    for (key, fails) in [("a", false), ("z", true)] {
+        for (i, plan) in of(key).iter().enumerate() {
+            for seed in 0..8 {
+                let alone = answer(plan, &src, None, 1 << 30);
+                let crew = Simulated::new(seed);
+                let got = answer(plan, &src, Some(eager(Arc::clone(&crew) as _)), 1 << 30);
+                assert_eq!(alone.1.is_some(), fails, "{key} {i}: {:?}", alone.1);
+                compare(&format!("{key} {i} seed {seed}"), plan, &alone, &got);
+                helped += crew.helped.load(SeqCst);
+            }
+        }
+    }
+    assert!(helped > 100, "{helped}");
 }

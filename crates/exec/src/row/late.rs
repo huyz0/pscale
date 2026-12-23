@@ -1,8 +1,10 @@
 //! Rows read for a filter: the columns it reads of every row, the others of those it keeps.
 
-use super::Block;
+use std::sync::Arc;
+
 use super::block::keep;
 use super::prefix::Prefix;
+use super::{Block, Fields};
 use crate::batch::Column;
 use crate::error::Result;
 use crate::ops::RowCursor;
@@ -29,8 +31,13 @@ pub struct Late {
 
 impl Late {
     /// For rows of `schema`, whose `wanted` columns will be read, the `tested` ones among them
-    /// by a filter; none without one.
-    pub fn new(schema: &[Field], wanted: &[bool], tested: &[bool]) -> Late {
+    /// by a filter; none without one. Of the documents in a column with `fields` it reads those alone.
+    pub fn new(
+        schema: &[Field],
+        wanted: &[bool],
+        tested: &[bool],
+        fields: &[Option<Arc<Fields>>],
+    ) -> Late {
         let end = tested.iter().rposition(|t| *t).map_or(0, |i| i + 1);
         let last = wanted.iter().rposition(|w| *w).map_or(0, |i| i + 1);
         // What a walk of the columns after those that the filter reads costs, in narrow ones.
@@ -45,8 +52,8 @@ impl Late {
         let prefix = end <= Prefix::MOST && schema.iter().take(end).all(|f| cost(f) == 1);
         let filters = end > 0 && spared >= WORTH[usize::from(!prefix)];
         Late {
-            all: Block::new(schema, wanted),
-            tested: filters.then(|| Block::new(schema, tested)),
+            all: Block::new(schema, wanted).with_fields(fields),
+            tested: filters.then(|| Block::new(schema, tested).with_fields(fields)),
             apart: filters,
         }
     }
