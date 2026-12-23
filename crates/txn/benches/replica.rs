@@ -12,11 +12,14 @@ use std::alloc::System;
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use leader::{DB, Leader};
+use leader::Leader;
 use pscale_sim::SimTime;
 use pscale_txlog::GroupId;
 use pscale_txn::{BeginOptions, Commit, CommitLog, CommitRecord, Engine, Isolation, Step};
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
+
+/// The database whose rows are written.
+const DB: u64 = 11;
 
 #[global_allocator]
 static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;

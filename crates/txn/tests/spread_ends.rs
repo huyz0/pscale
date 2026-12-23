@@ -10,6 +10,9 @@ use groups::*;
 use pscale_txn::{Branch, LockMode, Message, Say, WaitPolicy};
 use three::*;
 
+/// The database of every key.
+const DB: u64 = pscale_txn::SPREAD | 10;
+
 /// Two parts, each with a write of key 1.
 fn two(s: &mut Groups) -> [Branch; 2] {
     s.kept = vec![name(1)];

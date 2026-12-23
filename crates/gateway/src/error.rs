@@ -114,6 +114,10 @@ impl From<StoreError> for Failure {
             StoreError::Stopped | StoreError::NotServing => {
                 PgError::fatal(code, e.to_string()).into()
             }
+            StoreError::Txn(e @ TxnError::ClockUnbounded) => {
+                let hint = "Start this node with --clock-error to write to a spread database.";
+                Failure::from(PgError::error(code, e.message())).with_hint(hint)
+            }
             StoreError::Txn(e) if e != TxnError::NoSuchTxn => {
                 PgError::error(code, e.message()).into()
             }

@@ -11,6 +11,9 @@ use pscale_txn::{LockMode, Place, Probe};
 use three::*;
 use txns::*;
 
+/// The database of every key.
+const DB: u64 = pscale_txn::SPREAD | 10;
+
 /// `n` transactions in a ring over `n` groups: each holds key 1 of its own and waits for the next's.
 /// All look for a deadlock at once, or only the last to wait.
 fn ring(n: u64, all: bool) -> (Groups, Txns) {

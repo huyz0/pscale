@@ -5,6 +5,10 @@
 mod three;
 
 use three::*;
+
+/// The database of every key.
+const DB: u64 = 10;
+
 #[test]
 fn a_window_that_fills_on_submit_is_proposed_and_acknowledged() {
     // Every record fills its window, so the node proposes it inside the commit call, before

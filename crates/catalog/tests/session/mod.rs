@@ -106,7 +106,7 @@ impl Session {
 pub async fn fresh() -> (Store, Arc<Database>) {
     let store = open(&Disk::default());
     let dir = Directory::open(store.clone()).await.unwrap();
-    let home = dir.create("d", |_| 1).await.unwrap();
+    let home = dir.create("d", false, |_| 1).await.unwrap();
     let db = Arc::new(Database::open(store.clone(), home.id).await.unwrap());
     (store, db)
 }

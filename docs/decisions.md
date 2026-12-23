@@ -2565,7 +2565,8 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   database, once their manifests are loaded; from then on all of them keep what it needs. A READ ONLY
   transaction looks for no conflicts, so only the horizon counts for it. One below is refused with `40001` (FR-X2). A READ COMMITTED statement refused so before it
   wrote or sent anything is run again at a fresh snapshot; one that had fails. A spread database's groups try to keep versions, moved rows and
-  the horizon for `snapshot_keep` (60 s), but let go earlier rather than refuse a commit for memory.
+  the horizon for `snapshot_keep` (60 s), but let go earlier rather than refuse a commit for memory. A process
+  keeps nothing for it before a spread database is first read or written there, so that servers without one do not pay.
 - **Real-time order by commit wait, not read restarts.** Timestamps start from the clock's latest time; a
   commit is neither answered nor visible until the clock's earliest time passes it. This applies to every
   commit of a spread database, one-group ones too, and to what a new leader replays. A spread
@@ -3065,6 +3066,11 @@ session run, and how do a database's tables come to lie in several groups?
   `--max-offset` is. `max_offset` itself stands in the cluster file, so all nodes have the same, and a node
   whose bound is over 80% of it does not start (OQ-7): a new leader's floor rests on both. Reading ClockBound replaces it where there is one (OQ-7). Without either, a spread
   database is read-only.
+- **A leader without a bound still shows what others committed,** or a restart without the option would stop every
+  database of the group. No commit is more than six `max_offset` ahead of true time when a node first sees
+  it: a leader commits or prepares only while its clock is at most 4.4 ahead of its latest time (OQ-65), which is at most
+  1.6 ahead of true time. So every clock is past a commit once six `max_offset` went by since, by
+  the clock of the leader that waits: one that is set forward meanwhile shows it too early. Only the order in real time rests on this.
 
 **Evidence**
 - The gateway and the catalog reach rows only through `Store::begin` and `Txn`: nothing above needs to

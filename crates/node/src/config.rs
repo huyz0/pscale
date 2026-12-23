@@ -1,6 +1,7 @@
 //! How a node runs, and why it does not.
 
 use std::path::PathBuf;
+use std::time::Duration;
 use std::{fmt, io};
 
 use pscale_store::StoreError;
@@ -60,6 +61,8 @@ pub struct Config {
     pub direct: bool,
     /// The sessions' settings.
     pub sql: pscale_gateway::Settings,
+    /// How far this machine's clock is from true time at most, if that is known.
+    pub clock_error: Option<Duration>,
     /// The other nodes, if it has any.
     pub cluster: Option<Membership>,
 }
@@ -90,6 +93,7 @@ impl Default for Config {
             cache: Close::default(),
             direct: true,
             sql: pscale_gateway::Settings::default(),
+            clock_error: None,
             cluster: None,
         }
     }

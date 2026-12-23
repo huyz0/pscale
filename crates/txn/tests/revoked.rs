@@ -7,6 +7,9 @@ use groups::*;
 use pscale_txn::{Message, Say};
 use three::*;
 
+/// The database of every key.
+const DB: u64 = pscale_txn::SPREAD | 10;
+
 /// AC-20: the key is revoked in the group that decides or in the other, before its prepare or once it is
 /// prepared, on its leader, on a follower or on all.
 #[test]

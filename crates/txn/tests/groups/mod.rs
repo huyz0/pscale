@@ -79,8 +79,6 @@ impl Groups {
         };
         for (i, t) in s.g.iter_mut().enumerate() {
             t.error = Some(Duration::from_millis(4));
-            // As the runtime does before anything is served.
-            t.reps.iter_mut().for_each(|r| r.set_spread(DB, true));
             // The one that decides is behind the rest.
             t.ahead = Duration::from_millis(4 * i.min(1) as u64);
         }

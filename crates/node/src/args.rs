@@ -1,6 +1,7 @@
 //! The binary's command line.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use crate::{Certificates, Close, ClusterFile, Config, Membership, Objects};
 
@@ -28,8 +29,12 @@ Usage: pscale --data DIR [options]
   --cache-disk MB         disk for them, in the data directory: 128 or more (default none)
   --unlocked-cache        go on where the process may not lock the cache in memory, so that
                           the system may swap it out
+  --clock-error US        this machine's clock is never further from true time than so many
+                          microseconds: vouched for by you, needed to write to databases
+                          spread over groups
   --cluster FILE          serve with other nodes: the file names them, a line each,
-                          \"node ID HOST:PORT ZONE\" and \"group ID NODE...\", and is the same on all;
+                          \"node ID HOST:PORT ZONE\" or \"group ID NODE...\", and is the same on all;
+                          \"max_offset US\" says how far clocks may be apart (default 10000);
                           it needs all of --node, --cluster-key and the three --peer files
   --node N                which of the file's nodes this is
   --cluster-key FILE      32 random bytes, the same on all nodes: what is stored is sealed under them
@@ -156,6 +161,10 @@ impl Args {
                 "--threads" => c.threads = Some(number(&name, &value()?)?),
                 "--query-memory" => c.sql.query_memory = megabytes(&name, &value()?)?,
                 "--data-memory" => c.data_memory = megabytes(&name, &value()?)?,
+                "--clock-error" => {
+                    let micros = number(&name, &value()?)? as u64;
+                    c.clock_error = Some(Duration::from_micros(micros));
+                }
                 "--store" => c.objects = Some(Objects::connect(&value()?, &env, &read)?),
                 "--cache-memory" => c.cache.memory = megabytes(&name, &value()?)?,
                 "--cache-disk" => {
@@ -243,6 +252,7 @@ mod tests {
             "--cache-disk=128",
             "--unlocked-cache",
             "--store=s3://rows",
+            "--clock-error=200",
         ]);
         assert_eq!(
             (&*c.listen, &*c.user, &*c.database),
@@ -254,6 +264,7 @@ mod tests {
         );
         assert_eq!(c.sql.max_connections, 7);
         assert_eq!((c.sql.query_memory, c.data_memory), (3 << 20, 4 << 20));
+        assert_eq!(c.clock_error, Some(Duration::from_micros(200)));
         let close = &c.cache;
         assert_eq!(
             (close.memory, close.disk, close.unlocked),

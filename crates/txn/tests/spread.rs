@@ -9,6 +9,9 @@ use groups::*;
 use pscale_txn::{Branch, LockMode, Message, Say};
 use three::*;
 
+/// The database of every key.
+const DB: u64 = pscale_txn::SPREAD | 10;
+
 /// All groups say the same, and what the client heard; whether it committed.
 fn agreed(s: &Groups, parts: &[Branch], what: &str) -> bool {
     let all: Vec<_> = (0..s.g.len()).map(|g| s.newest(g, 1)).collect();

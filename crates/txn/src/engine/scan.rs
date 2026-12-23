@@ -74,7 +74,8 @@ impl Engine {
 
     /// Scans `[start, end)` in key order until `visit` breaks, seeing the newest committed
     /// version of each key and all of `id`'s own writes, whatever its snapshot: an index build
-    /// under the table's lock, and catalog lookup. SSI does not track it. [`Memory::Below`] as
+    /// under the table's lock, and catalog lookup. SSI does not track it. In a spread database it
+    /// waits as [`Engine::wait_for_newest`] does. [`Memory::Below`] as
     /// for [`Engine::scan_at`]; the chunks are read at [`Engine::newest`].
     pub fn scan_latest(
         &mut self,
@@ -82,13 +83,19 @@ impl Engine {
         start: Bound<&[u8]>,
         end: Bound<&[u8]>,
         mut visit: impl FnMut(&[u8], &[u8]) -> ControlFlow<()>,
-    ) -> Result<Memory<()>, TxnError> {
+    ) -> Result<Step<Memory<()>>, TxnError> {
         self.active(id)?.writes.put_in_order();
+        if let Bound::Included(first) | Bound::Excluded(first) = start
+            && Self::is_spread(first)
+            && let Some(w) = self.committing_in(id, start, end, Timestamp::MAX)
+        {
+            return Ok(self.wait_for_commit(id, w));
+        }
         if let Some(base) = self.data.scan_base(start, end, Timestamp::MAX) {
-            return Ok(Memory::Below(base));
+            return Ok(Step::Done(Memory::Below(base)));
         }
         self.merge(id, start, end, Self::newest(), live(&mut visit));
-        Ok(Memory::Has(()))
+        Ok(Step::Done(Memory::Has(())))
     }
 
     /// The view that sees the newest commits, those after it too, and all of its transaction's
@@ -138,7 +145,9 @@ impl Engine {
             return Ok(Memory::Below(base));
         }
         assert!(self.data.is_one(start, end), "a scan stays in one bucket");
-        if view.ts < Timestamp::MAX
+        let of_spread =
+            matches!(start, Bound::Included(k) | Bound::Excluded(k) if Self::is_spread(k));
+        if (view.ts < Timestamp::MAX || of_spread)
             && let Some(w) = self.committing_in(id, start, end, view.ts)
         {
             return Err(w);

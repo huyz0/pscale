@@ -8,6 +8,9 @@ use pscale_fold::{Installed, Record, Tenure};
 use pscale_txn::{Layout, Memory};
 use three::*;
 
+/// The database of every key.
+const DB: u64 = 10;
+
 const BUCKET: u64 = 3;
 
 /// Three nodes whose rows are in files, and the one that leads them.

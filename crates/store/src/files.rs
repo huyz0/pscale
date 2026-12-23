@@ -123,7 +123,7 @@ impl Store {
             return None;
         }
         let g = &mut g.groups[self.at];
-        g.replica.advance(self.all.clock.now());
+        self.all.clock.tell(&mut g.replica);
         let tenure = g.replica.tenure().cloned()?;
         let (now, folded) = (g.replica.now(), g.replica.folded(bucket) > 0);
         let pace = self.files().pace(bucket, |p| {
@@ -209,7 +209,7 @@ impl<'a> BucketHost<'a> {
                 return Err(FoldError::Over);
             }
             let at = self.store.at;
-            g.groups[at].replica.advance(self.store.all.clock.now());
+            self.store.all.clock.tell(&mut g.groups[at].replica);
             let id = g.of(at, submit);
             let waiter = Arc::<Waiter>::default();
             if let Some(id) = id {
@@ -248,7 +248,7 @@ impl Host for BucketHost<'_> {
     fn work(&self) -> Work {
         let mut g = self.store.lock();
         let replica = &mut g.groups[self.store.at].replica;
-        replica.advance(self.store.all.clock.now());
+        self.store.all.clock.tell(replica);
         let work = replica.fold_work(self.bucket);
         work.expect("the layout's bucket")
     }

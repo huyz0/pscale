@@ -10,7 +10,7 @@ use pscale_clock::{Bounds, Timestamp};
 use pscale_sim::SimTime;
 use pscale_txn::{Commit, Settings, Step, TxnError};
 
-const DB: u64 = 5;
+const DB: u64 = pscale_txn::SPREAD | 5;
 
 /// Of database [`DB`].
 fn key(k: u8) -> [u8; 9] {
@@ -48,10 +48,11 @@ fn a_doubt_about_one_key_stops_no_commit_of_another() {
     }
 }
 
-/// A node learns from a prepare that its database is spread, before anyone says so.
+/// Whoever replayed a prepare knows that its database is spread.
 #[test]
 fn a_replayed_prepare_makes_its_database_a_spread_one() {
     let mut b = Bench::new();
+    tick(&mut b, 100);
     let t = b.begin(RC);
     b.write(t, &key(1), Some(b"1"));
     let p = b.prepare(t, 9);
@@ -67,7 +68,6 @@ fn a_replayed_prepare_makes_its_database_a_spread_one() {
 #[test]
 fn a_commit_that_waits_is_charged_until_it_is_told() {
     let mut b = Bench::new();
-    b.e.set_spread(DB, true);
     tick(&mut b, 100);
     let before = b.e.memory_bytes();
     let t = b.begin(RC);
@@ -85,7 +85,6 @@ fn a_commit_that_waits_is_charged_until_it_is_told() {
 fn a_leader_deposed_tells_of_no_commit() {
     for past_before in [true, false] {
         let mut b = Bench::new();
-        b.e.set_spread(DB, true);
         tick(&mut b, 100);
         let t = b.begin(RC);
         b.write(t, &key(1), Some(b"1"));
@@ -141,6 +140,32 @@ fn a_clock_as_far_ahead_as_can_be_prepares() {
         b.prepare(u, 9);
         b.e.resolve(outcome(u, 9, Some(far)), 10).unwrap();
         let r = b.e.prepare(t, parts(t, &[]), |_| {});
+        assert_eq!(r.err(), refused.then_some(TxnError::ClockTooFar), "{past}");
+    }
+}
+
+/// Nor does it commit in one group what other groups' transactions may read: whoever waits until
+/// that is shown would wait long. A database of this group alone goes on.
+#[test]
+fn a_clock_too_far_ahead_commits_nothing_of_a_spread_database() {
+    for (past, db, refused) in [(0, DB, false), (1, DB, true), (1, 7, false)] {
+        let mut b = Bench::new();
+        let t = b.begin(RC);
+        let k = [&db.to_be_bytes()[..], b"a"].concat();
+        b.write(t, &k, Some(b"2"));
+        let far = ms(b.ms) + Settings::default().max_offset * 44 / 10 + Duration::from_micros(past);
+        let far = Timestamp::from_parts(far.as_nanos() / 1_000, 0);
+        let u = b.begin_at(RC);
+        b.write(u, b"b", Some(b"2"));
+        b.prepare(u, 9);
+        b.e.resolve(outcome(u, 9, Some(far)), 10).unwrap();
+        // A clock that is right, as it stood.
+        let now = ms(b.ms);
+        b.e.advance_within(Bounds {
+            earliest: now,
+            latest: now,
+        });
+        let r = b.e.commit(t, &mut b.log);
         assert_eq!(r.err(), refused.then_some(TxnError::ClockTooFar), "{past}");
     }
 }

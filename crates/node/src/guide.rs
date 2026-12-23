@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use pscale_catalog::Home;
-use pscale_gateway::{Asked, DIRECTORY, Databases, Elsewhere, Gateway};
+use pscale_gateway::{Asked, DIRECTORY, Databases, Elsewhere, Gateway, Wanted};
 use pscale_relay::Nodes;
 use pscale_rpc::Channel;
 use pscale_store::Store;
@@ -182,8 +182,8 @@ impl Guide {
             Question::Serves(_) if here.is_some_and(Store::serves) => Ok(Answer::Yes),
             Question::Serves(_) => Ok(not_here()),
             Question::Find(name) => databases.find_here(name).await.map(Answer::Found),
-            Question::Create(name, anchor) => {
-                let made = databases.create_here(name, *anchor).await;
+            Question::Create(name, wanted) => {
+                let made = databases.create_here(name, *wanted).await;
                 made.map(|()| Answer::Yes)
             }
         };
@@ -239,8 +239,8 @@ impl Elsewhere for Directory {
         })
     }
 
-    fn create<'a>(&'a self, name: &'a str, anchor: Option<u64>) -> Asked<'a, ()> {
-        let q = Question::Create(name.into(), anchor);
+    fn create<'a>(&'a self, name: &'a str, wanted: Wanted) -> Asked<'a, ()> {
+        let q = Question::Create(name.into(), wanted);
         Box::pin(async move { self.0.directory(q, CREATE).await.map(|_| ()) })
     }
 }

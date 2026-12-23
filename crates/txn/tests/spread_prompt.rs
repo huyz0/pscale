@@ -9,6 +9,9 @@ use groups::*;
 use pscale_txn::{Branch, Say, Standing};
 use three::*;
 
+/// The database of every key.
+const DB: u64 = pscale_txn::SPREAD | 10;
+
 /// Steps of 10 ms from one look at all to the next.
 const LOOK: u64 = 10;
 

@@ -18,7 +18,8 @@ pub use pscale_txlog::{
 pub use pscale_txn::{BeginOptions, Commit, Isolation, RecordError, Replica, Step, TxnError};
 
 pub const G: GroupId = 7;
-pub const DB: u64 = 10;
+/// Every key's database: spread over groups where the test says so.
+pub(crate) use crate::DB;
 
 pub fn key(k: u8) -> [u8; 9] {
     let mut b = [0u8; 9];
@@ -122,7 +123,14 @@ impl Three {
             nodes,
             hosts: (0..3).map(|_| Hx::default()).collect(),
             reps: (0..3)
-                .map(|_| Replica::new(pscale_txn::Settings::default(), group))
+                .map(|_| {
+                    let mut s = pscale_txn::Settings::default();
+                    if pscale_txn::is_spread(DB) {
+                        s.snapshot_keep = std::time::Duration::from_secs(1);
+                        s.several_groups = true;
+                    }
+                    Replica::new(s, group)
+                })
                 .collect(),
             cut: BTreeSet::new(),
             now: SimTime::ZERO,

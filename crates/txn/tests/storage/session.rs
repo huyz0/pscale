@@ -51,6 +51,21 @@ impl Txn {
 
 pub type History = Arc<Mutex<Vec<Txn>>>;
 
+thread_local! {
+    /// Whether the databases of the world this thread runs are spread over groups.
+    pub static SPREAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Keys lie in two databases, each in a bucket of its own.
+pub fn db_of(k: u8) -> u64 {
+    let spread = if SPREAD.get() { pscale_txn::SPREAD } else { 0 };
+    spread | (10 + u64::from(k % 4 == 3))
+}
+
+pub fn layout() -> Layout {
+    Layout::new([(0, 1), (db_of(3), 2)])
+}
+
 pub fn key(k: u8) -> [u8; 9] {
     let mut b = [0u8; 9];
     b[..8].copy_from_slice(&db_of(k).to_be_bytes());

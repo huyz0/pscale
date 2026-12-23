@@ -51,7 +51,7 @@ fn rows_of(h: &mut H, t: TxnId) -> Vec<(String, String)> {
         rows.push((text(k), text(v)));
         std::ops::ControlFlow::Continue(())
     });
-    assert_eq!(r, Ok(Memory::Has(())));
+    assert_eq!(r, Ok(Step::Done(Memory::Has(()))));
     rows
 }
 

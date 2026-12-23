@@ -227,7 +227,8 @@ impl Replica {
     }
 
     /// [`Replica::prepare`] on a node whose clock is good enough, of a part that has something to
-    /// prepare: one that only read is no part, since a later leader could not vouch for it.
+    /// prepare: one that only read is no part, since a later leader could not vouch for it. Nor has
+    /// a database that is not spread any: its commits are shown without a wait.
     fn prepare_part<D: LogDisk, C: Ciphers, H: Host>(
         &mut self,
         id: TxnId,
@@ -236,10 +237,9 @@ impl Replica {
         node: &mut Node<D, C>,
         host: &mut H,
     ) -> Result<bool, TxnError> {
-        self.engine.set_spread(db, true);
         let refused = if !self.engine.is_bounded() {
             TxnError::ClockUnbounded
-        } else if self.engine.holds_nothing(id) {
+        } else if !crate::is_spread(db) || self.engine.holds_nothing(id) {
             TxnError::NoSuchTxn
         } else {
             return self.prepare(id, parts, node, host);

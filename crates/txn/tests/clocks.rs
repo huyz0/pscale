@@ -9,6 +9,9 @@ use groups::*;
 use pscale_txn::Say;
 use three::*;
 
+/// The database of every key.
+const DB: u64 = pscale_txn::SPREAD | 10;
+
 /// AC-11 over groups: a reader waits while the clocks may still be behind a commit, on the
 /// coordinator's side and the others'.
 #[test]
@@ -168,7 +171,6 @@ fn a_new_leader_waits_for_the_commits_of_the_one_before() {
     let error = Duration::from_secs(4);
     s.g[0].error = Some(error);
     s.steps(1);
-    (s.g[0].reps.iter_mut()).for_each(|r| r.set_spread(DB, true));
     let l = s.leader(0).unwrap();
     s.g[0].write(l, 1);
     s.steps(2);
@@ -178,4 +180,28 @@ fn a_new_leader_waits_for_the_commits_of_the_one_before() {
     let earliest = s.g[0].now.as_nanos() / 1_000 - 4_000_000;
     assert!(earliest > ts.micros(), "{earliest} {ts:?}");
     assert!(earliest < ts.micros() + 100_000, "and no longer");
+}
+
+/// AC-52: it does so though it has seen no key of any database.
+#[test]
+fn a_new_leader_that_has_seen_nothing_starts_there_too() {
+    let mut s = Groups::new(1);
+    let l = s.leader(0).unwrap();
+    s.cut(0, l);
+    let others: Vec<usize> = (0..3).filter(|i| *i != l).collect();
+    // The old leader's clock is as far ahead as it may be, the others' as far behind.
+    let ms = Duration::from_millis;
+    let mut clocks = [(ms(0), ms(8)); 3];
+    clocks[l] = (ms(16), ms(8));
+    s.g[0].clocks = Some(clocks);
+    s.until(|s| s.g[0].leader(&others).is_some());
+    let served = (s.g[0].now + ms(16) + ms(8)).as_nanos() / 1_000;
+    s.g[0].pace = Duration::from_micros(10);
+    s.until(|s| s.leader(0).is_some_and(|n| n != l));
+    let e = s.rep(0).engine().unwrap();
+    let id = e.begin(BeginOptions::new(RR));
+    let ts = e.view(id).unwrap().ts().micros();
+    // Its own latest time is 16 ms below what the old one may have served, and it starts 20 above.
+    assert!(ts >= served + 4_000, "{ts} {served}");
+    assert!(ts <= served + 5_000, "{ts} {served}");
 }
