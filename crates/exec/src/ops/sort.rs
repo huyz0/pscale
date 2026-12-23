@@ -10,7 +10,7 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use super::order::{Key, compare_at, sort_rows};
-use super::{BoxedOp, Context, OUT_ROWS, Operator};
+use super::{BoxedOp, Context, Cut, OUT_ROWS, Operator};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::Result;
 use crate::eval::{Val, broadcast, eval};
@@ -158,6 +158,13 @@ impl Sort {
                 self.order.truncate(bound as usize);
                 self.compact()?;
                 self.threshold = Some(self.kept - 1);
+                if let Expr::Column(column) = self.keys[0].expr {
+                    self.input.cut(Cut {
+                        column,
+                        key: self.keys[0].clone(),
+                        last: self.rows[column].gather(&[self.kept as u32 - 1]),
+                    });
+                }
             }
         }
         Ok(())

@@ -29,22 +29,20 @@ impl State {
         let live = rows.iter().map(|&r| r as usize).filter(|&r| c.is_valid(r));
         match self {
             State::Count { star, n } if n.len() == 1 => {
-                n[0] += if *star { rows.len() } else { live.count() } as i64;
+                n[0] += match &c.validity {
+                    Some(valid) if !*star => {
+                        rows.iter().map(|&r| i64::from(valid.get(r as usize))).sum()
+                    }
+                    _ => rows.len() as i64,
+                };
             }
             State::Int { sum, n, .. } if n.len() == 1 => {
                 let (mut s, mut k) = (sum[0], n[0]);
-                macro_rules! acc {
-                    ($v:expr) => {
-                        for r in live {
-                            s += i128::from($v[r]);
-                            k += 1;
-                        }
-                    };
-                }
+                // Of the narrow ones a batch adds up in 64 bits.
                 match &c.values {
-                    Values::I16(v) => acc!(v),
-                    Values::I32(v) => acc!(v),
-                    Values::I64(v) => acc!(v),
+                    Values::I16(v) => k += total(c, v, rows, |t: i64| s += i128::from(t)),
+                    Values::I32(v) => k += total(c, v, rows, |t: i64| s += i128::from(t)),
+                    Values::I64(v) => k += total(c, v, rows, |t: i128| s += t),
                     _ => return Ok(false),
                 }
                 (sum[0], n[0]) = (s, k);
@@ -66,11 +64,13 @@ impl State {
                 let set = &mut p.set;
                 match (&mut p.vals, &c.values) {
                     (Kept::Ints(o), Values::I64(v)) => {
-                        for r in live {
-                            if !set[0] || keep(v[r].cmp(&o[0])) {
-                                (o[0], set[0]) = (v[r], true);
-                            }
-                        }
+                        extreme(c, v, rows, max, (&mut o[0], &mut set[0]));
+                    }
+                    (Kept::Ints(o), Values::I32(v)) => {
+                        extreme(c, v, rows, max, (&mut o[0], &mut set[0]));
+                    }
+                    (Kept::Ints(o), Values::I16(v)) => {
+                        extreme(c, v, rows, max, (&mut o[0], &mut set[0]));
                     }
                     (Kept::Floats(o), Values::F64(v)) => {
                         for r in live {
@@ -111,5 +111,66 @@ impl State {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+}
+
+/// Hands `add` the sum of `v`, the values of `c`, over those of `rows` that are not null, and
+/// says how many they are. `T` holds the sum of as many as a column can have.
+fn total<V: Copy, T: From<V> + From<bool> + std::ops::Mul<Output = T> + std::iter::Sum>(
+    c: &Column,
+    v: &[V],
+    rows: &[u32],
+    add: impl FnOnce(T),
+) -> i64 {
+    match &c.validity {
+        // The rows are distinct: as many as there are, they are all.
+        None if rows.len() == v.len() => add(v.iter().map(|&x| T::from(x)).sum()),
+        None => add(rows.iter().map(|&r| T::from(v[r as usize])).sum()),
+        Some(valid) => {
+            // Without a branch, as which rows are null is seldom foreseen.
+            let mut n = 0;
+            add(rows
+                .iter()
+                .map(|&r| {
+                    let there = valid.get(r as usize);
+                    n += i64::from(there);
+                    T::from(v[r as usize]) * T::from(there)
+                })
+                .sum());
+            return n;
+        }
+    }
+    rows.len() as i64
+}
+
+/// Takes the largest, or smallest, of `v`, the values of `c` on those of `rows` that are not
+/// null, into the one held so far, if one is.
+fn extreme<V: Copy + Ord>(
+    c: &Column,
+    v: &[V],
+    rows: &[u32],
+    max: bool,
+    (held, set): (&mut i64, &mut bool),
+) where
+    i64: From<V>,
+{
+    let live = || {
+        let rows = rows.iter().map(|&r| r as usize);
+        rows.filter(|&r| c.is_valid(r)).map(|r| v[r])
+    };
+    let whole = c.validity.is_none() && rows.len() == v.len();
+    let best = match (whole, max) {
+        (true, true) => v.iter().copied().max(),
+        (true, false) => v.iter().copied().min(),
+        (false, true) => live().max(),
+        (false, false) => live().min(),
+    };
+    if let Some(x) = best.map(i64::from) {
+        *held = match (*set, max) {
+            (false, _) => x,
+            (true, true) => x.max(*held),
+            (true, false) => x.min(*held),
+        };
+        *set = true;
     }
 }

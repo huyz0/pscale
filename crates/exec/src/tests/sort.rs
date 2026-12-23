@@ -39,13 +39,17 @@ fn value(rng: &mut Rng, col: usize) -> Datum {
 
 #[test]
 fn ties_nulls_and_cut_off_equal_a_stable_reference_sort() {
-    let t = table(vec![
-        Field::new("i", SqlType::INT4, true),
-        Field::new("f", SqlType::FLOAT8, true),
-        Field::new("s", SqlType::TEXT, true),
-        Field::new("l", SqlType::INT8, true),
+    // Stored the other way round and before others, so that a scan told of the cut-off reads the
+    // rest of the rows it still wants on their own.
+    let mut fields = vec![
         Field::new("id", SqlType::INT4, false),
-    ]);
+        Field::new("l", SqlType::INT8, true),
+        Field::new("s", SqlType::TEXT, true),
+        Field::new("f", SqlType::FLOAT8, true),
+        Field::new("i", SqlType::INT4, true),
+    ];
+    fields.extend((0..16).map(|_| Field::new("more", SqlType::INT4, false)));
+    let t = table(fields);
     for seed in 0..40 {
         let mut rng = Rng::new(7_000 + seed);
         let n = if seed % 4 == 0 {
@@ -61,7 +65,12 @@ fn ties_nulls_and_cut_off_equal_a_stable_reference_sort() {
             })
             .collect();
         let mut src = MemSource::new();
-        src.insert(&t, &rows).unwrap();
+        let stored = |row: &Vec<Datum>| {
+            let more = (0..16).map(|_| row[4].clone());
+            row.iter().rev().cloned().chain(more).collect()
+        };
+        src.insert(&t, &rows.iter().map(stored).collect::<Vec<_>>())
+            .unwrap();
         // Keys: plain columns and `i * 2 + l`-style expressions.
         let keys: Vec<SortKey> = (0..1 + rng.below(3))
             .map(|_| {
@@ -84,6 +93,12 @@ fn ties_nulls_and_cut_off_equal_a_stable_reference_sort() {
         };
         let mut want: Vec<(Vec<Datum>, Vec<Datum>)> =
             rows.iter().map(|r| (key_of(r), r.clone())).collect();
+        // Of every other table only some rows, and columns picked once more on the way.
+        let some = seed % 2 == 1;
+        if some {
+            want.retain(|(_, r)| matches!(r[3], Datum::Int8(l) if l > 0));
+        }
+        let zero = Expr::lit(Datum::Int8(0));
         want.sort_by(|a, b| {
             for (k, (x, y)) in keys.iter().zip(a.0.iter().zip(&b.0)) {
                 let o = key_cmp(x, y, k);
@@ -96,8 +111,15 @@ fn ties_nulls_and_cut_off_equal_a_stable_reference_sort() {
         let want: Vec<Vec<Datum>> = want.into_iter().map(|p| p.1).collect();
         let scan = PhysicalPlan::SeqScan {
             table: t.clone(),
-            projection: (0..5).collect(),
-            filter: None,
+            projection: (0..5).rev().collect(),
+            filter: some.then(|| Expr::col(1).binary(BinaryOp::Gt, zero)),
+        };
+        let scan = match seed % 3 {
+            0 => scan,
+            _ => PhysicalPlan::Project {
+                input: Box::new(scan),
+                exprs: (0..5).map(|c| (Expr::col(c), "c".into())).collect(),
+            },
         };
         let sort = PhysicalPlan::Sort {
             input: Box::new(scan),

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::prefix::{Stop, first_failure};
-use super::{BoxedOp, Context, Known, OUT_ROWS, Operator, Part};
+use super::{BoxedOp, Context, Cut, Known, OUT_ROWS, Operator, Part};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::eval::{Val, eval, per_row, qual};
@@ -351,6 +351,14 @@ impl Operator for Project {
 
     fn bound(&mut self, rows: u64) {
         self.input.bound(rows);
+    }
+
+    fn cut(&mut self, mut cut: Cut) {
+        // An expression could fail on a row that is not wanted, and has to.
+        if self.exprs.iter().all(|e| matches!(e, Expr::Column(_))) {
+            cut.column = self.picks[cut.column];
+            self.input.cut(cut);
+        }
     }
 
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {

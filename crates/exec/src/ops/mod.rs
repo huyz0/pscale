@@ -9,6 +9,7 @@
 mod agg;
 mod basic;
 mod crew;
+mod cut;
 mod expand;
 mod gate;
 mod hash;
@@ -37,6 +38,7 @@ use crate::types::{Datum, Field, Schema};
 pub use agg::HashAggregate;
 pub use basic::{Filter, Project, ValuesOp};
 pub use crew::{Crew, Help, Helpers, Known, Part, Pool};
+pub use cut::Cut;
 pub use expand::Expand;
 pub use join::Join;
 pub use limit::Limit;
@@ -94,6 +96,10 @@ pub trait Operator {
     /// Says, before the first batch, that no more than the first `rows` rows will be asked for
     /// (Postgres's `ExecSetTupleBound`): a sort then keeps no others.
     fn bound(&mut self, _rows: u64) {}
+
+    /// Says, between batches, that rows outside `cut` are no longer wanted. They may still come:
+    /// an operator that cannot tell, or that would have to fail on such a row, takes no notice.
+    fn cut(&mut self, _cut: Cut) {}
 }
 
 /// An operator tree ready to run.

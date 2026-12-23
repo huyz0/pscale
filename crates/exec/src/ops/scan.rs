@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::basic::{filter_or_defer, place, reset};
-use super::{BoxedOp, Context, KeyEnd, Known, OUT_ROWS, Operator, Part, RowCursor};
+use super::{BoxedOp, Context, Cut, KeyEnd, Known, OUT_ROWS, Operator, Part, RowCursor};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::expr::Expr;
@@ -105,6 +105,8 @@ pub struct Scan {
     /// The table's columns, refilled per batch (unread ones stay empty).
     cols: Vec<Column>,
     sel: Vec<u32>,
+    /// The rows a sort above still wants, by a column of the table.
+    cut: Option<Cut>,
     /// An error held back until more rows are asked for.
     pending: Option<ExecError>,
     /// It has its rows from [`Operator::feed`] only.
@@ -145,6 +147,7 @@ impl Scan {
             tested,
             cols: Vec::new(),
             sel: Vec::new(),
+            cut: None,
             pending: None,
             copy: false,
         }
@@ -229,7 +232,7 @@ impl Operator for Scan {
                     self.rows = Rows::None;
                 }
                 // A filter's columns first: the others may be read of few rows.
-                let all = self.filter.is_none();
+                let all = self.filter.is_none() && self.cut.is_none();
                 rows.first(&mut self.cols, |c| all || self.tested[c])?;
                 n
             }
@@ -246,7 +249,7 @@ impl Operator for Scan {
             return Ok(false);
         }
         let (mut sel, mut n) = (None, n);
-        if let Some(f) = &self.filter {
+        if self.filter.is_some() || self.cut.is_some() {
             // The filter reads the table's columns by ordinal; unread ones
             // are empty and never touched.
             let view = Batch {
@@ -254,16 +257,16 @@ impl Operator for Scan {
                 len: n,
                 sel: None,
             };
-            let r = filter_or_defer(
-                f,
-                &view,
-                Sel::All(n),
-                &cx.env,
-                &mut self.sel,
-                &mut self.pending,
-            );
+            let (env, kept) = (&cx.env, &mut self.sel);
+            let r = self.filter.as_ref().map_or(Ok(()), |f| {
+                filter_or_defer(f, &view, Sel::All(n), env, kept, &mut self.pending)
+            });
             self.cols = view.columns;
             r?;
+            if let Some(cut) = &self.cut {
+                let all = self.filter.is_none();
+                cut.keep(&self.cols[cut.column], n, &mut self.sel, all);
+            }
             if let Some(Reader::Many(rows)) = &mut self.reader {
                 let kept = self.sel.len();
                 let few = kept * 4 < n * 3;
@@ -293,6 +296,18 @@ impl Operator for Scan {
         Ok(true)
     }
 
+    fn cut(&mut self, mut cut: Cut) {
+        if let (Some(Reader::Many(rows)), Some(&c)) =
+            (&mut self.reader, self.projection.get(cut.column))
+        {
+            cut.column = c;
+            if !std::mem::replace(&mut self.tested[c], true) {
+                *rows = Late::new(&self.table.columns, &self.wanted, &self.tested);
+            }
+            self.cut = Some(cut);
+        }
+    }
+
     fn fork(&self, known: &Known) -> Option<BoxedOp> {
         let parts = self.copy || matches!(self.rows, Rows::Cursor(_));
         let fine = parts && self.filter.iter().all(|f| known.allows(f));
@@ -309,6 +324,7 @@ impl Operator for Scan {
                 tested: self.tested.clone(),
                 cols: Vec::new(),
                 sel: Vec::new(),
+                cut: self.cut.clone(),
                 pending: None,
                 copy: true,
             }) as BoxedOp

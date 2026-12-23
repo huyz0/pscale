@@ -105,6 +105,9 @@ fn one_groups_loops_agree_with_the_grouped_loop() {
         (AggFunc::Avg, SqlType::INT8),
         (AggFunc::Avg, SqlType::FLOAT8),
         (AggFunc::Sum, SqlType::FLOAT8),
+        (AggFunc::Min, SqlType::INT2),
+        (AggFunc::Max, SqlType::INT4),
+        (AggFunc::Max, SqlType::DATE),
         (AggFunc::Min, SqlType::INT8),
         (AggFunc::Max, SqlType::INT8),
         (AggFunc::Min, SqlType::FLOAT8),
@@ -128,7 +131,7 @@ fn one_groups_loops_agree_with_the_grouped_loop() {
                 let n = 1 + rng.below(60) as usize;
                 let datums: Vec<Datum> = (0..n)
                     .map(|_| match rng.below(8) {
-                        0 => Datum::Null,
+                        0 if seed % 4 > 0 => Datum::Null,
                         1 if ty == SqlType::FLOAT8 => Datum::Float8(f64::MAX),
                         // Equal to each other, told apart in the output.
                         2 if ty == SqlType::FLOAT8 => Datum::Float8(0.0),
@@ -139,7 +142,9 @@ fn one_groups_loops_agree_with_the_grouped_loop() {
                     })
                     .collect();
                 let col = Column::from_datums(ty, &datums).unwrap();
-                let rows: Vec<u32> = (0..n as u32).filter(|_| !rng.chance(5)).collect();
+                let rows: Vec<u32> = (0..n as u32)
+                    .filter(|_| seed % 3 == 0 || !rng.chance(5))
+                    .collect();
                 let gid = vec![0; n];
                 let (a, b) = (
                     one.update(Some(&col), None, &rows, &gid),
