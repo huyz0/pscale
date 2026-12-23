@@ -348,8 +348,13 @@ impl DbScan {
         .unwrap_or(blocks.len());
         let mut hi = blocks.len();
         if let Some(e) = spec.range.end.as_deref() {
-            // Blocks after the first whose last key reaches the end hold no key in range.
-            if let Some(i) = blocks[lo..].iter().position(|b| b.last_key.as_slice() >= e) {
+            // Blocks after the first whose last key reaches the end hold no key in range, nor do
+            // those after one whose last key is the last before the end.
+            let last = |b: &BlockMeta| {
+                b.last_key.as_slice() >= e
+                    || (!b.continues() && e.split_last() == Some((&0, &b.last_key)))
+            };
+            if let Some(i) = blocks[lo..].iter().position(last) {
                 hi = lo + i + 1;
             }
         }

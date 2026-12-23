@@ -113,6 +113,43 @@ fn a_wait_in_another_group_ends_as_one_in_its_own_does() {
 }
 
 #[test]
+fn helpers_change_no_answer_over_tables_in_several_groups() {
+    let nodes = Nodes::spread("tables-helped");
+    let mut c = nodes.client_of(1, "o");
+    const ROWS: usize = 60_000;
+    for g in 1..=3 {
+        let table = format!("create table t{g} (a int primary key, b int)");
+        done(&mut c, &format!("{table} with (pscale.group = {g})"));
+        for from in (0..ROWS).step_by(10_000) {
+            let rows: Vec<String> = (from..from + 10_000)
+                .map(|i| format!("({i}, {})", i % 1_000))
+                .collect();
+            let rows = rows.join(",");
+            done(&mut c, &format!("insert into t{g} values {rows}"));
+        }
+    }
+    let mut alone = nodes.client_of(1, "o");
+    done(&mut alone, "set max_parallel_workers_per_gather = 0");
+    for g in 1..=3 {
+        for sql in [
+            format!("select a, b from t{g} where b < 5"),
+            format!("select b, count(*), sum(a) from t{g} group by b"),
+            format!(
+                "select count(*), sum(x.a + y.a) from t{g} x join t{} y on x.a = y.a",
+                g % 3 + 1
+            ),
+        ] {
+            let answer = alone.query(&sql);
+            assert!(
+                answer.len() > 2 && answer.last().unwrap() == "ready I",
+                "{sql}"
+            );
+            assert!(c.query(&sql) == answer, "{sql}");
+        }
+    }
+}
+
+#[test]
 fn rows_on_their_way_from_another_node_are_the_statements_to_pay_for() {
     // A server that has a group which another node than the catalog's leads.
     let (nodes, far) = (0..30)

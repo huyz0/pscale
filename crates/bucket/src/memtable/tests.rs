@@ -163,6 +163,30 @@ fn first_after_names_the_first_unseen_change() {
     assert_eq!(m.first_after(b"x", ts(0)), None);
 }
 
+#[test]
+fn marks_cut_a_range_into_like_numbers_of_keys() {
+    // In order, and scattered.
+    for step in [1u32, 7_919] {
+        let mut m = Memtable::new();
+        let n = 64 * KEYS_PER_MARK as u32;
+        for i in 0..n {
+            let k = (i.wrapping_mul(step) % n).to_be_bytes();
+            m.apply(&k, ts(1), Some(b"v")).unwrap();
+            // A second version is no new key.
+            m.apply(&k, ts(2), Some(b"w")).unwrap();
+        }
+        assert_eq!(m.marks(Unbounded, Unbounded).count(), 64);
+        let (versions, marks) = (2 * n as usize, 64);
+        let held = versions * (VERSION_OVERHEAD + 1) + 4 * n as usize;
+        assert_eq!(m.bytes(), held + marks * (VERSION_OVERHEAD + 4));
+        let half = (n / 2).to_be_bytes();
+        let upper: Vec<_> = m.marks(Excluded(&half[..]), Unbounded).collect();
+        assert!((20..=44).contains(&upper.len()), "{}", upper.len());
+        assert!(upper.iter().all(|k| **k > half[..]));
+        assert_eq!(m.marks(Included(&half[..]), Excluded(&half[..])).count(), 0);
+    }
+}
+
 /// Commits of sorted writes leave what applying each alone does, whether their keys lie side by
 /// side, are new, or both.
 #[test]

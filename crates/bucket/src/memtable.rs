@@ -1,6 +1,6 @@
 //! Committed versions, one chain per key, read at a timestamp.
 
-use std::collections::{BTreeMap, btree_map};
+use std::collections::{BTreeMap, BTreeSet, btree_map};
 use std::fmt;
 use std::ops::Bound;
 
@@ -10,6 +10,9 @@ use smallvec::{SmallVec, smallvec};
 /// Bytes charged per version on top of its key and value: the chain slot
 /// and the map node, roughly. Used for the memory budget, not exactness.
 const VERSION_OVERHEAD: usize = 48;
+
+/// One new key in this many is kept as a mark to cut a range at.
+pub const KEYS_PER_MARK: usize = 1024;
 
 #[derive(Debug)]
 struct Version {
@@ -96,6 +99,9 @@ pub struct Memtable {
     versions: usize,
     newest: Timestamp,
     oldest: Option<Timestamp>,
+    /// Every [`KEYS_PER_MARK`]th key in the order they came: about as many keys lie between two
+    /// neighbours, whatever the keys are.
+    marks: BTreeSet<Box<[u8]>>,
 }
 
 impl Memtable {
@@ -154,10 +160,15 @@ impl Memtable {
         }
         let version = Version { ts, value };
         let mut size = version.size();
+        let marked = (self.keys.len() + 1).is_multiple_of(KEYS_PER_MARK);
         match self.keys.entry(key) {
             btree_map::Entry::Occupied(mut chain) => push(chain.get_mut(), version)?,
             btree_map::Entry::Vacant(place) => {
                 size += place.key().len();
+                if marked {
+                    size += VERSION_OVERHEAD + place.key().len();
+                    self.marks.insert(place.key().clone());
+                }
                 place.insert(smallvec![version]);
             }
         }
@@ -232,6 +243,16 @@ impl Memtable {
         self.versions += n;
         self.newest = self.newest.max(ts);
         self.oldest = Some(self.oldest.map_or(ts, |t| t.min(ts)));
+    }
+
+    /// Keys inside a range with about [`KEYS_PER_MARK`] keys between each and the next.
+    pub fn marks<'a>(
+        &'a self,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+    ) -> impl Iterator<Item = &'a [u8]> + 'a {
+        let some = (!is_empty_range(start, end)).then(|| self.marks.range::<[u8], _>((start, end)));
+        some.into_iter().flatten().map(|k| &**k)
     }
 
     /// The newest version of `key` committed at or before `ts`.

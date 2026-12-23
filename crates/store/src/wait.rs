@@ -42,12 +42,7 @@ impl Txn {
             return Ok(v);
         }
         if waits == Waits::Commit {
-            loop {
-                self.waiter.woken().await;
-                if let Some(v) = attempt()? {
-                    return Ok(v);
-                }
-            }
+            return self.waiter.until(attempt).await;
         }
         // However the wait ends, no queue keeps an entry of it.
         let _leave = Leave(self);

@@ -13,10 +13,12 @@ use futures_util::future::{TryFutureExt, poll_immediate, ready, try_join, try_jo
 use pscale_blob::BlobError;
 use pscale_cache::{Cache, CacheClass, CachedObject};
 use pscale_clock::Timestamp;
+use pscale_sst::block::TARGET_BLOCK;
 use pscale_sst::entry::cmp_key;
 use pscale_sst::manifest::sorted_files;
 use pscale_sst::{Error, KeyRange, Keyring, Lookup, Result, Sst, SstMeta};
 
+use crate::cursor::READ_BLOCKS;
 use crate::manifest::Manifest;
 use crate::store::sst_key;
 
@@ -204,6 +206,73 @@ impl View {
             ts: Timestamp::from_u64(ts),
             value,
         }))
+    }
+}
+
+/// From this many files in a row on, a scan is cut between them, which takes no read.
+const MANY_FILES: usize = 16;
+/// The most index partitions read to cut a scan, or one a file if those are more: a query may
+/// stop early.
+const FINE: usize = 8;
+/// The GETs with which a scan made whole comes to its largest reads in one chain, about. A
+/// part begins with a largest one, so a scan in parts has as many to spend.
+const RAMP: usize = 4;
+
+/// Where to cut a scan ([`View::fences`]).
+#[derive(Debug, Default)]
+pub struct Fences {
+    /// The keys, in no order.
+    pub keys: Vec<Vec<u8>>,
+    /// The most parts to make, if there is a bound.
+    pub most: Option<usize>,
+}
+
+impl View {
+    /// Keys to cut a scan of `range` at: between two neighbours lie [`READ_BLOCKS`] blocks of the
+    /// largest chain, what a scan's largest read holds, or more, so a scan made in parts makes about
+    /// the reads of one made whole. Each other chain costs each part a read of its own: the
+    /// more chains, the fewer parts, so that those stay a quarter of all.
+    pub async fn fences(&self, range: &KeyRange) -> Result<Fences> {
+        let meets = |f: &&File| !range.intersect(&f.extent).is_empty();
+        let met = self.chains.iter().map(|c| async move {
+            let files: Vec<&File> = c.files.iter().filter(meets).collect();
+            Ok((self.weigh(&files, range).await?, files))
+        });
+        let mut met = try_join_all(met).await?;
+        met.retain(|(bytes, _)| *bytes > 0);
+        let others = met.len().saturating_sub(1);
+        let Some((bytes, files)) = met.into_iter().max_by_key(|(bytes, _)| *bytes) else {
+            return Ok(Fences::default());
+        };
+        let reads = bytes / (READ_BLOCKS * TARGET_BLOCK) as u64;
+        let most = (reads as usize / 4 + RAMP * (others + 1)).checked_div(others);
+        let part = |f: &File| range.intersect(&f.extent);
+        if files.len() >= MANY_FILES {
+            let keys = files.into_iter().skip(1).map(|f| part(f).start).collect();
+            return Ok(Fences { keys, most });
+        }
+        let fine = FINE.div_ceil(files.len().max(1));
+        let asked = files.into_iter().map(|f| async move {
+            let sst = self.sst(f);
+            sst.fences(&f.object, &part(f), READ_BLOCKS, fine).await
+        });
+        let keys = try_join_all(asked).await?.concat();
+        Ok(Fences { keys, most })
+    }
+
+    /// Bytes of data that `files`, those of one chain that `range` meets, hold of it, about. The
+    /// first and the last of a few are asked, as they may hold more than that; the scan needs
+    /// what is read for it.
+    async fn weigh(&self, files: &[&File], range: &KeyRange) -> Result<u64> {
+        let edge = |i: usize| i == 0 || i + 1 == files.len();
+        let each = files.iter().enumerate().map(|(i, f)| async move {
+            let sst = self.sst(f);
+            if files.len() >= MANY_FILES || !edge(i) {
+                return Ok(sst.holds(range));
+            }
+            sst.weigh(&f.object, &range.intersect(&f.extent)).await
+        });
+        Ok(try_join_all(each).await?.into_iter().sum())
     }
 }
 

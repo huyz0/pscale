@@ -62,6 +62,17 @@ impl Parts {
         self.active.versions() + frozen.sum::<usize>()
     }
 
+    /// Keys inside a range to cut it at, of every part ([`Memtable::marks`]), in no order.
+    pub fn marks<'a>(
+        &'a self,
+        start: Bound<&'a [u8]>,
+        end: Bound<&'a [u8]>,
+    ) -> impl Iterator<Item = &'a [u8]> + 'a {
+        let all = self.frozen.iter().map(|f| &f.table);
+        all.chain([&self.active])
+            .flat_map(move |t| t.marks(start, end))
+    }
+
     /// The part that takes commits.
     pub fn active(&self) -> &Memtable {
         &self.active

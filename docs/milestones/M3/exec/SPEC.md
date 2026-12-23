@@ -30,7 +30,7 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
 - **Memory:** hash tables, sort buffers and join builds reserve from a per-query `MemoryBudget`
   before growing and fail with `53200` past it (no spill yet).
 - Not here: index scans and point gets (need the catalog's key layout), DML execution, SST scans,
-  parallel morsels across cores, spill to NVMe, ICU collations, numeric beyond 38 digits, window
+  several cores (the [parallel](../parallel/SPEC.md) part), spill to NVMe, ICU collations, numeric beyond 38 digits, window
   functions. No TLA+ model: the executor is a deterministic single-threaded computation with no
   protocol or replicated state; the differential oracle and property twins carry its proof.
 

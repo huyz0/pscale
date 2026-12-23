@@ -30,6 +30,8 @@ pub struct Derived {
     pub read_only: bool,
     /// `default_transaction_deferrable`.
     pub deferrable: bool,
+    /// `max_parallel_workers_per_gather`: the most helpers of one operator.
+    pub helpers: usize,
     /// `client_min_messages` lets a `NOTICE` through.
     pub notices: bool,
     /// `client_min_messages` lets a `WARNING` through.
@@ -93,6 +95,7 @@ impl Derived {
             level: level(get("default_transaction_isolation")),
             read_only: on("default_transaction_read_only"),
             deferrable: on("default_transaction_deferrable"),
+            helpers: get("max_parallel_workers_per_gather").parse().unwrap_or(0),
             notices: !matches!(messages, "warning" | "error"),
             warnings: messages != "error",
         }

@@ -17,7 +17,7 @@ mod script;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use client::Client;
 use nodes::Nodes;
@@ -160,6 +160,39 @@ fn a_cancel_and_a_lock_go_wherever_the_session_runs() {
     // Its transaction ends with its connection.
     drop(a);
     assert_eq!(b.until_ready(), ["done INSERT 0 1", "ready I"]);
+}
+
+/// The node that runs a query knows that it does, and so leaves it a core, not the one its client
+/// reached.
+#[test]
+fn a_session_counts_where_it_runs() {
+    let nodes = Nodes::three("counts");
+    let leader = nodes.leader();
+    let other = nodes.other(leader);
+    let mut c = nodes.client(other);
+    let long = "select count(*) from generate_series(1, 100000) a, generate_series(1, 100000) b where a + b < 0";
+    c.send(b'Q', format!("{long}\0").as_bytes());
+    let at_work = |n| nodes.up[&n].0.at_work();
+    let start = Instant::now();
+    while at_work(leader) == 0 {
+        assert!(start.elapsed().as_secs() < 30);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let times = |n| {
+        let looks = (0..50).filter(|_| {
+            std::thread::sleep(Duration::from_millis(2));
+            at_work(n) > 0
+        });
+        looks.count()
+    };
+    assert_eq!(times(leader), 50);
+    assert!(times(other) < 25);
+    c.cancel_at(&nodes.address(other));
+    assert_eq!(code(&c.until_ready()), "57014");
+    let start = Instant::now();
+    while at_work(leader) > 0 {
+        assert!(start.elapsed().as_secs() < 30);
+    }
 }
 
 /// Makes databases and tables, two rows in each table, through one node after the other until told to

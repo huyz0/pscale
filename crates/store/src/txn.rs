@@ -61,6 +61,9 @@ pub enum Ended {
 /// A future that waits may be dropped (a cancel, `statement_timeout`): the transaction leaves the
 /// queue it was in, and the caller fails the statement with [`Txn::fail_statement`].
 ///
+/// A read that a file failed leaves the transaction as it was, too: a part of a scan may read what
+/// nobody comes to ask for. The caller that has a use for it fails the statement.
+///
 /// Keys begin with their database's 8-byte id; a write of a shorter one panics.
 pub struct Txn {
     pub(crate) store: Store,
@@ -72,8 +75,6 @@ pub struct Txn {
     open: AtomicBool,
     /// Its parts in other groups, if its database is spread.
     pub(crate) across: Option<Arc<Across>>,
-    /// It is a part of a transaction whose session began in another group.
-    pub(crate) is_part: bool,
     /// The store has nothing of it left.
     forgotten: AtomicBool,
 }
@@ -102,7 +103,6 @@ impl Txn {
             limits: Mutex::new(limits),
             tracked,
             across: None,
-            is_part: false,
             open: AtomicBool::new(true),
             forgotten: AtomicBool::new(false),
         }
@@ -227,7 +227,8 @@ impl Txn {
     ) -> Result<(), StoreError> {
         if chunk.merge.is_none() {
             let all = self.beside(|e, id| {
-                fill(chunk, start, |from, visit| {
+                let waiting = || self.store.is_asked();
+                fill(chunk, start, waiting, |from, visit| {
                     e.shared_scan(id, view, from, end, visit)
                         .map(Step::Done)
                         .ok_or(())
@@ -239,9 +240,12 @@ impl Txn {
             }
             if all.is_none() {
                 let all = self.ask(Waits::Commit, |e, id| {
-                    fill(chunk, start, |from, visit| {
-                        e.scan_at(id, view, from, end, visit)
-                    })
+                    fill(
+                        chunk,
+                        start,
+                        || false,
+                        |from, visit| e.scan_at(id, view, from, end, visit),
+                    )
                 });
                 if all.await?.has().is_some() {
                     return Ok(());
@@ -262,9 +266,12 @@ impl Txn {
     ) -> Result<(), StoreError> {
         if chunk.merge.is_none() {
             let all = self.ask(Waits::Commit, |e, id| {
-                fill(chunk, start, |from, visit| {
-                    e.scan_latest(id, from, end, visit)
-                })
+                fill(
+                    chunk,
+                    start,
+                    || false,
+                    |from, visit| e.scan_latest(id, from, end, visit),
+                )
             });
             if all.await?.has().is_some() {
                 return Ok(());

@@ -30,7 +30,7 @@ maintenance_io_concurrency	int 0 1000	10	A variant of "effective_io_concurrency"
 maintenance_work_mem	kilobytes 64 2147483647	64MB	Sets the maximum memory to be used for maintenance operations.
 max_parallel_maintenance_workers	int 0 1024	2	Sets the maximum number of parallel processes per maintenance operation.
 max_parallel_workers	int 0 1024	8	Sets the maximum number of parallel workers that can be active at one time.
-max_parallel_workers_per_gather	int 0 1024	2	Sets the maximum number of parallel processes per executor node.
+max_parallel_workers_per_gather	int 0 1024	1024	Sets the maximum number of parallel processes per executor node.
 min_parallel_index_scan_size	blocks 0 715827882	512kB	Sets the minimum amount of index data for a parallel scan.
 min_parallel_table_scan_size	blocks 0 715827882	8MB	Sets the minimum amount of table data for a parallel scan.
 parallel_leader_participation	bool	on	Controls whether Gather and Gather Merge also run subplans.

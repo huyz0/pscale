@@ -6,7 +6,7 @@ use crate::batch::{BATCH_ROWS, Batch, Column};
 use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr};
 use crate::memory::MemoryBudget;
 use crate::ops::{Context, build};
-use crate::plan::PhysicalPlan;
+use crate::plan::{JoinKind, PhysicalPlan};
 use crate::scalar::eval::Env;
 use crate::testgen::source::MemSource;
 use crate::types::{Datum, Field, SqlType};
@@ -179,6 +179,51 @@ fn join_pairs_come_out_in_batches_of_at_most_batch_rows() {
         };
         assert_eq!(drain(&plan, &src).len(), many.len(), "{kind:?}");
     }
+}
+
+/// A probe gives a batch for each it reads, an empty one if nothing in it matched: a helper leaves
+/// only between batches. One that gave rows gives no empty one more.
+#[test]
+fn a_probe_without_matches_gives_a_batch_all_the_same() {
+    let n = 5 * BATCH_ROWS as i64;
+    let schema = vec![Field::new("x", SqlType::INT8, false)];
+    let t = table(schema.clone());
+    let mut src = MemSource::new();
+    let rows: Vec<Vec<Datum>> = (0..n).map(|i| vec![Datum::Int8(i)]).collect();
+    src.insert(&t, &rows).unwrap();
+    let batches = |kind, other: i64| {
+        let left = PhysicalPlan::SeqScan {
+            table: t.clone(),
+            projection: vec![0],
+            filter: None,
+        };
+        let right = PhysicalPlan::Values {
+            schema: schema.clone(),
+            rows: vec![vec![Expr::lit(Datum::Int8(other))]],
+        };
+        let plan = PhysicalPlan::HashJoin {
+            left: Box::new(left),
+            right: Box::new(right),
+            kind,
+            keys: vec![(Expr::col(0), Expr::col(0))],
+            residual: None,
+        };
+        let cx = Context {
+            env: Env::default(),
+            source: &src,
+            interrupt: None,
+        };
+        let mut op = build(&plan, &MemoryBudget::new(1 << 30)).unwrap();
+        let mut out = Batch::empty();
+        let mut sizes = Vec::new();
+        while op.next(&cx, &mut out).unwrap() {
+            sizes.push(out.rows());
+        }
+        sizes
+    };
+    assert_eq!(batches(JoinKind::Inner, -1), [0; 5]);
+    assert_eq!(batches(JoinKind::Inner, 0), [1, 0, 0, 0, 0]);
+    assert_eq!(batches(JoinKind::Left, -1), [BATCH_ROWS; 5]);
 }
 
 #[test]

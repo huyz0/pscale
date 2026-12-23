@@ -1,0 +1,53 @@
+//! What the storage layer gives an executor: rows of tables.
+
+use crate::error::Result;
+use crate::plan::{IndexRef, TableRef};
+use crate::types::Datum;
+
+/// A cursor over a table's row values, in key order.
+pub trait RowCursor {
+    /// The next row value, or `None` at the end.
+    fn next_row(&mut self) -> Result<Option<&[u8]>>;
+
+    /// Ends this cursor soon after the last row it gave and returns cursors
+    /// over the rows after that, in order, which other threads may read at
+    /// the same time. Empty, and nothing changes, if they are few or cannot
+    /// be read so.
+    fn split(&mut self) -> Result<Vec<Box<dyn RowCursor + Send>>> {
+        Ok(Vec::new())
+    }
+}
+
+/// One end of a key range: values for a prefix of the index's columns, of
+/// the columns' types and none null, and whether keys that begin with them
+/// are in the range.
+#[derive(Clone, Copy, Debug)]
+pub struct KeyEnd<'a> {
+    /// The prefix.
+    pub values: &'a [Datum],
+    /// Whether keys equal to the prefix are in the range.
+    pub inclusive: bool,
+}
+
+/// Where scans read rows: the storage layer's view of each table at the
+/// query's snapshot. A cursor owns what it reads, so a query suspended
+/// between batches borrows nothing.
+pub trait TableSource {
+    /// A cursor over every row of `table`.
+    fn scan(&self, table: &TableRef) -> Result<Box<dyn RowCursor + Send>>;
+
+    /// The row of `table` whose whole primary key is `key` (no value null),
+    /// written over `row`; false if there is none.
+    fn get(&self, table: &TableRef, key: &[Datum], row: &mut Vec<u8>) -> Result<bool>;
+
+    /// A cursor over the rows of `table` between `lo` and `hi` of `index`,
+    /// in the index's order. A row with a null in one of the columns an end
+    /// gives a value for is in no range, as `NULL < x` is not true.
+    fn range(
+        &self,
+        table: &TableRef,
+        index: &IndexRef,
+        lo: Option<KeyEnd<'_>>,
+        hi: Option<KeyEnd<'_>>,
+    ) -> Result<Box<dyn RowCursor + Send>>;
+}

@@ -51,9 +51,8 @@ impl Store {
         opts: BeginOptions,
         limits: Limits,
     ) -> Result<(Txn, Branch), StoreError> {
-        let (mut begun, ()) = self.begin_as(Some(name), opts, limits, |_, _| ())?;
+        let (begun, ()) = self.begin_as(Some(name), opts, limits, |_, _| ())?;
         let (_, branch) = begun.named.ok_or(StoreError::NotServing)?;
-        begun.txn.is_part = true;
         Ok((begun.txn, branch))
     }
 

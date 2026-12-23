@@ -16,6 +16,7 @@ use crate::disk::{SharedDisk, StagedDisk};
 use crate::files::{Buckets, FileSettings};
 use crate::group::{Group, State};
 use crate::keys::Keys;
+use crate::lock::Asking;
 use crate::locked::Locked;
 use crate::member::Member;
 use crate::time::{Time, elect};
@@ -68,6 +69,7 @@ const QUICK: Duration = Duration::from_micros(200);
 
 pub(crate) struct Shared {
     pub(crate) state: RwLock<State>,
+    pub(crate) asking: Asking,
     disk: SharedDisk,
     pub(crate) clock: Time,
     /// Each group's buckets' files; none for data kept in memory.
@@ -187,6 +189,7 @@ impl Store {
             ids: all.iter().map(|g| g.id).collect(),
             start: clock.now().as_nanos(),
             state: RwLock::new(State::new(node, all, now, member.is_some())),
+            asking: Asking::default(),
             disk,
             clock: Time {
                 clock: Box::new(clock),
@@ -248,35 +251,9 @@ impl Store {
         Ok(())
     }
 
-    pub(crate) fn lock(&self) -> Locked<'_> {
-        let state = self.all.state.write().unwrap_or_else(|poisoned| {
-            // The panic may have left the engine half changed: nobody uses it again, and
-            // whoever waits is told.
-            let mut g = poisoned.into_inner();
-            if !g.stopped {
-                g.stop();
-            }
-            g
-        });
-        Locked {
-            state: Some(state),
-            all: &self.all,
-        }
-    }
-
     /// One operation on the engine, then wakes whom it released.
     pub(crate) fn with<R>(&self, f: impl FnOnce(&mut Engine) -> R) -> Result<R, StoreError> {
         self.turn(&mut self.lock(), f)
-    }
-
-    /// A read that changes nothing, beside others like it; `None` where `f` says that it has more
-    /// to do, or the store does not serve.
-    pub(crate) fn shared<R>(&self, f: impl FnOnce(&Engine) -> Option<R>) -> Option<R> {
-        let s = self.all.state.read().ok()?;
-        if s.stopped || self.all.member.as_ref().is_some_and(|m| m.is_late(&s)) {
-            return None;
-        }
-        f(s.groups[self.at].replica.shared()?)
     }
 
     pub(crate) fn turn<R>(

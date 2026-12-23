@@ -12,6 +12,7 @@ use pscale_relay::{KINDS, MAX_FIRST, Relay};
 use pscale_rpc::{Channel, Handler, Network, Refusal, Settings, Tls};
 use pscale_store::{Later, PART, Peers, Pipe, Store};
 use pscale_txlog::GroupId;
+use pscale_wire::{Watch, watched};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc::{Receiver, Sender, channel};
 use tokio::task::JoinSet;
@@ -119,6 +120,8 @@ pub(crate) struct Clients {
     pub(crate) relay: Relay<Gateway, Ways>,
     pub(crate) gateway: Arc<Gateway>,
     pub(crate) guide: Arc<Guide>,
+    /// Told of the threads that run clients' sessions.
+    pub(crate) watch: Arc<Watch>,
 }
 
 impl Handler for Inbox {
@@ -141,7 +144,7 @@ impl Handler for Inbox {
                 let databases = to.gateway.databases();
                 to.guide.answer(databases, c, first).await;
             } else {
-                to.relay.host(c, first).await;
+                watched(&*to.watch, to.relay.host(c, first)).await;
             }
         })
     }

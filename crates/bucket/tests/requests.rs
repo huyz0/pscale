@@ -6,7 +6,7 @@ mod common;
 use common::*;
 use futures_util::future::poll_immediate;
 use pscale_bucket::store::sst_key;
-use pscale_bucket::{Cursor, View, is_gone};
+use pscale_bucket::{Cursor, READ_BLOCKS, View, is_gone};
 use pscale_sst::KeyRange;
 use std::pin::pin;
 use std::sync::Arc;
@@ -210,4 +210,143 @@ fn no_page_is_held_while_a_read_waits_for_other_files() {
             Err(e) => assert!(matches!(e, pscale_sst::Error::Revoked(1)), "{e}"),
         }
     }
+}
+
+#[test]
+fn a_scan_is_cut_where_its_largest_reads_end() {
+    let w = large(2);
+    let v = w.view();
+    let (from, to) = (key(1, 1, 1_001), key(1, 1, 10_000));
+    let range = KeyRange::new(&from, &to);
+    let g0 = w.gets();
+    let fences = w.run(v.fences(&range)).unwrap();
+    let mut cuts = fences.keys;
+    cuts.sort_unstable();
+    assert!(cuts.iter().all(|k| *k > from && *k < to));
+    // The run alone is cut: 4,500 rows in blocks of one, each index partition some twenty. Of
+    // the first eight each largest read ends a part, of the others each partition.
+    assert!(
+        (4_500 / 40..4_500 / 10).contains(&cuts.len()),
+        "{} cuts",
+        cuts.len()
+    );
+    let first = cuts[1..].partition_point(|k| *k < key(1, 1, 1_001 + 2 * 8 * 15));
+    assert!(first <= 1, "{first} cuts in the first partitions");
+    assert!(
+        (1..=9).contains(&(w.gets() - g0)),
+        "{} requests",
+        w.gets() - g0
+    );
+    // A part reads each newer file too, so there are not too many.
+    assert_eq!(fences.most, Some(6));
+    // What was read is there for the scan: it asks for blocks only.
+    let g1 = w.gets();
+    assert_eq!(w.run(v.fences(&range)).unwrap().keys.len(), cuts.len());
+    assert_eq!(w.gets(), g1);
+    // Nothing of the range is there, or it is in another database.
+    let none = KeyRange::new(&key(1, 2, 0), &key(1, 2, 9));
+    assert!(w.run(v.fences(&none)).unwrap().keys.is_empty());
+    let other = KeyRange::new(&key(2, 1, 0), &key(2, 1, 9));
+    assert!(w.run(v.fences(&other)).unwrap().keys.is_empty());
+}
+
+#[test]
+fn a_file_of_few_index_partitions_is_cut_by_blocks() {
+    let mut w = World::new(1024);
+    w.writer.index_partition = 32 << 10;
+    w.file(1, &table(1, 2_000, 1_000, 1), &KeyRange::all());
+    let v = w.view();
+    let (from, to) = (key(1, 1, 0), key(1, 1, 4_000));
+    let fences = w.run(v.fences(&KeyRange::new(&from, &to))).unwrap();
+    assert_eq!(
+        (fences.keys.len(), fences.most),
+        (2_000 / READ_BLOCKS, None)
+    );
+    let at = |i: usize| key(1, 1, 2 * (READ_BLOCKS * i) as u32 - 2);
+    assert_eq!(fences.keys, (1..=15).map(at).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_scan_of_many_files_is_cut_between_them_without_a_request() {
+    let mut w = World::new(1024);
+    let bound = |i: u32| key(1, 1, i * 10);
+    for i in 0..70 {
+        let rows = (0..5).map(|k| (key(1, 1, i * 10 + k), 1, Some(vec![1])));
+        let rows: Vec<Row> = rows.collect();
+        w.file(1, &rows, &KeyRange::new(&bound(i), &bound(i + 1)));
+    }
+    let v = w.view();
+    let g0 = w.gets();
+    let all = w.run(v.fences(&KeyRange::new(&bound(2), &bound(68))));
+    let mut cuts = all.unwrap().keys;
+    cuts.sort_unstable();
+    assert_eq!(cuts, (3..68).map(bound).collect::<Vec<_>>());
+    assert_eq!(w.gets(), g0);
+    // Of fewer, each is asked, and has too few blocks to be cut.
+    let few = w.run(v.fences(&KeyRange::new(&bound(2), &bound(9))));
+    assert!(few.unwrap().keys.is_empty() && w.gets() > g0);
+}
+
+/// What else the files hold counts for nothing: neither how many parts there are, nor which file
+/// is cut.
+#[test]
+fn a_scan_is_cut_by_what_the_files_hold_of_it() {
+    let moved = |rows: Vec<Row>, t: u32| -> Vec<Row> {
+        let to = |(k, ts, v): Row| {
+            let id = u32::from_be_bytes(k[16..].try_into().unwrap());
+            (key(1, t, id), ts, v)
+        };
+        rows.into_iter().map(to).collect()
+    };
+    let cuts = |others: u32, t: u32| {
+        let mut w = World::new(1024);
+        w.writer.index_partition = 1024;
+        // Tables 1 and 5 in a run, table 3 in a newer file, some of table 1 in another.
+        let mut run = table(1, 2_000, 1_000, 1);
+        run.extend(moved(table(1, others, 16_000, 1), 5));
+        w.file(1, &run, &KeyRange::all());
+        w.file(0, &moved(table(1, 1_000, 1_000, 2), 3), &KeyRange::all());
+        let v = w.view();
+        assert!(
+            w.run(v.fences(&KeyRange::new(&key(1, 4, 0), &key(1, 4, 9))))
+                .is_ok()
+        );
+        w.file(0, &table(1, 1_000, 1_000, 3), &KeyRange::all());
+        let v = w.view();
+        let range = KeyRange::new(&key(1, t, 0), &key(1, t, u32::MAX));
+        let f = w.run(v.fences(&range)).unwrap();
+        assert!(f.keys.iter().all(|k| range.contains(k)));
+        (f.keys.len(), f.most)
+    };
+    let alone = cuts(1, 1);
+    assert!(alone.0 >= 8 && alone.1.is_some(), "{alone:?}");
+    // Eighty megabytes beside it.
+    assert_eq!(cuts(5_000, 1), alone);
+    // Only the newer file has table 3, between two tables of a run many times as large.
+    assert_eq!(cuts(5_000, 3).0, 1_000 / READ_BLOCKS);
+}
+
+/// Of a run's files the first and the last count for what the scan reads of them, and a file with
+/// other databases' rows on both sides does not count.
+#[test]
+fn a_run_weighs_what_lies_in_the_range() {
+    let mut w = World::new(1024);
+    w.writer.index_partition = 1024;
+    let rows = table(1, 4_500, 16_000, 1);
+    let bound = |i: u32| key(1, 1, i * 3_000);
+    for i in 0..3 {
+        let some = &rows[i as usize * 1_500..][..1_500];
+        w.file(1, some, &KeyRange::new(&bound(i), &bound(i + 1)));
+    }
+    let around = [table(0, 1, 10, 2), table(2, 1, 10, 2)].concat();
+    w.file(0, &around, &KeyRange::all());
+    let most = |w: &World, from: u32, to: u32| {
+        let range = KeyRange::new(&key(1, 1, from), &key(1, 1, to));
+        w.run(w.view().fences(&range)).unwrap().most
+    };
+    assert_eq!(most(&w, 0, 9_000), None);
+    w.file(0, &table(1, 4_500, 10, 3), &KeyRange::all());
+    // All 72 MB are 17 of a scan's largest reads, the second file with a little of its neighbours 5.
+    assert_eq!(most(&w, 0, 9_000), Some(17 / 4 + 8));
+    assert_eq!(most(&w, 2_980, 6_020), Some(5 / 4 + 8));
 }

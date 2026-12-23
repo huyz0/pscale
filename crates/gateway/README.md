@@ -40,6 +40,8 @@ Answered otherwise:
 - A function in `FROM` gives its rows as they are read, where Postgres computes them all first: rows
   may come before its error, and an error that a `LIMIT` stops short of does not.
 - `CREATE TABLE` of a name that a concurrent transaction takes fails with `42P07`, not `23505`.
+- `max_parallel_workers_per_gather` is 1024 by default, not 2: as many helpers as the node has idle cores
+  (OQ-70). Rows come in the same order with helpers and without, except those of a LEFT JOIN without a match.
 - `RowDescription` gives no table and column of origin.
 - `DROP TABLE` neither waits for readers nor is refused while a portal reads the table.
 - A REPEATABLE READ transaction that inserts a key deleted since its snapshot sees one row under it,

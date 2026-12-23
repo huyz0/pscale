@@ -18,40 +18,24 @@
 //! `ExecNestLoop`. A left row whose key or residual raises waits for the
 //! rows before it to be handed out, as in the other operators.
 
+mod build;
 mod probe;
 
 use std::sync::Arc;
 
+use self::build::Build;
 use super::basic::{filter_or_defer, reset};
 use super::prefix::first_failure;
-use super::{BoxedOp, Context, OUT_ROWS, Operator, hash};
-use crate::batch::{BATCH_ROWS, Batch, Column, Sel};
+use super::{BoxedOp, Context, Known, OUT_ROWS, Operator, Part, hash};
+use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::eval::{eval, qual};
 use crate::expr::Expr;
-use crate::memory::{MemoryBudget, Reservation};
+use crate::memory::MemoryBudget;
 use crate::plan::JoinKind;
-use crate::types::{Datum, Schema};
+use crate::types::Schema;
 
 const NONE: u32 = u32::MAX;
-
-/// The right side, read whole.
-#[derive(Default)]
-struct Build {
-    /// Key columns, one per key.
-    keys: Vec<Column>,
-    /// Every right column, plus one null row at the end.
-    cols: Vec<Column>,
-    /// The rows of each hash slot's chain, contiguous: slot `s`'s chain
-    /// is `order[starts[s]..starts[s + 1]]`, newest row first, and
-    /// `hashes` holds each position's row's hash. A chain is walked by
-    /// position, so the walk reads memory in order instead of following
-    /// links.
-    starts: Vec<u32>,
-    order: Vec<u32>,
-    hashes: Vec<u64>,
-    rows: usize,
-}
 
 /// A join of two inputs (see the module documentation).
 pub struct Join {
@@ -63,11 +47,14 @@ pub struct Join {
     residual: Option<Expr>,
     schema: Arc<Schema>,
     hash_mask: u64,
-    build: Build,
-    reservation: Reservation,
+    /// Shared with the copies that others run.
+    build: Arc<Build>,
+    budget: MemoryBudget,
     /// The left batch being probed and its state.
     probe: Batch,
     probing: bool,
+    /// Whether the probe batch gave any batch out.
+    gave: bool,
     rows: Vec<u32>,
     /// The left keys: a probe column's number, or a computed column.
     pkeys: Vec<KeyCol>,
@@ -108,19 +95,46 @@ impl Join {
         budget: &MemoryBudget,
     ) -> Join {
         let (left_keys, right_keys) = keys.into_iter().unzip();
+        let build = Arc::default();
+        let schema = schema.into();
+        let keys = (left_keys, right_keys);
+        Join::over(
+            left,
+            Some(right),
+            kind,
+            keys,
+            residual,
+            schema,
+            build,
+            budget,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments, reason = "a join's parts, given twice")]
+    fn over(
+        left: BoxedOp,
+        right: Option<BoxedOp>,
+        kind: JoinKind,
+        (left_keys, right_keys): (Vec<Expr>, Vec<Expr>),
+        residual: Option<Expr>,
+        schema: Arc<Schema>,
+        build: Arc<Build>,
+        budget: &MemoryBudget,
+    ) -> Join {
         Join {
             left,
-            right: Some(right),
+            right,
             kind,
             left_keys,
             right_keys,
             residual,
-            schema: schema.into(),
+            schema,
             hash_mask: u64::MAX,
-            build: Build::default(),
-            reservation: budget.reservation(),
+            build,
+            budget: budget.clone(),
             probe: Batch::empty(),
             probing: false,
+            gave: false,
             rows: Vec::new(),
             pkeys: Vec::new(),
             scratch: Batch::empty(),
@@ -144,65 +158,6 @@ impl Join {
     pub(crate) fn with_hash_mask(mut self, mask: u64) -> Join {
         self.hash_mask = mask;
         self
-    }
-
-    /// Reads the right side into `build` and chains it.
-    fn build(&mut self, mut right: BoxedOp, cx: &Context<'_>) -> Result<()> {
-        let b = &mut self.build;
-        let r = &mut self.reservation;
-        b.cols = right
-            .schema()
-            .iter()
-            .map(|f| Column::with_capacity(f.ty, 0))
-            .collect::<Result<_>>()?;
-        let mut batch = Batch::empty();
-        let mut kept = Vec::new();
-        while right.next(cx, &mut batch)? {
-            let sel = batch.live();
-            if sel.is_empty() {
-                continue;
-            }
-            let keys = key_columns(&self.right_keys, &batch, sel, cx)?;
-            kept.clear();
-            sel.for_each(|i| {
-                if keys.iter().all(|k| k.is_valid(i)) {
-                    kept.push(i as u32);
-                }
-            });
-            if kept.is_empty() {
-                continue;
-            }
-            if b.keys.is_empty() {
-                b.keys = keys
-                    .iter()
-                    .map(|k| Column::with_capacity(k.ty, 0))
-                    .collect::<Result<_>>()?;
-            }
-            let at = Sel::Some(&kept);
-            for (k, c) in b.keys.iter_mut().zip(&keys) {
-                k.reserve_for(c, at, |n| r.grow(n))?;
-                k.extend_from(c, at)?;
-            }
-            for (k, c) in b.cols.iter_mut().zip(&batch.columns) {
-                k.reserve_for(c, at, |n| r.grow(n))?;
-                k.extend_from(c, at)?;
-            }
-            b.rows += kept.len();
-        }
-        let n = b.rows;
-        let slots = if self.right_keys.is_empty() {
-            0
-        } else {
-            (2 * n).next_power_of_two().max(16)
-        };
-        if slots > 0 {
-            r.grow((slots + 1) * 4 + n * 12 + BATCH_ROWS * 12)?;
-            b.slot(slots, self.hash_mask);
-        }
-        for c in &mut b.cols {
-            c.push(&Datum::Null)?;
-        }
-        Ok(())
     }
 
     /// Starts probing the left batch in `probe`.
@@ -274,6 +229,18 @@ impl Join {
             KeyCol::Probe(i) => &self.probe.columns[*i],
             KeyCol::Owned(c) => c,
         }
+    }
+
+    /// Makes `out` a batch of no rows, once the right side is read.
+    fn nothing(&mut self, out: &mut Batch) -> Result<()> {
+        if matches!(self.kind, JoinKind::Semi | JoinKind::Anti) {
+            std::mem::swap(out, &mut self.probe);
+            out.sel = Some(Vec::new());
+            return Ok(());
+        }
+        self.pl.clear();
+        self.pr.clear();
+        self.pairs(out)
     }
 
     /// The pairs in `pl`/`pr` as `out`'s rows, left columns then right,
@@ -409,7 +376,11 @@ impl Operator for Join {
                     return Ok(false);
                 }
                 if self.probe.rows() == 0 {
-                    continue;
+                    if self.right.is_some() {
+                        continue;
+                    }
+                    self.nothing(out)?;
+                    return Ok(true);
                 }
                 if let Some(right) = self.right.take() {
                     self.build(right, cx)?;
@@ -426,11 +397,13 @@ impl Operator for Join {
             match self.kind {
                 JoinKind::Inner | JoinKind::Left => {
                     if self.candidates() {
+                        self.gave = true;
                         self.pairs(out)?;
                         self.keep(out, cx)?;
                         return Ok(true);
                     }
                     if self.kind == JoinKind::Left && self.null_extend() {
+                        self.gave = true;
                         self.pairs(out)?;
                         return Ok(true);
                     }
@@ -438,6 +411,12 @@ impl Operator for Join {
                     if let Some(e) = self.held.take() {
                         return Err(e);
                     }
+                    if std::mem::take(&mut self.gave) {
+                        continue;
+                    }
+                    // Nothing of this batch: whoever helps may leave.
+                    self.nothing(out)?;
+                    return Ok(true);
                 }
                 JoinKind::Semi | JoinKind::Anti => {
                     while self.tries() {
@@ -470,5 +449,34 @@ impl Operator for Join {
                 }
             }
         }
+    }
+
+    fn fork(&self, known: &Known) -> Option<BoxedOp> {
+        let exprs = self.left_keys.iter().chain(&self.residual);
+        if self.right.is_some() || !exprs.into_iter().all(|e| known.allows(e)) {
+            return None;
+        }
+        let join = Join::over(
+            self.left.fork(known)?,
+            None,
+            self.kind,
+            (self.left_keys.clone(), self.right_keys.clone()),
+            self.residual.clone(),
+            Arc::clone(&self.schema),
+            Arc::clone(&self.build),
+            &self.budget,
+        );
+        Some(Box::new(Join {
+            hash_mask: self.hash_mask,
+            ..join
+        }))
+    }
+
+    fn split(&mut self) -> Result<Vec<Part>> {
+        self.left.split()
+    }
+
+    fn feed(&mut self, part: Part) {
+        self.left.feed(part);
     }
 }

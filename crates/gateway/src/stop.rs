@@ -140,7 +140,45 @@ impl Drop for Deadline {
 
 #[cfg(test)]
 mod tests {
+    use std::future::pending;
+    use std::task::{Context, Wake};
+
     use super::*;
+
+    #[derive(Default)]
+    struct Woken(AtomicU64);
+
+    impl Wake for Woken {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Relaxed);
+        }
+    }
+
+    /// The helpers of a query wait beside its own thread: one request stops all, each when the one
+    /// before it has gone.
+    #[test]
+    fn everyone_who_waits_is_stopped() {
+        let stop = Stop::default();
+        let mut waits: Vec<_> = (0..3)
+            .map(|_| {
+                let work = Box::pin(pending::<()>());
+                let wait = Box::pin(async { stop.or_stopped({ work }.as_mut()).await });
+                (wait, Arc::<Woken>::default())
+            })
+            .collect();
+        for (wait, woken) in &mut waits {
+            let waker = Arc::clone(woken).into();
+            let r = wait.as_mut().poll(&mut Context::from_waker(&waker));
+            assert!(r.is_pending());
+        }
+        stop.ask(Reason::Cancel);
+        while !waits.is_empty() {
+            let next = waits.iter().position(|(_, w)| w.0.load(Relaxed) > 0);
+            let (mut wait, woken) = waits.remove(next.expect("someone is woken"));
+            let r = wait.as_mut().poll(&mut Context::from_waker(&woken.into()));
+            assert_eq!(r, Poll::Ready(Err(Reason::Cancel)));
+        }
+    }
 
     #[test]
     fn a_deadline_is_over_when_its_time_came_not_before() {

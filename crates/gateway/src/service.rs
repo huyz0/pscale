@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_catalog::{Database, Groups};
 use pscale_crypto::SecureRandom;
+use pscale_exec::ops::Helpers;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_sim::{Clock, SimTime};
 use pscale_sql::cache::PlanCache;
@@ -31,6 +32,8 @@ pub struct Settings {
     pub session_memory: usize,
     /// `max_connections`: sessions past it are refused.
     pub max_connections: usize,
+    /// The threads that help long queries with idle cores.
+    pub helpers: Option<Helpers>,
     /// Whether the tables of a spread database that name no group go to all groups in turn, and not
     /// to the database's own.
     pub tables_in_turn: bool,
@@ -43,6 +46,7 @@ impl Default for Settings {
             plan_cache: 16 << 20,
             session_memory: 64 << 20,
             max_connections: 100,
+            helpers: None,
             tables_in_turn: false,
         }
     }

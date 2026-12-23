@@ -7,6 +7,7 @@ mod asked;
 mod clock;
 mod cluster;
 mod config;
+mod cores;
 mod files;
 mod guide;
 mod keys;

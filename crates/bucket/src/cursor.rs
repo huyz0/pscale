@@ -18,7 +18,7 @@ use pscale_sst::{KeyRange, Kind, RangeTombstone, Result};
 use crate::view::{Chain, View};
 
 /// The most blocks one read of a scan holds.
-const READ_BLOCKS: usize = 128;
+pub const READ_BLOCKS: usize = 128;
 /// The reads of one chain in flight.
 const WINDOW: usize = 2;
 /// The decoded bytes one scan aims to hold, shared by its chains in proportion to their files.
@@ -42,6 +42,8 @@ pub enum At {
 struct Source {
     /// The decoded bytes a round of its reads aims at.
     share: usize,
+    /// The blocks of a file's first round.
+    first: usize,
     /// Range tombstones of the files opened, until the cursor takes them. Kept here, so that a
     /// fill that failed or was given up loses none.
     tombs: Vec<RangeTombstone>,
@@ -132,7 +134,7 @@ impl Source {
                 self.want = clipped.clone();
                 let mut spec = ScanSpec::new(clipped, at);
                 (spec.window, spec.max_blocks) = (WINDOW, READ_BLOCKS);
-                (spec.first_blocks, spec.round_bytes) = (1, self.share);
+                (spec.first_blocks, spec.round_bytes) = (self.first, self.share);
                 let scan = Scan::plan(&sst, &f.object, &spec).await?;
                 // Outside the file's part of the range they are not this bucket's.
                 let seen = scan.tombstones().iter().filter(|t| t.ts <= at);
@@ -171,6 +173,7 @@ fn sources(view: &View) -> Vec<Source> {
     chains
         .map(|c| Source {
             share: share(c).max(least),
+            first: 1,
             ..Source::default()
         })
         .collect()
@@ -209,6 +212,12 @@ impl std::fmt::Debug for Cursor {
 }
 
 impl Cursor {
+    /// The same scan, sure to go to its end: it begins with the largest reads.
+    pub fn whole(mut self) -> Self {
+        self.sources.iter_mut().for_each(|s| s.first = READ_BLOCKS);
+        self
+    }
+
     /// A scan of `range` at snapshot `ts`, before its first row. No request.
     pub fn new(view: Arc<View>, range: KeyRange, ts: Timestamp) -> Self {
         let at = view.read_ts(ts);

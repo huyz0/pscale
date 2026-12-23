@@ -4,14 +4,13 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tokio::sync::Notify;
-
 use crate::StoreError;
+use crate::bell::Bell;
 
 /// One transaction's place to wait. The store changes it under its lock.
 #[derive(Default)]
 pub(crate) struct Waiter {
-    notify: Notify,
+    bell: Bell,
     /// Its commit's.
     outcome: OnceLock<Result<(), StoreError>>,
     /// It was asked to write the next flush.
@@ -23,11 +22,20 @@ pub(crate) struct Waiter {
 impl Waiter {
     /// Until something it waits for may have happened.
     pub(crate) async fn woken(&self) {
-        self.notify.notified().await;
+        self.bell.heard().await;
+    }
+
+    /// Tries `attempt` until it gives something, beside other threads of the transaction that do
+    /// ([`Bell::until`]).
+    pub(crate) async fn until<T, E>(
+        &self,
+        attempt: impl FnMut() -> Result<Option<T>, E>,
+    ) -> Result<T, E> {
+        self.bell.until(attempt).await
     }
 
     pub(crate) fn wake(&self) {
-        self.notify.notify_one();
+        self.bell.ring();
     }
 
     /// Tells it that its transaction failed to end a deadlock over groups.

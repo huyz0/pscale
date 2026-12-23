@@ -101,6 +101,14 @@ impl At<'_> {
         }
     }
 
+    /// [`Txn::cuts`]. The rows of another group are read by one thread, so there are none for them.
+    pub async fn cuts(&self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> Vec<Vec<u8>> {
+        match &self.part {
+            None => self.txn.cuts(start, end).await,
+            Some(_) => Vec::new(),
+        }
+    }
+
     /// [`Txn::scan_latest`].
     pub async fn scan_latest(
         &self,

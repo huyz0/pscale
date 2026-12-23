@@ -1,0 +1,92 @@
+//! A join's right side: read whole, its rows chained by hash.
+
+use std::sync::Arc;
+
+use super::{Join, key_columns};
+use crate::batch::{BATCH_ROWS, Batch, Column, Sel};
+use crate::error::Result;
+use crate::memory::Reservation;
+use crate::ops::{BoxedOp, Context};
+use crate::types::Datum;
+
+/// The right side, read whole.
+#[derive(Default)]
+pub(super) struct Build {
+    /// Its memory.
+    pub(super) held: Option<Reservation>,
+    /// Key columns, one per key.
+    pub(super) keys: Vec<Column>,
+    /// Every right column, plus one null row at the end.
+    pub(super) cols: Vec<Column>,
+    /// The rows of each hash slot's chain, contiguous: slot `s`'s chain
+    /// is `order[starts[s]..starts[s + 1]]`, newest row first, and
+    /// `hashes` holds each position's row's hash. A chain is walked by
+    /// position, so the walk reads memory in order instead of following
+    /// links.
+    pub(super) starts: Vec<u32>,
+    pub(super) order: Vec<u32>,
+    pub(super) hashes: Vec<u64>,
+    pub(super) rows: usize,
+}
+
+impl Join {
+    /// Reads the right side into `build` and chains it.
+    pub(super) fn build(&mut self, mut right: BoxedOp, cx: &Context<'_>) -> Result<()> {
+        let mut b = Build::default();
+        let r = b.held.insert(self.budget.reservation());
+        b.cols = right
+            .schema()
+            .iter()
+            .map(|f| Column::with_capacity(f.ty, 0))
+            .collect::<Result<_>>()?;
+        let mut batch = Batch::empty();
+        let mut kept = Vec::new();
+        while right.next(cx, &mut batch)? {
+            let sel = batch.live();
+            if sel.is_empty() {
+                continue;
+            }
+            let keys = key_columns(&self.right_keys, &batch, sel, cx)?;
+            kept.clear();
+            sel.for_each(|i| {
+                if keys.iter().all(|k| k.is_valid(i)) {
+                    kept.push(i as u32);
+                }
+            });
+            if kept.is_empty() {
+                continue;
+            }
+            if b.keys.is_empty() {
+                b.keys = keys
+                    .iter()
+                    .map(|k| Column::with_capacity(k.ty, 0))
+                    .collect::<Result<_>>()?;
+            }
+            let at = Sel::Some(&kept);
+            for (k, c) in b.keys.iter_mut().zip(&keys) {
+                k.reserve_for(c, at, |n| r.grow(n))?;
+                k.extend_from(c, at)?;
+            }
+            for (k, c) in b.cols.iter_mut().zip(&batch.columns) {
+                k.reserve_for(c, at, |n| r.grow(n))?;
+                k.extend_from(c, at)?;
+            }
+            b.rows += kept.len();
+        }
+        let n = b.rows;
+        let slots = if self.right_keys.is_empty() {
+            0
+        } else {
+            (2 * n).next_power_of_two().max(16)
+        };
+        if slots > 0 {
+            r.grow((slots + 1) * 4 + n * 12 + BATCH_ROWS * 12)?;
+            b.slot(slots, self.hash_mask);
+        }
+        for c in &mut b.cols {
+            c.push(&Datum::Null)?;
+        }
+        self.build = Arc::new(b);
+        Ok(())
+    }
+}

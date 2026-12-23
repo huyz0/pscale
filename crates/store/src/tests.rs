@@ -44,6 +44,7 @@ fn a_scan_that_rests_or_is_over_holds_no_files() {
         Some(Box::new(Merge::new(
             KeyRange::new(b"a", b"b"),
             Engine::newest(),
+            false,
         )))
     };
     let mut c = Chunk::new();
@@ -188,5 +189,44 @@ fn a_fold_leaves_nobody_waiting_behind() {
             (g.groups[0].sessions.len(), g.groups[0].committing.len()),
             (0, 0)
         );
+    });
+}
+
+#[test]
+fn a_scan_beside_someone_who_waits_reads_a_few_rows_at_a_time() {
+    let s = common::open(&common::Disk::default());
+    common::run(async {
+        let t = common::begin(&s, ReadCommitted);
+        for i in 0..100 {
+            t.write(&common::key(&format!("{i:03}")), Some(b"v"))
+                .unwrap();
+        }
+        t.commit().await.unwrap();
+        let t = common::begin(&s, ReadCommitted);
+        let view = t.view().unwrap();
+        let mut sizes = Vec::new();
+        for asked in [true, false] {
+            if asked {
+                s.all.asking.raise();
+            }
+            let (from, to) = (common::key(""), common::key("~"));
+            let mut c = Chunk::new();
+            let mut rows = 0;
+            loop {
+                t.scan(view, Included(&from), Excluded(&to), &mut c)
+                    .await
+                    .unwrap();
+                sizes.push(c.len());
+                rows += c.len();
+                if !c.more() {
+                    break;
+                }
+            }
+            assert_eq!(rows, 100);
+            if asked {
+                s.all.asking.lower();
+            }
+        }
+        assert_eq!(sizes, [32, 32, 32, 4, 100]);
     });
 }

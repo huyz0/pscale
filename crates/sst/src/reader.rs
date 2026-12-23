@@ -16,6 +16,7 @@ use crate::ribbon::{self, Filter};
 use crate::section::SectionView;
 use crate::source::Sections;
 use bytes::Bytes;
+use futures_util::future::try_join_all;
 
 /// The largest data block payload a reader accepts: one maximal entry.
 pub const MAX_BLOCK: usize = MAX_VALUE + MAX_KEY + 64 * 1024;
@@ -301,6 +302,105 @@ impl<'m> Sst<'m> {
             Point::PastEnd => return Err(Error::Corrupt("block and fence disagree")),
         };
         Ok(Some((ts, value.map(|at| S::part(page, at)))))
+    }
+
+    /// Bytes of data this file holds of `range`'s database.
+    pub fn holds(&self, range: &KeyRange) -> u64 {
+        let row = db_of(&range.start).and_then(|db| self.meta.row(db));
+        row.map_or(0, |r| r.data_end - r.data_start)
+    }
+
+    /// Bytes of data this file holds in `range`, about: its index partitions there count as of
+    /// one size, and one that `range` may begin or end within as half. Reads the database's
+    /// section if it is not in hand, and no partition.
+    pub async fn weigh<S: Sections>(&self, src: &S, range: &KeyRange) -> Result<u64> {
+        let range = range.intersect(&self.clip);
+        let Some(row) = db_of(&range.start).and_then(|db| self.meta.row(db)) else {
+            return Ok(0);
+        };
+        let opened = self.section(src, row).await?;
+        let sec = opened.view()?;
+        let Some(first) = sec.find_index(&range.start, u64::MAX)? else {
+            return Ok(0);
+        };
+        let all = sec.index_len();
+        let end = range.end.as_deref();
+        let end = end.map_or(Ok(None), |e| sec.find_index(e, u64::MAX))?;
+        let halves = match end {
+            Some(last) => 2 * (last - first) + 1,
+            None => 2 * (all - first),
+        };
+        let halves = halves - usize::from(first > 0 && halves > 1);
+        Ok(self.holds(&range) * halves as u64 / (2 * all as u64))
+    }
+
+    /// Keys to cut a scan of `range` at: the last of every `every`th block, so that a part between
+    /// two of them is `every` blocks. To know them the first `fine` index partitions of the range
+    /// are read, all at once, unless they are in hand; from there on a part is a partition's
+    /// blocks.
+    pub async fn fences<S: Sections>(
+        &self,
+        src: &S,
+        range: &KeyRange,
+        every: usize,
+        fine: usize,
+    ) -> Result<Vec<Vec<u8>>> {
+        let range = range.intersect(&self.clip);
+        let mut out = Vec::new();
+        let Some(row) = db_of(&range.start).and_then(|db| self.meta.row(db)) else {
+            return Ok(out);
+        };
+        let opened = self.section(src, row).await?;
+        let sec = opened.view()?;
+        let Some(first) = sec.find_index(&range.start, u64::MAX)? else {
+            return Ok(out);
+        };
+        let region = opened.region()?;
+        let mut parts = Vec::new();
+        for i in first..sec.index_len() {
+            let (last, _, h) = sec.index(i)?;
+            let ends = range.end.as_deref().is_some_and(|e| last >= e);
+            if region.is_some() || parts.len() < fine {
+                parts.push(h);
+            } else if !ends {
+                out.push(last.to_vec());
+            }
+            if ends {
+                break;
+            }
+        }
+        let mut passed = 0;
+        let mut cut = |bytes: &[u8]| -> Result<()> {
+            let view = PartitionView::open(bytes)?;
+            for i in view.find(&range.start, u64::MAX)?.unwrap_or(view.len())..view.len() {
+                let (key, _) = view.fence(i)?;
+                if range.end.as_deref().is_some_and(|e| key >= e) {
+                    break;
+                }
+                passed += 1;
+                if passed % every == 0 {
+                    out.push(key.to_vec());
+                }
+            }
+            Ok(())
+        };
+        match region {
+            Some(region) => {
+                for h in parts {
+                    let part = region.get(h.offset);
+                    cut(part.ok_or(Error::Corrupt("partition missing from its region"))?)?;
+                }
+            }
+            None => {
+                let pages = parts
+                    .into_iter()
+                    .map(|h| self.page(src, row, h, SectionKind::Index, MAX_PARTITION));
+                for page in try_join_all(pages).await? {
+                    cut(page.as_ref())?;
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// False only when no key with `prefix` is in the SST, by its prefix filters. `prefix` must

@@ -141,3 +141,31 @@ fn the_binary_says_what_is_wrong() {
     let (code, _, err) = run(&["--data=/proc/nowhere"]);
     assert!(code == Some(1) && err.starts_with("pscale: "), "{err}");
 }
+
+/// The threads of this process by the name `pscale-help`.
+fn helpers() -> usize {
+    let threads = fs::read_dir("/proc/self/task").unwrap();
+    let names = threads.filter_map(|t| fs::read_to_string(t.ok()?.path().join("comm")).ok());
+    names.filter(|n| n.trim() == "pscale-help").count()
+}
+
+#[test]
+fn a_node_has_a_helper_for_each_further_core_until_it_ends() {
+    let data = directory("helpers");
+    let before = helpers();
+    let mut c = config(&data);
+    c.threads = Some(9);
+    let running = start(c).unwrap();
+    let mut client = login(&running.0).unwrap();
+    client.query("create table t (a int primary key)");
+    let rows: Vec<String> = (0..60_000).map(|i| format!("({i})")).collect();
+    client.query(&format!("insert into t values {}", rows.join(",")));
+    assert!(helpers() >= before + 8);
+    // A transaction's end while all may be at work.
+    for _ in 0..20 {
+        let got = client.query("select count(*), sum(a) from t where a % 3 = 0");
+        assert_eq!(got[1], "row 20000 | 599970000");
+    }
+    drop(client);
+    stop(running);
+}

@@ -35,7 +35,7 @@ pub use engine::{
 };
 pub use error::{ErrorObject, PgError, Severity, code};
 pub use movable::{Resume, moved};
-pub use net::{DEFAULT_MESSAGE_BUDGET, Server, fill, listen};
+pub use net::{DEFAULT_MESSAGE_BUDGET, Server, Watch, fill, listen, watched};
 pub use out::Out;
 pub use output::Output;
 pub use portable::{Malformed, Pending, Portable};

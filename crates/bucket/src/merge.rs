@@ -140,6 +140,7 @@ pub struct MergeScan {
     /// The cursor is past its last row.
     dry: bool,
     row: Option<Side>,
+    whole: bool,
 }
 
 impl MergeScan {
@@ -154,7 +155,14 @@ impl MergeScan {
             held: false,
             dry: false,
             row: None,
+            whole: false,
         }
+    }
+
+    /// The same scan, sure to go to its end ([`Cursor::whole`]).
+    pub fn whole(mut self) -> Self {
+        self.whole = true;
+        self
     }
 
     /// The same with at most `rows` rows of memory a chunk.
@@ -197,7 +205,10 @@ impl MergeScan {
             _ => false,
         };
         if !same {
-            self.cursor = view.map(|v| Cursor::new(v, rest.clone(), self.ts));
+            self.cursor = view.map(|v| {
+                let c = Cursor::new(v, rest.clone(), self.ts);
+                if self.whole { c.whole() } else { c }
+            });
             (self.held, self.dry) = (false, false);
         }
         Ok(())

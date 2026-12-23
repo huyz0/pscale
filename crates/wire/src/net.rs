@@ -4,7 +4,9 @@
 //! (`scripts/nondeterminism-files.txt`): everything it drives is sans-I/O.
 
 use std::collections::BTreeMap;
+use std::future::poll_fn;
 use std::io;
+use std::pin::pin;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -63,6 +65,30 @@ where
     }
 }
 
+/// Told true when a thread begins to run a connection, and false when it
+/// stops: at the connection's end, or while it waits.
+pub type Watch = dyn Fn(bool) + Send + Sync;
+
+/// A thread at work, until dropped.
+struct Turn<'a>(&'a Watch);
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        (self.0)(false);
+    }
+}
+
+/// Runs `work` and tells `watch` when a thread is at it.
+pub async fn watched<T>(watch: &Watch, work: impl Future<Output = T>) -> T {
+    let mut work = pin!(work);
+    poll_fn(|cx| {
+        watch(true);
+        let _turn = Turn(watch);
+        work.as_mut().poll(cx)
+    })
+    .await
+}
+
 /// Reads what there is from `from` to the end of `input`; 0 once nothing more comes.
 pub async fn fill(input: &mut Vec<u8>, from: &mut (impl AsyncRead + Unpin)) -> io::Result<usize> {
     // Room for the read, grown exactly: half an idle buffer free in an
@@ -84,6 +110,7 @@ pub struct Server<S: Service> {
     next_pid: Arc<AtomicU32>,
     max_message_bytes: usize,
     budget: Arc<MemoryBudget>,
+    watch: Arc<Watch>,
 }
 
 /// The default node budget for messages beyond the idle buffer: 1 GiB (OQ-51).
@@ -100,6 +127,7 @@ impl<S: Service> Clone for Server<S> {
             next_pid: Arc::clone(&self.next_pid),
             max_message_bytes: self.max_message_bytes,
             budget: Arc::clone(&self.budget),
+            watch: Arc::clone(&self.watch),
         }
     }
 }
@@ -127,6 +155,7 @@ impl<S: Service> Server<S> {
             next_pid: Arc::new(AtomicU32::new(1)),
             max_message_bytes,
             budget: Arc::new(MemoryBudget::new(DEFAULT_MESSAGE_BUDGET)),
+            watch: Arc::new(|_| ()),
         }
     }
 
@@ -135,6 +164,14 @@ impl<S: Service> Server<S> {
     #[must_use]
     pub fn with_message_budget(mut self, bytes: usize) -> Self {
         self.budget = Arc::new(MemoryBudget::new(bytes));
+        self
+    }
+
+    /// The same server, which tells `watch` of the threads that run its
+    /// connections.
+    #[must_use]
+    pub fn with_watch(mut self, watch: Arc<Watch>) -> Self {
+        self.watch = watch;
         self
     }
 
@@ -154,7 +191,7 @@ impl<S: Service> Server<S> {
     async fn accept_loop(&self, listener: &mut impl Accept) {
         let serve = |stream| {
             let server = self.clone();
-            async move { server.serve(stream).await }
+            async move { watched(&*server.watch, server.serve(stream)).await }
         };
         each(listener, serve).await;
     }

@@ -8,6 +8,7 @@
 
 mod agg;
 mod basic;
+mod crew;
 mod expand;
 mod gate;
 mod hash;
@@ -18,66 +19,31 @@ mod prefix;
 mod query;
 mod scan;
 mod sort;
+mod source;
 
 use std::sync::Arc;
+
+use crew::{Gather, Shared};
 
 use crate::batch::{BATCH_ROWS, Batch};
 use crate::error::{ExecError, Result};
 use crate::expr::Expr;
 use crate::interrupt::Interrupt;
 use crate::memory::MemoryBudget;
-use crate::plan::{IndexRef, JoinKind, PhysicalPlan, SetCall, TableRef};
+use crate::plan::{JoinKind, PhysicalPlan, SetCall, TableRef};
 use crate::scalar::eval::Env;
 use crate::types::{Datum, Field, Schema};
 
 pub use agg::HashAggregate;
 pub use basic::{Filter, Project, ValuesOp};
+pub use crew::{Crew, Help, Helpers, Known, Part, Pool};
 pub use expand::Expand;
 pub use join::Join;
 pub use limit::Limit;
 pub use query::{Ready, Run, Settings, run_query};
 pub use scan::{Access, Scan};
 pub use sort::Sort;
-
-/// A cursor over a table's row values, in key order.
-pub trait RowCursor {
-    /// The next row value, or `None` at the end.
-    fn next_row(&mut self) -> Result<Option<&[u8]>>;
-}
-
-/// One end of a key range: values for a prefix of the index's columns, of
-/// the columns' types and none null, and whether keys that begin with them
-/// are in the range.
-#[derive(Clone, Copy, Debug)]
-pub struct KeyEnd<'a> {
-    /// The prefix.
-    pub values: &'a [Datum],
-    /// Whether keys equal to the prefix are in the range.
-    pub inclusive: bool,
-}
-
-/// Where scans read rows: the storage layer's view of each table at the
-/// query's snapshot. A cursor owns what it reads, so a query suspended
-/// between batches borrows nothing.
-pub trait TableSource {
-    /// A cursor over every row of `table`.
-    fn scan(&self, table: &TableRef) -> Result<Box<dyn RowCursor + Send>>;
-
-    /// The row of `table` whose whole primary key is `key` (no value null),
-    /// written over `row`; false if there is none.
-    fn get(&self, table: &TableRef, key: &[Datum], row: &mut Vec<u8>) -> Result<bool>;
-
-    /// A cursor over the rows of `table` between `lo` and `hi` of `index`,
-    /// in the index's order. A row with a null in one of the columns an end
-    /// gives a value for is in no range, as `NULL < x` is not true.
-    fn range(
-        &self,
-        table: &TableRef,
-        index: &IndexRef,
-        lo: Option<KeyEnd<'_>>,
-        hi: Option<KeyEnd<'_>>,
-    ) -> Result<Box<dyn RowCursor + Send>>;
-}
+pub use source::{KeyEnd, RowCursor, TableSource};
 
 /// What every operator reads while running: parameters, init values, the
 /// table source and whether to stop.
@@ -107,6 +73,23 @@ pub trait Operator {
     /// and reuses its buffers, so a pipeline allocates nothing per batch
     /// once warm. A batch may have no live rows.
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool>;
+
+    /// A copy to run over other parts of the scan that drives this operator,
+    /// at the same time on another thread; none if its rows depend on more
+    /// than a scan's row, or on something not computed yet.
+    fn fork(&self, _known: &Known) -> Option<BoxedOp> {
+        None
+    }
+
+    /// Cuts the rows the driving scan has not read into parts
+    /// ([`RowCursor::split`]): `next` then returns false after the rows
+    /// before them.
+    fn split(&mut self) -> Result<Vec<Part>> {
+        Ok(Vec::new())
+    }
+
+    /// Goes on with the rows of `part`, once `next` has returned false.
+    fn feed(&mut self, _part: Part) {}
 }
 
 /// An operator tree ready to run.
@@ -124,7 +107,36 @@ pub(crate) struct Node {
 
 /// Builds `plan` into operators that keep rows against `budget`.
 pub fn build(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp> {
-    build_node(plan, &check(plan)?, budget)
+    build_shared(plan, &check(plan)?, budget, None)
+}
+
+/// Builds `plan`, checked as `node`, for helpers to take part in if `shared`
+/// says so.
+pub(crate) fn build_shared(
+    plan: &PhysicalPlan,
+    node: &Node,
+    budget: &MemoryBudget,
+    shared: Option<&Arc<Shared>>,
+) -> Result<BoxedOp> {
+    Building { budget, shared }.whole(plan, node)
+}
+
+/// What operators are built with.
+#[derive(Clone, Copy)]
+struct Building<'a> {
+    budget: &'a MemoryBudget,
+    shared: Option<&'a Arc<Shared>>,
+}
+
+impl Building<'_> {
+    /// Operators read by one that others do not run copies of.
+    fn whole(self, plan: &PhysicalPlan, node: &Node) -> Result<BoxedOp> {
+        let op = build_node(plan, node, self)?;
+        Ok(match self.shared {
+            Some(shared) if crew::spreads(plan) => Box::new(Gather::new(op, shared)),
+            _ => op,
+        })
+    }
 }
 
 /// Every node is one the executor runs.
@@ -247,13 +259,11 @@ fn scan(node: &Node, access: Access, projection: &[usize], filter: &Option<Expr>
 }
 
 /// Builds `plan`, checked as `node`.
-pub(crate) fn build_node(
-    plan: &PhysicalPlan,
-    node: &Node,
-    budget: &MemoryBudget,
-) -> Result<BoxedOp> {
+fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<BoxedOp> {
     let schema = Arc::clone(&node.schema);
-    let child = |i: usize, p: &PhysicalPlan| build_node(p, &node.children[i], budget);
+    let budget = with.budget;
+    let child = |i: usize, p: &PhysicalPlan| build_node(p, &node.children[i], with);
+    let whole = |i: usize, p: &PhysicalPlan| with.whole(p, &node.children[i]);
     Ok(match plan {
         PhysicalPlan::Values { rows, .. } => Box::new(ValuesOp::new(schema, rows.clone())),
         PhysicalPlan::SeqScan {
@@ -288,7 +298,7 @@ pub(crate) fn build_node(
             residual,
         } => join(
             child(0, left)?,
-            child(1, right)?,
+            whole(1, right)?,
             *kind,
             keys.clone(),
             residual,
@@ -302,7 +312,7 @@ pub(crate) fn build_node(
             predicate,
         } => join(
             child(0, left)?,
-            child(1, right)?,
+            whole(1, right)?,
             *kind,
             Vec::new(),
             predicate,
@@ -335,15 +345,21 @@ pub(crate) fn build_node(
             input,
             group_by,
             aggs,
-        } => Box::new(HashAggregate::new(
-            child(0, input)?,
-            group_by.iter().map(|(e, _)| e.clone()).collect(),
-            aggs.iter().map(|(a, _)| a.clone()).collect(),
-            schema,
-            budget,
-        )?),
+        } => {
+            let keys = group_by.iter().map(|(e, _)| e);
+            let funcs = aggs.iter().map(|(a, _)| a);
+            let parts = agg::adds_up(keys.clone(), funcs.clone(), &node.children[0].schema)?;
+            let shared = with.shared.filter(|_| parts && crew::spreads(input));
+            let input = match shared {
+                Some(_) => child(0, input)?,
+                None => whole(0, input)?,
+            };
+            let (keys, funcs) = (keys.cloned().collect(), funcs.cloned().collect());
+            let agg = HashAggregate::new(input, keys, funcs, schema, budget)?;
+            Box::new(agg.with_helpers(shared))
+        }
         PhysicalPlan::Sort { input, keys } => {
-            Box::new(Sort::new(child(0, input)?, keys.clone(), None, budget))
+            Box::new(Sort::new(whole(0, input)?, keys.clone(), None, budget))
         }
         PhysicalPlan::Limit {
             input,
@@ -361,7 +377,7 @@ pub(crate) fn build_node(
                 && let Some(l) = l
             {
                 let sort = Sort::new(
-                    build_node(sorted, &node.children[0].children[0], budget)?,
+                    with.whole(sorted, &node.children[0].children[0])?,
                     keys.clone(),
                     Some(l.saturating_add(o.unwrap_or(0))),
                     budget,
@@ -372,7 +388,7 @@ pub(crate) fn build_node(
                     offset.clone(),
                 )));
             }
-            Box::new(Limit::new(child(0, input)?, limit.clone(), offset.clone()))
+            Box::new(Limit::new(whole(0, input)?, limit.clone(), offset.clone()))
         }
         _ => unreachable!("checked above"),
     })

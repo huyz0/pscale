@@ -13,7 +13,7 @@ use std::time::Duration;
 use cluster::World;
 use common::run;
 use pscale_raft::NodeId;
-use pscale_store::{At, Chunk, Ended, Limits, StoreError, Txn};
+use pscale_store::{At, Chunk, Ended, Limits, PART_KEYS, StoreError, Txn};
 use pscale_txlog::GroupId;
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
 use pscale_txn::{Current, Insert, LockMode, TxnError, View};
@@ -361,5 +361,44 @@ fn a_lost_connection_fails_the_transaction_and_frees_its_locks() {
         cut(&w, leaders[1]);
         let r = w.until(commit).await;
         assert_eq!(r.unwrap_err().sqlstate(), "08007");
+    });
+}
+
+/// A scan is cut for several threads where the transaction's own group has the rows. Those of
+/// another are read by one.
+#[test]
+fn a_scan_is_cut_in_its_own_group_only() {
+    run(async {
+        let (mut w, leaders) = apart(3);
+        let t = begin(&w, leaders[0], ReadCommitted);
+        // A row of the other group is a round trip.
+        let rows = [(1, 3 * PART_KEYS as u32), (2, 50)];
+        let writes = async {
+            t.view().unwrap();
+            for (g, n) in rows {
+                let at = t.at(g).await.unwrap();
+                for i in 0..n {
+                    let k = key(g, i.to_be_bytes());
+                    at.write(&k, Some(b"v")).await.unwrap();
+                }
+            }
+        };
+        w.until(writes).await;
+        assert_eq!(w.until(t.commit()).await, Ok(Ended::Committed));
+        // Each group files its rows after that.
+        w.run(Duration::from_millis(400));
+        let t = begin(&w, leaders[0], ReadCommitted);
+        let cuts = async {
+            t.view().unwrap();
+            let mut all = Vec::new();
+            for (g, _) in rows {
+                let (lo, hi) = (key(g, ""), key(g + 1, ""));
+                let at = t.at(g).await.unwrap();
+                all.push(at.cuts(Included(&lo), Excluded(&hi)).await.len());
+            }
+            all
+        };
+        let cuts = w.until(cuts).await;
+        assert!((2..=3).contains(&cuts[0]) && cuts[1] == 0, "{cuts:?}");
     });
 }
