@@ -7,10 +7,10 @@
 
 use std::cmp::Ordering;
 use std::ops::Range;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use super::Context;
-use super::crew::{Shared, Steps, Watch, take};
+use super::crew::{Shared, Slot, Steps, Watch, take};
 use super::order::{Key, Normal, Pair, Sizes, compare_rows, normalized_part};
 use crate::batch::{Column, Values};
 use crate::error::Result;
@@ -58,23 +58,6 @@ impl Rows {
     /// Whether sorting them is worth other threads' help.
     pub(super) fn is_long(&self) -> bool {
         self.len >= LEAST * self.chunk && !self.keys.is_empty()
-    }
-}
-
-/// What one step leaves, taken when all are done.
-struct Slot<T>(Mutex<T>);
-
-impl<T: Default> Slot<T> {
-    fn some(n: usize) -> Vec<Slot<T>> {
-        (0..n).map(|_| Slot(Mutex::default())).collect()
-    }
-
-    fn set(&self, value: T) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = value;
-    }
-
-    fn into(self) -> T {
-        self.0.into_inner().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

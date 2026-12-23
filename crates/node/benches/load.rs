@@ -26,7 +26,7 @@ use support::{execute, run, ticks};
 const ACCOUNTS: u64 = 100_000;
 const BIG: u64 = 1_000_000;
 
-const WORKLOADS: [(&str, &[&str]); 13] = [
+const WORKLOADS: [(&str, &[&str]); 14] = [
     (
         "select_pk",
         &["select abalance from accounts where aid = $1"],
@@ -93,6 +93,10 @@ const WORKLOADS: [(&str, &[&str]); 13] = [
     (
         "big_sort",
         &["select v, id from big order by v desc, id offset 999990"],
+    ),
+    (
+        "big_join",
+        &["select count(*), sum(b.v) from big a join big b on a.id = b.id"],
     ),
 ];
 
@@ -202,7 +206,7 @@ fn work(c: &mut Client, name: &str, count: u64, who: u64) {
             "delete_pk" => execute(c, 0, &[(who * 10_000_000 + k).to_string()]),
             "delete_100" => execute(c, 0, &[(who * 10_000_000 + k * 100).to_string()]),
             "copy_10k" => (0..5).for_each(|i| execute(c, i, &[])),
-            "agg_scan" | "big_sort" => execute(c, 0, &[]),
+            "agg_scan" | "big_sort" | "big_join" => execute(c, 0, &[]),
             _ => execute(c, 0, &[aid]),
         }
     }

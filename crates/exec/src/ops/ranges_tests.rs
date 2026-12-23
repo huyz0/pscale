@@ -1,7 +1,6 @@
 //! The sort in steps against the one of a single thread.
 
-use super::super::crew::tests::shared;
-use super::super::crew::{Crew, Help};
+use super::super::crew::tests::{One, shared};
 use super::super::order::sort_rows;
 use super::*;
 use crate::expr::Expr;
@@ -10,25 +9,6 @@ use crate::scalar::eval::Env;
 use crate::testgen::source::MemSource;
 use crate::testgen::{Rng, value};
 use crate::types::{Datum, Numeric, SqlType, TypeKind};
-
-/// Takes a step of whatever it was asked for when a core is looked for.
-#[derive(Default)]
-struct One(Mutex<Option<Arc<dyn Help>>>);
-
-impl Crew for One {
-    fn idle(&self) -> usize {
-        if let Some(w) = &*self.0.lock().unwrap() {
-            w.help(&mut || false);
-        }
-        1
-    }
-    fn call(&self, work: &Arc<dyn Help>, _: usize) {
-        *self.0.lock().unwrap() = Some(Arc::clone(work));
-    }
-    fn dismiss(&self, _: &Arc<dyn Help>) {
-        *self.0.lock().unwrap() = None;
-    }
-}
 
 fn check(columns: Vec<Column>, keys: &[SortKey], len: usize) {
     let source = MemSource::new();

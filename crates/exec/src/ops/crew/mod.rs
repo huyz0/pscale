@@ -34,7 +34,7 @@ pub(super) use gather::Gather;
 pub use job::Part;
 pub(super) use job::{Job, Task, Turn, Worker};
 pub use pool::Pool;
-pub(super) use steps::{Steps, take};
+pub(super) use steps::{Slot, Steps, take};
 
 /// Work that others can help with.
 pub trait Help: Send + Sync {
@@ -89,6 +89,11 @@ impl Helpers {
             start: 12,
             calm: 4,
         }
+    }
+
+    /// Whether one is allowed and a core idle for it.
+    pub(super) fn may_come(&self) -> bool {
+        self.most > 0 && self.crew.idle() > 0
     }
 }
 
@@ -197,8 +202,7 @@ pub(super) struct Watch {
 impl Watch {
     /// Whether helpers may be asked for after another batch.
     pub(super) fn calm(&mut self, helpers: &Helpers) -> bool {
-        let idle = helpers.most > 0 && helpers.crew.idle() > 0;
-        self.calm = if idle { self.calm + 1 } else { 0 };
+        self.calm = if helpers.may_come() { self.calm + 1 } else { 0 };
         self.calm >= helpers.calm
     }
 

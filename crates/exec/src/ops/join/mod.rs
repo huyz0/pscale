@@ -21,11 +21,13 @@
 mod build;
 mod probe;
 mod seek;
+mod slots;
 
 use std::sync::Arc;
 
 use self::build::Build;
 use super::basic::{filter_or_defer, reset};
+use super::crew::Shared;
 use super::prefix::first_failure;
 use super::{BoxedOp, Context, Known, OUT_ROWS, Operator, Part, hash};
 use crate::batch::{Batch, Column, Sel};
@@ -48,6 +50,8 @@ pub struct Join {
     residual: Option<Expr>,
     schema: Arc<Schema>,
     hash_mask: u64,
+    /// Who helps with a large right side.
+    shared: Option<Arc<Shared>>,
     /// Shared with the copies that others run.
     build: Arc<Build>,
     budget: MemoryBudget,
@@ -132,6 +136,7 @@ impl Join {
             residual,
             schema,
             hash_mask: u64::MAX,
+            shared: None,
             build,
             budget: budget.clone(),
             probe: Batch::empty(),
@@ -154,13 +159,6 @@ impl Join {
             pending: None,
             held: None,
         }
-    }
-
-    /// Cuts every hash to `mask`'s bits, so that tests make chains collide.
-    #[cfg(test)]
-    pub(crate) fn with_hash_mask(mut self, mask: u64) -> Join {
-        self.hash_mask = mask;
-        self
     }
 
     /// Starts probing the left batch in `probe`.

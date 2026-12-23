@@ -24,6 +24,7 @@ tells it from the original; totals are in [VERIFIED.md](VERIFIED.md). Entries na
 | `Pool::observe`: `looks += 1` by `-=`, `Pool::pick`: `helping < most` by `<=`, `Pool::call`: how many are woken | The average is over a power of two and wraps; the bound is held once more where helpers begin; a helper woken for nothing sleeps again. |
 | `sort_ties`: `run.len() > 1` by `>=`; `Runs::cut`: `each / SAMPLES` by `%`, `MOST * each` by `+` and `/` | One row is sorted; more rows are looked at: time, not the answer. |
 | `Sort::sort_helped`: `idle() > 0` by `>= 0`; the arithmetic of what the order takes (2) | Without an idle core the query's thread takes all steps; the reservation ends with the query. |
+| `Join::build`: from how many rows on it looks for idle cores (5), the arithmetic of what the steps take (4) | When helpers are asked for, not what they do; the reservation ends with the build. |
 | `Sort::next`: `kept > 0` by `>= 0`; `Taken::step`: the last `<` by `<=` | Nothing is sorted; one more look for a step finds none. |
 
 ## pscale-bucket, pscale-sst, pscale-store

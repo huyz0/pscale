@@ -1,5 +1,6 @@
 //! When a query asks for help, and what may be done by others.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 
 use super::*;
@@ -13,7 +14,7 @@ use crate::testgen::source::MemSource;
 use crate::testgen::suite;
 use crate::types::{SqlType, TypeKind};
 
-struct Cores(AtomicUsize);
+pub(in crate::ops) struct Cores(pub(in crate::ops) AtomicUsize);
 
 impl Crew for Cores {
     fn idle(&self) -> usize {
@@ -141,4 +142,23 @@ fn what_helpers_search_for_ends_with_the_query() {
     };
     let stopped = eval_row(&long, &[], &cx.env).unwrap_err();
     assert_eq!(stopped, Reason::Timeout.error());
+}
+
+/// Takes a step of whatever it was asked for when a core is looked for.
+#[derive(Default)]
+pub(in crate::ops) struct One(Mutex<Option<Arc<dyn Help>>>);
+
+impl Crew for One {
+    fn idle(&self) -> usize {
+        if let Some(w) = &*self.0.lock().unwrap() {
+            w.help(&mut || false);
+        }
+        1
+    }
+    fn call(&self, work: &Arc<dyn Help>, _: usize) {
+        *self.0.lock().unwrap() = Some(Arc::clone(work));
+    }
+    fn dismiss(&self, _: &Arc<dyn Help>) {
+        *self.0.lock().unwrap() = None;
+    }
 }
