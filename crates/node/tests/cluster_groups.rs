@@ -150,6 +150,11 @@ fn no_database_is_made_while_nobody_has_the_directory() {
     );
     let mut c = nodes.client_of(3, "b");
     nodes.stop(1);
+    // The other voter, if it led, does so until its lease is over: what it was asked for in that time
+    // would have an unknown outcome.
+    while nodes.up[&2].0.serves().contains(&1) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
     // A client that asked before finds its way.
     assert_eq!(rows(&mut nodes.client_of(3, "b"), "select 1"), ["1"]);
     let create = |c: &mut Client| c.send(b'Q', b"create database x\0");
