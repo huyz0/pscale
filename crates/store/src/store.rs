@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use pscale_clock::Timestamp;
 use pscale_logstore::OpenError;
-use pscale_raft::{Config, Membership, NodeId};
+use pscale_raft::{Config, Membership, NodeId, Term};
 use pscale_sim::{Clock, Entropy, LogDisk};
 use pscale_txlog::{GroupId, Node};
 use pscale_txn::{BeginOptions, Commit, Engine, Isolation, Replica, TxnId};
@@ -82,6 +82,8 @@ pub struct Store {
     pub(crate) all: Arc<Shared>,
     /// Which of the node's groups.
     pub(crate) at: usize,
+    /// The only term it begins transactions in, if it is bound to one.
+    pub(crate) term: Option<Term>,
 }
 
 /// What `COMMIT` found when it last looked.
@@ -187,6 +189,7 @@ impl Store {
         Ok(Self {
             all: Arc::new(all),
             at: 0,
+            term: None,
         })
     }
 
@@ -209,6 +212,10 @@ impl Store {
         let waiter = Arc::<Waiter>::default();
         let tracked = opts.isolation == Isolation::Serializable;
         let mut g = self.lock();
+        self.keep_time(&mut g);
+        if self.term.is_some() && self.term != g.groups[self.at].serving {
+            return Err(StoreError::NotServing);
+        }
         let (id, r) = self.turn(&mut g, |e| {
             let id = e.begin(opts);
             (id, first(e, id))
@@ -292,7 +299,11 @@ impl Store {
         f(s.groups[self.at].replica.shared()?)
     }
 
-    fn turn<R>(&self, s: &mut State, f: impl FnOnce(&mut Engine) -> R) -> Result<R, StoreError> {
+    pub(crate) fn turn<R>(
+        &self,
+        s: &mut State,
+        f: impl FnOnce(&mut Engine) -> R,
+    ) -> Result<R, StoreError> {
         if s.stopped {
             return Err(StoreError::Stopped);
         }

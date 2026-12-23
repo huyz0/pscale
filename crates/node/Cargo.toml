@@ -17,6 +17,7 @@ pscale-crypto = { path = "../crypto" }
 pscale-fold = { path = "../fold" }
 pscale-gateway = { path = "../gateway" }
 pscale-logstore = { path = "../logstore" }
+pscale-rpc = { path = "../rpc" }
 pscale-sim = { path = "../sim" }
 pscale-sql = { path = "../sql" }
 pscale-sst = { path = "../sst" }
@@ -24,11 +25,13 @@ pscale-store = { path = "../store" }
 pscale-txlog = { path = "../txlog" }
 pscale-txn = { path = "../txn" }
 pscale-wire = { path = "../wire" }
+rustix = { version = "1", default-features = false, features = ["std", "time"] }
 tikv-jemallocator = "0.6"
 tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 
 [dev-dependencies]
 pscale-crypto = { path = "../crypto", features = ["sim"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 
 [[bin]]
 name = "pscale"

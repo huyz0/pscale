@@ -73,10 +73,19 @@ impl<S: Service> Server<S> {
         Self::with_max_message(svc, DEFAULT_MAX_MESSAGE)
     }
 
+    /// The same for one that others use too.
+    pub fn shared(svc: Arc<S>) -> Self {
+        Self::over(svc, DEFAULT_MAX_MESSAGE)
+    }
+
     /// A server whose connections refuse messages over `max_message_bytes`.
     pub fn with_max_message(svc: S, max_message_bytes: usize) -> Self {
+        Self::over(Arc::new(svc), max_message_bytes)
+    }
+
+    fn over(svc: Arc<S>, max_message_bytes: usize) -> Self {
         Self {
-            svc: Arc::new(svc),
+            svc,
             cancels: Arc::default(),
             next_pid: Arc::new(AtomicU32::new(1)),
             max_message_bytes,

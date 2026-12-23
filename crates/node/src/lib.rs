@@ -4,10 +4,18 @@
 
 mod args;
 mod clock;
+mod cluster;
+mod config;
 mod files;
 mod keys;
+mod links;
 mod node;
+mod opened;
+mod said;
+mod threads;
 
 pub use args::{Args, USAGE};
+pub use cluster::{ClusterFile, Place};
+pub use config::{Certificates, Config, Error, Membership};
 pub use files::{Close, Objects};
-pub use node::{Config, Error, Node, runtime};
+pub use node::{Node, runtime};

@@ -222,7 +222,7 @@ fn who_is_not_of_the_cluster_is_told_so() {
                 [8; 32],
                 2,
                 true,
-                "its cluster key or cluster file is another one",
+                "its cluster key, cluster file or object store is another one",
             ),
             (
                 1,

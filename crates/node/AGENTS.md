@@ -9,4 +9,6 @@
 - `store` is written and synced before anything can be folded: a log whose rows went to an object
   store must never open without it.
 - `master.key` is never made beside an existing log, and never logged.
+- The network holds the store and the store the way to the network: `Links` keeps only a weak one, or a node
+  never ends.
 - `scripts/server-oracle.sh --record` records `tests/psql/*.out` from Postgres 17.12.

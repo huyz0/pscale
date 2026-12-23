@@ -12,8 +12,7 @@ psql -h 127.0.0.1 -U postgres
 The binary to ship or to compare with Postgres is `cargo build --profile dist -p pscale-node`:
 optimised across crates, some 10% less CPU for a commit and minutes more to build.
 
-`pscale --help` lists the options. The directory holds `log/`, the replicated log's segments with
-one voter, and `master.key`, from which each database's key is derived; without the key the log
+`pscale --help` lists the options. The directory holds `log/`, the replicated log's segments and `master.key`, from which each database's key is derived; without the key the log
 cannot be read. A log written before payload format 3 (December 2026) is not read either: start
 with a new directory. A node refuses to start beside a log whose key is missing or readable by
 others. The log is written with direct I/O and one `fdatasync` per group of commits; `--buffered`
@@ -45,10 +44,51 @@ AWS_REGION=eu-west-1 PSCALE_PASSWORD=secret pscale --data /var/lib/pscale --stor
 A node runs until it is killed: a start replays the log, so there is nothing to shut down. If the
 store stops (a failed write or sync) the process ends with status 1.
 
-Not here yet: TLS, more than one node. Without `--store` all rows are in memory, up to
+## Several nodes
+
+Three nodes with a voter each of one group make a server that outlives any one of them (decision
+OQ-69). All of them get the same two files, and each a certificate of one authority:
+
+```bash
+cat > cluster <<EOF
+node 1 10.0.0.1:7000 az-a
+node 2 10.0.1.1:7000 az-b
+node 3 10.0.2.1:7000 az-c
+group 1 1 2 3
+EOF
+(umask 077; head -c 32 /dev/urandom > cluster.key)
+# On node 2; its certificate is for the name node-2.pscale.internal.
+pscale --data /var/lib/pscale --listen 0.0.0.0:5432 --cluster cluster --node 2 \
+  --cluster-key cluster.key --peer-cert node-2.pem --peer-key node-2.key --peer-ca ca.pem
+```
+
+The nodes elect a leader among themselves. A commit is acknowledged once two of the three have it on
+disk. When the leader is lost the next one serves within seconds, with all that was acknowledged.
+Clients also need the same user and password on every node.
+
+- **For now a client must reach the node that leads.** The others refuse it (`57P03`) and name that node in
+  the error's hint.
+- `cluster.key` takes the place of `master.key`: what is stored is sealed under it, so losing it loses the
+  data. A node whose key or cluster file differs is refused by the others, and both sides say so on standard error, the same reason once in ten minutes.
+- **A group's voters cannot be changed yet, not even with all nodes stopped.** `node` in the data directory says
+  which node's it is and who votes in its groups; a node does not start with another's data or among other voters.
+  Nodes with new directories cannot tell, so do not try: two that are new in a group of three elect a leader
+  without the data. For the same reason a server of one node does not become one of several.
+- **A node that lost its data directory must not start again under its number.** It has forgotten what it
+  voted for and what it acknowledged, and with it as one of two a commit could be lost. The two others go on
+  without it.
+- `--data-memory` is what a node's groups share. All nodes need the same `--store`, or all none: one with
+  another is refused like one with another key.
+- With an object store, a group that lost its quorum for good goes on if it has six nodes and three
+  are left (OQ-50), within about 12 s. It then has those three as its voters: the others are not taken back in, and it does
+  not get over a second such loss. Any other waits until enough are back.
+- While a node is down the others keep the log that it misses, in memory and on disk, without a bound (AC-43).
+
+Not here yet: TLS for clients, moving a leader without an error, changing the cluster file while it runs. Without `--store` all rows are in memory, up to
 `--data-memory`, and the log is never cut.
 
 Tests: `tests/psql.rs` compares psql's output with Postgres's, `tests/kill.rs` kills the binary
 under load and counts what was acknowledged, `tests/node.rs` starts and restarts a node,
-`tests/files.rs` one with an object store, in memory or at a real endpoint (`scripts/rustfs.sh`,
+`tests/cluster.rs` three nodes over TCP, `tests/cluster_kill.rs` three processes of which the leader is killed
+again and again under load, `tests/files.rs` one with an object store, in memory or at a real endpoint (`scripts/rustfs.sh`,
 `scripts/gcs.sh`).

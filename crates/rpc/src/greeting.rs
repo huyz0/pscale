@@ -28,7 +28,8 @@ pub(crate) struct Greeting {
 /// Why a greeting is refused.
 pub(crate) const NOT_PSCALE: &str = "it does not speak this version of the protocol";
 pub(crate) const OTHER_NODE: &str = "it takes this node for another one";
-pub(crate) const OTHER_CLUSTER: &str = "its cluster key or cluster file is another one";
+pub(crate) const OTHER_CLUSTER: &str =
+    "its cluster key, cluster file or object store is another one";
 pub(crate) const NOT_ITSELF: &str = "its certificate is not that of the node it says it is";
 pub(crate) const CLOSED: &str = "this node stops";
 pub(crate) const UNKNOWN: &str = "the cluster file does not name it";

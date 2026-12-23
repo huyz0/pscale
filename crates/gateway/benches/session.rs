@@ -111,8 +111,7 @@ impl Bench {
         let verifier = Verifier::from_password("secret", b"0123456789abcdef", 4096);
         let users = BTreeMap::from([("postgres".to_string(), verifier)]);
         let settings = Settings::default();
-        let gateway = Gateway::open(store, Steps::default(), users, [7; 32], random, settings);
-        let gateway = rt.block_on(gateway).unwrap();
+        let gateway = Gateway::new(store, Steps::default(), users, [7; 32], random, settings);
         rt.block_on(gateway.ensure_database("postgres")).unwrap();
         let mut random = CountingRandom(0);
         let conn = logged_in(&gateway, &mut random, "postgres", "secret");

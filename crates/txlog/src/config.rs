@@ -31,15 +31,27 @@ pub enum ConfigError {
     Integrity,
 }
 
+impl std::fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Blob(e) => write!(f, "{e}"),
+            Self::Integrity => f.write_str("it was not written by this cluster"),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
 impl From<BlobError> for ConfigError {
     fn from(e: BlobError) -> Self {
         Self::Blob(e)
     }
 }
 
-/// The object key of `group`'s record: derived, never listed.
-pub fn key(group: GroupId) -> ObjectKey {
-    ObjectKey::new(&format!("txlog/{group}/config")).expect("a valid key")
+/// The object key of `group`'s record: derived, never listed. `cluster` is a number of the cluster's
+/// own, since several may share an object store and each has a group 1.
+pub fn key(cluster: u64, group: GroupId) -> ObjectKey {
+    ObjectKey::new(&format!("txlog/{cluster:016x}/{group}/config")).expect("a valid key")
 }
 
 fn put_set(out: &mut Vec<u8>, s: &BTreeSet<NodeId>) {
@@ -128,17 +140,19 @@ pub fn decode(mac: &MacKey, group: GroupId, bytes: &[u8]) -> Result<ConfigRecord
 /// One node's access to its groups' config records.
 pub struct ConfigClient {
     blob: Blob,
+    cluster: u64,
     mac: MacKey,
     writer: NodeId,
     nonce: u64,
 }
 
 impl ConfigClient {
-    /// A client writing as `writer`; `nonce` starts the writer's sequence of record nonces and
+    /// A client of `cluster`'s records (see [`key`]) writing as `writer`; `nonce` starts the writer's sequence of record nonces and
     /// must differ across the writer's restarts (the runtime draws it from `SecureRandom`).
-    pub fn new(blob: Blob, mac: MacKey, writer: NodeId, nonce: u64) -> Self {
+    pub fn new(blob: Blob, cluster: u64, mac: MacKey, writer: NodeId, nonce: u64) -> Self {
         Self {
             blob,
+            cluster,
             mac,
             writer,
             nonce,
@@ -152,7 +166,11 @@ impl ConfigClient {
     ) -> Result<Option<(ConfigRecord, Version)>, ConfigError> {
         match self
             .blob
-            .get(&key(group), ByteRange::Full, Priority::Foreground)
+            .get(
+                &key(self.cluster, group),
+                ByteRange::Full,
+                Priority::Foreground,
+            )
             .await
         {
             Ok(got) => Ok(Some((decode(&self.mac, group, &got.bytes)?, got.version))),
@@ -185,7 +203,7 @@ impl ConfigClient {
     ) -> Result<Option<Version>, ConfigError> {
         self.nonce = self.nonce.wrapping_add(1);
         let body = encode(&self.mac, group, self.writer, self.nonce, record);
-        let k = key(group);
+        let k = key(self.cluster, group);
         let r = match expected {
             Some(v) => {
                 self.blob

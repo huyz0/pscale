@@ -17,6 +17,8 @@ use pscale_raft::{ConfigRecord, Membership};
 use pscale_txlog::config::{self, ConfigClient, ConfigError};
 use pscale_txlog::{CasOrigin, ConfigRequest};
 
+const CLUSTER: u64 = 0xc1;
+
 fn mac() -> MacKey {
     MacKey::from_slice(&[7; 32])
 }
@@ -42,7 +44,7 @@ fn store(seed: u64) -> (VirtualTime, Arc<MemStore>, ConfigClient, Blob) {
         BlobSettings::default(),
         seed,
     );
-    let client = ConfigClient::new(blob.clone(), mac(), 1, seed << 32);
+    let client = ConfigClient::new(blob.clone(), CLUSTER, mac(), 1, seed << 32);
     (time, mem, client, blob)
 }
 
@@ -86,7 +88,10 @@ fn a_record_round_trips_and_a_moved_or_altered_one_is_refused() {
             Err(ConfigError::Integrity)
         ));
     }
-    assert_eq!(config::key(G).as_str(), "txlog/7/config");
+    assert_eq!(
+        config::key(CLUSTER, G).as_str(),
+        "txlog/00000000000000c1/7/config"
+    );
 }
 
 #[test]

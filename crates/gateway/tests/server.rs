@@ -113,7 +113,7 @@ fn an_unknown_users_salt_comes_from_the_nodes_secret() {
     server::common::run(async {
         let store = server::common::open(&server::common::Disk::default());
         let users = BTreeMap::new();
-        let g = Gateway::open(
+        let g = Gateway::new(
             store,
             Still,
             users,
@@ -121,7 +121,7 @@ fn an_unknown_users_salt_comes_from_the_nodes_secret() {
             server::random,
             Settings::default(),
         );
-        assert_eq!(g.await.unwrap().mock_secret(), [7; 32]);
+        assert_eq!(g.mock_secret(), [7; 32]);
     });
 }
 

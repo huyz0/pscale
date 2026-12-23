@@ -1,0 +1,154 @@
+//! The node's own threads: its clock, and the work on files.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+use std::{io, thread};
+
+use pscale_gateway::Deadlines;
+use pscale_store::{Store, StoreError};
+use tokio::runtime::Handle;
+use tokio::sync::{Notify, watch};
+
+use crate::said::Said;
+
+/// A log tick, which is also how exact a `statement_timeout` is.
+const TICK: Duration = Duration::from_millis(10);
+/// Between two rounds of work on the files.
+const MAINTAIN: Duration = Duration::from_secs(1);
+
+#[derive(Default)]
+pub(crate) struct State {
+    pub(crate) stop: AtomicBool,
+    pub(crate) failed: Mutex<Option<StoreError>>,
+    pub(crate) wake: Notify,
+    /// True ends the rounds of work on files that run.
+    pub(crate) halt: watch::Sender<bool>,
+}
+
+impl State {
+    fn fail(&self, e: StoreError) {
+        lock(&self.failed).get_or_insert(e);
+        self.wake.notify_one();
+    }
+}
+
+/// A thread that panics leaves work undone for ever: the node has stopped then.
+struct Watched(Arc<State>);
+
+impl Drop for Watched {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            self.0.fail(StoreError::Stopped);
+        }
+    }
+}
+
+pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A thread of its own ticks: a runtime busy with long queries must not stop the clock that ends
+/// them.
+pub(crate) fn tick(
+    store: Store,
+    deadlines: Arc<Deadlines>,
+    state: Arc<State>,
+) -> io::Result<JoinHandle<()>> {
+    let body = move || {
+        let _watched = Watched(Arc::clone(&state));
+        let start = Instant::now();
+        while !state.stop.load(Ordering::Relaxed) {
+            thread::sleep(TICK);
+            deadlines.tick(start.elapsed());
+            if let Err(e) = store.tick()
+                && e == StoreError::Stopped
+            {
+                state.fail(e);
+                return;
+            }
+        }
+    };
+    thread::Builder::new()
+        .name("pscale-tick".into())
+        .spawn(body)
+}
+
+/// A thread of its own writes files out and merges them: that takes a core for seconds, which no
+/// session is to wait for.
+pub(crate) fn maintain(store: Store, rt: Handle, state: Arc<State>) -> io::Result<JoinHandle<()>> {
+    let body = move || {
+        let _watched = Watched(Arc::clone(&state));
+        let mut said = Said::default();
+        let mut next = Instant::now();
+        while !state.stop.load(Ordering::Relaxed) {
+            thread::sleep(TICK);
+            if Instant::now() < next {
+                continue;
+            }
+            // Given up when the node stops: a merge may take minutes, and the next process does
+            // it again.
+            let mut halt = state.halt.subscribe();
+            let round = rt.block_on(async {
+                tokio::select! {
+                    r = store.maintain() => r,
+                    _ = halt.wait_for(|h| *h) => Ok(()),
+                }
+            });
+            // A round that fails is tried again.
+            if let Err(e) = round {
+                said.say(&format!("the object store: {e}"));
+            }
+            next = Instant::now() + MAINTAIN;
+        }
+    };
+    thread::Builder::new()
+        .name("pscale-files".into())
+        .spawn(body)
+}
+
+#[cfg(test)]
+#[path = "../../store/tests/common/mod.rs"]
+mod common;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The clock's thread is the one that sees a store stop while no session commits.
+    #[test]
+    fn a_node_whose_store_stops_has_stopped() {
+        common::run(async {
+            let disk = common::Disk::default();
+            let mut settings = pscale_store::Settings::default();
+            settings.log.store.file_bytes = 64 << 10;
+            let store = common::open_with(&disk, settings);
+            let state = Arc::new(State::default());
+            let ticks = tick(store.clone(), Arc::default(), Arc::clone(&state)).unwrap();
+            disk.0.lock().unwrap().full = true;
+            let t = common::begin(&store, pscale_txn::Isolation::ReadCommitted);
+            t.write(&common::key("a"), Some(&[0; 100_000])).unwrap();
+            t.commit().await.unwrap_err();
+            ticks.join().unwrap();
+            let failed = lock(&state.failed).as_ref().map(ToString::to_string);
+            assert_eq!(failed, Some(StoreError::Stopped.to_string()));
+        });
+    }
+
+    #[test]
+    fn a_node_whose_thread_panics_has_stopped() {
+        let state = Arc::new(State::default());
+        for panics in [false, true] {
+            let watched = Watched(Arc::clone(&state));
+            let body = move || {
+                let _watched = watched;
+                assert!(!panics, "as planned");
+            };
+            let ended = thread::Builder::new().spawn(body).unwrap().join();
+            assert_eq!(ended.is_err(), panics);
+            let failed = lock(&state.failed).as_ref().map(ToString::to_string);
+            assert_eq!(failed, panics.then(|| StoreError::Stopped.to_string()));
+        }
+    }
+}

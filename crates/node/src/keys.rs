@@ -13,7 +13,9 @@ use pscale_crypto::{Aead as _, Key, MacKey, Nonce, SecureRandom, sst_key};
 use pscale_sst::crypt::{Cipher, Keyring, MAC_LEN, NONCE_LEN, TAG_LEN};
 use pscale_sst::error::Error;
 use pscale_store::BoxedAead;
-use pscale_txlog::Ciphers;
+use pscale_txlog::{Ciphers, GroupId};
+
+use crate::Membership;
 
 /// The master key, and the lock on its directory, which so lives as long as the store that uses
 /// the key: a second process that wrote the log would undo what this one acknowledged.
@@ -60,6 +62,18 @@ fn lock(dir: &Path) -> io::Result<File> {
     Ok(f)
 }
 
+/// Writes a file that is whole or not there.
+pub(crate) fn replace(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
+    let new = path.with_extension("new");
+    let _ = fs::remove_file(&new);
+    let mut o = OpenOptions::new();
+    let mut f = o.write(true).create_new(true).mode(mode).open(&new)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    fs::rename(&new, path)?;
+    sync(path.parent())
+}
+
 fn bad(what: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what)
 }
@@ -71,6 +85,45 @@ impl MasterKey {
         let directory = lock(dir)?;
         Ok(MasterKey {
             key: Self::read(&dir.join("master.key"), !log.try_exists()?)?,
+            derived: Mutex::default(),
+            _directory: directory,
+        })
+    }
+
+    /// Locks `dir`, which is the data of `c`'s node from now on, and reads the cluster's key.
+    pub(crate) fn of_cluster(dir: &Path, log: &Path, c: &Membership) -> io::Result<Self> {
+        let directory = lock(dir)?;
+        // Before anything is written: what is written cannot be changed.
+        let key = Self::read(&c.key, false)?;
+        let own = dir.join("master.key");
+        if own.try_exists()? {
+            let e = format!(
+                "{} is there: the data is a server's of one node",
+                own.display()
+            );
+            return Err(bad(e));
+        }
+        let name = dir.join("node");
+        let was = match fs::read_to_string(&name) {
+            Ok(was) => was,
+            // Not beside a log: that is another's, or was made for other voters.
+            Err(e) if e.kind() == io::ErrorKind::NotFound && !log.try_exists()? => String::new(),
+            Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", name.display()))),
+        };
+        let is = c.file.held_by(c.node);
+        let gone = |line: &&str| !is.lines().any(|l| l == *line);
+        if let Some(line) = was.lines().find(gone) {
+            let e = format!(
+                "{} was made for \"{line}\", which cannot change",
+                dir.display()
+            );
+            return Err(bad(e));
+        }
+        if was != is {
+            replace(&name, is.as_bytes(), 0o644)?;
+        }
+        Ok(MasterKey {
+            key,
             derived: Mutex::default(),
             _directory: directory,
         })
@@ -100,15 +153,8 @@ impl MasterKey {
         let mut bytes = [0; 32];
         let filled = ModuleRandom::new().fill(&mut bytes);
         filled.map_err(|_| io::Error::other("no randomness for the master key"))?;
-        // Whole or not there: a torn key would lose what is written under it.
-        let new = path.with_extension("new");
-        let _ = fs::remove_file(&new);
-        let mut o = OpenOptions::new();
-        let mut f = o.write(true).create_new(true).mode(0o600).open(&new)?;
-        f.write_all(&bytes)?;
-        f.sync_all()?;
-        fs::rename(&new, path)?;
-        sync(path.parent())?;
+        // A torn key would lose what is written under it.
+        replace(path, &bytes, 0o600)?;
         Ok(Key::from_bytes(bytes))
     }
 
@@ -132,12 +178,28 @@ impl MasterKey {
         MacKey::new(&self.key.derive(b"manifests", &[]))
     }
 
-    /// The number of the bucket this node keeps its files in, drawn once by drawing the key: two
-    /// nodes may share an object store.
-    pub(crate) fn bucket(&self) -> u64 {
-        let n = self.secret(b"bucket", b"");
-        u64::from_be_bytes(std::array::from_fn(|i| n[i]))
+    /// The key that groups' config records are authenticated under.
+    pub(crate) fn config_records(&self) -> MacKey {
+        MacKey::new(&self.key.derive(b"config records", &[]))
     }
+
+    /// A number for the cluster, by which its objects differ from those of others.
+    pub(crate) fn cluster(&self) -> u64 {
+        first(self.secret(b"cluster number", b""))
+    }
+
+    /// The number of the bucket that `group`'s files are in, drawn once by drawing the key: two
+    /// servers may share an object store. A server of one node has the first group's.
+    pub(crate) fn bucket(&self, group: GroupId) -> u64 {
+        first(match group {
+            1 => self.secret(b"bucket", b""),
+            g => self.secret(b"bucket", &g.to_be_bytes()),
+        })
+    }
+}
+
+fn first(secret: [u8; 32]) -> u64 {
+    u64::from_be_bytes(std::array::from_fn(|i| secret[i]))
 }
 
 fn database(master: &Key, db: u64) -> Key {
@@ -274,6 +336,17 @@ mod tests {
         fs::set_permissions(&above, fs::Permissions::from_mode(0o700)).unwrap();
         fs::remove_dir_all(&above).unwrap();
         synced.unwrap();
+    }
+
+    /// Another number would not find the files that a server has written.
+    #[test]
+    fn the_first_group_s_bucket_is_the_one_it_always_was() {
+        let dir = std::env::temp_dir().join(format!("pscale-bucket-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        replace(&dir.join("master.key"), &[7; 32], 0o600).unwrap();
+        let k = MasterKey::load(&dir, &dir.join("log")).unwrap();
+        assert_eq!(k.bucket(1), 4_323_690_442_505_589_046);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

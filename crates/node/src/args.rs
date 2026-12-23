@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::{Close, Config, Objects};
+use crate::{Certificates, Close, ClusterFile, Config, Membership, Objects};
 
 /// What `--help` prints.
 pub const USAGE: &str = "\
@@ -28,6 +28,15 @@ Usage: pscale --data DIR [options]
   --cache-disk MB         disk for them, in the data directory: 128 or more (default none)
   --unlocked-cache        go on where the process may not lock the cache in memory, so that
                           the system may swap it out
+  --cluster FILE          serve with other nodes: the file names them, a line each,
+                          \"node ID HOST:PORT ZONE\" and \"group ID NODE...\", and is the same on all;
+                          it needs all of --node, --cluster-key and the three --peer files
+  --node N                which of the file's nodes this is
+  --cluster-key FILE      32 random bytes, the same on all nodes: what is stored is sealed under them
+  --peer-cert FILE        this node's certificate, for the name node-N.pscale.internal
+  --peer-key FILE         its key
+  --peer-ca FILE          the certificate of the authority that signed those of all nodes
+  --peer-listen ADDR      where to listen for the other nodes (default: the file's HOST:PORT)
   --buffered              write the log through the page cache, for file systems without
                           direct I/O
   --help                  print this
@@ -49,6 +58,58 @@ fn number(name: &str, v: &str) -> Result<usize, String> {
     }
 }
 
+/// The options about other nodes.
+#[derive(Default)]
+struct Cluster {
+    file: Option<String>,
+    node: Option<u64>,
+    key: Option<String>,
+    certificate: Option<String>,
+    certificate_key: Option<String>,
+    authority: Option<String>,
+    listen: Option<String>,
+}
+
+impl Cluster {
+    fn is_given(&self) -> bool {
+        let files = [&self.key, &self.certificate, &self.certificate_key];
+        let rest = [&self.authority, &self.listen];
+        self.node.is_some() || files.into_iter().chain(rest).any(Option::is_some)
+    }
+
+    /// What they say together, none for a node alone.
+    fn read(
+        self,
+        read: impl Fn(&str) -> std::io::Result<String>,
+    ) -> Result<Option<Membership>, String> {
+        let given = self.is_given();
+        let Some(path) = self.file else {
+            return match given {
+                true => Err("what is said of other nodes needs --cluster".into()),
+                false => Ok(None),
+            };
+        };
+        let needs = |name: &str| format!("--cluster needs {name}");
+        let text = |file: Option<String>, name: &str| {
+            let file = file.ok_or_else(|| needs(name))?;
+            read(&file).map_err(|e| format!("{file}: {e}"))
+        };
+        let file = read(&path).map_err(|e| e.to_string());
+        let file = file.and_then(|t| ClusterFile::parse(&t));
+        Ok(Some(Membership {
+            file: file.map_err(|e| format!("{path}: {e}"))?,
+            node: self.node.ok_or_else(|| needs("--node"))?,
+            key: self.key.ok_or_else(|| needs("--cluster-key"))?.into(),
+            certificates: Certificates {
+                own: text(self.certificate, "--peer-cert")?,
+                key: text(self.certificate_key, "--peer-key")?,
+                authority: text(self.authority, "--peer-ca")?,
+            },
+            listen: self.listen,
+        }))
+    }
+}
+
 impl Args {
     /// Reads the arguments after the program's name. `env` looks a variable up and `read` a file.
     pub fn parse(
@@ -58,6 +119,7 @@ impl Args {
     ) -> Result<Args, String> {
         let mut c = Config::default();
         let (mut data, mut password, mut database) = (None, None, None);
+        let mut cluster = Cluster::default();
         let mut args = args.into_iter();
         while let Some(a) = args.next() {
             match &*a {
@@ -103,9 +165,17 @@ impl Args {
                         return Err(format!("{name} needs {least} or more"));
                     }
                 }
+                "--cluster" => cluster.file = Some(value()?),
+                "--node" => cluster.node = Some(number(&name, &value()?)? as u64),
+                "--cluster-key" => cluster.key = Some(value()?),
+                "--peer-cert" => cluster.certificate = Some(value()?),
+                "--peer-key" => cluster.certificate_key = Some(value()?),
+                "--peer-ca" => cluster.authority = Some(value()?),
+                "--peer-listen" => cluster.listen = Some(value()?),
                 _ => return Err(format!("unknown argument \"{name}\"; see --help")),
             }
         }
+        c.cluster = cluster.read(&read)?;
         c.data = data.ok_or("--data is needed: where the node keeps its files")?;
         let password = password.or_else(|| env("PSCALE_PASSWORD"));
         c.password = password
@@ -133,6 +203,9 @@ mod tests {
             |name| password.clone().filter(|_| name == "PSCALE_PASSWORD"),
             |file| match file {
                 "/pw" => Ok("secret\n".into()),
+                "/cluster" => Ok("node 1 a:1 z\nnode 2 b:1 z\ngroup 1 1 2".into()),
+                "/what" => Ok("node 1".into()),
+                "/cert" | "/key" | "/ca" => Ok(file.into()),
                 _ => Err(std::io::Error::other("no such file")),
             },
         )
@@ -189,6 +262,49 @@ mod tests {
         assert_eq!(c.objects.unwrap().url, "s3://rows");
         assert_eq!(config(&["--data=/d", "--database=x"]).database, "x");
         assert!(matches!(parse(&["-h"], None), Ok(Args::Help)));
+    }
+
+    const MEMBER: [&str; 6] = [
+        "--cluster=/cluster",
+        "--node=2",
+        "--cluster-key=/k",
+        "--peer-cert=/cert",
+        "--peer-key=/key",
+        "--peer-ca=/ca",
+    ];
+
+    #[test]
+    fn a_member_of_a_cluster_needs_all_that_makes_one() {
+        assert!(config(&["--data=/d"]).cluster.is_none());
+        let with = |args: &[&'static str]| [&["--data=/d"], args].concat();
+        let c = config(&with(&MEMBER)).cluster.unwrap();
+        assert_eq!((c.node, c.key.to_str(), c.listen), (2, Some("/k"), None));
+        assert_eq!(c.file.groups[&1], [1, 2]);
+        let pem = c.certificates;
+        assert_eq!(
+            (&*pem.own, &*pem.key, &*pem.authority),
+            ("/cert", "/key", "/ca")
+        );
+        let c = config(&with(&[&MEMBER[..], &["--peer-listen=[::]:9"]].concat()));
+        assert_eq!(c.cluster.unwrap().listen.as_deref(), Some("[::]:9"));
+        for (missing, option) in MEMBER.iter().enumerate().skip(1) {
+            let mut args = MEMBER.to_vec();
+            let name = args.remove(missing).split('=').next().unwrap();
+            let e = parse(&with(&args), Some("p")).unwrap_err();
+            assert_eq!(e, format!("--cluster needs {name}"));
+            // And none of them says anything alone.
+            let e = parse(&with(&[option]), Some("p")).unwrap_err();
+            assert_eq!(e, "what is said of other nodes needs --cluster");
+        }
+        let e = parse(&with(&["--peer-listen=a:1"]), Some("p")).unwrap_err();
+        assert_eq!(e, "what is said of other nodes needs --cluster");
+        for (file, want) in [
+            ("--cluster=/what", "/what: line 1: neither"),
+            ("--cluster=/none", "/none: no such file"),
+        ] {
+            let e = parse(&with(&[file, "--node=1"]), Some("p")).unwrap_err();
+            assert!(e.starts_with(want), "{e}");
+        }
     }
 
     #[test]

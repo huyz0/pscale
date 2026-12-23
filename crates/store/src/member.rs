@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use pscale_logstore::OpenError;
-use pscale_raft::{ConfigRecord, NodeId};
+use pscale_raft::{ConfigRecord, NodeId, Term};
 use pscale_sim::{Clock, LogDisk};
 use pscale_txlog::wire::{self, NotABatch};
 use pscale_txlog::{Batch, ConfigClient, ConfigError, ConfigRequest, GroupId, Node};
@@ -113,13 +113,34 @@ impl Store {
         Some(Store {
             all: self.all.clone(),
             at,
+            term: None,
         })
+    }
+
+    /// The term this node serves the group in, and the group for that term alone: once it is over no
+    /// transaction begins there, not even if this node leads again. What a process counts or keeps of
+    /// the group's data holds no longer than that, since another leader may change it. None if
+    /// this node does not serve.
+    pub fn in_this_term(&self) -> Option<(Term, Store)> {
+        let mut g = self.lock();
+        self.turn(&mut g, |_| ()).ok()?;
+        let term = g.groups[self.at].serving?;
+        drop(g);
+        let mut bound = self.clone();
+        bound.term = Some(term);
+        Some((term, bound))
     }
 
     /// Who leads the group, as far as this node knows.
     pub fn leader(&self) -> Option<NodeId> {
         let g = self.lock();
         g.node.raft(g.groups[self.at].id)?.leader()
+    }
+
+    /// Whether the group's leader is this node, though it may not serve yet or not for the moment.
+    pub fn leads(&self) -> bool {
+        let me = self.all.member.as_ref().map(|m| m.node);
+        me.is_none() || self.leader() == me
     }
 
     /// Whether this node serves the group now.
@@ -160,8 +181,9 @@ impl Store {
 
     /// Reads and writes the groups' config records on the object store when a group has lost its
     /// quorum (OQ-50). The runtime runs it beside [`Store::tick`] for as long as the node runs;
-    /// without it such a group waits for its quorum. It makes no request before.
-    pub async fn keep_config(&self, mut client: ConfigClient) {
+    /// without it such a group waits for its quorum. It makes no request before. A request that fails
+    /// is told to `failed`, and made again when the group asks again.
+    pub async fn keep_config(&self, mut client: ConfigClient, mut failed: impl FnMut(ConfigError)) {
         let Some(member) = &self.all.member else {
             return;
         };
@@ -173,7 +195,9 @@ impl Store {
             for ask in asks {
                 // One that fails is as good as lost: a node that sees no leader asks again, and a
                 // recovery without an answer gives up.
-                let _ = self.answer(member, &mut client, ask).await;
+                if let Err(e) = self.answer(member, &mut client, ask).await {
+                    failed(e);
+                }
             }
         }
     }

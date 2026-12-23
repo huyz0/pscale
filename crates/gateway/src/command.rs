@@ -164,7 +164,7 @@ impl Session {
             Utility::CreateDatabase(name) => {
                 self.alone("CREATE DATABASE")?;
                 self.check_writable(tag)?;
-                self.node.directory.create(name).await?;
+                self.tenure.directory.create(name).await?;
             }
         }
         Ok(Rows::kept(Batch::empty(), Tag::Plain(tag)))

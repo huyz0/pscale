@@ -295,9 +295,9 @@ async fn half_lost(seed: u64, with_records: bool) -> (World, Vec<u64>) {
         for &id in &left {
             cell.shared(id);
             let blob = cell.blob.clone().unwrap();
-            let client = ConfigClient::new(blob, mac(), id, id << 32);
+            let client = ConfigClient::new(blob, 7, mac(), id, id << 32);
             let s = w.store(id, 1);
-            keepers.push(Box::pin(async move { s.keep_config(client).await }));
+            keepers.push(Box::pin(async move { s.keep_config(client, drop).await }));
         }
     }
     w.cell = None;
@@ -330,7 +330,7 @@ async fn half_lost(seed: u64, with_records: bool) -> (World, Vec<u64>) {
         assert!(t < 15_000, "seed {seed}: served after {t} ms");
         let [gets, puts, _, lists] = cell.served();
         assert!(gets > 0 && puts > 0 && lists == 0);
-        let (r, record) = (cell.blob.as_ref().unwrap(), config::key(1));
+        let (r, record) = (cell.blob.as_ref().unwrap(), config::key(7, 1));
         let r = r.get(
             &record,
             pscale_blob::ByteRange::Full,
@@ -378,9 +378,9 @@ fn without_an_object_store_it_waits_for_its_quorum() {
         // It asked three times, and would be answered once.
         let mut cell = Cell::default();
         cell.shared(9);
-        let client = ConfigClient::new(cell.blob.clone().unwrap(), mac(), 9, 1);
+        let client = ConfigClient::new(cell.blob.clone().unwrap(), 7, mac(), 9, 1);
         let asked = w.store(left[0], 1);
-        let mut keeper: Pinned<()> = Box::pin(async move { asked.keep_config(client).await });
+        let mut keeper: Pinned<()> = Box::pin(async move { asked.keep_config(client, drop).await });
         for _ in 0..100 {
             assert!(poll(&mut keeper).is_none());
             tokio::task::yield_now().await;
@@ -422,5 +422,40 @@ fn survivors_that_race_to_recover_a_group_are_done_in_time() {
         for seed in 0..16 {
             half_lost(seed, true).await;
         }
+    });
+}
+
+/// What a leader counted in its first term may have been given out by the one between.
+#[test]
+fn a_store_of_one_term_begins_nothing_in_a_later_one() {
+    common::run(async {
+        let mut w = World::new(5, 3, 1);
+        w.start_all();
+        let id = w.elect(1);
+        let all = w.store(id, 1);
+        let (term, first) = all.in_this_term().unwrap();
+        put(&mut w, &first, "a", "1").await.unwrap();
+        w.net.lock().unwrap().alone.insert(id);
+        w.run(seconds(2));
+        assert!(all.in_this_term().is_none());
+        let next = w.elect(1);
+        w.net.lock().unwrap().alone.clear();
+        w.run(seconds(1));
+        // It leads again.
+        w.net.lock().unwrap().alone.extend([next]);
+        while w.serving(1) != [id] {
+            assert!(w.time.ms() < 600_000, "never again");
+            w.run(seconds(1));
+            let other = w.serving(1).first().copied().filter(|&n| n != id);
+            if let Some(other) = other {
+                w.net.lock().unwrap().alone = [other].into();
+            }
+        }
+        let opts = pscale_txn::BeginOptions::new(ReadCommitted);
+        let began = first.begin(opts, pscale_store::Limits::default());
+        assert_eq!(began.err(), Some(StoreError::NotServing));
+        let (later, second) = all.in_this_term().unwrap();
+        assert!(later > term);
+        assert_eq!(get(&mut w, &second, "a").await.as_deref(), Some("1"));
     });
 }

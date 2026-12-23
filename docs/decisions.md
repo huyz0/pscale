@@ -1417,7 +1417,8 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   `AckSurvives`, `LeaderComplete`) can be evaluated on the simulator's state directly `[design]`.
 
 **Decision**
-- **Config record:** `txlog/<group_id>/config` holds `{epoch, claimed, seq, outgoing, incoming, learners,
+- **Config record:** `txlog/<cluster>/<group_id>/config` (`<cluster>` a number derived from the
+  cluster's key: clusters may share an object store) holds `{epoch, claimed, seq, outgoing, incoming, learners,
   term}`, CASed with `If-Match` (create-only once). A change CASes it to the joint configuration,
   then proposes entering joint; once that commits, CASes it to the new set, then proposes
   leaving joint. Recovery counts promises in the outgoing set while it names a joint

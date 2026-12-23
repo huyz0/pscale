@@ -101,6 +101,9 @@ the object store.
   matters (OQ-69 says when to change it).
 - *Real TCP is not the simulated link.* A run of three processes with `kill -9` closes the gap
   (`crates/node/tests/kill.rs` does it for one).
+- *A node that lost its data directory and starts again under its number has forgotten its votes:* one more
+  loss and an acknowledged commit may be gone. The README forbids it, and other voters for a group too; a node with
+  an old directory refuses the latter. Bringing in a new node belongs to handover, with an identity for each directory.
 - *Changing the cluster file restarts every node,* since peers with another one are refused. Changing
   members belongs to handover.
 
