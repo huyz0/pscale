@@ -19,6 +19,7 @@ use pscale_txn::View;
 use tokio::runtime::Handle;
 
 use crate::ahead::Ahead;
+mod beside;
 mod broad;
 mod chunks;
 mod found;

@@ -21,7 +21,7 @@ pub(super) struct Chunks {
     lo: Bound<Vec<u8>>,
     hi: Bound<Vec<u8>>,
     pub(super) chunk: Chunk,
-    next: usize,
+    pub(super) next: usize,
     begun: bool,
     /// What the chunk and the one asked for ahead take of the statement's memory, in a database
     /// spread over groups. Elsewhere there is one chunk of a fixed size for each table.
@@ -74,6 +74,21 @@ impl Chunks {
             rest,
             back: None,
         }
+    }
+
+    /// A scan of nothing yet, of the same view and memory, for [`Chunks::again`].
+    pub(super) fn beside(&self) -> Chunks {
+        let nothing = (Bound::Unbounded, Bound::Unbounded);
+        let held = self.held.as_ref().map(Reservation::another);
+        Chunks::new(self.rows.clone(), self.view, nothing, held, None)
+    }
+
+    /// Scans `range` instead, from its start.
+    pub(super) fn again(&mut self, (lo, hi): key::KeyRange) {
+        (self.lo, self.hi) = (lo, hi);
+        self.chunk.restart();
+        self.next = 0;
+        self.begun = false;
     }
 
     /// Goes from the last row to the first from now on; asked before the first row.
@@ -175,10 +190,8 @@ impl Chunks {
         let Some(k) = self.rest.as_mut().and_then(Several::next) else {
             return false;
         };
-        (self.lo, self.hi) = key::all(k);
-        self.chunk.restart();
-        self.next = 0;
-        self.begun = false;
+        let range = key::all(k);
+        self.again(range);
         true
     }
 

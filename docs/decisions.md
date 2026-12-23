@@ -88,6 +88,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-74 | **The ways to a few rows:** an index is read for several keys at once, in its order from either end, and by a join that finds one side small while it runs; prepared plans are shared by a database's sessions; a busy session waits in a thread of its own while such sessions are at most two for each core |
 | OQ-75 | **Rows are looked up 64 keys at a time** by index scans and joins by key, and so are the entries of an index that is not unique: each step is done for all keys before the next, so waits for memory and for the object store overlap. The first batch is 8 keys, or what a `LIMIT` wants |
 | OQ-76 | **Table sizes come from storage, when asked:** the memtable's marks and the files' block index tell about how many keys a range has, so there is no `ANALYZE` to wait for. An index scan that finds itself broad reads the table instead; joins are ordered by size |
+| OQ-77 | **Neighbours are scanned, not looked up:** where an index range gives a stretch of rising keys that lie close together in the table, one scan of the table from the first to the last reads their rows, in the index's order |
 
 ## Detail
 
@@ -3703,3 +3704,31 @@ them. Postgres chooses by statistics that `ANALYZE` samples and autovacuum renew
 
 **Reopen if:** a query needs the distinct values of a column without an index, or a histogram, to be ordered well; or a bitmap scan,
 which reads the rows of a middling share in the table's order, comes to be worth its sort.
+
+### OQ-77: how the rows of an index range are read when they lie side by side
+
+**Question.** Rows written together often have neighbouring values in other columns: a time, a batch, a parent's id. An index on such a column
+finds rows that lie one after another. Each was still looked up by its key, 64 at a time (OQ-75): 5,000 of them took 3.2 to 3.6 ms of CPU in files and 1.1 to 1.5 ms in
+memory, Postgres 0.7 to 0.9 ms, as its next row is on the page at hand. How do we get the same?
+
+**Decision**
+- **A scan beside the entries.** An index range takes up to 2,048 entries, more each time. In them it looks for stretches of at least 256 rising keys, asks the
+  storage how many rows lie from the first to the last (`weigh`, OQ-76), and if that is at most four times as many, scans the table there and
+  passes the rows in between. Everything else is looked up. Once 32 times as many lie there the keys are spread over the table, and the rest of the range is not
+  asked about: a question costs as much as some hundred lookups.
+- **Why 256 and four:** a row in a scan costs some 0.046 µs, one looked up 0.27 µs in memory and 0.65 µs in files with its neighbours. So a scan of
+  four times the rows still costs less. Of a short stretch the size is known too badly: memory tells it in steps of 1,021 keys.
+- **The order stays the index's,** as a stretch is one of its own keys in turn. So it serves `ORDER BY` as well, and needs no choice by the planner.
+- **The rows are lent,** as they lie in the scan's chunk, a batch at a time.
+
+**Evidence** `[code]`, provisional: the profile of the lookups shows no step to save: filters, index partitions, block searches and versions, each
+a few percent. In the scan the largest is the decoding of entries, a quarter. The times are with AC-294 in
+[VERIFIED.md](milestones/M3/neighbours/VERIFIED.md): at most Postgres's, 5,000 rows in files in 0.9 ms instead of 3.5.
+
+**Not chosen**
+- *A bitmap scan,* sorting all keys first: it loses the index's order, holds all keys, and is worth it for rows that do not lie together, which this is not about.
+- *Steps from key to key inside the lookups* (a finger in the tree and in each block): it saves the search but not the filter, the versions and the merge
+  of files for each key, which are the larger part.
+- *The choice in the planner,* by a stored correlation as Postgres's: it differs from range to range, and the keys at hand show it.
+
+**Reopen if:** joins by key or ranges read backwards turn out to meet stretches often; both are looked up today.

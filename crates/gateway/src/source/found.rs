@@ -57,6 +57,12 @@ impl Found {
         self.chunk.row(i).1
     }
 
+    /// Adds row `i`, the last one that [`Found::advance`] gave, and those after it, `max` at most.
+    pub(super) fn lend<'a>(&'a mut self, i: usize, max: usize, rows: &mut Vec<&'a [u8]>) {
+        self.next = self.chunk.len().min(i.saturating_add(max));
+        self.chunk.values(i..self.next, rows);
+    }
+
     /// How many keys it would look up next.
     pub(super) fn most(&self) -> usize {
         self.most
