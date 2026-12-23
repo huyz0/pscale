@@ -1,4 +1,5 @@
 use std::ops::Bound::{Excluded, Included, Unbounded};
+use std::ops::ControlFlow;
 
 use super::*;
 
@@ -89,20 +90,38 @@ fn scans_respect_bounds_and_report_newer_versions() {
 #[test]
 fn scans_of_every_length_give_each_entry_once() {
     let mut m = Memtable::new();
-    for k in 0..60u8 {
+    for k in 0..110u8 {
         let value = vec![k; usize::from(k) * 9];
         m.apply(&[k], ts(1), Some(&value)).unwrap();
         if k % 7 == 0 {
             m.apply(&[k], ts(2), None).unwrap();
         }
     }
-    for end in 0..=60u8 {
+    for end in 0..=110u8 {
         let keys = m.scan_versions(Unbounded, Excluded(&[end][..]), ts(1));
         let keys: Vec<_> = keys.map(|e| (e.key[0], e.newest)).collect();
         let want: Vec<_> = (0..end)
             .map(|k| (k, ts(if k % 7 == 0 { 2 } else { 1 })))
             .collect();
         assert_eq!(keys, want);
+        // By visits: what is visible at 2, up to where it is broken off, then the rest.
+        let want: Vec<_> = (0..end).map(|k| (k, k % 7 != 0)).collect();
+        for stop in [1, 4, 5, 6, 37, 200] {
+            let mut scan = m.scan_versions(Unbounded, Excluded(&[end][..]), ts(2));
+            let mut seen = Vec::new();
+            for stop in [stop, usize::MAX] {
+                let _ = scan.visit(|key, value, any| {
+                    assert!(any && value.is_none_or(|v| v == vec![key[0]; v.len()]));
+                    seen.push((key[0], value.is_some()));
+                    if seen.len() == stop {
+                        return ControlFlow::Break(());
+                    }
+                    ControlFlow::Continue(())
+                });
+            }
+            assert_eq!(seen, want);
+            assert!(scan.next().is_none());
+        }
     }
 }
 

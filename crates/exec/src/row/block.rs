@@ -106,7 +106,7 @@ impl Block {
     /// columns that `whole` chooses, once.
     pub fn walk(&mut self, rows: &[&[u8]], whole: impl Fn(usize) -> bool) -> Result<()> {
         self.begin(false, whole);
-        rows.iter().try_for_each(|row| self.push(row))
+        self.walk_all(rows.iter().copied())
     }
 
     /// [`Block::walk`] of those of `rows` that `kept` names, which alone can then be read.
@@ -117,7 +117,7 @@ impl Block {
         whole: impl Fn(usize) -> bool,
     ) -> Result<()> {
         self.begin(true, whole);
-        kept.iter().try_for_each(|&r| self.push(rows[r as usize]))
+        self.walk_all(kept.iter().map(|&r| rows[r as usize]))
     }
 
     fn begin(&mut self, some: bool, eager: impl Fn(usize) -> bool) {
@@ -127,18 +127,64 @@ impl Block {
             s.offsets.clear();
             s.offsets.push(0);
         }
-        self.rows = 0;
-        self.places.clear();
         self.nulls.fill(false);
         self.some = some;
     }
 
-    /// Notes where in `row` its wanted columns are.
-    #[inline]
-    fn push(&mut self, row: &[u8]) -> Result<()> {
-        if self.rows == FEW_ROWS && !self.prefix.made {
+    /// Notes where in each of `rows` its wanted columns are.
+    fn walk_all<'a>(&mut self, rows: impl ExactSizeIterator<Item = &'a [u8]>) -> Result<()> {
+        self.rows = rows.len();
+        if self.rows > FEW_ROWS && !self.prefix.made {
             self.prefix = Prefix::new(&self.walks);
         }
+        let mut places = std::mem::take(&mut self.places);
+        places.clear();
+        places.resize(self.rows * self.wanted.len(), NULL);
+        // Without a wanted column there are no places, and each row is checked all the same.
+        let mut each = places.chunks_exact_mut(self.wanted.len().max(1));
+        let walked = if self.prefix.cols > 0 && self.prefix.cols == self.walks.len() {
+            self.walk_prefix(rows.zip(each))
+        } else {
+            let mut rows = rows;
+            rows.try_for_each(|row| self.push(row, each.next().unwrap_or_default()))
+        };
+        self.places = places;
+        walked
+    }
+
+    /// [`Block::push`] of each row when the prefix has every column to walk.
+    fn walk_prefix<'a, 'p>(
+        &mut self,
+        mut rows: impl Iterator<Item = (&'a [u8], &'p mut [u32])>,
+    ) -> Result<()> {
+        let (cols, found) = (self.prefix.cols, self.prefix.found);
+        let start = 2 + self.width.div_ceil(8);
+        // Behind the prefix there may be columns that nobody asked for.
+        let longer = self.walks.len() < self.width;
+        rows.try_for_each(|(row, places)| {
+            if let Some(&[a, b, nulls]) = row.first_chunk() {
+                let mask = usize::from(nulls) & ((1 << cols) - 1);
+                let offsets = &self.prefix.offsets[mask * (found + 1)..][..found + 1];
+                let end = start + offsets[found] as usize;
+                let fits = end == row.len() || longer && end < row.len();
+                if usize::from(u16::from_le_bytes([a, b])) == self.width && fits {
+                    for (i, (p, &o)) in places.iter_mut().zip(&offsets[..found]).enumerate() {
+                        *p = o.saturating_add(start as u32);
+                        if mask != 0 {
+                            self.nulls[i] |= o == NULL;
+                        }
+                    }
+                    return Ok(());
+                }
+            }
+            // It says what is wrong with it.
+            self.push(row, places)
+        })
+    }
+
+    /// Notes where in `row` its wanted columns are, in `places`, which are [`NULL`] so far.
+    #[inline]
+    fn push(&mut self, row: &[u8], places: &mut [u32]) -> Result<()> {
         let count = row.first_chunk().ok_or_else(truncated)?;
         let count = usize::from(u16::from_le_bytes(*count));
         if count != self.width {
@@ -147,15 +193,11 @@ impl Block {
                 "{count} columns where the table has {have}"
             )));
         }
-        self.rows += 1;
         if self.walks.is_empty() {
             return Ok(());
         }
         let mut at = 2 + count.div_ceil(8);
         let nulls = row.get(2..at).ok_or_else(truncated)?;
-        let first = self.places.len();
-        self.places.resize(first + self.wanted.len(), NULL);
-        let places = &mut self.places[first..];
         let mut next = 0;
         if self.prefix.cols > 0 {
             // The leading columns by the byte that says which are null.

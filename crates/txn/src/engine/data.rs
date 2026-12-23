@@ -416,13 +416,15 @@ impl Data {
             .flat_map(move |b| b.parts.scan_versions(start, end, ts))
     }
 
-    /// [`Data::scan_versions`], calling `visit` for each until it breaks.
+    /// [`Data::scan_versions`], calling `visit` for each until it breaks ([`Merged::visit`]).
+    ///
+    /// [`Merged::visit`]: pscale_bucket::Merged::visit
     pub(super) fn visit_versions<'a>(
         &'a self,
         start: Bound<&'a [u8]>,
         end: Bound<&'a [u8]>,
         ts: Timestamp,
-        mut visit: impl FnMut(Entry<'a>) -> ControlFlow<()>,
+        mut visit: impl FnMut(&'a [u8], Option<&'a [u8]>, bool) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
         let mut over = self.over(start, end).iter();
         over.try_for_each(|b| b.parts.scan_versions(start, end, ts).visit(&mut visit))

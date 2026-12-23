@@ -18,8 +18,11 @@ pub(super) struct Prefix {
 }
 
 impl Prefix {
+    /// How many columns it has at most.
+    pub(super) const MOST: usize = 8;
+
     pub(super) fn new(walks: &[Walk]) -> Prefix {
-        let fixed = walks.iter().take(8).take_while(|w| w.width > 0);
+        let fixed = walks.iter().take(Prefix::MOST).take_while(|w| w.width > 0);
         let fixed: Vec<Walk> = fixed.copied().collect();
         let mut prefix = Prefix {
             made: true,

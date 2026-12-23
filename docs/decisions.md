@@ -3430,10 +3430,13 @@ databases that use search.
   how much it pins for that is its own to bound (the store: 16 pages, 64 KiB of rows). A cursor that merges, or looks a row up for each
   index entry, has one row at a time (`RowCursor::lends`); up to 256 KiB of those are copied next to each other. So are the rows of several keys (OQ-74), which
   may have a chunk each. A scan that goes backwards lends its chunk's rows from the last to the first.
-- **A scan of rows in memory asks for them ahead** (`pscale-bucket`, `ScanVersions`), 16 keys further on, once it is longer than four, and
-  a scan with no writes of its own visits them in one loop (`Engine::merge`) instead of handing each through four
-  iterators. Each row of the memtable is two allocations, so a scan had waited for memory at every one. It asks for the
+- **A scan of rows in memory asks for them ahead** (`pscale-bucket`, `ScanVersions`) once it is longer than four: for the
+  places in the tree 32 keys further on, which it keeps until it gives them, and for what those point to 16 keys further on. Each row of the memtable is two
+  allocations, so a scan had waited for memory at every one. It asks for the
   newest version only: ten keys of 10,000 versions take 0.16 µs so, and 440 µs asking for all.
+- **A scan with no writes of its own visits rows in one loop** (`Engine::merge`, `Merged::visit`) that hands on the key and the value,
+  which fit in registers. An `Entry` does not: writing it in parts and reading it back whole, which stalls the processor, was a
+  fifth of a scan.
 - **While others wait for the store its chunks are cut to a few rows** (`Chunk::is_short`); the cursor does not lend those, so that the
   executor puts several together and keeps its batches large.
 - **They are read a column at a time** (`row/block.rs`). Each row is walked once up to its last wanted column, which notes the place
@@ -3441,7 +3444,9 @@ databases that use search.
   walk to where their column keeps them, and all of a batch are checked as UTF-8 at once.
 - **The columns that decide come first** (`row/late.rs`). Where a filter leaves enough columns behind it, a row is walked
   only as far as the filter reads and put aside; the rest is read of the rows it keeps. While a filter
-  keeps most rows, each is walked once.
+  keeps most rows, each is walked once. Enough is 4 narrow columns where the first walk is the short one below, else 12.
+- **When the columns to walk are among the first eight and of a fixed width** the walk is one loop over the batch that looks up their places
+  by the byte that says which are null (`Block::walk_prefix`); a row it cannot take goes to the general walk, which says what is wrong.
 - **A sort that keeps its first rows tells the scan its last one** (`Operator::cut`): the scan drops rows whose first key sorts
   after it before reading their other columns. An operator that computes anything takes no notice, as
   Postgres would raise the errors of rows that are not among the first too.
@@ -3474,20 +3479,33 @@ databases that use search.
 - Through the server, 27 of the scans, filters, `LIKE`s, aggregates and sorts, 200,000 rows a table, one thread, `psql` timing.
   Rows in memory: 15 were slower than Postgres before and 3 are now (1% of narrow rows 0.77, a sum over a small `jsonb` field 0.90, 1% of 40-column rows
   0.95); the median went from 0.99 to 1.44. Rows in files: 5 before and 2 now, median 1.35 and 1.47.
-  While three clients update rows, a scan takes 55 ms instead of 76 (median of three rounds), for 2% to 7% fewer updates a second beside it.
+  Since then rows are handed on in registers, places in the tree asked for, and the short walk is there. Before and after with one build profile:
+  1% of narrow rows 0.71 and 1.19, no row kept 0.71 and 1.20, the first ten of a sort 0.90 and 1.77, 1% of 40-column rows 0.78 and 0.96. The build
+  that ships, 30 shapes with rows in memory: none under 1x, the lowest 1.07 (1% of 40-column rows), median 1.5. 27 with rows in files, of which
+  `--data-memory 128` may hold the newest in memory: one under, a sum over a small `jsonb` field (0.89), median 1.5.
+- A second walk from 4 columns on instead of 12, server, ms: a filter that keeps half of the rows 22.9 instead of 24.4, 40% 19.2 and 21.4; with
+  five columns to spare, 48% 16.7 and 17.7, 40% 14.5 and 16.3, 20% 11.6 and 13.2.
+- Short scans of 100,000 rows in memory that came in no order, before and after, best of six, µs: 1 row 0.61 and 0.67, 5 rows 0.85 and 0.87, 20 rows
+  1.03 and 0.97; stopped by the reader after 1 row 0.58 and 0.58, after 5 0.97 and 1.08, after 20 1.18 and 1.09. Runs of one binary differ by more than that.
+- While three clients update rows, a scan took 55 ms instead of 76 with rows read in place (median of three rounds), for 2% to 7% fewer updates a second beside it.
 
 **Not chosen**
 - *Prefetching the next rows in the executor:* they are in the cache already where the store copied them, and the processor
   follows them where they lie one after the other in a page. It needed `unsafe` and gained nothing.
-- *Asking for the map's own nodes ahead too:* a third walk of the memtable per scan, and no query was faster.
+- *Asking for the map's own nodes ahead by a third walk of the memtable:* no query was faster. Keeping the places of one walk is.
+- *A row's key and value in one allocation* (measured on the memtable alone, 200,000 rows): scans of rows of 30 to 550 bytes gain 0% to 10%, or a quarter
+  when they came in no order and are 110 bytes long; inserts in key order take 310 ns instead of 150, in no order 870 to 1,060 instead of 650 to 820,
+  as the map drops the new key of a row it has, so that each write looks twice. Rows copied next to each other as they are
+  applied made no query faster.
 - *Rows as ranges of a page instead of slices:* half the size, but every reader has to know of pages, and no
   query was faster.
 - *Copying long strings after the walk, by place:* a second pass over rows that have left the cache; slower than one copy in the walk.
-- *Always reading the filter's columns first:* under 12 narrow columns the second walk costs more than it saves.
+- *Always reading the filter's columns first:* under 4 narrow columns (12 where the first walk is not the short one) the second walk costs more than it saves.
 - *A sort's cut-off through expressions:* it would hide errors that Postgres raises.
 
-**Reopen if:** filters on narrow rows in memory, or 40-column rows under a selective filter, matter more than now: they are the shapes
-  left under Postgres, and what they need is a memtable whose rows lie together (its keys and values are allocations of their own).
+**Reopen if:** a shape that ran at 1x or more through the server falls under it, or a workload spends a fifth of its time on copying rows in memory
+  into a chunk and their strings once more into columns, or on checking whole `jsonb` documents of which it reads one field: that is what keeps 40-column rows
+  under a selective filter (1.07) and a field of small documents (1.08 in memory, 0.89 in files) from being faster.
 
 ### OQ-74: the ways to a few rows
 

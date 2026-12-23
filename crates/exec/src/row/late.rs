@@ -2,14 +2,17 @@
 
 use super::Block;
 use super::block::keep;
+use super::prefix::Prefix;
 use crate::batch::Column;
 use crate::error::Result;
 use crate::ops::RowCursor;
 use crate::types::{Field, packed};
 
 /// How many columns of a fixed width a row must have behind those a filter reads for a second walk
-/// to cost less than it spares.
-const WORTH: u32 = 12;
+/// to cost less than it spares: when the first one has a loop of its own ([`Prefix`]), and when not.
+///
+/// [`Prefix`]: super::prefix::Prefix
+const WORTH: [u32; 2] = [4, 12];
 
 /// Row values under a filter. While it keeps few of them, a row is walked only as far as the
 /// filter reads; the rows kept are then walked for the other columns. While it keeps most, each
@@ -39,7 +42,8 @@ impl Late {
             }
         };
         let spared = schema.iter().take(last).skip(end).map(cost).sum::<u32>();
-        let filters = end > 0 && spared >= WORTH;
+        let prefix = end <= Prefix::MOST && schema.iter().take(end).all(|f| cost(f) == 1);
+        let filters = end > 0 && spared >= WORTH[usize::from(!prefix)];
         Late {
             all: Block::new(schema, wanted),
             tested: filters.then(|| Block::new(schema, tested)),

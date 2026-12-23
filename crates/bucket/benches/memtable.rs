@@ -3,10 +3,11 @@
 
 use std::alloc::System;
 use std::hint::black_box;
-use std::ops::Bound::{Included, Unbounded};
+use std::ops::Bound::{Excluded, Included, Unbounded};
+use std::ops::ControlFlow;
 
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
-use pscale_bucket::{Entry, Memtable, Write};
+use pscale_bucket::{Entry, Memtable, Parts, Write};
 use pscale_clock::Timestamp;
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
@@ -96,6 +97,58 @@ fn bench(c: &mut Criterion) {
             black_box(all.filter_map(value).sum::<usize>())
         })
     });
+
+    // A short scan must not pay for what a long one asks for ahead. The rows came in no order, so
+    // that neighbours by key are not neighbours in memory.
+    let mut parts = Parts::default();
+    for i in 0..KEYS {
+        let row = (Box::from(key(i * 7_919 % KEYS)), Some([1; 100][..].into()));
+        let ts = Timestamp::from_parts(i + 1, 0);
+        parts.apply_sorted(ts, vec![row]).unwrap();
+    }
+    let mut g = c.benchmark_group("memtable/visit");
+    for rows in [1, 5, 20, 100, KEYS] {
+        let mut from = 0;
+        g.throughput(Throughput::Elements(rows));
+        g.bench_function(format!("{rows}_rows"), |b| {
+            b.iter(|| {
+                from = (from + 7_919) % (KEYS - rows + 1);
+                let (start, end) = (key(from), key(from + rows));
+                let at = Timestamp::from_parts(KEYS, 0);
+                let all = parts.scan_versions(Included(&start), Excluded(&end), at);
+                let mut bytes = 0;
+                let _ = all.visit(|key, value, _| {
+                    bytes += usize::from(key[15]) + usize::from(value.map_or(0, |v| v[50]));
+                    ControlFlow::Continue(())
+                });
+                black_box(bytes)
+            })
+        });
+    }
+    // Stopped by its reader, as below a `LIMIT`: what was asked for ahead is for nothing.
+    for rows in [1, 5, 20] {
+        let mut from = 0;
+        g.throughput(Throughput::Elements(rows));
+        g.bench_function(format!("stopped_after_{rows}"), |b| {
+            b.iter(|| {
+                from = (from + 7_919) % (KEYS - rows + 1);
+                let start = key(from);
+                let at = Timestamp::from_parts(KEYS, 0);
+                let all = parts.scan_versions(Included(&start), Unbounded, at);
+                let (mut bytes, mut left) = (0, rows);
+                let _ = all.visit(|key, value, _| {
+                    bytes += usize::from(key[15]) + usize::from(value.map_or(0, |v| v[50]));
+                    left -= 1;
+                    if left == 0 {
+                        return ControlFlow::Break(());
+                    }
+                    ControlFlow::Continue(())
+                });
+                black_box(bytes)
+            })
+        });
+    }
+    g.finish();
 
     // 100 rows of one commit: neighbours, spread out, and new ones behind the last.
     let mut g = c.benchmark_group("memtable/commit_100_rows");
