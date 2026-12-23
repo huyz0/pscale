@@ -8,7 +8,7 @@ use pscale_exec::memory::Reservation;
 use pscale_store::{Chunk, blocking};
 use pscale_txn::View;
 
-use super::keys::Keys;
+use super::several::Several;
 use super::{InGroup, slice};
 
 /// The keys a scan that goes backwards looks back over at most, at once.
@@ -27,7 +27,7 @@ pub(super) struct Chunks {
     /// spread over groups. Elsewhere there is one chunk of a fixed size for each table.
     held: Option<Reservation>,
     /// The keys whose rows come after this range's, if it is one of several.
-    rest: Option<Keys>,
+    rest: Option<Several>,
     /// It goes from the last row to the first.
     back: Option<Back>,
 }
@@ -53,13 +53,13 @@ fn before(start: Bound<Vec<u8>>) -> Bound<Vec<u8>> {
 }
 
 impl Chunks {
-    /// The rows of `range`, those of each of several keys if `rest` has more.
+    /// The rows of `range`, or those of several keys instead.
     pub(super) fn new(
         rows: InGroup,
         view: View,
         (lo, hi): key::KeyRange,
         held: Option<Reservation>,
-        rest: Option<Keys>,
+        rest: Option<Several>,
     ) -> Self {
         Chunks {
             rows,
@@ -68,7 +68,8 @@ impl Chunks {
             hi,
             chunk: Chunk::new(),
             next: 0,
-            begun: false,
+            // The first of several keys comes as the next ones do.
+            begun: rest.is_some(),
             held,
             rest,
             back: None,
@@ -95,6 +96,9 @@ impl Chunks {
             Some(back) => back.keys = rows.saturating_add(16).min(BACK),
             None => self.chunk.expect(rows),
         }
+        if let Some(rest) = &mut self.rest {
+            rest.expect(rows);
+        }
     }
 
     pub(super) fn is_backward(&self) -> bool {
@@ -104,8 +108,12 @@ impl Chunks {
     /// How many rows it has, about, of which `given` were given: of several keys those that were read
     /// tell of the others.
     pub(super) fn weigh(&self, given: usize) -> Result<Option<usize>> {
-        // The first was taken when it was made.
-        let (begun, all) = self.rest.as_ref().map_or((1, 1), Keys::given);
+        let (begun, all) = self.rest.as_ref().map_or((1, 1), Several::given);
+        if self.rest.as_ref().is_some_and(Several::is_together) {
+            // Those in the chunk are of keys that were read, too.
+            let read = given + self.chunk.len() - self.next;
+            return Ok(Some(read * all / begun.max(1)));
+        }
         if begun > 1 {
             return Ok(Some(given * all / begun));
         }
@@ -164,7 +172,7 @@ impl Chunks {
 
     /// Goes on to the rows of the next of its keys; false once there is none.
     fn next_key(&mut self) -> bool {
-        let Some(k) = self.rest.as_mut().and_then(Keys::next) else {
+        let Some(k) = self.rest.as_mut().and_then(Several::next) else {
             return false;
         };
         (self.lo, self.hi) = key::all(k);
@@ -174,19 +182,43 @@ impl Chunks {
         true
     }
 
+    /// Goes on to the rows of the next of its keys, several together unless they have many; false
+    /// once there is none.
+    fn next_keys(&mut self) -> Result<bool> {
+        // Many keys may have no row.
+        self.rows.stop.interrupt.check()?;
+        self.reserve()?;
+        if let Some(rest) = &mut self.rest
+            && rest.read(&self.rows, self.view, &mut self.chunk)?
+        {
+            self.next = 0;
+            return self.keep().map(|()| true);
+        }
+        Ok(self.next_key())
+    }
+
+    /// Before a chunk is read, and after.
+    fn reserve(&mut self) -> Result<()> {
+        match &mut self.held {
+            Some(held) if held.bytes() < Chunk::BYTES => held.resize(Chunk::BYTES),
+            _ => Ok(()),
+        }
+    }
+
+    fn keep(&mut self) -> Result<()> {
+        let held = self.held.as_mut();
+        held.map_or(Ok(()), |held| held.resize(self.chunk.held()))
+    }
+
     /// The next chunk of the scan that starts at `from`, or where the range does.
     fn read(&mut self, from: Option<&Bound<Vec<u8>>>) -> Result<()> {
-        if let Some(held) = &mut self.held
-            && held.bytes() < Chunk::BYTES
-        {
-            held.resize(Chunk::BYTES)?;
-        }
+        self.reserve()?;
         let (lo, hi) = (slice(from.unwrap_or(&self.lo)), slice(&self.hi));
         self.rows.scan(self.view, lo, hi, &mut self.chunk)?;
-        if let Some(held) = &mut self.held {
-            held.resize(self.chunk.held())?;
+        if let Some(rest) = &mut self.rest {
+            rest.scanned(self.chunk.len(), self.chunk.bytes());
         }
-        Ok(())
+        self.keep()
     }
 
     /// The next row's number in the chunk held.
@@ -198,12 +230,11 @@ impl Chunks {
         }
         while self.next == self.chunk.len() {
             if self.begun && !self.chunk.more() {
-                if self.next_key() {
+                if self.next_keys()? {
                     continue;
                 }
                 return Ok(None);
             }
-            // Many keys may have no row.
             self.rows.stop.interrupt.check()?;
             let first = !std::mem::replace(&mut self.begun, true);
             self.next = 0;

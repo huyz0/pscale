@@ -33,10 +33,15 @@ fn an_operation_is_of_its_part_s_database() {
     let now = Point::default();
     let of = |a: &[u8], b: &[u8]| {
         let mode = LockMode::Update;
+        let few = |start: &[u8], end: Option<&[u8]>| {
+            let (start, end) = (start.to_vec(), end.map(<[u8]>::to_vec));
+            Op::Few(now, vec![KeyRange { start, end }].into())
+        };
         let (i, e) = (Bound::Included(&ours[..]), Bound::Excluded(&ours[..]));
         let mut all = vec![
             is_of(&Op::Read(now, a)),
             is_of(&Op::Reads(now, vec![b, a].into())),
+            is_of(&few(b, Some(a))) && is_of(&few(a, Some(b))),
             is_of(&Op::Latest(a)),
             is_of(&Op::Wrote(a)),
             is_of(&Op::LockObject(a, mode)),
@@ -82,6 +87,16 @@ fn an_operation_is_of_its_part_s_database() {
     assert!(is_of(&Op::Holds));
     let many = |n| is_of(&Op::Reads(now, vec![&ours[..]; n].into()));
     assert!(many(LOOKUPS) && !many(LOOKUPS + 1));
+    let few = |n, r: KeyRange| is_of(&Op::Few(now, vec![r; n].into()));
+    let range = KeyRange::new(&ours, &ours);
+    assert!(few(LOOKUPS, range.clone()) && !few(LOOKUPS + 1, range));
+    assert!(!few(
+        1,
+        KeyRange {
+            start: ours.to_vec(),
+            end: None
+        }
+    ));
 }
 
 #[test]

@@ -8,6 +8,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 
 use pscale_clock::Timestamp;
+use pscale_sst::KeyRange;
 use pscale_txn::{
     BeginOptions, Branch, Current, Engine, Insert, LockMode, RowOp, RowOps, Step, TxnError,
 };
@@ -167,6 +168,15 @@ impl Hosted {
         chunk: &mut Chunk,
     ) -> Result<usize, StoreError> {
         self.txn.read_many(self.view(view)?, keys, chunk).await
+    }
+
+    pub(crate) async fn scan_many(
+        &self,
+        view: Point,
+        ranges: &[KeyRange],
+        chunk: &mut Chunk,
+    ) -> Result<usize, StoreError> {
+        self.txn.scan_many(self.view(view)?, ranges, chunk).await
     }
 
     pub(crate) async fn read_latest<R>(

@@ -49,6 +49,16 @@ impl Chain {
         f.extent.contains(key).then_some(f)
     }
 
+    /// Its files that may hold some of `range`.
+    pub(crate) fn files_in(&self, range: &KeyRange) -> &[File] {
+        let reached = |f: &File| !f.extent.end.as_ref().is_some_and(|e| *e <= range.start);
+        let first = self.files.partition_point(|f| !reached(f));
+        let some = &self.files[first..];
+        let past = |f: &File| range.end.as_ref().is_some_and(|e| *e <= f.extent.start);
+        let few = some.iter().take_while(|f| !past(f)).count();
+        &some[..few]
+    }
+
     /// Its files that may hold a newer version of some of `keys` than `best`, of those keys that
     /// `wanted` tells, with their numbers.
     fn asked(
@@ -294,7 +304,7 @@ impl View {
 /// The most bytes of blocks that a lookup of many keys holds of those in memory, or reads of one
 /// file: 64 blocks of short rows and some more. All it reads at once are [`SCAN_BYTES`], or a block a
 /// file.
-const LOOKUP_BYTES: usize = 80 * TARGET_BLOCK;
+pub(crate) const LOOKUP_BYTES: usize = 80 * TARGET_BLOCK;
 
 /// Files, and the numbers of the keys that each is asked for.
 type Asked<'a> = Vec<(&'a File, Vec<u32>)>;

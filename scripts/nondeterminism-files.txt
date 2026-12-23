@@ -35,6 +35,7 @@ crates/gateway/tests/support/oracle.rs  each script of sessions runs on a thread
 crates/gateway/tests/support/ddl.rs  concurrent clients on real threads define tables among writers, as in workload.rs
 crates/gateway/tests/workload.rs  concurrent clients on real threads: the interleavings of sessions over the shared store exist only there
 crates/gateway/tests/server.rs  gives up on writes that a full memory refuses once they were tried for some seconds
+crates/gateway/tests/several.rs  waits some seconds at most for a store on real threads to write its first file
 crates/gateway/tests/limits.rs  times how long a cancel takes to end a running query and waits for connections to close
 crates/node/src/clock.rs  the machine's wall clock behind the Clock trait, for commit timestamps in the binary
 crates/node/src/keys.rs  the production seal (ModuleAead) and the module's DRBG (ModuleRandom) that makes the master key

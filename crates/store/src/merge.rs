@@ -103,6 +103,12 @@ pub(crate) fn range(start: Bound<&[u8]>, end: Bound<&[u8]>) -> KeyRange {
     }
 }
 
+/// The bounds of `r`.
+pub(crate) fn bounds(r: &KeyRange) -> (Bound<&[u8]>, Bound<&[u8]>) {
+    let end = r.end.as_deref().map_or(Bound::Unbounded, Bound::Excluded);
+    (Bound::Included(&r.start), end)
+}
+
 /// Whether memory answered or named the files to read on in; those of a bucket not loaded yet
 /// are asked for by [`Txn::ask`].
 pub(crate) fn is_known<T>(m: &Memory<T>) -> bool {

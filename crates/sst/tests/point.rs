@@ -79,6 +79,69 @@ proptest! {
             }
         }
     }
+
+    /// AC-290: the entries of some ranges read together are the model's, of as many ranges as
+    /// it says, whatever part of the file is the reader's to see.
+    #[test]
+    fn ranges_read_together_match_the_model(
+        rows in rows(300, 40), c in codec(), head_tables in any::<bool>(),
+        cuts in proptest::collection::btree_set(proptest::collection::vec(0u8..6, 0..4), 2..30),
+        clip in proptest::collection::vec(proptest::collection::vec(0u8..6, 0..3), 2),
+        room in prop_oneof![Just(usize::MAX), 0usize..300], blocks in prop_oneof![Just(usize::MAX), Just(700)],
+    ) {
+        let (m, bytes) = build(&rows, &[], WriterOptions { head_tables, ..small_opts(c) });
+        let mut model = Model::default();
+        model.add_rows(&rows);
+        let obj = mem(&bytes);
+        let clip = KeyRange::new(&key(DB, &clip[0]), &key(DB, &clip[1]));
+        // Every other gap between two cuts.
+        let cuts: Vec<_> = cuts.iter().map(|k| key(DB, k)).collect();
+        let ranges: Vec<_> = cuts.chunks_exact(2).map(|w| KeyRange::new(&w[0], &w[1])).collect();
+        for clip in [KeyRange::all(), clip] {
+            let mut sst = Sst::new(&m, keys());
+            sst.clip = clip.clone();
+            for t in [0, 7, 20, u64::MAX] {
+                let few = pollster::block_on(sst.few(&obj, &ranges, t, (room, blocks))).unwrap();
+                prop_assert!(few.whole() <= ranges.len());
+                let known = &ranges[..few.whole()];
+                let of = |k: &[u8]| clip.contains(k) && known.iter().any(|r| r.contains(k));
+                let mut want: Vec<_> = rows.iter().map(|r| r.0.clone()).filter(|k| of(k)).collect();
+                want.sort();
+                want.dedup();
+                want.retain(|k| rows.iter().any(|r| r.0 == *k && r.1 <= t));
+                let got: Vec<_> = (0..).map_while(|i| few.get(i)).filter(|e| of(e.key)).collect();
+                prop_assert_eq!(got.iter().map(|e| e.key.to_vec()).collect::<Vec<_>>(), want);
+                for e in got {
+                    prop_assert_eq!(e.value.map(<[u8]>::to_vec), model.get(e.key, t));
+                    prop_assert!(rows.iter().any(|r| r.0 == e.key && r.1 == e.ts));
+                }
+            }
+        }
+    }
+}
+
+/// AC-290: without room for them no more is read than the block that the first range begins in.
+#[test]
+fn a_range_of_several_blocks_waits_for_room() {
+    let rows: Vec<_> = (0..20u8)
+        .map(|k| (key(DB, &[k]), 1, Kind::Put, vec![k; 600]))
+        .collect();
+    let opts = WriterOptions {
+        index_partition: 4096,
+        ..small_opts(Codec::None)
+    };
+    let (m, bytes) = build(&rows, &[], opts);
+    let (obj, sst) = (mem(&bytes), Sst::new(&m, keys()));
+    let range = |a, b| KeyRange::new(&key(DB, &[a]), &key(DB, &[b]));
+    let whole = |ranges: &[KeyRange], blocks| {
+        let few = sst.few(&obj, ranges, 9, (usize::MAX, blocks));
+        pollster::block_on(few).unwrap().whole()
+    };
+    // The first lies between two rows, in one block; the others go on to the next block.
+    let between = KeyRange::new(&key(DB, &[3, 1]), &key(DB, &[4]));
+    let ranges = [between, range(7, 8), range(12, 13)];
+    assert_eq!(whole(&ranges, usize::MAX), 3);
+    assert_eq!([whole(&ranges, 0), whole(&ranges[1..], 0)], [1, 0]);
 }
 
 /// AC-20: a row put at its range tombstone's own timestamp survives (truncate then insert in one

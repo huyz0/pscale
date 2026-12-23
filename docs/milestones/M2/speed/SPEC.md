@@ -1,6 +1,6 @@
 # M2 part: storage speed over many shapes
 
-Part of [M2](../SPEC.md); owns AC-250..269.
+Part of [M2](../SPEC.md); owns AC-250..259, 269 and 290..294.
 
 ## Serves
 
@@ -27,6 +27,8 @@ flush and compaction over many, and makes the slow ones fast.
 - Lookups of up to 64 keys in one call ([OQ-75](../../../decisions.md)): `Sst::get_many`, `View::get_many` and
   `Txn::read_many`, in memory, in files and on another node. The gateway asks for the rows of index entries and of a
   join's keys so.
+- Short ranges, 64 in one call, by the same steps (OQ-75, revised): `Sst::few`, `View::few` and `Txn::scan_many`. So
+  the keys of an index that is not unique are searched together. Keys are compared by whole words, the last two overlapping.
 
 No request count or answer changes, and readers take files of before and after. The larger share of
 head tables costs cached bytes and is under the switch that head tables have (`head_tables`); nothing
@@ -63,6 +65,13 @@ else here has a measured downside, so nothing else has a switch.
 - AC-269: A join by key and a scan of an index look their rows up together and give them in the order they had. The first
   batch is 8 keys, or the rows that a `LIMIT` wants, and one of long rows is smaller. A suspended portal holds no page of theirs.
   Per row, both cost less than before where rows lie in files, and no more where all are in memory.
+- AC-290: Short ranges read together give the rows and values that a scan of each gives, over files, memory, own writes,
+  tombstones, drops and clips. Cold, they take no more rounds than one lookup and a fraction of the requests, and warm none.
+  An answer covers whole ranges, those that come first; a range of more than 256 entries is left to a scan, and the rows of
+  an answer have a bound in bytes. Under `SERIALIZABLE` they conflict as scans do.
+- AC-291: On another node they are read in one message. An `IN` list and a join over an index that is not unique give every row, in the index's
+  order and backwards, up to a limit and in pieces, whether a key has no row or thousands. A join of many keys to such an index costs, where rows lie in files, at most
+  half of its CPU time before with one row a key and 0.9 of it with ten, goal Postgres's, and no more than before where all are in memory.
 
 ## Performance budget
 
@@ -72,7 +81,7 @@ that is not its rows'.
 
 ## Request budget
 
-Fewer for lookups of many keys (AC-259). Otherwise unchanged: no read, flush or compaction makes a request it did not make before. AC-252 and
+Fewer for lookups of many keys (AC-259) and for short ranges (AC-290). Otherwise unchanged: no read, flush or compaction makes a request it did not make before. AC-252 and
 `crates/bucket/tests/requests.rs` count them.
 
 ## Test plan
@@ -91,8 +100,9 @@ request tests of bucket and store over the changed scans, allocation counts, the
 - M2.71: scans decode blocks into the chunk they fill, and lend wide values.
 - M2.72: reads that miss the cache, flush and compaction.
 - M2.73: many keys looked up together.
+- M2.74: many short ranges read together, for the keys of an index.
 
 ## Out of scope
 
-- Looking up many keys of a secondary index together: each is still a scan of its own, slower than Postgres's.
+- Rows of keys read from the last to the first: each key is a scan of its own there.
 - Settings of block size or codec by table.

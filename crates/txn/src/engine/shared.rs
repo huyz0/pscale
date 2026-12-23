@@ -14,6 +14,9 @@ use super::scan::bounds;
 use super::{Engine, Memory, View};
 use crate::TxnId;
 
+/// Ranges read between two looks at whether others wait.
+const LOOK: usize = 16;
+
 /// About how many keys a range has ([`Engine::shared_count`]).
 #[derive(Debug)]
 pub struct Count {
@@ -83,6 +86,38 @@ impl Engine {
             return None;
         }
         self.chunk_from(id, view, range, chunk).ok()
+    }
+
+    /// Memory's part of the first of some short `ranges`, as [`Engine::scan_chunk`] gives that of one,
+    /// all in `chunk`; stops early once others are `waiting`. Answers how many it is whole of, and
+    /// their files. Not one if the first has more to do. If SSI tracks `id`, its caller notes each range
+    /// it takes ([`Engine::note_scan`]).
+    pub fn shared_chunks(
+        &self,
+        id: TxnId,
+        view: View,
+        ranges: &[KeyRange],
+        chunk: &mut Chunk,
+        waiting: impl Fn() -> bool,
+    ) -> (usize, Option<Arc<Files>>) {
+        let mut of = None;
+        if !self.is_active(id) || self.ssi.is_doomed(id) || !self.txns[&id].writes.is_ordered() {
+            return (0, of);
+        }
+        for (i, range) in ranges.iter().enumerate() {
+            let Ok(Memory::Has(files)) = self.chunk_from(id, view, range, chunk) else {
+                return (i, of);
+            };
+            let same = i == 0 || files.as_ref().map(Arc::as_ptr) == of.as_ref().map(Arc::as_ptr);
+            if !same || chunk.is_cut() {
+                return (i, of);
+            }
+            of = files;
+            if i % LOOK == LOOK - 1 && waiting() {
+                return (i + 1, of);
+            }
+        }
+        (ranges.len(), of)
     }
 
     /// Adds to `found` the keys of memory to cut a scan of the range at, with about

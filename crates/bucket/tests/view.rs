@@ -32,34 +32,6 @@ fn together(w: &World, v: &View, s: u64, mix: u64) -> Vec<Option<(u64, Option<Ve
     got
 }
 
-/// Blocks of an entry or two, and of many.
-fn block() -> impl Strategy<Value = usize> {
-    prop_oneof![Just(96), Just(4096)]
-}
-
-/// Commits: `(db, table, k, value)` at timestamps 1, 2, ...
-fn history() -> impl Strategy<Value = Vec<Row>> {
-    let row = (
-        1u64..4,
-        1u32..3,
-        0u32..6,
-        proptest::option::weighted(0.75, 0usize..40),
-    );
-    proptest::collection::vec(proptest::collection::vec(row, 1..5), 0..40).prop_map(|commits| {
-        let mut out: Vec<Row> = Vec::new();
-        for (i, writes) in commits.into_iter().enumerate() {
-            let t = i as u64 + 1;
-            for (db, table, k, v) in writes {
-                let key = key(db, table, k);
-                if !out.iter().any(|r| r.0 == key && r.1 == t) {
-                    out.push((key, t, v.map(|n| vec![t as u8; n])));
-                }
-            }
-        }
-        out
-    })
-}
-
 fn all_keys() -> Vec<Vec<u8>> {
     let mut v = Vec::new();
     for db in 1..4 {

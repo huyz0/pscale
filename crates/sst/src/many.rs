@@ -6,6 +6,7 @@ use crate::block::{Block, Search, prefetch_table};
 use crate::bound::db_of;
 use crate::crypt::SectionKind;
 use crate::decode::section_decoder;
+use crate::entry::cmp_key;
 use crate::error::{Error, Result};
 use crate::index::{Handle, PartitionView};
 use crate::lookup::{Lookup, entry_in, newest};
@@ -13,6 +14,7 @@ use crate::meta::DbRow;
 use crate::reader::{MAX_BLOCK, MAX_PARTITION, Sst};
 use crate::region::RegionView;
 use crate::ribbon::{self, Filter};
+use crate::section::SectionView;
 use crate::source::Sections;
 use futures_util::future::FutureExt;
 
@@ -21,18 +23,20 @@ use futures_util::future::FutureExt;
 const AHEAD: usize = 8;
 
 /// A key that a step still has to do with.
-struct Want {
+pub(crate) struct Want {
     /// Which key.
-    key: u32,
+    pub(crate) key: u32,
     /// Which of the parts the step reads it in.
-    part: u32,
+    pub(crate) part: u32,
+    /// Whether the key's range goes on in the block after that.
+    pub(crate) more: bool,
 }
 
 /// The parts of a file that a step reads.
-struct Parts<P> {
+pub(crate) struct Parts<P> {
     handles: Vec<Handle>,
     /// Theirs, unless they lie in a small database's region.
-    pages: Vec<Option<P>>,
+    pub(crate) pages: Vec<Option<P>>,
     /// How many bytes the parts may still have.
     room: usize,
 }
@@ -57,19 +61,23 @@ impl<P: AsRef<[u8]> + Clone> Parts<P> {
     }
 
     /// `key` is looked up in the part at `h`, of `size` bytes; `None` if there is no room for that
-    /// beside the parts of other keys.
+    /// beside those there are, unless it `must` be read: the first part of the first key.
     #[inline]
-    fn want(&mut self, key: u32, h: Handle, size: u32) -> Option<Want> {
+    fn want(&mut self, key: u32, h: Handle, size: u32, must: bool) -> Option<Want> {
         let part = self.at(h);
         if part as usize == self.handles.len() {
             let left = self.room.checked_sub(size as usize);
-            if left.is_none() && key > 0 {
+            if left.is_none() && !must {
                 return None;
             }
             self.room = left.unwrap_or(0);
             self.handles.push(h);
         }
-        Some(Want { key, part })
+        Some(Want {
+            key,
+            part,
+            more: false,
+        })
     }
 
     /// Takes those at hand. Whether others are missing.
@@ -102,7 +110,8 @@ impl<P: AsRef<[u8]> + Clone> Parts<P> {
         for w in &*wants {
             let part = w.part as usize;
             if self.pages[part].is_some() || keep(w.key)? {
-                let want = left.want(w.key, self.handles[part], 0);
+                let want = left.want(w.key, self.handles[part], 0, false);
+                let want = want.map(|n| Want { more: w.more, ..n });
                 if left.pages.len() < left.handles.len() {
                     left.pages.push(self.pages[part].clone());
                 }
@@ -115,9 +124,39 @@ impl<P: AsRef<[u8]> + Clone> Parts<P> {
     }
 }
 
+/// The most blocks read of one range: one with more is likely one for a scan.
+const RANGE_BLOCKS: usize = 4;
+
+/// The part of a file that is one database's.
+pub(crate) struct Within<'a> {
+    pub(crate) row: &'a DbRow,
+    pub(crate) sec: SectionView<'a>,
+    pub(crate) region: Option<RegionView<'a>>,
+}
+
+/// What is looked for: some keys at `ts`, or ranges that begin with them.
+#[derive(Clone, Copy)]
+pub(crate) struct Sought<'a> {
+    pub(crate) keys: &'a [&'a [u8]],
+    /// Where the range of each ends, if at all; empty for keys alone.
+    pub(crate) ends: &'a [Option<&'a [u8]>],
+    pub(crate) ts: u64,
+}
+
+/// The blocks that some keys lie in.
+pub(crate) struct Blocks<P> {
+    pub(crate) parts: Parts<P>,
+    /// Which key lies in which; one with a range in several, one after the other.
+    pub(crate) wants: Vec<Want>,
+    /// The first key there was no room for.
+    pub(crate) stopped: Option<usize>,
+    /// The keys left out, for [`Missing::Leave`].
+    pub(crate) cold: Vec<u32>,
+}
+
 /// What a lookup of many keys does about parts of the file that are not at hand.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Missing {
+pub(crate) enum Missing {
     /// Reads them.
     Read,
     /// Leaves out the keys that need them.
@@ -201,7 +240,7 @@ impl Sst<'_> {
             if self.clip.contains(key)
                 && let Some(h) = sec.find_filter(key)?
             {
-                let Some(want) = parts.want(i as u32, h, h.len) else {
+                let Some(want) = parts.want(i as u32, h, h.len, i == 0) else {
                     end = i;
                     break;
                 };
@@ -242,61 +281,24 @@ impl Sst<'_> {
         }
         drop(filters);
 
-        let mut parts = Parts::new(4, *room);
-        wants.clear();
-        for key in held {
-            if let Some(i) = sec.find_index(keys[key as usize], ts)? {
-                let h = sec.index(i)?.2;
-                let Some(want) = parts.want(key, h, h.len) else {
-                    end = key as usize;
-                    break;
-                };
-                wants.push(want);
-            }
-        }
-        if region.is_none() && parts.hit(src) {
-            if missing == Missing::Leave {
-                parts.keep(&mut wants, |k| {
-                    cold.push(k);
-                    Ok(false)
-                })?;
-            }
-            if parts.misses() {
-                self.fetch(src, row, &mut parts, SectionKind::Index).await?;
-            }
-        }
-        let views = (0..parts.handles.len()).map(|i| PartitionView::open(parts.bytes(i, region)?));
-        let views = views.collect::<Result<Vec<_>>>()?;
-        let mut blocks = Parts::new(wants.len(), *room);
-        let mut sought = Vec::with_capacity(wants.len());
-        for w in &wants {
-            let view = &views[w.part as usize];
-            let Some(i) = view.find(keys[w.key as usize], ts)? else {
-                return Err(Error::Corrupt("index partition and section disagree"));
-            };
-            let (h, size) = view.place(i, row.data_start, row.data_end)?;
-            let Some(want) = blocks.want(w.key, h, size) else {
-                end = w.key as usize;
-                break;
-            };
-            sought.push(want);
-        }
-        let mut wants = sought;
-        if blocks.hit(src) {
-            if missing == Missing::Leave {
-                blocks.keep(&mut wants, |k| {
-                    cold.push(k);
-                    Ok(false)
-                })?;
-            }
-            if blocks.misses() {
-                self.fetch(src, row, &mut blocks, SectionKind::Block)
-                    .await?;
-            }
-        }
+        let within = Within { row, sec, region };
+        let sought = Sought {
+            keys,
+            ends: &[],
+            ts,
+        };
+        let found_in = self.blocks(src, &within, &held, sought, *room, missing);
+        let Blocks {
+            parts: mut blocks,
+            wants,
+            stopped,
+            cold: far,
+        } = found_in.await?;
+        cold.extend(far);
+        end = stopped.unwrap_or(end);
         *room = blocks.room;
 
-        let searches = search_all(&blocks.pages, &wants, keys, ts)?;
+        let searches = search_all(&blocks.pages, &wants, (keys, ts), |b| b.search())?;
         let ask_table = |pages: &[Option<S::Page>], i: usize| {
             let page = wants.get(i).and_then(|w| pages[w.part as usize].as_ref());
             page.iter().for_each(|p| prefetch_table(p.as_ref()));
@@ -335,6 +337,108 @@ impl Sst<'_> {
         Ok(found)
     }
 
+    /// The blocks that the entries at or after `(key, ts)` begin in, for each key of `held`, by its
+    /// number in `keys`: of as many keys as have theirs in `room` bytes, one at least. Also the blocks
+    /// after it up to that key's end, if `ends` has one, but no more than a few.
+    pub(crate) async fn blocks<S: Sections>(
+        &self,
+        src: &S,
+        &Within { row, sec, region }: &Within<'_>,
+        held: &[u32],
+        Sought { keys, ends, ts }: Sought<'_>,
+        room: usize,
+        missing: Missing,
+    ) -> Result<Blocks<S::Page>> {
+        let (mut cold, mut stopped) = (Vec::new(), None);
+        let mut parts = Parts::new(4, room);
+        let mut wants = Vec::with_capacity(held.len());
+        'keys: for &key in held {
+            let Some(first) = sec.find_index(keys[key as usize], ts)? else {
+                continue;
+            };
+            let end = ends.get(key as usize).copied();
+            // A range may go on in the next partition.
+            for i in first..sec.index_len().min(first + 2) {
+                let (fence, _, h) = sec.index(i)?;
+                let Some(want) = parts.want(key, h, h.len, key == 0 && i == first) else {
+                    stopped = Some(key as usize);
+                    break 'keys;
+                };
+                wants.push(want);
+                if end.is_none_or(|e| e.is_some_and(|e| cmp_key(fence, e).is_ge())) {
+                    break;
+                }
+            }
+        }
+        if region.is_none() && parts.hit(src) {
+            if missing == Missing::Leave {
+                parts.keep(&mut wants, |k| {
+                    cold.push(k);
+                    Ok(false)
+                })?;
+            }
+            if parts.misses() {
+                self.fetch(src, row, &mut parts, SectionKind::Index).await?;
+            }
+        }
+        let views = (0..parts.handles.len()).map(|i| PartitionView::open(parts.bytes(i, region)?));
+        let views = views.collect::<Result<Vec<_>>>()?;
+        let mut blocks = Parts::new(wants.len(), room);
+        let mut sought = Vec::with_capacity(wants.len());
+        let mut cut = u32::MAX;
+        'keys: for w in &wants {
+            if w.key == cut {
+                continue;
+            }
+            let view = &views[w.part as usize];
+            let Some(first) = view.find(keys[w.key as usize], ts)? else {
+                return Err(Error::Corrupt("index partition and section disagree"));
+            };
+            let end = ends.get(w.key as usize).copied();
+            if view.len() > first + RANGE_BLOCKS {
+                // No block of the next partition follows those read of this one.
+                cut = w.key;
+            }
+            let must = w.key == 0 && blocks.handles.is_empty();
+            for i in first..view.len().min(first + RANGE_BLOCKS) {
+                let (h, size) = view.place(i, row.data_start, row.data_end)?;
+                let Some(mut want) = blocks.want(w.key, h, size, must && i == first) else {
+                    stopped = Some(w.key as usize);
+                    break 'keys;
+                };
+                if let Some(end) = end {
+                    let last = h.end() == row.data_end;
+                    let fence = view.fence(i)?.0;
+                    want.more = !last && end.is_none_or(|e| cmp_key(fence, e).is_lt());
+                }
+                let more = want.more;
+                sought.push(want);
+                if !more {
+                    break;
+                }
+            }
+        }
+        let mut wants = sought;
+        if blocks.hit(src) {
+            if missing == Missing::Leave {
+                blocks.keep(&mut wants, |k| {
+                    cold.push(k);
+                    Ok(false)
+                })?;
+            }
+            if blocks.misses() {
+                self.fetch(src, row, &mut blocks, SectionKind::Block)
+                    .await?;
+            }
+        }
+        Ok(Blocks {
+            parts: blocks,
+            wants,
+            stopped,
+            cold,
+        })
+    }
+
     /// Reads the parts in one round: those at hand too, so that they split no read.
     async fn fetch<S: Sections>(
         &self,
@@ -356,28 +460,28 @@ impl Sst<'_> {
     }
 }
 
-/// Finds where in its block each key lies if the blocks have no head tables, as those of very short
-/// rows: for all keys one step at a time, as each step waits for memory. The blocks of one table are
+/// Finds where in its block each key lies if `search` wants that of the blocks, as
+/// [`Block::search`] does of those without head tables, of very short rows: for all keys one step at a time, as each step waits for memory. The blocks of one table are
 /// alike, so the first tells.
-fn search_all<P: AsRef<[u8]>>(
+pub(crate) fn search_all<P: AsRef<[u8]>>(
     pages: &[Option<P>],
     wants: &[Want],
-    keys: &[&[u8]],
-    ts: u64,
+    (keys, ts): (&[&[u8]], u64),
+    search: impl Fn(&Block<'_>) -> Option<Search>,
 ) -> Result<Vec<Option<Search>>> {
     let page = |w: &Want| pages[w.part as usize].as_ref().map_or(&[][..], P::as_ref);
     let mut searches = vec![None; wants.len()];
     let Some(first) = wants.first() else {
         return Ok(searches);
     };
-    if Block::open(page(first))?.search().is_none() {
+    if search(&Block::open(page(first))?).is_none() {
         return Ok(searches);
     }
     wants.iter().for_each(|w| prefetch_table(page(w)));
     let mut open = Vec::with_capacity(wants.len());
     for (i, w) in wants.iter().enumerate() {
         let block = Block::open(page(w))?;
-        if let Some(s) = block.search() {
+        if let Some(s) = search(&block) {
             block.prefetch_search(&s);
             open.push((i, block, s));
         }

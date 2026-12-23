@@ -71,7 +71,7 @@ pub struct Txn {
     pub(crate) waiter: Arc<Waiter>,
     limits: Mutex<Limits>,
     /// SSI tracks its reads, so each needs the store alone.
-    tracked: bool,
+    pub(crate) tracked: bool,
     open: AtomicBool,
     /// Its parts in other groups, if its database is spread.
     pub(crate) across: Option<Arc<Across>>,

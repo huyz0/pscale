@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -86,7 +86,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time, through a pager of pscale's own |
 | OQ-73 | **How far a row is read:** rows are read where the store holds them, up to the last wanted column and a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept; of a `jsonb` document only the fields that the query names. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
 | OQ-74 | **The ways to a few rows:** an index is read for several keys at once, in its order from either end, and by a join that finds one side small while it runs; prepared plans are shared by a database's sessions; a busy session waits in a thread of its own while such sessions are at most two for each core |
-| OQ-75 | **Rows are looked up 64 keys at a time** by index scans and joins by key: each step is done for all keys before the next, so waits for memory and for the object store overlap. The first batch is 8 keys, or what a `LIMIT` wants |
+| OQ-75 | **Rows are looked up 64 keys at a time** by index scans and joins by key, and so are the entries of an index that is not unique: each step is done for all keys before the next, so waits for memory and for the object store overlap. The first batch is 8 keys, or what a `LIMIT` wants |
 | OQ-76 | **Table sizes come from storage, when asked:** the memtable's marks and the files' block index tell about how many keys a range has, so there is no `ANALYZE` to wait for. An index scan that finds itself broad reads the table instead; joins are ordered by size |
 
 ## Detail
@@ -3650,10 +3650,23 @@ Through the server a range of an index took 0.54 of its CPU time before, a join 
 - *Sorting the keys of an index scan:* neighbours would share blocks, but rows must come in the index's order. A bitmap scan, as
   Postgres has, is the planner's to choose.
 
-**Open:** a join to a secondary index is at half of Postgres's speed, as each key is still a scan of the index of its own.
+**Revised 2026-12-23: the keys of an index that is not unique are searched together too.** A join over such an index took twice
+Postgres's CPU time, as each key was a scan of the index of its own.
+- **Short ranges, 64 in a call, by the steps of a lookup.** The store takes key ranges in order and apart from each other, and gives the
+  rows of the first of them, whole ranges only. The caller goes on behind those. A range of more than 256 entries, or of more than
+  four blocks, is left to a scan, which reads ahead and stops early; so is one that a range tombstone in a file may reach.
+- **Copied, not lent.** Index entries are some 30 bytes, and a page held for each would cost more than the copy.
+- **The first batch is 8 keys,** as for lookups. A key that turns out to have more than 64 rows, or 32 KiB of them, makes the next one a scan too, since rows a
+  key are alike in one index. A call that answers for few of its keys makes the next one smaller.
+- **Files that hold none of the keys** are told by the first and the last key: if both lie in one block, that block is walked once.
+- **256 keys a call** cost 40% more than 64: their blocks no longer fit what a batch may hold, so later steps are done twice.
+- **No switch.** Joins and lists over an index take 0.4 of the CPU time before with one row a key, 0.8 with ten, and other queries the same.
+
+With one row a key the join takes Postgres's time, give or take 5% from run to run, where rows lie in five files: every file is asked, and a
+B-tree is one. With ten rows a key it takes an eighth of it.
 
 **Reopen if:** an executor that takes batches of rows
-could use more than 64 at once.
+could use more than 64 at once, or files are merged so that one or two hold an index.
 
 ### OQ-76: where table sizes come from, and who uses them
 

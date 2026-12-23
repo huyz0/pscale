@@ -16,7 +16,7 @@ pub(super) struct Keys {
     bytes: Vec<u8>,
     /// Where each begins and ends.
     at: Vec<(u32, u32)>,
-    next: usize,
+    pub(super) next: usize,
 }
 
 impl Keys {

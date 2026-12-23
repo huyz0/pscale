@@ -1,6 +1,8 @@
 //! [`BlockCursor`]: a block position that borrows nothing.
 
-use crate::block::{Block, prefetch};
+mod pass;
+
+use crate::block::prefetch;
 use crate::codec::Cursor;
 use crate::entry::{EntryRef, Kind, MAX_KEY, MAX_VALUE, cmp_key};
 use crate::error::{Error, Result};
@@ -110,26 +112,20 @@ impl BlockCursor {
         self.kind = None;
     }
 
-    /// Moves to before the first entry of the block in `page`, or, given `from`, to before an entry
-    /// that few entries lie between and the first at or after it: those before are passed over
-    /// unread. Returns how long the block's [`entries`](crate::block::Block::entries) are, which
-    /// are the start of the page.
-    pub fn enter(&mut self, page: &[u8], from: Option<&[u8]>) -> Result<usize> {
-        let block = Block::open(page)?;
-        self.reset();
-        if let Some(from) = from {
-            self.next = block.start_for(from, u64::MAX)?;
-        }
-        Ok(block.entries().len())
-    }
-
     /// Moves to the next entry of `entries` (a block's [`Block::entries`](crate::block::Block::entries), the same every
     /// step since the last reset); false at its end.
     #[inline]
     pub fn advance(&mut self, entries: &[u8]) -> Result<bool> {
+        Ok(self.step(entries)?.is_some())
+    }
+
+    /// [`BlockCursor::advance`], for how many bytes of its key the entry stores as those of the one
+    /// before; none at the end.
+    #[inline]
+    fn step(&mut self, entries: &[u8]) -> Result<Option<usize>> {
         if self.next >= entries.len() {
             self.kind = None;
-            return Ok(false);
+            return Ok(None);
         }
         let mut c = Cursor::new(&entries[self.next..]);
         let shared = c.len(MAX_KEY)?;
@@ -147,7 +143,7 @@ impl BlockCursor {
         c.take(vlen)?;
         self.value = (at, at + vlen);
         self.next += c.pos();
-        Ok(true)
+        Ok(Some(shared))
     }
 
     /// Steps through the entries of `entries` that follow the one it is on, as [`BlockCursor::advance`]
@@ -291,6 +287,7 @@ impl BlockCursor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::block::Block;
     use crate::block::BlockBuilder;
     use proptest::prelude::*;
 

@@ -246,3 +246,38 @@ pub fn at(history: &[Row], key: &[u8], s: u64) -> Option<(u64, Option<Vec<u8>>)>
     let seen = history.iter().filter(|r| r.0 == key && r.1 <= s);
     seen.max_by_key(|r| r.1).map(|r| (r.1, r.2.clone()))
 }
+
+/// How long the simulated store has been at work.
+pub fn elapsed(w: &World) -> std::time::Duration {
+    use pscale_blob::Timer;
+    std::time::Duration::from_nanos(w.time.now().as_nanos())
+}
+
+/// Blocks of an entry or two, and of many.
+pub fn block() -> impl proptest::strategy::Strategy<Value = usize> {
+    proptest::sample::select(vec![96, 4096])
+}
+
+/// Commits: `(db, table, k, value)` at timestamps 1, 2, ...
+pub fn history() -> impl proptest::strategy::Strategy<Value = Vec<Row>> {
+    use proptest::strategy::Strategy;
+    let row = (
+        1u64..4,
+        1u32..3,
+        0u32..6,
+        proptest::option::weighted(0.75, 0usize..40),
+    );
+    proptest::collection::vec(proptest::collection::vec(row, 1..5), 0..40).prop_map(|commits| {
+        let mut out: Vec<Row> = Vec::new();
+        for (i, writes) in commits.into_iter().enumerate() {
+            let t = i as u64 + 1;
+            for (db, table, k, v) in writes {
+                let key = key(db, table, k);
+                if !out.iter().any(|r| r.0 == key && r.1 == t) {
+                    out.push((key, t, v.map(|n| vec![t as u8; n])));
+                }
+            }
+        }
+        out
+    })
+}

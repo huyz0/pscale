@@ -109,6 +109,20 @@ impl Chunk {
         });
     }
 
+    /// Whether it was full before the caller had pushed all.
+    pub fn is_cut(&self) -> bool {
+        self.cut
+    }
+
+    /// Its `i`th key with the row the snapshot sees, none for a delete; none after the last.
+    #[inline]
+    pub(crate) fn seen(&self, i: usize) -> Option<(&[u8], Option<&[u8]>)> {
+        let s = self.slots.get(i).filter(|s| s.kind != Kind::Unseen)?;
+        let live = s.kind == Kind::Live;
+        let value = live.then(|| &self.buf[s.value..s.end]);
+        Some((&self.buf[s.key..s.value], value))
+    }
+
     fn key(&self, i: usize) -> Option<&[u8]> {
         self.slots.get(i).map(|s| &self.buf[s.key..s.value])
     }
