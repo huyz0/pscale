@@ -4,9 +4,10 @@
 //! `"PSCM" | format u8 | bucket u64 | writer u64 | nonce u64 | epoch u64 | term u64 | seq u64 |
 //! owner_group u64 | folded_through u64 | freeze_index u64 | gc_horizon u64 | next_l0 u64 |
 //! retired count u32 | (id u128, at u64)* | folds count u32 | (freeze u64, id u128, digest [32])* |
-//! SST set | tag [32]`, integers big-endian, the tag
+//! search | SST set | tag [32]`, integers big-endian, the tag
 //! HMAC-SHA-256 under the cell integrity key over everything before it. The bucket inside means
-//! a manifest copied to another bucket's key fails its check.
+//! a manifest copied to another bucket's key fails its check. Format 2 has `search`, what [`Search`]
+//! says; a bucket that never had a search index stays in format 1, which has none.
 
 use std::sync::Arc;
 
@@ -18,16 +19,21 @@ use pscale_sst::manifest::{MAX_SET_BYTES, SstSet};
 
 use crate::store::{ManifestStore, StoreError, Swap};
 
+mod search;
+
+pub use search::{MAX_PACKS, MAX_SET, Search};
+
 const MAGIC: &[u8; 4] = b"PSCM";
-/// The manifest format this code writes.
-pub const FORMAT: u8 = 1;
+/// The format of a manifest without search indexes, and of one with them.
+const FORMATS: [u8; 2] = [1, 2];
 const TAG: usize = 32;
 /// The most objects a manifest lists for deletion: a compaction waits for deletes past half.
 pub const MAX_RETIRED: usize = 40_000;
 /// The most folds it carries for the next install record: a fold waits past them.
 pub const MAX_FOLDS: usize = 100;
 /// The largest manifest: a full SST set, full lists, and the rest. No reader takes in more.
-pub const MAX_BYTES: usize = MAX_SET_BYTES + 24 * MAX_RETIRED + 56 * MAX_FOLDS + (4 << 10);
+pub const MAX_BYTES: usize =
+    MAX_SET_BYTES + 24 * MAX_RETIRED + 56 * MAX_FOLDS + (4 << 10) + search::MAX_BYTES;
 /// Conditional writes tried before an outcome is given up as unknown.
 const ATTEMPTS: usize = 4;
 
@@ -85,6 +91,8 @@ pub struct Manifest {
     pub retired: Vec<Retired>,
     /// The folds no install record its writer applied covers yet, oldest first.
     pub folds: Vec<Fold>,
+    /// The search indexes over the rows, if there ever were any.
+    pub search: Option<Search>,
     /// The files.
     pub set: SstSet,
 }
@@ -105,7 +113,7 @@ pub enum ManifestError {
     Fenced(Fence),
     /// An edit names an object that is, or was, on its way to deletion.
     Retired(u128),
-    /// Past [`MAX_BYTES`], [`MAX_RETIRED`] or [`MAX_FOLDS`]: nothing was written.
+    /// Past [`MAX_BYTES`] or another of the limits here: nothing was written.
     TooLarge,
     /// The set of files does not encode or open.
     Set(pscale_sst::Error),
@@ -121,7 +129,7 @@ impl std::fmt::Display for ManifestError {
             Self::Regressed => write!(f, "a manifest older than one already seen"),
             Self::Foreign => write!(f, "a manifest with a fold that is not in the log"),
             Self::Fenced(by) => write!(f, "fenced by epoch {} term {}", by.epoch, by.term),
-            Self::Retired(id) => write!(f, "SST {id:032x} is retired"),
+            Self::Retired(id) => write!(f, "object {id:032x} is retired"),
             Self::TooLarge => write!(f, "the manifest is too large"),
             Self::Set(e) => write!(f, "manifest SST set: {e}"),
             Self::Ambiguous => write!(f, "the manifest write's outcome is unknown"),
@@ -152,6 +160,9 @@ impl Reader<'_> {
         self.0 = rest;
         Some(*head)
     }
+    fn u32(&mut self) -> Option<u32> {
+        self.take::<4>().map(u32::from_be_bytes)
+    }
     fn u64(&mut self) -> Option<u64> {
         self.take::<8>().map(u64::from_be_bytes)
     }
@@ -164,7 +175,7 @@ impl Manifest {
             128 + 24 * self.retired.len() + 56 * self.folds.len() + set.len() + TAG,
         );
         out.extend_from_slice(MAGIC);
-        out.push(FORMAT);
+        out.push(FORMATS[usize::from(self.search.is_some())]);
         for v in [
             self.bucket,
             stamp.writer,
@@ -191,8 +202,13 @@ impl Manifest {
             out.extend_from_slice(&f.id.to_be_bytes());
             out.extend_from_slice(&f.digest);
         }
+        if let Some(s) = &self.search {
+            s.encode(&mut out);
+        }
         out.extend_from_slice(&set);
-        let full = self.retired.len() > MAX_RETIRED || self.folds.len() > MAX_FOLDS;
+        let full = self.search.as_ref().is_some_and(Search::is_too_large)
+            || self.retired.len() > MAX_RETIRED
+            || self.folds.len() > MAX_FOLDS;
         if full || out.len() + TAG > MAX_BYTES {
             return Err(ManifestError::TooLarge);
         }
@@ -220,7 +236,11 @@ impl Manifest {
             .map_err(|_| ManifestError::Integrity)?;
         let mut r = Reader(body);
         let head = |r: &mut Reader<'_>| -> Option<(Manifest, Stamp)> {
-            if &r.take::<4>()? != MAGIC || r.take::<1>()? != [FORMAT] || r.u64()? != bucket {
+            if &r.take::<4>()? != MAGIC {
+                return None;
+            }
+            let [format] = r.take::<1>()?;
+            if !FORMATS.contains(&format) || r.u64()? != bucket {
                 return None;
             }
             let stamp = Stamp {
@@ -241,20 +261,21 @@ impl Manifest {
                 next_l0: r.u64()?,
                 ..Manifest::default()
             };
-            let n = u32::from_be_bytes(r.take::<4>()?);
-            for _ in 0..n {
+            for _ in 0..r.u32()? {
                 m.retired.push(Retired {
                     id: u128::from_be_bytes(r.take::<16>()?),
                     at: r.u64()?,
                 });
             }
-            let n = u32::from_be_bytes(r.take::<4>()?);
-            for _ in 0..n {
+            for _ in 0..r.u32()? {
                 m.folds.push(Fold {
                     freeze_index: r.u64()?,
                     id: u128::from_be_bytes(r.take::<16>()?),
                     digest: r.take::<32>()?,
                 });
+            }
+            if format == FORMATS[1] {
+                m.search = Some(Search::decode(r)?);
             }
             Some((m, stamp))
         };
@@ -398,6 +419,10 @@ impl Manifests {
             if was.iter().chain(&next.retired).any(|r| r.id == e.id) {
                 return Err(ManifestError::Retired(e.id));
             }
+        }
+        let was = old.and_then(|m| m.search.as_ref());
+        if let Some(id) = next.search.as_ref().and_then(|s| s.retired_pack(was)) {
+            return Err(ManifestError::Retired(id));
         }
         self.nonce = self.nonce.wrapping_add(1);
         let stamp = Stamp {

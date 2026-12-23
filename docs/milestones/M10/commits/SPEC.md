@@ -20,7 +20,8 @@ Decision OQ-78 has the choices and their reasons.
 - **A fold brings the seals** (`pscale-fold`). Through a trait, `Indexes`, the folder asks for the pack of the frozen part it folds, and puts that
   pack before its manifest edit, which takes the file of the rows and the seals. Pack and seals are
   kept until that is done: a retry sends the same bytes under the same name. If there is no pack, for whatever reason, the fold goes on and
-  the indexes with commits in the part are behind; one without gets an empty seal, open or not. The set's position is the manifest's freeze after every fold: a set where it is not is refused.
+  the indexes with commits in the part are behind; one without gets an empty seal, open or not. The set's position is the manifest's freeze after every such fold; one where it is not went without a fold, and all its indexes lack commits.
+  A store that takes the file and three times refuses the pack ends in the same place.
 - **A service** (`pscale-search`) implements `Indexes`. It opens an index when a search or a fold needs it, from the set and a tap, and closes it
   after a while without use. Whoever uses it next applies what its tap holds, one at a time, and a search waits for whoever is at it;
   `Store::maintain` does so for one that nobody searches. It creates, builds, merges, rebuilds and drops indexes in turns between folds, each by an edit of the folder's.

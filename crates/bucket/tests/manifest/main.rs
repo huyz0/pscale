@@ -1,127 +1,29 @@
 //! The manifest's record and its conditional write (AC-123).
 
+#[path = "../common/mod.rs"]
 mod common;
+mod fake;
+mod search;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
 use common::*;
+use fake::*;
 use futures_util::future::BoxFuture;
 use pollster::block_on;
 use proptest::prelude::*;
 use pscale_blob::Version;
 use pscale_bucket::manifest::{
-    Fence, Fold, Loaded, MAX_BYTES, MAX_FOLDS, MAX_RETIRED, Manifest, ManifestError, Manifests,
-    Retired, Written,
+    Fence, Fold, Loaded, MAX_BYTES, MAX_FOLDS, MAX_PACKS, MAX_RETIRED, MAX_SET, Manifest,
+    ManifestError, Manifests, Retired, Search, Written,
 };
 use pscale_bucket::store::{ManifestStore, ObjectManifests, StoreError, Swap, manifest_key};
 use pscale_sst::KeyRange;
 use pscale_sst::manifest::MAX_SET_BYTES;
 
 const ME: Fence = Fence { epoch: 2, term: 5 };
-
-/// What the store does to the next write.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Fate {
-    Fine,
-    /// Takes effect, the answer lost.
-    LostAfter,
-    /// Does not take effect, the answer lost.
-    LostBefore,
-    /// The answer is lost, and it takes effect only once the next call ends.
-    Late,
-    /// Certain failure.
-    Error,
-}
-
-#[derive(Default)]
-struct Inner {
-    now: Option<(Bytes, u64)>,
-    versions: u64,
-    fates: VecDeque<Fate>,
-    /// Loads that fail.
-    blind: usize,
-    /// Written by someone else right after our next write.
-    after: Option<Bytes>,
-    calls: usize,
-    late: Option<(Option<Version>, Bytes)>,
-}
-
-#[derive(Clone, Default)]
-struct Fake(Arc<Mutex<Inner>>);
-
-impl Fake {
-    fn with<T>(&self, f: impl FnOnce(&mut Inner) -> T) -> T {
-        f(&mut self.0.lock().unwrap())
-    }
-    fn put(i: &mut Inner, b: Bytes) -> Version {
-        i.versions += 1;
-        i.now = Some((b, i.versions));
-        Version::new(&i.versions.to_string())
-    }
-    /// The late write reaches the store, if there is one.
-    fn land(i: &mut Inner) {
-        if let Some((expect, b)) = i.late.take()
-            && i.now.as_ref().map(|(_, v)| Version::new(&v.to_string())) == expect
-        {
-            Self::put(i, b);
-        }
-    }
-}
-
-fn down() -> StoreError {
-    StoreError(Arc::new(std::io::Error::other("down")))
-}
-
-type Stored = Option<(Bytes, Version)>;
-
-impl ManifestStore for Fake {
-    fn load(&self, _: u64) -> BoxFuture<'_, Result<Stored, StoreError>> {
-        let got = self.with(|i| {
-            i.calls += 1;
-            if i.blind > 0 {
-                i.blind -= 1;
-                return Err(down());
-            }
-            let v = i.now.clone();
-            Self::land(i);
-            Ok(v.map(|(b, v)| (b, Version::new(&v.to_string()))))
-        });
-        Box::pin(async { got })
-    }
-    fn swap(
-        &self,
-        _: u64,
-        expect: Option<Version>,
-        bytes: Bytes,
-    ) -> BoxFuture<'_, Result<Swap, StoreError>> {
-        let got = self.with(|i| {
-            i.calls += 1;
-            let fate = i.fates.pop_front().unwrap_or(Fate::Fine);
-            let there = i.now.as_ref().map(|(_, v)| Version::new(&v.to_string()));
-            match fate {
-                Fate::Error => return Err(down()),
-                Fate::LostBefore => return Ok(Swap::Unknown),
-                Fate::Late => {
-                    i.late = Some((expect, bytes));
-                    return Ok(Swap::Unknown);
-                }
-                _ if there != expect => return Ok(Swap::Refused),
-                _ => {}
-            }
-            let v = Self::put(i, bytes);
-            if let Some(b) = i.after.take() {
-                Self::put(i, b);
-            }
-            Ok(match fate {
-                Fate::LostAfter => Swap::Unknown,
-                _ => Swap::Done(v),
-            })
-        });
-        Box::pin(async { got })
-    }
-}
 
 fn client(store: &Fake, writer: u64) -> Manifests {
     let keys = Arc::new(TestKeys::new());
@@ -268,13 +170,42 @@ fn neither_reads_nor_writes_an_oversized_manifest() {
         ..most.clone()
     };
     let lists = bytes(most.clone()) - bytes(none);
-    let beside = MAX_BYTES - lists - MAX_SET_BYTES;
+    let mut search = Search {
+        set: vec![7; MAX_SET].into(),
+        packs: (0..MAX_PACKS as u128).collect(),
+        retired: (0..MAX_RETIRED as u128)
+            .map(|i| Retired {
+                id: i << 64 | 1 << 63,
+                at: 1,
+            })
+            .collect(),
+    };
+    let with = |m: &Manifest, s: &Search| Manifest {
+        search: Some(s.clone()),
+        ..m.clone()
+    };
+    let indexes = bytes(with(&most, &search)) - bytes(most.clone());
+    let beside = MAX_BYTES - lists - MAX_SET_BYTES - indexes;
     assert!((1_024..=8_192).contains(&beside), "{beside}");
     let calls = fake.with(|i| i.calls);
     let mut folds = most.clone();
     folds.folds.push(fold(1_000));
     most.retired = more.take(MAX_RETIRED + 1).collect();
-    for m in [most, folds] {
+    let mut over = vec![most.clone(), folds];
+    most.retired.pop();
+    let least = search.clone();
+    search.packs.push(1 << 40);
+    over.push(with(&most, &search));
+    search = least.clone();
+    search.retired.push(Retired {
+        id: 1 << 100,
+        at: 1,
+    });
+    over.push(with(&most, &search));
+    search = least;
+    search.set = vec![7; MAX_SET + 1].into();
+    over.push(with(&most, &search));
+    for m in over {
         let e = block_on(client(&fake, 1).write(Some(&l), m, ME)).unwrap_err();
         assert!(matches!(e, ManifestError::TooLarge), "{e}");
     }

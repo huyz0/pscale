@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use pscale_bucket::{Fence, View};
 
 use crate::error::FoldError;
+use crate::objects::Named;
 
 /// One node's leadership of a group, in one term. The node ends it when it applies an entry of a
 /// later term, or is elected again; clones share it.
@@ -76,15 +77,20 @@ impl Held {
         views.push(Arc::downgrade(view));
     }
 
-    /// Every SST a view still held names.
-    pub(crate) fn ids(&self) -> BTreeSet<u128> {
+    /// Every object a view still held names.
+    pub(crate) fn ids(&self) -> BTreeSet<Named> {
         let live = self
             .views()
             .iter()
             .filter_map(Weak::upgrade)
             .collect::<Vec<_>>();
-        let ids = live.iter().flat_map(|v| &v.manifest().set.ssts);
-        ids.map(|e| e.id).collect()
+        let named = live.iter().flat_map(|v| {
+            let m = v.manifest();
+            let packs = m.search.iter().flat_map(|s| &s.packs);
+            let ssts = m.set.ssts.iter().map(|e| Named::Sst(e.id));
+            ssts.chain(packs.map(|&id| Named::Pack(id)))
+        });
+        named.collect()
     }
 }
 

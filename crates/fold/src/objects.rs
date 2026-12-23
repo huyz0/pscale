@@ -3,7 +3,7 @@
 use bytes::Bytes;
 use futures_util::future::try_join_all;
 use pscale_blob::{Blob, BlobError, ByteRange, ObjectKey, Priority};
-use pscale_bucket::store::sst_key;
+use pscale_bucket::store::{pack_key, sst_key};
 use pscale_sst::RangeRead;
 
 use crate::compact::{Output, Outputs};
@@ -11,6 +11,23 @@ use crate::error::FoldError;
 use crate::flush::Built;
 use crate::record::sst_id;
 use crate::tenure::Tenure;
+
+/// An object of a bucket that its manifest may name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Named {
+    Sst(u128),
+    /// Segments of search indexes.
+    Pack(u128),
+}
+
+impl Named {
+    pub(crate) fn key(self, bucket: u64) -> ObjectKey {
+        match self {
+            Named::Sst(id) => sst_key(bucket, id),
+            Named::Pack(id) => pack_key(bucket, id),
+        }
+    }
+}
 
 /// PUTs a file no other writer's id can name. One that is there already is an earlier try of the
 /// same bytes.
@@ -20,9 +37,21 @@ pub(crate) async fn put(
     bucket: u64,
     b: &Built,
 ) -> Result<(), FoldError> {
+    let name = Named::Sst(b.meta.sst_id);
+    put_object(blob, tenure, bucket, name, b.object.clone()).await
+}
+
+/// The same for any object.
+pub(crate) async fn put_object(
+    blob: &Blob,
+    tenure: &Tenure,
+    bucket: u64,
+    name: Named,
+    object: Bytes,
+) -> Result<(), FoldError> {
     tenure.check()?;
-    let key = sst_key(bucket, b.meta.sst_id);
-    let put = blob.put_if_absent(&key, b.object.clone(), Priority::Background);
+    let key = name.key(bucket);
+    let put = blob.put_if_absent(&key, object, Priority::Background);
     match put.await {
         Ok(_) | Err(BlobError::PreconditionFailed) => tenure.check(),
         Err(e) => Err(e.into()),

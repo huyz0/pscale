@@ -19,6 +19,19 @@ pub fn sst_id(base: u128, term: u64, n: u32) -> u128 {
     d[..16].iter().fold(0, |id, &b| id << 8 | u128::from(b))
 }
 
+/// The id of the `n`-th pack of search segments written in `term` under a record's random `base`:
+/// never an SST's of the same record. Other bytes take another `n`, for the key a pack is sealed
+/// under comes from its id.
+pub fn pack_id(base: u128, term: u64, n: u32) -> u128 {
+    let mut h = Sha256::new();
+    h.update(b"search-pack");
+    h.update(&base.to_be_bytes());
+    h.update(&term.to_be_bytes());
+    h.update(&n.to_be_bytes());
+    let d = h.finish();
+    d[..16].iter().fold(0, |id, &b| id << 8 | u128::from(b))
+}
+
 /// What a leader's folds made true, for every node.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Installed {

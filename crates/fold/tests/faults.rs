@@ -60,15 +60,21 @@ fn failing_compactions_stop_no_fold_and_leave_nothing() {
 /// A leader whose requests fail, for a while and at any of them, goes on where it was.
 #[test]
 fn a_leader_whose_requests_fail_tries_again() {
-    let survives = |n: i64, count: i64, after: bool| {
-        let what = format!("{count} fail from {n}, after: {after}");
+    let survives = |n: i64, count: i64, after: bool, indexed: bool| {
+        let what = format!("{count} fail from {n}, after: {after}, indexed: {indexed}");
         let g = Group::new(eager());
+        if indexed {
+            g.want(&[2, 3]);
+        }
         g.elect(0);
         g.due(0, true);
         let mut f = g.folder(0);
         g.commit(0, &rows(0, 60));
         g.maintain(0, &mut f).unwrap();
         g.commit(0, &rows(60, 60));
+        if indexed {
+            g.want(&[3, 4]);
+        }
         g.nodes[0].gate.fail_at(n, count, after);
         let first = g.maintain(0, &mut f);
         if !g.nodes[0].gate.reached() {
@@ -87,15 +93,19 @@ fn a_leader_whose_requests_fail_tries_again() {
         }
         let next = g.maintain(0, &mut f).unwrap();
         assert_eq!(next, None, "{what}: nothing left to come back for");
-        let named = f.manifest().unwrap().set.ssts.len();
-        assert_eq!(g.objects().len(), named, "{what}: objects left");
+        g.assert_no_more(&f, &what);
+        let usable = g.usable(f.manifest().unwrap());
+        assert_eq!(usable.len(), if indexed { 2 } else { 0 }, "{what}");
         assert_eq!(g.nodes[0].ledger().holds(), None, "{what}");
         true
     };
     for after in [false, true] {
         for count in [1, 9] {
-            let n = (0..).take_while(|&n| survives(n, count, after)).count();
-            assert!(n > 8, "{n} requests");
+            for (indexed, least) in [(false, 8), (true, 14)] {
+                let stopped = (0..).take_while(|&n| survives(n, count, after, indexed));
+                let n = stopped.count();
+                assert!(n > least, "{n} requests");
+            }
         }
     }
 }
@@ -178,14 +188,21 @@ enum Fate {
 
 /// Stops a leader at its `n`-th request of a fold and a compaction, lets its `fate` happen, then
 /// kills the second leader after a purge. False if there is no `n`-th request.
-fn survives(n: i64, after: bool, fate: Fate) -> bool {
-    let what = format!("stopped at {n}, after: {after}, {fate:?}");
+fn survives(n: i64, after: bool, fate: Fate, indexed: bool) -> bool {
+    let what = format!("stopped at {n}, after: {after}, {fate:?}, indexed: {indexed}");
     let g = Group::new(eager());
     (0..NODES).for_each(|n| g.due(n, true));
     g.elect(0);
     let mut old = g.folder(0);
     g.commit(0, &rows(0, 60));
+    if indexed {
+        g.want(&[2, 3]);
+    }
     g.maintain(0, &mut old).unwrap();
+    if indexed {
+        // Drops one and builds one, after a fold with seals.
+        g.want(&[3, 4]);
+    }
     g.commit(0, &rows(60, 60));
     g.nodes[0].gate.stop_at(n, after);
     let mut job: Job<'_> = Box::pin(maintain(&g.nodes[0], &mut old));
@@ -242,8 +259,9 @@ fn survives(n: i64, after: bool, fate: Fate) -> bool {
     round(2, &mut f2);
     g.advance(2 * HOUR);
     round(2, &mut f2);
-    let named = f2.manifest().unwrap().set.ssts.len();
-    assert_eq!(g.objects().len(), named, "{what}: objects left");
+    g.assert_no_more(&f2, &what);
+    let usable = g.usable(f2.manifest().unwrap());
+    assert_eq!(usable.len(), if indexed { 2 } else { 0 }, "{what}");
     assert!(first > 1, "{what}: nothing purged");
     true
 }
@@ -252,8 +270,11 @@ fn survives(n: i64, after: bool, fate: Fate) -> bool {
 fn a_leader_stopped_anywhere_loses_and_leaks_nothing() {
     for fate in [Fate::Killed, Fate::BeforeNext, Fate::AfterNext, Fate::Again] {
         for after in [false, true] {
-            let n = (0..).take_while(|&n| survives(n, after, fate)).count();
-            assert!(n > 8, "{n} requests");
+            for (indexed, least) in [(false, 8), (true, 14)] {
+                let stopped = (0..).take_while(|&n| survives(n, after, fate, indexed));
+                let n = stopped.count();
+                assert!(n > least, "{n} requests");
+            }
         }
     }
 }

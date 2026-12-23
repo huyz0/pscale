@@ -11,6 +11,8 @@ pub struct Gate {
     pub(super) open: AtomicBool,
     /// Requests to fail once `left` is used up, in the place of stopping.
     pub(super) failing: AtomicI64,
+    /// Packs of search indexes are refused, and nothing else.
+    pub no_packs: AtomicBool,
 }
 
 impl Gate {
@@ -88,6 +90,9 @@ impl Transport for Gated {
         self.0.pass(self.0.inner.head(key))
     }
     fn put(&self, key: &ObjectKey, body: Bytes, c: PutCondition) -> Attempt<Version> {
+        if self.0.no_packs.load(Ordering::Relaxed) && key.as_str().contains("/search/") {
+            return Box::pin(async { Err(BlobError::Server(500)) });
+        }
         self.0.pass(self.0.inner.put(key, body, c))
     }
     fn delete(&self, key: &ObjectKey) -> Attempt<()> {
