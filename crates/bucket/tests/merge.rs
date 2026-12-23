@@ -159,6 +159,9 @@ proptest! {
                 match scan.advance().unwrap() {
                     At::Row => {
                         let (k, v) = scan.row();
+                        if let Some((key, page, at)) = scan.lent() {
+                            prop_assert_eq!((key, &page[at]), (k, v));
+                        }
                         got.push((k.to_vec(), v.to_vec()));
                         let mut left = runs.next().unwrap();
                         if left > 0 {
@@ -225,6 +228,7 @@ fn memory_alone_makes_no_request_and_an_empty_range_no_chunk() {
     .unwrap();
     assert_eq!(scan.advance().unwrap(), At::Row);
     assert_eq!(scan.row(), (&b"b"[..], &b"1"[..]));
+    assert!(scan.lent().is_none());
     assert_eq!(scan.advance().unwrap(), At::End);
     assert!(scan.rest().is_none());
 }

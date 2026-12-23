@@ -140,8 +140,8 @@ impl Memtable {
     /// lie where their commits left them, so those further on are asked for before they are used.
     pub fn iter(&self) -> impl Iterator<Item = (&[u8], VersionRef<'_>)> {
         let mut ahead = self.keys.iter();
-        ahead.by_ref().take(AHEAD).for_each(ask);
-        let each = move |_: &(_, _)| ahead.next().into_iter().for_each(ask);
+        ahead.by_ref().take(AHEAD).for_each(|(k, c)| ask(k, c));
+        let each = move |_: &(_, _)| ahead.next().into_iter().for_each(|(k, c)| ask(k, c));
         self.keys
             .iter()
             .inspect(each)
@@ -358,7 +358,7 @@ impl<'a> Iterator for ScanVersions<'a> {
 }
 
 /// Asks for the memory of a key and its versions' values.
-fn ask((key, chain): (&Box<[u8]>, &Chain)) {
+fn ask(key: &[u8], chain: &Chain) {
     prefetch(key.first());
     for value in chain.iter().filter_map(|v| v.value.as_deref()) {
         for line in value.chunks(64).take(LINES) {

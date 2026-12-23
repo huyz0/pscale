@@ -423,16 +423,14 @@ impl Cursor {
     /// If it did not stop on a row.
     #[inline]
     pub fn row(&self) -> (&[u8], &[u8]) {
-        let e = self.sources[*self.order.first().expect("on a row")].entry();
-        (e.key, e.value)
+        let (key, page, at) = self.lent();
+        (key, &page[at])
     }
-}
 
-impl Source {
+    /// [`Cursor::row`], as the page its value lies in and where.
     #[inline]
-    fn entry(&self) -> pscale_sst::EntryRef<'_> {
-        self.cur
-            .entry(&self.blocks[self.block].data[..self.end])
-            .expect("a source on an entry")
+    pub fn lent(&self) -> (&[u8], &Bytes, Range<usize>) {
+        let s = &self.sources[*self.order.first().expect("on a row")];
+        (s.cur.key(), &s.blocks[s.block].data, s.cur.value())
     }
 }

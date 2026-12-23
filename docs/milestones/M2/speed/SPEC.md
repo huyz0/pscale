@@ -17,10 +17,17 @@ flush and compaction over many, and makes the slow ones fast.
   in memory), and `scripts/store-shapes-vs-pg.sh`, the same tables and reads on Postgres 17.
 - `pscale-sst`: a scan reads the entries of the blocks in its range where they lie in an index
   partition, and no others; a cursor enters a block at the restart point before the range's start;
-  a round whose pages are all in memory makes no read plan.
+  a round whose pages are all in memory makes no read plan. A scan goes through a block in one loop
+  (`BlockCursor::run`) that ends where another file, the memtable or a tombstone has a say. Blocks of
+  rows of 30 bytes get a head table too (OQ-67, revised). The writer looks at neighbouring keys once.
+- `pscale-store`: a chunk of a scan takes rows straight from the page, and leaves values of 64 bytes
+  and more in it, counted by reference, until it is filled again or rests.
+- `pscale-bucket`: a memtable read from end to end, as a flush does, asks for its rows ahead.
 - `pscale-cache`: the page arena asks for huge pages.
 
-No file format, request count or answer changes. No setting: none of these has a measured downside.
+No request count or answer changes, and readers take files of before and after. The larger share of
+head tables costs cached bytes and is under the switch that head tables have (`head_tables`); nothing
+else here has a measured downside, so nothing else has a switch.
 
 ## Acceptance criteria
 
@@ -34,6 +41,13 @@ No file format, request count or answer changes. No setting: none of these has a
   locked and left out of core dumps.
 - AC-254: The two benchmarks and the script run; their numbers before and after, and Postgres's,
   are in VERIFIED.md. Each shape and read at least 1×, goal 2×; one below its goal has its reason.
+
+- AC-255: A run through a block gives the rows and values that steps would, for every snapshot, bound,
+  start and stop, and damaged bytes never panic it; scans that use runs equal the history over files,
+  memory, tombstones, drops and clips, and one taken again after a run repeats no row.
+- AC-256: A chunk holds at most 16 pages of the cache, counts lent bytes in what it holds, and lets go
+  of every page when it rests or is filled again; its form on the wire is the same either way.
+- AC-257: `flush/rows` and `flush/tiny` take at least 10% less time than before, `compact/*` no more.
 
 ## Performance budget
 

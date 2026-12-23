@@ -95,7 +95,7 @@ past its end, read as a big-endian number and stored little-endian, so heads asc
 lookup compares the prefix, finds the first head not below the key's, and reads the entry there; heads that
 are equal are settled by the entries, and after four of those it falls back to the restarts. The
 shape is a function of the entries: the narrowest width that tells at least 15 of 16 keys from the one
-before (versions of one key count as told), if the table then takes at most 1/16 of the entries'
+before (versions of one key count as told), if the table then takes at most 1/10 of the entries'
 bytes; a block of 64 KiB of entries or more, or of one entry, has none. The table counts toward the 32 KiB
 at which a block is cut; if only the table would pass it, the block goes without. A writer may be told to give
 no block one (`head_tables`).

@@ -284,6 +284,15 @@ impl MergeScan {
         }
     }
 
+    /// The row it is on, if it is one of the files, as [`Cursor::lent`] gives it.
+    #[inline]
+    pub fn lent(&self) -> Option<(&[u8], &Bytes, Range<usize>)> {
+        let files = self.cursor.as_ref();
+        files
+            .filter(|_| self.row == Some(Side::Files))
+            .map(Cursor::lent)
+    }
+
     fn end_chunk(&mut self) {
         let last = self.chunk.cut.then(|| self.chunk.slots.len() - 1);
         match last.and_then(|i| self.chunk.key(i)) {

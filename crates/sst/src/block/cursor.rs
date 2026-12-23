@@ -239,6 +239,12 @@ impl BlockCursor {
         })
     }
 
+    /// Where in the block the value of the entry it is on lies.
+    #[inline]
+    pub fn value(&self) -> Range<usize> {
+        self.value.0..self.value.1
+    }
+
     /// The current key; empty before the first step.
     #[inline]
     pub fn key(&self) -> &[u8] {
