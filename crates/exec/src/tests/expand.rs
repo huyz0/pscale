@@ -461,3 +461,37 @@ fn an_array_of_every_kind_gives_its_elements() {
         }
     }
 }
+
+/// A call that fails as it begins comes after the rows of the calls before it.
+#[test]
+fn a_call_that_fails_to_begin_is_after_the_rows_before_it() {
+    for (before, given) in [(1, 0), (3, 2)] {
+        let schema = vec![Field::new("step", SqlType::INT4, true)];
+        let mut rows = vec![vec![Datum::Int4(1)]; before - 1];
+        rows.extend([vec![Datum::Int4(0)], vec![Datum::Int4(1)]]);
+        let mut set = series(int(1), int(1));
+        set.args.push(Expr::Column(0));
+        let plan = PhysicalPlan::Expand {
+            input: Box::new(values(schema, &rows)),
+            carry: vec![0],
+            sets: vec![set],
+            ordinality: None,
+            outer: false,
+            on: None,
+        };
+        let (budget, source) = (MemoryBudget::new(1 << 20), MemSource::new());
+        let cx = Context {
+            env: Env::default(),
+            source: &source,
+            interrupt: None,
+        };
+        let mut op = build(&plan, &budget).unwrap();
+        let mut out = Batch::empty();
+        if given > 0 {
+            assert!(op.next(&cx, &mut out).unwrap());
+            assert_eq!(out.rows(), given);
+        }
+        let e = op.next(&cx, &mut out).unwrap_err();
+        assert_eq!(e.message, "step size cannot equal zero");
+    }
+}

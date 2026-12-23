@@ -24,7 +24,9 @@ select distinct i from a order by i
 select i, count(*) from a group by i order by i
 select max(i), min(t) from a
 select a.id, b.id from a join a b on a.i = b.i order by 1, 2
+select array_to_string(array[make_date(2024, 2, 29), null], ',', '-'), array_to_string(array[make_date(2024, 2, 29)], ','), array[make_date(2024, 2, 29)]::text
 set datestyle = 'sql, dmy'
+select array_to_string(array[make_date(2024, 2, 29), null], ',', '-'), array_to_string(array[make_date(2024, 2, 29)], ','), array[make_date(2024, 2, 29)]::text
 select d, ts, d::text, array['2024-02-29'::date]::text[] from a where id = 1
 insert into a (id) values (20) returning d, ts
 set timezone = 'Australia/Sydney'

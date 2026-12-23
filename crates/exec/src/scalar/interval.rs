@@ -263,7 +263,7 @@ pub fn round(mut v: Interval, typmod: i32) -> Result<Interval> {
     if fields != range::FULL && !range::RUNS.contains(&fields) {
         return Err(ExecError::new(
             SqlState::InternalError,
-            format!("invalid INTERVAL typmod: {typmod:#x}"),
+            format!("unrecognized interval typmod: {typmod}"),
         ));
     }
     // The finest field is the highest bit.

@@ -51,7 +51,7 @@ impl Pick {
                 T::Inet | T::Text | T::Varchar | T::Bpchar | T::Array(_) => {
                     Kept::Bytes(Vec::new(), 0)
                 }
-                T::Bytea if any => Kept::Bytes(Vec::new(), 0),
+                T::Bytea | T::Json | T::Jsonb | T::JsonPath if any => Kept::Bytes(Vec::new(), 0),
                 T::Uuid if any => Kept::Wides(Vec::new()),
                 T::Bit if matches!(func, AggFunc::BitAnd | AggFunc::BitOr | AggFunc::BitXor) => {
                     Kept::Bytes(Vec::new(), 0)

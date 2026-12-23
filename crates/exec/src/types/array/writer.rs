@@ -163,3 +163,7 @@ impl<'e> ArrayWriter<'e> {
         out.push(dims.len() as u8 | nulls);
     }
 }
+
+#[cfg(test)]
+#[path = "writer_tests.rs"]
+mod tests;

@@ -318,6 +318,30 @@ impl Eval<'_, '_> {
                 .call(&all, &self.env)?)
         };
         let start = &args[0];
+        let refuse = |message: String| {
+            let state = pscale_exec::SqlState::InvalidParameterValue;
+            Err(pscale_exec::ExecError::new(state, message).into())
+        };
+        if matches!(&step, Datum::Interval(v) if !v.is_finite()) {
+            return refuse("step size cannot be infinite".into());
+        }
+        // No step by its length, though it may move a date.
+        if matches!(&step, Datum::Interval(v) if v.span() == 0) {
+            return refuse("step size cannot equal zero".into());
+        }
+        let numbers = [
+            (start, "start value"),
+            (&args[1], "stop value"),
+            (&step, "step size"),
+        ];
+        for (v, name) in numbers {
+            if let Datum::Numeric(v) = v
+                && v.is_special()
+            {
+                let what = if v.is_nan() { "NaN" } else { "infinity" };
+                return refuse(format!("{name} cannot be {what}"));
+            }
+        }
         let moved = next(start, &step);
         let down = match &moved {
             Ok(m) if same(std::slice::from_ref(m), std::slice::from_ref(start)) => {

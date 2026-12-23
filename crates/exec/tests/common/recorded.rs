@@ -223,24 +223,51 @@ fn one_apart(a: &str, b: &str) -> bool {
 /// round the other way.
 #[allow(dead_code, reason = "some tests use it")]
 pub fn check_live(conn: &str, cases: &[Expr]) {
-    let queries: Vec<String> = cases.iter().map(query).collect();
-    let env = Env::default();
-    let mut close = 0;
-    let differ: Vec<String> = (cases.iter().zip(&queries))
-        .zip(answers(conn, "", &queries))
-        .map(|((e, q), theirs)| (q, show(eval_row(e, &[], &env), &Style::default()), theirs))
-        .filter(|(_, ours, theirs)| {
-            let near = one_apart(ours, theirs);
-            close += usize::from(near);
-            !near && !same_digits(ours, theirs)
-        })
-        .map(|(q, ours, theirs)| format!("{q}\n  postgres: {theirs}\n  ours:     {ours}"))
-        .collect();
+    live(conn, &[plain(cases)], same_digits);
+}
+
+/// [`check_near`] of a server's answers now.
+#[allow(dead_code, reason = "some tests use it")]
+pub fn check_live_near(conn: &str, cases: &[Expr]) {
+    live(conn, &[plain(cases)], same_near);
+}
+
+/// [`check_in`] of a server's answers now.
+#[allow(dead_code, reason = "some tests use it")]
+pub fn check_live_in(conn: &str, sessions: &[Session]) {
+    live(conn, sessions, |ours, theirs| ours == theirs);
+}
+
+fn live(conn: &str, sessions: &[Session], same: impl Fn(&str, &str) -> bool) {
+    let (mut close, mut all, mut differ) = (0, 0, Vec::new());
+    for s in sessions {
+        let env = Env {
+            now: Some(NOW),
+            style: &s.style,
+            ..Env::default()
+        };
+        let queries: Vec<String> = s.cases.iter().map(query).collect();
+        all += queries.len();
+        let theirs = answers(conn, &s.set, &queries);
+        for ((e, q), theirs) in s.cases.iter().zip(&queries).zip(theirs) {
+            let ours = show(eval_row(e, &[], &env), &s.style);
+            if same(&ours, &theirs) {
+                continue;
+            }
+            if one_apart(&ours, &theirs) {
+                close += 1;
+                continue;
+            }
+            differ.push(format!(
+                "{}{q}\n  postgres: {theirs}\n  ours:     {ours}",
+                s.set
+            ));
+        }
+    }
     let n = differ.len();
     assert!(
-        n == 0 && close * 5_000 <= cases.len(),
-        "{n} of {} differ, {close} by one unit:\n{}",
-        cases.len(),
+        n == 0 && close * 5_000 <= all,
+        "{n} of {all} differ, {close} by one unit:\n{}",
         differ.join("\n")
     );
 }
@@ -250,12 +277,14 @@ pub fn check_live(conn: &str, cases: &[Expr]) {
 /// Numbers of too many digits are as in [`check_digits`].
 #[allow(dead_code, reason = "each test uses one of the two")]
 pub fn check_near(name: &str, cases: &[Expr]) {
-    compare(name, &[plain(cases)], |ours, theirs| {
-        let near = |a: f64, b: f64| (a - b).abs() <= a.abs() * 1e-15;
-        same_digits(ours, theirs)
-            || matches!((ours.parse(), theirs.parse()), (Ok(a), Ok(b))
-                if ours.len() > 15 && near(a, b))
-    });
+    compare(name, &[plain(cases)], same_near);
+}
+
+fn same_near(ours: &str, theirs: &str) -> bool {
+    let near = |a: f64, b: f64| (a - b).abs() <= a.abs() * 1e-15;
+    let long = ours.len().max(theirs.len()) > 15;
+    same_digits(ours, theirs)
+        || matches!((ours.parse(), theirs.parse()), (Ok(a), Ok(b)) if long && near(a, b))
 }
 
 fn compare(name: &str, sessions: &[Session], same: impl Fn(&str, &str) -> bool) {
