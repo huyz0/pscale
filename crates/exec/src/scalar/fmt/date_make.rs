@@ -44,7 +44,7 @@ fn overflow(text: &[u8]) -> ExecError {
 }
 
 /// The fields of a clock and a calendar, each in its range.
-fn fields(f: &Found, text: &[u8]) -> Result<Tm> {
+pub(super) fn fields(f: &Found, text: &[u8]) -> Result<Tm> {
     let mut tm = Tm {
         mon: 1,
         mday: 1,
@@ -193,7 +193,7 @@ fn day(f: &Found, tm: &mut Tm) -> Result<u32> {
 }
 
 /// Seconds west of UTC, if the text says.
-fn west(f: &Found, tm: &Tm, text: &[u8]) -> Result<Option<i32>> {
+pub(super) fn west(f: &Found, tm: &Tm, text: &[u8]) -> Result<Option<i32>> {
     if f.zone_sign != 0 {
         // `MAX_TZDISP_HOUR`.
         if !(0..=15).contains(&f.zone_hour) || !(0..60).contains(&f.zone_min) {

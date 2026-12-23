@@ -212,14 +212,14 @@ fn needs_calendar(key: DateKey) -> bool {
 impl DateTemplate {
     /// The most bytes a time takes by it.
     pub(crate) fn widest(&self) -> usize {
-        self.0.len() * WIDEST
+        self.parts.len() * WIDEST
     }
 }
 
 /// Appends `m` as the template has it. There is room for [`WIDEST`] bytes
 /// a part.
 pub(crate) fn write(template: &DateTemplate, m: &Moment<'_>, out: &mut Vec<u8>) -> Result<()> {
-    for part in &template.0 {
+    for part in &template.parts {
         match part {
             Part::Key(k, marks) => {
                 if m.interval && needs_calendar(k.key) {

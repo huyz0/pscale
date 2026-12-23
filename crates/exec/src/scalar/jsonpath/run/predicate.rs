@@ -11,7 +11,7 @@ use crate::types::jsonb::number::{order, short, short_order};
 use crate::types::jsonb::{Shape, Tag};
 
 /// Unknown is `None`.
-type Truth = Option<bool>;
+pub(super) type Truth = Option<bool>;
 
 impl<'r> Run<'r, '_, '_> {
     /// Whether the predicate at `id` holds for `v`; what stands behind it is
@@ -65,7 +65,7 @@ impl<'r> Run<'r, '_, '_> {
             Op::IsUnknown(a) => Some(self.holds(a, v)?.is_none()),
             Op::Exists(a) => self.quietly(|run| run.has_any(a, v))?,
             Op::Compare(op, a, b) => {
-                self.all_pairs((a, Some(b)), v, true, |_, a, b| Ok(compare(op, a, b)))?
+                self.all_pairs((a, Some(b)), v, true, |run, a, b| run.compared(op, a, b))?
             }
             Op::StartsWith(a, b) => self.pairs((a, Some(b)), v, false, |_, a, b| {
                 Ok(match (a.text(), b.text()) {
@@ -240,9 +240,9 @@ impl<'r> Run<'r, '_, '_> {
     }
 }
 
-/// `compareItems`
+/// `compareItems` of values that documents have.
 #[inline]
-fn compare(op: BinaryOp, a: Value<'_>, b: Value<'_>) -> Truth {
+pub(super) fn compare(op: BinaryOp, a: Value<'_>, b: Value<'_>) -> Truth {
     if let (Value::Of(x, a), Value::Of(y, b)) = (a, b)
         && let (Some(a), Some(b)) = (short(x, a), short(y, b))
         && let Some(order) = short_order(a, b)
@@ -251,7 +251,7 @@ fn compare(op: BinaryOp, a: Value<'_>, b: Value<'_>) -> Truth {
     }
     let order = match (a.number(), b.number()) {
         (Some(a), Some(b)) => order(a, b),
-        _ => match (a.tag(), b.tag()) {
+        _ => match (a.tag()?, b.tag()?) {
             (Tag::String, Tag::String) if op == BinaryOp::Eq => return Some(a.text() == b.text()),
             (Tag::String, Tag::String) => a.text().cmp(&b.text()),
             (Tag::Null, Tag::Null) => Ordering::Equal,
@@ -266,7 +266,7 @@ fn compare(op: BinaryOp, a: Value<'_>, b: Value<'_>) -> Truth {
 }
 
 #[inline]
-fn is(op: BinaryOp, order: Ordering) -> bool {
+pub(super) fn is(op: BinaryOp, order: Ordering) -> bool {
     match op {
         BinaryOp::Eq => order.is_eq(),
         BinaryOp::Ne => order.is_ne(),

@@ -2977,3 +2977,27 @@ select '1.1.1.1'::cidr in ('1', '1.1.1.1'::cidr), 'a'::varchar in ('b', 'a'::var
 select x in ('1', '1.5', y) from (values (1, 1.5)) v(x, y)
 --# rows
 select x, y, x in (1, 2, y), x not in (1, 2, y), x in (y), x in (y, 1), x in (y, y + 1), x in (7, 1.0, y, null), 3 in (x, y) from (values (1, 5), (3, 3), (4, 3), (6, 5), (null, 3), (3, null)) v(x, y) order by 1, 2
+--# rows
+select jsonb_path_query('["2017-03-10", "12:34:56", "2017-03-10 12:34:56.7", "2017-03-10T12:34:56+03:30"]', '$[*].datetime()')
+--# rows
+select jsonb_path_query('"2017-03-10 12:34:56"', '$.datetime().type()')
+--# rows
+select jsonb_path_query('"10.03.2017 12:34"', '$.datetime("dd.mm.yyyy HH24:MI")')
+--# rows
+select jsonb_path_query('"10.03.2017 12:34"', '$.datetime("dd.mm.yyyy")')
+--# rows
+select jsonb_path_query('"10.03.2017 12:34"', '$.datetime("dd_mm")', silent => true)
+--# rows
+select jsonb_path_query_array('["2017-03-10", "2017-03-11", "2017-03-12 01:00:00"]', '$[*].datetime() ? (@ >= "2017-03-11".date())')
+--# rows
+select jsonb_path_query('"2017-03-10 12:34:56+03"', '$.timestamp()')
+--# rows
+select jsonb_path_query_tz('"2017-03-10 12:34:56+03"', '$.timestamp()')
+--# rows
+select jsonb_path_query_first_tz('"2017-03-10"', '$.timestamp_tz()'), jsonb_path_query_array_tz('"2017-03-10"', '$.timestamp_tz(2)')
+--# rows
+select jsonb_path_exists_tz('"2017-03-10"', '$.date() ? (@ < "2017-03-10 12:00:00+00".datetime())')
+--# rows
+select jsonb_path_match_tz('"2017-03-10"', '$.date() < "2017-03-10 12:00:00+00".datetime()')
+--# rows
+select jsonb_path_match('"2017-03-10"', '$.date() < "2017-03-10 12:00:00+00".datetime()', silent => true)

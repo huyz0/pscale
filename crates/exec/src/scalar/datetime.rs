@@ -149,7 +149,7 @@ pub fn parse_date(s: &str, style: &Style, now: Option<i64>) -> Result<i32> {
 
 /// Digits `s[at..at + n]` as a number, or `None`.
 #[inline]
-fn digits(s: &[u8], at: usize, n: usize) -> Option<i32> {
+pub(super) fn digits(s: &[u8], at: usize, n: usize) -> Option<i32> {
     let mut v = 0i32;
     for &c in s.get(at..at + n)? {
         let d = c.wrapping_sub(b'0');
@@ -166,7 +166,7 @@ fn digits(s: &[u8], at: usize, n: usize) -> Option<i32> {
 /// first field is the year). Anything else, errors included, takes the
 /// full decoder.
 #[inline]
-fn iso_date(s: &[u8]) -> Option<(i32, i32, i32)> {
+pub(super) fn iso_date(s: &[u8]) -> Option<(i32, i32, i32)> {
     if s.len() < 10 || s[4] != b'-' || s[7] != b'-' {
         return None;
     }
@@ -199,7 +199,7 @@ pub(super) fn iso_timestamp(s: &[u8]) -> Option<(i64, &[u8])> {
 
 /// A time of day at the start of `s`, and what follows.
 #[inline]
-fn iso_clock(s: &[u8]) -> Option<(i64, &[u8])> {
+pub(super) fn iso_clock(s: &[u8]) -> Option<(i64, &[u8])> {
     if s.len() < 8 || s[2] != b':' || s[5] != b':' {
         return None;
     }

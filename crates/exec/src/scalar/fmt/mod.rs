@@ -1,10 +1,13 @@
 //! The templates of `to_char`, `to_date`, `to_timestamp` and `to_number`
 //! (Postgres's `formatting.c`), read once into a list of parts.
 
+use std::convert::Infallible;
+
 mod date_in;
 mod date_keys;
 pub(crate) mod date_make;
 pub(crate) mod date_out;
+pub(crate) mod date_std;
 mod date_text;
 mod iso;
 pub(crate) mod number;
@@ -112,8 +115,15 @@ fn keyword<K>(s: &[u8], keys: &'static [Keyword<K>]) -> Option<(&'static Keyword
 }
 
 /// `parse_format`: `text` in parts; `marked` where keywords take `FM`,
-/// `TM`, `TH` and `SP` with them. At most a part a byte.
-fn parse<K>(text: &str, keys: &'static [Keyword<K>], marked: bool) -> Vec<Part<K>> {
+/// `TM`, `TH` and `SP` with them. At most a part a byte. What is neither a
+/// keyword nor quoted is `other`'s to read, which gives what comes after it
+/// too.
+fn parse<K, E>(
+    text: &str,
+    keys: &'static [Keyword<K>],
+    marked: bool,
+    other: impl Fn(&str) -> Result<(Part<K>, &str), E>,
+) -> Result<Vec<Part<K>>, E> {
     let mut parts = Vec::with_capacity(text.len());
     let mut s = text;
     while !s.is_empty() {
@@ -141,22 +151,30 @@ fn parse<K>(text: &str, keys: &'static [Keyword<K>], marked: bool) -> Vec<Part<K
         } else if let Some(rest) = s.strip_prefix('"') {
             s = quoted(rest, &mut parts);
         } else {
-            // A backslash means itself but before a quote.
-            if s.starts_with("\\\"") {
-                s = &s[1..];
-            }
-            let mut chars = s.chars();
-            if let Some(c) = chars.next() {
-                parts.push(match u8::try_from(c) {
-                    Ok(b) if marked && is_separator(b) => Part::Separator(c),
-                    Ok(b) if is_space(b) => Part::Space(c),
-                    _ => Part::Text(c),
-                });
-            }
-            s = chars.as_str();
+            let part;
+            (part, s) = other(s)?;
+            parts.push(part);
         }
     }
-    parts
+    Ok(parts)
+}
+
+/// The character that `s` starts with, for itself; a separator only where
+/// there are `separators`.
+fn itself<K>(s: &str, separators: bool) -> Result<(Part<K>, &str), Infallible> {
+    // A backslash means itself but before a quote.
+    let s = match s.starts_with("\\\"") {
+        true => &s[1..],
+        false => s,
+    };
+    let mut chars = s.chars();
+    let c = chars.next().unwrap_or_default();
+    let part = match u8::try_from(c) {
+        Ok(b) if separators && is_separator(b) => Part::Separator(c),
+        Ok(b) if is_space(b) => Part::Space(c),
+        _ => Part::Text(c),
+    };
+    Ok((part, chars.as_str()))
 }
 
 /// The text up to the next quote, where a backslash quotes a character;

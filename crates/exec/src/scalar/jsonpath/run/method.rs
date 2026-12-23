@@ -2,9 +2,10 @@
 
 use super::direct::Direct;
 use super::{Fault, Found, Into, Run, Seq, Value, end};
-use crate::error::{ExecError, Result, SqlState};
+use crate::error::{Result, SqlState};
 use crate::expr::BinaryOp;
 use crate::func::numeric::whole;
+use crate::scalar::fmt::date_std::Moment;
 use crate::scalar::jsonpath::{Id, Method, Op, symbol};
 use crate::scalar::numeric;
 use crate::scalar::text::{bool_word, parse_float8, parse_int};
@@ -22,7 +23,7 @@ impl Op {
         matches!(self, Op::Method(Method::KeyValue))
     }
 
-    fn method_name(self) -> &'static str {
+    pub(super) fn method_name(self) -> &'static str {
         match self {
             Op::Method(m) => m.name(),
             Op::Time(m, _) => m.name(),
@@ -181,7 +182,7 @@ impl<'r> Run<'r, '_, '_> {
         let method = match op {
             Op::Method(m) => m,
             Op::Decimal(p, s) => return self.decimal(op, v, p, s).map(Some),
-            _ => return Err(self.no_times(op)),
+            _ => return self.time(op, v).map(Some),
         };
         Ok(Some(match method {
             Method::Type => Value::string(v.type_name().as_bytes()),
@@ -213,22 +214,22 @@ impl<'r> Run<'r, '_, '_> {
             Method::Boolean => self.boolean(op, v)?,
             Method::Number => self.number(op, v)?,
             Method::String => match (v.tag(), v.number()) {
-                (Tag::String, _) => v,
-                (Tag::True, _) => Value::string(b"true"),
-                (Tag::False, _) => Value::string(b"false"),
+                (Some(Tag::String), _) => v,
+                (Some(Tag::True), _) => Value::string(b"true"),
+                (Some(Tag::False), _) => Value::string(b"false"),
                 (_, Some(n)) => Value::string(self.keep(&printed(n))?),
+                _ if let Value::Time(m) = v => {
+                    let mut text = Vec::with_capacity(Moment::WIDEST);
+                    m.print(&mut text);
+                    Value::string(self.keep(&text)?)
+                }
                 _ => {
                     return Err(self.not_for(op, "boolean, string, numeric, or datetime value"));
                 }
             },
-            Method::Date | Method::KeyValue => return Err(self.no_times(op)),
+            Method::Date => self.time(op, v)?,
+            Method::KeyValue => unreachable!("it gives more than a value"),
         }))
-    }
-
-    #[cold]
-    fn no_times(&self, op: Op) -> Fault {
-        let name = op.method_name();
-        ExecError::unsupported(format!("jsonpath item method .{name}()")).into()
     }
 
     #[cold]
@@ -322,7 +323,7 @@ impl<'r> Run<'r, '_, '_> {
             i != 0
         } else {
             match (v.tag(), v.text()) {
-                (Tag::True | Tag::False, _) => return Ok(v),
+                (Some(Tag::True | Tag::False), _) => return Ok(v),
                 (_, Some(text)) => match bool_word(&String::from_utf8_lossy(text)) {
                     Some(holds) => holds,
                     None => return Err(self.no_value(op, text, "boolean")),

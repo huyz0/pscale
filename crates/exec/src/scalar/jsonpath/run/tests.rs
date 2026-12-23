@@ -133,6 +133,7 @@ fn calls_share_their_buffers() {
         path: &path,
         vars: None,
         silent: false,
+        zoned: false,
     };
     let mut kept = Kept::new(None);
     let mut at = || {
@@ -185,4 +186,69 @@ fn objects_are_told_apart() {
     ids.sort_unstable();
     ids.dedup();
     assert_eq!(ids.len(), 3);
+}
+
+/// Templates are kept from row to row, but only a few, and are paid for.
+#[test]
+fn templates_are_kept_and_counted() {
+    let env = Env::default();
+    // Each reads a year and so many letters behind it.
+    let text = |n: usize| read(&format!("\"2017{}\"", "x".repeat(n)), SqlType::JSONB);
+    let form = |n: usize| format!("$.datetime(\"yyyy\\\"{}\\\"\")", "x".repeat(n));
+    let is = |n| format!("{}.type() == \"date\"", form(n));
+    // More of them than are kept, and the first one again behind the others.
+    for (n, found) in [(0, true), (3, true), (5, true), (6, false)] {
+        let any = [1, 2, 3, 4, 5, 1, 0].map(is).join(" || ");
+        let doc = text(n);
+        let none = Datum::Null;
+        let expected = if found { Datum::Bool(true) } else { none };
+        assert_eq!(ask(4009, &doc, &any, false, &env), Ok(expected), "{n}");
+    }
+    let doc = text(0);
+    let small = MemoryBudget::new(1 << 20);
+    let env = Env {
+        budget: Some(&small),
+        ..Env::default()
+    };
+    assert!(ask(4007, &doc, &form(0), true, &env).is_ok());
+    let e = ask(4007, &doc, &form(200_000), true, &env).unwrap_err();
+    assert_eq!(e.state, SqlState::OutOfMemory);
+}
+
+/// What reads the session's zone waits for it, though the function is one
+/// that Postgres calls immutable.
+#[test]
+fn paths_that_read_the_zone_are_not_folded() {
+    let call = |oid, path: &str| {
+        let args = [
+            read("[0, 0, 0, \"2017-03-10 12:00:00+00\"]", SqlType::JSONB),
+            read(path, SqlType::JSONPATH),
+            read("{}", SqlType::JSONB),
+            Datum::Bool(false),
+        ];
+        Expr::Func {
+            func: Func::by_oid(oid).unwrap(),
+            args: args.map(Expr::lit).to_vec(),
+        }
+    };
+    let folded = |e: &Expr| matches!(e.fold(&[]), Ok(Expr::Literal { .. }));
+    for (oid, path, stable) in [
+        (4007, "$[3].timestamp_tz()", false),
+        (4007, "$.time_tz()", true),
+        (4007, "$.time_tz(2)", true),
+        // These are kept as they were written.
+        (4007, "$[(1 + 2).abs()] . time_tz ()", true),
+        (4007, "$[(1 + 2).abs()].\\u0074ime_tz()", true),
+        (4007, "$[(1 + 2).abs()].timestamp_tz()", false),
+        (4005, "$ ? (@.time_tz() == 1)", true),
+        (1180, "$.timestamp_tz()", true),
+        (2030, "true", true),
+    ] {
+        let e = call(oid, path);
+        assert_eq!(
+            (e.is_stable(), folded(&e)),
+            (stable, !stable),
+            "{oid} {path}"
+        );
+    }
 }

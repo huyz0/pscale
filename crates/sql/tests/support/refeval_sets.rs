@@ -112,9 +112,9 @@ impl Eval<'_, '_> {
                 }
                 all
             }
-            SetFunc::PathQuery => {
+            SetFunc::PathQuery { zoned } => {
                 // The elements of what `jsonb_path_query_array` gives.
-                let all = self.call(4007, &args)?;
+                let all = self.call(if zoned { 1180 } else { 4007 }, &args)?;
                 let element = |i| self.call(3215, &[all.clone(), Datum::Int4(i)]);
                 let each = (0..).map(element);
                 each.take_while(|d| !matches!(d, Ok(Datum::Null)))

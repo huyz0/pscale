@@ -111,7 +111,7 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
     let summed = |input: Box<PhysicalPlan>, func: SetFunc, args: Vec<Expr>| {
         // Documents are only counted.
         let (ty, agg) = match func {
-            SetFunc::PathQuery => (SqlType::JSONB, AggFunc::Count),
+            SetFunc::PathQuery { .. } => (SqlType::JSONB, AggFunc::Count),
             _ => (SqlType::INT4, AggFunc::Sum),
         };
         PhysicalPlan::HashAggregate {
@@ -262,7 +262,11 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                 literal("{}", SqlType::JSONB),
                 Expr::lit(Datum::Bool(false)),
             ];
-            summed(scan(vec![1, 2], None), SetFunc::PathQuery, args)
+            summed(
+                scan(vec![1, 2], None),
+                SetFunc::PathQuery { zoned: false },
+                args,
+            )
         }),
         // SELECT g, array_agg(id) FROM t GROUP BY g
         ("array_agg", gathered(vec![2, 0], AggFunc::ArrayAgg, None)),

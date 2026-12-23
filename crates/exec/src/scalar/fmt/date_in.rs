@@ -279,11 +279,12 @@ fn near_2020(year: i32) -> i32 {
 /// `DCH_from_char`.
 pub(super) fn read(template: &DateTemplate, text: &[u8]) -> Result<Found> {
     let mut out = Found::default();
-    let mut fixed = false;
+    let standard = template.standard;
+    let mut fixed = standard;
     let mut r = Reader {
         text,
         at: 0,
-        parts: &template.0,
+        parts: &template.parts,
         part: 0,
         extra: 0,
     };
@@ -296,6 +297,16 @@ pub(super) fn read(template: &DateTemplate, text: &[u8]) -> Result<Found> {
             r.skip_spaces();
         }
         match part {
+            Part::Separator(c) | Part::Space(c) if standard => {
+                if !r.takes(*c) {
+                    return Err(unmatched("separator", *c));
+                }
+            }
+            Part::Text(c) if standard => {
+                if !r.takes(*c) {
+                    return Err(unmatched("character", *c));
+                }
+            }
             Part::Separator(_) | Part::Space(_) if fixed => r.skip_char(),
             Part::Separator(_) | Part::Space(_) => {
                 // One of the text for one of the template, or none if there
@@ -324,7 +335,25 @@ pub(super) fn read(template: &DateTemplate, text: &[u8]) -> Result<Found> {
         }
         r.part += 1;
     }
+    if standard {
+        let left = match r.part < r.parts.len() {
+            true => Some("input string is too short for datetime format"),
+            false => (spaces(r.rest()) < r.rest().len())
+                .then_some("trailing characters remain in input string after datetime format"),
+        };
+        if let Some(message) = left {
+            return Err(ExecError::new(SqlState::InvalidDatetimeFormat, message));
+        }
+    }
     Ok(out)
+}
+
+#[cold]
+fn unmatched(what: &str, c: char) -> ExecError {
+    ExecError::new(
+        SqlState::InvalidDatetimeFormat,
+        format!("unmatched format {what} \"{c}\""),
+    )
 }
 
 /// `from_char_set_mode`.

@@ -648,6 +648,87 @@ row 3 | f | null
 row 4 | null | null
 done SELECT 4
 ready I
+> set timezone = 'Asia/Kolkata'
+done SET
+parameter TimeZone=Asia/Kolkata
+ready I
+> select jsonb_path_query_array('["2017-03-10 12:34:56+00"]', '$[*].time_tz()')
+columns jsonb_path_query_array:3802:-1:-1:0
+row ["18:04:56+05:30"]
+done SELECT 1
+ready I
+> select id, jsonb_path_query_tz('["2017-03-10", "2017-03-10 01:00:00"]', '$[*].timestamp_tz()') from q order by id
+columns id:23:4:-1:0 jsonb_path_query_tz:3802:-1:-1:0
+row 1 | "2017-03-10T00:00:00+05:30"
+row 1 | "2017-03-10T01:00:00+05:30"
+row 2 | "2017-03-10T00:00:00+05:30"
+row 2 | "2017-03-10T01:00:00+05:30"
+row 3 | "2017-03-10T00:00:00+05:30"
+row 3 | "2017-03-10T01:00:00+05:30"
+row 4 | "2017-03-10T00:00:00+05:30"
+row 4 | "2017-03-10T01:00:00+05:30"
+done SELECT 8
+ready I
+> set timezone = 'America/New_York'
+done SET
+parameter TimeZone=America/New_York
+ready I
+> select jsonb_path_query_array('["2017-03-10 12:34:56+00"]', '$[*].time_tz()')
+columns jsonb_path_query_array:3802:-1:-1:0
+row ["07:34:56-05:00"]
+done SELECT 1
+ready I
+> select id, jsonb_path_query_tz('["2017-03-10", "2017-03-10 01:00:00"]', '$[*].timestamp_tz()') from q order by id
+columns id:23:4:-1:0 jsonb_path_query_tz:3802:-1:-1:0
+row 1 | "2017-03-10T00:00:00-05:00"
+row 1 | "2017-03-10T01:00:00-05:00"
+row 2 | "2017-03-10T00:00:00-05:00"
+row 2 | "2017-03-10T01:00:00-05:00"
+row 3 | "2017-03-10T00:00:00-05:00"
+row 3 | "2017-03-10T01:00:00-05:00"
+row 4 | "2017-03-10T00:00:00-05:00"
+row 4 | "2017-03-10T01:00:00-05:00"
+done SELECT 8
+ready I
+> select jsonb_path_match('"2017-03-10"', '$.date() < "2017-03-10 12:00:00+00".datetime()')
+error | S ERROR | C 0A000 | M cannot convert value from date to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> select jsonb_path_match_tz('"2017-03-10"', '$.date() < "2017-03-10 12:00:00+00".datetime()')
+columns jsonb_path_match_tz:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select jsonb_path_query('"2017-03-10x"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M datetime format is not recognized: "2017-03-10x" | H Use a datetime template argument to specify the input data format.
+ready I
+> select jsonb_path_query('"2017-03-10"', '$.datetime("dd_mm")')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22007 | M invalid datetime format separator: "_"
+ready I
+> create table z (id int, at jsonb default jsonb_path_query_array('[0, 0, 0, "2017-03-10 12:34:56+00"]', '$[(1 + 2).abs()].time_tz ()'))
+done CREATE TABLE
+ready I
+> insert into z (id) values (1)
+done INSERT 0 1
+ready I
+> select at from z
+columns at:3802:-1:-1:0
+row ["07:34:56-05:00"]
+done SELECT 1
+ready I
+> select jsonb_path_query_array('[0, "2017-03-10 12:34:56+00"]', '$[1].time_tz()') from z group by id, jsonb_path_query_array('[0, "2017-03-10 12:34:56+00"]', '$[1].time_tz()')
+columns jsonb_path_query_array:3802:-1:-1:0
+row ["07:34:56-05:00"]
+done SELECT 1
+ready I
+> drop table z
+done DROP TABLE
+ready I
+> reset timezone
+done RESET
+parameter TimeZone=UTC
+ready I
 > drop table q
 done DROP TABLE
 ready I

@@ -249,6 +249,12 @@ impl Func {
         self.0.stable
     }
 
+    /// Whether it depends on the session with `path` as its second
+    /// argument, though not with every one.
+    pub fn reads_zone(self, path: &Datum) -> bool {
+        jsonpath::reads_zone(self, path)
+    }
+
     /// Whether two calls on the same arguments may differ within one
     /// statement, so that every row needs its own.
     pub fn is_volatile(self) -> bool {

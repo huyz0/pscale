@@ -1,6 +1,7 @@
 //! The keywords of date and time templates (`DCH_keywords`).
 
-use super::{Keyword, Part, parse};
+use super::{Keyword, Part, itself, parse};
+use crate::error::{ExecError, Result, SqlState};
 
 /// What a keyword stands for; where the case of a name or a pair of dots
 /// matters, the keyword's name says.
@@ -145,14 +146,66 @@ static KEYWORDS: [Keyword<DateKey>; 58] = {
 
 /// A template of dates and times.
 #[derive(Debug)]
-pub(crate) struct DateTemplate(pub(super) Vec<Part<DateKey>>);
+pub(crate) struct DateTemplate {
+    pub(super) parts: Vec<Part<DateKey>>,
+    /// Whether it is one of the SQL standard: its text must be matched
+    /// exactly, and all of the input.
+    pub(super) standard: bool,
+}
 
 impl DateTemplate {
     /// The most bytes of parts for a byte of text.
     pub(crate) const SIZE: usize = size_of::<Part<DateKey>>();
 
     pub(crate) fn read(text: &str) -> DateTemplate {
-        DateTemplate(parse(text, &KEYWORDS, true))
+        let Ok(parts) = parse(text, &KEYWORDS, true, |s| itself(s, true));
+        DateTemplate {
+            parts,
+            standard: false,
+        }
+    }
+
+    /// The same as the SQL standard has it, with few separators.
+    pub(crate) fn standard(text: &str) -> Result<DateTemplate> {
+        let parts = parse(text, &KEYWORDS, true, |s| {
+            let mut chars = s.chars();
+            let c = chars.next().unwrap_or_default();
+            let part = match c {
+                ' ' => Part::Space(c),
+                '-' | '.' | '/' | ',' | '\'' | ':' | ';' => Part::Separator(c),
+                _ => {
+                    return Err(ExecError::new(
+                        SqlState::InvalidDatetimeFormat,
+                        format!("invalid datetime format separator: \"{c}\""),
+                    ));
+                }
+            };
+            Ok((part, chars.as_str()))
+        })?;
+        Ok(DateTemplate {
+            parts,
+            // Without a template there is nothing to match.
+            standard: !text.is_empty(),
+        })
+    }
+
+    /// What its keywords are of: a date, a time of day, and a zone
+    /// (`DCH_datetime_type`).
+    pub(super) fn has(&self) -> (bool, bool, bool) {
+        use DateKey::*;
+        let (mut date, mut time, mut zone) = (false, false, false);
+        for part in &self.parts {
+            let Part::Key(k, _) = part else { continue };
+            match k.key {
+                // Postgres forgets the week of the ISO year.
+                Fixed | IsoWeek => {}
+                Meridiem | Hour12 | Hour24 | Minute | Second | Millisecond | Microsecond
+                | Fraction(_) | SecondOfDay => time = true,
+                Zone | Offset | ZoneHour | ZoneMinute => zone = true,
+                _ => date = true,
+            }
+        }
+        (date, time, zone)
     }
 }
 

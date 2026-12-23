@@ -39,6 +39,8 @@ pub enum SqlState {
     NullValueNotAllowed,
     /// `22030`: a key twice in an object that may have it once.
     DuplicateJsonKey,
+    /// `22031`: no time that SQL/JSON reads
+    InvalidArgumentForSqlJsonDatetimeFunction,
     /// `22033`
     InvalidSqlJsonSubscript,
     /// `22036`: a method on a value it is not for
@@ -127,6 +129,7 @@ impl SqlState {
             SqlState::ArraySubscriptError => "2202E",
             SqlState::NullValueNotAllowed => "22004",
             SqlState::DuplicateJsonKey => "22030",
+            SqlState::InvalidArgumentForSqlJsonDatetimeFunction => "22031",
             SqlState::InvalidSqlJsonSubscript => "22033",
             SqlState::NonNumericSqlJsonItem => "22036",
             SqlState::SingletonSqlJsonItemRequired => "22038",

@@ -191,6 +191,22 @@ select jsonb_path_query_array(b, 'strict $.b') from q where id = 1
 \describe p -
 \execute - 0
 \sync
+set timezone = 'Asia/Kolkata'
+select jsonb_path_query_array('["2017-03-10 12:34:56+00"]', '$[*].time_tz()')
+select id, jsonb_path_query_tz('["2017-03-10", "2017-03-10 01:00:00"]', '$[*].timestamp_tz()') from q order by id
+set timezone = 'America/New_York'
+select jsonb_path_query_array('["2017-03-10 12:34:56+00"]', '$[*].time_tz()')
+select id, jsonb_path_query_tz('["2017-03-10", "2017-03-10 01:00:00"]', '$[*].timestamp_tz()') from q order by id
+select jsonb_path_match('"2017-03-10"', '$.date() < "2017-03-10 12:00:00+00".datetime()')
+select jsonb_path_match_tz('"2017-03-10"', '$.date() < "2017-03-10 12:00:00+00".datetime()')
+select jsonb_path_query('"2017-03-10x"', '$.datetime()')
+select jsonb_path_query('"2017-03-10"', '$.datetime("dd_mm")')
+create table z (id int, at jsonb default jsonb_path_query_array('[0, 0, 0, "2017-03-10 12:34:56+00"]', '$[(1 + 2).abs()].time_tz ()'))
+insert into z (id) values (1)
+select at from z
+select jsonb_path_query_array('[0, "2017-03-10 12:34:56+00"]', '$[1].time_tz()') from z group by id, jsonb_path_query_array('[0, "2017-03-10 12:34:56+00"]', '$[1].time_tz()')
+drop table z
+reset timezone
 drop table q
 drop table g
 drop table f

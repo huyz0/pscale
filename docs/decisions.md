@@ -2765,7 +2765,15 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
 - **Three answers of paths differ from Postgres.** The ids of `keyvalue()` are how far before the end of
   the document an object ends, in our form: they tell objects apart as Postgres's do but are other numbers. Arithmetic past
   the 38 digits of `numeric` (OQ-53) is an error, also under `silent`, rather than an answer that would be
-  wrong. The date and time methods and the `_tz` functions are `0A000` until they are built.
+  wrong. A precision above 6, as in `.time(9)`, is 6 without the warning that Postgres sends, as a query here
+  has no way to send one.
+- **The dates and times of a path are values of five types,** read by the templates of `to_timestamp` in the
+  stricter mode of the SQL standard. `.datetime()` and its kin try 13 ISO 8601 forms in Postgres's order; a string with
+  all its digits, as `to_jsonb` writes it, is read directly instead, and what ends the first number says which forms
+  can fit the others. A `timestamptz` keeps the offset it was written with, as in Postgres. The functions
+  without `_tz` refuse what needs the session's time zone (`0A000`), but for one that Postgres overlooked:
+  `.time_tz()` of a `timestamptz` reads the zone. Postgres still calls those functions immutable; here a call
+  with such a path is not folded into a plan that outlives the setting.
 - **Not built yet:** what takes a row (`row_to_json`, `json_populate_record`) waits for composite values,
   and the SQL/JSON constructors and predicates (`JSON_OBJECT(...)`, `JSON_ARRAY`, `JSON_SCALAR`, `IS
   JSON`) are `0A000`: they are syntax over the functions that are here, new in Postgres 16 and 17, and

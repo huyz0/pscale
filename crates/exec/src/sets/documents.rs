@@ -26,7 +26,7 @@ pub(crate) struct Paths {
 
 impl Paths {
     /// Finds the values for a row, and says how many there are.
-    pub(super) fn find(&mut self, args: Args<'_>, env: &Env<'_>) -> Result<usize> {
+    pub(super) fn find(&mut self, args: Args<'_>, zoned: bool, env: &Env<'_>) -> Result<usize> {
         let [doc, text, vars] = [0, 1, 2].map(|i| args.columns[i].values.bytes(args.row));
         if self.text.as_deref() != Some(text) {
             self.text = None;
@@ -41,6 +41,7 @@ impl Paths {
             path: &self.path,
             vars: Some(vars),
             silent: args.get(3) == Datum::Bool(true),
+            zoned,
         };
         let data = std::mem::take(&mut self.data);
         let mut out = Out::over(data, Room::new(env.budget));
