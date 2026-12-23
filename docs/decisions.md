@@ -3415,6 +3415,9 @@ databases that use search.
 - **Rows are read where they are** (`RowCursor::rows`). A cursor lends slices of a batch of rows that stay until it is asked again;
   how much it pins for that is its own to bound (the store: 16 pages, 64 KiB of rows). A cursor that merges, or looks a row up for each
   index entry, has one row at a time (`RowCursor::lends`); up to 256 KiB of those are copied next to each other.
+- **A scan of rows in memory asks for them ahead** (`pscale-bucket`, `ScanVersions`), 16 keys further on, once it is longer than four, and
+  a scan with no writes of its own visits them in one loop (`Engine::merge`) instead of handing each through four
+  iterators. Each row of the memtable is two allocations, so a scan had waited for memory at every one.
 - **They are read a column at a time** (`row/block.rs`). Each row is walked once up to its last wanted column, which notes the place
   of each wanted value; a column is then one loop over places. Strings that are wanted of every row are copied in the
   walk to where their column keeps them, and all of a batch are checked as UTF-8 at once.
@@ -3447,15 +3450,21 @@ databases that use search.
   whole rows under `ORDER BY .. LIMIT 10` 0.93 and 1.47.
 - `NOT IN` over a large table did not end; it now takes 17 ms, 2.8 times as fast as Postgres's hashed subplan. A join of `int4` with `int8` took minutes and
   takes 43 ms. Lookups in steps: semi joins 1.43 and 2.53, joins on unique keys 1.48 and 2.75, on text 1.48 and 2.08.
-- The lowest that remain (1.1 to 1.3) read 40 columns or small `jsonb` values: copying rows is most of what is left.
+- Rows read in place, executor alone, before over after: `LIKE` 1.3 to 1.5, a filter that keeps no row 1.5, 1% of long rows 2.5, strings
+  grouped by few values 1.5; whole long strings even.
+- Through the server, 27 of the scans, filters, `LIKE`s, aggregates and sorts, 200,000 rows a table, one thread, `psql` timing.
+  Rows in memory: 15 were slower than Postgres before and 3 are now (1% of narrow rows 0.77, a sum over a small `jsonb` field 0.90, 1% of 40-column rows
+  0.95); the median went from 0.99 to 1.44. Rows in files: 5 before and 2 now, median 1.35 and 1.47.
 
 **Not chosen**
-- *Prefetching the next rows of a scan:* they are in the cache already, as the store copies them out of its pages. It needed
-  `unsafe` and gained nothing.
+- *Prefetching the next rows in the executor:* they are in the cache already where the store copied them, and the processor
+  follows them where they lie one after the other in a page. It needed `unsafe` and gained nothing.
+- *Asking for the map's own nodes ahead too:* a third walk of the memtable per scan, and no query was faster.
 - *Rows as ranges of a page instead of slices:* half the size, but every reader has to know of pages, and no
   query was faster.
 - *Copying long strings after the walk, by place:* a second pass over rows that have left the cache; slower than one copy in the walk.
 - *Always reading the filter's columns first:* under 12 narrow columns the second walk costs more than it saves.
 - *A sort's cut-off through expressions:* it would hide errors that Postgres raises.
 
-**Reopen if:** REOPEN
+**Reopen if:** filters on narrow rows in memory, or 40-column rows under a selective filter, matter more than now: they are the shapes
+  left under Postgres, and what they need is a memtable whose rows lie together (its keys and values are allocations of their own).

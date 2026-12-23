@@ -6,7 +6,8 @@ hold the rest.
 - `Memtable`: committed versions applied from the txlog, one version chain per key, read at a
   timestamp by point (`get`) and by range (`scan`, `scan_versions`). A read returns, per key,
   the newest version committed at or before the read timestamp; a delete is a tombstone version.
-  Reads borrow from the memtable and allocate nothing.
+  Reads borrow from the memtable and allocate nothing. A scan longer than a few entries asks the processor for
+  the keys and values further on, which lie where their commits left them.
 - `Parts`: the active memtable and the frozen ones a logged freeze cut off, waiting to be folded and
   then dropped (`take_covered`). Reads ask them newest first.
 - `Manifest`, `Manifests` and the `ManifestStore` trait: the bucket's file set on the object store,
