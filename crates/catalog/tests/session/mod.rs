@@ -15,7 +15,7 @@ use pscale_exec::types::Datum;
 use pscale_sql::parse::parse;
 use pscale_sql::utility::{Utility, utility};
 use pscale_store::{Chunk, Store, Txn};
-use pscale_txn::{Isolation, LockMode};
+use pscale_txn::{Isolation, LockMode, TxnError};
 
 use Isolation::ReadCommitted;
 
@@ -70,32 +70,42 @@ impl Session {
     }
 
     pub async fn catalog(&mut self) -> Arc<Snapshot> {
-        self.txn.statement().unwrap();
-        let view = self.txn.view().unwrap();
+        self.try_catalog().await.unwrap()
+    }
+
+    pub async fn try_catalog(&mut self) -> Result<Arc<Snapshot>, Error> {
+        self.txn.statement()?;
+        let view = self.txn.view()?;
         let one = self.iso != ReadCommitted;
-        self.catalog
-            .at(&self.db, &self.txn, view, one)
-            .await
-            .unwrap()
+        self.catalog.at(&self.db, &self.txn, view, one).await
     }
 
     /// Inserts a row as a statement does: the table's lock, the row, every index.
     pub async fn insert(&mut self, table: &str, values: &[Datum]) {
-        let id = self.catalog().await.find("public", table).unwrap().def.id;
+        self.try_insert(table, values).await.unwrap();
+    }
+
+    pub async fn try_insert(&mut self, table: &str, values: &[Datum]) -> Result<(), Error> {
+        let gone = || Error::Store(TxnError::SerializationFailure.into());
+        let c = self.try_catalog().await?;
+        let t = c.find("public", table).ok_or_else(gone)?;
+        let (id, group) = (t.def.id, t.group);
         self.db
-            .lock_table(&self.txn, id, LockMode::Share)
-            .await
-            .unwrap();
-        let c = self.catalog().await;
-        let t = c.by_id(id).unwrap();
+            .lock_table(&self.txn, (id, group), LockMode::Share)
+            .await?;
+        let c = self.try_catalog().await?;
+        // Dropped while it waited.
+        let t = c.by_id(id).ok_or_else(gone)?;
+        let at = self.txn.at(group).await?;
         let (mut own, mut k, mut v) = (vec![], vec![], vec![]);
-        entry::row_key(&mut own, self.db.id(), &t.rows, values).unwrap();
-        row::encode(values, &t.rows.columns, &mut v).unwrap();
-        self.txn.insert_unique(&own, &v).await.unwrap();
+        entry::row_key(&mut own, self.db.id(), &t.rows, values)?;
+        row::encode(values, &t.rows.columns, &mut v)?;
+        at.insert_unique(&own, &v).await?;
         for i in &t.indexes {
-            entry::index_entry(&mut k, &mut v, self.db.id(), &t.rows, i, values, &own).unwrap();
-            self.txn.write(&k, Some(&v)).unwrap();
+            entry::index_entry(&mut k, &mut v, self.db.id(), &t.rows, i, values, &own)?;
+            at.write(&k, Some(&v)).await?;
         }
+        Ok(())
     }
 
     pub async fn commit(self) {
@@ -120,18 +130,23 @@ pub async fn define(db: &Arc<Database>, all: &[&str]) {
     }
 }
 
-/// The rows an index leads to, as keys, in its order.
-pub async fn through(s: &Session, table: u32, index: u32) -> Vec<Vec<u8>> {
+/// The rows of a table in `group` that an index leads to, or all for its own key's index 0, as
+/// keys, in its order.
+pub async fn through(s: &Session, table: u32, index: u32, group: u64) -> Vec<Vec<u8>> {
     let mut prefix = Vec::new();
     key::begin(&mut prefix, s.db.id(), table, index);
     let (start, end) = key::all(&prefix);
     let view = s.txn.view().unwrap();
     let (mut c, mut out) = (Chunk::new(), Vec::new());
     let ends = (start.as_ref().map(|v| &**v), end.as_ref().map(|v| &**v));
-    s.txn.scan(view, ends.0, ends.1, &mut c).await.unwrap();
+    let at = s.txn.at(group).await.unwrap();
+    at.scan(view, ends.0, ends.1, &mut c).await.unwrap();
     for i in 0..c.len() {
         let mut k = Vec::new();
-        entry::row_of_entry(&mut k, c.row(i).0, c.row(i).1).unwrap();
+        match index {
+            0 => k.extend_from_slice(c.row(i).0),
+            _ => entry::row_of_entry(&mut k, c.row(i).0, c.row(i).1).unwrap(),
+        }
         out.push(k);
     }
     out

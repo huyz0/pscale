@@ -19,11 +19,13 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
 - **`pscale-txn`:** a database is spread if bit 47 of its id is set, in place of `set_spread`; a leader
   on a server of several groups always raises its clock's floor. Reads of the newest version wait for a
   writer whose commit is prepared or not yet shown.
-- **`pscale-catalog`:** `CREATE DATABASE … WITH spread = true`, `CREATE TABLE … WITH (pscale.group = n)`; a
-  table's row names its group.
+- **`pscale-catalog`:** `CREATE DATABASE … WITH spread = true`, `CREATE TABLE … WITH (pscale.group = n)`; the
+  catalog names the group of each table that is not in the anchor's.
 - **`pscale-node`:** the clock's error bound is an option; `max_offset` is in the cluster file.
 - Not here: pushdown to other groups (one round trip a row or chunk); partitioned and reference tables;
-  moving a table; SERIALIZABLE across groups, still `0A000`; making an existing database spread.
+  moving a table; SERIALIZABLE across groups, still `0A000`; making an existing database spread; the
+  server's own second try of a READ COMMITTED statement whose snapshot was too old for a group it first
+  reached (FR-X2), which the client hears of as `40001`.
 
 ## Acceptance criteria
 
@@ -38,9 +40,10 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
 - AC-48: a wait for a lock in another group ends with the lock, `lock_timeout`, a cancel or a deadlock
   (`40P01`), and leaves no entry in its queue; a deadlock between tables in two groups is found from SQL.
 - AC-49: DDL: a table is created, indexed and dropped in its group while sessions write it, with the
-  rules of OQ-57, and every index then has exactly its table's rows. A script stops the catalog's group
-  between prepare and outcome while a REPEATABLE READ writer gets the table's lock elsewhere: it waits
-  for the index. A crash at every step leaves the catalog and the group in agreement.
+  rules of OQ-57, and every index then has exactly its table's rows. In a script the clock of the table's
+  group is wrong by more than its bound, so the lock is let go there before the catalog's group shows
+  the index: a writer that had waited for the lock, at READ COMMITTED or REPEATABLE READ, waits for the
+  index too. A crash at every step leaves the catalog and the group in agreement.
 - AC-50: an anchor group's new leader with a `CREATE TABLE` in doubt gives its id to nobody else.
 - AC-51: a transaction that wrote and locked in one group commits with one record, whatever it read
   elsewhere. One in k groups takes one round of prepares; a test counts the messages.
@@ -50,8 +53,8 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
   that is allowed; a node whose bound is over 80% of the cluster file's `max_offset` does not start.
 - AC-53: ids given after a spread database's have the bit only if they are spread. A table may name
   another group only in a spread database.
-- AC-54: a scan of a table in another group is read in chunks of at most 1 MiB, one asked for while the
-  last is worked on, within `query_memory`.
+- AC-54: a scan of a table in another group is read in chunks of 64 KiB and at most a row more, one asked for
+  while the last is worked on, and both count against `query_memory`.
 - AC-55: a connection lost inside a transaction gives `40001`, during its `COMMIT` `08007`, and no lock is
   left after `participant_timeout`.
 - AC-56: a two-group transfer costs at most the CPU of Postgres 17's `postgres_fdw` with `PREPARE

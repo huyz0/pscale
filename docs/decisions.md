@@ -3077,11 +3077,16 @@ session run, and how do a database's tables come to lie in several groups?
   groups always start their clock above what their predecessor may have served. Becoming spread needs a logged switch and waits for automatic spreading (routing §4.1).
 - **A table lives whole in one group:** the anchor's, as OQ-26 has it for tables without partitions, or the one
   named by `CREATE TABLE ... WITH (pscale.group = n)`, refused in a database that is not spread. Its rows, indexes and its lock (OQ-57) lie there;
-  its catalog rows in the anchor group. Partitions, when they come, are tables placed this way.
+  its catalog rows in the anchor group. Which group it is stands in a catalog table of its own, `PLACES`, and
+  only for tables that are elsewhere: catalogs written before need no new format, and databases that are not
+  spread read nothing more. Partitions, when they come, are tables placed this way.
   A group keeps its share of a database in one bucket.
 - **Whoever reads the newest catalog waits for a prepared writer of it.** With a table's lock in one group and its
   catalog rows in another, the lock can be free while the rows are still in doubt: a writer would miss an index
-  just built, and a new leader's id counter a table just created.
+  just built, and a new leader's id counter a table just created. The version row has no lock at all, so a
+  definition's `COMMIT` waits first until nobody in doubt writes it; two that meet in the instant after that
+  wait get `40001` for one of them. A failure instead of the wait made a session's `DROP TABLE` right after its own
+  `CREATE TABLE` fail one time in three.
 - **Leaders move only by failure for now.** Planned moves that abort nothing (OQ-28, FR-X2) come with handover.
 - **The clock's error bound is an option,** `--clock-error`, which the operator vouches for, as CockroachDB's
   `--max-offset` is. `max_offset` itself stands in the cluster file, so all nodes have the same, and a node

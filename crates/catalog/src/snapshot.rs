@@ -9,8 +9,8 @@ use pscale_sql::types::SqlType;
 use pscale_sql::{Catalog, ColumnDef, IndexDef, TableDef};
 use pscale_store::Txn;
 
-use crate::Error;
-use crate::stored::{At, COLUMNS, Cursor, INDEXES, TABLES, corrupt};
+use crate::stored::{At, COLUMNS, Cursor, INDEXES, PLACES, TABLES, corrupt};
+use crate::{Database, Error};
 
 /// A table with what the planner need not know.
 #[derive(Debug)]
@@ -25,6 +25,8 @@ pub struct Table {
     pub primary_key_id: Option<u32>,
     /// Every index, all of which a writer keeps up to date.
     pub indexes: Vec<IndexDef>,
+    /// The group that its rows, its indexes and its lock are in.
+    pub group: u64,
 }
 
 impl Table {
@@ -96,28 +98,37 @@ impl Snapshot {
                     primary_key_name: t.primary_key_name.clone(),
                     primary_key_id: t.primary_key_id,
                     indexes: t.indexes.clone(),
+                    group: t.group,
                 })
             });
         }
         out
     }
 
-    /// Reads the catalog of `db` as `at` sees it, or table `only` of it.
+    /// Reads the catalog of `of` as `at` sees it, or table `only` of it.
     pub(crate) async fn load(
         txn: &Txn,
-        db: u64,
+        of: &Database,
         at: At,
         only: Option<u32>,
         version: u64,
     ) -> Result<Self, Error> {
+        let db = of.id();
+        let mut groups = BTreeMap::new();
+        if of.is_spread() {
+            for row in PLACES.all(txn, db, at, only).await?.iter() {
+                let mut c = Cursor::new(row);
+                groups.insert(c.id()?, c.long()?);
+            }
+        }
         let mut columns: BTreeMap<u32, Vec<ColumnDef>> = BTreeMap::new();
         for row in COLUMNS.all(txn, db, at, only).await?.iter() {
             let mut c = Cursor::new(row);
-            let of = columns.entry(c.id()?).or_default();
-            if usize::try_from(c.int()?) != Ok(of.len()) {
+            let all = columns.entry(c.id()?).or_default();
+            if usize::try_from(c.int()?) != Ok(all.len()) {
                 return Err(corrupt());
             }
-            of.push(ColumnDef {
+            all.push(ColumnDef {
                 name: c.text()?.into(),
                 ty: SqlType::with_typmod(c.id()?, c.int()?),
                 not_null: c.flag()?,
@@ -174,6 +185,7 @@ impl Snapshot {
                 primary_key_name,
                 primary_key_id,
                 indexes,
+                group: groups.get(&id).copied().unwrap_or(of.home()),
             }));
         }
         // What is left belongs to no table.

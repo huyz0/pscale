@@ -1,0 +1,301 @@
+//! Definitions in a database spread over groups that three nodes lead, whose nodes die at every
+//! step of a commit: the catalog's group and the table's agree on what was defined.
+
+/// The nodes here have no object store.
+#[allow(dead_code)]
+mod cell {
+    pub struct Cell;
+
+    impl Cell {
+        pub fn shared<T>(&self, _: u64) -> T {
+            unreachable!("no object store")
+        }
+    }
+}
+#[path = "../../store/tests/cluster/mod.rs"]
+mod cluster;
+mod session;
+#[path = "../../store/tests/spanning/mod.rs"]
+mod spanning;
+
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::task::{Context, Waker};
+use std::time::Duration;
+
+use cluster::World;
+use pscale_catalog::{Database, Error, Groups, TxnCatalog};
+use pscale_exec::types::Datum;
+use pscale_store::{Chunk, Ended, Store, StoreError};
+use pscale_txn::Isolation::{self, ReadCommitted, RepeatableRead};
+use session::common::{self, run};
+use session::{Session, through};
+use spanning::{DB, ERROR, apart, start};
+
+/// The catalog's group is the first.
+const TABLES: u64 = 2;
+
+async fn open(home: Store) -> Arc<Database> {
+    let groups = Groups {
+        all: vec![1, 2, 3],
+        in_turn: false,
+    };
+    Arc::new(Database::open_among(home, DB, groups).await.unwrap())
+}
+
+fn session(db: &Arc<Database>, iso: Isolation) -> Session {
+    Session {
+        db: Arc::clone(db),
+        txn: start(db.store(), DB, iso),
+        catalog: TxnCatalog::default(),
+        iso,
+        reads: Default::default(),
+    }
+}
+
+fn row(a: i32) -> [Datum; 2] {
+    [Datum::Int4(a), Datum::Int4(100 - a)]
+}
+
+/// How a commit ended, as far as the client heard: true if it was made, false if it was not.
+type Heard = Rc<RefCell<Option<bool>>>;
+
+fn hear(heard: &Heard, r: Result<Ended, StoreError>) {
+    match r {
+        Ok(e) => *heard.borrow_mut() = Some(e == Ended::Committed),
+        Err(StoreError::Unknown) => {}
+        Err(_) => *heard.borrow_mut() = Some(false),
+    }
+}
+
+/// `CREATE TABLE t` with a row, both in their groups.
+async fn prepare(w: &mut World, db: &Arc<Database>) {
+    let mut s = session(db, ReadCommitted);
+    let made = async {
+        s.ddl("create table t (a int primary key, b int) with (pscale.group = 2)")
+            .await
+            .unwrap();
+        s.insert("t", &row(1)).await;
+        s.commit().await;
+    };
+    w.until(made).await;
+}
+
+/// The keys of `table` in its group, by index.
+async fn indexes_with_rows(s: &Session, table: u32) -> BTreeSet<u32> {
+    let mut prefix = DB.to_be_bytes().to_vec();
+    prefix.extend(table.to_be_bytes());
+    let end = [&prefix[..], &[0xff; 5]].concat();
+    let (view, mut c) = (s.txn.view().unwrap(), Chunk::new());
+    let at = s.txn.at(TABLES).await.unwrap();
+    let mut all = BTreeSet::new();
+    loop {
+        let ends = (
+            std::ops::Bound::Included(&prefix[..]),
+            std::ops::Bound::Excluded(&end[..]),
+        );
+        at.scan(view, ends.0, ends.1, &mut c).await.unwrap();
+        for i in 0..c.len() {
+            all.insert(u32::from_be_bytes(c.row(i).0[12..16].try_into().unwrap()));
+        }
+        if !c.more() {
+            return all;
+        }
+    }
+}
+
+type Running = Pin<Box<dyn Future<Output = ()>>>;
+
+/// `sql` is committed while a transaction at `iso` that is older inserts a row, and
+/// `after` steps into that the leader of group `lost` dies. Returns whether the commit was made.
+async fn dies(sql: &'static str, iso: Isolation, lost: u64, after: u64) -> bool {
+    let (mut w, leaders) = apart(3);
+    let home = w.store(leaders[0], 1);
+    let db = w.until(open(home)).await;
+    prepare(&mut w, &db).await;
+    let mut old = session(&db, iso);
+    let t = w.until(old.catalog()).await;
+    let t = t.find("public", "t").unwrap().def.id;
+    let mut d = session(&db, ReadCommitted);
+    w.until(d.ddl(sql)).await.unwrap();
+    if sql.contains("table u") {
+        w.until(d.insert("u", &row(7))).await;
+    }
+    let (defined, wrote) = (Heard::default(), Heard::default());
+    let mut all: Vec<Running> = Vec::new();
+    let heard = defined.clone();
+    all.push(Box::pin(async move {
+        hear(&heard, d.txn.commit().await);
+    }));
+    let heard = wrote.clone();
+    all.push(Box::pin(async move {
+        // It waits for the definition, which has the table's lock.
+        match old.try_insert("t", &row(2)).await {
+            Ok(()) => hear(&heard, old.txn.commit().await),
+            Err(Error::Sql(e)) => panic!("{e:?}"),
+            Err(_) => *heard.borrow_mut() = Some(false),
+        }
+    }));
+    drop(db);
+    let mut cx = Context::from_waker(Waker::noop());
+    for step in 0..20_000 {
+        if step == after {
+            if lost == 1 {
+                all.clear();
+            }
+            w.crash(leaders[lost as usize - 1]);
+        }
+        if step == after + 40 {
+            w.start(leaders[lost as usize - 1]);
+        }
+        all.retain_mut(|s| s.as_mut().poll(&mut cx).is_pending());
+        if step > after + 40 && all.is_empty() {
+            break;
+        }
+        w.step();
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        all.is_empty(),
+        "somebody waits for ever: {sql} {lost} {after}"
+    );
+    // The next leader reads the catalog, what is in doubt or not.
+    let at = w.elect(1);
+    w.elect(TABLES);
+    let home = w.store(at, 1);
+    let db = w.until(open(home)).await;
+    let what = format!("{sql}, {iso:?}, group {lost} lost after {after}");
+    let mut s = session(&db, ReadCommitted);
+    let checked = async {
+        s.ddl("create table later (a int primary key, b int) with (pscale.group = 2)")
+            .await
+            .unwrap();
+        let c = s.catalog().await;
+        let ids: Vec<u32> = c.tables().map(|t| t.def.id).collect();
+        let once: BTreeSet<u32> = ids.iter().copied().collect();
+        assert_eq!(ids.len(), once.len(), "{what}");
+        let made = match sql.split(' ').next() {
+            Some("drop") => c.find("public", "t").is_none(),
+            _ if sql.contains("table") => {
+                let u = c.find("public", "u");
+                if let Some(u) = u {
+                    // Whatever took its id would have its rows.
+                    let later = c.find("public", "later").unwrap();
+                    assert!(later.def.id > u.def.id, "{what}");
+                    let rows = through(&s, u.def.id, 0, u.group).await;
+                    assert_eq!(rows.len(), 1, "{what}");
+                }
+                u.is_some()
+            }
+            _ => !c.by_id(t).unwrap().indexes.is_empty(),
+        };
+        if let Some(heard) = *defined.borrow() {
+            assert_eq!(made, heard, "{what}");
+        }
+        if let Some(t) = c.by_id(t) {
+            let rows = through(&s, t.def.id, 0, t.group).await;
+            if let Some(heard) = *wrote.borrow() {
+                assert_eq!(rows.len() == 2, heard, "{what}");
+            }
+            let mut there = BTreeSet::from([0]);
+            for i in &t.indexes {
+                there.insert(i.id);
+                let mut led_to = through(&s, t.def.id, i.id, t.group).await;
+                led_to.sort();
+                assert_eq!(led_to, rows, "{what}");
+            }
+            assert_eq!(indexes_with_rows(&s, t.def.id).await, there, "{what}");
+            // Nobody holds the table's lock.
+            s.ddl("drop table t").await.unwrap();
+        }
+        assert_eq!(s.txn.commit().await, Ok(Ended::Committed), "{what}");
+        made
+    };
+    let made = w.until(checked).await;
+    w.run(Duration::from_secs(1));
+    made
+}
+
+fn sweep(sql: &'static str, lost: u64) {
+    let (mut made, mut not) = (0, 0);
+    let all = (0..60).flat_map(|after| [(after, ReadCommitted), (after, RepeatableRead)]);
+    for (after, iso) in all {
+        match run(dies(sql, iso, lost, after)) {
+            true => made += 1,
+            false => not += 1,
+        }
+    }
+    assert!(made > 10 && not > 0, "{sql} {lost}: {made} made, {not} not");
+}
+
+#[test]
+fn an_index_is_there_whole_or_not_at_all() {
+    sweep("create index i on t (b)", 1);
+    sweep("create index i on t (b)", 2);
+}
+
+#[test]
+fn a_table_dropped_is_gone_or_as_it_was() {
+    sweep("drop table t", 1);
+    sweep("drop table t", 2);
+}
+
+#[test]
+fn a_table_made_in_doubt_keeps_its_id() {
+    let sql = "create table u (a int primary key, b int) with (pscale.group = 2)";
+    sweep(sql, 1);
+    sweep(sql, 2);
+}
+
+/// A definition is shown by the table's group first, whose leader's clock is before the catalog's
+/// by more than either says: a writer that has the table's lock knows of the index all the same.
+#[test]
+fn a_writer_with_the_lock_knows_the_index_whatever_the_clocks_say() {
+    run(async {
+        for iso in [ReadCommitted, RepeatableRead] {
+            let (mut w, home) = (0..200)
+                .find_map(|seed| {
+                    let mut w = World::new(seed, 3, 3);
+                    w.settings.clock_error = Some(ERROR);
+                    w.settings.txn.several_groups = true;
+                    w.nodes.get_mut(&2).unwrap().ahead = 150_000_000;
+                    w.settings.txn.max_offset = Duration::from_millis(50);
+                    w.start_all();
+                    let home = w.elect(1);
+                    (home != 2 && w.elect(TABLES) == 2).then_some((w, home))
+                })
+                .unwrap();
+            let store = w.store(home, 1);
+            let db = w.until(open(store)).await;
+            prepare(&mut w, &db).await;
+            let mut old = session(&db, iso);
+            w.until(old.catalog()).await;
+            let mut d = session(&db, ReadCommitted);
+            w.until(d.ddl("create index i on t (b)")).await.unwrap();
+            // It has seen the catalog, and waits for the lock, when the definition commits.
+            let both = async {
+                let wrote = async {
+                    old.insert("t", &row(2)).await;
+                    old.commit().await;
+                };
+                tokio::join!(wrote, d.commit());
+            };
+            w.until(both).await;
+            // What the wrong clock does break: until then a new snapshot may miss the row.
+            w.run(Duration::from_millis(300));
+            let mut s = session(&db, ReadCommitted);
+            let checked = async {
+                let c = s.catalog().await;
+                let t = c.find("public", "t").unwrap();
+                let rows = through(&s, t.def.id, 0, t.group).await;
+                let mut led_to = through(&s, t.def.id, t.indexes[0].id, t.group).await;
+                led_to.sort();
+                assert_eq!((rows.len(), led_to), (2, rows.clone()), "{iso:?}");
+            };
+            w.until(checked).await;
+        }
+    });
+}

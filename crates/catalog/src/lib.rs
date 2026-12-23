@@ -8,6 +8,7 @@
 //!
 //! Design: decision OQ-57.
 
+mod build;
 mod database;
 mod define;
 mod directory;
@@ -19,7 +20,7 @@ mod remove;
 mod snapshot;
 mod stored;
 
-pub use database::{Database, TxnCatalog};
+pub use database::{Database, Groups, TxnCatalog};
 pub use define::{Notice, key_text, schema_known};
 pub use directory::{Directory, Home};
 pub use error::{Error, Violation};

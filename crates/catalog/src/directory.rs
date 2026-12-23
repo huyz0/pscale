@@ -7,7 +7,7 @@ use pscale_txn::{BeginOptions, Insert, Isolation, SPREAD};
 use tokio::sync::Mutex;
 
 use crate::Error;
-use crate::stored::{ANCHORS, At, Cursor, DATABASES, corrupt, text};
+use crate::stored::{ANCHORS, At, Cursor, DATABASES, number, text};
 
 /// The directory's own database; those of users follow. Database 0 is the storage path's.
 const DIRECTORY: u64 = 1;
@@ -101,10 +101,6 @@ impl Directory {
 fn begin(store: &Store) -> Result<Txn, Error> {
     let opts = BeginOptions::new(Isolation::ReadCommitted);
     Ok(store.begin(opts, Limits::default())?)
-}
-
-fn number(n: u64) -> Result<Datum, Error> {
-    i64::try_from(n).map(Datum::Int8).map_err(|_| corrupt())
 }
 
 fn id_of(row: Vec<Datum>) -> Result<u64, Error> {

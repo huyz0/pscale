@@ -9,7 +9,7 @@ use pscale_store::Txn;
 use pscale_txn::LockMode;
 
 use crate::define::{Notice, schema_known, undefined};
-use crate::stored::{COLUMNS, INDEXES, TABLES, id_datum};
+use crate::stored::{COLUMNS, INDEXES, PLACES, TABLES, id_datum};
 use crate::{Database, Error};
 
 impl Database {
@@ -86,6 +86,9 @@ impl Database {
             self.release(txn, schema, &i.name).await?;
             txn.write(&INDEXES.key(db, &[id_datum(id), id_datum(i.id)])?, None)?;
             mark(i.id)?;
+        }
+        if table.group != self.home() {
+            txn.write(&PLACES.key(db, &[id_datum(id)])?, None)?;
         }
         for n in (0..).take(table.def.columns.len()) {
             txn.write(&COLUMNS.key(db, &[id_datum(id), Datum::Int4(n)])?, None)?;

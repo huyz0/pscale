@@ -8,6 +8,7 @@ use std::alloc::System;
 use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::io;
+use std::pin::pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use criterion::{Criterion, criterion_group, criterion_main};
@@ -147,10 +148,12 @@ impl Bench {
     fn send(&mut self, m: &[u8]) {
         self.out.clear();
         self.conn.feed(m);
+        // Pinned here: the runtime would move its many kilobytes at every statement, which a
+        // server that keeps one per connection does not do.
         let done = self
             .conn
             .process(&self.gateway, &mut self.random, &mut self.out);
-        self.rt.block_on(done).unwrap();
+        self.rt.block_on(pin!(done)).unwrap();
     }
 
     /// `Bind` with one text parameter of eight digits, `Describe`, `Execute` and `Sync`.
