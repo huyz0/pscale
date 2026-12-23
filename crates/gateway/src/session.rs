@@ -23,6 +23,7 @@ use crate::command;
 use crate::dml;
 use crate::error::{Failure, Result, fail};
 use crate::guc::Gucs;
+use crate::host::Lent;
 use crate::options::split_options;
 use crate::params;
 use crate::portal::{Bound, Kind, Part, Plan, Portal, Run, Simple, Statement, is_plain};
@@ -39,6 +40,8 @@ pub struct Session {
     pub(crate) block: Block,
     /// What its volatile functions read.
     pub(crate) calls: Arc<Calls>,
+    /// The settings as its running query sees and sets them.
+    pub(crate) lent: Arc<Lent>,
     pub(crate) stop: Arc<Stop>,
     /// The plan cache's key, but for the catalog's version.
     pub(crate) key: CacheKey,
@@ -77,6 +80,7 @@ impl Session {
         let stop = Arc::<Stop>::default();
         let asked = Arc::clone(&stop);
         cancel.on_cancel(move || asked.ask(Reason::Cancel));
+        let lent = Arc::<Lent>::default();
         let d = gucs.get();
         Ok(Session {
             key: CacheKey {
@@ -88,7 +92,8 @@ impl Session {
                 standard_conforming_strings: d.bind.standard_conforming_strings,
                 plan: d.plan.clone(),
             },
-            calls: node.calls(),
+            calls: node.calls(&lent, &stop),
+            lent,
             node,
             db,
             gucs,
@@ -223,7 +228,10 @@ impl Session {
         let Some(rows) = &mut q.rows else {
             return Ok(Progress::Done);
         };
-        if rows.send(u64::MAX, &[], &mut self.sender, out)? {
+        self.lend();
+        let more = rows.send(u64::MAX, &[], &mut self.sender, out)?;
+        self.take_back();
+        if more {
             return Ok(Progress::More);
         }
         // Its transaction ends before the client is told that it is done.
@@ -275,7 +283,10 @@ impl Session {
         let Some(rows) = &mut p.rows else {
             return Ok(Progress::Done);
         };
-        if rows.send(max, &p.formats, &mut self.sender, out)? {
+        self.lend();
+        let more = rows.send(max, &p.formats, &mut self.sender, out)?;
+        self.take_back();
+        if more {
             if out.rows() == max {
                 rows.suspend(out);
                 self.deadline = None;

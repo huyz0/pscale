@@ -193,10 +193,12 @@ impl Builder {
                     .iter()
                     .map(|(id, e)| Ok((low.expr(e)?, name(*id))))
                     .collect::<SqlResult<_>>()?;
+                let keys: Vec<_> = groups.iter().map(|(id, _)| *id).collect();
+                let over_keys = Lowerer { layout: &keys };
                 let aggs_x = aggs
                     .iter()
                     .map(|(id, a)| {
-                        let func = agg_func(a.name, a.arg.is_none())?;
+                        let func = agg_func(a)?;
                         let arg = a.arg.as_ref().map(|e| low.expr(e)).transpose()?;
                         if func != AggFunc::CountStar && arg.is_none() {
                             return Err(SqlError::internal("an aggregate without its argument"));
@@ -209,6 +211,11 @@ impl Builder {
                                 distinct: a.distinct,
                                 order: low.sort_keys(&a.order)?,
                                 filter: a.filter.as_ref().map(|f| low.expr(f)).transpose()?,
+                                direct: a
+                                    .direct
+                                    .iter()
+                                    .map(|e| over_keys.expr(e))
+                                    .collect::<SqlResult<_>>()?,
                             },
                             name(*id),
                         ))

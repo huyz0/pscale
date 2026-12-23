@@ -100,12 +100,8 @@ fn every_node_lists_its_expressions_and_inputs() {
                 group_by: named(Expr::col(1)),
                 aggs: vec![(
                     AggExpr {
-                        func: AggFunc::Sum,
-                        arg: Some(Expr::col(0)),
-                        second: None,
-                        distinct: false,
-                        order: Vec::new(),
                         filter: Some(Expr::lit(Datum::Bool(true))),
+                        ..AggExpr::new(AggFunc::Sum, Some(Expr::col(0)))
                     },
                     "s".into(),
                 )],

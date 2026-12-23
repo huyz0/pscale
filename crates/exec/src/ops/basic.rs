@@ -28,7 +28,7 @@ pub(super) fn reset(c: &mut Column) {
 /// Fills `out` with the rows of `sel` where `f` is true. When a row fails,
 /// `out` gets the rows before it and its error goes to `pending`, raised
 /// only if more rows are asked for. Rows whose values do not fit in the
-/// query's memory together are tested in pieces.
+/// query's memory together are tested in pieces. An `f` that acts is computed once for each row.
 pub(super) fn filter_or_defer(
     f: &Expr,
     batch: &Batch,
@@ -37,6 +37,19 @@ pub(super) fn filter_or_defer(
     out: &mut Vec<u32>,
     pending: &mut Option<ExecError>,
 ) -> Result<()> {
+    if f.acts() {
+        out.clear();
+        let mut one = Vec::new();
+        sel.for_each(|i| {
+            if pending.is_none() {
+                match qual(f, batch, Sel::Some(&[i as u32]), env, &mut one) {
+                    Ok(()) => out.extend_from_slice(&one),
+                    Err(e) => *pending = Some(e),
+                }
+            }
+        });
+        return Ok(());
+    }
     if let Err(e) = qual(f, batch, sel, env, out) {
         let mut scratch = Vec::new();
         let (rows, stop) = first_failure(sel, e, |s| qual(f, batch, s, env, &mut scratch));
@@ -63,15 +76,19 @@ pub struct ValuesOp {
     schema: Arc<Schema>,
     rows: Vec<Vec<Expr>>,
     at: usize,
+    /// The rows of a batch: one where an expression acts, as in [`Project`].
+    piece: usize,
 }
 
 impl ValuesOp {
     /// Rows of expressions over no input.
     pub fn new(schema: impl Into<Arc<Schema>>, rows: Vec<Vec<Expr>>) -> ValuesOp {
+        let acts = rows.iter().flatten().any(Expr::acts);
         ValuesOp {
             schema: schema.into(),
             rows,
             at: 0,
+            piece: if acts { 1 } else { OUT_ROWS },
         }
     }
 }
@@ -86,7 +103,7 @@ impl Operator for ValuesOp {
         if self.at >= self.rows.len() {
             return Ok(false);
         }
-        let end = (self.at + OUT_ROWS).min(self.rows.len());
+        let end = (self.at + self.piece).min(self.rows.len());
         let mut cols: Vec<Column> = self
             .schema
             .iter()
@@ -234,6 +251,9 @@ pub struct Project {
     /// The expressions computed together, row by row: with several calls
     /// that draw random numbers, the order they draw in is the rows'.
     together: Vec<usize>,
+    /// Whether one of them acts: then each row is a batch, computed once, in the list's order,
+    /// so that nothing is done for a row that a `LIMIT` above does not ask for.
+    acts: bool,
 }
 
 impl Project {
@@ -251,13 +271,19 @@ impl Project {
             .map(|&i| i != usize::MAX && picks.iter().filter(|&&p| p == i).count() > 1)
             .collect();
         let calls: Vec<usize> = exprs.iter().map(Expr::volatile_calls).collect();
-        let together = if calls.iter().sum::<usize>() > 1 {
+        let acts = exprs.iter().any(Expr::acts);
+        let together = if acts {
+            (0..picks.len())
+                .filter(|&k| picks[k] == usize::MAX)
+                .collect()
+        } else if calls.iter().sum::<usize>() > 1 {
             (0..calls.len()).filter(|&k| calls[k] > 0).collect()
         } else {
             Vec::new()
         };
         Project {
             together,
+            acts,
             computed: Vec::with_capacity(exprs.len()),
             input,
             exprs,
@@ -269,6 +295,30 @@ impl Project {
             rest: Vec::new(),
             piece: 0,
         }
+    }
+}
+
+impl Project {
+    /// The next row alone, where an expression acts.
+    fn one(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
+        cx.check()?;
+        while self.rest.is_empty() {
+            if !self.input.next(cx, &mut self.batch)? {
+                return Ok(false);
+            }
+            let rest = &mut self.rest;
+            self.batch.live().for_each(|i| rest.push(i as u32));
+            rest.reverse();
+        }
+        let row: Vec<u32> = self.rest.pop().into_iter().collect();
+        let columns = self.batch.columns.iter().map(|c| c.gather(&row));
+        let row = Batch::new(columns.collect(), 1);
+        let exprs = (&self.exprs[..], &self.together[..]);
+        compute(exprs, &row, Sel::All(1), &cx.env, &mut self.computed)?;
+        let columns = self.computed.drain(..).zip(&self.picks);
+        let columns = columns.map(|(c, &i)| c.unwrap_or_else(|| row.columns[i].clone()));
+        *out = Batch::new(columns.collect(), 1);
+        Ok(true)
     }
 }
 
@@ -287,6 +337,9 @@ impl Operator for Project {
             if c.charge.is_some() {
                 *c = Column::with_capacity(c.ty, 0)?;
             }
+        }
+        if self.acts {
+            return self.one(cx, out);
         }
         if !self.rest.is_empty() {
             let rest = self.rest.split_off(self.piece.min(self.rest.len()));

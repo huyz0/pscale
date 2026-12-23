@@ -329,3 +329,61 @@ fn text_casts_equal_the_row_evaluator() {
         }
     }
 }
+
+#[test]
+fn joined_strings_equal_the_row_evaluator() {
+    let text = |s: &str| Datum::Text(s.into());
+    let raw = |b: &[u8]| Datum::Bytea(b.into());
+    let env = Env::default();
+    let long = "é".repeat(300);
+    let texts = [text(""), text("é"), Datum::Null, text("ab"), text(&long)];
+    let more = [text("x"), Datum::Null, Datum::Null, text(""), text("yz")];
+    let raws = [
+        raw(b""),
+        raw(&[0, 255]),
+        Datum::Null,
+        raw(b"a"),
+        raw(&[7; 90]),
+    ];
+    let padded = ["a ", "  ", "b ", "é ", "cd"].map(|s| Datum::Bpchar(s.into()));
+    let char2 = SqlType::bpchar(2);
+    let bytea = SqlType::BYTEA;
+    let columns = [
+        (SqlType::TEXT, &texts),
+        (SqlType::TEXT, &more),
+        (bytea, &raws),
+        (char2, &padded),
+    ];
+    let columns = columns.map(|(ty, v)| Column::from_datums(ty, v).unwrap());
+    let batch = Batch::new(columns.into(), 5);
+    let c = Expr::Column;
+    let none = |ty| Expr::Literal {
+        value: Datum::Null,
+        ty,
+    };
+    let join = |l: Expr, r: Expr| l.binary(BinaryOp::Concat, r);
+    for e in [
+        join(c(0), c(1)),
+        join(c(0), Expr::lit(text("k"))),
+        join(Expr::lit(text("k")), join(c(1), c(0))),
+        join(c(0), none(SqlType::TEXT)),
+        join(c(2), c(2)),
+        join(Expr::lit(raw(&[200])), c(2)),
+        join(none(bytea), c(2)),
+        join(c(3), c(0)),
+    ] {
+        for sel in [Sel::All(5), Sel::Some(&[1, 4])] {
+            let got = eval(&e, &batch, sel, &env).unwrap();
+            let got = got.into_column(5, sel, &env).unwrap();
+            assert_eq!(got.ty, e.ty(&super::schema_of(&batch)).unwrap(), "{e:?}");
+            sel.for_each(|i| {
+                let row: Vec<Datum> = batch.columns.iter().map(|c| c.datum(i)).collect();
+                assert_eq!(
+                    got.datum(i),
+                    eval_row(&e, &row[..], &env).unwrap(),
+                    "{e:?} {i}"
+                );
+            });
+        }
+    }
+}

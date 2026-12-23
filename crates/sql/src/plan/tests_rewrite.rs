@@ -138,6 +138,49 @@ fn filters_pass_through_sorts_limits_and_aggregates_into_their_inputs() {
     }
 }
 
+#[test]
+fn a_condition_on_group_keys_filters_the_rows_of_the_grouping() {
+    /// Whether a filter lies over the grouping, and the grouping.
+    fn grouping(p: &P, over: bool) -> (bool, &P) {
+        match p {
+            P::HashAggregate { input, .. } => (over, input),
+            P::Filter { input, .. } => grouping(input, true),
+            P::Project { input, .. } => grouping(input, over),
+            other => panic!("{other:?}"),
+        }
+    }
+    for (keys, having, above, below) in [
+        ("b", "b > 1", false, true),
+        ("b", "b > 1 and count(*) > 1", true, true),
+        ("b", "b > 1 or count(*) > 1", true, false),
+        ("b, c, a % 3", "c < 'x' and b + a % 3 > 1", false, true),
+        // Drawn once for each group, not for each row.
+        ("b", "b > random()", true, false),
+        // The key's own draw, not another.
+        ("b, random()", "random() > 0.5", true, false),
+    ] {
+        let sql = format!("select count(*) from t group by {keys} having {having}");
+        let p = body(&sql, PlanSettings::default());
+        let (over, input) = grouping(&p, false);
+        assert_eq!(over, above, "{sql}: {p:?}");
+        let mut at = input;
+        while let P::Project { input, .. } = at {
+            at = input;
+        }
+        let filtered = match at {
+            P::SeqScan { filter, .. } => filter.is_some(),
+            other => matches!(other, P::Filter { .. } | P::IndexScan { .. }),
+        };
+        assert_eq!(filtered, below, "{sql}: {p:?}");
+    }
+    // There is a group even of no rows: the condition holds for it too.
+    let p = body(
+        "select count(*) from t having now() is null",
+        PlanSettings::default(),
+    );
+    assert!(grouping(&p, false).0, "{p:?}");
+}
+
 /// Plans `sql` over the test schema and checks the plan's expressions against its inputs.
 fn validates(sql: &str) {
     let mut c = crate::MemCatalog::new();

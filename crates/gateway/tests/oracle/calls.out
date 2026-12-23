@@ -1,0 +1,598 @@
+> select current_setting('statement_timeout'), current_setting('DateStyle'), current_setting('datestyle')
+columns current_setting:25:-1:-1:0 current_setting:25:-1:-1:0 current_setting:25:-1:-1:0
+row 0 | ISO, MDY | ISO, MDY
+done SELECT 1
+ready I
+> select current_setting('nope')
+columns current_setting:25:-1:-1:0
+error | S ERROR | C 42704 | M unrecognized configuration parameter "nope"
+ready I
+> select current_setting('nope', false)
+columns current_setting:25:-1:-1:0
+error | S ERROR | C 42704 | M unrecognized configuration parameter "nope"
+ready I
+> select current_setting('nope', true), current_setting('nope.nope', true), current_setting(null), current_setting('datestyle', null)
+columns current_setting:25:-1:-1:0 current_setting:25:-1:-1:0 current_setting:25:-1:-1:0 current_setting:25:-1:-1:0
+row null | null | null | null
+done SELECT 1
+ready I
+> select current_setting('nope.nope')
+columns current_setting:25:-1:-1:0
+error | S ERROR | C 42704 | M unrecognized configuration parameter "nope.nope"
+ready I
+> select set_config('statement_timeout', '90s', false)
+columns set_config:25:-1:-1:0
+row 90s
+done SELECT 1
+ready I
+> show statement_timeout
+columns statement_timeout:25:-1:-1:0
+row 90s
+done SHOW
+ready I
+> select set_config('STATEMENT_TIMEOUT', '0', false), current_setting('statement_timeout')
+columns set_config:25:-1:-1:0 current_setting:25:-1:-1:0
+row 0 | 0
+done SELECT 1
+ready I
+> select set_config('app.tenant', 'x y', false)
+columns set_config:25:-1:-1:0
+row x y
+done SELECT 1
+ready I
+> select current_setting('app.tenant'), current_setting('APP.Tenant')
+columns current_setting:25:-1:-1:0 current_setting:25:-1:-1:0
+row x y | x y
+done SELECT 1
+ready I
+> show app.tenant
+columns app.tenant:25:-1:-1:0
+row x y
+done SHOW
+ready I
+> begin
+done BEGIN
+ready T
+> select set_config('app.tenant', 'local', true)
+columns set_config:25:-1:-1:0
+row local
+done SELECT 1
+ready T
+> select current_setting('app.tenant')
+columns current_setting:25:-1:-1:0
+row local
+done SELECT 1
+ready T
+> select set_config('app.tenant', 'kept', false), set_config('app.tenant', 'local again', true)
+columns set_config:25:-1:-1:0 set_config:25:-1:-1:0
+row kept | local again
+done SELECT 1
+ready T
+> show app.tenant
+columns app.tenant:25:-1:-1:0
+row local again
+done SHOW
+ready T
+> commit
+done COMMIT
+ready I
+> show app.tenant
+columns app.tenant:25:-1:-1:0
+row kept
+done SHOW
+ready I
+> begin
+done BEGIN
+ready T
+> select set_config('app.tenant', 'undone', false)
+columns set_config:25:-1:-1:0
+row undone
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> show app.tenant
+columns app.tenant:25:-1:-1:0
+row kept
+done SHOW
+ready I
+> begin
+done BEGIN
+ready T
+> select set_config('app.tenant', 'outer', false)
+columns set_config:25:-1:-1:0
+row outer
+done SELECT 1
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> select set_config('app.tenant', 'inner', false)
+columns set_config:25:-1:-1:0
+row inner
+done SELECT 1
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> select current_setting('app.tenant')
+columns current_setting:25:-1:-1:0
+row outer
+done SELECT 1
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> select set_config('app.tenant', 'inner', false), 1 / 0
+error | S ERROR | C 22012 | M division by zero
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> select current_setting('app.tenant')
+columns current_setting:25:-1:-1:0
+row outer
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select set_config('app.tenant', 'gone at once', true)
+columns set_config:25:-1:-1:0
+row gone at once
+done SELECT 1
+ready I
+> show app.tenant
+columns app.tenant:25:-1:-1:0
+row outer
+done SHOW
+ready I
+> select set_config('app.tenant', null, false), set_config('app.other', '', null)
+columns set_config:25:-1:-1:0 set_config:25:-1:-1:0
+row  | 
+done SELECT 1
+ready I
+> select set_config(null, 'x', false)
+columns set_config:25:-1:-1:0
+error | S ERROR | C 22004 | M SET requires parameter name
+ready I
+> select set_config('nope', 'x', false)
+columns set_config:25:-1:-1:0
+error | S ERROR | C 42704 | M unrecognized configuration parameter "nope"
+ready I
+> select set_config('enable_seqscan', 'maybe', false)
+columns set_config:25:-1:-1:0
+error | S ERROR | C 22023 | M parameter "enable_seqscan" requires a Boolean value
+ready I
+> select set_config('statement_timeout', '5 parsecs', false)
+columns set_config:25:-1:-1:0
+error | S ERROR | C 22023 | M invalid value for parameter "statement_timeout": "5 parsecs" | H Valid units for this parameter are "us", "ms", "s", "min", "h", and "d".
+ready I
+> select set_config('server_version', '1', false)
+columns set_config:25:-1:-1:0
+error | S ERROR | C 55P02 | M parameter "server_version" cannot be changed
+ready I
+> select set_config('max_connections', '1', false)
+columns set_config:25:-1:-1:0
+error | S ERROR | C 55P02 | M parameter "max_connections" cannot be changed without restarting the server
+ready I
+> select set_config('intervalstyle', 'nope', false)
+columns set_config:25:-1:-1:0
+error | S ERROR | C 22023 | M invalid value for parameter "intervalstyle": "nope" | H Available values: postgres, postgres_verbose, sql_standard, iso_8601.
+ready I
+> select set_config('search_path', '', false)
+columns set_config:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row 
+done SHOW
+ready I
+> select set_config('datestyle', '', false)
+columns set_config:25:-1:-1:0
+row ISO, MDY
+done SELECT 1
+ready I
+> select set_config('search_path', 'a, "B c",public', false), current_setting('search_path')
+columns set_config:25:-1:-1:0 current_setting:25:-1:-1:0
+row a, "B c",public | a, "B c",public
+done SELECT 1
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row a, "B c",public
+done SHOW
+ready I
+> begin
+done BEGIN
+ready T
+> select set_config('search_path', 'only_here', true)
+columns set_config:25:-1:-1:0
+row only_here
+done SELECT 1
+ready T
+> show search_path
+columns search_path:25:-1:-1:0
+row only_here
+done SHOW
+ready T
+> commit
+done COMMIT
+ready I
+> show search_path
+columns search_path:25:-1:-1:0
+row a, "B c",public
+done SHOW
+ready I
+> select set_config('search_path', null, false)
+columns set_config:25:-1:-1:0
+row "$user", public
+done SELECT 1
+ready I
+> select set_config('search_path', 'a,,b', false)
+columns set_config:25:-1:-1:0
+error | S ERROR | C 22023 | M invalid value for parameter "search_path": "a,,b" | D List syntax is invalid.
+ready I
+> select set_config('datestyle', 'german', false)
+columns set_config:25:-1:-1:0
+row German, DMY
+done SELECT 1
+parameter DateStyle=German, DMY
+ready I
+> select date '2024-02-29'
+columns date:1082:4:-1:0
+row 29.02.2024
+done SELECT 1
+ready I
+> show datestyle
+columns DateStyle:25:-1:-1:0
+row German, DMY
+done SHOW
+ready I
+> select set_config('datestyle', 'iso, mdy', false)
+columns set_config:25:-1:-1:0
+row ISO, MDY
+done SELECT 1
+parameter DateStyle=ISO, MDY
+ready I
+> select set_config('timezone', 'Europe/Paris', false)
+columns set_config:25:-1:-1:0
+row Europe/Paris
+done SELECT 1
+parameter TimeZone=Europe/Paris
+ready I
+> select timestamptz '2024-02-29 12:00:00+00'
+columns timestamptz:1184:8:-1:0
+row 2024-02-29 13:00:00+01
+done SELECT 1
+ready I
+> select set_config('timezone', 'UTC', false)
+columns set_config:25:-1:-1:0
+row UTC
+done SELECT 1
+parameter TimeZone=UTC
+ready I
+> select set_config('app.n', x::text, false) from generate_series(1, 5) x
+columns set_config:25:-1:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done SELECT 5
+ready I
+> show app.n
+columns app.n:25:-1:-1:0
+row 5
+done SHOW
+ready I
+> select x, set_config('app.n', x::text, false) from generate_series(1, 5000) x where x % 2500 = 0
+columns x:23:4:-1:0 set_config:25:-1:-1:0
+row 2500 | 2500
+row 5000 | 5000
+done SELECT 2
+ready I
+> show app.n
+columns app.n:25:-1:-1:0
+row 5000
+done SHOW
+ready I
+> select set_config('app.n', 'new', false), set_config('app.m', '2', false), current_setting('app.n')
+columns set_config:25:-1:-1:0 set_config:25:-1:-1:0 current_setting:25:-1:-1:0
+row new | 2 | new
+done SELECT 1
+ready I
+> select x, set_config('app.n', x::text, false), current_setting('app.n') from generate_series(1, 3) x
+columns x:23:4:-1:0 set_config:25:-1:-1:0 current_setting:25:-1:-1:0
+row 1 | 1 | 1
+row 2 | 2 | 2
+row 3 | 3 | 3
+done SELECT 3
+ready I
+> select current_setting('app.n'), set_config('app.n', x::text, false), current_setting('app.n') || x from generate_series(5, 7) x
+columns current_setting:25:-1:-1:0 set_config:25:-1:-1:0 ?column?:25:-1:-1:0
+row 3 | 5 | 55
+row 5 | 6 | 66
+row 6 | 7 | 77
+done SELECT 3
+ready I
+> select x, set_config('app.n', x::text, false) from generate_series(1, 5) x limit 2
+columns x:23:4:-1:0 set_config:25:-1:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> show app.n
+columns app.n:25:-1:-1:0
+row 2
+done SHOW
+ready I
+> set statement_timeout = '2s'
+done SET
+ready I
+> select pg_sleep(0.3) from generate_series(1, 100) limit 1
+columns pg_sleep:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> select pg_sleep(0.1), 1 / (x - 3) from generate_series(1, 100) x
+columns pg_sleep:2278:4:-1:0 ?column?:23:4:-1:0
+row  | 0
+row  | -1
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select x from generate_series(1, 100) x where pg_sleep(0.1) is not null and 1 / (x - 3) < 5
+columns x:23:4:-1:0
+row 1
+row 2
+error | S ERROR | C 22012 | M division by zero
+ready I
+> set statement_timeout = 0
+done SET
+ready I
+> begin
+done BEGIN
+ready T
+> select set_config('app.first', 'x', true)
+columns set_config:25:-1:-1:0
+row x
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select current_setting('app.first') = '', current_setting('app.first', true) = ''
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> select set_config('app.second', 'x', false)
+columns set_config:25:-1:-1:0
+row x
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> show app.second
+columns app.second:25:-1:-1:0
+row 
+done SHOW
+ready I
+> begin; savepoint s; set local app.third to 'x'; rollback to s; commit
+done BEGIN
+done SAVEPOINT
+done SET
+done ROLLBACK
+done COMMIT
+ready I
+> show app.third
+columns app.third:25:-1:-1:0
+row 
+done SHOW
+ready I
+> select set_config('app.fourth', null, false)
+columns set_config:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> show app.fourth
+columns app.fourth:25:-1:-1:0
+row 
+done SHOW
+ready I
+> select set_config('app.failed', x::text, false), 1 / (x - 1) from generate_series(1, 1) x
+columns set_config:25:-1:-1:0 ?column?:23:4:-1:0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> show app.failed
+columns app.failed:25:-1:-1:0
+row 
+done SHOW
+ready I
+> values (set_config('app.n', 'first', false)), (set_config('app.n', 'second', false)) limit 1
+columns column1:25:-1:-1:0
+row first
+done SELECT 1
+ready I
+> show app.n
+columns app.n:25:-1:-1:0
+row first
+done SHOW
+ready I
+> select x, y, set_config('app.n', y, false), y || x from (values (1, 'a'), (2, null), (3, 'c')) v(x, y) where x <> 1
+columns x:23:4:-1:0 y:25:-1:-1:0 set_config:25:-1:-1:0 ?column?:25:-1:-1:0
+row 2 | null |  | null
+row 3 | c | c | c3
+done SELECT 2
+ready I
+> reset app.fifth
+done RESET
+ready I
+> show app.fifth
+columns app.fifth:25:-1:-1:0
+row 
+done SHOW
+ready I
+> set app.sixth to default
+done SET
+ready I
+> discard all
+done DISCARD ALL
+ready I
+> show app.sixth
+columns app.sixth:25:-1:-1:0
+row 
+done SHOW
+ready I
+> select current_setting('app.seventh', true)
+columns current_setting:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> select set_config('seventh', null, false)
+columns set_config:25:-1:-1:0
+error | S ERROR | C 42704 | M unrecognized configuration parameter "seventh"
+ready I
+> select set_config('app .x', null, false)
+columns set_config:25:-1:-1:0
+error | S ERROR | C 42602 | M invalid configuration parameter name "app .x" | D Custom parameter names must be two or more simple identifiers separated by dots.
+ready I
+> reset "app .x"
+error | S ERROR | C 42602 | M invalid configuration parameter name "app .x" | D Custom parameter names must be two or more simple identifiers separated by dots.
+ready I
+> select set_config('app.a', '1', false); select current_setting('app.a'); select set_config('app.a', '2', false)
+columns set_config:25:-1:-1:0
+row 1
+done SELECT 1
+columns current_setting:25:-1:-1:0
+row 1
+done SELECT 1
+columns set_config:25:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> show app.a
+columns app.a:25:-1:-1:0
+row 2
+done SHOW
+ready I
+> create table log (id int primary key, tenant text default current_setting('app.tenant'), who text)
+done CREATE TABLE
+ready I
+> select set_config('app.tenant', 'seven', false)
+columns set_config:25:-1:-1:0
+row seven
+done SELECT 1
+ready I
+> insert into log (id, who) values (1, set_config('app.who', 'first', false)), (2, current_setting('app.who'))
+done INSERT 0 2
+ready I
+> select * from log order by id
+columns id:23:4:-1:0 tenant:25:-1:-1:0 who:25:-1:-1:0
+row 1 | seven | first
+row 2 | seven | first
+done SELECT 2
+ready I
+> select id from log where tenant = current_setting('app.tenant') and id < 2
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> update log set who = set_config('app.who', 'third', false) where id = 1 returning who
+columns who:25:-1:-1:0
+row third
+done UPDATE 1
+ready I
+> show app.who
+columns app.who:25:-1:-1:0
+row third
+done SHOW
+ready I
+> select current_setting('transaction_isolation'), current_setting('transaction_read_only')
+columns current_setting:25:-1:-1:0 current_setting:25:-1:-1:0
+row read committed | off
+done SELECT 1
+ready I
+> begin isolation level repeatable read read only
+done BEGIN
+ready T
+> select current_setting('transaction_isolation'), current_setting('transaction_read_only'), current_setting('transaction_deferrable')
+columns current_setting:25:-1:-1:0 current_setting:25:-1:-1:0 current_setting:25:-1:-1:0
+row repeatable read | on | off
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select split_part(version(), ' ', 1), split_part(version(), ' ', 2) = current_setting('server_version')
+columns split_part:25:-1:-1:0 ?column?:16:1:-1:0
+row PostgreSQL | t
+done SELECT 1
+ready I
+> select pg_sleep(0), pg_sleep(-1), pg_sleep('nan'), pg_sleep(null)
+columns pg_sleep:2278:4:-1:0 pg_sleep:2278:4:-1:0 pg_sleep:2278:4:-1:0 pg_sleep:2278:4:-1:0
+row  |  |  | null
+done SELECT 1
+ready I
+> select pg_sleep(0.01)
+columns pg_sleep:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> select pg_sleep(0.01)::text = '' from generate_series(1, 3)
+columns ?column?:16:1:-1:0
+row t
+row t
+row t
+done SELECT 3
+ready I
+> select pg_sleep_for('10 ms'), pg_sleep_for('-1 day'), pg_sleep_for('-infinity')
+columns pg_sleep_for:2278:4:-1:0 pg_sleep_for:2278:4:-1:0 pg_sleep_for:2278:4:-1:0
+row  |  | 
+done SELECT 1
+ready I
+> select pg_sleep_until('2020-01-01'), pg_sleep_until('-infinity')
+columns pg_sleep_until:2278:4:-1:0 pg_sleep_until:2278:4:-1:0
+row  | 
+done SELECT 1
+ready I
+> select pg_sleep_until(clock_timestamp() + '10 ms')
+columns pg_sleep_until:2278:4:-1:0
+row 
+done SELECT 1
+ready I
+> select extract(epoch from clock_timestamp() - statement_timestamp()) >= 0.02 from (select pg_sleep(0.02) offset 0) x
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> set statement_timeout = 50
+done SET
+ready I
+> select pg_sleep(100)
+columns pg_sleep:2278:4:-1:0
+error | S ERROR | C 57014 | M canceling statement due to statement timeout
+ready I
+> select pg_sleep('infinity')
+columns pg_sleep:2278:4:-1:0
+error | S ERROR | C 57014 | M canceling statement due to statement timeout
+ready I
+> select count(*) from generate_series(1, 1000) where pg_sleep(0.01) is not null
+columns count:20:8:-1:0
+error | S ERROR | C 57014 | M canceling statement due to statement timeout
+ready I
+> set statement_timeout = 0
+done SET
+ready I
+> select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I

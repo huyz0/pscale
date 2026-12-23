@@ -15,8 +15,9 @@ use pscale_wire::startup::Startup;
 use pscale_wire::{CancelFlag, PgError, Service};
 
 use crate::error::Result;
+use crate::host::{Caller, Lent};
 use crate::session::Session;
-use crate::stop::Deadlines;
+use crate::stop::{Deadlines, Stop};
 
 /// How the sessions of a node run.
 #[derive(Clone, Debug)]
@@ -59,6 +60,8 @@ pub(crate) struct Shared {
     random: Randoms,
     next_row: AtomicI64,
     sessions: AtomicUsize,
+    /// Queries in `pg_sleep`.
+    asleep: Arc<AtomicUsize>,
     /// How many were ever opened: the last one's number.
     opened: AtomicU64,
 }
@@ -100,9 +103,15 @@ impl Shared {
     }
 
     /// What the volatile functions of one session read.
-    pub(crate) fn calls(self: &Arc<Self>) -> Arc<Calls> {
+    pub(crate) fn calls(self: &Arc<Self>, lent: &Arc<Lent>, stop: &Arc<Stop>) -> Arc<Calls> {
         let node = Arc::clone(self);
-        Arc::new(Calls::new(Box::new(move || node.now()), (self.random)()))
+        let caller = Caller {
+            lent: Arc::clone(lent),
+            stop: Arc::clone(stop),
+            asleep: Arc::clone(&self.asleep),
+        };
+        let calls = Calls::new(Box::new(move || node.now()), (self.random)());
+        Arc::new(calls.with_host(Box::new(caller)))
     }
 
     /// An id for a row of a table without a primary key. They begin at the clock's nanoseconds,
@@ -157,6 +166,7 @@ impl Gateway {
                 clock: Box::new(clock),
                 random,
                 sessions: AtomicUsize::new(0),
+                asleep: Arc::default(),
                 opened: AtomicU64::new(0),
             }),
             users,

@@ -6,7 +6,7 @@
 
 use super::source::MemSource;
 use crate::arrays::ArrayOp;
-use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Regr};
+use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Ordered, Regr};
 use crate::plan::{JoinKind, PhysicalPlan, SetCall, SortKey, TableRef};
 use crate::sets::SetFunc;
 use crate::types::{Datum, Field, SqlType, TypeKind};
@@ -95,6 +95,16 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
             aggs: vec![(a, "all".into())],
         }
     };
+    // One aggregate over column 1 in order, by column 0.
+    let within = |columns: Vec<usize>, func: Ordered, direct: Vec<Expr>| {
+        let order = vec![SortKey::asc(Expr::Column(1))];
+        PhysicalPlan::HashAggregate {
+            input: scan(columns, None),
+            group_by: vec![(Expr::Column(0), "g".into())],
+            aggs: vec![(AggExpr::ordered(func, direct, order), "found".into())],
+        }
+    };
+    let half = || vec![Expr::lit(Datum::Float8(0.5))];
     // The count and the sum of the rows one function gives, beside its input.
     let summed =
         |input: Box<PhysicalPlan>, func: SetFunc, args: Vec<Expr>| PhysicalPlan::HashAggregate {
@@ -255,6 +265,16 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
             "jsonb_object_agg",
             gathered(vec![2, 0, 4], json("jsonb_object_agg"), None),
         ),
+        // SELECT g, percentile_cont(0.5) WITHIN GROUP (ORDER BY v) FROM t GROUP BY g
+        ("percentile", within(vec![2, 3], Ordered::Cont, half())),
+        // SELECT g, percentile_disc(0.5) WITHIN GROUP (ORDER BY s) FROM t GROUP BY g
+        ("percentile_text", within(vec![2, 4], Ordered::Disc, half())),
+        // SELECT g, mode() WITHIN GROUP (ORDER BY k) FROM t GROUP BY g
+        ("mode", within(vec![2, 1], Ordered::Mode, vec![])),
+        // SELECT g, rank(0.5) WITHIN GROUP (ORDER BY v) FROM t GROUP BY g
+        ("rank", within(vec![2, 3], Ordered::Rank, half())),
+        // SELECT g, dense_rank(0.5) WITHIN GROUP (ORDER BY v) FROM t GROUP BY g
+        ("dense_rank", within(vec![2, 3], Ordered::DenseRank, half())),
         // SELECT count(*), sum(k), avg(v), max(s) FROM t
         (
             "plain_agg",

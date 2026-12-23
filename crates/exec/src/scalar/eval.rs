@@ -180,6 +180,24 @@ pub fn eval_row(e: &Expr, row: &[Datum], env: &Env<'_>) -> Result<Datum> {
             }
             Datum::Null
         }
+        Expr::Extreme { greatest, args } => {
+            let mut best = Datum::Null;
+            for a in args {
+                let v = eval_row(a, row, env)?;
+                let better = || {
+                    let order = ops::cmp(&v, &best);
+                    if *greatest {
+                        order.is_gt()
+                    } else {
+                        order.is_lt()
+                    }
+                };
+                if !v.is_null() && (best.is_null() || better()) {
+                    best = v;
+                }
+            }
+            best
+        }
         Expr::NullIf { left, right } => {
             let (l, r) = (eval_row(left, row, env)?, eval_row(right, row, env)?);
             let (Some(a), Some(b)) = (l.kind(), r.kind()) else {

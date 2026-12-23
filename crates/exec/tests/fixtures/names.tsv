@@ -1,0 +1,651 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(parse_ident(''::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""
+SELECT CAST(parse_ident(''::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""
+SELECT CAST(parse_ident(' '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "
+SELECT CAST(parse_ident(' '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "
+SELECT CAST(parse_ident('a'::text, 't'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('a'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('Schemax.Tabley'::text, 't'::boolean) AS text)	{schemax,tabley}
+SELECT CAST(parse_ident('Schemax.Tabley'::text, 'f'::boolean) AS text)	{schemax,tabley}
+SELECT CAST(parse_ident('"SchemaX"."TableY"'::text, 't'::boolean) AS text)	{SchemaX,TableY}
+SELECT CAST(parse_ident('"SchemaX"."TableY"'::text, 'f'::boolean) AS text)	{SchemaX,TableY}
+SELECT CAST(parse_ident('foo.boo[]'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "foo.boo[]"
+SELECT CAST(parse_ident('foo.boo[]'::text, 'f'::boolean) AS text)	{foo,boo}
+SELECT CAST(parse_ident(' first . "  second  " ."   third   ".  "  "  . "x""y"""'::text, 't'::boolean) AS text)	{first,"  second  ","   third   ","  ","x\\"y\\""}
+SELECT CAST(parse_ident(' first . "  second  " ."   third   ".  "  "  . "x""y"""'::text, 'f'::boolean) AS text)	{first,"  second  ","   third   ","  ","x\\"y\\""}
+SELECT CAST(parse_ident('"a"b'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""a"b"
+SELECT CAST(parse_ident('"a"b'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"
+SELECT CAST(parse_ident('""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"
+SELECT CAST(parse_ident('""""'::text, 't'::boolean) AS text)	{"\\""}
+SELECT CAST(parse_ident('""""'::text, 'f'::boolean) AS text)	{"\\""}
+SELECT CAST(parse_ident('"a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""a"
+SELECT CAST(parse_ident('"a'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""a"
+SELECT CAST(parse_ident('"a""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""a"""
+SELECT CAST(parse_ident('"a""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""a"""
+SELECT CAST(parse_ident('a..b'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a..b"
+SELECT CAST(parse_ident('a..b'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a..b"
+SELECT CAST(parse_ident('.a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".a"
+SELECT CAST(parse_ident('.a'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".a"
+SELECT CAST(parse_ident('a.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a."
+SELECT CAST(parse_ident('a.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a."
+SELECT CAST(parse_ident('a. '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a. "
+SELECT CAST(parse_ident('a. '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a. "
+SELECT CAST(parse_ident('1020'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1020"
+SELECT CAST(parse_ident('1020'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1020"
+SELECT CAST(parse_ident('10.b'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "10.b"
+SELECT CAST(parse_ident('10.b'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "10.b"
+SELECT CAST(parse_ident('a.1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a.1"
+SELECT CAST(parse_ident('a.1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a.1"
+SELECT CAST(parse_ident('_x$1.É9'::text, 't'::boolean) AS text)	{_x$1,É9}
+SELECT CAST(parse_ident('_x$1.É9'::text, 'f'::boolean) AS text)	{_x$1,É9}
+SELECT CAST(parse_ident('a b'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a b"
+SELECT CAST(parse_ident('a b'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('a.b;c'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a.b;c"
+SELECT CAST(parse_ident('a.b;c'::text, 'f'::boolean) AS text)	{a,b}
+SELECT CAST(parse_ident('日本.語'::text, 't'::boolean) AS text)	{日本,語}
+SELECT CAST(parse_ident('日本.語'::text, 'f'::boolean) AS text)	{日本,語}
+SELECT CAST(parse_ident('xxx."É"'::text, 't'::boolean) AS text)	{xxx,É}
+SELECT CAST(parse_ident('xxx."É"'::text, 'f'::boolean) AS text)	{xxx,É}
+SELECT CAST(parse_ident(NULL::text, 't'::boolean) AS text)	\\N
+SELECT CAST(parse_ident('a'::text, NULL::boolean) AS text)	\\N
+SELECT CAST(parse_ident('a.É"É-.'::text, 'f'::boolean) AS text)	{a,É}
+SELECT CAST(parse_ident('BB'::text, 't'::boolean) AS text)	{bb}
+SELECT CAST(parse_ident('""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"
+SELECT CAST(parse_ident('_"-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_"-"
+SELECT CAST(parse_ident('aB"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "aB""
+SELECT CAST(parse_ident('_ $B'::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('$..\tB$\t\t"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$..\tB$\t\t""
+SELECT CAST(parse_ident('...a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "...a"
+SELECT CAST(parse_ident('-B"""$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-B"""$"
+SELECT CAST(parse_ident('\t._\t.\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t._\t.\t"
+SELECT CAST(parse_ident('$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$"
+SELECT CAST(parse_ident('a""a. .'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('""""a$ '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """""a$ "
+SELECT CAST(parse_ident(' -\t1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " -\t1"
+SELECT CAST(parse_ident('-a"aa'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-a"aa"
+SELECT CAST(parse_ident('.\t1"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".\t1""
+SELECT CAST(parse_ident('B-\t\t"'::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('1""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1"""
+SELECT CAST(parse_ident('.".É1""a.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".".É1""a."
+SELECT CAST(parse_ident('_a$"\t1-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_a$"\t1-"
+SELECT CAST(parse_ident(' . "'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " . ""
+SELECT CAST(parse_ident('\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t"
+SELECT CAST(parse_ident(' ""É a""""1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " ""É a""""1"
+SELECT CAST(parse_ident('B" """É""\t.'::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('.$É""".a_'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".$É""".a_"
+SELECT CAST(parse_ident('B'::text, 't'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('a1.-É"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a1.-É""
+SELECT CAST(parse_ident('\t. "'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t. ""
+SELECT CAST(parse_ident('.-É\t.a$B'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".-É\t.a$B"
+SELECT CAST(parse_ident('""B1-.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """B1-."
+SELECT CAST(parse_ident('a1$.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a1$."
+SELECT CAST(parse_ident(' É\t\t$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " É\t\t$"
+SELECT CAST(parse_ident('1-_"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1-_""
+SELECT CAST(parse_ident('-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-"
+SELECT CAST(parse_ident('""11.""B'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """11.""B"
+SELECT CAST(parse_ident(' BÉ""""""_"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " BÉ""""""_""
+SELECT CAST(parse_ident('B "1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B "1"
+SELECT CAST(parse_ident('\ta'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('""1_"".'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """1_""."
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('""_a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """_a"
+SELECT CAST(parse_ident('\tB .$'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\tB .$"
+SELECT CAST(parse_ident(' BB\t"" $Ba'::text, 'f'::boolean) AS text)	{bb}
+SELECT CAST(parse_ident('"1.É'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""1.É"
+SELECT CAST(parse_ident('_.a.a'::text, 'f'::boolean) AS text)	{_,a,a}
+SELECT CAST(parse_ident('1B-".-_'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1B-".-_"
+SELECT CAST(parse_ident(' a'::text, 't'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('B"" '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B"" "
+SELECT CAST(parse_ident(''::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""
+SELECT CAST(parse_ident(' "1$_-..'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "1$_-.."
+SELECT CAST(parse_ident('$$1aÉ_$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$$1aÉ_$"
+SELECT CAST(parse_ident('""ÉB"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """ÉB""
+SELECT CAST(parse_ident('. _B'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ". _B"
+SELECT CAST(parse_ident('.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('É"B.""-"B-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É"B.""-"B-"
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('a._""1- '::text, 'f'::boolean) AS text)	{a,_}
+SELECT CAST(parse_ident('"""""É'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"""É"
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('_.$1ÉÉ.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_.$1ÉÉ."
+SELECT CAST(parse_ident('aB""_ÉÉ$""'::text, 'f'::boolean) AS text)	{ab}
+SELECT CAST(parse_ident('$\t1a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$\t1a"
+SELECT CAST(parse_ident('""a.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """a."
+SELECT CAST(parse_ident('a\t""_'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('1É""$"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1É""$""
+SELECT CAST(parse_ident('$""1-1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$""1-1"
+SELECT CAST(parse_ident('_BBaB"_.'::text, 'f'::boolean) AS text)	{_bbab}
+SELECT CAST(parse_ident('\t_.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t_."
+SELECT CAST(parse_ident('É.-1aÉ."'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É.-1aÉ.""
+SELECT CAST(parse_ident('_$.-."'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_$.-.""
+SELECT CAST(parse_ident('aÉ- -\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "aÉ- -\t"
+SELECT CAST(parse_ident('..ÉB.""$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "..ÉB.""$"
+SELECT CAST(parse_ident('É "'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É ""
+SELECT CAST(parse_ident('.É1""\t.\t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".É1""\t.\t"
+SELECT CAST(parse_ident(' .É_É .aa'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " .É_É .aa"
+SELECT CAST(parse_ident('-"-É""-.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-"-É""-."
+SELECT CAST(parse_ident('$'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$"
+SELECT CAST(parse_ident('-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-"
+SELECT CAST(parse_ident('1-""_a1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1-""_a1"
+SELECT CAST(parse_ident('".B"-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "".B"-"
+SELECT CAST(parse_ident('$a$"$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$a$"$"
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('\t"." ""a_'::text, 'f'::boolean) AS text)	{.}
+SELECT CAST(parse_ident('_ -a-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_ -a-"
+SELECT CAST(parse_ident('__a-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "__a-"
+SELECT CAST(parse_ident('.$-'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".$-"
+SELECT CAST(parse_ident('_'::text, 't'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('.\t1"" 1É'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".\t1"" 1É"
+SELECT CAST(parse_ident('1a.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1a."
+SELECT CAST(parse_ident('É$$1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É$$1"
+SELECT CAST(parse_ident('"\t"'::text, 'f'::boolean) AS text)	{"\t"}
+SELECT CAST(parse_ident('B_""-""$$'::text, 'f'::boolean) AS text)	{b_}
+SELECT CAST(parse_ident('""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"
+SELECT CAST(parse_ident('\t"".1.""__'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t"".1.""__"
+SELECT CAST(parse_ident('-""- ""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-""- """
+SELECT CAST(parse_ident('_.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_."
+SELECT CAST(parse_ident('""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"
+SELECT CAST(parse_ident('B-.""a'::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('-._'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-._"
+SELECT CAST(parse_ident('\ta"\t  .'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """
+SELECT CAST(parse_ident('.aaaÉ'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".aaaÉ"
+SELECT CAST(parse_ident('É."ÉB"'::text, 'f'::boolean) AS text)	{É,ÉB}
+SELECT CAST(parse_ident('""1a \t"_'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """1a \t"_"
+SELECT CAST(parse_ident('a..BaÉ\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a..BaÉ\t"
+SELECT CAST(parse_ident('."'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".""
+SELECT CAST(parse_ident('$'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$"
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('1B"1""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1B"1"""
+SELECT CAST(parse_ident(' 1 .""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " 1 ."""
+SELECT CAST(parse_ident('Ba" a"B"'::text, 'f'::boolean) AS text)	{ba}
+SELECT CAST(parse_ident('aÉ $.1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "aÉ $.1"
+SELECT CAST(parse_ident('""a B.a'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """a B.a"
+SELECT CAST(parse_ident('B-.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B-."
+SELECT CAST(parse_ident('-.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-."
+SELECT CAST(parse_ident('-a.1""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-a.1"""
+SELECT CAST(parse_ident('B ."1\t.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B ."1\t."
+SELECT CAST(parse_ident('"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """
+SELECT CAST(parse_ident('-a\t1a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-a\t1a"
+SELECT CAST(parse_ident('1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1"
+SELECT CAST(parse_ident('"_1É'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""_1É"
+SELECT CAST(parse_ident('B'::text, 't'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('$É'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$É"
+SELECT CAST(parse_ident(' "\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "\t"
+SELECT CAST(parse_ident('"1 "" ".'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""1 "" "."
+SELECT CAST(parse_ident('a".$"B _'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a".$"B _"
+SELECT CAST(parse_ident('1.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1."
+SELECT CAST(parse_ident('.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('\t.B '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t.B "
+SELECT CAST(parse_ident('".. "B1'::text, 'f'::boolean) AS text)	{".. "}
+SELECT CAST(parse_ident('B-B.1 '::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('B""""_.\t--'::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('BÉ_""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "BÉ_"""
+SELECT CAST(parse_ident('1$\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1$\t"
+SELECT CAST(parse_ident('_1-aÉ1"'::text, 'f'::boolean) AS text)	{_1}
+SELECT CAST(parse_ident('É-B'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É-B"
+SELECT CAST(parse_ident('a""_É'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('\tB'::text, 't'::boolean) AS text)	{b}
+SELECT CAST(parse_ident(' \t$"."'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " \t$".""
+SELECT CAST(parse_ident('"1.B""""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""1.B"""""
+SELECT CAST(parse_ident('"""-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"-"
+SELECT CAST(parse_ident('."'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".""
+SELECT CAST(parse_ident('""- '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """- "
+SELECT CAST(parse_ident('".1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "".1"
+SELECT CAST(parse_ident('$"É1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$"É1"
+SELECT CAST(parse_ident('1É'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1É"
+SELECT CAST(parse_ident('\tB""'::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('1\t$É_'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1\t$É_"
+SELECT CAST(parse_ident('-\ta'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-\ta"
+SELECT CAST(parse_ident('_a-.É'::text, 'f'::boolean) AS text)	{_a}
+SELECT CAST(parse_ident('"""_B '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"_B "
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('-a.$-'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-a.$-"
+SELECT CAST(parse_ident('B'::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('$Ba.aÉ. '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$Ba.aÉ. "
+SELECT CAST(parse_ident('_"'::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('B$'::text, 'f'::boolean) AS text)	{b$}
+SELECT CAST(parse_ident('ÉB'::text, 't'::boolean) AS text)	{Éb}
+SELECT CAST(parse_ident('É_\t \t""_.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É_\t \t""_."
+SELECT CAST(parse_ident('$-.B\t""_\t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$-.B\t""_\t"
+SELECT CAST(parse_ident('""BÉ""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """BÉ"""
+SELECT CAST(parse_ident('"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """
+SELECT CAST(parse_ident('BÉ"$a_'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "BÉ"$a_"
+SELECT CAST(parse_ident('B..'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B.."
+SELECT CAST(parse_ident('BB\t'::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('-"\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-"\t"
+SELECT CAST(parse_ident('-$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-$"
+SELECT CAST(parse_ident('""B 1a'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """B 1a"
+SELECT CAST(parse_ident('-$B."_aaB'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-$B."_aaB"
+SELECT CAST(parse_ident('"B1.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""B1."
+SELECT CAST(parse_ident(' \t É$-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " \t É$-"
+SELECT CAST(parse_ident('"1""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""1"""
+SELECT CAST(parse_ident('"$$"$ \t '::text, 'f'::boolean) AS text)	{$$}
+SELECT CAST(parse_ident('.É_É_'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".É_É_"
+SELECT CAST(parse_ident('_B$É""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_B$É"""
+SELECT CAST(parse_ident('"""".$""""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"".$"""""
+SELECT CAST(parse_ident('1_'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1_"
+SELECT CAST(parse_ident('."""É'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."""É"
+SELECT CAST(parse_ident('"--"\t"'::text, 'f'::boolean) AS text)	{--}
+SELECT CAST(parse_ident('-"$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-"$"
+SELECT CAST(parse_ident('1"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1""
+SELECT CAST(parse_ident('-aBa""1a'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-aBa""1a"
+SELECT CAST(parse_ident('É a1É""'::text, 'f'::boolean) AS text)	{É}
+SELECT CAST(parse_ident('1.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1."
+SELECT CAST(parse_ident('."B-"""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."B-""""
+SELECT CAST(parse_ident('\t"_Éa'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t"_Éa"
+SELECT CAST(parse_ident('Ba""-"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "Ba""-""
+SELECT CAST(parse_ident('\t.-$"" ""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t.-$"" """
+SELECT CAST(parse_ident('-.aB.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-.aB."
+SELECT CAST(parse_ident('É'::text, 't'::boolean) AS text)	{É}
+SELECT CAST(parse_ident(' .'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " ."
+SELECT CAST(parse_ident('" $ ""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "" $ """
+SELECT CAST(parse_ident('_'::text, 't'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('a\t-""""a'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('a"É."-a""'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('-""11'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-""11"
+SELECT CAST(parse_ident('É- ..""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É- .."""
+SELECT CAST(parse_ident('1""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1"""
+SELECT CAST(parse_ident('.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('1É_a."\t1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1É_a."\t1"
+SELECT CAST(parse_ident('_$É'::text, 't'::boolean) AS text)	{_$É}
+SELECT CAST(parse_ident('1É É'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1É É"
+SELECT CAST(parse_ident('"Ba$a '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""Ba$a "
+SELECT CAST(parse_ident('$ $\t.$\t""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$ $\t.$\t"""
+SELECT CAST(parse_ident('É$$-""""_.'::text, 'f'::boolean) AS text)	{É$$}
+SELECT CAST(parse_ident('ÉÉÉ-"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "ÉÉÉ-""
+SELECT CAST(parse_ident('Ba\t'::text, 't'::boolean) AS text)	{ba}
+SELECT CAST(parse_ident('\t$ '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t$ "
+SELECT CAST(parse_ident('-""a._1B'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-""a._1B"
+SELECT CAST(parse_ident('.B".$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".B".$"
+SELECT CAST(parse_ident('"Ba 1a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""Ba 1a"
+SELECT CAST(parse_ident('B.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B."
+SELECT CAST(parse_ident('"$.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""$."
+SELECT CAST(parse_ident('$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$"
+SELECT CAST(parse_ident('- É _\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "- É _\t"
+SELECT CAST(parse_ident('É.""_B'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É.""_B"
+SELECT CAST(parse_ident('1""\t\t1\t""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1""\t\t1\t"""
+SELECT CAST(parse_ident('a.\t.__'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a.\t.__"
+SELECT CAST(parse_ident('\tÉ. ""\t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\tÉ. ""\t"
+SELECT CAST(parse_ident(' $$"-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " $$"-"
+SELECT CAST(parse_ident('1a"1""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1a"1"""
+SELECT CAST(parse_ident('ÉB'::text, 't'::boolean) AS text)	{Éb}
+SELECT CAST(parse_ident('É_ Éa'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É_ Éa"
+SELECT CAST(parse_ident('" ""..'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "" "".."
+SELECT CAST(parse_ident('".'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""."
+SELECT CAST(parse_ident('-$_\t""."'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-$_\t"".""
+SELECT CAST(parse_ident('B'::text, 't'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """
+SELECT CAST(parse_ident('aÉÉ$_1\t"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "aÉÉ$_1\t""
+SELECT CAST(parse_ident('$.$'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$.$"
+SELECT CAST(parse_ident('""BÉ$$BÉ'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """BÉ$$BÉ"
+SELECT CAST(parse_ident('BBaa'::text, 't'::boolean) AS text)	{bbaa}
+SELECT CAST(parse_ident(' "\t 1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "\t 1"
+SELECT CAST(parse_ident('$_.\t""_'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$_.\t""_"
+SELECT CAST(parse_ident('\t\t"aÉa1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t\t"aÉa1"
+SELECT CAST(parse_ident('.--"\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".--"\t"
+SELECT CAST(parse_ident(''::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""
+SELECT CAST(parse_ident('.É.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".É."
+SELECT CAST(parse_ident('-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-"
+SELECT CAST(parse_ident('..1.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "..1."
+SELECT CAST(parse_ident('-\t._ '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-\t._ "
+SELECT CAST(parse_ident(' ÉB"1.'::text, 'f'::boolean) AS text)	{Éb}
+SELECT CAST(parse_ident('"$B""1$""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""$B""1$"""
+SELECT CAST(parse_ident('a\t $1$.$'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('""- '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """- "
+SELECT CAST(parse_ident('a. \t"-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a. \t"-"
+SELECT CAST(parse_ident('B"."""\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B"."""\t"
+SELECT CAST(parse_ident('$1-"$'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$1-"$"
+SELECT CAST(parse_ident('\ta""$B-'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('_ÉÉ.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_ÉÉ."
+SELECT CAST(parse_ident('\t\t""_1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t\t""_1"
+SELECT CAST(parse_ident('"""".'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """""."
+SELECT CAST(parse_ident('.-1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".-1"
+SELECT CAST(parse_ident('\t""$"a.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t""$"a."
+SELECT CAST(parse_ident('É"""$'::text, 'f'::boolean) AS text)	{É}
+SELECT CAST(parse_ident(' __.\t.1_'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " __.\t.1_"
+SELECT CAST(parse_ident('"". ".'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """. "."
+SELECT CAST(parse_ident('.aa'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".aa"
+SELECT CAST(parse_ident(' "" a'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "" a"
+SELECT CAST(parse_ident('-.B.1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-.B.1"
+SELECT CAST(parse_ident('aBÉ\tÉ. É'::text, 'f'::boolean) AS text)	{abÉ}
+SELECT CAST(parse_ident('"$._'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""$._"
+SELECT CAST(parse_ident('$"-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$"-"
+SELECT CAST(parse_ident('""aaa$a_'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """aaa$a_"
+SELECT CAST(parse_ident('"-\t\ta1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""-\t\ta1"
+SELECT CAST(parse_ident('-$""-.aa1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-$""-.aa1"
+SELECT CAST(parse_ident('.".. _.B'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".".. _.B"
+SELECT CAST(parse_ident('""B$."'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """B$.""
+SELECT CAST(parse_ident('B_."""-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B_."""-"
+SELECT CAST(parse_ident('"" $.\t.\t1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """ $.\t.\t1"
+SELECT CAST(parse_ident('_1-'::text, 'f'::boolean) AS text)	{_1}
+SELECT CAST(parse_ident('1_B""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1_B"""
+SELECT CAST(parse_ident('$..\t""B'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$..\t""B"
+SELECT CAST(parse_ident('BÉ'::text, 'f'::boolean) AS text)	{bÉ}
+SELECT CAST(parse_ident('a"" .\t'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident(' "\t$\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "\t$\t"
+SELECT CAST(parse_ident('\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t"
+SELECT CAST(parse_ident('B1a $"É'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B1a $"É"
+SELECT CAST(parse_ident('-1$a-"a'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-1$a-"a"
+SELECT CAST(parse_ident('B" "\t$"$'::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('a"  "É'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a"  "É"
+SELECT CAST(parse_ident('É..'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É.."
+SELECT CAST(parse_ident('B. '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B. "
+SELECT CAST(parse_ident('-1-É '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-1-É "
+SELECT CAST(parse_ident('"\t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""\t"
+SELECT CAST(parse_ident('-  '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-  "
+SELECT CAST(parse_ident('"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """
+SELECT CAST(parse_ident('B\t\t$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B\t\t$"
+SELECT CAST(parse_ident('1_--'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1_--"
+SELECT CAST(parse_ident('_'::text, 't'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('$$.a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$$.a"
+SELECT CAST(parse_ident('.a "-_.\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".a "-_.\t"
+SELECT CAST(parse_ident('"\t1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""\t1"
+SELECT CAST(parse_ident('É1"""É._'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É1"""É._"
+SELECT CAST(parse_ident('..'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".."
+SELECT CAST(parse_ident('BÉ.$-a"\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "BÉ.$-a"\t"
+SELECT CAST(parse_ident('B"a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B"a"
+SELECT CAST(parse_ident('1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1"
+SELECT CAST(parse_ident(' .'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " ."
+SELECT CAST(parse_ident('B-ÉBa.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B-ÉBa."
+SELECT CAST(parse_ident('"_"'::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('_""$"Ba '::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('B'::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('BB.a".'::text, 'f'::boolean) AS text)	{bb,a}
+SELECT CAST(parse_ident('-a_. ..'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-a_. .."
+SELECT CAST(parse_ident('\t.ÉB\t_'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t.ÉB\t_"
+SELECT CAST(parse_ident('"BÉB'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""BÉB"
+SELECT CAST(parse_ident('\tÉ"" $1.'::text, 'f'::boolean) AS text)	{É}
+SELECT CAST(parse_ident('._É\t_..'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "._É\t_.."
+SELECT CAST(parse_ident('.a_."\t-""B'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".a_."\t-""B"
+SELECT CAST(parse_ident('a  '::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('É""_B'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É""_B"
+SELECT CAST(parse_ident('$""._""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$""._"""
+SELECT CAST(parse_ident('$.1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$.1"
+SELECT CAST(parse_ident('1\tÉ.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1\tÉ."
+SELECT CAST(parse_ident('..-ÉÉ$1 '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "..-ÉÉ$1 "
+SELECT CAST(parse_ident('É.-"B'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É.-"B"
+SELECT CAST(parse_ident('-_"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-_""
+SELECT CAST(parse_ident('__B11"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "__B11""
+SELECT CAST(parse_ident('.B$a.. '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".B$a.. "
+SELECT CAST(parse_ident('- -'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "- -"
+SELECT CAST(parse_ident('$..a\t"\t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$..a\t"\t"
+SELECT CAST(parse_ident('-$1_"""_'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-$1_"""_"
+SELECT CAST(parse_ident('$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$"
+SELECT CAST(parse_ident('""\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """\t"
+SELECT CAST(parse_ident('\t1"B".'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t1"B"."
+SELECT CAST(parse_ident('ÉaB'::text, 'f'::boolean) AS text)	{Éab}
+SELECT CAST(parse_ident('$\ta.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$\ta."
+SELECT CAST(parse_ident('a.11"""".'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a.11""""."
+SELECT CAST(parse_ident('B ._1'::text, 'f'::boolean) AS text)	{b,_1}
+SELECT CAST(parse_ident('1"ÉÉ_B.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1"ÉÉ_B."
+SELECT CAST(parse_ident('1"B"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1"B""
+SELECT CAST(parse_ident('ÉÉ"\t_'::text, 'f'::boolean) AS text)	{ÉÉ}
+SELECT CAST(parse_ident('a-_1B-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a-_1B-"
+SELECT CAST(parse_ident('$B'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$B"
+SELECT CAST(parse_ident('.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('-B '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-B "
+SELECT CAST(parse_ident(' "a É1\tÉ.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "a É1\tÉ."
+SELECT CAST(parse_ident('-"B"""""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-"B""""""
+SELECT CAST(parse_ident('"".a""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """.a"""
+SELECT CAST(parse_ident('\tÉ...""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\tÉ..."""
+SELECT CAST(parse_ident('_B".'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_B"."
+SELECT CAST(parse_ident('-1$"1"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-1$"1""
+SELECT CAST(parse_ident('11$.\t$\t-'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "11$.\t$\t-"
+SELECT CAST(parse_ident('_ '::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('"_""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""_"""
+SELECT CAST(parse_ident('"""-$'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"-$"
+SELECT CAST(parse_ident('."'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".""
+SELECT CAST(parse_ident('"$_$a__'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""$_$a__"
+SELECT CAST(parse_ident('.$"É '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".$"É "
+SELECT CAST(parse_ident('""_a '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """_a "
+SELECT CAST(parse_ident('\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t"
+SELECT CAST(parse_ident('_-'::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('.1"1\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".1"1\t"
+SELECT CAST(parse_ident(' \t"  É'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " \t"  É"
+SELECT CAST(parse_ident('".'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""."
+SELECT CAST(parse_ident('1 .1"ÉÉ'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1 .1"ÉÉ"
+SELECT CAST(parse_ident('""".É'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """".É"
+SELECT CAST(parse_ident('_ B-B$\tÉ '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_ B-B$\tÉ "
+SELECT CAST(parse_ident('1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1"
+SELECT CAST(parse_ident('_"1'::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('--$.\t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "--$.\t"
+SELECT CAST(parse_ident('"-'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""-"
+SELECT CAST(parse_ident('É_-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É_-"
+SELECT CAST(parse_ident('.""É.É\t.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".""É.É\t."
+SELECT CAST(parse_ident('B'::text, 't'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('É""""a a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É""""a a"
+SELECT CAST(parse_ident('É1"_.1$ '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É1"_.1$ "
+SELECT CAST(parse_ident(''::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""
+SELECT CAST(parse_ident('a'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('É 1 "B'::text, 'f'::boolean) AS text)	{É}
+SELECT CAST(parse_ident('._""1É'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "._""1É"
+SELECT CAST(parse_ident('a'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1"
+SELECT CAST(parse_ident('É$'::text, 'f'::boolean) AS text)	{É$}
+SELECT CAST(parse_ident('_"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_""
+SELECT CAST(parse_ident('" '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "" "
+SELECT CAST(parse_ident('1B-'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1B-"
+SELECT CAST(parse_ident('-É""""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-É"""""
+SELECT CAST(parse_ident('1""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1"""
+SELECT CAST(parse_ident('a ""É1""'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('1-"É""1-.É'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1-"É""1-.É"
+SELECT CAST(parse_ident('$.\t_.B'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$.\t_.B"
+SELECT CAST(parse_ident('"\tB""a '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""\tB""a "
+SELECT CAST(parse_ident('""É"-'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """É"-"
+SELECT CAST(parse_ident('B $-É."_'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B $-É."_"
+SELECT CAST(parse_ident('$a\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$a\t"
+SELECT CAST(parse_ident('aÉ$'::text, 'f'::boolean) AS text)	{aÉ$}
+SELECT CAST(parse_ident('\t.\t""$.$a1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t.\t""$.$a1"
+SELECT CAST(parse_ident('"-""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""-"""
+SELECT CAST(parse_ident('$B.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$B."
+SELECT CAST(parse_ident('-."".-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-."".-"
+SELECT CAST(parse_ident('BÉBBÉ1'::text, 't'::boolean) AS text)	{bÉbbÉ1}
+SELECT CAST(parse_ident('.$1"""$_ '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".$1"""$_ "
+SELECT CAST(parse_ident('"a..1"É""_'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""a..1"É""_"
+SELECT CAST(parse_ident('$.B$-"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$.B$-""
+SELECT CAST(parse_ident('\tÉ_'::text, 'f'::boolean) AS text)	{É_}
+SELECT CAST(parse_ident('"-'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""-"
+SELECT CAST(parse_ident('_a""-"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_a""-""
+SELECT CAST(parse_ident('a1 '::text, 't'::boolean) AS text)	{a1}
+SELECT CAST(parse_ident('B'::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident(' 1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " 1"
+SELECT CAST(parse_ident('a.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a."
+SELECT CAST(parse_ident('$.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$."
+SELECT CAST(parse_ident(' ""$Éa_1\t.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " ""$Éa_1\t."
+SELECT CAST(parse_ident('.1"$'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".1"$"
+SELECT CAST(parse_ident('\t$"B_".É'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t$"B_".É"
+SELECT CAST(parse_ident('a"BÉ'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a"BÉ"
+SELECT CAST(parse_ident('$\t"".""a.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$\t"".""a."
+SELECT CAST(parse_ident('B..'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B.."
+SELECT CAST(parse_ident('aa"É-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "aa"É-"
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('aa_a'::text, 'f'::boolean) AS text)	{aa_}
+SELECT CAST(parse_ident('1a.B\t1.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1a.B\t1."
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('.a.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".a."
+SELECT CAST(parse_ident('""a"_B.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """a"_B."
+SELECT CAST(parse_ident('\t..-"""".$\t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t..-"""".$\t"
+SELECT CAST(parse_ident('\t""""a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t""""a"
+SELECT CAST(parse_ident('$" $'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$" $"
+SELECT CAST(parse_ident('Ba'::text, 't'::boolean) AS text)	{ba}
+SELECT CAST(parse_ident('B$-"'::text, 'f'::boolean) AS text)	{b$}
+SELECT CAST(parse_ident('_"- .\ta_'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_"- .\ta_"
+SELECT CAST(parse_ident('B'::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('.""""\t$Ba$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".""""\t$Ba$"
+SELECT CAST(parse_ident('É '::text, 'f'::boolean) AS text)	{É}
+SELECT CAST(parse_ident('-'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-"
+SELECT CAST(parse_ident('_a\tB'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_a\tB"
+SELECT CAST(parse_ident('""""" .B 1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """""" .B 1"
+SELECT CAST(parse_ident('a""'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('É.\tB."'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É.\tB.""
+SELECT CAST(parse_ident('$É'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$É"
+SELECT CAST(parse_ident('É"_Éaa""'::text, 'f'::boolean) AS text)	{É}
+SELECT CAST(parse_ident('.É-_.""B'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".É-_.""B"
+SELECT CAST(parse_ident('_-"""$aB$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_-"""$aB$"
+SELECT CAST(parse_ident('1a 11.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1a 11."
+SELECT CAST(parse_ident('1"\t""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1"\t"""
+SELECT CAST(parse_ident('$$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$$"
+SELECT CAST(parse_ident('_aÉ.$ \t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_aÉ.$ \t"
+SELECT CAST(parse_ident('""\tB'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """\tB"
+SELECT CAST(parse_ident('""_É $'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """_É $"
+SELECT CAST(parse_ident('É B\t1$_"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É B\t1$_""
+SELECT CAST(parse_ident(' "".'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " ""."
+SELECT CAST(parse_ident('_\t._-"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_\t._-""
+SELECT CAST(parse_ident('\ta'::text, 't'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('- 1$$É1"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "- 1$$É1""
+SELECT CAST(parse_ident('.B.B.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".B.B."
+SELECT CAST(parse_ident('_'::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('a'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident(' "a'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "a"
+SELECT CAST(parse_ident('.1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".1"
+SELECT CAST(parse_ident('_"  1.'::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('BB"a$.'::text, 'f'::boolean) AS text)	{bb}
+SELECT CAST(parse_ident('1aB___"\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1aB___"\t"
+SELECT CAST(parse_ident('\t\t1""$-""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t\t1""$-"""
+SELECT CAST(parse_ident(' ._.\t"_.B'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " ._.\t"_.B"
+SELECT CAST(parse_ident('._'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "._"
+SELECT CAST(parse_ident('""É-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """É-"
+SELECT CAST(parse_ident('a\ta-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a\ta-"
+SELECT CAST(parse_ident('$""$'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$""$"
+SELECT CAST(parse_ident('..\tÉ """"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "..\tÉ """""
+SELECT CAST(parse_ident('Ba."1B.-'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "Ba."1B.-"
+SELECT CAST(parse_ident('\t..B$"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t..B$""
+SELECT CAST(parse_ident('\t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t"
+SELECT CAST(parse_ident('-\t.a-_'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-\t.a-_"
+SELECT CAST(parse_ident('B  ._'::text, 'f'::boolean) AS text)	{b,_}
+SELECT CAST(parse_ident('-""BB.""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-""BB."""
+SELECT CAST(parse_ident('.. BÉB'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".. BÉB"
+SELECT CAST(parse_ident('"".'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """."
+SELECT CAST(parse_ident('$$"""$'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$$"""$"
+SELECT CAST(parse_ident('".-'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "".-"
+SELECT CAST(parse_ident('-.BB\t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-.BB\t"
+SELECT CAST(parse_ident('$$ "'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$$ ""
+SELECT CAST(parse_ident('_a- "a '::text, 'f'::boolean) AS text)	{_a}
+SELECT CAST(parse_ident('..$""\t\t1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "..$""\t\t1"
+SELECT CAST(parse_ident('ÉaBB$ _-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "ÉaBB$ _-"
+SELECT CAST(parse_ident(' B'::text, 't'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('B'::text, 't'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('$""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$"""
+SELECT CAST(parse_ident('BÉ'::text, 'f'::boolean) AS text)	{bÉ}
+SELECT CAST(parse_ident('"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """
+SELECT CAST(parse_ident('É_""""É'::text, 'f'::boolean) AS text)	{É_}
+SELECT CAST(parse_ident('_1'::text, 't'::boolean) AS text)	{_1}
+SELECT CAST(parse_ident('$'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$"
+SELECT CAST(parse_ident('B"-_É"$..'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B"-_É"$.."
+SELECT CAST(parse_ident('.1$$É_-B'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".1$$É_-B"
+SELECT CAST(parse_ident('.É _"" '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".É _"" "
+SELECT CAST(parse_ident('.a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".a"
+SELECT CAST(parse_ident('_"Ba_B""-'::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('aBBB"""'::text, 'f'::boolean) AS text)	{abbb}
+SELECT CAST(parse_ident('1B1_"$""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1B1_"$"""
+SELECT CAST(parse_ident('"$"". '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""$"". "
+SELECT CAST(parse_ident('"._"_B"$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""._"_B"$"
+SELECT CAST(parse_ident('É'::text, 't'::boolean) AS text)	{É}
+SELECT CAST(parse_ident('É'::text, 't'::boolean) AS text)	{É}
+SELECT CAST(parse_ident('1a-'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1a-"
+SELECT CAST(parse_ident('\ta\t.É'::text, 'f'::boolean) AS text)	{a,É}
+SELECT CAST(parse_ident(' .1B"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " .1B""
+SELECT CAST(parse_ident('_'::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('\t""""a a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t""""a a"
+SELECT CAST(parse_ident('B$"" '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B$"" "
+SELECT CAST(parse_ident('1\t$'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1\t$"
+SELECT CAST(parse_ident('."" \t_..'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."" \t_.."
+SELECT CAST(parse_ident('a""a"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a""a""
+SELECT CAST(parse_ident('_1-"É.$\t1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_1-"É.$\t1"
+SELECT CAST(parse_ident('$.\tB'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$.\tB"
+SELECT CAST(parse_ident('\t""__ÉB'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t""__ÉB"
+SELECT CAST(parse_ident('""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"
+SELECT CAST(parse_ident('\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t"
+SELECT CAST(parse_ident('"-.B._1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""-.B._1"
+SELECT CAST(parse_ident('_""-'::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """
+SELECT CAST(parse_ident('_.B..'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_.B.."
+SELECT CAST(parse_ident(' $.É""".'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " $.É"""."
+SELECT CAST(parse_ident('aaB'::text, 'f'::boolean) AS text)	{aab}
+SELECT CAST(parse_ident('.\t.1""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".\t.1"""
+SELECT CAST(parse_ident('"$"""a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""$"""a"
+SELECT CAST(parse_ident('"".$_-a '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """.$_-a "
+SELECT CAST(parse_ident('a$".-'::text, 'f'::boolean) AS text)	{a$}
+SELECT CAST(parse_ident('_..Éaa \t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "_..Éaa \t"
+SELECT CAST(parse_ident('""\ta-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """\ta-"
+SELECT CAST(parse_ident('-1\t11\t\t."'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-1\t11\t\t.""
+SELECT CAST(parse_ident('-"\t"" '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-"\t"" "
+SELECT CAST(parse_ident('"""1a'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"1a"
+SELECT CAST(parse_ident(' É'::text, 't'::boolean) AS text)	{É}
+SELECT CAST(parse_ident('B$".a"a_.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B$".a"a_."
+SELECT CAST(parse_ident('É".-"_'::text, 'f'::boolean) AS text)	{É}
+SELECT CAST(parse_ident('"$a$"'::text, 't'::boolean) AS text)	{$a$}
+SELECT CAST(parse_ident('. B'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ". B"
+SELECT CAST(parse_ident('" ..'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "" .."
+SELECT CAST(parse_ident('""Ba\t-B'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """Ba\t-B"
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('_'::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('"""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """""
+SELECT CAST(parse_ident('"..""a$'::text, 'f'::boolean) AS text)	{..}
+SELECT CAST(parse_ident('1."Ba- '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1."Ba- "
+SELECT CAST(parse_ident('"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """
+SELECT CAST(parse_ident(' '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "
+SELECT CAST(parse_ident('_B'::text, 't'::boolean) AS text)	{_b}
+SELECT CAST(parse_ident('a"É.B$"-'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('1\t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1\t"
+SELECT CAST(parse_ident('B\t"". '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "B\t"". "
+SELECT CAST(parse_ident(' ""_""""-1a\t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " ""_""""-1a\t"
+SELECT CAST(parse_ident('a\ta$'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('1-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1-"
+SELECT CAST(parse_ident('1-""$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1-""$"
+SELECT CAST(parse_ident('"_ _"a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""_ _"a"
+SELECT CAST(parse_ident(' "-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "-"
+SELECT CAST(parse_ident('a$$\t"1'::text, 'f'::boolean) AS text)	{a$$}
+SELECT CAST(parse_ident('$"""-.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$"""-."
+SELECT CAST(parse_ident('"..""""1\t""1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ""..""""1\t""1"
+SELECT CAST(parse_ident('."1.B1\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."1.B1\t"
+SELECT CAST(parse_ident('-B"1\t1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-B"1\t1"
+SELECT CAST(parse_ident('É"\t'::text, 'f'::boolean) AS text)	{É}
+SELECT CAST(parse_ident(' ""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " """
+SELECT CAST(parse_ident('.- ""a$"'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".- ""a$""
+SELECT CAST(parse_ident('""."""""-\t'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """."""""-\t"
+SELECT CAST(parse_ident('1B.-""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1B.-"""
+SELECT CAST(parse_ident('""1 - '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """1 - "
+SELECT CAST(parse_ident('"""'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """""
+SELECT CAST(parse_ident('"""".$".1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: """"".$".1"
+SELECT CAST(parse_ident('. B"É_'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ". B"É_"
+SELECT CAST(parse_ident('É"_.ÉaB'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É"_.ÉaB"
+SELECT CAST(parse_ident('1.  a$.-'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1.  a$.-"
+SELECT CAST(parse_ident('1É1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1É1"
+SELECT CAST(parse_ident('..a\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "..a\t"
+SELECT CAST(parse_ident('1.É-"\t.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1.É-"\t."
+SELECT CAST(parse_ident('É1$'::text, 'f'::boolean) AS text)	{É1$}
+SELECT CAST(parse_ident('-BB-_1a'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-BB-_1a"
+SELECT CAST(parse_ident('$-B\t1 """a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$-B\t1 """a"
+SELECT CAST(parse_ident('-a'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-a"
+SELECT CAST(parse_ident('.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('É"-"..'::text, 'f'::boolean) AS text)	{É}
+SELECT CAST(parse_ident('a. $$'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "a. $$"
+SELECT CAST(parse_ident('a É-'::text, 'f'::boolean) AS text)	{a}
+SELECT CAST(parse_ident('.B\t$1'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".B\t$1"
+SELECT CAST(parse_ident('_"B .'::text, 'f'::boolean) AS text)	{_}
+SELECT CAST(parse_ident('.""B""'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".""B"""
+SELECT CAST(parse_ident('a_É\tBÉ"""'::text, 'f'::boolean) AS text)	{a_É}
+SELECT CAST(parse_ident('- .. B'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "- .. B"
+SELECT CAST(parse_ident('É.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "É."
+SELECT CAST(parse_ident('B'::text, 'f'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('$"É'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$"É"
+SELECT CAST(parse_ident('.a"'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: ".a""
+SELECT CAST(parse_ident('."\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."\t"
+SELECT CAST(parse_ident(' '::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "
+SELECT CAST(parse_ident('aa_'::text, 't'::boolean) AS text)	{aa_}
+SELECT CAST(parse_ident('$_.$ _'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$_.$ _"
+SELECT CAST(parse_ident('""'::text, 'f'::boolean) AS text)	{""}
+SELECT CAST(parse_ident('$ÉÉBÉ\t.'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "$ÉÉBÉ\t."
+SELECT CAST(parse_ident('1_$.\t-""É'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1_$.\t-""É"
+SELECT CAST(parse_ident('1.-\t"B'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "1.-\t"B"
+SELECT CAST(parse_ident(' '::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: " "
+SELECT CAST(parse_ident('\t ""1B\t1'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "\t ""1B\t1"
+SELECT CAST(parse_ident('B'::text, 't'::boolean) AS text)	{b}
+SELECT CAST(parse_ident('.'::text, 'f'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "."
+SELECT CAST(parse_ident('-a.""\t\t'::text, 't'::boolean) AS text)	ERROR 22023 string is not a valid identifier: "-a.""\t\t"

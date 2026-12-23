@@ -3,9 +3,11 @@
 //! whose columns it reads, never into the nullable side of an outer join; a conjunct that is
 //! strict on an outer join's nullable side (it cannot be true when that side's columns are all
 //! null) turns the join inner first; an inner join's conjuncts reading both sides join its
-//! condition.
+//! condition; a conjunct over the keys of a grouping, a `HAVING` without aggregates, moves below it
+//! as in `subquery_planner`, so that no aggregate sees the rows of a group that is not asked for.
 
-use crate::ir::{BoolTest, ColId, Expr, JoinKind, Rel};
+use super::subquery::holds_subquery;
+use crate::ir::{AggCall, BoolTest, ColId, Expr, JoinKind, Rel};
 
 fn conjuncts(e: Expr, out: &mut Vec<Expr>) {
     match e {
@@ -143,8 +145,55 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
             };
             filter(rel, above)
         }
+        Rel::Aggregate {
+            input,
+            groups,
+            aggs,
+        } => {
+            let (mut below, mut above) = (Vec::new(), Vec::new());
+            for p in preds {
+                match over_input(&p, &groups, &aggs) {
+                    Some(b) => {
+                        below.push(b);
+                        // Without `GROUP BY` there is a group even of no rows.
+                        if groups.is_empty() {
+                            above.push(p);
+                        }
+                    }
+                    None => above.push(p),
+                }
+            }
+            let rel = Rel::Aggregate {
+                input: Box::new(push_filter(*input, below)),
+                groups,
+                aggs,
+            };
+            filter(rel, above)
+        }
         other => filter(push(other), preds),
     }
+}
+
+/// `pred`, which filters a grouping, over the grouping's input: with each key in place of its
+/// column. `None` if it has to stay: it reads an aggregate, or its value or cost is not that of
+/// one evaluation for each row (a volatile function, a subquery that
+/// is not computed once before).
+fn over_input(pred: &Expr, groups: &[(ColId, Expr)], aggs: &[(ColId, AggCall)]) -> Option<Expr> {
+    fn put(e: &mut Expr, groups: &[(ColId, Expr)]) {
+        if let Expr::Col { id, .. } = e
+            && let Some((_, key)) = groups.iter().find(|(k, _)| k == id)
+        {
+            *e = key.clone();
+            return;
+        }
+        e.children_mut().into_iter().for_each(|c| put(c, groups));
+    }
+    if cols(pred).iter().any(|c| aggs.iter().any(|(a, _)| a == c)) {
+        return None;
+    }
+    let mut below = pred.clone();
+    put(&mut below, groups);
+    (!below.is_volatile() && !holds_subquery(&below)).then_some(below)
 }
 
 /// A join with `above` filtering its result, conjuncts moved down where they may go.

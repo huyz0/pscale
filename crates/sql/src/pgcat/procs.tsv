@@ -1,4 +1,5 @@
 # Postgres 17.12 pg_catalog, by scripts/pg-oracle.py catalog. Do not edit.
+89	version		25	f	s	t	0	f		
 274	timeofday		25	f	v	t	0	f		
 320	width_bucket	701,701,701,23	23	f	i	t	0	f		
 376	string_to_array	25,25,25	1009	f	i	f	0	f		
@@ -94,6 +95,7 @@
 1200	interval	1186,23	1186	f	i	t	0	f		
 1217	date_trunc	25,1184	1184	f	s	t	0	f		
 1218	date_trunc	25,1186	1186	f	i	t	0	f		
+1268	parse_ident	25,16	1009	f	i	t	0	f	str,strict	true
 1271	overlaps	1266,1266,1266,1266	16	f	i	f	0	f		
 1273	date_part	25,1266	701	f	i	t	0	f		
 1282	quote_ident	25	25	f	i	t	0	f		
@@ -281,6 +283,8 @@
 2070	timezone	1186,1114	1184	f	i	t	0	f		
 2073	substring	25,25	25	f	i	t	0	f		
 2074	substring	25,25,25	25	f	i	t	0	f		
+2077	current_setting	25	25	f	s	t	0	f		
+2078	set_config	25,25,16	25	f	v	f	0	f		
 2084	pg_show_all_settings		2249	f	s	t	0	t		
 2085	substr	17,23,23	17	f	i	t	0	f		
 2086	substr	17,23	17	f	i	t	0	f		
@@ -365,6 +369,7 @@
 2282	pg_get_backend_memory_contexts		2249	f	v	t	0	t		
 2284	regexp_replace	25,25,25	25	f	i	t	0	f		
 2285	regexp_replace	25,25,25,25	25	f	i	t	0	f		
+2288	pg_size_pretty	20	25	f	i	t	0	f		
 2289	pg_options_to_table	1009	2249	f	s	t	0	t	options_array	
 2306	pg_stat_get_slru		2249	f	s	f	0	t		
 2308	ceil	701	701	f	i	t	0	f		
@@ -391,6 +396,7 @@
 2556	pg_tablespace_databases	26	26	f	s	t	0	t		
 2599	pg_timezone_abbrevs		2249	f	s	t	0	t		
 2625	pg_ls_dir	25	25	f	v	t	0	t		
+2626	pg_sleep	701	2278	f	v	t	0	f		
 2627	inetnot	869	869	f	i	t	0	f		
 2628	inetand	869,869	869	f	i	t	0	f		
 2629	inetor	869,869	869	f	i	t	0	f		
@@ -496,6 +502,7 @@
 3146	macaddr_or	829,829	829	f	i	t	0	f		
 3153	array_to_json	2277	114	f	s	t	0	f		
 3154	array_to_json	2277,16	114	f	s	t	0	f		
+3166	pg_size_pretty	1700	25	f	i	t	0	f		
 3167	array_remove	5078,5077	5078	f	i	f	0	f		
 3168	array_replace	5078,5077,5077	5078	f	i	f	0	f		
 3175	json_agg	2283	114	a	s	f	0	f		
@@ -534,6 +541,7 @@
 3278	array_position	5078,5077,23	23	f	i	f	0	f		
 3279	array_positions	5078,5077	1007	f	i	f	0	f		
 3281	scale	1700	23	f	i	t	0	f		
+3294	current_setting	25,16	25	f	s	t	0	f		
 3297	pg_ls_dir	25,16,16	25	f	v	t	0	t		
 3301	jsonb_concat	3802,3802	3802	f	i	t	0	f		
 3302	jsonb_delete	3802,25	3802	f	i	t	0	f		
@@ -544,6 +552,7 @@
 3318	pg_stat_get_progress_info	25	2249	f	s	t	0	t	cmdtype	
 3322	unnest	3614	2249	f	i	t	0	t	tsvector	
 3329	pg_show_all_file_settings		2249	f	v	t	0	t		
+3334	pg_size_bytes	25	20	f	i	t	0	f		
 3343	jsonb_delete	3802,1009	3802	f	i	t	25	f	from_json,path_elems	
 3353	pg_ls_logdir		2249	f	v	t	0	t		
 3354	pg_ls_waldir		2249	f	v	t	0	t		
@@ -601,6 +610,8 @@
 3849	upper	3831	2283	f	i	t	0	f		
 3931	jsonb_object_keys	3802	25	f	i	t	0	t		
 3932	jsonb_each_text	3802	2249	f	i	t	0	t	from_json	
+3935	pg_sleep_for	1186	2278	f	v	t	0	f		
+3936	pg_sleep_until	1184	2278	f	v	t	0	f		
 3940	jsonb_extract_path_text	3802,1009	25	f	i	t	25	f	from_json,path_elems	
 3947	json_object_field	114,25	114	f	i	t	0	f	from_json,field_name	
 3948	json_object_field_text	114,25	25	f	i	t	0	f	from_json,field_name	
@@ -616,6 +627,13 @@
 3961	json_populate_recordset	2283,114,16	2283	f	s	f	0	t	base,from_json,use_json_as_text	false
 3968	json_typeof	114	25	f	i	t	0	f		
 3969	json_array_elements_text	114	25	f	i	t	0	t	from_json	
+3972	percentile_disc	701,2283	2283	a	i	f	0	f		
+3974	percentile_cont	701,701	701	a	i	f	0	f		
+3976	percentile_cont	701,1186	1186	a	i	f	0	f		
+3978	percentile_disc	1022,2283	2277	a	i	f	0	f		
+3980	percentile_cont	1022,701	1022	a	i	f	0	f		
+3982	percentile_cont	1022,1186	1187	a	i	f	0	f		
+3984	mode	2283	2283	a	i	f	0	f		
 3986	rank	2276	20	a	i	f	2276	f		
 3988	percent_rank	2276	701	a	i	f	2276	f		
 3990	cume_dist	2276	701	a	i	f	2276	f		
@@ -640,6 +658,9 @@
 4190	min	3220	3220	a	i	f	0	f		
 4235	lower	4537	2283	f	i	t	0	f		
 4236	upper	4537	2283	f	i	t	0	f		
+4350	normalize	25,25	25	f	i	t	0	f		'NFC'::text
+4351	is_normalized	25,25	16	f	i	t	0	f		'NFC'::text
+4549	unicode_version		25	f	i	t	0	f		
 4568	pg_event_trigger_ddl_commands		2249	f	s	t	0	t		
 5029	pg_ls_tmpdir		2249	f	v	t	0	t		
 5030	pg_ls_tmpdir	26	2249	f	v	t	0	t	tablespace	
@@ -658,6 +679,7 @@
 5099	max	5069	5069	a	i	f	0	f		
 5100	min	5069	5069	a	i	f	0	f		
 6014	pg_show_replication_origin_status		2249	f	v	f	0	t		
+6105	unicode_assigned	25	16	f	i	t	0	f		
 6118	pg_stat_get_subscription	26	2249	f	s	f	0	t	subid	
 6119	pg_get_publication_tables	1009	2249	f	s	t	25	t	pubname	
 6159	pg_get_catalog_foreign_keys		2249	f	s	t	0	t		

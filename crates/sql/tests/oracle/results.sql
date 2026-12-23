@@ -1302,6 +1302,146 @@ select x from u where x > 1000 and case when x = 1 then 1 / 0 end = x
 --# rows
 select case when a > 100 then 1 / 0 end from t where a < 3
 --# rows
+select greatest(a, 2), least(a, null, 2), greatest(null, null) from t order by a, b
+--# rows
+select greatest(1, 2.5), least(1.50, 1.5), greatest('a', 'B'), least(1::int2, 2::int8)
+--# rows
+select greatest('NaN'::float8, 1), least('NaN'::float8, 1), greatest(1.0, 1.00), least(date '2020-01-01', timestamp '2019-05-05 01:00')
+--# rows
+select sum(greatest(a, 0)), max(least(a, 3)) from t where greatest(a, 1) > 0
+--# rows
+select count(*) from t where least(a, 1 / nullif(a, a)) is null
+--# rows
+select greatest(1, 1 / 0)
+--# rows
+select case a when 1 then 'one' when 2 then 'two' else 'more' end, coalesce(nullif(a, 1), -1) from t order by a, b
+--# rows
+select normalize('é'), normalize(U&'e\0301', nfc), normalize('ﬁ', nfkd), 'é' is normalized, U&'e\0301' is not nfc normalized
+--# rows
+select parse_ident('"Some".thing'), (parse_ident('a.b', false))[2]
+--# rows
+select pg_size_pretty(123456789::int8), pg_size_pretty(1e15), pg_size_bytes('1.5 GB'), unicode_version(), unicode_assigned('a')
+--# rows
+select percentile_cont(0.5) within group (order by b), percentile_disc(0.5) within group (order by b), mode() within group (order by b) from t
+--# rows
+select percentile_cont(0.25) within group (order by a desc), percentile_disc(0.25) within group (order by a desc), percentile_disc(0) within group (order by a), percentile_disc(1) within group (order by a) from t
+--# rows
+select f, percentile_cont(0.3) within group (order by a), percentile_disc(0.3) within group (order by c), mode() within group (order by c desc) from t group by f
+--# rows
+select percentile_cont(array[0, 0.25, null, 1, 0.5]) within group (order by a), percentile_disc(array[[0.9, 0.1], [null, 0.5]]) within group (order by c) from t
+--# rows
+select percentile_disc('{}') within group (order by c), percentile_cont(null::float8[]) within group (order by a), percentile_cont(null::float8) within group (order by a) from t
+--# rows
+select percentile_disc('[2:3]={0.5,1}'::float8[]) within group (order by d) from t
+--# rows
+select percentile_cont(array[0.05,0.1,0.15,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.95]) within group (order by a), percentile_disc(array[0.95,0.1,0.15,0.2,0.3,0.4,0.5,0.6,0.7,0.8]) within group (order by g) from t
+--# rows
+select percentile_cont(0.5) within group (order by iv), percentile_cont('{0,0.3,1}') within group (order by iv), mode() within group (order by iv) from m where iv < 'infinity' and iv > '-infinity'
+--# rows
+select percentile_cont(0.5) within group (order by a), percentile_disc(0.5) within group (order by a), mode() within group (order by a), percentile_disc('{0.5}') within group (order by a) from t where a > 100
+--# rows
+select percentile_disc(2) within group (order by a) from t where false
+--# rows
+select percentile_disc('{2}') within group (order by a) from t where false
+--# rows
+select percentile_disc('{0.5,-0.1,3}') within group (order by a) from t
+--# rows
+select percentile_cont(1.5) within group (order by a) from t
+--# rows
+select percentile_cont('NaN'::float8) within group (order by a) from t
+--# rows
+select percentile_disc('-Infinity'::float8) within group (order by a) from t
+--# rows
+select b, percentile_disc(0.5) within group (order by a) filter (where a > 3) from t group by b
+--# rows
+select x, percentile_cont(x / 10.0) within group (order by z) from u group by x
+--# rows
+select x, percentile_cont(x) within group (order by z) from u group by x
+--# rows
+select x, percentile_cont(0.5) within group (order by z) + sum(z) from u group by x having percentile_disc(0.5) within group (order by z) > 5
+--# rows
+select b, sum(1 / (b - 10)) from t group by b having b > 10 order by b
+--# rows
+select b % 100, count(*), max(100 / (b % 100 - 10)) from t group by b % 100 having b % 100 > 11 and count(*) > 0 order by 1
+--# rows
+select b, percentile_disc(b / 100.0) within group (order by a) from t where b < 200 group by b having b between 0 and 50 order by b
+--# rows
+select count(*), sum(a) from t having false
+--# rows
+select count(*), sum(a) from t having null::boolean is null
+--# rows
+select b, count(*) from t group by b having b is null
+--# rows
+select a, x, count(*) from t join u on a = x group by a, x having a > 2 and x < 9 order by a
+--# rows
+select a, y, count(*) from t left join u on a = x group by a, y having y is null order by a
+--# rows
+select a, y, count(*) from t left join u on a = x group by a, y having y > '' order by a
+--# rows
+select b, count(*) from t group by b having b = (select min(b) from t)
+--# rows
+select b, count(*) from t group by b having b in (select z from u) and b > 0 order by b
+--# rows
+select g, count(*) from (select a % 3 as g, b from t) s group by g having g <> 1 order by g
+--# rows
+select b, count(*) from t group by b having 1 / (count(*) - count(*)) > 0 and b < -1000
+--# rows
+select k, mode() within group (order by v), mode() within group (order by d), percentile_disc(0.5) within group (order by a) from r group by k
+--# rows
+select mode() within group (order by v), percentile_disc(0.6) within group (order by v) from s
+--# rows
+select mode() within group (order by b nulls first), mode() within group (order by b desc) from t
+--# rows
+select rank(3) within group (order by a), dense_rank(3) within group (order by a), percent_rank(3) within group (order by a), cume_dist(3) within group (order by a) from t
+--# rows
+select rank(20) within group (order by b), dense_rank(20) within group (order by b), percent_rank(20) within group (order by b), cume_dist(20) within group (order by b) from t
+--# rows
+select rank(20) within group (order by b desc), dense_rank(20) within group (order by b desc nulls last), percent_rank(20) within group (order by b desc), cume_dist(20) within group (order by b desc) from t
+--# rows
+select rank(null) within group (order by b), dense_rank(null) within group (order by b), percent_rank(null) within group (order by b), cume_dist(null) within group (order by b) from t
+--# rows
+select rank(20, 'b') within group (order by b, c), dense_rank(20, 'banana') within group (order by b, c desc), cume_dist(20, 'banana') within group (order by b, c) from t
+--# rows
+select rank(1.5) within group (order by a), rank(1) within group (order by d), rank('b') within group (order by c), dense_rank('x', 1) within group (order by 'y', a) from t
+--# rows
+select rank(1) within group (order by a), dense_rank(1) within group (order by a), percent_rank(1) within group (order by a), cume_dist(1) within group (order by a) from t where false
+--# rows
+select f, rank(2) within group (order by a) filter (where b > 10), percent_rank(5) within group (order by a) from t group by f
+--# rows
+select b, rank(b / 5) within group (order by a) from t group by b
+--# rows
+select f, percentile_disc((select 0.5)) within group (order by a) from t group by f
+--# rows
+select sum(p) from (select percentile_disc(0.5) within group (order by a) as p from t group by b) q
+--# rows
+select a from t where a = (select percentile_disc(0.5) within group (order by x) from u)
+--# rows
+select percentile_disc(0.5) within group (order by '[1]'::json) from t
+--# rows
+select percentile_disc('{0.5}') within group (order by a) from r where k = 1
+--# rows
+select percentile_cont(0.5) within group (order by e), percentile_cont('{0.1,0.9}') within group (order by e) from t where e < 1e10
+--# rows
+select percentile_cont(0.5) within group (order by d), percentile_disc(0.5) within group (order by d) from t
+--# rows
+select greatest('{}'::json, '{}')
+--# rows
+select greatest('1'::json, null)
+--# rows
+select least('{1}'::json[])
+--# rows
+select least('1'::jsonb, '2'), greatest(array[1,2], array[1,3])
+--# rows
+select nullif(20, b), nullif('apple', c), nullif(null, a) from t
+--# rows
+select nullif(1, 1 / a) from t
+--# rows
+select nullif(1, 1 / (a - 1)) from t
+--# rows
+select b, mode() within group (order by c) filter (where a > 8) from t group by b
+--# rows
+select pg_size_bytes('1.000000000000000000000000000000 PB')
+--# rows
 select every(f), bool_and(f), bool_or(f) from t where f is not null
 --# rows
 select +b, -b, -d from t where a < 4

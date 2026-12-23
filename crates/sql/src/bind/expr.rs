@@ -123,7 +123,6 @@ impl Binder<'_> {
             }
             N::SubLink(s) => self.sublink(s),
             N::MinMaxExpr(m) => {
-                // transformMinMaxExpr's typing, then the refusal once analysis ends.
                 let what = if m.op == 1 { "GREATEST" } else { "LEAST" };
                 let args = m
                     .args
@@ -133,8 +132,11 @@ impl Binder<'_> {
                 let locs: Vec<i32> = m.args.iter().map(location).collect();
                 let ty = self.common_type(&args, &locs, what)?;
                 let args = self.coerce_all(args, ty, &locs, what)?;
-                self.refuse_later("GREATEST and LEAST");
-                Ok(Expr::Coalesce { args, ty })
+                Ok(Expr::Extreme {
+                    greatest: m.op == 1,
+                    args,
+                    ty,
+                })
             }
             // CURRENT_DATE, CURRENT_TIMESTAMP, CURRENT_USER and the like.
             N::SqlvalueFunction(f) => self.value_function(f),

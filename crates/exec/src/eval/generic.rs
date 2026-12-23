@@ -1,6 +1,6 @@
 //! Expressions without a dedicated kernel, row by row over the selection
-//! through the scalar evaluator's operations: casts, functions, `CASE`,
-//! `IN`, `COALESCE`, `NULLIF`, `||`, `LIKE`, unary minus.
+//! through the scalar evaluator's operations: casts, functions,
+//! `IN`, `||`, `LIKE`, unary minus.
 
 use std::borrow::Cow;
 

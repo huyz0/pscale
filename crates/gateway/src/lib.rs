@@ -11,6 +11,7 @@ mod command;
 mod dml;
 mod error;
 mod guc;
+mod host;
 mod nets;
 mod options;
 mod pace;

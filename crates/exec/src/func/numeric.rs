@@ -155,7 +155,7 @@ fn pad(x: Numeric, n: i32) -> Result<Numeric> {
 }
 
 /// `div`: the quotient without its fraction.
-fn div(a: Numeric, b: Numeric) -> Result<Numeric> {
+pub(super) fn div(a: Numeric, b: Numeric) -> Result<Numeric> {
     if a.is_nan() || b.is_nan() {
         return Ok(Numeric::NAN);
     }

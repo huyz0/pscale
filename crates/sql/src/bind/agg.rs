@@ -1,11 +1,11 @@
-//! `transformAggregateCall`: aggregates, their `ORDER BY` and `WITHIN GROUP`.
+//! `transformAggregateCall`: aggregates and their `ORDER BY`.
 
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{FuncCall, Node};
 
 use super::{Binder, Clause, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{AggCall, Expr, SortKey};
+use crate::ir::{AggCall, ColId, Expr, SortKey};
 use crate::resolve::{self};
 use crate::types::{self, SqlType, UNKNOWN, is_supported};
 
@@ -18,8 +18,16 @@ impl Binder<'_> {
         if self.scope().in_agg {
             // Postgres finds the inner function first.
             let (args, names) = self.call_args(&f.args)?;
-            let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
-            resolve::named_func(name, &inputs, &names).map_err(|e| self.lookup_error(f, e))?;
+            let mut inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
+            if f.agg_within_group {
+                inputs.extend(self.keys_within(f)?);
+            }
+            let (p, _) =
+                resolve::named_func(name, &inputs, &names).map_err(|e| self.lookup_error(f, e))?;
+            if f.agg_within_group {
+                let split = (args.len(), inputs.len() - args.len());
+                self.check_split(f, p, split, &inputs)?;
+            }
             return Err(self.err_at(
                 SqlState::GROUPING_ERROR,
                 "aggregate function calls cannot be nested",
@@ -39,30 +47,21 @@ impl Binder<'_> {
                 return Err(e);
             }
         };
-        let saved = self.clause;
-        let filter = match f.agg_filter.as_deref() {
-            Some(fl) => {
-                self.clause = Clause::Filter;
-                let r = self
-                    .expr(fl)
-                    .and_then(|e| self.coerce_boolean(e, "FILTER", location(fl)));
-                self.clause = saved;
-                match r {
-                    Ok(e) => Some(e),
-                    Err(e) => {
-                        self.scope().in_agg = false;
-                        return Err(e);
-                    }
-                }
-            }
-            None => None,
-        };
+        let filter = self.agg_filter(f);
         self.scope().in_agg = false;
+        let filter = filter?;
         // `agg(*)` is `agg()`: only count has a zero-argument form, so the lookup below fails
         // for the rest as Postgres's does.
         let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
         let (p, _) =
             resolve::named_func(name, &inputs, &names).map_err(|e| self.lookup_error(f, e))?;
+        if p.direct_args().is_some() {
+            return Err(self.err_at(
+                SqlState::WRONG_OBJECT_TYPE,
+                format!("WITHIN GROUP is required for ordered-set aggregate {name}"),
+                f.location,
+            ));
+        }
         if !names.is_empty() {
             return Err(self.err_at(
                 SqlState::FEATURE_NOT_SUPPORTED,
@@ -112,8 +111,37 @@ impl Binder<'_> {
             distinct: f.agg_distinct,
             order,
             filter,
+            direct: Vec::new(),
             ty,
         };
+        self.add_agg(call)
+    }
+
+    /// An aggregate's `FILTER`.
+    pub(super) fn agg_filter(&mut self, f: &FuncCall) -> SqlResult<Option<Expr>> {
+        let Some(n) = f.agg_filter.as_deref() else {
+            return Ok(None);
+        };
+        let saved = std::mem::replace(&mut self.clause, Clause::Filter);
+        let e = self.expr(n);
+        let e = e.and_then(|e| self.coerce_boolean(e, "FILTER", location(n)));
+        self.clause = saved;
+        e.map(Some)
+    }
+
+    /// `call` as an expression: one of this level's aggregates, or the one there that is it.
+    pub(super) fn add_agg(&mut self, call: AggCall) -> SqlResult<Expr> {
+        let ty = call.ty;
+        // Postgres makes it an aggregate of the query whose columns it reads.
+        let mut read = Vec::new();
+        call.exprs().for_each(|e| e.columns(&mut read));
+        let own = |id: &ColId| {
+            let items = self.scopes.last().map_or(&[][..], |s| &s.items);
+            items.iter().flat_map(|i| &i.cols).any(|c| c.id == *id)
+        };
+        if !read.is_empty() && !read.iter().any(own) {
+            return Err(SqlError::unsupported("an aggregate of an outer query"));
+        }
         let scope = self.scope();
         let index = match scope
             .aggs
@@ -130,7 +158,7 @@ impl Binder<'_> {
     }
 
     /// An argument as the declared type `d` takes it.
-    fn agg_argument(&mut self, e: Expr, d: u32, f: &FuncCall) -> SqlResult<Expr> {
+    pub(super) fn agg_argument(&mut self, e: Expr, d: u32, f: &FuncCall) -> SqlResult<Expr> {
         let target = if d == types::ANY || types::is_polymorphic(d) {
             e.ty().oid
         } else {
@@ -198,41 +226,5 @@ impl Binder<'_> {
         let bound = bind();
         self.scope().in_agg = false;
         bound.map(|()| keys)
-    }
-
-    /// `WITHIN GROUP` on an aggregate of the subset: a plain aggregate cannot take it.
-    pub(super) fn within_group(&mut self, f: &FuncCall, name: &str) -> SqlResult<Expr> {
-        let pg = crate::pgcat::pg();
-        let plain = pg.procs_by_name.get(name).is_some_and(|v| {
-            v.iter()
-                .all(|&i| pg.procs[i].kind != b'a' || pg.procs[i].variadic == 0)
-        });
-        if !plain {
-            return Err(SqlError::unsupported("WITHIN GROUP in aggregates"));
-        }
-        // ParseFuncOrColumn resolves the direct and the ordering arguments together.
-        let mut inputs = Vec::new();
-        self.scope().in_agg = true;
-        let bound = (|| {
-            for a in &f.args {
-                inputs.push(self.expr(a)?.ty().oid);
-            }
-            for o in &f.agg_order {
-                if let Some(N::SortBy(sb)) = inner(o)
-                    && let Some(n) = sb.node.as_deref()
-                {
-                    inputs.push(self.expr(n)?.ty().oid);
-                }
-            }
-            Ok::<(), SqlError>(())
-        })();
-        self.scope().in_agg = false;
-        bound?;
-        resolve::func(name, &inputs).map_err(|e| self.lookup_error(f, e))?;
-        Err(self.err_at(
-            SqlState::WRONG_OBJECT_TYPE,
-            format!("{name} is not an ordered-set aggregate, so it cannot have WITHIN GROUP"),
-            f.location,
-        ))
     }
 }

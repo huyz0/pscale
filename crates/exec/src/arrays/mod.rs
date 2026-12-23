@@ -12,6 +12,7 @@ mod call;
 mod change;
 mod find;
 mod funcs;
+mod ident;
 mod json;
 mod make;
 mod slice;

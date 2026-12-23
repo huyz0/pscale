@@ -1,0 +1,4 @@
+# Postgres 18 pg_catalog (src/include/catalog/pg_proc.dat), written by hand in the form of procs.tsv.
+6428	uuidv4		2950	f	v	t	0	f		
+6429	uuidv7		2950	f	v	t	0	f		
+6430	uuidv7	1186	2950	f	v	t	0	f	shift	

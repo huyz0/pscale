@@ -10,7 +10,7 @@ mod in_list;
 mod typing;
 
 pub use crate::func::Func;
-pub use agg::{AggExpr, AggFunc, JsonAgg, Regr};
+pub use agg::{AggExpr, AggFunc, JsonAgg, Ordered, Regr};
 pub use fold::Folding;
 pub(crate) use typing::binary_type;
 pub use typing::can_cast;
@@ -216,6 +216,13 @@ pub enum Expr {
     },
     /// `COALESCE(args)`: the first non-null.
     Coalesce(Vec<Expr>),
+    /// `GREATEST(args)` or `LEAST(args)`: nulls are passed over.
+    Extreme {
+        /// The largest, not the smallest.
+        greatest: bool,
+        /// Values of one type.
+        args: Vec<Expr>,
+    },
     /// `NULLIF(left, right)`: null when equal, else `left`. A date or a
     /// timestamp may be compared with a wider type of a time.
     NullIf {
@@ -303,6 +310,7 @@ impl Expr {
             | Expr::Or(args)
             | Expr::Func { args, .. }
             | Expr::Array { args, .. }
+            | Expr::Extreme { args, .. }
             | Expr::Coalesce(args) => {
                 args.iter().for_each(|a| a.visit(f));
             }

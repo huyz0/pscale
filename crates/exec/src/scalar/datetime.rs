@@ -76,7 +76,7 @@ pub(super) fn parse_error(e: DtErr, f: Option<&Fields>, datatype: &str, s: &[u8]
             let hint = matches!(e, DtErr::MdFieldOverflow)
                 .then_some("Perhaps you need a different \"datestyle\" setting.");
             ExecError {
-                hint,
+                hint: hint.map(Into::into),
                 ..ExecError::new(
                     SqlState::DatetimeFieldOverflow,
                     format!("date/time field value out of range: \"{s}\""),

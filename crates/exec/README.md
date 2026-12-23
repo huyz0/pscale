@@ -20,7 +20,8 @@ The vectorized executor (OQ-53): what a planned query runs on.
   kernel is tested against.
 - `eval`: vectorized kernels over a selection: dense compare and arithmetic loops with an
   OR-reduced error flag (errors only for selected, valid rows), lazy `AND`/`OR`, `LIKE` matchers;
-  anything else falls back to the scalar evaluator per row. A filter that is a fixed-width column
+  `CASE`, `COALESCE`, `NULLIF`, `GREATEST` and `LEAST` compute each choice for the rows that ask for it
+  (`eval::choose`); anything else falls back to the scalar evaluator per row. A filter that is a fixed-width column
   against a constant, or an `AND` of such, narrows the selection directly (`eval::select`).
 - `func`: the built-in functions, a table keyed by `pg_proc` OID (OQ-66). One line of a module's
   `table!` is a function: a batch kernel and a call on one row from the same body. A new entry is
@@ -34,7 +35,8 @@ The vectorized executor (OQ-53): what a planned query runs on.
   cut-off when a constant `LIMIT` sits on it), `LIMIT`/`OFFSET` and `HashAggregate` (keys hashed a
   column at a time into an open-addressing group table, aggregate states in per-group vectors
   updated a batch at a time; `array_agg`, `string_agg` and any with an `ORDER BY` keep their rows as
-  columns, sort them once and deal them to the groups; `tests/agg_vs_pg.rs` against Postgres). `build` refuses nodes, types
+  columns, sort them once and deal them to the groups; those `WITHIN GROUP` select or count in each
+  group's rows unsorted; `tests/agg_vs_pg.rs` against Postgres). `build` refuses nodes, types
   and expressions it does not run with `0A000`. Rows are read through `TableSource`,
   whose cursors own what they read. `Run` is a query pulled a batch at a time: it borrows nothing,
   so a session keeps it as a portal; `run_query` runs one to its end.

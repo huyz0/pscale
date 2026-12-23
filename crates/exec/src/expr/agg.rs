@@ -50,6 +50,63 @@ pub enum AggFunc {
     Regr(Regr),
     /// `json_agg(x)`, `json_object_agg(key, value)` and their kin.
     Json(JsonAgg),
+    /// A function of a group's values in order, or of a row's place among them.
+    Ordered(Ordered),
+}
+
+/// An aggregate over an ordered set, written `f(direct) WITHIN GROUP (ORDER BY ..)`. Its
+/// `order` has the keys, of which the first is `arg` too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Ordered {
+    /// `mode()`: the value there most often, the first of those in order.
+    Mode,
+    /// `percentile_disc(p)`: the first value with at least that part up to it.
+    Disc,
+    /// `percentile_disc(p[])`: one for each.
+    DiscEach,
+    /// `percentile_cont(p)`: a value between two.
+    Cont,
+    /// `percentile_cont(p[])`: one for each.
+    ContEach,
+    /// `rank(..)`: the place of a row with the direct arguments for keys.
+    Rank,
+    /// `dense_rank(..)`: the same, where equal rows are one.
+    DenseRank,
+    /// `percent_rank(..)`: the part of the rows before it.
+    PercentRank,
+    /// `cume_dist(..)`: the part of the rows up to it, itself with them.
+    CumeDist,
+}
+
+impl Ordered {
+    /// Whether it is of a row that is not there.
+    pub fn is_rank(self) -> bool {
+        use Ordered::{CumeDist, DenseRank, PercentRank, Rank};
+        matches!(self, Rank | DenseRank | PercentRank | CumeDist)
+    }
+
+    /// The result's type for a first key of kind `k`.
+    fn ty(self, k: TypeKind) -> Option<SqlType> {
+        let between = matches!(k, TypeKind::Float8 | TypeKind::Interval);
+        match self {
+            Ordered::Mode | Ordered::Disc => Some(SqlType::of(k)),
+            Ordered::DiscEach => k.array().map(SqlType::of),
+            Ordered::Cont if between => Some(SqlType::of(k)),
+            Ordered::ContEach if between => k.array().map(SqlType::of),
+            Ordered::Cont | Ordered::ContEach => None,
+            Ordered::Rank | Ordered::DenseRank => Some(SqlType::INT8),
+            Ordered::PercentRank | Ordered::CumeDist => Some(SqlType::FLOAT8),
+        }
+    }
+
+    /// The one that takes an array of percentiles, for one that takes one.
+    pub fn each(self) -> Ordered {
+        match self {
+            Ordered::Disc => Ordered::DiscEach,
+            Ordered::Cont => Ordered::ContEach,
+            other => other,
+        }
+    }
 }
 
 /// Which of the aggregates that make a `json` or a `jsonb` one is.
@@ -174,6 +231,15 @@ const NAMES: &[(&str, AggFunc)] = &[
         "jsonb_object_agg_unique_strict",
         json(true, true, true, true),
     ),
+    ("mode", AggFunc::Ordered(Ordered::Mode)),
+    ("percentile_disc", AggFunc::Ordered(Ordered::Disc)),
+    ("percentile_disc", AggFunc::Ordered(Ordered::DiscEach)),
+    ("percentile_cont", AggFunc::Ordered(Ordered::Cont)),
+    ("percentile_cont", AggFunc::Ordered(Ordered::ContEach)),
+    ("rank", AggFunc::Ordered(Ordered::Rank)),
+    ("dense_rank", AggFunc::Ordered(Ordered::DenseRank)),
+    ("percent_rank", AggFunc::Ordered(Ordered::PercentRank)),
+    ("cume_dist", AggFunc::Ordered(Ordered::CumeDist)),
 ];
 
 impl AggFunc {
@@ -205,6 +271,9 @@ pub struct AggExpr {
     pub order: Vec<SortKey>,
     /// `FILTER (WHERE ..)`: rows where it is not true are skipped.
     pub filter: Option<Expr>,
+    /// The direct arguments of one over an ordered set. They read the group's keys, not the
+    /// input's columns.
+    pub direct: Vec<Expr>,
 }
 
 impl AggExpr {
@@ -217,6 +286,17 @@ impl AggExpr {
             distinct: false,
             order: Vec::new(),
             filter: None,
+            direct: Vec::new(),
+        }
+    }
+
+    /// One over the set of rows that `order` puts in order.
+    pub fn ordered(func: Ordered, direct: Vec<Expr>, order: Vec<SortKey>) -> AggExpr {
+        let first = order.first().map(|k| k.expr.clone());
+        AggExpr {
+            order,
+            direct,
+            ..AggExpr::new(AggFunc::Ordered(func), first)
         }
     }
 
@@ -228,14 +308,14 @@ impl AggExpr {
         }
     }
 
-    /// The expressions it holds.
+    /// The expressions it holds that read the input.
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
         let args = self.arg.iter().chain(&self.second);
         args.chain(self.order.iter().map(|k| &k.expr))
             .chain(&self.filter)
     }
 
-    /// The expressions it holds, to change.
+    /// The same, to change.
     pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
         let args = self.arg.iter_mut().chain(&mut self.second);
         args.chain(self.order.iter_mut().map(|k| &mut k.expr))
@@ -313,6 +393,7 @@ impl AggExpr {
                 Regr::Count => SqlType::INT8,
                 _ => SqlType::FLOAT8,
             }),
+            (AggFunc::Ordered(f), k) => f.ty(k),
             _ => None,
         };
         t.ok_or_else(|| {
@@ -329,7 +410,35 @@ impl AggExpr {
         !matches!(
             self.func,
             AggFunc::Count | AggFunc::CountStar | AggFunc::Regr(Regr::Count)
-        )
+        ) && !matches!(self.func, AggFunc::Ordered(f) if f.is_rank())
+    }
+
+    /// Fails unless the direct arguments, over the group's `keys`, are what the function takes
+    /// for the rows of `input`.
+    pub fn check_direct(&self, keys: &[Field], input: &[Field]) -> Result<()> {
+        let given = self.direct.iter().map(|e| e.ty(keys));
+        let given = given.collect::<Result<Vec<_>>>()?;
+        let fits = match (self.func, given.as_slice()) {
+            (AggFunc::Ordered(f), given) if f.is_rank() => {
+                let keys = self.order.iter().map(|k| k.expr.ty(input));
+                let keys = keys.collect::<Result<Vec<_>>>()?;
+                keys.len() == given.len() && keys.iter().zip(given).all(|(k, g)| k.kind == g.kind)
+            }
+            (AggFunc::Ordered(Ordered::Disc | Ordered::Cont), [p]) => p.kind == TypeKind::Float8,
+            (AggFunc::Ordered(Ordered::DiscEach | Ordered::ContEach), [p]) => {
+                Some(p.kind) == TypeKind::Float8.array()
+            }
+            (_, given) => {
+                given.is_empty() && !matches!(self.func, AggFunc::Ordered(f) if f != Ordered::Mode)
+            }
+        };
+        match fits {
+            true => Ok(()),
+            false => Err(mismatch(format!(
+                "{:?} takes other direct arguments",
+                self.func
+            ))),
+        }
     }
 }
 

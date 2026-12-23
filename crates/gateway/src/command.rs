@@ -3,11 +3,12 @@
 use pscale_catalog::Notice;
 use pscale_exec::batch::{Batch, Column};
 use pscale_exec::types::{Datum, SqlType};
+use pscale_sql::SqlError;
 use pscale_sql::types::TEXT;
 use pscale_sql::utility::{Level, Mode, SetValue, Utility};
 use pscale_wire::{Field, PgError, Severity};
 
-use crate::block::level_name;
+use crate::block::{Modes, level_name};
 use crate::error::{Result, fail};
 use crate::guc::{Gucs, boolean, level};
 use crate::rows::field;
@@ -28,6 +29,25 @@ fn mode_name(name: &str) -> Option<ModeName> {
         "transaction_read_only" => ModeName::ReadOnly,
         "transaction_deferrable" => ModeName::Deferrable,
         _ => return None,
+    })
+}
+
+/// Whether it is a mode of the transaction.
+pub(crate) fn is_mode(name: &str) -> bool {
+    mode_name(name).is_some()
+}
+
+/// The value that `SHOW name` answers.
+pub(crate) fn shown(
+    gucs: &Gucs,
+    modes: Modes,
+    name: &str,
+) -> std::result::Result<String, SqlError> {
+    Ok(match mode_name(name) {
+        Some(ModeName::Isolation) => level_name(modes.level).to_string(),
+        Some(ModeName::ReadOnly) => on_off(modes.read_only).to_string(),
+        Some(ModeName::Deferrable) => on_off(modes.deferrable).to_string(),
+        None => gucs.show(name)?.1,
     })
 }
 
@@ -250,13 +270,7 @@ impl Session {
             }
             return Ok(Batch::new(columns, rows.len()));
         }
-        let m = self.block.modes();
-        let value = match mode_name(name) {
-            Some(ModeName::Isolation) => level_name(m.level).to_string(),
-            Some(ModeName::ReadOnly) => on_off(m.read_only).to_string(),
-            Some(ModeName::Deferrable) => on_off(m.deferrable).to_string(),
-            None => self.gucs.show(name)?.1,
-        };
+        let value = shown(&self.gucs, *self.block.modes(), name)?;
         Ok(Batch::new(vec![column(&[text(&value)])?], 1))
     }
 }

@@ -3,9 +3,12 @@
 //! `char(n)` pads a byte to `n`: a large column is reserved before it is
 //! built, and holds its reservation until it is dropped.
 
-use crate::batch::Charge;
+use super::{Val, eval};
+use crate::batch::{Batch, Charge, Sel};
 use crate::error::Result;
+use crate::expr::Expr;
 use crate::memory::{MemoryBudget, Reservation};
+use crate::scalar::eval::Env;
 use crate::types::Datum;
 
 /// A column's bytes that are not counted, so that ordinary batches need no
@@ -93,4 +96,35 @@ impl<'a> Room<'a> {
     pub(crate) fn charge(self) -> Option<Charge> {
         self.held.map(Charge::new)
     }
+}
+
+/// One argument's value, counted in `held` if it is a constant.
+pub(super) fn operand<'b>(
+    e: &Expr,
+    batch: &'b Batch,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+    held: &mut Held<'_>,
+) -> Result<Val<'b>> {
+    let v = eval(e, batch, sel, env)?;
+    if let Val::Const(d, _) = &v {
+        held.keep(d)?;
+    }
+    Ok(v)
+}
+
+/// The values of a call's arguments, and the memory the constants among them
+/// hold; a column holds its own.
+pub(super) fn operands<'b, 'e>(
+    args: &[Expr],
+    batch: &'b Batch,
+    sel: Sel<'_>,
+    env: &Env<'e>,
+) -> Result<(Vec<Val<'b>>, Held<'e>)> {
+    let mut held = Held::new(env.budget);
+    let mut vals = Vec::with_capacity(args.len());
+    for a in args {
+        vals.push(operand(a, batch, sel, env, &mut held)?);
+    }
+    Ok((vals, held))
 }

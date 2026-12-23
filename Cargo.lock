@@ -1713,6 +1713,7 @@ dependencies = [
  "pscale-regex",
  "pscale-sim",
  "stats_alloc",
+ "unicode-normalization",
 ]
 
 [[package]]

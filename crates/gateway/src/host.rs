@@ -1,0 +1,198 @@
+//! What a running query asks its session: a setting's value, to set one, to wait.
+//!
+//! The query may run on after the session has gone back to its client, so it holds no reference
+//! to the session: the session lends its settings before a query runs, and takes back what
+//! became of them after.
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use pscale_exec::scalar::session::Host;
+use pscale_exec::{ExecError, Result, SqlState};
+use pscale_sql::SqlError;
+use pscale_store::blocking;
+use tokio::runtime::Handle;
+
+use crate::block::Modes;
+use crate::command::{is_mode, shown};
+use crate::error::Failure;
+use crate::guc::Gucs;
+use crate::session::Session;
+use crate::stop::Stop;
+
+/// How many of a node's queries may sleep at once: each keeps a thread.
+const SLEEPERS: usize = 256;
+
+/// The settings a session lent to its query.
+#[derive(Default)]
+pub(crate) struct Lent {
+    state: Mutex<Option<(Gucs, Modes)>>,
+    /// Whether a query set one since.
+    changed: AtomicBool,
+}
+
+impl Lent {
+    /// Before a query runs: it reads and sets these.
+    pub(crate) fn lend(&self, gucs: &Gucs, modes: Modes) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        match &mut *state {
+            Some((lent, m)) if lent.is_same(gucs) => *m = modes,
+            state => *state = Some((gucs.clone(), modes)),
+        }
+    }
+
+    /// After it ran: whether it set any, which `gucs` then has too.
+    pub(crate) fn take_back(&self, gucs: &mut Gucs) -> bool {
+        // Only the session's own query sets it, which has returned.
+        if !self.changed.swap(false, Relaxed) {
+            return false;
+        }
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((lent, _)) = &*state {
+            gucs.follow(lent);
+        }
+        true
+    }
+
+    fn with<T>(&self, f: impl FnOnce(&mut Gucs, Modes) -> Result<T>) -> Result<T> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        match &mut *state {
+            Some((gucs, modes)) => f(gucs, *modes),
+            None => Err(ExecError::unsupported("a setting outside a statement")),
+        }
+    }
+}
+
+impl Session {
+    /// Before a query runs a step, which may read the settings and set them.
+    pub(crate) fn lend(&self) {
+        self.lent.lend(&self.gucs, *self.block.modes());
+    }
+
+    /// After a step went well: the settings are what it made of them. What one that failed set
+    /// is undone with its transaction.
+    pub(crate) fn take_back(&mut self) {
+        if self.lent.take_back(&mut self.gucs)
+            && let Some(t) = self.block.begun()
+        {
+            t.set_limits(self.gucs.get().limits);
+        }
+    }
+}
+
+/// A session, to its queries.
+pub(crate) struct Caller {
+    pub(crate) lent: Arc<Lent>,
+    pub(crate) stop: Arc<Stop>,
+    /// The node's queries that sleep now.
+    pub(crate) asleep: Arc<AtomicUsize>,
+}
+
+/// A query counted as asleep, until dropped.
+struct Asleep<'a>(&'a AtomicUsize);
+
+impl Drop for Asleep<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Relaxed);
+    }
+}
+
+impl Host for Caller {
+    fn setting(&self, name: &str) -> Result<Option<String>> {
+        self.lent
+            .with(|gucs, modes| match shown(gucs, modes, name) {
+                Ok(v) => Ok(Some(v)),
+                Err(e) if e.code == pscale_sql::SqlState::UNDEFINED_OBJECT => Ok(None),
+                Err(e) => Err(exec_error(e)),
+            })
+    }
+
+    fn no_setting(&self, name: &str) -> ExecError {
+        exec_error(crate::guc::unrecognized(name))
+    }
+
+    fn set(&self, name: &str, value: Option<&str>, local: bool) -> Result<String> {
+        self.lent.with(|gucs, modes| {
+            if is_mode(name) {
+                let e = "set_config of a mode of the transaction";
+                return Err(ExecError::unsupported(e));
+            }
+            gucs.set_text(name, value, local).map_err(exec_error)?;
+            self.changed();
+            shown(gucs, modes, name).map_err(exec_error)
+        })
+    }
+
+    fn sleep(&self, time: Duration) -> Result<()> {
+        self.stop.interrupt.check()?;
+        if time.is_zero() {
+            return Ok(());
+        }
+        let before = self.asleep.fetch_add(1, Relaxed);
+        let _asleep = Asleep(&self.asleep);
+        if before >= SLEEPERS {
+            let e = format!("more than {SLEEPERS} queries of this node sleep");
+            return Err(ExecError::new(SqlState::Source("53000"), e));
+        }
+        let nap = async {
+            tokio::time::sleep(time).await;
+            Ok::<_, Failure>(())
+        };
+        // Why it woke early is asked of the interrupt, which has the executor's error for it.
+        let _ = blocking(|| Handle::current().block_on(self.stop.unless(nap)));
+        self.stop.interrupt.check()
+    }
+}
+
+impl Caller {
+    fn changed(&self) {
+        self.lent.changed.store(true, Relaxed);
+    }
+}
+
+/// An error of the settings as the executor's.
+fn exec_error(e: SqlError) -> ExecError {
+    let state = match &e.code.0 {
+        b"22023" => SqlState::InvalidParameterValue,
+        b"42704" => SqlState::Source("42704"),
+        b"55P02" => SqlState::Source("55P02"),
+        b"42602" => SqlState::Source("42602"),
+        b"53200" => SqlState::OutOfMemory,
+        b"0A000" => SqlState::FeatureNotSupported,
+        _ => SqlState::InternalError,
+    };
+    let mut out = ExecError::new(state, e.message);
+    out.detail = e.detail.map(Into::into);
+    out.hint = e.hint.map(Into::into);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn so_many_queries_of_a_node_sleep_and_no_more() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_time()
+            .build()
+            .unwrap();
+        let caller = Caller {
+            lent: Arc::default(),
+            stop: Arc::default(),
+            asleep: Arc::new(AtomicUsize::new(SLEEPERS - 1)),
+        };
+        let ms = Duration::from_millis;
+        let slept = runtime.block_on(async { caller.sleep(ms(1)) });
+        assert_eq!(slept, Ok(()));
+        // The one before is no longer counted.
+        assert_eq!(caller.asleep.fetch_add(1, Relaxed), SLEEPERS - 1);
+        let e = runtime.block_on(async { caller.sleep(ms(1)) }).unwrap_err();
+        assert_eq!(e.state.code(), "53000");
+        assert_eq!(caller.asleep.load(Relaxed), SLEEPERS);
+        // One that does not wait takes no thread.
+        assert_eq!(caller.sleep(ms(0)), Ok(()));
+    }
+}

@@ -43,6 +43,12 @@ Answered otherwise:
 - `SERIALIZABLE READ ONLY DEFERRABLE` does not wait for a safe snapshot; it is checked as any other.
 - A unique check does not wait for a transaction that is changing another column of the row that
   holds the value: `23505` comes at once, even if that transaction goes on to delete the row.
+- A query prints and parses by the settings it began with: `select set_config('datestyle', 'german', false),
+  current_date::text` still gives an ISO date.
+- `set_config` and `pg_sleep` in a `WHERE` run for up to a batch of rows before a `LIMIT` above stops them,
+  and a `current_setting` in the select list reads what the last of those rows set. In a select list
+  or `VALUES` they run for each row asked for, as in Postgres.
+- `set_config` of `transaction_isolation` and the transaction's other modes is refused; `SET` them.
 - After `setseed`, the numbers are Postgres's, and a select list gives each row the ones that
   Postgres gives it if nothing else in the query draws, filters or sorts. Else rows may get each
   other's, or numbers that Postgres never draws: conditions and aggregates draw a batch at a time,

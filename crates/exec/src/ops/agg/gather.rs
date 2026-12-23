@@ -8,6 +8,7 @@
 use std::cmp::Ordering;
 
 use super::jsons::Jsons;
+use super::ordered::Set;
 use super::state::{State, mismatch};
 use crate::batch::{Column, Sel, Values};
 use crate::bitmap::Bitmap;
@@ -53,7 +54,8 @@ pub(super) struct Gathered {
 pub(super) fn gathers(a: &AggExpr, kind: Option<TypeKind>) -> bool {
     let floats = matches!(kind, Some(TypeKind::Float4 | TypeKind::Float8));
     match a.func {
-        AggFunc::ArrayAgg | AggFunc::StringAgg | AggFunc::Json(_) => true,
+        AggFunc::ArrayAgg | AggFunc::StringAgg => true,
+        AggFunc::Json(_) | AggFunc::Ordered(_) => true,
         _ if !a.order.is_empty() => true,
         AggFunc::Count | AggFunc::Min | AggFunc::Max => false,
         AggFunc::AnyValue => a.distinct,
@@ -171,16 +173,13 @@ impl Gathered {
         charge: &mut dyn FnMut(usize) -> Result<()>,
     ) -> Result<()> {
         let n = self.groups.len();
-        let sorting = if self.keys.is_empty() {
-            0
-        } else {
-            SORT_BYTES_PER_ROW
-        };
+        // One over an ordered set finds what it needs of the order by itself.
+        let sorts = !self.keys.is_empty() && !matches!(self.func, AggFunc::Ordered(_));
+        let sorting = if sorts { SORT_BYTES_PER_ROW } else { 0 };
         charge(4 * (n + groups + 1) + n * sorting)?;
         let mut sorted = Vec::new();
-        if !self.keys.is_empty() {
-            let columns = &self.columns;
-            let keys: Vec<Key<'_>> = self.keys.iter().map(|(i, k)| (&columns[*i], k)).collect();
+        if sorts {
+            let keys = self.keys();
             sort_rows(&keys, n, &mut sorted, &mut Vec::new());
         }
         // Where the next row of each group goes, one place further on.
@@ -262,16 +261,32 @@ impl Gathered {
         Ok(())
     }
 
-    /// The results of groups `from..to` of an aggregate without a state.
+    /// The keys, each with its column.
+    fn keys(&self) -> Vec<Key<'_>> {
+        let keys = self.keys.iter();
+        keys.map(|(i, k)| (&self.columns[*i], k)).collect()
+    }
+
+    /// The results of groups `from..to` of an aggregate without a state, whose direct
+    /// arguments for these are `direct`.
     pub(super) fn finish(
         &self,
         from: usize,
         to: usize,
+        direct: &[Column],
         ty: SqlType,
         env: &Env<'_>,
         budget: &MemoryBudget,
     ) -> Result<Option<Column>> {
         let mut jsons = match self.func {
+            AggFunc::Ordered(func) => {
+                let set = Set {
+                    keys: self.keys(),
+                    rows: &self.order,
+                    starts: &self.starts,
+                };
+                return set.finish(func, direct, (from, to), ty, budget).map(Some);
+            }
             AggFunc::ArrayAgg | AggFunc::StringAgg => None,
             AggFunc::Json(what) => Some(Jsons::new(what, env.style, budget)),
             _ => return Ok(None),
@@ -451,41 +466,5 @@ fn stack(c: &Column, rows: &[u32], out: &mut Out<'_>) -> Result<bool> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A delimiter that is one for the first rows and a column for others.
-    #[test]
-    fn a_delimiter_may_become_a_column() {
-        let texts = |t: &[&str]| {
-            let t: Vec<Datum> = t.iter().map(|t| Datum::Text((*t).into())).collect();
-            Column::from_datums(SqlType::TEXT, &t).unwrap()
-        };
-        let mut a = AggExpr::new(AggFunc::StringAgg, Some(Expr::Column(0)));
-        a.second = Some(Expr::Column(1));
-        let mut all = Gathered::new(&a, &inputs(&a), &[SqlType::TEXT; 2]).unwrap();
-        let free = &mut |_| Ok(());
-        let comma = Val::Const(Datum::Text(",".into()), SqlType::TEXT);
-        assert!(all.keeps_once(1, &comma) && !all.keeps_once(0, &comma));
-        let (one, two) = (texts(&["a", "b", "c"]), texts(&["d", "e"]));
-        all.add(&[Some(&one), None], &[0, 1, 2], &[0, 1, 0], free)
-            .unwrap();
-        assert!(!all.keeps_once(1, &Val::Const(Datum::Null, SqlType::TEXT)));
-        all.add(
-            &[Some(&two), Some(&texts(&["-", "+"]))],
-            &[0, 1],
-            &[1, 0],
-            free,
-        )
-        .unwrap();
-        assert!(!all.keeps_once(1, &comma));
-        all.seal(2, free).unwrap();
-        let budget = MemoryBudget::new(1 << 20);
-        let c = all
-            .finish(0, 2, SqlType::TEXT, &Env::default(), &budget)
-            .unwrap()
-            .unwrap();
-        let got: Vec<Datum> = (0..2).map(|i| c.datum(i)).collect();
-        assert_eq!(got, ["a,c+e", "b-d"].map(|t| Datum::Text(t.into())));
-    }
-}
+#[path = "gather_tests.rs"]
+mod tests;

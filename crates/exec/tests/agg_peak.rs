@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use pscale_exec::arrays::{ArrayFunc, ArrayOp};
 use pscale_exec::error::SqlState;
-use pscale_exec::expr::{AggExpr, AggFunc, Expr};
+use pscale_exec::expr::{AggExpr, AggFunc, Expr, Ordered};
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{Context, build, collect};
 use pscale_exec::plan::TableRef;
@@ -172,12 +172,17 @@ fn fits(aggs: Vec<AggExpr>, budgets: &[usize]) -> Vec<bool> {
 fn gathered_rows_never_take_memory_past_the_budget() {
     // SELECT array_agg(id ORDER BY s DESC), string_agg(s, s ORDER BY id) FROM t.
     let (id, s) = (Expr::Column(0), Expr::Column(1));
+    let (id0, s0) = (id.clone(), s.clone());
     let mut ids = AggExpr::new(AggFunc::ArrayAgg, Some(id.clone()));
     ids.order = vec![SortKey::desc(s.clone())];
     let mut strings = AggExpr::new(AggFunc::StringAgg, Some(s.clone()));
     strings.second = Some(s);
     strings.order = vec![SortKey::asc(id)];
-    let fits = fits(vec![ids, strings], &[1, 4, 12, 24, 32, 48, 128]);
+    // And mode() WITHIN GROUP (ORDER BY s), dense_rank(7) WITHIN GROUP (ORDER BY id).
+    let mode = AggExpr::ordered(Ordered::Mode, vec![], vec![SortKey::asc(s0)]);
+    let seven = vec![Expr::lit(Datum::Int8(7))];
+    let rank = AggExpr::ordered(Ordered::DenseRank, seven, vec![SortKey::desc(id0)]);
+    let fits = fits(vec![ids, strings, mode, rank], &[1, 4, 12, 24, 32, 48, 128]);
     assert!(!fits[2] && fits[6], "{fits:?}");
 }
 

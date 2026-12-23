@@ -321,7 +321,7 @@ fn as_join(c: &Expr, left: &Rel) -> SqlResult<Option<(JoinKind, Rel, Option<Expr
 }
 
 /// Whether `e` holds a subquery anywhere.
-fn holds_subquery(e: &Expr) -> bool {
+pub(super) fn holds_subquery(e: &Expr) -> bool {
     let mut found = false;
     e.visit(&mut |e| found |= matches!(e, Expr::Subquery { .. }));
     found

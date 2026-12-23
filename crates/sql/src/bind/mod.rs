@@ -23,9 +23,11 @@ mod notation;
 mod ops;
 mod select;
 mod sets;
+mod sublink;
 mod target;
 mod update;
 mod values;
+mod within;
 
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{Node, RawStmt};
@@ -175,6 +177,8 @@ pub(crate) struct Item {
 pub(crate) struct Scope {
     pub items: Vec<Item>,
     pub aggs: Vec<crate::ir::AggCall>,
+    /// The direct arguments of those of `aggs` that have some, as written.
+    pub directs: Vec<(usize, Vec<Node>)>,
     /// Set while binding an aggregate's arguments, to refuse nesting.
     pub in_agg: bool,
     /// Whether any expression of this level read a column of an outer level.

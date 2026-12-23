@@ -13,6 +13,7 @@ mod distinct;
 mod distinct_tests;
 mod gather;
 mod jsons;
+mod ordered;
 mod pick;
 mod reserve;
 mod single;
@@ -322,17 +323,30 @@ impl Operator for HashAggregate {
         let to = (self.at + OUT_ROWS).min(total);
         self.range.clear();
         self.range.extend(self.at as u32..to as u32);
-        let mut columns: Vec<Column> = self.keys.iter().map(|k| k.gather(&self.range)).collect();
+        let columns: Vec<Column> = self.keys.iter().map(|k| k.gather(&self.range)).collect();
         let n_keys = columns.len();
+        // Direct arguments are of the group: its keys are all they may read.
+        let keyed = Batch::new(columns, to - self.at);
+        let direct = |a: &AggExpr| {
+            let args = a.direct.iter().map(|e| {
+                let all = keyed.live();
+                eval(e, &keyed, all, &cx.env)?.into_column(keyed.len, all, &cx.env)
+            });
+            args.collect::<Result<Vec<_>>>()
+        };
+        let mut results = Vec::with_capacity(self.states.len());
         for (i, s) in self.states.iter().enumerate() {
             let ty = self.schema[n_keys + i].ty;
             let all = self.gathered[i].as_ref();
-            let whole = all.map(|g| g.finish(self.at, to, ty, &cx.env, &self.budget));
-            columns.push(match whole.transpose()?.flatten() {
+            let direct = direct(&self.aggs[i])?;
+            let whole = all.map(|g| g.finish(self.at, to, &direct, ty, &cx.env, &self.budget));
+            results.push(match whole.transpose()?.flatten() {
                 Some(c) => c,
                 None => s.finish(self.at, to, ty)?,
             });
         }
+        let mut columns = keyed.columns;
+        columns.append(&mut results);
         *out = Batch::new(columns, to - self.at);
         self.at = to;
         Ok(true)

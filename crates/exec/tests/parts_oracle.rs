@@ -94,7 +94,9 @@ fn run(name: &str, args: Vec<(&str, TypeKind)>, env: &Env<'_>) -> Result<String,
     };
     let v = eval_row(&e.cast(SqlType::TEXT), &[], env);
     let whole = |e: pscale_exec::error::ExecError| {
-        let more = [e.detail.as_deref(), e.hint].into_iter().flatten();
+        let more = [e.detail.as_deref(), e.hint.as_deref()]
+            .into_iter()
+            .flatten();
         std::iter::once(&*e.message)
             .chain(more)
             .collect::<Vec<_>>()

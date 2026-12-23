@@ -21,7 +21,9 @@ use pscale_exec::plan::{PhysicalPlan, TableRef};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops;
 use pscale_exec::testgen::source::MemSource;
-use pscale_exec::testgen::{Rng, random_aggs, random_batch, random_ordered, random_spreads, sql};
+use pscale_exec::testgen::{
+    Rng, random_aggs, random_batch, random_ordered, random_sets, random_spreads, sql,
+};
 use pscale_exec::types::{Datum, Field, TypeKind};
 
 /// Which aggregates a check is about.
@@ -31,6 +33,8 @@ enum Set {
     Any,
     /// Those with an order, and those that give every value.
     Ordered,
+    /// Those `WITHIN GROUP`.
+    Within,
 }
 
 impl Set {
@@ -41,6 +45,7 @@ impl Set {
                 env!("CARGO_MANIFEST_DIR"),
                 "/tests/fixtures/agg_ordered.tsv"
             ),
+            Set::Within => concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/agg_within.tsv"),
         }
     }
 }
@@ -73,6 +78,11 @@ fn table(set: Set, seed: u64) -> Table {
             if set == Set::Ordered {
                 keys.retain(|k| exact(k, &schema));
                 return (keys, random_ordered(&mut rng, &schema));
+            }
+            if set == Set::Within {
+                keys.retain(|k| exact(k, &schema));
+                let aggs = random_sets(&mut rng, &schema, &keys);
+                return (keys, aggs);
             }
             let mut aggs = random_aggs(&mut rng, &schema);
             aggs.extend(random_spreads(&mut rng, &schema));
@@ -122,7 +132,7 @@ fn query_sql(keys: &[Expr], aggs: &[AggExpr], schema: &[Field]) -> String {
     let cols: Vec<String> = ks
         .iter()
         .cloned()
-        .chain(aggs.iter().map(|a| sql::agg(a, schema)))
+        .chain(aggs.iter().map(|a| sql::agg(a, schema, keys)))
         .map(|c| format!("coalesce(({c})::text, '\\N')"))
         .collect();
     let mut q = format!("SELECT concat_ws('|', {}) FROM t", cols.join(", "));
@@ -291,6 +301,11 @@ fn ordered_aggregates_match_recorded_postgres() {
     recorded(Set::Ordered);
 }
 
+#[test]
+fn aggregates_within_groups_match_recorded_postgres() {
+    recorded(Set::Within);
+}
+
 fn recorded(set: Set) {
     if std::env::var("PSCALE_RECORD").is_ok_and(|v| v == "1") {
         let conn = pg::conninfo().expect("PSCALE_PG17 names a Postgres 17");
@@ -342,7 +357,7 @@ fn aggregates_match_live_postgres() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(100);
     let seeds = RECORDED..RECORDED + n;
-    for set in [Set::Any, Set::Ordered] {
+    for set in [Set::Any, Set::Ordered, Set::Within] {
         let answers = theirs(set, &conn, seeds.clone());
         let (cases, explained, diffs) = compare(set, seeds.clone(), &answers);
         for d in diffs.iter().take(20) {

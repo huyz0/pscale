@@ -6,6 +6,7 @@
 mod any;
 mod bytea;
 mod cell;
+pub(crate) mod concat;
 mod dates;
 mod draws;
 mod erf;
@@ -13,6 +14,7 @@ mod escapes;
 mod float;
 mod format;
 mod hash;
+mod host;
 mod int;
 mod json;
 pub(crate) mod kernel;
@@ -22,9 +24,11 @@ mod out;
 mod overlaps;
 mod parts;
 pub(crate) mod regex;
+mod sizes;
 mod string;
 #[cfg(test)]
 mod tests;
+mod unicode;
 mod unistr;
 mod zoned;
 
@@ -57,6 +61,8 @@ enum Run {
     Row(Row),
     /// As `Row`, but sees nulls.
     Nulls(Row),
+    /// As `Each`, row by row, but sees nulls.
+    EachNulls(Row),
     /// Sees nulls, and takes any number of arguments of any type after
     /// those declared.
     Any(cell::AnyText),
@@ -103,6 +109,9 @@ impl fmt::Debug for Func {
 static TABLES: &[&[Entry]] = &[
     float::TABLE,
     erf::TABLE,
+    sizes::TABLE,
+    unicode::TABLE,
+    unicode::CHECK,
     int::TABLE,
     numeric::TABLE,
     numeric::NULLABLE,
@@ -115,6 +124,7 @@ static TABLES: &[&[Entry]] = &[
     zoned::ZONES,
     draws::CLOCKS,
     draws::TABLE,
+    host::TABLE,
     parts::NOW,
     parts::TABLE,
     parts::NAMED,
@@ -203,7 +213,10 @@ impl Func {
 
     /// Whether a null argument makes its result null.
     pub fn is_strict(self) -> bool {
-        !matches!(self.0.run, Run::Nulls(_) | Run::Any(_) | Run::Count(_))
+        !matches!(
+            self.0.run,
+            Run::Nulls(_) | Run::EachNulls(_) | Run::Any(_) | Run::Count(_)
+        )
     }
 
     /// Whether its result depends on the session or the moment, so that a
@@ -215,7 +228,13 @@ impl Func {
     /// Whether two calls on the same arguments may differ within one
     /// statement, so that every row needs its own.
     pub fn is_volatile(self) -> bool {
-        matches!(self.0.run, Run::Each(..))
+        matches!(self.0.run, Run::Each(..) | Run::EachNulls(_))
+    }
+
+    /// Whether a call does something beside giving a value, sets or waits, so that it is made
+    /// once for each row that is asked for, and for no other.
+    pub fn acts(self) -> bool {
+        self.0.name == "set_config" || self.0.name.starts_with("pg_sleep")
     }
 
     /// Whether it may be null though no argument is.
@@ -243,7 +262,8 @@ impl Func {
             | Run::Partial(_, row)
             | Run::Each(_, row)
             | Run::Row(row)
-            | Run::Nulls(row) => row(args, env),
+            | Run::Nulls(row)
+            | Run::EachNulls(row) => row(args, env),
             Run::Any(f) => cell::any_row(f, args, env),
             Run::Count(nulls) => {
                 let n = args.iter().filter(|d| d.is_null() == nulls).count();
@@ -254,7 +274,7 @@ impl Func {
 
     /// Whether it runs over a batch at once.
     pub(crate) fn has_kernel(self) -> bool {
-        !matches!(self.0.run, Run::Row(_) | Run::Nulls(_))
+        !matches!(self.0.run, Run::Row(_) | Run::Nulls(_) | Run::EachNulls(_))
     }
 
     /// The function over the rows `sel` of a batch of `n`; it has a kernel.
@@ -283,7 +303,9 @@ impl Func {
             }
             Run::Any(f) => cell::any_batch(f, args, n, sel, env),
             Run::Count(nulls) => cell::count(nulls, args, n, sel),
-            Run::Row(_) | Run::Nulls(_) => unreachable!("{self:?} has no kernel"),
+            Run::Row(_) | Run::Nulls(_) | Run::EachNulls(_) => {
+                unreachable!("{self:?} has no kernel")
+            }
         }
     }
 }
@@ -332,8 +354,8 @@ macro_rules! table {
                 $(let $a = $crate::func::kernel::Reader::<$k>::new(each.next().expect("an argument"));)*
                 let _ = &mut each;
                 let ty = <$r as $crate::func::kernel::Arg>::KIND;
-                $crate::func::kernel::bytes(ty, args, n, sel, env.budget, |i, $out| {
-                    $(let $a = $a.get(i);)*
+                $crate::func::kernel::bytes(ty, args, n, sel, env.budget, |_i, $out| {
+                    $(let $a = $a.get(_i);)*
                     $body
                 })
             },

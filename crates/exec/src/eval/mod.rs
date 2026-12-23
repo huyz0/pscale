@@ -10,6 +10,7 @@
 
 mod arith;
 mod bpchar;
+mod choose;
 mod cmp;
 mod generic;
 mod io;
@@ -21,11 +22,11 @@ pub(crate) mod text;
 use std::borrow::Cow;
 
 pub(crate) use self::generic::rows as per_row;
-use self::room::{Held, Room};
+use self::room::{Held, Room, operand, operands};
 use crate::batch::{Batch, Bitmap, Column, Sel, Values, offset};
 use crate::error::Result;
 use crate::expr::{BinaryOp, Expr, UnaryOp};
-use crate::func::Func;
+use crate::func::{Func, concat::concat};
 use crate::memory::MemoryBudget;
 use crate::scalar::eval::{Env, param};
 use crate::scalar::ops;
@@ -137,6 +138,15 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             let l = eval(left, batch, sel, env)?;
             let r = eval(right, batch, sel, env)?;
             arith::arith(*op, l, r, batch.len, sel)?
+        }
+        Expr::Binary {
+            op: BinaryOp::Concat,
+            left,
+            right,
+        } => {
+            let mut held = Held::new(env.budget);
+            let mut side = |e| operand(e, batch, sel, env, &mut held);
+            concat(&[side(left)?, side(right)?], batch.len, sel, env.budget)?
         }
         Expr::Binary { op, left, right } if op.is_pattern() => {
             let l = eval(left, batch, sel, env)?;
@@ -319,28 +329,21 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             let v = eval(arg, batch, sel, env)?;
             logic::unary(*op, v, batch.len)?
         }
+        Expr::Case {
+            operand,
+            whens,
+            otherwise,
+        } => {
+            let arms = (operand.as_deref(), whens.as_slice(), otherwise.as_deref());
+            choose::case(arms, ty()?, batch, sel, env)?
+        }
+        Expr::Coalesce(args) => choose::coalesce(args, ty()?, batch, sel, env)?,
+        Expr::Extreme { greatest, args } => {
+            choose::extreme(*greatest, args, ty()?, batch, sel, env)?
+        }
+        Expr::NullIf { left, right } => choose::null_if((left, right), batch, sel, env)?,
         _ => generic::per_row(e, ty()?, batch, sel, env)?,
     })
-}
-
-/// The values of a call's arguments, and the memory the constants among them
-/// hold; a column holds its own.
-fn operands<'b, 'e>(
-    args: &[Expr],
-    batch: &'b Batch,
-    sel: Sel<'_>,
-    env: &Env<'e>,
-) -> Result<(Vec<Val<'b>>, Held<'e>)> {
-    let mut held = Held::new(env.budget);
-    let mut vals = Vec::with_capacity(args.len());
-    for a in args {
-        let v = eval(a, batch, sel, env)?;
-        if let Val::Const(d, _) = &v {
-            held.keep(d)?;
-        }
-        vals.push(v);
-    }
-    Ok((vals, held))
 }
 
 /// [`filter`] for a qual (`WHERE`, a scan filter, a join condition), as
@@ -487,6 +490,8 @@ pub(crate) fn is_distinct_op(op: BinaryOp) -> bool {
 
 #[cfg(test)]
 mod bpchar_tests;
+#[cfg(test)]
+mod choose_tests;
 #[cfg(test)]
 mod kernel_tests;
 #[cfg(test)]
