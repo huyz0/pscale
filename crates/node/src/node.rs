@@ -28,6 +28,11 @@ use crate::said::Said;
 use crate::threads::{State, help, lock, maintain, tick, watch};
 use crate::{Config, Error, Membership};
 
+/// Busy sessions that have a thread of their own, for each core.
+const OWN_FOR_EACH_CORE: usize = 2;
+/// And in all.
+pub(crate) const MOST_OWN: usize = 512;
+
 /// Between two looks whether this node leads.
 const LOOK: Duration = Duration::from_millis(100);
 
@@ -65,7 +70,7 @@ pub fn runtime(threads: Option<usize>) -> io::Result<Runtime> {
 }
 
 /// A node that serves. Dropping it stops its clock and its links to others, not its sessions: those
-/// end with the runtime.
+/// end with the runtime, and one on a thread of its own at its client's next pause.
 pub struct Node {
     address: SocketAddr,
     threads: Vec<JoinHandle<()>>,
@@ -136,7 +141,11 @@ impl Node {
         }
         let made = gateway.databases().ensure_here(&config.database).await;
         made.map_err(Error::Catalog)?;
+        let own = config.own_threads;
+        let own = own.unwrap_or(OWN_FOR_EACH_CORE * self.pool.cores());
+        let own = own.min(MOST_OWN);
         let server = Server::new(gateway).with_watch(watch(&self.pool));
+        let server = server.with_own_threads(own, pscale_sql::STACK_BYTES);
         tokio::spawn(server.run(listener));
         Ok(())
     }

@@ -114,6 +114,7 @@ node runs all of them.
 │   namespace and io_uring queue                                                              │
 │ I/O runtime (Tokio): client sockets, S3, gossip, RPC; TLS handshakes on a bounded pool       │
 │ statements on the I/O runtime's threads; helpers on idle cores for long ones (OQ-70)          │
+│ a few busy sessions have a thread each that waits in the socket's read (OQ-74)                │
 │ fold and compaction pool (capped by cores and NVMe bandwidth, token bucket)                  │
 ├──────────────────────────────────────────────────────────────────────────────────────────────┤
 │ GATEWAY      wire protocol (pgprox-proto), TLS, auth (SCRAM, JWT), session state, classify,   │

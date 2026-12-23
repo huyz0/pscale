@@ -183,6 +183,16 @@ impl Hosted {
         }
     }
 
+    /// [`Txn::tail`].
+    pub(crate) async fn tail(
+        &self,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+        keys: usize,
+    ) -> Result<Option<Vec<u8>>, StoreError> {
+        self.txn.tail(start, end, keys).await
+    }
+
     pub(crate) async fn lock_object(&self, key: &[u8], mode: LockMode) -> Result<(), StoreError> {
         self.txn.lock_object(key, mode).await
     }

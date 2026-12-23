@@ -44,8 +44,8 @@ fn every_node_kind_counts_its_expressions() {
             "select count(*) from t group by b, c",
         ),
         (
-            "select a, b from t order by a",
-            "select a, b from t order by a, b",
+            "select a, b from t order by b",
+            "select a, b from t order by b, a",
         ),
         ("select a from t", "select a from t limit 2"),
         (

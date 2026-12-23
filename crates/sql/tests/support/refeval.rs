@@ -5,11 +5,13 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use pscale_exec::expr::Expr;
-use pscale_exec::plan::{InitValue, JoinKind, KeyBound, PhysicalPlan as P, Query, SortKey};
-use pscale_exec::scalar::eval::{Env, Init, eval_row};
-use pscale_exec::scalar::init::LazyValues;
+use pscale_exec::plan::{
+    InitValue, JoinKind, KeyBound, KeyPart, PhysicalPlan as P, Query, SortKey,
+};
+use pscale_exec::scalar::eval::{Env, eval_row};
 use pscale_exec::scalar::ops;
 use pscale_exec::types::Datum;
+use pscale_exec::types::array::ArrayRef;
 use pscale_exec::{ExecError, SqlState};
 
 /// An error as the client sees it: SQLSTATE and message.
@@ -44,6 +46,9 @@ mod agg;
 pub use agg::NOW;
 #[path = "refeval_dml.rs"]
 mod dml;
+#[path = "refeval_lazy.rs"]
+mod lazy;
+use lazy::RefLazy;
 #[path = "refeval_records.rs"]
 mod records;
 #[path = "refeval_sets.rs"]
@@ -79,73 +84,6 @@ pub fn run(q: &Query, tables: &mut Tables, params: &[Datum]) -> Result<Vec<Vec<D
     })();
     // A failure inside an init subquery crossed the executor's error type: report it as raised.
     outcome.map_err(|e| lazy.failed.borrow_mut().take().unwrap_or(e))
-}
-
-/// Init values computed on first read, by this evaluator.
-struct RefLazy<'q> {
-    init: &'q [InitValue],
-    values: Vec<OnceCell<std::result::Result<Datum, Failure>>>,
-    params: &'q [Datum],
-    before: Tables,
-    /// The first failure raised inside an init value, kept whole.
-    failed: RefCell<Option<Failure>>,
-}
-
-impl RefLazy<'_> {
-    fn env(&self) -> Env<'_> {
-        Env {
-            params: self.params,
-            init: Init::Lazy(self),
-            now: Some(NOW),
-            ..Env::default()
-        }
-    }
-
-    fn compute(&self, index: usize) -> Result<Datum> {
-        let env = self.env();
-        match &self.init[index] {
-            InitValue::Expr(e) => eval_row(e, &[], &env).map_err(Failure::from),
-            InitValue::Subquery(p) => {
-                let mut tables = self.before.clone();
-                let rows = Eval {
-                    env,
-                    tables: &mut tables,
-                }
-                .node(p)?;
-                match rows.as_slice() {
-                    [] => Ok(Datum::Null),
-                    [r] => Ok(r[0].clone()),
-                    _ => Err(ExecError::new(
-                        SqlState::CardinalityViolation,
-                        "more than one row returned by a subquery used as an expression",
-                    )
-                    .into()),
-                }
-            }
-        }
-    }
-
-    fn get(&self, index: usize) -> Result<Datum> {
-        if let Some(v) = self.values[index].get() {
-            return v.clone();
-        }
-        let v = self.compute(index);
-        self.values[index].get_or_init(|| v).clone()
-    }
-}
-
-impl LazyValues for RefLazy<'_> {
-    fn get(&self, index: usize) -> pscale_exec::Result<Datum> {
-        RefLazy::get(self, index).map_err(|f| {
-            let e = ExecError::new(SqlState::DataCorrupted, f.message.clone());
-            self.failed.borrow_mut().get_or_insert(f);
-            e
-        })
-    }
-
-    fn ready(&self, index: usize) -> bool {
-        matches!(self.values[index].get(), Some(Ok(_)))
-    }
 }
 
 struct Eval<'a, 't> {
@@ -278,14 +216,55 @@ impl Eval<'_, '_> {
                     .collect();
                 self.scan(hit, projection, filter.as_ref())?
             }
+            P::IndexProbe {
+                table,
+                index,
+                key,
+                backward,
+                projection,
+                filter,
+            } => {
+                let mut rows = self.tables.get(&table.id).cloned().unwrap_or_default();
+                let mut wanted = Vec::new();
+                for part in key {
+                    let mut values = Vec::new();
+                    for e in part.exprs() {
+                        match (part, self.eval(e, &[])?) {
+                            (KeyPart::Array(_), Datum::Array(a)) => {
+                                values.extend(ArrayRef::new(&a).expect("an array").datums());
+                            }
+                            (_, v) => values.push(v),
+                        }
+                    }
+                    wanted.push(values);
+                }
+                let one = |r: &[Datum], c: usize, of: &[Datum]| {
+                    let v = &r[index.columns[c]];
+                    of.iter()
+                        .any(|w| !w.is_null() && !v.is_null() && ops::cmp(v, w).is_eq())
+                };
+                rows.retain(|r| wanted.iter().enumerate().all(|(c, of)| one(r, c, of)));
+                rows.sort_by(|a, b| {
+                    let columns = index.columns.iter();
+                    let mut each = columns.map(|&i| order(&a[i], &b[i], false, false));
+                    each.find(|o| o.is_ne()).unwrap_or(Ordering::Equal)
+                });
+                if *backward {
+                    rows.reverse();
+                }
+                self.scan(rows, projection, filter.as_ref())?
+            }
             P::IndexScan {
                 table,
                 index,
                 lo,
                 hi,
+                not_null,
+                backward,
                 projection,
                 filter,
             } => {
+                let after = hi.as_ref().map_or(0, |b| b.values.len());
                 let lo = self.bound(lo.as_ref())?;
                 let hi = self.bound(hi.as_ref())?;
                 let mut rows = self.tables.get(&table.id).cloned().unwrap_or_default();
@@ -321,12 +300,18 @@ impl Eval<'_, '_> {
                         }
                     }
                 };
-                let rows = rows
+                let is_null = |r: &Vec<Datum>| r[index.columns[after]].is_null();
+                let mut rows: Vec<_> = rows
                     .into_iter()
                     .filter(|r| within(r, &lo, true) && within(r, &hi, false))
+                    .filter(|r| !*not_null || !is_null(r))
                     .collect();
+                if *backward {
+                    rows.reverse();
+                }
                 self.scan(rows, projection, filter.as_ref())?
             }
+            P::Keyed { input, .. } => self.node(input)?,
             P::Filter { input, predicate } => {
                 let rows = self.node(input)?;
                 let mut out = Vec::new();

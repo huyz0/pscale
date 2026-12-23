@@ -64,7 +64,7 @@ pub struct Found {
 pub struct View {
     manifest: Arc<Manifest>,
     /// Newest first, by the newest version each holds.
-    chains: Vec<Chain>,
+    pub(crate) chains: Vec<Chain>,
     keys: Arc<dyn Keyring>,
     /// Never read above this.
     ceiling: u64,

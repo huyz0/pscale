@@ -9,7 +9,7 @@ use super::{Job, Shared, Task, Turn, Watch, begin};
 use crate::batch::{Batch, Column};
 use crate::error::Result;
 use crate::memory::{MemoryBudget, Reservation};
-use crate::ops::{BoxedOp, Context, Operator};
+use crate::ops::{BoxedOp, Context, Operator, Wanted};
 use crate::types::Schema;
 
 /// The most bytes of batches kept ahead of the reader.
@@ -212,6 +212,18 @@ impl Operator for Gather {
                 }
             }
         }
+    }
+
+    fn expect(&mut self, rows: usize) {
+        self.op.expect(rows);
+    }
+
+    fn finds(&self, columns: &[Option<usize>]) -> bool {
+        self.job.is_none() && self.op.finds(columns)
+    }
+
+    fn only(&mut self, keys: &Wanted) -> Result<()> {
+        self.op.only(keys)
     }
 }
 

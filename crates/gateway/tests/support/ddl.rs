@@ -233,7 +233,11 @@ pub fn a_table_replaced_by_one_commit_is_never_missing_or_empty<S>(
     }
 }
 
-pub fn of_those_who_create_one_name_one_does<S>(start: impl Fn() -> (String, S)) {
+/// A commit may be refused with one of `lost`, and then made nothing.
+pub fn of_those_who_create_one_name_one_does<S>(
+    lost: &'static [&str],
+    start: impl Fn() -> (String, S),
+) {
     const NAMES: u64 = 25;
     let (server, _up) = start();
     let made: Arc<[AtomicU64; NAMES as usize]> = Arc::new(std::array::from_fn(|_| 0.into()));
@@ -247,12 +251,14 @@ pub fn of_those_who_create_one_name_one_does<S>(start: impl Fn() -> (String, S))
                     // The one who waited is told of the table, or of the row that names it.
                     let sql = format!("create table n{n} (k int primary key, who int)");
                     let mine = tried(&mut c, &sql, &["42P07", "23505"]);
-                    let commit = mine && rng.below(4) > 0;
-                    if commit {
-                        done(&mut c, &format!("insert into n{n} values (1, {me})"));
+                    if !mine || rng.below(4) == 0 {
+                        done(&mut c, "rollback");
+                        continue;
+                    }
+                    done(&mut c, &format!("insert into n{n} values (1, {me})"));
+                    if tried(&mut c, "commit", lost) {
                         made[n as usize].fetch_add(1, SeqCst);
                     }
-                    done(&mut c, if commit { "commit" } else { "rollback" });
                 }
             })
         })

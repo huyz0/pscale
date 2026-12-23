@@ -286,19 +286,6 @@ why = '''text goes to and from the client in UTF-8 only'''
 
 [[difference]]
 file = '''draws'''
-line = '''select id, random() from d order by id desc limit 3'''
-ours = '''
-columns id:23:4:-1:0 random:701:8:-1:0
-row 10 | 0.7712969548127826
-row 9 | 0.5145227426983392
-row 8 | 0.15619865764623442
-done SELECT 3
-ready I
-'''
-why = '''Postgres draws after the sort, and only for the rows the limit keeps'''
-
-[[difference]]
-file = '''draws'''
 line = '''select id from d where random(id, id) in (select id from d where id < 3)'''
 ours = '''
 error | S ERROR | C 0A000 | M IN (SELECT ...) of a volatile function is not supported
@@ -453,5 +440,31 @@ line = '''select '{1}'::json[] = '{1,2}'::json[]'''
 why = '''Postgres looks for a comparison of json only once two elements meet, so arrays of other lengths and nulls are answered; here it is looked for when the statement is planned'''
 ours = '''
 error | S ERROR | C 42883 | M could not identify an equality operator for type json
+ready I
+'''
+
+[[difference]]
+file = '''json'''
+line = '''select b::text, t::text, t::jsonb = b from j order by id'''
+why = '''Postgres sorts a table this small, so every row is computed before the first goes out; here the rows come in the key's order, as from its index scan, and those before the one that raises are sent'''
+ours = '''
+columns b:25:-1:-1:0 t:25:-1:-1:0 ?column?:16:1:-1:0
+row {"a": 2, "b": 3} | {"b":  1, "a":2, "b":3} | t
+row null | null | null
+row "éé" | "é\u00e9" | t
+row null | null | null
+error | S ERROR | C 22P05 | M unsupported Unicode escape sequence | D \u0000 cannot be converted to text. | W JSON data, line 1: "\u0000...
+ready I
+'''
+
+[[difference]]
+file = '''nets'''
+line = '''select i + 1, 1 + i, i - 1, i - '10.0.0.0'::inet from n where family(i) = 4 order by i desc limit 2'''
+why = '''the same: the two rows of the limit are the last of the index, and none of the others is computed'''
+ours = '''
+columns ?column?:869:-1:-1:0 ?column?:869:-1:-1:0 ?column?:869:-1:-1:0 ?column?:20:8:-1:0
+row 10.1.2.4 | 10.1.2.4 | 10.1.2.2 | 66051
+row 10.1.2.4/8 | 10.1.2.4/8 | 10.1.2.2/8 | 66051
+done SELECT 2
 ready I
 '''

@@ -9,17 +9,23 @@ use std::task::{Context, Poll, Waker};
 use pscale_catalog::entry::row_of_entry;
 use pscale_catalog::{Snapshot, key};
 use pscale_exec::interrupt::Reason;
-use pscale_exec::memory::{MemoryBudget, Reservation};
+use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{KeyEnd, RowCursor, TableSource};
 use pscale_exec::plan::{IndexRef, TableRef};
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::plan::program::{CHANGED_ROW, WRITTEN_ROWS};
-use pscale_store::{Chunk, StoreError, Txn, blocking};
+use pscale_store::{Chunk, StoreError, Txn};
 use pscale_txn::View;
 use tokio::runtime::Handle;
 
 use crate::ahead::Ahead;
+mod chunks;
+mod keys;
+
+use chunks::Chunks;
+use keys::{Gets, Keys};
+
 use crate::stop::Stop;
 use crate::written::Written;
 
@@ -85,17 +91,15 @@ impl Reader {
         })
     }
 
-    fn chunks(&self, table: &TableRef, (lo, hi): key::KeyRange) -> Result<Chunks> {
-        Ok(Chunks {
-            rows: self.rows_of(table)?,
-            view: self.view,
-            lo,
-            hi,
-            chunk: Chunk::new(),
-            next: 0,
-            begun: false,
-            held: (self.places.as_ref()).map(|(_, budget)| budget.reservation()),
-        })
+    fn chunks(&self, table: &TableRef, range: key::KeyRange, rest: Option<Keys>) -> Result<Chunks> {
+        let held = (self.places.as_ref()).map(|(_, budget)| budget.reservation());
+        Ok(Chunks::new(
+            self.rows_of(table)?,
+            self.view,
+            range,
+            held,
+            rest,
+        ))
     }
 
     fn prefix(&self, table: &TableRef, index: u64) -> Vec<u8> {
@@ -112,9 +116,11 @@ impl TableSource for Reader {
             let rows = Arc::clone(&self.rows);
             return Ok(Box::new(Kept { rows, next: 0 }));
         }
-        Ok(Box::new(Rows(
-            self.chunks(table, key::all(&self.prefix(table, 0)))?,
-        )))
+        Ok(Box::new(Rows(self.chunks(
+            table,
+            key::all(&self.prefix(table, 0)),
+            None,
+        )?)))
     }
 
     fn get(&self, table: &TableRef, values: &[Datum], row: &mut Vec<u8>) -> Result<bool> {
@@ -131,6 +137,33 @@ impl TableSource for Reader {
         read(of, self.view, &k, row)
     }
 
+    fn probe(
+        &self,
+        table: &TableRef,
+        index: &IndexRef,
+        keys: &[Vec<Datum>],
+    ) -> Result<Box<dyn RowCursor + Send>> {
+        let whole = keys.first().map(Vec::len) == Some(index.columns.len());
+        let mut keys = Keys::new(&self.prefix(table, index.id), keys)?;
+        let first = match index.id == 0 && whole {
+            true => None,
+            false => keys.next().map(key::all),
+        };
+        let Some(first) = first else {
+            return Ok(Box::new(Gets {
+                rows: self.rows_of(table)?,
+                view: self.view,
+                keys,
+                row: Vec::new(),
+            }));
+        };
+        let chunks = self.chunks(table, first, Some(keys))?;
+        if index.id == 0 {
+            return Ok(Box::new(Rows(chunks)));
+        }
+        Ok(Box::new(Indexed::new(chunks)))
+    }
+
     fn range(
         &self,
         table: &TableRef,
@@ -139,7 +172,7 @@ impl TableSource for Reader {
         hi: Option<KeyEnd<'_>>,
     ) -> Result<Box<dyn RowCursor + Send>> {
         let range = key::range(&self.prefix(table, index.id), lo, hi)?;
-        let chunks = self.chunks(table, range)?;
+        let chunks = self.chunks(table, range, None)?;
         // The rows themselves are the primary key's index.
         if index.id == 0 {
             return Ok(Box::new(Rows(chunks)));
@@ -188,6 +221,16 @@ impl InGroup {
         })
     }
 
+    /// [`Txn::tail`].
+    fn tail(&self, lo: Bound<&[u8]>, hi: Bound<&[u8]>, keys: usize) -> Result<Option<Vec<u8>>> {
+        match self.group {
+            None => settle(&self.stop, self.txn.tail(lo, hi, keys)),
+            Some(g) => settle(&self.stop, async {
+                self.txn.at(g).await?.tail(lo, hi, keys).await
+            }),
+        }
+    }
+
     fn scan(
         &self,
         view: View,
@@ -204,88 +247,6 @@ impl InGroup {
     }
 }
 
-/// A scan of the store, a chunk at a time.
-struct Chunks {
-    rows: InGroup,
-    view: View,
-    lo: Bound<Vec<u8>>,
-    hi: Bound<Vec<u8>>,
-    chunk: Chunk,
-    next: usize,
-    begun: bool,
-    /// What the chunk and the one asked for ahead take of the statement's memory, in a database
-    /// spread over groups. Elsewhere there is one chunk of a fixed size for each table.
-    held: Option<Reservation>,
-}
-
-impl Chunks {
-    /// The next row's number in the chunk held.
-    fn advance(&mut self) -> Result<Option<usize>> {
-        while self.next == self.chunk.len() {
-            if self.begun && !self.chunk.more() {
-                return Ok(None);
-            }
-            let first = !std::mem::replace(&mut self.begun, true);
-            self.next = 0;
-            let (lo, hi) = (self.lo.as_ref(), self.hi.as_ref());
-            let (lo, hi) = (lo.map(Vec::as_slice), hi.map(Vec::as_slice));
-            if let Some(held) = &mut self.held
-                && held.bytes() < Chunk::BYTES
-            {
-                held.resize(Chunk::BYTES)?;
-            }
-            let mut read = || self.rows.scan(self.view, lo, hi, &mut self.chunk);
-            // A scan past its first chunk is long.
-            if first { read() } else { blocking(read) }?;
-            if let Some(held) = &mut self.held {
-                held.resize(self.chunk.held())?;
-            }
-        }
-        self.next += 1;
-        Ok(Some(self.next - 1))
-    }
-
-    /// Holds no page of the cache until the next row is asked for, which may be long.
-    fn rest(&mut self) {
-        self.chunk.pause();
-    }
-
-    /// Ends the scan with the chunk held and gives the rest of it in parts, each a scan of its
-    /// own; none if it is short.
-    fn split(&mut self) -> Result<Vec<Chunks>> {
-        let Some(last) = self.chunk.last().map(<[u8]>::to_vec) else {
-            return Ok(Vec::new());
-        };
-        let hi = self.hi.as_ref().map(Vec::as_slice);
-        let cuts = blocking(|| self.rows.cuts(Bound::Excluded(&last), hi))?;
-        if cuts.is_empty() {
-            return Ok(Vec::new());
-        }
-        self.chunk.end();
-        let mut lo = last;
-        let ends = cuts.into_iter().map(Bound::Included);
-        let parts = ends.chain([self.hi.clone()]);
-        Ok(parts
-            .map(|hi| {
-                let next = match &hi {
-                    Bound::Included(end) | Bound::Excluded(end) => end.clone(),
-                    Bound::Unbounded => Vec::new(),
-                };
-                Chunks {
-                    rows: self.rows.clone(),
-                    view: self.view,
-                    lo: Bound::Excluded(std::mem::replace(&mut lo, next)),
-                    hi,
-                    chunk: Chunk::whole(),
-                    next: 0,
-                    begun: false,
-                    held: self.held.as_ref().map(Reservation::another),
-                }
-            })
-            .collect())
-    }
-}
-
 type Cursor = Box<dyn RowCursor + Send>;
 
 /// Every row of a table, or a range of its primary key.
@@ -296,27 +257,25 @@ impl RowCursor for Rows {
         Ok(self.0.advance()?.map(|i| self.0.chunk.row(i).1))
     }
 
-    /// Not while others wait for the store: its chunks are a few rows then, and a batch is made
-    /// of several.
     fn lends(&self) -> bool {
-        !self.0.chunk.is_short()
+        self.0.lends()
     }
 
     fn rows<'a>(&'a mut self, max: usize, rows: &mut Vec<&'a [u8]>) -> Result<()> {
-        if max == 0 {
-            return Ok(());
-        }
-        if let Some(first) = self.0.advance()? {
-            // The rest of the chunk as well.
-            let end = self.0.chunk.len().min(first.saturating_add(max));
-            self.0.next = end;
-            self.0.chunk.values(first..end, rows);
-        }
-        Ok(())
+        self.0.lend(max, rows)
     }
 
     fn rest(&mut self) {
-        self.0.rest();
+        self.0.pause();
+    }
+
+    fn turn(&mut self) -> Result<()> {
+        self.0.turn();
+        Ok(())
+    }
+
+    fn expect(&mut self, rows: usize) {
+        self.0.expect(rows);
     }
 
     fn split(&mut self) -> Result<Vec<Cursor>> {
@@ -361,7 +320,16 @@ impl RowCursor for Indexed {
     }
 
     fn rest(&mut self) {
-        self.entries.rest();
+        self.entries.pause();
+    }
+
+    fn turn(&mut self) -> Result<()> {
+        self.entries.turn();
+        Ok(())
+    }
+
+    fn expect(&mut self, rows: usize) {
+        self.entries.expect(rows);
     }
 
     fn split(&mut self) -> Result<Vec<Cursor>> {

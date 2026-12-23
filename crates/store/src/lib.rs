@@ -37,6 +37,7 @@ mod pin;
 mod rows;
 mod sight;
 mod store;
+mod tail;
 #[cfg(test)]
 mod tests;
 mod time;

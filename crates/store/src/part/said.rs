@@ -78,6 +78,8 @@ pub(crate) enum Op<'a> {
     Write(&'a [u8], Option<&'a [u8]>),
     Moved(&'a [u8], &'a [u8]),
     Rows(Point, Rows<'a>),
+    /// Where the last keys of a range begin.
+    Tail(Bound<&'a [u8]>, Bound<&'a [u8]>, usize),
     /// Whether it wrote or locked anything.
     Holds,
     /// `COMMIT` with the parts of these groups.
@@ -229,6 +231,7 @@ impl<'a> Op<'a> {
             | Op::Write(k, _) => ours(k),
             Op::LockNewest(k, _, row) => ours(k) && row.is_none_or(|(_, k)| ours(k)),
             Op::Moved(old, new) => ours(old) && ours(new),
+            Op::Tail(start, end, _) => bound(*start) && bound(*end),
             Op::Scan(s) => bound(s.start) && bound(s.end) && s.after.is_none_or(ours),
             Op::Rows(_, rows) => {
                 let ops = match rows {
@@ -319,6 +322,12 @@ impl<'a> Op<'a> {
                     view.put(out);
                 }
             }
+            Op::Tail(start, end, keys) => {
+                out.push(13);
+                put_bound(*start, out);
+                put_bound(*end, out);
+                keys.put(out);
+            }
         }
     }
 
@@ -350,6 +359,7 @@ impl<'a> Op<'a> {
                 };
                 Op::LockNewest(key, mode, row)
             }
+            13 => Op::Tail(take_bound(b)?, take_bound(b)?, Wire::take(b)?),
             _ => return None,
         })
     }

@@ -223,8 +223,11 @@ impl Watch {
 pub(super) fn spreads(plan: &PhysicalPlan) -> bool {
     use PhysicalPlan as P;
     let down = match plan {
-        P::SeqScan { .. } | P::IndexScan { .. } => true,
-        P::Filter { input, .. } | P::Project { input, .. } => spreads(input),
+        P::SeqScan { .. } => true,
+        P::IndexScan { backward, .. } => !backward,
+        P::Keyed { input, .. } | P::Filter { input, .. } | P::Project { input, .. } => {
+            spreads(input)
+        }
         P::HashJoin { left, .. } | P::NestedLoopJoin { left, .. } => spreads(left),
         _ => false,
     };

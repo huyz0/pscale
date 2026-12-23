@@ -326,6 +326,12 @@ impl Memtable {
         })
     }
 
+    /// The key with `keys` keys of the range from it on; none if the range has fewer.
+    pub fn tail(&self, start: Bound<&[u8]>, end: Bound<&[u8]>, keys: usize) -> Option<&[u8]> {
+        let mut range = self.range(start, end);
+        range.nth_back(keys.saturating_sub(1)).map(|(k, _)| &**k)
+    }
+
     /// The chains in a key range; an empty or inverted range yields nothing
     /// (`BTreeMap::range` would panic on it).
     fn range<'a>(&'a self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> Chains<'a> {

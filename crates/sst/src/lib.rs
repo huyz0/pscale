@@ -36,6 +36,7 @@ pub mod scan;
 pub mod section;
 pub mod source;
 pub mod static_zstd;
+mod tail;
 pub mod writer;
 pub mod zone;
 

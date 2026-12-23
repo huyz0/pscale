@@ -28,8 +28,7 @@ impl Statement {
     }
 }
 
-/// Always behind an `Arc`, so its size is copied nowhere.
-#[expect(clippy::large_enum_variant)]
+/// What a statement is.
 pub(crate) enum Kind {
     /// Nothing but spaces and comments.
     Empty(#[expect(dead_code, reason = "held")] Reservation),

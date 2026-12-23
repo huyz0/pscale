@@ -63,6 +63,10 @@ name = "clients"
 required-features = ["testkit"]
 
 [[test]]
+name = "own_threads"
+required-features = ["testkit"]
+
+[[test]]
 name = "pg_traces"
 required-features = ["testkit"]
 

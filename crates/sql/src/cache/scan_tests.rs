@@ -62,6 +62,23 @@ fn forms_it_does_not_model_give_up() {
 }
 
 #[test]
+fn any_number_of_literals_up_to_the_most_is_found() {
+    let mut s = Scan::EMPTY;
+    // In one scan, as a text is scanned after a longer one or a shorter.
+    for n in [1, 63, 64, 65, 300, 64, 66, MAX_LITERALS, 2] {
+        let list: Vec<String> = (0..n).map(|i| i.to_string()).collect();
+        let text = format!("select {}", list.join(","));
+        assert!(scan_into(&text, &mut s), "{n}");
+        let found: Vec<&str> = s
+            .lits()
+            .iter()
+            .map(|l| &text[l.start as usize..l.end as usize])
+            .collect();
+        assert_eq!(found, list);
+    }
+}
+
+#[test]
 fn texts_differing_only_in_literals_share_a_template() {
     let a = "select * from t where a = 5 and c = 'x'";
     let b = "select * from t where a = 70 and c = 'other'";

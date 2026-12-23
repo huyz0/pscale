@@ -10,7 +10,7 @@ use pscale_exec::ops::{Helpers, Ready, Run, Settings};
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
-use pscale_sql::cache::{Cached, PlanCache};
+use pscale_sql::cache::{CacheKey, Cached, PlanCache};
 use pscale_sql::plan::Program;
 use pscale_sql::plan::program::{Write, WriteKind};
 use pscale_sql::{Catalog, SqlError};
@@ -21,6 +21,7 @@ use pscale_wire::{Format, Output};
 use crate::ahead::{self, Ahead};
 use crate::dml;
 use crate::error::{Failure, Result, fail};
+use crate::guc::Derived;
 use crate::pace::Pace;
 use crate::portal::Plan;
 use crate::rows::{Sender, fields};
@@ -105,6 +106,17 @@ pub(crate) fn planning<T>(text: &str, f: impl FnOnce() -> T) -> T {
         blocking(f)
     } else {
         f()
+    }
+}
+
+/// Makes `key`, but for its catalog version, what `settings` say.
+pub(crate) fn follow(key: &mut CacheKey, settings: &Derived) {
+    if key.search_path != settings.bind.search_path {
+        key.search_path.clone_from(&settings.bind.search_path);
+    }
+    key.standard_conforming_strings = settings.bind.standard_conforming_strings;
+    if key.plan != settings.plan {
+        key.plan = settings.plan.clone();
     }
 }
 
@@ -273,15 +285,8 @@ impl Session {
         let d = self.gucs.get();
         Ok(match text {
             Text::Simple(sql) => {
-                let key = &mut self.key;
-                key.catalog_version = catalog.version();
-                if key.search_path != d.bind.search_path {
-                    key.search_path.clone_from(&d.bind.search_path);
-                }
-                key.standard_conforming_strings = d.bind.standard_conforming_strings;
-                if key.plan != d.plan {
-                    key.plan = d.plan.clone();
-                }
+                self.key.catalog_version = catalog.version();
+                follow(&mut self.key, d);
                 let (key, env) = (&self.key, self.env());
                 let hit = planning(sql, || {
                     if self.block.catalog.is_private() {

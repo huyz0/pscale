@@ -174,6 +174,11 @@ impl MergeScan {
         self
     }
 
+    /// [`MergeScan::with_chunk_rows`] from the next chunk on.
+    pub fn set_chunk_rows(&mut self, rows: usize) {
+        self.chunk.rows = rows.clamp(1, CHUNK_ROWS);
+    }
+
     /// The snapshot.
     pub fn ts(&self) -> Timestamp {
         self.ts

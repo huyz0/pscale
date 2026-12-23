@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use pscale_exec::batch::Batch;
 use pscale_exec::ops::{Ready, Run};
-use pscale_exec::plan::{PhysicalPlan, Query};
+use pscale_exec::plan::{InitValue, JoinKind, KeyPart, PhysicalPlan, Query};
 use pscale_sql::plan::program::WRITTEN_ROWS;
 use pscale_store::blocking;
 
@@ -18,6 +18,9 @@ use crate::service::Shared;
 /// Microseconds of a run that other sessions can wait for: several times what handing them over
 /// costs.
 const QUICK: i64 = 200;
+
+/// Rows or keys that take no time to go through.
+const FEW: usize = 64;
 
 /// One run of a query, step by step.
 pub(crate) struct Pace(Option<(Long, Arc<Shared>)>);
@@ -46,13 +49,55 @@ impl Long {
     }
 }
 
+/// Whether `p` reads a few rows only, each by its key, whatever it does with them.
+fn is_few(p: &PhysicalPlan) -> bool {
+    match p {
+        PhysicalPlan::Values { rows, .. } => rows.len() <= FEW,
+        PhysicalPlan::PkGet { .. } => true,
+        PhysicalPlan::Filter { input, .. }
+        | PhysicalPlan::Project { input, .. }
+        | PhysicalPlan::Sort { input, .. }
+        | PhysicalPlan::HashAggregate { input, .. }
+        | PhysicalPlan::Limit { input, .. } => is_few(input),
+        PhysicalPlan::HashJoin {
+            left, right, kind, ..
+        } => match (is_few(left), is_few(right)) {
+            (true, true) => true,
+            (true, false) => is_looked_up(right),
+            (false, true) => matches!(kind, JoinKind::Inner | JoinKind::Semi) && is_looked_up(left),
+            (false, false) => false,
+        },
+        _ => false,
+    }
+}
+
+/// Whether a join to a few rows reads one row of `p` for each of them.
+fn is_looked_up(p: &PhysicalPlan) -> bool {
+    match p {
+        PhysicalPlan::Keyed { one, .. } => *one,
+        PhysicalPlan::Filter { input, .. } | PhysicalPlan::Project { input, .. } => {
+            is_looked_up(input)
+        }
+        _ => false,
+    }
+}
+
 /// Whether `p` reads a whole table or keeps rows.
 fn may_take_long(p: &PhysicalPlan) -> bool {
+    if is_few(p) {
+        return false;
+    }
     match p {
         PhysicalPlan::SeqScan { table, .. } if table.id == WRITTEN_ROWS => false,
         PhysicalPlan::Values { .. }
         | PhysicalPlan::PkGet { .. }
         | PhysicalPlan::IndexScan { .. } => false,
+        // A list long enough takes a while.
+        PhysicalPlan::IndexProbe { key, .. } => key.iter().any(|k| match k {
+            KeyPart::One(_) => false,
+            KeyPart::List(l) => l.len() > FEW,
+            KeyPart::Array(_) => true,
+        }),
         PhysicalPlan::Filter { input, .. }
         | PhysicalPlan::Project { input, .. }
         | PhysicalPlan::Limit { input, .. } => may_take_long(input),
@@ -63,7 +108,11 @@ fn may_take_long(p: &PhysicalPlan) -> bool {
 impl Pace {
     pub(crate) fn new(query: &Arc<Ready>, node: &Arc<Shared>) -> Self {
         let q: &Query = query;
-        let long = !q.init.is_empty() || may_take_long(&q.root);
+        let init = q.init.iter().any(|v| match v {
+            InitValue::Expr(_) => false,
+            InitValue::Subquery(p) => may_take_long(p),
+        });
+        let long = init || may_take_long(&q.root);
         Pace(long.then(|| {
             let query = Arc::clone(query);
             (Long { query, spent: 0 }, Arc::clone(node))
@@ -88,6 +137,10 @@ impl Pace {
 
 #[cfg(test)]
 mod tests {
+    use pscale_exec::expr::Expr;
+    use pscale_exec::plan::{IndexRef, TableRef};
+    use pscale_exec::types::Datum;
+
     use super::*;
 
     #[test]
@@ -119,5 +172,92 @@ mod tests {
         assert_eq!(run(&[(201, true), (1, false)]), [true, false]);
         assert_eq!(run(&[(1, false)]), [false]);
         assert_eq!(run(&[(1, false)]), [true]);
+    }
+
+    fn table() -> TableRef {
+        TableRef {
+            id: 1,
+            name: String::new(),
+            columns: Vec::new(),
+            primary_key: Vec::new(),
+        }
+    }
+
+    fn index(columns: Vec<usize>, unique: bool) -> IndexRef {
+        IndexRef {
+            id: 0,
+            name: String::new(),
+            columns,
+            unique,
+        }
+    }
+
+    fn int4(v: i32) -> Expr {
+        Expr::lit(Datum::Int4(v))
+    }
+
+    #[test]
+    fn many_keys_may_take_long_and_a_few_do_not() {
+        let probe = |part: KeyPart| PhysicalPlan::IndexProbe {
+            table: table(),
+            index: index(vec![0, 1], true),
+            key: vec![KeyPart::One(int4(1)), part],
+            backward: false,
+            projection: Vec::new(),
+            filter: None,
+        };
+        let list = |n| probe(KeyPart::List((0..n).map(int4).collect()));
+        assert!(!may_take_long(&list(64)));
+        assert!(may_take_long(&list(65)));
+        // How many an array holds is known when it runs.
+        assert!(may_take_long(&probe(KeyPart::Array(int4(0)))));
+    }
+
+    #[test]
+    fn a_join_of_rows_found_by_unique_keys_does_not_take_long() {
+        let one = || PhysicalPlan::PkGet {
+            table: table(),
+            key: Vec::new(),
+            projection: Vec::new(),
+            filter: None,
+        };
+        let all = || PhysicalPlan::SeqScan {
+            table: table(),
+            projection: Vec::new(),
+            filter: None,
+        };
+        let keyed = |one| PhysicalPlan::Project {
+            input: Box::new(PhysicalPlan::Keyed {
+                input: Box::new(all()),
+                index: index(vec![0], true),
+                one,
+            }),
+            exprs: Vec::new(),
+        };
+        let join = |left, right, kind| PhysicalPlan::HashJoin {
+            left: Box::new(left),
+            right: Box::new(right),
+            kind,
+            keys: vec![(Expr::col(0), Expr::col(0))],
+            residual: None,
+        };
+        let sorted = |p| PhysicalPlan::Sort {
+            input: Box::new(p),
+            keys: Vec::new(),
+        };
+        let by_key = || keyed(true);
+        let short = |p: PhysicalPlan| !may_take_long(&sorted(p));
+        assert!(short(one()));
+        assert!(!short(all()));
+        assert!(short(join(one(), one(), JoinKind::Anti)));
+        assert!(short(join(one(), by_key(), JoinKind::Left)));
+        assert!(short(join(by_key(), one(), JoinKind::Inner)));
+        let two = join(one(), by_key(), JoinKind::Left);
+        assert!(short(join(by_key(), two, JoinKind::Semi)));
+        // The left side is read whole, or more than a row of it for each key.
+        assert!(!short(join(by_key(), one(), JoinKind::Left)));
+        assert!(!short(join(one(), keyed(false), JoinKind::Inner)));
+        assert!(!short(join(one(), all(), JoinKind::Inner)));
+        assert!(!short(join(by_key(), by_key(), JoinKind::Inner)));
     }
 }

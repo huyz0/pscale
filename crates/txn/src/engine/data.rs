@@ -377,7 +377,7 @@ impl Data {
     }
 
     /// The buckets a range meets.
-    fn over(&self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> &[Bucket] {
+    pub(super) fn over(&self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> &[Bucket] {
         let first = match start {
             Bound::Included(k) | Bound::Excluded(k) => self.index(k),
             Bound::Unbounded => 0,
