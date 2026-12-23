@@ -14,7 +14,8 @@ profile shows most of such a query in those lookups, at up to 4.5 times Postgres
 - **A stretch of rising keys that lie close together in the table is read by one scan** of the table from its first key to its last,
   beside the entries (OQ-77). Everything else is looked up as before.
 - Rows found so are lent to the executor where they lie, as those of a scan of a table are.
-- Not here: ranges read backwards, several keys at once, joins by key, an order other than the index's.
+- Several keys, and joins by key, gain where each key has a stretch of its own.
+- Not here: ranges read backwards (OQ-77 has the gap), an order other than the index's.
 
 ## Acceptance criteria
 

@@ -31,3 +31,7 @@ Evidence per acceptance criterion, on 4 shared cloud cores; times are provisiona
   0.073 and 0.075, 0.385 and 0.374 in memory, 0.096 and 0.095, 0.296 and 0.293 in files, before and after.
   In a transaction that wrote 100,000 rows itself and has not committed, best of five, in memory, before and after: 10,000 of them all over the table 4.0 and 4.0 ms, 50,000
   21.8 and 20.6 ms; 500 of them, best of 60 in four runs, 0.22 to 0.29 and 0.28 to 0.35 ms: the question where they lie costs some 0.05 ms there, about 20%.
+  Measured with them in another run: `near_join`, two keys of 5,000 rows, 3.98, 2.58, 2.70 in memory and 8.99, 2.97, 2.84 in files; `near_back`, 10,000 rows from the
+  last to the first, 4.73, 4.55, 3.61 and 9.19, 8.31, 3.78, still looked up.
+  With index entries of several keys read together (OQ-75) merged in, before, after and Postgres again: `near_1` 1.59, 0.98, 1.03 in memory and 3.76, 1.00, 1.07 in files,
+  `near_5` 7.66, 3.53, 4.47 and 18.2, 3.71, 4.53, `near_join` 4.12, 2.75, 2.89 and 8.14, 2.49, 3.01.

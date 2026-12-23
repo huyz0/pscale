@@ -3731,5 +3731,7 @@ a few percent. In the scan the largest is the decoding of entries, a quarter. Th
   of files for each key, which are the larger part.
 - *The choice in the planner,* by a stored correlation as Postgres's: it differs from range to range, and the keys at hand show it.
 
-**Reopen if:** `near_1` or `near_5` of `scripts/lookups-vs-pg.sh`, read backwards or as a join by key, take more than twice Postgres's time; both are
-looked up today.
+**A known gap:** a range read backwards gives falling keys, which are looked up: 10,000 rows, `near_back`, take 1.3 times Postgres's time in memory and 2.2 times in files.
+A scan of the stretch from its last row back would close it. A join by key reads each key's stretch by a scan (`near_join`, 0.95 and 1.05).
+
+**Reopen if:** `near_1`, `near_5` or `near_join` of `scripts/lookups-vs-pg.sh` take more than 1.1 times Postgres's time, or `near_back` is to be brought there.
