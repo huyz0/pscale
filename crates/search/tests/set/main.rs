@@ -38,6 +38,7 @@ fn segment(n: u64) -> Segment {
                 offset: n % 4 * 1_000,
                 len: 900,
                 table: 40,
+                paged: n % 3,
             },
         },
         heap: n,

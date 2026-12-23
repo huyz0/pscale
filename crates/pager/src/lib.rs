@@ -9,22 +9,18 @@
 //! read cannot return an error from a load, so a page that cannot be had is answered with zeros;
 //! whoever reads does so within a [`Watch`], which says at its end whether that happened.
 
-#[cfg(target_os = "linux")]
 mod group;
-#[cfg(target_os = "linux")]
 mod member;
-#[cfg(target_os = "linux")]
 mod pager;
-#[cfg(target_os = "linux")]
 mod state;
 #[cfg(target_os = "linux")]
+mod sys;
+#[cfg(not(target_os = "linux"))]
+#[path = "absent.rs"]
 mod sys;
 #[cfg(all(test, target_os = "linux"))]
 mod tests;
 
-#[cfg(target_os = "linux")]
 pub use group::{Fill, Group, PageError, Settings, Source, Space, Usage, Watch};
-#[cfg(target_os = "linux")]
 pub use pager::Pager;
-#[cfg(target_os = "linux")]
 pub use sys::PAGE;

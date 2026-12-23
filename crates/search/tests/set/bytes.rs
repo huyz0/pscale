@@ -12,6 +12,7 @@ fn largest(n: u64) -> Segment {
                 offset: MAX_PACK - 1,
                 len: MAX_PACK,
                 table: u32::MAX,
+                paged: MAX_PACK,
             },
         },
         heap: u64::MAX,
@@ -200,7 +201,7 @@ struct Raw {
 
 /// A signed set at position 20 with 5 builds and `packs` packs, all in the first.
 fn by_hand(packs: &[u8], indexes: &[Raw]) -> Vec<u8> {
-    let mut out = b"PSIX\x02".to_vec();
+    let mut out = b"PSIX\x03".to_vec();
     let put = |out: &mut Vec<u8>, of: &[u64]| of.iter().for_each(|v| put_varint(out, *v));
     put(&mut out, &[7, 20, 0, 0, 5, packs.len() as u64]);
     for p in packs {
@@ -213,7 +214,7 @@ fn by_hand(packs: &[u8], indexes: &[Raw]) -> Vec<u8> {
         out.push(i.flags);
         put(&mut out, &[i.segments as u64]);
         for _ in 0..i.segments {
-            put(&mut out, &[0, 1, 0, 100, 10, 3]);
+            put(&mut out, &[0, 1, 0, 100, 10, 0, 3]);
         }
     }
     let tag = mac().sign(&out);
@@ -348,6 +349,7 @@ fn a_thousand_indexes_of_ten_segments_take_a_megabyte_at_most() {
                     offset: 1 << 32,
                     len: 1 << 30,
                     table: 700,
+                    paged: 1 << 30,
                 },
             },
             heap: 1 << 24,
@@ -406,7 +408,10 @@ fn the_room_is_used_to_the_end() {
         .find(|s| (room - s.weight()).is_multiple_of(step));
     let set = set.unwrap();
     let fill = |set: &mut IndexSet, left: usize| {
-        let much = index + MAX_SEGMENTS * segment;
+        // So many segments that they take the room of some indexes.
+        let whole = |n: &usize| (n * segment).is_multiple_of(index);
+        let many = (1..=MAX_SEGMENTS).rev().find(whole).unwrap();
+        let much = index + many * segment;
         for key in 0.. {
             let spare = room - set.weight() - left;
             if spare == 0 {
@@ -414,7 +419,7 @@ fn the_room_is_used_to_the_end() {
             }
             let build = set.create((9, key), 1, 10, 10).unwrap();
             if spare >= much {
-                let segments = (0..MAX_SEGMENTS as u64).map(self::segment).collect();
+                let segments = (0..many as u64).map(self::segment).collect();
                 set.complete((9, key), build, segments).unwrap();
             }
         }

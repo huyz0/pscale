@@ -227,7 +227,7 @@ fn the_kernel_holds_the_arena_locked_and_out_of_core_dumps() {
         lock: PageLock::Required,
     })
     .expect("64 KiB locks under any memlock limit");
-    assert!(p.locked());
+    assert!(p.locked() && p.must_lock());
     let (locked_kb, flags) = smaps(p.arena_base());
     assert_eq!(locked_kb, 64, "every page of the arena is locked");
     let flags: Vec<&str> = flags.split(' ').collect();
@@ -258,7 +258,7 @@ fn a_cache_whose_arena_cannot_lock_refuses_to_start_unless_allowed() {
     assert!(matches!(refused, Err(CacheError::PagesNotLocked(_))));
     let allowed = Pages::with_locker(&settings(PageLock::AllowUnlocked), &refuse)
         .expect("development may run unlocked");
-    assert!(!allowed.locked());
+    assert!(!allowed.locked() && !allowed.must_lock());
     // An unlocked arena's overflow is refused where locking is required, never unlocked.
     let p = Pages(Arc::new(Inner {
         lock: PageLock::Required,

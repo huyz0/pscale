@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use bytes::Bytes;
 use pscale_blob::BlobError;
 
-use super::{Admit, Cache, CachedObject, lock};
+use super::{Admit, Cache, CachedObject, MAX_COALESCED_SPAN, lock};
 use crate::BlockKey;
 use crate::nvme::{Found, Nvme};
 
@@ -69,6 +69,71 @@ impl CachedObject {
             .read_as(key, class, priority, verify, Admit::NvmeOnly)
             .await
     }
+
+    /// [`CachedObject::read_past_ram`] of each of `blocks`, given as `(offset, len)`, which follow
+    /// one another. One GET fetches those that are not on NVMe, and what lies between them. Each
+    /// has an error of its own, so that a damaged one leaves the others be.
+    pub async fn read_blocks_past_ram(
+        &self,
+        blocks: &[(u64, u32)],
+    ) -> Vec<Result<Bytes, BlobError>> {
+        let cache = &self.cache;
+        let counters = &cache.0.counters;
+        let key = |(offset, len)| BlockKey::new(self.key.clone(), offset, len);
+        let find = |block: &(u64, u32)| {
+            let key = key(*block);
+            let found = cache.nvme_get(&key, key.hash64())?;
+            counters.nvme_hits.fetch_add(1, Ordering::Relaxed);
+            Some(Ok(found))
+        };
+        let mut out: Vec<_> = blocks.iter().map(find).collect();
+        let first = out.iter().position(Option::is_none);
+        let last = out.iter().rposition(Option::is_none);
+        if let (Some(first), Some(last)) = (first, last) {
+            let start = blocks[first].0;
+            let whole = (blocks[last].0 + u64::from(blocks[last].1)).checked_sub(start);
+            let whole = whole.and_then(|len| u32::try_from(len).ok());
+            let whole = whole.filter(|len| *len <= MAX_COALESCED_SPAN);
+            // Those that the GET brings once more are not kept beside it.
+            let mut again = vec![false; blocks.len()];
+            for i in first..=last {
+                again[i] = out[i].take().is_some();
+            }
+            let raw = match whole {
+                Some(len) => {
+                    let (class, priority) = (self.class, self.priority);
+                    let read =
+                        cache.read_as(key((start, len)), class, priority, None, Admit::Nothing);
+                    read.await
+                }
+                None => Err(BlobError::InvalidRange),
+            };
+            let take = |block: (u64, u32), again: bool| {
+                let key = key(block);
+                let raw = raw.clone()?;
+                let from = block.0.checked_sub(start).map(|from| from as usize);
+                let part = from.map(|from| from..from + block.1 as usize);
+                let part = part.filter(|part| part.end <= raw.len());
+                let bytes = raw.slice(part.ok_or(BlobError::RangeNotSatisfiable)?);
+                if self.verify.as_ref().is_some_and(|v| !v(&bytes)) {
+                    if let Some(found) = cache.nvme_get(&key, key.hash64()).filter(|_| again) {
+                        return Ok(found);
+                    }
+                    counters.refused.fetch_add(1, Ordering::Relaxed);
+                    let what = format!("{} at {} failed verification", self.key, block.0);
+                    return Err(BlobError::Integrity(what));
+                }
+                if !again {
+                    cache.admit(&key, key.hash64(), &bytes, self.class, Admit::NvmeOnly);
+                }
+                Ok(bytes)
+            };
+            for ((out, block), again) in out.iter_mut().zip(blocks).zip(again) {
+                out.get_or_insert_with(|| take(*block, again));
+            }
+        }
+        out.into_iter().flatten().collect()
+    }
 }
 
 #[cfg(test)]
@@ -111,5 +176,51 @@ mod tests {
             (r.cache.stats().nvme_hits, r.cache.stats().ram_hits),
             (hits + 1, 0)
         );
+    }
+    #[test]
+    fn blocks_past_ram_share_a_get_and_no_error() {
+        let r = rig();
+        let o = r.cache.object(obj(), Some(1 << 20), CacheClass::Data);
+        let block = |i: u64| (i * u64::from(BLOCK), BLOCK);
+        let read = |o: &crate::CachedObject, of: &[(u64, u32)]| {
+            let read = block_on(&r.time, o.read_blocks_past_ram(of));
+            read.into_iter().map(Result::ok).collect::<Vec<_>>()
+        };
+        let right = |i| Some(bytes::Bytes::from(expect(i)));
+        assert!(read(&o, &[]).is_empty());
+        assert_eq!(read(&o, &[block(4)]), [right(4)]);
+        assert_eq!(r.gets(), 1);
+        // The one that is there lies between two that are not.
+        let of = [2, 3, 4, 5].map(block);
+        let hits = r.cache.stats().nvme_hits;
+        assert_eq!(read(&o, &of), [2, 3, 4, 5].map(right));
+        assert_eq!((r.gets(), r.cache.stats().nvme_hits), (2, hits + 1));
+        assert_eq!(read(&o, &of), [2, 3, 4, 5].map(right));
+        assert_eq!((r.gets(), r.cache.stats().nvme_hits), (2, hits + 5));
+        assert_eq!(r.cache.ram_bytes(), (0, 0));
+
+        // One that is refused is not kept; its neighbours are.
+        let bad = expect(7);
+        let choosy = o
+            .clone()
+            .with_verifier(std::sync::Arc::new(move |b: &[u8]| b != &bad[..]));
+        let of = [6, 7, 8].map(block);
+        assert_eq!(read(&choosy, &of), [right(6), None, right(8)]);
+        assert_eq!(read(&choosy, &of), [right(6), None, right(8)]);
+        assert_eq!(r.gets(), 4);
+        // One that was right on NVMe is, whatever the store has now.
+        assert_eq!(read(&o, &[block(21)]), [right(21)]);
+        let bad = expect(21);
+        let verify = std::sync::Arc::new(move |b: &[u8]| b != &bad[..]);
+        let of = [20, 21, 22].map(block);
+        let changed = o.clone().with_verifier(verify);
+        assert_eq!(read(&changed, &of), [20, 21, 22].map(right));
+        assert_eq!(r.gets(), 6);
+        // What ends past the object, and more than one GET may fetch.
+        let past = [((1 << 20) - 10, 20)];
+        assert_eq!(read(&o, &past), [None]);
+        let far = [block(0), (1 << 40, BLOCK)];
+        assert_eq!(read(&o, &far), [None, None]);
+        assert_eq!(read(&o, &[block(10), block(9)]), [None, None]);
     }
 }

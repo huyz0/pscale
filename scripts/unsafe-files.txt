@@ -19,3 +19,4 @@ crates/pager/src/group.rs  `Space::bytes` is an unsafe fn, whose caller has to k
 crates/pager/src/tests/refused.rs  calls `Space::bytes` and compares one byte of it
 crates/pager/src/tests/mod.rs  calls `Space::bytes`, and the tests compare what they find
 crates/pager/benches/pager.rs  calls `Space::bytes` and reads one byte of it
+crates/search/src/directory.rs  views a paged segment's mapping as the bytes that lucene-rust reads (`Space::bytes`): a page that cannot be had reads as zeros, and the caller's promise is that nobody uses what a search found before its `Watch` said that this did not happen; copying each file instead is what paging does away with

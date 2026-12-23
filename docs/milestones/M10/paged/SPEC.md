@@ -12,9 +12,8 @@ FR-I4, FR-I6, FR-I7, NFR-L7, NFR-X2, NFR-X3, NFR-C1, OQ-31, OQ-48, OQ-63, OQ-72.
 An open index costs the memory of what every call needs plus what its searches use, and a cold search reads what it needs.
 The *storage* part reads each segment whole; that stays, for small segments and where the kernel has no `userfaultfd`.
 - **Only searches meet a page that is not there.** What commits, seals, snapshots and opens read stays in memory while the index is open: the *head*. It
-  holds each row's key and begin timestamp, the versions, the small files, the norms, the terms index, the vectors' centroids and
-  document table. *Pages* are the rest: term dictionaries, postings, positions, vectors, the user's columns. The head is whole files, then copies of
-  those pages of the others that opening them reads: both ends of each, and the vectors' document table. It lies first in the segment's region, and the `IndexSet` has its
+  holds each row's key and begin timestamp, the versions, the small files, the norms, the terms index and the vectors' centroids. *Pages* are the rest: term dictionaries, postings, positions, vectors, the user's columns. The head is whole files, then copies of
+  those pages of the others that opening them reads: both ends of each. It lies first in the segment's region, and the `IndexSet` has its
   length. All that a reader opens lazily and keeps is opened with the index. Lucene's read-ahead advice is off for paged files.
 - **`lucene-mvcc` finds a key in a sorted file of its own,** `mvcc.keys`, in place of a postings field, which a second format for postings would have
   every open copy to the heap. Its columns of keys and begin timestamps get files of their own.
@@ -116,5 +115,6 @@ LIST is never used.
 - M10.8: the pager: groups, faults, eviction, failures and closing, and lucene-rust's calls to it (AC-34, AC-36 to AC-38, AC-42).
 - M10.9: lucene-rust: `mvcc.keys`, its columns in files of their own, `reopen`, announcements over all segments, merges from other directories (AC-32, AC-33, AC-39).
 - M10.10: heads in the pack, the source of pages, paged `PackDirectory` (AC-31, AC-35, AC-36, AC-43).
-- M10.11: `SearchIndex` over paged segments, the oracle (AC-30, AC-34, AC-38 to AC-40).
+- M10.11: `SearchIndex` over paged segments, whose calls that read heads end with a check that these were not closed; heads and pages
+  count towards what the node may lock (`span_bytes`), not only the database's budget; the oracle (AC-30, AC-34, AC-38 to AC-40).
 - M10.12: measurements, mutation testing, `VERIFIED.md` (AC-41, AC-44).

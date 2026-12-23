@@ -94,8 +94,9 @@ fn a_table_is_not_trusted() {
             offset: 0,
             len: plain.len() as u64,
             table: (plain.len() - body) as u32,
+            paged: 0,
         };
-        region.files(&plain)
+        region.contents(&plain).map(|c| c.files)
     };
     let good = put(&[(b"a", 0, 70), (b"b", 128, 0), (b"c", 128, 64)], 192).unwrap();
     let good: Vec<_> = good.iter().map(|(n, r)| (&**n, r.clone())).collect();
@@ -123,15 +124,72 @@ fn a_table_is_not_trusted() {
     let many: Vec<_> = names.iter().map(|n| (n.as_bytes(), 0, 0)).collect();
     assert_eq!(put(&many[1..], 0).unwrap().len(), MAX_FILES);
     assert!(put(&many, 0).is_err());
+    // With pages after the head: which of them it has copies of, then the files.
+    let paged = |pages: &[u64], entries: &[(&[u8], u64, u64)], head: usize, paged: u64| {
+        let mut plain = vec![0; head];
+        for v in [&[pages.len() as u64], pages].concat() {
+            pscale_sst::codec::put_varint(&mut plain, v);
+        }
+        for (name, at, len) in entries {
+            pscale_sst::codec::put_bytes(&mut plain, name);
+            pscale_sst::codec::put_varint(&mut plain, *at);
+            pscale_sst::codec::put_varint(&mut plain, *len);
+        }
+        let len = plain.len() as u64;
+        let table = (plain.len() - head) as u32;
+        let region = Region {
+            offset: 0,
+            len,
+            table,
+            paged,
+        };
+        region.contents(&plain)
+    };
+    let two = BLOCK as u64 + 70;
+    let files = [(&b"a"[..], 0, 70), (b"b", 1, 60), (b"c", 65, two - 64)];
+    let head = 128 + 70;
+    let good = paged(&[1], &files, head, two).unwrap();
+    assert_eq!((good.whole, &good.copies[..]), (128, &[(2, 128..198)][..]));
+    let places: Vec<_> = good.files.into_iter().map(|(_, r)| r).collect();
+    let b = BLOCK;
+    assert_eq!(places, [0..70, b..b + 60, b + 64..2 * b + 70]);
+    let short = [files[0], files[1], (b"c", 65, two - 65)];
+    for (why, pages, files, head, len) in [
+        ("a copy too few", &[][..], files, head, two),
+        ("a copy too many", &[0, 1], files, head, two),
+        ("a copy twice", &[1, 1], files, head + 70, two),
+        ("copies out of order", &[1, 0], files, head + b, two),
+        ("a copy of what is not there", &[2], files, head, two),
+        ("less than there is", &[1], short, head, two),
+        ("more than there is", &[1], files, head - 1, two - 1),
+        ("no pages at all", &[], files, 128, 0),
+    ] {
+        let got = paged(pages, &files, head, len);
+        assert!(got.is_err(), "{why}: {got:?}");
+    }
+    // A mark of a place there is not.
+    let table = b"\x01a\x01\0";
+    let none = Region {
+        offset: 0,
+        len: table.len() as u64,
+        table: table.len() as u32,
+        paged: 0,
+    };
+    assert!(none.contents(table).is_err());
     // Cut short, or a table longer than the segment.
     let region = Region {
         offset: 0,
         len: 4,
         table: 3,
+        paged: 0,
     };
-    assert!(region.files(b"\x01a\0").is_err());
-    assert!(region.files(b"\0\x01a\0").is_err());
-    assert!(Region { table: 5, ..region }.files(b"\0\x01a\0").is_err());
+    assert!(region.contents(b"\x01a\0").is_err());
+    assert!(region.contents(b"\0\x01a\0").is_err());
+    assert!(
+        Region { table: 5, ..region }
+            .contents(b"\0\x01a\0")
+            .is_err()
+    );
 }
 
 #[test]
@@ -282,10 +340,10 @@ fn files_start_where_a_reader_wants_them_and_an_estimate_holds() {
         assert!(matches!(short, Err(Error::Internal(_))));
         opener.open(&b, &mut raw, dst).unwrap();
     }
-    for (_, r) in at.region.files(&plain).unwrap() {
+    for (_, r) in at.region.contents(&plain).map(|c| c.files).unwrap() {
         assert_eq!(r.start % ALIGN, 0);
     }
-    assert!(at.region.files(&plain[1..]).is_err());
+    assert!(at.region.contents(&plain[1..]).is_err());
 }
 
 #[test]
@@ -294,12 +352,14 @@ fn a_region_no_writer_makes_is_refused() {
         offset: 0,
         len: 10,
         table: 10,
+        paged: 0,
     };
     good.check().unwrap();
     let most = Region {
         offset: MAX_PACK - 1,
         len: MAX_PACK,
         table: 1,
+        paged: 0,
     };
     most.check().unwrap();
     for bad in [
@@ -312,6 +372,10 @@ fn a_region_no_writer_makes_is_refused() {
             ..most
         },
         Region { table: 0, ..good },
+        Region {
+            paged: MAX_PACK + 1,
+            ..good
+        },
         Region { table: 11, ..good },
         Region {
             len: u64::MAX,
@@ -360,6 +424,7 @@ fn an_old_pack_reads() {
         offset: 0,
         len: 140,
         table: 12,
+        paged: 0,
     };
     assert_eq!(at[0].region, region);
     assert_eq!(
