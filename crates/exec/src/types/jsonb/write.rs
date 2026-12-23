@@ -2,7 +2,9 @@
 //! copied, many values at once.
 
 use super::builder::too_large;
-use super::{Around, Item, JsonbRef, KIND_SHIFT, MAX_BYTES, MAX_DEPTH, Shape, Tag, trailer};
+use super::{
+    Around, Buffers, Builder, Item, JsonbRef, KIND_SHIFT, MAX_BYTES, MAX_DEPTH, Shape, Tag, trailer,
+};
 use crate::error::Result;
 use crate::func::kernel::Out;
 use crate::memory::Reservation;
@@ -15,6 +17,21 @@ pub(crate) struct Notes {
     ends: Vec<u32>,
     /// For whoever writes.
     pub(super) order: Vec<u32>,
+    /// For documents that are built.
+    pub(super) built: Buffers,
+}
+
+/// Appends the document that `f` notes in a builder.
+pub(crate) fn build<'a>(
+    out: &mut Out<'_>,
+    f: impl FnOnce(&mut Builder<'a, '_>) -> Result<()>,
+) -> Result<()> {
+    let from = out.buffer().len();
+    let mut builder = Builder::with(std::mem::take(&mut out.notes.built), out.budget());
+    f(&mut builder)?;
+    builder.finish(out)?;
+    out.notes.built = builder.buffers();
+    fits(&out.buffer()[from..])
 }
 
 impl Notes {

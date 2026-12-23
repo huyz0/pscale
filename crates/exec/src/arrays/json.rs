@@ -6,7 +6,7 @@ use crate::error::{ExecError, Result, SqlState};
 use crate::func::kernel::Out;
 use crate::scalar::json::{get, print_string};
 use crate::types::array::ArrayRef;
-use crate::types::jsonb::{Edit, Item, JsonbRef, delete_keys, edit, object};
+use crate::types::jsonb::{Edit, Item, JsonbRef, assign, delete_keys, edit, object};
 
 /// The document and the path; `None` for a path with a null in it, which
 /// leads nowhere.
@@ -105,6 +105,18 @@ pub(super) fn set(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Resul
         false => Edit::Replace(new),
     };
     change(args, how, out.out)
+}
+
+/// `SET j[a][b] = x`, whose subscripts are the path. A null document is one of
+/// nothing: an array if the first subscript is a number.
+pub(super) fn set_part(numbered: bool, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Result<bool> {
+    let path = array(args[1]);
+    if (0..path.len()).any(|i| path.is_null(i)) {
+        let message = "jsonb subscript in assignment must not be null";
+        return Err(ExecError::new(SqlState::NullValueNotAllowed, message));
+    }
+    let new = args[2].map_or(Item::NULL, Item::whole);
+    assign(args[0], numbered, &path, new, out.out).map(|()| true)
 }
 
 pub(super) fn insert(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Result<bool> {

@@ -51,6 +51,8 @@ pub enum Datum {
     Json(Box<str>),
     /// `jsonb`, as [`JsonbRef`](super::jsonb::JsonbRef) reads it.
     Jsonb(Box<[u8]>),
+    /// `jsonpath`: its text, as `jsonpath_in` gives it.
+    JsonPath(Box<str>),
     /// `macaddr` or `macaddr8`, as the number a column holds for it, which
     /// orders as the values do.
     Word(TypeKind, i64),
@@ -66,7 +68,9 @@ impl Datum {
     #[inline]
     pub fn bytes(&self) -> Option<&[u8]> {
         match self {
-            Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s) => Some(s.as_bytes()),
+            Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s) | Datum::JsonPath(s) => {
+                Some(s.as_bytes())
+            }
             Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b) | Datum::Packed(_, b) => Some(b),
             _ => None,
         }
@@ -102,6 +106,7 @@ impl Datum {
             Datum::Json(_) => TypeKind::Json,
             Datum::Jsonb(_) => TypeKind::Jsonb,
             Datum::Word(kind, _) | Datum::Packed(kind, _) => *kind,
+            Datum::JsonPath(_) => TypeKind::JsonPath,
             Datum::Array(b) => return ArrayRef::of(b).element().array(),
         })
     }

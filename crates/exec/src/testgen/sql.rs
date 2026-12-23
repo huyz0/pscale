@@ -141,6 +141,7 @@ fn array(op: &ArrayOp, args: &[Expr], ty: SqlType, r: impl Fn(&Expr) -> String) 
             let at = at.replace('\'', "''");
             format!("pg_temp.{name}({}, {}, '{at}')", r(array), r(value))
         }
+        ArrayOp::SetJson { .. } => format!("set_json({})", list(args)),
         ArrayOp::Any { test, all } => {
             let word = if *all { "ALL" } else { "ANY" };
             let by = match test {

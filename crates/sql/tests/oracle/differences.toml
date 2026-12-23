@@ -60,10 +60,6 @@ masks = ["0A000", "42601:cycle ", "42601:search ", "42601:with a SEARCH", "42701
          "42P10:WITH query", "42P19"]
 
 [[refused]]
-feature = "function json_build_object"
-reason = "building documents is a later part of M3.107"
-
-[[refused]]
 feature = "function pg_typeof"
 reason = "regtype is outside the M3 types"
 

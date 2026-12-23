@@ -5,7 +5,9 @@ use crate::error::Result;
 use crate::eval::room::Room;
 use crate::func::kernel::{LONGEST, Out, too_long};
 use crate::memory::MemoryBudget;
+use crate::scalar::bytes::format_bytea;
 use crate::scalar::json::{self, jsonb_out};
+use crate::scalar::jsonpath::jsonpath_out;
 use crate::scalar::text::int_text;
 use crate::scalar::{Style, ops};
 use crate::types::TypeKind;
@@ -43,18 +45,19 @@ impl<'b> Printer<'b> {
         }
     }
 
-    /// Appends `jsonb` documents as text, each behind `before`, to `data`, and
+    /// Appends values of `jsonb` or `jsonpath` as text, each behind `before`, to `data`, and
     /// where each ends to `ends`; a row that is empty is a null. Fails as
     /// [`Printer::print`] does.
     pub fn documents<'x>(
         &mut self,
+        kind: TypeKind,
         rows: impl Iterator<Item = &'x [u8]>,
         before: &[u8],
         (ends, data): (&mut Vec<u32>, &mut Vec<u8>),
     ) -> Result<()> {
         let room = std::mem::replace(&mut self.room, Room::new(None));
         let mut out = Out::over(std::mem::take(data), room);
-        let done = json::documents(rows, before, ends, &mut out);
+        let done = json::documents(kind, rows, before, ends, &mut out);
         (*data, self.room) = out.parts();
         done
     }
@@ -187,7 +190,12 @@ pub(crate) fn item_text(
             out.push_str(&String::from_utf8_lossy(b));
             return Ok(());
         }
+        TypeKind::Bytea => {
+            format_bytea(b, style.bytea, out);
+            return Ok(());
+        }
         TypeKind::Jsonb => return jsonb_out(b, budget, out),
+        TypeKind::JsonPath => return jsonpath_out(b, budget, out),
         _ => {
             ops::output(&packed::unpack(kind, b), style, out);
             return Ok(());

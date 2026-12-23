@@ -84,8 +84,12 @@ impl Out<'_> {
         if self.len().saturating_add(n) > self.most {
             return Err(too_long());
         }
-        self.room.grow(self.data.len() + n)?;
-        self.data.reserve(n);
+        // As large as what is counted, which is a power of two: a buffer that doubled from
+        // another size would hold up to twice that.
+        let len = self.data.len();
+        let room = (len + n).max(64).next_power_of_two();
+        self.room.grow(room)?;
+        self.data.reserve_exact(room - len);
         Ok(())
     }
 
@@ -257,6 +261,7 @@ pub(crate) fn one(
         TypeKind::Jsonb => Datum::Jsonb(out.data.into()),
         TypeKind::Inet | TypeKind::Cidr => Datum::Packed(ty, out.data.into()),
         TypeKind::Json => Datum::Json(String::from_utf8_lossy(&out.data).into()),
+        TypeKind::JsonPath => Datum::JsonPath(String::from_utf8_lossy(&out.data).into()),
         // Every function writes whole characters.
         _ => Datum::Text(String::from_utf8_lossy(&out.data).into()),
     })

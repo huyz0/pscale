@@ -413,6 +413,196 @@ columns length:23:4:-1:0 length:23:4:-1:0
 row 10000 | 10000
 done SELECT 1
 ready I
+> select json_agg(id order by id), jsonb_object_agg(id, b order by id) from f
+columns json_agg:114:-1:-1:0 jsonb_object_agg:3802:-1:-1:0
+row [1, 2, 3, 4, 5] | {"1": {"a": {"b": ["new", "x", null]}, "k": "v", "n": 1}, "2": [1, {}, {"n": 1}], "3": null, "4": {"k": 7}, "5": {"a": "2", "z": "1"}}
+done SELECT 1
+ready I
+> select b is null, json_agg(t order by id) filter (where id > 1), jsonb_agg(distinct id) from f group by 1 order by 1
+columns ?column?:16:1:-1:0 json_agg:114:-1:-1:0 jsonb_agg:3802:-1:-1:0
+row f | [[1,  {"a": 2}], {"a": "\u0000"}, {"a" : "1", "b" : null}] | [1, 2, 4, 5]
+row t | [null] | [3]
+done SELECT 2
+ready I
+> select id, jsonb_build_object('id', id, 'doc', b, 'tags', array[id, 2]) || jsonb_build_array(t), json_build_object('id', id, 'n', null) from f where id <> 4 order by id
+columns id:23:4:-1:0 ?column?:3802:-1:-1:0 json_build_object:114:-1:-1:0
+row 1 | [{"id": 1, "doc": {"a": {"b": ["new", "x", null]}, "k": "v", "n": 1}, "tags": [1, 2]}, {"a": {"b": [1, "x", null]}, "k": "v"}] | {"id" : 1, "n" : null}
+row 2 | [{"id": 2, "doc": [1, {}, {"n": 1}], "tags": [2, 2]}, [1, {"a": 2}]] | {"id" : 2, "n" : null}
+row 3 | [{"id": 3, "doc": null, "tags": [3, 2]}, null] | {"id" : 3, "n" : null}
+row 5 | [{"id": 5, "doc": {"a": "2", "z": "1"}, "tags": [5, 2]}, {"a": "1", "b": null}] | {"id" : 5, "n" : null}
+done SELECT 4
+ready I
+> update f set b = jsonb_build_object('at', '2024-02-29'::date, 'was', b), t = to_json(id) where id = 5
+done UPDATE 1
+ready I
+> select t, b from f where id = 5
+columns t:114:-1:-1:0 b:3802:-1:-1:0
+row 5 | {"at": "2024-02-29", "was": {"a": "2", "z": "1"}}
+done SELECT 1
+ready I
+> select json_object_agg_unique(x, 1) from (values (1), (2), (1)) v(x)
+columns json_object_agg_unique:114:-1:-1:0
+error | S ERROR | C 22030 | M duplicate JSON object key value: "1"
+ready I
+> select json_object_agg(b ->> 'zz', 1) from f
+columns json_object_agg:114:-1:-1:0
+error | S ERROR | C 22004 | M null value not allowed for object key
+ready I
+> \parse make [23 25 1009] select json_build_object($2, $1, 'c', $3), jsonb_build_array($1, $2, $3), to_jsonb($3), json_build_array(variadic $3)
+> \sync
+parsed
+ready I
+> \bind - make ['7' 'k"' '{a,null}'] [1]
+> \execute - 0
+> \sync
+bound
+row {"k\"" : 7, "c" : ["a",null]} | \x015b372c20226b5c22222c205b2261222c206e756c6c5d5d | \x015b2261222c206e756c6c5d | ["a", null]
+done SELECT 1
+ready I
+> \bind - make ['7' null '{}']
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 22004 | M null value not allowed for object key
+ready I
+> set timezone = 'Asia/Kolkata'
+done SET
+parameter TimeZone=Asia/Kolkata
+ready I
+> select to_json('2024-02-29 12:00+00'::timestamptz), jsonb_build_array('2024-02-29 12:00+00'::timestamptz)
+columns to_json:114:-1:-1:0 jsonb_build_array:3802:-1:-1:0
+row "2024-02-29T17:30:00+05:30" | ["2024-02-29T17:30:00+05:30"]
+done SELECT 1
+ready I
+> set timezone = 'America/New_York'
+done SET
+parameter TimeZone=America/New_York
+ready I
+> select to_json('2024-02-29 12:00+00'::timestamptz), jsonb_build_array('2024-02-29 12:00+00'::timestamptz)
+columns to_json:114:-1:-1:0 jsonb_build_array:3802:-1:-1:0
+row "2024-02-29T07:00:00-05:00" | ["2024-02-29T07:00:00-05:00"]
+done SELECT 1
+ready I
+> reset timezone
+done RESET
+parameter TimeZone=UTC
+ready I
+> update f set b['x']['y'][2] = '"deep"' where id in (1, 3)
+done UPDATE 2
+ready I
+> update f set b['x']['y'][0] = to_jsonb(id), b['w'] = null where id in (1, 3) returning b['x'], b['x']['y'][-1], b['nope']
+columns b:3802:-1:-1:0 b:3802:-1:-1:0 b:3802:-1:-1:0
+row {"y": [1, null, "deep"]} | "deep" | null
+row {"y": [3, null, "deep"]} | "deep" | null
+done UPDATE 2
+ready I
+> update f set b['k']['z'] = '1' where id = 1
+error | S ERROR | C 22023 | M cannot replace existing key | D The path assumes key is a composite object, but it is a scalar value.
+ready I
+> update f set b[null] = '1' where id = 1
+error | S ERROR | C 22004 | M jsonb subscript in assignment must not be null
+ready I
+> update f set b[-9] = '1' where id = 2
+error | S ERROR | C 22023 | M path element at position 1 is out of range: -9
+ready I
+> update f set b['a'] = '1' where id = 2
+error | S ERROR | C 22P02 | M path element at position 1 is not an integer: "a"
+ready I
+> \parse part [25 23 3802] update f set b[$1][$2] = $3 where id = 4 returning b, b[$1], b[$1][$2]
+> \sync
+parsed
+ready I
+> \bind - part ['m' '1' '[true]'] [1]
+> \execute - 0
+> \sync
+bound
+row \x017b226b223a20372c20226d223a205b6e756c6c2c205b747275655d5d7d | \x015b6e756c6c2c205b747275655d5d | \x015b747275655d
+done UPDATE 1
+ready I
+> \bind - part ['m' '-1' null]
+> \execute - 0
+> \sync
+bound
+row {"k": 7, "m": [null, null]} | [null, null] | null
+done UPDATE 1
+ready I
+> insert into f (id, b['q'][1], b['r']) values (6, '7', null) returning b
+columns b:3802:-1:-1:0
+row {"q": [null, 7], "r": null}
+done INSERT 0 1
+ready I
+> select id, b['x'], b['m'][1] from f where b['k'] is not null or id = 6 order by id
+columns id:23:4:-1:0 b:3802:-1:-1:0 b:3802:-1:-1:0
+row 1 | {"y": [1, null, "deep"]} | null
+row 4 | null | null
+row 6 | null | null
+done SELECT 3
+ready I
+> create table g (id int primary key, p jsonpath, ps jsonpath[])
+done CREATE TABLE
+ready I
+> insert into g values (1, '$ . a [ 1 to last ]', '{$ .a,strict $,null}'), (2, 'strict $ ? ( @.b == "x" )', null), (3, null, '{}')
+done INSERT 0 3
+ready I
+> select * from g order by id
+columns id:23:4:-1:0 p:4072:-1:-1:0 ps:4073:-1:-1:0
+row 1 | $."a"[1 to last] | {"$.\"a\"","strict $",NULL}
+row 2 | strict $?(@."b" == "x") | null
+row 3 | null | {}
+done SELECT 3
+ready I
+> insert into g values (4, '$ .', null)
+error | S ERROR | C 42601 | M syntax error at end of jsonpath input | P 26
+ready I
+> select id from g where p = '$'
+error | S ERROR | C 42883 | M operator does not exist: jsonpath = unknown | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 26
+ready I
+> create index on g (p)
+error | S ERROR | C 42704 | M data type jsonpath has no default operator class for access method "btree" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create table h (p jsonpath primary key)
+error | S ERROR | C 42704 | M data type jsonpath has no default operator class for access method "btree" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> \parse path [4072 4073] select $1, $2, id from g where id = 1
+> \sync
+parsed
+ready I
+> \bind - path ['$ .a' '{$ .a}'] [1]
+> \execute - 0
+> \sync
+bound
+row \x01242e226122 | \x000000010000000000000fe800000001000000010000000601242e226122 | \x00000001
+done SELECT 1
+ready I
+> \bind - path [null null]
+> \execute - 0
+> \sync
+bound
+row null | null | 1
+done SELECT 1
+ready I
+> \bind - path ['$ .' null]
+> \sync
+error | S ERROR | C 42601 | M syntax error at end of jsonpath input | W unnamed portal parameter $1 = '...'
+ready I
+> \bind - path [x'0124202e61' x'000000010000000000000fe80000000100000001000000020124']
+> \execute - 0
+> \sync
+bound
+row $."a" | {$} | 1
+done SELECT 1
+ready I
+> \bind - path [x'0224' null]
+> \sync
+error | S ERROR | C XX000 | M unsupported jsonpath version number: 2 | W unnamed portal parameter $1
+ready I
+> \bind - path [x'' null]
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> drop table g
+done DROP TABLE
+ready I
 > drop table f
 done DROP TABLE
 ready I

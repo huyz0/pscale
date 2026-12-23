@@ -12,6 +12,7 @@ use crate::error::Result;
 use crate::func::kernel::write_rows;
 use crate::scalar::array::{Input, Printer};
 use crate::scalar::eval::Env;
+use crate::scalar::jsonpath::{self, Path};
 use crate::scalar::net::Net;
 use crate::scalar::{
     bytes, datetime, format_interval, interval, interval_in, json, mac, ops, text, time,
@@ -42,7 +43,7 @@ pub(super) fn reads(kind: TypeKind) -> bool {
             kind,
             Date | Interval | Time | TimeTz | Timestamp | TimestampTz
         )
-        || matches!(kind, TypeKind::Json | TypeKind::Jsonb)
+        || matches!(kind, TypeKind::Json | TypeKind::Jsonb | TypeKind::JsonPath)
         || kind.is_array()
 }
 
@@ -93,7 +94,9 @@ pub(super) fn from_text(
         TypeKind::Uuid => Values::U128(read(c, n, sel, |b| {
             bytes::parse_uuid(&utf8(b)).map(u128::from_be_bytes)
         })?),
-        TypeKind::Json | TypeKind::Jsonb => return json_in(c, to, n, sel, env).map(Some),
+        TypeKind::Json | TypeKind::Jsonb | TypeKind::JsonPath => {
+            return json_in(c, to, n, sel, env).map(Some);
+        }
         TypeKind::Bytea => read_bytes(c, n, sel, bytes::parse_bytea)?,
         TypeKind::Inet | TypeKind::Cidr => read_bytes(c, n, sel, |s, out| {
             Net::parse(s, to.kind).map(|net| net.pack(out))
@@ -215,25 +218,28 @@ fn arrays_out(c: &Column, n: usize, sel: Sel<'_>, env: &Env<'_>) -> Result<Val<'
     Ok(out.column(SqlType::TEXT, offsets, c.validity.clone()))
 }
 
-/// JSON texts read as `json` or `jsonb`.
+/// Texts read as `json`, `jsonb` or `jsonpath`.
 fn json_in(c: &Column, to: SqlType, n: usize, sel: Sel<'_>, env: &Env<'_>) -> Result<Val<'static>> {
-    let mut builder = Builder::new(env.budget);
+    let (mut builder, mut path) = (Builder::new(env.budget), Path::default());
     let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
         if !c.is_valid(i) {
             return Ok(());
         }
         let text = c.values.bytes(i);
-        if to.kind == TypeKind::Json {
-            json::check(text)?;
-            return out.put(text);
+        match to.kind {
+            TypeKind::Json => json::check(text)?,
+            TypeKind::JsonPath => return path.accept(text, out),
+            _ => {
+                json::to_jsonb(text, &mut builder)?;
+                return builder.finish(out);
+            }
         }
-        json::to_jsonb(text, &mut builder)?;
-        builder.finish(out)
+        out.put(text)
     })?;
     Ok(out.column(to, offsets, c.validity.clone()))
 }
 
-/// `json` or `jsonb` written as `to`.
+/// `json`, `jsonb` or `jsonpath` written as `to`.
 fn json_out(
     c: &Column,
     to: SqlType,
@@ -241,11 +247,13 @@ fn json_out(
     sel: Sel<'_>,
     env: &Env<'_>,
 ) -> Result<Val<'static>> {
+    let mut path = Path::default();
     let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
         let b = c.values.bytes(i);
         match c.ty.kind {
             _ if !c.is_valid(i) => Ok(()),
             TypeKind::Json => out.put(b),
+            TypeKind::JsonPath => jsonpath::print(b, &mut path, out),
             _ => json::print(JsonbRef::of(b), false, out),
         }
     })?;
@@ -265,7 +273,10 @@ pub(super) fn to_text(
     if to != SqlType::TEXT && to != SqlType::JSON {
         return Ok(None);
     }
-    if matches!(c.ty.kind, TypeKind::Json | TypeKind::Jsonb) {
+    if matches!(
+        c.ty.kind,
+        TypeKind::Json | TypeKind::Jsonb | TypeKind::JsonPath
+    ) {
         return json_out(c, to, n, sel, env).map(Some);
     }
     if c.ty.kind.is_array() {

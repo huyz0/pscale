@@ -11,7 +11,7 @@ use pscale_wire::{Format, Params, PgError};
 use crate::arrays;
 use crate::error::{Failure, Result, fail};
 use crate::nets;
-use crate::rows::JSONB_VERSION;
+use crate::rows::{JSONB_VERSION, JSONPATH_VERSION};
 
 /// The executor's type of a parameter.
 fn kind(oid: u32) -> Result<TypeKind> {
@@ -202,6 +202,14 @@ pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of, env: &Env<'_>) -> Result<D
             Some((&JSONB_VERSION, text)) => json(utf8(text)?, kind, env)?,
             Some((version, _)) => {
                 let message = format!("unsupported jsonb version number {version}");
+                return fail(b"XX000", message);
+            }
+        },
+        TypeKind::JsonPath => match v.split_first() {
+            None => return fail(b"08P01", "insufficient data left in message"),
+            Some((&JSONPATH_VERSION, text)) => json(utf8(text)?, kind, env)?,
+            Some((version, _)) => {
+                let message = format!("unsupported jsonpath version number: {version}");
                 return fail(b"XX000", message);
             }
         },

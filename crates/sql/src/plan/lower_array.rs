@@ -25,6 +25,9 @@ impl Lowerer<'_> {
             ArrayForm::Element => ArrayOp::Element,
             ArrayForm::Slice(bounds) => ArrayOp::Slice(bounds.as_slice().into()),
             ArrayForm::Set(bounds) => ArrayOp::Set(bounds.as_deref().map(Into::into)),
+            ArrayForm::SetJson { numbered } => ArrayOp::SetJson {
+                numbered: *numbered,
+            },
             ArrayForm::Variadic(oid) => {
                 let f = ArrayFunc::variadic(*oid);
                 ArrayOp::Call(f.ok_or_else(|| SqlError::unsupported("VARIADIC"))?)

@@ -1,0 +1,1052 @@
+> 0 select ''::jsonpath
+error | S ERROR | C 22P02 | M invalid input syntax for type jsonpath: "" | P 8
+ready I
+> 1 select '$'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $
+done SELECT 1
+ready I
+> 2 select 'strict $'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row strict $
+done SELECT 1
+ready I
+> 3 select 'lax $'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $
+done SELECT 1
+ready I
+> 4 select '$.a'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a"
+done SELECT 1
+ready I
+> 5 select '$.a.v'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a"."v"
+done SELECT 1
+ready I
+> 6 select '$.a.*'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a".*
+done SELECT 1
+ready I
+> 7 select '$.*[*]'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.*[*]
+done SELECT 1
+ready I
+> 8 select '$.a[*]'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a"[*]
+done SELECT 1
+ready I
+> 9 select '$.a[*][*]'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a"[*][*]
+done SELECT 1
+ready I
+> 10 select '$[*]'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $[*]
+done SELECT 1
+ready I
+> 11 select '$[0]'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $[0]
+done SELECT 1
+ready I
+> 12 select '$[*][0]'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $[*][0]
+done SELECT 1
+ready I
+> 13 select '$[*].a'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $[*]."a"
+done SELECT 1
+ready I
+> 14 select '$[*][0].a.b'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $[*][0]."a"."b"
+done SELECT 1
+ready I
+> 15 select '$.a.**.b'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a".**."b"
+done SELECT 1
+ready I
+> 16 select '$.a.**{2}.b'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a".**{2}."b"
+done SELECT 1
+ready I
+> 17 select '$.a.**{2 to 2}.b'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a".**{2}."b"
+done SELECT 1
+ready I
+> 18 select '$.a.**{2 to 5}.b'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a".**{2 to 5}."b"
+done SELECT 1
+ready I
+> 19 select '$.a.**{0 to 5}.b'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a".**{0 to 5}."b"
+done SELECT 1
+ready I
+> 20 select '$.a.**{5 to last}.b'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a".**{5 to last}."b"
+done SELECT 1
+ready I
+> 21 select '$.a.**{last}.b'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a".**{last}."b"
+done SELECT 1
+ready I
+> 22 select '$.a.**{last to 5}.b'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a".**{last to 5}."b"
+done SELECT 1
+ready I
+> 23 select '$+1'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row ($ + 1)
+done SELECT 1
+ready I
+> 24 select '$-1'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row ($ - 1)
+done SELECT 1
+ready I
+> 25 select '$--+1'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row ($ - -1)
+done SELECT 1
+ready I
+> 26 select '$.a/+-1'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row ($."a" / -1)
+done SELECT 1
+ready I
+> 27 select '1 * 2 + 4 % -3 != false'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1 * 2 + 4 % -3 != false)
+done SELECT 1
+ready I
+> 28 select '"\b\f\r\n\t\v\"\''\\"'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row "\b\f\r\n\t\u000b\"'\\"
+done SELECT 1
+ready I
+> 29 select '"\x50\u0067\u{53}\u{051}\u{00004C}"'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row "PgSQL"
+done SELECT 1
+ready I
+> 30 select '$.foo\x50\u0067\u{53}\u{051}\u{00004C}\t\"bar'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."fooPgSQL\t\"bar"
+done SELECT 1
+ready I
+> 31 select '"\z"'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row "z"
+done SELECT 1
+ready I
+> 32 select '$.g ? ($.a == 1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?($."a" == 1)
+done SELECT 1
+ready I
+> 33 select '$.g ? (@ == 1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?(@ == 1)
+done SELECT 1
+ready I
+> 34 select '$.g ? (@.a == 1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?(@."a" == 1)
+done SELECT 1
+ready I
+> 35 select '$.g ? (@.a == 1 || @.a == 4)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?(@."a" == 1 || @."a" == 4)
+done SELECT 1
+ready I
+> 36 select '$.g ? (@.a == 1 && @.a == 4)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?(@."a" == 1 && @."a" == 4)
+done SELECT 1
+ready I
+> 37 select '$.g ? (@.a == 1 || @.a == 4 && @.b == 7)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?(@."a" == 1 || @."a" == 4 && @."b" == 7)
+done SELECT 1
+ready I
+> 38 select '$.g ? (@.a == 1 || !(@.a == 4) && @.b == 7)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?(@."a" == 1 || !(@."a" == 4) && @."b" == 7)
+done SELECT 1
+ready I
+> 39 select '$.g ? (@.a == 1 || !(@.x >= 123 || @.a == 4) && @.b == 7)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?(@."a" == 1 || !(@."x" >= 123 || @."a" == 4) && @."b" == 7)
+done SELECT 1
+ready I
+> 40 select '$.g ? (@.x >= @[*]?(@.a > "abc"))'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?(@."x" >= @[*]?(@."a" > "abc"))
+done SELECT 1
+ready I
+> 41 select '$.g ? ((@.x >= 123 || @.a == 4) is unknown)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?((@."x" >= 123 || @."a" == 4) is unknown)
+done SELECT 1
+ready I
+> 42 select '$.g ? (exists (@.x))'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?(exists (@."x"))
+done SELECT 1
+ready I
+> 43 select '$.g ? (exists (@.x ? (@ == 14)))'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?(exists (@."x"?(@ == 14)))
+done SELECT 1
+ready I
+> 44 select '$.g ? ((@.x >= 123 || @.a == 4) && exists (@.x ? (@ == 14)))'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?((@."x" >= 123 || @."a" == 4) && exists (@."x"?(@ == 14)))
+done SELECT 1
+ready I
+> 45 select '$.g ? (+@.x >= +-(+@.a + 2))'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?(+@."x" >= +(-(+@."a" + 2)))
+done SELECT 1
+ready I
+> 46 select '$a'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $"a"
+done SELECT 1
+ready I
+> 47 select '$a.b'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $"a"."b"
+done SELECT 1
+ready I
+> 48 select '$a[*]'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $"a"[*]
+done SELECT 1
+ready I
+> 49 select '$.g ? (@.zip == $zip)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."g"?(@."zip" == $"zip")
+done SELECT 1
+ready I
+> 50 select '$.a[1,2, 3 to 16]'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a"[1,2,3 to 16]
+done SELECT 1
+ready I
+> 51 select '$.a[$a + 1, ($b[*]) to -($[0] * 2)]'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a"[$"a" + 1,$"b"[*] to -($[0] * 2)]
+done SELECT 1
+ready I
+> 52 select '$.a[$.a.size() - 3]'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a"[$."a".size() - 3]
+done SELECT 1
+ready I
+> 53 select 'last'::jsonpath
+error | S ERROR | C 42601 | M LAST is allowed only in array subscripts | P 8
+ready I
+> 54 select '"last"'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row "last"
+done SELECT 1
+ready I
+> 55 select '$.last'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."last"
+done SELECT 1
+ready I
+> 56 select '$ ? (last > 0)'::jsonpath
+error | S ERROR | C 42601 | M LAST is allowed only in array subscripts | P 8
+ready I
+> 57 select '$[last]'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $[last]
+done SELECT 1
+ready I
+> 58 select '$[$[0] ? (last > 0)]'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $[$[0]?(last > 0)]
+done SELECT 1
+ready I
+> 59 select 'null.type()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row null.type()
+done SELECT 1
+ready I
+> 60 select '1.type()'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1.t" of jsonpath input | P 8
+ready I
+> 61 select '(1).type()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1).type()
+done SELECT 1
+ready I
+> 62 select '1.2.type()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1.2).type()
+done SELECT 1
+ready I
+> 63 select '"aaa".type()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row "aaa".type()
+done SELECT 1
+ready I
+> 64 select 'true.type()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row true.type()
+done SELECT 1
+ready I
+> 65 select '$.double().floor().ceiling().abs()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.double().floor().ceiling().abs()
+done SELECT 1
+ready I
+> 66 select '$.keyvalue().key'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.keyvalue()."key"
+done SELECT 1
+ready I
+> 67 select '$.datetime()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.datetime()
+done SELECT 1
+ready I
+> 68 select '$.datetime("datetime template")'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.datetime("datetime template")
+done SELECT 1
+ready I
+> 69 select '$.bigint().integer().number().decimal()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.bigint().integer().number().decimal()
+done SELECT 1
+ready I
+> 70 select '$.boolean()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.boolean()
+done SELECT 1
+ready I
+> 71 select '$.date()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.date()
+done SELECT 1
+ready I
+> 72 select '$.decimal(4,2)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.decimal(4,2)
+done SELECT 1
+ready I
+> 73 select '$.string()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.string()
+done SELECT 1
+ready I
+> 74 select '$.time()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.time()
+done SELECT 1
+ready I
+> 75 select '$.time(6)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.time(6)
+done SELECT 1
+ready I
+> 76 select '$.time_tz()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.time_tz()
+done SELECT 1
+ready I
+> 77 select '$.time_tz(4)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.time_tz(4)
+done SELECT 1
+ready I
+> 78 select '$.timestamp()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.timestamp()
+done SELECT 1
+ready I
+> 79 select '$.timestamp(2)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.timestamp(2)
+done SELECT 1
+ready I
+> 80 select '$.timestamp_tz()'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.timestamp_tz()
+done SELECT 1
+ready I
+> 81 select '$.timestamp_tz(0)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $.timestamp_tz(0)
+done SELECT 1
+ready I
+> 82 select '$ ? (@ starts with "abc")'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@ starts with "abc")
+done SELECT 1
+ready I
+> 83 select '$ ? (@ starts with $var)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@ starts with $"var")
+done SELECT 1
+ready I
+> 84 select '$ ? (@ like_regex "(invalid pattern")'::jsonpath
+error | S ERROR | C 2201B | M invalid regular expression: parentheses () not balanced | P 8
+ready I
+> 85 select '$ ? (@ like_regex "pattern")'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@ like_regex "pattern")
+done SELECT 1
+ready I
+> 86 select '$ ? (@ like_regex "pattern" flag "")'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@ like_regex "pattern")
+done SELECT 1
+ready I
+> 87 select '$ ? (@ like_regex "pattern" flag "i")'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@ like_regex "pattern" flag "i")
+done SELECT 1
+ready I
+> 88 select '$ ? (@ like_regex "pattern" flag "is")'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@ like_regex "pattern" flag "is")
+done SELECT 1
+ready I
+> 89 select '$ ? (@ like_regex "pattern" flag "isim")'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@ like_regex "pattern" flag "ism")
+done SELECT 1
+ready I
+> 90 select '$ ? (@ like_regex "pattern" flag "xsms")'::jsonpath
+error | S ERROR | C 0A000 | M XQuery "x" flag (expanded regular expressions) is not implemented | P 8
+ready I
+> 91 select '$ ? (@ like_regex "pattern" flag "q")'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@ like_regex "pattern" flag "q")
+done SELECT 1
+ready I
+> 92 select '$ ? (@ like_regex "pattern" flag "iq")'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@ like_regex "pattern" flag "iq")
+done SELECT 1
+ready I
+> 93 select '$ ? (@ like_regex "pattern" flag "smixq")'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@ like_regex "pattern" flag "ismxq")
+done SELECT 1
+ready I
+> 94 select '$ ? (@ like_regex "pattern" flag "a")'::jsonpath
+error | S ERROR | C 42601 | M invalid input syntax for type jsonpath | D Unrecognized flag character "a" in LIKE_REGEX predicate. | P 8
+ready I
+> 95 select '$ < 1'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row ($ < 1)
+done SELECT 1
+ready I
+> 96 select '($ < 1) || $.a.b <= $x'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row ($ < 1 || $."a"."b" <= $"x")
+done SELECT 1
+ready I
+> 97 select '@ + 1'::jsonpath
+error | S ERROR | C 42601 | M @ is not allowed in root expressions | P 8
+ready I
+> 98 select '($).a.b'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a"."b"
+done SELECT 1
+ready I
+> 99 select '($.a.b).c.d'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $."a"."b"."c"."d"
+done SELECT 1
+ready I
+> 100 select '($.a.b + -$.x.y).c.d'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row ($."a"."b" + -$."x"."y")."c"."d"
+done SELECT 1
+ready I
+> 101 select '(-+$.a.b).c.d'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (-(+$."a"."b"))."c"."d"
+done SELECT 1
+ready I
+> 102 select '1 + ($.a.b + 2).c.d'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1 + ($."a"."b" + 2)."c"."d")
+done SELECT 1
+ready I
+> 103 select '1 + ($.a.b > 2).c.d'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1 + ($."a"."b" > 2)."c"."d")
+done SELECT 1
+ready I
+> 104 select '($)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $
+done SELECT 1
+ready I
+> 105 select '(($))'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $
+done SELECT 1
+ready I
+> 106 select '((($ + 1)).a + ((2)).b ? ((((@ > 1)) || (exists(@.c)))))'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (($ + 1)."a" + (2)."b"?(@ > 1 || exists (@."c")))
+done SELECT 1
+ready I
+> 107 select '$ ? (@.a < 1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 1)
+done SELECT 1
+ready I
+> 108 select '$ ? (@.a < -1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -1)
+done SELECT 1
+ready I
+> 109 select '$ ? (@.a < +1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 1)
+done SELECT 1
+ready I
+> 110 select '$ ? (@.a < .1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 0.1)
+done SELECT 1
+ready I
+> 111 select '$ ? (@.a < -.1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -0.1)
+done SELECT 1
+ready I
+> 112 select '$ ? (@.a < +.1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 0.1)
+done SELECT 1
+ready I
+> 113 select '$ ? (@.a < 0.1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 0.1)
+done SELECT 1
+ready I
+> 114 select '$ ? (@.a < -0.1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -0.1)
+done SELECT 1
+ready I
+> 115 select '$ ? (@.a < +0.1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 0.1)
+done SELECT 1
+ready I
+> 116 select '$ ? (@.a < 10.1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 10.1)
+done SELECT 1
+ready I
+> 117 select '$ ? (@.a < -10.1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -10.1)
+done SELECT 1
+ready I
+> 118 select '$ ? (@.a < +10.1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 10.1)
+done SELECT 1
+ready I
+> 119 select '$ ? (@.a < 1e1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 10)
+done SELECT 1
+ready I
+> 120 select '$ ? (@.a < -1e1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -10)
+done SELECT 1
+ready I
+> 121 select '$ ? (@.a < +1e1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 10)
+done SELECT 1
+ready I
+> 122 select '$ ? (@.a < .1e1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 1)
+done SELECT 1
+ready I
+> 123 select '$ ? (@.a < -.1e1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -1)
+done SELECT 1
+ready I
+> 124 select '$ ? (@.a < +.1e1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 1)
+done SELECT 1
+ready I
+> 125 select '$ ? (@.a < 0.1e1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 1)
+done SELECT 1
+ready I
+> 126 select '$ ? (@.a < -0.1e1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -1)
+done SELECT 1
+ready I
+> 127 select '$ ? (@.a < +0.1e1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 1)
+done SELECT 1
+ready I
+> 128 select '$ ? (@.a < 10.1e1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 101)
+done SELECT 1
+ready I
+> 129 select '$ ? (@.a < -10.1e1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -101)
+done SELECT 1
+ready I
+> 130 select '$ ? (@.a < +10.1e1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 101)
+done SELECT 1
+ready I
+> 131 select '$ ? (@.a < 1e-1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 0.1)
+done SELECT 1
+ready I
+> 132 select '$ ? (@.a < -1e-1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -0.1)
+done SELECT 1
+ready I
+> 133 select '$ ? (@.a < +1e-1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 0.1)
+done SELECT 1
+ready I
+> 134 select '$ ? (@.a < .1e-1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 0.01)
+done SELECT 1
+ready I
+> 135 select '$ ? (@.a < -.1e-1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -0.01)
+done SELECT 1
+ready I
+> 136 select '$ ? (@.a < +.1e-1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 0.01)
+done SELECT 1
+ready I
+> 137 select '$ ? (@.a < 0.1e-1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 0.01)
+done SELECT 1
+ready I
+> 138 select '$ ? (@.a < -0.1e-1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -0.01)
+done SELECT 1
+ready I
+> 139 select '$ ? (@.a < +0.1e-1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 0.01)
+done SELECT 1
+ready I
+> 140 select '$ ? (@.a < 10.1e-1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 1.01)
+done SELECT 1
+ready I
+> 141 select '$ ? (@.a < -10.1e-1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -1.01)
+done SELECT 1
+ready I
+> 142 select '$ ? (@.a < +10.1e-1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 1.01)
+done SELECT 1
+ready I
+> 143 select '$ ? (@.a < 1e+1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 10)
+done SELECT 1
+ready I
+> 144 select '$ ? (@.a < -1e+1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -10)
+done SELECT 1
+ready I
+> 145 select '$ ? (@.a < +1e+1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 10)
+done SELECT 1
+ready I
+> 146 select '$ ? (@.a < .1e+1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 1)
+done SELECT 1
+ready I
+> 147 select '$ ? (@.a < -.1e+1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -1)
+done SELECT 1
+ready I
+> 148 select '$ ? (@.a < +.1e+1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 1)
+done SELECT 1
+ready I
+> 149 select '$ ? (@.a < 0.1e+1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 1)
+done SELECT 1
+ready I
+> 150 select '$ ? (@.a < -0.1e+1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -1)
+done SELECT 1
+ready I
+> 151 select '$ ? (@.a < +0.1e+1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 1)
+done SELECT 1
+ready I
+> 152 select '$ ? (@.a < 10.1e+1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 101)
+done SELECT 1
+ready I
+> 153 select '$ ? (@.a < -10.1e+1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < -101)
+done SELECT 1
+ready I
+> 154 select '$ ? (@.a < +10.1e+1)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row $?(@."a" < 101)
+done SELECT 1
+ready I
+> 155 select '0'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 156 select '00'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "00" of jsonpath input | P 8
+ready I
+> 157 select '0755'::jsonpath
+error | S ERROR | C 42601 | M syntax error at end of jsonpath input | P 8
+ready I
+> 158 select '0.0'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0.0
+done SELECT 1
+ready I
+> 159 select '0.000'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0.000
+done SELECT 1
+ready I
+> 160 select '0.000e1'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0.00
+done SELECT 1
+ready I
+> 161 select '0.000e2'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0.0
+done SELECT 1
+ready I
+> 162 select '0.000e3'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 163 select '0.0010'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0.0010
+done SELECT 1
+ready I
+> 164 select '0.0010e-1'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0.00010
+done SELECT 1
+ready I
+> 165 select '0.0010e+1'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0.010
+done SELECT 1
+ready I
+> 166 select '0.0010e+2'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0.10
+done SELECT 1
+ready I
+> 167 select '.001'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0.001
+done SELECT 1
+ready I
+> 168 select '.001e1'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0.01
+done SELECT 1
+ready I
+> 169 select '1.'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 170 select '1.e1'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 10
+done SELECT 1
+ready I
+> 171 select '1a'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1a" of jsonpath input | P 8
+ready I
+> 172 select '1e'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1e" of jsonpath input | P 8
+ready I
+> 173 select '1.e'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1.e" of jsonpath input | P 8
+ready I
+> 174 select '1.2a'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1.2a" of jsonpath input | P 8
+ready I
+> 175 select '1.2e'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1.2e" of jsonpath input | P 8
+ready I
+> 176 select '1.2.e'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1.2)."e"
+done SELECT 1
+ready I
+> 177 select '(1.2).e'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1.2)."e"
+done SELECT 1
+ready I
+> 178 select '1e3'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 1000
+done SELECT 1
+ready I
+> 179 select '1.e3'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 1000
+done SELECT 1
+ready I
+> 180 select '1.e3.e'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1000)."e"
+done SELECT 1
+ready I
+> 181 select '1.e3.e4'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1000)."e4"
+done SELECT 1
+ready I
+> 182 select '1.2e3'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 1200
+done SELECT 1
+ready I
+> 183 select '1.2e3a'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1.2e3a" of jsonpath input | P 8
+ready I
+> 184 select '1.2.e3'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1.2)."e3"
+done SELECT 1
+ready I
+> 185 select '(1.2).e3'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1.2)."e3"
+done SELECT 1
+ready I
+> 186 select '1..e'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1)."e"
+done SELECT 1
+ready I
+> 187 select '1..e3'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1)."e3"
+done SELECT 1
+ready I
+> 188 select '(1.).e'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1)."e"
+done SELECT 1
+ready I
+> 189 select '(1.).e3'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1)."e3"
+done SELECT 1
+ready I
+> 190 select '1?(2>3)'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row (1)?(2 > 3)
+done SELECT 1
+ready I
+> 191 select '0b100101'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 37
+done SELECT 1
+ready I
+> 192 select '0o273'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 187
+done SELECT 1
+ready I
+> 193 select '0x42F'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 1071
+done SELECT 1
+ready I
+> 194 select '0b'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "0b" of jsonpath input | P 8
+ready I
+> 195 select '1b'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1b" of jsonpath input | P 8
+ready I
+> 196 select '0b0x'::jsonpath
+error | S ERROR | C 42601 | M syntax error at end of jsonpath input | P 8
+ready I
+> 197 select '0o'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "0o" of jsonpath input | P 8
+ready I
+> 198 select '1o'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1o" of jsonpath input | P 8
+ready I
+> 199 select '0o0x'::jsonpath
+error | S ERROR | C 42601 | M syntax error at end of jsonpath input | P 8
+ready I
+> 200 select '0x'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "0x" of jsonpath input | P 8
+ready I
+> 201 select '1x'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1x" of jsonpath input | P 8
+ready I
+> 202 select '0x0y'::jsonpath
+error | S ERROR | C 42601 | M syntax error at end of jsonpath input | P 8
+ready I
+> 203 select '1_000_000'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 1000000
+done SELECT 1
+ready I
+> 204 select '1_2_3'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 205 select '0x1EEE_FFFF'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 518979583
+done SELECT 1
+ready I
+> 206 select '0o2_73'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 187
+done SELECT 1
+ready I
+> 207 select '0b10_0101'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 37
+done SELECT 1
+ready I
+> 208 select '1_000.000_005'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 1000.000005
+done SELECT 1
+ready I
+> 209 select '1_000.'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 1000
+done SELECT 1
+ready I
+> 210 select '.000_005'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 0.000005
+done SELECT 1
+ready I
+> 211 select '1_000.5e0_1'::jsonpath
+columns jsonpath:4072:-1:-1:0
+row 10005
+done SELECT 1
+ready I
+> 212 select '_100'::jsonpath
+error | S ERROR | C 42601 | M syntax error at end of jsonpath input | P 8
+ready I
+> 213 select '100_'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "100_" of jsonpath input | P 8
+ready I
+> 214 select '100__000'::jsonpath
+error | S ERROR | C 42601 | M syntax error at end of jsonpath input | P 8
+ready I
+> 215 select '_1_000.5'::jsonpath
+error | S ERROR | C 42601 | M syntax error at end of jsonpath input | P 8
+ready I
+> 216 select '1_000_.5'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1_000_" of jsonpath input | P 8
+ready I
+> 217 select '1_000._5'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1_000._" of jsonpath input | P 8
+ready I
+> 218 select '1_000.5_'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1_000.5_" of jsonpath input | P 8
+ready I
+> 219 select '1_000.5e_1'::jsonpath
+error | S ERROR | C 42601 | M trailing junk after numeric literal at or near "1_000.5e" of jsonpath input | P 8
+ready I
+> 220 select '0b_10_0101'::jsonpath
+error | S ERROR | C 42601 | M syntax error at end of jsonpath input | P 8
+ready I
+> 221 select '0o_273'::jsonpath
+error | S ERROR | C 42601 | M syntax error at end of jsonpath input | P 8
+ready I
+> 222 select '0x_42F'::jsonpath
+error | S ERROR | C 42601 | M syntax error at end of jsonpath input | P 8
+ready I
+> 223 SELECT str as jsonpath,
+columns jsonpath:25:-1:-1:0 ok:16:1:-1:0 sql_error_code:25:-1:-1:0 message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0
+row $ ? (@ like_regex "pattern" flag "a") | f | 42601 | invalid input syntax for type jsonpath | Unrecognized flag character "a" in LIKE_REGEX predicate. | null
+row $ ? (@ like_regex "pattern" flag "smixq") | t | null | null | null | null
+row 00 | f | 42601 | trailing junk after numeric literal at or near "00" of jsonpath input | null | null
+row 1a | f | 42601 | trailing junk after numeric literal at or near "1a" of jsonpath input | null | null
+row @ + 1 | f | 42601 | @ is not allowed in root expressions | null | null
+done SELECT 5
+ready I

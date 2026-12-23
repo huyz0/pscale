@@ -8,6 +8,7 @@ create table s2.t (a int8, q text);
 create index t_b on t (b);
 create index v_a on v (a);
 create table arr (a int[], b text[], v varchar(5)[], n numeric(6,2)[], ts timestamp(3)[]);
+create table jdoc (id int, j jsonb, t json);
 --# describe
 select * from t
 --# describe
@@ -1300,3 +1301,151 @@ select json_strip_nulls('{}'), jsonb_strip_nulls('{}'), json_object('{}'), json_
 select jsonb_delete('{}', 'a'), jsonb_delete('{}', 'a', 'b'), jsonb_delete('{}', variadic array['a']), jsonb_delete('{}'::jsonb, 1), jsonb_concat('{}', '{}'), jsonb_delete_path('{}', '{a}')
 --# describe
 select jsonb_set($1, $2, $3, $4), $5 || '{}'::jsonb, $6::jsonb - $7
+--# describe
+select to_json(1), to_jsonb('a'::text), to_json('a'), to_jsonb(null), array_to_json('{1}'::int[]), array_to_json(array['a'], true)
+--# describe
+select json_build_array(), json_build_object(), jsonb_build_array(), jsonb_build_object(), json_build_array(1, 'a', null, array[1.5]), jsonb_build_object('a', 1, 'b', now())
+--# describe
+select json_build_object(variadic array['a', 'b']), jsonb_build_array(variadic '{1,2}'::int[])
+--# describe
+select json_build_array(variadic 1)
+--# describe
+select array_to_json(1)
+--# describe
+select json_build_object('a', $1)
+--# describe
+select to_json($1)
+--# describe
+select to_jsonb($1::date), jsonb_build_array($2::text, $1)
+--# describe
+select json_agg(x), jsonb_agg(x order by x desc), json_agg_strict(x), jsonb_agg_strict(x) from (values (1), (2)) v(x)
+--# describe
+select json_object_agg(x, y), jsonb_object_agg(x, y), json_object_agg_strict(x, y), json_object_agg_unique(x, y), json_object_agg_unique_strict(x, y) from (values (1, 'a')) v(x, y)
+--# describe
+select jsonb_object_agg_strict(x, y), jsonb_object_agg_unique(x, y), jsonb_object_agg_unique_strict(x, y) from (values (1, 'a')) v(x, y)
+--# describe
+select json_agg(distinct x) from (values ('1'::json)) v(x)
+--# describe
+select jsonb_agg(distinct x), json_agg(distinct x) from (values ('1'::jsonb)) v(x)
+--# describe
+select json_agg(1, 2)
+--# describe
+select json_object_agg(1)
+--# describe
+select json_agg()
+--# describe
+select jsonb_agg($1) from (values (1)) v(x)
+--# describe
+select json_object_agg('a', $1) from (values (1)) v(x)
+--# describe
+select j['a'], j[0]['b'], (j)[1], j[id], j['a'][id]['c'] from jdoc
+--# describe
+select ('{"a": 1}'::jsonb)['a'], ('[1]'::jsonb)[-1]
+--# describe
+select j[$1], j[$2::int], j[$3::text] from jdoc
+--# describe
+select j['a']['b'] = $1 from jdoc
+--# describe
+select j[1.5] from jdoc
+--# describe
+select j['a'][true] from jdoc
+--# describe
+select j[now()] from jdoc
+--# describe
+select j[1::bigint] from jdoc
+--# describe
+select j[2::smallint] from jdoc
+--# describe
+select j['a'::varchar], j['a'::char(3)] from jdoc
+--# describe
+select j[array[1]] from jdoc
+--# describe
+select j['{1}'::int[]] from jdoc
+--# describe
+select j[1:2] from jdoc
+--# describe
+select j['a'][:2] from jdoc
+--# describe
+select j[1:] from jdoc
+--# describe
+select j[:] from jdoc
+--# describe
+select j[id + 1.5] from jdoc
+--# describe
+select t['a'] from jdoc
+--# describe
+select j['a'].b from jdoc
+--# describe
+select j[null] from jdoc
+--# describe
+select j[(select id from jdoc limit 1)] from jdoc
+--# describe
+select id from jdoc where j['a'] = '1' group by id, j['a'] order by j['a']
+--# describe
+select max(j['a']) from jdoc
+--# describe
+select j['a'], count(*) from jdoc group by j['a']
+--# describe
+select j['b'], count(*) from jdoc group by j['a']
+--# describe
+select j[j['a']] from jdoc
+--# describe
+update jdoc set j['a'] = '1'
+--# describe
+update jdoc set j['a'] = $1, j[0]['b'] = $2 where id = $3
+--# describe
+update jdoc set j['a'] = 1
+--# describe
+update jdoc set j['a'] = 'x'::text
+--# describe
+update jdoc set j['a'] = t
+--# describe
+update jdoc set j[1.5] = '1'
+--# describe
+update jdoc set j[1:2] = '1'
+--# describe
+update jdoc set j['a'] = default
+--# describe
+update jdoc set j['a'] = '1', j = '2'
+--# describe
+update jdoc set j['a'].b = '1'
+--# describe
+update jdoc set t['a'] = '1'
+--# describe
+update jdoc set j['a'] = null, j[$1] = '2' returning j['a']
+--# describe
+insert into jdoc (id, j['a'], j['b'][2]) values (1, '1', '2')
+--# describe
+insert into jdoc (j['a']) values (default)
+--# describe
+insert into jdoc (j['a']) select '1'
+--# describe
+insert into jdoc (j[0]) select j from jdoc
+--# describe
+insert into jdoc (id) values (1) on conflict do nothing returning j['a']
+--# describe
+select '$.a'::jsonpath, null::jsonpath[], array['$'::jsonpath, '$.b'], $1::jsonpath
+--# describe
+select '$'::jsonpath = '$'
+--# describe
+select '$'::jsonpath < '$'::jsonpath
+--# describe
+select '{$}'::jsonpath[] = '{$}'::jsonpath[]
+--# describe
+select x from (values ('$'::jsonpath)) v(x) order by x
+--# describe
+select distinct x from (values ('$'::jsonpath)) v(x)
+--# describe
+select count(distinct x), min(x) from (values ('$'::jsonpath)) v(x)
+--# describe
+select '1'::json::jsonpath
+--# describe
+select '$'::jsonpath::json
+--# describe
+select 'x'::text::jsonpath, '$'::jsonpath::text, '$'::jsonpath::varchar(3)
+--# describe
+select '$'::jsonpath || 'a', 'a'::text || '$'::jsonpath
+--# describe
+select length('$'::jsonpath)
+--# describe
+select coalesce('$'::jsonpath, '$.a'), case when true then '$' else '$.b'::jsonpath end

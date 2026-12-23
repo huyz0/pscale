@@ -315,3 +315,70 @@ fn a_writer_stays_within_its_budget() {
     assert_eq!(out.written(), &*bytes("{\"b\": 2}"));
     assert!(out.notes.kept() < 100, "{}", out.notes.kept());
 }
+
+#[test]
+fn what_is_built_does_not_nest_deeper_than_a_document_may() {
+    let around = |doc: &[u8]| {
+        written(|out| {
+            super::build(out, |to| {
+                to.begin(Shape::Array)?;
+                to.item(Item::whole(doc))?;
+                to.end();
+                Ok(())
+            })
+        })
+    };
+    let deepest = nested(super::MAX_DEPTH);
+    assert_eq!(around(&nested(super::MAX_DEPTH - 1)).as_ref(), Ok(&deepest));
+    assert_eq!(around(&deepest), Err(SqlState::StatementTooComplex));
+}
+
+/// `SET j[steps] = 1` with `limit` bytes to do it in.
+fn assigned(doc: Option<&[u8]>, steps: &[&str], limit: usize) -> Result<Vec<u8>, SqlState> {
+    use crate::types::array::{ArrayRef, Dim, build};
+    let dim = Dim {
+        len: steps.len() as i32,
+        lower: 1,
+    };
+    let each = |i: usize| Ok::<_, crate::error::ExecError>(Datum::Text(steps[i].into()));
+    let path = build(TypeKind::Text, &[dim], each).unwrap();
+    let budget = MemoryBudget::new(limit);
+    let mut out = Out::new(Some(&budget));
+    let one = bytes("1");
+    super::assign(
+        doc,
+        false,
+        &ArrayRef::of(&path),
+        Item::whole(&one),
+        &mut out,
+    )
+    .map_err(|e| e.state)?;
+    Ok(out.written().to_vec())
+}
+
+#[test]
+fn an_assignment_pays_for_the_nulls_it_makes() {
+    let list = bytes("[]");
+    let made = assigned(Some(&list), &["1000000"], 64 << 20).unwrap();
+    assert_eq!(JsonbRef::checked(&made).unwrap().len(), 1_000_001);
+    let out_of_memory = Err(SqlState::OutOfMemory);
+    assert_eq!(assigned(Some(&list), &["1000000"], 1 << 20), out_of_memory);
+    // The same where the whole way is made, and more than a document can have.
+    let way = ["a", "1000000"];
+    assert_eq!(assigned(None, &way, 1 << 20), out_of_memory);
+    let far = ["2147483647", "2147483647"];
+    let too_large = Err(SqlState::ProgramLimitExceeded);
+    assert_eq!(assigned(Some(&list), &far, 1 << 20), too_large);
+    // An element that is there is not one to make room for.
+    let again = assigned(Some(&made), &["1000000"], 32 << 20).unwrap();
+    assert_eq!(again, made);
+}
+
+#[test]
+fn an_assignment_does_not_nest_deeper_than_a_document_may() {
+    let steps = vec!["k"; super::MAX_DEPTH + 1];
+    let whole = assigned(None, &steps[1..], 64 << 20).unwrap();
+    assert!(JsonbRef::checked(&whole).is_some());
+    let deeper = assigned(None, &steps, 64 << 20);
+    assert_eq!(deeper, Err(SqlState::StatementTooComplex));
+}

@@ -2,6 +2,7 @@
 
 pub(crate) mod get;
 mod lex;
+pub(crate) mod make;
 mod parse;
 mod print;
 #[cfg(test)]
@@ -10,6 +11,7 @@ mod tests;
 pub(crate) use parse::{check, strip_nulls, to_jsonb, too_deep};
 pub(crate) use print::{print, print_string};
 
+use super::jsonpath::{self, Path};
 use crate::error::Result;
 use crate::func::kernel::{LONGEST, Out, one};
 use crate::memory::MemoryBudget;
@@ -42,19 +44,24 @@ pub fn output(b: &[u8], most: usize, to: &mut String) {
     to.push_str(&String::from_utf8_lossy(out.written()));
 }
 
-/// Writes documents as text, each behind `before`, and notes where each ends;
-/// an empty row is a null.
+/// Writes values of `jsonb` or `jsonpath` as text, each behind `before`, and
+/// notes where each ends; an empty row is a null.
 pub(crate) fn documents<'x>(
+    kind: TypeKind,
     rows: impl Iterator<Item = &'x [u8]>,
     before: &[u8],
     ends: &mut Vec<u32>,
     out: &mut Out<'_>,
 ) -> Result<()> {
+    let mut path = Path::default();
     for b in rows {
         out.begin();
         if !b.is_empty() {
             out.put(before)?;
-            print(JsonbRef::of(b), false, out)?;
+            match kind {
+                TypeKind::JsonPath => jsonpath::print(b, &mut path, out)?,
+                _ => print(JsonbRef::of(b), false, out)?,
+            }
         }
         ends.push(out.end()?);
     }

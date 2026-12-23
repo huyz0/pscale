@@ -75,11 +75,15 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
             filter,
         })
     };
+    let json = |name| AggFunc::named(name).expect("there is one");
     // One aggregate of column 1 by column 0, in the order of column `by`.
     let gathered = |columns: Vec<usize>, func: AggFunc, by: Option<usize>| {
         let mut a = AggExpr::new(func, Some(Expr::Column(1)));
         if func == AggFunc::StringAgg {
             a.second = Some(Expr::lit(Datum::Text(",".into())));
+        }
+        if matches!(func, AggFunc::Json(j) if j.object) {
+            a.second = Some(Expr::Column(2));
         }
         a.order = by
             .map(|c| SortKey::asc(Expr::Column(c)))
@@ -238,6 +242,18 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
         (
             "string_agg_order",
             gathered(vec![2, 4], AggFunc::StringAgg, Some(1)),
+        ),
+        // SELECT g, json_agg(s) FROM t GROUP BY g, and the others.
+        ("json_agg", gathered(vec![2, 4], json("json_agg"), None)),
+        ("jsonb_agg", gathered(vec![2, 4], json("jsonb_agg"), None)),
+        // SELECT g, json_object_agg(id, s) FROM t GROUP BY g, and the other.
+        (
+            "json_object_agg",
+            gathered(vec![2, 0, 4], json("json_object_agg"), None),
+        ),
+        (
+            "jsonb_object_agg",
+            gathered(vec![2, 0, 4], json("jsonb_object_agg"), None),
         ),
         // SELECT count(*), sum(k), avg(v), max(s) FROM t
         (

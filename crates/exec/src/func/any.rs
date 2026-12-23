@@ -9,7 +9,7 @@ use super::string::{chars, put};
 use super::{Entry, Run};
 use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::eval::Env;
-use crate::scalar::{Style, array, ops};
+use crate::scalar::{Style, array, json, jsonpath, ops};
 use crate::types::array::ArrayRef;
 use crate::types::{Datum, SqlType, TypeKind};
 
@@ -295,6 +295,8 @@ fn parse(spec: &mut Specifier<'_>) -> Result<(Option<usize>, bool, Width)> {
 
 /// A width given as an argument; other types than integers are read as text.
 fn as_width(v: &Cell<'_>, style: &Style) -> Result<i32> {
+    /// About how much of a long text is looked at.
+    const MOST: usize = 1 << 20;
     let mut text = String::new();
     match v {
         Cell::Null => return Ok(0),
@@ -302,8 +304,11 @@ fn as_width(v: &Cell<'_>, style: &Style) -> Result<i32> {
         Cell::Other(Datum::Int2(n)) => return Ok((*n).into()),
         // No array is a number, whatever is behind its first elements.
         Cell::Other(Datum::Array(b)) => {
-            array::output(&ArrayRef::of(b), style, 1 << 20, &mut text);
+            array::output(&ArrayRef::of(b), style, MOST, &mut text);
         }
+        // Nor is a document or a path that is so long as text.
+        Cell::Other(Datum::Jsonb(b)) => json::output(b, MOST, &mut text),
+        Cell::Other(Datum::JsonPath(p)) => jsonpath::output(p, MOST, &mut text),
         Cell::Other(d) => ops::output(d, style, &mut text),
         Cell::Text(s) | Cell::Bpchar(s) => text.push_str(&String::from_utf8_lossy(s)),
     }

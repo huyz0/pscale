@@ -71,6 +71,9 @@ impl Binder<'_> {
             ));
         }
         let result = resolve::resolve_polymorphic(p.result, &inputs, &p.args)?;
+        for d in p.args.iter().filter(|d| types::is_polymorphic(**d)) {
+            resolve::resolve_polymorphic(*d, &inputs, &p.args)?;
+        }
         if !is_supported(result) {
             return Err(SqlError::unsupported(&format!(
                 "aggregate {}",

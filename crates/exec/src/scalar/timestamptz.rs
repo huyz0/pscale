@@ -10,7 +10,7 @@ use super::datetime::{
 use super::dt_decode::Dtype;
 use super::dt_fields::days_in;
 use super::dt_out;
-use super::dt_out::{format_local, push_offset};
+use super::dt_out::{DateStyle, format_local, push_offset};
 use super::dt_parse;
 use super::dt_tables::{Abbrev, abbrev};
 use super::dt_zone::{Clock, EPOCH_SECONDS, unix_seconds};
@@ -84,18 +84,23 @@ fn decode(s: &[u8], style: &Style, now: Option<i64>) -> Result<i64> {
 /// `timestamptz_out`: ISO style writes the offset, the others the zone's
 /// abbreviation.
 pub fn format_timestamptz(t: i64, style: &Style, out: &mut String) {
+    format_in_zone(t, style.date, &style.zone, out);
+}
+
+/// The same in another style than the session's.
+pub(crate) fn format_in_zone(t: i64, style: DateStyle, zone: &Zone, out: &mut String) {
     if !is_finite(t) {
-        return datetime::format_timestamp(t, style.date, out);
+        return datetime::format_timestamp(t, style, out);
     }
-    let zone = &style.zone;
-    if style.date.output == DateOutput::Iso {
+    if matches!(style.output, DateOutput::Iso | DateOutput::Xsd) {
         let offset = zone.offset_at(unix_seconds(t));
         let local = t + i64::from(offset) * 1_000_000;
-        format_local(local, style.date, out, |out| push_offset(out, offset));
+        let minutes = style.output == DateOutput::Xsd;
+        format_local(local, style, out, |out| push_offset(out, offset, minutes));
     } else {
         let at = zone.at(unix_seconds(t));
         let local = t + i64::from(at.offset) * 1_000_000;
-        format_local(local, style.date, out, |out| {
+        format_local(local, style, out, |out| {
             out.push(' ');
             // `MAXTZLEN`.
             let name = at.abbreviation;

@@ -28,7 +28,7 @@ use std::cmp::Ordering;
 /// `SELECT typname, oid, typlen FROM pg_type` on Postgres 17, for every kind.
 #[test]
 fn oids_and_lengths_match_pg_type() {
-    let pg: [(TypeKind, u32, i16); 26] = [
+    let pg: [(TypeKind, u32, i16); 27] = [
         (TypeKind::Bool, 16, 1),
         (TypeKind::Int2, 21, 2),
         (TypeKind::Int4, 23, 4),
@@ -49,6 +49,7 @@ fn oids_and_lengths_match_pg_type() {
         (TypeKind::Uuid, 2950, 16),
         (TypeKind::Json, 114, -1),
         (TypeKind::Jsonb, 3802, -1),
+        (TypeKind::JsonPath, 4072, -1),
         (TypeKind::Oid, 26, 4),
         (TypeKind::Inet, 869, -1),
         (TypeKind::Cidr, 650, -1),
@@ -172,6 +173,7 @@ fn type_names_are_format_type_names() {
             "uuid",
             "json",
             "jsonb",
+            "jsonpath",
             "oid",
             "inet",
             "cidr",

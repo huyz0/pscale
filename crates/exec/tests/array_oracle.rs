@@ -403,8 +403,8 @@ fn functions_match_recorded_postgres() {
     let ints = array_of(SqlType::INT4);
     let texts = ",//b/ /é/NULL/a,b,,NULL,b/é,ü/,,/xbyb/%s,%2$L|/%s;%3$I %-6s|/%*s|%%".split('/');
     let texts: Vec<&str> = texts.collect();
-    // `json_access_oracle` has those of documents and `regex_oracle` those of patterns.
-    let elsewhere = |n: &str| n.starts_with("json") || n.starts_with("regexp_");
+    // The oracles of `json` have those of documents and `regex_oracle` those of patterns.
+    let elsewhere = |n: &str| n.contains("json") || n.starts_with("regexp_");
     let here = |f: &ArrayFunc| !f.is_volatile() && !elsewhere(f.name());
     for f in ArrayFunc::all().filter(here) {
         let general = f.args(TypeKind::Int4) != f.args(TypeKind::Text);

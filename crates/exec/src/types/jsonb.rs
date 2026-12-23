@@ -20,6 +20,7 @@
 
 use std::cmp::Ordering;
 
+mod assign;
 mod builder;
 mod check;
 mod compare;
@@ -30,14 +31,16 @@ mod tests;
 mod walk;
 mod write;
 
+pub(crate) use assign::assign;
 pub use builder::Builder;
+pub(crate) use builder::{Buffers, Rules};
 pub(crate) use compare::{compare, contains, equal, hash};
 pub(crate) use edit::{Edit, concat, delete_element, delete_keys, edit, object, strip_nulls};
 pub use number::Decimal;
 pub(crate) use number::Number;
 pub(crate) use walk::{Around, Place};
 pub use walk::{Token, Walk};
-pub(crate) use write::Notes;
+pub(crate) use write::{Notes, build};
 
 use super::packed::le;
 

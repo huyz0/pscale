@@ -6,7 +6,7 @@ use crate::error::{ExecError, Result, SqlState};
 use crate::eval::room::Room;
 use crate::func::kernel::{Out, one};
 use crate::memory::MemoryBudget;
-use crate::types::{Datum, TypeKind};
+use crate::types::{Datum, Numeric, TypeKind};
 
 /// A value noted.
 #[derive(Clone, Copy)]
@@ -44,9 +44,79 @@ pub struct Builder<'a, 'b> {
     room: Room<'b>,
     /// How much of `own` is counted.
     counted: usize,
+    /// For the object that a document is.
+    rules: Rules,
+}
+
+/// What an object does not have.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Rules {
+    /// Keys more than once: that is an error.
+    pub(crate) unique: bool,
+    /// Values that are null: such a pair is left out.
+    pub(crate) no_nulls: bool,
+}
+
+/// The buffers of a builder that is no more, for the next.
+#[derive(Default)]
+pub(crate) struct Buffers {
+    nodes: Vec<Node<'static>>,
+    open: Vec<u32>,
+    own: Vec<u8>,
+    frames: Vec<Frame>,
+    order: Vec<u32>,
+    pairs: Vec<(u32, u32)>,
+    ends: Vec<u32>,
+}
+
+/// The most nodes and bytes whose buffers are kept.
+const KEPT: usize = 4 << 10;
+
+/// The same buffer for notes on other values.
+fn emptied<'x>(mut nodes: Vec<Node<'_>>) -> Vec<Node<'x>> {
+    nodes.clear();
+    // Collected in place, with nothing to collect.
+    let none = nodes.into_iter().map(|_| Node::Item(Item::NULL));
+    none.collect()
 }
 
 impl<'a, 'b> Builder<'a, 'b> {
+    /// One with buffers that were another's.
+    pub(crate) fn with(b: Buffers, budget: Option<&'b MemoryBudget>) -> Builder<'a, 'b> {
+        Builder {
+            nodes: emptied(b.nodes),
+            open: b.open,
+            own: b.own,
+            frames: b.frames,
+            order: b.order,
+            pairs: b.pairs,
+            ends: b.ends,
+            ..Builder::new(budget)
+        }
+    }
+
+    /// Its buffers, if they are small.
+    pub(crate) fn buffers(mut self) -> Buffers {
+        self.clear();
+        if self.nodes.capacity().max(self.own.capacity()) > KEPT {
+            return Buffers::default();
+        }
+        Buffers {
+            nodes: emptied(self.nodes),
+            open: self.open,
+            own: self.own,
+            frames: self.frames,
+            order: self.order,
+            pairs: self.pairs,
+            ends: self.ends,
+        }
+    }
+
+    /// Has the object that the document is follow `rules`.
+    pub(crate) fn rules(&mut self, rules: Rules) {
+        self.rules = rules;
+    }
+
     /// One whose notes count against `budget`.
     pub fn new(budget: Option<&'b MemoryBudget>) -> Builder<'a, 'b> {
         Builder {
@@ -59,6 +129,7 @@ impl<'a, 'b> Builder<'a, 'b> {
             ends: Vec::new(),
             room: Room::new(budget),
             counted: 0,
+            rules: Rules::default(),
         }
     }
 
@@ -92,9 +163,25 @@ impl<'a, 'b> Builder<'a, 'b> {
     }
 
     fn fit(&mut self, nodes: usize) -> Result<()> {
-        self.counted = self.own.capacity();
+        self.count(nodes, self.own.capacity())
+    }
+
+    /// Counts room for so many nodes and for `own` bytes of its own.
+    fn count(&mut self, nodes: usize, own: usize) -> Result<()> {
         let each = 3 * std::mem::size_of::<Node<'_>>() / 2;
-        self.room.fit(nodes * each + self.counted)
+        self.room.fit(nodes * each + own)?;
+        self.counted = own;
+        Ok(())
+    }
+
+    /// Room for `n` more bytes of its own, counted before it is taken.
+    #[cold]
+    fn grow_own(&mut self, n: usize) -> Result<()> {
+        let len = self.own.len();
+        let room = (len + n).max(64).next_power_of_two();
+        self.count(self.nodes.capacity(), room)?;
+        self.own.reserve_exact(room - len);
+        Ok(())
     }
 
     /// Begins an array or an object.
@@ -126,17 +213,49 @@ impl<'a, 'b> Builder<'a, 'b> {
 
     /// The same, of bytes that do not last.
     pub fn copy(&mut self, item: Item<'_>) -> Result<()> {
-        self.write(|own| {
+        self.write(item.bytes.len(), |own| {
             own.extend_from_slice(item.bytes);
             Ok(item.tag)
         })
     }
 
-    /// The same, of the bytes `f` writes.
+    /// The same, of the bytes `f` writes, which are about `n`.
     #[inline]
-    pub(crate) fn write(&mut self, f: impl FnOnce(&mut Vec<u8>) -> Result<Tag>) -> Result<()> {
+    pub(crate) fn write(
+        &mut self,
+        n: usize,
+        f: impl FnOnce(&mut Vec<u8>) -> Result<Tag>,
+    ) -> Result<()> {
         let from = self.own.len();
-        let tag = f(&mut self.own)?;
+        let tag = f(self.spare(n)?)?;
+        self.wrote(tag, from)
+    }
+
+    /// The same, a string of the parts `f` puts.
+    pub(crate) fn parts(
+        &mut self,
+        f: impl FnOnce(&mut dyn FnMut(&str) -> Result<()>) -> Result<()>,
+    ) -> Result<()> {
+        let from = self.own.len();
+        f(&mut |part| {
+            self.spare(part.len())?.extend_from_slice(part.as_bytes());
+            Ok(())
+        })?;
+        self.wrote(Tag::String, from)
+    }
+
+    /// Its own bytes, with room for `n` more.
+    #[inline]
+    fn spare(&mut self, n: usize) -> Result<&mut Vec<u8>> {
+        if self.own.capacity() - self.own.len() < n {
+            self.grow_own(n)?;
+        }
+        Ok(&mut self.own)
+    }
+
+    /// Notes the value that its own bytes have from `from` on.
+    #[inline]
+    fn wrote(&mut self, tag: Tag, from: usize) -> Result<()> {
         let to = self.own.len();
         if self.own.capacity() > self.counted {
             self.fit(self.nodes.capacity())?;
@@ -177,7 +296,7 @@ impl<'a, 'b> Builder<'a, 'b> {
         let out = out.spare(self.size())?;
         match self.nodes.first() {
             Some(Node::Open { .. }) => {
-                self.enter(0, out.len());
+                self.enter(0, out.len())?;
                 self.write_out(out)?;
             }
             Some(_) => self.own(0).write(out),
@@ -202,14 +321,19 @@ impl<'a, 'b> Builder<'a, 'b> {
     }
 
     /// Lists what container `node` has, in the order it is written.
-    fn enter(&mut self, node: u32, start: usize) {
+    fn enter(&mut self, node: u32, start: usize) -> Result<()> {
         let Node::Open { shape, end } = self.nodes[node as usize] else {
-            return;
+            return Ok(());
         };
         let order = self.order.len();
         let mut at = node + 1;
         if shape == Shape::Object {
-            self.list_pairs(at, end);
+            let rules = if node == 0 {
+                self.rules
+            } else {
+                Rules::default()
+            };
+            self.list_pairs(at, end, rules)?;
         } else {
             while at < end {
                 self.order.push(at);
@@ -223,10 +347,11 @@ impl<'a, 'b> Builder<'a, 'b> {
             ends: self.ends.len(),
             start,
         });
+        Ok(())
     }
 
     /// An object's keys in order, then their values; of equal keys the last.
-    fn list_pairs(&mut self, mut at: u32, end: u32) {
+    fn list_pairs(&mut self, mut at: u32, end: u32, rules: Rules) -> Result<()> {
         let mut pairs = std::mem::take(&mut self.pairs);
         pairs.clear();
         let mut sorted = true;
@@ -242,11 +367,26 @@ impl<'a, 'b> Builder<'a, 'b> {
                 let keys = key_order(self.own(a.0).bytes, self.own(b.0).bytes);
                 keys.then(b.0.cmp(&a.0))
             });
-            pairs.dedup_by(|b, a| self.own(a.0).bytes == self.own(b.0).bytes);
+        }
+        let same = |a: &(u32, u32), b: &(u32, u32)| self.own(a.0).bytes == self.own(b.0).bytes;
+        if rules.unique && pairs.windows(2).any(|p| same(&p[0], &p[1])) {
+            let message = "duplicate JSON object key value";
+            return Err(ExecError::new(SqlState::DuplicateJsonKey, message));
+        }
+        if rules.no_nulls {
+            pairs.retain(|p| !self.is_null(p.1));
+        }
+        if !sorted {
+            pairs.dedup_by(|b, a| same(a, b));
         }
         self.order.extend(pairs.iter().map(|p| p.0));
         self.order.extend(pairs.iter().map(|p| p.1));
         self.pairs = pairs;
+        Ok(())
+    }
+
+    fn is_null(&self, node: u32) -> bool {
+        !matches!(self.nodes[node as usize], Node::Open { .. }) && self.own(node).tag == Tag::Null
     }
 
     fn write_out(&mut self, out: &mut Vec<u8>) -> Result<()> {
@@ -272,7 +412,7 @@ impl<'a, 'b> Builder<'a, 'b> {
             f.next += 1;
             let item = match self.nodes[node as usize] {
                 Node::Open { .. } => {
-                    self.enter(node, out.len());
+                    self.enter(node, out.len())?;
                     continue;
                 }
                 _ => self.own(node),
@@ -284,10 +424,20 @@ impl<'a, 'b> Builder<'a, 'b> {
         Ok(())
     }
 
+    /// A whole number.
+    #[inline]
+    pub(crate) fn whole(&mut self, v: i64) -> Result<()> {
+        let n = Numeric {
+            mantissa: v.into(),
+            scale: 0,
+        };
+        self.write(18, |own| Ok(number::pack(n, own)))
+    }
+
     /// A number in JSON's syntax.
     #[inline]
     pub fn number(&mut self, text: &[u8]) -> Result<()> {
-        self.write(|own| number::read(text, own))
+        self.write(text.len() + 18, |own| number::read(text, own))
     }
 }
 

@@ -108,6 +108,7 @@ impl Values {
             | TypeKind::Jsonb
             | TypeKind::Inet
             | TypeKind::Cidr
+            | TypeKind::JsonPath
             | TypeKind::Array(_) => {
                 let mut offsets = Vec::with_capacity(cap + 1);
                 offsets.push(0);
@@ -234,7 +235,7 @@ impl Column {
             (Values::Numeric(v), Datum::Numeric(x)) => v.push(*x),
             (
                 Values::Bytes { offsets, data },
-                Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s),
+                Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s) | Datum::JsonPath(s),
             ) => {
                 data.extend_from_slice(s.as_bytes());
                 offsets.push(offset(data.len())?);

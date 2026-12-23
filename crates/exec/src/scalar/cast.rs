@@ -4,7 +4,11 @@
 use super::eval::Env;
 use super::net::Net;
 use super::ops::{float_overflow, float_underflow, int_out_of_range, int_value, make_int, to_text};
-use super::{array, bytes, datetime, interval_in, json, mac, numeric, text, time, timestamptz};
+use super::{
+    array, bytes, datetime, interval_in, json,
+    jsonpath::{jsonpath_in, jsonpath_out},
+    mac, numeric, text, time, timestamptz,
+};
 use crate::error::{ExecError, Result, SqlState};
 use crate::func::Func;
 use crate::types::array::ArrayRef;
@@ -87,6 +91,7 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
                     array::Printer::new(env.budget).print(&ArrayRef::of(b), env.style, &mut s)?;
                 }
                 Datum::Jsonb(b) => json::jsonb_out(b, env.budget, &mut s)?,
+                Datum::JsonPath(p) => jsonpath_out(p.as_bytes(), env.budget, &mut s)?,
                 _ => to_text(d, env.style, &mut s),
             }
             if let Some(n) = to.max_chars()
@@ -101,7 +106,9 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
                 _ => Datum::Text(s.into()),
             }
         }
-        (Datum::Json(_), TypeKind::Json) | (Datum::Jsonb(_), TypeKind::Jsonb) => d.clone(),
+        (Datum::Json(_), TypeKind::Json)
+        | (Datum::Jsonb(_), TypeKind::Jsonb)
+        | (Datum::JsonPath(_), TypeKind::JsonPath) => d.clone(),
         (Datum::Jsonb(b), TypeKind::Json) => {
             let mut s = String::new();
             json::jsonb_out(b, env.budget, &mut s)?;
@@ -289,6 +296,7 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
             Datum::Json(s.into())
         }
         TypeKind::Jsonb => json::jsonb_in(s, env.budget)?,
+        TypeKind::JsonPath => jsonpath_in(s, env.budget)?,
         TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar => {
             cast(&Datum::Text(s.into()), to, env)?
         }

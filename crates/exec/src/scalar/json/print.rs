@@ -31,14 +31,16 @@ pub(crate) fn print_string(s: &[u8], out: &mut Out<'_>) -> Result<()> {
     let to = out.spare(s.len() + 2)?;
     to.push(b'"');
     if !is_plain(s) {
-        return print_escaped(s, out);
+        print_part(s, out)?;
+        return out.byte(b'"');
     }
     to.extend_from_slice(s);
     to.push(b'"');
     Ok(())
 }
 
-fn print_escaped(s: &[u8], out: &mut Out<'_>) -> Result<()> {
+/// Appends a part of a string, without its quotes.
+pub(super) fn print_part(s: &[u8], out: &mut Out<'_>) -> Result<()> {
     let mut from = 0;
     for (i, &c) in s.iter().enumerate() {
         let escape = ESCAPE[usize::from(c)];
@@ -53,8 +55,7 @@ fn print_escaped(s: &[u8], out: &mut Out<'_>) -> Result<()> {
             out.put(&[b'0', b'0', digit(c >> 4), digit(c & 15)])?;
         }
     }
-    out.put(&s[from..])?;
-    out.byte(b'"')
+    out.put(&s[from..])
 }
 
 /// Appends a scalar.

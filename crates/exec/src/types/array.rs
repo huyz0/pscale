@@ -127,7 +127,8 @@ impl<'a> ArrayRef<'a> {
             (Some(b), TypeKind::Jsonb) => JsonbRef::checked(b).is_some(),
             (Some(b), TypeKind::Inet | TypeKind::Cidr) => Net::checked(b, element).is_some(),
             (Some(b), TypeKind::Macaddr) => b[6..] == [0, 0],
-            (Some(b), k) if k.is_string() || k == TypeKind::Json => std::str::from_utf8(b).is_ok(),
+            (Some(b), TypeKind::Json | TypeKind::JsonPath) => std::str::from_utf8(b).is_ok(),
+            (Some(b), k) if k.is_string() => std::str::from_utf8(b).is_ok(),
             _ => true,
         };
         let checked = element.is_string()
@@ -136,6 +137,7 @@ impl<'a> ArrayRef<'a> {
                 TypeKind::Bool
                     | TypeKind::Json
                     | TypeKind::Jsonb
+                    | TypeKind::JsonPath
                     | TypeKind::Inet
                     | TypeKind::Cidr
                     | TypeKind::Macaddr

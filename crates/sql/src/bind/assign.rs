@@ -9,7 +9,7 @@ use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ArrayForm, Expr};
 use crate::resolve::Ctx;
-use crate::types::{SqlType, type_name};
+use crate::types::{JSONB, SqlType, type_name};
 
 /// A column, or a part of it.
 #[derive(Clone, Copy)]
@@ -51,11 +51,17 @@ impl Binder<'_> {
             .collect();
         let (mut args, mut form, mut of) = (vec![base], None, ty);
         if !subscripts.is_empty() {
-            let element = self.element_of(ty, base_at)?;
-            let bounds = self.subscripts(&subscripts, &mut args)?;
-            let oid = if bounds.is_some() { ty.oid } else { element };
-            of = SqlType { oid, ..ty };
-            form = Some(ArrayForm::Set(bounds));
+            form = Some(if ty.oid == JSONB {
+                let (path, numbered) = self.json_path(&subscripts)?;
+                args.push(path);
+                ArrayForm::SetJson { numbered }
+            } else {
+                let element = self.element_of(ty, base_at)?;
+                let bounds = self.subscripts(&subscripts, &mut args)?;
+                let oid = if bounds.is_some() { ty.oid } else { element };
+                of = SqlType { oid, ..ty };
+                ArrayForm::Set(bounds)
+            });
         }
         let (Some(form), []) = (form, field) else {
             let Some(N::String(field)) = field.first().and_then(inner) else {
@@ -108,7 +114,7 @@ pub(super) fn after(prior: Expr, mut next: Expr, column: &str) -> SqlResult<Expr
         matches!(
             e,
             Expr::Array {
-                form: ArrayForm::Set(_),
+                form: ArrayForm::Set(_) | ArrayForm::SetJson { .. },
                 ..
             }
         )

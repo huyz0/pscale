@@ -252,6 +252,11 @@ pub enum ArrayForm {
     /// `SET a[i] = x`, or, with bounds, `SET a[i:j] = b`: the array, the subscripts, and what is
     /// assigned; the array that comes of it.
     Set(Option<Vec<Bounds>>),
+    /// `SET j[a] = x` of a `jsonb`: it, the subscripts as an array of texts, and what is assigned.
+    SetJson {
+        /// Whether the first subscript is a number.
+        numbered: bool,
+    },
     /// A call of the function with this `pg_proc` OID whose last argument, an array, holds its
     /// last arguments.
     Variadic(Oid),

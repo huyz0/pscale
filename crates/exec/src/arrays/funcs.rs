@@ -3,13 +3,14 @@
 use std::fmt;
 
 use super::call::{Arg, Cx, Sink};
-use super::{change, find, json, text};
+use super::table::{TABLE, VARIADIC};
+use super::text;
 use crate::error::Result;
 use crate::types::TypeKind;
 
 /// What an argument or a result is declared as.
 #[derive(Clone, Copy, PartialEq)]
-enum Of {
+pub(super) enum Of {
     /// `anyarray`: an array of the call's element type.
     Array,
     /// `anyelement`: that type.
@@ -20,23 +21,25 @@ enum Of {
     Ints,
     /// `text[]`.
     Texts,
+    /// Any number of values, each of any type.
+    Values,
 }
 
-type Body = fn(&Cx<'_>, &[Arg<'_>], &mut Sink<'_, '_>) -> Result<bool>;
+pub(super) type Body = fn(&Cx<'_>, &[Arg<'_>], &mut Sink<'_, '_>) -> Result<bool>;
 
-struct Entry {
-    oid: u32,
-    name: &'static str,
-    args: &'static [Of],
-    ret: Of,
+pub(super) struct Entry {
+    pub(super) oid: u32,
+    pub(super) name: &'static str,
+    pub(super) args: &'static [Of],
+    pub(super) ret: Of,
     /// Whether it is never called with a null, which makes it null.
-    strict: bool,
-    volatility: Volatility,
-    body: Body,
+    pub(super) strict: bool,
+    pub(super) volatility: Volatility,
+    pub(super) body: Body,
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Volatility {
+pub(super) enum Volatility {
     Immutable,
     Stable,
     Volatile,
@@ -58,13 +61,19 @@ impl fmt::Debug for ArrayFunc {
     }
 }
 
-const INT: Of = Of::Is(TypeKind::Int4);
-const TEXT: Of = Of::Is(TypeKind::Text);
-const BOOL: Of = Of::Is(TypeKind::Bool);
-const JSON: Of = Of::Is(TypeKind::Json);
-const JSONB: Of = Of::Is(TypeKind::Jsonb);
+pub(super) const INT: Of = Of::Is(TypeKind::Int4);
+pub(super) const TEXT: Of = Of::Is(TypeKind::Text);
+pub(super) const BOOL: Of = Of::Is(TypeKind::Bool);
+pub(super) const JSON: Of = Of::Is(TypeKind::Json);
+pub(super) const JSONB: Of = Of::Is(TypeKind::Jsonb);
 
-const fn strict(oid: u32, name: &'static str, args: &'static [Of], ret: Of, body: Body) -> Entry {
+pub(super) const fn strict(
+    oid: u32,
+    name: &'static str,
+    args: &'static [Of],
+    ret: Of,
+    body: Body,
+) -> Entry {
     Entry {
         oid,
         name,
@@ -77,14 +86,20 @@ const fn strict(oid: u32, name: &'static str, args: &'static [Of], ret: Of, body
 }
 
 /// A function that sees nulls.
-const fn nulls(oid: u32, name: &'static str, args: &'static [Of], ret: Of, body: Body) -> Entry {
+pub(super) const fn nulls(
+    oid: u32,
+    name: &'static str,
+    args: &'static [Of],
+    ret: Of,
+    body: Body,
+) -> Entry {
     Entry {
         strict: false,
         ..strict(oid, name, args, ret, body)
     }
 }
 
-const fn volatile(e: Entry) -> Entry {
+pub(super) const fn volatile(e: Entry) -> Entry {
     Entry {
         volatility: Volatility::Volatile,
         ..e
@@ -92,304 +107,12 @@ const fn volatile(e: Entry) -> Entry {
 }
 
 /// It prints elements, as the session's settings say.
-const fn stable(e: Entry) -> Entry {
+pub(super) const fn stable(e: Entry) -> Entry {
     Entry {
         volatility: Volatility::Stable,
         ..e
     }
 }
-
-use Of::{Array, Element};
-
-static TABLE: &[Entry] = &[
-    nulls(
-        376,
-        "string_to_array",
-        &[TEXT, TEXT, TEXT],
-        Of::Texts,
-        text::split,
-    ),
-    nulls(
-        378,
-        "array_append",
-        &[Array, Element],
-        Array,
-        |_, args, out| change::add(false, args, out),
-    ),
-    nulls(
-        379,
-        "array_prepend",
-        &[Element, Array],
-        Array,
-        |_, args, out| change::add(true, args, out),
-    ),
-    strict(382, "btarraycmp", &[Array, Array], INT, find::compare),
-    nulls(383, "array_cat", &[Array, Array], Array, change::concat),
-    stable(nulls(
-        384,
-        "array_to_string",
-        &[Array, TEXT, TEXT],
-        TEXT,
-        text::join,
-    )),
-    nulls(
-        394,
-        "string_to_array",
-        &[TEXT, TEXT],
-        Of::Texts,
-        text::split,
-    ),
-    stable(strict(
-        395,
-        "array_to_string",
-        &[Array, TEXT],
-        TEXT,
-        text::join,
-    )),
-    strict(
-        515,
-        "array_larger",
-        &[Array, Array],
-        Array,
-        |_, args, out| find::pick(true, args, out),
-    ),
-    strict(
-        516,
-        "array_smaller",
-        &[Array, Array],
-        Array,
-        |_, args, out| find::pick(false, args, out),
-    ),
-    strict(747, "array_dims", &[Array], TEXT, find::dims),
-    strict(748, "array_ndims", &[Array], INT, find::ndims),
-    nulls(
-        1193,
-        "array_fill",
-        &[Element, Of::Ints],
-        Array,
-        change::fill,
-    ),
-    nulls(
-        1286,
-        "array_fill",
-        &[Element, Of::Ints, Of::Ints],
-        Array,
-        change::fill,
-    ),
-    strict(2091, "array_lower", &[Array, INT], INT, find::lower),
-    strict(2092, "array_upper", &[Array, INT], INT, find::upper),
-    strict(2176, "array_length", &[Array, INT], INT, find::length),
-    strict(2747, "arrayoverlap", &[Array, Array], BOOL, find::overlap),
-    strict(2748, "arraycontains", &[Array, Array], BOOL, find::contains),
-    strict(
-        2749,
-        "arraycontained",
-        &[Array, Array],
-        BOOL,
-        find::contained,
-    ),
-    strict(
-        2767,
-        "regexp_split_to_array",
-        &[TEXT, TEXT],
-        Of::Texts,
-        text::split_matches,
-    ),
-    strict(
-        2768,
-        "regexp_split_to_array",
-        &[TEXT, TEXT, TEXT],
-        Of::Texts,
-        text::split_matches,
-    ),
-    nulls(
-        3167,
-        "array_remove",
-        &[Array, Element],
-        Array,
-        change::remove,
-    ),
-    nulls(
-        3168,
-        "array_replace",
-        &[Array, Element, Element],
-        Array,
-        change::replace,
-    ),
-    strict(3179, "cardinality", &[Array], INT, find::cardinality),
-    strict(3202, "json_object", &[Of::Texts], JSON, json::json_object),
-    strict(
-        3203,
-        "json_object",
-        &[Of::Texts, Of::Texts],
-        JSON,
-        json::json_object,
-    ),
-    strict(
-        3217,
-        "jsonb_extract_path",
-        &[JSONB, Of::Texts],
-        JSONB,
-        json::jsonb_path,
-    ),
-    strict(3218, "width_bucket", &[Element, Array], INT, find::bucket),
-    strict(
-        3263,
-        "jsonb_object",
-        &[Of::Texts],
-        JSONB,
-        json::jsonb_object,
-    ),
-    strict(
-        3264,
-        "jsonb_object",
-        &[Of::Texts, Of::Texts],
-        JSONB,
-        json::jsonb_object,
-    ),
-    nulls(
-        3277,
-        "array_position",
-        &[Array, Element],
-        INT,
-        find::position,
-    ),
-    nulls(
-        3278,
-        "array_position",
-        &[Array, Element, INT],
-        INT,
-        find::position,
-    ),
-    nulls(
-        3279,
-        "array_positions",
-        &[Array, Element],
-        Of::Ints,
-        find::positions,
-    ),
-    strict(
-        3304,
-        "jsonb_delete_path",
-        &[JSONB, Of::Texts],
-        JSONB,
-        json::delete_path,
-    ),
-    strict(
-        3305,
-        "jsonb_set",
-        &[JSONB, Of::Texts, JSONB, BOOL],
-        JSONB,
-        json::set,
-    ),
-    strict(
-        3343,
-        "jsonb_delete",
-        &[JSONB, Of::Texts],
-        JSONB,
-        json::delete,
-    ),
-    strict(
-        3579,
-        "jsonb_insert",
-        &[JSONB, Of::Texts, JSONB, BOOL],
-        JSONB,
-        json::insert,
-    ),
-    strict(
-        3940,
-        "jsonb_extract_path_text",
-        &[JSONB, Of::Texts],
-        TEXT,
-        json::jsonb_path_text,
-    ),
-    strict(
-        3951,
-        "json_extract_path",
-        &[JSON, Of::Texts],
-        JSON,
-        json::json_path,
-    ),
-    strict(
-        3953,
-        "json_extract_path_text",
-        &[JSON, Of::Texts],
-        TEXT,
-        json::json_path_text,
-    ),
-    strict(
-        4048,
-        "jsonb_exists_any",
-        &[JSONB, Of::Texts],
-        BOOL,
-        json::exists_any,
-    ),
-    strict(
-        4049,
-        "jsonb_exists_all",
-        &[JSONB, Of::Texts],
-        BOOL,
-        json::exists_all,
-    ),
-    nulls(
-        5054,
-        "jsonb_set_lax",
-        &[JSONB, Of::Texts, JSONB, BOOL, TEXT],
-        JSONB,
-        json::set_lax,
-    ),
-    strict(
-        3396,
-        "regexp_match",
-        &[TEXT, TEXT],
-        Of::Texts,
-        text::first_match,
-    ),
-    strict(
-        3397,
-        "regexp_match",
-        &[TEXT, TEXT, TEXT],
-        Of::Texts,
-        text::first_match,
-    ),
-    strict(6172, "trim_array", &[Array, INT], Array, change::trim),
-    volatile(strict(
-        6215,
-        "array_shuffle",
-        &[Array],
-        Array,
-        change::shuffle,
-    )),
-    volatile(strict(
-        6216,
-        "array_sample",
-        &[Array, INT],
-        Array,
-        change::sample,
-    )),
-];
-
-/// What functions of any number of values of any types do with an array of
-/// them (`VARIADIC a`).
-static VARIADIC: &[Entry] = &[
-    strict(438, "num_nulls", &[Array], INT, |_, args, out| {
-        text::count(args[0], true, out)
-    }),
-    strict(440, "num_nonnulls", &[Array], INT, |_, args, out| {
-        text::count(args[0], false, out)
-    }),
-    stable(strict(3058, "concat", &[Array], TEXT, |cx, args, out| {
-        text::join(cx, &[args[0], Some(b"")], out)
-    })),
-    stable(strict(
-        3059,
-        "concat_ws",
-        &[TEXT, Array],
-        TEXT,
-        |cx, args, out| text::join(cx, &[args[1], args[0]], out),
-    )),
-    stable(nulls(3539, "format", &[TEXT, Array], TEXT, text::format)),
-];
 
 impl ArrayFunc {
     /// The function with this `pg_proc` OID, if the executor has it.
@@ -430,6 +153,9 @@ impl ArrayFunc {
 
     /// Its result's kind on arguments of these, `None` if it takes no such.
     pub(super) fn ret(self, args: &[TypeKind]) -> Option<TypeKind> {
+        if let [Of::Values] = self.0.args {
+            return self.0.ret.kind(None);
+        }
         if args.len() != self.0.args.len() {
             return None;
         }
@@ -471,6 +197,7 @@ impl Of {
             Of::Is(k) => Some(k),
             Of::Ints => TypeKind::Int4.array(),
             Of::Texts => text::TEXTS,
+            Of::Values => None,
         }
     }
 }

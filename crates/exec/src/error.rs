@@ -36,6 +36,8 @@ pub enum SqlState {
     ArraySubscriptError,
     /// `22004`
     NullValueNotAllowed,
+    /// `22030`: a key twice in an object that may have it once.
+    DuplicateJsonKey,
     /// `22025`: a `LIKE` pattern ending in its escape character.
     InvalidEscapeSequence,
     /// `22001`: a string longer than its `varchar(n)` or `char(n)`.
@@ -103,6 +105,7 @@ impl SqlState {
             SqlState::DataException => "22000",
             SqlState::ArraySubscriptError => "2202E",
             SqlState::NullValueNotAllowed => "22004",
+            SqlState::DuplicateJsonKey => "22030",
             SqlState::InvalidEscapeSequence => "22025",
             SqlState::StringDataRightTruncation => "22001",
             SqlState::DatetimeFieldOverflow => "22008",

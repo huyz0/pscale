@@ -38,8 +38,13 @@ fn document(n: usize) -> String {
     )
 }
 
-/// The document and its number as text, then as `jsonb`, and the document as `json`;
-/// then a `text[]`.
+/// A path of the row, as the script's table has it.
+fn path(n: usize) -> String {
+    format!("$.items[*] ? (@.id == {n} && @.name starts with \"name\").price")
+}
+
+/// The document, its number and names as text, a path too; then the first two as `jsonb`, the
+/// document as `json`, the names as a `text[]` and the path as a `jsonpath`.
 fn batch(env: &Env<'_>) -> Batch {
     let n = |r: usize| r * 7919 % 100_003;
     let texts = |f: &dyn Fn(usize) -> String| {
@@ -50,12 +55,14 @@ fn batch(env: &Env<'_>) -> Batch {
         texts(&document),
         texts(&|n| n.to_string()),
         texts(&|n| format!("{{name_{n},x,name_{n}}}")),
+        texts(&path),
     ];
     for (c, to) in [
         (0, TypeKind::Jsonb),
         (1, TypeKind::Jsonb),
         (0, TypeKind::Json),
         (2, TypeKind::Text.array().unwrap()),
+        (3, TypeKind::JsonPath),
     ] {
         let b = Batch::new(cols.clone(), BATCH_ROWS);
         let e = cast(Expr::Column(c), to);
@@ -68,10 +75,11 @@ fn batch(env: &Env<'_>) -> Batch {
 }
 
 fn bench(c: &mut Criterion) {
-    use TypeKind::{Int4, Json, Jsonb, Text};
+    use TypeKind::{Int4, Json, JsonPath, Jsonb, Text};
     let env = Env::default();
     let b = batch(&env);
-    let [text, doc, number, json, names] = [0, 3, 4, 5, 6].map(Expr::Column);
+    let [doc_text, text, path_text, doc] = [0, 2, 3, 4].map(Expr::Column);
+    let [number, json, names, paths] = [5, 6, 7, 8].map(Expr::Column);
     let constant = |s: &str| {
         let e = cast(Expr::lit(Datum::Text(s.into())), Jsonb);
         Expr::Literal {
@@ -113,9 +121,23 @@ fn bench(c: &mut Criterion) {
         arrays(oid, args, JSONB)
     };
     let json_type = SqlType::of(Json);
+    // A number, a text, a truth and a list of texts.
+    let given = |keys: bool| -> Vec<Expr> {
+        let each = [
+            ("id", number.clone().cast(SqlType::INT4)),
+            ("name", text.clone()),
+            ("active", Expr::lit(Datum::Bool(true))),
+            ("tags", names.clone()),
+        ];
+        let pair = |(k, v): (&str, Expr)| {
+            let key = keys.then(|| Expr::lit(Datum::Text(k.into())));
+            key.into_iter().chain([v])
+        };
+        each.into_iter().flat_map(pair).collect()
+    };
     let cases = [
-        ("json_in", cast(text.clone(), Json)),
-        ("jsonb_in", cast(text, Jsonb)),
+        ("json_in", cast(doc_text.clone(), Json)),
+        ("jsonb_in", cast(doc_text, Jsonb)),
         ("jsonb_out", cast(doc.clone(), Text)),
         ("jsonb_eq", doc.clone().binary(BinaryOp::Eq, doc.clone())),
         (
@@ -127,7 +149,7 @@ fn bench(c: &mut Criterion) {
             "jsonb_contains_deep",
             contains("{\"active\": true, \"address\": {\"geo\": [12.5]}}"),
         ),
-        ("jsonb_int", cast(number, Int4)),
+        ("jsonb_int", cast(number.clone(), Int4)),
         (
             "jsonb_get",
             get("jsonb_object_field", &doc, Jsonb, "active"),
@@ -137,6 +159,7 @@ fn bench(c: &mut Criterion) {
             get("jsonb_object_field_text", &doc, Jsonb, "name"),
         ),
         ("jsonb_path_text", path(3940, &doc, SqlType::TEXT)),
+        ("jsonb_subscript", path(3217, &doc, JSONB)),
         ("jsonb_exists", get("jsonb_exists", &doc, Jsonb, "note")),
         ("json_get", get("json_object_field", &json, Json, "active")),
         (
@@ -173,8 +196,16 @@ fn bench(c: &mut Criterion) {
         ),
         (
             "jsonb_object",
-            arrays(3264, vec![names.clone(), names], JSONB),
+            arrays(3264, vec![names.clone(), names.clone()], JSONB),
         ),
+        ("json_build_object", arrays(3200, given(true), json_type)),
+        ("jsonb_build_object", arrays(3273, given(true), JSONB)),
+        ("json_build_array", arrays(3198, given(false), json_type)),
+        ("jsonb_build_array", arrays(3271, given(false), JSONB)),
+        ("to_json", arrays(3176, vec![names.clone()], json_type)),
+        ("to_jsonb", arrays(3787, vec![names.clone()], JSONB)),
+        ("jsonpath_in", cast(path_text, JsonPath)),
+        ("jsonpath_out", cast(paths, Text)),
     ];
     let mut g = c.benchmark_group("funcs");
     g.throughput(Throughput::Elements(BATCH_ROWS as u64));

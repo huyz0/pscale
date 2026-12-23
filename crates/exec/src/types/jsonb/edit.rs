@@ -187,7 +187,7 @@ fn container<'a>(doc: &'a [u8], error: &str) -> Result<JsonbRef<'a>> {
 }
 
 #[cold]
-fn wrong(message: &str) -> ExecError {
+pub(super) fn wrong(message: &str) -> ExecError {
     ExecError::new(SqlState::InvalidParameterValue, message)
 }
 
@@ -264,7 +264,7 @@ pub(crate) enum Edit<'n> {
 }
 
 /// What a container becomes in which a path ends.
-enum Change<'k> {
+pub(super) enum Change<'k> {
     /// Entry `at` gives way to the value.
     Replace(usize),
     /// The value goes before element `at`.
@@ -351,7 +351,7 @@ fn null_step(level: usize) -> ExecError {
 }
 
 /// A step's place in an array.
-fn place(step: &[u8], level: usize) -> Result<i32> {
+pub(super) fn place(step: &[u8], level: usize) -> Result<i32> {
     integer(step).ok_or_else(|| {
         ExecError::new(
             SqlState::InvalidTextRepresentation,
@@ -396,7 +396,7 @@ fn change<'k>(
 }
 
 /// Writes a container changed; gives how many elements or pairs it has.
-fn apply(
+pub(super) fn apply(
     of: &JsonbRef<'_>,
     open: &Open,
     change: Change<'_>,

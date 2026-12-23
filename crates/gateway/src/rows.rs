@@ -32,6 +32,8 @@ struct Scratch {
 
 /// What `jsonb_send` writes first.
 pub(crate) const JSONB_VERSION: u8 = 1;
+/// What stands before a `jsonpath` in binary.
+pub(crate) const JSONPATH_VERSION: u8 = 1;
 
 /// The longest text a session keeps the memory of.
 const KEPT: usize = 1 << 20;
@@ -299,13 +301,17 @@ impl Scratch {
             Values::Bytes {
                 offsets: at,
                 data: b,
-            } if c.ty.kind == TypeKind::Jsonb => {
+            } if matches!(c.ty.kind, TypeKind::Jsonb | TypeKind::JsonPath) => {
                 let rows = at.windows(2).map(|w| &b[w[0] as usize..w[1] as usize]);
                 offsets.push(0);
                 let mut printer = printer();
                 // In binary a version stands before the text.
-                let before: &[u8] = if shown { b"" } else { &[JSONB_VERSION] };
-                let done = printer.documents(rows, before, (offsets, data));
+                let before: &[u8] = match c.ty.kind {
+                    _ if shown => b"",
+                    TypeKind::Jsonb => &[JSONB_VERSION],
+                    _ => &[JSONPATH_VERSION],
+                };
+                let done = printer.documents(c.ty.kind, rows, before, (offsets, data));
                 held.push(printer);
                 done?;
                 match shown {
