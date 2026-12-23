@@ -29,8 +29,13 @@ impl Store {
             return;
         };
         let of = (how.db, how.group);
-        let store = self.group(how.group).ok_or(StoreError::NotServing);
-        let part = store.and_then(|s| Hosted::open(&s, how));
+        let part = match self.group(how.group) {
+            Some(s) => {
+                s.settles().await;
+                Hosted::open(&s, how)
+            }
+            None => Err(StoreError::NotServing),
+        };
         let mut head = Head {
             n: 0,
             holds: Some(false),

@@ -22,6 +22,7 @@ pscale-txn = { path = "../txn" }
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }
 
 [dev-dependencies]
+tokio = { version = "1", default-features = false, features = ["test-util"] }
 pscale-blob = { path = "../blob" }
 pscale-cache = { path = "../cache" }
 pscale-crypto = { path = "../crypto", features = ["sim"] }

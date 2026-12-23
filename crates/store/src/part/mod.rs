@@ -30,6 +30,7 @@ pub use said::PART;
 use said::{Op, Opening};
 pub(crate) use said::{Point, Tell};
 
+use crate::begin::Way;
 use crate::store::Store;
 use crate::txn::{Limits, Txn};
 use crate::{Ended, StoreError};
@@ -217,11 +218,8 @@ impl Across {
             return Err(TxnError::SerializableAcrossGroups.into());
         }
         let gone = StoreError::Txn(TxnError::NoSuchTxn);
-        let here = store.group(group).filter(Store::serves);
-        let pipe = match &here {
-            Some(_) => None,
-            None => Some(store.pipe_to(group).await.ok_or(gone)?),
-        };
+        // It did nothing in the group yet, so nothing is lost by waiting for one that serves it.
+        let way = store.way_to(group).await.ok_or(gone)?;
         let mut s = self.state();
         if let Some(p) = s.parts.get(&group) {
             // Begun meanwhile.
@@ -239,14 +237,13 @@ impl Across {
             saves: s.saves.clone(),
             pins,
         };
-        let part = match (pipe, here) {
-            (Some(pipe), _) => {
+        let part = match way {
+            Way::There(pipe) => {
                 let mut opening = vec![PART];
                 how.put(&mut opening);
                 Part::There(Remote::new(pipe, opening))
             }
-            (None, Some(g)) => Part::Here(Arc::new(Hosted::open(&g, how).map_err(of_part)?)),
-            (None, None) => return Err(gone),
+            Way::Here(g) => Part::Here(Arc::new(Hosted::open(&g, how).map_err(of_part)?)),
         };
         s.parts.insert(group, part.clone());
         Ok(part)
