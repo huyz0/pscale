@@ -10,8 +10,8 @@ mod index;
 
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{
-    DefElem, DiscardMode, Node, RawStmt, TransactionStmt, TransactionStmtKind, VariableSetKind,
-    VariableSetStmt, a_const,
+    CreatedbStmt, DefElem, DiscardMode, Node, RawStmt, TransactionStmt, TransactionStmtKind,
+    VariableSetKind, VariableSetStmt, a_const,
 };
 use pscale_exec::scalar::{Style, interval, interval_in, ops::to_text};
 use pscale_exec::types::Datum;
@@ -123,12 +123,14 @@ pub enum Utility {
     CreateIndex(Box<CreateIndex>),
     /// `DROP TABLE`.
     DropTable(DropTable),
-    /// `CREATE DATABASE name [WITH anchor = group]`.
+    /// `CREATE DATABASE name [WITH anchor = group, spread = true]`.
     CreateDatabase {
         /// Its name.
         name: String,
         /// The group its data is to lie in; none if that is left to the server.
         anchor: Option<u64>,
+        /// Whether its tables may lie in other groups than that.
+        spread: bool,
     },
 }
 
@@ -197,10 +199,7 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         N::CreateStmt(c) => Utility::CreateTable(Box::new(define::create_table(c, sql)?)),
         N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),
         N::DropStmt(d) => Utility::DropTable(index::drop_table(d)?),
-        N::CreatedbStmt(c) => Utility::CreateDatabase {
-            name: c.dbname.clone(),
-            anchor: anchor(&c.options)?,
-        },
+        N::CreatedbStmt(c) => create_database(c)?,
         _ => return Ok(None),
     }))
 }
@@ -258,34 +257,55 @@ fn set_value(n: &Node) -> SqlResult<SetValue> {
     constant(n).ok_or_else(|| SqlError::unsupported("this SET value"))
 }
 
-/// The group that the options of a `CREATE DATABASE` name.
-fn anchor(options: &[Node]) -> SqlResult<Option<u64>> {
-    let mut group = None;
-    for n in options {
+/// `defGetBoolean` of a value.
+fn boolean(n: &Node) -> Option<bool> {
+    if let Some(N::Integer(i)) = inner(n) {
+        return [false, true].into_iter().find(|b| i32::from(*b) == i.ival);
+    }
+    match &*string(n)?.to_ascii_lowercase() {
+        "true" | "on" => Some(true),
+        "false" | "off" => Some(false),
+        _ => None,
+    }
+}
+
+/// `CREATE DATABASE` and its options.
+fn create_database(c: &CreatedbStmt) -> SqlResult<Utility> {
+    let twice = || {
+        let e = "conflicting or redundant options";
+        Err(SqlError::new(SqlState::SYNTAX_ERROR, e))
+    };
+    let bad = |e: &str| SqlError::new(SqlState::INVALID_PARAMETER_VALUE, e);
+    let (mut anchor, mut spread) = (None, None);
+    for n in &c.options {
         let Some(N::DefElem(d)) = inner(n) else {
             return Err(SqlError::unsupported("this CREATE DATABASE option"));
         };
-        if d.defname != "anchor" {
-            return Err(SqlError::unsupported("CREATE DATABASE with options"));
+        match &*d.defname {
+            "anchor" if anchor.is_some() => return twice(),
+            "spread" if spread.is_some() => return twice(),
+            "anchor" => {
+                let n = d.arg.as_deref().and_then(inner).and_then(|n| match n {
+                    N::Integer(i) => u64::try_from(i.ival).ok().filter(|n| *n > 0),
+                    _ => None,
+                });
+                let e = "anchor must be the number of a group";
+                anchor = Some(n.ok_or_else(|| bad(e))?);
+            }
+            "spread" => {
+                let e = "spread requires a Boolean value";
+                // None is `DEFAULT`.
+                let on = d.arg.as_deref().map_or(Some(false), boolean);
+                spread = Some(on.ok_or_else(|| bad(e))?);
+            }
+            _ => return Err(SqlError::unsupported("CREATE DATABASE with options")),
         }
-        if group.is_some() {
-            return Err(SqlError::new(
-                SqlState::SYNTAX_ERROR,
-                "conflicting or redundant options",
-            ));
-        }
-        let n = d.arg.as_deref().and_then(inner).and_then(|n| match n {
-            N::Integer(i) => u64::try_from(i.ival).ok().filter(|n| *n > 0),
-            _ => None,
-        });
-        group = Some(n.ok_or_else(|| {
-            SqlError::new(
-                SqlState::INVALID_PARAMETER_VALUE,
-                "anchor must be the number of a group",
-            )
-        })?);
     }
-    Ok(group)
+    Ok(Utility::CreateDatabase {
+        name: c.dbname.clone(),
+        anchor,
+        spread: spread.unwrap_or(false),
+    })
 }
 
 /// The modes of a `BEGIN` or a `SET TRANSACTION`, which the grammar gives as options.

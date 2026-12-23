@@ -74,10 +74,28 @@ impl Engine {
     }
 
     /// The newest committed version of `key`, own writes first: what READ
-    /// COMMITTED re-checks after [`RowLock::Changed`](crate::RowLock::Changed).
+    /// COMMITTED re-checks after [`RowLock::Changed`](crate::RowLock::Changed). In a database spread
+    /// over groups [`Engine::wait_for_newest`] comes first.
     pub fn read_latest(&mut self, id: TxnId) -> Result<LatestReader<'_>, TxnError> {
         self.active(id)?;
         Ok(LatestReader { engine: self, id })
+    }
+
+    /// Waits for a writer of `key` whose fate is open though it may let go of what guards the row: in
+    /// a spread database a table's lock lies in one group and its catalog rows in another, so the
+    /// lock can be free while the rows are still in doubt.
+    pub fn wait_for_newest(&mut self, id: TxnId, key: &[u8]) -> Result<Step<()>, TxnError> {
+        self.active(id)?;
+        if !Self::is_spread(key) {
+            return Ok(Step::Done(()));
+        }
+        // Its own is not in the log while it reads.
+        Ok(
+            match self.committing_below(self.writers(key), Timestamp::MAX) {
+                Some(w) => self.wait_for_commit(id, w),
+                None => Step::Done(()),
+            },
+        )
     }
 }
 

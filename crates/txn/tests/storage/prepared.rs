@@ -188,12 +188,9 @@ pub fn check_needs(w: &World) -> u64 {
         };
         for (index, p) in prepares.iter().filter(|(x, _)| *x <= i.freeze_index) {
             let mut keys = (p.writes.iter().map(|w| &w.0)).chain(p.locks.iter().map(|l| &l.0));
-            let bucket = |k: &[u8]| {
-                if k[..8] < 11u64.to_be_bytes()[..] {
-                    1
-                } else {
-                    2
-                }
+            let bucket = |k: &[u8]| match k[..8] < db_of(3).to_be_bytes()[..] {
+                true => 1,
+                false => 2,
             };
             if !keys.any(|k| bucket(k) == i.bucket) {
                 continue;

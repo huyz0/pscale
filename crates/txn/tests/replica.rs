@@ -5,6 +5,10 @@
 mod three;
 
 use three::*;
+
+/// The database of every key.
+const DB: u64 = 10;
+
 #[test]
 fn a_new_leader_serves_only_after_applying_its_predecessors_acknowledged_commits() {
     let mut t = Three::new();

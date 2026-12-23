@@ -4,7 +4,10 @@ mod bench;
 
 use bench::*;
 
-use pscale_clock::Timestamp;
+use std::time::Duration;
+
+use pscale_clock::{Bounds, Timestamp};
+use pscale_sim::SimTime;
 use pscale_txn::{BeginOptions, Current, Isolation, LockMode, Settings, Step, TxnError, TxnId};
 
 /// Moves row `a` to key `c` and commits; a snapshot from before, that no transaction has.
@@ -18,6 +21,16 @@ fn moved(b: &mut Bench) -> Timestamp {
     b.e.note_move(t, b"a", b"c").unwrap();
     b.commit(t);
     before
+}
+
+/// Commits a row of a spread database.
+fn spread(b: &mut Bench) {
+    let now = SimTime::from_nanos(b.ms * 1_000_000);
+    b.e.advance_within(Bounds::around(now, Duration::ZERO));
+    let t = b.begin_at(RC);
+    let key = [&pscale_txn::SPREAD.to_be_bytes()[..], b"k"].concat();
+    b.write(t, &key, Some(b"1"));
+    b.commit(t);
 }
 
 /// AC-18.
@@ -42,10 +55,26 @@ fn a_snapshot_from_before_a_forgotten_move_is_refused() {
     assert_eq!(b.read(t, b"a"), one());
 
     let keep = Settings {
-        snapshot_keep: std::time::Duration::from_secs(1),
+        snapshot_keep: Duration::from_secs(1),
         ..Settings::default()
     };
+    // Only from the first use of a spread database on: here a snapshot, which is refused.
     let mut b = Bench::with(keep);
+    let old = moved(&mut b);
+    let t = b.begin(RC);
+    let first = b.e.snapshot_at(t, pscale_txn::SPREAD, old);
+    assert_eq!(first, Err(TxnError::SnapshotTooOld));
+    let (from, to) = (b.begin(RC), b.begin(RC));
+    let old = b.e.view(from).unwrap().ts();
+    b.e.rollback(from).unwrap();
+    b.write(to, b"c", None);
+    b.write(to, b"d", Some(b"1"));
+    b.e.note_move(to, b"c", b"d").unwrap();
+    b.commit(to);
+    assert_eq!(give(&mut b, t, old), Ok(Some(())));
+
+    let mut b = Bench::with(keep);
+    spread(&mut b);
     let old = moved(&mut b);
     let t = b.begin(RC);
     assert_eq!(give(&mut b, t, old), Ok(Some(())));
@@ -68,6 +97,7 @@ fn a_snapshot_from_before_a_forgotten_move_is_refused() {
         max_memory_bytes: 1_800,
         ..keep
     });
+    spread(&mut b);
     b.put(b"b", &[0; 900]);
     let old = moved(&mut b);
     let t = b.begin(RC);

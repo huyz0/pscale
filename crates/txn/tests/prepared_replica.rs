@@ -8,6 +8,9 @@ use pscale_txn::{
 };
 use three::*;
 
+/// The database of every key.
+const DB: u64 = 10;
+
 const RC: Isolation = Isolation::ReadCommitted;
 
 fn far(b: Branch) -> Branch {

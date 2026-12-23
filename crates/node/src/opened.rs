@@ -1,7 +1,8 @@
 //! What a node finds in its data directory and object store, and what it derives from its key.
 
 use std::collections::BTreeMap;
-use std::fs;
+use std::time::Duration;
+use std::{fs, io};
 
 use pscale_crypto::sha256;
 use pscale_gateway::{Databases, Gateway};
@@ -17,6 +18,9 @@ use crate::{ClusterFile, Config, Error, Objects};
 
 /// Postgres's `scram_iterations`.
 const ITERATIONS: u32 = 4096;
+/// `txn.snapshot_keep` on a server of several groups: a transaction reaches another group for the
+/// first time this long after its snapshot, while memory allows (decision OQ-65).
+const KEEP: Duration = Duration::from_secs(60);
 
 /// What a gateway needs to know who a client is.
 pub(crate) struct Secrets {
@@ -80,6 +84,7 @@ impl Opened {
         sync(Some(&config.data))?;
         sync_above(&config.data)?;
         let mut settings = pscale_store::Settings::default();
+        clocks(&mut settings, config)?;
         // Each group has its share.
         let memory = config.data_memory / groups.len().max(1);
         settings.txn.max_memory_bytes = memory;
@@ -99,6 +104,27 @@ impl Opened {
             settings,
             files,
         })
+    }
+}
+
+/// What is known of the nodes' clocks, and what the groups of a server of several keep for each other.
+fn clocks(settings: &mut pscale_store::Settings, config: &Config) -> io::Result<()> {
+    let file = config.cluster.as_ref().map(|c| &c.file);
+    if let Some(d) = file.and_then(|f| f.max_offset) {
+        settings.txn.max_offset = d;
+    }
+    if file.is_some_and(|f| f.groups.len() > 1) {
+        settings.txn.several_groups = true;
+        settings.txn.snapshot_keep = KEEP;
+    }
+    settings.clock_error = config.clock_error;
+    let most = settings.txn.max_offset * 4 / 5;
+    match config.clock_error {
+        Some(e) if e > most => {
+            let e = format!("--clock-error may be at most {most:?}, 80% of max_offset, not {e:?}");
+            Err(io::Error::new(io::ErrorKind::InvalidInput, e))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -145,6 +171,46 @@ mod tests {
         assert_eq!(all[3], proof(&a, &file("x"), Some(&rows)));
         assert_eq!(std::collections::BTreeSet::from(all).len(), 5);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_clock_that_may_be_too_wrong_is_refused() {
+        let micros = Duration::from_micros;
+        let told = |error: u64, file: Option<&str>| {
+            let mut config = Config {
+                clock_error: Some(micros(error)),
+                ..Config::default()
+            };
+            config.cluster = file.map(|text| crate::Membership {
+                file: ClusterFile::parse(text).unwrap(),
+                node: 1,
+                key: Default::default(),
+                certificates: crate::Certificates {
+                    own: String::new(),
+                    key: String::new(),
+                    authority: String::new(),
+                },
+                listen: None,
+            });
+            let mut s = pscale_store::Settings::default();
+            clocks(&mut s, &config).map(|()| (s.clock_error, s.txn.max_offset, s.txn.snapshot_keep))
+        };
+        let one = "node 1 a:1 z\ngroup 1 1\nmax_offset 5000";
+        let two = "node 1 a:1 z\ngroup 1 1\ngroup 2 1";
+        let ok = |e, most, keep| (Some(micros(e)), micros(most), keep);
+        assert_eq!(
+            told(8_000, None).unwrap(),
+            ok(8_000, 10_000, Duration::ZERO)
+        );
+        assert_eq!(
+            told(4_000, Some(one)).unwrap(),
+            ok(4_000, 5_000, Duration::ZERO)
+        );
+        assert_eq!(told(8_000, Some(two)).unwrap(), ok(8_000, 10_000, KEEP));
+        for (error, file) in [(8_001, None), (4_001, Some(one)), (8_001, Some(two))] {
+            let e = told(error, file).unwrap_err().to_string();
+            assert!(e.starts_with("--clock-error may be at most"), "{e}");
+        }
     }
 
     #[test]

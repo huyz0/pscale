@@ -7,6 +7,9 @@ use groups::*;
 use pscale_txn::{Branch, Message, Say};
 use three::*;
 
+/// The database of every key.
+const DB: u64 = pscale_txn::SPREAD | 10;
+
 /// Two parts, each with a write of key 1, `at` steps late, and the commit of both asked for.
 fn asked(at: u64) -> (Groups, [Branch; 2]) {
     let mut s = Groups::new(2);

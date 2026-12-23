@@ -27,7 +27,7 @@ mod source;
 mod stop;
 mod written;
 
-pub use databases::{Asked, DIRECTORY, Databases, Elsewhere};
+pub use databases::{Asked, DIRECTORY, Databases, Elsewhere, Wanted};
 pub use portal::{Portal, Statement};
 pub use service::{Gateway, Settings};
 pub use session::Session;

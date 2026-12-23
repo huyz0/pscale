@@ -19,14 +19,13 @@ use crate::keys::Keys;
 use crate::lock::Asking;
 use crate::locked::Locked;
 use crate::member::Member;
+use crate::time::{Time, elect};
 use crate::txn::{Ended, Limits, Txn, blocking};
 use crate::waiter::Waiter;
 
 /// The one group of a single-node store.
 const GROUP: GroupId = 1;
 const NODE: NodeId = 1;
-/// Ticks a sole voter needs at most to elect itself, wait out a lease and serve.
-const START_TICKS: usize = 10_000;
 
 /// How a store runs.
 #[derive(Clone, Debug)]
@@ -37,6 +36,9 @@ pub struct Settings {
     pub log: pscale_txlog::Settings,
     /// Seeds the election timeouts.
     pub seed: u64,
+    /// How wrong the clock may be at most, if that is known. Databases spread over groups take no
+    /// writes without it.
+    pub clock_error: Option<Duration>,
 }
 
 impl Default for Settings {
@@ -45,6 +47,7 @@ impl Default for Settings {
             txn: pscale_txn::Settings::default(),
             log: pscale_txlog::Settings::default(),
             seed: 1,
+            clock_error: None,
         }
     }
 }
@@ -71,7 +74,7 @@ pub(crate) struct Shared {
     pub(crate) state: RwLock<State>,
     pub(crate) asking: Asking,
     disk: SharedDisk,
-    pub(crate) clock: Box<dyn Clock + Send + Sync>,
+    pub(crate) clock: Time,
     /// Each group's buckets' files; none for data kept in memory.
     files: Vec<Buckets>,
     /// How it reaches the groups' other members, on a server of several nodes.
@@ -136,7 +139,7 @@ impl Store {
             let mut g = s.lock();
             // Nobody waits yet, so each flush is written at once.
             g.node.disk_mut().stage(false);
-            elect(&mut g, &*s.all.clock)?;
+            elect(&mut g, &s.all.clock)?;
             g.node.disk_mut().stage(true);
         }
         Ok(s)
@@ -185,7 +188,10 @@ impl Store {
             state: RwLock::new(State::new(node, all, now)),
             asking: Asking::default(),
             disk,
-            clock: Box::new(clock),
+            clock: Time {
+                clock: Box::new(clock),
+                error: settings.clock_error,
+            },
             files,
             member,
         };
@@ -250,8 +256,7 @@ impl Store {
         if g.stopped {
             return Err(StoreError::Stopped);
         }
-        let now = self.all.clock.now();
-        g.groups.iter_mut().for_each(|g| g.replica.advance(now));
+        self.all.clock.tell_all(&mut g.groups);
         match &self.all.member {
             Some(m) => m.catch_up(&mut g),
             None => g.call(|node, host| node.tick(host)),
@@ -286,7 +291,7 @@ impl Store {
         }
         self.keep_time(s);
         let g = &mut s.groups[self.at];
-        g.replica.advance(self.all.clock.now());
+        self.all.clock.tell(&mut g.replica);
         let e = g.replica.engine().ok_or(StoreError::NotServing)?;
         let r = f(e);
         g.wake();
@@ -303,7 +308,7 @@ impl Store {
             return;
         }
         let g = &mut s.groups[self.at];
-        g.replica.advance(self.all.clock.now());
+        self.all.clock.tell(&mut g.replica);
         f(g.replica.letting_go());
         g.wake();
     }
@@ -344,7 +349,7 @@ impl Store {
             return Err(StoreError::Stopped);
         }
         self.keep_time(s);
-        s.groups[self.at].replica.advance(self.all.clock.now());
+        self.all.clock.tell(&mut s.groups[self.at].replica);
         let c = s.of(self.at, |r, node, others| r.commit(id, node, others));
         if matches!(c, Ok(Commit::Pending(_))) {
             s.groups[self.at].committing.push_back(id);
@@ -429,8 +434,7 @@ impl Store {
             }
             let s = &mut *g;
             s.node.disk_mut().done(flush, r);
-            let now = self.all.clock.now();
-            s.groups.iter_mut().for_each(|g| g.replica.advance(now));
+            self.all.clock.tell_all(&mut s.groups);
             // A failed sync stops the node, which the groups see.
             let _ = s.call(|node, host| node.synced(host));
             let served = waiter.is_none_or(|w| w.outcome().is_some());
@@ -451,24 +455,4 @@ impl Drop for Broken<'_> {
     fn drop(&mut self) {
         self.0.lock().stop();
     }
-}
-
-/// Ticks until this node leads and serves: a sole voter waits for nobody, so its clock may run
-/// ahead of the wall's.
-fn elect(s: &mut State, clock: &dyn Clock) -> io::Result<()> {
-    for _ in 0..START_TICKS {
-        s.groups[0].replica.advance(clock.now());
-        s.call(|node, host| node.tick(host));
-        while std::mem::take(&mut s.io.sync) {
-            s.call(|node, host| node.synced(host))?;
-        }
-        if s.stopped {
-            let e = format!("the log does not replay: {}", s.why());
-            return Err(io::Error::other(e));
-        }
-        if s.groups[0].replica.shared().is_some() {
-            return Ok(());
-        }
-    }
-    Err(io::Error::other("the group did not elect this node"))
 }

@@ -13,7 +13,7 @@ Postgres 17.12 built there, the client on a core of its own; times are that mach
 - AC-235: `a_panic_of_a_helper_is_an_error_of_its_query`, `a_query_given_up_halfway_gives_everything_back` (helpers.rs), `a_query_with_helpers_ends_when_it_is_told` (parallel.rs), `a_node_has_a_helper_for_each_further_core_until_it_ends` (crates/node/tests/node.rs), `a_read_that_fails_leaves_its_transaction` (cuts.rs).
 - AC-236: `scripts/model-check.sh` (TLC): `HelperJob` holds in 62,668 states; `OnlyNext` off breaks `Bounded`, `Dismiss` off breaks `Quiet`, `TellOnLeave` off breaks `Ends`. The model takes a batch as one step: a wait inside one, for a commit or a file, is the store's, and `every_thread_of_a_reader_hears_of_the_commit` (crates/store/tests/threads.rs) tests it.
 - AC-237: `cargo bench -p pscale-exec --bench ops -- helpers`, a million rows, the median: see the table below; `a_short_query_asks_nobody` (crates/exec/tests/spread.rs) runs 24,000 rows with the node's settings beside idle cores, and was seen to fail when eight batches were enough.
-- AC-238: `scripts/server-vs-pg.sh mixed`, exit 0 on 2026-12-22 and, after the review's changes, on 2026-12-23: the table below. Against three processes that take every core, 99th percentile of key lookups with helpers 7.3 ms, without 7.4 ms. Forty pairs of runs of eight clients at full speed beside a scan: +0.9% ± 1.5% throughput with helpers.
+- AC-238: `scripts/server-vs-pg.sh mixed`, exit 0 on 2026-12-22 and, after the review's changes, twice on 2026-12-23: the table below is the last. Against three processes that take every core, 99th percentile of key lookups with helpers 7.3 ms, without 7.4 ms. Forty pairs of runs of eight clients at full speed beside a scan: +0.9% ± 1.5% throughput with helpers.
 - AC-239: `the_setting_bounds_the_helpers` (parallel.rs), `a_node_has_a_helper_for_each_further_core_until_it_ends` (node.rs), `half_a_core_counts_as_one` (src/ops/crew/pool.rs), and `operators_over_a_scan_have_helpers`, `a_value_not_computed_yet_is_waited_for` (spread.rs) for which queries have them.
 - AC-240: `scripts/gate.sh`, 97.6% line coverage of the crates changed and those that use them; `cargo mutants --in-diff` over all that this part adds or changes, 744 mutants in exec, bucket, sst, store, txn, gateway, node and wire. The gaps it showed have tests (among them that two workers' groups are added up at all, that a thread stands back, that a helper's long search ends with its query); [mutants.md](mutants.md) lists the rest with reasons.
 
@@ -33,10 +33,10 @@ A long query among short statements (`mixed`, 2026-12-23; servers on three cores
 
 | Short: clients × rate | scans, pscale | scans, Postgres | p99, pscale | p99, Postgres | throughput kept, pscale |
 |---|---|---|---|---|---|
-| none | 14.8 → 38.5 | 7.2 → 15.8 | | | |
-| 8 × all they can | 10.2 → 10.1 | 6.9 → 10.8 | 725 → 703 | 546 → 828 | 0.99 |
-| 4 × 1,000/s | 12.9 → 25.8 | 7.0 → 14.7 | 462 → 710 | 521 → 4,100 | 1.01 |
-| 4 × 250/s | 14.7 → 27.4 | 7.2 → 16.5 | 681 → 754 | 656 → 3,192 | 1.02 |
-| 4 × 100/s, writes | 11.9 → 21.3 | 7.5 → 15.9 | 2,777 → 3,424 | 2,861 → 7,272 | 1.00 |
+| none | 16.6 → 42.7 | 7.6 → 17.1 | | | |
+| 8 × all they can | 14.5 → 14.4 | 7.4 → 12.4 | 493 → 490 | 475 → 591 | 1.01 |
+| 4 × 1,000/s | 16.6 → 29.9 | 7.6 → 18.1 | 325 → 370 | 340 → 4,042 | 1.00 |
+| 4 × 250/s | 17.1 → 31.4 | 7.6 → 18.6 | 497 → 516 | 500 → 2,564 | 1.01 |
+| 4 × 100/s, writes | 16.6 → 29.4 | 7.5 → 17.4 | 1,866 → 1,718 | 1,710 → 6,561 | 1.01 |
 
 Each pair is without helpers and with them (two workers for Postgres).

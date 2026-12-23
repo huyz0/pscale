@@ -170,8 +170,7 @@ impl Store {
         if g.stopped {
             return Ok(());
         }
-        let now = self.all.clock.now();
-        g.groups.iter_mut().for_each(|g| g.replica.advance(now));
+        self.all.clock.tell_all(&mut g.groups);
         // First, or a word of the leader would count from before it came.
         member.catch_up(&mut g);
         self.call(g, |node, host| node.receive(host, batch));

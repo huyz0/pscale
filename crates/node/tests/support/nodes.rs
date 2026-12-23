@@ -17,6 +17,8 @@ pub struct Nodes {
     pub files: Files,
     pub up: BTreeMap<u64, (Node, Runtime)>,
     pub objects: Option<Objects>,
+    /// What each says of its clock.
+    pub clock_error: Option<Duration>,
 }
 
 impl Nodes {
@@ -25,6 +27,7 @@ impl Nodes {
             files: Files::new(directory(name), n),
             up: BTreeMap::new(),
             objects: None,
+            clock_error: None,
         }
     }
 
@@ -64,6 +67,7 @@ impl Nodes {
         let Args::Run(mut c) = Args::parse(args, env, read).unwrap() else {
             panic!("help");
         };
+        c.clock_error = self.clock_error;
         if let Some(o) = &self.objects {
             c.objects = Some(o.clone());
             c.data_memory = 1 << 20;

@@ -169,10 +169,27 @@ fn a_database_may_name_its_group() {
     let made = |anchor| Utility::CreateDatabase {
         name: "d".into(),
         anchor,
+        spread: false,
     };
     assert_eq!(ok("create database d"), made(None));
     assert_eq!(ok("create database d with anchor = 7"), made(Some(7)));
     assert_eq!(ok("create database d anchor 7"), made(Some(7)));
+    for (sql, spread) in [
+        ("true", true),
+        ("ON", true),
+        ("1", true),
+        ("'off'", false),
+        ("0", false),
+        ("default", false),
+    ] {
+        let sql = format!("create database d with spread = {sql} anchor = 3");
+        let want = Utility::CreateDatabase {
+            name: "d".into(),
+            anchor: Some(3),
+            spread,
+        };
+        assert_eq!(ok(&sql), want);
+    }
     for (sql, code, message) in [
         (
             "anchor = 0",
@@ -188,6 +205,13 @@ fn a_database_may_name_its_group() {
             "anchor = 'x'",
             "22023",
             "anchor must be the number of a group",
+        ),
+        ("spread = 7", "22023", "spread requires a Boolean value"),
+        ("spread = 'x'", "22023", "spread requires a Boolean value"),
+        (
+            "spread = on spread = on",
+            "42601",
+            "conflicting or redundant options",
         ),
         (
             "anchor = 1 anchor = 1",

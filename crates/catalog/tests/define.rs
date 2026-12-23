@@ -144,7 +144,7 @@ fn ids_are_never_given_twice() {
         let last = {
             let store = open(&disk);
             let dir = Directory::open(store.clone()).await.unwrap();
-            let home = dir.create("d", |_| 1).await.unwrap();
+            let home = dir.create("d", false, |_| 1).await.unwrap();
             let db = Arc::new(Database::open(store, home.id).await.unwrap());
             define(
                 &db,
@@ -181,10 +181,10 @@ fn ids_are_never_given_twice() {
         assert!(c.find("public", "u").unwrap().def.id > last);
         assert!(c.find("public", "t").is_none());
         // Databases too, and one database does not see another's tables.
-        let e = dir.create("e", |id| id + 7).await.unwrap();
+        let e = dir.create("e", false, |id| id + 7).await.unwrap();
         assert_eq!(dir.find("e").await.unwrap(), Some(e));
         assert_eq!(e.group, e.id + 7);
-        let g = dir.create("g", |_| 2).await.unwrap();
+        let g = dir.create("g", false, |_| 2).await.unwrap();
         // The directory has the first id for itself.
         assert!(d.id > 1 && e.id > d.id && g.id > e.id);
         let e = Arc::new(Database::open(store, e.id).await.unwrap());
@@ -197,7 +197,7 @@ fn ids_are_never_given_twice() {
             0
         );
         assert!(dir.find("f").await.unwrap().is_none());
-        let again = dir.create("d", |_| 1).await.unwrap_err().to_string();
+        let again = dir.create("d", false, |_| 1).await.unwrap_err().to_string();
         assert_eq!(again, "42P04: database \"d\" already exists");
     });
 }

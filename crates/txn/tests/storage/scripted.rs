@@ -169,6 +169,18 @@ fn give(w: &mut World, ts: Timestamp, read_only: bool) -> Result<(), TxnError> {
     })
 }
 
+/// A transaction of a spread database comes to the leader, which keeps what others may need from
+/// then on.
+fn reach(w: &mut World) {
+    let l = w.leader();
+    let p = w.process(l);
+    let mut s = p.state();
+    let e = s.engine().unwrap();
+    let id = e.begin(BeginOptions::new(Isolation::RepeatableRead));
+    let _ = e.snapshot_at(id, pscale_txn::SPREAD, Timestamp::ZERO);
+    e.rollback(id).unwrap();
+}
+
 /// AC-18: what is kept for snapshots that may never come goes before commits are refused.
 #[test]
 fn versions_kept_for_snapshots_give_way_at_half_the_memory() {
@@ -176,6 +188,7 @@ fn versions_kept_for_snapshots_give_way_at_half_the_memory() {
     let mut w = World::keeping(4, Duration::from_secs(3_600));
     w.cell.txn.memtable_max_bytes = max;
     restart(&mut w);
+    reach(&mut w);
     let bytes = |w: &mut World| {
         let l = w.leader();
         w.process(l).state().engine().unwrap().memory_bytes()
@@ -227,6 +240,7 @@ fn a_snapshot_below_the_horizon_of_a_running_compaction_is_refused() {
 #[test]
 fn a_leader_started_from_the_rest_of_the_log_refuses_a_snapshot_it_cannot_check() {
     let mut w = World::keeping(3, Duration::from_secs(3_600));
+    reach(&mut w);
     for tag in 1..300 {
         put(&mut w, BUSY.1, tag);
     }

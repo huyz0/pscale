@@ -11,10 +11,13 @@ use std::hint::black_box;
 use std::time::Duration;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use leader::{DB, Leader};
+use leader::Leader;
 use pscale_clock::Bounds;
 use pscale_sim::SimTime;
 use pscale_txn::{BeginOptions, Branch, Isolation, Step, TxnName};
+
+/// The database whose rows are written.
+const DB: u64 = pscale_txn::SPREAD | 11;
 
 const TXNS: usize = 100;
 
@@ -26,10 +29,7 @@ struct Pair {
 
 impl Pair {
     fn new() -> Self {
-        let mut of = [Leader::of(1), Leader::of(2)];
-        for l in &mut of {
-            l.replica.set_spread(DB, true);
-        }
+        let of = [Leader::of(1), Leader::of(2)];
         let mut p = Self {
             of,
             now: 0,

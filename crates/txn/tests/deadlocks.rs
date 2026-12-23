@@ -10,6 +10,9 @@ use groups::*;
 use pscale_sim::Entropy;
 use txns::*;
 
+/// The database of every key.
+const DB: u64 = pscale_txn::SPREAD | 10;
+
 /// What the random schedules know of the waits, apart from the engines.
 #[derive(Default)]
 struct Truth {

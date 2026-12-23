@@ -83,7 +83,8 @@ none. Decision OQ-65 has the protocol and its reasons; [ACID](../../../design/ac
   An outcome the log pushes back is submitted again.
 - AC-18: a snapshot that a bucket sees for the first time, older than what its memory, moved rows or
   files keep, fails with `40001`, never with a lost update or a stale read. One younger than
-  `snapshot_keep` fails for this only after a leader change or when the group is at half of
+  `snapshot_keep` fails for this only after a leader change, as the first of a spread database that a
+  process sees, or when the group is at half of
   `memtable_max_bytes` (versions) or of `max_memory_bytes` (moved rows); commits at either cap are not
   refused for the sake of `snapshot_keep`. A second database of a group whose first accepted the snapshot
   checks it too, and so does a leader restarted from a purged log or with a compaction running. A READ

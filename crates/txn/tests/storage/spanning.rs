@@ -68,6 +68,7 @@ impl Groups {
             fold_age: Duration::from_secs(2),
             participant_timeout: TIMEOUT,
             snapshot_keep: Duration::from_millis(500),
+            several_groups: true,
             ..Settings::default()
         };
         let world = |g| World::sharing(rng.next_u64(), G + g, txn, clocks);

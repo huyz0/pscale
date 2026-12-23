@@ -175,6 +175,9 @@ impl Txn {
         mut f: impl FnMut(Option<&[u8]>) -> R,
     ) -> Result<R, StoreError> {
         let read = self.ask(Waits::Commit, |e, id| {
+            if let Step::Wait(n) = e.wait_for_newest(id, key)? {
+                return Ok(Step::Wait(n));
+            }
             Ok(Step::Done(e.read_latest(id)?.get(key).map(&mut f)))
         });
         match read.await? {
@@ -246,7 +249,7 @@ impl Txn {
                     chunk,
                     start,
                     || false,
-                    |from, visit| e.scan_latest(id, from, end, visit).map(Step::Done),
+                    |from, visit| e.scan_latest(id, from, end, visit),
                 )
             });
             if all.await?.has().is_some() {
@@ -276,7 +279,12 @@ impl Txn {
 
     /// The commit timestamp of the newest version of `key`.
     pub async fn newest_version(&self, key: &[u8]) -> Result<Timestamp, StoreError> {
-        let newest = self.ask(Waits::Commit, |e, _| Ok(Step::Done(e.newest_version(key))));
+        let newest = self.ask(Waits::Commit, |e, id| {
+            Ok(match e.wait_for_newest(id, key)? {
+                Step::Wait(n) => Step::Wait(n),
+                Step::Done(()) => Step::Done(e.newest_version(key)),
+            })
+        });
         self.version(newest.await?, key).await
     }
 

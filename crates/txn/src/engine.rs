@@ -34,8 +34,10 @@ pub struct Settings {
     pub fold_age: std::time::Duration,
     /// `txn.snapshot_keep`: how long versions, moved rows and compaction horizons are kept for
     /// snapshots of other groups that this one has not seen yet (decision OQ-65), while memory
-    /// allows. Zero in a group that no transaction of another reaches.
+    /// allows; nothing before a spread database is first read or written here.
     pub snapshot_keep: std::time::Duration,
+    /// Whether the server has other groups, whose transactions may reach this one.
+    pub several_groups: bool,
     /// `txn.participant_timeout`: how long a part of a transaction over several groups lives
     /// without its session's node naming it, and how long its coordinator waits for the others.
     pub participant_timeout: std::time::Duration,
@@ -55,6 +57,7 @@ impl Default for Settings {
             fold_bytes: 64 << 20,
             fold_age: std::time::Duration::from_secs(15 * 60),
             snapshot_keep: std::time::Duration::ZERO,
+            several_groups: false,
             participant_timeout: std::time::Duration::from_secs(10),
             key_seed: 0,
         }
@@ -109,6 +112,7 @@ pub use prepared::{Parts as TxnParts, Standing};
 pub use read::LatestReader;
 pub use row::{Current, Insert};
 pub use rows::{RowOp, RowOps, RowsStop};
+pub use settle::{SPREAD, is_spread};
 pub use view::View;
 pub(crate) use wait::Behind;
 pub use wait::Chain;
@@ -193,7 +197,7 @@ impl Engine {
     /// known: a database spread over groups takes no write until [`Engine::advance_within`].
     pub fn advance(&mut self, now: SimTime) {
         self.now = self.now.max(now);
-        self.settle.unbounded();
+        self.unbounded();
     }
 
     /// The time it was last told.
@@ -258,8 +262,8 @@ impl Engine {
     ) -> Result<(), ApplyError> {
         // The record of a one-group commit does not say which rows moved.
         self.moves.forget(ts);
-        if self.is_spread(key) {
-            self.settle.note(ts);
+        if Self::is_spread(key) {
+            self.note_spread(ts);
         }
         match self.apply(Box::from(key), ts, value.map(Box::from)) {
             Err(ApplyError::OutOfOrder { ts, newest }) if ts == newest => Ok(()),
