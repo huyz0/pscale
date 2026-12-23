@@ -1,5 +1,7 @@
 //! The commands that are not planned: transactions, settings and definitions (`utility.c`).
 
+use std::time::Duration;
+
 use pscale_catalog::Notice;
 use pscale_exec::batch::{Batch, Column};
 use pscale_exec::types::{Datum, SqlType};
@@ -14,6 +16,12 @@ use crate::guc::{Gucs, boolean, level};
 use crate::rows::field;
 use crate::run::{Rows, Tag};
 use crate::session::Session;
+
+/// How long a `CREATE DATABASE` looks for a node that serves the directory, in microseconds: a lost one
+/// is replaced within 5 s.
+const DIRECTORY_WAIT: i64 = 15_000_000;
+/// Between two looks.
+const DIRECTORY_LOOK: Duration = Duration::from_millis(50);
 
 /// The transaction's own modes, which `SHOW` and `SET` treat as settings.
 #[derive(Clone, Copy)]
@@ -161,13 +169,37 @@ impl Session {
                 done?;
                 self.block.catalog.changed();
             }
-            Utility::CreateDatabase(name) => {
+            Utility::CreateDatabase { name, anchor } => {
                 self.alone("CREATE DATABASE")?;
                 self.check_writable(tag)?;
-                self.tenure.directory.create(name).await?;
+                self.create_database(name, *anchor).await?;
             }
         }
         Ok(Rows::kept(Batch::empty(), Tag::Plain(tag)))
+    }
+
+    /// `CREATE DATABASE`. Waits a while for a node that serves the directory of databases, as this one
+    /// need not.
+    async fn create_database(&mut self, name: &str, anchor: Option<u64>) -> Result<()> {
+        let start = self.node.now();
+        loop {
+            // Not under `unless`: what another node was asked for may be done.
+            let made = self.node.databases.create(name, anchor).await;
+            let nobody = |e: &PgError| e.code == pscale_wire::code::CANNOT_CONNECT_NOW;
+            if !(self.node.databases.may_wait() && made.as_ref().is_err_and(nobody)) {
+                return Ok(made?);
+            }
+            if self.node.now() - start > DIRECTORY_WAIT {
+                // Not `57P03`, by which a session says that it goes on at another node.
+                let e = "no node serves the directory of databases now";
+                return Err(PgError::error(*b"55000", e).into());
+            }
+            let pause = async {
+                tokio::time::sleep(DIRECTORY_LOOK).await;
+                Ok::<(), PgError>(())
+            };
+            self.stop.unless(pause).await?;
+        }
     }
 
     /// The transaction of a definition, a statement of its own there.

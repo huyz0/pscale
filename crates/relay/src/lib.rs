@@ -28,12 +28,17 @@ use pscale_rpc::{Channel, NodeId};
 use pscale_wire::budget::MemoryBudget;
 use pscale_wire::{CancelFlag, DEFAULT_MESSAGE_BUDGET, Service};
 
+pub use host::MAX as MAX_FIRST;
 use said::Hello;
+pub use said::KINDS;
 
 /// The nodes a session may run at.
 pub trait Nodes: Send + Sync + 'static {
-    /// The node that serves `database`, as far as this one knows.
-    fn serving(&self, database: &str) -> Option<NodeId>;
+    /// The node that serves `database`, none if that cannot be told now. It may ask others, but not
+    /// for long. For a database that nobody has, any node whose service says so.
+    fn serving(&self, database: &str) -> impl Future<Output = Option<NodeId>> + Send;
+    /// Whether that is still `node`, as far as this one knows.
+    fn is_still(&self, database: &str, node: NodeId) -> bool;
     /// A channel to `node`, if it is reached.
     fn open(&self, node: NodeId) -> Option<Channel>;
 }

@@ -104,3 +104,48 @@ impl<W> Client<W> {
         (self.began, self.block, self.skip) = (true, Block::None, false);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn room_is_given_back() {
+        let budget = Arc::new(MemoryBudget::new(100));
+        let held = Held::take(&budget, IDLE_BUFFER + 60);
+        assert!(held.is_some() && Held::take(&budget, IDLE_BUFFER + 60).is_none());
+        assert!(Held::take(&budget, IDLE_BUFFER).is_some());
+        drop(held);
+        assert!(Held::take(&budget, IDLE_BUFFER + 60).is_some());
+    }
+
+    /// Settings as a session writes them.
+    fn set(value: u8) -> Vec<u8> {
+        vec![b'S', 0, 0, 0, 1, value]
+    }
+
+    #[test]
+    fn what_was_noted_counts_once_a_session_settled_it() {
+        let written = |k: &Kept| {
+            let mut all = Vec::new();
+            k.portable.encode(&mut all);
+            all
+        };
+        let mut k = Kept::default();
+        k.note(&set(1), true).unwrap();
+        assert_eq!(written(&k), set(1));
+        k.note(&set(2), false).unwrap();
+        assert_eq!(written(&k), set(1));
+        // Its node was lost.
+        k.forget();
+        k.settle();
+        assert_eq!(written(&k), set(1));
+        // It stopped by itself, or went on to its `ReadyForQuery`.
+        k.note(&set(3), false).unwrap();
+        k.settle();
+        assert_eq!(written(&k), set(3));
+        k.note(&set(4), false).unwrap();
+        k.note(&[], true).unwrap();
+        assert_eq!(written(&k), set(4));
+    }
+}

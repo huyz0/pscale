@@ -99,11 +99,15 @@ pub(crate) const VERSION: System = System {
     columns: &[("one", TypeKind::Int4), ("format", TypeKind::Int4)],
 };
 
-/// The group's databases, in the directory's own database.
+/// The server's databases, in the directory's own database.
 pub(crate) const DATABASES: System = System {
     id: 6,
     key: 1,
-    columns: &[("name", TypeKind::Text), ("id", TypeKind::Int8)],
+    columns: &[
+        ("name", TypeKind::Text),
+        ("id", TypeKind::Int8),
+        ("anchor", TypeKind::Int8),
+    ],
 };
 
 /// Where a scan reads.
@@ -390,7 +394,7 @@ mod tests {
             (&COLUMNS, &column),
             (&INDEXES, &index),
             (&VERSION, &[Datum::Int4(1), Datum::Int4(FORMAT)]),
-            (&DATABASES, &[text("d"), id_datum(7)]),
+            (&DATABASES, &[text("d"), id_datum(7), id_datum(3)]),
         ]
         .iter()
         .map(|(t, r)| {

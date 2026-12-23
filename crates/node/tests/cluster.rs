@@ -152,7 +152,7 @@ fn a_node_that_cannot_be_one_of_them_does_not_start() {
     assert!(!nodes.files.data(2).join("node").exists());
 
     write(&text.replace("group 1 1 2 3", "group 1 1 3"));
-    assert_eq!(refused(&nodes, 2), "node 2 must be one of group 1's");
+    assert_eq!(refused(&nodes, 2), "node 2 is in no group");
     write(&text.replace("node 2", "node 4").replace("1 2 3", "1 3 4"));
     assert_eq!(refused(&nodes, 2), "the cluster file has no node 2");
     write(&text);

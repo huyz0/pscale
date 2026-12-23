@@ -1,0 +1,164 @@
+//! Databases in two groups of four nodes: node 4 has no voter of group 1, which keeps the directory,
+//! and node 1 none of group 2.
+
+#[path = "../../gateway/tests/support/client.rs"]
+mod client;
+#[path = "support/cluster.rs"]
+mod cluster;
+#[path = "support/nodes.rs"]
+mod nodes;
+#[path = "support/running.rs"]
+#[allow(dead_code)]
+mod running;
+
+use client::Client;
+use nodes::Nodes;
+
+const GROUPS: &str = "group 1 1 2 3\ngroup 2 2 3 4\n";
+
+fn login(nodes: &Nodes, n: u64, database: &str) -> Result<Client, String> {
+    Client::login(&nodes.address(n), &[("database", database)])
+}
+
+fn ok(c: &mut Client, sql: &str, tag: &str) {
+    assert_eq!(c.query(sql), [&format!("done {tag}"), "ready I"], "{sql}");
+}
+
+fn rows(c: &mut Client, sql: &str) -> Vec<String> {
+    let answer = c.query(sql);
+    assert_eq!(answer.last().map(|l| &**l), Some("ready I"), "{answer:?}");
+    let rows = answer.iter().filter_map(|l| l.strip_prefix("row "));
+    rows.map(str::to_string).collect()
+}
+
+/// Whichever node a client is at, it makes, finds and uses databases of both groups.
+#[test]
+fn any_node_serves_databases_of_any_group() {
+    let nodes = Nodes::in_groups("groups", 4, GROUPS);
+    // By a node without the directory, and by one that has nothing of the second group.
+    for (n, name, group) in [(4, "a", 1), (4, "b", 2), (1, "c", 1), (1, "d", 2)] {
+        let mut c = nodes.client(n);
+        let sql = format!("create database {name} with anchor = {group}");
+        ok(&mut c, &sql, "CREATE DATABASE");
+    }
+    // A session in the second group makes one too.
+    ok(
+        &mut nodes.client_of(1, "d"),
+        "create database e",
+        "CREATE DATABASE",
+    );
+    for (i, name) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {
+        let mut c = nodes.client_of(1 + i as u64 % 4, name);
+        // Tables of the same name and id: only the databases' ids keep them apart.
+        ok(
+            &mut c,
+            "create table t (a text primary key)",
+            "CREATE TABLE",
+        );
+        ok(
+            &mut c,
+            &format!("insert into t values ('{name}')"),
+            "INSERT 0 1",
+        );
+        for n in 1..=4 {
+            let mut c = nodes.client_of(n, name);
+            assert_eq!(rows(&mut c, "select a from t"), [name], "at node {n}");
+        }
+    }
+    for n in 1..=4 {
+        let e = login(&nodes, n, "none").err().unwrap();
+        assert!(
+            e.contains("3D000") && e.contains("\"none\" does not exist"),
+            "{e}"
+        );
+        let mut c = nodes.client_of(n, "b");
+        let e = &c.query("create database a")[0];
+        assert!(
+            e.contains("42P04") && e.contains("\"a\" already exists"),
+            "{e}"
+        );
+        let e = &c.query("create database z with anchor = 3")[0];
+        assert!(
+            e.contains("22023") && e.contains("the server has no group 3"),
+            "{e}"
+        );
+        // Nothing ended the session.
+        assert_eq!(rows(&mut c, "select a from t"), ["b"]);
+    }
+}
+
+/// A group that loses its leader goes on at another, for sessions of a node that has no data of it
+/// too, and they still make databases.
+#[test]
+fn each_group_goes_on_when_its_leader_is_lost() {
+    let groups = format!("{GROUPS}group 3 5\n");
+    let mut nodes = Nodes::in_groups("groups-lose", 5, &groups);
+    let mut c = nodes.client(5);
+    ok(
+        &mut c,
+        "create database b with anchor = 2",
+        "CREATE DATABASE",
+    );
+    ok(
+        &mut c,
+        "create database c with anchor = 3",
+        "CREATE DATABASE",
+    );
+    let mut all = ["postgres", "b", "c"].map(|database| {
+        let mut c = nodes.client_of(5, database);
+        ok(&mut c, "set work_mem = '1MB'", "SET");
+        ok(&mut c, "create table t (a int primary key)", "CREATE TABLE");
+        c
+    });
+    drop(c);
+    let mut made = 0;
+    for group in [2, 1, 2, 1] {
+        let leader = nodes.leader_of(group);
+        nodes.stop(leader);
+        for c in &mut all {
+            assert_eq!(rows(c, "show work_mem"), ["1MB"]);
+            made += 1;
+            let sql = format!("create database made{made}");
+            ok(c, &sql, "CREATE DATABASE");
+            ok(c, &format!("insert into t values ({made})"), "INSERT 0 1");
+        }
+        nodes.start(leader);
+    }
+    for c in &mut all {
+        assert_eq!(rows(c, "select count(*) from t"), ["4"]);
+    }
+    // Had two of them one id, the second would have the table already.
+    for i in 1..=made {
+        let mut c = nodes.client_of(1 + i % 5, &format!("made{i}"));
+        ok(&mut c, "create table one (a int)", "CREATE TABLE");
+    }
+}
+
+/// Without the directory a database that is known goes on, and one that is to be made waits for a
+/// while.
+#[test]
+fn no_database_is_made_while_nobody_has_the_directory() {
+    let mut nodes = Nodes::in_groups("groups-none", 3, "group 1 1 2\ngroup 2 3\n");
+    let mut c = nodes.client(3);
+    ok(
+        &mut c,
+        "create database b with anchor = 2",
+        "CREATE DATABASE",
+    );
+    let mut c = nodes.client_of(3, "b");
+    nodes.stop(1);
+    // A client that asked before finds its way.
+    assert_eq!(rows(&mut nodes.client_of(3, "b"), "select 1"), ["1"]);
+    let create = |c: &mut Client| c.send(b'Q', b"create database x\0");
+    create(&mut c);
+    assert!(!c.answers(std::time::Duration::from_secs(5)));
+    c.cancel();
+    let e = c.until_ready();
+    assert!(e[0].contains("57014") && e[1] == "ready I", "{e:?}");
+    create(&mut c);
+    let e = c.until_ready();
+    assert!(e[0].contains("55000") && e[1] == "ready I", "{e:?}");
+    create(&mut c);
+    nodes.start(1);
+    assert_eq!(c.until_ready(), ["done CREATE DATABASE", "ready I"]);
+}

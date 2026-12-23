@@ -66,12 +66,16 @@ The nodes elect a leader among themselves. A commit is acknowledged once two of 
 disk. When the leader is lost the next one serves within seconds, with all that was acknowledged.
 Clients also need the same user and password on every node.
 
-- **A client connects to any node.** One node runs the sessions of all: it says so on standard error when it
-  begins to. The others pass on what their clients and it say. When it is lost, a session between two
+- **A client connects to any node.** A database is in one group, and that group's leader runs all its
+  sessions: a node says on standard error when it begins to. The others pass on what their clients and it say. When it is lost, a session between two
   transactions goes on at the next one with its settings and prepared statements; one in a transaction gets
   `40001`, and a statement that was running `08007`, for it may have been done. While no node serves the
   databases a client waits, 30 seconds at most, then it gets `57P03`
   ([details](../relay/README.md)).
+- **Databases are spread over the groups.** With more `group` lines, each on the nodes it names, the server puts a
+  new database in one of them, or `CREATE DATABASE d WITH anchor = 2` says in which; it stays there. Group 1 also
+  keeps the list of databases: without a leader of it none is created, and a node lets clients in only to databases
+  that it has been asked for before.
 - `cluster.key` takes the place of `master.key`: what is stored is sealed under it, so losing it loses the
   data. A node whose key or cluster file differs is refused by the others, and both sides say so on standard error, the same reason once in ten minutes.
 - **A group's voters cannot be changed yet, not even with all nodes stopped.** `node` in the data directory says
@@ -94,5 +98,5 @@ Not here yet: TLS for clients, moving a leader without an error, changing the cl
 Tests: `tests/psql.rs` compares psql's output with Postgres's, `tests/kill.rs` kills the binary
 under load and counts what was acknowledged, `tests/node.rs` starts and restarts a node,
 `tests/cluster.rs` three nodes over TCP, `tests/cluster_kill.rs` three processes of which the leader is killed
-again and again under load, `tests/files.rs` one with an object store, in memory or at a real endpoint (`scripts/rustfs.sh`,
+again and again under load, `tests/cluster_groups.rs` databases in several groups, `tests/files.rs` one with an object store, in memory or at a real endpoint (`scripts/rustfs.sh`,
 `scripts/gcs.sh`).

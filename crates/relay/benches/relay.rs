@@ -11,7 +11,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use pscale_relay::{Nodes, Relay, Settings};
+use pscale_relay::{MAX_FIRST, Nodes, Relay, Settings};
 use pscale_rpc::{Channel, Handler, Network, NodeId};
 use pscale_wire::testkit::{ConstService, log_in, message};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, split};
@@ -23,8 +23,12 @@ type Way = Arc<OnceLock<Weak<Network>>>;
 struct Second(Way);
 
 impl Nodes for Second {
-    fn serving(&self, _: &str) -> Option<NodeId> {
+    async fn serving(&self, _: &str) -> Option<NodeId> {
         Some(2)
+    }
+
+    fn is_still(&self, _: &str, _: NodeId) -> bool {
+        true
     }
 
     fn open(&self, node: NodeId) -> Option<Channel> {
@@ -39,7 +43,11 @@ impl Handler for Host {
 
     fn channel(&self, _: NodeId, c: Channel) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         let relay = Arc::clone(&self.0);
-        Box::pin(async move { relay.host(c).await })
+        Box::pin(async move {
+            if let Ok(Some(first)) = c.recv(MAX_FIRST).await {
+                relay.host(c, first).await;
+            }
+        })
     }
 }
 

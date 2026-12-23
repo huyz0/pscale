@@ -61,7 +61,7 @@ impl Nodes {
             // Each start begins a new file.
             let serves = |n: &u64| {
                 let said = fs::read_to_string(self.said(*n)).unwrap();
-                said.contains("serves the databases now")
+                said.contains("serves the databases of group 1 now")
             };
             if let Some(n) = self.up.keys().copied().find(serves) {
                 return n;

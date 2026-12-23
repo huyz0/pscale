@@ -29,6 +29,8 @@ pub(crate) enum Hello {
     },
 }
 
+/// First bytes below this one begin the channels of a relay; whoever has others tells them so apart.
+pub const KINDS: u8 = 16;
 const SESSION: u8 = 1;
 const CANCEL: u8 = 2;
 

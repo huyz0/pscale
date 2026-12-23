@@ -9,6 +9,7 @@ mod arrays;
 mod bits;
 mod block;
 mod command;
+mod databases;
 mod dml;
 mod error;
 mod guc;
@@ -26,6 +27,7 @@ mod source;
 mod stop;
 mod written;
 
+pub use databases::{Asked, DIRECTORY, Databases, Elsewhere};
 pub use portal::{Portal, Statement};
 pub use service::{Gateway, Settings};
 pub use session::Session;

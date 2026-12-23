@@ -3003,7 +3003,7 @@ session run, and how do a database's tables come to lie in several groups?
   row ids) stay as OQ-57 has them, thrown away and seeded again at each new term of the anchor group.
 - **The directory is group 1's,** and any node asks its leader to find or create a database; only that
   leader gives out ids. A database's row names its anchor group: the one asked for, or by default one chosen by
-  rendezvous hashing of its id.
+  rendezvous hashing of its id. Since it never changes, a node asks for it once. `CREATE DATABASE d WITH anchor = n` names one.
 - **The transaction handle spans groups, not the executor.** `Txn` finds the group of a key by its table and
   opens a part there at the first touch: a call on this node's replica, or a request to the node that
   leads the group. The executor, the catalog and the gateway see one transaction. A snapshot is one
@@ -3031,7 +3031,8 @@ session run, and how do a database's tables come to lie in several groups?
   should lead two groups at most (OQ-36; nothing enforces it before balancing). Reads go on sharing it.
 - **Who is where comes from a file** given to every node: nodes (id, address, AZ) and groups (id, members).
   Group 1 holds the directory. It stands in for gossip, the membership record and the meta ranges until M4's
-  splits need them. Leaders are found by asking: a node that does not lead says who does, if it knows.
+  splits need them. Leaders are found by asking: a node that does not lead says who does, if it knows. Only one that says so of
+  itself is believed, or a voter cut off from the rest would send clients to a lost leader for ever.
 - **A spread database is marked by a bit of its id,** bit 47, the top of OQ-37's 48-bit counter, which that leaves 47 bits; set by `CREATE DATABASE d WITH spread = true`. Every
   replica of every group must know it before it serves (OQ-65), a follower with a cold memory included; an
   id says so without a record to read or a message to wait for. The price: a database does not become

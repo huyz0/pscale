@@ -60,7 +60,8 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
 - AC-39: a `CancelRequest` at any node ends the statement wherever it runs. A client that goes away, or a
   relaying node that dies, leaves no transaction or lock once the relay's connection ends, or
   10 s after it falls silent.
-- AC-40: databases created at the same time through every node, with group 1 changing leader, have
+- AC-40: a node that has no voter of group 1, or of a database's group, creates, finds and serves it as any other.
+  Databases created at the same time through every node, with group 1 changing leader, have
   different ids; so do tables and hidden row ids of one database across changes of its leader.
 - AC-41: measured with `scripts/server-vs-pg.sh`'s profile: `select_pk` and `update_pk` through a
   relaying node cost at most the CPU of Postgres behind PgBouncer. The goal is half.

@@ -8,13 +8,14 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use pscale_gateway::Gateway;
-use pscale_relay::{Nodes, Relay};
+use pscale_relay::{KINDS, MAX_FIRST, Relay};
 use pscale_rpc::{Channel, Handler, Network, Refusal, Settings, Tls};
 use pscale_store::{Peers, Store};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc::{Receiver, Sender, channel};
 use tokio::task::JoinSet;
 
+use crate::guide::{Guide, Ways};
 use crate::said::Said;
 
 /// Messages to itself that may wait; more are lost, as they would be on a full link.
@@ -43,6 +44,16 @@ impl Links {
         };
         (Arc::new(links), inbox)
     }
+
+    /// The node whose links these are.
+    pub(crate) fn node(&self) -> u64 {
+        self.node
+    }
+
+    /// A channel to `node`, if it is reached.
+    pub(crate) fn open(&self, node: u64) -> Option<Channel> {
+        self.network.get()?.upgrade()?.open(node)
+    }
 }
 
 impl Peers for Links {
@@ -59,31 +70,14 @@ impl Peers for Links {
 struct Inbox {
     store: Store,
     said: Mutex<Said>,
-    relay: Arc<Clients>,
+    clients: Arc<Clients>,
 }
 
-/// Serves clients of this node and of others.
-pub(crate) type Clients = Relay<Gateway, Ways>;
-
-/// How this node finds the one that serves a database.
-pub(crate) struct Ways {
-    pub(crate) links: Arc<Links>,
-    /// The group that holds the databases.
-    pub(crate) store: Store,
-}
-
-impl Nodes for Ways {
-    fn serving(&self, _: &str) -> Option<u64> {
-        if self.store.serves() {
-            return Some(self.links.node);
-        }
-        // One that leads but does not serve waits for its term's first entry, or for its lease.
-        self.store.leader().filter(|n| *n != self.links.node)
-    }
-
-    fn open(&self, node: u64) -> Option<Channel> {
-        self.links.network.get()?.upgrade()?.open(node)
-    }
+/// Serves clients of this node and of others, and other nodes' questions.
+pub(crate) struct Clients {
+    pub(crate) relay: Relay<Gateway, Ways>,
+    pub(crate) gateway: Arc<Gateway>,
+    pub(crate) guide: Arc<Guide>,
 }
 
 impl Handler for Inbox {
@@ -95,17 +89,27 @@ impl Handler for Inbox {
     }
 
     fn channel(&self, _: u64, c: Channel) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-        let relay = Arc::clone(&self.relay);
-        Box::pin(async move { relay.host(c).await })
+        let to = Arc::clone(&self.clients);
+        Box::pin(async move {
+            let Ok(Some(first)) = c.recv(MAX_FIRST).await else {
+                return;
+            };
+            if first.first().is_some_and(|b| *b >= KINDS) {
+                let databases = to.gateway.databases();
+                to.guide.answer(databases, c, first).await;
+            } else {
+                to.relay.host(c, first).await;
+            }
+        })
     }
 }
 
-/// Connects `store` and `relay` to the nodes `peers`, on the runtime this is called on, until what it returns
+/// Connects `store` and `clients` to the nodes `peers`, on the runtime this is called on, until what it returns
 /// is dropped.
 pub(crate) fn connect(
     (links, mut own): (&Links, Receiver<Bytes>),
     store: Store,
-    relay: Arc<Clients>,
+    clients: Arc<Clients>,
     peers: Vec<u64>,
     listener: TcpListener,
     tls: Tls,
@@ -114,7 +118,7 @@ pub(crate) fn connect(
     let inbox = Arc::new(Inbox {
         store: store.clone(),
         said: Mutex::default(),
-        relay,
+        clients,
     });
     let settings = Settings::default();
     let network = Network::start(

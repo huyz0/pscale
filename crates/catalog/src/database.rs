@@ -14,7 +14,7 @@ use crate::Error;
 use crate::snapshot::Snapshot;
 use crate::stored::{At, Cursor, FIRST_ID, FORMAT, INDEXES, TABLES, VERSION, id_datum};
 
-/// A database of the group. One value per database and process: it hands out the ids.
+/// A database of one group. One value per database and term of the group: it hands out the ids.
 pub struct Database {
     id: u64,
     store: Store,

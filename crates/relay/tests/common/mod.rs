@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use bytes::Bytes;
-use pscale_relay::{Nodes, Relay, Settings};
+use pscale_relay::{MAX_FIRST, Nodes, Relay, Settings};
 use pscale_rpc::{Channel, Handler, Network, NodeId};
 use pscale_wire::scram::Verifier;
 use pscale_wire::testkit::{log_in, message};
@@ -28,8 +28,12 @@ pub struct Ways {
 }
 
 impl Nodes for Ways {
-    fn serving(&self, _: &str) -> Option<NodeId> {
+    async fn serving(&self, _: &str) -> Option<NodeId> {
         self.world.lock().leader
+    }
+
+    fn is_still(&self, _: &str, node: NodeId) -> bool {
+        self.world.lock().leader == Some(node)
     }
 
     fn open(&self, node: NodeId) -> Option<Channel> {
@@ -44,7 +48,11 @@ impl Handler for Host {
 
     fn channel(&self, _: NodeId, c: Channel) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         let relay = Arc::clone(&self.0);
-        Box::pin(async move { relay.host(c).await })
+        Box::pin(async move {
+            if let Ok(Some(first)) = c.recv(MAX_FIRST).await {
+                relay.host(c, first).await;
+            }
+        })
     }
 }
 

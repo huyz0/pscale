@@ -181,6 +181,23 @@ async fn log(a: &mut Client) -> (u32, u32) {
     (n(0), n(4))
 }
 
+/// A cancel request finds its way by the process id alone.
+#[test]
+fn a_process_id_names_the_client_s_node_and_no_other_client() {
+    run(async {
+        let c = Cluster::new(2).await;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut open = Vec::new();
+        for node in [1, 2, 3, 1, 2, 3, 1] {
+            let mut a = c.dial(node);
+            let (pid, _) = log(&mut a).await;
+            assert_eq!(u64::from(pid >> 21), node - 1);
+            assert!(pid != 0 && seen.insert(pid), "{pid}");
+            open.push(a);
+        }
+    });
+}
+
 /// Neither a client nor its node leaves a transaction behind.
 #[test]
 fn who_leaves_leaves_nothing_behind() {

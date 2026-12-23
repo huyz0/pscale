@@ -133,7 +133,9 @@ fn a_leader_that_leads_again_knows_what_the_one_between_did() {
                 let e = e.unwrap_err();
                 assert!(e.starts_with("Close") && e.contains("57P03"), "{e}");
             }
-            w.until(g.ensure_database("postgres")).await.unwrap();
+            w.until(g.databases().ensure_here("postgres"))
+                .await
+                .unwrap();
             let mut c = Client(logged_in(g, &mut rng, "ann", "p"));
             if round == 0 {
                 query(&mut w, g, &mut c, "create table kept (a int)")
@@ -164,7 +166,7 @@ fn a_leader_that_leads_again_knows_what_the_one_between_did() {
         let directory = Directory::open(w.store(1, 1)).await.unwrap();
         let mut ids = BTreeSet::new();
         for name in ["postgres", "d0", "d1", "d2"] {
-            ids.insert(directory.find(name).await.unwrap().expect(name).id());
+            ids.insert(directory.find(name).await.unwrap().expect(name).id);
         }
         assert_eq!(ids.len(), 4, "a database id was given twice");
     });
@@ -191,7 +193,9 @@ fn a_movable_session_loses_its_transaction_and_hands_over_the_rest() {
             )
         };
         let (g, next) = (gateway(&w, 1), gateway(&w, 2));
-        w.until(g.ensure_database("postgres")).await.unwrap();
+        w.until(g.databases().ensure_here("postgres"))
+            .await
+            .unwrap();
         let startup = Startup {
             user: "ann".into(),
             database: "postgres".into(),

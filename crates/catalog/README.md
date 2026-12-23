@@ -9,7 +9,8 @@ What a database's tables are and where their rows live (decision OQ-57).
   view and cached by version; `CREATE TABLE`, `CREATE INDEX` and `DROP TABLE` as writes of the
   transaction that runs them. `TxnCatalog` is the catalog as one transaction sees it, its own
   uncommitted definitions included.
-- `Directory`: the group's databases by name.
+- `Directory`: the server's databases by name, each with its id and the group it is in. It lies in
+  group 1.
 
 A change of the catalog reads all of it again, in proportion to the tables of that database. The
 sessions of a database share one copy of each version in use, read by one of them; a transaction

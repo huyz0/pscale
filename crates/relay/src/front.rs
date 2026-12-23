@@ -178,7 +178,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
                 refuse(&mut c.to, &nobody()).await?;
                 return Ok(());
             }
-            let Some(at) = self.nodes.serving(&c.startup.database) else {
+            let Some(at) = self.nodes.serving(&c.startup.database).await else {
                 sleep(LOOK).await;
                 continue;
             };
@@ -321,7 +321,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             idle: AtomicBool::new(c.status == TxStatus::Idle),
         };
         let database = c.startup.database.clone();
-        let there = || self.nodes.serving(&database) == Some(at);
+        let there = || self.nodes.is_still(&database, at);
         c.settled();
         let (mut input, mut held) = (std::mem::take(&mut c.input), c.held.take());
         let end = tokio::select! {

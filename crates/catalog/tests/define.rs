@@ -142,9 +142,10 @@ fn ids_are_never_given_twice() {
                 .unwrap()
         };
         let last = {
-            let dir = Directory::open(open(&disk)).await.unwrap();
-            dir.create("d").await.unwrap();
-            let db = dir.find("d").await.unwrap().unwrap();
+            let store = open(&disk);
+            let dir = Directory::open(store.clone()).await.unwrap();
+            let home = dir.create("d", |_| 1).await.unwrap();
+            let db = Arc::new(Database::open(store, home.id).await.unwrap());
             define(
                 &db,
                 &[
@@ -169,20 +170,24 @@ fn ids_are_never_given_twice() {
             top(&*Session::new(&db, ReadCommitted).catalog().await)
         };
         // After a restart the dropped ids still count.
-        let dir = Directory::open(open(&disk)).await.unwrap();
-        let db = dir.find("d").await.unwrap().unwrap();
+        let store = open(&disk);
+        let dir = Directory::open(store.clone()).await.unwrap();
+        let d = dir.find("d").await.unwrap().unwrap();
+        assert_eq!(d.group, 1);
+        let db = Arc::new(Database::open(store.clone(), d.id).await.unwrap());
         define(&db, &["create table u (a int)"]).await;
         let mut s = Session::new(&db, ReadCommitted);
         let c = s.catalog().await;
         assert!(c.find("public", "u").unwrap().def.id > last);
         assert!(c.find("public", "t").is_none());
         // Databases too, and one database does not see another's tables.
-        dir.create("e").await.unwrap();
-        let e = dir.find("e").await.unwrap().unwrap();
-        dir.create("g").await.unwrap();
-        let g = dir.find("g").await.unwrap().unwrap();
+        let e = dir.create("e", |id| id + 7).await.unwrap();
+        assert_eq!(dir.find("e").await.unwrap(), Some(e));
+        assert_eq!(e.group, e.id + 7);
+        let g = dir.create("g", |_| 2).await.unwrap();
         // The directory has the first id for itself.
-        assert!(db.id() > 1 && e.id() > db.id() && g.id() > e.id());
+        assert!(d.id > 1 && e.id > d.id && g.id > e.id);
+        let e = Arc::new(Database::open(store, e.id).await.unwrap());
         assert_eq!(
             Session::new(&e, ReadCommitted)
                 .catalog()
@@ -191,9 +196,8 @@ fn ids_are_never_given_twice() {
                 .count(),
             0
         );
-        assert!(Arc::ptr_eq(&db, &dir.find("d").await.unwrap().unwrap()));
         assert!(dir.find("f").await.unwrap().is_none());
-        let again = dir.create("d").await.unwrap_err().to_string();
+        let again = dir.create("d", |_| 1).await.unwrap_err().to_string();
         assert_eq!(again, "42P04: database \"d\" already exists");
     });
 }

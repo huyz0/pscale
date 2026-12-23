@@ -5,6 +5,7 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bytes::Bytes;
 use pscale_crypto::module::ModuleRandom;
 use pscale_rpc::Channel;
 use pscale_wire::startup::Startup;
@@ -15,9 +16,9 @@ use pscale_wire::{
 use crate::said::{Hello, Kind, Trailer};
 use crate::{Finally, Known, Nodes, Place, Relay, lock};
 
-/// The longest message taken from the client's node: a session's settings and statements, which its
+/// The longest message taken from the client's node, its first included: a session's settings and statements, which its
 /// own memory bounds, or 64 KiB of what the client sent.
-const MAX: usize = 256 << 20;
+pub const MAX: usize = 256 << 20;
 /// Between two attempts to end the statement of a client that has gone: one between two statements
 /// has nothing to end.
 const AGAIN: Duration = Duration::from_millis(100);
@@ -41,10 +42,8 @@ impl Transport for Back<'_> {
 }
 
 impl<S: Service, N: Nodes> Relay<S, N> {
-    /// Serves a channel that another node opened, until it lets go.
-    pub async fn host(&self, channel: Channel) {
-        let first = channel.recv(MAX).await;
-        let Ok(Some(first)) = first else { return };
+    /// Serves a channel that another node opened with the message `first`, until it lets go.
+    pub async fn host(&self, channel: Channel, first: Bytes) {
         match Hello::decode(&first) {
             Some(Hello::Session {
                 pid,

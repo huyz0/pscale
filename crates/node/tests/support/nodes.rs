@@ -28,6 +28,16 @@ impl Nodes {
         }
     }
 
+    /// `n` that run, with these `groups` in place of the one that all are in.
+    pub fn in_groups(name: &str, n: u64, groups: &str) -> Nodes {
+        let mut nodes = Nodes::new(name, n);
+        let (places, _) = nodes.files.text.split_once("group").unwrap();
+        nodes.files.text = format!("{places}{groups}");
+        fs::write(nodes.files.path("cluster"), &nodes.files.text).unwrap();
+        (1..=n).for_each(|i| nodes.start(i));
+        nodes
+    }
+
     /// Three that run.
     pub fn three(name: &str) -> Nodes {
         let mut nodes = Nodes::new(name, 3);
@@ -85,9 +95,18 @@ impl Nodes {
 
     /// Who runs the sessions, once somebody does.
     pub fn leader(&self) -> u64 {
+        self.leader_of(1)
+    }
+
+    /// Who runs those of the databases in `group`, once somebody does.
+    pub fn leader_of(&self, group: u64) -> u64 {
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(60) {
-            if let Some((n, _)) = self.up.iter().find(|(_, (node, _))| node.serves()) {
+            if let Some((n, _)) = self
+                .up
+                .iter()
+                .find(|(_, (node, _))| node.serves().contains(&group))
+            {
                 return *n;
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -97,10 +116,15 @@ impl Nodes {
 
     /// A client of node `n`.
     pub fn client(&self, n: u64) -> Client {
+        self.client_of(n, "postgres")
+    }
+
+    /// A client of node `n` in `database`, which is there or soon will be.
+    pub fn client_of(&self, n: u64, database: &str) -> Client {
         let address = self.address(n);
         let start = Instant::now();
         loop {
-            match Client::login(&address, &[("database", "postgres")]) {
+            match Client::login(&address, &[("database", database)]) {
                 Ok(c) => return c,
                 // The first leader has not made it yet.
                 Err(e) if e.contains("3D000") => assert!(start.elapsed().as_secs() < 30),
