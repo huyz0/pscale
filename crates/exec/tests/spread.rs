@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use common::crew::{Simulated, eager, query_answer};
 use pscale_exec::expr::{AggExpr, AggFunc, BinaryOp, Expr};
 use pscale_exec::ops::{Crew, Help, Helpers};
-use pscale_exec::plan::{InitValue, JoinKind, PhysicalPlan, Query, TableRef};
+use pscale_exec::plan::{InitValue, JoinKind, PhysicalPlan, Query, SortKey, TableRef};
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::types::{Datum, Field, SqlType};
 
@@ -227,6 +227,52 @@ fn a_short_query_asks_nobody() {
             let got = query_answer(q, &src, Some(helpers), 1 << 30);
             assert_eq!(got.1, None);
             assert_eq!(crew.0.load(SeqCst) > 0, asks, "{rows} rows");
+        }
+    }
+}
+
+/// A long sort's rows come in one thread's order, with helpers for the sort itself too, and
+/// without them where memory has no room for what that takes.
+#[test]
+fn a_long_sort_has_helpers_of_its_own() {
+    let rows = 70_000;
+    let (src, t, _) = tables(rows);
+    let sorted = |input| {
+        let g = SortKey {
+            descending: true,
+            ..SortKey::asc(Expr::Column(1))
+        };
+        PhysicalPlan::Sort {
+            input,
+            keys: vec![g],
+        }
+    };
+    // Rows that no scan gives: all help is with the sort.
+    let given = |i| [i, i % 10].map(|v| Expr::lit(Datum::Int4(v))).to_vec();
+    let values = Box::new(PhysicalPlan::Values {
+        schema: t.columns.clone(),
+        rows: (0..rows).map(given).collect(),
+    });
+    for (input, scanned) in [(scan(&t), true), (values, false)] {
+        let q = Query {
+            init: vec![],
+            root: sorted(input),
+        };
+        let alone = query_answer(q.clone(), &src, None, 1 << 30);
+        assert_eq!((alone.0.len(), &alone.1), (rows as usize, &None));
+        let helped = |budget| {
+            let turns = (0..6).map(|seed| {
+                let crew = Simulated::new(seed);
+                let helpers = Some(eager(Arc::clone(&crew) as _));
+                let got = query_answer(q.clone(), &src, helpers, budget);
+                assert!(got == alone, "{budget}: {:?}", got.1);
+                crew.helped.load(SeqCst)
+            });
+            turns.sum::<usize>()
+        };
+        assert!(helped(1 << 30) > 0);
+        if !scanned {
+            assert_eq!(helped(3 << 20), 0);
         }
     }
 }

@@ -15,8 +15,9 @@
 mod gather;
 mod job;
 mod pool;
+mod steps;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use std::fmt;
 use std::sync::Arc;
@@ -33,6 +34,7 @@ pub(super) use gather::Gather;
 pub use job::Part;
 pub(super) use job::{Job, Task, Turn, Worker};
 pub use pool::Pool;
+pub(super) use steps::{Steps, take};
 
 /// Work that others can help with.
 pub trait Help: Send + Sync {
@@ -194,7 +196,7 @@ pub(super) struct Watch {
 
 impl Watch {
     /// Whether helpers may be asked for after another batch.
-    fn calm(&mut self, helpers: &Helpers) -> bool {
+    pub(super) fn calm(&mut self, helpers: &Helpers) -> bool {
         let idle = helpers.most > 0 && helpers.crew.idle() > 0;
         self.calm = if idle { self.calm + 1 } else { 0 };
         self.calm >= helpers.calm

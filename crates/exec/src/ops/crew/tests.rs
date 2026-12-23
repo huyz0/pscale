@@ -105,17 +105,15 @@ fn a_plan_spreads_along_the_scan_that_drives_it() {
     assert!(!spreads(&PhysicalPlan::Project { input, exprs }));
 }
 
-/// A helper gives up a long search when the query is told to stop.
-#[test]
-fn what_helpers_search_for_ends_with_the_query() {
-    let interrupt = Arc::new(Interrupt::new());
+/// What the threads of a query without tables share, which `crew` helps.
+pub(in crate::ops) fn shared(crew: Arc<dyn Crew>, interrupt: &Arc<Interrupt>) -> Shared {
     let settings = Settings {
         params: [].into(),
         style: Default::default(),
         now: None,
         session: None,
         budget: MemoryBudget::new(1 << 20),
-        interrupt: Some(Arc::clone(&interrupt)),
+        interrupt: Some(Arc::clone(interrupt)),
         helpers: None,
     };
     let root = PhysicalPlan::Values {
@@ -123,9 +121,15 @@ fn what_helpers_search_for_ends_with_the_query() {
         rows: vec![],
     };
     let query = Query { init: vec![], root };
-    let helpers = Helpers::new(Arc::new(Cores(AtomicUsize::new(0))) as _, 1);
     let source = Arc::new(MemSource::new()) as _;
-    let shared = Shared::new(helpers, &settings, &source, &query);
+    Shared::new(Helpers::new(crew, 3), &settings, &source, &query)
+}
+
+/// A helper gives up a long search when the query is told to stop.
+#[test]
+fn what_helpers_search_for_ends_with_the_query() {
+    let interrupt = Arc::new(Interrupt::new());
+    let shared = shared(Arc::new(Cores(AtomicUsize::new(0))), &interrupt);
     let (known, patterns) = (Known(vec![]), shared.patterns());
     let cx = shared.context(&known, &patterns);
     interrupt.set(Reason::Timeout);

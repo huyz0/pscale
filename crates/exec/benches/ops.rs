@@ -87,6 +87,7 @@ fn helpers(c: &mut Criterion) {
                 "group_by_100k",
                 "plain_agg",
                 "hash_join_1m",
+                "sort_1m",
             ]
             .contains(&name)
             {
