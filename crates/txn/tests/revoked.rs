@@ -90,7 +90,7 @@ fn a_leader_that_skipped_the_prepare_says_nothing_of_it() {
     s.until(|s| s.leader(1).is_some_and(|n| n != l));
     assert!(s.rep(1).parked().contains(&DB));
     let ts = pscale_clock::Timestamp::from_parts(1, 0);
-    for say in [Say::Prepare, Say::Status, Say::Inquire, Say::Commit(ts)] {
+    for say in [Say::Prepare(0), Say::Status, Say::Inquire, Say::Commit(ts)] {
         assert_eq!(s.asked(parts[1], say), [], "{say:?}");
     }
 }

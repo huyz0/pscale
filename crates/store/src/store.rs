@@ -321,13 +321,14 @@ impl Store {
     /// Hands `id`'s commit to the log and, if nobody flushes, flushes it, all in one hold of the
     /// lock but for the disk's part.
     ///
-    /// With `others`, the parts of other groups in a database, theirs too. None, and nothing is done,
-    /// while one in doubt writes the same key without a lock ([`pscale_txn::Engine::meets_doubt`]).
+    /// With `others`, the parts of other groups in a database and how many writes were posted to each,
+    /// theirs too. None, and nothing is done, while one in doubt writes the same key without a lock
+    /// ([`pscale_txn::Engine::meets_doubt`]).
     pub(crate) fn commit(
         &self,
         id: TxnId,
         waiter: &Waiter,
-        others: &mut Option<(u64, Vec<Branch>)>,
+        others: &mut Option<(u64, Vec<(Branch, u64)>)>,
     ) -> Result<Option<Committing>, StoreError> {
         let mut g = self.lock();
         let s = &mut *g;

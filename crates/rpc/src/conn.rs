@@ -9,6 +9,7 @@ use bytes::Bytes;
 use tokio::sync::Notify;
 
 use crate::Malformed;
+use crate::drive::Writer;
 use crate::frame::{HEAD, Head, Kind, MAX_PAYLOAD, put, put_message};
 
 /// What one side of a channel may send before the other took some of it. Every frame counts with
@@ -108,12 +109,14 @@ pub(crate) enum Look<T> {
 #[derive(Debug)]
 pub(crate) struct Conn {
     inner: Mutex<Inner>,
+    /// What the bytes are written with while the connection is driven. Taken before `inner`.
+    pub writer: Mutex<Option<Writer>>,
     bounds: Bounds,
     peer: Peer,
     /// The driver is to stop.
     pub stop: Notify,
     /// There is something to write.
-    pub write: Notify,
+    pub write: Arc<Notify>,
     /// What waited has been written.
     pub room: Arc<Notify>,
     /// Set when a frame waits for the next one or for [`Conn::push`], on any connection of the node.
@@ -125,21 +128,23 @@ impl Conn {
     pub fn new(bounds: Bounds, peer: Peer, late: Arc<AtomicBool>) -> Arc<Self> {
         Arc::new(Self {
             inner: Mutex::default(),
+            writer: Mutex::default(),
             bounds,
             peer,
             stop: Notify::new(),
-            write: Notify::new(),
+            write: Arc::default(),
             room: Arc::default(),
             late,
         })
     }
 
-    /// Something was queued: it goes out now, or along with what does next.
+    /// Something was queued: it goes out now, or along with what does next. Now is without the lock
+    /// on `inner`.
     fn queued(&self, later: bool) {
         if later {
             self.late.store(true, Ordering::Release);
         } else {
-            self.write.notify_one();
+            self.write_now();
         }
     }
 
@@ -178,7 +183,8 @@ impl Conn {
         self.write.notify_one();
     }
 
-    /// Opens a channel; none if the connection is gone or too many are open.
+    /// Opens a channel; none if the connection is gone or too many are open. The peer hears of it with
+    /// the next frame.
     pub fn open(&self) -> Option<u32> {
         let mut g = self.lock();
         let g = &mut *g;
@@ -194,7 +200,8 @@ impl Conn {
         }
         g.channels.insert(g.last, Chan::new());
         put(&mut g.out, Kind::Open, g.last, &[]);
-        self.write.notify_one();
+        // Something is said on it next.
+        self.queued(true);
         Some(g.last)
     }
 
@@ -310,8 +317,8 @@ impl Conn {
 
     /// Sends as much of `msg` as credit and room allow, from `sent` on; `Is(true)` once all is.
     pub fn send(&self, id: u32, msg: &[u8], sent: &mut usize) -> Result<Look<()>, Gone> {
-        let mut g = self.lock();
-        let g = &mut *g;
+        let mut inner = self.lock();
+        let g = &mut *inner;
         let c = match g.channels.get_mut(&id) {
             Some(c) if !g.lost && !c.reset && !c.finished => c,
             _ => return Err(Gone::Lost),
@@ -334,11 +341,14 @@ impl Conn {
             put(&mut g.out, kind, id, &msg[*sent..*sent + fits]);
             c.credit -= HEAD + fits;
             *sent += fits;
-            self.write.notify_one();
             if kind == Kind::Data {
-                return Ok(Look::Is(()));
+                break;
             }
+            self.write.notify_one();
         }
+        drop(inner);
+        self.write_now();
+        Ok(Look::Is(()))
     }
 
     /// The next message, none after the peer's last. `max` bounds its length.
@@ -417,8 +427,8 @@ impl Conn {
     /// This side lets go of the channel, and says so if the peer may still count on it, perhaps only
     /// `later`.
     pub fn close(&self, id: u32, later: bool) {
-        let mut g = self.lock();
-        let g = &mut *g;
+        let mut inner = self.lock();
+        let g = &mut *inner;
         let Some(mut c) = g.channels.remove(&id) else {
             return;
         };
@@ -427,6 +437,7 @@ impl Conn {
         c.news.notify_waiters();
         if !g.lost && !c.reset && !(c.ended && c.finished) {
             put(&mut g.out, Kind::Reset, id, &[]);
+            drop(inner);
             self.queued(later);
         }
     }

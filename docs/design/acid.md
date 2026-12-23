@@ -63,7 +63,9 @@ pscale adopts it with these rules ([decisions](../decisions.md) OQ-65, checked b
 `model/TwoPhase.tla`):
 - **Prepare = a quorum append in each participant's group**, issued in parallel, carrying the
   transaction's name, its participants, its prepare timestamp, its writes and every lock it holds.
-  The commit timestamp is the highest prepare timestamp (§4).
+  The commit timestamp is the highest prepare timestamp (§4). The question to prepare says how many
+  writes were sent to the participant without waiting for an answer, and it prepares only once it has
+  done them all.
 - **Committed iff every participant has a durable prepare.** The client is answered then.
 - **The first written group decides and logs the outcome,** and only then tells the others. Anyone
   in doubt asks that group. It keeps the outcome until every participant has logged it; the others

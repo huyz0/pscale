@@ -41,7 +41,15 @@ fn an_operation_is_of_its_part_s_database() {
             is_of(&Op::Wrote(a)),
             is_of(&Op::LockObject(a, mode)),
             is_of(&Op::LockNewest(a, mode, None)),
-            is_of(&Op::LockNewest(&ours, mode, Some((now, a)))),
+            is_of(&Op::LockNewest(
+                &ours,
+                mode,
+                Some(Sought {
+                    key: a,
+                    view: now,
+                    lock: Some(mode),
+                }),
+            )),
             is_of(&Op::LockCurrent(now, a, mode)),
             is_of(&Op::Insert(a, b"v")),
             is_of(&Op::Write(a, None)),
@@ -84,7 +92,7 @@ fn a_commit_names_other_groups_once_each() {
         Branch { group, term, id }
     };
     let commit = |groups: &[u64]| {
-        let others: Vec<Branch> = groups.iter().map(|g| branch(*g)).collect();
+        let others: Vec<_> = groups.iter().map(|g| (branch(*g), 1)).collect();
         is_of(&Op::Commit(others.into()))
     };
     assert!(commit(&[]) && commit(&[1, 3]));

@@ -193,6 +193,7 @@ impl State {
             return false;
         };
         let w = &mut self.wire;
+        let others = others.into_iter().map(|o| (o, 0)).collect();
         let r = self.rep.commit_with(id, db, others, node, w);
         self.follow();
         r.is_ok()

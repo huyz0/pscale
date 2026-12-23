@@ -5,6 +5,7 @@
 //! A leader keeps everything here in memory only. What a new one needs is in the log: the
 //! prepares without an outcome, and in the deciding group the outcomes others may ask for.
 
+mod arrived;
 mod chase;
 mod pursue;
 mod questions;
@@ -24,8 +25,7 @@ use crate::{BeginOptions, Branch, Commit, Outcome, Standing, TxnError, TxnId, Tx
 struct Deciding {
     id: TxnId,
     db: u64,
-    /// The other parts, and at what timestamp each prepared.
-    others: Vec<(Branch, Option<Timestamp>)>,
+    others: Vec<Other>,
     /// The session's transaction, if it still waits to hear.
     client: bool,
     /// This leader coordinates it. Else it leads after the one that did, and only asks.
@@ -36,6 +36,16 @@ struct Deciding {
     outcome: Option<Option<Timestamp>>,
     since: SimTime,
     asked: SimTime,
+}
+
+/// Another part of a transaction decided here.
+#[derive(Debug)]
+struct Other {
+    branch: Branch,
+    /// How many writes the session sent there without waiting for them.
+    writes: u64,
+    /// At what timestamp it prepared.
+    yes: Option<Timestamp>,
 }
 
 /// An outcome on its way to the log.
@@ -62,6 +72,8 @@ pub(super) struct Spread {
     names: BTreeMap<TxnName, (SimTime, Vec<TxnId>)>,
     /// The names by transaction.
     named: BTreeMap<TxnId, TxnName>,
+    /// Writes that came to parts here and nobody waited for.
+    arrived: BTreeMap<Branch, arrived::Arrived>,
     chase: chase::Chase,
     out: Vec<Message>,
     /// It has taken over what an earlier leader left.
@@ -164,7 +176,9 @@ impl Replica {
     }
 
     /// `COMMIT` of `id` with its parts in the groups of `others`, all that [`Replica::takes_part`]
-    /// says yes to; this group, the first of them, decides. True: the answer comes like that of
+    /// says yes to, each with the number of writes that were sent there and not waited for: it
+    /// prepares once they are done ([`Replica::arrived`]). This group, the first of them, decides.
+    /// True: the answer comes like that of
     /// [`Replica::commit`], by [`Replica::take_acked`], [`Replica::take_failed`] or
     /// [`Replica::take_unknown`]. False: the transaction had failed, and is rolled back like the
     /// other parts, as after any error but [`TxnError::NoSuchTxn`]: that says nothing of a commit
@@ -177,10 +191,11 @@ impl Replica {
         &mut self,
         id: TxnId,
         db: u64,
-        others: Vec<Branch>,
+        others: Vec<(Branch, u64)>,
         node: &mut Node<D, C>,
         host: &mut H,
     ) -> Result<bool, TxnError> {
+        let (others, writes): (Vec<Branch>, Vec<u64>) = others.into_iter().unzip();
         // One asked for already goes on: nothing here may touch its other parts.
         let branch = self.branch(id).filter(|_| self.engine.is_open(id));
         let Some(branch) = branch else {
@@ -210,13 +225,20 @@ impl Replica {
             return r;
         }
         let now = self.engine.time();
-        for &o in &others {
-            self.spread.say(o, branch, db, Say::Prepare);
+        for (&o, &n) in others.iter().zip(&writes) {
+            self.spread.say(o, branch, db, Say::Prepare(n));
         }
+        let others = others.into_iter().zip(writes);
         let d = Deciding {
             id,
             db,
-            others: others.into_iter().map(|o| (o, None)).collect(),
+            others: others
+                .map(|(branch, writes)| Other {
+                    branch,
+                    writes,
+                    yes: None,
+                })
+                .collect(),
             client: true,
             ours: true,
             refused: None,
@@ -310,12 +332,12 @@ impl Replica {
         }
         let b = m.to;
         match m.say {
-            Say::Prepare | Say::Status => self.vote(m, node, host),
+            Say::Prepare(_) | Say::Status => self.vote(m, node, host),
             Say::Yes(ts) => {
                 let d = self.spread.deciding.get_mut(&b);
-                let of = |d: &mut Deciding| d.others.iter().position(|(o, _)| *o == m.from);
+                let of = |d: &mut Deciding| d.others.iter().position(|o| o.branch == m.from);
                 if let Some((d, at)) = d.and_then(|d| of(d).map(|at| (d, at))) {
-                    d.others[at].1 = Some(ts);
+                    d.others[at].yes = Some(ts);
                     self.spread.stirred.push(b);
                 }
             }
@@ -373,13 +395,20 @@ impl Replica {
     ) {
         let b = m.to;
         let gone = Some(TxnError::SerializationFailure);
+        let failed = self.why_failed(&b);
         let no = match self.engine.standing(&b) {
             Standing::Prepared(ts) if !self.spread.is_logging(&b) => {
                 self.spread.say(m.from, b, m.db, Say::Yes(ts));
                 None
             }
             Standing::None => match self.open_part(&b) {
-                Some(id) if m.say == Say::Prepare => {
+                Some(_) if self.is_early(&m) => None,
+                // The write is missing, whatever else the part would say.
+                Some(id) if failed.is_some() => {
+                    let _ = self.engine.rollback(id);
+                    failed
+                }
+                Some(id) if m.say != Say::Status => {
                     let parts = TxnParts {
                         branch: b,
                         decider: m.from,

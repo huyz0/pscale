@@ -383,7 +383,7 @@ fn a_row_comes_with_the_lock_of_a_table_that_is_as_the_view_shows_it() {
         };
         let ask = async |s: &Session, view, a| {
             let (t, k) = ((table, TABLES), key(a));
-            let both = db.lock_table_and_read(&s.txn, t, LockMode::Share, (view, &k));
+            let both = db.lock_table_and_read(&s.txn, t, LockMode::Share, (view, &k, None));
             both.await.unwrap()
         };
         let before = old.txn.view().unwrap();
@@ -423,8 +423,12 @@ fn no_row_comes_with_a_lock_that_was_waited_for() {
             w.until(d.ddl("create index i on t (b)")).await.unwrap();
             let view = s.txn.view().unwrap();
             let t = (table, TABLES);
-            let mut ask =
-                Box::pin(db.lock_table_and_read(&s.txn, t, LockMode::Share, (view, k.as_slice())));
+            let mut ask = Box::pin(db.lock_table_and_read(
+                &s.txn,
+                t,
+                LockMode::Share,
+                (view, k.as_slice(), None),
+            ));
             // It waits for as long as the other holds the lock.
             let (time, end) = (w.time.clone(), w.time.ms() + 200);
             w.until(poll_fn(|cx| {
@@ -460,7 +464,7 @@ fn no_row_comes_in_a_view_that_is_too_old() {
         key::begin(&mut k, DB, table, 0);
         assert!(key::find(&mut k, &[Datum::Int4(1)]).unwrap());
         let ask = async |view| {
-            let row = (view, k.as_slice());
+            let row = (view, k.as_slice(), None);
             let both = db.lock_table_and_read(&s.txn, (table, TABLES), LockMode::Share, row);
             both.await.unwrap()
         };

@@ -203,11 +203,11 @@ impl Database {
         txn: &Txn,
         (id, group): (u32, u64),
         mode: LockMode,
-        (view, row): (View, &[u8]),
+        row: (View, &[u8], Option<LockMode>),
     ) -> Result<Option<Option<Vec<u8>>>, Error> {
         let key = TABLES.key(self.id, &[id_datum(id)])?;
-        let row = Some((view, row));
-        self.lock_elsewhere(txn, group, (&key, mode), row).await
+        self.lock_elsewhere(txn, group, (&key, mode), Some(row))
+            .await
     }
 
     async fn lock_elsewhere(
@@ -215,7 +215,7 @@ impl Database {
         txn: &Txn,
         group: u64,
         lock: (&[u8], LockMode),
-        row: Option<(View, &[u8])>,
+        row: Option<(View, &[u8], Option<LockMode>)>,
     ) -> Result<Option<Option<Vec<u8>>>, Error> {
         // Who had the lock may have changed the catalog, and its commit may be shown there and not
         // here yet: it is before the next view of this group is taken, however wrong the clocks are.

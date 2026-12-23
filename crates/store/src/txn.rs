@@ -424,7 +424,7 @@ impl Txn {
     pub(crate) async fn commit_with(
         &self,
         db: u64,
-        others: Vec<Branch>,
+        others: Vec<(Branch, u64)>,
     ) -> Result<Ended, StoreError> {
         self.commit_here(Some((db, others)).filter(|(_, o)| !o.is_empty()))
             .await
@@ -437,7 +437,7 @@ impl Txn {
     /// to wait is asked in the same hold of the lock that commits.
     pub(crate) async fn commit_here(
         &self,
-        mut others: Option<(u64, Vec<Branch>)>,
+        mut others: Option<(u64, Vec<(Branch, u64)>)>,
     ) -> Result<Ended, StoreError> {
         if !self.is_open() {
             return Err(StoreError::Txn(TxnError::NoSuchTxn));

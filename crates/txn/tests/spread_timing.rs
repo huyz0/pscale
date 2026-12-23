@@ -43,13 +43,13 @@ fn gaps(lost: fn(&Say) -> bool, mute: fn(&Message) -> bool) -> Vec<u64> {
 /// Every half second, at the look that finds it so.
 #[test]
 fn what_is_not_answered_goes_again_each_half_second() {
-    let prepares = gaps(|s| *s == Say::Prepare, |_| false);
+    let prepares = gaps(|s| *s == Say::Prepare(0), |_| false);
     // One in doubt that asks is told too.
     let asks = |m: &Message| m.say == Say::Inquire;
     let commits = gaps(|s| matches!(s, Say::Commit(_)), asks);
     let inquiries = gaps(
         |s| *s == Say::Inquire,
-        |m| m.from.group == G && m.say != Say::Prepare,
+        |m| m.from.group == G && m.say != Say::Prepare(0),
     );
     for gaps in [prepares, commits, inquiries] {
         // The first is said between two looks.
@@ -68,7 +68,7 @@ fn a_group_that_says_nothing_is_given_up_after_its_time() {
         let from = s.steps;
         while s.end(parts[0]).is_none() {
             s.step_with(|_, m| {
-                if m.say == Say::Prepare {
+                if m.say == Say::Prepare(0) {
                     vec![]
                 } else {
                     vec![0]

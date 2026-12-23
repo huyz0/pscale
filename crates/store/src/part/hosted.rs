@@ -8,10 +8,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 
 use pscale_clock::Timestamp;
-use pscale_txn::{BeginOptions, Branch, Current, Engine, Insert, LockMode, RowOps, Step, TxnError};
+use pscale_txn::{
+    BeginOptions, Branch, Current, Engine, Insert, LockMode, RowOp, RowOps, Step, TxnError,
+};
 use pscale_txn::{Isolation, View};
 
-use super::said::{Opening, Point, Tell};
+use super::said::{Opening, Point, Sought, Tell};
 use crate::pin::Pin;
 use crate::store::Store;
 use crate::txn::Txn;
@@ -213,30 +215,51 @@ impl Hosted {
 
     /// [`Txn::lock_newest`], and what is under a `row` at a view that was taken before: none if that
     /// view may not do for a statement that has the lock, because it is older than the version found or
-    /// than what the lock was waited for, or too old to be read.
+    /// than what the lock was waited for, or too old to be read. The row is locked too if that is asked
+    /// for, nobody has to be waited for, and it is as the view shows it: whether it is.
     pub(crate) async fn lock_newest(
         &self,
         (key, mode): (&[u8], LockMode),
         now: Point,
-        row: Option<(Point, &[u8])>,
-    ) -> Result<(Timestamp, Option<Option<Vec<u8>>>), StoreError> {
+        row: Option<Sought<'_>>,
+    ) -> Result<(Timestamp, Option<(Option<Vec<u8>>, bool)>), StoreError> {
         let mut lock = pin!(self.txn.lock_newest(key, mode));
         let at_once = poll_fn(|cx| Poll::Ready(lock.as_mut().poll(cx))).await;
         let newest = match at_once {
             Poll::Ready(newest) => newest?,
             Poll::Pending => return Ok((lock.await?, None)),
         };
-        let Some((view, row)) = row.filter(|(view, _)| newest <= view.ts) else {
+        let Some(Sought { key, view, lock }) = row.filter(|r| newest <= r.view.ts) else {
             return Ok((newest, None));
         };
         let read = async {
             self.follow(now).await?;
-            self.read(view, row, |v| v.map(<[u8]>::to_vec)).await
+            self.read(view, key, |v| v.map(<[u8]>::to_vec)).await
         };
         match read.await {
             Err(StoreError::Txn(TxnError::SnapshotTooOld)) => Ok((newest, None)),
-            r => Ok((newest, Some(r?))),
+            r => {
+                let row = r?;
+                let locked = match lock.filter(|_| row.is_some()) {
+                    Some(mode) => self.lock_at_once(view, key, mode).await?,
+                    None => false,
+                };
+                Ok((newest, Some((row, locked))))
+            }
         }
+    }
+
+    /// Locks the row under `key` if it is as `view` shows it and nobody has to be waited for.
+    async fn lock_at_once(
+        &self,
+        view: Point,
+        key: &[u8],
+        mode: LockMode,
+    ) -> Result<bool, StoreError> {
+        let mut ops = RowOps::default();
+        ops.push(RowOp::Lock(key, mode));
+        let (done, r) = self.txn.run_rows(self.view(view)?, &ops, 0).await;
+        r.map(|()| done == 1)
     }
 
     pub(crate) async fn lock_current(
@@ -333,8 +356,17 @@ impl Hosted {
         self.txn.store.takes_part(&self.branch)
     }
 
+    /// So many writes that nobody waits for are done, and why one failed ([`pscale_txn::Replica::arrived`]).
+    pub(crate) fn arrived(&self, writes: u64, failed: Option<StoreError>) {
+        let failed = failed.map(|e| match e {
+            StoreError::Txn(e) => e,
+            _ => TxnError::SerializationFailure,
+        });
+        self.txn.store.arrived(self.branch, writes, failed);
+    }
+
     /// `COMMIT` with `others`, the parts of other groups.
-    pub(crate) async fn commit(&self, others: Vec<Branch>) -> Result<Ended, StoreError> {
+    pub(crate) async fn commit(&self, others: Vec<(Branch, u64)>) -> Result<Ended, StoreError> {
         self.txn.commit_with(self.db, others).await
     }
 }

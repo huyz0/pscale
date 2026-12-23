@@ -152,7 +152,7 @@ fn a_part_in_doubt_that_asks_hears_of_the_commit() {
 fn a_message_for_another_group_is_not_answered() {
     let ts = pscale_clock::Timestamp::from_parts(1, 0);
     let says = [
-        Say::Prepare,
+        Say::Prepare(0),
         Say::Status,
         Say::Inquire,
         Say::Commit(ts),

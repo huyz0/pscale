@@ -9,6 +9,7 @@ mod at;
 mod hosted;
 mod remote;
 mod said;
+mod scan;
 mod serve;
 
 use std::collections::BTreeMap;
@@ -16,7 +17,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use pscale_txlog::GroupId;
 use pscale_txn::wire::Wire;
-use pscale_txn::{BeginOptions, Branch, Isolation, TxnError, TxnName, View};
+use pscale_txn::{
+    BeginOptions, Branch, Isolation, LockMode, RowOp, RowOps, TxnError, TxnName, View,
+};
 
 pub use at::At;
 use hosted::Hosted;
@@ -51,6 +54,15 @@ struct State {
     parts: BTreeMap<GroupId, Part>,
     /// Scans over other nodes' rows so far.
     scans: u64,
+    /// The row that was locked along with its table for the statement of a view, if one was.
+    locked: Option<Locked>,
+}
+
+/// A row on another node that a statement has locked already, and which is as its view shows it.
+struct Locked {
+    view: Point,
+    key: Vec<u8>,
+    mode: LockMode,
 }
 
 /// One part.
@@ -87,15 +99,16 @@ impl Part {
         r.map_err(of_part)
     }
 
-    fn branch(&self) -> Option<Branch> {
+    /// Its name, and how many writes were posted to it.
+    fn branch(&self) -> Option<(Branch, u64)> {
         match self {
-            Part::Here(p) => Some(p.branch()),
+            Part::Here(p) => Some((p.branch(), 0)),
             Part::There(p) => p.branch(),
         }
     }
 
     /// `COMMIT` with `others`.
-    async fn commit(&self, others: Vec<Branch>) -> Result<Ended, StoreError> {
+    async fn commit(&self, others: Vec<(Branch, u64)>) -> Result<Ended, StoreError> {
         match self {
             Part::Here(p) => p.commit(others).await.map_err(of_part),
             Part::There(p) => {
@@ -129,12 +142,32 @@ impl Across {
                 pins: Vec::new(),
                 parts: BTreeMap::new(),
                 scans: 0,
+                locked: None,
             }),
         })
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether `ops`, of a statement with this `view`, can only succeed: they write one row, which is
+    /// locked and as the view shows it.
+    fn is_sure(&self, view: Point, ops: &RowOps) -> bool {
+        let s = self.state();
+        let Some(l) = s.locked.as_ref() else {
+            return false;
+        };
+        // None at all, if the statement failed before it had a row to write.
+        !ops.is_empty()
+            && l.view == view
+            && matches!(ops.get(0), RowOp::Lock(k, mode) if k == l.key && mode == l.mode)
+            && (1..ops.len()).all(|i| {
+                matches!(
+                    ops.get(i),
+                    RowOp::Put(..) | RowOp::Delete(_) | RowOp::Moved(..)
+                )
+            })
     }
 
     /// A new view of the session's: it gets its number.
@@ -277,7 +310,7 @@ impl Txn {
         }
         // The first decides: the home group if it is one of them, for the least on the way.
         let first = if home { None } else { Some(takers.remove(0)) };
-        let others: Option<Vec<Branch>> = takers.iter().map(Part::branch).collect();
+        let others: Option<Vec<_>> = takers.iter().map(Part::branch).collect();
         let Some(others) = others else {
             return Some(Err(StoreError::Txn(TxnError::NoSuchTxn)));
         };

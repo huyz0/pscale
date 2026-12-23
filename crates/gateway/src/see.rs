@@ -15,6 +15,9 @@ use crate::run::Text;
 use crate::session::Session;
 use crate::source::sizes::Sized;
 
+/// The key of a row to read ahead, and how its statement locks it if that is known.
+type Row = (Vec<u8>, Option<LockMode>);
+
 /// What a statement reads: its transaction, its view and the catalog there.
 pub(crate) struct Seen {
     pub(crate) txn: Arc<Txn>,
@@ -44,8 +47,8 @@ impl Session {
 
     /// Locks table `lock` in its group for a write of its rows if there is one, then starts a
     /// statement. If the lock is on its way to another group, the row under `row` there is asked for
-    /// too.
-    async fn look(&mut self, lock: Option<(u32, u64)>, row: Option<Vec<u8>>) -> Result<Seen> {
+    /// too, and locked in its mode if it can be at once.
+    async fn look(&mut self, lock: Option<(u32, u64)>, row: Option<Row>) -> Result<Seen> {
         self.keep_last()?;
         let (db, limits) = (&self.db.data, self.gucs.get().limits);
         let (elsewhere, here) = match lock {
@@ -55,11 +58,11 @@ impl Session {
         let mut ahead = None;
         if let Some(table) = elsewhere {
             let txn = self.block.txn(db, limits)?;
-            if let Some(key) = row {
+            if let Some((key, mode)) = row {
                 // What it sees is chosen before the lock is there: that does unless the lock had to be
                 // waited for or the table was defined anew, which its answer says.
                 let sight = self.stop.unless(pin!(db.start(&txn, None))).await?;
-                let of = (sight.view, &key[..]);
+                let of = (sight.view, &key[..], mode);
                 let both = Box::pin(db.lock_table_and_read(&txn, table, LockMode::Share, of));
                 let read = self.stop.unless(pin!(both)).await?;
                 if let Some(row) = read {
@@ -119,7 +122,11 @@ impl Session {
                     ahead::key_of(self.db.data.id(), ahead::root(program), param)
                 });
                 let row = row.flatten().filter(|(table, _)| *table == w.table.id);
-                Some((w.table.id, group, row.map(|(_, key)| key)))
+                Some((
+                    w.table.id,
+                    group,
+                    row.map(|(_, key)| (key, ahead::lock_of(w))),
+                ))
             }
             _ => None,
         };

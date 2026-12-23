@@ -131,7 +131,8 @@ fn what_nobody_waits_for_goes_with_the_next_frame_or_a_push() {
     c.push();
     assert!(!writes(&c), "nothing waits");
     let id = c.open().unwrap();
-    assert!(writes(&c) && !late.load(Ordering::Relaxed));
+    assert!(!writes(&c) && late.swap(false, Ordering::Relaxed));
+    assert!(sends(&c, id, b"said") && writes(&c) && !late.load(Ordering::Relaxed));
     c.take_out(Vec::new());
     assert!(c.message(b"later", true));
     c.close(id, true);

@@ -10,6 +10,7 @@ use pscale_raft::{ConfigRecord, NodeId, Term};
 use pscale_sim::{Clock, LogDisk};
 use pscale_txlog::wire::{self, NotABatch};
 use pscale_txlog::{Batch, ConfigClient, ConfigError, ConfigRequest, GroupId, Node};
+use pscale_txn::{Branch, TxnError};
 use tokio::sync::Notify;
 
 use crate::carry::{ACROSS, Said};
@@ -219,6 +220,23 @@ impl Store {
         self.all.clock.tell_all(&mut g.groups);
         member.catch_up(&mut g);
         g.hear(said);
+        g.carry();
+        self.write(g);
+    }
+
+    /// So many writes that nobody waits for are done in the part `b` here: its prepare may have been
+    /// asked for already.
+    pub(crate) fn arrived(&self, b: Branch, writes: u64, failed: Option<TxnError>) {
+        let mut g = self.lock();
+        if g.stopped {
+            return;
+        }
+        self.keep_time(&mut g);
+        self.all.clock.tell_all(&mut g.groups);
+        g.of(self.at, |r, node, host| {
+            r.arrived(b, writes, failed, node, host)
+        });
+        g.settle(self.at);
         g.carry();
         self.write(g);
     }

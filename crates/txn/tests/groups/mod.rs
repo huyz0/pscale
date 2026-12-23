@@ -232,11 +232,30 @@ impl Groups {
 
     /// Commits `parts`, the first in group `g`.
     pub fn commit(&mut self, g: usize, parts: &[Branch]) -> Result<bool, TxnError> {
+        let others: Vec<_> = parts[1..].iter().map(|b| (*b, 0)).collect();
+        self.commit_after(g, parts[0], others)
+    }
+
+    /// Commits `part`, in group `g`, with `others`, each once so many writes have arrived there.
+    pub fn commit_after(
+        &mut self,
+        g: usize,
+        part: Branch,
+        others: Vec<(Branch, u64)>,
+    ) -> Result<bool, TxnError> {
         let l = self.leader(g).expect("serves");
-        self.by.insert(parts[0], l);
+        self.by.insert(part, l);
         let t = &mut self.g[g];
         let (n, h) = (&mut t.nodes[l], &mut t.hosts[l]);
-        t.reps[l].commit_with(parts[0].id, DB, parts[1..].to_vec(), n, h)
+        t.reps[l].commit_with(part.id, DB, others, n, h)
+    }
+
+    /// Says at the leader of `b`'s group that `n` writes nobody waited for are done there.
+    pub fn arrived(&mut self, b: Branch, n: u64, failed: Option<TxnError>) {
+        let g = (b.group - G) as usize;
+        let l = self.leader(g).expect("serves");
+        let t = &mut self.g[g];
+        t.reps[l].arrived(b, n, failed, &mut t.nodes[l], &mut t.hosts[l]);
     }
 
     pub fn end(&self, b: Branch) -> Option<End> {
