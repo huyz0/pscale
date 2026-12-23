@@ -1,6 +1,6 @@
 //! Reads of rows of many shapes that are in files, warm, as a transaction runs them: from two
 //! integers to a page of text, under an integer or a text key. For each a point read, one of an
-//! absent key, a range of 100 rows and a scan, in time per row. `scripts/storage-vs-pg.sh shapes`
+//! absent key, a range of 100 rows and a scan, in time per row. `scripts/store-shapes-vs-pg.sh`
 //! runs the same on Postgres 17.
 //!
 //! `PSCALE_SHAPE_LOOP=<shape>:<get|absent|range|scan>:<n>` runs one of them n times and exits, for
