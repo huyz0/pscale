@@ -9,7 +9,7 @@ use pscale_txn::{Current, Insert, LockMode, RowOp, RowOps, TxnError, View, fits}
 use super::said::{Op, Point, Rows, ScanOf, take_some};
 use super::{Across, Part};
 use crate::txn::Txn;
-use crate::{Chunk, LOOKUPS, StoreError};
+use crate::{Chunk, LOOKUPS, StoreError, Weight};
 
 /// How many row operations go to another node at once, and about how many bytes of them.
 const ROWS_AT_ONCE: usize = 1_024;
@@ -157,6 +157,25 @@ impl At<'_> {
             match part {
                 Part::Here(p) => p.tail(start, end, keys).await,
                 Part::There(p) => p.ask(now, Op::Tail(start, end, keys)).await,
+            }
+        };
+        self.txn.fails(r.await)
+    }
+
+    /// [`Txn::weigh`].
+    pub async fn weigh(
+        &self,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+    ) -> Result<Option<Weight>, StoreError> {
+        let Some((a, part)) = &self.part else {
+            return Ok(self.txn.weigh(start, end).await);
+        };
+        let now = a.state().now;
+        let r = async {
+            match part {
+                Part::Here(p) => Ok(p.weigh(start, end).await),
+                Part::There(p) => p.ask(now, Op::Weigh(start, end)).await,
             }
         };
         self.txn.fails(r.await)

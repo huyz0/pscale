@@ -221,6 +221,7 @@ impl Eval<'_, '_> {
                 index,
                 key,
                 backward,
+                ordered,
                 projection,
                 filter,
             } => {
@@ -244,10 +245,12 @@ impl Eval<'_, '_> {
                         .any(|w| !w.is_null() && !v.is_null() && ops::cmp(v, w).is_eq())
                 };
                 rows.retain(|r| wanted.iter().enumerate().all(|(c, of)| one(r, c, of)));
+                // Nobody may rely on another order.
+                let by = |o: Ordering| if *ordered { o } else { Ordering::Equal };
                 rows.sort_by(|a, b| {
                     let columns = index.columns.iter();
                     let mut each = columns.map(|&i| order(&a[i], &b[i], false, false));
-                    each.find(|o| o.is_ne()).unwrap_or(Ordering::Equal)
+                    by(each.find(|o| o.is_ne()).unwrap_or(Ordering::Equal))
                 });
                 if *backward {
                     rows.reverse();
@@ -261,6 +264,7 @@ impl Eval<'_, '_> {
                 hi,
                 not_null,
                 backward,
+                ordered,
                 projection,
                 filter,
             } => {
@@ -271,14 +275,16 @@ impl Eval<'_, '_> {
                 let key = |r: &Vec<Datum>| -> Vec<Datum> {
                     index.columns.iter().map(|&i| r[i].clone()).collect()
                 };
-                rows.sort_by(|a, b| {
-                    key(a)
-                        .iter()
-                        .zip(key(b).iter())
-                        .map(|(x, y)| order(x, y, false, false))
-                        .find(|o| *o != Ordering::Equal)
-                        .unwrap_or(Ordering::Equal)
-                });
+                if *ordered {
+                    rows.sort_by(|a, b| {
+                        key(a)
+                            .iter()
+                            .zip(key(b).iter())
+                            .map(|(x, y)| order(x, y, false, false))
+                            .find(|o| *o != Ordering::Equal)
+                            .unwrap_or(Ordering::Equal)
+                    });
+                }
                 // A bound compares the key's prefix; a null in it is outside every bound.
                 let within = |r: &Vec<Datum>, b: &Option<(Vec<Datum>, bool)>, low: bool| match b {
                     None => true,

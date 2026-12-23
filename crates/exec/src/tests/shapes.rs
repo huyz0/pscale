@@ -64,6 +64,7 @@ fn every_node_lists_its_expressions_and_inputs() {
                 }),
                 not_null: false,
                 backward: false,
+                ordered: false,
                 projection: vec![0],
                 filter: None,
             },

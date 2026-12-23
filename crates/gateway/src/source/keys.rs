@@ -54,8 +54,13 @@ impl Keys {
         Some(&self.bytes[from as usize..to as usize])
     }
 
+    /// How many of all it has given.
+    pub(super) fn given(&self) -> (usize, usize) {
+        (self.next, self.at.len())
+    }
+
     /// Those that [`Keys::next`] would give.
-    fn left(&self) -> impl ExactSizeIterator<Item = &[u8]> {
+    pub(super) fn left(&self) -> impl ExactSizeIterator<Item = &[u8]> + DoubleEndedIterator {
         let left = self.at[self.next.min(self.at.len())..].iter();
         left.map(|(from, to)| &self.bytes[*from as usize..*to as usize])
     }
@@ -67,8 +72,8 @@ fn too_many() -> ExecError {
 
 /// The rows of whole primary keys.
 pub(super) struct Gets {
-    keys: Keys,
-    found: Found,
+    pub(super) keys: Keys,
+    pub(super) found: Found,
 }
 
 impl Gets {
@@ -96,6 +101,10 @@ impl RowCursor for Gets {
         self.found.rest();
     }
 
+    fn is_broad(&mut self) -> Result<bool> {
+        self.finds_many()
+    }
+
     fn turn(&mut self) -> Result<()> {
         self.keys.turn();
         Ok(())
@@ -108,13 +117,14 @@ impl RowCursor for Gets {
 
 /// The rows that a range of index entries stands for.
 pub(super) struct Indexed {
-    entries: Chunks,
+    pub(super) entries: Chunks,
     /// The keys of the rows that the next entries stand for, and where each ends.
-    keys: Vec<u8>,
-    ends: Vec<usize>,
+    pub(super) keys: Vec<u8>,
+    pub(super) ends: Vec<usize>,
     /// How many of them were looked up.
     looked: usize,
-    one: Vec<u8>,
+    /// The last of them.
+    pub(super) one: Vec<u8>,
     found: Found,
 }
 
@@ -131,20 +141,19 @@ impl Indexed {
         }
     }
 
-    /// Takes the next entries, as many as rows are looked up together.
-    fn gather(&mut self) -> Result<()> {
-        self.keys.clear();
-        self.ends.clear();
-        self.looked = 0;
-        while self.ends.len() < self.found.most()
-            && let Some(i) = self.entries.advance()?
-        {
+    /// Takes entries until it holds the keys of `most` rows, or `bytes` of them. False if there are no
+    /// more entries.
+    pub(super) fn gather(&mut self, most: usize, bytes: usize) -> Result<bool> {
+        while self.ends.len() < most && self.keys.len() < bytes {
+            let Some(i) = self.entries.advance()? else {
+                return Ok(false);
+            };
             let (entry, value) = self.entries.chunk.row(i);
             row_of_entry(&mut self.one, entry, value)?;
             self.keys.extend_from_slice(&self.one);
             self.ends.push(self.keys.len());
         }
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -154,7 +163,10 @@ impl RowCursor for Indexed {
             return Ok(Some(self.found.row(i)));
         }
         if self.looked == self.ends.len() {
-            self.gather()?;
+            self.keys.clear();
+            self.ends.clear();
+            self.looked = 0;
+            self.gather(self.found.most(), usize::MAX)?;
             if self.ends.is_empty() {
                 return Ok(None);
             }
@@ -172,6 +184,10 @@ impl RowCursor for Indexed {
     fn rest(&mut self) {
         self.entries.pause();
         self.found.rest();
+    }
+
+    fn is_broad(&mut self) -> Result<bool> {
+        self.finds_many()
     }
 
     fn turn(&mut self) -> Result<()> {

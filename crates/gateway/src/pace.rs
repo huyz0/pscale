@@ -203,6 +203,7 @@ mod tests {
             index: index(vec![0, 1], true),
             key: vec![KeyPart::One(int4(1)), part],
             backward: false,
+            ordered: false,
             projection: Vec::new(),
             filter: None,
         };

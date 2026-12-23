@@ -87,6 +87,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-73 | **How far a row is read:** rows are read where the store holds them, up to the last wanted column and a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
 | OQ-74 | **The ways to a few rows:** an index is read for several keys at once, in its order from either end, and by a join that finds one side small while it runs; prepared plans are shared by a database's sessions; a busy session waits in a thread of its own while such sessions are at most two for each core |
 | OQ-75 | **Rows are looked up 64 keys at a time** by index scans and joins by key: each step is done for all keys before the next, so waits for memory and for the object store overlap. The first batch is 8 keys, or what a `LIMIT` wants |
+| OQ-76 | **Table sizes come from storage, when asked:** the memtable's marks and the files' block index tell about how many keys a range has, so there is no `ANALYZE` to wait for. An index scan that finds itself broad reads the table instead; joins are ordered by size |
 
 ## Detail
 
@@ -3614,3 +3615,36 @@ Through the server a range of an index took 0.54 of its CPU time before, a join 
 
 **Reopen if:** an executor that takes batches of rows
 could use more than 64 at once.
+
+### OQ-76: where table sizes come from, and who uses them
+
+**Question.** An index was used wherever a condition fit one, and joins were ordered as if every table had 1,000 rows. With
+500,000 rows a scan of the whole table took 10 ms, and the index of a column with two values 59 ms for half of
+them. Postgres chooses by statistics that `ANALYZE` samples and autovacuum renews. What do we choose by?
+
+**Decision**
+- **Storage says about how many keys a range has** (`Txn::weigh`), when it is asked, and nothing is stored. The memtable marks one new key in
+  1,021, and the files' index partitions say how many entries each block has. A block index is what a scan needs first anyway.
+- **An index scan chooses while it runs.** It takes 64 index entries before any row. If there are no more, it goes on as
+  before. If there are, it asks for the table's size and counts entries up to 1/32 of that, 2,048 at most, then weighs its range. With more than that, and rows that
+  lie over an eighth of the table or more, it reads the table with the whole condition. Nothing was given out before, so nothing is given twice.
+- **Why 1/32 and an eighth:** a row in a scan costs some 0.022 µs, one looked up 0.5 µs in files and 1.6 µs in memory if its neighbours are
+  far, 0.22 µs if they are near. In cold files rows that lie together are a small part of the bytes, which the spread stands for:
+  it is how much of the table the first entries' rows lie across.
+- **The planner says where that may be done:** a scan by an index carries the conditions that the index stands for, unless the
+  index's order is used. A join by key tests its keys itself.
+- **Joins are ordered by `weigh` of their tables** at planning. A statement of one table has nothing to order and asks nothing.
+- **In doubt, the index:** a serializable transaction, a range over several buckets and files that do not answer have no size.
+
+**Evidence** `[code]`, provisional: 500,000 rows in memory, one client, ms, Postgres and here before: one in two rows by an index 37 and 59, one in ten
+17 and 30, one in a hundred 6.7 and 8.1; joined by it to a table of ten 74 and 183, 46 and 103, 34 and 65. The whole table, 43 and 10.
+
+**Not chosen**
+- *Statistics as Postgres's, sampled and stored:* they are stale just when a table has been loaded, which is when a wrong plan costs most, and
+  every idle database would have some to renew. Values that are frequent are the very case the entries themselves show.
+- *Counters of rows kept by each commit:* a hot key for each table, or a sum over groups; a size within a factor of 2 is enough.
+- *Changing over in the middle of a scan:* rows given out would have to be known.
+- *The choice in the planner:* plans are shared by all values of a parameter, and one in two and one in 10,000 may be the same text.
+
+**Reopen if:** a query needs the distinct values of a column without an index, or a histogram, to be ordered well; or a bitmap scan,
+which reads the rows of a middling share in the table's order, comes to be worth its sort.

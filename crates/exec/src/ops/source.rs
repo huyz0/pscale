@@ -21,6 +21,12 @@ pub trait RowCursor {
     /// The reader will likely stop after `rows` rows; asked before the first.
     fn expect(&mut self, _rows: usize) {}
 
+    /// Whether to read the whole table costs less than to look up the rows that this cursor finds by
+    /// an index, as they are many; asked before the first row, which it may still give then.
+    fn is_broad(&mut self) -> Result<bool> {
+        Ok(false)
+    }
+
     /// Whether [`RowCursor::rows`] gives many rows at once from where they lie; asked before each
     /// batch.
     fn lends(&self) -> bool {

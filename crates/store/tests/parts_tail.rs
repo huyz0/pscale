@@ -1,4 +1,4 @@
-//! The last keys of a range that another node may have.
+//! The last keys of a range that another node may have, and about how many it has.
 
 #[path = "common/files.rs"]
 #[allow(dead_code)]
@@ -46,6 +46,9 @@ fn a_tail_of_another_nodes_rows_is_as_here() {
                 assert_eq!(tail(&all, 1).await, Some(k(100)));
                 assert_eq!(tail(&few, 51).await, None, "there are fewer");
                 assert_eq!(tail(&from, 1).await, None, "nothing is in it");
+                let weight = at.weigh(Included(&from), Excluded(&all)).await.unwrap();
+                let weight = weight.unwrap();
+                assert!(weight.keys <= 2_048 && weight.own == 1, "{weight:?}");
             };
             w.until(ask).await;
             t.rollback();

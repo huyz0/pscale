@@ -9,9 +9,21 @@ use pscale_bucket::{Chunk, Marks, View as Files};
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 
+use super::data::Bucket;
 use super::scan::bounds;
 use super::{Engine, Memory, View};
 use crate::TxnId;
+
+/// About how many keys a range has ([`Engine::shared_count`]).
+#[derive(Debug)]
+pub struct Count {
+    /// In memory.
+    pub held: usize,
+    /// The transaction's own writes, wherever they are.
+    pub own: usize,
+    /// The files that have others.
+    pub files: Option<Arc<Files>>,
+}
 
 impl Engine {
     /// Whether reads of `id` leave no trace: it is open, and SSI does not track it. Then
@@ -89,14 +101,31 @@ impl Engine {
             return None;
         }
         let (start, end) = bounds(range);
-        if !self.data.is_one(start, end) {
-            return None;
-        }
-        let bucket = self.data.of(&range.start);
-        if bucket.is_unknown() {
-            return None;
-        }
+        let bucket = self.only_bucket(range)?;
         let all = bucket.parts.marks(start, end, found, enough);
         Some((all, bucket.files().cloned()))
+    }
+
+    /// The bucket that holds all of a range; none if several do, or if its files are not known.
+    fn only_bucket(&self, range: &KeyRange) -> Option<&Bucket> {
+        let (start, end) = bounds(range);
+        let bucket = (self.data.is_one(start, end)).then(|| self.data.of(&range.start))?;
+        (!bucket.is_unknown()).then_some(bucket)
+    }
+
+    /// About how many keys memory has in the range ([`Parts::count`](pscale_bucket::Parts::count)), how many
+    /// writes the transaction has made itself anywhere, and the files that know of others. `None` as
+    /// [`Engine::shared_marks`] says.
+    pub fn shared_count(&self, id: TxnId, range: &KeyRange) -> Option<Count> {
+        if !self.is_untracked(id) {
+            return None;
+        }
+        let (start, end) = bounds(range);
+        let bucket = self.only_bucket(range)?;
+        Some(Count {
+            held: bucket.parts.count(start, end),
+            own: self.txns[&id].writes.len(),
+            files: bucket.files().cloned(),
+        })
     }
 }

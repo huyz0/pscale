@@ -5,6 +5,7 @@
 //! SST format's order (key ascending, then commit timestamp descending;
 //! docs/design/storage-format.md, decisions OQ-44).
 
+mod count;
 mod cursor;
 pub mod manifest;
 mod memtable;

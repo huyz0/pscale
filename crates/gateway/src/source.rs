@@ -14,11 +14,12 @@ use pscale_exec::plan::{IndexRef, TableRef};
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::plan::program::{CHANGED_ROW, WRITTEN_ROWS};
-use pscale_store::{Chunk, StoreError, Txn};
+use pscale_store::{Chunk, StoreError, Txn, Weight};
 use pscale_txn::View;
 use tokio::runtime::Handle;
 
 use crate::ahead::Ahead;
+mod broad;
 mod chunks;
 mod found;
 mod keys;
@@ -221,6 +222,16 @@ impl InGroup {
         })
     }
 
+    /// [`Txn::weigh`].
+    fn weigh(&self, lo: Bound<&[u8]>, hi: Bound<&[u8]>) -> Result<Option<Weight>> {
+        settle(&self.stop, async {
+            Ok(match self.group {
+                None => self.txn.weigh(lo, hi).await,
+                Some(g) => self.txn.at(g).await?.weigh(lo, hi).await?,
+            })
+        })
+    }
+
     /// [`Txn::tail`].
     fn tail(&self, lo: Bound<&[u8]>, hi: Bound<&[u8]>, keys: usize) -> Result<Option<Vec<u8>>> {
         match self.group {
@@ -258,6 +269,10 @@ impl InGroup {
 }
 
 type Cursor = Box<dyn RowCursor + Send>;
+
+fn slice(b: &Bound<Vec<u8>>) -> Bound<&[u8]> {
+    b.as_ref().map(Vec::as_slice)
+}
 
 /// Every row of a table, or a range of its primary key.
 struct Rows(Chunks);

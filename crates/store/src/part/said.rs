@@ -82,6 +82,8 @@ pub(crate) enum Op<'a> {
     Rows(Point, Rows<'a>),
     /// Where the last keys of a range begin.
     Tail(Bound<&'a [u8]>, Bound<&'a [u8]>, usize),
+    /// About how many keys a range has.
+    Weigh(Bound<&'a [u8]>, Bound<&'a [u8]>),
     /// Whether it wrote or locked anything.
     Holds,
     /// `COMMIT` with the parts of these groups.
@@ -234,7 +236,7 @@ impl<'a> Op<'a> {
             Op::Reads(_, keys) => keys.len() <= LOOKUPS && keys.iter().all(|k| ours(k)),
             Op::LockNewest(k, _, row) => ours(k) && row.is_none_or(|(_, k)| ours(k)),
             Op::Moved(old, new) => ours(old) && ours(new),
-            Op::Tail(start, end, _) => bound(*start) && bound(*end),
+            Op::Tail(start, end, _) | Op::Weigh(start, end) => bound(*start) && bound(*end),
             Op::Scan(s) => bound(s.start) && bound(s.end) && s.after.is_none_or(ours),
             Op::Rows(_, rows) => {
                 let ops = match rows {
@@ -337,6 +339,11 @@ impl<'a> Op<'a> {
                 keys.len().put(out);
                 keys.iter().for_each(|k| put_bytes(k, out));
             }
+            Op::Weigh(start, end) => {
+                out.push(15);
+                put_bound(*start, out);
+                put_bound(*end, out);
+            }
         }
     }
 
@@ -374,6 +381,7 @@ impl<'a> Op<'a> {
                 let keys = (0..n).map(|_| take_key(b)).collect::<Option<Vec<_>>>()?;
                 Op::Reads(view, Cow::Owned(keys))
             }
+            15 => Op::Weigh(take_bound(b)?, take_bound(b)?),
             _ => return None,
         })
     }
