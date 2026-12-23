@@ -91,6 +91,11 @@ def lockfile_cases(failures: list[str]) -> None:
     changed = {p[0] for p in mod.lock_packages(old) ^ mod.lock_packages(new)}
     if changed != {"zstd", "cc"}:
         failures.append(f"lock_packages: a bumped and an added package read as {sorted(changed)}")
+    # The same version, resolved to another of two versions of what it depends on.
+    old, new = (f'[[package]]\nname = "bindgen"\nversion = "0.73.2"\ndependencies = ["syn {v}"]\n' for v in "32")
+    changed = {p[0] for p in mod.lock_packages(old) ^ mod.lock_packages(new)}
+    if changed != {"bindgen"}:
+        failures.append(f"lock_packages: a package whose dependency moved read as {sorted(changed)}")
     ids = {n: f"{n} 0.1.0" for n in ("pscale-a", "pscale-b", "pscale-d", "zstd", "cc", "libc")}
     meta = {
         "workspace_members": [ids["pscale-a"], ids["pscale-b"], ids["pscale-d"]],
