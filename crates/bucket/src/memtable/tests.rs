@@ -85,6 +85,27 @@ fn scans_respect_bounds_and_report_newer_versions() {
     assert_eq!(entries[1].newest, ts(3));
 }
 
+/// A scan that asks for memory further on gives every entry once, however long it is.
+#[test]
+fn scans_of_every_length_give_each_entry_once() {
+    let mut m = Memtable::new();
+    for k in 0..60u8 {
+        let value = vec![k; usize::from(k) * 9];
+        m.apply(&[k], ts(1), Some(&value)).unwrap();
+        if k % 7 == 0 {
+            m.apply(&[k], ts(2), None).unwrap();
+        }
+    }
+    for end in 0..=60u8 {
+        let keys = m.scan_versions(Unbounded, Excluded(&[end][..]), ts(1));
+        let keys: Vec<_> = keys.map(|e| (e.key[0], e.newest)).collect();
+        let want: Vec<_> = (0..end)
+            .map(|k| (k, ts(if k % 7 == 0 { 2 } else { 1 })))
+            .collect();
+        assert_eq!(keys, want);
+    }
+}
+
 #[test]
 fn bytes_follow_what_is_held() {
     let mut m = Memtable::new();

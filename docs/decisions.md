@@ -84,7 +84,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-70 | **One query on several cores:** it starts on its own thread; after about a millisecond, and only while cores are idle, its scan is cut into parts that **helper threads** take, one for each core but one, in the lowest scheduling class; a helper gives its core back after any batch, and cores are kept for short statements while those come and go. The answer is that of one thread |
 | OQ-71 | **What a written row costs:** everything open transactions do to a key is in one hash table, looked up once a row; a transaction's writes are a plain list, put in key order only if it scans; rows reach the engine many at a time |
 | OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time, through a pager of pscale's own |
-| OQ-73 | **How far a row is read:** rows are put side by side up to the last wanted column and read a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
+| OQ-73 | **How far a row is read:** rows are read where the store holds them, up to the last wanted column and a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
 
 ## Detail
 
@@ -3420,10 +3420,19 @@ databases that use search.
 **Decision**
 - **One benchmark over many shapes:** `crates/sql/benches/shapes`, some 180 statements over tables narrow and wide,
   with few and many nulls, skew, long strings, UTF-8 and documents of three sizes, against the same rows in Postgres
-  (`scripts/shapes-vs-pg.sh`). Its source hands rows out in chunks of 64 KiB, as the store does.
-- **Rows are read a column at a time** (`row/block.rs`). The rows of a batch, at most 256 KiB, are copied next to each other
-  up to the last wanted column, with the place of each wanted value; a column is then one loop over places. Strings go
-  straight to where their column keeps them, and all of a batch are checked as UTF-8 at once.
+  (`scripts/shapes-vs-pg.sh`). Its source lends 64 KiB of rows at a time, as the store does.
+- **Rows are read where they are** (`RowCursor::rows`). A cursor lends slices of a batch of rows that stay until it is asked again;
+  how much it pins for that is its own to bound (the store: 16 pages, 64 KiB of rows). A cursor that merges, or looks a row up for each
+  index entry, has one row at a time (`RowCursor::lends`); up to 256 KiB of those are copied next to each other.
+- **A scan of rows in memory asks for them ahead** (`pscale-bucket`, `ScanVersions`), 16 keys further on, once it is longer than four, and
+  a scan with no writes of its own visits them in one loop (`Engine::merge`) instead of handing each through four
+  iterators. Each row of the memtable is two allocations, so a scan had waited for memory at every one. It asks for the
+  newest version only: ten keys of 10,000 versions take 0.16 µs so, and 440 µs asking for all.
+- **While others wait for the store its chunks are cut to a few rows** (`Chunk::is_short`); the cursor does not lend those, so that the
+  executor puts several together and keeps its batches large.
+- **They are read a column at a time** (`row/block.rs`). Each row is walked once up to its last wanted column, which notes the place
+  of each wanted value; a column is then one loop over places. Strings that are wanted of every row are copied in the
+  walk to where their column keeps them, and all of a batch are checked as UTF-8 at once.
 - **The columns that decide come first** (`row/late.rs`). Where a filter leaves enough columns behind it, a row is walked
   only as far as the filter reads and put aside; the rest is read of the rows it keeps. While a filter
   keeps most rows, each is walked once.
@@ -3445,21 +3454,31 @@ databases that use search.
   look through all strings of a batch with one search, and casts between text and numbers run by column.
 
 **Evidence** (four shared cores, both servers by turns, best of each, provisional; `[code]`)
-- 183 statements, Postgres's time over pscale's. Before: 27 of the first 171 under 1x, 84 from 1x to 2x, 60 past it. After: 1, 70 and 112.
-  The one is `SELECT *` of 40 columns sorted on two (0.41x): pscale makes every column into values, while Postgres under
+- 183 statements, Postgres's time over pscale's. Before: 27 of the first 171 under 1x, 84 from 1x to 2x, 60 past it. After: 1, 70 and 112;
+  with rows read in place 1, 55 and 127.
+  The one is `SELECT *` of 40 columns sorted on two (0.4x to 0.5x): pscale makes every column into values, while Postgres under
   `EXPLAIN ANALYZE` moves rows it never takes apart.
 - Ratios before and after: a filter that keeps 1% of rows of 40 columns 0.28 and 1.25; `md5` of long strings 0.9 and 2.7; `ILIKE`
   1.5 and 2.7; numerics sorted 1.34 and 4.55; `= ANY` of an array of columns 0.84 and 4.0; `text` to `integer` 0.8 and 1.9;
   whole rows under `ORDER BY .. LIMIT 10` 0.93 and 1.47.
 - `NOT IN` over a large table did not end; it now takes 17 ms, 2.8 times as fast as Postgres's hashed subplan. A join of `int4` with `int8` took minutes and
   takes 43 ms. Lookups in steps: semi joins 1.43 and 2.53, joins on unique keys 1.48 and 2.75, on text 1.48 and 2.08.
-- The lowest that remain (1.1 to 1.3) read 40 columns or small `jsonb` values: copying rows is most of what is left.
+- Rows read in place, executor alone, before over after: `LIKE` 1.3 to 1.5, a filter that keeps no row 1.5, 1% of long rows 2.5, strings
+  grouped by few values 1.5; whole long strings even.
+- Through the server, 27 of the scans, filters, `LIKE`s, aggregates and sorts, 200,000 rows a table, one thread, `psql` timing.
+  Rows in memory: 15 were slower than Postgres before and 3 are now (1% of narrow rows 0.77, a sum over a small `jsonb` field 0.90, 1% of 40-column rows
+  0.95); the median went from 0.99 to 1.44. Rows in files: 5 before and 2 now, median 1.35 and 1.47.
+  While three clients update rows, a scan takes 55 ms instead of 76 (median of three rounds), for 2% to 7% fewer updates a second beside it.
 
 **Not chosen**
-- *Prefetching the next rows of a scan:* they are in the cache already, as the store copies them out of its pages. It needed
-  `unsafe` and gained nothing.
+- *Prefetching the next rows in the executor:* they are in the cache already where the store copied them, and the processor
+  follows them where they lie one after the other in a page. It needed `unsafe` and gained nothing.
+- *Asking for the map's own nodes ahead too:* a third walk of the memtable per scan, and no query was faster.
+- *Rows as ranges of a page instead of slices:* half the size, but every reader has to know of pages, and no
+  query was faster.
+- *Copying long strings after the walk, by place:* a second pass over rows that have left the cache; slower than one copy in the walk.
 - *Always reading the filter's columns first:* under 12 narrow columns the second walk costs more than it saves.
 - *A sort's cut-off through expressions:* it would hide errors that Postgres raises.
 
-**Reopen if:** the store hands out batches of rows that stay where they are, which would save the copy into the block, now the largest single
-part of most scans.
+**Reopen if:** filters on narrow rows in memory, or 40-column rows under a selective filter, matter more than now: they are the shapes
+  left under Postgres, and what they need is a memtable whose rows lie together (its keys and values are allocations of their own).

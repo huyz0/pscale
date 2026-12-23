@@ -6,7 +6,7 @@ use std::hint::black_box;
 use std::ops::Bound::{Included, Unbounded};
 
 use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
-use pscale_bucket::{Memtable, Write};
+use pscale_bucket::{Entry, Memtable, Write};
 use pscale_clock::Timestamp;
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
@@ -80,6 +80,22 @@ fn bench(c: &mut Criterion) {
     g.throughput(Throughput::Elements(SCAN_ROWS as u64));
     g.bench_function("scan_visibility_per_row", |b| b.iter(&mut scan));
     g.finish();
+
+    // Counters: few keys, each with every version since the last fold.
+    let mut hot = Memtable::new();
+    for v in 1..=10_000 {
+        for i in 0..10 {
+            hot.apply(&key(i), Timestamp::from_parts(v, 0), Some(&[1; 100]))
+                .unwrap();
+        }
+    }
+    c.bench_function("memtable/scan_10_hot_keys", |b| {
+        b.iter(|| {
+            let all = hot.scan_versions(Unbounded, Unbounded, Timestamp::from_parts(10_000, 0));
+            let value = |e: Entry<'_>| e.visible?.value.map(<[u8]>::len);
+            black_box(all.filter_map(value).sum::<usize>())
+        })
+    });
 
     // 100 rows of one commit: neighbours, spread out, and new ones behind the last.
     let mut g = c.benchmark_group("memtable/commit_100_rows");

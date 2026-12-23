@@ -120,9 +120,25 @@ impl Chunk {
         )
     }
 
+    /// Adds the values of the rows in `range` to `out`.
+    pub fn values<'a>(&'a self, range: Range<usize>, out: &mut Vec<&'a [u8]>) {
+        out.extend(self.rows[range].iter().map(|r| {
+            let from = match r.page {
+                COPIED => &self.data[..],
+                page => &self.pages[page as usize],
+            };
+            &from[r.value.0 as usize..r.value.1 as usize]
+        }));
+    }
+
     /// Whether the scan has rows after these.
     pub fn more(&self) -> bool {
         self.at == At::Middle
+    }
+
+    /// Whether the scan was broken off early, as others waited: a few rows, with more after them.
+    pub fn is_short(&self) -> bool {
+        self.more() && self.len() < CHUNK_ROWS / 4 && self.bytes() < CHUNK_BYTES / 4
     }
 
     /// Bytes it keeps: its rows with the whole pages some lie in, and the rows on their way here

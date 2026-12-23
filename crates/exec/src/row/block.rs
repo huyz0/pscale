@@ -1,15 +1,13 @@
-//! Many row values read a column at a time. A [`Block`] copies the rows a cursor hands out next
-//! to each other, up to the last column anyone wants, and notes where each wanted value is. A
-//! column is then decoded by one loop over those places, for all of the rows or for the few that
-//! a filter over other columns kept. Strings, and what else has a length, are put with those of
-//! their column at once, which is how it holds them.
+//! Many row values read a column at a time. A [`Block`] walks rows that lie wherever their cursor
+//! keeps them and notes where each wanted value is. A column is then decoded by one loop over
+//! those places, for all of the rows or for the few that a filter over other columns kept. Nothing
+//! of a row is copied but the values, straight into their column.
 
 use super::prefix::Prefix;
 use super::step::Step;
 use super::{corrupt, truncated, valid_bytes};
 use crate::batch::{Bitmap, Column, Values, offset};
 use crate::error::Result;
-use crate::ops::RowCursor;
 use crate::types::Field;
 use crate::types::packed::{self, le};
 
@@ -19,9 +17,6 @@ const NULL: u32 = u32::MAX;
 /// How many rows are walked a column at a time before [`Prefix`] is made, which costs about as
 /// much as they do.
 const FEW_ROWS: usize = 64;
-
-/// A string of so many bytes that no one wants is not copied with its row.
-const LONG: usize = 64;
 
 /// How a row is walked over one column.
 #[derive(Clone, Copy, Debug)]
@@ -38,9 +33,12 @@ impl Walk {
     }
 }
 
-/// The strings of a wanted column.
+/// The strings of a wanted column that were copied as their rows were walked. The rest of a long
+/// string is read from memory fastest right behind its length.
 #[derive(Debug, Default)]
 struct Strings {
+    /// Whether they are to be copied then.
+    eager: bool,
     /// Where each row's ends, behind a 0.
     offsets: Vec<u32>,
     data: Vec<u8>,
@@ -56,24 +54,18 @@ pub struct Block {
     /// `(column, step)` of each wanted column.
     wanted: Vec<(usize, Step)>,
     prefix: Prefix,
-    /// The rows without their strings.
-    data: Vec<u8>,
-    /// For each row, where each wanted column starts in `data`; a string is somewhere.
+    /// For each row, where each wanted column starts in it; a string with its length.
     places: Vec<u32>,
-    /// Of each wanted column, if it has strings.
+    /// Of each wanted column.
     strings: Vec<Strings>,
-    /// How many bytes the rows are.
-    bytes: usize,
     /// Whether a wanted column has a null.
     nulls: Vec<bool>,
     rows: usize,
+    /// Whether it walked only some of the rows at hand.
+    some: bool,
 }
 
 impl Block {
-    /// It takes no more rows once it holds this many bytes, so that it stays in the processor's
-    /// cache and rows of large documents are not kept twice by the thousand.
-    pub(super) const FULL: usize = 1 << 18;
-
     /// A block for rows of `schema`, of which the `wanted` columns will be read.
     pub fn new(schema: &[Field], wanted: &[bool]) -> Block {
         let last = wanted.iter().rposition(|w| *w).map_or(0, |i| i + 1);
@@ -92,12 +84,11 @@ impl Block {
             walks: walks.collect(),
             nulls: vec![false; columns.len()],
             strings: columns.iter().map(|_| Strings::default()).collect(),
-            bytes: 0,
             wanted: columns,
             prefix: Prefix::default(),
-            data: Vec::new(),
             places: Vec::new(),
             rows: 0,
+            some: false,
         }
     }
 
@@ -111,36 +102,40 @@ impl Block {
         self.rows == 0
     }
 
-    /// Replaces its rows with the next ones of `cursor`, at most `max`; whether the cursor is at
-    /// its end.
-    pub fn fill(&mut self, cursor: &mut dyn RowCursor, max: usize) -> Result<bool> {
-        self.clear();
-        while self.rows < max && self.bytes < Self::FULL {
-            let Some(row) = cursor.next_row()? else {
-                return Ok(true);
-            };
-            self.push(row)?;
-        }
-        Ok(false)
+    /// Replaces what it knows with where the values of `rows` are. Every row will be read of the
+    /// columns that `whole` chooses, once.
+    pub fn walk(&mut self, rows: &[&[u8]], whole: impl Fn(usize) -> bool) -> Result<()> {
+        self.begin(false, whole);
+        rows.iter().try_for_each(|row| self.push(row))
     }
 
-    /// Lets go of its rows.
-    pub(super) fn clear(&mut self) {
-        self.rows = 0;
-        self.data.clear();
-        self.places.clear();
-        self.nulls.fill(false);
-        self.bytes = 0;
-        for s in &mut self.strings {
+    /// [`Block::walk`] of those of `rows` that `kept` names, which alone can then be read.
+    pub fn walk_some(
+        &mut self,
+        rows: &[&[u8]],
+        kept: &[u32],
+        whole: impl Fn(usize) -> bool,
+    ) -> Result<()> {
+        self.begin(true, whole);
+        kept.iter().try_for_each(|&r| self.push(rows[r as usize]))
+    }
+
+    fn begin(&mut self, some: bool, eager: impl Fn(usize) -> bool) {
+        for (s, &(column, step)) in self.strings.iter_mut().zip(&self.wanted) {
+            s.eager = step.is_string() && eager(column);
             s.data.clear();
             s.offsets.clear();
             s.offsets.push(0);
         }
+        self.rows = 0;
+        self.places.clear();
+        self.nulls.fill(false);
+        self.some = some;
     }
 
-    /// Notes where `row`'s wanted columns are and keeps its bytes up to the last of them.
+    /// Notes where in `row` its wanted columns are.
     #[inline]
-    pub(super) fn push(&mut self, row: &[u8]) -> Result<()> {
+    fn push(&mut self, row: &[u8]) -> Result<()> {
         if self.rows == FEW_ROWS && !self.prefix.made {
             self.prefix = Prefix::new(&self.walks);
         }
@@ -158,20 +153,16 @@ impl Block {
         }
         let mut at = 2 + count.div_ceil(8);
         let nulls = row.get(2..at).ok_or_else(truncated)?;
-        // A place in the row, `base` added, is where it is in `data`: less than its length once
-        // something was left out, so it wraps.
-        let mut base = offset(self.data.len())?;
-        let mut copied = 0;
         let first = self.places.len();
         self.places.resize(first + self.wanted.len(), NULL);
         let places = &mut self.places[first..];
-        let mut from = 0;
+        let mut next = 0;
         if self.prefix.cols > 0 {
             // The leading columns by the byte that says which are null.
             let (cols, found) = (self.prefix.cols, self.prefix.found);
             let mask = usize::from(nulls[0]) & ((1 << cols) - 1);
             let offsets = &self.prefix.offsets[mask * (found + 1)..][..found + 1];
-            let start = base.wrapping_add(at as u32);
+            let start = at as u32;
             if mask == 0 {
                 places
                     .iter_mut()
@@ -188,98 +179,103 @@ impl Block {
                 }
             }
             at += offsets[found] as usize;
-            from = cols;
+            next = cols;
         }
-        for (i, w) in self.walks.iter().enumerate().skip(from) {
+        for (i, w) in self.walks.iter().enumerate().skip(next) {
             if nulls[i / 8] >> (i % 8) & 1 == 1 {
                 if w.is_wanted() {
                     let slot = w.slot as usize;
                     self.nulls[slot] = true;
-                    if w.width == 0 {
+                    if self.strings[slot].eager {
                         self.strings[slot].end()?;
                     }
                 }
                 continue;
             }
             if w.is_wanted() {
-                places[w.slot as usize] = base.wrapping_add(at as u32);
+                places[w.slot as usize] = at as u32;
             }
             if w.width > 0 {
                 at += w.width as usize;
                 continue;
             }
             let len = row.get(at..).and_then(|b| b.first_chunk());
-            let size = 4 + u32::from_le_bytes(*len.ok_or_else(truncated)?) as usize;
-            if w.is_wanted() || size >= LONG {
-                if w.is_wanted() {
-                    let value = row.get(at + 4..at + size).ok_or_else(truncated)?;
-                    let strings = &mut self.strings[w.slot as usize];
-                    keep(&mut strings.data, value);
+            let end = at + 4 + u32::from_le_bytes(*len.ok_or_else(truncated)?) as usize;
+            if w.is_wanted() {
+                let strings = &mut self.strings[w.slot as usize];
+                if strings.eager {
+                    keep(
+                        &mut strings.data,
+                        row.get(at + 4..end).ok_or_else(truncated)?,
+                    );
                     strings.end()?;
                 }
-                if copied < at {
-                    keep(&mut self.data, &row[copied..at]);
-                }
-                copied = at + size;
-                base = base.wrapping_sub(size as u32);
             }
-            at += size;
+            at = end;
         }
-        let kept = row.get(copied..at).ok_or_else(truncated)?;
+        if at > row.len() {
+            return Err(truncated());
+        }
         if self.walks.len() == count && at < row.len() {
             let more = row.len() - at;
             return Err(corrupt(format!("{more} bytes past the last column")));
         }
-        keep(&mut self.data, kept);
-        self.bytes += at;
         Ok(())
     }
 
     /// Replaces what `cols`, the table's columns, hold with the values of those that `which`
-    /// chooses among the wanted ones: of every row, or of `rows` alone. A column is read once.
+    /// chooses among the wanted ones: of each of `rows`, which are those walked, or of the ones
+    /// `kept` of them.
     pub fn read(
         &mut self,
+        rows: &[&[u8]],
         cols: &mut [Column],
-        rows: Option<&[u32]>,
+        kept: Option<&[u32]>,
         which: impl Fn(usize) -> bool,
     ) -> Result<()> {
+        let stride = self.wanted.len();
         for slot in 0..self.wanted.len() {
             let (i, step) = self.wanted[slot];
             if !which(i) {
                 continue;
             }
-            if let Values::Bytes { offsets, data } = &mut cols[i].values {
-                self.strings[slot].give(rows, offsets, data)?;
+            // The kept rows alone were walked, or all are asked for.
+            let copied = self.strings[slot].eager && (self.some || kept.is_none());
+            if let (true, Values::Bytes { offsets, data }) = (copied, &mut cols[i].values) {
+                std::mem::swap(offsets, &mut self.strings[slot].offsets);
+                std::mem::swap(data, &mut self.strings[slot].data);
             }
-            let stride = self.wanted.len();
-            match rows {
+            match kept {
                 None => {
-                    let places = self.places.iter().skip(slot).step_by(stride).copied();
-                    self.column(slot, step, places, &mut cols[i])?;
+                    let places = self.places.iter().skip(slot).step_by(stride);
+                    let values = rows.iter().zip(places).map(|(r, p)| (*r, *p));
+                    self.column(slot, (step, copied), values, &mut cols[i])?;
                 }
-                Some(rows) => {
-                    let places = rows
-                        .iter()
-                        .map(|&r| self.places[r as usize * stride + slot]);
-                    self.column(slot, step, places, &mut cols[i])?;
+                Some(kept) => {
+                    let values = kept.iter().enumerate().map(|(i, &r)| {
+                        let walked = if self.some { i } else { r as usize };
+                        (rows[r as usize], self.places[walked * stride + slot])
+                    });
+                    self.column(slot, (step, copied), values, &mut cols[i])?;
                 }
             }
         }
         Ok(())
     }
 
-    fn column(
+    /// Reads one column's values, each at a place in a row.
+    fn column<'a>(
         &self,
         slot: usize,
-        step: Step,
-        places: impl Iterator<Item = u32> + Clone,
+        (step, copied): (Step, bool),
+        places: impl Iterator<Item = (&'a [u8], u32)> + Clone,
         out: &mut Column,
     ) -> Result<()> {
         let null = self.nulls[slot];
         match (null, &mut out.validity) {
             (true, v) => v
                 .get_or_insert_with(Bitmap::default)
-                .refill(places.clone().map(|p| p != NULL)),
+                .refill(places.clone().map(|(_, p)| p != NULL)),
             // A bitmap that is there keeps its buffer.
             (false, Some(v)) => {
                 v.clear();
@@ -287,25 +283,20 @@ impl Block {
             }
             (false, None) => {}
         }
-        let data = &self.data[..];
         macro_rules! fixed {
             ($out:expr, $n:literal, |$b:ident| $value:expr) => {{
-                let value = |p: u32| {
-                    let $b: [u8; $n] = le(&data[p as usize..]);
+                $out.clear();
+                let value = |row: &[u8], p: u32| {
+                    let $b: [u8; $n] = le(&row[p as usize..]);
                     $value
                 };
-                $out.clear();
                 if null {
-                    let or_default = |p| {
-                        if p == NULL {
-                            Default::default()
-                        } else {
-                            value(p)
-                        }
-                    };
-                    $out.extend(places.map(or_default));
+                    $out.extend(places.map(|(row, p)| match p {
+                        NULL => Default::default(),
+                        p => value(row, p),
+                    }));
                 } else {
-                    $out.extend(places.map(value));
+                    $out.extend(places.map(|(row, p)| value(row, p)));
                 }
             }};
         }
@@ -334,10 +325,24 @@ impl Block {
             (Step::Interval, Values::Interval(o)) => fixed!(o, 16, |b| packed::interval(&b)),
             (Step::Numeric, Values::Numeric(o)) => fixed!(o, 18, |b| packed::numeric(&b)),
             (_, Values::Bytes { offsets, data: o }) => {
+                if !copied {
+                    offsets.clear();
+                    offsets.push(0);
+                    o.clear();
+                }
+                let rest = (!copied).then(|| places.clone());
+                for (row, p) in rest.into_iter().flatten() {
+                    if p != NULL {
+                        let value = &row[p as usize..];
+                        let len = u32::from_le_bytes(le(value)) as usize;
+                        keep(o, &value[4..][..len]);
+                    }
+                    offsets.push(offset(o.len())?);
+                }
                 if !(matches!(step, Step::Bytea)
                     || matches!(step, Step::Bytes) && all_utf8(offsets, o))
                 {
-                    for (w, p) in offsets.windows(2).zip(places) {
+                    for (w, (_, p)) in offsets.windows(2).zip(places) {
                         if p != NULL {
                             valid_bytes(step, &o[w[0] as usize..w[1] as usize])?;
                         }
@@ -355,29 +360,6 @@ impl Strings {
     #[inline]
     fn end(&mut self) -> Result<()> {
         self.offsets.push(offset(self.data.len())?);
-        Ok(())
-    }
-
-    /// Makes those of `rows`, or all, what `offsets` and `data` hold.
-    fn give(
-        &mut self,
-        rows: Option<&[u32]>,
-        offsets: &mut Vec<u32>,
-        data: &mut Vec<u8>,
-    ) -> Result<()> {
-        let Some(rows) = rows else {
-            std::mem::swap(offsets, &mut self.offsets);
-            std::mem::swap(data, &mut self.data);
-            return Ok(());
-        };
-        offsets.clear();
-        offsets.push(0);
-        data.clear();
-        for &r in rows {
-            let (from, to) = (self.offsets[r as usize], self.offsets[r as usize + 1]);
-            data.extend_from_slice(&self.data[from as usize..to as usize]);
-            offsets.push(offset(data.len())?);
-        }
         Ok(())
     }
 }

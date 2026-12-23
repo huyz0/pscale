@@ -1,6 +1,7 @@
 //! A state's reported bytes are what its `reserve` charged for them
 //! (AC-69): exactly, for the fixed-size states, whose vectors grow only
-//! by `reserve`; for `min` and `max` of strings, the vectors plus every
+//! by `reserve`, all at once, and are charged whole when they do, as the old ones are there
+//! until the values have moved; for `min` and `max` of strings, the vectors plus every
 //! group's string buffer, never more than was charged.
 
 use super::pick::{Kept, Pick};
@@ -29,11 +30,13 @@ fn grow(func: AggFunc, ty: SqlType, value: impl Fn(i64) -> Datum) {
         let col = Column::from_datums(ty, &datums).unwrap();
         let rows: Vec<u32> = (0..n as u32).collect();
         let gid: Vec<u32> = (0..n).map(|i| ((i * 7) % groups) as u32).collect();
+        let (before, mut call) = (s.bytes(), 0);
         s.reserve(groups, strings, n, &mut |b| {
-            charged += b;
+            call += b;
             Ok(())
         })
         .unwrap();
+        charged += call;
         s.resize(groups);
         s.update(Some(&col), Some(&col), &rows, &gid).unwrap();
         let bytes = s.bytes();
@@ -48,7 +51,8 @@ fn grow(func: AggFunc, ty: SqlType, value: impl Fn(i64) -> Datum) {
             assert_eq!(bytes, set.capacity() + v.capacity() * 24 + held);
             assert!(charged >= bytes, "batch {batch}: {charged} < {bytes}");
         } else {
-            assert_eq!(bytes, charged, "batch {batch}: {func:?} over {ty:?}");
+            let grown = if bytes > before { bytes } else { 0 };
+            assert_eq!(call, grown, "batch {batch}: {func:?} over {ty:?}");
         }
     }
 }

@@ -15,14 +15,14 @@ use std::time::{Duration, Instant};
 
 use criterion::Criterion;
 use pscale_exec::batch::Batch;
-use pscale_exec::error::Result;
+
 use pscale_exec::memory::MemoryBudget;
-use pscale_exec::ops::{KeyEnd, RowCursor, Run, Settings as RunSettings, TableSource};
-use pscale_exec::plan::{IndexRef, TableRef};
+use pscale_exec::ops::{Run, Settings as RunSettings};
+use pscale_exec::plan::TableRef;
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::testgen::source::MemSource;
-use pscale_exec::types::{Datum, Field};
+use pscale_exec::types::Field;
 use pscale_sql::cache::{CacheKey, PlanCache};
 use pscale_sql::plan::{PlanSettings, program::Program};
 use pscale_sql::types::SqlType;
@@ -67,74 +67,6 @@ fn define(id: u32, t: &tables::Table) -> (TableDef, TableRef) {
     (def, read)
 }
 
-/// Rows handed out as the store does: a chunk at a time, copied out of where they lie into a
-/// buffer that stays in the processor's cache. Without it each row of long strings would wait
-/// for memory in the executor, which in a server the store does ahead of it.
-struct Chunks {
-    rows: Box<dyn RowCursor + Send>,
-    data: Vec<u8>,
-    ends: Vec<usize>,
-    next: usize,
-    done: bool,
-}
-
-/// The bytes of a chunk, as the store's.
-const CHUNK: usize = 64 << 10;
-
-impl RowCursor for Chunks {
-    fn next_row(&mut self) -> Result<Option<&[u8]>> {
-        if self.next == self.ends.len() {
-            self.data.clear();
-            self.ends.clear();
-            self.next = 0;
-            while !self.done && self.data.len() < CHUNK {
-                match self.rows.next_row()? {
-                    Some(row) => self.data.extend_from_slice(row),
-                    None => {
-                        self.done = true;
-                        break;
-                    }
-                }
-                self.ends.push(self.data.len());
-            }
-        }
-        let Some(&end) = self.ends.get(self.next) else {
-            return Ok(None);
-        };
-        let start = self.next.checked_sub(1).map_or(0, |i| self.ends[i]);
-        self.next += 1;
-        Ok(Some(&self.data[start..end]))
-    }
-}
-
-struct Chunked(MemSource);
-
-impl TableSource for Chunked {
-    fn scan(&self, table: &TableRef) -> Result<Box<dyn RowCursor + Send>> {
-        Ok(Box::new(Chunks {
-            rows: self.0.scan(table)?,
-            data: Vec::with_capacity(2 * CHUNK),
-            ends: Vec::new(),
-            next: 0,
-            done: false,
-        }))
-    }
-
-    fn get(&self, table: &TableRef, key: &[Datum], row: &mut Vec<u8>) -> Result<bool> {
-        self.0.get(table, key, row)
-    }
-
-    fn range(
-        &self,
-        table: &TableRef,
-        index: &IndexRef,
-        lo: Option<KeyEnd<'_>>,
-        hi: Option<KeyEnd<'_>>,
-    ) -> Result<Box<dyn RowCursor + Send>> {
-        self.0.range(table, index, lo, hi)
-    }
-}
-
 /// The shortest of at least five runs and at least half a second of them, in milliseconds.
 fn shortest(mut run: impl FnMut() -> usize) -> f64 {
     let begun = Instant::now();
@@ -162,7 +94,7 @@ fn main() {
         source.insert(&read, &t.rows).expect("the rows fit");
         catalog.put(def);
     }
-    let source = Arc::new(Chunked(source));
+    let source = Arc::new(source);
     let settings = RunSettings {
         helpers: None,
         params: Arc::new([]),

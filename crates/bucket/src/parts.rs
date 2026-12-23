@@ -7,7 +7,7 @@
 //! (decision OQ-65): a prepared transaction's timestamp may be below commits logged before its
 //! outcome, and its locks keep every other version of its keys away meanwhile.
 
-use std::ops::Bound;
+use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
 
 use pscale_clock::Timestamp;
@@ -266,6 +266,17 @@ enum Sources<'a> {
 /// The entries of every part in key order, one per key ([`Parts::scan_versions`]).
 #[derive(Debug)]
 pub struct Merged<'a>(Sources<'a>);
+
+impl<'a> Merged<'a> {
+    /// Calls `visit` for the entries left until it breaks. An entry is four words, so a long scan
+    /// is quicker so than by one [`Iterator::next`] for each.
+    pub fn visit(self, mut visit: impl FnMut(Entry<'a>) -> ControlFlow<()>) -> ControlFlow<()> {
+        match self.0 {
+            Sources::One(mut only) => only.try_for_each(visit),
+            many @ Sources::Many(_) => Merged(many).try_for_each(&mut visit),
+        }
+    }
+}
 
 impl<'a> Iterator for Merged<'a> {
     type Item = Entry<'a>;

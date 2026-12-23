@@ -2,7 +2,7 @@
 //! about both (decision OQ-58).
 
 use std::collections::BTreeMap;
-use std::ops::Bound;
+use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
 
 use pscale_bucket::{ApplyError, Entry, Frozen, Parts, VersionRef, View as Files, Write};
@@ -414,6 +414,18 @@ impl Data {
         self.over(start, end)
             .iter()
             .flat_map(move |b| b.parts.scan_versions(start, end, ts))
+    }
+
+    /// [`Data::scan_versions`], calling `visit` for each until it breaks.
+    pub(super) fn visit_versions<'a>(
+        &'a self,
+        start: Bound<&'a [u8]>,
+        end: Bound<&'a [u8]>,
+        ts: Timestamp,
+        mut visit: impl FnMut(Entry<'a>) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let mut over = self.over(start, end).iter();
+        over.try_for_each(|b| b.parts.scan_versions(start, end, ts).visit(&mut visit))
     }
 
     /// Where a scan of the range goes on below memory; none if no bucket it meets has files.

@@ -1,29 +1,27 @@
 //! Rows read for a filter: the columns it reads of every row, the others of those it keeps.
 
 use super::Block;
-use crate::batch::{Column, offset};
+use super::block::keep;
+use crate::batch::Column;
 use crate::error::Result;
 use crate::ops::RowCursor;
 use crate::types::{Field, packed};
 
-/// How many columns of a fixed width a row must have for the walk over them to cost more than
-/// putting the row aside.
+/// How many columns of a fixed width a row must have behind those a filter reads for a second walk
+/// to cost less than it spares.
 const WORTH: u32 = 12;
 
 /// Row values under a filter. While it keeps few of them, a row is walked only as far as the
-/// filter reads and put aside whole; the rows kept are then walked for the other columns. While
-/// it keeps most, each row is walked once, for all of its columns.
+/// filter reads; the rows kept are then walked for the other columns. While it keeps most, each
+/// row is walked once, for all of its columns.
 #[derive(Debug)]
 pub struct Late {
     /// Finds every wanted column.
     all: Block,
     /// Finds those that the filter reads, if that is worth a walk of its own.
     tested: Option<Block>,
-    /// Whether the rows held were walked for the filter alone.
+    /// Whether the rows at hand were walked for the filter alone.
     apart: bool,
-    /// Those rows, one after the other, and where each ends.
-    rows: Vec<u8>,
-    ends: Vec<u32>,
 }
 
 impl Late {
@@ -46,61 +44,84 @@ impl Late {
             all: Block::new(schema, wanted),
             tested: filters.then(|| Block::new(schema, tested)),
             apart: filters,
-            rows: Vec::new(),
-            ends: Vec::new(),
         }
     }
 
-    /// Replaces its rows with the next ones of `cursor`, at most `max`: how many there are, and
-    /// whether the cursor is at its end.
-    pub fn fill(&mut self, cursor: &mut dyn RowCursor, max: usize) -> Result<(usize, bool)> {
-        let Some(tested) = self.tested.as_mut().filter(|_| self.apart) else {
-            let end = self.all.fill(cursor, max)?;
-            return Ok((self.all.len(), end));
-        };
-        tested.clear();
-        self.rows.clear();
-        self.ends.clear();
-        while tested.len() < max && self.rows.len() < Block::FULL {
-            let Some(row) = cursor.next_row()? else {
-                return Ok((tested.len(), true));
-            };
-            tested.push(row)?;
-            super::block::keep(&mut self.rows, row);
-            self.ends.push(offset(self.rows.len())?);
-        }
-        Ok((tested.len(), false))
-    }
-
-    /// Reads the columns that `which` chooses, of every row, into `cols`, the table's columns.
-    pub fn first(&mut self, cols: &mut [Column], which: impl Fn(usize) -> bool) -> Result<()> {
+    /// Reads the columns that `which` chooses, of each of `rows`, into `cols`, the table's
+    /// columns: those of the filter, or all.
+    pub fn first(
+        &mut self,
+        rows: &[&[u8]],
+        cols: &mut [Column],
+        which: impl Fn(usize) -> bool,
+    ) -> Result<()> {
         let block = self.tested.as_mut().filter(|_| self.apart);
-        block.unwrap_or(&mut self.all).read(cols, None, which)
+        let block = block.unwrap_or(&mut self.all);
+        block.walk(rows, &which)?;
+        block.read(rows, cols, None, which)
     }
 
-    /// Reads the columns that `which` chooses once the filter kept the rows `kept` of `n`: of
+    /// Reads the columns that `which` chooses once the filter kept `kept` of the same `rows`: of
     /// those alone if `few`, or of every row.
     pub fn rest(
         &mut self,
+        rows: &[&[u8]],
         cols: &mut [Column],
-        (kept, n): (&[u32], usize),
-        few: bool,
+        (kept, few): (&[u32], bool),
         which: impl Fn(usize) -> bool,
     ) -> Result<()> {
-        let apart = std::mem::replace(&mut self.apart, kept.len() * 2 < n);
+        let apart = std::mem::replace(&mut self.apart, kept.len() * 2 < rows.len());
+        let kept = few.then_some(kept);
         if !apart || self.tested.is_none() {
-            return self.all.read(cols, few.then_some(kept), which);
+            return self.all.read(rows, cols, kept, which);
         }
-        self.all.clear();
-        let mut add = |r: usize| {
-            let from = r.checked_sub(1).map_or(0, |r| self.ends[r]);
-            self.all
-                .push(&self.rows[from as usize..self.ends[r] as usize])
+        let Some(kept) = kept else {
+            self.all.walk(rows, &which)?;
+            return self.all.read(rows, cols, None, which);
         };
-        match few {
-            true => kept.iter().try_for_each(|&r| add(r as usize))?,
-            false => (0..n).try_for_each(add)?,
+        self.all.walk_some(rows, kept, &which)?;
+        self.all.read(rows, cols, Some(kept), which)
+    }
+}
+
+/// Rows of a cursor that lends one at a time, copied to be read together.
+#[derive(Debug, Default)]
+pub struct Gathered {
+    bytes: Vec<u8>,
+    ends: Vec<usize>,
+}
+
+impl Gathered {
+    /// How many bytes of rows are read together: they stay in the processor's cache, and rows of
+    /// large documents are not held by the thousand.
+    pub const FULL: usize = 1 << 18;
+
+    /// Puts the next rows of `cursor` into `rows`, at most `max` and none only at its end:
+    /// copies of them, unless it lends many at once.
+    pub fn fill<'a>(
+        &'a mut self,
+        cursor: &'a mut dyn RowCursor,
+        max: usize,
+        rows: &mut Vec<&'a [u8]>,
+    ) -> Result<()> {
+        if cursor.lends() {
+            return cursor.rows(max, rows);
         }
-        self.all.read(cols, None, which)
+        self.bytes.clear();
+        self.ends.clear();
+        while self.ends.len() < max && self.bytes.len() < Self::FULL {
+            let Some(row) = cursor.next_row()? else {
+                break;
+            };
+            keep(&mut self.bytes, row);
+            self.ends.push(self.bytes.len());
+        }
+        let mut from = 0;
+        rows.extend(self.ends.iter().map(|&to| {
+            let row = &self.bytes[from..to];
+            from = to;
+            row
+        }));
+        Ok(())
     }
 }
