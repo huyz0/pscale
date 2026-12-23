@@ -38,11 +38,12 @@ impl Time {
 }
 
 /// How long a machine has run.
-pub struct Uptime(pub Time);
+pub struct Uptime(pub Time, pub Arc<AtomicU64>);
 
 impl Clock for Uptime {
     fn now(&self) -> SimTime {
-        SimTime::from_nanos(self.0.0.load(Ordering::Relaxed))
+        let lost = self.1.load(Ordering::Relaxed);
+        SimTime::from_nanos(self.0.0.load(Ordering::Relaxed) - lost)
     }
 }
 
@@ -62,6 +63,8 @@ pub struct Net {
     sent: u64,
     /// Nodes that nobody hears and that hear nobody.
     pub alone: BTreeSet<NodeId>,
+    /// Nodes that lose the messages of the log and nothing else: parts of transactions go on.
+    pub deaf: BTreeSet<NodeId>,
     /// The share of messages lost.
     pub loss: f64,
     /// The longest a message takes, in milliseconds.
@@ -141,6 +144,10 @@ pub struct Machine {
     lives: u64,
     /// How far its clock is before the time, in nanoseconds.
     pub ahead: u64,
+    /// How much of the time its uptime has missed, in nanoseconds.
+    pub lost: Arc<AtomicU64>,
+    /// Its uptime stands still.
+    pub stands: bool,
     /// Parts of other nodes' transactions.
     serves: Vec<Pin<Box<dyn Future<Output = ()>>>>,
 }
@@ -166,6 +173,8 @@ impl World {
                 held_until: 0,
                 lives: 0,
                 ahead: 0,
+                lost: Arc::default(),
+                stands: false,
                 serves: Vec::new(),
             };
             (id, m)
@@ -200,7 +209,7 @@ impl World {
         };
         let cluster = Cluster {
             node: id,
-            uptime: Box::new(Uptime(self.time.clone())),
+            uptime: Box::new(Uptime(self.time.clone(), self.nodes[&id].lost.clone())),
             peers: Arc::new(link),
         };
         let m = self.nodes.get_mut(&id).unwrap();
@@ -265,6 +274,9 @@ impl World {
     /// One millisecond: what is due arrives, and clocks tick. A store that stopped is left there.
     pub fn step(&mut self) {
         self.time.0.fetch_add(MS, Ordering::Relaxed);
+        for m in self.nodes.values().filter(|m| m.stands) {
+            m.lost.fetch_add(MS, Ordering::Relaxed);
+        }
         let now = self.time.ms();
         let due = {
             let mut n = self.net.lock().unwrap();
@@ -279,7 +291,11 @@ impl World {
                 self.net.lock().unwrap().due.insert(at, (from, to, bytes));
                 continue;
             }
-            let cut = |n: &Net| n.alone.contains(&from) || n.alone.contains(&to);
+            let cut = |n: &Net| {
+                [from, to]
+                    .iter()
+                    .any(|id| n.alone.contains(id) || n.deaf.contains(id))
+            };
             if let Some(s) = &m.store
                 && !cut(&self.net.lock().unwrap())
             {

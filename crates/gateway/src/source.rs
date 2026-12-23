@@ -64,19 +64,21 @@ pub(crate) struct Reader {
 }
 
 impl Reader {
-    fn rows_of(&self, table: &TableRef) -> Result<InGroup> {
-        let group = match &self.places {
-            None => None,
-            Some((c, _)) => {
-                let table = u32::try_from(table.id).ok().and_then(|id| c.by_id(id));
-                let table = table.ok_or_else(|| corrupt("a table that the catalog lacks"))?;
-                Some(table.group)
-            }
+    /// The group of `table`, unless all are in the transaction's own.
+    fn group_of(&self, table: &TableRef) -> Result<Option<u64>> {
+        let Some((c, _)) = &self.places else {
+            return Ok(None);
         };
+        let table = u32::try_from(table.id).ok().and_then(|id| c.by_id(id));
+        let table = table.ok_or_else(|| corrupt("a table that the catalog lacks"))?;
+        Ok(Some(table.group))
+    }
+
+    fn rows_of(&self, table: &TableRef) -> Result<InGroup> {
         Ok(InGroup {
             txn: Arc::clone(&self.txn),
             stop: Arc::clone(&self.stop),
-            group,
+            group: self.group_of(table)?,
         })
     }
 
@@ -117,7 +119,8 @@ impl TableSource for Reader {
         if !key::find(&mut k, values)? {
             return Ok(false);
         }
-        self.rows_of(table)?.read(self.view, &k, row)
+        let of = (&*self.txn, &*self.stop, self.group_of(table)?);
+        read(of, self.view, &k, row)
     }
 
     fn range(
@@ -145,22 +148,28 @@ struct InGroup {
     group: Option<u64>,
 }
 
-impl InGroup {
-    /// Reads the row under `key` into `row`; false if there is none.
-    fn read(&self, view: View, key: &[u8], row: &mut Vec<u8>) -> Result<bool> {
-        let found = |found: Option<&[u8]>| {
-            row.clear();
-            row.extend_from_slice(found.unwrap_or_default());
-            found.is_some()
-        };
-        match self.group {
-            None => settle(&self.stop, self.txn.read(view, key, found)),
-            Some(g) => settle(&self.stop, async {
-                self.txn.at(g).await?.read(view, key, found).await
-            }),
-        }
+/// Reads the row under `key` into `row`, in the transaction's own group or the one given; false if
+/// there is none.
+fn read(
+    (txn, stop, group): (&Txn, &Stop, Option<u64>),
+    view: View,
+    key: &[u8],
+    row: &mut Vec<u8>,
+) -> Result<bool> {
+    let found = |found: Option<&[u8]>| {
+        row.clear();
+        row.extend_from_slice(found.unwrap_or_default());
+        found.is_some()
+    };
+    match group {
+        None => settle(stop, txn.read(view, key, found)),
+        Some(g) => settle(stop, async {
+            txn.at(g).await?.read(view, key, found).await
+        }),
     }
+}
 
+impl InGroup {
     /// [`Txn::cuts`]; none for a group that is not the transaction's own.
     fn cuts(&self, lo: Bound<&[u8]>, hi: Bound<&[u8]>) -> Result<Vec<Vec<u8>>> {
         settle(&self.stop, async {
@@ -308,7 +317,8 @@ impl RowCursor for Indexed {
         let (entry, value) = self.entries.chunk.row(i);
         row_of_entry(&mut self.key, entry, value)?;
         let rows = &self.entries.rows;
-        if !rows.read(self.entries.view, &self.key, &mut self.row)? {
+        let of = (&*rows.txn, &*rows.stop, rows.group);
+        if !read(of, self.entries.view, &self.key, &mut self.row)? {
             return Err(corrupt("an index entry without its row"));
         }
         Ok(Some(&self.row))

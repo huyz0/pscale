@@ -3114,6 +3114,14 @@ session run, and how do a database's tables come to lie in several groups?
   only for tables that are elsewhere: catalogs written before need no new format, and databases that are not
   spread read nothing more. Partitions, when they come, are tables placed this way.
   A group keeps its share of a database in one bucket.
+- **The table's group fences its writers** (M4.13b). A write to a table elsewhere commits in the table's group alone,
+  so a node that led the anchor and does not know that it is over, its clock standing still beyond what the read
+  lease allows for, would write rows by an old catalog, and nothing would refuse the commit: a row missing from an
+  index `[test]`. So a definition also writes the key of the table's lock, in the table's group, and commits there at the
+  catalog's own new timestamp. Whoever locks the table gets that timestamp with the lock, in the same message, and
+  is refused with `40001` where the anchor's newest catalog is older. An index made or a table dropped takes a prepare in
+  the table's group even if it has no rows; a write takes one look at a key more, beside the lock, which goes to
+  the files' filters once the bucket has files (to be measured in M4.14).
 - **Whoever reads the newest catalog waits for a prepared writer of it.** With a table's lock in one group and its
   catalog rows in another, the lock can be free while the rows are still in doubt: a writer would miss an index
   just built, and a new leader's id counter a table just created. The version row has no lock at all, so a

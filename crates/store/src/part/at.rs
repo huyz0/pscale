@@ -2,6 +2,7 @@
 
 use std::ops::Bound;
 
+use pscale_clock::Timestamp;
 use pscale_txn::{Current, Insert, LockMode, RowOp, RowOps, TxnError, View, fits};
 
 use super::said::{Op, Point, Rows, ScanOf, take_some};
@@ -132,6 +133,21 @@ impl At<'_> {
             match part {
                 Part::Here(p) => p.lock_object(key, mode).await,
                 Part::There(p) => p.ask(now, Op::LockObject(key, mode)).await,
+            }
+        };
+        self.txn.fails(r.await)
+    }
+
+    /// [`Txn::lock_newest`].
+    pub async fn lock_newest(&self, key: &[u8], mode: LockMode) -> Result<Timestamp, StoreError> {
+        let Some((a, part)) = &self.part else {
+            return self.txn.lock_newest(key, mode).await;
+        };
+        let now = a.state().now;
+        let r = async {
+            match part {
+                Part::Here(p) => p.lock_newest(key, mode).await,
+                Part::There(p) => p.ask(now, Op::LockNewest(key, mode)).await,
             }
         };
         self.txn.fails(r.await)
