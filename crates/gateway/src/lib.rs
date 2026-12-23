@@ -21,6 +21,7 @@ mod params;
 mod portal;
 mod rows;
 mod run;
+mod see;
 mod service;
 mod session;
 mod source;

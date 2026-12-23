@@ -4,6 +4,7 @@
 //! to the session: the session lends its settings before a query runs, and takes back what
 //! became of them after.
 
+use std::pin::pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -156,7 +157,7 @@ impl Host for Caller {
             Ok::<_, Failure>(())
         };
         // Why it woke early is asked of the interrupt, which has the executor's error for it.
-        let _ = blocking(|| Handle::current().block_on(self.stop.unless(nap)));
+        let _ = blocking(|| Handle::current().block_on(self.stop.unless(pin!(nap))));
         self.stop.interrupt.check()
     }
 }

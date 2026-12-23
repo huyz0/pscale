@@ -50,7 +50,10 @@ async fn query(
     let mut out = Vec::new();
     let mut rng = CountingRandom(0);
     c.0.feed(&message(b'Q', format!("{sql}\0").as_bytes()));
-    let flow = w.until(c.0.process(g, &mut rng, &mut out)).await.unwrap();
+    let flow = w
+        .until(Box::pin(c.0.process(g, &mut rng, &mut out)))
+        .await
+        .unwrap();
     let text = |b: &[u8]| String::from_utf8_lossy(b).replace('\0', " ");
     let mut rows = Vec::new();
     for (tag, body) in messages(&out) {
@@ -77,7 +80,9 @@ async fn said(w: &mut World, g: &Gateway, c: &mut Client, sql: &str) -> (Vec<u8>
     let mut to = Both(Vec::new(), Vec::new());
     c.0.feed(&message(b'Q', format!("{sql}\0").as_bytes()));
     let mut rng = CountingRandom(0);
-    w.until(c.0.process(g, &mut rng, &mut to)).await.unwrap();
+    w.until(Box::pin(c.0.process(g, &mut rng, &mut to)))
+        .await
+        .unwrap();
     (to.0, to.1)
 }
 
@@ -85,7 +90,8 @@ async fn said(w: &mut World, g: &Gateway, c: &mut Client, sql: &str) -> (Vec<u8>
 async fn moves(g: &Gateway, c: &mut Client) -> usize {
     c.0.feed(&message(b'Q', b"select 1\0"));
     let mut out = Vec::new();
-    let flow = c.0.process(g, &mut CountingRandom(0), &mut out).await;
+    let mut rng = CountingRandom(0);
+    let flow = Box::pin(c.0.process(g, &mut rng, &mut out)).await;
     assert_eq!((flow.unwrap(), out.len()), (Flow::Moved, 0));
     c.0.input().len()
 }

@@ -167,6 +167,11 @@ impl Databases {
         }
     }
 
+    /// All groups of the server.
+    pub(crate) fn groups(&self) -> &[u64] {
+        &self.groups
+    }
+
     /// Whether another node may serve the directory.
     pub(crate) fn is_shared(&self) -> bool {
         self.elsewhere.is_some()

@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::script::{self, Step};
 
@@ -14,13 +14,17 @@ pub fn dir() -> PathBuf {
 struct Difference {
     file: String,
     line: String,
+    /// Which step of the file, counted from 1; any with that line if the row names none.
+    step: Option<usize>,
     ours: Vec<String>,
 }
 
 /// Reads `[[difference]]` rows: `file`, `line` and `why`, and `ours`, the answer's lines, all as
-/// TOML's multi-line literal strings, in which nothing is escaped.
-fn differences() -> Vec<Difference> {
-    let text = std::fs::read_to_string(dir().join("differences.toml")).unwrap();
+/// TOML's multi-line literal strings, in which nothing is escaped; and a number, `step`, if the
+/// row has one.
+fn differences(more: Option<&Path>) -> Vec<Difference> {
+    let read = |p: &Path| std::fs::read_to_string(p).unwrap();
+    let text = read(&dir().join("differences.toml")) + &more.map_or(String::new(), read);
     let rows = text.split("[[difference]]\n").skip(1);
     rows.map(|row| {
         let field = |name: &str| {
@@ -28,9 +32,11 @@ fn differences() -> Vec<Difference> {
             rest.split_once("'''\n").expect(name).0
         };
         assert!(!field("why").is_empty());
+        let step = row.lines().find_map(|l| l.strip_prefix("step = "));
         Difference {
             file: field("file").into(),
             line: field("line").into(),
+            step: step.map(|n| n.parse().unwrap()),
             ours: field("ours").trim().lines().map(String::from).collect(),
         }
     })
@@ -84,18 +90,20 @@ fn check(addr: &str, name: &str, text: &str, rows: &[Difference]) -> (Vec<usize>
         "{name}.out is stale: run scripts/server-oracle.sh --record"
     );
     let (mut used, mut wrong) = (Vec::new(), String::new());
-    for (ours, theirs) in script::run(addr, text, &theirs).iter().zip(&theirs) {
+    let ran = script::run(addr, text, &theirs);
+    for (n, (ours, theirs)) in (1..).zip(ran.iter().zip(&theirs)) {
         if ours.answer == theirs.answer {
             continue;
         }
-        let row = rows
-            .iter()
-            .position(|d| d.file == name && d.line == ours.line && d.ours == ours.answer);
+        let row = rows.iter().position(|d| {
+            let here = d.file == name && d.step.is_none_or(|s| s == n) && d.line == ours.line;
+            here && d.ours == ours.answer
+        });
         if let Some(i) = row {
             used.push(i);
             continue;
         }
-        let _ = writeln!(wrong, "{name}: {}", ours.line);
+        let _ = writeln!(wrong, "{name}, step {n}: {}", ours.line);
         for (who, s) in [("ours", &ours.answer), ("theirs", &theirs.answer)] {
             s.iter().for_each(|l| {
                 let _ = writeln!(wrong, "  {who:6} {l}");
@@ -106,9 +114,13 @@ fn check(addr: &str, name: &str, text: &str, rows: &[Difference]) -> (Vec<usize>
 }
 
 /// Runs every script, `at_once` at a time, each against a server that `start` makes for it, and
-/// fails if one answers otherwise than recorded.
-pub fn all_answer_as_recorded<S>(at_once: usize, start: impl Fn() -> (String, S) + Sync) {
-    let rows = differences();
+/// fails if one answers otherwise than recorded, but for what `differences.toml` and `more` list.
+pub fn all_answer_as_recorded<S>(
+    at_once: usize,
+    more: Option<&Path>,
+    start: impl Fn() -> (String, S) + Sync,
+) {
+    let rows = differences(more);
     let mut used = vec![false; rows.len()];
     let mut wrong = String::new();
     let left = std::sync::Mutex::new(scripts().into_iter());

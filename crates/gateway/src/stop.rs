@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
-use std::pin::pin;
+use std::pin::{Pin, pin};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::Poll;
@@ -38,19 +38,30 @@ impl Stop {
     }
 
     /// `work`, unless a stop is asked for while it waits. What need not wait is not disturbed.
+    /// The caller pins it: given by value it would take its room twice in every future above.
     pub(crate) async fn unless<T, E: Into<Failure>>(
         &self,
-        work: impl Future<Output = std::result::Result<T, E>>,
+        work: Pin<&mut impl Future<Output = std::result::Result<T, E>>>,
     ) -> Result<T> {
-        let mut work = pin!(work);
+        match self.or_stopped(work).await {
+            Ok(r) => r.map_err(Into::into),
+            Err(reason) => Err(error(reason)),
+        }
+    }
+
+    /// The same, and why it stopped.
+    pub(crate) async fn or_stopped<T>(
+        &self,
+        mut work: Pin<&mut impl Future<Output = T>>,
+    ) -> std::result::Result<T, Reason> {
         let mut asked = pin!(self.asked.notified());
         poll_fn(|cx| {
             if let Poll::Ready(r) = work.as_mut().poll(cx) {
-                return Poll::Ready(r.map_err(Into::into));
+                return Poll::Ready(Ok(r));
             }
             loop {
                 if let Some(r) = self.interrupt.get() {
-                    return Poll::Ready(Err(error(r)));
+                    return Poll::Ready(Err(r));
                 }
                 // A permit left from an earlier statement wakes this one for nothing.
                 match asked.as_mut().poll(cx) {

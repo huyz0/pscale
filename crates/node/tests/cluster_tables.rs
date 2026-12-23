@@ -1,0 +1,146 @@
+//! Tables placed in groups by their definitions, and waits for locks in groups that other nodes
+//! lead, as clients see them.
+
+#[path = "../../gateway/tests/support/client.rs"]
+mod client;
+#[path = "support/cluster.rs"]
+mod cluster;
+#[path = "support/nodes.rs"]
+mod nodes;
+#[path = "support/running.rs"]
+#[allow(dead_code)]
+mod running;
+
+use std::thread;
+use std::time::Duration;
+
+use client::Client;
+use nodes::Nodes;
+
+fn done(c: &mut Client, sql: &str) {
+    let answer = c.query(sql);
+    assert!(answer[0].starts_with("done"), "{sql}: {answer:?}");
+}
+
+/// `sql` fails with `code`, and says `says`.
+fn fails(c: &mut Client, sql: &str, code: &str, says: &str) {
+    let answer = c.query(sql);
+    let e = answer.iter().find(|l| l.starts_with("error"));
+    let e = e.unwrap_or_else(|| panic!("{sql}: {answer:?}"));
+    assert!(e.contains(code) && e.contains(says), "{sql}: {e}");
+}
+
+#[test]
+fn a_table_lies_in_the_group_it_names() {
+    let nodes = Nodes::spread("tables-named");
+    let mut c = nodes.client_of(2, "o");
+    for g in 1..=3 {
+        done(
+            &mut c,
+            &format!("create table t{g} (a int primary key) with (pscale.group = {g})"),
+        );
+        done(&mut c, &format!("insert into t{g} values ({g})"));
+    }
+    let answer = c.query("select t1.a, t2.a, t3.a from t1, t2, t3");
+    assert_eq!(answer[1], "row 1 | 2 | 3", "{answer:?}");
+    let no = "create table n (a int) with (pscale.group = 9)";
+    fails(&mut c, no, "C 22023", "the server has no group 9");
+    // One that is not spread has its anchor only, and is made after one that is.
+    let mut p = nodes.client(3);
+    done(&mut p, "create database one with anchor = 2");
+    let mut c = nodes.client_of(3, "one");
+    let there = "create table a (a int) with (pscale.group = 2)";
+    done(&mut c, there);
+    let not = "create table b (a int) with (pscale.group = 3)";
+    let says = "the database is not spread over groups";
+    fails(&mut c, not, "C 22023", says);
+    done(&mut c, "insert into a values (1)");
+}
+
+#[test]
+fn a_wait_in_another_group_ends_as_one_in_its_own_does() {
+    let nodes = Nodes::spread("tables-waits");
+    let mut a = nodes.client_of(1, "o");
+    for g in 2..=3 {
+        done(
+            &mut a,
+            &format!("create table t{g} (a int primary key, n int) with (pscale.group = {g})"),
+        );
+        done(&mut a, &format!("insert into t{g} values (1, 0)"));
+    }
+    let mut b = nodes.client_of(3, "o");
+    let (two, three) = ("update t2 set n = n + 1", "update t3 set n = n + 1");
+    // lock_timeout.
+    done(&mut a, "begin");
+    done(&mut a, two);
+    done(&mut b, "set lock_timeout = '50ms'");
+    fails(&mut b, two, "C 55P03", "lock timeout");
+    done(&mut b, "reset lock_timeout");
+    // A cancel.
+    let waits = |mut c: Client, sql: &str| {
+        c.send(b'Q', format!("{sql}\0").as_bytes());
+        assert!(!c.answers(Duration::from_millis(100)), "{sql} waits");
+        c
+    };
+    let mut b = waits(b, two);
+    b.cancel();
+    let answer = b.until_ready();
+    assert!(answer[0].contains("C 57014"), "{answer:?}");
+    // The lock.
+    let mut b = waits(b, two);
+    done(&mut a, "commit");
+    assert_eq!(b.until_ready(), ["done UPDATE 1", "ready I"]);
+    // A deadlock between tables that two nodes have: one of the two goes on.
+    done(&mut a, "begin");
+    done(&mut b, "begin");
+    done(&mut a, two);
+    done(&mut b, three);
+    let mut b = waits(b, two);
+    let a = thread::spawn(move || (a.query(three), a));
+    let theirs = b.until_ready();
+    let (ours, mut a) = a.join().unwrap();
+    let failed = [&ours, &theirs].map(|x| x[0].contains("C 40P01"));
+    assert!(failed[0] != failed[1], "{ours:?} {theirs:?}");
+    a.query("commit");
+    b.query("commit");
+    // One table got one more of each of the two transactions that committed.
+    let answer = a.query("select t2.n, t3.n from t2, t3");
+    assert_eq!(answer[1], "row 3 | 1", "{answer:?}");
+    // No queue has an entry left: this waits for nobody.
+    done(&mut b, "set lock_timeout = '1ms'");
+    done(&mut b, two);
+    done(&mut b, three);
+}
+
+#[test]
+fn rows_on_their_way_from_another_node_are_the_statements_to_pay_for() {
+    // A server that has a group which another node than the catalog's leads.
+    let (nodes, far) = (0..30)
+        .find_map(|i| {
+            let nodes = Nodes::spread_with(&format!("tables-memory{i}"), Some(120 << 10));
+            let far = (2..=3).find(|g| nodes.leader_of(*g) != nodes.leader())?;
+            Some((nodes, far))
+        })
+        .unwrap();
+    let mut c = nodes.client_of(1, "o");
+    for g in [1, far] {
+        let table = format!("create table t{g} (a int primary key, b text)");
+        done(&mut c, &format!("{table} with (pscale.group = {g})"));
+        for i in 0..6 {
+            let row = |n| format!("({}, '{}')", i * 40 + n, "x".repeat(1_000));
+            let rows: Vec<String> = (0..40).map(row).collect();
+            done(
+                &mut c,
+                &format!("insert into t{g} values {}", rows.join(",")),
+            );
+        }
+    }
+    let count = |g| format!("select count(*) from t{g} where b <> 'y'");
+    assert_eq!(c.query(&count(1))[1], "row 240");
+    // One chunk is worked on while the next is on its way.
+    fails(&mut c, &count(far), "C 53200", "out of memory");
+    let first = c.query(&format!(
+        "select a from t{far} where a < 40 order by a limit 1"
+    ));
+    assert_eq!(first[1], "row 0", "{first:?}");
+}

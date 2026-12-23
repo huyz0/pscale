@@ -4,12 +4,14 @@ SQL sessions over the stored catalog (decision OQ-57): the engine behind `pscale
 is a node's `Service`, `Session` one client's.
 
 - **A statement** begins in the session's block (`block.rs`, as `xact.c`), takes its view, and is
-  planned with the catalog at that view (`run.rs`). A query's batches go to the client as it takes
+  planned with the catalog at that view (`see.rs`, `run.rs`). A query's batches go to the client as it takes
   them (`rows.rs`), so a result is never held whole. One that reads a whole table or keeps rows
   moves the runtime's other tasks off its thread first.
 - **A write** (`dml.rs`, as `nodeModifyTable.c`) locks its table `Share` before its view, then runs
   its source, locks each row where it is now, checks it again if it changed (READ COMMITTED), and
   writes the row with every index entry.
+- **A table in another group** (a spread database, decision OQ-69) is read and written through `Txn::at`, whole
+  chunks and batches of rows a round trip; the chunk on its way counts against `query_memory`.
 - **Commands** (`command.rs`): transactions, settings, definitions. `guc.rs` has the settings:
   those that do something, and those that only steer Postgres's planner or upkeep, kept and shown.
 - **Stopping** (`stop.rs`): a cancel, `statement_timeout` and a shutdown set one flag; a running

@@ -9,6 +9,7 @@ use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::TypeKind;
 
 use super::default::default_text;
+use super::storage::storage;
 use super::syntax;
 use crate::bind::{inner, string};
 use crate::catalog::ColumnDef;
@@ -72,6 +73,8 @@ pub struct NewTable<'a> {
     pub primary_key: Option<KeyDef>,
     /// Its `UNIQUE` constraints, less those that repeat an earlier key.
     pub uniques: Vec<KeyDef>,
+    /// The group it is to lie in, `WITH (pscale.group = n)`; none if that is left to the server.
+    pub group: Option<u64>,
     /// The first feature not supported.
     refused: Option<SqlError>,
     stmt: &'a CreateStmt,
@@ -430,11 +433,7 @@ fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTab
             r.refuse(feature);
         }
     }
-    // fillfactor leaves room in a Postgres page: pgbench writes it, and here it means nothing.
-    let fillfactor = |n: &Node| matches!(inner(n), Some(N::DefElem(d)) if d.defname == "fillfactor" && d.defnamespace.is_empty());
-    if !c.options.iter().all(fillfactor) {
-        r.refuse("this storage parameter");
-    }
+    let group = storage(&c.options, &mut |feature| r.refuse(feature))?;
     for e in &c.table_elts {
         match inner(e) {
             Some(N::ColumnDef(d)) => r.column(d)?,
@@ -482,6 +481,7 @@ fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTab
         columns: r.columns,
         primary_key,
         uniques,
+        group,
         refused: r.refused,
         stmt: c,
         sql,
