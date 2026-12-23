@@ -141,12 +141,36 @@ fn a_read_beside_a_flush_has_no_lock_timeout() {
     });
 }
 
-/// On one worker thread, whether another task runs while a commit of session `who` syncs.
-fn others_run_beside(s: &Store, disk: &Disk, who: Option<u64>) -> bool {
-    others_run_beside_a_commit_of(s, disk, who, 1)
+/// A store whose flushes take a microsecond longer by its own clock than its syncs are told to.
+struct Timed {
+    disk: Disk,
+    clock: Steps,
+    s: Store,
+    sync: Duration,
 }
 
-fn others_run_beside_a_commit_of(s: &Store, disk: &Disk, who: Option<u64>, bytes: usize) -> bool {
+impl Timed {
+    fn new(micros: u64) -> Self {
+        let (disk, clock) = (Disk::default(), Steps::default());
+        let s = open_at(&disk, Default::default(), clock.clone());
+        let sync = Duration::from_micros(micros);
+        Timed {
+            disk,
+            clock,
+            s,
+            sync,
+        }
+    }
+
+    /// Whether another task runs while a commit of session `who` syncs.
+    fn others_run(&self, who: Option<u64>) -> bool {
+        others_run_beside_a_commit_of(self, who, 1)
+    }
+}
+
+/// On one worker thread.
+fn others_run_beside_a_commit_of(t: &Timed, who: Option<u64>, bytes: usize) -> bool {
+    let Timed { disk, s, .. } = t;
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .build()
@@ -154,7 +178,9 @@ fn others_run_beside_a_commit_of(s: &Store, disk: &Disk, who: Option<u64>, bytes
     let ran = Arc::<AtomicBool>::default();
     let (seen, flag) = (Arc::<AtomicBool>::default(), Arc::clone(&ran));
     let answer = Arc::clone(&seen);
+    let (clock, sync) = (t.clock.clone(), t.sync);
     disk.0.lock().unwrap().during_sync = Some(Box::new(move || {
+        clock.jump(sync);
         for _ in 0..200 {
             if flag.load(SeqCst) {
                 answer.store(true, SeqCst);
@@ -179,23 +205,37 @@ fn others_run_beside_a_commit_of(s: &Store, disk: &Disk, who: Option<u64>, bytes
     seen.load(SeqCst)
 }
 
-/// The only session at work syncs where it is; one of several hands the others' tasks over first.
+/// Where syncs are slow, the only session at work syncs where it is; one of several hands the
+/// others' tasks over first.
 #[test]
 fn only_a_lone_session_keeps_its_thread_while_it_syncs() {
-    let (disk, clock) = (Disk::default(), Steps::default());
-    let s = open_at(&disk, Default::default(), clock.clone());
-    assert!(others_run_beside(&s, &disk, Some(1)), "it only just came");
-    clock.jump(Duration::from_secs(2));
-    assert!(!others_run_beside(&s, &disk, Some(1)));
-    let large = others_run_beside_a_commit_of(&s, &disk, Some(1), 100 << 10);
+    let t = Timed::new(200);
+    assert!(t.others_run(Some(1)), "it only just came");
+    t.clock.jump(Duration::from_secs(2));
+    assert!(!t.others_run(Some(1)));
+    let large = others_run_beside_a_commit_of(&t, Some(1), 100 << 10);
     assert!(large, "a long write");
-    assert!(others_run_beside(&s, &disk, Some(2)), "another came");
-    assert!(others_run_beside(&s, &disk, Some(1)), "and it is back");
-    clock.jump(Duration::from_secs(2));
-    assert!(!others_run_beside(&s, &disk, Some(1)));
-    assert!(others_run_beside(&s, &disk, None), "nobody knows who");
-    clock.jump(Duration::from_secs(2));
-    assert!(others_run_beside(&s, &disk, None));
+    assert!(t.others_run(Some(2)), "another came");
+    assert!(t.others_run(Some(1)), "and it is back");
+    t.clock.jump(Duration::from_secs(2));
+    assert!(!t.others_run(Some(1)));
+    assert!(t.others_run(None), "nobody knows who");
+    t.clock.jump(Duration::from_secs(2));
+    assert!(t.others_run(None));
+}
+
+/// A session that others work beside hands them over too, unless the last flush was quick.
+#[test]
+fn a_flush_after_a_quick_one_keeps_its_thread() {
+    let mut t = Timed::new(199);
+    assert!(t.others_run(Some(1)), "nothing is known");
+    t.sync = Duration::from_micros(200);
+    assert!(!t.others_run(Some(2)));
+    t.sync = Duration::from_micros(199);
+    assert!(t.others_run(Some(1)), "the last was slow");
+    assert!(!t.others_run(Some(2)));
+    let large = others_run_beside_a_commit_of(&t, Some(1), 100 << 10);
+    assert!(large, "a long write");
 }
 
 /// Whether `scan` ends while another session is in the middle of a read of its own.

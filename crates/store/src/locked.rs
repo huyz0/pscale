@@ -1,0 +1,52 @@
+//! The store's lock while it is held.
+
+use std::ops::{Deref, DerefMut};
+use std::sync::RwLockWriteGuard;
+
+use crate::group::State;
+use crate::member::Member;
+use crate::store::Shared;
+
+/// The lock. What the node had to send meanwhile goes out once it is free.
+pub(crate) struct Locked<'a> {
+    pub(crate) state: Option<RwLockWriteGuard<'a, State>>,
+    pub(crate) all: &'a Shared,
+}
+
+const HELD: &str = "held until dropped";
+
+impl Deref for Locked<'_> {
+    type Target = State;
+    #[inline]
+    fn deref(&self) -> &State {
+        self.state.as_ref().expect(HELD)
+    }
+}
+
+impl DerefMut for Locked<'_> {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut State {
+        self.state.as_mut().expect(HELD)
+    }
+}
+
+impl Drop for Locked<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        if let Some(member) = &self.all.member {
+            self.post(member);
+        }
+    }
+}
+
+impl Locked<'_> {
+    fn post(&mut self, member: &Member) {
+        let out = std::mem::take(&mut self.io.out);
+        let asks = !self.io.asks.is_empty();
+        self.state = None;
+        member.send(&out);
+        if asks {
+            member.asked.notify_one();
+        }
+    }
+}

@@ -8,12 +8,14 @@ use std::sync::Arc;
 use pscale_catalog::TxnCatalog;
 use pscale_exec::memory::Reservation;
 use pscale_sql::utility::{Level, Mode};
-use pscale_store::{Ended, Limits, Store, Txn};
-use pscale_txn::{BeginOptions, Isolation};
+use pscale_store::{Ended, Txn};
+use pscale_txn::Isolation;
 use pscale_wire::{PgError, Severity, TxStatus};
 
 use crate::error::{Result, fail};
 use crate::guc::{Derived, Gucs, Saved};
+
+mod begin;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
@@ -204,24 +206,6 @@ impl Block {
         if self.state == State::Single {
             self.state = State::Implicit;
         }
-    }
-
-    /// The store's transaction, begun now if no statement needed it yet.
-    pub(crate) fn txn(&mut self, store: &Store, limits: Limits) -> Result<Arc<Txn>> {
-        if let Some(t) = &self.txn {
-            return Ok(Arc::clone(t));
-        }
-        let mut opts = BeginOptions::new(isolation(self.modes.level));
-        // RELEASE goes back to the mode from before its savepoint.
-        let outer = self.savepoints.iter().all(|s| s.modes.read_only);
-        opts.read_only = self.modes.read_only && outer;
-        let session = Some(self.session);
-        let txn = Arc::new(store.begin(opts, Limits { session, ..limits })?);
-        for s in &mut self.savepoints {
-            s.handle = Some(txn.savepoint()?);
-        }
-        self.txn = Some(Arc::clone(&txn));
-        Ok(txn)
     }
 
     /// The store's transaction, if a statement needed it.

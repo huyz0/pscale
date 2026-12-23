@@ -86,6 +86,44 @@ fn a_bucket_is_due_at_its_age() {
     assert!(e.fold_due(1));
 }
 
+/// A commit's writes, in one bucket and in two, are counted as if each had come alone.
+#[test]
+fn a_commit_of_many_rows_counts_as_its_writes_do() {
+    let key = |db: u64, i: u64| [db.to_be_bytes(), i.to_be_bytes()].concat().into();
+    let rows = |dbs: &[u64]| -> Vec<crate::Write> {
+        let row =
+            |db| (0..40u64).map(move |i| (key(db, i), (i % 7 > 0).then(|| [1; 9][..].into())));
+        dbs.iter().copied().flat_map(row).collect()
+    };
+    for dbs in [&[1][..], &[11], &[1, 11], &[1, 2]] {
+        let (mut list, mut each) = (engine(settings()), engine(settings()));
+        // Rows that are new, then the same rows.
+        for i in 1..=2 {
+            let ts = Timestamp::from_u64(i);
+            for e in [&mut list, &mut each] {
+                e.advance(at(100 * i));
+                e.logged(i);
+            }
+            list.apply_all(ts, rows(dbs)).unwrap();
+            for (key, value) in rows(dbs) {
+                each.apply(key, ts, value).unwrap();
+            }
+            let counts = |e: &Engine| {
+                let bucket = |b| {
+                    let b = e.data.bucket(b).unwrap();
+                    let active = b.parts.active();
+                    let ledger = format!("{:?}", b.ledger);
+                    (b.since, active.bytes(), active.versions(), ledger)
+                };
+                (e.memory_bytes(), bucket(1), bucket(2))
+            };
+            assert_eq!(counts(&list), counts(&each), "{dbs:?}");
+        }
+        let first = if dbs[0] == 11 { 2 } else { 1 };
+        assert_eq!(list.data.bucket(first).unwrap().since, at(100));
+    }
+}
+
 /// Past half of the memory's bound the largest bucket is folded, and no other.
 #[test]
 fn the_largest_bucket_is_due_when_memory_is_half_full() {

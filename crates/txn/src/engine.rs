@@ -10,7 +10,7 @@ use pscale_sim::{Clock, SimTime};
 use crate::keys::Keys;
 use crate::ssi::Ssi;
 use crate::txn::{State, Txn, WriteSet};
-use crate::{BeginOptions, CommitRecord, Isolation, TxnError, TxnId};
+use crate::{BeginOptions, CommitRecord, Isolation, TxnError, TxnId, Write};
 
 /// The engine's limits, settings of the database or cluster.
 #[derive(Clone, Copy, Debug)]
@@ -274,11 +274,33 @@ impl Engine {
         ts: Timestamp,
         value: Option<Box<[u8]>>,
     ) -> Result<(), ApplyError> {
-        let bucket = self.data.of_mut(&key);
+        self.note_first(&key);
+        self.data.apply(key, ts, value)
+    }
+
+    /// One commit's writes, in key order.
+    fn apply_all(&mut self, ts: Timestamp, writes: Vec<Write>) -> Result<(), ApplyError> {
+        debug_assert!(writes.is_sorted_by(|a, b| a.0 < b.0));
+        let (Some((first, _)), Some((last, _))) = (writes.first(), writes.last()) else {
+            return Ok(());
+        };
+        if self
+            .data
+            .is_one(Bound::Included(first), Bound::Included(last))
+        {
+            self.note_first(first);
+            return self.data.apply_sorted(ts, writes);
+        }
+        let mut writes = writes.into_iter();
+        writes.try_for_each(|(key, value)| self.apply(key, ts, value))
+    }
+
+    /// Notes the time if a write of `key` is the first of its bucket's active part.
+    fn note_first(&mut self, key: &[u8]) {
+        let bucket = self.data.of_mut(key);
         if bucket.parts.active().versions() == 0 {
             bucket.since = self.now;
         }
-        self.data.apply(key, ts, value)
     }
 
     /// Open transactions, for tests and metrics.

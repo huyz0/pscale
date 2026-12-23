@@ -8,11 +8,11 @@ use pscale_raft::{Index, NodeId, ProposeError, Term};
 use pscale_sim::SimTime;
 use pscale_txlog::{Applied, Batch, ConfigRequest, Dropped, GroupId, Host, Node, SealError};
 use pscale_txn::{RecordError, Replica, ReplicaHost, TxnId};
-use tokio::sync::Notify;
 
 use crate::StoreError;
 use crate::disk::StagedDisk;
 use crate::keys::Keys;
+use crate::waiter::Waiter;
 
 /// What the node asked of its runtime. A sole voter sends nothing and asks for no config record.
 #[derive(Debug, Default)]
@@ -123,10 +123,9 @@ pub(crate) struct Group {
     pub(crate) id: GroupId,
     pub(crate) replica: Replica,
     /// Whom to wake, by open transaction.
-    pub(crate) sessions: BTreeMap<TxnId, Arc<Notify>>,
+    pub(crate) sessions: BTreeMap<TxnId, Arc<Waiter>>,
     /// Commits in the log without an outcome yet, oldest first.
     pub(crate) committing: VecDeque<TxnId>,
-    pub(crate) outcomes: BTreeMap<TxnId, Result<(), StoreError>>,
     /// Scratch of [`Group::settle`].
     settled: Vec<(TxnId, Result<(), StoreError>)>,
     /// The term it serves in.
@@ -140,7 +139,6 @@ impl Group {
             replica,
             sessions: BTreeMap::new(),
             committing: VecDeque::new(),
-            outcomes: BTreeMap::new(),
             settled: Vec::new(),
             serving: None,
         }
@@ -167,15 +165,14 @@ impl Group {
         self.wake();
     }
 
-    /// Records a commit's outcome and wakes its session, if it still has one.
+    /// Tells a commit's session its outcome, if it still has one, and forgets it.
     fn file(&mut self, id: TxnId, outcome: Result<(), StoreError>) {
         // Nearly always the oldest: windows commit in order.
         if let Some(at) = self.committing.iter().position(|c| *c == id) {
             self.committing.remove(at);
         }
-        if let Some(n) = self.sessions.get(&id) {
-            self.outcomes.insert(id, outcome);
-            n.notify_one();
+        if let Some(w) = self.sessions.remove(&id) {
+            w.tell(outcome);
         }
     }
 
@@ -184,14 +181,14 @@ impl Group {
             return;
         };
         for id in e.take_woken() {
-            if let Some(n) = self.sessions.get(&id) {
-                n.notify_one();
+            if let Some(w) = self.sessions.get(&id) {
+                w.wake();
             }
         }
     }
 
     fn wake_all(&self) {
-        self.sessions.values().for_each(|n| n.notify_one());
+        self.sessions.values().for_each(|w| w.wake());
     }
 
     /// Whoever waits learns that the store stopped, a commit on its way that its outcome is
@@ -217,6 +214,8 @@ pub(crate) struct State {
     pub(crate) ticked: SimTime,
     /// A thread is writing a flush outside the lock.
     pub(crate) flushing: bool,
+    /// The last flush was quick.
+    pub(crate) quick: bool,
     /// The first record that a replica could not apply.
     fault: Option<RecordError>,
     /// The log or the replay failed: nothing is served until a restart.
@@ -233,6 +232,7 @@ impl State {
             shared_until: SimTime::ZERO,
             ticked: now,
             flushing: false,
+            quick: false,
             fault: None,
             stopped: false,
         }
@@ -297,7 +297,7 @@ impl State {
     }
 
     /// A session that waits for its commit, to write the next flush.
-    pub(crate) fn next_writer(&self) -> Option<&Arc<Notify>> {
+    pub(crate) fn next_writer(&self) -> Option<&Arc<Waiter>> {
         self.groups.iter().find_map(|g| {
             let mut ids = g.committing.iter();
             ids.find_map(|id| g.sessions.get(id))
@@ -306,10 +306,10 @@ impl State {
 
     /// Wakes one if there is something to write.
     pub(crate) fn hand_over(&self) {
-        if let Some(n) = self.next_writer()
+        if let Some(w) = self.next_writer()
             && (self.io.sync || self.node.has_open_window())
         {
-            n.notify_one();
+            w.hand_over();
         }
     }
 

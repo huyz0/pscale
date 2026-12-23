@@ -7,17 +7,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use pscale_clock::Timestamp;
-use pscale_txn::{
-    Commit, Current, Engine, Insert, Known, LockMode, Memory, Step, TxnError, TxnId, View,
-};
+use pscale_txn::{Current, Engine, Insert, Known, LockMode, Memory, Step, TxnError, TxnId, View};
 use tokio::runtime::{Handle, RuntimeFlavor};
-use tokio::sync::Notify;
 use tokio::time::sleep;
 
 use crate::chunk::fill;
 use crate::merge::is_known;
 use crate::pin::Pin;
 use crate::store::{Committing, Store};
+use crate::waiter::Waiter;
 use crate::{Chunk, StoreError};
 
 /// How long a transaction waits for a lock. They stand in for
@@ -65,11 +63,13 @@ pub enum Ended {
 pub struct Txn {
     pub(crate) store: Store,
     id: TxnId,
-    notify: Arc<Notify>,
+    waiter: Arc<Waiter>,
     limits: Mutex<Limits>,
     /// SSI tracks its reads, so each needs the store alone.
     tracked: bool,
     open: AtomicBool,
+    /// The store has nothing of it left.
+    forgotten: AtomicBool,
 }
 
 /// Runs `f`, which blocks the thread (a disk write, a long scan), letting the runtime move its
@@ -85,17 +85,18 @@ impl Txn {
     pub(crate) fn new(
         store: Store,
         id: TxnId,
-        notify: Arc<Notify>,
+        waiter: Arc<Waiter>,
         limits: Limits,
         tracked: bool,
     ) -> Self {
         Self {
             store,
             id,
-            notify,
+            waiter,
             limits: Mutex::new(limits),
             tracked,
             open: AtomicBool::new(true),
+            forgotten: AtomicBool::new(false),
         }
     }
 
@@ -124,14 +125,6 @@ impl Txn {
     /// Starts a statement: at READ COMMITTED the next [`Txn::view`] is a fresh snapshot.
     pub fn statement(&self) -> Result<(), StoreError> {
         self.now(|e, id| e.statement(id))
-    }
-
-    /// Starts a statement, and answers what it sees.
-    pub fn next_view(&self) -> Result<View, StoreError> {
-        self.now(|e, id| {
-            e.statement(id)?;
-            e.view(id)
-        })
     }
 
     /// What the statement sees.
@@ -293,19 +286,6 @@ impl Txn {
             .await
     }
 
-    /// Locks an object like [`Txn::lock_object`], then starts a statement, and answers what it sees:
-    /// all that the lock was waited for is in it, unless the transaction has one snapshot.
-    pub async fn lock_then_view(&self, key: &[u8], mode: LockMode) -> Result<View, StoreError> {
-        self.wait(Waits::Lock, |e, id| {
-            if let Step::Wait(n) = e.lock_object(id, key, mode)? {
-                return Ok(Step::Wait(n));
-            }
-            e.statement(id)?;
-            e.view(id).map(Step::Done)
-        })
-        .await
-    }
-
     /// Locks the row `view` saw under `key`, where it is now ([`Engine::lock_current`]).
     pub async fn lock_current(
         &self,
@@ -373,17 +353,16 @@ impl Txn {
         if !self.open.swap(false, Ordering::Relaxed) {
             return Err(StoreError::Txn(TxnError::NoSuchTxn));
         }
-        if let Some(c) = self.store.submit(self.id)? {
-            return Ok(match c {
-                Commit::RolledBack => Ended::RolledBack,
-                Commit::Done(_) | Commit::Pending(_) => Ended::Committed,
-            });
-        }
+        let mut now = self.store.commit(self.id, &self.waiter)?;
         loop {
-            match self.store.outcome(self.id) {
-                Committing::Done(r) => return r.map(|()| Ended::Committed),
-                Committing::Wait => self.notify.notified().await,
+            match now {
+                Committing::Done(r) => {
+                    self.forgotten.store(true, Ordering::Relaxed);
+                    return r;
+                }
+                Committing::Wait => self.waiter.woken().await,
             }
+            now = self.store.outcome(&self.waiter);
         }
     }
 
@@ -391,6 +370,7 @@ impl Txn {
     pub fn rollback(&self) {
         if self.open.swap(false, Ordering::Relaxed) {
             self.store.end(self.id, true);
+            self.forgotten.store(true, Ordering::Relaxed);
         }
     }
 
@@ -414,7 +394,7 @@ impl Txn {
         }
         if waits == Waits::Commit {
             loop {
-                self.notify.notified().await;
+                self.waiter.woken().await;
                 if let Some(v) = attempt()? {
                     return Ok(v);
                 }
@@ -434,7 +414,7 @@ impl Txn {
                         checked = true;
                         continue;
                     }
-                    () = self.notify.notified() => {}
+                    () = self.waiter.woken() => {}
                 }
                 if let Some(v) = attempt()? {
                     return Ok(v);
@@ -485,6 +465,8 @@ pub(crate) fn check_key(key: &[u8]) {
 
 impl Drop for Txn {
     fn drop(&mut self) {
-        self.store.end(self.id, *self.open.get_mut());
+        if !*self.forgotten.get_mut() {
+            self.store.end(self.id, *self.open.get_mut());
+        }
     }
 }

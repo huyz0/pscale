@@ -221,7 +221,7 @@ impl crate::ops::RowCursor for Encoded {
 }
 
 /// Schemas of every column order, runs of up to 12 fixed-width columns
-/// first (the decoder reads at most 8 by their null byte), decoded a
+/// first (the decoder reads at most 8 by their null byte, from the 65th row of a batch), decoded a
 /// batch at a time from a cursor: the values, nulls included, are the
 /// input's, the batches split anywhere.
 #[test]
@@ -244,7 +244,7 @@ fn rows_decode_in_batches_whatever_the_column_order() {
             s.push(rng.pick(&all));
         }
         let wanted: Vec<bool> = s.iter().map(|_| !rng.chance(4)).collect();
-        let n = 1 + rng.below(90) as usize;
+        let n = 1 + rng.below(300) as usize;
         let rows: Vec<Vec<Datum>> = (0..n)
             .map(|_| {
                 s.iter()
@@ -271,7 +271,7 @@ fn rows_decode_in_batches_whatever_the_column_order() {
         let mut done = 0;
         while done < n {
             let mut cols = columns(&s);
-            let max = 1 + rng.below(40) as usize;
+            let max = 1 + rng.below(150) as usize;
             let (got, end) = d.rows(&mut cursor, &mut cols, max).unwrap();
             d.finish(&mut cols);
             assert_eq!(end, got < max, "seed {seed}");
@@ -293,6 +293,19 @@ fn rows_decode_in_batches_whatever_the_column_order() {
             done += got;
         }
     }
+}
+
+/// Decodes `bad` as the first row of a batch, and behind so many `good` ones that the leading
+/// columns are read by their offsets: the error of both.
+fn refused(good: &[u8], bad: &[u8], schema: &[Field]) -> SqlState {
+    let all = vec![true; schema.len()];
+    let first = decode_into(bad, schema, &all, &mut columns(schema)).unwrap_err();
+    let mut rows = vec![good.to_vec(); 70];
+    rows.push(bad.to_vec());
+    let mut d = Decoder::new(schema, &all).unwrap();
+    let later = d.rows(&mut Encoded(rows, 0), &mut columns(schema), 100);
+    assert_eq!(first.state, later.unwrap_err().state);
+    first.state
 }
 
 /// Nine fixed-width columns, then a string: every cut of a row, nulls in
@@ -324,9 +337,8 @@ fn a_cut_row_with_a_fixed_prefix_is_an_error() {
             assert_eq!(format!("{:?}", cols[c].datum(0)), format!("{want:?}"));
         }
         for cut in 0..good.len() {
-            let e = decode_into(&good[..cut], &schema, &all, &mut columns(&schema)).unwrap_err();
             assert_eq!(
-                e.state,
+                refused(&good, &good[..cut], &schema),
                 SqlState::DataCorrupted,
                 "nulls {nulls:b} cut {cut}"
             );
@@ -346,9 +358,9 @@ fn a_bad_boolean_in_the_fixed_prefix_is_an_error() {
     let mut buf = Vec::new();
     let row = [Datum::Bool(true), Datum::Int4(5), Datum::Text("x".into())];
     encode(&row, &schema, &mut buf).unwrap();
+    let good = buf.clone();
     buf[3] = 2; // count, bitmap, then the boolean
-    let e = decode_into(&buf, &schema, &[true; 3], &mut columns(&schema)).unwrap_err();
-    assert_eq!(e.state, SqlState::DataCorrupted);
+    assert_eq!(refused(&good, &buf, &schema), SqlState::DataCorrupted);
 }
 
 /// Bytes that are no address, alone and in an array: bits past the width, bits of the host in a

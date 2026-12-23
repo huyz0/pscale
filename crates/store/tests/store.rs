@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use common::{Disk, begin, begin_with, dump, key, open, open_with, run};
 use pscale_sim::Entropy;
-use pscale_store::{Chunk, Ended, Limits, Settings, Store, StoreError};
+use pscale_store::{Chunk, Ended, Limits, Settings, Start, Store, StoreError};
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead};
 use pscale_txn::LockMode::{NoKeyUpdate, Share, Update};
 use pscale_txn::{Current, Insert, TxnError};
@@ -107,13 +107,17 @@ fn a_view_taken_with_a_lock_has_what_the_lock_waited_for() {
             w.lock_object(b"object x", Update).await.unwrap();
             w.lock_object(&key("a"), Update).await.unwrap();
             w.write(&key("a"), Some(b"2")).unwrap();
-            let (view, ended) = tokio::join!(r.lock_then_view(b"object x", Share), async {
+            let lock = Start {
+                lock: Some((b"object x", Share)),
+                version_of: &key("a"),
+            };
+            let (view, ended) = tokio::join!(r.start(lock), async {
                 tokio::task::yield_now().await;
                 w.commit().await
             });
             assert_eq!(ended, Ok(Ended::Committed));
             let a = key("a");
-            let seen = r.read(view.unwrap(), &a, |v| v.map(<[u8]>::to_vec));
+            let seen = r.read(view.unwrap().view, &a, |v| v.map(<[u8]>::to_vec));
             assert_eq!(seen.await.unwrap().unwrap(), sees, "{level:?}");
             let mut late = Box::pin(lock_alone(&s));
             let blocked = tokio::time::timeout(Duration::from_millis(5), &mut late).await;

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::ops::Bound;
 use std::sync::Arc;
 
-use pscale_bucket::{ApplyError, Entry, Frozen, Parts, VersionRef, View as Files};
+use pscale_bucket::{ApplyError, Entry, Frozen, Parts, VersionRef, View as Files, Write};
 use pscale_clock::Timestamp;
 use pscale_fold::{Installed, Ledger};
 use pscale_sim::SimTime;
@@ -309,6 +309,25 @@ impl Data {
         let grown = b.parts.bytes() - before;
         self.bytes += grown;
         Ok(())
+    }
+
+    /// Applies one commit's writes, in key order and of one bucket.
+    pub(super) fn apply_sorted(
+        &mut self,
+        ts: Timestamp,
+        writes: Vec<Write>,
+    ) -> Result<(), ApplyError> {
+        let Some((first, _)) = writes.first() else {
+            return Ok(());
+        };
+        let index = self.log_index;
+        let b = self.of_mut(first);
+        let before = b.parts.bytes();
+        let done = b.parts.apply_sorted(ts, writes);
+        b.ledger.commit(index);
+        let grown = b.parts.bytes() - before;
+        self.bytes += grown;
+        done
     }
 
     /// The version of `key` visible at `ts`.

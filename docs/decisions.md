@@ -1980,7 +1980,7 @@ a statement run, and how is the catalog stored and kept consistent with concurre
 - **Where statements run:** on the I/O runtime's worker threads, whose stacks are `STACK_BYTES`. A
   scan past its first chunk, a query that took long last time (OQ-71), a flush and a wait inside the
   executor tell the runtime to move its other tasks to another thread (`block_in_place`). A small flush of the only session that
-  began a transaction in the last second does not: the move cost about 65 µs of CPU, more than a
+  began a transaction in the last second does not, nor one after a quick one (OQ-71): the move cost about 65 µs of CPU, more than a
   sync on this machine's disk (`nobarrier`), and nobody else has work (provisional). The separate executor pool of architecture §4
   comes with morsel scheduling.
 - **Portals:** an executing query owns what it reads (plan, parameters, source) and its **view**: the
@@ -3066,10 +3066,17 @@ what has to change?
   operations each. It stops at the first that must wait or has another answer; that one is asked for alone and
   the list goes on behind it, so effects and errors come row by row, as Postgres's do.
 - **A record moves into memory** where it commits: its keys and values are not copied again, and a
-  key with one version keeps it beside the key (`SmallVec`).
+  key with one version keeps it beside the key (`SmallVec`). The writes of one commit come in key order: rows that are
+  neighbours in the memtable too are found by walking on from one to the next, not each from the top.
 - **A prepared write takes its table lock and its view in one step,** since it knows the table before it reads the
   catalog; the catalog is then read once, not before and after the lock. Not with one snapshot for the
   transaction, which Postgres takes before the lock.
+- **A transaction begins with its first statement in one turn at the store's lock:** begin, table lock, view and the
+  catalog's version, which were four. A commit is handed to the log and flushed in one turn, and a session that
+  waits for another's flush is told the outcome where it waits, without a turn of its own.
+- **A flush keeps its thread if the last one took at most 200 µs,** also with other sessions at work: they wait
+  for less than handing them to another thread costs. On slower disks OQ-57's rule stays: only a session alone at
+  work keeps it.
 - **A query hands the thread over by how long it took last time,** not by its shape alone: one that may take long
   does it unless all of its last run took under 200 µs. The plan keeps that bit.
 - **SSI finds writers in a scanned range by asking each transaction it tracks,** not from an index over all pending
@@ -3085,16 +3092,26 @@ what has to change?
   each, the servers taking turns, with a thin-LTO build. One client: 10,000 rows copied, updated and deleted 0.38; 100 rows
   inserted 0.67, updated 0.70, deleted 1.18; one row inserted 1.06, updated 1.04, deleted 1.15; pgbench's
   transaction 0.99. Eight clients: one row 1.06 to 1.18, pgbench's 1.10; 100 rows inserted 0.79, updated 1.03,
-  deleted 1.59 `[code]`. What is left: a deleted row is looked for three times in the memtable, and sessions
-  queue at the store's one lock.
-- Never handing the runtime's other tasks away before a small flush (`block_in_place`) saved only 5%
-  with 8 and 32 clients, so OQ-57's rule stays `[code]`.
+  deleted 1.59 `[code]`. That was before the walk at commit, the single turns and the flush that keeps its
+  thread; the build as shipped with them is in the
+  [part's evidence](milestones/M3/writes/VERIFIED.md).
+- `benches/memtable.rs`, 100 rows of one commit: neighbours 9.4 → 5.0 µs, spread out 20 → 14 µs, new ones 24 µs
+  either way `[code]`.
+- A flush that keeps its thread: an update of one row with two clients 2.37 → 1.25 of Postgres's CPU, with eight
+  1.36 → 1.21; an insert with eight 1.16 → 1.03 `[code]`. An earlier try found only 5%, before the rest was cut.
+- One turn for the start of a transaction, with a one-row read that makes no table of offsets: a deletion with eight clients
+  1.20 → 1.03, an update 1.13 → 1.06 `[code]`. The outcome told where it is waited for: no difference beyond the
+  noise; kept because it is less code under the lock.
+- System calls a transaction of one row are Postgres's, with one client and with eight: writes, syncs, sends and
+  futexes `[code]`.
 
 **Not chosen**
 - *An ordered tree with cheaper nodes* (an adaptive radix tree): still one descent for each of four structures,
   and only SSI's range question used the order.
 - *Locks in the memtable's versions,* as Postgres keeps them in the tuple: a row in the files has no version in
   memory, and one that is only locked would have to be brought there.
+- *Keys of up to 38 bytes inside the memtable's tree nodes* instead of behind a pointer: a point read 4% faster, a
+  scan 6% slower `[code]`.
 
 **Reopen if:** SERIALIZABLE range scans beside thousands of open transactions spend over 5% of their time looking
 for writers; or a node's open transactions hold tens of millions of keys.

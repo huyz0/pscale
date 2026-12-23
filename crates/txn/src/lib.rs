@@ -96,8 +96,7 @@ impl<T> Step<T> {
     }
 }
 
-/// One write: a key and its new value, `None` for a delete.
-pub type Write = (Box<[u8]>, Option<Box<[u8]>>);
+pub use pscale_bucket::Write;
 
 /// A transaction's buffered writes, logged as one record at commit.
 #[derive(Clone, Debug, PartialEq, Eq)]

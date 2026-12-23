@@ -20,6 +20,7 @@ use crate::chunk::{CHUNK_BYTES, CHUNK_ROWS, Chunk};
 use crate::disk::{SPARE_BYTES, SharedDisk, StagedDisk};
 use crate::merge::{Merge, range};
 use crate::store::Committing;
+use crate::waiter::Waiter;
 use crate::{BoxedAead, Keys, Settings, Store, StoreError};
 
 #[test]
@@ -136,10 +137,38 @@ fn a_log_without_its_key_does_not_open() {
 #[test]
 fn who_asks_a_stopped_store_for_a_commit_does_not_wait() {
     let s = common::open(&common::Disk::default());
-    assert!(matches!(s.outcome(99), Committing::Wait));
+    assert!(matches!(s.outcome(&Waiter::default()), Committing::Wait));
     s.lock().stop();
-    let r = s.outcome(99);
+    let r = s.outcome(&Waiter::default());
     assert!(matches!(r, Committing::Done(Err(StoreError::Unknown))));
+}
+
+/// A session that was asked for the next flush and then learns that its own commit is done asks the
+/// next one, who would wait for ever.
+#[test]
+fn who_need_not_write_the_next_flush_hands_it_on() {
+    common::run(async {
+        let s = common::open(&common::Disk::default());
+        let t = common::begin(&s, ReadCommitted);
+        t.write(&common::key("a"), Some(b"1")).unwrap();
+        s.lock().flushing = true;
+        let mut commit = std::pin::pin!(t.commit());
+        let short = Duration::from_millis(20);
+        let waits = tokio::time::timeout(short, &mut commit).await;
+        assert!(waits.is_err(), "another flushes");
+        s.lock().flushing = false;
+        let other = Waiter::default();
+        other.tell(Ok(()));
+        assert!(matches!(s.outcome(&other), Committing::Done(Ok(_))));
+        let waits = tokio::time::timeout(short, &mut commit).await;
+        assert!(waits.is_err(), "nobody was asked");
+        let other = Waiter::default();
+        other.hand_over();
+        other.tell(Ok(()));
+        assert!(matches!(s.outcome(&other), Committing::Done(Ok(_))));
+        let done = tokio::time::timeout(Duration::from_secs(10), commit).await;
+        assert!(done.expect("it was asked").is_ok());
+    });
 }
 
 #[test]

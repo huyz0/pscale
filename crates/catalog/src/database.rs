@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, SqlState};
 use pscale_sql::Catalog;
-use pscale_store::{Limits, Store, Txn};
-use pscale_txn::{BeginOptions, Isolation, LockMode, View};
+use pscale_store::{Limits, Sight, Start, Store, Txn};
+use pscale_txn::{BeginOptions, Isolation, LockMode};
 
 use crate::Error;
 use crate::snapshot::Snapshot;
@@ -115,10 +115,38 @@ impl Database {
         Ok(txn.lock_object(&key, mode).await?)
     }
 
-    /// Locks the table `id`, then starts a statement of `txn`, and answers what it sees.
-    pub async fn lock_then_view(&self, txn: &Txn, id: u32, mode: LockMode) -> Result<View, Error> {
-        let key = TABLES.key(self.id, &[id_datum(id)])?;
-        Ok(txn.lock_then_view(&key, mode).await?)
+    /// Begins a transaction with its first statement, which locks a table first if it gives one.
+    /// No [`Sight`] if that lock has to be waited for: [`Database::start`] does.
+    pub fn begin_with(
+        &self,
+        opts: BeginOptions,
+        limits: Limits,
+        lock: Option<(u32, LockMode)>,
+    ) -> Result<(Txn, Option<Sight>), Error> {
+        let key = self.lock_key(lock)?;
+        Ok(self.store.begin_with(opts, limits, self.first(&key))?)
+    }
+
+    /// Starts a statement of `txn`, locking a table first if it gives one, and answers what it
+    /// sees.
+    pub async fn start(&self, txn: &Txn, lock: Option<(u32, LockMode)>) -> Result<Sight, Error> {
+        let key = self.lock_key(lock)?;
+        Ok(txn.start(self.first(&key)).await?)
+    }
+
+    fn lock_key(
+        &self,
+        lock: Option<(u32, LockMode)>,
+    ) -> Result<Option<(Vec<u8>, LockMode)>, Error> {
+        let key = |(id, mode)| Ok((TABLES.key(self.id, &[id_datum(id)])?, mode));
+        lock.map(key).transpose()
+    }
+
+    fn first<'a>(&'a self, lock: &'a Option<(Vec<u8>, LockMode)>) -> Start<'a> {
+        Start {
+            lock: lock.as_ref().map(|(key, mode)| (&key[..], *mode)),
+            version_of: &self.version_key,
+        }
     }
 
     fn cached(&self) -> Arc<Snapshot> {
@@ -131,9 +159,13 @@ impl Database {
         Ok(self.store.begin(opts, Limits::default())?)
     }
 
-    /// The committed catalog that `view` of `txn` sees.
-    async fn committed(&self, txn: &Txn, view: View) -> Result<Arc<Snapshot>, Error> {
-        let version = txn.version_at(view, &self.version_key).await?.as_u64();
+    /// The committed catalog that a statement of `txn` sees.
+    async fn committed(&self, txn: &Txn, sight: Sight) -> Result<Arc<Snapshot>, Error> {
+        let view = sight.view;
+        let version = match sight.version {
+            Some(v) => v.as_u64(),
+            None => txn.version_at(view, &self.version_key).await?.as_u64(),
+        };
         let cached = self.cached();
         if cached.version() == version {
             return Ok(cached);
@@ -161,7 +193,7 @@ impl Database {
         }
         let reader = self.reader()?;
         let view = reader.view()?;
-        self.committed(&reader, view).await
+        self.committed(&reader, view.into()).await
     }
 }
 
@@ -194,7 +226,7 @@ impl TxnCatalog {
         self.changes > 0
     }
 
-    /// The catalog for a statement of `txn` whose view is `view`. With `one_snapshot`, at
+    /// The catalog for a statement of `txn` that sees `sight`. With `one_snapshot`, at
     /// REPEATABLE READ and SERIALIZABLE, names are looked up in the newest catalog, and an
     /// index committed after the snapshot, or made by the transaction itself, is kept up to
     /// date but not read: it may lack rows that the snapshot sees.
@@ -202,12 +234,14 @@ impl TxnCatalog {
         &mut self,
         db: &Database,
         txn: &Txn,
-        view: View,
+        sight: impl Into<Sight>,
         one_snapshot: bool,
     ) -> Result<Arc<Snapshot>, Error> {
+        let sight = sight.into();
         if !one_snapshot && self.changes == 0 {
-            return db.committed(txn, view).await;
+            return db.committed(txn, sight).await;
         }
+        let view = sight.view;
         let snapshot = view.ts().as_u64();
         loop {
             let committed = if one_snapshot {

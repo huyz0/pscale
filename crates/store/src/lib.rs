@@ -24,14 +24,17 @@ mod error;
 mod files;
 mod group;
 mod keys;
+mod locked;
 mod member;
 mod merge;
 mod pin;
 mod rows;
+mod sight;
 mod store;
 #[cfg(test)]
 mod tests;
 mod txn;
+mod waiter;
 
 pub use chunk::Chunk;
 pub use error::StoreError;
@@ -40,5 +43,6 @@ pub use files::FileSettings;
 pub use keys::{BoxedAead, Keys};
 pub use member::{Cluster, Peers};
 pub use pin::Pin;
+pub use sight::{Sight, Start};
 pub use store::{GroupSettings, Settings, Store};
 pub use txn::{Ended, Limits, Txn, blocking};
