@@ -11,6 +11,9 @@ use pscale_txn::{LockMode, Probe, Seek};
 use three::*;
 use txns::*;
 
+/// The database of every key.
+const DB: u64 = pscale_txn::SPREAD | 10;
+
 /// Many wait for one row: what a round of all their searches takes is spread over many looks.
 #[test]
 fn a_hot_row_does_not_hold_up_its_leader() {

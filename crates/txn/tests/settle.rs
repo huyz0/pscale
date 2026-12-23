@@ -2,17 +2,19 @@
 
 mod bench;
 
+use std::ops::{Bound, ControlFlow};
 use std::time::Duration;
 
 use bench::*;
 use pscale_clock::{Bounds, Timestamp};
 use pscale_sim::SimTime;
 use pscale_txn::{
-    Commit, Current, Insert, LockMode, Memory, RowLock, Settings, Standing, Step, TxnError, TxnId,
-    WaitPolicy,
+    Commit, Current, Engine, Insert, LockMode, Memory, RowLock, Settings, Standing, Step, TxnError,
+    TxnId, WaitPolicy,
 };
 
-const SPREAD: u64 = 7;
+const SPREAD: u64 = pscale_txn::SPREAD | 7;
+const INSIDE: u64 = 7;
 const ERROR: Duration = Duration::from_millis(5);
 
 fn key(db: u64, k: u8) -> Vec<u8> {
@@ -22,7 +24,6 @@ fn key(db: u64, k: u8) -> Vec<u8> {
 /// An engine whose clock may be 5 ms wrong, at 100 ms.
 fn bench() -> Bench {
     let mut b = Bench::with(Settings::default());
-    b.e.set_spread(SPREAD, true);
     at(&mut b, 100_000);
     b
 }
@@ -110,14 +111,11 @@ fn a_deleted_row_is_not_reported_gone_before_that() {
 #[test]
 fn a_database_inside_one_group_waits_for_nothing() {
     let mut b = bench();
-    let k = key(SPREAD + 1, 1);
+    let k = key(INSIDE, 1);
     let (_, _, told) = put(&mut b, &k, Some(b"1"));
     assert!(told);
     let r = b.begin(RC);
     assert_eq!(b.read(r, &k), one());
-    // Nor does one that is spread no more.
-    b.e.set_spread(SPREAD, false);
-    assert!(put(&mut b, &key(SPREAD, 1), Some(b"1")).2);
 }
 
 #[test]
@@ -147,7 +145,6 @@ fn an_outcome_waits_too() {
 #[test]
 fn without_a_bound_a_spread_database_takes_no_writes() {
     let mut b = Bench::with(Settings::default());
-    b.e.set_spread(SPREAD, true);
     for prepare in [false, true] {
         let t = b.begin(RC);
         b.write(t, &key(SPREAD, 1), Some(b"1"));
@@ -172,6 +169,79 @@ fn a_leader_deposed_while_it_waits_does_not_know() {
     at(&mut b, 200_000);
     assert!(settled(&mut b).is_empty());
     let mut other = bench();
-    put(&mut other, &key(SPREAD + 1, 1), Some(b"1"));
+    put(&mut other, &key(INSIDE, 1), Some(b"1"));
     assert_eq!(b.e.memory_bytes(), other.e.memory_bytes(), "nothing held");
+}
+
+/// AC-50: a table's lock may lie in another group than the catalog's rows and be free before them.
+#[test]
+fn a_read_of_the_newest_waits_for_every_writer_in_doubt() {
+    let mut b = bench();
+    let (k, inside) = (key(SPREAD, 1), key(INSIDE, 1));
+    let (w, own) = (b.begin(RC), b.begin(RC));
+    b.write(w, &k, Some(b"1"));
+    let r = b.begin(RC);
+    let after = [&k[..], &[0]].concat();
+    let end = key(SPREAD, 9);
+    let scan = |b: &mut Bench, from: Bound<&[u8]>| {
+        let mut rows = 0;
+        let r = b.e.scan_latest(r, from, Bound::Excluded(&end), |_, _| {
+            rows += 1;
+            ControlFlow::Continue(())
+        });
+        r.unwrap().map(|m| (m.has(), rows))
+    };
+    // Whoever has not asked to commit may still change its mind.
+    assert_eq!(b.e.wait_for_newest(r, &k), Ok(Step::Done(())));
+    assert_eq!(scan(&mut b, Bound::Included(&k)), Step::Done((Some(()), 0)));
+    let p = b.prepare(w, 9);
+    assert_eq!(b.e.wait_for_newest(r, &k), Ok(Step::Wait(w)));
+    assert_eq!(b.e.wait_for_newest(r, &after), Ok(Step::Done(())));
+    assert_eq!(scan(&mut b, Bound::Included(&k)), Step::Wait(w));
+    // So does a chunk of a scan that files are part of.
+    let range = pscale_sst::KeyRange::new(&k, &end);
+    let mut c = pscale_bucket::Chunk::default();
+    let chunk = b.e.scan_chunk(r, Engine::newest(), &range, &mut c);
+    assert!(matches!(chunk, Ok(Step::Wait(n)) if n == w));
+    assert_eq!(scan(&mut b, Bound::Excluded(&k)), Step::Done((Some(()), 0)));
+    // Its outcome is known here, and may not be shown yet.
+    b.e.resolve(outcome(w, 9, Some(p.ts)), 10).unwrap();
+    assert_eq!(b.e.wait_for_newest(r, &k), Ok(Step::Wait(w)));
+    at(&mut b, 200_000);
+    assert!(b.e.take_woken().contains(&r));
+    assert_eq!(b.e.wait_for_newest(r, &k), Ok(Step::Done(())));
+    assert_eq!(scan(&mut b, Bound::Included(&k)), Step::Done((Some(()), 1)));
+    // One's own writes are no doubt, nor is anything in a database inside one group: there the
+    // lock that guards a row is let go with it.
+    b.write(own, &k, Some(b"2"));
+    assert_eq!(b.e.wait_for_newest(own, &k), Ok(Step::Done(())));
+    let w = b.begin(RC);
+    b.write(w, &inside, Some(b"1"));
+    b.prepare(w, 11);
+    assert_eq!(b.e.wait_for_newest(r, &inside), Ok(Step::Done(())));
+}
+
+/// Without a bound a spread database is read all the same: every clock is past a commit once so much
+/// time went by as any may be ahead.
+#[test]
+fn without_a_bound_what_others_committed_is_shown_later() {
+    let mut other = bench();
+    let k = key(SPREAD, 1);
+    let t = other.begin(RC);
+    other.write(t, &k, Some(b"1"));
+    let p = other.prepare(t, 9);
+    let mut b = Bench::with(Settings::default());
+    let late = Settings::default().max_offset * 6;
+    let now = |micros: u64| SimTime::from_nanos(micros * 1_000);
+    // By a clock that is far behind.
+    b.e.advance(now(3_000));
+    b.e.replay_prepare(p.clone(), 9);
+    b.e.resolve(outcome(t, 9, Some(p.ts)), 10).unwrap();
+    let r = b.begin_at(RC);
+    for since in [now(3_000), now(3_000) + late] {
+        b.e.advance(since);
+        assert!(matches!(b.e.wait_for_newest(r, &k), Ok(Step::Wait(_))));
+    }
+    b.e.advance(now(3_001) + late);
+    assert_eq!(b.e.wait_for_newest(r, &k), Ok(Step::Done(())));
 }

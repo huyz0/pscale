@@ -20,6 +20,7 @@ impl Engine {
         ts: Timestamp,
     ) -> Result<Memory<()>, TxnError> {
         let opts = self.active(id)?.opts;
+        self.reached(db);
         if opts.isolation == Isolation::Serializable {
             return Err(self.fail(id, TxnError::SerializableAcrossGroups));
         }
@@ -51,7 +52,7 @@ impl Engine {
     /// The oldest snapshot `txn.snapshot_keep` keeps things for, seen here or not.
     pub(super) fn kept_from(&self) -> Option<Timestamp> {
         let keep = self.settings.snapshot_keep;
-        if keep.is_zero() {
+        if keep.is_zero() || !self.has_spread() {
             return None;
         }
         let now = Hlc::new(self.settings.max_offset).now(&Now(self.now));

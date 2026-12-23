@@ -85,9 +85,7 @@ impl Engine {
         } else if self.is_serializable(id) {
             Some(TxnError::SerializableAcrossGroups)
         } else {
-            // A new leader's floor and a snapshot's limit together: no true clock leads here.
-            let far = self.hlc.last() > self.ahead(44);
-            far.then_some(TxnError::ClockTooFar)
+            self.is_far_ahead().then_some(TxnError::ClockTooFar)
         };
         if let Some(e) = refused.filter(|_| self.active(id).is_ok()) {
             let err = self.fail(id, e);
@@ -146,8 +144,6 @@ impl Engine {
 
     /// A prepare in the log's entry at `index` that this node did not append as the leader it is.
     pub fn replay_prepare(&mut self, p: Prepare, index: u64) {
-        // Whoever leads next must know before the runtime says so again.
-        self.note_spread(p.first_key().unwrap_or_default());
         self.raise_floor(p.ts);
         let id = self.fresh_id();
         let mut txn = Txn::new(BeginOptions::new(Isolation::ReadCommitted));

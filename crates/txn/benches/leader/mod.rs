@@ -15,8 +15,7 @@ use pscale_txlog::{
 };
 use pscale_txn::Replica;
 
-/// The database whose rows are written.
-pub const DB: u64 = 11;
+pub(crate) use crate::DB;
 /// With the database that outcomes are logged under.
 const DBS: [u64; 2] = [0, DB];
 

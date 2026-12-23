@@ -58,10 +58,11 @@ buckets' memory, and the `Replica` that puts it on a txlog group.
   in the group fails at once; one over groups is searched for with `take_probes` and
   `receive_probe`, and its victim comes by `take_deadlocked`. A transaction may wait in one group at a time.
 - **Commit wait:** `advance_within` gives the clock's error. A commit of a database that is
-  `set_spread` is told and shown once every clock is past it, and a new leader serves once that holds
-  for all it replayed. Without an error bound such a database accepts no writes (`58000`), and a new
-  leader that replayed a commit of one serves no database of its group until it has a bound; so all
-  of a group's databases share the wait of a failover.
+  spread (`is_spread`: bit 47 of its id) is told and shown once every clock is past it, and a new leader
+  serves once that holds for all it replayed; so all of a group's databases share the wait of a failover.
+  Without an error bound such a database accepts no writes (`58000`), and every clock counts as past a
+  commit six `max_offset` after it was seen. Reads of the newest version wait too
+  (`wait_for_newest`): a table's lock may lie in another group and be free before its catalog rows.
 - **Waits are values:** an operation returns `Step::Wait(txn)`; `take_woken` lists who may retry.
 
 Not here: multi-group timestamp ordering, SIREAD summarisation (coarser locks under

@@ -121,12 +121,14 @@ pub struct World {
 
 impl World {
     pub fn new(seed: u64) -> Self {
+        SPREAD.set(false);
         Self::with(seed, None, Duration::ZERO)
     }
 
     /// Some transactions prepare for a commit with other groups.
     pub fn spread(seed: u64) -> Self {
-        // Half of them keep things for snapshots they have not seen.
+        SPREAD.set(true);
+        // Half of them keep little for snapshots they have not seen.
         let keep = Duration::from_millis(500 * (1 - seed % 2));
         let mut w = Self::with(seed, Some(Rest::default()), keep);
         w.serializable = false;
@@ -143,6 +145,7 @@ impl World {
         let mut rng = Entropy::new(seed);
         let mut cell = Cell::new(rng.next_u64());
         cell.txn.snapshot_keep = keep;
+        cell.txn.several_groups = SPREAD.get();
         let truth = Truth::default();
         let machines = (1..=3)
             .map(|id| Machine {
@@ -193,6 +196,7 @@ impl World {
         txn: Settings,
         clocks: [(Duration, Duration); 3],
     ) -> Self {
+        SPREAD.set(true);
         let mut w = Self::with(seed, None, Duration::ZERO);
         (w.cell.group, w.cell.txn, w.shared) = (group, txn, true);
         w.serializable = false;
@@ -211,6 +215,7 @@ impl World {
 
     /// The same, with `txn.snapshot_keep`.
     pub fn keeping(seed: u64, keep: Duration) -> Self {
+        SPREAD.set(false);
         let mut w = Self::with(seed, None, keep);
         w.chaos = false;
         w.cell.calm();
@@ -332,10 +337,6 @@ impl World {
             m.p = Process::start(id, disk, &self.cell, &self.truth, self.rest.as_ref(), seed);
             let mut s = m.p.state();
             s.error = m.error;
-            let spread = m.error.is_some();
-            for db in [db_of(0), db_of(3)] {
-                s.rep.set_spread(db, spread);
-            }
         }
         m.p.state().asleep = false;
         // A process that was stopped first learns how long.

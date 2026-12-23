@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
+use std::time::Duration;
 
 /// Where a node is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,14 +14,16 @@ pub struct Place {
     pub zone: String,
 }
 
-/// The cluster file, read. A line is `node ID HOST:PORT ZONE` or `group ID NODE...`; empty ones and
-/// what follows a `#` are skipped.
+/// The cluster file, read. A line is `node ID HOST:PORT ZONE` `group ID NODE...`
+/// or `max_offset MICROSECONDS`; empty ones and what follows a `#` are skipped.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ClusterFile {
     /// The nodes.
     pub nodes: BTreeMap<u64, Place>,
     /// The groups' voters.
     pub groups: BTreeMap<u64, Vec<u64>>,
+    /// How far apart the nodes' clocks may ever be, if it says so.
+    pub max_offset: Option<Duration>,
 }
 
 /// The most voters of a group: each more is one more to wait for.
@@ -102,7 +105,17 @@ impl ClusterFile {
                     None => Ok(()),
                 }
             }
-            _ => Err("neither \"node ID HOST:PORT ZONE\" nor \"group ID NODE...\"".into()),
+            ["max_offset", _] if self.max_offset.is_some() => {
+                Err("max_offset is there twice".into())
+            }
+            ["max_offset", micros] => {
+                self.max_offset = Some(Duration::from_micros(id(micros)?));
+                Ok(())
+            }
+            _ => Err(
+                "neither \"node ID HOST:PORT ZONE\" nor \"group ID NODE...\" nor \"max_offset US\""
+                    .into(),
+            ),
         }
     }
 
@@ -129,6 +142,9 @@ impl ClusterFile {
         }
         for (g, voters) in &self.groups {
             let _ = writeln!(s, "group {g} {voters:?}");
+        }
+        if let Some(d) = self.max_offset {
+            let _ = writeln!(s, "max_offset {}", d.as_micros());
         }
         s
     }
@@ -172,6 +188,7 @@ group 2 2
             ("7000 a", "7000 b"),
             ("group 2 2", "group 2 3"),
             ("group 2 2", "group 3 2"),
+            ("group 2 2", "group 2 2\nmax_offset 5000"),
         ] {
             assert_ne!(meaning(THREE), meaning(&THREE.replace(was, is)), "{is}");
         }
@@ -202,6 +219,11 @@ group 2 2
             ),
             ("group 2 1", "there is no group 1"),
             ("", "there is no group 1"),
+            ("max_offset 0", "line 3: \"0\" is no number above 0"),
+            (
+                "max_offset 1\nmax_offset 2",
+                "line 4: max_offset is there twice",
+            ),
         ] {
             let e = ClusterFile::parse(&format!("{nodes}{lines}")).unwrap_err();
             assert!(e.contains(want), "{lines}: {e}");

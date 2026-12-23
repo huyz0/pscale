@@ -11,6 +11,7 @@ use pscale_sql::utility::{Level, Mode, SetValue, Utility};
 use pscale_wire::{Field, PgError, Severity};
 
 use crate::block::{Modes, level_name};
+use crate::databases::Wanted;
 use crate::error::{Result, fail};
 use crate::guc::{Gucs, boolean, level};
 use crate::rows::field;
@@ -169,10 +170,16 @@ impl Session {
                 done?;
                 self.block.catalog.changed();
             }
-            Utility::CreateDatabase { name, anchor } => {
+            Utility::CreateDatabase {
+                name,
+                anchor,
+                spread,
+            } => {
                 self.alone("CREATE DATABASE")?;
                 self.check_writable(tag)?;
-                self.create_database(name, *anchor).await?;
+                let (anchor, spread) = (*anchor, *spread);
+                self.create_database(name, Wanted { anchor, spread })
+                    .await?;
             }
         }
         Ok(Rows::kept(Batch::empty(), Tag::Plain(tag)))
@@ -180,7 +187,7 @@ impl Session {
 
     /// `CREATE DATABASE`. Waits a while for a node that serves the directory of databases, as this one
     /// need not.
-    async fn create_database(&mut self, name: &str, anchor: Option<u64>) -> Result<()> {
+    async fn create_database(&mut self, name: &str, wanted: Wanted) -> Result<()> {
         let start = self.node.now();
         loop {
             let sought = async {
@@ -189,7 +196,7 @@ impl Session {
             };
             let made = match self.stop.unless(sought).await? {
                 // Not under `unless`: what another node was asked for may be done.
-                Ok(()) => self.node.databases.create(name, anchor).await,
+                Ok(()) => self.node.databases.create(name, wanted).await,
                 e => e,
             };
             let nobody = |e: &PgError| e.code == pscale_wire::code::CANNOT_CONNECT_NOW;

@@ -223,3 +223,44 @@ fn databases_made_at_once_are_apart() {
         ok(&mut c, "create table one (a int)", "CREATE TABLE");
     }
 }
+
+/// A spread database takes writes where the clock's error is known, and is read everywhere.
+#[test]
+fn a_spread_database_is_written_only_where_clocks_are_known() {
+    let mut nodes = Nodes::in_groups("groups-spread", 3, "group 1 1 2 3\ngroup 2 1 2 3\n");
+    let mut c = nodes.client(2);
+    ok(
+        &mut c,
+        "create database s with spread = true anchor = 2",
+        "CREATE DATABASE",
+    );
+    ok(&mut c, "create database plain", "CREATE DATABASE");
+    let mut s = nodes.client_of(1, "s");
+    let e = &s.query("create table t (a int primary key)")[0];
+    assert!(e.contains("58000") && e.contains("--clock-error"), "{e}");
+    // The others need no such thing.
+    let mut plain = nodes.client_of(1, "plain");
+    ok(&mut plain, "create table t (a int)", "CREATE TABLE");
+    let restart = |nodes: &mut Nodes, error: Option<Duration>| {
+        nodes.clock_error = error;
+        (1..=3).for_each(|n| nodes.stop(n));
+        (1..=3).for_each(|n| nodes.start(n));
+    };
+    restart(&mut nodes, Some(Duration::from_millis(1)));
+    let mut s = nodes.client_of(1, "s");
+    ok(&mut s, "create table t (a int primary key)", "CREATE TABLE");
+    for i in 0..20 {
+        ok(&mut s, &format!("insert into t values ({i})"), "INSERT 0 1");
+        // What was answered is seen from any node.
+        let mut other = nodes.client_of(1 + i % 3, "s");
+        let n = (i + 1).to_string();
+        assert_eq!(rows(&mut other, "select count(*) from t"), [n]);
+    }
+    restart(&mut nodes, None);
+    let mut s = nodes.client_of(3, "s");
+    assert_eq!(rows(&mut s, "select count(*) from t"), ["20"]);
+    let e = &s.query("delete from t")[0];
+    assert!(e.contains("58000"), "{e}");
+    let mut plain = nodes.client_of(3, "plain");
+    ok(&mut plain, "insert into t values (1)", "INSERT 0 1");
+}

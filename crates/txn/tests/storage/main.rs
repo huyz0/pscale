@@ -53,7 +53,7 @@ use pscale_txn::{
     Base, BeginOptions, Commit, Current, Engine, Insert, Isolation, Known, Layout, LockMode,
     Memory, Replica, Settings, Step, TxnError, TxnId,
 };
-use session::{Client, tag};
+use session::{Client, db_of, layout, tag};
 use testkit::TestKeys;
 use world::{Counts, World};
 
@@ -67,15 +67,6 @@ const PATIENCE: u32 = 40;
 const NOISE: u64 = 6_000;
 const QUIET: u64 = 6_000;
 const RETIRE_AFTER: Duration = Duration::from_millis(1_500);
-
-/// Keys lie in two databases, each in a bucket of its own.
-fn db_of(k: u8) -> u64 {
-    10 + u64::from(k % 4 == 3)
-}
-
-fn layout() -> Layout {
-    Layout::new([(0, 1), (11, 2)])
-}
 
 /// Elections within half a second.
 fn raft_config(id: NodeId, group: GroupId) -> Config {

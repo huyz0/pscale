@@ -3,7 +3,7 @@
 use pscale_exec::types::Datum;
 use pscale_sql::{SqlError, SqlState};
 use pscale_store::{Limits, Store, Txn};
-use pscale_txn::{BeginOptions, Insert, Isolation};
+use pscale_txn::{BeginOptions, Insert, Isolation, SPREAD};
 use tokio::sync::Mutex;
 
 use crate::Error;
@@ -27,7 +27,7 @@ pub struct Home {
 /// The databases by name. One value per term of the group that keeps them: it hands out the ids.
 pub struct Directory {
     store: Store,
-    /// The next id. Held while a database is created: rare, and an id must be given once.
+    /// The next id, but for the bit that a spread database's has. Held while a database is created: rare, and an id must be given once.
     next: Mutex<u64>,
 }
 
@@ -38,7 +38,7 @@ impl Directory {
         let mut next = DIRECTORY + 1;
         let rows = DATABASES.all(&txn, DIRECTORY, At::Latest, None).await?;
         for row in rows.iter() {
-            next = next.max(id_of(row)? + 1);
+            next = next.max((id_of(row)? & !SPREAD) + 1);
         }
         drop(txn);
         Ok(Directory {
@@ -64,10 +64,16 @@ impl Directory {
         Ok(Some(Home { id, group }))
     }
 
-    /// `CREATE DATABASE`, in a transaction of its own. `anchor` picks the group by the id.
-    pub async fn create(&self, name: &str, anchor: impl FnOnce(u64) -> u64) -> Result<Home, Error> {
+    /// `CREATE DATABASE`, in a transaction of its own; `spread`: its tables may lie in several groups.
+    /// `anchor` picks the group by the id.
+    pub async fn create(
+        &self,
+        name: &str,
+        spread: bool,
+        anchor: impl FnOnce(u64) -> u64,
+    ) -> Result<Home, Error> {
         let mut next = self.next.lock().await;
-        let id = *next;
+        let id = if spread { *next | SPREAD } else { *next };
         let home = Home {
             id,
             group: anchor(id),

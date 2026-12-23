@@ -33,7 +33,9 @@ group, its transaction engine. A `Store` is one group of it, and a `Txn` one ses
   deleted are replaced by the current ones, or the read fails with `40001`; an object store that
   does not answer fails the statement with `58030`.
 - **Start** replays the log and ticks the sole voter's clock ahead until it serves; no wall time
-  passes.
+  passes, but where the newest commits are of a spread database: until every clock is past them.
+- **Clock** (`Settings::clock_error`): how wrong it is at most. Databases spread over groups take writes only
+  with it, and answer a commit once every clock is past it, at the next call or tick.
 - **Failure:** a failed write, sync or replay, or a panic while the lock is held alone, stops the store for
   good (`58030`); commits on their way are `Unknown`, every waiter is woken, and `tick` returns
   the error. The process restarts and replays.

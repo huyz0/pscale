@@ -7,6 +7,9 @@ use groups::*;
 use pscale_txn::{Branch, Say};
 use three::*;
 
+/// The database of every key.
+const DB: u64 = pscale_txn::SPREAD | 10;
+
 fn two(s: &mut Groups) -> [Branch; 2] {
     s.kept = vec![name(1)];
     [s.write(0, name(1), 1, 7), s.write(1, name(1), 1, 7)]

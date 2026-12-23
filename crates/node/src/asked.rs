@@ -2,6 +2,7 @@
 //! databases says. A question is the first message of a channel, its answer the only one back.
 
 use pscale_catalog::Home;
+use pscale_gateway::Wanted;
 use pscale_relay::KINDS;
 use pscale_txlog::GroupId;
 use pscale_wire::PgError;
@@ -17,8 +18,8 @@ pub(crate) enum Question {
     Serves(GroupId),
     /// Where this database is.
     Find(String),
-    /// Create this database, in this group if one is named.
-    Create(String, Option<GroupId>),
+    /// Create this database.
+    Create(String, Wanted),
 }
 
 /// What it says.
@@ -61,9 +62,9 @@ impl Question {
             Question::Serves(g) => [&[SERVES], &g.to_be_bytes()[..]].concat(),
             Question::Find(name) => [&[FIND], name.as_bytes()].concat(),
             // No group is 0.
-            Question::Create(name, g) => {
-                let g = g.unwrap_or(0).to_be_bytes();
-                [&[CREATE], &g[..], name.as_bytes()].concat()
+            Question::Create(name, w) => {
+                let g = w.anchor.unwrap_or(0).to_be_bytes();
+                [&[CREATE, u8::from(w.spread)], &g[..], name.as_bytes()].concat()
             }
         }
     }
@@ -77,8 +78,13 @@ impl Question {
             }
             FIND => Question::Find(rest(&mut r)?),
             CREATE => {
-                let g = Some(number(&mut r)?).filter(|g| *g != 0);
-                Question::Create(rest(&mut r)?, g)
+                let spread = match r.u8().ok()? {
+                    0 => false,
+                    1 => true,
+                    _ => return None,
+                };
+                let anchor = Some(number(&mut r)?).filter(|g| *g != 0);
+                Question::Create(rest(&mut r)?, Wanted { anchor, spread })
             }
             _ => return None,
         })
@@ -134,8 +140,14 @@ mod tests {
         for q in [
             Question::Serves(7),
             Question::Find("a d".into()),
-            Question::Create("d".into(), None),
-            Question::Create("d".into(), Some(3)),
+            Question::Create("d".into(), Wanted::default()),
+            Question::Create(
+                "d".into(),
+                Wanted {
+                    anchor: Some(3),
+                    spread: true,
+                },
+            ),
         ] {
             let bytes = q.encode();
             assert!(bytes[0] >= KINDS, "a relay would take it");
@@ -170,6 +182,7 @@ mod tests {
             &[16; 10],
             &[17, 255],
             &[18; 4],
+            &[18; 20],
             &[19],
         ] {
             assert_eq!(Question::decode(bad), None, "{bad:?}");

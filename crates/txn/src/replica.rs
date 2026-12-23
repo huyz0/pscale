@@ -172,20 +172,27 @@ impl Replica {
         self.serving && self.lease && !self.faulted
     }
 
+    /// Whether this node leads the group, though it may not serve yet.
+    pub fn is_leader(&self) -> bool {
+        self.leading.is_some()
+    }
+
+    /// Whether this node leads the group and holds commits back that not every clock is past: time
+    /// alone lets it serve.
+    pub fn waits_to_show(&self) -> bool {
+        self.is_leader() && !self.engine.is_settled()
+    }
+
     /// Physical time for the engine's clock, before each call.
     pub fn advance(&mut self, now: pscale_sim::SimTime) {
         self.engine.advance(now);
+        self.acked.extend(self.engine.take_settled());
     }
 
     /// The same by a clock whose error is known, as databases spread over groups need.
     pub fn advance_within(&mut self, b: Bounds) {
         self.engine.advance_within(b);
         self.acked.extend(self.engine.take_settled());
-    }
-
-    /// [`Engine::set_spread`], leader or follower.
-    pub fn set_spread(&mut self, db: u64, spread: bool) {
-        self.engine.set_spread(db, spread);
     }
 
     /// The first bucket's memory as this node applied it, leader or follower.

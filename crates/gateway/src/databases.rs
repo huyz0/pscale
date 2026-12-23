@@ -21,6 +21,15 @@ const KNOWN: usize = 65_536;
 /// What a question about databases comes to.
 pub type Asked<'a, T> = Pin<Box<dyn Future<Output = Result<T, PgError>> + Send + 'a>>;
 
+/// What a `CREATE DATABASE` asks for beside the name.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Wanted {
+    /// The group it is to be in; none leaves that to the server.
+    pub anchor: Option<u64>,
+    /// Whether its tables may lie in other groups than that.
+    pub spread: bool,
+}
+
 /// The way to the directory from a node that does not serve it. An error `57P03` says that nobody
 /// was found who does, and that nothing was done.
 pub trait Elsewhere: Send + Sync {
@@ -28,9 +37,8 @@ pub trait Elsewhere: Send + Sync {
     fn find<'a>(&'a self, name: &'a str) -> Asked<'a, Option<Home>>;
     /// Looks for the node that serves the directory, for the next [`create`](Self::create).
     fn seek(&self) -> Asked<'_, ()>;
-    /// Creates database `name`, in group `anchor` if one is named. It may be done though nobody waits
-    /// for it any more.
-    fn create<'a>(&'a self, name: &'a str, anchor: Option<u64>) -> Asked<'a, ()>;
+    /// Creates database `name`. It may be done though nobody waits for it any more.
+    fn create<'a>(&'a self, name: &'a str, wanted: Wanted) -> Asked<'a, ()>;
 }
 
 /// The databases of a server, as one of its nodes finds them.
@@ -47,7 +55,7 @@ pub struct Databases {
 
 /// The group of `groups` that database `id` lies in if none was named: the highest of their
 /// hashes with it, so each gets its share.
-fn spread(id: u64, groups: &[u64]) -> u64 {
+fn share(id: u64, groups: &[u64]) -> u64 {
     // SplitMix64's last step.
     let mix = |mut x: u64| {
         x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -148,12 +156,12 @@ impl Databases {
             .map_err(|e| self.refused(e))
     }
 
-    /// Creates database `name`, in group `anchor` or in one chosen for it. An error `57P03` if nobody
+    /// Creates database `name`. An error `57P03` if nobody
     /// serves the directory now; then nothing was done.
-    pub async fn create(&self, name: &str, anchor: Option<u64>) -> Result<(), PgError> {
-        match (self.create_here(name, anchor).await, &self.elsewhere) {
+    pub async fn create(&self, name: &str, wanted: Wanted) -> Result<(), PgError> {
+        match (self.create_here(name, wanted).await, &self.elsewhere) {
             (Err(e), Some(to)) if e.code == code::CANNOT_CONNECT_NOW => {
-                to.create(name, anchor).await
+                to.create(name, wanted).await
             }
             (r, _) => r,
         }
@@ -174,8 +182,8 @@ impl Databases {
     }
 
     /// The same if this node serves the directory; else `57P03`.
-    pub async fn create_here(&self, name: &str, anchor: Option<u64>) -> Result<(), PgError> {
-        if let Some(g) = anchor
+    pub async fn create_here(&self, name: &str, wanted: Wanted) -> Result<(), PgError> {
+        if let Some(g) = wanted.anchor
             && !self.groups.contains(&g)
         {
             return Err(PgError::error(
@@ -183,15 +191,18 @@ impl Databases {
                 format!("the server has no group {g}"),
             ));
         }
-        let pick = |id| anchor.unwrap_or_else(|| spread(id, &self.groups));
-        let made = self.here().await?.create(name, pick).await;
+        let pick = |id| {
+            let share = || share(id, &self.groups);
+            wanted.anchor.unwrap_or_else(share)
+        };
+        let made = self.here().await?.create(name, wanted.spread, pick).await;
         made.map(|_| ()).map_err(|e| self.refused(e))
     }
 
     /// Creates database `name` unless it exists, if this node serves the directory.
     pub async fn ensure_here(&self, name: &str) -> Result<(), PgError> {
         if self.find_here(name).await?.is_none() {
-            self.create_here(name, None).await?;
+            self.create_here(name, Wanted::default()).await?;
         }
         Ok(())
     }
@@ -205,12 +216,12 @@ mod tests {
     fn databases_are_spread_over_the_groups() {
         let mut each = BTreeMap::<u64, u32>::new();
         for id in 2..3_002 {
-            *each.entry(spread(id, &[1, 2, 7])).or_default() += 1;
+            *each.entry(share(id, &[1, 2, 7])).or_default() += 1;
         }
         assert_eq!(each.len(), 3);
         assert!(each.values().all(|n| (900..1_100).contains(n)), "{each:?}");
         // Whatever order they are listed in.
-        assert!((2..100).all(|id| spread(id, &[1, 2, 7]) == spread(id, &[7, 1, 2])));
-        assert_eq!(spread(9, &[1]), 1);
+        assert!((2..100).all(|id| share(id, &[1, 2, 7]) == share(id, &[7, 1, 2])));
+        assert_eq!(share(9, &[1]), 1);
     }
 }
