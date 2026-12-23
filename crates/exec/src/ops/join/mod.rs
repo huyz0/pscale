@@ -20,6 +20,7 @@
 
 mod build;
 mod probe;
+mod seek;
 
 use std::sync::Arc;
 
@@ -61,12 +62,13 @@ pub struct Join {
     /// Pairs gathered for a semi or anti join's residual.
     scratch: Batch,
     phashes: Vec<u64>,
+    seek: seek::Seek,
     /// The next row of `rows` and its next candidate position (`NONE`:
     /// start).
     at: usize,
     chain: u32,
-    /// Per position in `rows`: the next candidate position to try (semi,
-    /// anti).
+    /// Per position in `rows`: its first candidate, and then (semi, anti) the
+    /// next to try.
     tried: Vec<u32>,
     /// Positions in `rows` still open (semi, anti).
     open: Vec<u32>,
@@ -139,6 +141,7 @@ impl Join {
             pkeys: Vec::new(),
             scratch: Batch::empty(),
             phashes: Vec::new(),
+            seek: seek::Seek::default(),
             at: 0,
             chain: NONE,
             tried: Vec::new(),
@@ -196,11 +199,7 @@ impl Join {
         self.phashes.clear();
         self.phashes.resize(self.rows.len(), 0);
         for k in &self.pkeys {
-            let c = match k {
-                KeyCol::Probe(i) => &self.probe.columns[*i],
-                KeyCol::Owned(c) => c,
-            };
-            hash::hash_column(c, &self.rows, &mut self.phashes);
+            hash::hash_column(k.of(&self.probe), &self.rows, &mut self.phashes);
         }
         for h in &mut self.phashes {
             *h = hash::finish(*h) & self.hash_mask;
@@ -210,13 +209,16 @@ impl Join {
         self.at = 0;
         self.chain = NONE;
         self.tail = 0;
-        self.tried.clear();
         self.open.clear();
+        self.seek();
         if self.kind.narrows() {
-            for i in 0..self.rows.len() {
-                let c = self.first(i);
-                self.tried.push(c);
-                self.open.push(i as u32);
+            if self.residual.is_some() {
+                self.open.extend(0..self.rows.len() as u32);
+            } else {
+                // Any match decides.
+                for (&l, &p) in self.rows.iter().zip(&self.tried) {
+                    self.matched[l as usize] = p != NONE;
+                }
             }
         }
         self.probing = true;
@@ -225,10 +227,7 @@ impl Join {
 
     /// Left key `k`'s column.
     fn pkey(&self, k: usize) -> &Column {
-        match &self.pkeys[k] {
-            KeyCol::Probe(i) => &self.probe.columns[*i],
-            KeyCol::Owned(c) => c,
-        }
+        self.pkeys[k].of(&self.probe)
     }
 
     /// Makes `out` a batch of no rows, once the right side is read.
@@ -309,12 +308,8 @@ impl Join {
     /// kept pair, would reach it.
     /// Returns the failing left row's position in `rows` and its error.
     fn decide(&mut self, b: &Batch, cx: &Context<'_>) -> Option<(usize, ExecError)> {
-        let Some(f) = &self.residual else {
-            for &l in &self.pl {
-                self.matched[l as usize] = true;
-            }
-            return None;
-        };
+        // Without one, no pair was made: a row's first match decided it.
+        let f = self.residual.as_ref()?;
         if qual(f, b, b.live(), &cx.env, &mut self.sel).is_ok() {
             for &j in &self.sel {
                 self.matched[self.pl[j as usize] as usize] = true;
@@ -344,6 +339,15 @@ enum KeyCol {
     Probe(usize),
     /// Computed over the probe batch.
     Owned(Column),
+}
+
+impl KeyCol {
+    fn of<'a>(&'a self, probe: &'a Batch) -> &'a Column {
+        match self {
+            KeyCol::Probe(i) => &probe.columns[*i],
+            KeyCol::Owned(c) => c,
+        }
+    }
 }
 
 /// The key expressions' values over `sel` of `batch`, as full columns.

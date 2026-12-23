@@ -127,6 +127,25 @@ pub(super) fn with_group(h: u64, g: u32) -> u64 {
     mix(h, u64::from(g))
 }
 
+/// Leaves true in `equal` those pairs of a row of `a` and one of `b`, columns of one type, which
+/// are not null and equal, as [`eq_at`] says.
+pub(super) fn eq_rows(a: &Column, i: &[u32], b: &Column, j: &[u32], equal: &mut [bool]) {
+    for (c, rows) in [(a, i), (b, j)] {
+        if let Some(valid) = &c.validity {
+            let each = equal.iter_mut().zip(rows);
+            each.for_each(|(e, &r)| *e &= valid.get(r as usize));
+        }
+    }
+    let pairs = equal.iter_mut().zip(i.iter().zip(j));
+    let pairs = pairs.map(|(e, (&i, &j))| (e, i as usize, j as usize));
+    match (&a.values, &b.values) {
+        (Values::I32(x), Values::I32(y)) => pairs.for_each(|(e, i, j)| *e &= x[i] == y[j]),
+        (Values::I64(x), Values::I64(y)) => pairs.for_each(|(e, i, j)| *e &= x[i] == y[j]),
+        (Values::U128(x), Values::U128(y)) => pairs.for_each(|(e, i, j)| *e &= x[i] == y[j]),
+        _ => pairs.for_each(|(e, i, j)| *e = *e && eq_at(a, i, b, j)),
+    }
+}
+
 /// Whether row `i` of `a` and row `j` of `b`, one type, are one group key.
 #[inline]
 pub(super) fn eq_at(a: &Column, i: usize, b: &Column, j: usize) -> bool {
