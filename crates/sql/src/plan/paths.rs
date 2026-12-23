@@ -114,17 +114,26 @@ pub(crate) fn choose(p: P, indexes: &Indexes, settings: &PlanSettings) -> P {
     // An index path is the only alternative to a scan here, so only turning index scans off
     // while sequential scans stay on removes it; turning both off leaves the index path.
     let p = match indexed {
-        true => scan_path(p, indexes, None).0,
+        true if settings.seqscan => scan_path(p, indexes, None).0,
+        true => no_whole(scan_path(p, indexes, None).0),
         false => p,
     };
     if settings.hashjoin || !settings.nestloop {
         match hashed(p) {
-            p if indexed => keyed(p, indexes),
+            p if indexed => keyed(p, indexes, !settings.seqscan),
             p => p,
         }
     } else {
         p
     }
+}
+
+/// `p`, if it is a scan by an index, as one that never reads the whole table.
+fn no_whole(mut p: P) -> P {
+    if let P::IndexScan { ordered, .. } | P::IndexProbe { ordered, .. } = &mut p {
+        *ordered = true;
+    }
+    p
 }
 
 /// `p` with each input replaced by `f` of it; called before its inputs are rewritten, so no

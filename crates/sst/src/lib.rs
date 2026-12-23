@@ -18,6 +18,7 @@ pub mod block;
 pub mod bound;
 mod cached;
 pub mod codec;
+mod count;
 pub mod crypt;
 mod decode;
 pub mod entry;
@@ -42,6 +43,7 @@ mod tail;
 pub mod writer;
 pub mod zone;
 
+pub use count::Counted;
 pub use crypt::Keyring;
 pub use entry::{EntryRef, KeyRange, Kind, RangeTombstone};
 pub use error::{Error, Result};

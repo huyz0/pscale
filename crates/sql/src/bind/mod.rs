@@ -36,6 +36,7 @@ use pg_query::protobuf::{Node, RawStmt};
 use crate::catalog::{Catalog, ColumnDef, TableDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel};
+use crate::plan::Sizes;
 use crate::types::{SqlType, UNKNOWN, type_name};
 pub(crate) use clause::Clause;
 pub use names::Names;
@@ -128,6 +129,8 @@ pub struct Bound {
     pub params: Vec<SqlType>,
     /// The next unused column id.
     pub next_col: ColId,
+    /// The rows of the tables it joins, once they were asked for.
+    pub(crate) sizes: Sizes,
 }
 
 impl Bound {
@@ -283,6 +286,7 @@ pub fn bind(
         stmt,
         params,
         next_col: b.next_col,
+        sizes: Sizes::default(),
     })
 }
 

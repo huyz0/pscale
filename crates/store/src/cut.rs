@@ -9,7 +9,7 @@ use crate::txn::Txn;
 
 /// The keys of memory in a part, about: some milliseconds of a scan. The files are cut into
 /// parts of their own size, what one read fetches.
-pub const PART_KEYS: usize = 16 << 10;
+pub const PART_KEYS: usize = 16 * KEYS_PER_MARK;
 /// The most parts one scan is cut into: longer ones then.
 pub const MAX_PARTS: usize = 4096;
 

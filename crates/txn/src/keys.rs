@@ -22,7 +22,7 @@ const SPARE_KEY: usize = 64;
 const SPARSE: usize = 8;
 
 /// A key in the table, for as long as somebody locks, waits for or writes it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct KeyId(u32);
 
 /// What a search for a key found.

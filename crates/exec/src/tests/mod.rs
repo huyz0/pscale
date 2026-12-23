@@ -4,6 +4,7 @@ mod agg;
 mod agg_edges;
 mod batch;
 mod batches;
+mod broad;
 mod clock;
 mod expand;
 mod expr;

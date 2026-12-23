@@ -5,6 +5,7 @@
 #
 #   scripts/lookups-vs-pg.sh [rounds] [name=binary ..]
 #   PSCALE_ROWS=memory scripts/lookups-vs-pg.sh        without an object store: no files
+#   PSCALE_SHAPES=shares scripts/lookups-vs-pg.sh      an index's values with ever more of the rows
 #
 # With no binary it builds this tree's as shipped (some six minutes on four cores); two of them, of
 # before and after a change, are compared in one run. A million rows of 100 bytes lie in files of
@@ -85,6 +86,26 @@ for n in "${names[@]}"; do
   retry "$n" -c "create index on big (c)"
   retry "$n" -c "insert into small select (g::bigint * 611953 % 1000000)::int from generate_series(1, 1000) g"
 done
+# Columns whose values have one row in 2, in 10 and so on, all over the table, and one whose
+# rows lie together.
+if [[ "${PSCALE_SHAPES:-few}" == shares ]]; then
+  for n in "${names[@]}"; do
+    columns="" values=""
+    for s in 2 10 30 100 1000 10000; do
+      columns+=", s$s int" values+=", (g::bigint * 7919 % $s)::int"
+    done
+    q "$n" -c "create table fact (id int primary key$columns, near int, v int, pad text)"
+    for i in $(seq 0 4); do
+      retry "$n" -c "insert into fact select g$values, g / 5000, g, 'some text of a row number ' || g
+        from generate_series($((i * 100000)), $((i * 100000 + 99999))) g"
+    done
+    for c in s2 s10 s30 s100 s1000 s10000 near; do
+      retry "$n" -c "create index on fact ($c)"
+    done
+    q "$n" -c "create table ten (id int primary key, a int)" \
+      -c "insert into ten select g, g from generate_series(0, 9) g"
+  done
+fi
 q postgres -c "vacuum analyze"
 sleep 12
 
@@ -97,6 +118,16 @@ queries=(
   "index_one 3000 select id, pad from big where c >= X order by c limit 1"
   "in_100 3000 select sum(length(pad)) from big where id in (L)"
 )
+if [[ "${PSCALE_SHAPES:-few}" == shares ]]; then
+  queries=("all 20 select sum(v) from fact")
+  for s in 2 10 30 100 1000 10000; do
+    queries+=("one_in_$s $((s < 100 ? 20 : 2 * s)) select sum(v) from fact where s$s = 1"
+      "join_$s $((s < 1000 ? 20 : s / 5)) select sum(v) from ten join fact on s$s = a")
+  done
+  queries+=("near_1 200 select sum(v) from fact where near = 7"
+    "near_5 40 select sum(v) from fact where near between 7 and 11"
+    "near_50 20 select sum(v) from fact where near between 7 and 56")
+fi
 for query in "${queries[@]}"; do
   read -r name count sql <<<"$query"
   awk -v n="$count" -v sql="$sql" 'BEGIN {

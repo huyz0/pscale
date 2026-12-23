@@ -8,8 +8,8 @@ use pscale_exec::memory::Reservation;
 use pscale_store::{Chunk, blocking};
 use pscale_txn::View;
 
-use super::InGroup;
 use super::keys::Keys;
+use super::{InGroup, slice};
 
 /// The keys a scan that goes backwards looks back over at most, at once.
 const BACK: usize = 1024;
@@ -50,10 +50,6 @@ fn before(start: Bound<Vec<u8>>) -> Bound<Vec<u8>> {
         Bound::Excluded(k) => Bound::Included(k),
         Bound::Unbounded => Bound::Unbounded,
     }
-}
-
-fn slice(b: &Bound<Vec<u8>>) -> Bound<&[u8]> {
-    b.as_ref().map(Vec::as_slice)
 }
 
 impl Chunks {
@@ -99,6 +95,22 @@ impl Chunks {
             Some(back) => back.keys = rows.saturating_add(16).min(BACK),
             None => self.chunk.expect(rows),
         }
+    }
+
+    pub(super) fn is_backward(&self) -> bool {
+        self.back.is_some()
+    }
+
+    /// How many rows it has, about, of which `given` were given: of several keys those that were read
+    /// tell of the others.
+    pub(super) fn weigh(&self, given: usize) -> Result<Option<usize>> {
+        // The first was taken when it was made.
+        let (begun, all) = self.rest.as_ref().map_or((1, 1), Keys::given);
+        if begun > 1 {
+            return Ok(Some(given * all / begun));
+        }
+        let one = self.rows.weigh(slice(&self.lo), slice(&self.hi))?;
+        Ok(one.map(|w| w.keys * all))
     }
 
     /// Reads the part before what was given; false if there is none.

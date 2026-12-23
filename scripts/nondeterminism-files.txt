@@ -78,3 +78,4 @@ crates/pager/src/tests/failing.rs  as reading.rs, and how long a search takes th
 crates/pager/src/tests/closing.rs  as reading.rs, and closing beside readers
 crates/pager/src/member.rs  Instant, for how long who reads a page has waited
 crates/pager/src/tests/refused.rs  the time of a failure that a test makes
+crates/gateway/src/source/sizes.rs  Instant, for how long ago a table's size was asked for: a plan depends on it, no answer does

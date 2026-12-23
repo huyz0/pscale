@@ -1,6 +1,7 @@
 //! The table scans: every row, an index's range, or one primary key.
 
 mod keys;
+mod whole;
 
 use std::sync::Arc;
 
@@ -36,6 +37,8 @@ pub enum Access {
         not_null: bool,
         /// From the last row to the first.
         backward: bool,
+        /// Its rows must come in the index's order.
+        ordered: bool,
     },
     /// Those whose first index columns equal one of several keys.
     Probe {
@@ -45,6 +48,8 @@ pub enum Access {
         key: Vec<KeyPart>,
         /// From the last row to the first.
         backward: bool,
+        /// Its rows must come in the index's order.
+        ordered: bool,
     },
     /// The one with this primary key; a null value is a key no row has.
     Key(Vec<Expr>),
@@ -107,8 +112,8 @@ pub struct Scan {
     pending: Option<ExecError>,
     /// What the keys it looks up take.
     held: Option<Reservation>,
-    /// How rows are found by keys, and which are asked for.
-    index: Option<IndexRef>,
+    /// How rows are found by keys, whether only so, and which are asked for.
+    index: Option<(IndexRef, bool)>,
     keys: Option<(Arc<WantedKeys>, Vec<usize>)>,
     /// The rows of its next batch at most: few first if few are expected.
     most: usize,
@@ -129,16 +134,8 @@ impl Scan {
         let table = table.into();
         let mut wanted = vec![false; table.columns.len()];
         projection.iter().for_each(|&i| wanted[i] = true);
-        let mut tested = vec![false; table.columns.len()];
-        if let Some(f) = &filter {
-            f.visit(&mut |x| {
-                if let Expr::Column(i) = x {
-                    wanted[*i] = true;
-                    tested[*i] = true;
-                }
-            });
-        }
-        Scan {
+        let tested = vec![false; table.columns.len()];
+        let mut scan = Scan {
             table,
             projection,
             filter,
@@ -159,7 +156,9 @@ impl Scan {
             keys: None,
             most: OUT_ROWS,
             copy: false,
-        }
+        };
+        scan.reads_of_filter();
+        scan
     }
 }
 
@@ -169,16 +168,20 @@ const SURE: usize = 8;
 /// Rows that are scanned in less time than one is found by its key.
 const SCANNED: usize = 8;
 
+/// With more keys than so many a scan by an index is never one of the whole table.
+const COMPARED: usize = 16;
+
 impl Scan {
-    /// The same, a scan of the whole table, for which `index` finds rows by their keys.
-    pub fn keyed(mut self, index: Option<&IndexRef>) -> Scan {
-        self.index = index.cloned();
+    /// The same, a scan of the whole table, for which `index` finds rows by their keys: many of them
+    /// too, or `only` else are many read from the table.
+    pub fn keyed(mut self, index: Option<(&IndexRef, bool)>) -> Scan {
+        self.index = index.map(|(i, only)| (i.clone(), only));
         self
     }
 
     /// Which of the output columns the index's first ones are, as places in `columns`.
     fn parts(&self, columns: &[Option<usize>]) -> Vec<usize> {
-        let index = self.index.iter().flat_map(|i| &i.columns);
+        let index = self.index.iter().flat_map(|(i, _)| &i.columns);
         let place = |c: &usize| {
             let is = |o: &Option<usize>| o.is_some_and(|o| self.projection.get(o) == Some(c));
             columns.iter().position(is)
@@ -188,7 +191,7 @@ impl Scan {
 
     /// The rows with the keys asked for, or all of a table that has few.
     fn asked(&self, cx: &Context<'_>) -> Result<Rows> {
-        let (Some(index), Some((keys, parts))) = (&self.index, &self.keys) else {
+        let (Some((index, only)), Some((keys, parts))) = (&self.index, &self.keys) else {
             return self.begun(cx.source.scan(&self.table)?, false);
         };
         let keys = &keys.rows;
@@ -207,7 +210,12 @@ impl Scan {
         }
         let key = |k: &Vec<Datum>| parts.iter().map(|&p| k[p].clone()).collect();
         let keys: Vec<Vec<Datum>> = keys.iter().map(key).collect();
-        Ok(Rows::Cursor(cx.source.probe(&self.table, index, &keys)?))
+        let found = cx.source.probe(&self.table, index, &keys)?;
+        if *only {
+            return self.begun(found, false);
+        }
+        // Who asked for the keys tests them, whatever rows there are.
+        self.unless_broad(found, cx).map(|(rows, _)| rows)
     }
 
     /// Finds the rows and plans their decoding.
@@ -221,6 +229,7 @@ impl Scan {
                 hi,
                 not_null,
                 backward,
+                ordered,
             } => {
                 let (l, h) = (
                     end_values(lo.as_ref(), &cx.env)?,
@@ -235,7 +244,8 @@ impl Scan {
                             inclusive: false,
                         });
                         let rows = cx.source.range(&self.table, index, l, nulls.or(h))?;
-                        self.begun(rows, *backward)?
+                        let free = !(*ordered || *backward);
+                        self.found(rows, *backward, free, cx)?
                     }
                     _ => Rows::None,
                 }
@@ -244,6 +254,7 @@ impl Scan {
                 index,
                 key,
                 backward,
+                ordered,
             } => {
                 let mut room = cx.env.budget.map(MemoryBudget::reservation);
                 let keys = all_keys(key, &cx.env, room.as_mut())?;
@@ -254,7 +265,10 @@ impl Scan {
                     if index.unique && key.len() == index.columns.len() {
                         capacity = keys.len().min(self.most);
                     }
-                    self.begun(cx.source.probe(&self.table, index, &keys)?, *backward)?
+                    let rows = cx.source.probe(&self.table, index, &keys)?;
+                    // Each row of the table would be compared with each of them.
+                    let free = !(*ordered || *backward) && keys.len() <= COMPARED;
+                    self.found(rows, *backward, free, cx)?
                 }
             }
             Access::Key(key) => {

@@ -1,5 +1,6 @@
 //! One open transaction: its snapshot, buffered writes and savepoints.
 
+mod count;
 mod tail;
 
 use std::collections::BTreeMap;

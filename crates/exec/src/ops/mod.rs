@@ -283,7 +283,7 @@ fn scan(
     access: Access,
     projection: &[usize],
     filter: &Option<Expr>,
-    index: Option<&IndexRef>,
+    index: Option<(&IndexRef, bool)>,
 ) -> BoxedOp {
     let table = node.table.clone().expect("a scan's node has its table");
     let (gate, filter) = match filter.clone().map(gate::split) {
@@ -318,7 +318,9 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
         PhysicalPlan::SeqScan {
             projection, filter, ..
         } => scan(node, Access::All, projection, filter, None),
-        PhysicalPlan::Keyed { input, index, .. } => match &**input {
+        PhysicalPlan::Keyed {
+            input, index, only, ..
+        } => match &**input {
             PhysicalPlan::SeqScan {
                 projection, filter, ..
             } => scan(
@@ -326,7 +328,7 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
                 Access::All,
                 projection,
                 filter,
-                Some(index),
+                Some((index, *only)),
             ),
             _ => unreachable!("checked above"),
         },
@@ -336,6 +338,7 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             hi,
             not_null,
             backward,
+            ordered,
             projection,
             filter,
             ..
@@ -346,6 +349,7 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
                 hi: hi.clone(),
                 not_null: *not_null,
                 backward: *backward,
+                ordered: *ordered,
             };
             scan(node, access, projection, filter, None)
         }
@@ -353,6 +357,7 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             index,
             key,
             backward,
+            ordered,
             projection,
             filter,
             ..
@@ -361,6 +366,7 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
                 index: index.clone(),
                 key: key.clone(),
                 backward: *backward,
+                ordered: *ordered,
             };
             scan(node, access, projection, filter, None)
         }

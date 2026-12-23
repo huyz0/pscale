@@ -167,6 +167,7 @@ fn index_scans_and_pk_gets_check_their_keys() {
         ]),
         not_null: false,
         backward: false,
+        ordered: false,
         projection: vec![0],
         filter: None,
     };
@@ -178,6 +179,7 @@ fn index_scans_and_pk_gets_check_their_keys() {
         hi: None,
         not_null: false,
         backward: false,
+        ordered: false,
         projection: vec![0],
         filter: None,
     };
@@ -189,6 +191,7 @@ fn index_scans_and_pk_gets_check_their_keys() {
         hi: bound(vec![Expr::lit(Datum::Int4(1)); 3]),
         not_null: false,
         backward: false,
+        ordered: false,
         projection: vec![0],
         filter: None,
     };

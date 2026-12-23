@@ -170,6 +170,7 @@ pub(super) fn scan_path(p: P, indexes: &Indexes, want: Option<&Want>) -> (P, boo
                 hi: None,
                 not_null: false,
                 backward: true,
+                ordered: true,
                 projection,
                 filter: and(parts),
             };
@@ -193,6 +194,7 @@ pub(super) fn scan_path(p: P, indexes: &Indexes, want: Option<&Want>) -> (P, boo
             index,
             key: eqs.iter().filter_map(part).collect(),
             backward,
+            ordered,
             table,
             projection,
             filter: and(keep(parts, &eqs)),
@@ -226,6 +228,7 @@ pub(super) fn scan_path(p: P, indexes: &Indexes, want: Option<&Want>) -> (P, boo
     let scan = P::IndexScan {
         not_null: no_nulls && lo.is_none() && hi.is_none(),
         backward,
+        ordered,
         table,
         index,
         lo: lo_b,

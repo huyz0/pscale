@@ -19,6 +19,7 @@ use crate::databases::{DIRECTORY, Databases};
 use crate::error::{Result, elsewhere};
 use crate::host::{Caller, Lent};
 use crate::session::Session;
+use crate::source::sizes::Sizes;
 use crate::stop::{Deadlines, Stop};
 
 /// How the sessions of a node run.
@@ -56,6 +57,7 @@ impl Default for Settings {
 pub(crate) struct Open {
     pub(crate) data: Arc<Database>,
     pub(crate) plans: Mutex<PlanCache>,
+    pub(crate) sizes: Sizes,
 }
 
 /// What this process counts and keeps of the databases, as long as it leads their group: another
@@ -176,6 +178,7 @@ impl Tenure {
         let new = Arc::new(Open {
             data: Arc::new(data),
             plans: Mutex::new(PlanCache::new(node.settings.plan_cache)),
+            sizes: Sizes::default(),
         });
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.insert(id, Arc::clone(&new));

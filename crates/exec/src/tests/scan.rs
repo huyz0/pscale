@@ -106,6 +106,7 @@ fn scan(
         hi: bound(hi),
         not_null,
         backward,
+        ordered: false,
         projection: vec![0],
         filter,
     }
@@ -203,6 +204,7 @@ fn several_keys_are_read_from_the_last() {
             index,
             key: vec![list(&[Some(3), Some(1)])],
             backward: true,
+            ordered: false,
             projection: vec![0],
             filter: None,
         };
@@ -330,6 +332,7 @@ fn probe(key: Vec<KeyPart>, filter: Option<Expr>, budget: usize) -> Result<Vec<i
         },
         key,
         backward: false,
+        ordered: false,
         projection: vec![0],
         filter,
     };

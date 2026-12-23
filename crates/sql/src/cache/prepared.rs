@@ -22,35 +22,20 @@ use crate::bind::{Bound, Statement};
 use crate::catalog::Catalog;
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{Expr, Rel};
-use crate::plan::{Generic, PlanSettings, Program, plan_generic};
+use crate::plan::{Generic, PlanSettings, Program, Sizes, plan_generic, tables as read};
 use crate::types::SqlType;
 use crate::{OutputColumn, bind_sql};
 
 /// The tables `bound` reads or writes, subqueries' included.
 fn tables(bound: &Bound) -> Vec<Arc<TableDef>> {
-    fn rel(r: &Rel, out: &mut Vec<Arc<TableDef>>) {
-        r.walk(&mut |r| {
-            if let Rel::Scan { table, .. } = r {
-                out.push(Arc::clone(table));
-            }
-            r.each_expr(|e| {
-                e.visit(&mut |e| {
-                    if let Expr::Subquery { rel: sub, .. } = e {
-                        rel(sub, out);
-                    }
-                });
-            });
-        });
-    }
     let mut out = Vec::new();
     match &bound.stmt {
-        Statement::Select { rel: r, .. } => rel(r, &mut out),
+        Statement::Select { rel, .. } => read(rel, &mut out),
         Statement::Insert { table, source, .. }
         | Statement::Update { table, source, .. }
         | Statement::Delete { table, source, .. } => {
             out.push(Arc::clone(table));
-            rel(source, &mut out);
+            read(source, &mut out);
         }
     }
     out
@@ -62,10 +47,12 @@ pub(super) struct Planned {
     pub(super) text: String,
     pub(super) param_types: Vec<SqlType>,
     search_path: Vec<String>,
-    plan_settings: PlanSettings,
+    pub(super) plan_settings: PlanSettings,
     columns: Vec<OutputColumn>,
     params: Vec<SqlType>,
     tables: Vec<Arc<TableDef>>,
+    /// What the order of its joins was chosen by.
+    sizes: Sizes,
     /// It is a `SELECT`.
     reads: bool,
     /// The plan, or an error that waits for its first use.
@@ -83,6 +70,7 @@ impl Planned {
             + size_of_val(&self.param_types[..])
             + size_of_val(&self.params[..])
             + size_of_val(&self.tables[..])
+            + self.sizes.bytes()
             + path_bytes(&self.search_path)
             + self.plan.as_ref().map_or(0, |p| p.bytes)
     }
@@ -116,7 +104,8 @@ impl Prepared {
         param_types: &[SqlType],
         env: &Env<'_>,
     ) -> SqlResult<Prepared> {
-        let bound = bind_sql(catalog, settings, text, param_types)?;
+        let mut bound = bind_sql(catalog, settings, text, param_types)?;
+        bound.measure(catalog);
         let planned = Planned {
             reads: matches!(bound.stmt, Statement::Select { .. }),
             text: text.to_string(),
@@ -126,6 +115,7 @@ impl Prepared {
             columns: bound.columns().into_iter().cloned().collect(),
             params: bound.params.clone(),
             tables: tables(&bound),
+            sizes: bound.sizes.clone(),
             plan: plan(bound, plan_settings)?,
         };
         Self::of(Arc::new(planned), catalog.version(), env)
@@ -164,9 +154,11 @@ impl Prepared {
         &self.planned.text
     }
 
-    /// Whether nothing at all changed since it was planned.
+    /// Whether nothing changed since it was planned, and its tables have about the rows they had.
     pub fn stands(&self, catalog: &dyn Catalog, settings: &Settings) -> bool {
-        catalog.version() == self.version && self.is_planned_under(settings)
+        catalog.version() == self.version
+            && self.is_planned_under(settings)
+            && !self.planned.sizes.have_changed(catalog)
     }
 
     /// Whether its names were looked up as `settings` says: if not, it may be about other tables.
@@ -190,8 +182,8 @@ impl Prepared {
     }
 
     /// The statement planned again for `catalog`'s current version, or `None` if its plan stands:
-    /// every table it reads is as it was and `search_path` is the one it was planned under. A new
-    /// plan whose result row type (column names, types and modifiers) differs fails with `0A000`.
+    /// every table it reads is as it was, those it joins are about as large, and `search_path` is the
+    /// one it was planned under. A new plan whose result row type (column names, types and modifiers) differs fails with `0A000`.
     pub fn replanned(
         &self,
         catalog: &dyn Catalog,
@@ -200,6 +192,7 @@ impl Prepared {
     ) -> SqlResult<Option<Prepared>> {
         let standing = self.stands(catalog, settings)
             || (settings.search_path == self.planned.search_path
+                && !self.planned.sizes.have_changed(catalog)
                 && self.planned.tables.iter().all(|t| {
                     catalog
                         .table(&t.schema, &t.name)

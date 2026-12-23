@@ -228,6 +228,7 @@ impl Served {
                 (done, r.err()).put(out);
             }
             Op::Tail(start, end, keys) => part.tail(start, end, keys).await?.put(out),
+            Op::Weigh(start, end) => part.weigh(start, end).await.put(out),
             Op::Holds => part.holds()?.put(out),
             Op::Commit(others) => {
                 let ended: Ended = part.commit(others.into_owned()).await?;

@@ -282,12 +282,14 @@ impl Session {
         Ok(())
     }
 
-    fn plan(&mut self, text: Text<'_>, catalog: &Snapshot) -> Result<Planned> {
-        let d = self.gucs.get();
+    fn plan(&mut self, text: Text<'_>, seen: &Seen) -> Result<Planned> {
+        if let Text::Simple(_) = text {
+            self.key.catalog_version = seen.catalog.version();
+            follow(&mut self.key, self.gucs.get());
+        }
         Ok(match text {
             Text::Simple(sql) => {
-                self.key.catalog_version = catalog.version();
-                follow(&mut self.key, d);
+                let (d, catalog) = (self.gucs.get(), &self.sized(seen));
                 let (key, env) = (&self.key, self.env());
                 let hit = planning(sql, || {
                     if self.block.catalog.is_private() {
@@ -305,7 +307,7 @@ impl Session {
             }
             Text::Prepared(p, params) => {
                 let mut p = p.lock().unwrap_or_else(PoisonError::into_inner);
-                self.replan(&mut p, catalog)?;
+                self.replan(&mut p, seen)?;
                 let (program, literals) = p.prepared.program()?;
                 Planned {
                     program: program.clone(),
@@ -321,10 +323,11 @@ impl Session {
         })
     }
 
-    /// Makes sure that `p` is planned for `catalog`. A new plan that the session has no memory for
+    /// Makes sure that `p` is planned for the catalog that is `seen`, and tables of about its sizes. A new plan that the session has no memory for
     /// leaves the statement as it was.
-    pub(crate) fn replan(&self, p: &mut Plan, catalog: &Snapshot) -> Result<()> {
-        let bind = &self.gucs.get().bind;
+    pub(crate) fn replan(&self, p: &mut Plan, seen: &Seen) -> Result<()> {
+        let (d, catalog) = (self.gucs.get(), &self.sized(seen));
+        let bind = &d.bind;
         if p.prepared.stands(catalog, bind) {
             return Ok(());
         }
@@ -332,6 +335,7 @@ impl Session {
         match planning(old.text(), || old.replanned(catalog, bind, &self.env()))? {
             Some(prepared) => {
                 let held = Arc::new(self.hold(prepared.bytes())?);
+                self.share(&prepared);
                 *p = Plan { prepared, held };
             }
             None => p.prepared.keep(catalog),
@@ -364,7 +368,7 @@ impl Session {
             Some((seen, id)) => (seen, Some(id)),
             None => (self.see().await?, None),
         };
-        let mut planned = self.plan(text, &seen.catalog)?;
+        let mut planned = self.plan(text, &seen)?;
         // Only the table lock keeps an index from being added that this write would not know of:
         // the catalog that counts is the one seen after it is held.
         while let Program::Write(w) = &planned.program
@@ -380,7 +384,7 @@ impl Session {
             locked = Some(id);
             let again = self.see().await?;
             if again.catalog.version() != seen.catalog.version() {
-                planned = self.plan(text, &again.catalog)?;
+                planned = self.plan(text, &again)?;
             }
             seen = again;
         }

@@ -115,6 +115,7 @@ pub use read::LatestReader;
 pub use row::{Current, Insert};
 pub use rows::{RowOp, RowOps, RowsStop};
 pub use settle::{SPREAD, is_spread};
+pub use shared::Count;
 pub use view::View;
 pub(crate) use wait::Behind;
 pub use wait::Chain;

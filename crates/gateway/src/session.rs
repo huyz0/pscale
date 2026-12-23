@@ -352,7 +352,7 @@ impl Session {
         let d = self.gucs.get();
         let env = self.env();
         let p = planning(sql, || {
-            Prepared::new(&*seen.catalog, &d.bind, &d.plan, sql, &types, &env)
+            Prepared::new(&self.sized(&seen), &d.bind, &d.plan, sql, &types, &env)
         })?;
         if shared {
             follow(&mut self.key, d);
@@ -364,6 +364,16 @@ impl Session {
 
     fn plans(&self) -> MutexGuard<'_, PlanCache> {
         self.db.plans.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Gives a statement that was planned again to the sessions that prepare it later.
+    pub(crate) fn share(&self, p: &Prepared) {
+        if !self.block.catalog.is_private() {
+            let mut key = self.key.clone();
+            follow(&mut key, self.gucs.get());
+            key.catalog_version = p.version();
+            self.plans().keep_prepared(&key, p);
+        }
     }
 
     /// The statement `sql` if a session has prepared it before and nothing it depends on has
@@ -455,7 +465,7 @@ impl Session {
         self.enter()?;
         let seen = self.see().await?;
         let mut q = q.lock().unwrap_or_else(PoisonError::into_inner);
-        self.replan(&mut q, &seen.catalog)?;
+        self.replan(&mut q, &seen)?;
         Ok(None)
     }
 }

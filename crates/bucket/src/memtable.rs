@@ -12,8 +12,10 @@ use smallvec::{SmallVec, smallvec};
 /// and the map node, roughly. Used for the memory budget, not exactness.
 const VERSION_OVERHEAD: usize = 48;
 
-/// One new key in this many is kept as a mark to cut a range at.
-pub const KEYS_PER_MARK: usize = 1024;
+/// One new key in this many is kept as a mark to cut a range at, and to count it by. A prime: rows and
+/// their index entries come in turns, and with a number that the turn divides, marks would fall on
+/// some kinds of key only.
+pub const KEYS_PER_MARK: usize = 1021;
 
 #[derive(Debug)]
 struct Version {

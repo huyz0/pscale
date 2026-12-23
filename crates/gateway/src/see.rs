@@ -13,6 +13,7 @@ use crate::error::Result;
 use crate::portal::Plan;
 use crate::run::Text;
 use crate::session::Session;
+use crate::source::sizes::Sized;
 
 /// What a statement reads: its transaction, its view and the catalog there.
 pub(crate) struct Seen {
@@ -24,6 +25,18 @@ pub(crate) struct Seen {
 }
 
 impl Session {
+    /// The catalog that is `seen`, with the sizes of its tables.
+    pub(crate) fn sized<'a>(&'a self, seen: &'a Seen) -> Sized<'a> {
+        Sized {
+            catalog: &seen.catalog,
+            sizes: &self.db.sizes,
+            txn: &seen.txn,
+            stop: &self.stop,
+            db: self.db.data.id(),
+            spread: self.db.data.is_spread(),
+        }
+    }
+
     /// What a statement that begins now sees.
     pub(crate) async fn see(&mut self) -> Result<Seen> {
         self.look(None, None).await

@@ -16,7 +16,7 @@ use crate::pin::Pin;
 use crate::store::Store;
 use crate::txn::Txn;
 use crate::wait::Waits;
-use crate::{Chunk, Ended, StoreError};
+use crate::{Chunk, Ended, StoreError, Weight};
 
 /// The part.
 pub(crate) struct Hosted {
@@ -200,6 +200,11 @@ impl Hosted {
         keys: usize,
     ) -> Result<Option<Vec<u8>>, StoreError> {
         self.txn.tail(start, end, keys).await
+    }
+
+    /// [`Txn::weigh`].
+    pub(crate) async fn weigh(&self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> Option<Weight> {
+        self.txn.weigh(start, end).await
     }
 
     pub(crate) async fn lock_object(&self, key: &[u8], mode: LockMode) -> Result<(), StoreError> {

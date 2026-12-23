@@ -4,11 +4,9 @@
 
 use std::sync::Arc;
 
-use pscale_exec::arrays::{ArrayOp, Test};
-use pscale_exec::expr::{BinaryOp, Expr as X, UnaryOp};
+use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Ready;
-use pscale_exec::plan::{KeyBound, KeyPart, PhysicalPlan as P, Query, TableRef};
-use pscale_exec::types::{SqlType, TypeKind};
+use pscale_exec::plan::{KeyPart, PhysicalPlan as P, Query, TableRef, range_tests};
 
 use crate::error::{SqlError, SqlResult};
 
@@ -158,46 +156,6 @@ fn target(p: &mut P, table: u64) -> SqlResult<&mut P> {
     }
 }
 
-/// The column `c` as what its key is compared with: a `cidr` as an `inet`.
-fn key_column(table: &TableRef, c: usize, key: &X) -> X {
-    let inet = SqlType::of(TypeKind::Inet);
-    let of = table.columns.get(c).map(|f| f.ty.kind);
-    match (of, key.ty(&[])) {
-        (Some(TypeKind::Cidr), Ok(k)) if k == inet => X::Column(c).cast(inet),
-        _ => X::Column(c),
-    }
-}
-
-/// The test that column `c` equals what `part` says.
-fn equals(table: &TableRef, c: usize, part: &KeyPart) -> X {
-    match part {
-        KeyPart::One(v) => key_column(table, c, v).binary(BinaryOp::Eq, v.clone()),
-        KeyPart::List(vs) => X::InList {
-            arg: Box::new(vs.first().map_or(X::Column(c), |v| key_column(table, c, v))),
-            list: vs.clone(),
-            negated: false,
-        },
-        KeyPart::Array(a) => X::Array {
-            op: ArrayOp::Any {
-                test: Test::Op(BinaryOp::Eq),
-                all: false,
-            },
-            args: vec![array_column(table, c, a), a.clone()],
-            ty: SqlType::of(TypeKind::Bool),
-        },
-    }
-}
-
-/// The column `c` as what the elements of `array` are compared with.
-fn array_column(table: &TableRef, c: usize, array: &X) -> X {
-    let element = array.ty(&[]).ok().and_then(|t| t.kind.element());
-    let of = table.columns.get(c).map(|f| f.ty.kind);
-    match element {
-        Some(k) if Some(k) != of => X::Column(c).cast(SqlType::of(k)),
-        _ => X::Column(c),
-    }
-}
-
 /// Everything a scan tests of its rows: its filter and what its key or range fixes.
 fn test_of(scan: &P) -> Option<X> {
     let mut all = Vec::new();
@@ -206,9 +164,8 @@ fn test_of(scan: &P) -> Option<X> {
         P::PkGet {
             table, key, filter, ..
         } => {
-            for (c, v) in table.primary_key.iter().zip(key) {
-                all.push(key_column(table, *c, v).binary(BinaryOp::Eq, v.clone()));
-            }
+            let one = |(c, v): (&usize, &X)| KeyPart::One(v.clone()).test(table, *c);
+            all.extend(table.primary_key.iter().zip(key).map(one));
             filter
         }
         P::IndexProbe {
@@ -219,7 +176,7 @@ fn test_of(scan: &P) -> Option<X> {
             ..
         } => {
             for (c, part) in index.columns.iter().zip(key) {
-                all.push(equals(table, *c, part));
+                all.push(part.test(table, *c));
             }
             filter
         }
@@ -232,25 +189,7 @@ fn test_of(scan: &P) -> Option<X> {
             filter,
             ..
         } => {
-            let depth = |b: &Option<KeyBound>| b.as_ref().map_or(0, |b| b.values.len());
-            let last = depth(lo).max(depth(hi)).saturating_sub(1);
-            if let Some(c) = index.columns.get(depth(hi)).filter(|_| *not_null) {
-                all.push(X::Column(*c).unary(UnaryOp::IsNotNull));
-            }
-            for (bound, exact, open) in [
-                (lo, BinaryOp::Ge, BinaryOp::Gt),
-                (hi, BinaryOp::Le, BinaryOp::Lt),
-            ] {
-                let Some(b) = bound else { continue };
-                for (i, (c, v)) in index.columns.iter().zip(&b.values).enumerate() {
-                    let op = match (i == last, b.inclusive) {
-                        (false, _) => BinaryOp::Eq,
-                        (true, true) => exact,
-                        (true, false) => open,
-                    };
-                    all.push(key_column(table, *c, v).binary(op, v.clone()));
-                }
-            }
+            all = range_tests((table, index), (lo.as_ref(), hi.as_ref()), *not_null);
             filter
         }
         _ => &None,

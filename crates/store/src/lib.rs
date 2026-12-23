@@ -45,6 +45,7 @@ mod time;
 mod txn;
 mod wait;
 mod waiter;
+mod weigh;
 
 pub use chunk::Chunk;
 pub use cut::{MAX_PARTS, PART_KEYS};
@@ -59,3 +60,4 @@ pub use pin::Pin;
 pub use sight::{Sight, Start};
 pub use store::{GroupSettings, Settings, Store};
 pub use txn::{Ended, Limits, Txn, blocking};
+pub use weigh::Weight;

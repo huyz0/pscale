@@ -3,13 +3,14 @@
 use std::ops::Bound;
 
 use pscale_clock::Timestamp;
+use pscale_txlog::GroupId;
 use pscale_txn::wire::Wire;
 use pscale_txn::{Current, Insert, LockMode, RowOp, RowOps, TxnError, View, fits};
 
 use super::said::{Op, Point, Rows, ScanOf, take_some};
 use super::{Across, Part};
 use crate::txn::Txn;
-use crate::{Chunk, LOOKUPS, StoreError};
+use crate::{Chunk, LOOKUPS, StoreError, Weight};
 
 /// How many row operations go to another node at once, and about how many bytes of them.
 const ROWS_AT_ONCE: usize = 1_024;
@@ -19,6 +20,32 @@ const BYTES_AT_ONCE: usize = 256 << 10;
 pub struct At<'a> {
     pub(super) txn: &'a Txn,
     pub(super) part: Option<(&'a Across, Part)>,
+}
+
+impl Txn {
+    /// [`Txn::weigh`] in `group`, as [`Txn::at`] has it. Nothing fails with it: what cannot be asked has no
+    /// weight, and the reads that follow tell why.
+    pub async fn weigh_at(
+        &self,
+        group: GroupId,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+    ) -> Option<Weight> {
+        let across = self.across.as_ref().filter(|a| a.home.group != group);
+        let Some(a) = across else {
+            return self.weigh(start, end).await;
+        };
+        if !self.is_open() {
+            return None;
+        }
+        match a.part(&self.store, group).await.ok()? {
+            Part::Here(p) => p.weigh(start, end).await,
+            Part::There(p) => {
+                let now = a.state().now;
+                p.ask(now, Op::Weigh(start, end)).await.ok()?
+            }
+        }
+    }
 }
 
 impl At<'_> {
