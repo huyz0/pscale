@@ -298,13 +298,7 @@ impl Txn {
         self.version(seen, key).await
     }
 
-    /// Waits until the newest version of `key` is one that everybody sees.
-    pub async fn wait_for_newest(&self, key: &[u8]) -> Result<(), StoreError> {
-        let shown = self.wait(Waits::Commit, |e, id| e.wait_for_newest(id, key));
-        shown.await
-    }
-
-    /// The commit timestamp of the newest version of `key`.
+    /// The commit timestamp of the newest version of `key`, once everybody sees it.
     pub async fn newest_version(&self, key: &[u8]) -> Result<Timestamp, StoreError> {
         let newest = self.ask(Waits::Commit, |e, id| {
             Ok(match e.wait_for_newest(id, key)? {
@@ -329,6 +323,12 @@ impl Txn {
     pub async fn lock_object(&self, key: &[u8], mode: LockMode) -> Result<(), StoreError> {
         self.wait(Waits::Lock, |e, id| e.lock_object(id, key, mode))
             .await
+    }
+
+    /// [`Txn::lock_object`], and the commit timestamp of the newest version of `key` under the lock.
+    pub async fn lock_newest(&self, key: &[u8], mode: LockMode) -> Result<Timestamp, StoreError> {
+        self.lock_object(key, mode).await?;
+        self.newest_version(key).await
     }
 
     /// Locks the row `view` saw under `key`, where it is now ([`Engine::lock_current`]).

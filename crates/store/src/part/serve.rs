@@ -197,6 +197,7 @@ impl Served {
                 chunk.put(out);
             }
             Op::LockObject(key, mode) => part.lock_object(key, mode).await?,
+            Op::LockNewest(key, mode) => part.lock_newest(key, mode).await?.put(out),
             Op::LockCurrent(view, key, mode) => part.lock_current(view, key, mode).await?.put(out),
             Op::Insert(key, value) => part.insert_unique(now, key, value).await?.put(out),
             Op::Write(key, value) => part.write(now, key, value)?,

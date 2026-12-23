@@ -184,6 +184,14 @@ impl Hosted {
         self.txn.lock_object(key, mode).await
     }
 
+    pub(crate) async fn lock_newest(
+        &self,
+        key: &[u8],
+        mode: LockMode,
+    ) -> Result<Timestamp, StoreError> {
+        self.txn.lock_newest(key, mode).await
+    }
+
     pub(crate) async fn lock_current(
         &self,
         view: Point,

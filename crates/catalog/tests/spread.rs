@@ -31,6 +31,7 @@ use pscale_catalog::{Database, Error, Groups, TxnCatalog};
 use pscale_exec::types::Datum;
 use pscale_store::{Chunk, Ended, Store, StoreError};
 use pscale_txn::Isolation::{self, ReadCommitted, RepeatableRead};
+use pscale_txn::TxnError;
 use session::common::{self, run};
 use session::{Session, through};
 use spanning::{DB, ERROR, apart, start};
@@ -294,6 +295,66 @@ fn a_writer_with_the_lock_knows_the_index_whatever_the_clocks_say() {
                 let mut led_to = through(&s, t.def.id, t.indexes[0].id, t.group).await;
                 led_to.sort();
                 assert_eq!((rows.len(), led_to), (2, rows.clone()), "{iso:?}");
+            };
+            w.until(checked).await;
+        }
+    });
+}
+
+/// The node that led the catalog's group is out of touch with the log and, its clock standing still,
+/// takes its lease to hold. An index made elsewhere meanwhile must not be missed by a writer there,
+/// whose commit is of the table's group alone, nor that the table is gone.
+#[test]
+fn a_leader_that_is_over_and_does_not_know_writes_no_row_by_its_old_catalog() {
+    run(async {
+        let index = "create index i on t (b)";
+        for (iso, definition) in [
+            (ReadCommitted, index),
+            (RepeatableRead, index),
+            (ReadCommitted, "drop table t"),
+        ] {
+            let (mut w, leaders) = apart(3);
+            let old_home = leaders[0];
+            let db = w.until(open(w.store(old_home, 1))).await;
+            prepare(&mut w, &db).await;
+            let mut old = session(&db, iso);
+            w.until(old.catalog()).await;
+
+            w.net.lock().unwrap().deaf.insert(old_home);
+            w.nodes.get_mut(&old_home).unwrap().stands = true;
+            let new_home = loop {
+                w.step();
+                if let Some(&id) = w.serving(1).iter().find(|&&id| id != old_home) {
+                    break id;
+                }
+            };
+            let new = w.until(open(w.store(new_home, 1))).await;
+            let mut d = session(&new, ReadCommitted);
+            w.until(d.ddl(definition)).await.unwrap();
+            w.until(d.commit()).await;
+
+            assert!(
+                w.serving(1).contains(&old_home),
+                "it believes that it leads"
+            );
+            for mut s in [old, session(&db, iso)] {
+                match w.until(s.try_insert("t", &row(2))).await {
+                    Err(Error::Store(StoreError::Txn(TxnError::SerializationFailure))) => {}
+                    r => panic!("{iso:?}: {definition}: {r:?}"),
+                }
+            }
+            if definition != index {
+                continue;
+            }
+            // Where the catalog is led now the row goes in, with its entry.
+            let mut s = session(&new, iso);
+            let checked = async {
+                s.insert("t", &row(2)).await;
+                let t = s.catalog().await;
+                let t = t.find("public", "t").unwrap();
+                let led_to = through(&s, t.def.id, t.indexes[0].id, t.group).await;
+                assert_eq!(led_to.len(), 2);
+                s.commit().await;
             };
             w.until(checked).await;
         }

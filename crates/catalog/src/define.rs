@@ -424,6 +424,7 @@ impl Database {
         };
         self.build(txn, &table, &index, style).await?;
         self.put_index(txn, found.id, &index, false)?;
+        self.fence(txn, (found.id, found.group)).await?;
         self.bump(txn)?;
         Ok(None)
     }

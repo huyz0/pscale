@@ -70,6 +70,8 @@ pub(crate) enum Op<'a> {
     Wrote(&'a [u8]),
     Scan(ScanOf<'a>),
     LockObject(&'a [u8], LockMode),
+    /// The same, for the commit timestamp of its newest version.
+    LockNewest(&'a [u8], LockMode),
     LockCurrent(Point, &'a [u8], LockMode),
     Insert(&'a [u8], &'a [u8]),
     Write(&'a [u8], Option<&'a [u8]>),
@@ -221,6 +223,7 @@ impl<'a> Op<'a> {
             | Op::Latest(k)
             | Op::Wrote(k)
             | Op::LockObject(k, _)
+            | Op::LockNewest(k, _)
             | Op::LockCurrent(_, k, _)
             | Op::Insert(k, _)
             | Op::Write(k, _) => ours(k),
@@ -306,6 +309,11 @@ impl<'a> Op<'a> {
                 others.len().put(out);
                 others.iter().for_each(|b| b.put(out));
             }
+            Op::LockNewest(key, mode) => {
+                out.push(12);
+                put_bytes(key, out);
+                mode.put(out);
+            }
         }
     }
 
@@ -329,6 +337,7 @@ impl<'a> Op<'a> {
             9 => Op::Rows(Wire::take(b)?, Rows::take(b)?),
             10 => Op::Holds,
             11 => Op::Commit(Cow::Owned(Wire::take(b)?)),
+            12 => Op::LockNewest(take_key(b)?, Wire::take(b)?),
             _ => return None,
         })
     }
@@ -437,6 +446,7 @@ mod tests {
                 is_of(&Op::Latest(a)),
                 is_of(&Op::Wrote(a)),
                 is_of(&Op::LockObject(a, mode)),
+                is_of(&Op::LockNewest(a, mode)),
                 is_of(&Op::LockCurrent(now, a, mode)),
                 is_of(&Op::Insert(a, b"v")),
                 is_of(&Op::Write(a, None)),
