@@ -58,3 +58,13 @@ crates/search/tests/index/beside.rs  commits, seals, merges and searches of one 
 crates/search/benches/pack.rs  takes the time in the device off an open's: Instant
 crates/relay/benches/relay.rs  serves one client as a task of a one-thread runtime
 crates/search/benches/search/main.rs  times searches over two memories in turns: Instant
+crates/pager/src/pager.rs  the thread that hears of page faults, which only a thread of its own can, and Instant for how long they wait
+crates/pager/src/state.rs  Instant, for how long ago a page failed: faults are the kernel's, so no simulator runs them
+crates/pager/src/group.rs  Instant, for when a search began, which its limit counts from
+crates/pager/src/tests/mod.rs  waits by Instant for what other threads do
+crates/pager/src/tests/reading.rs  readers on real threads: a fault blocks the thread that has it
+crates/pager/src/tests/budget.rs  as reading.rs, and readers beside evictions
+crates/pager/src/tests/failing.rs  as reading.rs, and how long a search takes that cannot read, by Instant
+crates/pager/src/tests/closing.rs  as reading.rs, and closing beside readers
+crates/pager/src/member.rs  Instant, for how long who reads a page has waited
+crates/pager/src/tests/refused.rs  the time of a failure that a test makes

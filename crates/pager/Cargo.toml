@@ -1,0 +1,24 @@
+[package]
+name = "pscale-pager"
+version = "0.1.0"
+description = "Memory whose pages are fetched when they are first touched, within a budget, and can be taken back"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+criterion = { version = "=0.8.2", default-features = false }
+
+[lib]
+bench = false
+
+[[bench]]
+name = "pager"
+harness = false
+
+[lints]
+workspace = true

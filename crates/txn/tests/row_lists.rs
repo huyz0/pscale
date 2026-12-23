@@ -113,3 +113,16 @@ fn a_list_of_operations_does_what_each_alone_does() {
     }
     assert!(stops > 1_000 && errors > 100, "{stops} {errors}");
 }
+
+#[test]
+fn a_list_knows_the_room_it_takes() {
+    let mut ops = RowOps::default();
+    assert_eq!((ops.capacity(), ops.bytes()), (0, 0));
+    (0..1_000).for_each(|_| ops.push(RowOp::Put(b"key", b"value")));
+    // Eight bytes each, a kind and two places; a vector that grows has at most twice what it needs.
+    assert_eq!(ops.bytes(), 8_000);
+    let room = ops.capacity();
+    assert!((32_000..=64_000).contains(&room), "{room}");
+    ops.clear();
+    assert_eq!((ops.bytes(), ops.len(), ops.capacity()), (0, 0, room));
+}

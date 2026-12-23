@@ -224,6 +224,7 @@ fn sorted_writes_out_of_order_are_refused() {
     m.apply(&[9], ts(5), None).unwrap();
     assert!(m.apply_sorted(ts(5), writes()).is_err());
     assert!(m.apply_sorted(ts(4), writes().skip(9)).is_err());
+    assert_eq!(m.oldest(), Some(ts(5)), "nothing of it was applied");
     assert_eq!(
         m.apply_sorted(Timestamp::MAX, writes()),
         Err(ApplyError::ReservedTimestamp)

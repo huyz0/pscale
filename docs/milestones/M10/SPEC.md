@@ -20,3 +20,4 @@ for good before the commits part, so it may still change the pack format.
 | Part | Track | Crates |
 |---|---|---|
 | [storage](storage/SPEC.md) | Index segments in the object store: written, read whole, merged, reopened (OQ-72) | `pscale-search`, `pscale-cache`, `pscale-sst` |
+| [paged reads](paged/SPEC.md) | An open index holds what every call needs, and pages in what searches read (OQ-72) | `pscale-search`, `pscale-cache`, lucene-rust |

@@ -2045,6 +2045,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-pager"
+version = "0.1.0"
+dependencies = [
+ "criterion 0.8.2",
+ "libc",
+]
+
+[[package]]
 name = "pscale-raft"
 version = "0.1.0"
 dependencies = [

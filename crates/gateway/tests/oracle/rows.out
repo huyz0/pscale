@@ -1293,3 +1293,169 @@ columns a:23:4:-1:0 b:23:4:-1:0
 row 13 | 0
 done SELECT 1
 ready I
+> insert into h values (21, 1), (22, 1)
+done INSERT 0 2
+ready I
+> update h set a = 13 where a = 21
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "h_a" | D Key (a)=(13) already exists. | s public | t h | n h_a
+ready I
+> update h set a = 13, b = 2 where a > 13 returning *
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "h_a" | D Key (a)=(13) already exists. | s public | t h | n h_a
+ready I
+> select * from h order by a
+columns a:23:4:-1:0 b:23:4:-1:0
+row 13 | 0
+row 21 | 1
+row 22 | 1
+done SELECT 3
+ready I
+> create table w (k int primary key, u int, v int)
+done CREATE TABLE
+ready I
+> create unique index w_u on w (u)
+done CREATE INDEX
+ready I
+> begin
+done BEGIN
+ready T
+> insert into w values (3, 103, 0)
+done INSERT 0 1
+ready T
+> @B & insert into w select i, i, 0 from n
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done INSERT 0 5
+ready I
+> begin
+done BEGIN
+ready T
+> insert into w values (100, 13, 0)
+done INSERT 0 1
+ready T
+> @B & insert into w select i + 10, i + 10, 0 from n
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done INSERT 0 5
+ready I
+> select k, u, v from w order by k
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0
+row 1 | 1 | 0
+row 2 | 2 | 0
+row 3 | 3 | 0
+row 4 | 4 | 0
+row 5 | 5 | 0
+row 11 | 11 | 0
+row 12 | 12 | 0
+row 13 | 13 | 0
+row 14 | 14 | 0
+row 15 | 15 | 0
+done SELECT 10
+ready I
+> @C begin
+done BEGIN
+ready T
+> @C insert into w values (200, 101, 0)
+done INSERT 0 1
+ready T
+> begin
+done BEGIN
+ready T
+> update w set v = 1 where k = 1
+done UPDATE 1
+ready T
+> @B & update w set u = u + 100 where k < 10
+waits
+> commit
+done COMMIT
+ready I
+> @C rollback
+done ROLLBACK
+ready I
+> @B ?
+done UPDATE 5
+ready I
+> select k, u, v from w order by k
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0
+row 1 | 101 | 1
+row 2 | 102 | 0
+row 3 | 103 | 0
+row 4 | 104 | 0
+row 5 | 105 | 0
+row 11 | 11 | 0
+row 12 | 12 | 0
+row 13 | 13 | 0
+row 14 | 14 | 0
+row 15 | 15 | 0
+done SELECT 10
+ready I
+> select k from w where u = 101
+columns k:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> @C begin
+done BEGIN
+ready T
+> @C insert into w values (200, 201, 0)
+done INSERT 0 1
+ready T
+> begin
+done BEGIN
+ready T
+> update w set v = 2 where k = 1
+done UPDATE 1
+ready T
+> @B & update w set u = u + 100 where k < 10
+waits
+> commit
+done COMMIT
+ready I
+> @C commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "w_u" | D Key (u)=(201) already exists. | s public | t w | n w_u
+ready I
+> select k, u, v from w order by k
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0
+row 1 | 101 | 2
+row 2 | 102 | 0
+row 3 | 103 | 0
+row 4 | 104 | 0
+row 5 | 105 | 0
+row 11 | 11 | 0
+row 12 | 12 | 0
+row 13 | 13 | 0
+row 14 | 14 | 0
+row 15 | 15 | 0
+row 200 | 201 | 0
+done SELECT 11
+ready I
+> update w set k = k + 50 where k between 11 and 15
+done UPDATE 5
+ready I
+> select k, u from w where u = 13
+columns k:23:4:-1:0 u:23:4:-1:0
+row 63 | 13
+done SELECT 1
+ready I
+> insert into w values (13, 13, 0)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "w_u" | D Key (u)=(13) already exists. | s public | t w | n w_u
+ready I
+> delete from w where u = 13
+done DELETE 1
+ready I
+> insert into w values (13, 13, 0)
+done INSERT 0 1
+ready I
+> select k, u from w where u = 13
+columns k:23:4:-1:0 u:23:4:-1:0
+row 13 | 13
+done SELECT 1
+ready I
