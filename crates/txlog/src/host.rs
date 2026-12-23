@@ -27,8 +27,9 @@ pub type Batch = Vec<Envelope>;
 pub enum CasOrigin {
     /// The group's leader in `term`, for a membership change.
     Leader(Term),
-    /// This node's recoverer.
-    Recoverer,
+    /// This node's recovery, by the number of the question: an answer to an earlier one, or to a
+    /// recovery dropped since, says nothing about this one.
+    Recoverer(u64),
 }
 
 /// A request to the config store, answered through [`Node::config_read`](crate::Node::config_read) or

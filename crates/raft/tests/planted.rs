@@ -1,5 +1,5 @@
 //! Scripted races for two recovery rules whose failures random runs reach rarely: the
-//! promise's binding to one recoverer, and counting promises in the outgoing set while joint.
+//! promise's binding, which ends with the install, and counting promises in the outgoing set while joint.
 //! Each production run keeps the acknowledged entry; with the rule's switch off (feature
 //! `mutants`) the same script loses it.
 
@@ -19,8 +19,8 @@ fn commit_some(c: &mut Cluster, n: usize) {
     c.quiesce();
 }
 
-/// A recoverer that lost the race delivers its adoption late, after the winner installed and
-/// the new leader committed on every survivor. Returns the survivors' logs at the commit.
+/// The network delivers a recovery's adoption a second time, late: after its install, when the new
+/// leader has committed on every survivor. Returns the survivors, and the index committed.
 fn a_late_adoption(cfg: fn(NodeId) -> pscale_raft::Config) -> (Cluster, Index, Vec<NodeId>) {
     let mut c = Cluster::with_cfg(6, 33, Faults::none(), cfg);
     commit_some(&mut c, 3);
@@ -32,36 +32,15 @@ fn a_late_adoption(cfg: fn(NodeId) -> pscale_raft::Config) -> (Cluster, Index, V
         c.crash(n);
     }
     let survivors: Vec<NodeId> = (1..=6).filter(|n| !lost.contains(n)).collect();
-    // 101 gathers every survivor's report, then its adoption is held in the network.
-    c.recover(101);
-    let adoption = |m: &mut pscale_raft::Message| {
-        matches!(
-            m.body,
-            Body::AdoptFrom { recoverer: 101, .. } | Body::Adopt { recoverer: 101, .. }
-        )
-    };
-    let mut held = Vec::new();
-    for _ in 0..50 {
-        c.tick_recoverers();
-        held.extend(c.net.extract_if(.., adoption));
-        c.quiesce();
-        if c.recoverers[&101].phase() == RecoveryPhase::Adopting {
-            break;
-        }
-    }
-    held.extend(c.net.extract_if(.., adoption));
-    assert!(
-        held.iter()
-            .any(|m| matches!(m.body, Body::AdoptFrom { .. })),
-        "101 reached its adoption"
-    );
-    c.recoverers.remove(&101);
-    // 100 wins: it rebinds the survivors (none had adopted), adopts, CASes and installs.
     c.recover(100);
+    let mut held = Vec::new();
     for _ in 0..300 {
         c.tick_recoverers();
+        let adoption = |m: &&pscale_raft::Message| matches!(m.body, Body::AdoptFrom { .. });
+        held.extend(c.net.iter().filter(adoption).cloned());
         c.quiesce();
     }
+    assert!(!held.is_empty(), "the adoption was seen");
     assert_eq!(c.recoverers[&100].phase(), RecoveryPhase::Done);
     let leader = c.leader().expect("the installed leader");
     c.tick_all(20);
@@ -73,14 +52,14 @@ fn a_late_adoption(cfg: fn(NodeId) -> pscale_raft::Config) -> (Cluster, Index, V
     for &s in &survivors {
         assert!(c.raft(s).entry(y).is_some(), "y is on survivor {s}");
     }
-    // The loser's adoption arrives now.
+    // It arrives again now.
     c.net.extend(held);
     c.quiesce();
     (c, y, survivors)
 }
 
 #[test]
-fn a_losing_recoverers_late_adoption_is_refused_once_installed() {
+fn a_late_adoption_is_refused_once_installed() {
     let (c, y, survivors) = a_late_adoption(common::no_check_quorum);
     for &s in &survivors {
         assert!(c.raft(s).entry(y).is_some(), "y survives on {s}");

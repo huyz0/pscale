@@ -442,7 +442,7 @@ pub fn check_end(w: &World<TxNode>, shared: &Shared) {
             let applied = oracle.applied.get(v).map_or(&[][..], |a| &a[..]);
             assert!(
                 applied.binary_search(&index).is_ok(),
-                "AckSurvives: record {id:#x} at index {index} not applied by voter {v}\n{}",
+                "NotApplied: record {id:#x} at index {index} not applied by voter {v}\n{}",
                 dump(w, shared)
             );
         }

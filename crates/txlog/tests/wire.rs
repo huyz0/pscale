@@ -111,6 +111,8 @@ fn body() -> impl Strategy<Value = Body> {
             term
         }),
         n().prop_map(|epoch| Body::Installed { epoch }),
+        n().prop_map(|epoch| Body::Ask { epoch }),
+        n().prop_map(|epoch| Body::Willing { epoch }),
     ];
     prop_oneof![asks, recovers]
 }

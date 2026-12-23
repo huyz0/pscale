@@ -5,7 +5,8 @@
 #
 #   scripts/model-check.sh           the specs as configured, then each mutant
 #   scripts/model-check.sh --deep    TxlogRecovery with shared survivors, and
-#                                    with two values, as well: by hand, too long
+#                                    with two values, and three recoveries in
+#                                    RecoveryClaims, as well: by hand, too long
 #                                    for every push
 #   scripts/model-check.sh --shard 2/4   every fourth run, from the second: CI
 #                                    runs the four side by side
@@ -227,6 +228,13 @@ mutant MC_TxlogRecovery TxlogRecovery.cfg AckSurvives UsePromise FALSE
 mutant MC_TxlogRecovery TxlogRecovery.cfg AckSurvives MinRecoverers 2
 mutant MC_TxlogRecovery TxlogRecovery.cfg AckSurvives AdoptBest FALSE
 
+# The same recoveries message by message, each claiming its epoch first.
+tlc RecoveryClaims model/RecoveryClaims.cfg ok RecoveryClaims
+for rule in ClaimFirst ClaimByCas KeepClaim; do
+  mutant RecoveryClaims RecoveryClaimsThree.cfg NeverBlocked "$rule" FALSE
+done
+mutant RecoveryClaims RecoveryClaims.cfg LeaderComplete Bound FALSE
+
 if [ "$deep" = 1 ]; then
   # Racing recoverers that share survivors; and a second value, so that
   # survivors' logs can differ by last term as well as length.
@@ -240,6 +248,8 @@ if [ "$deep" = 1 ]; then
       status=1
     fi
   done
+  # A third recovery, after two that left survivors bound.
+  tlc RecoveryClaims model/RecoveryClaimsThree.cfg ok RecoveryClaimsThree
 fi
 
 if [ "$ran" = 0 ]; then

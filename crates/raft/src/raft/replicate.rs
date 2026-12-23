@@ -8,13 +8,15 @@ impl Raft {
     /// Handles a message from a voter or a recoverer.
     pub fn step(&mut self, m: Message) {
         match m.body {
-            Body::Promise { .. }
+            Body::Ask { .. }
+            | Body::Promise { .. }
             | Body::AdoptFrom { .. }
             | Body::Adopt { .. }
             | Body::Install { .. } => {
                 return self.step_recovery(m);
             }
-            Body::Report { .. }
+            Body::Willing { .. }
+            | Body::Report { .. }
             | Body::Adopted { .. }
             | Body::AdoptFailed { .. }
             | Body::Installed { .. } => {
@@ -482,6 +484,8 @@ impl Raft {
     pub(super) fn record_for(&self, m: &Membership) -> ConfigRecord {
         ConfigRecord {
             epoch: self.epoch,
+            // Of the recoveries only the record knows: whoever writes this one keeps its claim.
+            claimed: 0,
             seq: 0,
             voters: m.voters.clone(),
             outgoing: m.outgoing.clone(),

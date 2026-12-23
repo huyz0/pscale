@@ -194,11 +194,9 @@ impl Store {
                             voters: first.iter().flat_map(|(_, v)| v).copied().collect(),
                             ..ConfigRecord::default()
                         };
-                        let written = client.cas(group, None, &record).await?;
-                        written.map(|version| (record, version))
+                        client.make(group, record).await?
                     }
                 };
-                // Another node was first: the next question finds its record.
                 if let Some((record, version)) = found {
                     self.call(self.lock(), |node, host| {
                         node.config_read(host, group, record, version)

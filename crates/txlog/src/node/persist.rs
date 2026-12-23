@@ -113,10 +113,11 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 .push(Envelope { group, msg: m });
         }
         if let Some(record) = r.take_cas() {
+            g.record.question += 1;
             host.config(ConfigRequest::Cas {
                 group,
-                origin: CasOrigin::Recoverer,
-                expected: g.version.clone(),
+                origin: CasOrigin::Recoverer(g.record.question),
+                expected: g.record.recovers.clone(),
                 record,
             });
         }
@@ -153,12 +154,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         }
         let g = self.groups.get_mut(&group).expect("a group");
         if let Some(record) = rd.cas.take() {
-            host.config(ConfigRequest::Cas {
-                group,
-                origin: CasOrigin::Leader(g.raft.term()),
-                expected: g.version.clone(),
-                record,
-            });
+            host.config(g.write_record(group, record));
         }
         for e in &rd.committed {
             if g.stopped {

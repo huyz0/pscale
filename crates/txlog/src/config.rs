@@ -3,8 +3,8 @@
 //! the cell integrity key (OQ-31) and carrying its writer and a nonce, so that a read-back after
 //! an ambiguous write tells our bytes from a rival's equal record.
 //!
-//! The record is `"PSCF" | format u8 | group u64 | writer u64 | nonce u64 | epoch u64 | seq u64 |
-//! term u64 | voters | outgoing | learners | tag [32]`, each set `count u16 | id u64*`, integers
+//! The record is `"PSCF" | format u8 | group u64 | writer u64 | nonce u64 | epoch u64 |
+//! claimed u64 | seq u64 | term u64 | voters | outgoing | learners | tag [32]`, each set `count u16 | id u64*`, integers
 //! big-endian, the tag HMAC-SHA-256 over everything before it. The group inside means a record
 //! copied to another group's key fails its check.
 
@@ -18,8 +18,8 @@ use pscale_raft::{ConfigRecord, NodeId};
 use crate::GroupId;
 
 const MAGIC: &[u8; 4] = b"PSCF";
-/// The record format this code writes.
-pub const FORMAT: u8 = 1;
+/// The record format this code writes. Format 1, which no release wrote, had no `claimed`.
+pub const FORMAT: u8 = 2;
 const TAG: usize = 32;
 
 /// Why a config record could not be read or written.
@@ -58,11 +58,19 @@ pub fn encode(
     record: &ConfigRecord,
 ) -> Bytes {
     let mut out = Vec::with_capacity(
-        64 + 8 * (record.voters.len() + record.outgoing.len() + record.learners.len()) + TAG,
+        72 + 8 * (record.voters.len() + record.outgoing.len() + record.learners.len()) + TAG,
     );
     out.extend_from_slice(MAGIC);
     out.push(FORMAT);
-    for v in [group, writer, nonce, record.epoch, record.seq, record.term] {
+    for v in [
+        group,
+        writer,
+        nonce,
+        record.epoch,
+        record.claimed,
+        record.seq,
+        record.term,
+    ] {
         out.extend_from_slice(&v.to_be_bytes());
     }
     for s in [&record.voters, &record.outgoing, &record.learners] {
@@ -101,9 +109,11 @@ pub fn decode(mac: &MacKey, group: GroupId, bytes: &[u8]) -> Result<ConfigRecord
             return None;
         }
         let (_writer, _nonce) = (r.u64()?, r.u64()?);
-        let (epoch, seq, term) = (r.u64()?, r.u64()?, r.u64()?);
+        let (epoch, claimed) = (r.u64()?, r.u64()?);
+        let (seq, term) = (r.u64()?, r.u64()?);
         let rec = ConfigRecord {
             epoch,
+            claimed,
             seq,
             term,
             voters: r.set()?,
@@ -148,6 +158,19 @@ impl ConfigClient {
             Ok(got) => Ok(Some((decode(&self.mac, group, &got.bytes)?, got.version))),
             Err(BlobError::NotFound) => Ok(None),
             Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Writes `group`'s first record, or reads that of a node that was first, with its version: one
+    /// PUT, and one GET if it is refused.
+    pub async fn make(
+        &mut self,
+        group: GroupId,
+        record: ConfigRecord,
+    ) -> Result<Option<(ConfigRecord, Version)>, ConfigError> {
+        match self.cas(group, None, &record).await? {
+            Some(version) => Ok(Some((record, version))),
+            None => self.read(group).await,
         }
     }
 

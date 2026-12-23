@@ -2,6 +2,32 @@
 
 use super::*;
 
+/// A recovery of `record` run by `rid` that has claimed its epoch and asks for promises.
+pub fn claimed(rid: NodeId, record: ConfigRecord, gather: u64, retry: u64) -> Recoverer {
+    claim(Recoverer::new(rid, record, gather, retry))
+}
+
+/// Takes `r` through its asking and its claim.
+pub fn claim(mut r: Recoverer) -> Recoverer {
+    let asks = r.take_messages();
+    for m in &asks {
+        let Body::Ask { epoch, .. } = m.body else {
+            panic!("{m:?} before the claim");
+        };
+        r.step(Message {
+            from: m.to,
+            to: m.from,
+            term: 0,
+            epoch: 0,
+            body: Body::Willing { epoch },
+        });
+    }
+    let claim = r.take_cas().expect("every voter is willing");
+    assert_eq!(claim.claimed, r.epoch());
+    r.cas_done(true);
+    r
+}
+
 impl Cluster {
     /// Starts a recovery run by `rid` against the record as it stands.
     pub fn recover(&mut self, rid: NodeId) {

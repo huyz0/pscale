@@ -22,26 +22,56 @@ fn msg(from: u64, to: u64, body: Body) -> Message {
 }
 
 #[test]
-fn a_leader_and_followers_that_hear_it_ignore_a_promise() {
+fn a_leader_and_followers_that_hear_it_are_not_willing_and_ignore_a_promise() {
     let mut c = Cluster::new(3, 4, Faults::none());
     let l = c.elect();
+    c.quiesce();
     let f = (1..=3).find(|&n| n != l).unwrap();
+    let willing = |c: &mut Cluster, n: u64, epoch| {
+        let state = |c: &Cluster| (c.raft(n).promised(), c.raft(n).epoch(), c.raft(n).term());
+        let before = state(c);
+        c.raft_mut(n).step(msg(100, n, Body::Ask { epoch }));
+        assert_eq!(state(c), before, "an ask changes nothing");
+        let rd = c.raft_mut(n).ready();
+        let yes = rd
+            .messages
+            .iter()
+            .any(|m| m.to == 100 && m.body == Body::Willing { epoch });
+        c.raft_mut(n).recycle(rd);
+        yes
+    };
     for n in [l, f] {
+        assert!(!willing(&mut c, n, 0), "node {n}");
         c.raft_mut(n).step(msg(100, n, Body::Promise { epoch: 1 }));
         assert_eq!(c.raft(n).promised(), 0, "node {n} promised");
     }
     assert_eq!(c.raft(l).role(), Role::Leader);
     assert!(!c.raft(l).without_leader());
     assert!(!c.raft(f).without_leader());
-    // Cut off from the leader for an election timeout, the follower takes the promise.
+    // Cut off from the leader for an election timeout, the follower is, and takes the promise.
     c.cut.insert((l, f));
     c.cut.insert((f, l));
-    for _ in 0..common::default_cfg(f).election_ticks {
-        c.raft_mut(f).tick();
-    }
+    let alone = |c: &mut Cluster| {
+        for _ in 0..common::default_cfg(f).election_ticks {
+            c.raft_mut(f).tick();
+        }
+    };
+    alone(&mut c);
     assert!(c.raft(f).without_leader());
+    assert!(willing(&mut c, f, 0));
     c.raft_mut(f).step(msg(100, f, Body::Promise { epoch: 1 }));
     assert_eq!(c.raft(f).promised(), 1);
+    // One that is in a later epoch than the asker's record says nothing.
+    let install = Body::Install {
+        epoch: 1,
+        voters: vec![1, 2, 3],
+        leader: l,
+        term: 9,
+    };
+    c.raft_mut(f).step(msg(100, f, install));
+    alone(&mut c);
+    assert!(!willing(&mut c, f, 0));
+    assert!(willing(&mut c, f, 1));
 }
 
 #[test]
@@ -135,7 +165,8 @@ fn adoption_refusals_and_repeated_installs() {
         .filter(|m| matches!(m.body, Body::AdoptFailed { .. }))
         .count();
     assert_eq!(fails, 2);
-    // A target behind this voter's purge point is skipped.
+    // Purged past the commit a target knows, as a leader may once every voter holds an entry: it
+    // is sent what there is, and refuses if it does not hold the rest.
     let last = c.raft(s).last_index();
     let lt = c.raft(s).term_at(last).unwrap();
     c.raft_mut(s).purge(last);
@@ -150,7 +181,18 @@ fn adoption_refusals_and_repeated_installs() {
             recoverer: 100,
         },
     ));
-    assert!(c.raft_mut(s).ready().messages.is_empty());
+    let rd = c.raft_mut(s).ready();
+    let adopt = Body::Adopt {
+        epoch: 1,
+        prev_index: last,
+        prev_term: lt,
+        entries: Vec::new(),
+        last_index: last,
+        recoverer: 100,
+    };
+    assert_eq!(rd.messages.len(), 1);
+    assert_eq!((rd.messages[0].to, &rd.messages[0].body), (42, &adopt));
+    c.raft_mut(s).recycle(rd);
     // Install, then the same install again: acknowledged, nothing changes.
     let install = Body::Install {
         epoch: 1,
@@ -215,7 +257,7 @@ fn recorder() -> ConfigRecord {
 
 #[test]
 fn a_recoverer_abandons_on_a_lost_cas_or_a_failed_chosen_log() {
-    let mut r = Recoverer::new(100, recorder(), 2, 3);
+    let mut r = common::claimed(100, recorder(), 2, 3);
     assert_eq!(r.epoch(), 1);
     let promises = r.take_messages();
     assert_eq!(promises.len(), 6);
@@ -250,7 +292,7 @@ fn a_recoverer_abandons_on_a_lost_cas_or_a_failed_chosen_log() {
     assert_eq!(r.phase(), RecoveryPhase::Abandoned);
 
     // A recovery whose CAS loses.
-    let mut r = Recoverer::new(100, recorder(), 0, 3);
+    let mut r = common::claimed(100, recorder(), 0, 3);
     for s in 1..=6u64 {
         r.step(Message {
             from: s,
@@ -292,7 +334,7 @@ fn a_recoverer_abandons_on_a_lost_cas_or_a_failed_chosen_log() {
 
 #[test]
 fn a_recoverer_resends_installs_until_every_survivor_answers() {
-    let mut r = Recoverer::new(100, recorder(), 0, 2);
+    let mut r = common::claimed(100, recorder(), 0, 2);
     for s in 1..=3u64 {
         r.step(Message {
             from: s,
@@ -361,7 +403,7 @@ fn mutant_recoverers_take_two_promises_count_the_incoming_set_and_skip_adoption(
         outgoing: (1..=6).collect(),
         ..ConfigRecord::default()
     };
-    let mut r = Recoverer::new_with_rules(100, rec, 0, 2, rules);
+    let mut r = common::claim(Recoverer::new_with_rules(100, rec, 0, 2, rules));
     assert_eq!(r.min_promises(), 2);
     let to: BTreeSet<u64> = r.take_messages().iter().map(|m| m.to).collect();
     assert_eq!(to, BTreeSet::from([4, 5, 6, 7]));
