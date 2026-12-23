@@ -66,8 +66,12 @@ The nodes elect a leader among themselves. A commit is acknowledged once two of 
 disk. When the leader is lost the next one serves within seconds, with all that was acknowledged.
 Clients also need the same user and password on every node.
 
-- **For now a client must reach the node that leads.** The others refuse it (`57P03`) and name that node in
-  the error's hint.
+- **A client connects to any node.** One node runs the sessions of all: it says so on standard error when it
+  begins to. The others pass on what their clients and it say. When it is lost, a session between two
+  transactions goes on at the next one with its settings and prepared statements; one in a transaction gets
+  `40001`, and a statement that was running `08007`, for it may have been done. While no node serves the
+  databases a client waits, 30 seconds at most, then it gets `57P03`
+  ([details](../relay/README.md)).
 - `cluster.key` takes the place of `master.key`: what is stored is sealed under it, so losing it loses the
   data. A node whose key or cluster file differs is refused by the others, and both sides say so on standard error, the same reason once in ten minutes.
 - **A group's voters cannot be changed yet, not even with all nodes stopped.** `node` in the data directory says

@@ -244,11 +244,26 @@ impl Gateway {
         e.into()
     }
 
-    async fn session(&self, startup: &Startup, cancel: CancelFlag) -> Result<Session> {
+    /// `again` for a session that ran at another node, which refuses no client more.
+    async fn session(
+        &self,
+        startup: &Startup,
+        cancel: CancelFlag,
+        again: bool,
+    ) -> std::result::Result<Session, PgError> {
+        let opened = self.opened(startup, cancel, again).await;
+        opened.map_err(|e| {
+            let mut e = PgError::from(e);
+            e.severity = pscale_wire::Severity::Fatal;
+            e
+        })
+    }
+
+    async fn opened(&self, startup: &Startup, cancel: CancelFlag, again: bool) -> Result<Session> {
         // Counted first: two at once cannot both take the last place.
         let taken = self.shared.sessions.fetch_add(1, Relaxed);
         let place = Place(Arc::clone(&self.shared));
-        if taken >= self.shared.settings.max_connections {
+        if taken >= self.shared.settings.max_connections && !again {
             return crate::error::fail(b"53300", "sorry, too many clients already");
         }
         let tenure = self.tenure().await.map_err(|e| self.elsewhere(e))?;
@@ -279,11 +294,16 @@ impl Service for Gateway {
         _: u32,
         cancel: CancelFlag,
     ) -> std::result::Result<Session, PgError> {
-        self.session(startup, cancel).await.map_err(|e| {
-            let mut e = PgError::from(e);
-            e.severity = pscale_wire::Severity::Fatal;
-            e
-        })
+        self.session(startup, cancel, false).await
+    }
+
+    async fn reopen(
+        &self,
+        startup: &Startup,
+        _: u32,
+        cancel: CancelFlag,
+    ) -> std::result::Result<Session, PgError> {
+        self.session(startup, cancel, true).await
     }
 }
 

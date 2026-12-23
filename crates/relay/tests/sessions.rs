@@ -112,6 +112,7 @@ fn a_transaction_fails_where_it_is_and_the_session_goes_on() {
             let c = Cluster::new(before).await;
             let mut a = c.client(at).await;
             a.run("begin").await;
+            a.run("y").await;
             c.world.lead(after);
             assert_eq!(a.run("x").await, "40001 E");
             assert_eq!(a.run("x").await, "25P02 E");
@@ -127,6 +128,80 @@ fn a_transaction_fails_where_it_is_and_the_session_goes_on() {
             );
         });
     }
+}
+
+/// A block in which nothing was done yet is no more than its modes, and those go along.
+#[test]
+fn a_block_that_has_only_begun_moves() {
+    for (at, before, after) in MOVES[..3].iter().copied() {
+        run(async {
+            let c = Cluster::new(before).await;
+            let mut a = c.client(at).await;
+            assert_eq!(a.run("begin 3").await, "BEGIN 3 T");
+            c.world.lead(after);
+            assert_eq!(a.run("mode").await, "MODE 3 T");
+            // Its old node would fail one block of a chain after the other.
+            c.world.lead(before);
+            assert_eq!(a.run("x").await, "40001 E");
+            assert_eq!(a.run("chain").await, "CHAIN T");
+            assert_eq!(a.run("mode").await, "MODE 3 T");
+            assert_eq!(a.run("commit").await, "COMMIT I");
+            let ran = c.world.ran();
+            assert_eq!(ran.last(), Some(&(before, "commit".into())));
+        });
+    }
+}
+
+/// So do those of one that was lost, for the block chained to it.
+#[test]
+fn a_lost_block_s_modes_are_the_next_one_s() {
+    run(async {
+        let c = Cluster::new(2).await;
+        let mut a = c.client(1).await;
+        a.run("begin 3").await;
+        a.run("y").await;
+        c.world.lead(3);
+        c.cut(2);
+        ms(100).await;
+        assert_eq!(a.run("y").await, "40001 E");
+        assert_eq!(a.run("chain").await, "CHAIN T");
+        assert_eq!(a.run("mode").await, "MODE 3 T");
+    });
+}
+
+/// An answer that the way to the client has no room for is under way until the client has it all.
+#[test]
+fn a_client_that_reads_slowly_gets_whole_answers() {
+    for ends in [false, true] {
+        run(async {
+            let c = Cluster::new(2).await;
+            let mut a = c.client(1).await;
+            a.say(&query("mid")).await;
+            ms(200).await;
+            if ends {
+                a.half_close().await;
+            } else {
+                c.world.lead(3);
+                a.say(&query("show")).await;
+            }
+            ms(200).await;
+            let all = if ends { "BIG I" } else { "BIG I SHOW first I" };
+            assert_eq!(a.answers(2).await, all);
+        });
+    }
+}
+
+#[test]
+fn a_client_that_sends_no_more_gets_its_answers() {
+    run(async {
+        let c = Cluster::new(2).await;
+        for node in [1, 2] {
+            let mut a = c.client(node).await;
+            a.say(&[query("nap"), query("x")].concat()).await;
+            a.half_close().await;
+            assert_eq!(a.answers(3).await, "NAP I X I");
+        }
+    });
 }
 
 /// The session's node is gone with whatever it did.
@@ -166,14 +241,14 @@ fn a_lost_node_ends_what_was_under_way_and_no_more() {
             next: (query("show"), "SHOW first I"),
         },
         Case {
-            before: vec![query("begin")],
+            before: vec![query("begin"), query("y")],
             under_way: vec![],
             ends: 0,
             told: "",
             next: (query("a"), "40001 E"),
         },
         Case {
-            before: vec![query("begin")],
+            before: vec![query("begin"), query("y")],
             under_way: vec![],
             ends: 0,
             told: "",
@@ -334,6 +409,25 @@ fn a_cancel_at_any_node_ends_the_statement() {
                     assert_eq!(a.answers(1).await, "57014 I", "{client} {asked}");
                 }
             }
+        }
+    });
+}
+
+/// Each node the session comes to, or back to, can end what it runs.
+#[test]
+fn a_cancel_ends_the_statement_of_a_session_that_came_back() {
+    run(async {
+        let c = Cluster::new(1).await;
+        let mut a = c.dial(1);
+        let (pid, key) = log(&mut a).await;
+        for leader in [1, 2, 1, 3, 1] {
+            c.world.lead(leader);
+            a.say(&query("hang")).await;
+            ms(500).await;
+            let mut b = c.dial(1);
+            let bytes = [16, 80_877_102, pid, key].map(u32::to_be_bytes);
+            b.say(&bytes.concat()).await;
+            assert_eq!(a.answers(1).await, "57014 I", "{leader}");
         }
     });
 }

@@ -54,6 +54,23 @@ impl Nodes {
         self.up.remove(&n);
     }
 
+    /// Who says that it serves the databases: each who did so before was killed since.
+    fn leader(&self) -> u64 {
+        let begun = Instant::now();
+        loop {
+            // Each start begins a new file.
+            let serves = |n: &u64| {
+                let said = fs::read_to_string(self.said(*n)).unwrap();
+                said.contains("serves the databases now")
+            };
+            if let Some(n) = self.up.keys().copied().find(serves) {
+                return n;
+            }
+            assert!(begun.elapsed() < Duration::from_secs(60), "nobody leads");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     /// Where node `n` says what it has to say.
     fn said(&self, n: u64) -> std::path::PathBuf {
         self.files.path(&format!("said{n}"))
@@ -122,9 +139,10 @@ fn what_was_acknowledged_outlives_the_leader_s_process() {
             std::thread::spawn(move || write(&all, w, &stop))
         })
         .collect();
-    // Whoever leads is among any two in a row.
-    for n in [1, 2, 3, 1, 2, 3] {
+    // The leader each time.
+    for _ in 0..6 {
         std::thread::sleep(Duration::from_millis(700));
+        let n = nodes.leader();
         nodes.kill(n);
         drop(login(&nodes.addresses));
         nodes.start(n);

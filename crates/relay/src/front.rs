@@ -16,7 +16,7 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep};
 
-use crate::client::{Client, Kept};
+use crate::client::{Client, Held, Kept};
 use crate::link::{End, Link, malformed, split};
 use crate::said::{Hello, Kind};
 use crate::track::Track;
@@ -38,6 +38,11 @@ fn nobody() -> PgError {
         "the database system is not accepting queries",
     )
     .with_detail("No node serves the database now.")
+}
+
+fn full() -> PgError {
+    PgError::fatal(code::OUT_OF_MEMORY, "out of memory")
+        .with_detail("The node's room for large messages is used up.")
 }
 
 fn lost() -> PgError {
@@ -124,7 +129,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             key,
             startup: conn.startup().clone(),
             input: std::mem::take(conn.input()),
-            flag,
+            held: None,
             to,
             discard: 0,
             began: false,
@@ -161,6 +166,14 @@ impl<S: Service, N: Nodes> Relay<S, N> {
     {
         let mut since = Instant::now();
         loop {
+            // What a session gave back is large only if it began with a large message.
+            if c.held.is_none() {
+                c.held = Held::take(&self.budget, c.input.len());
+            }
+            if c.held.is_none() {
+                refuse(&mut c.to, &full()).await?;
+                return Ok(());
+            }
             if since.elapsed() >= self.settings.wait {
                 refuse(&mut c.to, &nobody()).await?;
                 return Ok(());
@@ -201,7 +214,9 @@ impl<S: Service, N: Nodes> Relay<S, N> {
         R: AsyncRead + Send + Unpin,
         W: AsyncWrite + Send + Unpin,
     {
-        let conn = self.connection(c.pid, c.key, &c.flag);
+        // A new one: who waits for the old one's is the session that has ended.
+        let flag = CancelFlag::new();
+        let conn = self.connection(c.pid, c.key, &flag);
         let mut conn = conn.authenticated(c.startup.clone());
         if let Err(e) = conn.begin(&*self.svc, c.resume()).await {
             if is_elsewhere(&e) {
@@ -209,7 +224,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             }
             return refuse(&mut c.to, &e).await;
         }
-        self.place(c.pid, Place::Here(c.flag.clone()));
+        self.place(c.pid, Place::Here(flag));
         let mut to = Here(&mut c.to, &mut c.kept);
         conn.greet(&mut to).await?;
         if !discard(&mut c.discard, &mut c.input, from).await? {
@@ -217,6 +232,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
         }
         // What came with the last bytes is handled before more is read.
         *conn.input() = std::mem::take(&mut c.input);
+        c.held = None;
         let flow = loop {
             match conn.process(&*self.svc, rng, &mut to).await? {
                 Flow::Continue => {}
@@ -230,9 +246,9 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             return Ok((Next::Over, true));
         }
         c.input = std::mem::take(conn.input());
-        c.kept.settle()?;
-        c.status = TxStatus::Idle;
         c.settled();
+        c.status = conn.tx_status();
+        c.stopped();
         Ok((Next::Elsewhere, true))
     }
 
@@ -307,23 +323,22 @@ impl<S: Service, N: Nodes> Relay<S, N> {
         let database = c.startup.database.clone();
         let there = || self.nodes.serving(&database) == Some(at);
         c.settled();
-        let mut input = std::mem::take(&mut c.input);
+        let (mut input, mut held) = (std::mem::take(&mut c.input), c.held.take());
         let end = tokio::select! {
             biased;
             end = link.down(c) => end?,
-            end = link.up(&mut input, from, there) => end?,
+            end = link.up((&mut input, &mut held), from, there) => end?,
         };
         match end {
             End::Over => return Ok((Next::Over, true)),
             End::Left => {
-                c.kept.settle()?;
+                c.stopped();
                 c.input = input;
             }
             End::Moved(mut rest) => {
                 rest.append(&mut input);
                 c.input = rest;
-                c.kept.settle()?;
-                c.status = TxStatus::Idle;
+                c.stopped();
             }
             End::Lost if link.ended.load(Relaxed) => return Ok((Next::Over, true)),
             End::Lost => {
@@ -341,7 +356,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
                     TxStatus::InBlock => Block::Lost,
                     TxStatus::Failed => Block::Failed,
                 };
-                c.kept.since.clear();
+                c.kept.forget();
                 (c.skip, c.discard, c.input) = (l.skip, l.discard, l.head);
                 c.input.append(&mut input);
                 c.to.write_all(out.bytes()).await?;

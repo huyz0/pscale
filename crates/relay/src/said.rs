@@ -72,6 +72,7 @@ impl Hello {
                     Block::None => 1,
                     Block::Lost => 2,
                     Block::Failed => 3,
+                    Block::Begun => 4,
                 });
                 to.push(r.skip.into());
                 r.portable.encode(&mut to);
@@ -106,6 +107,7 @@ impl Hello {
                     1 => Some(Block::None),
                     2 => Some(Block::Lost),
                     3 => Some(Block::Failed),
+                    4 => Some(Block::Begun),
                     _ => return None,
                 };
                 let resume = match block {
@@ -250,6 +252,7 @@ mod tests {
             session(resumed(Block::None, true)),
             session(resumed(Block::Lost, false)),
             session(resumed(Block::Failed, false)),
+            session(resumed(Block::Begun, false)),
             Hello::Cancel {
                 pid: 3,
                 key: 4,

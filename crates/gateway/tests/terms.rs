@@ -21,7 +21,8 @@ use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
 use pscale_wire::testkit::{CountingRandom, logged_in, message, messages};
 use pscale_wire::{
-    Block, CancelFlag, Config, Connection, Flow, Portable, Resume, Service, Severity,
+    Block, CancelFlag, Config, Connection, Flow, Out, Portable, Resume, Service, Severity,
+    Transport, TxStatus,
 };
 
 /// The same instant for all, so that what is counted from it is the same on every node.
@@ -61,6 +62,32 @@ async fn query(
     }
     assert_eq!(flow, Flow::Continue);
     Ok(rows)
+}
+
+/// What `g` sends for `sql`, and what it notes of what goes along.
+async fn said(w: &mut World, g: &Gateway, c: &mut Client, sql: &str) -> (Vec<u8>, Vec<u8>) {
+    struct Both(Vec<u8>, Vec<u8>);
+    impl Transport for Both {
+        async fn send(&mut self, out: &mut Out) -> std::io::Result<()> {
+            self.0.extend_from_slice(out.bytes());
+            self.1.extend_from_slice(out.state());
+            Ok(())
+        }
+    }
+    let mut to = Both(Vec::new(), Vec::new());
+    c.0.feed(&message(b'Q', format!("{sql}\0").as_bytes()));
+    let mut rng = CountingRandom(0);
+    w.until(c.0.process(g, &mut rng, &mut to)).await.unwrap();
+    (to.0, to.1)
+}
+
+/// `g` hands the session over with the next message; how long what it has not handled is.
+async fn moves(g: &Gateway, c: &mut Client) -> usize {
+    c.0.feed(&message(b'Q', b"select 1\0"));
+    let mut out = Vec::new();
+    let flow = c.0.process(g, &mut CountingRandom(0), &mut out).await;
+    assert_eq!((flow.unwrap(), out.len()), (Flow::Moved, 0));
+    c.0.input().len()
 }
 
 /// Makes `leader` the only one that can lead, by cutting off whoever does instead.
@@ -189,7 +216,7 @@ fn a_movable_session_loses_its_transaction_and_hands_over_the_rest() {
         query(&mut w, &g, &mut idle, "create table t (a int primary key)")
             .await
             .unwrap();
-        // Read, written, or neither yet; seen by a statement or by the commit.
+        // Read, written, or no more than set; seen by a statement or by the commit.
         let mut open = Vec::new();
         for (first, then) in [
             ("select 1", "select a from t"),
@@ -197,6 +224,9 @@ fn a_movable_session_loses_its_transaction_and_hands_over_the_rest() {
             ("insert into t values (1)", "insert into t values (2)"),
             ("insert into t values (3)", "commit"),
             ("select a from t", "savepoint s"),
+            ("set local my.own = 1", "select 1"),
+            ("set my.own = 1", "select 1"),
+            ("savepoint s", "select a from t"),
         ] {
             let mut c = begun(&mut w, &g, None).await;
             query(&mut w, &g, &mut c, &format!("begin; {first}"))
@@ -204,7 +234,46 @@ fn a_movable_session_loses_its_transaction_and_hands_over_the_rest() {
                 .unwrap();
             open.push((c, then));
         }
+        let mut only = begun(&mut w, &g, None).await;
+        let told = said(
+            &mut w,
+            &g,
+            &mut only,
+            "begin isolation level serializable read only",
+        )
+        .await;
+        let mut chained = begun(&mut w, &g, None).await;
+        let begin = "begin isolation level repeatable read read only; select a from t";
+        query(&mut w, &g, &mut chained, begin).await.unwrap();
         give(&mut w, 2);
+        // A block that has only begun goes along, also one chained to a block that failed here:
+        // another failure would follow each `ROLLBACK AND CHAIN`.
+        assert_eq!(moves(&g, &mut only).await, 14);
+        let e = query(&mut w, &g, &mut chained, "select a from t").await;
+        assert!(e.unwrap_err().contains("40001"));
+        let r = query(&mut w, &g, &mut chained, "rollback and chain").await;
+        r.unwrap();
+        assert_eq!(chained.0.tx_status(), TxStatus::InBlock);
+        assert_eq!(moves(&g, &mut chained).await, 14);
+        let mut portable = Portable::default();
+        portable.apply(&told.1).unwrap();
+        for (block, first) in [
+            (Block::Begun, "select 1"),
+            (Block::Lost, "rollback and chain"),
+        ] {
+            let resume = Resume {
+                portable: portable.clone(),
+                block,
+                skip: false,
+            };
+            let mut c = begun(&mut w, &next, Some(resume)).await;
+            query(&mut w, &next, &mut c, first).await.expect(first);
+            for (name, value) in [("isolation", "serializable"), ("read_only", "on")] {
+                let show = format!("show transaction_{name}");
+                let r = query(&mut w, &next, &mut c, &show).await;
+                assert_eq!(r.unwrap(), [value], "{block:?}");
+            }
+        }
         for (mut c, then) in open {
             let e = query(&mut w, &g, &mut c, then).await;
             let e = e.expect_err(then);
@@ -217,11 +286,7 @@ fn a_movable_session_loses_its_transaction_and_hands_over_the_rest() {
                 assert!(e.contains("25P02"), "{e}");
                 query(&mut w, &g, &mut c, "rollback").await.unwrap();
             }
-            c.0.feed(&message(b'Q', b"select 1\0"));
-            let mut out = Vec::new();
-            let flow = c.0.process(&g, &mut CountingRandom(0), &mut out).await;
-            assert_eq!((flow.unwrap(), out.len()), (Flow::Moved, 0));
-            assert_eq!(c.0.input().len(), 14);
+            assert_eq!(moves(&g, &mut c).await, 14);
         }
         for (block, then, error) in [
             (Block::None, "select a from t", None),
@@ -239,9 +304,14 @@ fn a_movable_session_loses_its_transaction_and_hands_over_the_rest() {
             };
             let mut c = begun(&mut w, &next, Some(resume)).await;
             let r = query(&mut w, &next, &mut c, then).await;
+            assert_eq!(
+                c.0.tx_status() == TxStatus::Idle,
+                then != "select 1" && then != "rollback to s" && then != "savepoint s"
+            );
             let told = r.as_ref().err().map(|e| e.contains(error.unwrap_or("?")));
             assert_eq!(told, error.map(|_| true), "{block:?} {then}: {r:?}");
-            if error.is_some() {
+            // A commit ends it, whatever it says.
+            if error.is_some() && then != "commit" {
                 let e = query(&mut w, &next, &mut c, "select 1").await.unwrap_err();
                 assert!(e.contains("25P02"), "{e}");
                 query(&mut w, &next, &mut c, "rollback").await.unwrap();
@@ -253,6 +323,28 @@ fn a_movable_session_loses_its_transaction_and_hands_over_the_rest() {
                     .is_empty()
             );
         }
+        // A client that is connected already is not one too many.
+        let settings = Settings {
+            max_connections: 1,
+            ..Settings::default()
+        };
+        let small = Gateway::new(
+            w.store(2, 1),
+            Still,
+            BTreeMap::new(),
+            [7; 32],
+            random,
+            settings,
+        );
+        let again = || Resume {
+            portable: Portable::default(),
+            block: Block::None,
+            skip: false,
+        };
+        let _first = begun(&mut w, &small, Some(again())).await;
+        let _second = begun(&mut w, &small, Some(again())).await;
+        let e = w.until(new().0.begin(&small, None)).await.unwrap_err();
+        assert_eq!((e.severity, &e.code), (Severity::Fatal, b"53300"));
     });
 }
 

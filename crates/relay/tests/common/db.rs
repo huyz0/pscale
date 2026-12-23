@@ -1,5 +1,6 @@
 //! A stand-in for SQL: one database that one node serves.
 
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use pscale_rpc::NodeId;
@@ -39,8 +40,9 @@ impl World {
     }
 }
 
-/// One node's service: it knows `begin`, `commit`, `rollback`, `set <x>`, `show`, `fail`, `drop`
-/// (all statements), `nap` 1.5 s, `hang` until cancelled, `big` (100 KiB) and else does nothing.
+/// One node's service: it knows `begin <mode>`, `commit`, `rollback`, `chain` (rolls back and begins
+/// another), `mode`, `set <x>`, `show`, `fail`, `drop` (all statements), `nap` 1.5 s, `hang` until
+/// cancelled, `big` (100 KiB), `mid` (24 KiB) and else does nothing.
 pub struct Db {
     pub node: NodeId,
     pub world: World,
@@ -50,13 +52,17 @@ pub struct Db {
 pub struct Work {
     node: NodeId,
     world: World,
-    cancel: CancelFlag,
+    /// Set by the hook alone, as the gateway has it.
+    cancelled: Arc<AtomicBool>,
     block: Block,
     status: TxStatus,
     /// Has a transaction.
     open: bool,
     /// An extended batch's.
     single: bool,
+    /// The block's, and whether anything was done in it.
+    mode: u8,
+    used: bool,
     setting: String,
     changed: bool,
     dropped: bool,
@@ -84,14 +90,19 @@ impl Service for Db {
         if s.database == "none" {
             return Err(PgError::fatal(*b"3D000", "no such database"));
         }
+        let cancelled = Arc::<AtomicBool>::default();
+        let hook = Arc::clone(&cancelled);
+        cancel.on_cancel(move || hook.store(true, Relaxed));
         Ok(Work {
             node: self.node,
             world: self.world.clone(),
-            cancel,
+            cancelled,
             block: Block::None,
             status: TxStatus::Idle,
             open: false,
             single: false,
+            mode: 0,
+            used: false,
             setting: "first".into(),
             changed: false,
             dropped: false,
@@ -109,7 +120,7 @@ impl Work {
     }
 
     fn check(&mut self, sql: &str) -> Result<(), PgError> {
-        if sql == "rollback" {
+        if matches!(sql, "rollback" | "chain") {
             return Ok(());
         }
         if self.block == Block::Lost {
@@ -123,13 +134,25 @@ impl Work {
 
     async fn run(&mut self, sql: &str, out: &mut Output<'_>) -> Result<(), PgError> {
         self.check(sql)?;
-        if self.world.lock().leader != Some(self.node) {
+        let ends = matches!(sql, "rollback" | "chain");
+        if !ends && self.world.lock().leader != Some(self.node) {
             return Err(error(b"40001", "leads no more"));
         }
         self.world.lock().ran.push((self.node, sql.into()));
         let mut tag = sql.to_uppercase();
+        self.used = true;
         match sql.split(' ').next().unwrap() {
-            "begin" => self.set(TxStatus::InBlock),
+            "begin" => {
+                self.mode = sql.as_bytes().get(6).map_or(0, |m| m - b'0');
+                self.used = false;
+                self.set(TxStatus::InBlock);
+            }
+            "chain" => {
+                self.block = Block::None;
+                self.used = false;
+                self.set(TxStatus::InBlock);
+            }
+            "mode" => tag = format!("MODE {}", self.mode),
             "commit" | "rollback" => {
                 self.block = Block::None;
                 self.set(TxStatus::Idle);
@@ -143,8 +166,10 @@ impl Work {
             "drop" => self.dropped = true,
             "fail" => return Err(error(b"22012", "failed")),
             "big" => tag = "x".repeat(100 << 10),
+            "mid" => tag = "x".repeat(24 << 10),
             "hang" => {
-                while !self.cancel.is_cancelled() {
+                self.cancelled.store(false, Relaxed);
+                while !self.cancelled.load(Relaxed) {
                     ms(10).await;
                 }
                 return Err(error(b"57014", "cancelled"));
@@ -184,7 +209,11 @@ impl Session for Work {
             .lock()
             .ran
             .push((self.node, format!("parse {sql} {t:?}")));
-        Ok((sql.into(), StatementDesc::default()))
+        let desc = StatementDesc {
+            params: t.to_vec(),
+            fields: None,
+        };
+        Ok((sql.into(), desc))
     }
 
     async fn bind(&mut self, s: &String, _: Params<'_>, _: &[Format]) -> Result<String, PgError> {
@@ -221,7 +250,12 @@ impl Session for Work {
     }
 
     fn serves(&self) -> bool {
-        self.status != TxStatus::Idle || self.single || self.world.lock().leader == Some(self.node)
+        let begun = match self.status {
+            TxStatus::Idle => self.single,
+            TxStatus::InBlock => self.used || self.block == Block::Lost,
+            TxStatus::Failed => true,
+        };
+        begun || self.world.lock().leader == Some(self.node)
     }
 
     fn export(&mut self, to: &mut Vec<u8>) -> bool {
@@ -232,16 +266,25 @@ impl Session for Work {
         true
     }
 
-    fn resume(&mut self, settings: &[u8], block: Block) -> Result<(), PgError> {
+    fn modes(&self) -> u8 {
+        self.mode
+    }
+
+    fn resume(&mut self, settings: &[u8], block: Block, modes: u8) -> Result<(), PgError> {
         if !settings.is_empty() {
             self.setting = String::from_utf8(settings.to_vec()).unwrap();
         }
-        self.block = block;
-        self.status = match block {
+        (self.block, self.mode) = (block, modes);
+        let status = match block {
             Block::None => TxStatus::Idle,
+            Block::Begun => TxStatus::InBlock,
             Block::Lost => TxStatus::InBlock,
             Block::Failed => TxStatus::Failed,
         };
+        if block == Block::Begun {
+            self.set(status);
+        }
+        self.status = status;
         Ok(())
     }
 

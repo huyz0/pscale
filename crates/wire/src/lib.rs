@@ -15,6 +15,7 @@ mod error;
 mod extended;
 mod failure;
 pub mod frontend;
+mod movable;
 mod net;
 mod out;
 mod output;
@@ -23,6 +24,7 @@ pub mod read;
 pub mod rows;
 pub mod scram;
 pub mod startup;
+mod statements;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 
@@ -32,8 +34,9 @@ pub use engine::{
     StatementDesc, TxStatus,
 };
 pub use error::{ErrorObject, PgError, Severity, code};
+pub use movable::{Resume, moved};
 pub use net::{DEFAULT_MESSAGE_BUDGET, Server, fill, listen};
 pub use out::Out;
 pub use output::Output;
-pub use portable::{Malformed, Portable, Resume, Source, Statements, moved};
+pub use portable::{Malformed, Pending, Portable};
 pub use rows::{Batch, Column, Values};

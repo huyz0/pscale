@@ -139,8 +139,11 @@ impl<S: Service, N: Nodes> Relay<S, N> {
         }
         let mut rng = ModuleRandom::new();
         loop {
-            let Ok(Some(bytes)) = channel.recv(MAX).await else {
-                return;
+            let bytes = match channel.recv(MAX).await {
+                Ok(Some(b)) => b,
+                // The client sends no more. It may still read what it was sent.
+                Ok(None) => return self.end(channel, &Trailer::of(Kind::End).encode()).await,
+                Err(_) => return,
             };
             conn.feed(&bytes);
             drop(bytes);

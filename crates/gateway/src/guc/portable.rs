@@ -44,7 +44,9 @@ impl Gucs {
     }
 
     /// Takes up what [`export`](Gucs::export) wrote elsewhere, which the client was told there.
-    pub(crate) fn import(&mut self, mut from: &[u8]) -> Result<(), Malformed> {
+    /// `told_more` if it may have been told of other settings since, that are gone: it is told of all
+    /// again then.
+    pub(crate) fn import(&mut self, mut from: &[u8], told_more: bool) -> Result<(), Malformed> {
         let mut new = Values::clone(&self.base);
         while !from.is_empty() {
             let (name, value) = (take(&mut from)?, take(&mut from)?);
@@ -57,7 +59,7 @@ impl Gucs {
         let new = Arc::new(new);
         self.now = Arc::clone(&new);
         self.after = Arc::clone(&new);
-        self.reported = Some(Arc::clone(&new));
+        (self.reported, self.told_more) = (Some(Arc::clone(&new)), told_more);
         self.exported = Some(new);
         Ok(())
     }
@@ -95,7 +97,7 @@ mod tests {
         assert!(a.export(&mut out));
         assert!(!a.export(&mut out));
         let mut b = began();
-        b.import(&out).unwrap();
+        b.import(&out, false).unwrap();
         assert_eq!(all(&b), all(&a));
         assert_eq!(b.show("my.own").unwrap().1, "é");
         assert_eq!(b.get().statement_timeout, a.get().statement_timeout);
@@ -110,13 +112,28 @@ mod tests {
         assert_eq!(out, b"");
     }
 
+    /// `SET` in a block that is lost told the client of a value that is no more.
+    #[test]
+    fn a_client_that_was_told_of_more_is_told_of_all_again() {
+        let (mut b, mut told) = (began(), 0);
+        b.import(&[], true).unwrap();
+        b.report_changes(&mut |name, value| {
+            told += 1;
+            assert!(name != "application_name" || value == "psql");
+        });
+        let mut all = 0;
+        b.report_all(&mut |_, _| all += 1);
+        assert_eq!(told, all);
+        b.report_changes(&mut |name, _| panic!("{name} told twice"));
+    }
+
     #[test]
     fn a_part_of_them_is_refused() {
         let (mut a, mut out) = (began(), Vec::new());
         set(&mut a, "statement_timeout", &["7s"]);
         a.export(&mut out);
         for n in 1..out.len() {
-            assert_eq!(began().import(&out[..n]), Err(Malformed), "{n}");
+            assert_eq!(began().import(&out[..n], false), Err(Malformed), "{n}");
         }
     }
 }

@@ -6,16 +6,17 @@ serves its database, and runs the session itself or passes bytes both ways over 
 | What happens | What the client sees |
 |---|---|
 | Another node comes to serve the data, the old one lives | nothing: messages not yet handled come back and go to the new node |
-| The same, in a transaction | `40001` at its next statement, then a failed block |
+| The same, in a transaction | `40001` at its next statement, then a failed block; nothing if the block has only begun |
 | The session's node is lost while the session is idle | nothing: settings and prepared statements go along |
-| The same, in a transaction with nothing under way | `40001` at its next statement, unless that is `ROLLBACK` |
+| The same, in a transaction with nothing under way | `40001` at its next statement, unless that is `ROLLBACK`; its settings go back |
 | The same, with statements under way | `08007` for each: they may have been done |
 | Nobody serves the database | it waits, 30 s at most, then `57P03` |
 
 As in Postgres, a client that closes its connection does not end the statement it sent; one that is reset does.
 
 - **What goes along** is told to the client's node with the `ReadyForQuery` that ends each change, so it
-  survives the session's node. Statements are prepared again when they are named.
+  survives the session's node. Statements are prepared again when they are named, and refused (`0A000`) if they
+  return other columns than before. A session takes at most 128 MiB of statements along.
 - **Process ids** tell the client's node: 10 bits for its place among the cluster's nodes, 21 for the session. So
   a `CancelRequest` to any node finds its way in at most two steps.
 

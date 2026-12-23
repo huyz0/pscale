@@ -270,6 +270,17 @@ pub trait Service: Send + Sync + 'static {
         pid: u32,
         cancel: CancelFlag,
     ) -> impl Future<Output = Result<Self::Session, PgError>> + Send;
+
+    /// Opens a session that ran at another node, like [`open`](Service::open). The client is
+    /// connected already, so no limit on connections is to refuse it.
+    fn reopen(
+        &self,
+        startup: &Startup,
+        pid: u32,
+        cancel: CancelFlag,
+    ) -> impl Future<Output = Result<Self::Session, PgError>> + Send {
+        self.open(startup, pid, cancel)
+    }
 }
 
 /// The transaction block a session is in when it goes on elsewhere.
@@ -277,6 +288,8 @@ pub trait Service: Send + Sync + 'static {
 pub enum Block {
     /// None.
     None,
+    /// One that has only begun: nothing was done in it.
+    Begun,
     /// One whose transaction is lost, which the client has not been told: its next statement fails
     /// with `40001`, unless it is `ROLLBACK`.
     Lost,
@@ -349,8 +362,9 @@ pub trait Session: Send {
     /// `Sync`: ends the implicit transaction of an extended-query batch.
     fn sync(&mut self) -> impl Future<Output = Result<(), PgError>> + Send;
 
-    /// Whether the session can go on here. False only while it has no transaction and its data is
-    /// served elsewhere, or by nobody.
+    /// Whether the session can go on here. False only while its data is served elsewhere, or by
+    /// nobody, and it has no transaction or one in which nothing was done: a block's
+    /// [`modes`](Session::modes) are all there is of it.
     fn serves(&self) -> bool {
         true
     }
@@ -362,10 +376,17 @@ pub trait Session: Send {
         false
     }
 
-    /// Goes on as a session that began elsewhere: with the settings it exported last, the client
-    /// having been told of them, and in the block that `block` says.
-    fn resume(&mut self, settings: &[u8], block: Block) -> Result<(), PgError> {
-        let _ = (settings, block);
+    /// The open block's modes, as [`resume`](Session::resume) reads them. Asked before each
+    /// `ReadyForQuery` in a block of a movable session.
+    fn modes(&self) -> u8 {
+        0
+    }
+
+    /// Goes on as a session that began elsewhere: with the settings it exported last, and in the
+    /// block that `block` says, whose modes were `modes`. The client was told of the settings, and
+    /// if the block is lost perhaps of others.
+    fn resume(&mut self, settings: &[u8], block: Block, modes: u8) -> Result<(), PgError> {
+        let _ = (settings, block, modes);
         Ok(())
     }
 

@@ -52,6 +52,8 @@ pub(crate) struct Gucs {
     named: Arc<Mutex<BTreeSet<String>>>,
     /// The settings as last told to the client, if that was after the start.
     reported: Option<Arc<Values>>,
+    /// The client may have been told of others since then.
+    told_more: bool,
     /// The settings as last written for another node, if that was after the start.
     exported: Option<Arc<Values>>,
 }
@@ -172,6 +174,7 @@ impl Gucs {
             after: values,
             named: Arc::default(),
             reported: None,
+            told_more: false,
             exported: None,
         }
     }
@@ -399,6 +402,11 @@ impl Gucs {
         }
     }
 
+    /// Whether nothing changed since `saved`.
+    pub(crate) fn is_at(&self, saved: &Saved) -> bool {
+        Arc::ptr_eq(&self.now, &saved.now) && Arc::ptr_eq(&self.after, &saved.after)
+    }
+
     /// Undoes everything since `saved`.
     pub(crate) fn restore(&mut self, saved: Saved) {
         (self.now, self.after) = (saved.now, saved.after);
@@ -422,16 +430,16 @@ impl Gucs {
     pub(crate) fn report_changes(&mut self, report: &mut dyn FnMut(&str, &str)) {
         let told = self.reported.as_ref().unwrap_or(&self.base);
         // This runs before every `ReadyForQuery`: nearly always nothing was set since.
-        if Arc::ptr_eq(told, &self.now) {
+        if Arc::ptr_eq(told, &self.now) && !self.told_more {
             return;
         }
         for name in REPORTED {
             if let Some((i, s)) = find(name)
-                && told.text[i] != self.now.text[i]
+                && (self.told_more || told.text[i] != self.now.text[i])
             {
                 report(s.name, &self.now.text[i]);
             }
         }
-        self.reported = Some(Arc::clone(&self.now));
+        (self.reported, self.told_more) = (Some(Arc::clone(&self.now)), false);
     }
 }

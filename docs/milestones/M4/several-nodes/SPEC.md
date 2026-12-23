@@ -50,8 +50,10 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
   are byte for byte those of a client at the leader, over the gateway's recorded oracle files.
 - AC-38: when the leader's node dies or loses its leadership: an idle session goes on at the next one with every setting and
   prepared statement whose end the client saw, without an error; one in a transaction with nothing under
-  way gets `40001` at its next statement, unless that is `ROLLBACK`, and is in a failed block. A setting changed
-  in that block is undone, a statement prepared in it stays. Whatever was under way gets `08007`,
+  way gets `40001` at its next statement, unless that is `ROLLBACK`, and is in a failed block, or in none after
+  `COMMIT`; a block chained to it has its modes. One that has only begun goes on at the next if the node before
+  lives. A setting changed in the lost block is undone and the client told, a statement prepared in it stays.
+  What a session takes along is bounded at every node (`53200`). Whatever was under way gets `08007`,
   unless the executor refused it before it ran (then it runs at the next), and is never sent again: a `COMMIT`, an autocommit
   `UPDATE`, `BEGIN; …; COMMIT` in one message and pipelined messages up to `Sync`; each `Query` and `Sync` gets its `ReadyForQuery`. After an `UPDATE` lost
   in a block, an `INSERT` gets `25P02`; it does not commit by itself.

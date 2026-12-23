@@ -32,7 +32,7 @@ impl Statement {
 #[expect(clippy::large_enum_variant)]
 pub(crate) enum Kind {
     /// Nothing but spaces and comments.
-    Empty,
+    Empty(#[expect(dead_code, reason = "held")] Reservation),
     Command(Utility, #[expect(dead_code, reason = "held")] Reservation),
     Planned(Mutex<Plan>),
 }

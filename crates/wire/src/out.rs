@@ -7,6 +7,11 @@
 use crate::engine::{Field, TxStatus};
 use crate::error::PgError;
 
+/// Output is written to the transport once it holds this much.
+const FLUSH_AT: usize = 32 << 10;
+/// And once this many messages are done with, which the client's node counts until it is told.
+const SETTLE_AT: u32 = 4096;
+
 /// The output buffer of one connection.
 #[derive(Default, Debug)]
 pub struct Out {
@@ -58,6 +63,11 @@ impl Out {
     /// True once something Postgres sends at once has been written.
     pub fn urgent(&self) -> bool {
         self.urgent
+    }
+
+    /// Whether it is to be sent before more is written.
+    pub(crate) fn is_full(&self) -> bool {
+        self.buf.len() + self.state.len() >= FLUSH_AT || self.settled >= SETTLE_AT
     }
 
     /// The status in the `ReadyForQuery` that it ends with, if it does: a buffer has no other.

@@ -9,7 +9,7 @@ use pscale_wire::{IDLE_BUFFER, TxStatus, fill};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::sync::Notify;
 
-use crate::client::Client;
+use crate::client::{Client, Held};
 use crate::front::MAX;
 use crate::lock;
 use crate::said::{Kind, Trailer};
@@ -44,7 +44,7 @@ impl Link<'_> {
     /// `there` tells whether the node at the other end still serves its data.
     pub(crate) async fn up(
         &self,
-        input: &mut Vec<u8>,
+        (input, held): (&mut Vec<u8>, &mut Option<Held>),
         from: &mut (impl AsyncRead + Unpin),
         there: impl Fn() -> bool,
     ) -> io::Result<End> {
@@ -79,6 +79,7 @@ impl Link<'_> {
                 // The other direction learns it too, after what still came.
                 return std::future::pending().await;
             }
+            *held = None;
             sending.clear();
             sending.shrink_to(IDLE_BUFFER);
         }
@@ -98,13 +99,14 @@ impl Link<'_> {
             }
             let skipping = t.skipping || t.ready.is_none();
             let skipping = (t.skipping || t.ready.is_some()).then_some(skipping);
-            lock(&self.track).answered(t.settled, skipping);
             c.kept.note(state, t.ready.is_some())?;
-            c.status = t.ready.unwrap_or(c.status);
-            self.idle.store(c.status == TxStatus::Idle, Relaxed);
             if !output.is_empty() {
                 c.to.write_all(output).await?;
             }
+            // Not before the client has it all: `up` ends this once nothing is under way.
+            lock(&self.track).answered(t.settled, skipping);
+            c.status = t.ready.unwrap_or(c.status);
+            self.idle.store(c.status == TxStatus::Idle, Relaxed);
             if t.kind == Kind::End {
                 return Ok(End::Over);
             }

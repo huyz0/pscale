@@ -108,14 +108,15 @@ impl Block {
         }
     }
 
-    /// Goes on in the block of a session that ran elsewhere, whose transaction is lost.
-    pub(crate) fn resume(&mut self, block: Resumed, gucs: &Gucs) {
+    /// Goes on at `now` in the block of a session that ran elsewhere, whose transaction, if there
+    /// was one, is lost.
+    pub(crate) fn resume(&mut self, block: Resumed, modes: u8, gucs: &Gucs, now: i64) {
         let state = match block {
             Resumed::None => return,
-            Resumed::Lost => State::Block,
+            Resumed::Begun | Resumed::Lost => State::Block,
             Resumed::Failed => State::Failed,
         };
-        self.start(state, Modes::of(gucs.get()), gucs, 0);
+        self.start(state, Modes::read(modes), gucs, now);
         self.gone = block == Resumed::Lost;
     }
 
@@ -137,6 +138,18 @@ impl Block {
 
     pub(crate) fn is_idle(&self) -> bool {
         self.state == State::Idle
+    }
+
+    /// Whether its modes are all there is of it: no transaction, or a block that has only begun.
+    pub(crate) fn is_bare(&self, gucs: &Gucs) -> bool {
+        let unchanged = || self.before.as_ref().is_some_and(|b| gucs.is_at(b));
+        match self.state {
+            State::Idle => true,
+            State::Block => {
+                self.txn.is_none() && !self.gone && self.savepoints.is_empty() && unchanged()
+            }
+            State::Single | State::Implicit | State::Failed => false,
+        }
     }
 
     pub(crate) fn is_failed(&self) -> bool {
@@ -348,8 +361,9 @@ impl Block {
             }
             return Ok((commit, Some(no_transaction())));
         }
-        if commit {
-            self.check_gone()?;
+        if commit && self.gone {
+            self.roll_back(gucs);
+            return Err(moved().into());
         }
         let modes = self.modes;
         let committed = if commit {

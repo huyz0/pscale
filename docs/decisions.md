@@ -2990,10 +2990,12 @@ session run, and how do a database's tables come to lie in several groups?
   The relay cannot tell what a message under way would have committed, so all that was under way when a leader is lost gets
   `08007`, unless the executor refused it before it ran, and is never sent again. The session then stands as the
   last `ReadyForQuery` that was relayed had it: in a block, it is a failed one until `ROLLBACK` or `COMMIT`; else
-  idle. Portable settings are those that a rollback would leave.
+  idle. Portable settings are those that a rollback would leave; with them go the open block's modes, which
+  `ROLLBACK AND CHAIN` gives to the next.
 - **A node that lives hands a session over itself.** Once it serves the data no longer it takes no message of an idle
   session, and sends back those it has not handled, for the relay to give to the next node: they were refused before
-  they ran. A transaction stays and fails there with `40001`. The relay, too, leaves an idle session's node as soon as it
+  they ran. A transaction stays and fails there with `40001`, but a block in which nothing was done yet goes along: a
+  client that retries by `ROLLBACK AND CHAIN` would never leave else. The relay, too, leaves an idle session's node as soon as it
   knows of another leader, before it sends into a connection whose loss nobody has noticed.
 - **The client's node holds the session's process id:** 10 bits of it say which node that is, so a cluster has at
   most 1,024, and a `CancelRequest` at any node is passed on twice at most.

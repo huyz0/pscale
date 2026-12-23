@@ -25,18 +25,24 @@ use crate::said::Said;
 use crate::threads::{State, lock, maintain, tick};
 use crate::{Config, Error, Membership};
 
-/// Between two looks whether this node leads, so that it can make the first database.
+/// Between two looks whether this node leads.
 const LOOK: Duration = Duration::from_millis(100);
 /// The group that holds the directory of databases.
 const DIRECTORY: GroupId = 1;
 
-/// Makes database `name` once this node leads, or finds that another did.
-async fn make_first(gateway: Arc<Gateway>, store: Store, name: String) {
-    let mut said = Said::default();
+/// Says each time that this node comes to serve the databases. Makes database `name` the first time,
+/// unless another did.
+async fn when_leading(gateway: Arc<Gateway>, store: Store, name: String) {
+    let (mut said, mut made, mut served) = (Said::default(), false, false);
     loop {
-        if store.serves() {
+        let serves = store.serves();
+        if serves && !served {
+            Said::default().say("this node serves the databases now");
+        }
+        served = serves;
+        if serves && !made {
             match gateway.ensure_database(&name).await {
-                Ok(()) => return,
+                Ok(()) => made = true,
                 Err(e) => said.say(&format!("database {name} is not there yet: {e}")),
             }
         }
@@ -202,7 +208,7 @@ impl Node {
             ids.into_iter()
                 .try_for_each(|id| self.keep_files(group(id)))?;
         }
-        let first = make_first(Arc::clone(&gateway), group(DIRECTORY), config.database);
+        let first = when_leading(Arc::clone(&gateway), group(DIRECTORY), config.database);
         self._tasks.spawn(first);
         tokio::spawn(pscale_wire::listen(listener, move |stream| {
             let relay = Arc::clone(&relay);

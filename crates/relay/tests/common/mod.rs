@@ -156,8 +156,10 @@ pub fn parse(name: &str, sql: &str) -> Vec<u8> {
     message(b'P', &b)
 }
 
+/// With a NULL for its one parameter.
 pub fn bind(name: &str) -> Vec<u8> {
-    message(b'B', &[&[0], name.as_bytes(), &[0; 7]].concat())
+    let rest = [0, 0, 0, 0, 1, 255, 255, 255, 255, 0, 0];
+    message(b'B', &[&[0], name.as_bytes(), &rest].concat())
 }
 
 pub fn execute() -> Vec<u8> {
@@ -207,6 +209,11 @@ fn messages(mut b: &[u8]) -> Vec<(u8, &[u8])> {
 impl Client {
     pub async fn say(&mut self, bytes: &[u8]) {
         self.io.write_all(bytes).await.unwrap();
+    }
+
+    /// The client sends no more, but still reads.
+    pub async fn half_close(&mut self) {
+        self.io.shutdown().await.unwrap();
     }
 
     /// The answer to one step of a login.

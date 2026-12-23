@@ -51,6 +51,10 @@ name = "connection"
 required-features = ["testkit"]
 
 [[test]]
+name = "movable"
+required-features = ["testkit"]
+
+[[test]]
 name = "random_input"
 required-features = ["testkit"]
 
