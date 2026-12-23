@@ -7,9 +7,12 @@
 //! that moves rows from one to the other between chunks loses none.
 
 use std::cmp::Ordering;
+use std::ops::Range;
 use std::sync::Arc;
 
+use bytes::Bytes;
 use pscale_clock::Timestamp;
+use pscale_sst::block::Slack;
 use pscale_sst::entry::cmp_key;
 use pscale_sst::{KeyRange, Result};
 
@@ -220,6 +223,9 @@ impl MergeScan {
         if self.row.take() == Some(Side::Files) {
             self.held = false;
         }
+        if self.cursor.as_ref().is_some_and(Cursor::is_paused) {
+            return Ok(At::Fill);
+        }
         loop {
             if !self.held
                 && !self.dry
@@ -267,6 +273,29 @@ impl MergeScan {
         }
     }
 
+    /// After a row of the files: gives `row` those that follow it, as [`Cursor::run`] does, up to
+    /// the next of memory's.
+    #[inline]
+    pub fn run(&mut self, row: impl FnMut(Slack<'_>, &Bytes, Range<usize>) -> bool) -> Result<()> {
+        let until = self.chunk.key(self.at);
+        if self.row != Some(Side::Files) || until.is_none() && self.chunk.cut {
+            return Ok(());
+        }
+        match &mut self.cursor {
+            Some(c) => c.run(until, row),
+            None => Ok(()),
+        }
+    }
+
+    /// The row it is on, if it is one of the files, as [`Cursor::lent`] gives it.
+    #[inline]
+    pub fn lent(&self) -> Option<(&[u8], &Bytes, Range<usize>)> {
+        let files = self.cursor.as_ref();
+        files
+            .filter(|_| self.row == Some(Side::Files))
+            .map(Cursor::lent)
+    }
+
     fn end_chunk(&mut self) {
         let last = self.chunk.cut.then(|| self.chunk.slots.len() - 1);
         match last.and_then(|i| self.chunk.key(i)) {
@@ -288,6 +317,17 @@ impl MergeScan {
         }
     }
 
+    /// Between two rows: gives back the blocks held ([`Cursor::pause`]). The row it is on is lent no
+    /// more.
+    pub fn pause(&mut self) {
+        if self.row.take() == Some(Side::Files) {
+            self.held = false;
+        }
+        if let Some(c) = &mut self.cursor {
+            c.pause();
+        }
+    }
+
     /// Fetches the blocks [`At::Fill`] asked for.
     pub async fn fill(&mut self) -> Result<()> {
         match &mut self.cursor {
@@ -302,9 +342,12 @@ impl MergeScan {
         // The files' side may be ahead of the memory's, over deleted keys: then the next memory
         // row, or the end of what memory was taken for, is where to go on.
         let after = |k: &[u8]| [k, &[0]].concat();
+        // A row held, of a scan paused before it was given, is still to come.
+        let given = !self.held || self.row == Some(Side::Files);
         let file = self.cursor.as_ref().and_then(Cursor::settled);
+        let file = file.map(|k| if given { after(k) } else { k.to_vec() });
         let past = self.at.checked_sub(1).and_then(|i| self.chunk.key(i));
-        let done = past.max(file).map(after);
+        let done = past.map(after).max(file);
         let known = match self.chunk.key(self.at) {
             Some(k) => Some(k.to_vec()),
             None if self.chunk.cut => past.map(after),
@@ -314,7 +357,9 @@ impl MergeScan {
             (Some(d), Some(k)) => Some(d.min(k)),
             (d, _) => d,
         };
-        if let Some(from) = from {
+        // Of a scan paused since, both sides may be behind where the chunk began.
+        let ahead = |k: &Vec<u8>| self.rest.as_ref().is_some_and(|r| *k > r.start);
+        if let Some(from) = from.filter(ahead) {
             self.go_on(from);
         }
         self.cursor = None;

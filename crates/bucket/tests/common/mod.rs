@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 use std::cmp::Reverse;
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +17,7 @@ use pscale_bucket::{At, Cursor, View};
 use pscale_cache::{Cache, CacheSettings, PageLock, PageSettings};
 use pscale_clock::Timestamp;
 use pscale_crypto::{Key, MacKey};
+use pscale_sst::block::Slack;
 use pscale_sst::manifest::SstEntry;
 use pscale_sst::zone::NoZones;
 use pscale_sst::{EntryRef, KeyRange, Keyring, Kind, RangeTombstone, SstWriter, WriterOptions};
@@ -207,6 +209,30 @@ pub async fn rows(cursor: &mut Cursor, limit: usize) -> Vec<(Vec<u8>, Vec<u8>)> 
             At::Row => {
                 let (k, v) = cursor.row();
                 out.push((k.to_vec(), v.to_vec()));
+            }
+            At::Fill => cursor.fill().await.unwrap(),
+            At::End => break,
+        }
+    }
+    out
+}
+
+/// [`rows`], but after each row it stepped to it takes those that follow in runs of at most `n`.
+pub async fn rows_in_runs(cursor: &mut Cursor, limit: usize, n: usize) -> Vec<(Vec<u8>, Vec<u8>)> {
+    let mut out = Vec::new();
+    while out.len() < limit {
+        match cursor.advance().unwrap() {
+            At::Row => {
+                let (k, v) = cursor.row();
+                out.push((k.to_vec(), v.to_vec()));
+                let end = (out.len() + n).min(limit);
+                if out.len() < end {
+                    let row = |k: Slack<'_>, page: &Bytes, at: Range<usize>| {
+                        out.push((k.get().to_vec(), page[at].to_vec()));
+                        out.len() < end
+                    };
+                    cursor.run(None, row).unwrap();
+                }
             }
             At::Fill => cursor.fill().await.unwrap(),
             At::End => break,

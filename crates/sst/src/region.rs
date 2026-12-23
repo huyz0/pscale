@@ -64,7 +64,9 @@ pub struct RegionView<'a> {
 }
 
 impl<'a> RegionView<'a> {
-    /// Checks the table's bounds.
+    /// Checks the table's bounds. A lookup follows two or three parts, so that each lies in the
+    /// page is checked as it is.
+    #[inline]
     pub fn parse(buf: &'a [u8]) -> Result<Self> {
         let count = buf
             .get(..4)
@@ -74,13 +76,15 @@ impl<'a> RegionView<'a> {
         if count == 0 || 4 + count * ENTRY > buf.len() {
             return Err(Error::Corrupt("region page"));
         }
-        for i in 0..count {
-            let (_, s, l) = v.entry(i);
-            if s.checked_add(l).is_none_or(|e| e > buf.len()) {
-                return Err(Error::Corrupt("region page entry"));
-            }
-        }
         Ok(v)
+    }
+
+    fn part(&self, i: usize) -> Result<&'a [u8]> {
+        let (_, s, l) = self.entry(i);
+        match self.buf.get(s..).and_then(|rest| rest.get(..l)) {
+            Some(part) => Ok(part),
+            None => Err(Error::Corrupt("region page entry")),
+        }
     }
 
     fn entry(&self, i: usize) -> (u64, usize, usize) {
@@ -92,25 +96,23 @@ impl<'a> RegionView<'a> {
         )
     }
 
-    /// The plaintext of the section stored at object offset `offset`.
-    pub fn get(&self, offset: u64) -> Option<&'a [u8]> {
+    /// The plaintext of the section stored at object offset `offset`, which must be there.
+    pub fn get(&self, offset: u64) -> Result<&'a [u8]> {
         let (mut lo, mut hi) = (0, self.count);
         while lo < hi {
             let mid = (lo + hi) / 2;
-            let (o, s, l) = self.entry(mid);
-            match o.cmp(&offset) {
-                std::cmp::Ordering::Equal => return Some(&self.buf[s..s + l]),
+            match self.entry(mid).0.cmp(&offset) {
+                std::cmp::Ordering::Equal => return self.part(mid),
                 std::cmp::Ordering::Less => lo = mid + 1,
                 std::cmp::Ordering::Greater => hi = mid,
             }
         }
-        None
+        Err(Error::Corrupt("partition missing from its region"))
     }
 
     /// The database section's plaintext: the last entry.
-    pub fn section(&self) -> &'a [u8] {
-        let (_, s, l) = self.entry(self.count - 1);
-        &self.buf[s..s + l]
+    pub fn section(&self) -> Result<&'a [u8]> {
+        self.part(self.count - 1)
     }
 }
 
@@ -122,12 +124,15 @@ mod tests {
     fn pages_find_each_part_by_offset() {
         let page = encode(&[(100, b"idx"), (140, b"filter"), (200, b"section")]).unwrap();
         let v = RegionView::parse(&page).unwrap();
-        assert_eq!(v.get(100), Some(&b"idx"[..]));
-        assert_eq!(v.get(140), Some(&b"filter"[..]));
-        assert_eq!(v.get(150), None);
-        assert_eq!(v.section(), b"section");
+        assert_eq!(v.get(100).unwrap(), b"idx");
+        assert_eq!(v.get(140).unwrap(), b"filter");
+        assert!(v.get(150).is_err());
+        assert_eq!(v.section().unwrap(), b"section");
         assert!(RegionView::parse(&page[..10]).is_err());
-        assert!(RegionView::parse(&page[..page.len() - 1]).is_err());
+        // A part that ends past the page is refused, the others are not.
+        let short = RegionView::parse(&page[..page.len() - 1]).unwrap();
+        assert!(short.section().is_err() && short.get(200).is_err());
+        assert_eq!(short.get(140).unwrap(), b"filter");
         assert!(RegionView::parse(&[0, 0, 0, 0]).is_err());
         assert!(RegionView::parse(&[1]).is_err());
         let big = vec![0u8; MAX_PAGE / 2];

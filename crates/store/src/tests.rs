@@ -9,14 +9,16 @@ pub(crate) mod common;
 use std::ops::Bound::{Excluded, Included, Unbounded};
 use std::time::Duration;
 
+use bytes::Bytes;
 use pscale_crypto::Key;
 use pscale_sim::{LogDisk, SimDisk};
 use pscale_sst::KeyRange;
+use pscale_sst::block::Slack;
 use pscale_txlog::Ciphers;
 use pscale_txn::Engine;
 use pscale_txn::Isolation::ReadCommitted;
 
-use crate::chunk::{CHUNK_BYTES, CHUNK_ROWS, Chunk};
+use crate::chunk::{CHUNK_BYTES, CHUNK_ROWS, Chunk, PAGES};
 use crate::disk::{SPARE_BYTES, SharedDisk, StagedDisk};
 use crate::merge::{Merge, range};
 use crate::store::Committing;
@@ -36,6 +38,74 @@ fn a_chunk_is_full_at_its_last_row_or_byte() {
     assert!(c.push(b"k", &vec![0; CHUNK_BYTES - 2]));
     c.clear();
     assert!(!c.push(b"k", &vec![0; CHUNK_BYTES - 1]));
+}
+
+/// Long values stay in their pages until the scan rests; short ones and keys are copied at once.
+#[test]
+fn a_chunk_lends_long_values_and_lets_go_of_them() {
+    let page = |b: u8| Bytes::from(vec![b; 400]);
+    let (one, two) = (page(1), page(2));
+    let mut c = Chunk::new();
+    let rows = [
+        (&one, 0..63),
+        (&one, 64..128),
+        (&two, 0..200),
+        (&two, 200..400),
+        (&one, 0..0),
+    ];
+    for (i, (page, at)) in rows.iter().enumerate() {
+        assert!(c.push_from(Slack::new(&[i as u8, 7, 7], 2), page, at.clone()));
+    }
+    let check = |c: &Chunk, lent: usize| {
+        assert_eq!(c.len(), rows.len());
+        for (i, (page, at)) in rows.iter().enumerate() {
+            assert_eq!(c.row(i), (&[i as u8, 7][..], &page[at.clone()]));
+        }
+        assert_eq!(c.held(), 10 + 63 + lent);
+    };
+    // Both pages, whatever its rows take of them.
+    check(&c, 800);
+    assert!(!one.is_unique() && !two.is_unique());
+    let mut wire = vec![];
+    c.finish(true);
+    c.put(&mut wire);
+    c.rest();
+    check(&c, 64 + 400);
+    assert!(one.is_unique() && two.is_unique());
+    assert!(c.more());
+    // Another node's copy of it is the same, whether its values were lent or not.
+    let mut again = vec![];
+    c.put(&mut again);
+    assert_eq!(wire, again);
+    let mut there = Chunk::new();
+    there.fill_with(&wire).unwrap();
+    check(&there, 64 + 400);
+    // A chunk filled again holds no page of the last.
+    c.push_from(Slack::new(b"k", 1), &one, 0..100);
+    c.clear();
+    assert!(one.is_unique() && c.held() == 0);
+}
+
+#[test]
+fn a_chunk_holds_no_more_than_a_few_pages() {
+    let pages: Vec<_> = (0..PAGES + 2)
+        .map(|i| Bytes::from(vec![i as u8; 100]))
+        .collect();
+    let mut c = Chunk::new();
+    for p in &pages {
+        assert!(c.push_from(Slack::new(b"k", 1), p, 0..100));
+    }
+    assert!((0..pages.len()).all(|i| c.row(i).1 == &pages[i][..]));
+    assert_eq!(pages.iter().filter(|p| !p.is_unique()).count(), PAGES);
+}
+
+#[test]
+fn a_chunk_is_full_by_the_bytes_it_was_lent() {
+    let page = Bytes::from(vec![0; CHUNK_BYTES]);
+    let mut c = Chunk::new();
+    assert!(c.push_from(Slack::new(b"k", 1), &page, 0..CHUNK_BYTES - 2));
+    c.clear();
+    assert!(!c.push_from(Slack::new(b"k", 1), &page, 0..CHUNK_BYTES - 1));
 }
 
 #[test]

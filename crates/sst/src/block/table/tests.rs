@@ -282,12 +282,12 @@ fn a_damaged_block_never_panics_a_decoder() {
 fn a_shape_reaches_its_bounds_and_no_further() {
     let two = [KeySize { len: 9, common: 6 }; 2];
     let of = |bytes| Shape::of(&two, bytes).map(|s| (s.prefix, s.width));
-    // Six bytes of prefix, and two entries of four: a sixteenth of 224.
-    assert_eq!((of(223), of(224)), (None, Some((6, 2))));
+    // Six bytes of prefix, and two entries of four: a tenth of 140.
+    assert_eq!((of(139), of(140)), (None, Some((6, 2))));
     assert_eq!((of(0xFFFF), of(0x1_0000)), (Some((6, 2)), None));
     let apart = [KeySize { len: 9, common: 0 }; 2];
     let of = |bytes| Shape::of(&apart, bytes).map(|s| (s.prefix, s.width));
-    assert_eq!((of(127), of(128)), (None, Some((0, 2))));
+    assert_eq!((of(79), of(80)), (None, Some((0, 2))));
     // An empty builder takes an entry of any size.
     let (kind, value) = (Kind::Put, &[0; 5_000]);
     let (key, ts) = (&b"k"[..], 1);
@@ -301,6 +301,18 @@ fn a_shape_reaches_its_bounds_and_no_further() {
     assert!(b.fits(&e));
     b.add(&e);
     assert!(!b.fits(&e));
+}
+
+/// 30 bytes under an integer key are a common row, and get a table; 8 bytes do not.
+#[test]
+fn small_rows_get_a_table_and_tiny_ones_none() {
+    let of = |value: usize| {
+        let mut b = BlockBuilder::new();
+        let keys = numbered(200, 2);
+        keys.iter().for_each(|k| add(&mut b, k, 5, &vec![1; value]));
+        shape(&page(b.finish())).is_some()
+    };
+    assert!(of(30) && !of(8));
 }
 
 #[test]

@@ -1,5 +1,5 @@
 use super::*;
-use crate::index::Handle;
+use crate::index::{self, BlockMeta, Handle};
 use crate::zone::{Zone, ZoneTest};
 use std::ops::Bound;
 
@@ -41,7 +41,7 @@ fn block(min_ts: u64, flags: u8, lo: &[u8], hi: &[u8]) -> BlockMeta {
     BlockMeta {
         last_key: b"k".to_vec(),
         last_ts: 1,
-        handle: Handle::default(),
+        handle: Handle { offset: 0, len: 1 },
         size: 0,
         entries: 2,
         min_ts,
@@ -125,17 +125,18 @@ fn plan_skips_only_what_mvcc_allows() {
     ];
     let mut spec = ScanSpec::new(KeyRange::all(), 10);
     spec.preds = vec![pred];
-    assert_eq!(
-        plan_blocks(&spec, &blocks),
-        vec![
-            (0, Action::KeysOnly),
-            (1, Action::KeysOnly),
-            (3, Action::Read)
-        ]
-    );
+    let mut out = Vec::new();
+    index::encode_partition(&blocks, &mut out);
+    let view = PartitionView::open(&out).unwrap();
+    let planned = |spec: &ScanSpec| {
+        let all = (0..4).map(|i| action(spec, &view.block(i, 0, u64::MAX).unwrap()).unwrap());
+        all.collect::<Vec<_>>()
+    };
+    let (keys, read) = (Some(Action::KeysOnly), Some(Action::Read));
+    assert_eq!(planned(&spec), [keys, keys, None, read]);
     spec.no_older_overlap = true;
-    assert_eq!(
-        plan_blocks(&spec, &blocks),
-        vec![(1, Action::KeysOnly), (3, Action::Read)]
-    );
+    assert_eq!(planned(&spec), [None, keys, None, read]);
+    // Without a predicate only the snapshot rules a block out.
+    spec.preds.clear();
+    assert_eq!(planned(&spec), [read, read, None, read]);
 }

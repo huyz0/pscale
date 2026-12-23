@@ -75,6 +75,9 @@ impl Store {
                     else {
                         return;
                     };
+                    // Its rows are the session's now, or nobody's; more may never be asked for.
+                    served.scan.1.clear();
+                    served.scan.1.pause();
                     let Some(r) = done else {
                         continue;
                     };

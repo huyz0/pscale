@@ -367,6 +367,10 @@ impl Operator for Join {
         &self.schema
     }
 
+    fn rest(&mut self) {
+        self.left.rest();
+    }
+
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         loop {
             if let Some(e) = self.pending.take() {

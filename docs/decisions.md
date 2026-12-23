@@ -2925,8 +2925,8 @@ short of NFR-L7's goal of 2x. Asked by Huy on 2026-12-22. Serves NFR-L7. Bytes:
   steps and then walked up to 15 entries. An index partition's page holds the same for its fences.
 - **The table is made on decoding, not stored.** The file carries its shape in the block's trailer and
   the room it needs in the section's plaintext, so a decoder sizes the page before it decompresses.
-- **Only where it pays:** a table takes at most 1/16 of its entries' bytes and must tell 15 of 16
-  keys apart. Blocks of tiny rows go without and are searched as before. It is chosen per block from
+- **Only where it pays:** a table takes at most 1/10 of its entries' bytes and must tell 15 of 16
+  keys apart (1/16 until 2026-12-23). Blocks of tiny rows go without and are searched as before. It is chosen per block from
   its keys. A miss
   pays about 2 µs a block, so it is a switch, `WriterOptions::head_tables`, on by default. Readers
   take both kinds of block; turning it off changes only files written afterwards. Today it is set
@@ -2957,18 +2957,25 @@ short of NFR-L7's goal of 2x. Asked by Huy on 2026-12-22. Serves NFR-L7. Bytes:
 - What is left is mostly two cache misses that depend on each other, the page's table and the row,
   and about 20 atomic operations a read.
 
+**Revised 2026-12-23** (M2 part speed, decided by the agent; Huy asked for storage as fast as possible on many kinds of input)
+- **Tables up to 1/10 of the entries' bytes,** so that rows of about 25 bytes and more beside their key have
+  one. `store shapes/small_30b/get`, 500,000 warm rows of 30 bytes, six alternating rounds: 1,320 to
+  1,970 ns without, 1,020 to 1,280 with; Postgres 2,050. The price is up to 9% of the cached bytes of
+  such tables, where Postgres keeps 28 bytes of header and line pointer a row; `head_tables` turns it off.
+  The table counts towards the block's 32 KiB, so a cold scan of such a table reads as many blocks more.
+  Rows of 8 bytes would pay 17% and stay without, at 1.7 to 1.9x Postgres.
+- **Huge pages for the cache's arena** (`MADV_HUGEPAGE`) after all: over 500,000 rows of 16 shapes lookups gained 5 to
+  20% and none lost beyond the noise. Where the kernel has none, the call does nothing.
+
 **Not chosen**
 - *A hash index in the block* (RocksDB's data block hash index `[doc]`): one line fewer to read at best, but it answers only
   exact keys, not the seek of a scan or the newest version at a snapshot, and needs a byte a key more to be
   as selective.
 - *A row cache in front of the files:* memory for every row twice, and one more thing to revoke.
-- *Huge pages for the cache's arena:* 3 to 12% faster over 2,000,000 rows and 4 to 8% slower over 200,000,
-  both within the noise of this host. Left for a machine with a large cache.
 - *A prefetch of the page's end under the shard lock:* no gain measured, so no `unsafe` for it.
 
 **Reopen if:** AC-139's point read is below 1.5x Postgres 17 on a quiet machine; a workload's cache
-hit rate falls by more than a point from the tables' 1/16 of its pages; or a profile on a node with tens of GiB of
-cache shows page walks among the top frames (then try huge pages again).
+hit rate falls by more than a point from the tables' share of its pages
 
 ### OQ-68: deadlocks across groups
 

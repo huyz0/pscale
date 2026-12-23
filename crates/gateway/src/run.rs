@@ -223,6 +223,9 @@ impl Rows {
 
     /// `PortalSuspended`.
     pub(crate) fn suspend(&mut self, out: &mut Output<'_>) {
+        if let Some((run, _)) = &mut self.run {
+            run.rest();
+        }
         self.sent = 0;
         out.suspended();
     }

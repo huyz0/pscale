@@ -114,8 +114,14 @@ proptest! {
         folded in 0usize..4, s in 0u64..20,
         own in proptest::collection::btree_map(0u32..12, proptest::option::weighted(0.6, 0usize..9), 0..5),
         a in 0u32..12, b in 0u32..13, moves in proptest::collection::vec(between(), 24),
+        block in prop_oneof![Just(96usize), Just(4096)],
+        runs in proptest::collection::vec(0usize..5, 1..6),
+        pauses in proptest::collection::vec(any::<bool>(), 1..6),
     ) {
         let mut bucket = Bucket::new();
+        bucket.world.writer.block_size = block;
+        let mut runs = runs.into_iter().cycle();
+        let mut pauses = pauses.into_iter().cycle();
         for (i, c) in commits.iter().enumerate() {
             let t = i as u64 + 1;
             let mut rows: Vec<Row> = vec![];
@@ -146,16 +152,32 @@ proptest! {
         let mut scan = MergeScan::new(range, ts(s));
         let mut got = vec![];
         let mut moves = moves.into_iter();
+        let mut filled = false;
         while scan.rest().is_some() {
             scan.chunk(|range, out| {
                 bucket.memory(range, s, &own, out);
                 Ok::<_, ()>(bucket.view.clone())
             }).unwrap();
             loop {
+                // Not straight after a fill, or it would get nowhere.
+                if !std::mem::take(&mut filled) && pauses.next().unwrap() {
+                    scan.pause();
+                }
                 match scan.advance().unwrap() {
                     At::Row => {
                         let (k, v) = scan.row();
+                        if let Some((key, page, at)) = scan.lent() {
+                            prop_assert_eq!((key, &page[at]), (k, v));
+                        }
                         got.push((k.to_vec(), v.to_vec()));
+                        let mut left = runs.next().unwrap();
+                        if left > 0 {
+                            scan.run(|k, page, at| {
+                                got.push((k.get().to_vec(), page[at].to_vec()));
+                                left -= 1;
+                                left > 0
+                            }).unwrap();
+                        }
                     }
                     At::Fill => match moves.next() {
                         // As after a fetch that failed: take everything again.
@@ -163,7 +185,10 @@ proptest! {
                             scan.retake();
                             break;
                         }
-                        _ => bucket.world.run(scan.fill()).unwrap(),
+                        _ => {
+                            bucket.world.run(scan.fill()).unwrap();
+                            filled = true;
+                        }
                     },
                     At::End => break,
                 }
@@ -213,6 +238,7 @@ fn memory_alone_makes_no_request_and_an_empty_range_no_chunk() {
     .unwrap();
     assert_eq!(scan.advance().unwrap(), At::Row);
     assert_eq!(scan.row(), (&b"b"[..], &b"1"[..]));
+    assert!(scan.lent().is_none());
     assert_eq!(scan.advance().unwrap(), At::End);
     assert!(scan.rest().is_none());
 }
@@ -251,4 +277,35 @@ fn a_chunk_cut_at_a_key_it_passed_goes_on_in_the_files() {
     let row = |k, v: &[u8]| (key(1, 1, k), v.to_vec());
     let want = [row(0, b"new"), row(last, b"old"), row(last + 1, b"old")];
     assert_eq!(got, want);
+}
+
+/// Taken again after a run whose last entries the snapshot does not see, a scan goes on after the
+/// last row, and gives none twice.
+#[test]
+fn a_scan_retaken_after_a_run_repeats_no_row() {
+    let mut b = Bucket::new();
+    b.world.writer.block_size = 4096;
+    let row = |k, t| (key(1, 1, k), t, Some(vec![t as u8; 3]));
+    b.commit((0..5).map(|k| row(k, 1)).collect());
+    b.commit(vec![row(5, 9), row(6, 9)]);
+    b.freeze(1);
+    b.fold(true);
+    let mut scan = MergeScan::new(KeyRange::all(), ts(5));
+    let mut got = vec![];
+    for retakes in 0..2 {
+        scan.chunk(|_, _| Ok::<_, ()>(b.view.clone())).unwrap();
+        b.world.run(scan.fill()).unwrap();
+        while scan.advance().unwrap() == At::Row {
+            got.push(scan.row().0.to_vec());
+            scan.run(|k, _, _| {
+                got.push(k.get().to_vec());
+                true
+            })
+            .unwrap();
+        }
+        if retakes == 0 {
+            scan.retake();
+        }
+    }
+    assert_eq!(got, (0..5).map(|k| key(1, 1, k)).collect::<Vec<_>>());
 }

@@ -100,6 +100,17 @@ pub fn query_answer(
     helpers: Option<Helpers>,
     budget: usize,
 ) -> Answer {
+    stepped_answer(query, src, helpers, budget, |_| ())
+}
+
+/// The same, with `between` run after each batch.
+pub fn stepped_answer(
+    query: Query,
+    src: &Arc<impl TableSource + Send + Sync + 'static>,
+    helpers: Option<Helpers>,
+    budget: usize,
+    mut between: impl FnMut(&mut Run),
+) -> Answer {
     let budget = MemoryBudget::new(budget);
     let settings = Settings {
         params: [].into(),
@@ -115,7 +126,10 @@ pub fn query_answer(
     let mut b = Batch::empty();
     let error = loop {
         match run.next(&mut b) {
-            Ok(true) => rows.extend((0..b.rows()).map(|i| format!("{:?}", b.row(i)))),
+            Ok(true) => {
+                rows.extend((0..b.rows()).map(|i| format!("{:?}", b.row(i))));
+                between(&mut run);
+            }
             Ok(false) => break None,
             Err(e) => break Some((e.state.code().to_string(), e.message)),
         }

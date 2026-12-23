@@ -5,6 +5,7 @@ use std::fmt;
 use std::ops::Bound;
 
 use pscale_clock::Timestamp;
+use pscale_sst::block::prefetch;
 use smallvec::{SmallVec, smallvec};
 
 /// Bytes charged per version on top of its key and value: the chain slot
@@ -34,6 +35,11 @@ impl Version {
 const SHORT_WALK: usize = 8;
 /// How many writes are searched for one by one after a walk ended.
 const REST: usize = 32;
+
+/// How many keys further on [`Memtable::iter`] asks for.
+const AHEAD: usize = 16;
+/// The cache lines of a value it asks for; the processor sees where a longer one goes on.
+const LINES: usize = 4;
 
 /// A key's versions, oldest first; one nearly always, which needs no allocation.
 type Chain = SmallVec<[Version; 1]>;
@@ -130,10 +136,15 @@ impl Memtable {
         self.oldest
     }
 
-    /// Every version in the SST format's order: key ascending, then newest first.
+    /// Every version in the SST format's order: key ascending, then newest first. Keys and values
+    /// lie where their commits left them, so those further on are asked for before they are used.
     pub fn iter(&self) -> impl Iterator<Item = (&[u8], VersionRef<'_>)> {
+        let mut ahead = self.keys.iter();
+        ahead.by_ref().take(AHEAD).for_each(|(k, c)| ask(k, c));
+        let each = move |_: &(_, _)| ahead.next().into_iter().for_each(|(k, c)| ask(k, c));
         self.keys
             .iter()
+            .inspect(each)
             .flat_map(|(key, chain)| chain.iter().rev().map(move |v| (&**key, version_ref(v))))
     }
 
@@ -343,6 +354,16 @@ impl<'a> Iterator for ScanVersions<'a> {
             visible: visible(chain, self.ts),
             newest: chain.last().map_or(Timestamp::ZERO, |v| v.ts),
         })
+    }
+}
+
+/// Asks for the memory of a key and its versions' values.
+fn ask(key: &[u8], chain: &Chain) {
+    prefetch(key.first());
+    for value in chain.iter().filter_map(|v| v.value.as_deref()) {
+        for line in value.chunks(64).take(LINES) {
+            prefetch(line.first());
+        }
     }
 }
 

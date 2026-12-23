@@ -227,6 +227,10 @@ impl Operator for Expand {
         &self.schema
     }
 
+    fn rest(&mut self) {
+        self.input.rest();
+    }
+
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         cx.check()?;
         if let Some(e) = self.failed.take() {

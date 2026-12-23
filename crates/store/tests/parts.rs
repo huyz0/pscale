@@ -18,7 +18,7 @@ use pscale_store::{At, Chunk, Ended, Limits, PART_KEYS, StoreError, Txn};
 use pscale_txlog::GroupId;
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
 use pscale_txn::{Current, Insert, LockMode, TxnError, View};
-use spanning::{apart, begin, begin_with, key};
+use spanning::{apart, begin, begin_with, begun, key};
 
 type Row = Option<Vec<u8>>;
 
@@ -285,6 +285,8 @@ fn a_scan_of_another_nodes_rows_comes_in_chunks() {
                     if rows > N / 2 {
                         // A portal that rests, and one that goes elsewhere in between.
                         c.rest();
+                    } else {
+                        c.pause();
                     }
                     get(&at, v, &k(5)).await.unwrap();
                 }
@@ -295,6 +297,67 @@ fn a_scan_of_another_nodes_rows_comes_in_chunks() {
             };
             w.until(scan).await;
         }
+    });
+}
+
+/// Rows sent to the session's node keep no page of the cache where they were read, nor does the
+/// scan of those that follow, which goes on all the same.
+#[test]
+fn a_scan_served_to_another_node_holds_no_page_between_its_chunks() {
+    run(async {
+        let (mut w, leaders) = (0..200)
+            .map(|seed| {
+                let mut w = World::new(seed, 3, 2);
+                w.settings = cell::small();
+                w.cell = Some(cell::Cell::default());
+                begun(w)
+            })
+            .find(|(_, leaders)| leaders[0] != leaders[1])
+            .expect("a seed");
+        const N: usize = 3_000;
+        let k = |i: usize| key(2, format!("{i:05}"));
+        let t = begin(&w, leaders[0], ReadCommitted);
+        let fill = async {
+            t.view().unwrap();
+            let at = t.at(2).await.unwrap();
+            for i in 0..N {
+                at.write(&k(i), Some(&[i as u8; 100])).await.unwrap();
+            }
+        };
+        w.until(fill).await;
+        assert_eq!(w.until(t.commit()).await, Ok(Ended::Committed));
+        let there = w.store(leaders[1], 2);
+        for _ in 0..3 {
+            w.run(Duration::from_secs(61));
+            w.until(there.maintain()).await.unwrap();
+        }
+        let t = begin(&w, leaders[0], ReadCommitted);
+        let caches = w.cell.as_ref().unwrap().caches.clone();
+        let mut unlinked = 0;
+        let scan = async {
+            let v = t.view().unwrap();
+            let mut c = Chunk::new();
+            let (from, to) = (k(0), k(N));
+            let (from, to) = (Included(&from[..]), Excluded(&to[..]));
+            let at = t.at(2).await.unwrap();
+            let mut seen = 0;
+            loop {
+                at.scan(v, from, to, &mut c).await.unwrap();
+                assert!((0..c.len()).all(|i| c.row(i).1 == [(seen + i) as u8; 100]));
+                seen += c.len();
+                // The next chunk, asked for ahead, is read there.
+                tokio::time::sleep(Duration::from_millis(1)).await;
+                let revoked: Vec<_> = caches.iter().map(|c| c.revoke(spanning::DB)).collect();
+                unlinked += revoked.iter().map(|r| r.unlinked_entries).sum::<u64>();
+                assert!(revoked.iter().all(|r| r.pinned == 0), "{revoked:?}");
+                if !c.more() {
+                    break;
+                }
+            }
+            assert_eq!(seen, N);
+        };
+        w.until(scan).await;
+        assert!(unlinked > 0);
     });
 }
 

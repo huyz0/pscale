@@ -110,8 +110,9 @@ only; RAM fills from reads in whichever form the reader uses.
 ## 5. Managed pages and revocation (OQ-48, OQ-49)
 
 Plaintext of a decoded block lives only in managed pages. At start the cache maps one arena
-(the RAM pools plus headroom for pages readers still hold), locks it with `mlock`, and marks it
-`MADV_DONTDUMP`; a node whose arena cannot be locked refuses to start. A decoder asks the
+(the RAM pools plus headroom for pages readers still hold), asks for it in huge pages
+(`MADV_HUGEPAGE`, where the kernel has them: all of it is in RAM anyway, and a random read waits
+less for address translation), locks it with `mlock`, and marks it `MADV_DONTDUMP`; a node whose arena cannot be locked refuses to start. A decoder asks the
 decode's `PageSink` for the pages it writes into, so plaintext never lands on the heap. A block
 is whole pages of the arena (best fit, coalesced on free) or, when no run fits, a locked mapping
 of its own. Readers get `Bytes` owned by the pages; the last one dropped zeroes them.

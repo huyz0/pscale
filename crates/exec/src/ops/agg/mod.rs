@@ -102,6 +102,10 @@ impl Operator for HashAggregate {
         &self.groups.shape.schema
     }
 
+    fn rest(&mut self) {
+        self.input.rest();
+    }
+
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         cx.check()?;
         if !self.absorbed {

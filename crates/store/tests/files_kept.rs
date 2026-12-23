@@ -146,6 +146,45 @@ fn a_scan_keeps_its_files_until_it_rests_or_ends() {
     });
 }
 
+/// The scan of a cold table, a chunk at a time with a pause after each, asks the object store for
+/// what one without pauses does.
+#[test]
+fn a_scan_paused_between_chunks_makes_no_other_request() {
+    const ROWS: u32 = 20_000;
+    run(async {
+        let mut cell = Cell::default();
+        // Room for what a pause gives back.
+        cell.cache_bytes = 16 << 20;
+        let s = cell.open(Settings::default());
+        put(&cell, &s, ROWS, 1).await;
+        drop(s);
+        let mut gets = vec![];
+        for pauses in [false, true] {
+            // A new process, whose cache is empty.
+            let s = cell.open(Settings::default());
+            let t = begin(&s, ReadCommitted);
+            let v = t.view().unwrap();
+            let (mut chunk, mut seen) = (Chunk::new(), 0);
+            let before = cell.served()[0];
+            loop {
+                let scan = t.scan(v, Unbounded, Unbounded, &mut chunk);
+                scan.await.unwrap();
+                seen += chunk.len();
+                if pauses {
+                    chunk.pause();
+                }
+                if !chunk.more() {
+                    break;
+                }
+            }
+            assert_eq!(seen, ROWS as usize);
+            gets.push(cell.served()[0] - before);
+        }
+        assert!(gets[0] > 20, "{gets:?}");
+        assert_eq!(gets[0], gets[1]);
+    });
+}
+
 #[test]
 fn a_scan_of_files_begins_and_ends_where_its_bounds_say() {
     run(async {

@@ -36,5 +36,9 @@ harness = false
 name = "view"
 harness = false
 
+[[bench]]
+name = "shapes"
+harness = false
+
 [lints]
 workspace = true

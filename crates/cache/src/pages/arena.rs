@@ -14,6 +14,14 @@ pub type Locker = dyn Fn(&MmapMut) -> io::Result<()>;
 /// The page size runs are counted in.
 pub const PAGE: usize = 4096;
 
+/// Asks for the mapping in huge pages where the kernel has them: a read of a block that is not in
+/// the CPU's caches otherwise waits for its address to be looked up too. All of the mapping is to be
+/// in RAM as it is, so they cost no memory. Asked before it is locked, which is when it is filled.
+fn huge_pages(map: &MmapMut) {
+    // A kernel built without them refuses: the pages are small ones then.
+    let _ = map.advise(Advice::HugePage);
+}
+
 /// Free runs, indexed both by start (to coalesce) and by length (to find the best fit).
 #[derive(Default)]
 struct Free {
@@ -71,6 +79,7 @@ impl Arena {
             });
         }
         let mut map = MmapMut::map_anon(pages as usize * PAGE)?;
+        huge_pages(&map);
         if let Some(lock) = lock {
             lock(&map)?;
         }

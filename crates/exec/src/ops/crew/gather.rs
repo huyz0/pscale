@@ -170,6 +170,13 @@ impl Operator for Gather {
         &self.schema
     }
 
+    fn rest(&mut self) {
+        match &self.job {
+            Some(job) => job.rest(),
+            None => self.op.rest(),
+        }
+    }
+
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         let Some(job) = &self.job else {
             let more = self.op.next(cx, out)?;

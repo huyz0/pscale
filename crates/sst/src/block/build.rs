@@ -94,8 +94,13 @@ impl BlockBuilder {
 
     /// Appends `e`, which the caller has checked sorts after the previous entry.
     pub fn add(&mut self, e: &EntryRef<'_>) {
+        self.add_after(e, common_prefix(&self.last_key, e.key));
+    }
+
+    /// [`BlockBuilder::add`], given how many leading bytes `e`'s key has in common with the one
+    /// before it in the block; 0 for the first.
+    pub(crate) fn add_after(&mut self, e: &EntryRef<'_>, common: usize) {
         let n = self.len();
-        let common = common_prefix(&self.last_key, e.key);
         let at = self.buf.len() as u32;
         let shared = if n.is_multiple_of(RESTART_INTERVAL) {
             self.restarts.push(at);

@@ -11,7 +11,7 @@ mod cursor;
 mod find;
 mod table;
 pub use build::BlockBuilder;
-pub use cursor::BlockCursor;
+pub use cursor::{BlockCursor, Settled, Slack, prefetch_block};
 pub use find::Point;
 use table::Table;
 pub use table::{fill, room};
@@ -29,7 +29,7 @@ const TABLE_LINES: usize = 8;
 /// Asks for the cache line `at` is on, if there is one.
 #[inline]
 #[allow(unsafe_code)]
-fn prefetch(at: Option<&u8>) {
+pub fn prefetch(at: Option<&u8>) {
     #[cfg(target_arch = "x86_64")]
     if let Some(b) = at {
         use std::arch::x86_64::{_MM_HINT_T0, _mm_prefetch};

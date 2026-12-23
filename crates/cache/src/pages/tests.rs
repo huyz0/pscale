@@ -233,6 +233,9 @@ fn the_kernel_holds_the_arena_locked_and_out_of_core_dumps() {
     let flags: Vec<&str> = flags.split(' ').collect();
     assert!(flags.contains(&"lo"), "VM_LOCKED: {flags:?}");
     assert!(flags.contains(&"dd"), "VM_DONTDUMP: {flags:?}");
+    if std::path::Path::new("/sys/kernel/mm/transparent_hugepage").exists() {
+        assert!(flags.contains(&"hg"), "VM_HUGEPAGE: {flags:?}");
+    }
 
     let unlocked = pages(16 * PAGE);
     let (_, flags) = smaps(unlocked.arena_base());

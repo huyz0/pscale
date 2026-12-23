@@ -235,6 +235,12 @@ impl Operator for Scan {
         &self.schema
     }
 
+    fn rest(&mut self) {
+        if let Rows::Cursor(c) = &mut self.rows {
+            c.rest();
+        }
+    }
+
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         if let Some(e) = self.pending.take() {
             return Err(e);

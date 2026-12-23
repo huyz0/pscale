@@ -5,9 +5,9 @@
 use crate::bound::db_of;
 use crate::crypt::SectionKind;
 use crate::decode::section_decoder;
-use crate::entry::{KeyRange, RangeTombstone};
+use crate::entry::{KeyRange, RangeTombstone, cmp_key};
 use crate::error::{Error, Result};
-use crate::index::{self, BlockMeta, Handle};
+use crate::index::{BlockRef, Handle, PartitionView};
 use crate::meta::DbRow;
 use crate::reader::{MAX_BLOCK, MAX_PARTITION, Sst, successor};
 use crate::source::Sections;
@@ -106,20 +106,20 @@ pub struct Read {
     pub blocks: Vec<(u32, u32, Action)>,
 }
 
-/// Decides, per block of the scanned range, whether to fetch it and how to treat it.
-pub fn plan_blocks(spec: &ScanSpec, blocks: &[BlockMeta]) -> Vec<(usize, Action)> {
-    let mut out = Vec::new();
-    for (i, b) in blocks.iter().enumerate() {
-        if b.min_ts > spec.read_ts {
-            continue; // every version is newer than the snapshot
-        }
-        if may_match(&b.zones, &spec.preds) {
-            out.push((i, Action::Read));
-        } else if !(spec.no_older_overlap && !b.continues()) {
-            out.push((i, Action::KeysOnly));
-        }
+/// Decides whether to fetch a block of the scanned range, and how to treat it.
+fn action(spec: &ScanSpec, b: &BlockRef<'_>) -> Result<Option<Action>> {
+    if b.min_ts > spec.read_ts {
+        return Ok(None); // every version is newer than the snapshot
     }
-    out
+    Ok(
+        if spec.preds.is_empty() || may_match(&b.zones()?, &spec.preds) {
+            Some(Action::Read)
+        } else if spec.no_older_overlap && !b.continues() {
+            None
+        } else {
+            Some(Action::KeysOnly)
+        },
+    )
 }
 
 /// Coalesces block ranges (sorted by offset): adjacent ones whose gap is under `gap` share a
@@ -164,6 +164,9 @@ struct DbScan {
     blocks: Vec<(u64, u32, Action)>,
     /// Beside `blocks`: each one's decoded length, and [`ScanBlock::within`].
     more: Vec<(u32, bool)>,
+    /// So many of the first are those of the last round, planned until the next in case they are
+    /// given back.
+    lent: usize,
 }
 
 /// A scan of one SST in rounds of at most `window` reads, each round within one database.
@@ -175,6 +178,10 @@ pub struct Scan {
     dbs: VecDeque<DbScan>,
     /// The most blocks the next round holds.
     ramp: usize,
+    /// Blocks given back ([`Scan::give_back`]) and not fetched again, and how many of them the
+    /// next round holds at most.
+    again: usize,
+    slow: usize,
     tombstones: Vec<RangeTombstone>,
 }
 
@@ -218,6 +225,7 @@ impl Scan {
                 parts: VecDeque::new(),
                 blocks: Vec::new(),
                 more: Vec::new(),
+                lent: 0,
             };
             if let Some(f) = view.find_index(&spec.range.start, u64::MAX)? {
                 for i in f..view.index_len() {
@@ -230,9 +238,7 @@ impl Scan {
             }
             if let Some(region) = opened.region()? {
                 while let Some(h) = db.parts.pop_front() {
-                    let part = region
-                        .get(h.offset)
-                        .ok_or(Error::Corrupt("partition missing from its region"))?;
+                    let part = region.get(h.offset)?;
                     db.add_partition(&spec, row, part)?;
                 }
             }
@@ -240,6 +246,8 @@ impl Scan {
         }
         Ok(Scan {
             ramp: spec.first_blocks.max(1),
+            again: 0,
+            slow: 0,
             spec,
             dbs,
             tombstones,
@@ -256,8 +264,20 @@ impl Scan {
     pub fn reads(&self) -> Vec<Read> {
         self.dbs
             .iter()
-            .flat_map(|d| coalesce_capped(&d.blocks, self.spec.gap, self.spec.max_blocks))
+            .flat_map(|d| coalesce_capped(&d.blocks[d.lent..], self.spec.gap, self.spec.max_blocks))
             .collect()
+    }
+
+    /// Takes back the blocks of the last round but for its first `used`, for a caller that drops them
+    /// and goes on later: the next rounds give them again, one at first and then twice as many each
+    /// time. They were read a moment ago, so most often the cache has them. The rounds after are
+    /// those there would have been, so that no other block is asked for in smaller reads.
+    pub fn give_back(&mut self, used: usize) {
+        if let Some(db) = self.dbs.front_mut() {
+            db.used(used);
+            // Some of an earlier time may follow them.
+            (self.again, self.slow) = (self.again + std::mem::take(&mut db.lent), 1);
+        }
     }
 
     /// Fetches the next round: up to `window` reads of one database in one call, after the
@@ -272,9 +292,14 @@ impl Scan {
             let Some(db) = self.dbs.front_mut() else {
                 return Ok(None);
             };
+            db.used(db.lent);
             let row = &sst.meta.dbs[db.row];
+            let most = match self.again {
+                0 => self.ramp,
+                n => n.min(self.slow),
+            };
             let mut decoded = 0usize;
-            let fits = db.more.iter().take(self.ramp).take_while(|b| {
+            let fits = db.more.iter().take(most).take_while(|b| {
                 decoded = decoded.saturating_add(b.0 as usize);
                 decoded <= self.spec.round_bytes
             });
@@ -283,7 +308,7 @@ impl Scan {
                 coalesce_capped(&db.blocks[..known], self.spec.gap, self.spec.max_blocks);
             // The last read may grow with the next partition's blocks: read that first, unless
             // the round is full as it is.
-            let short = known == db.blocks.len() && known < self.ramp;
+            let short = known == db.blocks.len() && known < most;
             if short && reads.len() <= window && !db.parts.is_empty() {
                 let batch = if self.ramp >= FULL_RAMP { window } else { 1 };
                 let n = batch.min(db.parts.len());
@@ -319,15 +344,17 @@ impl Scan {
             if sizes.any(|(p, m)| p.as_ref().len() != m.0 as usize) {
                 return Err(Error::Corrupt("block size"));
             }
-            db.blocks.drain(..handles.len());
-            let more: Vec<(u32, bool)> = db.more.drain(..handles.len()).collect();
-            self.ramp = self.ramp.saturating_mul(2);
+            db.lent = handles.len();
+            match self.again {
+                0 => self.ramp = self.ramp.saturating_mul(2),
+                n => (self.again, self.slow) = (n - handles.len(), self.slow.saturating_mul(2)),
+            }
             return Ok(Some(
                 pages
                     .into_iter()
                     .zip(actions)
-                    .zip(more)
-                    .map(|((data, action), (_, within))| ScanBlock {
+                    .zip(&db.more)
+                    .map(|((data, action), &(_, within))| ScanBlock {
                         data,
                         action,
                         within,
@@ -339,31 +366,32 @@ impl Scan {
 }
 
 impl DbScan {
-    /// Adds the blocks of one index partition that the scan wants.
+    /// Forgets the first `n` blocks: they were read.
+    fn used(&mut self, n: usize) {
+        self.blocks.drain(..n);
+        self.more.drain(..n);
+        self.lent -= n;
+    }
+
+    /// Adds the blocks of one index partition that the scan wants. Entries outside the range are
+    /// not looked at: a short range of a large table wants one or two of hundreds.
     fn add_partition(&mut self, spec: &ScanSpec, row: &DbRow, buf: &[u8]) -> Result<()> {
-        let blocks = index::decode_partition(buf, row.data_start, row.data_end)?;
-        let lo = index::find_fence(&blocks, &spec.range.start, u64::MAX, |b: &BlockMeta| {
-            (b.last_key.as_slice(), b.last_ts)
-        })
-        .unwrap_or(blocks.len());
-        let mut hi = blocks.len();
-        if let Some(e) = spec.range.end.as_deref() {
+        let view = PartitionView::open(buf)?;
+        let end = spec.range.end.as_deref();
+        let from = view.find(&spec.range.start, u64::MAX)?;
+        for i in from.unwrap_or(view.len())..view.len() {
+            let b = view.block(i, row.data_start, row.data_end)?;
+            let within = end.is_none_or(|e| cmp_key(b.last_key, e).is_lt());
+            if let Some(action) = action(spec, &b)? {
+                self.blocks.push((b.handle.offset, b.handle.len, action));
+                self.more.push((b.size, within));
+            }
             // Blocks after the first whose last key reaches the end hold no key in range, nor do
             // those after one whose last key is the last before the end.
-            let last = |b: &BlockMeta| {
-                b.last_key.as_slice() >= e
-                    || (!b.continues() && e.split_last() == Some((&0, &b.last_key)))
-            };
-            if let Some(i) = blocks[lo..].iter().position(last) {
-                hi = lo + i + 1;
+            let before_end = |e: &[u8]| e.split_last() == Some((&0, b.last_key));
+            if !within || !b.continues() && end.is_some_and(before_end) {
+                break;
             }
-        }
-        for (i, action) in plan_blocks(spec, &blocks[lo..hi]) {
-            let b = &blocks[lo + i];
-            self.blocks.push((b.handle.offset, b.handle.len, action));
-            let end = spec.range.end.as_deref();
-            let within = end.is_none_or(|e| b.last_key.as_slice() < e);
-            self.more.push((b.size, within));
         }
         Ok(())
     }

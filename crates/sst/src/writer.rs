@@ -9,14 +9,14 @@ use crate::block::{BlockBuilder, TARGET_BLOCK};
 use crate::bound::db_of;
 use crate::codec::Codec;
 use crate::crypt::{self, Cipher, Keyring, Place, SectionKind};
-use crate::entry::{self, EntryRef, Kind, MAX_KEY, RangeTombstone, cmp_entry};
+use crate::entry::{self, EntryRef, Kind, MAX_KEY, RangeTombstone};
 use crate::error::{Error, Result};
+use crate::heads::common_prefix;
 use crate::index::{BlockMeta, FLAG_CONTINUES, Handle, assemble};
 use crate::meta::{self, DB_LEN, MAX_PREFIXES, MAX_TOMBSTONE_BYTES, MAX_TOMBSTONES};
 use crate::reader::successor;
 use crate::ribbon;
 use crate::zone::{MAX_ZONE_COLUMNS, Zone, ZoneExtractor};
-use std::cmp::Ordering;
 use std::io::Write;
 use std::sync::Arc;
 
@@ -248,18 +248,24 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
         let Some(db) = db_of(e.key) else {
             return Err(Error::TooLarge("a key shorter than its database id"));
         };
-        if self.entries > 0
-            && cmp_entry(&self.open.last_key, self.open.last_ts, e.key, e.ts) != Ordering::Less
-        {
+        // One look at both keys tells their order, whether they are one, and what the block
+        // need not store again.
+        let last = &self.open.last_key[..];
+        let common = common_prefix(last, e.key);
+        let new_key = self.entries == 0 || common < last.len() || common < e.key.len();
+        let rises = match (last.get(common), e.key.get(common)) {
+            (Some(a), Some(b)) => a < b,
+            (None, None) => e.ts < self.open.last_ts,
+            (a, _) => a.is_none(),
+        };
+        if self.entries > 0 && !rises {
             return Err(Error::OutOfOrder);
         }
-        let new_key = self.entries == 0 || self.open.last_key != e.key;
         let new_db = self.dbs.last().is_none_or(|d| d.db_id != db);
         if !self.block.is_empty() {
+            // A block's keys agree on the boundary's bytes, so its last one stands for its first.
             let b = usize::from(self.opts.boundary_len);
-            let crosses = e.key.len().min(b) != self.open.first_key.len().min(b)
-                || e.key[..e.key.len().min(b)]
-                    != self.open.first_key[..self.open.first_key.len().min(b)];
+            let crosses = common < b && new_key;
             if crosses || !self.block.fits(&e) {
                 self.flush_block(!new_key)?;
             }
@@ -280,9 +286,10 @@ impl<'k, W: Write, Z: ZoneExtractor> SstWriter<'k, W, Z> {
             d.min_key.extend_from_slice(e.key);
         }
         d.entries += 1;
-        self.block.add(&e);
-        self.open.last_key.clear();
-        self.open.last_key.extend_from_slice(e.key);
+        let after = if self.block.is_empty() { 0 } else { common };
+        self.block.add_after(&e, after);
+        self.open.last_key.truncate(common);
+        self.open.last_key.extend_from_slice(&e.key[common..]);
         self.open.last_ts = e.ts;
         self.open.min_ts = self.open.min_ts.min(e.ts);
         self.open.max_ts = self.open.max_ts.max(e.ts);

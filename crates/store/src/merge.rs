@@ -6,6 +6,7 @@ use std::sync::Arc;
 use pscale_bucket::{At, Found, MergeScan, View as Files, is_gone};
 use pscale_fold::{FoldError, Replaced};
 use pscale_sst::KeyRange;
+use pscale_sst::block::Slack;
 use pscale_txn::{Base, Engine, Memory, Step, TxnError, TxnId, View};
 
 use crate::txn::Txn;
@@ -31,6 +32,11 @@ impl Merge {
             files: None,
             replaced: Replaced::default(),
         }
+    }
+
+    /// Gives back the pages of the files that it holds, and keeps its place.
+    pub(crate) fn pause(&mut self) {
+        self.scan.pause();
     }
 
     /// [`Merge::take`] beside other reads, if it has nothing else to do and the files are known.
@@ -182,8 +188,23 @@ impl Txn {
             loop {
                 let r = match m.scan.advance() {
                     Ok(At::Row) => {
-                        let (k, v) = m.scan.row();
-                        if chunk.push(k, v) {
+                        let mut more = match m.scan.lent() {
+                            Some((k, page, at)) => {
+                                chunk.push_from(Slack::new(k, k.len()), page, at)
+                            }
+                            None => {
+                                let (k, v) = m.scan.row();
+                                chunk.push(k, v)
+                            }
+                        };
+                        if more {
+                            let run = m.scan.run(|k, page, at| {
+                                more = chunk.push_from(k, page, at);
+                                more
+                            });
+                            run.map_err(|e| StoreError::from(&FoldError::Sst(e)))?;
+                        }
+                        if more {
                             continue;
                         }
                         return Ok(true);

@@ -57,6 +57,10 @@ impl Operator for Limit {
         self.input.schema()
     }
 
+    fn rest(&mut self) {
+        self.input.rest();
+    }
+
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         if self.counts.is_none() {
             let l = count(

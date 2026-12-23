@@ -5,12 +5,14 @@
 //! [`Cursor::fill`] fetches for all that have, at once. A cursor starts with one block a chain
 //! and doubles, so a scan stopped early reads little.
 
+use std::cmp::Ordering;
+use std::ops::Range;
 use std::sync::Arc;
 
 use bytes::Bytes;
 use futures_util::future::try_join_all;
 use pscale_clock::Timestamp;
-use pscale_sst::block::{Block, BlockCursor};
+use pscale_sst::block::{BlockCursor, Settled, Slack, prefetch_block};
 use pscale_sst::entry::{cmp_entry, cmp_key};
 use pscale_sst::scan::{Scan, ScanBlock, ScanSpec};
 use pscale_sst::{KeyRange, Kind, RangeTombstone, Result};
@@ -67,6 +69,8 @@ enum State {
     /// Out of blocks.
     #[default]
     Dry,
+    /// On an entry of a block it has given back.
+    Away,
     /// Out of files.
     Done,
 }
@@ -109,16 +113,40 @@ impl Source {
 
     /// Starts the current block.
     fn enter(&mut self) -> Result<()> {
-        self.cur.reset();
         if let Some(b) = self.blocks.get(self.block) {
-            self.end = Block::parse(&b.data)?.entries().len();
+            let from = (!self.past_start).then_some(&*self.want.start);
+            self.end = self.cur.enter(&b.data, from)?;
+            if let Some(next) = self.blocks.get(self.block + 1) {
+                prefetch_block(&next.data);
+            }
         }
         Ok(())
+    }
+
+    /// Gives back its blocks, and stays where it is.
+    fn pause(&mut self) {
+        if self.state == State::On
+            && let Some(scan) = &mut self.scan
+        {
+            scan.give_back(self.block);
+            self.blocks.clear();
+            self.block = 0;
+            self.state = State::Away;
+        }
     }
 
     /// Fetches until the source is on an entry or done.
     async fn load(&mut self, view: &View, chain: usize, range: &KeyRange, at: u64) -> Result<()> {
         let files = &view.chains()[chain].files;
+        if self.state == State::Away
+            && let Some(scan) = &mut self.scan
+        {
+            let f = &files[self.file];
+            let blocks = scan.next_round(&view.sst(f), &f.object).await?;
+            // The first is the one it is in.
+            self.blocks = blocks.expect("blocks were given back");
+            self.state = State::On;
+        }
         while self.state == State::Dry {
             let Some(f) = files.get(self.file) else {
                 self.state = State::Done;
@@ -179,6 +207,11 @@ fn sources(view: &View) -> Vec<Source> {
         .collect()
 }
 
+/// The order of the entries two sources are on. No two hold one version of a key.
+fn compare(a: &Source, b: &Source) -> Ordering {
+    cmp_entry(a.cur.key(), a.cur.ts(), b.cur.key(), b.cur.ts())
+}
+
 /// A scan of a view's live rows in a key range at a snapshot.
 pub struct Cursor {
     view: Arc<View>,
@@ -188,10 +221,10 @@ pub struct Cursor {
     tombs: Vec<RangeTombstone>,
     /// Some tombstone or drop may hide a row.
     hides: bool,
-    /// The source whose entry is the smallest, while no step has passed it.
-    top: Option<usize>,
-    /// The smallest of the other sources on an entry.
-    second: Option<usize>,
+    /// The sources on an entry, by it: the first is the one whose entry is next.
+    order: Vec<usize>,
+    /// They are in order, but for a step of the first. Not while a source is dry.
+    ranked: bool,
     /// The key settled last, live or not: its older versions are skipped.
     settled: Vec<u8>,
     any: bool,
@@ -199,6 +232,8 @@ pub struct Cursor {
     /// the block's own prefix lengths tell a repeat without comparing keys.
     by: usize,
     fresh: bool,
+    /// The sources gave back their blocks.
+    away: bool,
 }
 
 impl std::fmt::Debug for Cursor {
@@ -233,12 +268,13 @@ impl Cursor {
             view,
             range,
             tombs: Vec::new(),
-            top: None,
-            second: None,
+            order: Vec::new(),
+            ranked: false,
             settled: Vec::new(),
             any: false,
             by: 0,
             fresh: false,
+            away: false,
         }
     }
 
@@ -259,71 +295,93 @@ impl Cursor {
         self.any.then_some(&*self.settled)
     }
 
-    /// Fetches the next blocks of every chain that ran out.
+    /// Gives back the blocks held, for a scan that waits for its caller's caller: it stays where it
+    /// is, with nothing to lend until the next [`Cursor::fill`].
+    pub fn pause(&mut self) {
+        self.sources.iter_mut().for_each(Source::pause);
+        self.away = true;
+    }
+
+    /// Whether it is paused, and [`Cursor::fill`] is to come before any other step.
+    pub fn is_paused(&self) -> bool {
+        self.away
+    }
+
+    /// Fetches the next blocks of every chain that ran out, and those given back.
     pub async fn fill(&mut self) -> Result<()> {
         let (view, range, at) = (&*self.view, &self.range, self.at);
-        let dry = self
+        // A chain that is only away is on the entry it was on.
+        self.ranked &= self.sources.iter().all(|s| s.state != State::Dry);
+        let missing = self
             .sources
             .iter_mut()
             .enumerate()
-            .filter(|(_, s)| s.state == State::Dry)
+            .filter(|(_, s)| matches!(s.state, State::Dry | State::Away))
             .map(|(i, s)| s.load(view, i, range, at));
-        try_join_all(dry).await?;
+        try_join_all(missing).await?;
+        self.away = false;
         for s in &mut self.sources {
             self.tombs.append(&mut s.tombs);
         }
         self.hides |= !self.tombs.is_empty();
-        self.top = None;
         Ok(())
     }
 
-    /// No two sources hold one version of a key.
-    fn less(&self, a: usize, b: usize) -> bool {
-        let (x, y) = (&self.sources[a].cur, &self.sources[b].cur);
-        cmp_entry(x.key(), x.ts(), y.key(), y.ts()).is_lt()
-    }
-
-    /// Finds the two smallest sources; false when one is dry.
+    /// Puts the sources in order; false when one is dry.
     fn rank(&mut self) -> bool {
-        (self.top, self.second) = (None, None);
-        for i in 0..self.sources.len() {
-            match self.sources[i].state {
-                State::Dry => return false,
-                State::Done => continue,
-                State::On => {}
-            }
-            match self.top {
-                Some(t) if !self.less(i, t) => {
-                    if self.second.is_none_or(|s| self.less(i, s)) {
-                        self.second = Some(i);
-                    }
-                }
-                _ => (self.top, self.second) = (Some(i), self.top),
+        self.order.clear();
+        for (i, s) in self.sources.iter().enumerate() {
+            match s.state {
+                State::Dry | State::Away => return false,
+                State::Done => {}
+                State::On => self.order.push(i),
             }
         }
+        let sources = &self.sources;
+        self.order
+            .sort_unstable_by(|&a, &b| compare(&sources[a], &sources[b]));
+        self.ranked = true;
         true
     }
 
     /// Steps past the entry the cursor is on and says whether the smallest is known.
     fn pass(&mut self) -> Result<bool> {
-        let Some(t) = self.top else {
+        if !self.ranked {
             return Ok(self.rank());
+        }
+        let Some((&t, others)) = self.order.split_first() else {
+            return Ok(true);
         };
         self.sources[t].step()?;
-        match self.sources[t].state {
-            State::On if self.second.is_none_or(|s| self.less(t, s)) => Ok(true),
-            _ => Ok(self.rank()),
+        let s = &self.sources[t];
+        match s.state {
+            State::On => {
+                let before = |&o: &usize| compare(&self.sources[o], s).is_lt();
+                // Most often it stays the first.
+                if others.first().is_some_and(before) {
+                    let n = others.partition_point(before);
+                    self.order[..=n].rotate_left(1);
+                }
+            }
+            State::Dry | State::Away => self.ranked = false,
+            State::Done => {
+                self.order.remove(0);
+            }
         }
+        Ok(self.ranked)
     }
 
     /// Moves to the next live row.
     #[inline]
     pub fn advance(&mut self) -> Result<At> {
+        if self.away {
+            return Ok(At::Fill);
+        }
         loop {
             if !self.pass()? {
                 return Ok(At::Fill);
             }
-            let Some(t) = self.top else {
+            let Some(&t) = self.order.first() else {
                 return Ok(At::End);
             };
             let s = &self.sources[t];
@@ -352,6 +410,48 @@ impl Cursor {
         }
     }
 
+    /// Gives `row` the rows that follow the one the last [`Cursor::advance`] stopped on, as further
+    /// steps would find them, each with the page its value lies in and where, until `row` says no
+    /// more. It stops, too, before `until` and wherever a step is more than one within a block: at
+    /// the block's end, where another chain's entry comes next, and at once if a tombstone may hide
+    /// rows. The next [`Cursor::advance`] goes on from there.
+    #[inline]
+    pub fn run(
+        &mut self,
+        until: Option<&[u8]>,
+        mut row: impl FnMut(Slack<'_>, &Bytes, Range<usize>) -> bool,
+    ) -> Result<()> {
+        let (&[t, ..], true, false) = (&*self.order, self.ranked, self.hides) else {
+            return Ok(());
+        };
+        // The source after `t` in the slice's other part.
+        let (before, rest) = self.sources.split_at_mut(t);
+        let (s, after) = rest.split_first_mut().expect("the source on top");
+        let second = self.order.get(1).map(|&i| match i.checked_sub(t + 1) {
+            Some(i) => after[i].cur.key(),
+            None => before[i].cur.key(),
+        });
+        let b = &s.blocks[s.block];
+        let end = s.want.end.as_deref().filter(|_| !b.within);
+        let until = [until, second, end].into_iter().flatten();
+        let until = until.min_by(|a, b| cmp_key(a, b));
+        let mut settled = Settled {
+            key: std::mem::take(&mut self.settled),
+            fresh: self.fresh,
+        };
+        let r = s
+            .cur
+            .run(&b.data[..s.end], self.at, until, &mut settled, |k, v| {
+                row(k, &b.data, v)
+            });
+        self.fresh = settled.fresh;
+        if settled.fresh {
+            settled.keep(s.cur.key());
+        }
+        self.settled = settled.key;
+        r
+    }
+
     /// True when a range tombstone or a drop hides `key`'s version at `ts`.
     fn hidden(&self, key: &[u8], ts: u64) -> bool {
         let set = &self.view.manifest().set;
@@ -366,16 +466,14 @@ impl Cursor {
     /// If it did not stop on a row.
     #[inline]
     pub fn row(&self) -> (&[u8], &[u8]) {
-        let e = self.sources[self.top.expect("on a row")].entry();
-        (e.key, e.value)
+        let (key, page, at) = self.lent();
+        (key, &page[at])
     }
-}
 
-impl Source {
+    /// [`Cursor::row`], as the page its value lies in and where.
     #[inline]
-    fn entry(&self) -> pscale_sst::EntryRef<'_> {
-        self.cur
-            .entry(&self.blocks[self.block].data[..self.end])
-            .expect("a source on an entry")
+    pub fn lent(&self) -> (&[u8], &Bytes, Range<usize>) {
+        let s = &self.sources[*self.order.first().expect("on a row")];
+        (s.cur.key(), &s.blocks[s.block].data, s.cur.value())
     }
 }

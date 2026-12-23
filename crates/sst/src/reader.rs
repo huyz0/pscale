@@ -113,7 +113,7 @@ impl<P: AsRef<[u8]>> Opened<P> {
     /// The section.
     pub(crate) fn view(&self) -> Result<SectionView<'_>> {
         if self.region {
-            SectionView::parse(RegionView::parse(self.page.as_ref())?.section())
+            SectionView::parse(RegionView::parse(self.page.as_ref())?.section()?)
         } else {
             SectionView::parse(self.page.as_ref())
         }
@@ -245,32 +245,33 @@ impl<'m> Sst<'m> {
         let Some(fh) = sec.find_filter(key)? else {
             return Ok(None);
         };
-        let Some(pi) = sec.find_index(key, ts)? else {
-            return Ok(None);
-        };
         let region = opened.region()?;
-        let in_region = |h: Handle| -> Result<Option<&[u8]>> {
-            match &region {
-                Some(v) => match v.get(h.offset) {
-                    None => Err(Error::Corrupt("partition missing from its region")),
-                    part => Ok(part),
-                },
-                None => Ok(None),
-            }
-        };
+        let in_region =
+            |h: Handle| -> Result<Option<&[u8]>> { region.map(|v| v.get(h.offset)).transpose() };
         let fpage;
         let fbytes = match in_region(fh)? {
             Some(b) => b,
             None => {
-                fpage = self
-                    .page(src, row, fh, SectionKind::Filter, MAX_PARTITION)
-                    .await?;
+                fpage = match src.hit(fh) {
+                    Some(page) => page,
+                    // Not worth a read for a key that no partition reaches.
+                    None if sec.find_index(key, ts)?.is_none() => return Ok(None),
+                    None => {
+                        let kind = SectionKind::Filter;
+                        let dec = section_decoder(self.meta, row, self.keys, kind, MAX_PARTITION);
+                        src.page(row.db_id, fh, &dec).await?
+                    }
+                };
                 fpage.as_ref()
             }
         };
         if !Filter::parse(fbytes)?.may_contain(ribbon::key_hash(key)) {
             return Ok(None);
         }
+        // Not before a filter at hand: most files a point read asks do not have the key.
+        let Some(pi) = sec.find_index(key, ts)? else {
+            return Ok(None);
+        };
         let ih = sec.index(pi)?.2;
         let ipage;
         let ibytes = match in_region(ih)? {
@@ -387,8 +388,7 @@ impl<'m> Sst<'m> {
         match region {
             Some(region) => {
                 for h in parts {
-                    let part = region.get(h.offset);
-                    cut(part.ok_or(Error::Corrupt("partition missing from its region"))?)?;
+                    cut(region.get(h.offset)?)?;
                 }
             }
             None => {
@@ -434,10 +434,7 @@ impl<'m> Sst<'m> {
             }
             let hit = match &region {
                 Some(v) => {
-                    let b = v
-                        .get(h.offset)
-                        .ok_or(Error::Corrupt("partition missing from its region"))?;
-                    Filter::parse(b)?.may_contain(ribbon::prefix_hash(prefix))
+                    Filter::parse(v.get(h.offset)?)?.may_contain(ribbon::prefix_hash(prefix))
                 }
                 None => {
                     let p = self

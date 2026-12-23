@@ -12,9 +12,11 @@ use pscale_cache::{
     PageSettings, PageSink,
 };
 use pscale_sst::codec::Codec;
+use pscale_sst::index::Handle;
 use pscale_sst::merge;
 use pscale_sst::reader::{self, Lookup};
-use pscale_sst::scan::{Scan, ScanSpec};
+use pscale_sst::scan::{DEFAULT_GAP, Scan, ScanSpec};
+use pscale_sst::source::{Out, Sections};
 use pscale_sst::{Error, KeyRange, Kind, Sst, SstMeta, WriterOptions};
 use std::sync::Arc;
 
@@ -181,6 +183,95 @@ fn cached_scans_match_uncached() {
     let gets = r.gets();
     assert_eq!(run(true), cached);
     assert_eq!(r.gets(), gets, "a second scan is all hits");
+}
+
+/// A round of which some blocks are in the cache, in whatever order they are asked for: each page
+/// is its own block's, one GET fetches the rest, and none is made once all are there.
+#[test]
+fn a_round_with_some_blocks_cached_reads_the_others() {
+    let (m, bytes) = build(&rows(4000, 200), &[], opts(Codec::None));
+    let spec = ScanSpec::new(KeyRange::all(), 9);
+    let sst = Sst::new(&m, keys());
+    let plain = mem(&bytes);
+    let scan = pollster::block_on(Scan::plan(&sst, &plain, &spec)).unwrap();
+    let reads = scan.reads();
+    let blocks = reads.iter().flat_map(|r| {
+        let handle = |b: &(u32, u32, _)| (r.offset + u64::from(b.0), b.1);
+        r.blocks.iter().map(handle)
+    });
+    let handles: Vec<Handle> = blocks.map(|(offset, len)| Handle { offset, len }).collect();
+    assert!(handles.len() >= 12, "{} blocks", handles.len());
+    let r = Rig::roomy(&bytes);
+    // Each page is its handle's offset.
+    let decode = |h: Handle, _: &[u8], out: &mut dyn Out| {
+        out.page(8, 0)?
+            .page
+            .copy_from_slice(&h.offset.to_le_bytes());
+        Ok(())
+    };
+    let ask = |of: &[Handle]| {
+        let before = r.gets();
+        let pages = block_on(&r.time, r.obj.pages(DB, of, &decode)).unwrap();
+        for (h, page) in of.iter().zip(&pages) {
+            assert_eq!(page[..], h.offset.to_le_bytes());
+        }
+        assert_eq!(pages.len(), of.len());
+        r.gets() - before
+    };
+    assert_eq!(ask(&[handles[7], handles[3]]), 1);
+    let mut mixed: Vec<Handle> = handles[1..10].iter().rev().copied().collect();
+    mixed.push(handles[7]);
+    assert_eq!(ask(&mixed), 1);
+    assert_eq!(ask(&mixed), 0);
+    assert_eq!(ask(&[]), 0);
+}
+
+/// Blocks at hand between two that are not split no read: the gap they leave may be longer than
+/// one that a read would skip.
+#[test]
+fn blocks_at_hand_do_not_split_a_read() {
+    let (m, bytes) = build(&rows(4000, 700), &[], opts(Codec::None));
+    let plain = mem(&bytes);
+    let spec = ScanSpec::new(KeyRange::all(), 9);
+    let scan = pollster::block_on(Scan::plan(&Sst::new(&m, keys()), &plain, &spec)).unwrap();
+    let reads = scan.reads();
+    let blocks = &reads[0].blocks;
+    let at = |b: &(u32, u32, _)| Handle {
+        offset: reads[0].offset + u64::from(b.0),
+        len: b.1,
+    };
+    let handles: Vec<Handle> = blocks.iter().map(at).collect();
+    let (first, last) = (handles[0], handles[handles.len() - 1]);
+    assert!(last.offset - first.offset - u64::from(first.len) > DEFAULT_GAP);
+    let r = Rig::roomy(&bytes);
+    let decode = |h: Handle, _: &[u8], out: &mut dyn Out| {
+        let page = out.page(8, 0)?.page;
+        page.copy_from_slice(&h.offset.to_le_bytes());
+        Ok(())
+    };
+    let ask = |of: &[Handle]| {
+        let before = r.gets();
+        let pages = block_on(&r.time, r.obj.pages(DB, of, &decode)).unwrap();
+        let offsets = of.iter().map(|h| h.offset.to_le_bytes());
+        assert!(pages.iter().map(|p| &p[..]).eq(offsets));
+        r.gets() - before
+    };
+    ask(&handles[1..handles.len() - 1]);
+    assert_eq!(ask(&handles), 1);
+    assert_eq!(ask(&handles), 0);
+}
+
+/// A key's only version is newer than the snapshot, and no key follows it: the section says so,
+/// and its filter is not fetched to be told the same.
+#[test]
+fn a_key_past_every_partition_costs_no_read() {
+    let (m, bytes) = build(&rows(40_000, 40), &[], large_opts());
+    assert!(!m.row(DB).unwrap().is_small());
+    let r = Rig::roomy(&bytes);
+    let last = key(DB, b"k039999");
+    assert_eq!(r.get(&m, &last, 4).unwrap(), Lookup::Absent);
+    assert_eq!(r.gets(), 0);
+    assert!(matches!(r.get(&m, &last, 5), Ok(Lookup::Found { .. })));
 }
 
 /// AC-32: `Cache::revoke` drops the database's pages and the next read decodes again from

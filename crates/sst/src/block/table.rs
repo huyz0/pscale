@@ -13,8 +13,10 @@ use crate::heads::{Heads, MAX_PREFIX, head};
 use std::cmp::Ordering;
 
 /// A table is at most one byte to this many of entries: it is there for rows, and takes the
-/// place of more rows in a page of the cache.
-const SHARE: usize = 16;
+/// place of more rows in a page of the cache. Rows of 20 bytes beside their key still get one.
+const SHARE: usize = 10;
+/// One key in so many, at most, may have the head of the one before.
+const ALIKE: usize = 16;
 /// Bytes of an entry's position.
 const POSITION: usize = 2;
 /// Entries a lookup steps over before it searches the block without the table: neighbours whose
@@ -52,7 +54,7 @@ impl Shape {
         self.prefix + n * (self.width + POSITION)
     }
 
-    /// The narrowest table that tells all but one in [`SHARE`] of the keys from the one before,
+    /// The narrowest table that tells all but one in [`ALIKE`] of the keys from the one before,
     /// if it is small enough; `bytes` is what the entries take.
     pub(super) fn of(keys: &[KeySize], bytes: usize) -> Option<Shape> {
         let n = keys.len();
@@ -75,7 +77,7 @@ impl Shape {
             let alike = keys[1..]
                 .iter()
                 .filter(|k| k.common < k.len && usize::from(k.common) >= prefix + width);
-            (alike.count() * SHARE <= n).then_some(shape)
+            (alike.count() * ALIKE <= n).then_some(shape)
         })
     }
 }
