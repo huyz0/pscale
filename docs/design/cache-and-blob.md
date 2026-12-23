@@ -124,6 +124,12 @@ is swept) or sees the newer generation and returns `Revoked`, zeroing its pages.
 still hold are counted by (database, generation) and zeroed when dropped; `wait_unpinned` waits
 for them within a budget.
 
+A reader that needs a whole file as one slice (search segments, OQ-72) asks for a *span*: contiguous
+memory outside the arena, up to `span_bytes` for the node, under the same rules. Those below 4 MiB
+share mappings of 32 MiB, each larger one has its own. A span comes from a `Grant`, which a revoke
+ends for good. `read_past_ram` and `find_past_ram` give such a reader sealed ranges that leave no
+copy in the RAM pools.
+
 The NVMe tier reads and writes through `O_DIRECT` (`FileDevice::open_direct`) with 4 KiB-aligned
 bounce buffers, so no cached byte sits in the kernel's page cache. Since SST format v2 those
 bytes are sealed, so NVMe and the raw RAM entries hold ciphertext only.

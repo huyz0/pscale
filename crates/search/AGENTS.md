@@ -8,4 +8,6 @@
   commit after `Index::reached`, in order.
 - Changing what `IndexSet` or a pack encodes to changes its format
   number and the golden bytes in `tests/`.
+- Plaintext of a segment lives only in spans (`Room::span`), a block being decrypted too. Memory is
+  held before it is allocated, and all of an open's before its first request.
 - No clock, thread or randomness: ids and times are the caller's.

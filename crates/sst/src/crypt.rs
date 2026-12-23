@@ -166,11 +166,17 @@ pub fn crc_ok(env: &[u8]) -> bool {
 /// `cipher` and `place`. Returns `n`: `buf[..n]` is the plaintext, for [`Payload::of_section`]. On an error
 /// the bytes must not be used.
 pub fn open_in_place(buf: &mut [u8], cipher: &dyn Cipher, place: &Place) -> Result<usize> {
+    if buf.len() > SEALED_TRAILER && !crc_ok(buf) {
+        return Err(Error::Checksum);
+    }
+    open_checked_in_place(buf, cipher, place)
+}
+
+/// [`open_in_place`] for bytes that [`crc_ok`] has seen, as whoever fetched them had it look:
+/// the tag still tells any change, though not a damaged section from a wrong key.
+pub fn open_checked_in_place(buf: &mut [u8], cipher: &dyn Cipher, place: &Place) -> Result<usize> {
     if buf.len() < SEALED_TRAILER + 1 {
         return Err(Error::Corrupt("sealed section shorter than its trailer"));
-    }
-    if !crc_ok(buf) {
-        return Err(Error::Checksum);
     }
     let sealed_len = buf.len() - NONCE_LEN - 4;
     let mut nonce = [0u8; NONCE_LEN];

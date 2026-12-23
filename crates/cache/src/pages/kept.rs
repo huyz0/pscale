@@ -148,6 +148,7 @@ mod tests {
         Pages::new(&PageSettings {
             arena_bytes: 16 * PAGE,
             overflow_bytes: 0,
+            span_bytes: 0,
             lock: PageLock::AllowUnlocked,
         })
         .expect("an unlocked arena maps")
@@ -323,6 +324,7 @@ mod tests {
         let p = Pages::new(&PageSettings {
             arena_bytes: (KEPT_MAX + 2) * PAGE,
             overflow_bytes: 0,
+            span_bytes: 0,
             lock: PageLock::AllowUnlocked,
         })
         .expect("maps");

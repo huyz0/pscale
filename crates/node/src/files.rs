@@ -119,6 +119,7 @@ impl Close {
             pages: PageSettings {
                 arena_bytes: self.memory + self.memory / 8,
                 overflow_bytes: (self.memory / 16).max(16 << 20),
+                span_bytes: 0,
                 lock: if self.unlocked {
                     PageLock::AllowUnlocked
                 } else {

@@ -9,6 +9,7 @@
 mod format;
 
 use std::collections::VecDeque;
+use std::ops::Range;
 use std::sync::Arc;
 
 use bytes::Bytes;
@@ -203,14 +204,19 @@ impl Nvme {
         })
     }
 
-    /// Read and verify an entry found on the device; `None` drops it as corrupt.
-    pub(crate) fn read(dev: &dyn BlockDevice, at: u64, len: u32, key: &BlockKey) -> Option<Bytes> {
-        let mut buf = vec![0u8; len as usize];
-        dev.read_at(&mut buf, at).ok()?;
-        let body = format::decode_entry(&buf, key)?;
+    /// Read an entry into `buf`, outside the lock, and verify it: its body is at the range given.
+    pub(crate) fn read(
+        dev: &dyn BlockDevice,
+        at: u64,
+        len: u32,
+        key: &BlockKey,
+        buf: &mut Vec<u8>,
+    ) -> Option<Range<usize>> {
+        buf.resize(len as usize, 0);
+        dev.read_at(buf, at).ok()?;
+        let body = format::decode_entry(buf, key)?;
         let start = body.as_ptr() as usize - buf.as_ptr() as usize;
-        let end = start + body.len();
-        Some(Bytes::from(buf).slice(start..end))
+        Some(start..start + body.len())
     }
 
     pub(crate) fn device(&self) -> Arc<dyn BlockDevice> {

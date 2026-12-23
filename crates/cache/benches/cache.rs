@@ -58,6 +58,7 @@ fn setup(ram: usize, dir: &tempfile::TempDir) -> (VirtualTime, CachedObject) {
         pages: PageSettings {
             arena_bytes: ram + (8 << 20),
             overflow_bytes: 8 << 20,
+            span_bytes: 0,
             lock: PageLock::AllowUnlocked,
         },
     };

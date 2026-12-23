@@ -308,6 +308,7 @@ fn cached_object_with(bytes: &Bytes, ram_data_bytes: usize) -> (VirtualTime, Cac
         pages: PageSettings {
             arena_bytes: 512 << 20,
             overflow_bytes: 64 << 20,
+            span_bytes: 0,
             lock: PageLock::AllowUnlocked,
         },
         ..CacheSettings::default()

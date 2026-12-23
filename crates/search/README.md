@@ -8,6 +8,12 @@ derived from the rows: it can be dropped and built again, and a search that cann
 - `set::IndexSet`: which segments each index of a bucket has, and in what state it is. The
   bucket's manifest will carry it. Its edits are pure.
 
-Not here yet: reading segments back, the index over `lucene-mvcc`, and calls from the commit path.
+- `open::open`: segments read whole, in one round, checked and decrypted into locked memory.
+- `directory::PackDirectory`: a segment's files there, as the directory lucene-rust reads and writes. A
+  file being written grows in pieces, which are then copied into one span: lucene-rust reads a file as
+  one slice.
+- `memory`: `Memory`, a database's budget, and `Room`, where its files may go until it is revoked.
+
+Not here yet: the index over `lucene-mvcc`, and calls from the commit path.
 
 Design: [search](../../docs/design/search.md); spec [M10 storage](../../docs/milestones/M10/storage/SPEC.md).

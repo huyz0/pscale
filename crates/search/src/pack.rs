@@ -20,7 +20,7 @@ use pscale_blob::{Blob, BlobError, ObjectKey, Priority};
 use pscale_crypto::Sha256;
 use pscale_sst::codec::{Codec, Cursor, Scratch, put_bytes, put_varint};
 use pscale_sst::crypt::{
-    Cipher, Payload, Place, SEALED_TRAILER, SectionKind, open_in_place, seal_section,
+    Cipher, Payload, Place, SEALED_TRAILER, SectionKind, open_checked_in_place, seal_section,
 };
 use pscale_sst::{Error, Keyring, Result};
 
@@ -197,19 +197,29 @@ impl Opener {
         })
     }
 
-    /// Checks and decrypts `block` from its stored bytes `raw`, which hold plaintext afterwards,
-    /// into `dst`, of [`Block::plain`] bytes.
+    /// Decrypts `block` from its stored bytes `raw`, which hold plaintext afterwards, into
+    /// `dst`, of [`Block::plain`] bytes. Whoever read `raw` has checked its CRC
+    /// ([`pscale_sst::crypt::crc_ok`]): here a damaged block is as one that belongs elsewhere.
     pub fn open(&self, block: &Block, raw: &mut [u8], dst: &mut [u8]) -> Result<()> {
-        if raw.len() != block.len as usize || dst.len() != block.plain() {
+        if dst.len() != block.plain() {
+            return Err(Error::Internal("a search block's buffers"));
+        }
+        dst.copy_from_slice(self.open_in_place(block, raw)?);
+        Ok(())
+    }
+
+    /// [`Opener::open`] where the plaintext stays where `raw` starts.
+    pub fn open_in_place<'r>(&self, block: &Block, raw: &'r mut [u8]) -> Result<&'r [u8]> {
+        if raw.len() != block.len as usize {
             return Err(Error::Internal("a search block's buffers"));
         }
         let place = place(self.pack, self.db, self.key_version, block.offset);
-        let n = open_in_place(raw, &*self.cipher, &place)?;
+        let n = open_checked_in_place(raw, &*self.cipher, &place)?;
         let p = Payload::of(&raw[..n], BLOCK)?;
-        if p.codec != Codec::None || p.len != dst.len() {
+        if p.codec != Codec::None || p.len != block.plain() {
             return Err(Error::Corrupt("search block"));
         }
-        p.write(&raw[..n], dst, &mut [])
+        Ok(&raw[..p.len])
     }
 }
 
@@ -378,21 +388,21 @@ impl<'k> PackWriter<'k> {
             .chain([table]);
         let mut run: &[u8] = &[];
         // Holds a block that spans runs; one inside a file is sealed from the file.
-        let mut gathered = Vec::new();
+        let mut gathered = Gathered(Vec::with_capacity(BLOCK));
         for block in region.blocks() {
             let mut want = block.plain();
-            gathered.clear();
+            gathered.0.clear();
             let payload = loop {
                 if run.len() >= want {
                     let (head, rest) = run.split_at(want);
                     run = rest;
-                    if gathered.is_empty() {
+                    if gathered.0.is_empty() {
                         break head;
                     }
-                    gathered.extend_from_slice(head);
-                    break &gathered[..];
+                    gathered.0.extend_from_slice(head);
+                    break &gathered.0[..];
                 }
-                gathered.extend_from_slice(run);
+                gathered.0.extend_from_slice(run);
                 want -= run.len();
                 run = runs
                     .next()
@@ -417,5 +427,16 @@ impl<'k> PackWriter<'k> {
             name: self.name,
             object: Bytes::from(self.out),
         })
+    }
+}
+
+/// Plaintext on the heap: it never outgrows the room it starts with, and is overwritten.
+struct Gathered(Vec<u8>);
+
+impl Drop for Gathered {
+    fn drop(&mut self) {
+        // Longer blocks may have been there before.
+        self.0.resize(self.0.capacity(), 0);
+        pscale_cache::wipe(&mut self.0);
     }
 }

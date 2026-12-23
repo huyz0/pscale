@@ -3,9 +3,14 @@
 use std::time::Duration;
 
 use super::Cache;
-use crate::pages::RevokeReport;
+use crate::pages::{Grant, RevokeReport};
 
 impl Cache {
+    /// Leave to keep plaintext of `db` in [`Span`](crate::Span)s until it is revoked.
+    pub fn grant(&self, db: u64) -> Grant {
+        Grant::new(self.0.pages.begin(db))
+    }
+
     /// Revoke database `db`: decodes of it that began before now fail with `Revoked` and keep
     /// nothing, every decoded entry of it leaves RAM, and pages no reader holds are zeroed
     /// before this returns. Pages readers still hold are zeroed when the last one drops them;
