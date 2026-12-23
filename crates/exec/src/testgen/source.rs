@@ -27,8 +27,9 @@ impl Rows {
     }
 
     fn get(&self, i: usize) -> Option<&[u8]> {
+        let to = *self.ends.get(i)?;
         let from = i.checked_sub(1).map_or(0, |i| self.ends[i]);
-        self.ends.get(i).map(|&to| &self.data[from..to])
+        Some(&self.data[from..to])
     }
 }
 
