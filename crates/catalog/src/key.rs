@@ -12,11 +12,14 @@
 //! `1.0` and `1.00` are one key; strings their bytes up to a zero byte, which Postgres refuses
 //! inside one, `char(n)` without its padding; `bytea` its bytes, a zero inside written `0x00
 //! 0xFF`, up to `0x00 0x01`; an array its elements as columns up to a zero byte, then how many
-//! dimensions it has, their lengths and their lower bounds; a `jsonb` as the module `jsonb` says. A key therefore decodes to a value *equal* to the
+//! dimensions it has, their lengths and their lower bounds; a `jsonb` as the module `jsonb` says;
+//! `macaddr` and `macaddr8` the number a column holds, `inet` and `cidr` the bytes, filled up with zeros
+//! to 10 of IPv4 and 34 of IPv6. A key therefore decodes to a value *equal* to the
 //! one encoded: the row holds the exact one.
 
 mod array;
 mod jsonb;
+mod net;
 
 use std::ops::Bound;
 
@@ -100,7 +103,11 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Bool(b) => out.push(u8::from(*b)),
         Datum::Int2(v) => out.extend_from_slice(&(*v ^ i16::MIN).to_be_bytes()),
         Datum::Int4(v) | Datum::Date(v) => out.extend_from_slice(&(*v ^ i32::MIN).to_be_bytes()),
-        Datum::Int8(v) | Datum::Time(v) | Datum::Timestamp(v) | Datum::TimestampTz(v) => {
+        Datum::Int8(v)
+        | Datum::Time(v)
+        | Datum::Timestamp(v)
+        | Datum::TimestampTz(v)
+        | Datum::Word(_, v) => {
             out.extend_from_slice(&(*v ^ i64::MIN).to_be_bytes());
         }
         Datum::TimeTz(v) => out.extend_from_slice(&v.key().to_be_bytes()),
@@ -113,6 +120,7 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Float4(v) => out.extend_from_slice(&float4_bits(*v).to_be_bytes()),
         Datum::Uuid(v) => out.extend_from_slice(v),
         Datum::Bytea(b) => push_bytea(out, b),
+        Datum::Packed(_, b) => net::push(out, b)?,
         Datum::Array(b) => array::append(out, b)?,
         Datum::Jsonb(b) => jsonb::append(out, b)?,
         Datum::Text(_) | Datum::Bpchar(_) => {
@@ -297,6 +305,18 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
         TypeKind::Uuid => {
             let (a, rest) = split(rest)?;
             (Datum::Uuid(a), rest)
+        }
+        TypeKind::Macaddr | TypeKind::Macaddr8 => {
+            let (a, rest) = split(rest)?;
+            let v = i64::from_be_bytes(a) ^ i64::MIN;
+            if kind == TypeKind::Macaddr && v >> 48 != 0 {
+                return Err(corrupt());
+            }
+            (Datum::Word(kind, v), rest)
+        }
+        TypeKind::Inet | TypeKind::Cidr => {
+            let (v, rest) = net::take(rest, kind)?;
+            (Datum::Packed(kind, v.into()), rest)
         }
         TypeKind::Bytea => take_bytea(rest)?,
         TypeKind::Jsonb => jsonb::take(rest)?,

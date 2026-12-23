@@ -287,7 +287,7 @@ fn is_text(k: TypeKind) -> bool {
 }
 
 /// Kinds Postgres 17 has `min` and `max` for, besides the strings: not
-/// `boolean`, `bytea`, `uuid`, `json` or `jsonb`.
+/// `boolean`, `bytea`, `uuid`, `macaddr`, `macaddr8`, `json` or `jsonb`.
 fn has_min_max(k: TypeKind) -> bool {
     matches!(
         k,
@@ -305,6 +305,7 @@ fn has_min_max(k: TypeKind) -> bool {
             | TypeKind::TimestampTz
             | TypeKind::Interval
             | TypeKind::Oid
+            | TypeKind::Inet
             | TypeKind::Array(_)
     )
 }

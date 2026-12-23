@@ -44,6 +44,8 @@ table! {
     874 "rpad" (s: Text, n: Int4, fill: Text) -> Text |out| = pad(s, n, fill, false, out);
     880 "rpad" (s: Text, n: Int4) -> Text |out| = pad(s, n, b" ", false, out);
     876 "rtrim" (s: Text, set: Text) -> Text |out| = put(trim(s, set, false, true, out)?, out);
+    401 "text" (s: Bpchar) -> Text |out| = put(trim(s, b" ", false, true, out)?, out);
+    2971 "text" (b: Bool) -> Text |out| = put(if b { b"true" } else { b"false" }, out);
     882 "rtrim" (s: Text) -> Text |out| = put(trim(s, b" ", false, true, out)?, out);
     2088 "split_part" (s: Text, by: Text, n: Int4) -> Text |out| = split_part(s, by, n).and_then(|p| put(p, out));
     3696 "starts_with" (s: Text, prefix: Text) -> Bool = Ok(s.starts_with(prefix).into());

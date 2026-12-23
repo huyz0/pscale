@@ -77,6 +77,7 @@ impl Column {
             (Values::I64(v), TypeKind::TimestampTz) => Datum::TimestampTz(v[i]),
             (Values::I64(v), TypeKind::Time) => Datum::Time(v[i]),
             (Values::I64(v), TypeKind::Oid) => Datum::Oid(v[i] as u32),
+            (Values::I64(v), k @ (TypeKind::Macaddr | TypeKind::Macaddr8)) => Datum::Word(k, v[i]),
             (Values::I64(v), _) => Datum::Int8(v[i]),
             (Values::F32(v), _) => Datum::Float4(v[i]),
             (Values::F64(v), _) => Datum::Float8(v[i]),
@@ -85,6 +86,9 @@ impl Column {
             (Values::U128(v), TypeKind::TimeTz) => Datum::TimeTz(TimeTz::from_key(v[i])),
             (Values::U128(v), _) => Datum::Uuid(v[i].to_be_bytes()),
             (Values::Bytes { .. }, TypeKind::Bytea) => Datum::Bytea(self.values.bytes(i).into()),
+            (Values::Bytes { .. }, k @ (TypeKind::Inet | TypeKind::Cidr)) => {
+                Datum::Packed(k, self.values.bytes(i).into())
+            }
             (Values::Bytes { .. }, TypeKind::Array(_)) => Datum::Array(self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Jsonb) => Datum::Jsonb(self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Json) => {

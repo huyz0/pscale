@@ -51,6 +51,28 @@ pub fn elements(kind: TypeKind) -> [&'static str; 5] {
         ],
         TypeKind::Interval => ["1 mon", "30 days", "-1 day", "720:00:00", "infinity"],
         TypeKind::Jsonb => ["1", "1.0", "true", "[]", "null "],
+        TypeKind::Inet => ["10.0.0.1", "10.0.0.0/8", "::1", "10.0.0.1/8", "0.0.0.0/0"],
+        TypeKind::Cidr => [
+            "10.0.0.1/32",
+            "10.0.0.0/8",
+            "::/0",
+            "10.0.0.0/9",
+            "0.0.0.0/0",
+        ],
+        TypeKind::Macaddr => [
+            "08:00:2b:01:02:03",
+            "00:00:00:00:00:00",
+            "ff:ff:ff:ff:ff:ff",
+            "80:00:00:00:00:00",
+            "00:00:00:00:00:01",
+        ],
+        TypeKind::Macaddr8 => [
+            "08:00:2b:ff:fe:01:02:03",
+            "00:00:00:00:00:00:00:00",
+            "ff:ff:ff:ff:ff:ff:ff:ff",
+            "80:00:00:00:00:00:00:00",
+            "00:00:00:00:00:00:00:01",
+        ],
         other => unreachable!("no elements of {other:?}"),
     }
 }

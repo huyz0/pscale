@@ -43,7 +43,11 @@ impl Pick {
                 T::Bool if any => Kept::Ints(Vec::new()),
                 T::Float4 | T::Float8 => Kept::Floats(Vec::new()),
                 T::Numeric => Kept::Nums(Vec::new()),
-                T::Text | T::Varchar | T::Bpchar | T::Array(_) => Kept::Bytes(Vec::new(), 0),
+                T::Macaddr | T::Macaddr8 if any => Kept::Ints(Vec::new()),
+                T::Cidr if any => Kept::Bytes(Vec::new(), 0),
+                T::Inet | T::Text | T::Varchar | T::Bpchar | T::Array(_) => {
+                    Kept::Bytes(Vec::new(), 0)
+                }
                 T::Bytea if any => Kept::Bytes(Vec::new(), 0),
                 T::Uuid if any => Kept::Wides(Vec::new()),
                 _ => return None,

@@ -2,11 +2,13 @@
 
 use pscale_exec::scalar::array::Printer;
 use pscale_exec::scalar::eval::Env;
+use pscale_exec::scalar::net::Net;
 use pscale_exec::types::array::{self, ArrayRef, Dim, MAX_DIMS};
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::types::type_name;
 
 use crate::error::{Result, fail};
+use crate::nets;
 use crate::params::{Of, binary};
 use crate::rows::{JSONB_VERSION, numeric_send};
 
@@ -73,6 +75,12 @@ fn element_send(d: &Datum, out: &mut Vec<u8>) {
             out.extend_from_slice(&v.months.to_be_bytes());
         }
         Datum::Numeric(v) => numeric_send(*v, out),
+        Datum::Word(kind, v) => nets::send_mac(*v, *kind, out),
+        Datum::Packed(kind, b) => {
+            if let Some(net) = Net::unpack(b) {
+                nets::send(net, *kind, out);
+            }
+        }
         _ => {}
     }
 }

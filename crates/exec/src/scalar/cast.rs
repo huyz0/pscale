@@ -2,8 +2,9 @@
 //! input functions.
 
 use super::eval::Env;
+use super::net::Net;
 use super::ops::{float_overflow, float_underflow, int_out_of_range, int_value, make_int, to_text};
-use super::{array, bytes, datetime, interval_in, json, numeric, text, time, timestamptz};
+use super::{array, bytes, datetime, interval_in, json, mac, numeric, text, time, timestamptz};
 use crate::error::{ExecError, Result, SqlState};
 use crate::func::Func;
 use crate::types::array::ArrayRef;
@@ -188,6 +189,7 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
                 None => n,
             })
         }
+        (Datum::Packed(TypeKind::Cidr, b), TypeKind::Inet) => Datum::Packed(k, b.clone()),
         (Datum::Int4(x), TypeKind::Bool) => Datum::Bool(*x != 0),
         (Datum::Bool(_), TypeKind::Bool) => d.clone(),
         (Datum::Date(_), TypeKind::Date)
@@ -242,6 +244,9 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         TypeKind::Uuid => Datum::Uuid(bytes::parse_uuid(s)?),
         TypeKind::Void => Datum::Text("".into()),
         TypeKind::Oid => Datum::Oid(bytes::parse_oid(s)?),
+        TypeKind::Macaddr => Datum::Word(to.kind, mac::parse(s)? as i64),
+        TypeKind::Macaddr8 => Datum::Word(to.kind, mac::wide_key(mac::parse8(s)?)),
+        TypeKind::Inet | TypeKind::Cidr => Net::parse(s, to.kind)?.datum(to.kind),
         TypeKind::Numeric => {
             let n = numeric::parse(s)?;
             Datum::Numeric(match to.precision_scale() {

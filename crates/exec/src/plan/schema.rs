@@ -3,7 +3,7 @@
 use super::{InitValue, JoinKind, PhysicalPlan, Query, TableRef};
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::Expr;
-use crate::types::{Datum, Field, Schema, SqlType};
+use crate::types::{Datum, Field, Schema, SqlType, TypeKind};
 
 impl PhysicalPlan {
     /// The output columns, type-checking every expression on the way: the
@@ -204,7 +204,7 @@ impl PhysicalPlan {
                         )));
                     }
                     for (e, &c) in b.values.iter().zip(&index.columns) {
-                        check_fits(e, &[], column(&table.columns, c)?.ty)?;
+                        check_key(e, column(&table.columns, c)?.ty)?;
                     }
                 }
                 Ok(())
@@ -219,7 +219,7 @@ impl PhysicalPlan {
                     )));
                 }
                 for (e, &c) in key.iter().zip(&table.primary_key) {
-                    check_fits(e, &[], column(&table.columns, c)?.ty)?;
+                    check_key(e, column(&table.columns, c)?.ty)?;
                 }
                 Ok(())
             }
@@ -336,6 +336,15 @@ fn check_fits(e: &Expr, input: &[Field], ty: SqlType) -> Result<()> {
         Err(mismatch(format!(
             "expression of type {t} where {ty} is expected"
         )))
+    }
+}
+
+/// `e` can be compared with a key of type `ty`: as [`check_fits`], or an `inet` with a `cidr`,
+/// whose bytes order alike.
+fn check_key(e: &Expr, ty: SqlType) -> Result<()> {
+    match (e.ty(&[])?.kind, ty.kind) {
+        (TypeKind::Inet, TypeKind::Cidr) => Ok(()),
+        _ => check_fits(e, &[], ty),
     }
 }
 

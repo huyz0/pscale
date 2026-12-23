@@ -1,0 +1,288 @@
+> create table n (i inet primary key, c cidr not null default '10/8', m macaddr, e macaddr8, a inet[])
+done CREATE TABLE
+ready I
+> insert into n values ('10.1.2.3/8', '10.1.2.0/24', '08:00:2b:01:02:03', '08:00:2b:ff:fe:01:02:03', '{10.0.0.1,::1/64,null}'), ('::ffff:1.2.3.4', '2001:db8::/32', '08002b010203', '08002b0102030405', '{}'), ('10.1.2.3', default, null, null, null)
+done INSERT 0 3
+ready I
+> insert into n (i) values ('10.1.2.3/8')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "n_pkey" | D Key (i)=(10.1.2.3/8) already exists. | s public | t n | n n_pkey
+ready I
+> insert into n (i) values ('10.1.2.3/33')
+error | S ERROR | C 22P02 | M invalid input syntax for type inet: "10.1.2.3/33" | P 27
+ready I
+> insert into n (i, c) values ('10.1.2.4', '10.1.2.3/24')
+error | S ERROR | C 22P02 | M invalid cidr value: "10.1.2.3/24" | D Value has bits set to right of mask. | P 42
+ready I
+> insert into n (i, m) values ('10.1.2.4', '1:2:3')
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr: "1:2:3" | P 42
+ready I
+> insert into n values ('0.0.0.0/0', '0.0.0.0/0', '00:00:00:00:00:00', 'ff:ff:ff:ff:ff:ff:ff:ff', array['1.2.3.4'::inet, '1.2.3.4/8'])
+done INSERT 0 1
+ready I
+> select * from n order by i
+columns i:869:-1:-1:0 c:650:-1:-1:0 m:829:6:-1:0 e:774:8:-1:0 a:1041:-1:-1:0
+row 0.0.0.0/0 | 0.0.0.0/0 | 00:00:00:00:00:00 | ff:ff:ff:ff:ff:ff:ff:ff | {1.2.3.4,1.2.3.4/8}
+row 10.1.2.3/8 | 10.1.2.0/24 | 08:00:2b:01:02:03 | 08:00:2b:ff:fe:01:02:03 | {10.0.0.1,::1/64,NULL}
+row 10.1.2.3 | 10.0.0.0/8 | null | null | null
+row ::ffff:1.2.3.4 | 2001:db8::/32 | 08:00:2b:01:02:03 | 08:00:2b:01:02:03:04:05 | {}
+done SELECT 4
+ready I
+> select i from n where i = '10.1.2.3'
+columns i:869:-1:-1:0
+row 10.1.2.3
+done SELECT 1
+ready I
+> select i from n where i > '10.1.2.3/8' order by i desc
+columns i:869:-1:-1:0
+row ::ffff:1.2.3.4
+row 10.1.2.3
+done SELECT 2
+ready I
+> select i, c from n where c >>= i order by i
+columns i:869:-1:-1:0 c:650:-1:-1:0
+row 0.0.0.0/0 | 0.0.0.0/0
+row 10.1.2.3 | 10.0.0.0/8
+done SELECT 2
+ready I
+> select i::text, c::text, m::text, e::text, i::varchar(5), host(i), abbrev(c) from n order by i
+error | S ERROR | C 42702 | M ORDER BY "i" is ambiguous | P 94
+ready I
+> select i::cidr, c::inet, m::macaddr8, c::inet::cidr from n order by i
+columns i:650:-1:-1:0 c:869:-1:-1:0 m:774:8:-1:0 c:650:-1:-1:0
+row 0.0.0.0/0 | 0.0.0.0/0 | 00:00:00:ff:fe:00:00:00 | 0.0.0.0/0
+row 10.0.0.0/8 | 10.1.2.0/24 | 08:00:2b:ff:fe:01:02:03 | 10.1.2.0/24
+row 10.1.2.3/32 | 10.0.0.0/8 | null | 10.0.0.0/8
+row ::ffff:1.2.3.4/128 | 2001:db8::/32 | 08:00:2b:ff:fe:01:02:03 | 2001:db8::/32
+done SELECT 4
+ready I
+> select e::macaddr from n where e = '08:00:2b:ff:fe:01:02:03'
+columns e:829:6:-1:0
+row 08:00:2b:01:02:03
+done SELECT 1
+ready I
+> select e::macaddr from n order by i
+columns e:829:6:-1:0
+error | S ERROR | C 22003 | M macaddr8 data out of range to convert to macaddr | H Only addresses that have FF and FE as values in the 4th and 5th bytes from the left, for example xx:xx:xx:ff:fe:xx:xx:xx, are eligible to be converted from macaddr8 to macaddr.
+ready I
+> select c, count(*), max(i), min(i) from n group by c order by c
+columns c:650:-1:-1:0 count:20:8:-1:0 max:869:-1:-1:0 min:869:-1:-1:0
+row 0.0.0.0/0 | 1 | 0.0.0.0/0 | 0.0.0.0/0
+row 10.0.0.0/8 | 1 | 10.1.2.3 | 10.1.2.3
+row 10.1.2.0/24 | 1 | 10.1.2.3/8 | 10.1.2.3/8
+row 2001:db8::/32 | 1 | ::ffff:1.2.3.4 | ::ffff:1.2.3.4
+done SELECT 4
+ready I
+> select distinct family(i) from n order by 1
+columns family:23:4:-1:0
+row 4
+row 6
+done SELECT 2
+ready I
+> select a.i, b.c from n a join n b on a.c = b.c and a.i >= b.c order by 1, 2
+columns i:869:-1:-1:0 c:650:-1:-1:0
+row 0.0.0.0/0 | 0.0.0.0/0
+row 10.1.2.3 | 10.0.0.0/8
+done SELECT 2
+ready I
+> select max(c), min(c), any_value(m) from n where m is not null and i <> '0.0.0.0/0'
+columns max:869:-1:-1:0 min:869:-1:-1:0 any_value:829:6:-1:0
+row 2001:db8::/32 | 10.1.2.0/24 | 08:00:2b:01:02:03
+done SELECT 1
+ready I
+> select max(m) from n
+error | S ERROR | C 42883 | M function max(macaddr) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select '1.2.3.4'::inet || 'x', 'x' || m, concat(i, c), format('%s %s', i, m), quote_literal(i) from n order by i limit 2
+columns ?column?:25:-1:-1:0 ?column?:25:-1:-1:0 concat:25:-1:-1:0 format:25:-1:-1:0 quote_literal:25:-1:-1:0
+row 1.2.3.4/32x | x00:00:00:00:00:00 | 0.0.0.0/00.0.0.0/0 | 0.0.0.0/0 00:00:00:00:00:00 | '0.0.0.0/0'
+row 1.2.3.4/32x | x08:00:2b:01:02:03 | 10.1.2.3/810.1.2.0/24 | 10.1.2.3/8 08:00:2b:01:02:03 | '10.1.2.3/8'
+done SELECT 2
+ready I
+> select i + 1, 1 + i, i - 1, i - '10.0.0.0'::inet from n where family(i) = 4 order by i desc limit 2
+columns ?column?:869:-1:-1:0 ?column?:869:-1:-1:0 ?column?:869:-1:-1:0 ?column?:20:8:-1:0
+error | S ERROR | C 22003 | M result is out of range
+ready I
+> select i & '255.0.0.0', i | '0.0.0.255', ~i, m & 'ff:00:00:00:00:00', ~m, trunc(m), macaddr8_set7bit(e) from n where family(i) = 4 order by i
+columns ?column?:869:-1:-1:0 ?column?:869:-1:-1:0 ?column?:869:-1:-1:0 ?column?:829:6:-1:0 ?column?:829:6:-1:0 trunc:829:6:-1:0 macaddr8_set7bit:774:8:-1:0
+row 0.0.0.0 | 0.0.0.255 | 255.255.255.255/0 | 00:00:00:00:00:00 | ff:ff:ff:ff:ff:ff | 00:00:00:00:00:00 | ff:ff:ff:ff:ff:ff:ff:ff
+row 10.0.0.0 | 10.1.2.255 | 245.254.253.252/8 | 08:00:00:00:00:00 | f7:ff:d4:fe:fd:fc | 08:00:2b:00:00:00 | 0a:00:2b:ff:fe:01:02:03
+row 10.0.0.0 | 10.1.2.255 | 245.254.253.252 | null | null | null | null
+done SELECT 3
+ready I
+> select i & '::1' from n where i = '10.1.2.3'
+columns ?column?:869:-1:-1:0
+error | S ERROR | C 22023 | M cannot AND inet values of different sizes
+ready I
+> select '10.0.0.0/8' = c, c = '10.1.2.3'::inet, i in ('10.1.2.3', '::1'), i = any (a), i between '10.0.0.0/8' and '11.0.0.0' from n order by i
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | f | f | f | f
+row f | f | f | null | t
+row t | f | t | null | t
+row f | f | f | f | f
+done SELECT 4
+ready I
+> select '1.2.3.4'::cidr = '1.2.3.4'::inet, '10/8'::cidr, inet '1.2.3.4', text('1.2.3.4'::inet)
+columns ?column?:16:1:-1:0 cidr:650:-1:-1:0 inet:869:-1:-1:0 text:25:-1:-1:0
+row t | 10.0.0.0/8 | 1.2.3.4 | 1.2.3.4/32
+done SELECT 1
+ready I
+> select cidr('10.1.2.3/8'), cidr('10.1.2.3/8'::inet), inet('10.1.2.3/8'), macaddr('1:2:3:4:5:6'), macaddr8('1:2:3:4:5:6')
+error | S ERROR | C 22P02 | M invalid cidr value: "10.1.2.3/8" | D Value has bits set to right of mask. | P 13
+ready I
+> select '1.2.3.4'::text::inet, '1.2.3.4'::inet::int
+error | S ERROR | C 42846 | M cannot cast type inet to integer | P 46
+ready I
+> select '1.2.3.4'::inet::cidr::text, '10/8'::cidr::inet::text
+columns text:25:-1:-1:0 text:25:-1:-1:0
+row 1.2.3.4/32 | 10.0.0.0/8
+done SELECT 1
+ready I
+> select set_masklen(c, 4), set_masklen(i, -1), netmask(i), hostmask(i), broadcast(i), network(i), masklen(c), inet_merge(i, i), inet_same_family(i, c) from n order by i
+columns set_masklen:650:-1:-1:0 set_masklen:869:-1:-1:0 netmask:869:-1:-1:0 hostmask:869:-1:-1:0 broadcast:869:-1:-1:0 network:650:-1:-1:0 masklen:23:4:-1:0 inet_merge:650:-1:-1:0 inet_same_family:16:1:-1:0
+row 0.0.0.0/4 | 0.0.0.0 | 0.0.0.0 | 255.255.255.255 | 255.255.255.255/0 | 0.0.0.0/0 | 0 | 0.0.0.0/0 | t
+row 0.0.0.0/4 | 10.1.2.3 | 255.0.0.0 | 0.255.255.255 | 10.255.255.255/8 | 10.0.0.0/8 | 24 | 10.0.0.0/8 | t
+row 0.0.0.0/4 | 10.1.2.3 | 255.255.255.255 | 0.0.0.0 | 10.1.2.3 | 10.1.2.3/32 | 8 | 10.1.2.3/32 | t
+row 2000::/4 | ::ffff:1.2.3.4 | ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff | :: | ::ffff:1.2.3.4 | ::ffff:1.2.3.4/128 | 32 | ::ffff:1.2.3.4/128 | t
+done SELECT 4
+ready I
+> select set_masklen('10.1.2.3'::inet, 33)
+error | S ERROR | C 22023 | M invalid mask length: 33
+ready I
+> select array_agg(i order by i desc), array_agg(m order by i) from n where family(i) = 4
+columns array_agg:1041:-1:-1:0 array_agg:1040:-1:-1:0
+row {10.1.2.3,10.1.2.3/8,0.0.0.0/0} | {00:00:00:00:00:00,08:00:2b:01:02:03,NULL}
+done SELECT 1
+ready I
+> select a[1], a[2:3], '10.0.0.1' = any (a), a || '9.9.9.9'::inet, array_position(a, '::1/64') from n order by i
+columns a:869:-1:-1:0 a:1041:-1:-1:0 ?column?:16:1:-1:0 ?column?:1041:-1:-1:0 array_position:23:4:-1:0
+row 1.2.3.4 | {1.2.3.4/8} | f | {1.2.3.4,1.2.3.4/8,9.9.9.9} | null
+row 10.0.0.1 | {::1/64,NULL} | t | {10.0.0.1,::1/64,NULL,9.9.9.9} | 2
+row null | null | null | {9.9.9.9} | null
+row null | {} | f | {9.9.9.9} | null
+done SELECT 4
+ready I
+> update n set i = i + 1, c = network(set_masklen(i, 8)) where i = '10.1.2.3'
+done UPDATE 1
+ready I
+> select i, c from n where i = '10.1.2.4'
+columns i:869:-1:-1:0 c:650:-1:-1:0
+row 10.1.2.4 | 10.0.0.0/8
+done SELECT 1
+ready I
+> create table g (c cidr, m macaddr, primary key (c, m))
+done CREATE TABLE
+ready I
+> insert into g values ('10/8', '1:2:3:4:5:6'), ('10/9', '1:2:3:4:5:6'), ('10/8', '1:2:3:4:5:5')
+done INSERT 0 3
+ready I
+> select * from g where c = '10/8' order by m
+columns c:650:-1:-1:0 m:829:6:-1:0
+row 10.0.0.0/8 | 01:02:03:04:05:05
+row 10.0.0.0/8 | 01:02:03:04:05:06
+done SELECT 2
+ready I
+> select * from g where c = '10.0.0.0/8'::inet order by m
+columns c:650:-1:-1:0 m:829:6:-1:0
+row 10.0.0.0/8 | 01:02:03:04:05:05
+row 10.0.0.0/8 | 01:02:03:04:05:06
+done SELECT 2
+ready I
+> select * from g where c = '10/8' and m = '010203040506'
+columns c:650:-1:-1:0 m:829:6:-1:0
+row 10.0.0.0/8 | 01:02:03:04:05:06
+done SELECT 1
+ready I
+> \parse p [869 650 829 774 1041] select $1, $2, $3, $4, $5
+> \describe s p
+> \bind - p ['1.2.3.4/8' '10/8' '010203040506' '010203040506' '{1.2.3.4,::1/3,null}'] [1]
+> \execute - 0
+> \bind - p [x'02080004010203ff' x'021001040a010000' x'010203040506' x'0102030405060708' null]
+> \execute - 0
+> \bind - p [x'0340001020010db8000000000000000000000001' x'0320011020010db8000000000000000000000000' x'010203040506' x'010203040506' null]
+> \execute - 0
+> \sync
+parsed
+parameters 869 650 829 774 1041
+columns ?column?:869:-1:-1:0 ?column?:650:-1:-1:0 ?column?:829:6:-1:0 ?column?:774:8:-1:0 ?column?:1041:-1:-1:0
+bound
+row \x0208000401020304 | \x020801040a000000 | \x010203040506 | \x010203fffe040506 | \x0000000100000001000003650000000300000001000000080220000401020304000000140303001000000000000000000000000000000001ffffffff
+done SELECT 1
+bound
+row 1.2.3.255/8 | 10.1.0.0/16 | 01:02:03:04:05:06 | 01:02:03:04:05:06:07:08 | null
+done SELECT 1
+bound
+row 2001:db8::1/64 | 2001:db8::/32 | 01:02:03:04:05:06 | 01:02:03:ff:fe:04:05:06 | null
+done SELECT 1
+ready I
+> \bind - p [x'0108000401020304' null null null null]
+> \sync
+error | S ERROR | C 22P03 | M invalid address family in external "inet" value | W unnamed portal parameter $1
+ready I
+> \bind - p [x'0221000401020304' null null null null]
+> \sync
+error | S ERROR | C 22P03 | M invalid bits in external "inet" value | W unnamed portal parameter $1
+ready I
+> \bind - p [x'0220000301020304' null null null null]
+> \sync
+error | S ERROR | C 22P03 | M invalid length in external "inet" value | W unnamed portal parameter $1
+ready I
+> \bind - p [x'02200004010203' null null null null]
+> \sync
+error | S ERROR | C 08P01 | M no data left in message | W unnamed portal parameter $1
+ready I
+> \bind - p [x'022000040102030405' null null null null]
+> \sync
+error | S ERROR | C 22P03 | M incorrect binary data format in bind parameter 1 | W unnamed portal parameter $1
+ready I
+> \bind - p [x'0220' null null null null]
+> \sync
+error | S ERROR | C 08P01 | M no data left in message | W unnamed portal parameter $1
+ready I
+> \bind - p [x'' null null null null]
+> \sync
+error | S ERROR | C 08P01 | M no data left in message | W unnamed portal parameter $1
+ready I
+> \bind - p [null x'0208010401020304' null null null]
+> \sync
+error | S ERROR | C 22P03 | M invalid external "cidr" value | D Value has bits set to right of mask. | W unnamed portal parameter $2
+ready I
+> \bind - p [null null x'0102030405' null null]
+> \sync
+error | S ERROR | C 08P01 | M no data left in message | W unnamed portal parameter $3
+ready I
+> \bind - p [null null x'01020304050607' null null]
+> \sync
+error | S ERROR | C 22P03 | M incorrect binary data format in bind parameter 3 | W unnamed portal parameter $3
+ready I
+> \bind - p [null null null x'01020304050607' null]
+> \sync
+error | S ERROR | C 08P01 | M no data left in message | W unnamed portal parameter $4
+ready I
+> \bind - p [null null null x'010203040506070809' null]
+> \sync
+error | S ERROR | C 22P03 | M incorrect binary data format in bind parameter 4 | W unnamed portal parameter $4
+ready I
+> \bind - p [null null null null x'0000000100000000000003650000000100000001000000080220000401020304']
+> \execute - 0
+> \sync
+bound
+row null | null | null | null | {1.2.3.4}
+done SELECT 1
+ready I
+> \parse q [] select i, a from n where i = $1 and c >>= $2
+> \describe s q
+> \bind - q [x'0220000401020304' '10/8']
+> \execute - 0
+> \sync
+parsed
+parameters 869 869
+columns i:869:-1:-1:0 a:1041:-1:-1:0
+bound
+done SELECT 0
+ready I
+> drop table g
+done DROP TABLE
+ready I
+> drop table n
+done DROP TABLE
+ready I

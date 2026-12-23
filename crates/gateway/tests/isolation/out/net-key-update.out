@@ -1,0 +1,86 @@
+permutation s1u s2u s1c s2s
+step s1u: UPDATE nets SET n = n + 10 WHERE c = '10.0.0.0/8';
+answer s1u
+  done UPDATE 1
+  ready T
+step s2u: UPDATE nets SET n = n + 1 WHERE c = '10.0.0.0/8';
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2u
+  done UPDATE 1
+  ready I
+step s2s: SELECT * FROM nets ORDER BY c;
+answer s2s
+  columns c:650:-1:-1:0 n:23:4:-1:0
+  row 10.0.0.0/8 | 12
+  row 11.0.0.0/8 | 1
+  row 12.0.0.0/8 | 1
+  done SELECT 3
+  ready I
+permutation s1k s2r s1c s2s
+step s1k: UPDATE nets SET c = '13.0.0.0/8' WHERE c = '11.0.0.0/8';
+answer s1k
+  done UPDATE 1
+  ready T
+step s2r: UPDATE nets SET n = n + 1 WHERE c > '10.0.0.0/8' AND c <= '12.0.0.0/8';
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2r
+  done UPDATE 1
+  ready I
+step s2s: SELECT * FROM nets ORDER BY c;
+answer s2s
+  columns c:650:-1:-1:0 n:23:4:-1:0
+  row 10.0.0.0/8 | 1
+  row 12.0.0.0/8 | 2
+  row 13.0.0.0/8 | 1
+  done SELECT 3
+  ready I
+permutation s1u s2d s1c s2s
+step s1u: UPDATE nets SET n = n + 10 WHERE c = '10.0.0.0/8';
+answer s1u
+  done UPDATE 1
+  ready T
+step s2d: DELETE FROM nets WHERE c = '10.0.0.0/8' AND n > 10;
+answer s2d
+  done DELETE 0
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2s: SELECT * FROM nets ORDER BY c;
+answer s2s
+  columns c:650:-1:-1:0 n:23:4:-1:0
+  row 10.0.0.0/8 | 11
+  row 11.0.0.0/8 | 1
+  row 12.0.0.0/8 | 1
+  done SELECT 3
+  ready I
+permutation s1u s2r s1c s2s
+step s1u: UPDATE nets SET n = n + 10 WHERE c = '10.0.0.0/8';
+answer s1u
+  done UPDATE 1
+  ready T
+step s2r: UPDATE nets SET n = n + 1 WHERE c > '10.0.0.0/8' AND c <= '12.0.0.0/8';
+answer s2r
+  done UPDATE 2
+  ready I
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+step s2s: SELECT * FROM nets ORDER BY c;
+answer s2s
+  columns c:650:-1:-1:0 n:23:4:-1:0
+  row 10.0.0.0/8 | 11
+  row 11.0.0.0/8 | 2
+  row 12.0.0.0/8 | 2
+  done SELECT 3
+  ready I

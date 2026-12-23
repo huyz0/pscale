@@ -51,6 +51,12 @@ pub enum Datum {
     Json(Box<str>),
     /// `jsonb`, as [`JsonbRef`](super::jsonb::JsonbRef) reads it.
     Jsonb(Box<[u8]>),
+    /// `macaddr` or `macaddr8`, as the number a column holds for it, which
+    /// orders as the values do.
+    Word(TypeKind, i64),
+    /// `inet` or `cidr`, as the bytes [`Net::pack`](crate::scalar::net::Net::pack)
+    /// writes, which order as the values do.
+    Packed(TypeKind, Box<[u8]>),
     /// An array, as [`ArrayRef`] reads it.
     Array(Box<[u8]>),
 }
@@ -61,7 +67,7 @@ impl Datum {
     pub fn bytes(&self) -> Option<&[u8]> {
         match self {
             Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s) => Some(s.as_bytes()),
-            Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b) => Some(b),
+            Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b) | Datum::Packed(_, b) => Some(b),
             _ => None,
         }
     }
@@ -95,6 +101,7 @@ impl Datum {
             Datum::Oid(_) => TypeKind::Oid,
             Datum::Json(_) => TypeKind::Json,
             Datum::Jsonb(_) => TypeKind::Jsonb,
+            Datum::Word(kind, _) | Datum::Packed(kind, _) => *kind,
             Datum::Array(b) => return ArrayRef::of(b).element().array(),
         })
     }

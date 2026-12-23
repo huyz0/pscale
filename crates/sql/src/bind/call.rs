@@ -3,10 +3,11 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{FuncCall, Node, SubLink, SubLinkType};
 
+use super::named_cast::{cast_by_name, no_cast_by_name};
 use super::{Binder, Clause, inner, last_name, location, notation, qualifier, sets};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ArrayForm, Expr, SubqueryKind, Value};
-use crate::resolve::{self};
+use crate::resolve::{self, Ctx};
 use crate::types::{self, BOOL, SqlType, UNKNOWN, is_supported, type_name};
 
 impl Binder<'_> {
@@ -120,6 +121,15 @@ impl Binder<'_> {
         self.err_at(SqlState::WRONG_OBJECT_TYPE, message, loc)
     }
 
+    /// No function called `name` takes these arguments.
+    fn no_function(&self, name: &str, args: &[Expr], names: &[&str], loc: i32) -> SqlError {
+        let types: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
+        let call = resolve::call_signature(name, &types, names);
+        let e = format!("function {call} does not exist");
+        self.err_at(SqlState::UNDEFINED_FUNCTION, e, loc)
+            .with_hint("No function matches the given name and argument types. You might need to add explicit type casts.")
+    }
+
     /// Function calls, aggregates included.
     pub(crate) fn func_call(&mut self, f: &FuncCall) -> SqlResult<Expr> {
         if f.over.is_some() {
@@ -132,18 +142,8 @@ impl Binder<'_> {
             // fails as an unmatched one, named with its argument types.
             self.known_schema(s, f.location)?;
             let (args, names) = self.call_args(&f.args)?;
-            let types: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
             let name = format!("{s}.{}", last_name(&f.funcname));
-            return Err(self
-                .err_at(
-                    SqlState::UNDEFINED_FUNCTION,
-                    format!(
-                        "function {} does not exist",
-                        resolve::call_signature(&name, &types, &names)
-                    ),
-                    f.location,
-                )
-                .with_hint("No function matches the given name and argument types. You might need to add explicit type casts."));
+            return Err(self.no_function(&name, &args, &names, f.location));
         }
         let name = last_name(&f.funcname).to_string();
         let pg = crate::pgcat::pg();
@@ -169,9 +169,28 @@ impl Binder<'_> {
         }
         // transformFuncCall binds the arguments before ParseFuncOrColumn looks the name up.
         let sets = self.set_calls.len();
-        let (args, names) = self.call_args(&f.args)?;
-        if !pg.procs_by_name.contains_key(name.as_str()) && pg.proc_names.contains(name.as_str()) {
-            return Err(SqlError::unsupported(&format!("function {name}")));
+        let (mut args, names) = self.call_args(&f.args)?;
+        let plain = !f.agg_distinct
+            && !f.agg_within_group
+            && f.agg_order.is_empty()
+            && f.agg_filter.is_none()
+            && !f.func_variadic
+            && names.is_empty();
+        if plain
+            && let [arg] = &args[..]
+            && let Some(ty) = cast_by_name(&name, arg)
+        {
+            let arg = args.remove(0);
+            let e = self.coerce(arg, SqlType::new(ty), Ctx::Explicit, f.location)?;
+            return e.ok_or_else(|| SqlError::internal("a cast that is not there"));
+        }
+        let unlisted =
+            !pg.procs_by_name.contains_key(name.as_str()) && pg.proc_names.contains(name.as_str());
+        if unlisted {
+            return Err(match plain && no_cast_by_name(&name, &args) {
+                true => self.no_function(&name, &args, &names, f.location),
+                false => SqlError::unsupported(&format!("function {name}")),
+            });
         }
         if window && !f.agg_within_group {
             return Err(self.window_without_over(&name, (&args, &names), f.location, kinds(b'a')));

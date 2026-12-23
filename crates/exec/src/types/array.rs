@@ -23,6 +23,7 @@ use super::jsonb::JsonbRef;
 use super::packed::{is_bytewise, le, pack, unpack, width, with_cmp};
 use super::{Datum, TypeKind};
 use crate::error::{ExecError, Result, SqlState};
+use crate::scalar::net::Net;
 
 /// `MAXDIM`.
 pub const MAX_DIMS: usize = 6;
@@ -124,11 +125,21 @@ impl<'a> ArrayRef<'a> {
             (None, _) => true,
             (Some(b), TypeKind::Bool) => b[0] <= 1,
             (Some(b), TypeKind::Jsonb) => JsonbRef::checked(b).is_some(),
+            (Some(b), TypeKind::Inet | TypeKind::Cidr) => Net::checked(b, element).is_some(),
+            (Some(b), TypeKind::Macaddr) => b[6..] == [0, 0],
             (Some(b), k) if k.is_string() || k == TypeKind::Json => std::str::from_utf8(b).is_ok(),
             _ => true,
         };
         let checked = element.is_string()
-            || matches!(element, TypeKind::Bool | TypeKind::Json | TypeKind::Jsonb);
+            || matches!(
+                element,
+                TypeKind::Bool
+                    | TypeKind::Json
+                    | TypeKind::Jsonb
+                    | TypeKind::Inet
+                    | TypeKind::Cidr
+                    | TypeKind::Macaddr
+            );
         let whole = a.element == tag(element)
             && in_order
             && a.len <= MAX_ITEMS

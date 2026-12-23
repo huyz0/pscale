@@ -9,7 +9,8 @@ use super::Style;
 pub use super::cast::{assign_cast, cast, char_cut, length_excess, parse};
 use super::datetime;
 pub use super::like::like;
-use super::{bytes, numeric, text, time, timestamptz};
+use super::net::Net;
+use super::{bytes, mac, numeric, text, time, timestamptz};
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::BinaryOp;
 use crate::func::kernel::LONGEST;
@@ -154,6 +155,7 @@ pub fn cmp(a: &Datum, b: &Datum) -> Ordering {
         (Datum::Int2(x), Datum::Int2(y)) => x.cmp(y),
         (Datum::Int4(x), Datum::Int4(y)) | (Datum::Date(x), Datum::Date(y)) => x.cmp(y),
         (Datum::Int8(x), Datum::Int8(y))
+        | (Datum::Word(_, x), Datum::Word(_, y))
         | (Datum::Time(x), Datum::Time(y))
         | (Datum::Timestamp(x), Datum::Timestamp(y))
         | (Datum::TimestampTz(x), Datum::TimestampTz(y)) => x.cmp(y),
@@ -163,7 +165,7 @@ pub fn cmp(a: &Datum, b: &Datum) -> Ordering {
         (Datum::Float4(x), Datum::Float4(y)) => float8_cmp((*x).into(), (*y).into()),
         (Datum::Float8(x), Datum::Float8(y)) => float8_cmp(*x, *y),
         (Datum::Uuid(x), Datum::Uuid(y)) => x.cmp(y),
-        (Datum::Bytea(x), Datum::Bytea(y)) => x.cmp(y),
+        (Datum::Bytea(x), Datum::Bytea(y)) | (Datum::Packed(_, x), Datum::Packed(_, y)) => x.cmp(y),
         (Datum::Array(x), Datum::Array(y)) => array::compare(x, y),
         (Datum::Jsonb(x), Datum::Jsonb(y)) => jsonb::compare(x, y),
         (Datum::Bpchar(x), Datum::Bpchar(y)) => {
@@ -256,8 +258,22 @@ pub fn to_text(d: &Datum, style: &Style, out: &mut String) {
     match d {
         Datum::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Datum::Bpchar(s) => out.push_str(s.trim_end_matches(' ')),
+        Datum::Packed(TypeKind::Inet, b) => Net::of(b).write(true, out),
         _ => output(d, style, out),
     }
+}
+
+/// What a type whose values are numbers of a column prints one as.
+pub fn word_out(kind: TypeKind, x: i64, out: &mut String) {
+    match kind {
+        TypeKind::Macaddr8 => mac::write(mac::of_wide_key(x), 8, out),
+        _ => mac::write(x as u64, 6, out),
+    }
+}
+
+/// What a type whose values are packed bytes prints one as.
+pub(crate) fn packed_out(kind: TypeKind, b: &[u8], out: &mut String) {
+    Net::of(b).write(kind == TypeKind::Cidr, out);
 }
 
 /// The type's output function, as a result row shows it.
@@ -277,6 +293,8 @@ pub fn output(d: &Datum, style: &Style, out: &mut String) {
         Datum::Bytea(b) => bytes::format_bytea(b, style.bytea, out),
         Datum::Uuid(u) => bytes::format_uuid(*u, out),
         Datum::Oid(x) => write!(out, "{x}").unwrap_or(()),
+        Datum::Word(kind, x) => word_out(*kind, *x, out),
+        Datum::Packed(kind, b) => packed_out(*kind, b, out),
         Datum::Date(x) => datetime::format_date(*x, style.date, out),
         Datum::Timestamp(x) => datetime::format_timestamp(*x, style.date, out),
         Datum::TimestampTz(x) => timestamptz::format_timestamptz(*x, style, out),

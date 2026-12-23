@@ -12,17 +12,32 @@ use crate::error::Result;
 use crate::func::kernel::write_rows;
 use crate::scalar::array::{Input, Printer};
 use crate::scalar::eval::Env;
+use crate::scalar::net::Net;
 use crate::scalar::{
-    bytes, datetime, format_interval, interval, interval_in, json, text, time, timestamptz,
+    bytes, datetime, format_interval, interval, interval_in, json, mac, ops, text, time,
+    timestamptz,
 };
 use crate::types::array::ArrayRef;
 use crate::types::jsonb::{Builder, JsonbRef};
 use crate::types::{SqlType, TimeTz, TypeKind};
 
+/// Whether they are two types of network addresses with a cast between them.
+pub(super) fn relates(from: TypeKind, to: TypeKind) -> bool {
+    use TypeKind::{Cidr, Inet, Macaddr, Macaddr8};
+    matches!(
+        (from, to),
+        (Inet, Cidr) | (Cidr, Inet) | (Macaddr, Macaddr8) | (Macaddr8, Macaddr)
+    )
+}
+
 /// Whether [`from_text`] reads `kind` and [`to_text`] writes it.
 pub(super) fn reads(kind: TypeKind) -> bool {
     use TypeKind::{Bytea, Date, Float4, Float8, Interval, Time, TimeTz, Timestamp, TimestampTz};
     matches!(kind, Bytea | Float4 | Float8 | TypeKind::Uuid)
+        || matches!(
+            kind,
+            TypeKind::Inet | TypeKind::Cidr | TypeKind::Macaddr | TypeKind::Macaddr8
+        )
         || matches!(
             kind,
             Date | Interval | Time | TimeTz | Timestamp | TimestampTz
@@ -78,8 +93,17 @@ pub(super) fn from_text(
         TypeKind::Uuid => Values::U128(read(c, n, sel, |b| {
             bytes::parse_uuid(&utf8(b)).map(u128::from_be_bytes)
         })?),
-        TypeKind::Bytea => read_bytea(c, n, sel)?,
         TypeKind::Json | TypeKind::Jsonb => return json_in(c, to, n, sel, env).map(Some),
+        TypeKind::Bytea => read_bytes(c, n, sel, bytes::parse_bytea)?,
+        TypeKind::Inet | TypeKind::Cidr => read_bytes(c, n, sel, |s, out| {
+            Net::parse(s, to.kind).map(|net| net.pack(out))
+        })?,
+        TypeKind::Macaddr => {
+            Values::I64(read(c, n, sel, |b| mac::parse(&utf8(b)).map(|v| v as i64))?)
+        }
+        TypeKind::Macaddr8 => Values::I64(read(c, n, sel, |b| {
+            mac::parse8(&utf8(b)).map(mac::wide_key)
+        })?),
         TypeKind::Array(_) => return arrays_in(c, to, n, sel, env),
         _ => return Ok(None),
     };
@@ -101,7 +125,8 @@ fn round(t: i64, precision: Option<i32>) -> Result<i64> {
 
 /// Text values are UTF-8, so this borrows.
 fn utf8(b: &[u8]) -> Cow<'_, str> {
-    String::from_utf8_lossy(b)
+    // Much less for a short text than the other needs.
+    std::str::from_utf8(b).map_or_else(|_| String::from_utf8_lossy(b), Cow::Borrowed)
 }
 
 /// `f` of each selected row's bytes; the first error stops the batch.
@@ -124,8 +149,13 @@ fn read<T: Clone + Default>(
     res.map(|()| out)
 }
 
-/// `bytea` read from text, which is never shorter than it.
-fn read_bytea(c: &Column, n: usize, sel: Sel<'_>) -> Result<Values> {
+/// Values read from text by `f`, which appends each one's bytes.
+fn read_bytes(
+    c: &Column,
+    n: usize,
+    sel: Sel<'_>,
+    f: impl Fn(&str, &mut Vec<u8>) -> Result<()>,
+) -> Result<Values> {
     let len = match &c.values {
         Values::Bytes { data, .. } => data.len(),
         _ => 0,
@@ -137,7 +167,7 @@ fn read_bytea(c: &Column, n: usize, sel: Sel<'_>) -> Result<Values> {
         if res.is_ok() && c.is_valid(i) {
             // Rows skipped since the last one read are empty.
             offsets[next + 1..=i].fill(data.len() as u32);
-            res = bytes::parse_bytea(&utf8(c.values.bytes(i)), &mut data)
+            res = f(&utf8(c.values.bytes(i)), &mut data)
                 .and_then(|()| offset(data.len()))
                 .map(|end| offsets[i + 1] = end);
             next = i + 1;
@@ -264,6 +294,12 @@ pub(super) fn to_text(
         (Values::F64(v), _) => write(c, n, 22, |i, out| text::format_float8(v[i], digits, out)),
         (Values::U128(v), _) => write(c, n, 36, |i, out| {
             bytes::format_uuid(v[i].to_be_bytes(), out);
+        }),
+        (Values::I64(v), k @ (TypeKind::Macaddr | TypeKind::Macaddr8)) => {
+            write(c, n, 23, |i, out| ops::word_out(k, v[i], out))
+        }
+        (Values::Bytes { .. }, TypeKind::Inet | TypeKind::Cidr) => write(c, n, 18, |i, out| {
+            Net::of(c.values.bytes(i)).write(true, out)
         }),
         (Values::Bytes { data, .. }, TypeKind::Bytea) => {
             let per_row = 2 + (2 * data.len()).div_ceil(n.max(1));

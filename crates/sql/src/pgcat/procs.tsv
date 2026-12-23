@@ -9,15 +9,28 @@
 384	array_to_string	2277,25,25	25	f	s	f	0	f		
 394	string_to_array	25,25	1009	f	i	f	0	f		
 395	array_to_string	2277,25	25	f	s	t	0	f		
+401	text	1042	25	f	i	t	0	f		
+406	text	19	25	f	i	t	0	f		
 438	num_nulls	2276	23	f	i	f	2276	f		
 440	num_nonnulls	2276	23	f	i	f	2276	f		
 515	array_larger	2277,2277	2277	f	i	t	0	f		
 516	array_smaller	2277,2277	2277	f	i	t	0	f		
+598	abbrev	869	25	f	i	t	0	f		
+599	abbrev	650	25	f	i	t	0	f		
+605	set_masklen	869,23	869	f	i	t	0	f		
+635	set_masklen	650,23	650	f	i	t	0	f		
+683	network	869	650	f	i	t	0	f		
+696	netmask	869	869	f	i	t	0	f		
+697	masklen	869	23	f	i	t	0	f		
+698	broadcast	869	869	f	i	t	0	f		
+699	host	869	25	f	i	t	0	f		
+711	family	869	23	f	i	t	0	f		
 720	octet_length	17	23	f	i	t	0	f		
 721	get_byte	17,23	23	f	i	t	0	f		
 722	set_byte	17,23,23	17	f	i	t	0	f		
 723	get_bit	17,20	23	f	i	t	0	f		
 724	set_bit	17,20,23	17	f	i	t	0	f		
+730	text	869	25	f	i	t	0	f		
 747	array_dims	2277	25	f	i	t	0	f		
 748	array_ndims	2277	23	f	i	t	0	f		
 749	overlay	17,17,23,23	17	f	i	t	0	f		
@@ -41,12 +54,17 @@
 883	substr	25,23	25	f	i	t	0	f		
 884	btrim	25,25	25	f	i	t	0	f		
 885	btrim	25	25	f	i	t	0	f		
+927	network_sub	869,869	16	f	i	t	0	f		
+928	network_subeq	869,869	16	f	i	t	0	f		
+929	network_sup	869,869	16	f	i	t	0	f		
+930	network_supeq	869,869	16	f	i	t	0	f		
 936	substring	25,23,23	25	f	i	t	0	f		
 937	substring	25,23	25	f	i	t	0	f		
 938	generate_series	1114,1114,1186	1114	f	i	t	0	t		
 939	generate_series	1184,1184,1186	1184	f	s	t	0	t		
 940	mod	21,21	21	f	i	t	0	f		
 941	mod	23,23	23	f	i	t	0	f		
+946	text	18	25	f	i	t	0	f		
 947	mod	20,20	20	f	i	t	0	f		
 1026	timezone	1186,1184	1114	f	i	t	0	f		
 1065	pg_prepared_xact		2249	f	v	t	0	t		
@@ -109,6 +127,7 @@
 1346	pow	701,701	701	f	i	t	0	f		
 1347	exp	701	701	f	i	t	0	f		
 1359	timestamptz	1082,1266	1184	f	i	t	0	f		
+1362	hostmask	869	869	f	i	t	0	f		
 1367	character_length	1042	23	f	i	t	0	f		
 1368	power	701,701	701	f	i	t	0	f		
 1369	character_length	25	23	f	i	t	0	f		
@@ -173,6 +192,7 @@
 1712	floor	1700	1700	f	i	t	0	f		
 1713	length	17,19	23	f	s	t	0	f		
 1714	convert_from	17,19	25	f	s	t	0	f		
+1715	cidr	869	650	f	i	t	0	f		
 1717	convert_to	25,19	17	f	s	t	0	f		
 1728	mod	1700,1700	1700	f	i	t	0	f		
 1730	sqrt	1700	1700	f	i	t	0	f		
@@ -371,6 +391,13 @@
 2556	pg_tablespace_databases	26	26	f	s	t	0	t		
 2599	pg_timezone_abbrevs		2249	f	s	t	0	t		
 2625	pg_ls_dir	25	25	f	v	t	0	t		
+2627	inetnot	869	869	f	i	t	0	f		
+2628	inetand	869,869	869	f	i	t	0	f		
+2629	inetor	869,869	869	f	i	t	0	f		
+2630	inetpl	869,20	869	f	i	t	0	f		
+2631	int8pl_inet	20,869	869	f	i	t	0	f		
+2632	inetmi_int8	869,20	869	f	i	t	0	f		
+2633	inetmi	869,869	20	f	i	t	0	f		
 2641	var_samp	20	1700	a	i	f	0	f		
 2642	var_samp	23	1700	a	i	f	0	f		
 2643	var_samp	21	1700	a	i	f	0	f		
@@ -432,7 +459,9 @@
 2828	covar_samp	701,701	701	a	i	f	0	f		
 2829	corr	701,701	701	a	i	f	0	f		
 2856	pg_timezone_names		2249	f	s	t	0	t		
+2922	text	142	25	f	i	t	0	f		
 2947	txid_snapshot_xip	2970	20	f	i	t	0	t		
+2971	text	16	25	f	i	t	0	f		
 3030	overlay	1560,1560,23,23	1560	f	i	t	0	f		
 3031	overlay	1560,1560,23	1560	f	i	t	0	f		
 3032	get_bit	1560,23	23	f	i	t	0	f		
@@ -462,6 +491,9 @@
 3112	first_value	2283	2283	w	i	t	0	f		
 3113	last_value	2283	2283	w	i	t	0	f		
 3114	nth_value	2283,23	2283	w	i	t	0	f		
+3144	macaddr_not	829	829	f	i	t	0	f		
+3145	macaddr_and	829,829	829	f	i	t	0	f		
+3146	macaddr_or	829,829	829	f	i	t	0	f		
 3167	array_remove	5078,5077	5078	f	i	f	0	f		
 3168	array_replace	5078,5077,5077	5078	f	i	f	0	f		
 3179	cardinality	2277	23	f	i	t	0	f		
@@ -526,6 +558,9 @@
 3539	format	25,2276	25	f	s	f	2276	f		
 3540	format	25	25	f	s	f	0	f		
 3545	string_agg	17,17	17	a	i	f	0	f	value,delimiter	
+3551	network_overlap	869,869	16	f	i	t	0	f		
+3562	network_larger	869,869	869	f	i	t	0	f		
+3563	network_smaller	869,869	869	f	i	t	0	f		
 3564	max	869	869	a	i	f	0	f		
 3565	min	869	869	a	i	f	0	f		
 3566	pg_event_trigger_dropped_objects		2249	f	s	t	0	t		
@@ -576,7 +611,15 @@
 4049	jsonb_exists_all	3802,1009	16	f	i	t	0	f		
 4050	jsonb_contained	3802,3802	16	f	i	t	0	f		
 4053	array_agg	2277	2277	a	i	f	0	f		
+4063	inet_merge	869,869	650	f	i	t	0	f		
+4071	inet_same_family	869,869	16	f	i	t	0	f		
 4112	trunc	774	774	f	i	t	0	f		
+4120	macaddr8_not	774	774	f	i	t	0	f		
+4121	macaddr8_and	774,774	774	f	i	t	0	f		
+4122	macaddr8_or	774,774	774	f	i	t	0	f		
+4123	macaddr8	829	774	f	i	t	0	f		
+4124	macaddr	774	829	f	i	t	0	f		
+4125	macaddr8_set7bit	774	774	f	i	t	0	f		
 4189	max	3220	3220	a	i	f	0	f		
 4190	min	3220	3220	a	i	f	0	f		
 4235	lower	4537	2283	f	i	t	0	f		

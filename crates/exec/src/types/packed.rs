@@ -17,6 +17,8 @@ pub(crate) const fn width(kind: TypeKind) -> Option<usize> {
         TypeKind::Int8
         | TypeKind::Float8
         | TypeKind::Time
+        | TypeKind::Macaddr
+        | TypeKind::Macaddr8
         | TypeKind::Timestamp
         | TypeKind::TimestampTz => 8,
         TypeKind::TimeTz => 12,
@@ -41,7 +43,11 @@ pub(crate) fn pack(d: &Datum, out: &mut Vec<u8>) {
         Datum::Bool(b) => out.push(u8::from(*b)),
         Datum::Int2(x) => out.extend_from_slice(&x.to_le_bytes()),
         Datum::Int4(x) | Datum::Date(x) => out.extend_from_slice(&x.to_le_bytes()),
-        Datum::Int8(x) | Datum::Time(x) | Datum::Timestamp(x) | Datum::TimestampTz(x) => {
+        Datum::Int8(x)
+        | Datum::Time(x)
+        | Datum::Timestamp(x)
+        | Datum::TimestampTz(x)
+        | Datum::Word(_, x) => {
             out.extend_from_slice(&x.to_le_bytes());
         }
         Datum::TimeTz(x) => pack_timetz(*x, out),
@@ -54,7 +60,9 @@ pub(crate) fn pack(d: &Datum, out: &mut Vec<u8>) {
         Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s) => {
             out.extend_from_slice(s.as_bytes());
         }
-        Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b) => out.extend_from_slice(b),
+        Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b) | Datum::Packed(_, b) => {
+            out.extend_from_slice(b)
+        }
     }
 }
 
@@ -114,6 +122,8 @@ pub(crate) fn unpack(kind: TypeKind, b: &[u8]) -> Datum {
         TypeKind::Float8 => Datum::Float8(f64::from_le_bytes(le(b))),
         TypeKind::Int8 => Datum::Int8(int8()),
         TypeKind::Time => Datum::Time(int8()),
+        TypeKind::Macaddr | TypeKind::Macaddr8 => Datum::Word(kind, int8()),
+        TypeKind::Inet | TypeKind::Cidr => Datum::Packed(kind, b.into()),
         TypeKind::Timestamp => Datum::Timestamp(int8()),
         TypeKind::TimestampTz => Datum::TimestampTz(int8()),
         TypeKind::TimeTz => Datum::TimeTz(timetz(b)),
@@ -159,7 +169,7 @@ macro_rules! with_cmp {
                 let $cmp = c::int4;
                 $body
             }
-            K::Int8 | K::Time | K::Timestamp | K::TimestampTz => {
+            K::Int8 | K::Time | K::Timestamp | K::TimestampTz | K::Macaddr | K::Macaddr8 => {
                 let $cmp = c::int8;
                 $body
             }
@@ -259,7 +269,7 @@ pub(crate) mod compare {
         crate::types::jsonb::compare(a, b)
     }
 
-    /// `boolean`, `uuid`, `text` and `bytea`.
+    /// `boolean`, `uuid`, `text`, `bytea`, `inet` and `cidr`.
     #[inline(always)]
     pub(crate) fn bytes(a: &[u8], b: &[u8]) -> Ordering {
         a.cmp(b)

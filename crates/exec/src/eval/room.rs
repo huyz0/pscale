@@ -53,7 +53,11 @@ impl<'a> Room<'a> {
 
     /// Makes room for a buffer that has grown to `bytes`, or fails with
     /// `53200`: in powers of two, as such a buffer grows.
+    #[inline]
     pub(crate) fn grow(&mut self, bytes: usize) -> Result<()> {
+        if bytes <= FREE {
+            return Ok(());
+        }
         match &self.held {
             Some(held) if bytes <= held.bytes() => Ok(()),
             _ => self.fit(bytes.checked_next_power_of_two().unwrap_or(bytes)),

@@ -1,0 +1,372 @@
+> 0 SELECT '08:00:2b:01:02:03     '::macaddr8
+columns macaddr8:774:8:-1:0
+row 08:00:2b:ff:fe:01:02:03
+done SELECT 1
+ready I
+> 1 SELECT '    08:00:2b:01:02:03     '::macaddr8
+columns macaddr8:774:8:-1:0
+row 08:00:2b:ff:fe:01:02:03
+done SELECT 1
+ready I
+> 2 SELECT '    08:00:2b:01:02:03'::macaddr8
+columns macaddr8:774:8:-1:0
+row 08:00:2b:ff:fe:01:02:03
+done SELECT 1
+ready I
+> 3 SELECT '08:00:2b:01:02:03:04:05     '::macaddr8
+columns macaddr8:774:8:-1:0
+row 08:00:2b:01:02:03:04:05
+done SELECT 1
+ready I
+> 4 SELECT '    08:00:2b:01:02:03:04:05     '::macaddr8
+columns macaddr8:774:8:-1:0
+row 08:00:2b:01:02:03:04:05
+done SELECT 1
+ready I
+> 5 SELECT '    08:00:2b:01:02:03:04:05'::macaddr8
+columns macaddr8:774:8:-1:0
+row 08:00:2b:01:02:03:04:05
+done SELECT 1
+ready I
+> 6 SELECT '123    08:00:2b:01:02:03'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "123    08:00:2b:01:02:03" | P 8
+ready I
+> 7 SELECT '08:00:2b:01:02:03  123'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "08:00:2b:01:02:03  123" | P 8
+ready I
+> 8 SELECT '123    08:00:2b:01:02:03:04:05'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "123    08:00:2b:01:02:03:04:05" | P 8
+ready I
+> 9 SELECT '08:00:2b:01:02:03:04:05  123'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "08:00:2b:01:02:03:04:05  123" | P 8
+ready I
+> 10 SELECT '08:00:2b:01:02:03:04:05:06:07'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "08:00:2b:01:02:03:04:05:06:07" | P 8
+ready I
+> 11 SELECT '08-00-2b-01-02-03-04-05-06-07'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "08-00-2b-01-02-03-04-05-06-07" | P 8
+ready I
+> 12 SELECT '08002b:01020304050607'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "08002b:01020304050607" | P 8
+ready I
+> 13 SELECT '08002b01020304050607'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "08002b01020304050607" | P 8
+ready I
+> 14 SELECT '0z002b0102030405'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "0z002b0102030405" | P 8
+ready I
+> 15 SELECT '08002b010203xyza'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "08002b010203xyza" | P 8
+ready I
+> 16 SELECT '08:00-2b:01:02:03:04:05'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "08:00-2b:01:02:03:04:05" | P 8
+ready I
+> 17 SELECT '08:00-2b:01:02:03:04:05'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "08:00-2b:01:02:03:04:05" | P 8
+ready I
+> 18 SELECT '08:00:2b:01.02:03:04:05'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "08:00:2b:01.02:03:04:05" | P 8
+ready I
+> 19 SELECT '08:00:2b:01.02:03:04:05'::macaddr8
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "08:00:2b:01.02:03:04:05" | P 8
+ready I
+> 20 SELECT macaddr8_set7bit('00:08:2b:01:02:03'::macaddr8)
+columns macaddr8_set7bit:774:8:-1:0
+row 02:08:2b:ff:fe:01:02:03
+done SELECT 1
+ready I
+> 21 CREATE TABLE macaddr8_data (a int, b macaddr8)
+done CREATE TABLE
+ready I
+> 22 INSERT INTO macaddr8_data VALUES (1, '08:00:2b:01:02:03')
+done INSERT 0 1
+ready I
+> 23 INSERT INTO macaddr8_data VALUES (2, '08-00-2b-01-02-03')
+done INSERT 0 1
+ready I
+> 24 INSERT INTO macaddr8_data VALUES (3, '08002b:010203')
+done INSERT 0 1
+ready I
+> 25 INSERT INTO macaddr8_data VALUES (4, '08002b-010203')
+done INSERT 0 1
+ready I
+> 26 INSERT INTO macaddr8_data VALUES (5, '0800.2b01.0203')
+done INSERT 0 1
+ready I
+> 27 INSERT INTO macaddr8_data VALUES (6, '0800-2b01-0203')
+done INSERT 0 1
+ready I
+> 28 INSERT INTO macaddr8_data VALUES (7, '08002b010203')
+done INSERT 0 1
+ready I
+> 29 INSERT INTO macaddr8_data VALUES (8, '0800:2b01:0203')
+done INSERT 0 1
+ready I
+> 30 INSERT INTO macaddr8_data VALUES (9, 'not even close')
+error | S ERROR | C 22P02 | M invalid input syntax for type macaddr8: "not even close" | P 38
+ready I
+> 31 INSERT INTO macaddr8_data VALUES (10, '08:00:2b:01:02:04')
+done INSERT 0 1
+ready I
+> 32 INSERT INTO macaddr8_data VALUES (11, '08:00:2b:01:02:02')
+done INSERT 0 1
+ready I
+> 33 INSERT INTO macaddr8_data VALUES (12, '08:00:2a:01:02:03')
+done INSERT 0 1
+ready I
+> 34 INSERT INTO macaddr8_data VALUES (13, '08:00:2c:01:02:03')
+done INSERT 0 1
+ready I
+> 35 INSERT INTO macaddr8_data VALUES (14, '08:00:2a:01:02:04')
+done INSERT 0 1
+ready I
+> 36 INSERT INTO macaddr8_data VALUES (15, '08:00:2b:01:02:03:04:05')
+done INSERT 0 1
+ready I
+> 37 INSERT INTO macaddr8_data VALUES (16, '08-00-2b-01-02-03-04-05')
+done INSERT 0 1
+ready I
+> 38 INSERT INTO macaddr8_data VALUES (17, '08002b:0102030405')
+done INSERT 0 1
+ready I
+> 39 INSERT INTO macaddr8_data VALUES (18, '08002b-0102030405')
+done INSERT 0 1
+ready I
+> 40 INSERT INTO macaddr8_data VALUES (19, '0800.2b01.0203.0405')
+done INSERT 0 1
+ready I
+> 41 INSERT INTO macaddr8_data VALUES (20, '08002b01:02030405')
+done INSERT 0 1
+ready I
+> 42 INSERT INTO macaddr8_data VALUES (21, '08002b0102030405')
+done INSERT 0 1
+ready I
+> 43 SELECT * FROM macaddr8_data ORDER BY 1
+columns a:23:4:-1:0 b:774:8:-1:0
+row 1 | 08:00:2b:ff:fe:01:02:03
+row 2 | 08:00:2b:ff:fe:01:02:03
+row 3 | 08:00:2b:ff:fe:01:02:03
+row 4 | 08:00:2b:ff:fe:01:02:03
+row 5 | 08:00:2b:ff:fe:01:02:03
+row 6 | 08:00:2b:ff:fe:01:02:03
+row 7 | 08:00:2b:ff:fe:01:02:03
+row 8 | 08:00:2b:ff:fe:01:02:03
+row 10 | 08:00:2b:ff:fe:01:02:04
+row 11 | 08:00:2b:ff:fe:01:02:02
+row 12 | 08:00:2a:ff:fe:01:02:03
+row 13 | 08:00:2c:ff:fe:01:02:03
+row 14 | 08:00:2a:ff:fe:01:02:04
+row 15 | 08:00:2b:01:02:03:04:05
+row 16 | 08:00:2b:01:02:03:04:05
+row 17 | 08:00:2b:01:02:03:04:05
+row 18 | 08:00:2b:01:02:03:04:05
+row 19 | 08:00:2b:01:02:03:04:05
+row 20 | 08:00:2b:01:02:03:04:05
+row 21 | 08:00:2b:01:02:03:04:05
+done SELECT 20
+ready I
+> 44 CREATE INDEX macaddr8_data_btree ON macaddr8_data USING btree (b)
+done CREATE INDEX
+ready I
+> 45 CREATE INDEX macaddr8_data_hash ON macaddr8_data USING hash (b)
+done CREATE INDEX
+ready I
+> 46 SELECT a, b, trunc(b) FROM macaddr8_data ORDER BY 2, 1
+columns a:23:4:-1:0 b:774:8:-1:0 trunc:774:8:-1:0
+row 12 | 08:00:2a:ff:fe:01:02:03 | 08:00:2a:00:00:00:00:00
+row 14 | 08:00:2a:ff:fe:01:02:04 | 08:00:2a:00:00:00:00:00
+row 15 | 08:00:2b:01:02:03:04:05 | 08:00:2b:00:00:00:00:00
+row 16 | 08:00:2b:01:02:03:04:05 | 08:00:2b:00:00:00:00:00
+row 17 | 08:00:2b:01:02:03:04:05 | 08:00:2b:00:00:00:00:00
+row 18 | 08:00:2b:01:02:03:04:05 | 08:00:2b:00:00:00:00:00
+row 19 | 08:00:2b:01:02:03:04:05 | 08:00:2b:00:00:00:00:00
+row 20 | 08:00:2b:01:02:03:04:05 | 08:00:2b:00:00:00:00:00
+row 21 | 08:00:2b:01:02:03:04:05 | 08:00:2b:00:00:00:00:00
+row 11 | 08:00:2b:ff:fe:01:02:02 | 08:00:2b:00:00:00:00:00
+row 1 | 08:00:2b:ff:fe:01:02:03 | 08:00:2b:00:00:00:00:00
+row 2 | 08:00:2b:ff:fe:01:02:03 | 08:00:2b:00:00:00:00:00
+row 3 | 08:00:2b:ff:fe:01:02:03 | 08:00:2b:00:00:00:00:00
+row 4 | 08:00:2b:ff:fe:01:02:03 | 08:00:2b:00:00:00:00:00
+row 5 | 08:00:2b:ff:fe:01:02:03 | 08:00:2b:00:00:00:00:00
+row 6 | 08:00:2b:ff:fe:01:02:03 | 08:00:2b:00:00:00:00:00
+row 7 | 08:00:2b:ff:fe:01:02:03 | 08:00:2b:00:00:00:00:00
+row 8 | 08:00:2b:ff:fe:01:02:03 | 08:00:2b:00:00:00:00:00
+row 10 | 08:00:2b:ff:fe:01:02:04 | 08:00:2b:00:00:00:00:00
+row 13 | 08:00:2c:ff:fe:01:02:03 | 08:00:2c:00:00:00:00:00
+done SELECT 20
+ready I
+> 47 SELECT b <  '08:00:2b:01:02:04' FROM macaddr8_data WHERE a = 1
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 48 SELECT b >  '08:00:2b:ff:fe:01:02:04' FROM macaddr8_data WHERE a = 1
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 49 SELECT b >  '08:00:2b:ff:fe:01:02:03' FROM macaddr8_data WHERE a = 1
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 50 SELECT b::macaddr <= '08:00:2b:01:02:04' FROM macaddr8_data WHERE a = 1
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 51 SELECT b::macaddr >= '08:00:2b:01:02:04' FROM macaddr8_data WHERE a = 1
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 52 SELECT b =  '08:00:2b:ff:fe:01:02:03' FROM macaddr8_data WHERE a = 1
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 53 SELECT b::macaddr <> '08:00:2b:01:02:04'::macaddr FROM macaddr8_data WHERE a = 1
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 54 SELECT b::macaddr <> '08:00:2b:01:02:03'::macaddr FROM macaddr8_data WHERE a = 1
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 55 SELECT b <  '08:00:2b:01:02:03:04:06' FROM macaddr8_data WHERE a = 15
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 56 SELECT b >  '08:00:2b:01:02:03:04:06' FROM macaddr8_data WHERE a = 15
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 57 SELECT b >  '08:00:2b:01:02:03:04:05' FROM macaddr8_data WHERE a = 15
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 58 SELECT b <= '08:00:2b:01:02:03:04:06' FROM macaddr8_data WHERE a = 15
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 59 SELECT b >= '08:00:2b:01:02:03:04:06' FROM macaddr8_data WHERE a = 15
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 60 SELECT b =  '08:00:2b:01:02:03:04:05' FROM macaddr8_data WHERE a = 15
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 61 SELECT b <> '08:00:2b:01:02:03:04:06' FROM macaddr8_data WHERE a = 15
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 62 SELECT b <> '08:00:2b:01:02:03:04:05' FROM macaddr8_data WHERE a = 15
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 63 SELECT ~b                       FROM macaddr8_data
+columns ?column?:774:8:-1:0
+row f7:ff:d3:00:01:fe:fd:fc
+row f7:ff:d4:00:01:fe:fd:fb
+row f7:ff:d4:00:01:fe:fd:fc
+row f7:ff:d4:00:01:fe:fd:fc
+row f7:ff:d4:00:01:fe:fd:fc
+row f7:ff:d4:00:01:fe:fd:fc
+row f7:ff:d4:00:01:fe:fd:fc
+row f7:ff:d4:00:01:fe:fd:fc
+row f7:ff:d4:00:01:fe:fd:fc
+row f7:ff:d4:00:01:fe:fd:fc
+row f7:ff:d4:00:01:fe:fd:fd
+row f7:ff:d4:fe:fd:fc:fb:fa
+row f7:ff:d4:fe:fd:fc:fb:fa
+row f7:ff:d4:fe:fd:fc:fb:fa
+row f7:ff:d4:fe:fd:fc:fb:fa
+row f7:ff:d4:fe:fd:fc:fb:fa
+row f7:ff:d4:fe:fd:fc:fb:fa
+row f7:ff:d4:fe:fd:fc:fb:fa
+row f7:ff:d5:00:01:fe:fd:fb
+row f7:ff:d5:00:01:fe:fd:fc
+done SELECT 20
+ready I
+> 64 SELECT  b & '00:00:00:ff:ff:ff' FROM macaddr8_data
+columns ?column?:774:8:-1:0
+row 00:00:00:01:02:03:04:05
+row 00:00:00:01:02:03:04:05
+row 00:00:00:01:02:03:04:05
+row 00:00:00:01:02:03:04:05
+row 00:00:00:01:02:03:04:05
+row 00:00:00:01:02:03:04:05
+row 00:00:00:01:02:03:04:05
+row 00:00:00:ff:fe:01:02:02
+row 00:00:00:ff:fe:01:02:03
+row 00:00:00:ff:fe:01:02:03
+row 00:00:00:ff:fe:01:02:03
+row 00:00:00:ff:fe:01:02:03
+row 00:00:00:ff:fe:01:02:03
+row 00:00:00:ff:fe:01:02:03
+row 00:00:00:ff:fe:01:02:03
+row 00:00:00:ff:fe:01:02:03
+row 00:00:00:ff:fe:01:02:03
+row 00:00:00:ff:fe:01:02:03
+row 00:00:00:ff:fe:01:02:04
+row 00:00:00:ff:fe:01:02:04
+done SELECT 20
+ready I
+> 65 SELECT  b | '01:02:03:04:05:06' FROM macaddr8_data
+columns ?column?:774:8:-1:0
+row 09:02:2b:ff:fe:05:07:06
+row 09:02:2b:ff:fe:05:07:06
+row 09:02:2b:ff:fe:05:07:06
+row 09:02:2b:ff:fe:05:07:07
+row 09:02:2b:ff:fe:05:07:07
+row 09:02:2b:ff:fe:05:07:07
+row 09:02:2b:ff:fe:05:07:07
+row 09:02:2b:ff:fe:05:07:07
+row 09:02:2b:ff:fe:05:07:07
+row 09:02:2b:ff:fe:05:07:07
+row 09:02:2b:ff:fe:05:07:07
+row 09:02:2b:ff:fe:05:07:07
+row 09:02:2b:ff:fe:07:05:07
+row 09:02:2b:ff:fe:07:05:07
+row 09:02:2b:ff:fe:07:05:07
+row 09:02:2b:ff:fe:07:05:07
+row 09:02:2b:ff:fe:07:05:07
+row 09:02:2b:ff:fe:07:05:07
+row 09:02:2b:ff:fe:07:05:07
+row 09:02:2f:ff:fe:05:07:07
+done SELECT 20
+ready I
+> 66 DROP TABLE macaddr8_data
+done DROP TABLE
+ready I
+> 67 SELECT pg_input_is_valid('08:00:2b:01:02:03:04:ZZ', 'macaddr8')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 68 SELECT * FROM pg_input_error_info('08:00:2b:01:02:03:04:ZZ', 'macaddr8')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type macaddr8: "08:00:2b:01:02:03:04:ZZ" | null | null | 22P02
+done SELECT 1
+ready I
+> 69 SELECT pg_input_is_valid('08:00:2b:01:02:03:04:', 'macaddr8')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 70 SELECT * FROM pg_input_error_info('08:00:2b:01:02:03:04:', 'macaddr8')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type macaddr8: "08:00:2b:01:02:03:04:" | null | null | 22P02
+done SELECT 1
+ready I

@@ -127,6 +127,14 @@ kinds! {
     Jsonb "jsonb" 3802 3807 -1;
     /// `oid`.
     Oid "oid" 26 1028 4;
+    /// `inet`.
+    Inet "inet" 869 1041 -1;
+    /// `cidr`.
+    Cidr "cidr" 650 651 -1;
+    /// `macaddr`.
+    Macaddr "macaddr" 829 1040 6;
+    /// `macaddr8`.
+    Macaddr8 "macaddr8" 774 775 8;
     /// `void`, what a function without a result returns: an empty string.
     Void "void" 2278 0 4;
 }

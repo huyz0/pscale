@@ -230,6 +230,14 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             let v = eval(arg, batch, sel, env)?;
             f.kernel(&[v], batch.len, sel, env)?
         }
+        Expr::Cast { arg, to } if io::relates(arg_kind(arg, batch)?, to.kind) => {
+            let from = arg_kind(arg, batch)?;
+            let v = eval(arg, batch, sel, env)?;
+            match Func::casting(from, to.kind) {
+                Some(f) => f.kernel(&[v], batch.len, sel, env)?,
+                None => typed(v, *to),
+            }
+        }
         Expr::Cast { arg, to } if io::reads(to.kind) && arg_kind(arg, batch)?.is_string() => {
             match eval(arg, batch, sel, env)? {
                 Val::Col(c) => match io::from_text(&c, *to, batch.len, sel, env)? {
@@ -430,6 +438,8 @@ fn select_true(v: &[u8], sel: Sel<'_>, out: &mut Vec<u32>) {
 /// `v` under the type `to`, of its own kind.
 fn typed<'a>(v: Val<'a>, to: SqlType) -> Val<'a> {
     match v {
+        // A `cidr` that becomes an `inet`.
+        Val::Const(Datum::Packed(_, b), _) => Val::Const(Datum::Packed(to.kind, b), to),
         Val::Const(d, _) => Val::Const(d, to),
         Val::Col(c) if c.ty == to => Val::Col(c),
         Val::Col(c) => {

@@ -1,0 +1,893 @@
+> 0 DROP TABLE INET_TBL
+error | S ERROR | C 42P01 | M table "inet_tbl" does not exist
+ready I
+> 1 CREATE TABLE INET_TBL (c cidr, i inet)
+done CREATE TABLE
+ready I
+> 2 INSERT INTO INET_TBL (c, i) VALUES ('192.168.1', '192.168.1.226/24')
+done INSERT 0 1
+ready I
+> 3 INSERT INTO INET_TBL (c, i) VALUES ('192.168.1.0/26', '192.168.1.226')
+done INSERT 0 1
+ready I
+> 4 INSERT INTO INET_TBL (c, i) VALUES ('192.168.1', '192.168.1.0/24')
+done INSERT 0 1
+ready I
+> 5 INSERT INTO INET_TBL (c, i) VALUES ('192.168.1', '192.168.1.0/25')
+done INSERT 0 1
+ready I
+> 6 INSERT INTO INET_TBL (c, i) VALUES ('192.168.1', '192.168.1.255/24')
+done INSERT 0 1
+ready I
+> 7 INSERT INTO INET_TBL (c, i) VALUES ('192.168.1', '192.168.1.255/25')
+done INSERT 0 1
+ready I
+> 8 INSERT INTO INET_TBL (c, i) VALUES ('10', '10.1.2.3/8')
+done INSERT 0 1
+ready I
+> 9 INSERT INTO INET_TBL (c, i) VALUES ('10.0.0.0', '10.1.2.3/8')
+done INSERT 0 1
+ready I
+> 10 INSERT INTO INET_TBL (c, i) VALUES ('10.1.2.3', '10.1.2.3/32')
+done INSERT 0 1
+ready I
+> 11 INSERT INTO INET_TBL (c, i) VALUES ('10.1.2', '10.1.2.3/24')
+done INSERT 0 1
+ready I
+> 12 INSERT INTO INET_TBL (c, i) VALUES ('10.1', '10.1.2.3/16')
+done INSERT 0 1
+ready I
+> 13 INSERT INTO INET_TBL (c, i) VALUES ('10', '10.1.2.3/8')
+done INSERT 0 1
+ready I
+> 14 INSERT INTO INET_TBL (c, i) VALUES ('10', '11.1.2.3/8')
+done INSERT 0 1
+ready I
+> 15 INSERT INTO INET_TBL (c, i) VALUES ('10', '9.1.2.3/8')
+done INSERT 0 1
+ready I
+> 16 INSERT INTO INET_TBL (c, i) VALUES ('10:23::f1', '10:23::f1/64')
+done INSERT 0 1
+ready I
+> 17 INSERT INTO INET_TBL (c, i) VALUES ('10:23::8000/113', '10:23::ffff')
+done INSERT 0 1
+ready I
+> 18 INSERT INTO INET_TBL (c, i) VALUES ('::ffff:1.2.3.4', '::4.3.2.1/24')
+done INSERT 0 1
+ready I
+> 19 INSERT INTO INET_TBL (c, i) VALUES ('192.168.1.2/30', '192.168.1.226')
+error | S ERROR | C 22P02 | M invalid cidr value: "192.168.1.2/30" | D Value has bits set to right of mask. | P 37
+ready I
+> 20 INSERT INTO INET_TBL (c, i) VALUES ('1234::1234::1234', '::1.2.3.4')
+error | S ERROR | C 22P02 | M invalid input syntax for type cidr: "1234::1234::1234" | P 37
+ready I
+> 21 INSERT INTO INET_TBL (c, i) VALUES (cidr('192.168.1.2/30'), '192.168.1.226')
+error | S ERROR | C 22P02 | M invalid cidr value: "192.168.1.2/30" | D Value has bits set to right of mask. | P 42
+ready I
+> 22 INSERT INTO INET_TBL (c, i) VALUES (cidr('ffff:ffff:ffff:ffff::/24'), '::192.168.1.226')
+error | S ERROR | C 22P02 | M invalid cidr value: "ffff:ffff:ffff:ffff::/24" | D Value has bits set to right of mask. | P 42
+ready I
+> 23 SELECT c AS cidr, i AS inet FROM INET_TBL
+columns cidr:650:-1:-1:0 inet:869:-1:-1:0
+row 10.0.0.0/32 | 10.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.0.0.0/8 | 11.1.2.3/8
+row 10.0.0.0/8 | 9.1.2.3/8
+row 10.1.0.0/16 | 10.1.2.3/16
+row 10.1.2.0/24 | 10.1.2.3/24
+row 10.1.2.3/32 | 10.1.2.3
+row 10:23::8000/113 | 10:23::ffff
+row 10:23::f1/128 | 10:23::f1/64
+row 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+row ::ffff:1.2.3.4/128 | ::4.3.2.1/24
+done SELECT 17
+ready I
+> 24 SELECT i AS inet, host(i), text(i), family(i) FROM INET_TBL
+columns inet:869:-1:-1:0 host:25:-1:-1:0 text:25:-1:-1:0 family:23:4:-1:0
+row 10.1.2.3 | 10.1.2.3 | 10.1.2.3/32 | 4
+row 10.1.2.3/16 | 10.1.2.3 | 10.1.2.3/16 | 4
+row 10.1.2.3/24 | 10.1.2.3 | 10.1.2.3/24 | 4
+row 10.1.2.3/8 | 10.1.2.3 | 10.1.2.3/8 | 4
+row 10.1.2.3/8 | 10.1.2.3 | 10.1.2.3/8 | 4
+row 10.1.2.3/8 | 10.1.2.3 | 10.1.2.3/8 | 4
+row 10:23::f1/64 | 10:23::f1 | 10:23::f1/64 | 6
+row 10:23::ffff | 10:23::ffff | 10:23::ffff/128 | 6
+row 11.1.2.3/8 | 11.1.2.3 | 11.1.2.3/8 | 4
+row 192.168.1.0/24 | 192.168.1.0 | 192.168.1.0/24 | 4
+row 192.168.1.0/25 | 192.168.1.0 | 192.168.1.0/25 | 4
+row 192.168.1.226 | 192.168.1.226 | 192.168.1.226/32 | 4
+row 192.168.1.226/24 | 192.168.1.226 | 192.168.1.226/24 | 4
+row 192.168.1.255/24 | 192.168.1.255 | 192.168.1.255/24 | 4
+row 192.168.1.255/25 | 192.168.1.255 | 192.168.1.255/25 | 4
+row 9.1.2.3/8 | 9.1.2.3 | 9.1.2.3/8 | 4
+row ::4.3.2.1/24 | ::4.3.2.1 | ::4.3.2.1/24 | 6
+done SELECT 17
+ready I
+> 25 SELECT c AS cidr, abbrev(c) FROM INET_TBL
+columns cidr:650:-1:-1:0 abbrev:25:-1:-1:0
+row 10.0.0.0/32 | 10.0.0.0/32
+row 10.0.0.0/8 | 10/8
+row 10.0.0.0/8 | 10/8
+row 10.0.0.0/8 | 10/8
+row 10.0.0.0/8 | 10/8
+row 10.1.0.0/16 | 10.1/16
+row 10.1.2.0/24 | 10.1.2/24
+row 10.1.2.3/32 | 10.1.2.3/32
+row 10:23::8000/113 | 10:23::8000/113
+row 10:23::f1/128 | 10:23::f1/128
+row 192.168.1.0/24 | 192.168.1/24
+row 192.168.1.0/24 | 192.168.1/24
+row 192.168.1.0/24 | 192.168.1/24
+row 192.168.1.0/24 | 192.168.1/24
+row 192.168.1.0/24 | 192.168.1/24
+row 192.168.1.0/26 | 192.168.1.0/26
+row ::ffff:1.2.3.4/128 | ::ffff:1.2.3.4/128
+done SELECT 17
+ready I
+> 26 SELECT c AS cidr, broadcast(c),
+columns cidr:650:-1:-1:0 broadcast:869:-1:-1:0 inet:869:-1:-1:0 broadcast:869:-1:-1:0
+row 10.0.0.0/32 | 10.0.0.0 | 10.1.2.3/8 | 10.255.255.255/8
+row 10.0.0.0/8 | 10.255.255.255/8 | 10.1.2.3/8 | 10.255.255.255/8
+row 10.0.0.0/8 | 10.255.255.255/8 | 10.1.2.3/8 | 10.255.255.255/8
+row 10.0.0.0/8 | 10.255.255.255/8 | 11.1.2.3/8 | 11.255.255.255/8
+row 10.0.0.0/8 | 10.255.255.255/8 | 9.1.2.3/8 | 9.255.255.255/8
+row 10.1.0.0/16 | 10.1.255.255/16 | 10.1.2.3/16 | 10.1.255.255/16
+row 10.1.2.0/24 | 10.1.2.255/24 | 10.1.2.3/24 | 10.1.2.255/24
+row 10.1.2.3/32 | 10.1.2.3 | 10.1.2.3 | 10.1.2.3
+row 10:23::8000/113 | 10:23::ffff/113 | 10:23::ffff | 10:23::ffff
+row 10:23::f1/128 | 10:23::f1 | 10:23::f1/64 | 10:23::ffff:ffff:ffff:ffff/64
+row 192.168.1.0/24 | 192.168.1.255/24 | 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.255/24 | 192.168.1.0/25 | 192.168.1.127/25
+row 192.168.1.0/24 | 192.168.1.255/24 | 192.168.1.226/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.255/24 | 192.168.1.255/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.255/24 | 192.168.1.255/25 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.63/26 | 192.168.1.226 | 192.168.1.226
+row ::ffff:1.2.3.4/128 | ::ffff:1.2.3.4 | ::4.3.2.1/24 | 0:ff:ffff:ffff:ffff:ffff:ffff:ffff/24
+done SELECT 17
+ready I
+> 27 SELECT c AS cidr, network(c) AS "network(cidr)",
+columns cidr:650:-1:-1:0 network(cidr):650:-1:-1:0 inet:869:-1:-1:0 network(inet):650:-1:-1:0
+row 10.0.0.0/32 | 10.0.0.0/32 | 10.1.2.3/8 | 10.0.0.0/8
+row 10.0.0.0/8 | 10.0.0.0/8 | 10.1.2.3/8 | 10.0.0.0/8
+row 10.0.0.0/8 | 10.0.0.0/8 | 10.1.2.3/8 | 10.0.0.0/8
+row 10.0.0.0/8 | 10.0.0.0/8 | 11.1.2.3/8 | 11.0.0.0/8
+row 10.0.0.0/8 | 10.0.0.0/8 | 9.1.2.3/8 | 9.0.0.0/8
+row 10.1.0.0/16 | 10.1.0.0/16 | 10.1.2.3/16 | 10.1.0.0/16
+row 10.1.2.0/24 | 10.1.2.0/24 | 10.1.2.3/24 | 10.1.2.0/24
+row 10.1.2.3/32 | 10.1.2.3/32 | 10.1.2.3 | 10.1.2.3/32
+row 10:23::8000/113 | 10:23::8000/113 | 10:23::ffff | 10:23::ffff/128
+row 10:23::f1/128 | 10:23::f1/128 | 10:23::f1/64 | 10:23::/64
+row 192.168.1.0/24 | 192.168.1.0/24 | 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.0/24 | 192.168.1.0/25 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.0/24 | 192.168.1.226/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.0/24 | 192.168.1.255/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.0/24 | 192.168.1.255/25 | 192.168.1.128/25
+row 192.168.1.0/26 | 192.168.1.0/26 | 192.168.1.226 | 192.168.1.226/32
+row ::ffff:1.2.3.4/128 | ::ffff:1.2.3.4/128 | ::4.3.2.1/24 | ::/24
+done SELECT 17
+ready I
+> 28 SELECT c AS cidr, masklen(c) AS "masklen(cidr)",
+columns cidr:650:-1:-1:0 masklen(cidr):23:4:-1:0 inet:869:-1:-1:0 masklen(inet):23:4:-1:0
+row 10.0.0.0/32 | 32 | 10.1.2.3/8 | 8
+row 10.0.0.0/8 | 8 | 10.1.2.3/8 | 8
+row 10.0.0.0/8 | 8 | 10.1.2.3/8 | 8
+row 10.0.0.0/8 | 8 | 11.1.2.3/8 | 8
+row 10.0.0.0/8 | 8 | 9.1.2.3/8 | 8
+row 10.1.0.0/16 | 16 | 10.1.2.3/16 | 16
+row 10.1.2.0/24 | 24 | 10.1.2.3/24 | 24
+row 10.1.2.3/32 | 32 | 10.1.2.3 | 32
+row 10:23::8000/113 | 113 | 10:23::ffff | 128
+row 10:23::f1/128 | 128 | 10:23::f1/64 | 64
+row 192.168.1.0/24 | 24 | 192.168.1.0/24 | 24
+row 192.168.1.0/24 | 24 | 192.168.1.0/25 | 25
+row 192.168.1.0/24 | 24 | 192.168.1.226/24 | 24
+row 192.168.1.0/24 | 24 | 192.168.1.255/24 | 24
+row 192.168.1.0/24 | 24 | 192.168.1.255/25 | 25
+row 192.168.1.0/26 | 26 | 192.168.1.226 | 32
+row ::ffff:1.2.3.4/128 | 128 | ::4.3.2.1/24 | 24
+done SELECT 17
+ready I
+> 29 SELECT c AS cidr, masklen(c) AS "masklen(cidr)",
+columns cidr:650:-1:-1:0 masklen(cidr):23:4:-1:0 inet:869:-1:-1:0 masklen(inet):23:4:-1:0
+row 10.0.0.0/8 | 8 | 10.1.2.3/8 | 8
+row 10.0.0.0/8 | 8 | 10.1.2.3/8 | 8
+row 10.0.0.0/8 | 8 | 11.1.2.3/8 | 8
+row 10.0.0.0/8 | 8 | 9.1.2.3/8 | 8
+done SELECT 4
+ready I
+> 30 SELECT c AS cidr, i AS inet FROM INET_TBL
+columns cidr:650:-1:-1:0 inet:869:-1:-1:0
+row 10.1.2.3/32 | 10.1.2.3
+row 192.168.1.0/24 | 192.168.1.0/24
+done SELECT 2
+ready I
+> 31 SELECT i, c,
+columns i:869:-1:-1:0 c:650:-1:-1:0 lt:16:1:-1:0 le:16:1:-1:0 eq:16:1:-1:0 ge:16:1:-1:0 gt:16:1:-1:0 ne:16:1:-1:0 sb:16:1:-1:0 sbe:16:1:-1:0 sup:16:1:-1:0 spe:16:1:-1:0 ovr:16:1:-1:0
+row 10.1.2.3 | 10.1.2.3/32 | f | t | t | t | f | f | f | t | f | t | t
+row 10.1.2.3/16 | 10.1.0.0/16 | f | f | f | t | t | t | f | t | f | t | t
+row 10.1.2.3/24 | 10.1.2.0/24 | f | f | f | t | t | t | f | t | f | t | t
+row 10.1.2.3/8 | 10.0.0.0/32 | t | t | f | f | f | t | f | f | t | t | t
+row 10.1.2.3/8 | 10.0.0.0/8 | f | f | f | t | t | t | f | t | f | t | t
+row 10.1.2.3/8 | 10.0.0.0/8 | f | f | f | t | t | t | f | t | f | t | t
+row 10:23::f1/64 | 10:23::f1/128 | t | t | f | f | f | t | f | f | t | t | t
+row 10:23::ffff | 10:23::8000/113 | f | f | f | t | t | t | t | t | f | f | t
+row 11.1.2.3/8 | 10.0.0.0/8 | f | f | f | t | t | t | f | f | f | f | f
+row 192.168.1.0/24 | 192.168.1.0/24 | f | t | t | t | f | f | f | t | f | t | t
+row 192.168.1.0/25 | 192.168.1.0/24 | f | f | f | t | t | t | t | t | f | f | t
+row 192.168.1.226 | 192.168.1.0/26 | f | f | f | t | t | t | f | f | f | f | f
+row 192.168.1.226/24 | 192.168.1.0/24 | f | f | f | t | t | t | f | t | f | t | t
+row 192.168.1.255/24 | 192.168.1.0/24 | f | f | f | t | t | t | f | t | f | t | t
+row 192.168.1.255/25 | 192.168.1.0/24 | f | f | f | t | t | t | t | t | f | f | t
+row 9.1.2.3/8 | 10.0.0.0/8 | t | t | f | f | f | t | f | f | f | f | f
+row ::4.3.2.1/24 | ::ffff:1.2.3.4/128 | t | t | f | f | f | t | f | f | t | t | t
+done SELECT 17
+ready I
+> 32 SELECT max(i) AS max, min(i) AS min FROM INET_TBL
+columns max:869:-1:-1:0 min:869:-1:-1:0
+row 10:23::ffff | 9.1.2.3/8
+done SELECT 1
+ready I
+> 33 SELECT max(c) AS max, min(c) AS min FROM INET_TBL
+columns max:869:-1:-1:0 min:869:-1:-1:0
+row 10:23::8000/113 | 10.0.0.0/8
+done SELECT 1
+ready I
+> 34 SELECT set_masklen(inet(text(i)), 24) FROM INET_TBL
+columns set_masklen:869:-1:-1:0
+row 10.1.2.3/24
+row 10.1.2.3/24
+row 10.1.2.3/24
+row 10.1.2.3/24
+row 10.1.2.3/24
+row 10.1.2.3/24
+row 10:23::f1/24
+row 10:23::ffff/24
+row 11.1.2.3/24
+row 192.168.1.0/24
+row 192.168.1.0/24
+row 192.168.1.226/24
+row 192.168.1.226/24
+row 192.168.1.255/24
+row 192.168.1.255/24
+row 9.1.2.3/24
+row ::4.3.2.1/24
+done SELECT 17
+ready I
+> 35 CREATE INDEX inet_idx1 ON inet_tbl(i)
+done CREATE INDEX
+ready I
+> 36 SET enable_seqscan TO off
+done SET
+ready I
+> 37 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row   Filter: (i << '192.168.1.0/24'::inet)
+row   Index Cond: ((i > '192.168.1.0/24'::inet) AND (i <= '192.168.1.255'::inet))
+row Index Scan using inet_idx1 on inet_tbl
+done EXPLAIN
+ready I
+> 38 SELECT * FROM inet_tbl WHERE i<<'192.168.1.0/24'::cidr
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+done SELECT 3
+ready I
+> 39 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row   Filter: (i <<= '192.168.1.0/24'::inet)
+row   Index Cond: ((i >= '192.168.1.0/24'::inet) AND (i <= '192.168.1.255'::inet))
+row Index Scan using inet_idx1 on inet_tbl
+done EXPLAIN
+ready I
+> 40 SELECT * FROM inet_tbl WHERE i<<='192.168.1.0/24'::cidr
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+done SELECT 6
+ready I
+> 41 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row   Filter: ('192.168.1.0/24'::inet >>= i)
+row   Index Cond: ((i >= '192.168.1.0/24'::inet) AND (i <= '192.168.1.255'::inet))
+row Index Scan using inet_idx1 on inet_tbl
+done EXPLAIN
+ready I
+> 42 SELECT * FROM inet_tbl WHERE '192.168.1.0/24'::cidr >>= i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+done SELECT 6
+ready I
+> 43 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row   Filter: ('192.168.1.0/24'::inet >> i)
+row   Index Cond: ((i > '192.168.1.0/24'::inet) AND (i <= '192.168.1.255'::inet))
+row Index Scan using inet_idx1 on inet_tbl
+done EXPLAIN
+ready I
+> 44 SELECT * FROM inet_tbl WHERE '192.168.1.0/24'::cidr >> i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+done SELECT 3
+ready I
+> 45 SET enable_seqscan TO on
+done SET
+ready I
+> 46 DROP INDEX inet_idx1
+done DROP INDEX
+ready I
+> 47 CREATE INDEX inet_idx2 ON inet_tbl using gist (i inet_ops)
+done CREATE INDEX
+ready I
+> 48 SET enable_seqscan TO off
+done SET
+ready I
+> 49 SELECT * FROM inet_tbl WHERE i << '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+done SELECT 3
+ready I
+> 50 SELECT * FROM inet_tbl WHERE i <<= '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+done SELECT 6
+ready I
+> 51 SELECT * FROM inet_tbl WHERE i && '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+done SELECT 6
+ready I
+> 52 SELECT * FROM inet_tbl WHERE i >>= '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+done SELECT 3
+ready I
+> 53 SELECT * FROM inet_tbl WHERE i >> '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+done SELECT 0
+ready I
+> 54 SELECT * FROM inet_tbl WHERE i < '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 10.0.0.0/8 | 9.1.2.3/8
+row 10.0.0.0/32 | 10.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.1.0.0/16 | 10.1.2.3/16
+row 10.1.2.0/24 | 10.1.2.3/24
+row 10.1.2.3/32 | 10.1.2.3
+row 10.0.0.0/8 | 11.1.2.3/8
+done SELECT 8
+ready I
+> 55 SELECT * FROM inet_tbl WHERE i <= '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 10.0.0.0/8 | 9.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.0.0.0/32 | 10.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.1.0.0/16 | 10.1.2.3/16
+row 10.1.2.0/24 | 10.1.2.3/24
+row 10.1.2.3/32 | 10.1.2.3
+row 10.0.0.0/8 | 11.1.2.3/8
+row 192.168.1.0/24 | 192.168.1.0/24
+done SELECT 9
+ready I
+> 56 SELECT * FROM inet_tbl WHERE i = '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/24
+done SELECT 1
+ready I
+> 57 SELECT * FROM inet_tbl WHERE i >= '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+row ::ffff:1.2.3.4/128 | ::4.3.2.1/24
+row 10:23::f1/128 | 10:23::f1/64
+row 10:23::8000/113 | 10:23::ffff
+done SELECT 9
+ready I
+> 58 SELECT * FROM inet_tbl WHERE i > '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+row ::ffff:1.2.3.4/128 | ::4.3.2.1/24
+row 10:23::f1/128 | 10:23::f1/64
+row 10:23::8000/113 | 10:23::ffff
+done SELECT 8
+ready I
+> 59 SELECT * FROM inet_tbl WHERE i <> '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 10.0.0.0/8 | 9.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.0.0.0/32 | 10.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.1.0.0/16 | 10.1.2.3/16
+row 10.1.2.0/24 | 10.1.2.3/24
+row 10.1.2.3/32 | 10.1.2.3
+row 10.0.0.0/8 | 11.1.2.3/8
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+row ::ffff:1.2.3.4/128 | ::4.3.2.1/24
+row 10:23::f1/128 | 10:23::f1/64
+row 10:23::8000/113 | 10:23::ffff
+done SELECT 16
+ready I
+> 60 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: i
+row   ->  Index Only Scan using inet_idx2 on inet_tbl
+row         Index Cond: (i << '192.168.1.0/24'::inet)
+done EXPLAIN
+ready I
+> 61 SELECT i FROM inet_tbl WHERE i << '192.168.1.0/24'::cidr ORDER BY i
+columns i:869:-1:-1:0
+row 192.168.1.0/25
+row 192.168.1.255/25
+row 192.168.1.226
+done SELECT 3
+ready I
+> 62 SET enable_seqscan TO on
+done SET
+ready I
+> 63 DROP INDEX inet_idx2
+done DROP INDEX
+ready I
+> 64 CREATE INDEX inet_idx3 ON inet_tbl using spgist (i)
+done CREATE INDEX
+ready I
+> 65 SET enable_seqscan TO off
+done SET
+ready I
+> 66 SELECT * FROM inet_tbl WHERE i << '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+done SELECT 3
+ready I
+> 67 SELECT * FROM inet_tbl WHERE i <<= '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+done SELECT 6
+ready I
+> 68 SELECT * FROM inet_tbl WHERE i && '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+done SELECT 6
+ready I
+> 69 SELECT * FROM inet_tbl WHERE i >>= '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+done SELECT 3
+ready I
+> 70 SELECT * FROM inet_tbl WHERE i >> '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+done SELECT 0
+ready I
+> 71 SELECT * FROM inet_tbl WHERE i < '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 10.0.0.0/8 | 9.1.2.3/8
+row 10.0.0.0/32 | 10.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.1.0.0/16 | 10.1.2.3/16
+row 10.1.2.0/24 | 10.1.2.3/24
+row 10.1.2.3/32 | 10.1.2.3
+row 10.0.0.0/8 | 11.1.2.3/8
+done SELECT 8
+ready I
+> 72 SELECT * FROM inet_tbl WHERE i <= '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 10.0.0.0/8 | 9.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.0.0.0/32 | 10.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.1.0.0/16 | 10.1.2.3/16
+row 10.1.2.0/24 | 10.1.2.3/24
+row 10.1.2.3/32 | 10.1.2.3
+row 10.0.0.0/8 | 11.1.2.3/8
+row 192.168.1.0/24 | 192.168.1.0/24
+done SELECT 9
+ready I
+> 73 SELECT * FROM inet_tbl WHERE i = '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/24
+done SELECT 1
+ready I
+> 74 SELECT * FROM inet_tbl WHERE i >= '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+row ::ffff:1.2.3.4/128 | ::4.3.2.1/24
+row 10:23::f1/128 | 10:23::f1/64
+row 10:23::8000/113 | 10:23::ffff
+done SELECT 9
+ready I
+> 75 SELECT * FROM inet_tbl WHERE i > '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+row ::ffff:1.2.3.4/128 | ::4.3.2.1/24
+row 10:23::f1/128 | 10:23::f1/64
+row 10:23::8000/113 | 10:23::ffff
+done SELECT 8
+ready I
+> 76 SELECT * FROM inet_tbl WHERE i <> '192.168.1.0/24'::cidr ORDER BY i
+columns c:650:-1:-1:0 i:869:-1:-1:0
+row 10.0.0.0/8 | 9.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.0.0.0/32 | 10.1.2.3/8
+row 10.0.0.0/8 | 10.1.2.3/8
+row 10.1.0.0/16 | 10.1.2.3/16
+row 10.1.2.0/24 | 10.1.2.3/24
+row 10.1.2.3/32 | 10.1.2.3
+row 10.0.0.0/8 | 11.1.2.3/8
+row 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.0/24 | 192.168.1.255/25
+row 192.168.1.0/26 | 192.168.1.226
+row ::ffff:1.2.3.4/128 | ::4.3.2.1/24
+row 10:23::f1/128 | 10:23::f1/64
+row 10:23::8000/113 | 10:23::ffff
+done SELECT 16
+ready I
+> 77 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: i
+row   ->  Index Only Scan using inet_idx3 on inet_tbl
+row         Index Cond: (i << '192.168.1.0/24'::inet)
+done EXPLAIN
+ready I
+> 78 SELECT i FROM inet_tbl WHERE i << '192.168.1.0/24'::cidr ORDER BY i
+columns i:869:-1:-1:0
+row 192.168.1.0/25
+row 192.168.1.255/25
+row 192.168.1.226
+done SELECT 3
+ready I
+> 79 SET enable_seqscan TO on
+done SET
+ready I
+> 80 DROP INDEX inet_idx3
+done DROP INDEX
+ready I
+> 81 SELECT i, ~i AS "~i" FROM inet_tbl
+columns i:869:-1:-1:0 ~i:869:-1:-1:0
+row 10.1.2.3 | 245.254.253.252
+row 10.1.2.3/16 | 245.254.253.252/16
+row 10.1.2.3/24 | 245.254.253.252/24
+row 10.1.2.3/8 | 245.254.253.252/8
+row 10.1.2.3/8 | 245.254.253.252/8
+row 10.1.2.3/8 | 245.254.253.252/8
+row 10:23::f1/64 | ffef:ffdc:ffff:ffff:ffff:ffff:ffff:ff0e/64
+row 10:23::ffff | ffef:ffdc:ffff:ffff:ffff:ffff:ffff:0
+row 11.1.2.3/8 | 244.254.253.252/8
+row 192.168.1.0/24 | 63.87.254.255/24
+row 192.168.1.0/25 | 63.87.254.255/25
+row 192.168.1.226 | 63.87.254.29
+row 192.168.1.226/24 | 63.87.254.29/24
+row 192.168.1.255/24 | 63.87.254.0/24
+row 192.168.1.255/25 | 63.87.254.0/25
+row 9.1.2.3/8 | 246.254.253.252/8
+row ::4.3.2.1/24 | ffff:ffff:ffff:ffff:ffff:ffff:fbfc:fdfe/24
+done SELECT 17
+ready I
+> 82 SELECT i, c, i & c AS "and" FROM inet_tbl
+columns i:869:-1:-1:0 c:650:-1:-1:0 and:869:-1:-1:0
+row 10.1.2.3 | 10.1.2.3/32 | 10.1.2.3
+row 10.1.2.3/16 | 10.1.0.0/16 | 10.1.0.0/16
+row 10.1.2.3/24 | 10.1.2.0/24 | 10.1.2.0/24
+row 10.1.2.3/8 | 10.0.0.0/32 | 10.0.0.0
+row 10.1.2.3/8 | 10.0.0.0/8 | 10.0.0.0/8
+row 10.1.2.3/8 | 10.0.0.0/8 | 10.0.0.0/8
+row 10:23::f1/64 | 10:23::f1/128 | 10:23::f1
+row 10:23::ffff | 10:23::8000/113 | 10:23::8000
+row 11.1.2.3/8 | 10.0.0.0/8 | 10.0.0.0/8
+row 192.168.1.0/24 | 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/25 | 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.226 | 192.168.1.0/26 | 192.168.1.0
+row 192.168.1.226/24 | 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.255/24 | 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.255/25 | 192.168.1.0/24 | 192.168.1.0/25
+row 9.1.2.3/8 | 10.0.0.0/8 | 8.0.0.0/8
+row ::4.3.2.1/24 | ::ffff:1.2.3.4/128 | ::0.2.2.0
+done SELECT 17
+ready I
+> 83 SELECT i, c, i | c AS "or" FROM inet_tbl
+columns i:869:-1:-1:0 c:650:-1:-1:0 or:869:-1:-1:0
+row 10.1.2.3 | 10.1.2.3/32 | 10.1.2.3
+row 10.1.2.3/16 | 10.1.0.0/16 | 10.1.2.3/16
+row 10.1.2.3/24 | 10.1.2.0/24 | 10.1.2.3/24
+row 10.1.2.3/8 | 10.0.0.0/32 | 10.1.2.3
+row 10.1.2.3/8 | 10.0.0.0/8 | 10.1.2.3/8
+row 10.1.2.3/8 | 10.0.0.0/8 | 10.1.2.3/8
+row 10:23::f1/64 | 10:23::f1/128 | 10:23::f1
+row 10:23::ffff | 10:23::8000/113 | 10:23::ffff
+row 11.1.2.3/8 | 10.0.0.0/8 | 11.1.2.3/8
+row 192.168.1.0/24 | 192.168.1.0/24 | 192.168.1.0/24
+row 192.168.1.0/25 | 192.168.1.0/24 | 192.168.1.0/25
+row 192.168.1.226 | 192.168.1.0/26 | 192.168.1.226
+row 192.168.1.226/24 | 192.168.1.0/24 | 192.168.1.226/24
+row 192.168.1.255/24 | 192.168.1.0/24 | 192.168.1.255/24
+row 192.168.1.255/25 | 192.168.1.0/24 | 192.168.1.255/25
+row 9.1.2.3/8 | 10.0.0.0/8 | 11.1.2.3/8
+row ::4.3.2.1/24 | ::ffff:1.2.3.4/128 | ::ffff:5.3.3.5
+done SELECT 17
+ready I
+> 84 SELECT i, i + 500 AS "i+500" FROM inet_tbl
+columns i:869:-1:-1:0 i+500:869:-1:-1:0
+row 10.1.2.3 | 10.1.3.247
+row 10.1.2.3/16 | 10.1.3.247/16
+row 10.1.2.3/24 | 10.1.3.247/24
+row 10.1.2.3/8 | 10.1.3.247/8
+row 10.1.2.3/8 | 10.1.3.247/8
+row 10.1.2.3/8 | 10.1.3.247/8
+row 10:23::f1/64 | 10:23::2e5/64
+row 10:23::ffff | 10:23::1:1f3
+row 11.1.2.3/8 | 11.1.3.247/8
+row 192.168.1.0/24 | 192.168.2.244/24
+row 192.168.1.0/25 | 192.168.2.244/25
+row 192.168.1.226 | 192.168.3.214
+row 192.168.1.226/24 | 192.168.3.214/24
+row 192.168.1.255/24 | 192.168.3.243/24
+row 192.168.1.255/25 | 192.168.3.243/25
+row 9.1.2.3/8 | 9.1.3.247/8
+row ::4.3.2.1/24 | ::4.3.3.245/24
+done SELECT 17
+ready I
+> 85 SELECT i, i - 500 AS "i-500" FROM inet_tbl
+columns i:869:-1:-1:0 i-500:869:-1:-1:0
+row 10.1.2.3 | 10.1.0.15
+row 10.1.2.3/16 | 10.1.0.15/16
+row 10.1.2.3/24 | 10.1.0.15/24
+row 10.1.2.3/8 | 10.1.0.15/8
+row 10.1.2.3/8 | 10.1.0.15/8
+row 10.1.2.3/8 | 10.1.0.15/8
+row 10:23::f1/64 | 10:22:ffff:ffff:ffff:ffff:ffff:fefd/64
+row 10:23::ffff | 10:23::fe0b
+row 11.1.2.3/8 | 11.1.0.15/8
+row 192.168.1.0/24 | 192.167.255.12/24
+row 192.168.1.0/25 | 192.167.255.12/25
+row 192.168.1.226 | 192.167.255.238
+row 192.168.1.226/24 | 192.167.255.238/24
+row 192.168.1.255/24 | 192.168.0.11/24
+row 192.168.1.255/25 | 192.168.0.11/25
+row 9.1.2.3/8 | 9.1.0.15/8
+row ::4.3.2.1/24 | ::4.3.0.13/24
+done SELECT 17
+ready I
+> 86 SELECT i, c, i - c AS "minus" FROM inet_tbl
+columns i:869:-1:-1:0 c:650:-1:-1:0 minus:20:8:-1:0
+row 10.1.2.3 | 10.1.2.3/32 | 0
+row 10.1.2.3/16 | 10.1.0.0/16 | 515
+row 10.1.2.3/24 | 10.1.2.0/24 | 3
+row 10.1.2.3/8 | 10.0.0.0/32 | 66051
+row 10.1.2.3/8 | 10.0.0.0/8 | 66051
+row 10.1.2.3/8 | 10.0.0.0/8 | 66051
+row 10:23::f1/64 | 10:23::f1/128 | 0
+row 10:23::ffff | 10:23::8000/113 | 32767
+row 11.1.2.3/8 | 10.0.0.0/8 | 16843267
+row 192.168.1.0/24 | 192.168.1.0/24 | 0
+row 192.168.1.0/25 | 192.168.1.0/24 | 0
+row 192.168.1.226 | 192.168.1.0/26 | 226
+row 192.168.1.226/24 | 192.168.1.0/24 | 226
+row 192.168.1.255/24 | 192.168.1.0/24 | 255
+row 192.168.1.255/25 | 192.168.1.0/24 | 255
+row 9.1.2.3/8 | 10.0.0.0/8 | -16711165
+row ::4.3.2.1/24 | ::ffff:1.2.3.4/128 | -281470631346435
+done SELECT 17
+ready I
+> 87 SELECT '127.0.0.1'::inet + 257
+columns ?column?:869:-1:-1:0
+row 127.0.1.2
+done SELECT 1
+ready I
+> 88 SELECT ('127.0.0.1'::inet + 257) - 257
+columns ?column?:869:-1:-1:0
+row 127.0.0.1
+done SELECT 1
+ready I
+> 89 SELECT '127::1'::inet + 257
+columns ?column?:869:-1:-1:0
+row 127::102
+done SELECT 1
+ready I
+> 90 SELECT ('127::1'::inet + 257) - 257
+columns ?column?:869:-1:-1:0
+row 127::1
+done SELECT 1
+ready I
+> 91 SELECT '127.0.0.2'::inet  - ('127.0.0.2'::inet + 500)
+columns ?column?:20:8:-1:0
+row -500
+done SELECT 1
+ready I
+> 92 SELECT '127.0.0.2'::inet  - ('127.0.0.2'::inet - 500)
+columns ?column?:20:8:-1:0
+row 500
+done SELECT 1
+ready I
+> 93 SELECT '127::2'::inet  - ('127::2'::inet + 500)
+columns ?column?:20:8:-1:0
+row -500
+done SELECT 1
+ready I
+> 94 SELECT '127::2'::inet  - ('127::2'::inet - 500)
+columns ?column?:20:8:-1:0
+row 500
+done SELECT 1
+ready I
+> 95 SELECT '127.0.0.1'::inet + 10000000000
+error | S ERROR | C 22003 | M result is out of range
+ready I
+> 96 SELECT '127.0.0.1'::inet - 10000000000
+error | S ERROR | C 22003 | M result is out of range
+ready I
+> 97 SELECT '126::1'::inet - '127::2'::inet
+error | S ERROR | C 22003 | M result is out of range
+ready I
+> 98 SELECT '127::1'::inet - '126::2'::inet
+error | S ERROR | C 22003 | M result is out of range
+ready I
+> 99 SELECT '127::1'::inet + 10000000000
+columns ?column?:869:-1:-1:0
+row 127::2:540b:e401
+done SELECT 1
+ready I
+> 100 SELECT '127::1'::inet - '127::2'::inet
+columns ?column?:20:8:-1:0
+row -1
+done SELECT 1
+ready I
+> 101 INSERT INTO INET_TBL (c, i) VALUES ('10', '10::/8')
+done INSERT 0 1
+ready I
+> 102 SELECT inet_merge(c, i) FROM INET_TBL
+columns inet_merge:650:-1:-1:0
+row 10.0.0.0/7
+row 10.0.0.0/8
+row 10.0.0.0/8
+row 10.0.0.0/8
+row 10.1.0.0/16
+row 10.1.2.0/24
+row 10.1.2.3/32
+row 10:23::/64
+row 10:23::8000/113
+row 192.168.1.0/24
+row 192.168.1.0/24
+row 192.168.1.0/24
+row 192.168.1.0/24
+row 192.168.1.0/24
+row 192.168.1.0/24
+row 8.0.0.0/6
+row ::/24
+error | S ERROR | C 22023 | M cannot merge addresses from different families
+ready I
+> 103 SELECT inet_merge(c, i) FROM INET_TBL WHERE inet_same_family(c, i)
+columns inet_merge:650:-1:-1:0
+row 10.0.0.0/7
+row 10.0.0.0/8
+row 10.0.0.0/8
+row 10.0.0.0/8
+row 10.1.0.0/16
+row 10.1.2.0/24
+row 10.1.2.3/32
+row 10:23::/64
+row 10:23::8000/113
+row 192.168.1.0/24
+row 192.168.1.0/24
+row 192.168.1.0/24
+row 192.168.1.0/24
+row 192.168.1.0/24
+row 192.168.1.0/24
+row 8.0.0.0/6
+row ::/24
+done SELECT 17
+ready I
+> 104 SELECT a FROM (VALUES
+columns a:869:-1:-1:0
+row 0.0.0.0/0
+row 0.0.0.1/0
+row 127.126.127.127/0
+row 127.127.127.127/0
+row 127.128.127.127/0
+row 192.168.1.4/0
+row 192.168.1.5/0
+row 255.0.0.0/0
+row 255.1.0.0/0
+row 255.2.0.0/0
+row 255.3.0.0/0
+... 82 more lines, 3976bd86b853192b
+ready I
+> 105 SELECT pg_input_is_valid('1234', 'cidr')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 106 SELECT * FROM pg_input_error_info('1234', 'cidr')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type cidr: "1234" | null | null | 22P02
+done SELECT 1
+ready I
+> 107 SELECT pg_input_is_valid('192.168.198.200/24', 'cidr')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 108 SELECT * FROM pg_input_error_info('192.168.198.200/24', 'cidr')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid cidr value: "192.168.198.200/24" | Value has bits set to right of mask. | null | 22P02
+done SELECT 1
+ready I
+> 109 SELECT pg_input_is_valid('1234', 'inet')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 110 SELECT * FROM pg_input_error_info('1234', 'inet')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row invalid input syntax for type inet: "1234" | null | null | 22P02
+done SELECT 1
+ready I

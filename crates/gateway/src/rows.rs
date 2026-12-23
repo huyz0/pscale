@@ -5,6 +5,8 @@ use pscale_exec::memory::MemoryBudget;
 use pscale_exec::scalar::array::Printer;
 use pscale_exec::scalar::bytes::{format_bytea, format_uuid};
 use pscale_exec::scalar::datetime::{format_date, format_timestamp};
+use pscale_exec::scalar::net::Net;
+use pscale_exec::scalar::ops::word_out;
 use pscale_exec::scalar::text::{format_float4, format_float8};
 use pscale_exec::scalar::time::{format_time, format_timetz};
 use pscale_exec::scalar::timestamptz::format_timestamptz;
@@ -17,6 +19,7 @@ use pscale_wire::{Field, Format, Output};
 
 use crate::arrays;
 use crate::error::Result;
+use crate::nets;
 
 /// What one column needs beside the batch's own buffers, kept from batch to batch.
 #[derive(Default)]
@@ -173,6 +176,14 @@ impl Scratch {
                     out.extend_from_slice(&(*x as u32).to_be_bytes());
                 }),
             },
+            Values::I64(v) if matches!(c.ty.kind, TypeKind::Macaddr | TypeKind::Macaddr8) => {
+                match shown {
+                    true => texts(v, (offsets, text), |x, out| word_out(c.ty.kind, *x, out)),
+                    false => bytes(v, (offsets, data), |x, out| {
+                        nets::send_mac(*x, c.ty.kind, out);
+                    }),
+                }
+            }
             // In binary a time or timestamp is its microseconds.
             Values::I64(v) => W::Int64(v),
             Values::F32(v) => match shown {
@@ -232,6 +243,26 @@ impl Scratch {
                     })
                 } else {
                     W::Bytea { offsets: at, data }
+                }
+            }
+            Values::Bytes {
+                offsets: at,
+                data: b,
+            } if matches!(c.ty.kind, TypeKind::Inet | TypeKind::Cidr) => {
+                // A null holds no bytes, and no address is so.
+                let each = at.windows(2).map(|w| &b[w[0] as usize..w[1] as usize]);
+                let each = each.map(Net::unpack);
+                match shown {
+                    true => texts(each, (offsets, text), |net, out| {
+                        if let Some(net) = net {
+                            net.write(c.ty.kind == TypeKind::Cidr, out);
+                        }
+                    }),
+                    false => bytes(each, (offsets, data), |net, out| {
+                        if let Some(net) = net {
+                            nets::send(net, c.ty.kind, out);
+                        }
+                    }),
                 }
             }
             Values::Bytes {
@@ -398,6 +429,8 @@ fn type_size(oid: u32) -> i16 {
         types::INT2 => 2,
         types::INT4 | types::DATE | types::FLOAT4 | types::OID | types::VOID => 4,
         types::INT8 | types::FLOAT8 | types::TIME | types::TIMESTAMP | types::TIMESTAMPTZ => 8,
+        types::MACADDR => 6,
+        types::MACADDR8 => 8,
         types::TIMETZ => 12,
         types::UUID | types::INTERVAL => 16,
         _ => -1,
@@ -405,76 +438,4 @@ fn type_size(oid: u32) -> i16 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use pscale_exec::scalar::eval::Env;
-    use pscale_exec::scalar::ops::parse;
-    use pscale_exec::types::array::{Dim, build};
-    use pscale_exec::types::{Datum, SqlType};
-    use pscale_wire::Out;
-
-    /// An array of `n` numbers of 16,000 digits each.
-    fn long(n: usize) -> Datum {
-        let tiny = Numeric {
-            mantissa: 1,
-            scale: 16_000,
-        };
-        let dims = [Dim {
-            len: n as i32,
-            lower: 1,
-        }];
-        let each = |_| Ok::<_, pscale_exec::error::ExecError>(Datum::Numeric(tiny));
-        let bytes = build(TypeKind::Numeric, &dims, each).expect("an array");
-        Datum::Array(bytes)
-    }
-
-    #[test]
-    fn a_long_text_is_not_kept_whether_it_is_sent_or_refused() {
-        let ty = SqlType::of(TypeKind::Numeric.array().expect("an array type"));
-        let column = |n| Column::from_datums(ty, &[long(n)]).expect("a column");
-        let mut sender = Sender::default();
-        let budget = MemoryBudget::new(8 << 20);
-        let mut send = |sizes: &[usize]| {
-            let batch = Batch::new(sizes.iter().map(|n| column(*n)).collect(), 1);
-            let mut out = Out::default();
-            let mut out = Output::simple(&mut out);
-            let sent = sender.send(&batch, (0, 1), &Style::default(), &[], &budget, &mut out);
-            assert!(sender.columns.iter().all(|s| s.text.capacity() <= KEPT));
-            assert!(sender.columns.iter().all(|s| s.data.capacity() <= KEPT));
-            assert_eq!(budget.used(), 0);
-            sent.map_err(|e| e.0.code)
-        };
-        assert_eq!(send(&[100]), Ok(()));
-        for refused in [&[600][..], &[300, 300], &[1, 600]] {
-            assert_eq!(send(refused), Err(*b"53200"));
-        }
-        assert_eq!(send(&[1, 2]), Ok(()));
-    }
-
-    /// Few bytes of a `jsonb` may be a long text.
-    #[test]
-    fn a_long_document_is_counted_as_it_is_written() {
-        let column = |n: usize| {
-            let text = format!("[{}0]", "1e-16000,".repeat(n));
-            let document = parse(&text, SqlType::JSONB, &Env::default()).expect("a document");
-            Column::from_datums(SqlType::JSONB, &[document]).expect("a column")
-        };
-        let mut sender = Sender::default();
-        let budget = MemoryBudget::new(8 << 20);
-        for (n, formats, expected) in [
-            (100, &[][..], Ok(())),
-            (600, &[], Err(*b"53200")),
-            (600, &[Format::Binary], Err(*b"53200")),
-            (100, &[Format::Binary], Ok(())),
-        ] {
-            let batch = Batch::new(vec![column(n)], 1);
-            let mut out = Out::default();
-            let mut out = Output::simple(&mut out);
-            let style = Style::default();
-            let sent = sender.send(&batch, (0, 1), &style, formats, &budget, &mut out);
-            assert_eq!(sent.map_err(|e| e.0.code), expected);
-            assert!(sender.columns.iter().all(|s| s.data.capacity() <= KEPT));
-            assert_eq!(budget.used(), 0);
-        }
-    }
-}
+mod tests;

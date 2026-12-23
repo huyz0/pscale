@@ -58,7 +58,7 @@ pub enum Values {
     I32(Vec<i32>),
     /// `bigint`, `time` (microseconds since midnight), `timestamp` and
     /// `timestamptz` (microseconds since 2000-01-01) and `oid`
-    /// (widened, so that it compares unsigned).
+    /// (widened, so that it compares unsigned), `macaddr` and `macaddr8`.
     I64(Vec<i64>),
     /// `real`.
     F32(Vec<f32>),
@@ -71,7 +71,7 @@ pub enum Values {
     Interval(Vec<Interval>),
     /// `numeric`.
     Numeric(Vec<Numeric>),
-    /// Strings, `bytea`, JSON and arrays: `len + 1` offsets into `data`.
+    /// Strings, `bytea`, JSON, arrays, `inet` and `cidr`: `len + 1` offsets into `data`.
     Bytes {
         /// Start of row `i` is `offsets[i]`, end `offsets[i + 1]`.
         offsets: Vec<u32>,
@@ -91,6 +91,8 @@ impl Values {
             | TypeKind::Time
             | TypeKind::Timestamp
             | TypeKind::TimestampTz
+            | TypeKind::Macaddr
+            | TypeKind::Macaddr8
             | TypeKind::Oid => Values::I64(Vec::with_capacity(cap)),
             TypeKind::Float4 => Values::F32(Vec::with_capacity(cap)),
             TypeKind::Uuid | TypeKind::TimeTz => Values::U128(Vec::with_capacity(cap)),
@@ -104,6 +106,8 @@ impl Values {
             | TypeKind::Bytea
             | TypeKind::Json
             | TypeKind::Jsonb
+            | TypeKind::Inet
+            | TypeKind::Cidr
             | TypeKind::Array(_) => {
                 let mut offsets = Vec::with_capacity(cap + 1);
                 offsets.push(0);
@@ -215,7 +219,11 @@ impl Column {
             (Values::I32(v), Datum::Int4(x) | Datum::Date(x)) => v.push(*x),
             (
                 Values::I64(v),
-                Datum::Int8(x) | Datum::Time(x) | Datum::Timestamp(x) | Datum::TimestampTz(x),
+                Datum::Int8(x)
+                | Datum::Time(x)
+                | Datum::Timestamp(x)
+                | Datum::TimestampTz(x)
+                | Datum::Word(_, x),
             ) => v.push(*x),
             (Values::I64(v), Datum::Oid(x)) => v.push(i64::from(*x)),
             (Values::F32(v), Datum::Float4(x)) => v.push(*x),
@@ -233,7 +241,7 @@ impl Column {
             }
             (
                 Values::Bytes { offsets, data },
-                Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b),
+                Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b) | Datum::Packed(_, b),
             ) => {
                 data.extend_from_slice(b);
                 offsets.push(offset(data.len())?);

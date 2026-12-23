@@ -15,6 +15,7 @@ pub use json::json;
 use crate::batch::{Batch, Column};
 use crate::expr::{BinaryOp, Expr, Func, UnaryOp};
 use crate::scalar::json::jsonb_in;
+use crate::scalar::net::Net;
 use crate::types::{Datum, Field, Interval, Numeric, Schema, SqlType, TimeTz, TypeKind};
 
 /// A call of the function of this name on arguments of these kinds.
@@ -194,6 +195,28 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
         } else {
             rng.below(2000) as u32
         }),
+        TypeKind::Inet | TypeKind::Cidr => {
+            let v6 = rng.chance(3);
+            let width = if v6 { 128 } else { 32 };
+            let addr = u128::from(rng.pick(&[0u32, 0x0A00_0000, 0x0A80_0001, u32::MAX])) << 96;
+            let net = Net {
+                v6,
+                bits: rng.pick(&[0, 8, 9, 24, width]),
+                addr: addr | u128::from(v6),
+            };
+            match kind {
+                TypeKind::Cidr => net.network().datum(kind),
+                _ => net.datum(kind),
+            }
+        }
+        TypeKind::Macaddr => Datum::Word(
+            kind,
+            rng.pick(&[0, 1, 0x0800_2B01_0203, 3 << 46, (1 << 48) - 1]),
+        ),
+        TypeKind::Macaddr8 => Datum::Word(
+            kind,
+            rng.pick(&[0, -1, i64::MIN, i64::MAX, 0x0800_2BFF_FE01_0203]),
+        ),
         TypeKind::Time => Datum::Time(time_of_day(rng, edge)),
         // Many at one instant on different clocks, which are not equal.
         TypeKind::TimeTz => {

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Times the functions of crates/exec/benches/funcs.rs, times.rs, draws.rs, formats.rs, arrays.rs,
-# json.rs and patterns.rs on
-# Postgres 17 and on pscale-exec, per call: Postgres over a million rows, less the same scan without the call. The numbers are
+# json.rs, patterns.rs and nets.rs on Postgres 17 and on pscale-exec, per call: Postgres over a million rows, less the same scan without the call. The numbers are
 # provisional on a shared machine; run it with nothing else running.
 #   PSCALE_PG17=<conninfo> scripts/exec-funcs-vs-pg.sh
 # PSCALE_ONLY is a pattern of the names to run, such as 'jsonb?_.*'; all by default.
@@ -131,7 +130,20 @@ re_replace|regexp_replace(t, '\''[0-9]+'\'', '\''#'\'')|t
 re_replace_all|regexp_replace(t, '\''([a-z])([a-z])'\'', '\''\2\1'\'', '\''g'\'')|t
 re_count|regexp_count(t, '\''[a-z]+'\'')|t
 re_match|regexp_match(t, '\''([0-9]+) of the ([A-Z]+)'\'')|t
-re_split|regexp_split_to_array(t, '\''\s+'\'')|t'
+re_split|regexp_split_to_array(t, '\''\s+'\'')|t
+inet_out|text(a)|a
+inet6_out|text(a6)|a6
+inet_in|at::inet|at
+inet6_in|a6t::inet|a6t
+inet_host|host(a)|a
+inet_network|network(a)|a
+inet_within|a << inet '\''10.1.0.0/16'\''|a
+inet_add|a + 77|a
+inet_masklen|set_masklen(a, 16)|a
+inet_lt|a < inet '\''10.1.0.0/16'\''|a
+mac_out|m::text|m
+mac_in|mt::macaddr|mt
+mac_trunc|trunc(m)|m'
 calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 
 {
@@ -143,14 +155,18 @@ calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
     s, s at time zone 'UTC' as z, v,
     to_char((i * 7919 % 100003) / 100.0, 'FM99,999.00') as nt, to_char(s at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') as zt, (s at time zone 'UTC')::text as st, v::text as vt,
     ia, ia::text as iat, array[format('name_%s', n), 'x', format('name_%s', n)] as ta,
-    jt, jt::jsonb as jb, jt::json as js, n::text::jsonb as jn
+    jt, jt::jsonb as jb, jt::json as js, n::text::jsonb as jn,
+    at::inet as a, at, a6t::inet as a6, a6t, mt::macaddr as m, mt::macaddr::text as mt
     from generate_series(0, $((rows - 1))::int8) i,
     lateral (select i * 7919 % 100003 as n) n,
     lateral (select timestamp '2000-01-01' + n * 7654.321987 * interval '1 second' as s,
       make_interval(months => (n % 30)::int, days => (n % 40)::int, secs => n * 1.234567) as v) x,
     lateral (select array[n, n % 7, n % 1000, 5]::int4[] as ia) y,
     lateral (select format('{\"id\": %s, \"name\": \"name_%s\", \"price\": %s.%s, \"active\": true, \"tags\": [\"red\", \"tag_%s\", \"x\"], \"address\": {\"city\": \"Springfield\", \"zip\": \"%s\", \"geo\": [12.5, %s]}, \"note\": null}',
-      n, n, n / 100, lpad((n % 100)::text, 2, '0'), n % 7, n, n % 180) as jt) j;
+      n, n, n / 100, lpad((n % 100)::text, 2, '0'), n % 7, n, n % 180) as jt) j,
+    lateral (select format('10.%s.%s.%s/24', n >> 16, n >> 8 & 255, n & 255) as at,
+      format('2001:db8:%s::%s', to_hex(n % 65536), to_hex(n / 7)) as a6t,
+      lpad(to_hex(n * 2654435761 % (1::int8 << 48)), 12, '0') as mt) k;
   analyze fb; set jit = off; set max_parallel_workers_per_gather = 0;"
   while IFS='|' read -r name call column; do
     for e in "$column" "$call"; do
@@ -161,7 +177,7 @@ calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 } >"$tmp/pg.sql"
 psql -X -q -A -t -v ON_ERROR_STOP=1 "$PSCALE_PG17" -f "$tmp/pg.sql" >"$tmp/pg.txt"
 cargo bench -q -p pscale-exec --bench funcs --bench times --bench draws \
-  --bench formats --bench arrays --bench json --bench patterns -- --warm-up-time 0.3 --measurement-time 0.7 \
+  --bench formats --bench arrays --bench json --bench patterns --bench nets -- --warm-up-time 0.3 --measurement-time 0.7 \
   --sample-size 20 --output-format bencher "funcs/(${PSCALE_ONLY:-.*})\$" >"$tmp/ours.txt"
 
 python3 - "$tmp" "$rows" <<'P'

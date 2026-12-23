@@ -1519,3 +1519,307 @@ SELECT CAST((CAST('{"4294967295","10","3","2","1","1","2","3","10","4294967295",
 SELECT CAST((CAST('{{"1"},{"2"}}'::text AS oid[]))['0'::integer:'3'::integer][:'3'::integer]['0'::integer:'-1'::integer] AS text)	{}
 SELECT CAST((CAST('{"10",NULL,"1","1","4294967295"}'::text AS oid[]))['-2'::integer]['-2'::integer] AS text)	\\N
 SELECT CAST((CAST('{"10",NULL,"1","1","4294967295"}'::text AS oid[]))[:]['1'::integer:] AS text)	{}
+SELECT CAST(ARRAY[]::inet[] AS text)	{}
+SELECT CAST(ARRAY[]::inet[] AS text)	{}
+SELECT CAST(ARRAY[CAST('0.0.0.0/0'::text AS inet)]::inet[] AS text)	{0.0.0.0/0}
+SELECT CAST(ARRAY[CAST('{{"10.0.0.1"},{"10.0.0.0/8"}}'::text AS inet[])]::inet[] AS text)	{{{10.0.0.1},{10.0.0.0/8}}}
+SELECT CAST(ARRAY[CAST('::1'::text AS inet), CAST('::1'::text AS inet)]::inet[] AS text)	{::1,::1}
+SELECT CAST(ARRAY[CAST('{{"10.0.0.1",NULL}}'::text AS inet[]), CAST('{{"10.0.0.1"},{"10.0.0.0/8"}}'::text AS inet[])]::inet[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[CAST('10.0.0.1/8'::text AS inet), CAST('10.0.0.1'::text AS inet), CAST('::1'::text AS inet)]::inet[] AS text)	{10.0.0.1/8,10.0.0.1,::1}
+SELECT CAST(ARRAY[CAST('{"10.0.0.1","10.0.0.0/8","::1"}'::text AS inet[]), CAST('{{"10.0.0.1"},{"10.0.0.0/8"}}'::text AS inet[]), CAST('[0:1]={"10.0.0.0/8","::1"}'::text AS inet[])]::inet[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[CAST('0.0.0.0/0'::text AS inet), CAST('::1'::text AS inet), CAST('0.0.0.0/0'::text AS inet), CAST('::1'::text AS inet)]::inet[] AS text)	{0.0.0.0/0,::1,0.0.0.0/0,::1}
+SELECT CAST(ARRAY[]::inet[] AS text)	{}
+SELECT CAST(ARRAY[CAST('::1'::text AS inet), CAST('10.0.0.1/8'::text AS inet), CAST('10.0.0.0/8'::text AS inet), NULL::inet, CAST('0.0.0.0/0'::text AS inet)]::inet[] AS text)	{::1,10.0.0.1/8,10.0.0.0/8,NULL,0.0.0.0/0}
+SELECT CAST(ARRAY[CAST('[2:3][-1:0]={{"10.0.0.1","10.0.0.0/8"},{"::1","0.0.0.0/0"}}'::text AS inet[])]::inet[] AS text)	[1:1][2:3][-1:0]={{{10.0.0.1,10.0.0.0/8},{::1,0.0.0.0/0}}}
+SELECT CAST(ARRAY[CAST('10.0.0.0/8'::text AS inet), CAST('10.0.0.1/8'::text AS inet), CAST('0.0.0.0/0'::text AS inet), CAST('0.0.0.0/0'::text AS inet), CAST('0.0.0.0/0'::text AS inet), CAST('10.0.0.0/8'::text AS inet)]::inet[] AS text)	{10.0.0.0/8,10.0.0.1/8,0.0.0.0/0,0.0.0.0/0,0.0.0.0/0,10.0.0.0/8}
+SELECT CAST(ARRAY[CAST('{{"10.0.0.1",NULL}}'::text AS inet[]), CAST('[-2:0]={"10.0.0.1",NULL,"10.0.0.0/8"}'::text AS inet[])]::inet[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[CAST('10.0.0.1'::text AS inet), CAST('0.0.0.0/0'::text AS inet), NULL::inet, CAST('0.0.0.0/0'::text AS inet), NULL::inet, CAST('10.0.0.0/8'::text AS inet), CAST('::1'::text AS inet)]::inet[] AS text)	{10.0.0.1,0.0.0.0/0,NULL,0.0.0.0/0,NULL,10.0.0.0/8,::1}
+SELECT CAST(ARRAY[CAST('[-2:0]={"10.0.0.1",NULL,"10.0.0.0/8"}'::text AS inet[]), CAST('[-2:0]={"10.0.0.1",NULL,"10.0.0.0/8"}'::text AS inet[]), CAST('[-2:0]={"10.0.0.1",NULL,"10.0.0.0/8"}'::text AS inet[])]::inet[] AS text)	[1:3][-2:0]={{10.0.0.1,NULL,10.0.0.0/8},{10.0.0.1,NULL,10.0.0.0/8},{10.0.0.1,NULL,10.0.0.0/8}}
+SELECT CAST((NULL::inet[])['3'::integer][NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{{"10.0.0.1"},{"10.0.0.0/8"}}'::text AS inet[]))[:][:NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{"0.0.0.0/0","10.0.0.1/8","::1","10.0.0.0/8","10.0.0.1","10.0.0.1","10.0.0.0/8","::1","10.0.0.1/8","0.0.0.0/0",NULL,"10.0.0.0/8","::1"}'::text AS inet[]))['3'::integer] AS text)	::1/128
+SELECT CAST((CAST('{"10.0.0.1"}'::text AS inet[]))['1'::integer:] AS text)	{10.0.0.1}
+SELECT CAST((CAST('{"10.0.0.1","10.0.0.0/8","::1"}'::text AS inet[]))['-2'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS inet[]))[:'-2'::integer]['1'::integer:] AS text)	{}
+SELECT CAST((CAST('[2:3][-1:0]={{"10.0.0.1","10.0.0.0/8"},{"::1","0.0.0.0/0"}}'::text AS inet[]))['0'::integer]['1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((NULL::inet[])[:'0'::integer][:'1'::integer][:] AS text)	\\N
+SELECT CAST((CAST('{{"10.0.0.1",NULL}}'::text AS inet[]))['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"0.0.0.0/0","10.0.0.1/8","::1","10.0.0.0/8","10.0.0.1","10.0.0.1","10.0.0.0/8","::1","10.0.0.1/8","0.0.0.0/0",NULL,"10.0.0.0/8","::1"}'::text AS inet[]))['1'::integer:] AS text)	{0.0.0.0/0,10.0.0.1/8,::1,10.0.0.0/8,10.0.0.1,10.0.0.1,10.0.0.0/8,::1,10.0.0.1/8,0.0.0.0/0,NULL,10.0.0.0/8,::1}
+SELECT CAST((CAST('{{"10.0.0.1"},{"10.0.0.0/8"}}'::text AS inet[]))[NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{{"10.0.0.1"},{"10.0.0.0/8"}}'::text AS inet[]))['-1'::integer:] AS text)	{{10.0.0.1},{10.0.0.0/8}}
+SELECT CAST((CAST('[2:3][-1:0]={{"10.0.0.1","10.0.0.0/8"},{"::1","0.0.0.0/0"}}'::text AS inet[]))['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"10.0.0.1","10.0.0.0/8"},{"10.0.0.0/8","::1"}},{{"::1","10.0.0.1/8"},{NULL,"10.0.0.1"}}}'::text AS inet[]))[:] AS text)	{{{10.0.0.1,10.0.0.0/8},{10.0.0.0/8,::1}},{{::1,10.0.0.1/8},{NULL,10.0.0.1}}}
+SELECT CAST((CAST('{"::1","::1"}'::text AS inet[]))['0'::integer][NULL::integer]['0'::integer] AS text)	\\N
+SELECT CAST((NULL::inet[])[:][:][:] AS text)	\\N
+SELECT CAST((NULL::inet[])['-2'::integer]['0'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((NULL::inet[])['1'::integer:'-2'::integer]['0'::integer:][:] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"10.0.0.1","10.0.0.0/8"},{"::1","0.0.0.0/0"}}'::text AS inet[]))['-2'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"10.0.0.1",NULL,"10.0.0.0/8"}'::text AS inet[]))['0'::integer:]['0'::integer:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{"0.0.0.0/0","10.0.0.1/8","::1","10.0.0.0/8","10.0.0.1","10.0.0.1","10.0.0.0/8","::1","10.0.0.1/8","0.0.0.0/0",NULL,"10.0.0.0/8","::1"}'::text AS inet[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"10.0.0.1"},{"10.0.0.0/8"}}'::text AS inet[]))[:] AS text)	{{10.0.0.1},{10.0.0.0/8}}
+SELECT CAST((CAST('{{"10.0.0.1","10.0.0.0/8"},{"::1","10.0.0.1/8"}}'::text AS inet[]))['-1'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"10.0.0.1",NULL}}'::text AS inet[]))[:][:'1'::integer] AS text)	{{10.0.0.1}}
+SELECT CAST((CAST('{NULL}'::text AS inet[]))['2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"10.0.0.1","10.0.0.0/8"},{"10.0.0.0/8","::1"}},{{"::1","10.0.0.1/8"},{NULL,"10.0.0.1"}}}'::text AS inet[]))['1'::integer:]['0'::integer:] AS text)	{{{10.0.0.1,10.0.0.0/8},{10.0.0.0/8,::1}},{{::1,10.0.0.1/8},{NULL,10.0.0.1}}}
+SELECT CAST((CAST('{NULL}'::text AS inet[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"10.0.0.1",NULL,"10.0.0.0/8"}'::text AS inet[]))['0'::integer:] AS text)	{10.0.0.0/8}
+SELECT CAST((CAST('{"0.0.0.0/0","10.0.0.1/8","::1","10.0.0.0/8","10.0.0.1","10.0.0.1","10.0.0.0/8","::1","10.0.0.1/8","0.0.0.0/0",NULL,"10.0.0.0/8","::1"}'::text AS inet[]))['-2'::integer]['1'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS inet[]))['1'::integer:'-2'::integer][:][:] AS text)	{}
+SELECT CAST((NULL::inet[])['2'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"0.0.0.0/0","10.0.0.1/8","::1","10.0.0.0/8","10.0.0.1","10.0.0.1","10.0.0.0/8","::1","10.0.0.1/8","0.0.0.0/0",NULL,"10.0.0.0/8","::1"}'::text AS inet[]))['1'::integer:]['-2'::integer:'1'::integer] AS text)	{}
+SELECT CAST((CAST('[2:3][-1:0]={{"10.0.0.1","10.0.0.0/8"},{"::1","0.0.0.0/0"}}'::text AS inet[]))['0'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"10.0.0.1"}'::text AS inet[]))[:'0'::integer][:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{{"10.0.0.1",NULL}}'::text AS inet[]))['-2'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"10.0.0.1","10.0.0.0/8"},{"::1","0.0.0.0/0"}}'::text AS inet[]))['0'::integer:]['-1'::integer:] AS text)	{{10.0.0.1,10.0.0.0/8},{::1,0.0.0.0/0}}
+SELECT CAST((NULL::inet[])['-2'::integer]['3'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"10.0.0.1","10.0.0.0/8"},{"::1","10.0.0.1/8"}}'::text AS inet[]))[:][:'3'::integer]['-2'::integer:] AS text)	{}
+SELECT CAST((CAST('[0:1]={"10.0.0.0/8","::1"}'::text AS inet[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS inet[]))['0'::integer:] AS text)	{NULL}
+SELECT CAST((CAST('[-2:0]={"10.0.0.1",NULL,"10.0.0.0/8"}'::text AS inet[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS inet[]))[:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{"10.0.0.1","10.0.0.0/8","::1"}'::text AS inet[]))['1'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"10.0.0.1","10.0.0.0/8","::1"}'::text AS inet[]))['0'::integer:][:'-2'::integer] AS text)	{}
+SELECT CAST((CAST('{"10.0.0.1"}'::text AS inet[]))['0'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS inet[]))['1'::integer:'0'::integer][:] AS text)	{}
+SELECT CAST((CAST('[0:1]={"10.0.0.0/8","::1"}'::text AS inet[]))['0'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"::1","::1"}'::text AS inet[]))['-2'::integer:'0'::integer]['0'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('{"10.0.0.1"}'::text AS inet[]))['0'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"10.0.0.1","10.0.0.0/8"},{"10.0.0.0/8","::1"}},{{"::1","10.0.0.1/8"},{NULL,"10.0.0.1"}}}'::text AS inet[]))[:'0'::integer]['1'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('{{"10.0.0.1"},{"10.0.0.0/8"}}'::text AS inet[]))['3'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"10.0.0.0/8","::1"}'::text AS inet[]))['1'::integer:]['1'::integer:] AS text)	{}
+SELECT CAST((CAST('{"10.0.0.1"}'::text AS inet[]))['0'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"10.0.0.1",NULL,"10.0.0.0/8"}'::text AS inet[]))[:'0'::integer] AS text)	{10.0.0.1,NULL,10.0.0.0/8}
+SELECT CAST((CAST('{}'::text AS inet[]))['-1'::integer]['-2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"10.0.0.1",NULL,"10.0.0.0/8"}'::text AS inet[]))['1'::integer:]['-2'::integer:'-2'::integer]['-2'::integer:] AS text)	{}
+SELECT CAST((CAST('{}'::text AS inet[]))['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS inet[]))[:] AS text)	{}
+SELECT CAST((CAST('[0:1]={"10.0.0.0/8","::1"}'::text AS inet[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"10.0.0.1",NULL}}'::text AS inet[]))['-2'::integer:] AS text)	{{10.0.0.1,NULL}}
+SELECT CAST(ARRAY[]::cidr[] AS text)	{}
+SELECT CAST(ARRAY[]::cidr[] AS text)	{}
+SELECT CAST(ARRAY[CAST('0.0.0.0/0'::text AS cidr)]::cidr[] AS text)	{0.0.0.0/0}
+SELECT CAST(ARRAY[CAST('{{"10.0.0.1/32"},{"10.0.0.0/8"}}'::text AS cidr[])]::cidr[] AS text)	{{{10.0.0.1/32},{10.0.0.0/8}}}
+SELECT CAST(ARRAY[CAST('0.0.0.0/0'::text AS cidr), NULL::cidr]::cidr[] AS text)	{0.0.0.0/0,NULL}
+SELECT CAST(ARRAY[CAST('[2:3][-1:0]={{"10.0.0.1/32","10.0.0.0/8"},{"::/0","0.0.0.0/0"}}'::text AS cidr[]), CAST('[2:3][-1:0]={{"10.0.0.1/32","10.0.0.0/8"},{"::/0","0.0.0.0/0"}}'::text AS cidr[])]::cidr[] AS text)	[1:2][2:3][-1:0]={{{10.0.0.1/32,10.0.0.0/8},{::/0,0.0.0.0/0}},{{10.0.0.1/32,10.0.0.0/8},{::/0,0.0.0.0/0}}}
+SELECT CAST(ARRAY[CAST('0.0.0.0/0'::text AS cidr), CAST('0.0.0.0/0'::text AS cidr), CAST('10.0.0.0/8'::text AS cidr)]::cidr[] AS text)	{0.0.0.0/0,0.0.0.0/0,10.0.0.0/8}
+SELECT CAST(ARRAY[CAST('[0:1]={"10.0.0.0/8","::/0"}'::text AS cidr[]), CAST('{"10.0.0.1/32"}'::text AS cidr[]), CAST('{{"10.0.0.1/32",NULL}}'::text AS cidr[])]::cidr[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[NULL::cidr, CAST('10.0.0.0/8'::text AS cidr), CAST('0.0.0.0/0'::text AS cidr), CAST('10.0.0.0/9'::text AS cidr)]::cidr[] AS text)	{NULL,10.0.0.0/8,0.0.0.0/0,10.0.0.0/9}
+SELECT CAST(ARRAY[]::cidr[] AS text)	{}
+SELECT CAST(ARRAY[CAST('::/0'::text AS cidr), CAST('10.0.0.1/32'::text AS cidr), CAST('0.0.0.0/0'::text AS cidr), CAST('::/0'::text AS cidr), NULL::cidr]::cidr[] AS text)	{::/0,10.0.0.1/32,0.0.0.0/0,::/0,NULL}
+SELECT CAST(ARRAY[NULL::cidr[]]::cidr[] AS text)	{}
+SELECT CAST(ARRAY[CAST('0.0.0.0/0'::text AS cidr), CAST('0.0.0.0/0'::text AS cidr), CAST('10.0.0.0/9'::text AS cidr), NULL::cidr, CAST('10.0.0.0/9'::text AS cidr), CAST('10.0.0.1/32'::text AS cidr)]::cidr[] AS text)	{0.0.0.0/0,0.0.0.0/0,10.0.0.0/9,NULL,10.0.0.0/9,10.0.0.1/32}
+SELECT CAST(ARRAY[CAST('{{{"10.0.0.1/32","10.0.0.0/8"},{"10.0.0.0/8","::/0"}},{{"::/0","10.0.0.0/9"},{NULL,"10.0.0.1/32"}}}'::text AS cidr[]), CAST('{{{"10.0.0.1/32","10.0.0.0/8"},{"10.0.0.0/8","::/0"}},{{"::/0","10.0.0.0/9"},{NULL,"10.0.0.1/32"}}}'::text AS cidr[])]::cidr[] AS text)	{{{{10.0.0.1/32,10.0.0.0/8},{10.0.0.0/8,::/0}},{{::/0,10.0.0.0/9},{NULL,10.0.0.1/32}}},{{{10.0.0.1/32,10.0.0.0/8},{10.0.0.0/8,::/0}},{{::/0,10.0.0.0/9},{NULL,10.0.0.1/32}}}}
+SELECT CAST(ARRAY[CAST('10.0.0.0/9'::text AS cidr), CAST('0.0.0.0/0'::text AS cidr), CAST('0.0.0.0/0'::text AS cidr), CAST('10.0.0.1/32'::text AS cidr), CAST('10.0.0.1/32'::text AS cidr), CAST('10.0.0.1/32'::text AS cidr), CAST('::/0'::text AS cidr)]::cidr[] AS text)	{10.0.0.0/9,0.0.0.0/0,0.0.0.0/0,10.0.0.1/32,10.0.0.1/32,10.0.0.1/32,::/0}
+SELECT CAST(ARRAY[CAST('[2:3][-1:0]={{"10.0.0.1/32","10.0.0.0/8"},{"::/0","0.0.0.0/0"}}'::text AS cidr[]), CAST('[2:3][-1:0]={{"10.0.0.1/32","10.0.0.0/8"},{"::/0","0.0.0.0/0"}}'::text AS cidr[]), CAST('{{"10.0.0.1/32","10.0.0.0/8"},{"::/0","10.0.0.0/9"}}'::text AS cidr[])]::cidr[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST((CAST('{}'::text AS cidr[]))['-1'::integer]['3'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"10.0.0.1/32","10.0.0.0/8"},{"::/0","0.0.0.0/0"}}'::text AS cidr[]))['-1'::integer:'-1'::integer]['1'::integer:]['-1'::integer:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{"0.0.0.0/0","10.0.0.0/9","::/0","10.0.0.0/8","10.0.0.1/32","10.0.0.1/32","10.0.0.0/8","::/0","10.0.0.0/9","0.0.0.0/0",NULL,"10.0.0.0/8","::/0"}'::text AS cidr[]))['-1'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"10.0.0.1/32"}'::text AS cidr[]))['-2'::integer:][:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('{{"10.0.0.1/32"},{"10.0.0.0/8"}}'::text AS cidr[]))['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"0.0.0.0/0","10.0.0.0/9","::/0","10.0.0.0/8","10.0.0.1/32","10.0.0.1/32","10.0.0.0/8","::/0","10.0.0.0/9","0.0.0.0/0",NULL,"10.0.0.0/8","::/0"}'::text AS cidr[]))[:'0'::integer] AS text)	{}
+SELECT CAST((NULL::cidr[])['1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"10.0.0.1/32","10.0.0.0/8"},{"::/0","10.0.0.0/9"}}'::text AS cidr[]))[:'1'::integer][:] AS text)	{{10.0.0.1/32,10.0.0.0/8}}
+SELECT CAST((CAST('{{"10.0.0.1/32","10.0.0.0/8"},{"::/0","10.0.0.0/9"}}'::text AS cidr[]))['2'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((NULL::cidr[])[:'2'::integer][:'-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS cidr[]))['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"10.0.0.1/32"},{"10.0.0.0/8"}}'::text AS cidr[]))[:] AS text)	{{10.0.0.1/32},{10.0.0.0/8}}
+SELECT CAST((CAST('{{"10.0.0.1/32","10.0.0.0/8"},{"::/0","10.0.0.0/9"}}'::text AS cidr[]))['1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS cidr[]))['0'::integer:][:'0'::integer] AS text)	{}
+SELECT CAST((CAST('[0:1]={"10.0.0.0/8","::/0"}'::text AS cidr[]))['3'::integer] AS text)	\\N
+SELECT CAST((NULL::cidr[])[:'3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"10.0.0.0/9",NULL,"10.0.0.1/32","10.0.0.1/32","0.0.0.0/0"}'::text AS cidr[]))['3'::integer] AS text)	10.0.0.1/32
+SELECT CAST((CAST('{{"10.0.0.1/32",NULL}}'::text AS cidr[]))[:] AS text)	{{10.0.0.1/32,NULL}}
+SELECT CAST((CAST('{{{"10.0.0.1/32","10.0.0.0/8"},{"10.0.0.0/8","::/0"}},{{"::/0","10.0.0.0/9"},{NULL,"10.0.0.1/32"}}}'::text AS cidr[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"10.0.0.1/32",NULL,"10.0.0.0/8"}'::text AS cidr[]))[:] AS text)	{10.0.0.1/32,NULL,10.0.0.0/8}
+SELECT CAST((CAST('[2:3][-1:0]={{"10.0.0.1/32","10.0.0.0/8"},{"::/0","0.0.0.0/0"}}'::text AS cidr[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS cidr[]))['-2'::integer:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{"::/0","::/0"}'::text AS cidr[]))['0'::integer]['-1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS cidr[]))['0'::integer:'0'::integer][:]['-2'::integer:'0'::integer] AS text)	{}
+SELECT CAST((NULL::cidr[])['3'::integer][NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{"10.0.0.1/32"}'::text AS cidr[]))[:'3'::integer]['0'::integer:NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{"::/0","::/0"}'::text AS cidr[]))['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"10.0.0.1/32"}'::text AS cidr[]))['0'::integer:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS cidr[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"::/0","::/0"}'::text AS cidr[]))['0'::integer:'3'::integer] AS text)	{::/0,::/0}
+SELECT CAST((CAST('{{"10.0.0.1/32",NULL}}'::text AS cidr[]))['-2'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"10.0.0.1/32","10.0.0.0/8"},{"::/0","0.0.0.0/0"}}'::text AS cidr[]))['-2'::integer:'-2'::integer][:] AS text)	{}
+SELECT CAST((CAST('{"10.0.0.1/32","10.0.0.0/8","::/0"}'::text AS cidr[]))['-1'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"10.0.0.1/32","10.0.0.0/8"},{"::/0","0.0.0.0/0"}}'::text AS cidr[]))['-1'::integer:]['-2'::integer:] AS text)	{{10.0.0.1/32,10.0.0.0/8},{::/0,0.0.0.0/0}}
+SELECT CAST((CAST('{NULL}'::text AS cidr[]))['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"10.0.0.1/32","10.0.0.0/8"},{"10.0.0.0/8","::/0"}},{{"::/0","10.0.0.0/9"},{NULL,"10.0.0.1/32"}}}'::text AS cidr[]))[:'-2'::integer] AS text)	{}
+SELECT CAST((NULL::cidr[])['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"10.0.0.1/32"},{"10.0.0.0/8"}}'::text AS cidr[]))[:] AS text)	{{10.0.0.1/32},{10.0.0.0/8}}
+SELECT CAST((CAST('{{"10.0.0.1/32"},{"10.0.0.0/8"}}'::text AS cidr[]))['1'::integer]['2'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"10.0.0.1/32","10.0.0.0/8"},{"10.0.0.0/8","::/0"}},{{"::/0","10.0.0.0/9"},{NULL,"10.0.0.1/32"}}}'::text AS cidr[]))[:][:]['1'::integer:'1'::integer] AS text)	{{{10.0.0.1/32},{10.0.0.0/8}},{{::/0},{NULL}}}
+SELECT CAST((CAST('{}'::text AS cidr[]))['0'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((NULL::cidr[])[:'0'::integer][:] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"10.0.0.0/8","::/0"}'::text AS cidr[]))['2'::integer]['-2'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"10.0.0.1/32",NULL,"10.0.0.0/8"}'::text AS cidr[]))['0'::integer:'2'::integer][:]['-2'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('{{"10.0.0.1/32"},{"10.0.0.0/8"}}'::text AS cidr[]))['0'::integer]['-1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"0.0.0.0/0","10.0.0.0/9","::/0","10.0.0.0/8","10.0.0.1/32","10.0.0.1/32","10.0.0.0/8","::/0","10.0.0.0/9","0.0.0.0/0",NULL,"10.0.0.0/8","::/0"}'::text AS cidr[]))[:'0'::integer][:'-1'::integer]['0'::integer:] AS text)	{}
+SELECT CAST((CAST('{"10.0.0.1/32","10.0.0.0/8","::/0"}'::text AS cidr[]))['3'::integer]['0'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"10.0.0.1/32",NULL,"10.0.0.0/8"}'::text AS cidr[]))[:'3'::integer][:'0'::integer]['-2'::integer:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{"10.0.0.1/32","10.0.0.0/8","::/0"}'::text AS cidr[]))['3'::integer] AS text)	::/0
+SELECT CAST((CAST('{{"10.0.0.1/32"},{"10.0.0.0/8"}}'::text AS cidr[]))['-2'::integer:'3'::integer] AS text)	{{10.0.0.1/32},{10.0.0.0/8}}
+SELECT CAST((CAST('{{{"10.0.0.1/32","10.0.0.0/8"},{"10.0.0.0/8","::/0"}},{{"::/0","10.0.0.0/9"},{NULL,"10.0.0.1/32"}}}'::text AS cidr[]))['2'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"0.0.0.0/0","10.0.0.0/9","::/0","10.0.0.0/8","10.0.0.1/32","10.0.0.1/32","10.0.0.0/8","::/0","10.0.0.0/9","0.0.0.0/0",NULL,"10.0.0.0/8","::/0"}'::text AS cidr[]))['0'::integer:'2'::integer]['1'::integer:] AS text)	{}
+SELECT CAST((CAST('{{"10.0.0.1/32"},{"10.0.0.0/8"}}'::text AS cidr[]))[NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{"::/0","::/0"}'::text AS cidr[]))['0'::integer:] AS text)	{::/0,::/0}
+SELECT CAST((CAST('{"10.0.0.1/32","10.0.0.0/8","::/0"}'::text AS cidr[]))[NULL::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"10.0.0.1/32","10.0.0.0/8"},{"10.0.0.0/8","::/0"}},{{"::/0","10.0.0.0/9"},{NULL,"10.0.0.1/32"}}}'::text AS cidr[]))[:NULL::integer][:] AS text)	\\N
+SELECT CAST((CAST('{"10.0.0.1/32","10.0.0.0/8","::/0"}'::text AS cidr[]))['0'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"10.0.0.1/32"}'::text AS cidr[]))['0'::integer:]['0'::integer:'3'::integer] AS text)	{}
+SELECT CAST((CAST('[2:3][-1:0]={{"10.0.0.1/32","10.0.0.0/8"},{"::/0","0.0.0.0/0"}}'::text AS cidr[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"10.0.0.0/9",NULL,"10.0.0.1/32","10.0.0.1/32","0.0.0.0/0"}'::text AS cidr[]))[:'3'::integer] AS text)	{10.0.0.0/9,NULL,10.0.0.1/32}
+SELECT CAST(ARRAY[]::macaddr[] AS text)	{}
+SELECT CAST(ARRAY[]::macaddr[] AS text)	{}
+SELECT CAST(ARRAY[CAST('00:00:00:00:00:01'::text AS macaddr)]::macaddr[] AS text)	{00:00:00:00:00:01}
+SELECT CAST(ARRAY[CAST('{{"08:00:2b:01:02:03"},{"00:00:00:00:00:00"}}'::text AS macaddr[])]::macaddr[] AS text)	{{{08:00:2b:01:02:03},{00:00:00:00:00:00}}}
+SELECT CAST(ARRAY[CAST('08:00:2b:01:02:03'::text AS macaddr), NULL::macaddr]::macaddr[] AS text)	{08:00:2b:01:02:03,NULL}
+SELECT CAST(ARRAY[CAST('{}'::text AS macaddr[]), CAST('{}'::text AS macaddr[])]::macaddr[] AS text)	{}
+SELECT CAST(ARRAY[CAST('ff:ff:ff:ff:ff:ff'::text AS macaddr), CAST('00:00:00:00:00:01'::text AS macaddr), CAST('00:00:00:00:00:01'::text AS macaddr)]::macaddr[] AS text)	{ff:ff:ff:ff:ff:ff,00:00:00:00:00:01,00:00:00:00:00:01}
+SELECT CAST(ARRAY[CAST('{}'::text AS macaddr[]), CAST('{}'::text AS macaddr[]), CAST('{}'::text AS macaddr[])]::macaddr[] AS text)	{}
+SELECT CAST(ARRAY[CAST('80:00:00:00:00:00'::text AS macaddr), CAST('08:00:2b:01:02:03'::text AS macaddr), CAST('08:00:2b:01:02:03'::text AS macaddr), CAST('80:00:00:00:00:00'::text AS macaddr)]::macaddr[] AS text)	{80:00:00:00:00:00,08:00:2b:01:02:03,08:00:2b:01:02:03,80:00:00:00:00:00}
+SELECT CAST(ARRAY[]::macaddr[] AS text)	{}
+SELECT CAST(ARRAY[NULL::macaddr, CAST('ff:ff:ff:ff:ff:ff'::text AS macaddr), CAST('80:00:00:00:00:00'::text AS macaddr), CAST('ff:ff:ff:ff:ff:ff'::text AS macaddr), CAST('00:00:00:00:00:01'::text AS macaddr)]::macaddr[] AS text)	{NULL,ff:ff:ff:ff:ff:ff,80:00:00:00:00:00,ff:ff:ff:ff:ff:ff,00:00:00:00:00:01}
+SELECT CAST(ARRAY[CAST('{"08:00:2b:01:02:03"}'::text AS macaddr[])]::macaddr[] AS text)	{{08:00:2b:01:02:03}}
+SELECT CAST(ARRAY[CAST('ff:ff:ff:ff:ff:ff'::text AS macaddr), CAST('00:00:00:00:00:01'::text AS macaddr), NULL::macaddr, CAST('08:00:2b:01:02:03'::text AS macaddr), CAST('00:00:00:00:00:00'::text AS macaddr), CAST('ff:ff:ff:ff:ff:ff'::text AS macaddr)]::macaddr[] AS text)	{ff:ff:ff:ff:ff:ff,00:00:00:00:00:01,NULL,08:00:2b:01:02:03,00:00:00:00:00:00,ff:ff:ff:ff:ff:ff}
+SELECT CAST(ARRAY[CAST('{"80:00:00:00:00:00",NULL,"08:00:2b:01:02:03","08:00:2b:01:02:03","00:00:00:00:00:01"}'::text AS macaddr[]), CAST('{"80:00:00:00:00:00",NULL,"08:00:2b:01:02:03","08:00:2b:01:02:03","00:00:00:00:00:01"}'::text AS macaddr[])]::macaddr[] AS text)	{{80:00:00:00:00:00,NULL,08:00:2b:01:02:03,08:00:2b:01:02:03,00:00:00:00:00:01},{80:00:00:00:00:00,NULL,08:00:2b:01:02:03,08:00:2b:01:02:03,00:00:00:00:00:01}}
+SELECT CAST(ARRAY[CAST('00:00:00:00:00:00'::text AS macaddr), CAST('08:00:2b:01:02:03'::text AS macaddr), CAST('80:00:00:00:00:00'::text AS macaddr), CAST('00:00:00:00:00:00'::text AS macaddr), CAST('ff:ff:ff:ff:ff:ff'::text AS macaddr), NULL::macaddr, CAST('08:00:2b:01:02:03'::text AS macaddr)]::macaddr[] AS text)	{00:00:00:00:00:00,08:00:2b:01:02:03,80:00:00:00:00:00,00:00:00:00:00:00,ff:ff:ff:ff:ff:ff,NULL,08:00:2b:01:02:03}
+SELECT CAST(ARRAY[CAST('{}'::text AS macaddr[]), CAST('{}'::text AS macaddr[]), CAST('{"08:00:2b:01:02:03"}'::text AS macaddr[])]::macaddr[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST((CAST('[0:1]={"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}'::text AS macaddr[]))['1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"00:00:00:00:00:01","80:00:00:00:00:00","ff:ff:ff:ff:ff:ff","00:00:00:00:00:00","08:00:2b:01:02:03","08:00:2b:01:02:03","00:00:00:00:00:00","ff:ff:ff:ff:ff:ff","80:00:00:00:00:00","00:00:00:00:00:01",NULL,"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}'::text AS macaddr[]))[:'1'::integer]['-2'::integer:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{"08:00:2b:01:02:03"}'::text AS macaddr[]))['2'::integer]['1'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"ff:ff:ff:ff:ff:ff","ff:ff:ff:ff:ff:ff"}'::text AS macaddr[]))['-1'::integer:]['1'::integer:]['0'::integer:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{{"08:00:2b:01:02:03",NULL}}'::text AS macaddr[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS macaddr[]))['0'::integer:] AS text)	{NULL}
+SELECT CAST((CAST('{"80:00:00:00:00:00",NULL,"08:00:2b:01:02:03","08:00:2b:01:02:03","00:00:00:00:00:01"}'::text AS macaddr[]))[NULL::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS macaddr[]))['-1'::integer:]['-1'::integer:] AS text)	{}
+SELECT CAST((NULL::macaddr[])['0'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS macaddr[]))['-2'::integer:'0'::integer][:'-2'::integer] AS text)	{}
+SELECT CAST((CAST('{"08:00:2b:01:02:03"}'::text AS macaddr[]))['-2'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((NULL::macaddr[])['1'::integer:'-2'::integer][:] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS macaddr[]))['-2'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"80:00:00:00:00:00",NULL,"08:00:2b:01:02:03","08:00:2b:01:02:03","00:00:00:00:00:01"}'::text AS macaddr[]))[:'-2'::integer]['-1'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('{{"08:00:2b:01:02:03","00:00:00:00:00:00"},{"ff:ff:ff:ff:ff:ff","80:00:00:00:00:00"}}'::text AS macaddr[]))[NULL::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"08:00:2b:01:02:03",NULL,"00:00:00:00:00:00"}'::text AS macaddr[]))['-1'::integer:] AS text)	{NULL,00:00:00:00:00:00}
+SELECT CAST((CAST('{"00:00:00:00:00:01","80:00:00:00:00:00","ff:ff:ff:ff:ff:ff","00:00:00:00:00:00","08:00:2b:01:02:03","08:00:2b:01:02:03","00:00:00:00:00:00","ff:ff:ff:ff:ff:ff","80:00:00:00:00:00","00:00:00:00:00:01",NULL,"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}'::text AS macaddr[]))['3'::integer]['3'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((NULL::macaddr[])['1'::integer:'3'::integer]['0'::integer:'3'::integer][:'-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"ff:ff:ff:ff:ff:ff","ff:ff:ff:ff:ff:ff"}'::text AS macaddr[]))['-1'::integer][NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"08:00:2b:01:02:03","00:00:00:00:00:00"},{"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}},{{"ff:ff:ff:ff:ff:ff","80:00:00:00:00:00"},{NULL,"08:00:2b:01:02:03"}}}'::text AS macaddr[]))[:'-1'::integer][:] AS text)	{}
+SELECT CAST((CAST('{{{"08:00:2b:01:02:03","00:00:00:00:00:00"},{"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}},{{"ff:ff:ff:ff:ff:ff","80:00:00:00:00:00"},{NULL,"08:00:2b:01:02:03"}}}'::text AS macaddr[]))['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS macaddr[]))['0'::integer:'1'::integer] AS text)	{NULL}
+SELECT CAST((CAST('{{"08:00:2b:01:02:03"},{"00:00:00:00:00:00"}}'::text AS macaddr[]))['2'::integer]['3'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"08:00:2b:01:02:03","00:00:00:00:00:00"},{"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}},{{"ff:ff:ff:ff:ff:ff","80:00:00:00:00:00"},{NULL,"08:00:2b:01:02:03"}}}'::text AS macaddr[]))[:'2'::integer]['0'::integer:'3'::integer][:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('[0:1]={"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}'::text AS macaddr[]))['2'::integer]['3'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"80:00:00:00:00:00",NULL,"08:00:2b:01:02:03","08:00:2b:01:02:03","00:00:00:00:00:01"}'::text AS macaddr[]))[:]['-1'::integer:][:] AS text)	{}
+SELECT CAST((CAST('{}'::text AS macaddr[]))['-1'::integer]['3'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"08:00:2b:01:02:03",NULL,"00:00:00:00:00:00"}'::text AS macaddr[]))['-2'::integer:'-1'::integer]['1'::integer:'3'::integer]['-1'::integer:] AS text)	{}
+SELECT CAST((CAST('{"80:00:00:00:00:00",NULL,"08:00:2b:01:02:03","08:00:2b:01:02:03","00:00:00:00:00:01"}'::text AS macaddr[]))['-2'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS macaddr[]))[:'-2'::integer]['-2'::integer:'1'::integer] AS text)	{}
+SELECT CAST((CAST('{"80:00:00:00:00:00",NULL,"08:00:2b:01:02:03","08:00:2b:01:02:03","00:00:00:00:00:01"}'::text AS macaddr[]))['-2'::integer]['-1'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"08:00:2b:01:02:03",NULL,"00:00:00:00:00:00"}'::text AS macaddr[]))[:'-2'::integer]['1'::integer:'-1'::integer][:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('{{"08:00:2b:01:02:03"},{"00:00:00:00:00:00"}}'::text AS macaddr[]))['0'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((NULL::macaddr[])[:'0'::integer]['0'::integer:] AS text)	\\N
+SELECT CAST((CAST('{"08:00:2b:01:02:03"}'::text AS macaddr[]))['-1'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"ff:ff:ff:ff:ff:ff","ff:ff:ff:ff:ff:ff"}'::text AS macaddr[]))[:][:] AS text)	{}
+SELECT CAST((CAST('[0:1]={"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}'::text AS macaddr[]))['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS macaddr[]))['-1'::integer:] AS text)	{}
+SELECT CAST((CAST('{{{"08:00:2b:01:02:03","00:00:00:00:00:00"},{"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}},{{"ff:ff:ff:ff:ff:ff","80:00:00:00:00:00"},{NULL,"08:00:2b:01:02:03"}}}'::text AS macaddr[]))['3'::integer]['2'::integer][NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{{"08:00:2b:01:02:03"},{"00:00:00:00:00:00"}}'::text AS macaddr[]))[:][:][:] AS text)	{}
+SELECT CAST((CAST('{{{"08:00:2b:01:02:03","00:00:00:00:00:00"},{"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}},{{"ff:ff:ff:ff:ff:ff","80:00:00:00:00:00"},{NULL,"08:00:2b:01:02:03"}}}'::text AS macaddr[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"08:00:2b:01:02:03","00:00:00:00:00:00"},{"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}},{{"ff:ff:ff:ff:ff:ff","80:00:00:00:00:00"},{NULL,"08:00:2b:01:02:03"}}}'::text AS macaddr[]))[:'3'::integer] AS text)	{{{08:00:2b:01:02:03,00:00:00:00:00:00},{00:00:00:00:00:00,ff:ff:ff:ff:ff:ff}},{{ff:ff:ff:ff:ff:ff,80:00:00:00:00:00},{NULL,08:00:2b:01:02:03}}}
+SELECT CAST((CAST('{"08:00:2b:01:02:03","00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}'::text AS macaddr[]))['1'::integer] AS text)	08:00:2b:01:02:03
+SELECT CAST((CAST('[2:3][-1:0]={{"08:00:2b:01:02:03","00:00:00:00:00:00"},{"ff:ff:ff:ff:ff:ff","00:00:00:00:00:01"}}'::text AS macaddr[]))['-1'::integer:'1'::integer] AS text)	{}
+SELECT CAST((CAST('[2:3][-1:0]={{"08:00:2b:01:02:03","00:00:00:00:00:00"},{"ff:ff:ff:ff:ff:ff","00:00:00:00:00:01"}}'::text AS macaddr[]))['0'::integer]['-2'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"08:00:2b:01:02:03",NULL,"00:00:00:00:00:00"}'::text AS macaddr[]))[:'0'::integer][:'-2'::integer]['0'::integer:] AS text)	{}
+SELECT CAST((NULL::macaddr[])['2'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"ff:ff:ff:ff:ff:ff","ff:ff:ff:ff:ff:ff"}'::text AS macaddr[]))[:'2'::integer][:] AS text)	{}
+SELECT CAST((CAST('{"00:00:00:00:00:01","80:00:00:00:00:00","ff:ff:ff:ff:ff:ff","00:00:00:00:00:00","08:00:2b:01:02:03","08:00:2b:01:02:03","00:00:00:00:00:00","ff:ff:ff:ff:ff:ff","80:00:00:00:00:00","00:00:00:00:00:01",NULL,"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}'::text AS macaddr[]))['-1'::integer][NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{"08:00:2b:01:02:03"}'::text AS macaddr[]))['1'::integer:'-1'::integer]['1'::integer:] AS text)	{}
+SELECT CAST((CAST('{{"08:00:2b:01:02:03",NULL}}'::text AS macaddr[]))[NULL::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"00:00:00:00:00:01","80:00:00:00:00:00","ff:ff:ff:ff:ff:ff","00:00:00:00:00:00","08:00:2b:01:02:03","08:00:2b:01:02:03","00:00:00:00:00:00","ff:ff:ff:ff:ff:ff","80:00:00:00:00:00","00:00:00:00:00:01",NULL,"00:00:00:00:00:00","ff:ff:ff:ff:ff:ff"}'::text AS macaddr[]))['0'::integer:][:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{{"08:00:2b:01:02:03",NULL}}'::text AS macaddr[]))['-1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"08:00:2b:01:02:03",NULL}}'::text AS macaddr[]))[:]['1'::integer:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{"08:00:2b:01:02:03"}'::text AS macaddr[]))['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS macaddr[]))['0'::integer:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS macaddr[]))['3'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"80:00:00:00:00:00",NULL,"08:00:2b:01:02:03","08:00:2b:01:02:03","00:00:00:00:00:01"}'::text AS macaddr[]))[:'3'::integer][:] AS text)	{}
+SELECT CAST((NULL::macaddr[])['-1'::integer]['3'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"08:00:2b:01:02:03",NULL}}'::text AS macaddr[]))[:'-1'::integer]['0'::integer:][:'2'::integer] AS text)	{}
+SELECT CAST(ARRAY[]::macaddr8[] AS text)	{}
+SELECT CAST(ARRAY[]::macaddr8[] AS text)	{}
+SELECT CAST(ARRAY[CAST('08:00:2b:ff:fe:01:02:03'::text AS macaddr8)]::macaddr8[] AS text)	{08:00:2b:ff:fe:01:02:03}
+SELECT CAST(ARRAY[CAST('{"08:00:2b:ff:fe:01:02:03"}'::text AS macaddr8[])]::macaddr8[] AS text)	{{08:00:2b:ff:fe:01:02:03}}
+SELECT CAST(ARRAY[NULL::macaddr8, CAST('ff:ff:ff:ff:ff:ff:ff:ff'::text AS macaddr8)]::macaddr8[] AS text)	{NULL,ff:ff:ff:ff:ff:ff:ff:ff}
+SELECT CAST(ARRAY[CAST('{{"08:00:2b:ff:fe:01:02:03",NULL}}'::text AS macaddr8[]), CAST('{{"08:00:2b:ff:fe:01:02:03",NULL}}'::text AS macaddr8[])]::macaddr8[] AS text)	{{{08:00:2b:ff:fe:01:02:03,NULL}},{{08:00:2b:ff:fe:01:02:03,NULL}}}
+SELECT CAST(ARRAY[CAST('00:00:00:00:00:00:00:00'::text AS macaddr8), CAST('08:00:2b:ff:fe:01:02:03'::text AS macaddr8), CAST('00:00:00:00:00:00:00:01'::text AS macaddr8)]::macaddr8[] AS text)	{00:00:00:00:00:00:00:00,08:00:2b:ff:fe:01:02:03,00:00:00:00:00:00:00:01}
+SELECT CAST(ARRAY[NULL::macaddr8[], NULL::macaddr8[], CAST('{"08:00:2b:ff:fe:01:02:03"}'::text AS macaddr8[])]::macaddr8[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[CAST('80:00:00:00:00:00:00:00'::text AS macaddr8), CAST('80:00:00:00:00:00:00:00'::text AS macaddr8), CAST('ff:ff:ff:ff:ff:ff:ff:ff'::text AS macaddr8), NULL::macaddr8]::macaddr8[] AS text)	{80:00:00:00:00:00:00:00,80:00:00:00:00:00:00:00,ff:ff:ff:ff:ff:ff:ff:ff,NULL}
+SELECT CAST(ARRAY[]::macaddr8[] AS text)	{}
+SELECT CAST(ARRAY[CAST('80:00:00:00:00:00:00:00'::text AS macaddr8), CAST('00:00:00:00:00:00:00:00'::text AS macaddr8), CAST('00:00:00:00:00:00:00:00'::text AS macaddr8), NULL::macaddr8, CAST('08:00:2b:ff:fe:01:02:03'::text AS macaddr8)]::macaddr8[] AS text)	{80:00:00:00:00:00:00:00,00:00:00:00:00:00:00:00,00:00:00:00:00:00:00:00,NULL,08:00:2b:ff:fe:01:02:03}
+SELECT CAST(ARRAY[CAST('{{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00"}}'::text AS macaddr8[])]::macaddr8[] AS text)	{{{08:00:2b:ff:fe:01:02:03,00:00:00:00:00:00:00:00},{ff:ff:ff:ff:ff:ff:ff:ff,80:00:00:00:00:00:00:00}}}
+SELECT CAST(ARRAY[NULL::macaddr8, CAST('00:00:00:00:00:00:00:01'::text AS macaddr8), CAST('00:00:00:00:00:00:00:01'::text AS macaddr8), CAST('80:00:00:00:00:00:00:00'::text AS macaddr8), CAST('80:00:00:00:00:00:00:00'::text AS macaddr8), CAST('00:00:00:00:00:00:00:01'::text AS macaddr8)]::macaddr8[] AS text)	{NULL,00:00:00:00:00:00:00:01,00:00:00:00:00:00:00:01,80:00:00:00:00:00:00:00,80:00:00:00:00:00:00:00,00:00:00:00:00:00:00:01}
+SELECT CAST(ARRAY[CAST('{{"08:00:2b:ff:fe:01:02:03"},{"00:00:00:00:00:00:00:00"}}'::text AS macaddr8[]), CAST('{{"08:00:2b:ff:fe:01:02:03"},{"00:00:00:00:00:00:00:00"}}'::text AS macaddr8[])]::macaddr8[] AS text)	{{{08:00:2b:ff:fe:01:02:03},{00:00:00:00:00:00:00:00}},{{08:00:2b:ff:fe:01:02:03},{00:00:00:00:00:00:00:00}}}
+SELECT CAST(ARRAY[CAST('00:00:00:00:00:00:00:00'::text AS macaddr8), CAST('80:00:00:00:00:00:00:00'::text AS macaddr8), CAST('08:00:2b:ff:fe:01:02:03'::text AS macaddr8), CAST('00:00:00:00:00:00:00:00'::text AS macaddr8), CAST('08:00:2b:ff:fe:01:02:03'::text AS macaddr8), NULL::macaddr8, CAST('00:00:00:00:00:00:00:01'::text AS macaddr8)]::macaddr8[] AS text)	{00:00:00:00:00:00:00:00,80:00:00:00:00:00:00:00,08:00:2b:ff:fe:01:02:03,00:00:00:00:00:00:00:00,08:00:2b:ff:fe:01:02:03,NULL,00:00:00:00:00:00:00:01}
+SELECT CAST(ARRAY[CAST('{{{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}},{{"ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00"},{NULL,"08:00:2b:ff:fe:01:02:03"}}}'::text AS macaddr8[]), CAST('{{"08:00:2b:ff:fe:01:02:03",NULL}}'::text AS macaddr8[]), CAST('{{"08:00:2b:ff:fe:01:02:03",NULL}}'::text AS macaddr8[])]::macaddr8[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST((CAST('{"08:00:2b:ff:fe:01:02:03"}'::text AS macaddr8[]))['2'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"08:00:2b:ff:fe:01:02:03",NULL}}'::text AS macaddr8[]))[:'2'::integer][:'2'::integer] AS text)	{{08:00:2b:ff:fe:01:02:03,NULL}}
+SELECT CAST((CAST('{NULL}'::text AS macaddr8[]))['-2'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS macaddr8[]))[:]['-1'::integer:] AS text)	{}
+SELECT CAST((CAST('{{"08:00:2b:ff:fe:01:02:03"},{"00:00:00:00:00:00:00:00"}}'::text AS macaddr8[]))['1'::integer]['3'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"00:00:00:00:00:00:00:01","80:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff","00:00:00:00:00:00:00:00","08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00","00:00:00:00:00:00:00:01",NULL,"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))[:][:'3'::integer]['0'::integer:'1'::integer] AS text)	{}
+SELECT CAST((CAST('{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))[NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{{"08:00:2b:ff:fe:01:02:03"},{"00:00:00:00:00:00:00:00"}}'::text AS macaddr8[]))[:] AS text)	{{08:00:2b:ff:fe:01:02:03},{00:00:00:00:00:00:00:00}}
+SELECT CAST((CAST('[0:1]={"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['2'::integer]['0'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"80:00:00:00:00:00:00:00",NULL,"08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:01"}'::text AS macaddr8[]))[:][:][:] AS text)	{}
+SELECT CAST((CAST('[2:3][-1:0]={{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"ff:ff:ff:ff:ff:ff:ff:ff","00:00:00:00:00:00:00:01"}}'::text AS macaddr8[]))['1'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"ff:ff:ff:ff:ff:ff:ff:ff","00:00:00:00:00:00:00:01"}}'::text AS macaddr8[]))[:]['1'::integer:] AS text)	{}
+SELECT CAST((NULL::macaddr8[])['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['-2'::integer:] AS text)	{08:00:2b:ff:fe:01:02:03,00:00:00:00:00:00:00:00,ff:ff:ff:ff:ff:ff:ff:ff}
+SELECT CAST((CAST('[2:3][-1:0]={{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"ff:ff:ff:ff:ff:ff:ff:ff","00:00:00:00:00:00:00:01"}}'::text AS macaddr8[]))['2'::integer]['-1'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00"}}'::text AS macaddr8[]))['1'::integer:'2'::integer][:][:'2'::integer] AS text)	{}
+SELECT CAST((CAST('[0:1]={"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['1'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"08:00:2b:ff:fe:01:02:03"}'::text AS macaddr8[]))['-1'::integer:][:'1'::integer] AS text)	{}
+SELECT CAST((CAST('{{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00"}}'::text AS macaddr8[]))['1'::integer]['1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}},{{"ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00"},{NULL,"08:00:2b:ff:fe:01:02:03"}}}'::text AS macaddr8[]))['-2'::integer:'1'::integer][:'1'::integer][:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{"00:00:00:00:00:00:00:01","80:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff","00:00:00:00:00:00:00:00","08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00","00:00:00:00:00:00:00:01",NULL,"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['-2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"ff:ff:ff:ff:ff:ff:ff:ff","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))[:]['1'::integer:] AS text)	{}
+SELECT CAST((CAST('{{"08:00:2b:ff:fe:01:02:03"},{"00:00:00:00:00:00:00:00"}}'::text AS macaddr8[]))['3'::integer]['0'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((NULL::macaddr8[])[:]['-1'::integer:'0'::integer]['-1'::integer:'-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"80:00:00:00:00:00:00:00",NULL,"08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:01"}'::text AS macaddr8[]))['2'::integer]['2'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}},{{"ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00"},{NULL,"08:00:2b:ff:fe:01:02:03"}}}'::text AS macaddr8[]))['-1'::integer:]['0'::integer:'2'::integer]['-1'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('[-2:0]={"08:00:2b:ff:fe:01:02:03",NULL,"00:00:00:00:00:00:00:00"}'::text AS macaddr8[]))['3'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS macaddr8[]))[:]['-1'::integer:] AS text)	{}
+SELECT CAST((CAST('{"ff:ff:ff:ff:ff:ff:ff:ff","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['-2'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"ff:ff:ff:ff:ff:ff:ff:ff","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['-2'::integer:][:] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS macaddr8[]))['-1'::integer] AS text)	\\N
+SELECT CAST((NULL::macaddr8[])['-2'::integer:] AS text)	\\N
+SELECT CAST((CAST('{"80:00:00:00:00:00:00:00",NULL,"08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:01"}'::text AS macaddr8[]))['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['0'::integer:] AS text)	{08:00:2b:ff:fe:01:02:03,00:00:00:00:00:00:00:00,ff:ff:ff:ff:ff:ff:ff:ff}
+SELECT CAST((CAST('{{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00"}}'::text AS macaddr8[]))['-2'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"08:00:2b:ff:fe:01:02:03"},{"00:00:00:00:00:00:00:00"}}'::text AS macaddr8[]))['0'::integer:]['1'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('[0:1]={"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['1'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"08:00:2b:ff:fe:01:02:03"}'::text AS macaddr8[]))['0'::integer:][:'2'::integer] AS text)	{}
+SELECT CAST((CAST('{"08:00:2b:ff:fe:01:02:03"}'::text AS macaddr8[]))['2'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['-2'::integer:]['-2'::integer:] AS text)	{}
+SELECT CAST((CAST('[2:3][-1:0]={{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"ff:ff:ff:ff:ff:ff:ff:ff","00:00:00:00:00:00:00:01"}}'::text AS macaddr8[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))[:] AS text)	{00:00:00:00:00:00:00:00,ff:ff:ff:ff:ff:ff:ff:ff}
+SELECT CAST((NULL::macaddr8[])['-1'::integer]['1'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((NULL::macaddr8[])['1'::integer:]['0'::integer:'1'::integer][:] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['-2'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"80:00:00:00:00:00:00:00",NULL,"08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:01"}'::text AS macaddr8[]))['1'::integer:][:'1'::integer] AS text)	{}
+SELECT CAST((CAST('{{"08:00:2b:ff:fe:01:02:03",NULL}}'::text AS macaddr8[]))['0'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"00:00:00:00:00:00:00:01","80:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff","00:00:00:00:00:00:00:00","08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00","00:00:00:00:00:00:00:01",NULL,"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['-1'::integer:'0'::integer]['-2'::integer:] AS text)	{}
+SELECT CAST((CAST('{"80:00:00:00:00:00:00:00",NULL,"08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:01"}'::text AS macaddr8[]))['0'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"00:00:00:00:00:00:00:01","80:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff","00:00:00:00:00:00:00:00","08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00","00:00:00:00:00:00:00:01",NULL,"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))[:'0'::integer][:'3'::integer] AS text)	{}
+SELECT CAST((CAST('[0:1]={"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['-1'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS macaddr8[]))['-2'::integer:][:'2'::integer] AS text)	{}
+SELECT CAST((CAST('{"08:00:2b:ff:fe:01:02:03"}'::text AS macaddr8[]))['-1'::integer]['2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"80:00:00:00:00:00:00:00",NULL,"08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:01"}'::text AS macaddr8[]))[:'-1'::integer][:]['0'::integer:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{"00:00:00:00:00:00:00:01","80:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff","00:00:00:00:00:00:00:00","08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00","00:00:00:00:00:00:00:01",NULL,"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['3'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS macaddr8[]))[:]['0'::integer:] AS text)	{}
+SELECT CAST((CAST('{{{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}},{{"ff:ff:ff:ff:ff:ff:ff:ff","80:00:00:00:00:00:00:00"},{NULL,"08:00:2b:ff:fe:01:02:03"}}}'::text AS macaddr8[]))['1'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"80:00:00:00:00:00:00:00",NULL,"08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:01"}'::text AS macaddr8[]))['1'::integer:][:] AS text)	{}
+SELECT CAST((CAST('{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['1'::integer] AS text)	08:00:2b:ff:fe:01:02:03
+SELECT CAST((CAST('{"ff:ff:ff:ff:ff:ff:ff:ff","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['-1'::integer:'1'::integer] AS text)	{ff:ff:ff:ff:ff:ff:ff:ff}

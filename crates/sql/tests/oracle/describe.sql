@@ -227,6 +227,8 @@ select a from t where a = $1
 --# describe
 select a from t where a = $1 and b = $2
 --# describe
+select text($1)
+--# describe
 select $1::int
 --# describe
 select $1::text, $2::numeric(5,2)

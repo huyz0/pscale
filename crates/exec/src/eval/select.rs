@@ -37,7 +37,7 @@ fn tests<'e>(e: &'e Expr, batch: &Batch, out: &mut [Option<Test<'e>>; 8]) -> Opt
         let fits = match (&batch.columns[col].values, value) {
             (Values::I16(_), Datum::Int2(_))
             | (Values::I32(_), Datum::Int4(_) | Datum::Date(_))
-            | (Values::I64(_), Datum::Int8(_) | Datum::Oid(_))
+            | (Values::I64(_), Datum::Int8(_) | Datum::Oid(_) | Datum::Word(..))
             | (Values::I64(_), Datum::Time(_) | Datum::Timestamp(_) | Datum::TimestampTz(_))
             | (Values::U128(_), Datum::Uuid(_) | Datum::TimeTz(_)) => true,
             (Values::F32(_), Datum::Float4(x)) => !x.is_nan(),
@@ -116,7 +116,11 @@ fn run(
         (Values::I32(v), Datum::Int4(x) | Datum::Date(x)) => ints(t.op, v, *x, valid, first, out),
         (
             Values::I64(v),
-            Datum::Int8(x) | Datum::Time(x) | Datum::Timestamp(x) | Datum::TimestampTz(x),
+            Datum::Int8(x)
+            | Datum::Time(x)
+            | Datum::Timestamp(x)
+            | Datum::TimestampTz(x)
+            | Datum::Word(_, x),
         ) => ints(t.op, v, *x, valid, first, out),
         (Values::I64(v), Datum::Oid(x)) => ints(t.op, v, i64::from(*x), valid, first, out),
         (Values::U128(v), Datum::Uuid(x)) => {

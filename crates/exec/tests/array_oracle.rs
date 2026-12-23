@@ -93,11 +93,12 @@ fn kinds() -> impl Iterator<Item = TypeKind> {
     kinds.filter(|k| k.array().is_some() && k.is_comparable())
 }
 
-/// What draws the cases of a kind: `jsonb` came later, and has its own, so
+/// What draws the cases of a kind: those that came later have their own, so
 /// that the cases of the others stay what they were.
 fn drawn<'a>(k: TypeKind, rng: &'a mut Rng, own: &'a mut Rng) -> &'a mut Rng {
+    use TypeKind::{Cidr, Inet, Jsonb, Macaddr, Macaddr8};
     match k {
-        TypeKind::Jsonb => own,
+        Jsonb | Inet | Cidr | Macaddr | Macaddr8 => own,
         _ => rng,
     }
 }
@@ -455,7 +456,15 @@ fn functions_match_recorded_postgres() {
                     "arrayoverlap" | "arraycontains" | "arraycontained" => SqlType::BOOL,
                     _ => SqlType::INT4,
                 };
-                out.push(call(ArrayOp::Call(f), args, ty));
+                // Postgres's `width_bucket` takes values to follow each other without the bytes
+                // that align them, so of several that need some it compares garbage.
+                let garbage = f.name() == "width_bucket"
+                    && k == TypeKind::Macaddr
+                    && matches!(&args[1], Expr::Cast { arg, .. } if matches!(&**arg,
+                        Expr::Literal { value: Datum::Text(s), .. } if s.contains(',')));
+                if !garbage {
+                    out.push(call(ArrayOp::Call(f), args, ty));
+                }
             }
         }
     }
