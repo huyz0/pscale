@@ -156,3 +156,32 @@ fn a_write_prepared_under_another_search_path_leaves_its_table_alone() {
     assert!(answer.contains("42P01"), "{answer}");
     assert_eq!(ask(&mut b, "commit"), "");
 }
+
+/// With one snapshot for the transaction a prepared write takes it first, as Postgres does, and
+/// then waits for its table: what whoever held that changed meanwhile fails it.
+#[test]
+fn a_prepared_write_with_one_snapshot_looks_before_it_waits_for_its_table() {
+    let server = server::start(Settings::default());
+    let (mut a, mut b) = (login(&server), login(&server));
+    let made = "create table t (k int primary key, v int); insert into t values (1, 0)";
+    assert_eq!(ask(&mut a, made), "");
+    a.send(b'P', b"w\0update t set v = v + 1 where k = 1\0\0\0");
+    a.send(b'S', b"");
+    a.until_ready();
+    // Whether it waits already nobody says, so it gets longer each time.
+    let fails = (0..10).any(|i| {
+        let begin = "begin isolation level repeatable read";
+        assert_eq!(ask(&mut a, begin), "");
+        let held = format!("begin; create index i{i} on t (v); update t set v = {i} where k = 1");
+        assert_eq!(ask(&mut b, &held), "");
+        a.send(b'B', b"\0w\0\0\0\0\0\0\0");
+        a.send(b'E', &[0; 5]);
+        a.send(b'S', b"");
+        std::thread::sleep(Duration::from_millis(10 << i));
+        assert_eq!(ask(&mut b, "commit"), "");
+        let answer = a.until_ready().join("; ");
+        ask(&mut a, "rollback");
+        answer.contains("40001")
+    });
+    assert!(fails, "it saw what was committed while it waited");
+}

@@ -152,6 +152,7 @@ fn no_database_is_made_while_nobody_has_the_directory() {
         "create database b with anchor = 2",
         "CREATE DATABASE",
     );
+    ok(&mut c, "create database new", "CREATE DATABASE");
     let mut c = nodes.client_of(3, "b");
     nodes.stop(1);
     // The other voter, if it led, does so until its lease is over: what it was asked for in that time
@@ -170,9 +171,15 @@ fn no_database_is_made_while_nobody_has_the_directory() {
     create(&mut c);
     let e = c.until_ready();
     assert!(e[0].contains("55000") && e[1] == "ready I", "{e:?}");
+    // Nor is one found that nobody asked this node for: its client waits.
+    let at = nodes.address(3);
+    let new = std::thread::spawn(move || Client::login(&at, &[("database", "new")]));
     create(&mut c);
+    std::thread::sleep(Duration::from_millis(200));
     nodes.start(1);
     assert_eq!(c.until_ready(), ["done CREATE DATABASE", "ready I"]);
+    let new = new.join().unwrap();
+    assert_eq!(rows(&mut new.unwrap(), "select 1"), ["1"]);
 }
 
 /// Made at the same time by sessions of other groups while the directory's leader is lost, databases

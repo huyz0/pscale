@@ -231,8 +231,14 @@ fn a_prepared_statement_of_one_row_sees_what_was_there_once_its_table_was_locked
     let mut w = nodes.client_of(leads, "o");
     let add = "update t set n = n + 1 where a = $1 and b = 5";
     let see = "select b, n from t where a = $1";
-    prepare(&mut w, &[add, see, "delete from t where a = $1"]);
+    let other = "update t set n = (select max(b) from t where a = 2) where a = $1";
+    prepare(&mut w, &[add, see, "delete from t where a = $1", other]);
     assert_eq!(run(&mut w, 0, 1), ["done UPDATE 0"]);
+    // Another row of the table is not the one that was asked for.
+    done(&mut c, "insert into t values (2, 7, 0)");
+    assert_eq!(run(&mut w, 3, 1), ["done UPDATE 1"]);
+    assert_eq!(run(&mut w, 1, 1), ["row 1 | 7", "done SELECT 1"]);
+    done(&mut c, "update t set n = 0 where a = 1");
 
     // The one before it in the queue for the table waits for a commit, and changes nothing.
     done(&mut c, "begin");
@@ -264,4 +270,51 @@ fn a_prepared_statement_of_one_row_sees_what_was_there_once_its_table_was_locked
     assert_eq!(by[1], "row 1", "{by:?}");
     assert_eq!(run(&mut w, 2, 1), ["done DELETE 1"]);
     assert_eq!(run(&mut w, 1, 1), ["done SELECT 0"]);
+}
+
+/// The node that leads a table's group goes down inside a transaction: the client hears `40001`, its
+/// session goes on, and what the transaction wrote and locked there is gone.
+#[test]
+fn a_block_whose_table_lost_its_node_fails_and_the_session_goes_on() {
+    let mut nodes = Nodes::spread("tables-lost");
+    let mut c = nodes.client_of(1, "o");
+    for g in 1..=3 {
+        let sql = format!("create table t{g} (n int) with (pscale.group = {g})");
+        done(&mut c, &sql);
+        done(&mut c, &format!("insert into t{g} values (0)"));
+    }
+    // Another node leads it than the database.
+    let (g, theirs) = (0..20)
+        .find_map(|_| {
+            let home = nodes.leader_of(1);
+            let found = (2..=3).map(|g| (g, nodes.leader_of(g)));
+            let found = found.into_iter().find(|(_, n)| *n != home);
+            if found.is_none() {
+                nodes.stop(home);
+                nodes.leader_of(1);
+                nodes.start(home);
+            }
+            found
+        })
+        .expect("groups led by two nodes");
+    let mut c = nodes.client_of(nodes.leader_of(1), "o");
+    done(&mut c, "begin");
+    done(&mut c, "update t1 set n = n + 1");
+    done(&mut c, &format!("update t{g} set n = n + 1"));
+    nodes.stop(theirs);
+    let next = format!("update t{g} set n = n + 1");
+    fails(&mut c, &next, "C 40001", "");
+    fails(&mut c, &next, "C 25P02", "");
+    let answer = c.query("commit");
+    assert_eq!(answer, ["done ROLLBACK", "ready I"]);
+    nodes.leader_of(g);
+    done(&mut c, "set lock_timeout = '10s'");
+    // Until this node has heard who leads now, the statement fails as the one before did.
+    let start = std::time::Instant::now();
+    while !c.query(&next)[0].starts_with("done") {
+        assert!(start.elapsed() < Duration::from_secs(30));
+        thread::sleep(Duration::from_millis(20));
+    }
+    let answer = c.query(&format!("select t1.n, t{g}.n from t1, t{g}"));
+    assert_eq!(answer[1], "row 0 | 1", "{answer:?}");
 }

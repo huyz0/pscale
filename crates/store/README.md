@@ -72,7 +72,7 @@ Tests: `tests/store.rs` (one thread), `tests/threads.rs`, `tests/faults.rs`
 (failing disks, panics, cancelled sessions), `tests/crash.rs` (1,000 seeds of power loss on
 `SimDisk`, commits joining each flush), `tests/files.rs` (histories over files against a model),
 `tests/replaced.rs` (files another leader deleted), `tests/members.rs` (three nodes in virtual time with
-crashes, cut links and stalls; 200 seeds with `--ignored`), `tests/leaders.rs`, `tests/members_threads.rs`; for parts in other groups `tests/parts.rs`, `tests/parts_random.rs`
+crashes, cut links and stalls; 200 seeds with `--ignored`), `tests/leaders.rs`, `tests/members_threads.rs`; for parts in other groups `tests/parts*.rs`
 (random programs over three groups answer as over one) and `tests/parts_bank.rs` (transfers while nodes die, are cut off and
 are held up; 500 seeds with `--ignored`).
 Benchmarks: `benches/store.rs`.

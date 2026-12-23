@@ -243,3 +243,75 @@ fn put_row(v: Option<&[u8]>, out: &mut Vec<u8>) {
     out.clear();
     put_some(v, out);
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use pscale_txn::{Isolation, TxnName, View};
+
+    use super::*;
+    use crate::part::{Later, Opening};
+    use crate::tests::common;
+    use crate::{Limits, Settings};
+
+    /// The other end says all of this, and then nothing more.
+    struct Says(Mutex<VecDeque<Bytes>>, Arc<Mutex<Vec<Vec<u8>>>>);
+
+    impl Pipe for Says {
+        fn send(&self, message: Vec<u8>) {
+            self.1.lock().unwrap().push(message);
+        }
+
+        fn recv(&self) -> Later<'_, Option<Bytes>> {
+            Box::pin(async { self.0.lock().unwrap().pop_front() })
+        }
+    }
+
+    /// How many answers a part of `db` gives to the reads of `keys`, its opening's among them.
+    fn answers(db: u64, keys: &[&[u8]]) -> usize {
+        let settings = Settings {
+            clock_error: Some(std::time::Duration::from_millis(1)),
+            ..Settings::default()
+        };
+        let store = common::open_with(&common::Disk::default(), settings);
+        let how = Opening {
+            group: store.group_id(),
+            name: TxnName {
+                node: 1,
+                start: 1,
+                number: 1,
+            },
+            db,
+            isolation: Isolation::ReadCommitted,
+            read_only: false,
+            limits: Limits::default(),
+            saves: vec![],
+            pins: vec![],
+        };
+        let mut first = vec![PART];
+        how.put(&mut first);
+        let now = Point::from(View::at(Default::default(), 0, false));
+        let ask = |(n, key): (usize, &&[u8])| {
+            Message::Ask(n as u64 + 1, now, Op::Latest(key))
+                .encode()
+                .into()
+        };
+        let asked = keys.iter().enumerate().map(ask).collect();
+        let answers = Arc::<Mutex<Vec<_>>>::default();
+        let pipe = Says(Mutex::new(asked), Arc::clone(&answers));
+        common::run(store.serve_part(first.into(), pipe));
+        let answers = answers.lock().unwrap();
+        answers.len()
+    }
+
+    #[test]
+    fn a_part_reads_rows_of_its_own_database_only() {
+        let of = |db: u64| [&db.to_be_bytes()[..], b"a"].concat();
+        let (ours, theirs) = (of(SPREAD | 9), of(SPREAD | 10));
+        assert_eq!(answers(SPREAD | 9, &[&ours, &ours]), 3);
+        assert_eq!(answers(SPREAD | 9, &[&ours, &theirs, &ours]), 2);
+        // One that lies in one group has no parts.
+        assert_eq!(answers(9, &[&of(9)]), 0);
+    }
+}

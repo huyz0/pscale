@@ -122,3 +122,23 @@ fn leadership_goes_only_to_another_voter_this_leader_tracks() {
     );
     assert_eq!(r.transfer_leader(2), Ok(()));
 }
+
+/// What was asked of the config record in an earlier term says nothing of the leader of this one.
+#[test]
+fn a_record_that_is_over_ends_the_leadership_of_its_term_alone() {
+    let mut c = common::Cluster::new(3, 1, common::Faults::none());
+    let l = c.elect();
+    c.quiesce();
+    let term = c.raft(l).term();
+    c.raft_mut(l).superseded(term - 1);
+    assert_eq!(c.raft(l).role(), Role::Leader);
+    let other = 1 + l % 3;
+    assert_eq!(
+        (c.raft(other).term(), c.raft(other).leader()),
+        (term, Some(l))
+    );
+    c.raft_mut(other).superseded(term);
+    assert_eq!(c.raft(other).leader(), Some(l), "it leads nothing");
+    c.raft_mut(l).superseded(term);
+    assert_eq!(c.raft(l).role(), Role::Follower);
+}

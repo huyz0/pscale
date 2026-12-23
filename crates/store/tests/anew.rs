@@ -76,8 +76,11 @@ async fn away_for_long(seed: u64, retained_bytes: usize) {
     let away = (1..=3).find(|&id| id != l).unwrap();
     let third = 6 - l - away;
     w.crash(away);
-    write(&mut w, &mut rows, 40).await;
-    fold(&mut w).await;
+    // The first fold that is installed lets go of no log: the next does.
+    for _ in 0..3 {
+        write(&mut w, &mut rows, 15).await;
+        fold(&mut w).await;
+    }
     write(&mut w, &mut rows, 1).await;
 
     w.start(away);
@@ -91,9 +94,9 @@ async fn away_for_long(seed: u64, retained_bytes: usize) {
         w.start(third);
     }
     assert_eq!(w.elect(G), away, "seed {seed}");
-    assert_eq!(everything(&mut w, away).await, rows, "seed {seed}");
+    assert!(everything(&mut w, away).await == rows, "seed {seed}");
     write(&mut w, &mut rows, 5).await;
-    assert_eq!(everything(&mut w, away).await, rows, "seed {seed}");
+    assert!(everything(&mut w, away).await == rows, "seed {seed}");
 }
 
 #[test]

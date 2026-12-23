@@ -353,3 +353,55 @@ pub(crate) fn fill<E>(
     }
     Ok(step)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a node says a chunk is, with these ends of keys and values.
+    fn said(more: bool, ends: &[(usize, usize)], data: &[u8]) -> Vec<u8> {
+        let mut b = Vec::new();
+        more.put(&mut b);
+        ends.to_vec().put(&mut b);
+        b.extend_from_slice(data);
+        b
+    }
+
+    #[test]
+    fn a_chunk_from_another_node_is_whole_or_none() {
+        let mut c = Chunk::new();
+        // An empty key, value or row is one all the same.
+        for ends in [
+            &[(1, 3), (4, 6)][..],
+            &[(0, 6)],
+            &[(6, 6)],
+            &[(6, 6), (6, 6)],
+        ] {
+            assert_eq!(
+                c.fill_with(&said(true, ends, b"abcdef")),
+                Some(()),
+                "{ends:?}"
+            );
+            assert_eq!((c.len(), c.more()), (ends.len(), true));
+        }
+        assert_eq!(c.fill_with(&said(false, &[], b"")), Some(()));
+        for (more, ends) in [
+            // A key that ends before the row before it does, or after its value.
+            (false, &[(1, 3), (2, 6)][..]),
+            (false, &[(4, 3), (4, 6)]),
+            (false, &[(7, 6)]),
+            // Rows of fewer bytes than there are, or of more.
+            (false, &[(1, 5)]),
+            (false, &[(1, 7)]),
+            (true, &[]),
+            (false, &[]),
+        ] {
+            assert_eq!(c.fill_with(&said(more, ends, b"abcdef")), None, "{ends:?}");
+        }
+        assert_eq!(
+            c.fill_with(&said(true, &[], b"")),
+            None,
+            "more after nothing"
+        );
+    }
+}

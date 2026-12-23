@@ -3128,7 +3128,7 @@ session run, and how do a database's tables come to lie in several groups?
   catalog's own new timestamp. Whoever locks the table gets that timestamp with the lock, in the same message, and
   is refused with `40001` where the anchor's newest catalog is older. An index made or a table dropped takes a prepare in
   the table's group even if it has no rows; a write takes one look at a key more, beside the lock, which goes to
-  the files' filters once the bucket has files (to be measured in M4.14).
+  the files' filters once the bucket has files (not measured apart yet: M4.15).
 - **A row by primary key comes with its table's lock.** A prepared write at READ COMMITTED that begins with one row
   by its key, in another group, takes its view first and asks for the lock and the row in one message. The view does
   only if the lock was granted at once and the table was not defined anew after it. Otherwise the statement takes a
@@ -3142,7 +3142,7 @@ session run, and how do a database's tables come to lie in several groups?
   committed. It goes with the next message to that node, or at the next tick (10 ms).
 - **What a transfer costs** (M4.14, provisional: one shared cloud host): two groups of one voter on two nodes, against
   two Postgres 17.12 servers that a client commits with `PREPARE TRANSACTION` at each, CPU of all server processes.
-  It was 1.3 times Postgres's with 8 clients and is 1.18 times with the two rules above; with one client 1.5 to 1.8.
+  It is 1.2 times Postgres's with 8 clients and 1.3 with one, best of three rounds: AC-56 is not met, and M4.15 is for it.
   What is left is 13% log writes (four a transfer, as Postgres's), 19% the runtime's scheduler and about 60 µs for each
   of the five messages between the nodes. Next, if it must be less: a write whose row is locked already needs no
   answer of its own; the deciding group could log its writes with the outcome, one append less, but the client then
