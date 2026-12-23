@@ -53,19 +53,21 @@ pub fn cmp_entry(a_key: &[u8], a_ts: u64, b_key: &[u8], b_ts: u64) -> Ordering {
 /// 8-byte database id and is short, so neither a merge nor a point read calls `memcmp` for it.
 #[inline]
 pub fn cmp_key(a: &[u8], b: &[u8]) -> Ordering {
-    let ((x, a_rest), (y, b_rest)) = (a.as_chunks::<8>(), b.as_chunks::<8>());
-    for (x, y) in x.iter().zip(y) {
+    let len = a.len().min(b.len());
+    let (x, y) = (&a[..len], &b[..len]);
+    let (Some(x_end), Some(y_end)) = (x.last_chunk::<8>(), y.last_chunk::<8>()) else {
+        return first_word(x)
+            .cmp(&first_word(y))
+            .then(a.len().cmp(&b.len()));
+    };
+    for (x, y) in x.as_chunks::<8>().0.iter().zip(y.as_chunks::<8>().0) {
         if x != y {
             return u64::from_be_bytes(*x).cmp(&u64::from_be_bytes(*y));
         }
     }
-    let done = x.len().min(y.len()) * 8;
-    // One of them has less than a word left. Where the words are equal it begins the other.
-    let left = |k: &[u8]| first_word(&k[done..]);
-    match (a_rest, b_rest) {
-        ([], []) => a.len().cmp(&b.len()),
-        _ => left(a).cmp(&left(b)).then(a.len().cmp(&b.len())),
-    }
+    // The last eight bytes again, with those not looked at yet: any that were are equal.
+    let ends = u64::from_be_bytes(*x_end).cmp(&u64::from_be_bytes(*y_end));
+    ends.then(a.len().cmp(&b.len()))
 }
 
 /// Checks an entry against the format's bounds.

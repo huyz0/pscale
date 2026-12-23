@@ -2,14 +2,20 @@
 //! message opens the part; then each asks for one operation, or tells of something that needs no
 //! answer.
 
+mod keys;
+
 use std::borrow::Cow;
 use std::ops::{Bound, Range};
 
 use pscale_clock::Timestamp;
+use pscale_sst::KeyRange;
 use pscale_txlog::GroupId;
 use pscale_txn::wire::{Wire, put_bytes, take_bytes};
 use pscale_txn::{Branch, Isolation, LockMode, MAX_GROUPS, RowOp, RowOps, TxnName, View};
 use pscale_txn::{wire_enum, wire_struct};
+
+use keys::{put_bound, take_bound, take_key};
+pub(crate) use keys::{put_some, take_some};
 
 use crate::txn::Limits;
 use crate::{Ended, LOOKUPS, StoreError};
@@ -68,6 +74,8 @@ pub(crate) enum Op<'a> {
     Read(Point, &'a [u8]),
     /// The rows of the first of some keys.
     Reads(Point, Cow<'a, [&'a [u8]]>),
+    /// The rows in the first of some short ranges.
+    Few(Point, Cow<'a, [KeyRange]>),
     Latest(&'a [u8]),
     Wrote(&'a [u8]),
     Scan(ScanOf<'a>),
@@ -197,45 +205,6 @@ impl<'a> Message<'a> {
     }
 }
 
-/// A key begins with its database's id.
-fn take_key<'a>(b: &mut &'a [u8]) -> Option<&'a [u8]> {
-    take_bytes(b).filter(|k| k.len() >= 8)
-}
-
-pub(crate) fn put_some(v: Option<&[u8]>, out: &mut Vec<u8>) {
-    v.is_some().put(out);
-    if let Some(v) = v {
-        put_bytes(v, out);
-    }
-}
-
-pub(crate) fn take_some<'a>(b: &mut &'a [u8]) -> Option<Option<&'a [u8]>> {
-    Some(match bool::take(b)? {
-        true => Some(take_bytes(b)?),
-        false => None,
-    })
-}
-
-fn put_bound(bound: Bound<&[u8]>, out: &mut Vec<u8>) {
-    let (kind, key) = match bound {
-        Bound::Unbounded => (0, &[][..]),
-        Bound::Included(k) => (1, k),
-        Bound::Excluded(k) => (2, k),
-    };
-    out.push(kind);
-    put_bytes(key, out);
-}
-
-fn take_bound<'a>(b: &mut &'a [u8]) -> Option<Bound<&'a [u8]>> {
-    let (kind, key) = (u8::take(b)?, take_bytes(b)?);
-    Some(match kind {
-        0 => Bound::Unbounded,
-        1 => Bound::Included(key),
-        2 => Bound::Excluded(key),
-        _ => return None,
-    })
-}
-
 impl<'a> Op<'a> {
     /// Whether it touches nothing but the rows of the database `db`, and commits with other groups
     /// than its own.
@@ -255,6 +224,10 @@ impl<'a> Op<'a> {
             | Op::Insert(k, _)
             | Op::Write(k, _) => ours(k),
             Op::Reads(_, keys) => keys.len() <= LOOKUPS && keys.iter().all(|k| ours(k)),
+            Op::Few(_, ranges) => {
+                let of = |r: &KeyRange| ours(&r.start) && r.end.as_ref().is_some_and(|e| ours(e));
+                ranges.len() <= LOOKUPS && ranges.iter().all(of)
+            }
             Op::LockNewest(k, _, row) => ours(k) && row.is_none_or(|r| ours(r.key)),
             Op::Moved(old, new) => ours(old) && ours(new),
             Op::Tail(start, end, _) | Op::Weigh(start, end) => bound(*start) && bound(*end),
@@ -357,6 +330,15 @@ impl<'a> Op<'a> {
                 put_bound(*start, out);
                 put_bound(*end, out);
             }
+            Op::Few(view, ranges) => {
+                out.push(16);
+                view.put(out);
+                ranges.len().put(out);
+                for r in ranges.iter() {
+                    put_bytes(&r.start, out);
+                    put_some(r.end.as_deref(), out);
+                }
+            }
         }
     }
 
@@ -399,6 +381,17 @@ impl<'a> Op<'a> {
                 Op::Reads(view, Cow::Owned(keys))
             }
             15 => Op::Weigh(take_bound(b)?, take_bound(b)?),
+            16 => {
+                let (view, n) = (Wire::take(b)?, usize::take(b)?);
+                let mut range = || {
+                    Some(KeyRange {
+                        start: take_key(b)?.to_vec(),
+                        end: take_some(b)?.map(<[u8]>::to_vec),
+                    })
+                };
+                let ranges = (0..n).map(|_| range()).collect::<Option<Vec<_>>>()?;
+                Op::Few(view, Cow::Owned(ranges))
+            }
             _ => return None,
         })
     }

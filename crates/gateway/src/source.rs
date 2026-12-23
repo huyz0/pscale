@@ -14,7 +14,7 @@ use pscale_exec::plan::{IndexRef, TableRef};
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::plan::program::{CHANGED_ROW, WRITTEN_ROWS};
-use pscale_store::{Chunk, StoreError, Txn, Weight};
+use pscale_store::{Chunk, KeyRange, StoreError, Txn, Weight};
 use pscale_txn::View;
 use tokio::runtime::Handle;
 
@@ -23,11 +23,13 @@ mod broad;
 mod chunks;
 mod found;
 mod keys;
+mod several;
 pub(crate) mod sizes;
 
 use chunks::Chunks;
 use found::Found;
 use keys::{Gets, Indexed, Keys};
+use several::Several;
 
 use crate::stop::Stop;
 use crate::written::Written;
@@ -96,7 +98,12 @@ impl Reader {
         })
     }
 
-    fn chunks(&self, table: &TableRef, range: key::KeyRange, rest: Option<Keys>) -> Result<Chunks> {
+    fn chunks(
+        &self,
+        table: &TableRef,
+        range: key::KeyRange,
+        rest: Option<Several>,
+    ) -> Result<Chunks> {
         // Rows on their way from another node, if any may be.
         let held = self.places.as_ref().map(|_| self.budget.reservation());
         Ok(Chunks::new(
@@ -150,16 +157,13 @@ impl TableSource for Reader {
         keys: &[Vec<Datum>],
     ) -> Result<Box<dyn RowCursor + Send>> {
         let whole = keys.first().map(Vec::len) == Some(index.columns.len());
-        let mut keys = Keys::new(&self.prefix(table, index.id), keys)?;
-        let first = match index.id == 0 && whole {
-            true => None,
-            false => keys.next().map(key::all),
-        };
-        let Some(first) = first else {
+        let keys = Keys::new(&self.prefix(table, index.id), keys)?;
+        if index.id == 0 && whole || keys.left().len() == 0 {
             let found = Found::new(self.rows_of(table)?, self.view, self.budget.reservation());
             return Ok(Box::new(Gets::new(keys, found)));
-        };
-        let chunks = self.chunks(table, first, Some(keys))?;
+        }
+        let none = (Bound::Unbounded, Bound::Unbounded);
+        let chunks = self.chunks(table, none, Some(Several::new(keys)))?;
         if index.id == 0 {
             return Ok(Box::new(Rows(chunks)));
         }
@@ -249,6 +253,16 @@ impl InGroup {
             None => settle(&self.stop, self.txn.read_many(view, keys, chunk)),
             Some(g) => settle(&self.stop, async {
                 self.txn.at(g).await?.read_many(view, keys, chunk).await
+            }),
+        }
+    }
+
+    /// [`Txn::scan_many`].
+    fn scan_many(&self, view: View, ranges: &[KeyRange], chunk: &mut Chunk) -> Result<usize> {
+        match self.group {
+            None => settle(&self.stop, self.txn.scan_many(view, ranges, chunk)),
+            Some(g) => settle(&self.stop, async {
+                self.txn.at(g).await?.scan_many(view, ranges, chunk).await
             }),
         }
     }

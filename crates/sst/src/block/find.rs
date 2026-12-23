@@ -53,11 +53,22 @@ impl<'a> Block<'a> {
     /// The search for `(key, ts)` among the restart points, for a block without a table.
     #[inline]
     pub(crate) fn search(&self) -> Option<Search> {
-        let whole = Search {
+        self.table.is_none().then(|| self.search_restarts())
+    }
+
+    /// The same for any block: where the entries of a range begin, which no table tells.
+    #[inline]
+    pub(crate) fn search_restarts(&self) -> Search {
+        Search {
             lo: 0,
             hi: self.restarts() as u32,
-        };
-        self.table.is_none().then_some(whole)
+        }
+    }
+
+    /// Where the walk of a finished search begins.
+    #[inline]
+    pub(super) fn start_of(&self, s: Search) -> usize {
+        s.lo.checked_sub(1).map_or(0, |i| self.restart(i as usize))
     }
 
     /// Halves what `s` has left, and asks for the entry it looks at next, or for those to walk
@@ -94,8 +105,7 @@ impl<'a> Block<'a> {
     /// [`Block::find`] from where a finished search ended.
     #[inline]
     pub(crate) fn find_from(&self, s: Search, key: &[u8], ts: u64) -> Result<Point<'a>> {
-        let start = s.lo.checked_sub(1).map_or(0, |i| self.restart(i as usize));
-        self.walk(start, key, ts)
+        self.walk(self.start_of(s), key, ts)
     }
 
     /// [`Block::find`] without the table, from the entry at `start`. Rebuilds no key: an entry that shares more bytes with the one before it than that one

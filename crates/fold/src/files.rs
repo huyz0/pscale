@@ -4,9 +4,12 @@
 use std::sync::Arc;
 
 use futures_util::lock::Mutex;
-use pscale_bucket::{Fence, Found, Loaded, ManifestError, ManifestStore, Manifests, View, is_gone};
+use pscale_bucket::{
+    Fence, FewRows, Found, Loaded, ManifestError, ManifestStore, Manifests, View, is_gone,
+};
 use pscale_clock::Timestamp;
 use pscale_crypto::MacKey;
+use pscale_sst::KeyRange;
 use pscale_sst::zone::ZoneExtractor;
 
 use crate::error::FoldError;
@@ -214,6 +217,23 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
                     now = Some(self.replace(files, ts, &mut replaced).await?);
                 }
                 r => return Ok(r?),
+            }
+        }
+        Err(FoldError::Contended)
+    }
+
+    /// The rows of the first of `ranges`, as [`View::few`], and the files they were read in.
+    pub async fn few(
+        &self,
+        files: &Arc<View>,
+        ranges: &[KeyRange],
+        ts: Timestamp,
+    ) -> Result<(FewRows, Arc<View>), FoldError> {
+        let (mut now, mut replaced) = (Arc::clone(files), Replaced::default());
+        for _ in 0..REPLACEMENTS {
+            match now.few(ranges, ts).await {
+                Err(e) if is_gone(&e) => now = self.replace(&now, ts, &mut replaced).await?,
+                r => return Ok((r?, now)),
             }
         }
         Err(FoldError::Contended)

@@ -78,13 +78,16 @@ retry() {
   return 1
 }
 for n in "${names[@]}"; do
-  q "$n" -c "create table big (id int primary key, c int, pad text)" -c "create table small (k int)"
+  q "$n" -c "create table big (id int primary key, c int, ten int, pad text)" -c "create table small (k int, ten int)"
   for i in $(seq 0 9); do
-    retry "$n" -c "insert into big select g, (g::bigint * 7919 % 1000000)::int, repeat('x', 80)
+    retry "$n" -c "insert into big select g, (g::bigint * 7919 % 1000000)::int,
+      (g::bigint * 7919 % 1000000)::int / 10, repeat('x', 80)
       from generate_series($((i * 100000)), $((i * 100000 + 99999))) g"
   done
   retry "$n" -c "create index on big (c)"
-  retry "$n" -c "insert into small select (g::bigint * 611953 % 1000000)::int from generate_series(1, 1000) g"
+  retry "$n" -c "create index on big (ten)"
+  retry "$n" -c "insert into small select k, k / 10 from (select (g::bigint * 611953 % 1000000)::int as k
+    from generate_series(1, 1000) g) s"
 done
 # Columns whose values have one row in 2, in 10 and so on, all over the table, and one whose
 # rows lie together.
@@ -113,6 +116,7 @@ sleep 12
 queries=(
   "join_pk 300 select sum(length(pad)) from small s join big b on b.id = s.k"
   "join_index 300 select sum(length(pad)) from small s join big b on b.c = s.k"
+  "join_ten 100 select sum(length(pad)) from small s join big b on b.ten = s.ten"
   "index_range 300 select sum(length(pad)) from big where c between X and X + 1999"
   "index_limit 3000 select id, pad from big where c >= X order by c limit 100"
   "index_one 3000 select id, pad from big where c >= X order by c limit 1"

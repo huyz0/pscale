@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use common::*;
 use proptest::prelude::*;
-use pscale_bucket::{At, CHUNK_BYTES, CHUNK_PASSED, CHUNK_ROWS, Chunk, MergeScan, Parts, View};
+use pscale_bucket::{
+    At, CHUNK_BYTES, CHUNK_PASSED, CHUNK_ROWS, Chunk, FewRows, MergeScan, Parts, View,
+};
 use pscale_sst::KeyRange;
 
 type Own = BTreeMap<Vec<u8>, Option<Vec<u8>>>;
@@ -201,6 +203,35 @@ proptest! {
         }
         prop_assert_eq!(scan.advance().unwrap(), At::End);
         prop_assert_eq!(got.len(), want.len());
+        prop_assert!(got == want);
+
+        // Some keys on their own, read together.
+        let mut memory = Chunk::default();
+        let ranges: Vec<_> = (a.min(b)..12).step_by(2).map(|k| KeyRange::new(&key(1, 1, k), &key(1, 1, k + 1))).collect();
+        let mut known = 0;
+        for r in &ranges {
+            bucket.memory(r, s, &own, &mut memory);
+            if memory.is_cut() {
+                break;
+            }
+            known += 1;
+        }
+        let few = match &bucket.view {
+            Some(v) => bucket.world.run(v.few(&ranges[..known], ts(s))).unwrap(),
+            None => FewRows::none(known),
+        };
+        let whole = few.whole();
+        prop_assert!(whole <= known);
+        let mut got = vec![];
+        let until = ranges.get(whole).map(|r| &r.start[..]);
+        few.merge(bucket.view.as_deref(), &memory, until, |k, v| got.push((k.to_vec(), v.to_vec())));
+        let want: Vec<_> = ranges[..whole].iter().filter_map(|r| {
+            let v = match own.get(&r.start) {
+                Some(v) => v.clone(),
+                None => at(&bucket.history, &r.start, s).and_then(|v| v.1),
+            };
+            Some((r.start.clone(), v?))
+        }).collect();
         prop_assert!(got == want);
     }
 }

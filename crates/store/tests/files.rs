@@ -1,5 +1,7 @@
 //! A store whose data is folded into files: every read answers as if it were all in memory.
 
+#[path = "common/batches.rs"]
+mod batches;
 #[path = "common/files.rs"]
 #[allow(dead_code)]
 mod cell;
@@ -9,11 +11,12 @@ use std::collections::BTreeMap;
 use std::ops::Bound::{Excluded, Included};
 use std::time::Duration;
 
+use batches::{many, together};
 use cell::{Cell, small};
 use common::{DB, begin, key, run};
 use pscale_clock::Timestamp;
 use pscale_sim::Entropy;
-use pscale_store::{Chunk, LOOKUPS, Limits, Settings, Store, StoreError, Txn};
+use pscale_store::{Chunk, Limits, Settings, Store, StoreError, Txn};
 use pscale_txn::{BeginOptions, Insert, Isolation, LockMode, TxnError, View};
 
 use Isolation::{ReadCommitted, RepeatableRead, Serializable};
@@ -54,20 +57,6 @@ async fn scan(t: &Txn, view: Option<View>, from: &[u8], to: &[u8]) -> Vec<(Vec<u
     }
 }
 
-/// The rows of `keys` that have one, read together, in the order of `keys`.
-async fn many(t: &Txn, view: View, keys: &[Vec<u8>]) -> Vec<(Vec<u8>, Vec<u8>)> {
-    let keys: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
-    let (mut chunk, mut rows, mut at) = (Chunk::new(), Vec::new(), 0);
-    while at < keys.len() {
-        let read = t.read_many(view, &keys[at..], &mut chunk).await.unwrap();
-        assert!(0 < read && read <= LOOKUPS && chunk.len() <= read && !chunk.more());
-        let row = |i| (chunk.row(i).0.to_vec(), chunk.row(i).1.to_vec());
-        rows.extend((0..chunk.len()).map(row));
-        at += read;
-    }
-    rows
-}
-
 type Model = BTreeMap<Vec<u8>, Vec<u8>>;
 
 fn part(m: &Model, from: &[u8], to: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
@@ -96,6 +85,21 @@ async fn check(t: &Txn, view: Option<View>, m: &Model, rng: &mut Entropy) {
             many(t, v, &keys).await == want.collect::<Vec<_>>(),
             "keys together differ"
         );
+    }
+    if let Some(v) = view {
+        // Of ten keys each, or of one.
+        let digits = 2 + rng.below(2) as usize;
+        let mut starts: Vec<_> = (0..rng.below(12))
+            .map(|_| key(&format!("{:03}", rng.below(80))[..digits]))
+            .collect();
+        starts.sort();
+        starts.dedup();
+        let want = m
+            .iter()
+            .filter(|(k, _)| starts.iter().any(|s| k.starts_with(s)));
+        let want: Vec<_> = want.map(|(k, v)| (k.clone(), v.clone())).collect();
+        let (got, _) = together(t, v, &starts).await;
+        assert!(got == want, "ranges together differ");
     }
     let (from, to) = (pick(rng), pick(rng));
     let to = if rng.chance(0.3) { key("~") } else { to };
@@ -227,7 +231,7 @@ fn versions_and_unique_inserts_look_below_memory() {
 #[test]
 fn write_skew_over_files_fails_as_it_does_in_memory() {
     run(async {
-        for by in ["key", "keys", "scan"] {
+        for by in ["key", "keys", "scan", "ranges"] {
             let mut cell = Cell::default();
             let s = cell.open(small());
             put(&s, &[("a", Some("1")), ("b", Some("1"))]).await;
@@ -237,6 +241,7 @@ fn write_skew_over_files_fails_as_it_does_in_memory() {
                 let to = key(&format!("{k}~"));
                 let rows = match by {
                     "scan" => scan(t, Some(v), &key(k), &to).await.len(),
+                    "ranges" => together(t, v, &[key(k), key("c")]).await.0.len(),
                     "keys" => many(t, v, &[key(k), to]).await.len(),
                     _ => usize::from(get(t, v, &key(k)).await.is_some()),
                 };
@@ -283,6 +288,14 @@ fn many_long_rows_come_in_several_answers() {
                 let t = begin(&s, ReadCommitted);
                 let v = t.view().unwrap();
                 assert!(many(&t, v, &keys).await == rows, "{len}, {in_files}");
+                // No answer has more than 64 KiB of rows: a range of more is a scan's.
+                let alone = if len > 64 << 10 { 64 } else { 0 };
+                let starts: Vec<_> = (0..8).map(|i| key(&format!("0{i}"))).collect();
+                assert!(together(&t, v, &starts).await == (rows.clone(), 7), "{len}");
+                assert!(
+                    together(&t, v, &keys).await == (rows.clone(), alone),
+                    "{len}"
+                );
                 let asked: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
                 let mut chunk = Chunk::new();
                 let read = t.read_many(v, &asked, &mut chunk).await.unwrap();

@@ -70,10 +70,31 @@ microseconds, best of three. Before is the server without batches.
 | the first row | 58 | 40 | 40 | 1.5x |
 | `IN` with 100 primary keys | 419 | 220 | 143 | 2.9x |
 
-- A join to an index that is not the primary key is slower than Postgres's: each key is a scan of the index of its
-  own, and only the rows are looked up together. The keys of an index need the same batches; that is the next step.
+- A join to an index that is not the primary key was slower than Postgres's: each key was a scan of the index of its
+  own, and only the rows were looked up together. The next table is after that was changed.
 - With all rows in memory (`PSCALE_ROWS=memory`) the times are those of before, within 5%: the memtable is a tree
   that is walked key by key.
+
+### The keys of an index together
+
+The same script, best of four, before and after the entries of up to 64 index keys were read in one call. `ten` has ten rows a key.
+
+| Query | Files: Postgres | Before | Now | Memory: Postgres | Before | Now |
+|---|---|---|---|---|---|---|
+| 1,000 keys joined to an index | 2,362 | 6,033 | 2,433 | 2,468 | 2,460 | 2,260 |
+| 1,000 keys joined to `ten` | 88,570 | 14,200 | 11,300 | 93,588 | 11,700 | 12,400 |
+| 1,000 keys joined to the primary key | 2,412 | 1,500 | 1,466 | 2,379 | 1,266 | 1,233 |
+| 2,000 rows of an index range | 3,189 | 2,233 | 2,200 | 3,364 | 3,000 | 2,966 |
+| `IN` with 100 primary keys | 430 | 163 | 166 | 453 | 193 | 186 |
+
+- The same server differs by 5 to 10% from one run to the next, by where its files were cut. Two servers of each kind side by side, in memory:
+  `ten` 13,500 and 12,900 before, 12,400 and 13,900 now, so no change.
+- A third of the join's time is the search of the index in five files, a third the lookup of the rows, by a profile.
+- Two keys are compared in 5.4 ns instead of 11.1 if they are 20 bytes long, and 7.9 instead of 16.1 at 33 (`cargo bench -p pscale-sst -- cmp_key`):
+  the last eight bytes are read as one word that overlaps the one before. The join took 6% less for it, two servers of each kind side by side.
+- 256 keys a call instead of 64 took 3,600 instead of 2,600.
+- Behind Postgres still: joins that match one row in a thousand of a table of 500,000 (`PSCALE_SHAPES=shares`), 3,700 against
+  2,551 in files and 4,500 against 2,651 in memory. There a few keys have 500 rows each, and the time goes into those rows' lookups.
 
 ## Reads of a bucket
 

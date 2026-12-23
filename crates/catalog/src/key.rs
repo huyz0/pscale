@@ -320,9 +320,19 @@ pub type KeyRange = (Bound<Vec<u8>>, Bound<Vec<u8>>);
 
 /// Every key that begins with `prefix`: a table's rows, an index's entries.
 pub fn all(prefix: &[u8]) -> KeyRange {
-    let mut end = prefix.to_vec();
+    let (mut start, mut end) = (Vec::new(), Vec::new());
+    all_into(prefix, &mut start, &mut end);
+    (Bound::Included(start), Bound::Excluded(end))
+}
+
+/// [`all`] as its first key and the first after it, in buffers used before.
+pub fn all_into(prefix: &[u8], start: &mut Vec<u8>, end: &mut Vec<u8>) {
+    for to in [&mut *start, &mut *end] {
+        to.clear();
+        to.reserve(prefix.len() + 1);
+        to.extend_from_slice(prefix);
+    }
     end.push(AFTER);
-    (Bound::Included(prefix.to_vec()), Bound::Excluded(end))
 }
 
 /// The keys under `prefix` between `lo` and `hi`: ends that share all their values but, at most,

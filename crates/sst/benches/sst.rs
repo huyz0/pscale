@@ -8,6 +8,7 @@ use criterion::{Criterion, Throughput, criterion_main};
 use pscale_sst::block::{Block, BlockBuilder, TARGET_BLOCK, fill, room};
 use pscale_sst::codec::Codec;
 use pscale_sst::crypt::{Place, SectionKind, open_section, seal_section};
+use pscale_sst::entry::cmp_key;
 use pscale_sst::read::MemObject;
 use pscale_sst::ribbon::{self, Filter};
 use pscale_sst::scan::{Scan, ScanSpec};
@@ -87,6 +88,22 @@ fn block_benches(c: &mut Criterion) {
             black_box(Block::parse(&bytes).unwrap().find(black_box(&keys[i]), 9)).unwrap();
         });
     });
+    // Keys of a row and of an index entry, alike but for the end.
+    for len in [20, 33] {
+        let of = |i: u32| {
+            let mut k = vec![7u8; len];
+            k[len - 4..].copy_from_slice(&i.to_be_bytes());
+            k
+        };
+        let some: Vec<_> = (0..64).map(|i| of(i * 7_919 % 64)).collect();
+        g.bench_function(format!("cmp_key_{len}"), |b| {
+            let mut i = 0usize;
+            b.iter(|| {
+                i = (i + 1) % 64;
+                cmp_key(black_box(&some[i]), black_box(&some[i ^ 1]))
+            });
+        });
+    }
     g.throughput(Throughput::Elements(keys.len() as u64));
     g.bench_function("fill_32k", |b| {
         let mut page = bytes.clone();

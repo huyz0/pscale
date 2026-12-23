@@ -194,7 +194,7 @@ impl Served {
         let known = self.holds.filter(|h| *h);
         let changes = !matches!(
             op,
-            Op::Read(..) | Op::Reads(..) | Op::Latest(_) | Op::Wrote(_) | Op::Scan(_)
+            Op::Read(..) | Op::Reads(..) | Op::Few(..) | Op::Latest(_) | Op::Wrote(_) | Op::Scan(_)
         );
         if changes {
             // Until it is done nobody knows.
@@ -222,7 +222,7 @@ impl Served {
         // The others look at no snapshot, and may come before the statement has one.
         if matches!(
             op,
-            Op::Read(..) | Op::Reads(..) | Op::LockCurrent(..) | Op::Insert(..)
+            Op::Read(..) | Op::Reads(..) | Op::Few(..) | Op::LockCurrent(..) | Op::Insert(..)
         ) || matches!(op, Op::Write(..) | Op::Rows(..))
             || matches!(&op, Op::Scan(s) if s.view.is_some())
         {
@@ -233,6 +233,11 @@ impl Served {
             Op::Reads(view, keys) => {
                 let mut chunk = Chunk::new();
                 part.read_many(view, &keys, &mut chunk).await?.put(out);
+                chunk.put(out);
+            }
+            Op::Few(view, ranges) => {
+                let mut chunk = Chunk::new();
+                part.scan_many(view, &ranges, &mut chunk).await?.put(out);
                 chunk.put(out);
             }
             Op::Latest(key) => part.read_latest(key, |v| put_row(v, out)).await?,

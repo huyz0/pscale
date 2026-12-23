@@ -247,11 +247,6 @@ fn a_file_that_is_gone_is_told_from_other_failures() {
     assert!(!is_gone(&e), "{e}");
 }
 
-fn elapsed(w: &World) -> Duration {
-    use pscale_blob::Timer;
-    Duration::from_nanos(w.time.now().as_nanos())
-}
-
 /// A file beside one a thousand times larger still reads more than a block at a time, and one
 /// written after the snapshot is not read at all.
 #[test]

@@ -7,6 +7,7 @@
 
 mod count;
 mod cursor;
+mod few;
 pub mod manifest;
 mod memtable;
 mod merge;
@@ -16,6 +17,7 @@ mod tail;
 mod view;
 
 pub use cursor::{At, Cursor, READ_BLOCKS, SCAN_BYTES};
+pub use few::FewRows;
 pub use manifest::{Fence, Fold, Loaded, Manifest, ManifestError, Manifests, Retired, Written};
 pub use memtable::{ApplyError, Entry, KEYS_PER_MARK, Memtable, ScanVersions, VersionRef, Write};
 pub use merge::{CHUNK_BYTES, CHUNK_PASSED, CHUNK_ROWS, Chunk, MergeScan};
