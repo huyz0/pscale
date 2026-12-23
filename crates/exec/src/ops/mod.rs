@@ -18,6 +18,7 @@ mod limit;
 mod order;
 mod prefix;
 mod query;
+mod ranges;
 mod scan;
 mod sort;
 mod source;
@@ -372,7 +373,8 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             Box::new(agg.with_helpers(shared))
         }
         PhysicalPlan::Sort { input, keys } => {
-            Box::new(Sort::new(whole(0, input)?, keys.clone(), budget))
+            let sort = Sort::new(whole(0, input)?, keys.clone(), budget);
+            Box::new(sort.with_helpers(with.shared))
         }
         PhysicalPlan::Limit {
             input,

@@ -5,16 +5,13 @@
 use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
 
-use pscale_bucket::{Chunk, View as Files};
+use pscale_bucket::{Chunk, Marks, View as Files};
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 
 use super::scan::bounds;
 use super::{Engine, Memory, View};
 use crate::TxnId;
-
-/// What [`Engine::shared_marks`] knows: keys, and the files that know others.
-pub type Marks = (Vec<Vec<u8>>, Option<Arc<Files>>);
 
 impl Engine {
     /// Whether reads of `id` leave no trace: it is open, and SSI does not track it. Then
@@ -76,11 +73,18 @@ impl Engine {
         self.chunk_from(id, view, range, chunk).ok()
     }
 
-    /// Keys to cut a scan of the range at, in no order: those of memory, with about
-    /// [`KEYS_PER_MARK`](pscale_bucket::KEYS_PER_MARK) keys between two neighbours, and the files
-    /// that know others. `None` if the scan is not one to cut: SSI tracks it, it meets several
-    /// buckets, or their files are not known.
-    pub fn shared_marks(&self, id: TxnId, range: &KeyRange) -> Option<Marks> {
+    /// Adds to `found` the keys of memory to cut a scan of the range at, with about
+    /// [`KEYS_PER_MARK`](pscale_bucket::KEYS_PER_MARK) keys between two neighbours, up to
+    /// `enough` ([`Parts::marks`](pscale_bucket::Parts::marks)). Whether these are all, and the
+    /// files that know others; `None` if the scan is not one to cut: SSI tracks it, it meets
+    /// several buckets, or their files are not known.
+    pub fn shared_marks(
+        &self,
+        id: TxnId,
+        range: &KeyRange,
+        found: &mut Marks,
+        enough: impl Fn() -> bool,
+    ) -> Option<(bool, Option<Arc<Files>>)> {
         if !self.is_untracked(id) {
             return None;
         }
@@ -92,7 +96,7 @@ impl Engine {
         if bucket.is_unknown() {
             return None;
         }
-        let marks = bucket.parts.marks(start, end).map(<[u8]>::to_vec);
-        Some((marks.collect(), bucket.files().cloned()))
+        let all = bucket.parts.marks(start, end, found, enough);
+        Some((all, bucket.files().cloned()))
     }
 }

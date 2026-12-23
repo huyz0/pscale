@@ -3228,6 +3228,9 @@ is busy? Chosen by Huy: build it, and show no meaningful loss under load before 
   one, which is no parallelism, and helpers that give way within a batch need none. Queries share helpers evenly.
 - **`max_parallel_workers_per_gather`** is the setting, by session: the most helpers of one operator. Its default is 1024 (as many as
   are idle), not Postgres's 2, whose workers are started for a query and stay until it ends. 0 turns helpers off.
+- **A long sort falls into steps** that anyone takes in any order: chunks of rows are sorted, then ranges of
+  their order merged from all chunks. The row's number is the last key, so a range ends anywhere and no step is long, also
+  where all rows share a first key. The order is one thread's, ties included. It holds no lock of the store.
 - **A reader lets a writer in.** Scans share the store's lock; one that sees someone wait for it alone ends its
   chunk after at most 32 rows. This helps short statements beside any scan, with helpers or without.
 
@@ -3245,6 +3248,11 @@ is busy? Chosen by Huy: build it, and show no meaningful loss under load before 
 - Leis et al., *Morsel-Driven Parallelism* (SIGMOD 2014): small parts and threads that change queries between them keep
   the degree of parallelism elastic `[paper]`.
 
+- Beside big sorts the 99th percentile of key lookups is 0.61 ms with helpers and 0.48 ms without, throughput and median the
+  same. A stranger's busy loop in place of the helpers changes nothing, so it is not the core; traces show waits for the
+  store's lock in 40 to 90% of it. Postgres's is 0.52 ms, with a third as many sorts done by one thread: `mixed` with
+  sorts exits 1, with helpers and without `[measured]`.
+
 **Not chosen**
 - *Workers planned before the query starts,* as Postgres does: the node may be busy a moment later, and the planner has no
   statistics to tell a long query.
@@ -3255,7 +3263,8 @@ is busy? Chosen by Huy: build it, and show no meaningful loss under load before 
 
 **Reopen if:** `server-vs-pg.sh mixed` shows more than 5% throughput lost to helpers on a real host; or nodes have
 more than about 64 cores, where one lock for a job and one thread that hands out rows may not do; or a
-database's share of the cores is metered (OQ-4), which helpers must then count against.
+database's share of the cores is metered (OQ-4), which helpers must then count against; or
+the store's memory can be read without its lock, which would take away what helpers still cost lookups.
 
 ### OQ-71: what a written row costs
 

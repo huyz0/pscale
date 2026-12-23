@@ -9,7 +9,9 @@ use std::sync::Arc;
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
-use super::order::{Key, compare_at, sort_rows};
+use super::crew::{Shared, Watch};
+use super::order::{compare_at, sort_rows};
+use super::ranges::{self, Rows};
 use super::{BoxedOp, Context, Cut, OUT_ROWS, Operator};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::Result;
@@ -26,9 +28,11 @@ const SORT_BYTES_PER_ROW: usize = 4 + 16 + 4;
 /// The sort operator.
 pub struct Sort {
     input: BoxedOp,
-    keys: Vec<SortKey>,
+    keys: Arc<[SortKey]>,
     bound: Option<u64>,
     schema: Arc<Schema>,
+    shared: Option<Arc<Shared>>,
+    watch: Watch,
     reservation: Reservation,
     /// The sort's own arrays.
     work: Reservation,
@@ -36,7 +40,7 @@ pub struct Sort {
     /// not a plain input column.
     rows: Vec<Column>,
     /// Per key, its column in `rows`.
-    key_at: Vec<usize>,
+    key_at: Arc<[usize]>,
     kept: usize,
     order: Vec<u32>,
     scratch: Vec<(u64, u32)>,
@@ -65,9 +69,11 @@ impl Sort {
             .collect();
         Sort {
             input,
-            keys,
+            keys: keys.into(),
             bound: None,
             schema,
+            shared: None,
+            watch: Watch::default(),
             reservation: budget.reservation(),
             work: budget.reservation(),
             rows: Vec::new(),
@@ -82,17 +88,26 @@ impl Sort {
         }
     }
 
+    /// Lets other threads help with a long one that keeps every row.
+    pub(crate) fn with_helpers(mut self, shared: Option<&Arc<Shared>>) -> Sort {
+        self.shared = shared.cloned();
+        self
+    }
+
     fn absorb(&mut self, cx: &Context<'_>) -> Result<()> {
         let mut b = Batch::empty();
         if self.bound == Some(0) {
             return Ok(());
         }
         while self.input.next(cx, &mut b)? {
+            if let Some(s) = &self.shared {
+                self.watch.calm(&s.helpers);
+            }
             let sel = b.live();
             let n = self.schema.len();
             // The key columns of this batch: borrowed for plain columns.
             let mut computed: Vec<Cow<'_, Column>> = Vec::new();
-            for k in &self.keys {
+            for k in &*self.keys {
                 if !matches!(k.expr, Expr::Column(_)) {
                     computed.push(match eval(&k.expr, &b, sel, &cx.env)? {
                         Val::Col(c) => c,
@@ -125,7 +140,7 @@ impl Sort {
                     self.candidates.clear();
                     let rows = &self.rows;
                     let keys = &self.keys;
-                    let key_at = &self.key_at;
+                    let key_at = &*self.key_at;
                     sel.for_each(|i| {
                         let mut o = Ordering::Equal;
                         for (k, &j) in keys.iter().zip(key_at) {
@@ -178,14 +193,38 @@ impl Sort {
     /// own arrays: the order, the normalized keys and the null split.
     fn sort(&mut self) -> Result<()> {
         self.work.resize(self.kept * SORT_BYTES_PER_ROW)?;
-        let keys: Vec<Key<'_>> = self
-            .key_at
-            .iter()
-            .map(|&j| &self.rows[j])
-            .zip(&self.keys)
-            .collect();
+        let columns = self.key_at.iter().map(|&j| &self.rows[j]);
+        let keys: Vec<_> = columns.zip(&*self.keys).collect();
         sort_rows(&keys, self.kept, &mut self.order, &mut self.scratch);
         Ok(())
+    }
+
+    /// The same with other threads' help; false if it is not for them.
+    fn sort_helped(&mut self, cx: &Context<'_>) -> Result<bool> {
+        let idle = |s: &&Arc<Shared>| s.helpers.crew.idle() > 0;
+        let Some(shared) = self.shared.as_ref().filter(idle) else {
+            return Ok(false);
+        };
+        if self.bound.is_some() {
+            return Ok(false);
+        }
+        let rows = Rows {
+            columns: std::mem::take(&mut self.rows),
+            keys: Arc::clone(&self.keys),
+            key_at: Arc::clone(&self.key_at),
+            len: self.kept,
+            chunk: ranges::CHUNK,
+        };
+        let room = |w: &mut Reservation| w.resize(rows.len * ranges::BYTES_PER_ROW).is_ok();
+        if !rows.is_long() || !room(&mut self.work) {
+            self.rows = rows.columns;
+            return Ok(false);
+        }
+        let (rows, order) = ranges::sort(rows, shared, &mut self.watch, cx)?;
+        self.rows = rows.columns;
+        self.order = order;
+        self.work.resize(self.order.len() * 4)?;
+        Ok(true)
     }
 
     /// Keeps only the rows in `order`, in that order.
@@ -220,7 +259,7 @@ impl Operator for Sort {
         cx.check()?;
         if !self.sorted {
             self.absorb(cx)?;
-            if self.kept > 0 {
+            if self.kept > 0 && !self.sort_helped(cx)? {
                 self.sort()?;
                 if let Some(bound) = self.bound {
                     self.order.truncate(bound.min(self.kept as u64) as usize);

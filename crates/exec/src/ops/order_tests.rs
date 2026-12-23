@@ -1,6 +1,6 @@
 //! The sort of row numbers against the comparator it stands for.
 
-use super::{Key, compare_rows, sort_rows};
+use super::{Key, Sizes, compare_rows, sort_rows};
 use crate::batch::Column;
 use crate::expr::Expr;
 use crate::plan::SortKey;
@@ -111,4 +111,22 @@ fn numerics_of_any_size_sort_by_value() {
             assert_eq!(got, want, "round {round}: {values:?}");
         }
     }
+}
+
+#[test]
+fn sizes_are_the_most_digits_on_each_side_of_the_point() {
+    let of = |all: &[(i128, u16)]| {
+        let v: Vec<Numeric> = all
+            .iter()
+            .map(|&(mantissa, scale)| Numeric { mantissa, scale })
+            .collect();
+        Sizes::of(&v, 0..v.len())
+    };
+    let sizes = |scale, digits| Sizes { scale, digits };
+    assert_eq!(of(&[]), sizes(0, None));
+    assert_eq!(of(&[(0, 3), (1, Numeric::SPECIAL)]), sizes(3, None));
+    assert_eq!(of(&[(99, 2), (-12_345, 2), (7, 1)]), sizes(2, Some(3)));
+    assert_eq!(of(&[(5, 4)]), sizes(4, Some(-3)));
+    let both = of(&[(5, 4)]).and(of(&[(1_000, 0)]));
+    assert_eq!(both, sizes(4, Some(4)));
 }

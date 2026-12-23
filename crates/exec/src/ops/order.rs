@@ -11,6 +11,8 @@
 #[path = "order_numeric.rs"]
 mod numeric_keys;
 
+pub(super) use numeric_keys::Sizes;
+
 use std::cmp::Ordering;
 
 use crate::batch::{Column, Values};
@@ -21,6 +23,9 @@ use crate::types::{TypeKind, float8_cmp};
 
 /// One sort key: its column and direction.
 pub(super) type Key<'a> = (&'a Column, &'a SortKey);
+
+/// A row's first key as a `u64`, and its number.
+pub(super) type Pair = (u64, u32);
 
 /// Postgres's order for one key between row `a` of `x` and row `b` of `y`:
 /// nulls where `nulls_first` puts them, `DESC` reversing only the non-null
@@ -119,7 +124,7 @@ pub(super) fn normalized(
     c: &Column,
     n: usize,
     descending: bool,
-    out: &mut Vec<(u64, u32)>,
+    out: &mut Vec<Pair>,
     rows: &[u32],
 ) -> Normal {
     const SIGN: u64 = 1 << 63;
@@ -173,6 +178,23 @@ pub(super) fn normalized(
         _ => return Normal::None,
     }
     Normal::Whole
+}
+
+/// [`normalized`] for a part of the rows, whose `u64`s are compared with those of other parts:
+/// of numerics, `sizes` are those of all.
+pub(super) fn normalized_part(
+    c: &Column,
+    n: usize,
+    descending: bool,
+    out: &mut Vec<Pair>,
+    rows: &[u32],
+    sizes: Sizes,
+) -> Normal {
+    let flip = if descending { u64::MAX } else { 0 };
+    match &c.values {
+        Values::Numeric(v) => numeric_keys::keys_in(v, rows, flip, out, sizes),
+        _ => normalized(c, n, descending, out, rows),
+    }
 }
 
 /// Fills `order` with the row numbers `0..n` in stable sorted order under
