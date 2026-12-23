@@ -223,3 +223,28 @@ fn a_node_lost_while_it_creates_a_database_may_have_created_it() {
         assert_eq!(e.code, code::CANNOT_CONNECT_NOW);
     });
 }
+
+#[test]
+fn clients_are_passed_on_by_all_lanes_in_turn() {
+    run(async {
+        let (pipes, told) = (Pipes::default(), Arc::<Mutex<Told>>::default());
+        let to = |node| Arc::new(Other(node, Arc::clone(&told)));
+        let _other = common::start(2, &pipes, &[1], Settings::default(), to(2));
+        let (links, _own) = Links::new(1, vec![2]);
+        assert!(links.lane(7).is_none());
+        let mut lanes = Vec::new();
+        let net = common::start_with(1, &pipes, &[2], Settings::default(), to(1), |net| {
+            let here = Handle::current();
+            lanes.extend((0..3).map(|_| (here.clone(), net.add_lane(&here))));
+        });
+        let _ = links.network.set(Arc::downgrade(&net));
+        let all: Vec<Lane> = lanes.iter().map(|(_, lane)| *lane).collect();
+        let _ = links.lanes.set(lanes);
+        ms(1_000).await;
+        for pid in 0..9 {
+            let (_, lane) = links.lane(pid).unwrap();
+            assert_eq!(lane, all[pid as usize % 3]);
+            assert!(links.open_in(lane, 2).is_some());
+        }
+    });
+}

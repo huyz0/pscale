@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
-use common::{Echo, LIMIT, Pipes, ms, pair, run, start};
+use common::{Echo, LIMIT, Pipes, ms, pair, run, start, start_with};
 use pscale_rpc::{Channel, Handler, Lost, NodeId, Settings};
 use tokio::time::timeout;
 
@@ -252,21 +252,47 @@ fn two_large_messages_at_once_do_not_mix() {
     });
 }
 
-/// Wake-ups that cross threads: whoever misses one waits until the deadline.
+/// Wake-ups that cross threads: whoever misses one waits until the deadline. Every second channel is in a
+/// lane, on a thread of its own.
 #[test]
 fn on_many_threads_nobody_waits_for_ever() {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(4)
         .enable_all()
-        .build();
+        .build()
+        .unwrap();
+    let own = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (here, on) = (rt.handle().clone(), own.handle().clone());
+    std::thread::spawn(move || own.block_on(std::future::pending::<()>()));
     let work = async {
-        let (_, [a, _b], _) = pair(Settings::default()).await;
+        let (pipes, all) = (Pipes::default(), Settings::default());
+        let echo = Arc::<Echo>::default;
+        let _b = start(2, &pipes, &[1, 2], all.clone(), echo());
+        let mut lane = None;
+        let a = start_with(1, &pipes, &[1, 2], all, echo(), |a| {
+            lane = Some(a.add_lane(&on))
+        });
+        let lane = lane.unwrap();
+        while !a.is_connected(2) {
+            ms(1).await;
+        }
+        assert!(a.open_in(lane, 3).is_none());
+        while a.open_in(lane, 2).is_none() {
+            ms(1).await;
+        }
         let mut all = Vec::new();
         for i in 0..64usize {
             let a = Arc::clone(&a);
-            all.push(tokio::spawn(async move {
+            let (on, lane) = match i % 2 {
+                0 => (&here, None),
+                _ => (&on, Some(lane)),
+            };
+            all.push(on.spawn(async move {
                 for n in 0..40usize {
-                    let c = a.open(2).unwrap();
+                    let c = lane.map_or_else(|| a.open(2), |l| a.open_in(l, 2)).unwrap();
                     let m = vec![i as u8; if n % 8 == 0 { 300_000 } else { n }];
                     let (sent, got) = tokio::join!(c.send(&m), c.recv(LIMIT));
                     sent.unwrap();
@@ -279,7 +305,36 @@ fn on_many_threads_nobody_waits_for_ever() {
         }
     };
     let within = async { timeout(Duration::from_secs(60), work).await };
-    rt.unwrap().block_on(within).unwrap();
+    rt.block_on(within).unwrap();
+}
+
+/// A peer has as many channels as the settings say, however many lanes there are to it.
+#[test]
+fn a_lane_does_not_add_to_a_peer_s_channels() {
+    run(async {
+        let settings = Settings {
+            channels: 2,
+            ..Settings::default()
+        };
+        let (pipes, echo) = (Pipes::default(), Arc::<Echo>::default);
+        let _b = start(2, &pipes, &[1, 2], settings.clone(), echo());
+        let mut lanes = Vec::new();
+        let a = start_with(1, &pipes, &[1, 2], settings, echo(), |a| {
+            let here = tokio::runtime::Handle::current();
+            lanes.extend([a.add_lane(&here), a.add_lane(&here)]);
+        });
+        let [lane, other] = lanes[..] else { panic!() };
+        assert_ne!(lane, other);
+        ms(1000).await;
+        let first = a.open(2).unwrap();
+        let second = a.open_in(lane, 2).unwrap();
+        assert!(a.open(2).is_none() && a.open_in(lane, 2).is_none());
+        drop(first);
+        let third = a.open_in(other, 2).unwrap();
+        assert!(a.open(2).is_none());
+        drop((second, third));
+        assert!(a.open(2).is_some());
+    });
 }
 
 /// Never reads a channel, and says when its peer has left.

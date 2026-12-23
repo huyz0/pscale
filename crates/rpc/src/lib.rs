@@ -14,10 +14,11 @@ mod conn;
 mod drive;
 mod frame;
 mod greeting;
+mod held;
 mod network;
 mod tls;
 
 pub use channel::{Channel, Lost};
 pub use frame::Malformed;
-pub use network::{Accepted, Dial, Handler, Network, NodeId, Refusal, Settings, Stream};
+pub use network::{Accepted, Dial, Handler, Lane, Network, NodeId, Refusal, Settings, Stream};
 pub use tls::{Tls, TlsError};

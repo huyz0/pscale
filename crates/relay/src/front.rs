@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use pscale_crypto::SecureRandom;
 use pscale_crypto::module::ModuleRandom;
-use pscale_rpc::{Channel, NodeId};
+use pscale_rpc::{Channel, Lane, NodeId};
 use pscale_wire::{
     Block, CancelFlag, Config, Connection, DEFAULT_MAX_MESSAGE, Flow, Out, PgError, Service,
     Transport, TxStatus, code, fill,
@@ -20,7 +20,7 @@ use crate::client::{Client, Held, Kept};
 use crate::link::{End, Link, malformed, split};
 use crate::said::{Hello, Kind};
 use crate::track::Track;
-use crate::{Finally, Nodes, Place, Relay, lock};
+use crate::{Finally, Nodes, Place, Relay, Renew, lock};
 
 /// Between two looks for a node that serves the database.
 const LOOK: Duration = Duration::from_millis(20);
@@ -89,11 +89,17 @@ async fn discard(
 }
 
 impl<S: Service, N: Nodes> Relay<S, N> {
-    /// Serves one client to its end: who it is, then its session, wherever that runs.
-    pub async fn serve<R, W>(&self, mut from: R, mut to: W) -> io::Result<()>
+    /// Serves one client to its end: who it is, then its session, wherever that runs. `renew` takes
+    /// its connection to another runtime ([`Nodes::lane`]).
+    pub async fn serve<R, W>(
+        self: &Arc<Self>,
+        mut from: R,
+        mut to: W,
+        renew: Renew<R, W>,
+    ) -> io::Result<()>
     where
-        R: AsyncRead + Send + Unpin,
-        W: AsyncWrite + Send + Unpin,
+        R: AsyncRead + Send + Unpin + 'static,
+        W: AsyncWrite + Send + Unpin + 'static,
     {
         let mut rng = ModuleRandom::new();
         let mut key = [0; 4];
@@ -139,7 +145,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             skip: false,
         };
         drop(conn);
-        self.follow(client, from, rng).await
+        self.follow(client, from, renew, rng).await
     }
 
     fn connection(&self, pid: u32, key: u32, flag: &CancelFlag) -> Connection<S> {
@@ -155,14 +161,15 @@ impl<S: Service, N: Nodes> Relay<S, N> {
 
     /// Runs the client's session wherever its data is served, from node to node.
     async fn follow<R, W>(
-        &self,
+        self: &Arc<Self>,
         mut c: Client<W>,
         mut from: R,
+        renew: Renew<R, W>,
         mut rng: ModuleRandom,
     ) -> io::Result<()>
     where
-        R: AsyncRead + Send + Unpin,
-        W: AsyncWrite + Send + Unpin,
+        R: AsyncRead + Send + Unpin + 'static,
+        W: AsyncWrite + Send + Unpin + 'static,
     {
         let mut since = Instant::now();
         let mut home = None;
@@ -195,7 +202,9 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             let next = if at == self.me {
                 self.here(&mut c, &mut from, &mut rng).await?
             } else {
-                self.there((at, home), &mut c, &mut from).await?
+                let next;
+                (next, c, from) = self.apart((at, home), c, from, renew).await?;
+                next
             };
             match next {
                 (Next::Over, _) => return Ok(()),
@@ -261,10 +270,41 @@ impl<S: Service, N: Nodes> Relay<S, N> {
         Ok((Next::Elsewhere, true))
     }
 
+    /// [`Relay::there`], on the runtime for that if there is one.
+    async fn apart<R, W>(
+        self: &Arc<Self>,
+        (at, home): (NodeId, &N::Home),
+        mut c: Client<W>,
+        mut from: R,
+        renew: Renew<R, W>,
+    ) -> io::Result<((Next, bool), Client<W>, R)>
+    where
+        R: AsyncRead + Send + Unpin + 'static,
+        W: AsyncWrite + Send + Unpin + 'static,
+    {
+        let Some((on, lane)) = self.nodes.lane(c.pid) else {
+            let next = self.there((at, home), None, &mut c, &mut from).await?;
+            return Ok((next, c, from));
+        };
+        let (this, home) = (Arc::clone(self), home.clone());
+        let run = on.spawn(async move {
+            (from, c.to) = renew(from, c.to)?;
+            let next = this.there((at, &home), Some(lane), &mut c, &mut from);
+            io::Result::Ok((next.await?, c, from))
+        });
+        // It ends with this one.
+        let abort = run.abort_handle();
+        let _ends = Finally(|| abort.abort());
+        let (next, mut c, mut from) = run.await.map_err(io::Error::other)??;
+        (from, c.to) = renew(from, c.to)?;
+        Ok((next, c, from))
+    }
+
     /// Has node `at` run the session, and passes on what both sides say.
     async fn there<R, W>(
         &self,
         (at, home): (NodeId, &N::Home),
+        lane: Option<Lane>,
         c: &mut Client<W>,
         from: &mut R,
     ) -> io::Result<(Next, bool)>
@@ -273,7 +313,10 @@ impl<S: Service, N: Nodes> Relay<S, N> {
         W: AsyncWrite + Send + Unpin,
     {
         let elsewhere = Ok((Next::Elsewhere, false));
-        let Some(channel) = self.nodes.open(at) else {
+        // The lane's connection may be the last to come up.
+        let own = lane.and_then(|lane| self.nodes.open_in(lane, at));
+        let channel = own.or_else(|| self.nodes.open(at));
+        let Some(channel) = channel else {
             return elsewhere;
         };
         self.place(c.pid, Place::At(at));

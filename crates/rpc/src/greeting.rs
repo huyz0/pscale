@@ -11,9 +11,33 @@ const LEN: usize = 8 + 2 + 1 + 8 + 8 + 32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Purpose {
     /// Messages.
-    Messages = 1,
+    Messages,
     /// Channels.
-    Channels = 2,
+    Channels,
+    /// Channels too, of one of the threads that relay clients.
+    Lane(u8),
+}
+
+/// The most lanes a node has.
+pub(crate) const LANES: u8 = 32;
+
+impl Purpose {
+    /// As it is sent.
+    pub fn number(self) -> u8 {
+        match self {
+            Purpose::Messages => 1,
+            Purpose::Channels => 2,
+            Purpose::Lane(n) => 3 + n,
+        }
+    }
+
+    fn of(number: u8) -> Option<Self> {
+        match number {
+            1 => Some(Purpose::Messages),
+            2 => Some(Purpose::Channels),
+            n => (n.checked_sub(3).filter(|n| *n < LANES)).map(Purpose::Lane),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,7 +63,7 @@ impl Greeting {
         let mut b = [0; LEN];
         b[..8].copy_from_slice(&MAGIC);
         b[8..10].copy_from_slice(&VERSION.to_be_bytes());
-        b[10] = self.purpose as u8;
+        b[10] = self.purpose.number();
         b[11..19].copy_from_slice(&self.from.to_be_bytes());
         b[19..27].copy_from_slice(&self.to.to_be_bytes());
         b[27..].copy_from_slice(&self.cluster);
@@ -53,11 +77,7 @@ impl Greeting {
             return None;
         }
         Some(Self {
-            purpose: match b[10] {
-                1 => Purpose::Messages,
-                2 => Purpose::Channels,
-                _ => return None,
-            },
+            purpose: Purpose::of(b[10])?,
             from: u64_at(11)?,
             to: u64_at(19)?,
             cluster: *b[27..].first_chunk()?,
@@ -71,7 +91,9 @@ mod tests {
 
     #[test]
     fn a_greeting_reads_as_it_was_written_and_nothing_else_does() {
-        for purpose in [Purpose::Messages, Purpose::Channels] {
+        let last = Purpose::Lane(LANES - 1);
+        assert_eq!(Purpose::of(last.number() + 1), None);
+        for purpose in [Purpose::Messages, Purpose::Channels, Purpose::Lane(0), last] {
             let g = Greeting {
                 purpose,
                 from: 3,

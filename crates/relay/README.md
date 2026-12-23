@@ -17,6 +17,8 @@ As in Postgres, a client that closes its connection does not end the statement i
 - **What goes along** is told to the client's node with the `ReadyForQuery` that ends each change, so it
   survives the session's node. Statements are prepared again when they are named, and refused (`0A000`) if they
   return other columns than before. A session takes at most 128 MiB of statements along.
+- **Where it runs:** `Nodes::lane` may name another runtime for clients that are passed on. `serve` moves the client there
+  and back, by a function that makes its connection anew.
 - **Process ids** tell the client's node: 10 bits for its place among the cluster's nodes, 21 for the session. So
   a `CancelRequest` to any node finds its way in at most two steps.
 

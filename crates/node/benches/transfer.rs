@@ -4,6 +4,7 @@
 //!
 //!   transfer <transactions> <clients> pscale <binary> <directory> <voters>
 //!   transfer <transactions> <clients> <two-phase | fdw> <address> <pid> <address> <pid>
+//!   transfer hold <binary> <directory>
 //!
 //! - `pscale`: a table in each of two groups, on two nodes with a voter of one group each, or on three
 //!   with one of both.
@@ -12,6 +13,9 @@
 //!   down in between is left out, which favours Postgres.
 //! - `fdw`: the client is at the first, and the second's table is a `postgres_fdw` one there. Its
 //!   commit is not atomic: `postgres_fdw` cannot prepare.
+//! - `hold`: starts the two nodes, makes the database `bank` in the group of the first, prints each
+//!   node's address and process, and keeps them until its input ends: `scripts/relay-vs-pgbouncer.sh`
+//!   has load relayed by the second.
 
 #[path = "../../gateway/tests/support/client.rs"]
 mod client;
@@ -45,8 +49,8 @@ impl Drop for Nodes {
     }
 }
 
-/// Starts the nodes; where node 1 listens.
-fn start(binary: &str, dir: &str, voters: &str) -> (Nodes, String) {
+/// Starts the nodes; where each listens.
+fn start(binary: &str, dir: &str, voters: &str) -> (Nodes, Vec<String>) {
     let (n, groups) = match voters {
         "1" => (2, "group 1 1\ngroup 2 2\n"),
         "3" => (3, "group 1 1 2 3\ngroup 2 1 2 3\n"),
@@ -75,39 +79,28 @@ fn start(binary: &str, dir: &str, voters: &str) -> (Nodes, String) {
             .spawn()
             .expect("starts")
     });
-    (Nodes(all.collect()), at[0].clone())
+    (Nodes(all.collect()), at)
 }
 
-/// Makes the database, and the table of the second group, once the groups have leaders.
-fn made(address: &str) -> Client {
+/// What `f` comes to, tried again for 30 s.
+fn soon<T>(mut f: impl FnMut() -> Result<T, String>) -> T {
     let until = Instant::now() + Duration::from_secs(30);
-    let again = |what: &str| {
-        assert!(Instant::now() < until, "{what}");
-        std::thread::sleep(Duration::from_millis(100));
-    };
-    while let Err(e) = TcpStream::connect(address) {
-        again(&e.to_string());
-    }
-    // The first leader makes the database `postgres`.
-    let mut first = loop {
-        match Client::login(address, &[("database", "postgres")]) {
-            Ok(c) => break c,
-            Err(e) => again(&e),
-        }
-    };
-    run(
-        &mut first,
-        "create database bank with spread = true anchor = 1",
-    );
-    let mut c = login(address, "bank");
-    let sql = format!("create table savings {TABLE} with (pscale.group = 2)");
     loop {
-        let end = c.query(&sql);
-        if !end[0].starts_with("error") {
-            return c;
+        match f() {
+            Ok(done) => return done,
+            Err(e) => assert!(Instant::now() < until, "{e}"),
         }
-        again(&end[0]);
+        std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+/// Makes the database `bank`, once the nodes have a leader, and answers with a session in it.
+fn made(address: &str, how: &str) -> Client {
+    soon(|| TcpStream::connect(address).map_err(|e| e.to_string()));
+    // The first leader makes the database `postgres`.
+    let mut c = soon(|| Client::login(address, &[("database", "postgres")]));
+    run(&mut c, &format!("create database bank with {how}"));
+    login(address, "bank")
 }
 
 fn fill(c: &mut Client, table: &str) {
@@ -220,17 +213,33 @@ fn main() {
     let size = |count: &str, n: &str| (count.parse().expect("n"), n.parse().expect("n"));
     match args[..] {
         [count, n, "pscale", binary, dir, voters] => {
-            let (nodes, address) = start(binary, dir, voters);
-            let mut c = made(&address);
-            run(&mut c, &format!("create table accounts {TABLE}"));
-            fill(&mut c, "accounts");
-            fill(&mut c, "savings");
+            let (nodes, at) = start(binary, dir, voters);
+            let mut c = made(&at[0], "spread = true anchor = 1");
+            let sql = format!("create table savings {TABLE} with (pscale.group = 2)");
+            // The second group may have no leader yet.
+            soon(|| match c.query(&sql) {
+                end if end[0].starts_with("error") => Err(end[0].clone()),
+                _ => Ok(()),
+            });
+            let c = &mut c;
+            run(c, &format!("create table accounts {TABLE}"));
+            fill(c, "accounts");
+            fill(c, "savings");
             let pids: Vec<u32> = nodes.0.iter().map(Child::id).collect();
             measure(&format!("pscale-{voters}"), size(count, n), &pids, || {
-                let mut c = login(&address, "bank");
+                let mut c = login(&at[0], "bank");
                 parse(&mut c, &["begin", TAKE, GIVE, "commit"]);
                 vec![c]
             });
+        }
+        ["hold", binary, dir] => {
+            let (nodes, at) = start(binary, dir, "1");
+            made(&at[0], "anchor = 1");
+            let mut out = std::io::stdout();
+            for (node, at) in nodes.0.iter().zip(&at) {
+                let _ = writeln!(out, "{at} {}", node.id());
+            }
+            let _ = std::io::stdin().read_line(&mut String::new());
         }
         [count, n, what @ ("two-phase" | "fdw"), a, a_pid, b, b_pid] => {
             postgres(what, size(count, n), [a, b], [a_pid, b_pid]);

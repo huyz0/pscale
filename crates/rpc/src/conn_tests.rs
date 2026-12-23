@@ -15,12 +15,12 @@ const BOUNDS: Bounds = Bounds {
 };
 
 fn conn() -> Arc<Conn> {
-    Conn::new(BOUNDS, Peer::OpensChannels, Arc::default())
+    Conn::new(BOUNDS, Peer::OpensChannels, Arc::default(), Arc::default())
 }
 
 /// Whose peer sends messages.
 fn hearer() -> Arc<Conn> {
-    Conn::new(BOUNDS, Peer::SendsMessages, Arc::default())
+    Conn::new(BOUNDS, Peer::SendsMessages, Arc::default(), Arc::default())
 }
 
 fn frame(kind: Kind, channel: u32, len: usize) -> Head {
@@ -82,7 +82,7 @@ fn a_channel_carries_messages_both_ways_and_leaves_nothing() {
     assert!(carry(&a, &b).unwrap().is_empty());
     for c in [a, b] {
         let g = c.lock();
-        assert_eq!((g.channels.len(), g.inbox), (0, 0));
+        assert_eq!((g.channels.len(), g.held.inbox()), (0, 0));
     }
 }
 
@@ -110,7 +110,7 @@ fn who_leaves_before_its_last_word_is_not() {
     a.close(id, false);
     carry(&a, &b).unwrap();
     assert_eq!(b.recv(id, 10).err(), Some(Gone::Lost));
-    assert_eq!(b.lock().inbox, 0);
+    assert_eq!(b.lock().held.inbox(), 0);
     // What was on its way to the one that left is dropped.
     assert_eq!(give(&a, Kind::Data, id, b"late"), Ok(Event::None));
     b.close(id, false);
@@ -127,7 +127,12 @@ fn writes(c: &Conn) -> bool {
 #[test]
 fn what_nobody_waits_for_goes_with_the_next_frame_or_a_push() {
     let late = Arc::new(AtomicBool::new(false));
-    let c = Conn::new(BOUNDS, Peer::OpensChannels, Arc::clone(&late));
+    let c = Conn::new(
+        BOUNDS,
+        Peer::OpensChannels,
+        Arc::default(),
+        Arc::clone(&late),
+    );
     c.push();
     assert!(!writes(&c), "nothing waits");
     let id = c.open().unwrap();
@@ -164,7 +169,7 @@ fn a_large_message_goes_as_fast_as_it_is_taken() {
     while got.is_none() {
         let _ = a.send(id, &msg, &mut sent);
         carry(&a, &b).unwrap();
-        most = most.max(b.lock().inbox);
+        most = most.max(b.lock().held.inbox());
         got = is(b.recv(id, msg.len()));
         carry(&b, &a).unwrap();
         turns += 1;
@@ -277,7 +282,7 @@ fn a_message_over_what_the_taker_allows_ends_it() {
     // Nothing of the rest passes for a message or for a clean end.
     assert_eq!(c.recv(1, 5).err(), Some(Gone::Lost));
     assert_eq!(written(&c), [(Kind::Reset, 0)]);
-    assert_eq!(c.lock().inbox, 0);
+    assert_eq!(c.lock().held.inbox(), 0);
 }
 
 #[test]
@@ -373,7 +378,7 @@ fn each_connection_takes_only_what_it_is_for() {
         (Peer::SendsMessages, Kind::Open),
         (Peer::OpensChannels, Kind::Message),
     ] {
-        let c = Conn::new(BOUNDS, peer, Arc::default());
+        let c = Conn::new(BOUNDS, peer, Arc::default(), Arc::default());
         let r = give(&c, kind, 0, b"");
         assert_eq!(r, Err(Malformed::Unexpected(kind as u8)), "{peer:?}");
     }
@@ -398,9 +403,9 @@ fn what_nobody_took_is_let_go_of_with_the_channel() {
     let c = conn();
     give(&c, Kind::Open, 1, b"").unwrap();
     give(&c, Kind::Data, 1, b"unread").unwrap();
-    assert!(c.lock().inbox > 0);
+    assert!(c.lock().held.inbox() > 0);
     c.close(1, false);
-    assert_eq!(c.lock().inbox, 0);
+    assert_eq!(c.lock().held.inbox(), 0);
 }
 
 #[test]

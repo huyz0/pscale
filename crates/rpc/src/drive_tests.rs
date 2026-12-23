@@ -89,7 +89,7 @@ async fn drive(s: &Socket, on: impl Fn(Event) + Send + 'static) -> Arc<Conn> {
         channels: 1,
         inbox: 1 << 20,
     };
-    let conn = Conn::new(bounds, Peer::SendsMessages, Arc::default());
+    let conn = Conn::new(bounds, Peer::SendsMessages, Arc::default(), Arc::default());
     let (driver, s) = (Arc::clone(&conn), s.clone());
     tokio::spawn(async move {
         let silence = Duration::from_secs(60);

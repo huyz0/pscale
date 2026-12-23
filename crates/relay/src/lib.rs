@@ -24,9 +24,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use pscale_rpc::{Channel, NodeId};
+use pscale_rpc::{Channel, Lane, NodeId};
 use pscale_wire::budget::MemoryBudget;
 use pscale_wire::{CancelFlag, DEFAULT_MESSAGE_BUDGET, Service};
+use tokio::runtime::Handle;
 
 pub use host::MAX as MAX_FIRST;
 use said::Hello;
@@ -35,7 +36,7 @@ pub use said::KINDS;
 /// The nodes a session may run at.
 pub trait Nodes: Send + Sync + 'static {
     /// What tells where a database's data is, which never changes.
-    type Home: Send + Sync;
+    type Home: Clone + Send + Sync + 'static;
     /// Where `database` is, none if that cannot be told now. It may ask others, but not for long. For
     /// a database that nobody has, anything that leads to a node whose service says so.
     fn find(&self, database: &str) -> impl Future<Output = Option<Self::Home>> + Send;
@@ -45,7 +46,19 @@ pub trait Nodes: Send + Sync + 'static {
     fn is_still(&self, home: &Self::Home, node: NodeId) -> bool;
     /// A channel to `node`, if it is reached.
     fn open(&self, node: NodeId) -> Option<Channel>;
+    /// The runtime on which client `pid` is passed on to other nodes, and the lane for that. None: where
+    /// it is served.
+    fn lane(&self, _pid: u32) -> Option<(Handle, Lane)> {
+        None
+    }
+    /// A channel to `node` in `lane`, if it is reached by that; [`open`](Self::open) is tried next.
+    fn open_in(&self, _lane: Lane, _node: NodeId) -> Option<Channel> {
+        None
+    }
 }
+
+/// Both ends of a client's connection, made anew for the runtime this is called on.
+pub type Renew<R, W> = fn(R, W) -> io::Result<(R, W)>;
 
 /// How clients are served.
 #[derive(Clone, Copy, Debug)]
