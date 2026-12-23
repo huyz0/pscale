@@ -1,5 +1,6 @@
 //! Reading segments back into locked memory: each whole, or its head.
 
+use bytes::Bytes;
 use futures_util::stream::{self, StreamExt};
 use pscale_blob::{BlobError, Priority};
 use pscale_cache::{Cache, CacheClass, CachedObject};
@@ -10,7 +11,7 @@ use std::task::Poll;
 
 use crate::directory::PackDirectory;
 use crate::memory::{Kept, Room};
-use crate::pack::{BLOCK, Block, OVERHEAD, Opener, Placed};
+use crate::pack::{BLOCK, Block, OVERHEAD, Opener, Pack, Placed};
 use crate::paged::Pages;
 use crate::{Error, Keyring, Result};
 
@@ -80,8 +81,10 @@ impl Opening {
     }
 }
 
-/// One GET, or one entry on NVMe.
+/// One GET: of a head, or of a whole segment without pages, one entry on NVMe too. What follows a head
+/// has an entry for each block, as searches read it.
 struct Read {
+    by_block: bool,
     segment: usize,
     object: CachedObject,
     blocks: Vec<Block>,
@@ -99,12 +102,20 @@ impl Read {
         // A read has a short block only at its end.
         let (head, paged) = blocks.split_at(at.region.head());
         let paged = if only_head { &[] } else { paged };
-        let parts = [head, paged].into_iter();
-        let reads = parts.flat_map(|part| part.chunks(READ / (BLOCK + OVERHEAD)));
-        let reads = reads.map(|blocks| {
+        let parts = [(head, false), (paged, true)].into_iter();
+        let reads = parts.flat_map(|(part, by_block)| {
+            let reads = part.chunks(READ / (BLOCK + OVERHEAD));
+            reads.map(move |blocks| (blocks, by_block))
+        });
+        let reads = reads.map(|(blocks, by_block)| {
             let len = blocks.iter().map(|b| b.len).sum();
-            let verify = Arc::new(move |raw: &[u8]| intact(raw, len));
+            let entry = if by_block { None } else { Some(len) };
+            let verify = Arc::new(move |raw: &[u8]| {
+                let len = entry.unwrap_or(raw.len() as u32);
+                intact(raw, len)
+            });
             Read {
+                by_block,
                 segment,
                 object: object.clone().with_verifier(verify),
                 blocks: blocks.to_vec(),
@@ -113,6 +124,35 @@ impl Read {
             }
         });
         reads.collect()
+    }
+
+    /// What it reads, from the store if need be, in parts with the blocks of each.
+    async fn get(&self) -> std::result::Result<Vec<(&[Block], Bytes)>, BlobError> {
+        if !self.by_block {
+            let raw = self.object.read_past_ram(self.offset, self.len).await?;
+            return Ok(vec![(&self.blocks, raw)]);
+        }
+        let ranges: Vec<_> = self.blocks.iter().map(|b| (b.offset, b.len)).collect();
+        let raw = self.object.read_blocks_past_ram(&ranges).await;
+        let parts = self.blocks.chunks(1).zip(raw);
+        parts.map(|(block, raw)| Ok((block, raw?))).collect()
+    }
+}
+
+/// Has on NVMe what `pack`, which this node wrote with the segments at `placed`, will be read for: opening
+/// them makes no request then, as long as it stays there.
+pub fn keep(cache: &Cache, pack: &Pack, placed: &[Placed]) {
+    for (i, at) in placed.iter().enumerate() {
+        for read in Read::of(i, at, cache, false) {
+            let whole = [(read.offset, read.len)];
+            let each = read.blocks.iter().map(|b| (b.offset, b.len));
+            let entries = whole.into_iter().filter(|_| !read.by_block);
+            for (offset, len) in entries.chain(each.filter(|_| read.by_block)) {
+                let from = offset as usize;
+                let bytes = pack.object.slice(from..from + len as usize);
+                read.object.admit_past_ram(offset, &bytes);
+            }
+        }
     }
 }
 
@@ -171,7 +211,7 @@ async fn open_as(
         spans.push(room.span(len).map_err(failed)?);
         // What of a head stays, once more: it is copied into its pages.
         let stays = if only_head { len } else { 0 };
-        heads.push(room.memory().hold(stays).map_err(failed)?);
+        heads.push(room.hold_locked(stays).map_err(failed)?);
         reads.extend(Read::of(i, at, cache, only_head));
     }
     let sealed: u64 = reads.iter().map(|read| u64::from(read.len)).sum();
@@ -189,6 +229,10 @@ async fn open_as(
     let mut buf = Vec::new();
     for read in reads {
         room.check().map_err(failed)?;
+        if read.by_block {
+            missing.push(read);
+            continue;
+        }
         match read.object.find_past_ram(read.offset, read.len, &mut buf) {
             Some(raw) => opening.fill(read.segment, &read.blocks, raw)?,
             None => missing.push(read),
@@ -197,16 +241,15 @@ async fn open_as(
         pending_once().await;
     }
     drop(buf);
-    let mut arriving = stream::iter(missing)
-        .map(|read| async move {
-            let raw = read.object.read_past_ram(read.offset, read.len).await;
-            (read, raw)
-        })
+    let mut arriving = stream::iter(&missing)
+        .map(|read| async move { (read.segment, read.get().await) })
         .buffer_unordered(READS);
-    while let Some((read, raw)) = arriving.next().await {
-        let raw = raw.map_err(failed)?;
+    while let Some((segment, parts)) = arriving.next().await {
+        let parts = parts.map_err(failed)?;
         room.check().map_err(failed)?;
-        opening.fill(read.segment, &read.blocks, &raw)?;
+        for (blocks, raw) in parts {
+            opening.fill(segment, blocks, &raw)?;
+        }
     }
 
     let mut opened = Vec::with_capacity(segments.len());

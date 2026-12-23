@@ -27,9 +27,9 @@ impl Rng {
     }
 
     /// Near one of the centres, as embeddings of like things are near each other.
-    fn near(&mut self, centres: &[Vec<f32>]) -> Vec<f32> {
+    pub fn near(&mut self, centres: &[Vec<f32>]) -> Vec<f32> {
         let centre = &centres[self.next(centres.len() as u64) as usize];
-        let noise = self.vector();
+        let noise = self.vector(centre.len());
         centre.iter().zip(noise).map(|(c, n)| c + n * 0.6).collect()
     }
 }
@@ -41,7 +41,7 @@ fn distance(a: &[f32], b: &[f32]) -> f32 {
 /// Writes `rows.tsv` and `queries.tsv` to `dir`, and prints what each kind of query takes here.
 pub fn run(dir: &Path) {
     let mut rng = Rng(9);
-    let centres: Vec<Vec<f32>> = (0..1_000).map(|_| rng.vector()).collect();
+    let centres: Vec<Vec<f32>> = (0..1_000).map(|_| rng.vector(DIMENSIONS)).collect();
     let row = |rng: &mut Rng| -> (Vec<String>, Vec<f32>) {
         let words = (0..50).map(|_| rng.word(1.0, WORDS)).collect();
         (words, rng.near(&centres))
@@ -74,8 +74,8 @@ pub fn run(dir: &Path) {
 
     let mut c = Criterion::default().configure_from_args();
     for graph in [false, true] {
-        let files = packed(&sealed(rows.iter().cloned(), graph));
-        let index = VersionedIndex::open(schema(), &[&files]).unwrap();
+        let files = packed(&sealed(DIMENSIONS, 0, rows.iter().cloned(), graph));
+        let index = VersionedIndex::open(schema(DIMENSIONS), &[&files]).unwrap();
         let s = index.snapshot(ROWS).unwrap();
         if !graph {
             for (name, queries) in &texts {

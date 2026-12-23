@@ -9,7 +9,8 @@ use lucene_mvcc::{Change, KeyRange};
 use pscale_blob::{Op, Timer, block_on};
 use pscale_search::index::Build;
 use pscale_search::{
-    Definition, IndexError, IndexSet, Memory, PackRef, PackWriter, Refused, Room, SearchIndex,
+    Definition, Files, IndexError, IndexSet, Memory, PackRef, PackWriter, Refused, Room,
+    SearchIndex,
 };
 
 use crate::rows::{Row, change, definition, key};
@@ -98,7 +99,9 @@ impl Alone {
 
     fn merge(&mut self) -> Result<(), IndexError> {
         let n = self.index.segments(0)?.len();
-        self.index.merge(0..n, 0)?;
+        let w = &self.w;
+        let sources = self.index.sources(&w.instances[0].cache, &*w.keys, 0..n);
+        self.index.merge(block_on(&w.time, sources)?, 0)?;
         self.packs += 1;
         let mut pack = PackWriter::new(PackRef::new(7, 1, 1, self.packs), &*self.w.keys, vec![]);
         let merge = self.index.add_merged(&mut pack)?.unwrap();
@@ -137,7 +140,7 @@ fn open(
     let room = Room::new(cache, KEY.0, memory);
     block_on(
         &w.time,
-        SearchIndex::open(cache, &*w.keys, &room, of, set, KEY),
+        SearchIndex::open(cache, &*w.keys, &Files::from(&room), of, set, KEY),
     )
 }
 
@@ -146,6 +149,21 @@ fn why<T: std::fmt::Debug>(of: Result<T, IndexError>) -> Refused {
         IndexError::Refused(why) => why,
         e => panic!("{e:?}"),
     }
+}
+
+/// A pack gets what was sealed up to where the log is said to go, or nothing.
+#[test]
+fn only_what_is_sealed_is_written() {
+    let mut a = Alone::new(&definition(), 1 << 30);
+    a.commit(1..9).unwrap();
+    let keys = Arc::clone(&a.w.keys);
+    let mut pack = PackWriter::new(PackRef::new(7, 1, 1, 1), &*keys, vec![]);
+    let mut add = |to| matches!(a.index.add_to(&mut pack, to), Err(IndexError::TooEarly));
+    a.index.freeze(1).unwrap();
+    assert!(add(1), "frozen, not sealed");
+    a.index.seal(1, 0).unwrap();
+    assert!(add(2), "not frozen yet");
+    assert!(!add(1));
 }
 
 /// AC-5: once it is open, only packs are written, and nothing is read.
@@ -178,6 +196,20 @@ fn an_open_index_reads_nothing_from_the_store() {
     assert_eq!((of(&a), a.requests()), (rows, (4, 6, 0)));
     block_on(&a.w.time, a.w.time.sleep(Duration::from_secs(3_600)));
     assert_eq!((of(&a), a.requests()), (rows, (4, 6, 0)));
+}
+
+/// A merged segment is held with its rows, though none of them ended another.
+#[test]
+fn a_merge_counts_its_rows() {
+    let mut a = Alone::new(&definition(), 64 << 20);
+    for from in [1, 500] {
+        a.commit(from..from + 499).unwrap();
+        a.fold().unwrap();
+    }
+    a.merge().unwrap();
+    let segment = a.set.get(KEY).unwrap().segments[0];
+    let files = (128 << 10) + segment.at.region.len / 8;
+    assert!(segment.heap >= files + 700 * 80, "{}", segment.heap);
 }
 
 /// AC-7: what is under way ends without a PUT, its memory with it, and nothing begins.
@@ -284,7 +316,8 @@ fn a_full_budget_stops_one_index_only() {
         let (w, of) = (&full.w, definition());
         let cache = &w.instances[0].cache;
         let room = Room::new(cache, two.0, &theirs);
-        let open = SearchIndex::open(cache, &*w.keys, &room, &of, &full.set, two);
+        let files = Files::from(&room);
+        let open = SearchIndex::open(cache, &*w.keys, &files, &of, &full.set, two);
         block_on(&w.time, open).unwrap()
     };
     other.caught_up();
@@ -336,6 +369,28 @@ fn a_set_does_not_go_back() {
     a.set = before;
     assert!(matches!(a.follow(), Err(IndexError::Stale(_))));
     assert_eq!(a.index.state(), Err(Refused::Behind));
+}
+
+/// A set that has the index no more as this instance opened it ends it, though it holds nothing that shows it.
+#[test]
+fn a_set_that_has_another_ends_it() {
+    type Edit = fn(&mut IndexSet);
+    let edits: [(Edit, Refused); 4] = [
+        (|set| set.invalidate(KEY).unwrap(), Refused::Invalid),
+        (
+            |set| assert!(set.rebuild(KEY, 1, 0, 0).is_ok()),
+            Refused::Behind,
+        ),
+        (|set| set.change_log(0), Refused::Behind),
+        (|set| assert!(set.remove(KEY)), Refused::Behind),
+    ];
+    for (n, (edit, why)) in edits.into_iter().enumerate() {
+        let mut a = Alone::new(&definition(), 64 << 20);
+        a.follow().unwrap();
+        edit(&mut a.set);
+        assert!(a.follow().is_err(), "edit {n}");
+        assert_eq!(a.index.state(), Err(why), "edit {n}");
+    }
 }
 
 /// AC-13: a build whose rows change faster than it is done is given up.

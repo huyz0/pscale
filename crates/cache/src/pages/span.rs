@@ -173,6 +173,57 @@ impl Grant {
     }
 }
 
+impl Grant {
+    /// Counts `bytes` as those of a span, for plaintext that the caller keeps in locked memory of its
+    /// own. Refused as [`Grant::span`] is.
+    pub fn reserve(&self, bytes: usize) -> Result<Reserved, BlobError> {
+        self.check()?;
+        let spans = &self.0.pages.0.spans;
+        let mut mapped = lock(&spans.mapped);
+        let fits = |mapped: &mut Mapped| {
+            let all = mapped.bytes().checked_add(bytes);
+            all.is_some_and(|all| all <= spans.cap)
+        };
+        if !fits(&mut mapped) {
+            mapped.last.take_if(|e| e.used() == 0);
+            if !fits(&mut mapped) {
+                return Err(BlobError::PagesExhausted);
+            }
+        }
+        mapped.own += bytes;
+        Ok(Reserved {
+            bytes,
+            grant: self.clone(),
+        })
+    }
+}
+
+/// Room among the spans that no span has, until this is dropped.
+pub struct Reserved {
+    bytes: usize,
+    grant: Grant,
+}
+
+impl Reserved {
+    /// The bytes.
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    /// Gives back all but `bytes`, if it has more.
+    pub fn shrink(&mut self, bytes: usize) {
+        let less = self.bytes.saturating_sub(bytes);
+        self.bytes -= less;
+        lock(&self.grant.0.pages.0.spans.mapped).own -= less;
+    }
+}
+
+impl Drop for Reserved {
+    fn drop(&mut self) {
+        self.shrink(0);
+    }
+}
+
 /// Contiguous plaintext under a [`Grant`].
 pub struct Span {
     body: Body,

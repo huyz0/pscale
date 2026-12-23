@@ -14,7 +14,11 @@ fn closing_takes_every_page_for_good() {
     source.become_(Mode::Hold);
     space.announce(6..8);
     let twin = group.clone();
+    assert!(group.check().is_ok() && space.check().is_ok());
     twin.close(revoked());
+    for closed in [group.check(), space.check()] {
+        assert_eq!(closed.unwrap_err().to_string(), "the key was revoked");
+    }
     assert_eq!(source.wiped(), 5);
     let usage = group.usage();
     assert_eq!((usage.pages, usage.pinned), (0, 0));

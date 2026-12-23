@@ -13,6 +13,7 @@
 mod build;
 mod cost;
 mod error;
+mod files;
 mod follow;
 mod merge;
 mod runs;
@@ -30,11 +31,13 @@ use pscale_sst::bound::Role;
 
 pub use build::Build;
 pub use error::{IndexError, Refused, Result};
+pub use files::Files;
+pub use merge::Sources;
 
 use crate::PackDirectory;
-use crate::memory::{Held, Room};
-use crate::open::open;
+use crate::memory::Held;
 use crate::set::{Index, IndexKey, IndexSet, State};
+use files::Paged;
 use runs::{Run, Runs};
 
 /// Sets up the writer of each segment: a vector field's format, for one.
@@ -117,6 +120,7 @@ struct Live {
     sealing: Mutex<()>,
     /// Never held for long: commits wait for it where a window ends.
     runs: Mutex<Runs>,
+    paged: Paged,
 }
 
 /// The memory of what waits for a seal.
@@ -143,7 +147,7 @@ enum Phase {
 
 /// See the module documentation.
 pub struct SearchIndex {
-    room: Room,
+    files: Files,
     definition: Definition,
     key: IndexKey,
     /// The set's, as it was opened: of another build or log it takes nothing.
@@ -160,7 +164,7 @@ impl SearchIndex {
     pub async fn open(
         cache: &Cache,
         keys: &dyn Keyring,
-        room: &Room,
+        files: &Files,
         definition: &Definition,
         set: &IndexSet,
         key: IndexKey,
@@ -169,6 +173,7 @@ impl SearchIndex {
         if index.state == State::Invalid {
             return Err(Refused::Invalid.into());
         }
+        let room = &files.room;
         if key.0 != room.db() {
             return Err(pscale_sst::Error::Internal("a search index in another's room").into());
         }
@@ -185,26 +190,30 @@ impl SearchIndex {
             .map(|s| room.memory().hold(cost::small(s.heap)))
             .collect::<std::result::Result<_, _>>()?;
         let placed: Vec<_> = index.segments.iter().map(|s| s.at).collect();
-        let dirs = open(cache, keys, room, &placed).await?;
+        let dirs = files.open(cache, keys, &placed).await?;
         let of: Vec<&dyn Directory> = dirs.iter().map(|d| d as &dyn Directory).collect();
         let inner = definition.open(&of, options)?;
         let runs = index.segments.iter().zip(dirs).zip(heap);
         let runs = runs.map(|((segment, dir), heap)| Run::saved(*segment, dir, heap));
+        let runs = Runs::new(runs.collect(), index);
+        let paged = Paged::default();
+        let _none = paged.only(runs.saved.iter().map(|run| &run.dir));
         let live = Live {
             inner,
+            paged,
             buffers: Mutex::new(Buffers {
                 held: buffers,
                 coming: 0,
             }),
             sealing: Mutex::new(()),
-            runs: Mutex::new(Runs::new(runs.collect(), index)),
+            runs: Mutex::new(runs),
         };
         definition.fits(&live.inner)?;
         // Of a build, it has the changes to rows from before it again.
         live.settle()?;
-        room.check()?;
+        files.check()?;
         Ok(SearchIndex {
-            room: room.clone(),
+            files: files.clone(),
             definition: definition.clone(),
             key,
             build: index.build,
@@ -223,7 +232,7 @@ impl SearchIndex {
     }
 
     fn live(&self) -> Result<(Arc<Live>, bool)> {
-        self.room.check()?;
+        self.files.check()?;
         match &*self.phase.read().unwrap_or_else(PoisonError::into_inner) {
             Phase::Open { live, current } => Ok((Arc::clone(live), *current)),
             Phase::Lost(why) => Err((*why).into()),
@@ -283,6 +292,8 @@ impl SearchIndex {
         }
         guarded(|| live.inner.apply(ts, changes))?;
         lock(&live.buffers).coming = 0;
+        // The versions that these ended were looked for in heads.
+        self.files.check()?;
         self.definition.fits(&live.inner)?;
         live.settle()
     }
@@ -319,6 +330,10 @@ impl SearchIndex {
 
     /// Gives `search` the index as of the commit timestamp `ts`, below which every commit was
     /// applied. A panic in it stays there.
+    ///
+    /// With [`Pages`](crate::Pages) it waits for what it reads: it is to be called on a thread that
+    /// may, and not where [`Tasks`](crate::Tasks) run. If a page cannot be read the search ends with the
+    /// error, whatever it found.
     pub fn search<T>(
         &self,
         ts: u64,
@@ -328,16 +343,23 @@ impl SearchIndex {
         if !current {
             return Err(Refused::CatchingUp.into());
         }
-        let found = guarded(|| search(&live.inner.snapshot(ts)?));
+        let (snapshot, watch) = self.files.watched(&live.paged, &live.inner, ts)?;
+        let found = guarded(|| search(&snapshot));
         // What it read may have gone meanwhile, and what it found is not for anyone now.
-        self.room.check()?;
+        self.files.check()?;
+        // Whatever it found, or failed with, where a page was not to be had.
+        watch.map_or(Ok(()), |watch| watch.check().map_err(files::unread))?;
         found
     }
 
     /// Its database's key was revoked: no search or commit begins from now on. What is under way
     /// ends by itself, a write at its next bytes; its memory goes with the last of them. The
-    /// cache counts it as pinned until it is dropped.
+    /// cache counts it as pinned until it is dropped. Pages go at once, those of the database's other
+    /// indexes too.
     pub fn revoke(&self) {
+        if let Some(pages) = &self.files.pages {
+            pages.close();
+        }
         self.lose(Refused::Revoked);
     }
 
@@ -355,11 +377,11 @@ impl SearchIndex {
     }
 
     fn directory(&self) -> PackDirectory {
-        PackDirectory::create(self.room.clone())
+        PackDirectory::create(self.files.room.clone())
     }
 
     fn hold(&self, bytes: usize) -> std::result::Result<Held, BlobError> {
-        self.room.memory().hold(bytes)
+        self.files.room.memory().hold(bytes)
     }
 }
 

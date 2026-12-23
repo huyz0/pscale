@@ -25,7 +25,7 @@ use arena::{Arena, Locker, Run};
 pub use kept::{KEPT_MAX, KeptKind, KeptWork};
 pub use sink::PageSink;
 use span::Spans;
-pub use span::{Grant, Span};
+pub use span::{Grant, Reserved, Span};
 
 /// Whether managed pages must be locked in RAM.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

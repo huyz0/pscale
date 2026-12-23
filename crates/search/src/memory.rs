@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use pscale_blob::BlobError;
-use pscale_cache::{Cache, Grant, PAGE, Span};
+use pscale_cache::{Cache, Grant, PAGE, Reserved, Span};
 
 struct Inner {
     limit: usize,
@@ -106,12 +106,35 @@ impl Room {
         self.grant.check()
     }
 
+    /// Room for `bytes` of plaintext in locked memory that is no span.
+    pub(crate) fn hold_locked(&self, bytes: usize) -> Result<Locked, BlobError> {
+        Ok(Locked {
+            held: self.memory.hold(bytes)?,
+            reserved: self.grant.reserve(bytes)?,
+        })
+    }
+
     /// `len` zero bytes, which take whole pages.
     pub(crate) fn span(&self, len: usize) -> Result<Kept, BlobError> {
         let taken = len.checked_next_multiple_of(PAGE);
         let held = self.memory.hold(taken.ok_or(BlobError::PagesExhausted)?)?;
         let span = self.grant.span(len)?;
         Ok(Kept { span, _held: held })
+    }
+}
+
+/// What locked memory that is no span takes: of the database's budget, and of the node's spans.
+pub(crate) struct Locked {
+    held: Held,
+    reserved: Reserved,
+}
+
+impl Locked {
+    /// Gives back all but `bytes`, if it has more.
+    pub(crate) fn shrink(&mut self, bytes: usize) {
+        self.reserved.shrink(bytes);
+        // It only gets less, which does not fail.
+        let _ = self.held.resize(self.reserved.bytes());
     }
 }
 

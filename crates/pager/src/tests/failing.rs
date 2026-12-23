@@ -34,6 +34,23 @@ fn a_failed_read_fails_the_searches_over_its_space_only() {
     assert!(first.check().is_err());
 }
 
+/// Whichever of several searches ends, the others learn of a failure.
+#[test]
+fn a_search_that_ends_takes_no_other_along() {
+    for gone in 0..4 {
+        let (group, source) = (group(8, PATIENT), Pages::new(3, Mode::Fail));
+        let space = space(&group, &source, 4);
+        let mut watches = [(); 4]
+            .map(|()| group.watch([&space]).unwrap())
+            .into_iter()
+            .collect::<Vec<_>>();
+        watches.remove(gone);
+        read(&space, 0);
+        let failed = |w: &crate::Watch| w.check().is_err();
+        assert!(watches.iter().all(failed), "without {gone}");
+    }
+}
+
 #[test]
 fn a_failure_is_not_tried_again_at_once() {
     let settings = Settings {

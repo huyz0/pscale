@@ -1,16 +1,20 @@
-//! Buckets that several instances serve: their logs, the rows, the sets and the store. Nothing
-//! here is concurrent; what a crash or another leader can come between is a step of its own.
+//! Buckets that several instances serve: logs, rows, sets and the store. Nothing here is concurrent.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 
-use pscale_blob::{Blob, BlobSettings, Faults, MemStore, VirtualTime, block_on};
-use pscale_cache::{Cache, CacheSettings, MemDevice, NvmeSettings, PageLock, PageSettings};
+use pscale_blob::{Faults, MemStore, VirtualTime, block_on};
+use pscale_cache::Cache;
 use pscale_search::set::IndexKey;
-use pscale_search::{IndexError, IndexSet, Memory, Refused, Room, SearchIndex, State};
+use pscale_search::{
+    Files, IndexError, IndexSet, Limits, Memory, Pages, Refused, Room, SearchIndex, State,
+};
 
 use crate::common::TestKeys;
-use crate::rows::{Rng, Row, Rows, change, compare, definition};
+use crate::node::{Fetcher, cache};
+use crate::rows::{Rng, Row, Rows, change, compare, define};
 use crate::steps::{Fault, Work};
 
 /// Two databases, so that one can be revoked.
@@ -38,7 +42,7 @@ pub struct Slot {
     pub ts: u64,
     /// Planted: up to here it gets the commits without their changes.
     forgets: u64,
-    /// The highest horizon it wrote anything under.
+    /// The highest that it wrote anything under.
     pub horizon: u64,
 }
 
@@ -47,6 +51,8 @@ pub struct Instance {
     /// By bucket and index.
     pub slots: BTreeMap<(u64, usize), Slot>,
     pub memory: [Memory; 2],
+    /// What its searches have by page, if the world is a wide one.
+    pub pages: [Option<Pages>; 2],
     /// Takes most of the memory while it is there.
     pub squeeze: Vec<pscale_search::memory::Held>,
 }
@@ -64,6 +70,8 @@ pub struct Bucket {
 
 pub struct World {
     pub rng: Rng,
+    /// Whether rows are so large that every other instance reads their segments by page.
+    pub wide: bool,
     pub time: VirtualTime,
     pub store: MemStore,
     pub keys: Arc<TestKeys>,
@@ -81,36 +89,10 @@ pub struct World {
     pub written: BTreeMap<pscale_search::PackRef, bytes::Bytes>,
     pub planted: Option<Fault>,
     pub searches: u64,
+    /// The most pages that had to go for others in one database of one instance.
+    pub evicted: u64,
     /// Searches that were refused, by reason.
     pub refused: BTreeMap<String, u64>,
-}
-
-fn cache(time: &VirtualTime, store: &MemStore, seed: u64) -> Cache {
-    let settings = BlobSettings::default();
-    let blob = Blob::new(
-        Arc::new(store.clone()),
-        Arc::new(time.clone()),
-        settings,
-        seed,
-    );
-    let settings = CacheSettings {
-        ram_data_bytes: 1 << 16,
-        ram_meta_bytes: 1 << 16,
-        ram_shards: 1,
-        nvme: NvmeSettings {
-            region_bytes: 1 << 18,
-            flush_bytes: 1 << 16,
-        },
-        warm_share: 0.5,
-        pages: PageSettings {
-            arena_bytes: 1 << 18,
-            overflow_bytes: 0,
-            span_bytes: 256 << 20,
-            lock: PageLock::AllowUnlocked,
-        },
-    };
-    let device = MemDevice::new(2 << 20);
-    Cache::new(blob, Some(Arc::new(device)), &settings).unwrap()
 }
 
 /// Whether a run tells what it does.
@@ -120,6 +102,10 @@ fn tracing() -> bool {
 
 impl World {
     pub fn new(seed: u64) -> Self {
+        Self::of(seed, false)
+    }
+
+    pub fn of(seed: u64, wide: bool) -> Self {
         let time = VirtualTime::new();
         let store = MemStore::new(Arc::new(time.clone()), seed);
         let mut set = IndexSet::new(7, 0);
@@ -137,6 +123,7 @@ impl World {
         let mut world = World {
             rng: Rng(seed * 0x9E37_79B9 + 1),
             instances: Vec::new(),
+            wide,
             time,
             store,
             keys: Arc::new(TestKeys::with_seed(seed)),
@@ -151,6 +138,7 @@ impl World {
             written: BTreeMap::new(),
             planted: None,
             searches: 0,
+            evicted: 0,
             refused: BTreeMap::new(),
         };
         for _ in 0..3 {
@@ -162,9 +150,10 @@ impl World {
 
     fn instance(&mut self) -> Instance {
         Instance {
-            cache: cache(&self.time, &self.store, self.rng.next(1 << 40)),
+            cache: cache(&self.time, &self.store, self.rng.next(1 << 40), 2 << 20),
             slots: BTreeMap::new(),
             memory: std::array::from_fn(|_| Memory::new(MEMORY)),
+            pages: [None, None],
             squeeze: Vec::new(),
         }
     }
@@ -201,6 +190,8 @@ impl World {
                 let key = self.rng.next(KEYS);
                 if changes.iter().all(|(k, _)| *k != key) {
                     let row = (!self.rng.one_in(4)).then(|| Row::random(&mut self.rng));
+                    let wide = self.wide;
+                    let row = row.map(|row| Row { wide, ..row });
                     rows.entry(key).or_default().push((ts, row.clone()));
                     changes.push((key, row));
                 }
@@ -235,7 +226,42 @@ impl World {
         Room::new(&instance.cache, INDEXES[n].0, &instance.memory[n])
     }
 
+    /// Pages for `room`, of an instance: fewer than a segment has.
+    pub fn some_pages(&self, cache: &Cache, room: &Room) -> Result<Option<Pages>, IndexError> {
+        let limits = Limits {
+            bytes: 4 * pscale_pager::PAGE,
+            wait: Duration::from_secs(60),
+            retry: Duration::ZERO,
+        };
+        let tasks = Arc::new(Fetcher::new(&self.time));
+        Ok(Pages::new(cache, room, tasks, limits)?)
+    }
+
+    /// Where instance `i` has index `n`.
+    pub fn files(&mut self, i: usize, n: usize) -> Result<Files, IndexError> {
+        let room = self.room(i, n);
+        if !self.wide || i % 2 == 1 {
+            return Ok(Files::from(&room));
+        }
+        // Those from before a revoke stay closed.
+        let old = self.instances[i].pages[n].take();
+        let pages = match old.filter(|p| p.check().is_ok()) {
+            Some(pages) => Some(pages),
+            None => self.some_pages(&self.instances[i].cache, &room)?,
+        };
+        let files = pages.as_ref().map_or(Files::from(&room), Files::from);
+        self.instances[i].pages[n] = pages;
+        Ok(files)
+    }
+
     fn open(&mut self, b: u64, i: usize, n: usize) -> bool {
+        let files = match self.files(i, n) {
+            Ok(files) => files,
+            Err(e) => {
+                assert!(self.excused(i, n), "instance {i} has no pages: {e:?}");
+                return false;
+            }
+        };
         let bucket = &self.buckets[&b];
         let Some(index) = bucket
             .set
@@ -244,9 +270,9 @@ impl World {
         else {
             return false;
         };
-        let (room, def) = (self.room(i, n), definition());
+        let def = define(self.wide);
         let cache = &self.instances[i].cache;
-        let opened = SearchIndex::open(cache, &*self.keys, &room, &def, &bucket.set, INDEXES[n]);
+        let opened = SearchIndex::open(cache, &*self.keys, &files, &def, &bucket.set, INDEXES[n]);
         match block_on(&self.time, opened) {
             Ok(opened) => {
                 let applied = index.reached;
@@ -382,14 +408,25 @@ impl World {
         let ts = slot.ts - back.min(slot.ts);
         let rows = self.rows_at(n, ts, &self.buckets[&b].keys);
         let rows: Rows = rows.into_iter().map(|(k, (_, row))| (k, row)).collect();
-        let rng = &mut self.rng;
-        let found = slot.index.search(ts, |s| Ok(compare(s, &rows, rng)));
+        let (rng, wide) = (&mut self.rng, self.wide);
+        let found = slot.index.search(ts, |s| Ok(compare(s, &rows, wide, rng)));
+        // Time is for one thread to drive: what was announced and not read comes before all else.
+        if let Some(pages) = &self.instances[i].pages[n] {
+            while pages.usage().fetching > 0 {
+                thread::yield_now();
+            }
+            self.evicted = self.evicted.max(pages.usage().evicted);
+        }
         let why = match found {
             Ok(right) => {
                 return right
                     .map_err(|e| format!("wrong answer: instance {i}, index {n} at {ts}: {e}"));
             }
             Err(IndexError::Refused(why)) => why,
+            Err(IndexError::Storage(_)) if self.wide && self.excused(i, n) => {
+                *self.refused.entry("not read".into()).or_default() += 1;
+                return Ok(());
+            }
             Err(e) => panic!("instance {i}, index {n} at {ts}: {e:?}"),
         };
         *self.refused.entry(format!("{why:?}")).or_default() += 1;

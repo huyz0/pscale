@@ -10,7 +10,7 @@ derived from the rows: it can be dropped and built again, and a search that cann
   bucket's manifest will carry it. Its edits are pure.
 
 - `open::open`: segments read whole, in one round, checked and decrypted into locked memory.
-  `open::open_paged` reads the heads alone.
+  `open::open_paged` reads the heads alone. `open::keep` puts what this node wrote on NVMe, for both.
 - `paged::Pages`: the pages that a database's searches have in memory, and where they come from: NVMe, then
   the store. A search over them is worth something only once its `Watch` has said that all could be read.
 - `directory::PackDirectory`: a segment's files there, as the directory lucene-rust reads and writes. A
@@ -22,7 +22,9 @@ derived from the rows: it can be dropped and built again, and a search that cann
   answers as of a timestamp. One that missed anything drops all it has and refuses until it is opened again.
 - `index::Build`: the rows from before an index, written as segments while commits go on.
 
-Not here yet: calls from the commit path, and `SearchIndex` over paged segments.
+  Given `Pages`, it searches the large segments by page, also those it wrote itself once the set has them.
+
+Not here yet: calls from the commit path.
 
 Design: [search](../../docs/design/search.md); spec M10 [storage](../../docs/milestones/M10/storage/SPEC.md) and
 [paged reads](../../docs/milestones/M10/paged/SPEC.md).

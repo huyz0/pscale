@@ -1,0 +1,34 @@
+# M10 paged: verified
+
+Evidence per acceptance criterion, from runs in a cloud session (4 cores) on 2026-12-23. Times are that
+machine's and provisional. "The oracle" is the four tests `every_answer_is_right_by_page_*`, run in release with
+`PSCALE_SEARCH_SEEDS=1000`; `benches/search` was run with `PSCALE_SEARCH_PAGED=1`.
+
+- AC-30: `cargo test --release -p pscale-search --test index by_page`, the oracle, passed: 1,000 random histories, 250 a test, none wrong, 77 s. Every other instance reads by page, so whole and paged segments of one set are compared with one model.
+- AC-31: `an_open_reads_heads_and_searches_the_rest` passed: one GET for the head, none from NVMe, and a budget too small refuses. `benches/search`: heads were 19,051,363 of 605,169,433 bytes, 3.15%, and ten segments opened with ten GETs.
+- AC-32: `cargo bench -p pscale-search --bench search`, ten segments of 50,000 rows and 400 ms a GET: one term 1.01 rounds, two terms 1.01, a phrase 1.02, a vector 2.05, a term with a filter 1.01. A vector with a filter took 35 rounds, as lucene-rust searches segment after segment then; it was 85. No page faulted without being announced.
+- AC-33: `only_searches_read_pages` passed, with a source that fails every read and 10,000 updates.
+- AC-34: `a_page_that_cannot_be_read_fails_searches_alone` damages each page of an index in turn; `a_search_ends_at_its_limit`, `a_later_wait_ends_too`, `a_failure_outlives_its_space` and `a_source_that_panics_or_forgets_has_failed` cover the limit and the source in pscale-pager. All passed.
+- AC-35: `a_damaged_block_fails_what_reads_its_segment` passed.
+- AC-36: `a_revoke_ends_searches_by_page`, `a_revoke_leaves_no_plaintext`, `nothing_is_read_after_a_revoke`, `closing_takes_every_page_for_good` and `pages_are_locked_and_out_of_core_dumps` passed.
+- AC-37: `memory_is_held_before_it_is_used`, `one_group_takes_nothing_from_another`, `the_group_stays_within_its_budget` and `a_budget_shrinks_and_grows` passed.
+- AC-38: `searches_share_few_pages` and `readers_never_see_a_page_go` passed.
+- AC-39: `what_was_written_here_is_read_by_page_too`, `a_segment_stays_whole_if_its_head_is_lost`, `a_merge_ends_with_the_pages` and the oracle passed.
+- AC-40: `only_searches_read_pages` passed for requests. That no thread wakes is by construction and not measured: the pager's thread waits without a time limit once no search has one.
+- AC-41: warm searches are within the limit, a fault only on one core. `cargo bench -p pscale-search --bench search`, three runs of the final state, against whole segments: one term 1.027 to 1.039, two terms at most 0.980, a phrase 1.004, a vector 0.996, a term with a filter 1.011, a vector with a filter 1.036. One term was at 1.039 to 1.054 until a watch, which each search begins and ends, took half as long: 0.56 µs for ten segments.
+  A fault served from NVMe in RAM took 82 to 108 µs in all, the read and the decryption of its 64 KiB included. `cargo bench -p pscale-pager`: the pager's part, with the copy and the page that goes for it, is 24 µs with both threads on one core, and 55 to 58 µs where an idle core has to wake for it, above the limit of 50. On another machine of the same kind these were 17 and 41 µs, and pscale-pager as merged by #145 takes as long on this one.
+- AC-42: `cargo test --workspace --all-features` of opensearch-serverless 7220cd7 with lucene-rust d46d22da: 696 programs, 13,813 tests passed. Four failed beside others and pass alone: one compares timings, three share settings with tests in their process. The documentation tests passed. A commit more came for the instructions, and its reader and writer were tested again on lucene-rust as merged: 2,869 tests passed. A filtered vector search, by callgrind on lucene-ivf's bench of an IVF search, takes 4,562,773 instructions for 4,559,329, 0.08% more.
+- AC-43: `an_index_opens_whole_without_userfaultfd` (a process with no descriptor left for one: right answers from whole segments, and refused by half the memory) and `a_search_on_the_only_thread_ends_at_its_limit` passed.
+- AC-44: `cargo mutants`, for the parts after the first with all mutants in one build. pscale-pager as merged by #145: 373 mutants, 167 caught, 98 hung a test, 36 do not build, 72 missed. Tests were added then for a limit of more than a day, a budget that shrinks, a watch that ends and a page that is late (group.rs 118, 287 and 404, state.rs 345). The others stay:
+  - What this kernel never does: a copy or a zeroing of a page that stops half way or is to be repeated (sys.rs 256 to 298, 438), a fault that is gone when it is read (sys.rs 133 and 134).
+  - The same program: `|` for `^` between flags that do not overlap (sys.rs 83, 85, 334, 424), the end of a range of which only the start is used (sys.rs 323, 364, 392), a second wake-up of who the kernel woke (sys.rs 311), an empty address for `mmap` (sys.rs 428), the flags of a descriptor that is polled before it is read (sys.rs 83 and 85).
+  - Address space, not memory: a region's guard pages given back late or not at all (sys.rs 377 to 385, 402, 445). The bytes in it went before.
+  - Time by a millisecond or a page looked at once more: the rounding of the wait (pager.rs 80, 81, 94), the instant at which a limit or a pause ends (group.rs 250, state.rs 85), a page passed over once more (state.rs 224), zeros written over zeros (state.rs 353).
+  - Ends the process: the thread that serves faults, gone by a panic that nothing causes (pager.rs 39). The address one past the last space (pager.rs 110) is no space's.
+
+  pscale-pager's part for announcements by file: 78 mutants, 49 caught, 2 hung, 7 do not build, 20 missed. A test was added for the two in `Group::check` and `Space::check`. 17 are in absent.rs, which Linux does not build, and one takes the page past a space for the space's (pager.rs 221), where nobody has a slice. The watch, changed last: 14 mutants, 7 caught, 2 hung, 4 do not build; one missed, for which `a_search_that_ends_takes_no_other_along` was written.
+
+  pscale-search: 332 mutants, 237 caught, 21 hung, 56 do not build, 18 missed. For 13, tests were added: `a_head_holds_what_its_pages_take`, `lucene_announces_what_it_reads`, `which_segments_are_read_by_page`, `an_estimate_is_no_more_than_the_copies_too_large`, `a_change_is_seen` and `a_revoke_shows_through_the_pages_errors`. The others stay:
+  - `wipe` of a page that leaves (paged.rs 341): the kernel gives its memory back as zeros, so no test in this process sees what was in it. That the source is asked to wipe it is tested in pscale-pager.
+  - Which buffer to wait for when all four are in use (paged.rs 278, twice): no test has five decryptions at once.
+  - Limits by little: 128 blocks for 127 in one read of 8 MiB (open.rs 107), an estimate 40 bytes lower, within what it has to spare (region.rs 208).

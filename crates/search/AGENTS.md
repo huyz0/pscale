@@ -11,5 +11,6 @@
 - What an `IndexSet` or pack encodes to has a format number and `tests/golden`.
 - Plaintext lives only in spans (`Room::span`) and pages.
 - Only searches read pages: a file others need goes in the head (`pack/region.rs`). After reading heads, ask
-  `Pages::check`: they are zeros once closed.
+  `Files::check`: they are zeros once closed.
+- A paged segment is in `Paged` from before lucene-rust has it until after: searches watch those.
 - No clock, thread or randomness: they are the caller's.
