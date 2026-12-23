@@ -2,8 +2,8 @@
 //! that all of them share. The query's own thread takes steps too, so they
 //! are done with or without helpers, and a helper leaves after any.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::{Help, Shared, Watch};
 use crate::error::{ExecError, Result, SqlState};
@@ -16,6 +16,24 @@ pub(crate) trait Steps: Send + Sync + 'static {
 
     /// Takes step `i`, which nobody else does.
     fn step(&self, i: usize);
+}
+
+/// What one step leaves, taken when all are done.
+pub(crate) struct Slot<T>(Mutex<T>);
+
+impl<T: Default> Slot<T> {
+    /// Of `n` steps, each to leave something.
+    pub(crate) fn some(n: usize) -> Vec<Slot<T>> {
+        (0..n).map(|_| Slot(Mutex::default())).collect()
+    }
+
+    pub(crate) fn set(&self, value: T) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = value;
+    }
+
+    pub(crate) fn into(self) -> T {
+        self.0.into_inner().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 struct Taken<S> {

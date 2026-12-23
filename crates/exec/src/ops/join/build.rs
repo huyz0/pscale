@@ -2,10 +2,11 @@
 
 use std::sync::Arc;
 
-use super::{Join, key_columns};
+use super::{Join, key_columns, slots};
 use crate::batch::{BATCH_ROWS, Batch, Column, Sel};
 use crate::error::Result;
 use crate::memory::Reservation;
+use crate::ops::crew::{Shared, Watch};
 use crate::ops::{BoxedOp, Context};
 use crate::types::Datum;
 
@@ -32,6 +33,19 @@ pub(super) struct Build {
 }
 
 impl Join {
+    /// Lets other threads help to put a large right side into its slots.
+    pub(crate) fn with_helpers(mut self, shared: Option<&Arc<Shared>>) -> Join {
+        self.shared = shared.cloned();
+        self
+    }
+
+    /// Cuts every hash to `mask`'s bits, so that tests make chains collide.
+    #[cfg(test)]
+    pub(crate) fn with_hash_mask(mut self, mask: u64) -> Join {
+        self.hash_mask = mask;
+        self
+    }
+
     /// Reads the right side into `build` and chains it.
     pub(super) fn build(&mut self, mut right: BoxedOp, cx: &Context<'_>) -> Result<()> {
         let mut b = Build::default();
@@ -43,6 +57,7 @@ impl Join {
             .collect::<Result<_>>()?;
         let mut batch = Batch::empty();
         let mut kept = Vec::new();
+        let mut watch = Watch::default();
         while right.next(cx, &mut batch)? {
             let sel = batch.live();
             if sel.is_empty() {
@@ -75,6 +90,9 @@ impl Join {
                 k.extend_from(c, at)?;
             }
             b.rows += kept.len();
+            if let Some(s) = self.shared.as_ref().filter(|_| b.rows > slots::CHUNK) {
+                watch.calm(&s.helpers);
+            }
         }
         let n = b.rows;
         let slots = if self.right_keys.is_empty() {
@@ -84,7 +102,16 @@ impl Join {
         };
         if slots > 0 {
             r.grow((slots + 1) * 4 + n * 12 + BATCH_ROWS * 12)?;
-            b.slot(slots, self.hash_mask);
+            let long = |s: &&Arc<Shared>| slots::wanted(n, &s.helpers);
+            let more = n * slots::BYTES_PER_ROW;
+            let mut work = self.budget.reservation();
+            match self.shared.as_ref().filter(long) {
+                Some(shared) if work.grow(more).is_ok() => {
+                    let how = (slots, self.hash_mask, slots::CHUNK);
+                    b.slot_helped(how, shared, &mut watch, cx)?;
+                }
+                _ => b.slot(slots, self.hash_mask),
+            }
         }
         for c in &mut b.cols {
             c.push(&Datum::Null)?;

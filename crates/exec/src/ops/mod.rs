@@ -210,13 +210,15 @@ fn join(
     keys: Vec<(Expr, Expr)>,
     cond: &Option<Expr>,
     schema: Arc<Schema>,
-    budget: &MemoryBudget,
+    with: Building<'_>,
 ) -> BoxedOp {
     let (gate, cond) = match cond.clone() {
         Some(c) if matches!(kind, JoinKind::Inner | JoinKind::Semi) => gate::split(c),
         c => (Vec::new(), c),
     };
-    let j: BoxedOp = Box::new(Join::new(left, right, kind, keys, cond, schema, budget));
+    let j: BoxedOp = Box::new(
+        Join::new(left, right, kind, keys, cond, schema, with.budget).with_helpers(with.shared),
+    );
     if gate.is_empty() {
         j
     } else {
@@ -317,7 +319,7 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             keys.clone(),
             residual,
             schema,
-            budget,
+            with,
         ),
         PhysicalPlan::NestedLoopJoin {
             left,
@@ -331,7 +333,7 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             Vec::new(),
             predicate,
             schema,
-            budget,
+            with,
         ),
         PhysicalPlan::Filter { input, predicate } => {
             Box::new(Filter::new(child(0, input)?, predicate.clone()))

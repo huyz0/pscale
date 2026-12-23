@@ -30,6 +30,21 @@ impl Crew for Asked {
     fn dismiss(&self, _: &Arc<dyn Help>) {}
 }
 
+/// No idle core.
+struct Busy;
+
+impl Crew for Busy {
+    fn idle(&self) -> usize {
+        0
+    }
+
+    fn call(&self, _: &Arc<dyn Help>, _: usize) {
+        panic!("nobody can come");
+    }
+
+    fn dismiss(&self, _: &Arc<dyn Help>) {}
+}
+
 /// `t(i int, g int)`, `i` counting its rows, and `u` with a few of them.
 fn tables(rows_of_t: i32) -> (Arc<MemSource>, TableRef, TableRef) {
     let named = |id, name: &str| TableRef {
@@ -292,6 +307,48 @@ fn a_long_sort_has_helpers_of_its_own() {
             let got = query_answer(q, &src, helpers, 1 << 30);
             assert!(got.0 == alone.0[..66_000], "{:?}", got.1);
             assert_eq!(crew.helped.load(SeqCst), 0);
+        }
+    }
+}
+
+/// A long right side has helpers of its own, where memory has room for what that takes, and gives
+/// the rows that one thread gives, in their order.
+#[test]
+fn a_long_build_has_helpers_of_its_own() {
+    let (src, t, u) = tables(20);
+    for (rows, budgets) in [
+        (70_000, [(1 << 30, true), (3_800_000, false)]),
+        (140_000, [(1 << 30, true); 2]),
+    ] {
+        // Rows that no scan gives, five of one key: all help is with the slots.
+        let given = |i| [i / 5, i].map(|v| Expr::lit(Datum::Int4(v))).to_vec();
+        let q = Query {
+            init: vec![],
+            root: PhysicalPlan::HashJoin {
+                left: scan(&u),
+                right: Box::new(PhysicalPlan::Values {
+                    schema: t.columns.clone(),
+                    rows: (0..rows).map(given).collect(),
+                }),
+                kind: JoinKind::Inner,
+                keys: vec![(Expr::Column(0), Expr::Column(0))],
+                residual: None,
+            },
+        };
+        let alone = query_answer(q.clone(), &src, None, 1 << 30);
+        assert!(alone.1.is_none() && alone.0.len() >= 50);
+        // No core is idle: the same way, by one thread.
+        let nobody = Helpers::new(Arc::new(Busy) as _, 3);
+        assert!(query_answer(q.clone(), &src, Some(nobody), 1 << 30) == alone);
+        for (budget, has) in budgets {
+            let turns = (0..6).map(|seed| {
+                let crew = Simulated::new(seed);
+                let helpers = Some(eager(Arc::clone(&crew) as _));
+                let got = query_answer(q.clone(), &src, helpers, budget);
+                assert!(got == alone, "{rows} {budget}: {:?}", got.1);
+                crew.helped.load(SeqCst)
+            });
+            assert_eq!(turns.sum::<usize>() > 0, has, "{rows} {budget}");
         }
     }
 }

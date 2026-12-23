@@ -201,7 +201,7 @@ impl Sort {
 
     /// The same with other threads' help; false if it is not for them.
     fn sort_helped(&mut self, cx: &Context<'_>) -> Result<bool> {
-        let idle = |s: &&Arc<Shared>| s.helpers.crew.idle() > 0;
+        let idle = |s: &&Arc<Shared>| s.helpers.may_come();
         let Some(shared) = self.shared.as_ref().filter(idle) else {
             return Ok(false);
         };
