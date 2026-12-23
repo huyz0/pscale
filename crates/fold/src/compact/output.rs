@@ -158,10 +158,9 @@ impl<'k, 'o, O: Outputs, Z: ZoneExtractor + Clone> Writer<'k, 'o, O, Z> {
         let db = db_of(e.key).ok_or(Error::TooLarge("a key shorter than its database id"))?;
         if let Some(o) = &self.open {
             let bytes = o.bytes.load(Ordering::Relaxed);
-            let new_db = db != self.last_db;
-            let new_key = e.key != self.last_key.as_slice();
-            if (new_db && bytes >= self.opts.target_bytes)
-                || (new_key && bytes >= self.opts.max_bytes)
+            let new_key = || e.key != self.last_key.as_slice();
+            if (bytes >= self.opts.target_bytes && db != self.last_db)
+                || (bytes >= self.opts.max_bytes && new_key())
             {
                 self.finish()?;
             }

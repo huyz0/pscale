@@ -29,7 +29,7 @@ const TABLE_LINES: usize = 8;
 /// Asks for the cache line `at` is on, if there is one.
 #[inline]
 #[allow(unsafe_code)]
-fn prefetch(at: Option<&u8>) {
+pub fn prefetch(at: Option<&u8>) {
     #[cfg(target_arch = "x86_64")]
     if let Some(b) = at {
         use std::arch::x86_64::{_MM_HINT_T0, _mm_prefetch};
