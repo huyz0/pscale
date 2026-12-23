@@ -199,6 +199,7 @@ fn a_cached_point_read_allocates_a_small_constant() {
         pages: PageSettings {
             arena_bytes: 64 << 20,
             overflow_bytes: 0,
+            span_bytes: 0,
             lock: PageLock::AllowUnlocked,
         },
         ..CacheSettings::default()

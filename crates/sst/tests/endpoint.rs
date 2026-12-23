@@ -89,6 +89,7 @@ fn an_sst_on_a_real_endpoint_reads_through_managed_pages() {
                 pages: PageSettings {
                     arena_bytes: 16 << 20,
                     overflow_bytes: 16 << 20,
+                    span_bytes: 0,
                     lock: PageLock::AllowUnlocked,
                 },
                 ..CacheSettings::default()

@@ -141,6 +141,7 @@ impl Cell {
             pages: PageSettings {
                 arena_bytes: 2 * self.cache_bytes,
                 overflow_bytes: 16 << 20,
+                span_bytes: 0,
                 lock: PageLock::AllowUnlocked,
             },
             ..CacheSettings::default()

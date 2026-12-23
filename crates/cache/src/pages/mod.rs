@@ -10,6 +10,7 @@
 mod arena;
 mod kept;
 mod sink;
+mod span;
 
 use std::collections::BTreeMap;
 use std::io;
@@ -23,6 +24,8 @@ pub use arena::PAGE;
 use arena::{Arena, Locker, Run};
 pub use kept::{KEPT_MAX, KeptKind, KeptWork};
 pub use sink::PageSink;
+use span::Spans;
+pub use span::{Grant, Span};
 
 /// Whether managed pages must be locked in RAM.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,8 +53,11 @@ pub struct PageSettings {
     pub arena_bytes: usize,
     /// Bytes of decoded blocks the arena could not fit, each in a locked mapping of its own, at
     /// most; past it a decode is refused with `PagesExhausted`. The process's memlock limit
-    /// must cover `arena_bytes` plus this.
+    /// must cover `arena_bytes`, `span_bytes` and this.
     pub overflow_bytes: usize,
+    /// Bytes of [`Span`]s at most, such as the files of open search indexes: apart from the
+    /// arena, so that neither takes the other's room. Mapped and locked as they are asked for.
+    pub span_bytes: usize,
     /// Whether the pages must be locked.
     pub lock: PageLock,
 }
@@ -62,6 +68,7 @@ impl Default for PageSettings {
         Self {
             arena_bytes: (5 << 30) + (5 << 27),
             overflow_bytes: 256 << 20,
+            span_bytes: 2 << 30,
             lock: PageLock::Required,
         }
     }
@@ -72,7 +79,7 @@ impl Default for PageSettings {
 pub enum CacheError {
     /// The page arena could not be locked in RAM and `PageLock::Required` was set; raise the
     /// process's `RLIMIT_MEMLOCK` (systemd `LimitMEMLOCK`) to at least `arena_bytes` plus
-    /// `overflow_bytes`.
+    /// `overflow_bytes` plus `span_bytes`.
     PagesNotLocked(io::Error),
     /// The page arena could not be mapped.
     Map(io::Error),
@@ -143,6 +150,7 @@ struct Inner {
     /// Bytes and blocks in mappings of their own.
     overflow_bytes: AtomicU64,
     overflow_blocks: AtomicU64,
+    spans: Spans,
     epochs: Mutex<Epochs>,
     /// Live pages by (db, generation).
     live: Mutex<BTreeMap<(u64, u64), u64>>,
@@ -179,6 +187,7 @@ impl Pages {
             overflow_cap: settings.overflow_bytes,
             overflow_bytes: AtomicU64::new(0),
             overflow_blocks: AtomicU64::new(0),
+            spans: Spans::new(settings.span_bytes, settings.lock),
             epochs: Mutex::new(Epochs::default()),
             live: Mutex::new(BTreeMap::new()),
             kept: Mutex::new(Vec::new()),

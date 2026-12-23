@@ -66,6 +66,7 @@ impl Rig {
             PageSettings {
                 arena_bytes: 16 << 20,
                 overflow_bytes: 16 << 20,
+                span_bytes: 0,
                 lock: PageLock::AllowUnlocked,
             },
         )
@@ -266,6 +267,7 @@ fn exhausted_pages_refuse_the_read_without_condemning_the_bytes() {
         PageSettings {
             arena_bytes: arena,
             overflow_bytes: 0,
+            span_bytes: 0,
             lock: PageLock::AllowUnlocked,
         },
     );

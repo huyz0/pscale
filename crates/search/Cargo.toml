@@ -9,7 +9,10 @@ publish.workspace = true
 
 [dependencies]
 bytes = "1.11"
+futures-util = { version = "0.3", default-features = false, features = ["std", "alloc"] }
+lucene-store = { git = "https://github.com/huyz0/lucene-rust", rev = "a6809388bd85c93da06d8ac9c153b03752d0e675" }
 pscale-blob = { path = "../blob" }
+pscale-cache = { path = "../cache" }
 pscale-crypto = { path = "../crypto" }
 pscale-sst = { path = "../sst" }
 
@@ -18,6 +21,7 @@ criterion = { version = "0.7", default-features = false }
 proptest = "1.7"
 pscale-crypto = { path = "../crypto", features = ["sim"] }
 pscale-sim = { path = "../sim" }
+tikv-jemallocator = "0.6"
 
 [[bench]]
 name = "pack"

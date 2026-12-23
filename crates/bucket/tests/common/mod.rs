@@ -170,6 +170,7 @@ impl World {
             pages: PageSettings {
                 arena_bytes: data + (1 << 20),
                 overflow_bytes: 64 << 20,
+                span_bytes: 0,
                 lock: PageLock::AllowUnlocked,
             },
             ..CacheSettings::default()

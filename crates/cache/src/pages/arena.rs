@@ -92,6 +92,11 @@ impl Arena {
         self.locked
     }
 
+    /// The mapping's size.
+    pub fn bytes(&self) -> usize {
+        self.pages as usize * PAGE
+    }
+
     /// Pages handed out now.
     pub fn used(&self) -> u32 {
         lock(&self.free).used

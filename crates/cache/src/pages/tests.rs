@@ -5,6 +5,7 @@ fn pages(arena: usize) -> Pages {
     Pages::new(&PageSettings {
         arena_bytes: arena,
         overflow_bytes: 16 * PAGE,
+        span_bytes: 0,
         lock: PageLock::AllowUnlocked,
     })
     .expect("an unlocked arena maps")
@@ -179,14 +180,26 @@ fn pinned_counts_only_pages_of_that_database_before_the_generation() {
 /// The `/proc/self/smaps` entry of the mapping that starts at `base`: (Locked kB, VmFlags).
 #[cfg(target_os = "linux")]
 fn smaps(base: usize) -> (u64, String) {
+    smaps_where(|range| range.start == base)
+}
+
+/// The entry of the mapping that holds `address`.
+#[cfg(target_os = "linux")]
+pub(super) fn smaps_of(address: usize) -> (u64, String) {
+    smaps_where(|range| range.contains(&address))
+}
+
+#[cfg(target_os = "linux")]
+fn smaps_where(found: impl Fn(&std::ops::Range<usize>) -> bool) -> (u64, String) {
     let text = std::fs::read_to_string("/proc/self/smaps").unwrap();
     let mut lines = text.lines();
     while let Some(l) = lines.next() {
-        let start = l
-            .split('-')
-            .next()
-            .and_then(|a| usize::from_str_radix(a, 16).ok());
-        if start != Some(base) || !l.contains(' ') {
+        let ends = l.split(' ').next().and_then(|r| r.split_once('-'));
+        let range = ends.and_then(|(a, b)| {
+            let hex = |s| usize::from_str_radix(s, 16).ok();
+            Some(hex(a)?..hex(b)?)
+        });
+        if !range.is_some_and(|r| found(&r)) {
             continue;
         }
         let (mut locked, mut flags) = (0, String::new());
@@ -201,7 +214,7 @@ fn smaps(base: usize) -> (u64, String) {
         }
         return (locked, flags);
     }
-    panic!("no mapping starts at {base:#x}");
+    panic!("no such mapping");
 }
 
 #[cfg(target_os = "linux")]
@@ -210,6 +223,7 @@ fn the_kernel_holds_the_arena_locked_and_out_of_core_dumps() {
     let p = Pages::new(&PageSettings {
         arena_bytes: 16 * PAGE,
         overflow_bytes: 0,
+        span_bytes: 0,
         lock: PageLock::Required,
     })
     .expect("64 KiB locks under any memlock limit");
@@ -234,6 +248,7 @@ fn a_cache_whose_arena_cannot_lock_refuses_to_start_unless_allowed() {
     let settings = |lock| PageSettings {
         arena_bytes: 16 * PAGE,
         overflow_bytes: 0,
+        span_bytes: 0,
         lock,
     };
     let refused = Pages::with_locker(&settings(PageLock::Required), &refuse);

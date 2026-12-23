@@ -303,6 +303,7 @@ mod tests {
             pages: PageSettings {
                 arena_bytes: 8 << 20,
                 overflow_bytes: 0,
+                span_bytes: 0,
                 lock: PageLock::AllowUnlocked,
             },
             ..CacheSettings::default()

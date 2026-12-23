@@ -245,3 +245,18 @@ fn a_split_gives_each_side_its_keys_of_the_same_segments() {
     right.rebuild(A, 1, 20, 20).unwrap();
     assert_eq!(right.get(A).unwrap().start, start);
 }
+
+#[test]
+fn a_rebuild_is_for_the_same_keys() {
+    let keys = TestKeys::new();
+    let bound = |k: &[u8], role| Some(Bound::seal(k, role, &keys).unwrap());
+    let bounds = (
+        bound(b"from", Role::SearchStart),
+        bound(b"to", Role::SearchEnd),
+    );
+    let set = ready(&[A]);
+    let mut set = set.split(8, BTreeMap::from([(A, bounds.clone())])).unwrap();
+    set.rebuild(A, 1, 7, 10).unwrap();
+    let index = set.get(A).unwrap();
+    assert_eq!((index.start.clone(), index.end.clone()), bounds);
+}

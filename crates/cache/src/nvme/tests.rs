@@ -29,7 +29,9 @@ fn get(n: &mut Nvme, i: u64) -> Option<Bytes> {
             region,
             off,
         } => {
-            let out = Nvme::read(&*n.device(), at, len, &key);
+            let mut buf = Vec::new();
+            let out = Nvme::read(&*n.device(), at, len, &key, &mut buf);
+            let out = out.map(|body| Bytes::copy_from_slice(&buf[body]));
             if out.is_none() {
                 n.corrupt(hash, region, off);
             }

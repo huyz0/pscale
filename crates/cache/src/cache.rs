@@ -11,7 +11,7 @@ use futures_util::{FutureExt, StreamExt};
 use pscale_blob::{Blob, BlobError, ByteRange, ObjectKey, Priority};
 
 use crate::key::object_hash;
-use crate::nvme::{Found, Nvme, NvmeSettings, NvmeStats};
+use crate::nvme::{Nvme, NvmeSettings, NvmeStats};
 use crate::pages::{CacheError, PageSettings, Pages};
 use crate::ram::Ram;
 use crate::{BlockDevice, BlockKey, CacheClass};
@@ -68,6 +68,8 @@ pub struct CacheStats {
     pub overflow_bytes: u64,
     /// Blocks in mappings of their own.
     pub overflow_blocks: u64,
+    /// Bytes mapped for spans, such as the files of open search indexes (not in `page_bytes`).
+    pub span_bytes: u64,
     /// Decoders' workspaces kept for the next miss (in `page_bytes`), at most `KEPT_MAX`.
     pub kept_workspaces: u64,
     /// The NVMe tier's own counters.
@@ -218,6 +220,7 @@ impl Cache {
             page_bytes: self.0.pages.used_bytes() as u64,
             overflow_bytes: self.0.pages.overflow().0,
             overflow_blocks: self.0.pages.overflow().1,
+            span_bytes: self.0.pages.span_bytes() as u64,
             kept_workspaces: self.0.pages.kept() as u64,
             nvme: self
                 .0
@@ -246,27 +249,6 @@ impl Cache {
         let hash = key.hash64();
         self.0.ram.contains(key, hash)
             || self.0.nvme.as_ref().is_some_and(|n| lock(n).contains(hash))
-    }
-
-    fn nvme_get(&self, key: &BlockKey, hash: u64) -> Option<Bytes> {
-        let nvme = self.0.nvme.as_ref()?;
-        let found = lock(nvme).lookup(hash, key)?;
-        match found {
-            Found::Buffered(body) => Some(body),
-            Found::Device {
-                at,
-                len,
-                region,
-                off,
-            } => {
-                let dev = lock(nvme).device();
-                let out = Nvme::read(&*dev, at, len, key);
-                if out.is_none() {
-                    lock(nvme).corrupt(hash, region, off);
-                }
-                out
-            }
-        }
     }
 
     fn admit(&self, key: &BlockKey, hash: u64, bytes: &Bytes, class: CacheClass, to: Admit) {
@@ -485,6 +467,7 @@ pub struct WarmReport {
 
 mod decoded;
 mod object;
+mod past_ram;
 mod revoke;
 #[cfg(test)]
 mod revoke_tests;

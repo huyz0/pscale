@@ -39,6 +39,9 @@ pub fn read(object: &[u8], db: u64, at: &Placed, keys: &dyn Keyring) -> Result<F
         let range = b.offset as usize..b.offset as usize + b.len as usize;
         let short = pscale_search::Error::Corrupt("the object ends early");
         let mut raw = object.get(range).ok_or(short)?.to_vec();
+        if !pscale_sst::crypt::crc_ok(&raw) {
+            return Err(pscale_search::Error::Checksum);
+        }
         let dst = &mut plain[b.at as usize..][..b.plain()];
         opener.open(&b, &mut raw, dst)?;
     }
