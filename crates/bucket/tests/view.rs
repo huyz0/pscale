@@ -5,8 +5,32 @@ mod common;
 use common::*;
 use proptest::prelude::*;
 use pscale_bucket::store::sst_key;
-use pscale_bucket::{At, Cursor, SCAN_BYTES};
+use pscale_bucket::{At, Cursor, SCAN_BYTES, View};
 use pscale_sst::{KeyRange, RangeTombstone};
+
+/// What a view says of `keys` when asked for those of each database together, in an order and with
+/// repeats that `mix` makes, and in the pieces it makes.
+fn together(w: &World, v: &View, s: u64, mix: u64) -> Vec<Option<(u64, Option<Vec<u8>>)>> {
+    let keys = all_keys();
+    let mut got = vec![None; keys.len()];
+    let mut n: Vec<usize> = (0..keys.len()).collect();
+    if !mix.is_multiple_of(3) {
+        n.sort_by_key(|i| (*i as u64 + 1).wrapping_mul(mix | 1) >> 7);
+        n.extend_from_within(..5);
+    }
+    for db in 0..3 {
+        let of_db: Vec<usize> = n.iter().copied().filter(|i| i / 12 == db).collect();
+        for some in of_db.chunks(1 + (mix % 20) as usize) {
+            let asked: Vec<&[u8]> = some.iter().map(|i| &keys[*i][..]).collect();
+            let found = w.run(v.get_many(&asked, ts(s))).unwrap();
+            assert_eq!(found.len(), some.len());
+            for (i, f) in some.iter().zip(found) {
+                got[*i] = f.map(|f| (f.ts.as_u64(), f.value.map(|b| b.to_vec())));
+            }
+        }
+    }
+    got
+}
 
 /// Blocks of an entry or two, and of many.
 fn block() -> impl Strategy<Value = usize> {
@@ -78,7 +102,7 @@ proptest! {
     fn point_reads_and_scans_equal_the_history(
         h in history(), run in 0u64..40, split in 0usize..36, per in 1u64..12,
         s in 0u64..45, a in 0usize..36, b in 0usize..37, limit in 1usize..40,
-        block in block(), n in 1usize..12,
+        block in block(), n in 1usize..12, mix in any::<u64>(),
     ) {
         let w = files(&h, run, split, per, block);
         let v = w.view();
@@ -87,6 +111,10 @@ proptest! {
             let got = got.map(|f| (f.ts.as_u64(), f.value.map(|b| b.to_vec())));
             prop_assert_eq!(got, at(&h, &k, s));
         }
+        // In a cache that has some of it, and in one that has nothing.
+        let all: Vec<_> = all_keys().iter().map(|k| at(&h, k, s)).collect();
+        prop_assert_eq!(&together(&w, &v, s, mix), &all);
+        prop_assert_eq!(&together(&w, &w.view(), s, mix), &all);
         let keys = all_keys();
         let range = KeyRange { start: keys[a].clone(), end: keys.get(b).cloned() };
         let want: Vec<_> = keys
@@ -106,7 +134,7 @@ proptest! {
     fn tombstones_and_drops_hide_older_rows(
         h in history(), split in 0u64..40, t in 1u64..45, s in 0u64..45,
         db in 1u64..4, lo in 0u32..6, hi in 0u32..7, dropped in any::<bool>(),
-        block in block(),
+        block in block(), mix in any::<u64>(),
     ) {
         let hidden = KeyRange::new(&key(db, 1, lo), &key(db, 1, hi));
         let mut w = World::new(block);
@@ -136,6 +164,8 @@ proptest! {
             let got = w.run(v.get(&k, ts(s))).unwrap().and_then(|f| f.value);
             prop_assert_eq!(got.map(|b| b.to_vec()), live(&k));
         }
+        let got = together(&w, &w.view(), s, mix).into_iter().map(|f| f?.1);
+        prop_assert!(got.eq(all_keys().iter().map(live)));
         let want: Vec<_> = all_keys().into_iter().filter_map(|k| Some((k.clone(), live(&k)?))).collect();
         let mut c = Cursor::new(v.clone(), KeyRange::all(), ts(s));
         prop_assert_eq!(&w.run(rows(&mut c, 1000)), &want);
@@ -158,6 +188,9 @@ proptest! {
             let got = w.run(v.get(k, ts(99))).unwrap().map(|f| f.ts.as_u64());
             prop_assert_eq!(got, live(&k).then(|| at(&h, k, 99)).flatten().map(|v| v.0));
         }
+        let got = together(&w, &w.view(), 99, 1).into_iter().map(|f| Some(f?.0));
+        let want = |k: &Vec<u8>| Some(at(&h, k, 99).filter(|_| live(&k))?.0);
+        prop_assert!(got.eq(keys.iter().map(want)));
         let want: Vec<_> = keys.iter().filter(live)
             .filter_map(|k| Some((k.clone(), at(&h, k, 99)?.1?))).collect();
         let mut c = Cursor::new(v.clone(), KeyRange::all(), ts(99));

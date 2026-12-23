@@ -57,6 +57,11 @@ fn slice(b: &Bound<Vec<u8>>) -> Bound<&[u8]> {
 }
 
 impl Chunks {
+    /// What pays for more rows of its statement.
+    pub(super) fn another(&self) -> Option<Reservation> {
+        self.held.as_ref().map(Reservation::another)
+    }
+
     /// The rows of `range`, those of each of several keys if `rest` has more.
     pub(super) fn new(
         rows: InGroup,
@@ -265,7 +270,7 @@ impl Chunks {
                     chunk: Chunk::whole(),
                     next: 0,
                     begun: false,
-                    held: self.held.as_ref().map(Reservation::another),
+                    held: self.another(),
                     rest: None,
                     back: None,
                 }

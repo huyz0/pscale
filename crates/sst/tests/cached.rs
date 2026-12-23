@@ -14,10 +14,10 @@ use pscale_cache::{
 use pscale_sst::codec::Codec;
 use pscale_sst::index::Handle;
 use pscale_sst::merge;
-use pscale_sst::reader::{self, Lookup};
 use pscale_sst::scan::{DEFAULT_GAP, Scan, ScanSpec};
 use pscale_sst::source::{Out, Sections};
 use pscale_sst::{Error, KeyRange, Kind, Sst, SstMeta, WriterOptions};
+use pscale_sst::{Lookup, reader};
 use std::sync::Arc;
 
 const NAME: &str = "c1/b1/sst/0001";

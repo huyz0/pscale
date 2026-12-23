@@ -3,7 +3,7 @@
 use std::ops::{Bound, ControlFlow, Range};
 
 use bytes::Bytes;
-use pscale_sst::block::Slack;
+use pscale_sst::block::{Slack, TARGET_BLOCK};
 use pscale_txn::wire::Wire;
 use pscale_txn::{Memory, Step};
 
@@ -26,7 +26,7 @@ const COPIED: u32 = u32::MAX;
 
 /// Where a row's bytes are: a chunk and a page are a few megabytes at most.
 #[derive(Clone, Copy, Debug)]
-struct Row {
+pub(crate) struct Row {
     /// Its key, in the chunk's data.
     key: (u32, u32),
     /// Its value, in the data or in a page.
@@ -46,6 +46,8 @@ pub struct Chunk {
     /// Pages of the cache some values lie in, and the bytes of those.
     pages: Vec<Bytes>,
     lent: usize,
+    /// How many of them are cut down to one value: what they hold is a block more.
+    cut: usize,
     /// The last key taken, when the range may hold more.
     resume: Vec<u8>,
     at: At,
@@ -161,12 +163,13 @@ impl Chunk {
     /// from another node.
     pub fn held(&self) -> usize {
         let coming = self.ahead.as_ref();
-        let pages: usize = self.pages.iter().map(Bytes::len).sum();
+        let pages: usize = self.pages.iter().map(|p| p.len()).sum();
+        let pages = pages + self.cut * TARGET_BLOCK;
         self.data.len() + pages + coming.map_or(0, |_| CHUNK_BYTES.max(self.bytes()))
     }
 
-    /// Bytes of its rows, wherever they lie.
-    fn bytes(&self) -> usize {
+    /// Bytes of its rows, wherever they lie, and of those not taken yet.
+    pub(crate) fn bytes(&self) -> usize {
         self.data.len() + self.lent
     }
 
@@ -219,7 +222,7 @@ impl Chunk {
             (r.value, r.page) = ((at, self.data.len() as u32), COPIED);
         }
         self.pages.clear();
-        self.lent = 0;
+        (self.lent, self.cut) = (0, 0);
     }
 
     /// Writes the rows it holds and whether there are more, for [`Chunk::fill_with`]: where each
@@ -272,7 +275,7 @@ impl Chunk {
         self.data.clear();
         self.rows.clear();
         self.pages.clear();
-        self.lent = 0;
+        (self.lent, self.cut) = (0, 0);
     }
 
     /// The key to go on after, unless this is the scan's first chunk.
@@ -318,6 +321,37 @@ impl Chunk {
             value: (at.start as u32, at.end as u32),
             page: self.pages.len() as u32 - 1,
         })
+    }
+
+    /// Copies a row that is not taken yet ([`Chunk::add`]).
+    pub(crate) fn copied(&mut self, key: &[u8], value: &[u8]) -> Row {
+        Row {
+            key: self.copy(Slack::new(key, key.len())),
+            value: self.copy(Slack::new(value, value.len())),
+            page: COPIED,
+        }
+    }
+
+    /// The same for a value that lies in a page of the cache: it stays there, unless it is short.
+    pub(crate) fn lent(&mut self, key: &[u8], value: Bytes) -> Row {
+        if value.len() < LEND {
+            return self.copied(key, &value);
+        }
+        self.lent += value.len();
+        self.cut += 1;
+        let row = Row {
+            key: self.copy(Slack::new(key, key.len())),
+            value: (0, value.len() as u32),
+            page: self.pages.len() as u32,
+        };
+        self.pages.push(value);
+        row
+    }
+
+    /// Takes a row after the others, and answers its bytes.
+    pub(crate) fn add(&mut self, row: Row) -> usize {
+        self.rows.push(row);
+        (row.key.1 - row.key.0 + row.value.1 - row.value.0) as usize
     }
 
     #[inline]

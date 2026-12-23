@@ -158,6 +158,15 @@ impl Hosted {
         self.txn.read(self.view(view)?, key, f).await
     }
 
+    pub(crate) async fn read_many(
+        &self,
+        view: Point,
+        keys: &[&[u8]],
+        chunk: &mut Chunk,
+    ) -> Result<usize, StoreError> {
+        self.txn.read_many(self.view(view)?, keys, chunk).await
+    }
+
     pub(crate) async fn read_latest<R>(
         &self,
         key: &[u8],

@@ -18,7 +18,7 @@ use pscale_sst::entry::cmp_key;
 use pscale_sst::manifest::sorted_files;
 use pscale_sst::{Error, KeyRange, Keyring, Lookup, Result, Sst, SstMeta};
 
-use crate::cursor::READ_BLOCKS;
+use crate::cursor::{READ_BLOCKS, SCAN_BYTES};
 use crate::manifest::Manifest;
 use crate::store::sst_key;
 
@@ -47,6 +47,33 @@ impl Chain {
             .partition_point(|f| cmp_key(&f.extent.start, key).is_le());
         let f = self.files.get(i.checked_sub(1)?)?;
         f.extent.contains(key).then_some(f)
+    }
+
+    /// Its files that may hold a newer version of some of `keys` than `best`, of those keys that
+    /// `wanted` tells, with their numbers.
+    fn asked(
+        &self,
+        view: &View,
+        keys: &[&[u8]],
+        best: &[Lookup],
+        at: u64,
+        wanted: impl Fn(usize) -> bool,
+    ) -> Asked<'_> {
+        let mut asked: Asked<'_> = Vec::new();
+        for (i, (key, best)) in keys.iter().zip(best).enumerate() {
+            // A row here may still beat a range tombstone of the same timestamp.
+            if !wanted(i) || best.rank().is_some_and(|r| r >= (self.max_ts, true)) {
+                continue;
+            }
+            let Some(f) = self.file(key).filter(|f| view.meta(f).min_ts <= at) else {
+                continue;
+            };
+            match asked.iter_mut().rfind(|(g, _)| std::ptr::eq(*g, f)) {
+                Some((_, which)) => which.push(i as u32),
+                None => asked.push((f, vec![i as u32])),
+            }
+        }
+        asked
     }
 }
 
@@ -193,20 +220,88 @@ impl View {
                 }
             }
         }
+        Ok(self.found(key, best))
+    }
+
+    /// The answer for `key`, whose newest version in the files is `best`.
+    fn found(&self, key: &[u8], best: Lookup) -> Option<Found> {
         let (ts, value) = match best {
-            Lookup::Absent => return Ok(None),
+            Lookup::Absent => return None,
             Lookup::Found { ts, value } => (ts, Some(value)),
             Lookup::Deleted { ts, .. } => (ts, None),
         };
         // A drop hides every older version of the key with this one.
         if !self.manifest.set.drops.is_empty() && self.manifest.set.dropped(key, ts) {
-            return Ok(None);
+            return None;
         }
-        Ok(Some(Found {
+        Some(Found {
             ts: Timestamp::from_u64(ts),
             value,
-        }))
+        })
     }
+
+    /// [`View::get`] for the first of `keys`, all of one database, in their order: for one at least,
+    /// and for all unless their blocks are long. Files are asked once for all the keys they may
+    /// hold, so blocks that are not at hand are read together: it takes the rounds of one read, and
+    /// no more requests than reads one by one.
+    pub async fn get_many(&self, keys: &[&[u8]], ts: Timestamp) -> Result<Vec<Option<Found>>> {
+        let at = self.read_ts(ts);
+        let mut best = vec![Lookup::Absent; keys.len()];
+        // How many keys are answered, and from which chain on each needs a read, if any.
+        let mut end = keys.len();
+        let mut cold = vec![usize::MAX; keys.len()];
+        let mut room = LOOKUP_BYTES;
+        for (n, c) in self.chains.iter().enumerate() {
+            let asked = c.asked(self, &keys[..end], &best, at, |i| cold[i] == usize::MAX);
+            for (f, which) in asked {
+                let some: Vec<&[u8]> = which.iter().map(|i| keys[*i as usize]).collect();
+                let got = self.sst(f).at_hand(&f.object, &some, at, &mut room)?;
+                end = answered(end, &which, got.len());
+                for (i, l) in which.into_iter().zip(got) {
+                    match l {
+                        Some(l) => newer(&mut best[i as usize], l),
+                        None => cold[i as usize] = n,
+                    }
+                }
+            }
+        }
+        if cold[..end].iter().any(|c| *c != usize::MAX) {
+            // No row waits for the others in the page it lies in.
+            best = best.into_iter().map(Lookup::detached).collect();
+            let asked = (self.chains.iter().enumerate())
+                .flat_map(|(n, c)| c.asked(self, &keys[..end], &best, at, |i| cold[i] <= n));
+            let asked: Vec<_> = asked.collect();
+            let share = (SCAN_BYTES / asked.len().max(1)).min(LOOKUP_BYTES);
+            let reads = asked.into_iter().map(|(f, which)| async move {
+                let some: Vec<&[u8]> = which.iter().map(|i| keys[*i as usize]).collect();
+                let (sst, mut room) = (self.sst(f), share);
+                let got = sst.get_many(&f.object, &some, at, &mut room).await?;
+                let got: Vec<_> = got.into_iter().map(Lookup::detached).collect();
+                Ok((which, got))
+            });
+            for (which, got) in try_join_all(reads).await? {
+                end = answered(end, &which, got.len());
+                for (i, l) in which.into_iter().zip(got) {
+                    newer(&mut best[i as usize], l);
+                }
+            }
+        }
+        let found = keys.iter().zip(best).take(end);
+        Ok(found.map(|(k, l)| self.found(k, l)).collect())
+    }
+}
+
+/// The most bytes of blocks that a lookup of many keys holds of those in memory, or reads of one
+/// file: 64 blocks of short rows and some more. All it reads at once are [`SCAN_BYTES`], or a block a
+/// file.
+const LOOKUP_BYTES: usize = 80 * TARGET_BLOCK;
+
+/// Files, and the numbers of the keys that each is asked for.
+type Asked<'a> = Vec<(&'a File, Vec<u32>)>;
+
+/// How many of the first `end` keys have answers if a file asked for `which` answered `got`.
+fn answered(end: usize, which: &[u32], got: usize) -> usize {
+    which.get(got).map_or(end, |i| end.min(*i as usize))
 }
 
 /// From this many files in a row on, a scan is cut between them, which takes no read.

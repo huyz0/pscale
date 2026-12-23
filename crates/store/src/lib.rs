@@ -30,6 +30,7 @@ mod group;
 mod keys;
 mod lock;
 mod locked;
+mod many;
 mod member;
 mod merge;
 mod part;
@@ -51,6 +52,7 @@ pub use error::StoreError;
 pub use files::FileSettings;
 
 pub use keys::{BoxedAead, Keys};
+pub use many::LOOKUPS;
 pub use member::{Cluster, Peers};
 pub use part::{At, Later, PART, Pipe};
 pub use pin::Pin;

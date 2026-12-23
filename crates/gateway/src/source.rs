@@ -6,10 +6,9 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
-use pscale_catalog::entry::row_of_entry;
 use pscale_catalog::{Snapshot, key};
 use pscale_exec::interrupt::Reason;
-use pscale_exec::memory::MemoryBudget;
+use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::{KeyEnd, RowCursor, TableSource};
 use pscale_exec::plan::{IndexRef, TableRef};
 use pscale_exec::types::Datum;
@@ -21,10 +20,12 @@ use tokio::runtime::Handle;
 
 use crate::ahead::Ahead;
 mod chunks;
+mod found;
 mod keys;
 
 use chunks::Chunks;
-use keys::{Gets, Keys};
+use found::Found;
+use keys::{Gets, Indexed, Keys};
 
 use crate::stop::Stop;
 use crate::written::Written;
@@ -92,14 +93,18 @@ impl Reader {
     }
 
     fn chunks(&self, table: &TableRef, range: key::KeyRange, rest: Option<Keys>) -> Result<Chunks> {
-        let held = (self.places.as_ref()).map(|(_, budget)| budget.reservation());
         Ok(Chunks::new(
             self.rows_of(table)?,
             self.view,
             range,
-            held,
+            self.held(),
             rest,
         ))
+    }
+
+    /// What pays for rows on their way from another node, if any may be.
+    fn held(&self) -> Option<Reservation> {
+        (self.places.as_ref()).map(|(_, budget)| budget.reservation())
     }
 
     fn prefix(&self, table: &TableRef, index: u64) -> Vec<u8> {
@@ -150,12 +155,8 @@ impl TableSource for Reader {
             false => keys.next().map(key::all),
         };
         let Some(first) = first else {
-            return Ok(Box::new(Gets {
-                rows: self.rows_of(table)?,
-                view: self.view,
-                keys,
-                row: Vec::new(),
-            }));
+            let found = Found::new(self.rows_of(table)?, self.view, self.held());
+            return Ok(Box::new(Gets::new(keys, found)));
         };
         let chunks = self.chunks(table, first, Some(keys))?;
         if index.id == 0 {
@@ -231,6 +232,16 @@ impl InGroup {
         }
     }
 
+    /// [`Txn::read_many`].
+    fn read_many(&self, view: View, keys: &[&[u8]], chunk: &mut Chunk) -> Result<usize> {
+        match self.group {
+            None => settle(&self.stop, self.txn.read_many(view, keys, chunk)),
+            Some(g) => settle(&self.stop, async {
+                self.txn.at(g).await?.read_many(view, keys, chunk).await
+            }),
+        }
+    }
+
     fn scan(
         &self,
         view: View,
@@ -283,60 +294,6 @@ impl RowCursor for Rows {
         Ok(parts
             .into_iter()
             .map(|c| Box::new(Rows(c)) as Cursor)
-            .collect())
-    }
-}
-
-/// The rows that a range of index entries stands for.
-struct Indexed {
-    entries: Chunks,
-    key: Vec<u8>,
-    row: Vec<u8>,
-}
-
-impl Indexed {
-    fn new(entries: Chunks) -> Self {
-        Indexed {
-            entries,
-            key: Vec::new(),
-            row: Vec::new(),
-        }
-    }
-}
-
-impl RowCursor for Indexed {
-    fn next_row(&mut self) -> Result<Option<&[u8]>> {
-        let Some(i) = self.entries.advance()? else {
-            return Ok(None);
-        };
-        let (entry, value) = self.entries.chunk.row(i);
-        row_of_entry(&mut self.key, entry, value)?;
-        let rows = &self.entries.rows;
-        let of = (&*rows.txn, &*rows.stop, rows.group);
-        if !read(of, self.entries.view, &self.key, &mut self.row)? {
-            return Err(corrupt("an index entry without its row"));
-        }
-        Ok(Some(&self.row))
-    }
-
-    fn rest(&mut self) {
-        self.entries.pause();
-    }
-
-    fn turn(&mut self) -> Result<()> {
-        self.entries.turn();
-        Ok(())
-    }
-
-    fn expect(&mut self, rows: usize) {
-        self.entries.expect(rows);
-    }
-
-    fn split(&mut self) -> Result<Vec<Cursor>> {
-        let parts = self.entries.split()?;
-        Ok(parts
-            .into_iter()
-            .map(|c| Box::new(Indexed::new(c)) as Cursor)
             .collect())
     }
 }

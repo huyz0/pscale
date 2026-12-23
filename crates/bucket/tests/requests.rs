@@ -6,7 +6,7 @@ mod common;
 use common::*;
 use futures_util::future::poll_immediate;
 use pscale_bucket::store::sst_key;
-use pscale_bucket::{Cursor, READ_BLOCKS, View, is_gone};
+use pscale_bucket::{Cursor, Manifest, READ_BLOCKS, View, is_gone};
 use pscale_sst::KeyRange;
 use std::pin::pin;
 use std::sync::Arc;
@@ -71,6 +71,74 @@ fn a_cold_point_read_takes_three_rounds_however_many_files() {
         // About one filter in a hundred errs, and then reads an index partition and a block.
         assert!(w.gets() - g0 <= 2, "{} requests", w.gets() - g0);
     }
+}
+
+/// AC-259: many keys at once take the rounds of one, and a fraction of the requests that
+/// one by one take: blocks that lie near each other come together.
+#[test]
+fn many_cold_keys_take_the_rounds_of_one() {
+    for (l0, step) in [(0, 1), (0, 97), (4, 97), (12, 1)] {
+        let w = large(l0);
+        w.latency(10);
+        // Every third is of no row.
+        let keys: Vec<_> = (0..60)
+            .map(|i| key(1, 1, i * step + u32::from(i % 3 == 0)))
+            .collect();
+        let v = w.view();
+        let g0 = w.gets();
+        let one = |k: &Vec<u8>| w.run(v.get(k, ts(99))).unwrap();
+        let want: Vec<_> = keys.iter().map(one).collect();
+        let alone = w.gets() - g0;
+
+        let asked: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+        let v = w.view();
+        let (t0, g0) = (elapsed(&w), w.gets());
+        assert_eq!(w.run(v.get_many(&asked, ts(99))).unwrap(), want);
+        let (together, took) = (w.gets() - g0, elapsed(&w) - t0);
+        // Three rounds, and the time that so many bytes take.
+        let bytes = Duration::from_millis(3 * l0);
+        assert!(took <= Duration::from_millis(30) + bytes, "{took:?}");
+        assert!(together <= 3 * (l0 + 1), "{l0} L0 files: {together}");
+        assert!(
+            7 * together <= alone,
+            "{together} requests, {alone} one by one"
+        );
+        // Warm: no request, no wait.
+        let (t0, g0) = (elapsed(&w), w.gets());
+        assert_eq!(w.run(v.get_many(&asked, ts(99))).unwrap(), want);
+        assert_eq!((elapsed(&w), w.gets()), (t0, g0));
+    }
+}
+
+/// AC-259: a key that needs a read does not make those at hand ask older files.
+#[test]
+fn keys_at_hand_ask_no_older_file_for_a_cold_one() {
+    let keys: Vec<_> = (0..60).map(|i| key(1, 1, i * 98)).collect();
+    let asked: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+    let cost = |together: bool| {
+        let w = large(2);
+        let cache = w.roomy_cache();
+        let view = |m: Manifest| View::new(Arc::new(m), &cache, w.keys.clone());
+        // All but one at hand, in the newest file, and nothing of the others.
+        let mut newest = w.manifest.clone();
+        newest.set.ssts.retain(|e| e.meta.max_ts == 3);
+        assert_eq!(newest.set.ssts.len(), 1);
+        let v = view(newest);
+        let warm = |k: &Vec<u8>| assert!(w.run(v.get(k, ts(99))).unwrap().is_some());
+        keys[1..].iter().for_each(warm);
+        let v = view(w.manifest.clone());
+        let one = |k: &Vec<u8>| w.run(v.get(k, ts(99))).unwrap();
+        let before = (w.gets(), w.blob.meter().bytes_read);
+        let got = match together {
+            true => w.run(v.get_many(&asked, ts(99))).unwrap(),
+            false => keys.iter().map(one).collect(),
+        };
+        let read = w.blob.meter().bytes_read - before.1;
+        (got, w.gets() - before.0, read)
+    };
+    let (together, alone) = (cost(true), cost(false));
+    assert!(together.0 == alone.0 && alone.1 > 0);
+    assert_eq!((together.1, together.2), (alone.1, alone.2));
 }
 
 #[test]
@@ -165,6 +233,7 @@ fn a_file_that_is_gone_is_told_from_other_failures() {
         .unwrap();
     let k = key(1, 1, 0);
     assert!(is_gone(&w.run(v.get(&k, ts(9))).unwrap_err()));
+    assert!(is_gone(&w.run(v.get_many(&[&k], ts(9))).unwrap_err()));
     let mut c = Cursor::new(v, KeyRange::all(), ts(9));
     assert!(is_gone(&w.run(async {
         c.advance().unwrap();

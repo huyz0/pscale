@@ -2,6 +2,7 @@
 //! [SST format](../../../docs/design/sst-format.md) §6). No false negatives by construction;
 //! a false-positive rate of 2⁻⁷.
 
+use crate::block::prefetch;
 use crate::codec::Cursor;
 use crate::error::{Error, Result};
 use xxhash_rust::xxh3::xxh3_64_with_seed;
@@ -227,6 +228,15 @@ impl<'a> Filter<'a> {
             words: w,
             planes,
         })
+    }
+
+    /// Asks for the lines [`Filter::may_contain`] reads for `h`.
+    #[inline]
+    pub(crate) fn prefetch(&self, h: u64) {
+        let (start, ..) = row(seeded(h, self.seed), self.m);
+        for b in 0..usize::from(RESULT_BITS) {
+            prefetch(self.planes.get((b * self.words + start / 64) * 8));
+        }
     }
 
     /// False only if the base hash was not added.

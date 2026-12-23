@@ -11,8 +11,9 @@ use pscale_sst::crypt::SectionKind;
 use pscale_sst::index;
 use pscale_sst::meta::SstMeta;
 use pscale_sst::read::MemObject;
-use pscale_sst::reader::{self, Lookup};
+use pscale_sst::source::Memo;
 use pscale_sst::{KeyRange, Kind, RangeTombstone, Sst, Uncached, WriterOptions};
+use pscale_sst::{Lookup, reader};
 
 fn found(l: Lookup) -> Option<Vec<u8>> {
     match l {
@@ -46,6 +47,35 @@ proptest! {
             for t in [0, 1, 7, 15, 20, 39, 40, u64::MAX] {
                 let got = pollster::block_on(sst.get(&obj, k, t)).unwrap();
                 prop_assert_eq!(found(got), model.get(k, t), "key {:?} at {}", k, t);
+            }
+        }
+        // The same for the keys of each database together, in either order.
+        let asked: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+        let turned: Vec<&[u8]> = asked.iter().rev().copied().collect();
+        for some in [asked, turned].iter().flat_map(|a| a.chunk_by(|a, b| a.get(..8) == b.get(..8))) {
+            for t in [0, 1, 7, 15, 20, 39, 40, u64::MAX] {
+                let want: Vec<_> = some.iter().map(|k| model.get(k, t)).collect();
+                let mut full = usize::MAX;
+                let memo = Memo::new(Uncached(MemObject(bytes.clone())));
+                for room in [usize::MAX, 700] {
+                    let mut at = 0;
+                    while at < some.len() {
+                        // At hand is what was read before.
+                        for l in sst.at_hand(&memo, &some[at..], t, &mut full).unwrap().into_iter().enumerate() {
+                            if let (i, Some(l)) = l {
+                                prop_assert_eq!(&found(l), &want[at + i]);
+                            }
+                        }
+                        let mut left = room;
+                        let got = pollster::block_on(sst.get_many(&memo, &some[at..], t, &mut left)).unwrap();
+                        prop_assert!(!got.is_empty() && left <= room);
+                        prop_assert!(room < usize::MAX || got.len() == some.len());
+                        for l in got {
+                            prop_assert_eq!(&found(l), &want[at]);
+                            at += 1;
+                        }
+                    }
+                }
             }
         }
     }

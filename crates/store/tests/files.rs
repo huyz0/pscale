@@ -13,7 +13,7 @@ use cell::{Cell, small};
 use common::{DB, begin, key, run};
 use pscale_clock::Timestamp;
 use pscale_sim::Entropy;
-use pscale_store::{Chunk, Limits, Settings, Store, StoreError, Txn};
+use pscale_store::{Chunk, LOOKUPS, Limits, Settings, Store, StoreError, Txn};
 use pscale_txn::{BeginOptions, Insert, Isolation, LockMode, TxnError, View};
 
 use Isolation::{ReadCommitted, RepeatableRead, Serializable};
@@ -54,6 +54,20 @@ async fn scan(t: &Txn, view: Option<View>, from: &[u8], to: &[u8]) -> Vec<(Vec<u
     }
 }
 
+/// The rows of `keys` that have one, read together, in the order of `keys`.
+async fn many(t: &Txn, view: View, keys: &[Vec<u8>]) -> Vec<(Vec<u8>, Vec<u8>)> {
+    let keys: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+    let (mut chunk, mut rows, mut at) = (Chunk::new(), Vec::new(), 0);
+    while at < keys.len() {
+        let read = t.read_many(view, &keys[at..], &mut chunk).await.unwrap();
+        assert!(0 < read && read <= LOOKUPS && chunk.len() <= read && !chunk.more());
+        let row = |i| (chunk.row(i).0.to_vec(), chunk.row(i).1.to_vec());
+        rows.extend((0..chunk.len()).map(row));
+        at += read;
+    }
+    rows
+}
+
 type Model = BTreeMap<Vec<u8>, Vec<u8>>;
 
 fn part(m: &Model, from: &[u8], to: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
@@ -72,6 +86,16 @@ async fn check(t: &Txn, view: Option<View>, m: &Model, rng: &mut Entropy) {
             None => t.read_latest(&k, |v| v.map(<[u8]>::to_vec)).await.unwrap(),
         };
         assert_eq!(got.as_ref(), m.get(&k), "{:?}", k.escape_ascii());
+    }
+    if let Some(v) = view {
+        let keys: Vec<_> = (0..rng.below(100)).map(|_| pick(rng)).collect();
+        let want = keys
+            .iter()
+            .filter_map(|k| Some((k.clone(), m.get(k)?.clone())));
+        assert!(
+            many(t, v, &keys).await == want.collect::<Vec<_>>(),
+            "keys together differ"
+        );
     }
     let (from, to) = (pick(rng), pick(rng));
     let to = if rng.chance(0.3) { key("~") } else { to };
@@ -203,19 +227,20 @@ fn versions_and_unique_inserts_look_below_memory() {
 #[test]
 fn write_skew_over_files_fails_as_it_does_in_memory() {
     run(async {
-        for by_scan in [false, true] {
+        for by in ["key", "keys", "scan"] {
             let mut cell = Cell::default();
             let s = cell.open(small());
             put(&s, &[("a", Some("1")), ("b", Some("1"))]).await;
             fold(&cell, &s).await;
             let sees = async |t: &Txn, k: &str| {
                 let v = t.view().unwrap();
-                if by_scan {
-                    let to = key(&format!("{k}~"));
-                    assert_eq!(scan(t, Some(v), &key(k), &to).await.len(), 1);
-                } else {
-                    assert!(get(t, v, &key(k)).await.is_some());
-                }
+                let to = key(&format!("{k}~"));
+                let rows = match by {
+                    "scan" => scan(t, Some(v), &key(k), &to).await.len(),
+                    "keys" => many(t, v, &[key(k), to]).await.len(),
+                    _ => usize::from(get(t, v, &key(k)).await.is_some()),
+                };
+                assert_eq!(rows, 1);
             };
             let [t, u] = [(); 2].map(|()| begin(&s, Serializable));
             sees(&t, "a").await;
@@ -230,7 +255,49 @@ fn write_skew_over_files_fails_as_it_does_in_memory() {
                 Ok(()) => u.commit().await.map(|_| ()),
                 e => e,
             };
-            assert_eq!(ended, Err(failed), "by scan: {by_scan}");
+            assert_eq!(ended, Err(failed), "by {by}");
+        }
+    });
+}
+
+/// AC-259: an answer ends once its rows are many bytes, whether they lie in memory or in files,
+/// reads no more blocks than a small cache has room for, and holds pages only until it rests.
+#[test]
+fn many_long_rows_come_in_several_answers() {
+    run(async {
+        for (len, some, cache) in [(60_000, 35, 32 << 20), (1_000_000, 3, 8 << 20)] {
+            let mut cell = Cell::default();
+            cell.cache_bytes = cache;
+            let s = cell.open(Settings::default());
+            let row = |i: u32| (key(&format!("{i:03}")), vec![i as u8; len]);
+            let (keys, rows): (Vec<_>, Vec<_>) = (0..64).map(|i| (row(i).0, row(i))).unzip();
+            for (k, v) in &rows {
+                let t = begin(&s, ReadCommitted);
+                t.write(k, Some(v)).unwrap();
+                t.commit().await.unwrap();
+            }
+            for in_files in [false, true] {
+                if in_files {
+                    fold(&cell, &s).await;
+                }
+                let t = begin(&s, ReadCommitted);
+                let v = t.view().unwrap();
+                assert!(many(&t, v, &keys).await == rows, "{len}, {in_files}");
+                let asked: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+                let mut chunk = Chunk::new();
+                let read = t.read_many(v, &asked, &mut chunk).await.unwrap();
+                // Of files, as many blocks as are read at once.
+                let some = if in_files && len > 60_000 { 2 } else { some };
+                assert_eq!((read, chunk.len()), (some, some), "{len}, {in_files}");
+                let whole = chunk.held();
+                assert_eq!(whole > some * (len + 30_000), in_files, "{whole}");
+                chunk.pause();
+                assert!(chunk.held() < some * (len + 1_000));
+                let last = some - 1;
+                assert_eq!(chunk.row(last), (&keys[last][..], &rows[last].1[..]));
+                assert_eq!(t.read_many(v, &[], &mut chunk).await, Ok(0));
+                assert_eq!((chunk.len(), chunk.held()), (0, 0));
+            }
         }
     });
 }

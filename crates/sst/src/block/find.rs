@@ -2,9 +2,10 @@
 
 use super::{Block, prefetch};
 use crate::codec::Cursor;
-use crate::entry::{Kind, MAX_KEY, MAX_VALUE};
+use crate::entry::{Kind, MAX_KEY, MAX_VALUE, cmp_entry};
 use crate::error::{Error, Result};
 use crate::heads::common_prefix;
+use std::cmp::Ordering;
 
 /// Cache lines a search asks for ahead of where it reads: entries are often longer than one, and
 /// the search touches only the head of each.
@@ -28,6 +29,14 @@ pub enum Point<'a> {
     PastEnd,
 }
 
+/// How far a search of a block's restart points has come: the first at or after the entry looked
+/// for is one of `lo..=hi`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Search {
+    lo: u32,
+    hi: u32,
+}
+
 impl<'a> Block<'a> {
     /// The newest entry of `key` at or below `ts`, what a point read asks for, by the block's head
     /// table if it has one that tells. Allocates nothing.
@@ -38,13 +47,63 @@ impl<'a> Block<'a> {
         {
             return Ok(found);
         }
-        self.walk(key, ts)
+        self.walk(self.start_for(key, ts)?, key, ts)
     }
 
-    /// [`Block::find`] without the table. Rebuilds no key: an entry that shares more bytes with the one before it than that one
+    /// The search for `(key, ts)` among the restart points, for a block without a table.
+    #[inline]
+    pub(crate) fn search(&self) -> Option<Search> {
+        let whole = Search {
+            lo: 0,
+            hi: self.restarts() as u32,
+        };
+        self.table.is_none().then_some(whole)
+    }
+
+    /// Halves what `s` has left, and asks for the entry it looks at next, or for those to walk
+    /// over in the end. Whether anything is left.
+    #[inline]
+    pub(crate) fn halve(&self, s: &mut Search, key: &[u8], ts: u64) -> Result<bool> {
+        if s.lo < s.hi {
+            let mid = (s.lo + s.hi) / 2;
+            let (k, t) = self.restart_key(mid as usize)?;
+            if cmp_entry(k, t, key, ts) == Ordering::Less {
+                s.lo = mid + 1;
+            } else {
+                s.hi = mid;
+            }
+        }
+        self.prefetch_search(s);
+        Ok(s.lo < s.hi)
+    }
+
+    /// Asks for what [`Block::halve`] or [`Block::find_from`] reads next.
+    #[inline]
+    pub(crate) fn prefetch_search(&self, s: &Search) {
+        if s.lo < s.hi {
+            let mid = (s.lo + s.hi) / 2;
+            prefetch(self.entries.get(self.restart(mid as usize)));
+        } else if s.hi > 0 {
+            let at = self.restart(s.lo as usize - 1);
+            for line in 0..AHEAD {
+                prefetch(self.entries.get(at + line * 64));
+            }
+        }
+    }
+
+    /// [`Block::find`] from where a finished search ended.
+    #[inline]
+    pub(crate) fn find_from(&self, s: Search, key: &[u8], ts: u64) -> Result<Point<'a>> {
+        let start = s.lo.checked_sub(1).map_or(0, |i| self.restart(i as usize));
+        self.walk(start, key, ts)
+    }
+
+    /// [`Block::find`] without the table, from the entry at `start`. Rebuilds no key: an entry that shares more bytes with the one before it than that one
     /// shares with `key` sorts on the same side of `key`, so its own bytes are not looked at.
-    fn walk(&self, key: &[u8], ts: u64) -> Result<Point<'a>> {
-        let from = &self.entries[self.start_for(key, ts)?..];
+    fn walk(&self, start: usize, key: &[u8], ts: u64) -> Result<Point<'a>> {
+        let Some(from) = self.entries.get(start..) else {
+            return Err(Error::Corrupt("restart offsets"));
+        };
         for line in 1..AHEAD {
             prefetch(from.get(line * 64));
         }
@@ -159,7 +218,14 @@ mod tests {
                         Point::Absent
                     };
                     assert_eq!(block.find(&key, ts).unwrap(), want, "{key:?} at {ts}");
-                    assert_eq!(block.walk(&key, ts).unwrap(), want);
+                    let start = block.start_for(&key, ts).unwrap();
+                    assert_eq!(block.walk(start, &key, ts).unwrap(), want);
+                    let mut s = Search {
+                        lo: 0,
+                        hi: block.restarts() as u32,
+                    };
+                    while block.halve(&mut s, &key, ts).unwrap() {}
+                    assert_eq!(block.find_from(s, &key, ts).unwrap(), want);
                     asked += 1;
                 }
             }

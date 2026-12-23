@@ -199,6 +199,26 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
         Err(FoldError::Contended)
     }
 
+    /// [`Files::get`] for the first of `keys`, one at least, as [`View::get_many`].
+    pub async fn get_many(
+        &self,
+        files: &Arc<View>,
+        keys: &[&[u8]],
+        ts: Timestamp,
+    ) -> Result<Vec<Option<Found>>, FoldError> {
+        let (mut now, mut replaced) = (None, Replaced::default());
+        for _ in 0..REPLACEMENTS {
+            let files = now.as_ref().unwrap_or(files);
+            match files.get_many(keys, ts).await {
+                Err(e) if is_gone(&e) => {
+                    now = Some(self.replace(files, ts, &mut replaced).await?);
+                }
+                r => return Ok(r?),
+            }
+        }
+        Err(FoldError::Contended)
+    }
+
     /// The current files, for a read at `ts` that found objects of `gone` deleted; noted in
     /// `replaced`. They are read where `gone` was ([`View::instead_of`]). Refused with
     /// [`FoldError::Stale`] if a compaction dropped versions seen there.

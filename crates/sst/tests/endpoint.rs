@@ -10,9 +10,9 @@ use pscale_blob::{Blob, BlobSettings, ObjectKey, Op, Priority, S3Config, TokioTi
 use pscale_cache::{Cache, CacheClass, CacheSettings, MemDevice, PageLock, PageSettings};
 use pscale_sst::codec::Codec;
 use pscale_sst::merge;
-use pscale_sst::reader::{self, Lookup};
 use pscale_sst::scan::{Scan, ScanSpec};
 use pscale_sst::{Error, KeyRange, Kind, Sections, Sst, WriterOptions};
+use pscale_sst::{Lookup, reader};
 use std::sync::Arc;
 use std::time::Duration;
 

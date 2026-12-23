@@ -24,6 +24,9 @@ flush and compaction over many, and makes the slow ones fast.
   and more in it, counted by reference, until it is filled again or rests.
 - `pscale-bucket`: a memtable read from end to end, as a flush does, asks for its rows ahead.
 - `pscale-cache`: the page arena asks for huge pages.
+- Lookups of up to 64 keys in one call ([OQ-75](../../../decisions.md)): `Sst::get_many`, `View::get_many` and
+  `Txn::read_many`, in memory, in files and on another node. The gateway asks for the rows of index entries and of a
+  join's keys so.
 
 No request count or answer changes, and readers take files of before and after. The larger share of
 head tables costs cached bytes and is under the switch that head tables have (`head_tables`); nothing
@@ -53,6 +56,13 @@ else here has a measured downside, so nothing else has a switch.
   nor does a scan served to another node between two chunks. Each reads on from where it was, and a
   scan so paused makes the requests it would have made without while the cache keeps its blocks. It
   keeps its files, as before: those a merge replaced stay on this node until it goes on or closes.
+- AC-259: Lookups of many keys answer what a read of each alone answers, over files, memory, tombstones, drops and
+  clips, in any order of the keys, and conflict with other transactions as those reads would. Cold, they
+  take no more rounds of reads than one lookup does, and blocks that lie near each other come in one GET. Long rows come in several answers, each of blocks
+  that have a bound in bytes, on another node too. A key that needs a read makes no other key ask more files.
+- AC-269: A join by key and a scan of an index look their rows up together and give them in the order they had. The first
+  batch is 8 keys, or the rows that a `LIMIT` wants, and one of long rows is smaller. A suspended portal holds no page of theirs.
+  Per row, both cost less than before.
 
 ## Performance budget
 
@@ -62,7 +72,7 @@ that is not its rows'.
 
 ## Request budget
 
-Unchanged: no read, flush or compaction makes a request it did not make before. AC-252 and
+Fewer for lookups of many keys (AC-259). Otherwise unchanged: no read, flush or compaction makes a request it did not make before. AC-252 and
 `crates/bucket/tests/requests.rs` count them.
 
 ## Test plan
@@ -80,8 +90,9 @@ request tests of bucket and store over the changed scans, allocation counts, the
 - M2.70: the benchmarks, short ranges, huge pages, lookups through L0 files.
 - M2.71: scans decode blocks into the chunk they fill, and lend wide values.
 - M2.72: reads that miss the cache, flush and compaction.
+- M2.73: many keys looked up together.
 
 ## Out of scope
 
-- Reading many keys in one call, which needs the executor: M3.
+- Looking up many keys of a secondary index together: each is still a scan of its own.
 - Settings of block size or codec by table.

@@ -221,6 +221,14 @@ impl<'a> Table<'a> {
         Ok((rest, Some(table)))
     }
 
+    /// Where the first entry with `key`'s head begins, for a key with the block's prefix.
+    #[inline]
+    pub(super) fn position(&self, key: &[u8]) -> Option<usize> {
+        let first = self.heads.below(head(key, self.prefix.len(), self.width));
+        let at = self.positions.get(first)?;
+        Some(usize::from(u16::from_le_bytes(*at)))
+    }
+
     /// The newest entry of `key` at or below `ts` in the block whose entries are `entries`; none
     /// if the table does not tell.
     #[inline]
