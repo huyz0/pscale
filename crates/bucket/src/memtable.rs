@@ -358,12 +358,12 @@ impl<'a> Iterator for ScanVersions<'a> {
     fn next(&mut self) -> Option<Entry<'a>> {
         let (key, chain) = self.range.next()?;
         if let Some(ahead) = &mut self.ahead {
-            ahead.next().into_iter().for_each(ask_newest);
+            ahead.next().into_iter().for_each(|(k, c)| ask_newest(k, c));
         } else {
             self.given += 1;
             if self.given == SHORT_SCAN {
                 let ahead = self.ahead.insert(self.range.clone());
-                ahead.take(AHEAD).for_each(ask_newest);
+                ahead.take(AHEAD).for_each(|(k, c)| ask_newest(k, c));
             }
         }
         Some(Entry {
@@ -382,7 +382,7 @@ fn ask(key: &[u8], chain: &Chain) {
 
 /// Asks for a key and its newest value, the one a scan nearly always reads: a key may have
 /// thousands of others.
-fn ask_newest((key, chain): (&Box<[u8]>, &Chain)) {
+fn ask_newest(key: &[u8], chain: &Chain) {
     prefetch(key.first());
     chain.last().into_iter().for_each(ask_value);
 }

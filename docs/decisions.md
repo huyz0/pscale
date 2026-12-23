@@ -3417,7 +3417,10 @@ databases that use search.
   index entry, has one row at a time (`RowCursor::lends`); up to 256 KiB of those are copied next to each other.
 - **A scan of rows in memory asks for them ahead** (`pscale-bucket`, `ScanVersions`), 16 keys further on, once it is longer than four, and
   a scan with no writes of its own visits them in one loop (`Engine::merge`) instead of handing each through four
-  iterators. Each row of the memtable is two allocations, so a scan had waited for memory at every one.
+  iterators. Each row of the memtable is two allocations, so a scan had waited for memory at every one. It asks for the
+  newest version only: ten keys of 10,000 versions take 0.16 µs so, and 440 µs asking for all.
+- **While others wait for the store its chunks are cut to a few rows** (`Chunk::is_short`); the cursor does not lend those, so that the
+  executor puts several together and keeps its batches large.
 - **They are read a column at a time** (`row/block.rs`). Each row is walked once up to its last wanted column, which notes the place
   of each wanted value; a column is then one loop over places. Strings that are wanted of every row are copied in the
   walk to where their column keeps them, and all of a batch are checked as UTF-8 at once.
@@ -3442,8 +3445,9 @@ databases that use search.
   look through all strings of a batch with one search, and casts between text and numbers run by column.
 
 **Evidence** (four shared cores, both servers by turns, best of each, provisional; `[code]`)
-- 183 statements, Postgres's time over pscale's. Before: 27 of the first 171 under 1x, 84 from 1x to 2x, 60 past it. After: 1, 70 and 112.
-  The one is `SELECT *` of 40 columns sorted on two (0.41x): pscale makes every column into values, while Postgres under
+- 183 statements, Postgres's time over pscale's. Before: 27 of the first 171 under 1x, 84 from 1x to 2x, 60 past it. After: 1, 70 and 112;
+  with rows read in place 1, 55 and 127.
+  The one is `SELECT *` of 40 columns sorted on two (0.4x to 0.5x): pscale makes every column into values, while Postgres under
   `EXPLAIN ANALYZE` moves rows it never takes apart.
 - Ratios before and after: a filter that keeps 1% of rows of 40 columns 0.28 and 1.25; `md5` of long strings 0.9 and 2.7; `ILIKE`
   1.5 and 2.7; numerics sorted 1.34 and 4.55; `= ANY` of an array of columns 0.84 and 4.0; `text` to `integer` 0.8 and 1.9;
