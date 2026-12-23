@@ -100,7 +100,51 @@ impl BlockMeta {
 
     /// Decodes one entry.
     pub fn decode(c: &mut Cursor<'_>) -> Result<Self> {
-        let last_key = c.bytes(MAX_KEY)?.to_vec();
+        let b = BlockRef::decode(c)?;
+        Ok(BlockMeta {
+            last_key: b.last_key.to_vec(),
+            last_ts: b.last_ts,
+            handle: b.handle,
+            size: b.size,
+            entries: b.entries,
+            min_ts: b.min_ts,
+            max_ts: b.max_ts,
+            flags: b.flags,
+            zones: zones_of(c, b.zones.0)?,
+        })
+    }
+}
+
+fn zones_of(c: &mut Cursor<'_>, n: usize) -> Result<Vec<Zone>> {
+    (0..n).map(|_| Zone::decode(c)).collect()
+}
+
+/// A [`BlockMeta`] read in place: what a scan asks of each block in its range allocates nothing.
+#[derive(Clone, Copy, Debug)]
+pub struct BlockRef<'a> {
+    /// [`BlockMeta::last_key`].
+    pub last_key: &'a [u8],
+    /// [`BlockMeta::last_ts`].
+    pub last_ts: u64,
+    /// [`BlockMeta::handle`].
+    pub handle: Handle,
+    /// [`BlockMeta::size`].
+    pub size: u32,
+    /// [`BlockMeta::entries`].
+    pub entries: u32,
+    /// [`BlockMeta::min_ts`].
+    pub min_ts: u64,
+    /// [`BlockMeta::max_ts`].
+    pub max_ts: u64,
+    flags: u8,
+    /// How many zones there are, and where they lie.
+    zones: (usize, Cursor<'a>),
+}
+
+impl<'a> BlockRef<'a> {
+    /// Reads an entry up to its zones.
+    fn decode(c: &mut Cursor<'a>) -> Result<Self> {
+        let last_key = c.bytes(MAX_KEY)?;
         let last_ts = c.u64()?;
         let handle = Handle::decode(c)?;
         let size = c.u32()?;
@@ -116,10 +160,7 @@ impl BlockMeta {
         {
             return Err(Error::Corrupt("index entry"));
         }
-        let zones = (0..nz)
-            .map(|_| Zone::decode(c))
-            .collect::<Result<Vec<_>>>()?;
-        Ok(BlockMeta {
+        Ok(BlockRef {
             last_key,
             last_ts,
             handle,
@@ -128,8 +169,19 @@ impl BlockMeta {
             min_ts,
             max_ts,
             flags,
-            zones,
+            zones: (nz, *c),
         })
+    }
+
+    /// [`BlockMeta::continues`].
+    pub fn continues(&self) -> bool {
+        self.flags & FLAG_CONTINUES != 0
+    }
+
+    /// [`BlockMeta::zones`].
+    pub fn zones(&self) -> Result<Vec<Zone>> {
+        let (n, mut c) = self.zones;
+        zones_of(&mut c, n)
     }
 }
 
@@ -304,6 +356,13 @@ impl<'a> PartitionView<'a> {
         c.bytes(MAX_KEY)?;
         c.u64()?;
         Handle::decode(&mut c)?.within(lo, hi)
+    }
+
+    /// Entry `i` read in place, its handle checked to lie in `[lo, hi)`.
+    pub fn block(&self, i: usize, lo: u64, hi: u64) -> Result<BlockRef<'a>> {
+        let b = BlockRef::decode(&mut self.cursor(i)?)?;
+        b.handle.within(lo, hi)?;
+        Ok(b)
     }
 
     /// Entry `i`, decoded whole, its handle checked to lie in `[lo, hi)`.

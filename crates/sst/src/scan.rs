@@ -5,9 +5,9 @@
 use crate::bound::db_of;
 use crate::crypt::SectionKind;
 use crate::decode::section_decoder;
-use crate::entry::{KeyRange, RangeTombstone};
+use crate::entry::{KeyRange, RangeTombstone, cmp_key};
 use crate::error::{Error, Result};
-use crate::index::{self, BlockMeta, Handle};
+use crate::index::{BlockRef, Handle, PartitionView};
 use crate::meta::DbRow;
 use crate::reader::{MAX_BLOCK, MAX_PARTITION, Sst, successor};
 use crate::source::Sections;
@@ -106,20 +106,20 @@ pub struct Read {
     pub blocks: Vec<(u32, u32, Action)>,
 }
 
-/// Decides, per block of the scanned range, whether to fetch it and how to treat it.
-pub fn plan_blocks(spec: &ScanSpec, blocks: &[BlockMeta]) -> Vec<(usize, Action)> {
-    let mut out = Vec::new();
-    for (i, b) in blocks.iter().enumerate() {
-        if b.min_ts > spec.read_ts {
-            continue; // every version is newer than the snapshot
-        }
-        if may_match(&b.zones, &spec.preds) {
-            out.push((i, Action::Read));
-        } else if !(spec.no_older_overlap && !b.continues()) {
-            out.push((i, Action::KeysOnly));
-        }
+/// Decides whether to fetch a block of the scanned range, and how to treat it.
+fn action(spec: &ScanSpec, b: &BlockRef<'_>) -> Result<Option<Action>> {
+    if b.min_ts > spec.read_ts {
+        return Ok(None); // every version is newer than the snapshot
     }
-    out
+    Ok(
+        if spec.preds.is_empty() || may_match(&b.zones()?, &spec.preds) {
+            Some(Action::Read)
+        } else if spec.no_older_overlap && !b.continues() {
+            None
+        } else {
+            Some(Action::KeysOnly)
+        },
+    )
 }
 
 /// Coalesces block ranges (sorted by offset): adjacent ones whose gap is under `gap` share a
@@ -230,9 +230,7 @@ impl Scan {
             }
             if let Some(region) = opened.region()? {
                 while let Some(h) = db.parts.pop_front() {
-                    let part = region
-                        .get(h.offset)
-                        .ok_or(Error::Corrupt("partition missing from its region"))?;
+                    let part = region.get(h.offset)?;
                     db.add_partition(&spec, row, part)?;
                 }
             }
@@ -339,31 +337,25 @@ impl Scan {
 }
 
 impl DbScan {
-    /// Adds the blocks of one index partition that the scan wants.
+    /// Adds the blocks of one index partition that the scan wants. Entries outside the range are
+    /// not looked at: a short range of a large table wants one or two of hundreds.
     fn add_partition(&mut self, spec: &ScanSpec, row: &DbRow, buf: &[u8]) -> Result<()> {
-        let blocks = index::decode_partition(buf, row.data_start, row.data_end)?;
-        let lo = index::find_fence(&blocks, &spec.range.start, u64::MAX, |b: &BlockMeta| {
-            (b.last_key.as_slice(), b.last_ts)
-        })
-        .unwrap_or(blocks.len());
-        let mut hi = blocks.len();
-        if let Some(e) = spec.range.end.as_deref() {
+        let view = PartitionView::open(buf)?;
+        let end = spec.range.end.as_deref();
+        let from = view.find(&spec.range.start, u64::MAX)?;
+        for i in from.unwrap_or(view.len())..view.len() {
+            let b = view.block(i, row.data_start, row.data_end)?;
+            let within = end.is_none_or(|e| cmp_key(b.last_key, e).is_lt());
+            if let Some(action) = action(spec, &b)? {
+                self.blocks.push((b.handle.offset, b.handle.len, action));
+                self.more.push((b.size, within));
+            }
             // Blocks after the first whose last key reaches the end hold no key in range, nor do
             // those after one whose last key is the last before the end.
-            let last = |b: &BlockMeta| {
-                b.last_key.as_slice() >= e
-                    || (!b.continues() && e.split_last() == Some((&0, &b.last_key)))
-            };
-            if let Some(i) = blocks[lo..].iter().position(last) {
-                hi = lo + i + 1;
+            let before_end = |e: &[u8]| e.split_last() == Some((&0, b.last_key));
+            if !within || !b.continues() && end.is_some_and(before_end) {
+                break;
             }
-        }
-        for (i, action) in plan_blocks(spec, &blocks[lo..hi]) {
-            let b = &blocks[lo + i];
-            self.blocks.push((b.handle.offset, b.handle.len, action));
-            let end = spec.range.end.as_deref();
-            let within = end.is_none_or(|e| b.last_key.as_slice() < e);
-            self.more.push((b.size, within));
         }
         Ok(())
     }

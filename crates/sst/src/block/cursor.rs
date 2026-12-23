@@ -1,5 +1,6 @@
 //! [`BlockCursor`]: a block position that borrows nothing.
 
+use crate::block::Block;
 use crate::codec::Cursor;
 use crate::entry::{EntryRef, Kind, MAX_KEY, MAX_VALUE};
 use crate::error::{Error, Result};
@@ -28,6 +29,19 @@ impl BlockCursor {
         self.next = 0;
         self.key.clear();
         self.kind = None;
+    }
+
+    /// Moves to before the first entry of the block in `page`, or, given `from`, to before an entry
+    /// that few entries lie between and the first at or after it: those before are passed over
+    /// unread. Returns how long the block's [`entries`](crate::block::Block::entries) are, which
+    /// are the start of the page.
+    pub fn enter(&mut self, page: &[u8], from: Option<&[u8]>) -> Result<usize> {
+        let block = Block::open(page)?;
+        self.reset();
+        if let Some(from) = from {
+            self.next = block.start_for(from, u64::MAX)?;
+        }
+        Ok(block.entries().len())
     }
 
     /// Moves to the next entry of `entries` (a block's [`Block::entries`](crate::block::Block::entries), the same every
@@ -102,7 +116,7 @@ impl BlockCursor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::block::{Block, BlockBuilder};
+    use crate::block::BlockBuilder;
 
     #[test]
     fn a_cursor_walks_a_block_as_the_iterator_does() {
@@ -141,6 +155,25 @@ mod tests {
         cur.reset();
         assert!(cur.advance(block.entries()).unwrap());
         assert_eq!(cur.key(), b"key0000");
+        // Entered anywhere, it comes to the first entry of the key within a restart interval.
+        for i in 0..10u32 {
+            let key = format!("key{i:04}");
+            let end = cur.enter(&bytes, Some(key.as_bytes())).unwrap();
+            assert_eq!(end, block.entries().len());
+            let mut steps = 0;
+            while cur.key() < key.as_bytes() {
+                assert!(cur.advance(&bytes[..end]).unwrap());
+                steps += 1;
+            }
+            assert_eq!((cur.key(), cur.ts()), (key.as_bytes(), 100), "{key}");
+            assert!(steps <= 17, "{steps} steps to {key}");
+        }
+        cur.enter(&bytes, Some(b"z")).unwrap();
+        while cur.advance(block.entries()).unwrap() {}
+        assert_eq!(cur.enter(&bytes, None).unwrap(), block.entries().len());
+        assert!(cur.advance(block.entries()).unwrap());
+        assert_eq!(cur.key(), b"key0000");
+        assert!(cur.enter(&bytes[..3], None).is_err());
         // A shared prefix with nothing before it is corrupt.
         let mut bad = BlockCursor::new();
         let mut c2 = BlockCursor::new();

@@ -59,7 +59,8 @@ impl Default for Settings {
             snapshot_keep: std::time::Duration::ZERO,
             several_groups: false,
             participant_timeout: std::time::Duration::from_secs(10),
-            key_seed: 0,
+            // Any but 0, under which the keys of one table collide.
+            key_seed: 0x243F_6A88_85A3_08D3_1319_8A2E_0370_7344,
         }
     }
 }

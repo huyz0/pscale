@@ -220,3 +220,43 @@ fn a_cached_point_read_allocates_a_small_constant() {
     }
     assert!(most <= 4, "{most} allocations in one cached point read");
 }
+
+/// A short range allocates as much in a table of a hundred blocks an index partition as in one of
+/// a few: only the blocks in range are looked at.
+#[test]
+fn a_short_range_allocates_no_more_in_a_large_table() {
+    use pscale_sst::KeyRange;
+    use pscale_sst::scan::{Scan, ScanSpec};
+    let counts = [2_000u32, 40_000].map(|n| {
+        let opts = WriterOptions::default();
+        let mut w = SstWriter::new(Vec::new(), opts, NoZones, SST_ID, keys()).unwrap();
+        let name = |i: u32| key(DB, format!("t0001/{i:010}").as_bytes());
+        for i in 0..n {
+            w.add(EntryRef {
+                key: &name(i),
+                ts: 5,
+                kind: Kind::Put,
+                value: &[1; 150],
+            })
+            .unwrap();
+        }
+        let (meta, bytes) = w.finish().unwrap();
+        let obj = Memo::new(Uncached(MemObject(bytes::Bytes::from(bytes))));
+        let sst = pscale_sst::Sst::new(&meta, keys());
+        let spec = ScanSpec::new(KeyRange::new(&name(n / 2), &name(n / 2 + 10)), 9);
+        let run = || {
+            let before = allocs();
+            let blocks = pollster::block_on(async {
+                let mut s = Scan::plan(&sst, &obj, &spec).await.unwrap();
+                let blocks = s.next_round(&sst, &obj).await.unwrap().unwrap().len();
+                assert!(s.next_round(&sst, &obj).await.unwrap().is_none());
+                blocks
+            });
+            assert!((1..=2).contains(&blocks));
+            allocs() - before
+        };
+        run();
+        run()
+    });
+    assert!(counts[1] <= counts[0] + 4, "{counts:?} allocations");
+}

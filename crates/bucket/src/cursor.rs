@@ -10,7 +10,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 use futures_util::future::try_join_all;
 use pscale_clock::Timestamp;
-use pscale_sst::block::{Block, BlockCursor};
+use pscale_sst::block::BlockCursor;
 use pscale_sst::entry::{cmp_entry, cmp_key};
 use pscale_sst::scan::{Scan, ScanBlock, ScanSpec};
 use pscale_sst::{KeyRange, Kind, RangeTombstone, Result};
@@ -109,9 +109,9 @@ impl Source {
 
     /// Starts the current block.
     fn enter(&mut self) -> Result<()> {
-        self.cur.reset();
         if let Some(b) = self.blocks.get(self.block) {
-            self.end = Block::parse(&b.data)?.entries().len();
+            let from = (!self.past_start).then_some(&*self.want.start);
+            self.end = self.cur.enter(&b.data, from)?;
         }
         Ok(())
     }

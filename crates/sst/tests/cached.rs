@@ -12,9 +12,11 @@ use pscale_cache::{
     PageSettings, PageSink,
 };
 use pscale_sst::codec::Codec;
+use pscale_sst::index::Handle;
 use pscale_sst::merge;
 use pscale_sst::reader::{self, Lookup};
 use pscale_sst::scan::{Scan, ScanSpec};
+use pscale_sst::source::{Out, Sections};
 use pscale_sst::{Error, KeyRange, Kind, Sst, SstMeta, WriterOptions};
 use std::sync::Arc;
 
@@ -181,6 +183,47 @@ fn cached_scans_match_uncached() {
     let gets = r.gets();
     assert_eq!(run(true), cached);
     assert_eq!(r.gets(), gets, "a second scan is all hits");
+}
+
+/// A round of which some blocks are in the cache, in whatever order they are asked for: each page
+/// is its own block's, one GET fetches the rest, and none is made once all are there.
+#[test]
+fn a_round_with_some_blocks_cached_reads_the_others() {
+    let (m, bytes) = build(&rows(4000, 200), &[], opts(Codec::None));
+    let spec = ScanSpec::new(KeyRange::all(), 9);
+    let sst = Sst::new(&m, keys());
+    let plain = mem(&bytes);
+    let scan = pollster::block_on(Scan::plan(&sst, &plain, &spec)).unwrap();
+    let reads = scan.reads();
+    let blocks = reads.iter().flat_map(|r| {
+        let handle = |b: &(u32, u32, _)| (r.offset + u64::from(b.0), b.1);
+        r.blocks.iter().map(handle)
+    });
+    let handles: Vec<Handle> = blocks.map(|(offset, len)| Handle { offset, len }).collect();
+    assert!(handles.len() >= 12, "{} blocks", handles.len());
+    let r = Rig::roomy(&bytes);
+    // Each page is its handle's offset.
+    let decode = |h: Handle, _: &[u8], out: &mut dyn Out| {
+        out.page(8, 0)?
+            .page
+            .copy_from_slice(&h.offset.to_le_bytes());
+        Ok(())
+    };
+    let ask = |of: &[Handle]| {
+        let before = r.gets();
+        let pages = block_on(&r.time, r.obj.pages(DB, of, &decode)).unwrap();
+        for (h, page) in of.iter().zip(&pages) {
+            assert_eq!(page[..], h.offset.to_le_bytes());
+        }
+        assert_eq!(pages.len(), of.len());
+        r.gets() - before
+    };
+    assert_eq!(ask(&[handles[7], handles[3]]), 1);
+    let mut mixed: Vec<Handle> = handles[1..10].iter().rev().copied().collect();
+    mixed.push(handles[7]);
+    assert_eq!(ask(&mixed), 1);
+    assert_eq!(ask(&mixed), 0);
+    assert_eq!(ask(&[]), 0);
 }
 
 /// AC-32: `Cache::revoke` drops the database's pages and the next read decodes again from
