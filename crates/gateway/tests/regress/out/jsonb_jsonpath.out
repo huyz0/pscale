@@ -1,0 +1,3986 @@
+> 0 select jsonb '{"a": 12}' @? '$'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 1 select jsonb '{"a": 12}' @? '1'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 2 select jsonb '{"a": 12}' @? '$.a.b'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 3 select jsonb '{"a": 12}' @? '$.b'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 4 select jsonb '{"a": 12}' @? '$.a + 2'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 5 select jsonb '{"a": 12}' @? '$.b + 2'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 6 select jsonb '{"a": {"a": 12}}' @? '$.a.a'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 7 select jsonb '{"a": {"a": 12}}' @? '$.*.a'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 8 select jsonb '{"b": {"a": 12}}' @? '$.*.a'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 9 select jsonb '{"b": {"a": 12}}' @? '$.*.b'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 10 select jsonb '{"b": {"a": 12}}' @? 'strict $.*.b'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 11 select jsonb '{}' @? '$.*'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 12 select jsonb '{"a": 1}' @? '$.*'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 13 select jsonb '{"a": {"b": 1}}' @? 'lax $.**{1}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 14 select jsonb '{"a": {"b": 1}}' @? 'lax $.**{2}'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 15 select jsonb '{"a": {"b": 1}}' @? 'lax $.**{3}'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 16 select jsonb '[]' @? '$[*]'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 17 select jsonb '[1]' @? '$[*]'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 18 select jsonb '[1]' @? '$[1]'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 19 select jsonb '[1]' @? 'strict $[1]'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 20 select jsonb_path_query('[1]', 'strict $[1]')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22033 | M jsonpath array subscript is out of bounds
+ready I
+> 21 select jsonb_path_query('[1]', 'strict $[1]', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 22 select jsonb '[1]' @? 'lax $[10000000000000000]'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 23 select jsonb '[1]' @? 'strict $[10000000000000000]'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 24 select jsonb_path_query('[1]', 'lax $[10000000000000000]')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22033 | M jsonpath array subscript is out of integer range
+ready I
+> 25 select jsonb_path_query('[1]', 'strict $[10000000000000000]')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22033 | M jsonpath array subscript is out of integer range
+ready I
+> 26 select jsonb '[1]' @? '$[0]'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 27 select jsonb '[1]' @? '$[0.3]'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 28 select jsonb '[1]' @? '$[0.5]'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 29 select jsonb '[1]' @? '$[0.9]'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 30 select jsonb '[1]' @? '$[1.2]'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 31 select jsonb '[1]' @? 'strict $[1.2]'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 32 select jsonb '{"a": [1,2,3], "b": [3,4,5]}' @? '$ ? (@.a[*] >  @.b[*])'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 33 select jsonb '{"a": [1,2,3], "b": [3,4,5]}' @? '$ ? (@.a[*] >= @.b[*])'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 34 select jsonb '{"a": [1,2,3], "b": [3,4,"5"]}' @? '$ ? (@.a[*] >= @.b[*])'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 35 select jsonb '{"a": [1,2,3], "b": [3,4,"5"]}' @? 'strict $ ? (@.a[*] >= @.b[*])'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 36 select jsonb '{"a": [1,2,3], "b": [3,4,null]}' @? '$ ? (@.a[*] >= @.b[*])'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 37 select jsonb '1' @? '$ ? ((@ == "1") is unknown)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 38 select jsonb '1' @? '$ ? ((@ == 1) is unknown)'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 39 select jsonb '[{"a": 1}, {"a": 2}]' @? '$[0 to 1] ? (@.a > 1)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 40 select jsonb_path_exists('[{"a": 1}, {"a": 2}, 3]', 'lax $[*].a', silent => false)
+columns jsonb_path_exists:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 41 select jsonb_path_exists('[{"a": 1}, {"a": 2}, 3]', 'lax $[*].a', silent => true)
+columns jsonb_path_exists:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 42 select jsonb_path_exists('[{"a": 1}, {"a": 2}, 3]', 'strict $[*].a', silent => false)
+error | S ERROR | C 2203A | M jsonpath member accessor can only be applied to an object
+ready I
+> 43 select jsonb_path_exists('[{"a": 1}, {"a": 2}, 3]', 'strict $[*].a', silent => true)
+columns jsonb_path_exists:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 44 select jsonb_path_query('1', 'lax $.a')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 45 select jsonb_path_query('1', 'strict $.a')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 2203A | M jsonpath member accessor can only be applied to an object
+ready I
+> 46 select jsonb_path_query('1', 'strict $.*')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 2203C | M jsonpath wildcard member accessor can only be applied to an object
+ready I
+> 47 select jsonb_path_query('1', 'strict $.a', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 48 select jsonb_path_query('1', 'strict $.*', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 49 select jsonb_path_query('[]', 'lax $.a')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 50 select jsonb_path_query('[]', 'strict $.a')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 2203A | M jsonpath member accessor can only be applied to an object
+ready I
+> 51 select jsonb_path_query('[]', 'strict $.a', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 52 select jsonb_path_query('{}', 'lax $.a')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 53 select jsonb_path_query('{}', 'strict $.a')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 2203A | M JSON object does not contain key "a"
+ready I
+> 54 select jsonb_path_query('{}', 'strict $.a', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 55 select jsonb_path_query('1', 'strict $[1]')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22039 | M jsonpath array accessor can only be applied to an array
+ready I
+> 56 select jsonb_path_query('1', 'strict $[*]')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22039 | M jsonpath wildcard array accessor can only be applied to an array
+ready I
+> 57 select jsonb_path_query('[]', 'strict $[1]')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22033 | M jsonpath array subscript is out of bounds
+ready I
+> 58 select jsonb_path_query('[]', 'strict $["a"]')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22033 | M jsonpath array subscript is not a single numeric value
+ready I
+> 59 select jsonb_path_query('1', 'strict $[1]', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 60 select jsonb_path_query('1', 'strict $[*]', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 61 select jsonb_path_query('[]', 'strict $[1]', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 62 select jsonb_path_query('[]', 'strict $["a"]', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 63 select jsonb_path_query('{"a": 12, "b": {"a": 13}}', '$.a')
+columns jsonb_path_query:3802:-1:-1:0
+row 12
+done SELECT 1
+ready I
+> 64 select jsonb_path_query('{"a": 12, "b": {"a": 13}}', '$.b')
+columns jsonb_path_query:3802:-1:-1:0
+row {"a": 13}
+done SELECT 1
+ready I
+> 65 select jsonb_path_query('{"a": 12, "b": {"a": 13}}', '$.*')
+columns jsonb_path_query:3802:-1:-1:0
+row 12
+row {"a": 13}
+done SELECT 2
+ready I
+> 66 select jsonb_path_query('{"a": 12, "b": {"a": 13}}', 'lax $.*.a')
+columns jsonb_path_query:3802:-1:-1:0
+row 13
+done SELECT 1
+ready I
+> 67 select jsonb_path_query('[12, {"a": 13}, {"b": 14}]', 'lax $[*].a')
+columns jsonb_path_query:3802:-1:-1:0
+row 13
+done SELECT 1
+ready I
+> 68 select jsonb_path_query('[12, {"a": 13}, {"b": 14}]', 'lax $[*].*')
+columns jsonb_path_query:3802:-1:-1:0
+row 13
+row 14
+done SELECT 2
+ready I
+> 69 select jsonb_path_query('[12, {"a": 13}, {"b": 14}]', 'lax $[0].a')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 70 select jsonb_path_query('[12, {"a": 13}, {"b": 14}]', 'lax $[1].a')
+columns jsonb_path_query:3802:-1:-1:0
+row 13
+done SELECT 1
+ready I
+> 71 select jsonb_path_query('[12, {"a": 13}, {"b": 14}]', 'lax $[2].a')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 72 select jsonb_path_query('[12, {"a": 13}, {"b": 14}]', 'lax $[0,1].a')
+columns jsonb_path_query:3802:-1:-1:0
+row 13
+done SELECT 1
+ready I
+> 73 select jsonb_path_query('[12, {"a": 13}, {"b": 14}]', 'lax $[0 to 10].a')
+columns jsonb_path_query:3802:-1:-1:0
+row 13
+done SELECT 1
+ready I
+> 74 select jsonb_path_query('[12, {"a": 13}, {"b": 14}]', 'lax $[0 to 10 / 0].a')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 75 select jsonb_path_query('[12, {"a": 13}, {"b": 14}, "ccc", true]', '$[2.5 - 1 to $.size() - 2]')
+columns jsonb_path_query:3802:-1:-1:0
+row "ccc"
+row {"a": 13}
+row {"b": 14}
+done SELECT 3
+ready I
+> 76 select jsonb_path_query('1', 'lax $[0]')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 77 select jsonb_path_query('1', 'lax $[*]')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 78 select jsonb_path_query('[1]', 'lax $[0]')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 79 select jsonb_path_query('[1]', 'lax $[*]')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 80 select jsonb_path_query('[1,2,3]', 'lax $[*]')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 81 select jsonb_path_query('[1,2,3]', 'strict $[*].a')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 2203A | M jsonpath member accessor can only be applied to an object
+ready I
+> 82 select jsonb_path_query('[1,2,3]', 'strict $[*].a', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 83 select jsonb_path_query('[]', '$[last]')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 84 select jsonb_path_query('[]', '$[last ? (exists(last))]')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 85 select jsonb_path_query('[]', 'strict $[last]')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22033 | M jsonpath array subscript is out of bounds
+ready I
+> 86 select jsonb_path_query('[]', 'strict $[last]', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 87 select jsonb_path_query('[1]', '$[last]')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 88 select jsonb_path_query('[1,2,3]', '$[last]')
+columns jsonb_path_query:3802:-1:-1:0
+row 3
+done SELECT 1
+ready I
+> 89 select jsonb_path_query('[1,2,3]', '$[last - 1]')
+columns jsonb_path_query:3802:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> 90 select jsonb_path_query('[1,2,3]', '$[last ? (@.type() == "number")]')
+columns jsonb_path_query:3802:-1:-1:0
+row 3
+done SELECT 1
+ready I
+> 91 select jsonb_path_query('[1,2,3]', '$[last ? (@.type() == "string")]')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22033 | M jsonpath array subscript is not a single numeric value
+ready I
+> 92 select jsonb_path_query('[1,2,3]', '$[last ? (@.type() == "string")]', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 93 select * from jsonb_path_query('{"a": 10}', '$')
+columns jsonb_path_query:3802:-1:-1:0
+row {"a": 10}
+done SELECT 1
+ready I
+> 94 select * from jsonb_path_query('{"a": 10}', '$ ? (@.a < $value)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 42704 | M could not find jsonpath variable "value"
+ready I
+> 95 select * from jsonb_path_query('{"a": 10}', '$ ? (@.a < $value)', '1')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22023 | M "vars" argument is not an object | D Jsonpath parameters should be encoded as key-value pairs of "vars" object.
+ready I
+> 96 select * from jsonb_path_query('{"a": 10}', '$ ? (@.a < $value)', '[{"value" : 13}]')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22023 | M "vars" argument is not an object | D Jsonpath parameters should be encoded as key-value pairs of "vars" object.
+ready I
+> 97 select * from jsonb_path_query('{"a": 10}', '$ ? (@.a < $value)', '{"value" : 13}')
+columns jsonb_path_query:3802:-1:-1:0
+row {"a": 10}
+done SELECT 1
+ready I
+> 98 select * from jsonb_path_query('{"a": 10}', '$ ? (@.a < $value)', '{"value" : 8}')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 99 select * from jsonb_path_query('{"a": 10}', '$.a ? (@ < $value)', '{"value" : 13}')
+columns jsonb_path_query:3802:-1:-1:0
+row 10
+done SELECT 1
+ready I
+> 100 select * from jsonb_path_query('[10,11,12,13,14,15]', '$[*] ? (@ < $value)', '{"value" : 13}')
+columns jsonb_path_query:3802:-1:-1:0
+row 10
+row 11
+row 12
+done SELECT 3
+ready I
+> 101 select * from jsonb_path_query('[10,11,12,13,14,15]', '$[0,1] ? (@ < $x.value)', '{"x": {"value" : 13}}')
+columns jsonb_path_query:3802:-1:-1:0
+row 10
+row 11
+done SELECT 2
+ready I
+> 102 select * from jsonb_path_query('[10,11,12,13,14,15]', '$[0 to 2] ? (@ < $value)', '{"value" : 15}')
+columns jsonb_path_query:3802:-1:-1:0
+row 10
+row 11
+row 12
+done SELECT 3
+ready I
+> 103 select * from jsonb_path_query('[1,"1",2,"2",null]', '$[*] ? (@ == "1")')
+columns jsonb_path_query:3802:-1:-1:0
+row "1"
+done SELECT 1
+ready I
+> 104 select * from jsonb_path_query('[1,"1",2,"2",null]', '$[*] ? (@ == $value)', '{"value" : "1"}')
+columns jsonb_path_query:3802:-1:-1:0
+row "1"
+done SELECT 1
+ready I
+> 105 select * from jsonb_path_query('[1,"1",2,"2",null]', '$[*] ? (@ == $value)', '{"value" : null}')
+columns jsonb_path_query:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 106 select * from jsonb_path_query('[1, "2", null]', '$[*] ? (@ != null)')
+columns jsonb_path_query:3802:-1:-1:0
+row "2"
+row 1
+done SELECT 2
+ready I
+> 107 select * from jsonb_path_query('[1, "2", null]', '$[*] ? (@ == null)')
+columns jsonb_path_query:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 108 select * from jsonb_path_query('{}', '$ ? (@ == @)')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 109 select * from jsonb_path_query('[]', 'strict $ ? (@ == @)')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 110 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+row {"a": {"b": 1}}
+row {"b": 1}
+done SELECT 3
+ready I
+> 111 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{0}')
+columns jsonb_path_query:3802:-1:-1:0
+row {"a": {"b": 1}}
+done SELECT 1
+ready I
+> 112 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{0 to last}')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+row {"a": {"b": 1}}
+row {"b": 1}
+done SELECT 3
+ready I
+> 113 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{1}')
+columns jsonb_path_query:3802:-1:-1:0
+row {"b": 1}
+done SELECT 1
+ready I
+> 114 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{1 to last}')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+row {"b": 1}
+done SELECT 2
+ready I
+> 115 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{2}')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 116 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{2 to last}')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 117 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{3 to last}')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 118 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{last}')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 119 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 120 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{0}.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 121 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{1}.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 122 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{0 to last}.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 123 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{1 to last}.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 124 select jsonb_path_query('{"a": {"b": 1}}', 'lax $.**{1 to 2}.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 125 select jsonb_path_query('{"a": {"c": {"b": 1}}}', 'lax $.**.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 126 select jsonb_path_query('{"a": {"c": {"b": 1}}}', 'lax $.**{0}.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 127 select jsonb_path_query('{"a": {"c": {"b": 1}}}', 'lax $.**{1}.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 128 select jsonb_path_query('{"a": {"c": {"b": 1}}}', 'lax $.**{0 to last}.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 129 select jsonb_path_query('{"a": {"c": {"b": 1}}}', 'lax $.**{1 to last}.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 130 select jsonb_path_query('{"a": {"c": {"b": 1}}}', 'lax $.**{1 to 2}.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 131 select jsonb_path_query('{"a": {"c": {"b": 1}}}', 'lax $.**{2 to 3}.b ? (@ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 132 select jsonb '{"a": {"b": 1}}' @? '$.**.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 133 select jsonb '{"a": {"b": 1}}' @? '$.**{0}.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 134 select jsonb '{"a": {"b": 1}}' @? '$.**{1}.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 135 select jsonb '{"a": {"b": 1}}' @? '$.**{0 to last}.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 136 select jsonb '{"a": {"b": 1}}' @? '$.**{1 to last}.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 137 select jsonb '{"a": {"b": 1}}' @? '$.**{1 to 2}.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 138 select jsonb '{"a": {"c": {"b": 1}}}' @? '$.**.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 139 select jsonb '{"a": {"c": {"b": 1}}}' @? '$.**{0}.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 140 select jsonb '{"a": {"c": {"b": 1}}}' @? '$.**{1}.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 141 select jsonb '{"a": {"c": {"b": 1}}}' @? '$.**{0 to last}.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 142 select jsonb '{"a": {"c": {"b": 1}}}' @? '$.**{1 to last}.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 143 select jsonb '{"a": {"c": {"b": 1}}}' @? '$.**{1 to 2}.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 144 select jsonb '{"a": {"c": {"b": 1}}}' @? '$.**{2 to 3}.b ? ( @ > 0)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 145 select jsonb_path_query('{"g": {"x": 2}}', '$.g ? (exists (@.x))')
+columns jsonb_path_query:3802:-1:-1:0
+row {"x": 2}
+done SELECT 1
+ready I
+> 146 select jsonb_path_query('{"g": {"x": 2}}', '$.g ? (exists (@.y))')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 147 select jsonb_path_query('{"g": {"x": 2}}', '$.g ? (exists (@.x ? (@ >= 2) ))')
+columns jsonb_path_query:3802:-1:-1:0
+row {"x": 2}
+done SELECT 1
+ready I
+> 148 select jsonb_path_query('{"g": [{"x": 2}, {"y": 3}]}', 'lax $.g ? (exists (@.x))')
+columns jsonb_path_query:3802:-1:-1:0
+row {"x": 2}
+done SELECT 1
+ready I
+> 149 select jsonb_path_query('{"g": [{"x": 2}, {"y": 3}]}', 'lax $.g ? (exists (@.x + "3"))')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 150 select jsonb_path_query('{"g": [{"x": 2}, {"y": 3}]}', 'lax $.g ? ((exists (@.x + "3")) is unknown)')
+columns jsonb_path_query:3802:-1:-1:0
+row {"x": 2}
+row {"y": 3}
+done SELECT 2
+ready I
+> 151 select jsonb_path_query('{"g": [{"x": 2}, {"y": 3}]}', 'strict $.g[*] ? (exists (@.x))')
+columns jsonb_path_query:3802:-1:-1:0
+row {"x": 2}
+done SELECT 1
+ready I
+> 152 select jsonb_path_query('{"g": [{"x": 2}, {"y": 3}]}', 'strict $.g[*] ? ((exists (@.x)) is unknown)')
+columns jsonb_path_query:3802:-1:-1:0
+row {"y": 3}
+done SELECT 1
+ready I
+> 153 select jsonb_path_query('{"g": [{"x": 2}, {"y": 3}]}', 'strict $.g ? (exists (@[*].x))')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 154 select jsonb_path_query('{"g": [{"x": 2}, {"y": 3}]}', 'strict $.g ? ((exists (@[*].x)) is unknown)')
+columns jsonb_path_query:3802:-1:-1:0
+row [{"x": 2}, {"y": 3}]
+done SELECT 1
+ready I
+> 155 select
+columns x:3802:-1:-1:0 y:3802:-1:-1:0 x && y:3802:-1:-1:0
+row "null" | "null" | null
+row "null" | false | false
+row "null" | true | null
+row false | "null" | false
+row false | false | false
+row false | true | false
+row true | "null" | null
+row true | false | false
+row true | true | true
+done SELECT 9
+ready I
+> 156 select
+columns x:3802:-1:-1:0 y:3802:-1:-1:0 x || y:3802:-1:-1:0
+row "null" | "null" | null
+row "null" | false | null
+row "null" | true | true
+row false | "null" | null
+row false | false | false
+row false | true | true
+row true | "null" | true
+row true | false | true
+row true | true | true
+done SELECT 9
+ready I
+> 157 select jsonb '{"a": 1, "b":1}' @? '$ ? (@.a == @.b)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 158 select jsonb '{"c": {"a": 1, "b":1}}' @? '$ ? (@.a == @.b)'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 159 select jsonb '{"c": {"a": 1, "b":1}}' @? '$.c ? (@.a == @.b)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 160 select jsonb '{"c": {"a": 1, "b":1}}' @? '$.c ? ($.c.a == @.b)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 161 select jsonb '{"c": {"a": 1, "b":1}}' @? '$.* ? (@.a == @.b)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 162 select jsonb '{"a": 1, "b":1}' @? '$.** ? (@.a == @.b)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 163 select jsonb '{"c": {"a": 1, "b":1}}' @? '$.** ? (@.a == @.b)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 164 select jsonb_path_query('{"c": {"a": 2, "b":1}}', '$.** ? (@.a == 1 + 1)')
+columns jsonb_path_query:3802:-1:-1:0
+row {"a": 2, "b": 1}
+done SELECT 1
+ready I
+> 165 select jsonb_path_query('{"c": {"a": 2, "b":1}}', '$.** ? (@.a == (1 + 1))')
+columns jsonb_path_query:3802:-1:-1:0
+row {"a": 2, "b": 1}
+done SELECT 1
+ready I
+> 166 select jsonb_path_query('{"c": {"a": 2, "b":1}}', '$.** ? (@.a == @.b + 1)')
+columns jsonb_path_query:3802:-1:-1:0
+row {"a": 2, "b": 1}
+done SELECT 1
+ready I
+> 167 select jsonb_path_query('{"c": {"a": 2, "b":1}}', '$.** ? (@.a == (@.b + 1))')
+columns jsonb_path_query:3802:-1:-1:0
+row {"a": 2, "b": 1}
+done SELECT 1
+ready I
+> 168 select jsonb '{"c": {"a": -1, "b":1}}' @? '$.** ? (@.a == - 1)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 169 select jsonb '{"c": {"a": -1, "b":1}}' @? '$.** ? (@.a == -1)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 170 select jsonb '{"c": {"a": -1, "b":1}}' @? '$.** ? (@.a == -@.b)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 171 select jsonb '{"c": {"a": -1, "b":1}}' @? '$.** ? (@.a == - @.b)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 172 select jsonb '{"c": {"a": 0, "b":1}}' @? '$.** ? (@.a == 1 - @.b)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 173 select jsonb '{"c": {"a": 2, "b":1}}' @? '$.** ? (@.a == 1 - - @.b)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 174 select jsonb '{"c": {"a": 0, "b":1}}' @? '$.** ? (@.a == 1 - +@.b)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 175 select jsonb '[1,2,3]' @? '$ ? (+@[*] > +2)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 176 select jsonb '[1,2,3]' @? '$ ? (+@[*] > +3)'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 177 select jsonb '[1,2,3]' @? '$ ? (-@[*] < -2)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 178 select jsonb '[1,2,3]' @? '$ ? (-@[*] < -3)'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 179 select jsonb '1' @? '$ ? ($ > 0)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 180 select jsonb_path_query('[1,2,0,3]', '$[*] ? (2 / @ > 0)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> 181 select jsonb_path_query('[1,2,0,3]', '$[*] ? ((2 / @ > 0) is unknown)')
+columns jsonb_path_query:3802:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 182 select jsonb_path_query('0', '1 / $')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 183 select jsonb_path_query('0', '1 / $ + 2')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 184 select jsonb_path_query('0', '-(3 + 1 % $)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 185 select jsonb_path_query('1', '$ + "2"')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22038 | M right operand of jsonpath operator + is not a single numeric value
+ready I
+> 186 select jsonb_path_query('[1, 2]', '3 * $')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22038 | M right operand of jsonpath operator * is not a single numeric value
+ready I
+> 187 select jsonb_path_query('"a"', '-$')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 2203B | M operand of unary jsonpath operator - is not a numeric value
+ready I
+> 188 select jsonb_path_query('[1,"2",3]', '+$')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 2203B | M operand of unary jsonpath operator + is not a numeric value
+ready I
+> 189 select jsonb_path_query('1', '$ + "2"', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 190 select jsonb_path_query('[1, 2]', '3 * $', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 191 select jsonb_path_query('"a"', '-$', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 192 select jsonb_path_query('[1,"2",3]', '+$', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 193 select jsonb '["1",2,0,3]' @? '-$[*]'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 194 select jsonb '[1,"2",0,3]' @? '-$[*]'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 195 select jsonb '["1",2,0,3]' @? 'strict -$[*]'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 196 select jsonb '[1,"2",0,3]' @? 'strict -$[*]'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 197 select jsonb_path_query('{"a": [2]}', 'lax $.a * 3')
+columns jsonb_path_query:3802:-1:-1:0
+row 6
+done SELECT 1
+ready I
+> 198 select jsonb_path_query('{"a": [2]}', 'lax $.a + 3')
+columns jsonb_path_query:3802:-1:-1:0
+row 5
+done SELECT 1
+ready I
+> 199 select jsonb_path_query('{"a": [2, 3, 4]}', 'lax -$.a')
+columns jsonb_path_query:3802:-1:-1:0
+row -2
+row -3
+row -4
+done SELECT 3
+ready I
+> 200 select jsonb_path_query('{"a": [1, 2]}', 'lax $.a * 3')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22038 | M left operand of jsonpath operator * is not a single numeric value
+ready I
+> 201 select jsonb_path_query('{"a": [1, 2]}', 'lax $.a * 3', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 202 select jsonb_path_query('2', '$ > 1')
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 203 select jsonb_path_query('2', '$ <= 1')
+columns jsonb_path_query:3802:-1:-1:0
+row false
+done SELECT 1
+ready I
+> 204 select jsonb_path_query('2', '$ == "2"')
+columns jsonb_path_query:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 205 select jsonb '2' @? '$ == "2"'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 206 select jsonb '2' @@ '$ > 1'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 207 select jsonb '2' @@ '$ <= 1'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 208 select jsonb '2' @@ '$ == "2"'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 209 select jsonb '2' @@ '1'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 210 select jsonb '{}' @@ '$'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 211 select jsonb '[]' @@ '$'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 212 select jsonb '[1,2,3]' @@ '$[*]'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 213 select jsonb '[]' @@ '$[*]'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 214 select jsonb_path_match('[[1, true], [2, false]]', 'strict $[*] ? (@[0] > $x) [1]', '{"x": 1}')
+columns jsonb_path_match:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 215 select jsonb_path_match('[[1, true], [2, false]]', 'strict $[*] ? (@[0] < $x) [1]', '{"x": 2}')
+columns jsonb_path_match:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 216 select jsonb_path_match('[{"a": 1}, {"a": 2}, 3]', 'lax exists($[*].a)', silent => false)
+columns jsonb_path_match:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 217 select jsonb_path_match('[{"a": 1}, {"a": 2}, 3]', 'lax exists($[*].a)', silent => true)
+columns jsonb_path_match:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 218 select jsonb_path_match('[{"a": 1}, {"a": 2}, 3]', 'strict exists($[*].a)', silent => false)
+columns jsonb_path_match:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 219 select jsonb_path_match('[{"a": 1}, {"a": 2}, 3]', 'strict exists($[*].a)', silent => true)
+columns jsonb_path_match:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 220 select jsonb_path_query('[null,1,true,"a",[],{}]', '$.type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "array"
+done SELECT 1
+ready I
+> 221 select jsonb_path_query('[null,1,true,"a",[],{}]', 'lax $.type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "array"
+done SELECT 1
+ready I
+> 222 select jsonb_path_query('[null,1,true,"a",[],{}]', '$[*].type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "array"
+row "boolean"
+row "null"
+row "number"
+row "object"
+row "string"
+done SELECT 6
+ready I
+> 223 select jsonb_path_query('null', 'null.type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "null"
+done SELECT 1
+ready I
+> 224 select jsonb_path_query('null', 'true.type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "boolean"
+done SELECT 1
+ready I
+> 225 select jsonb_path_query('null', '(123).type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "number"
+done SELECT 1
+ready I
+> 226 select jsonb_path_query('null', '"123".type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "string"
+done SELECT 1
+ready I
+> 227 select jsonb_path_query('{"a": 2}', '($.a - 5).abs() + 10')
+columns jsonb_path_query:3802:-1:-1:0
+row 13
+done SELECT 1
+ready I
+> 228 select jsonb_path_query('{"a": 2.5}', '-($.a * $.a).floor() % 4.3')
+columns jsonb_path_query:3802:-1:-1:0
+row -1.7
+done SELECT 1
+ready I
+> 229 select jsonb_path_query('[1, 2, 3]', '($[*] > 2) ? (@ == true)')
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 230 select jsonb_path_query('[1, 2, 3]', '($[*] > 3).type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "boolean"
+done SELECT 1
+ready I
+> 231 select jsonb_path_query('[1, 2, 3]', '($[*].a > 3).type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "boolean"
+done SELECT 1
+ready I
+> 232 select jsonb_path_query('[1, 2, 3]', 'strict ($[*].a > 3).type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "null"
+done SELECT 1
+ready I
+> 233 select jsonb_path_query('[1,null,true,"11",[],[1],[1,2,3],{},{"a":1,"b":2}]', 'strict $[*].size()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22039 | M jsonpath item method .size() can only be applied to an array
+ready I
+> 234 select jsonb_path_query('[1,null,true,"11",[],[1],[1,2,3],{},{"a":1,"b":2}]', 'strict $[*].size()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 235 select jsonb_path_query('[1,null,true,"11",[],[1],[1,2,3],{},{"a":1,"b":2}]', 'lax $[*].size()')
+columns jsonb_path_query:3802:-1:-1:0
+row 0
+row 1
+row 1
+row 1
+row 1
+row 1
+row 1
+row 1
+row 3
+done SELECT 9
+ready I
+> 236 select jsonb_path_query('[0, 1, -2, -3.4, 5.6]', '$[*].abs()')
+columns jsonb_path_query:3802:-1:-1:0
+row 0
+row 1
+row 2
+row 3.4
+row 5.6
+done SELECT 5
+ready I
+> 237 select jsonb_path_query('[0, 1, -2, -3.4, 5.6]', '$[*].floor()')
+columns jsonb_path_query:3802:-1:-1:0
+row -2
+row -4
+row 0
+row 1
+row 5
+done SELECT 5
+ready I
+> 238 select jsonb_path_query('[0, 1, -2, -3.4, 5.6]', '$[*].ceiling()')
+columns jsonb_path_query:3802:-1:-1:0
+row -2
+row -3
+row 0
+row 1
+row 6
+done SELECT 5
+ready I
+> 239 select jsonb_path_query('[0, 1, -2, -3.4, 5.6]', '$[*].ceiling().abs()')
+columns jsonb_path_query:3802:-1:-1:0
+row 0
+row 1
+row 2
+row 3
+row 6
+done SELECT 5
+ready I
+> 240 select jsonb_path_query('[0, 1, -2, -3.4, 5.6]', '$[*].ceiling().abs().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "number"
+row "number"
+row "number"
+row "number"
+row "number"
+done SELECT 5
+ready I
+> 241 select jsonb_path_query('[{},1]', '$[*].keyvalue()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 2203C | M jsonpath item method .keyvalue() can only be applied to an object
+ready I
+> 242 select jsonb_path_query('[{},1]', '$[*].keyvalue()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 243 select jsonb_path_query('{}', '$.keyvalue()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 244 select jsonb_path_query('{"a": 1, "b": [1, 2], "c": {"a": "bbb"}}', '$.keyvalue()')
+columns jsonb_path_query:3802:-1:-1:0
+row {"id": 0, "key": "a", "value": 1}
+row {"id": 0, "key": "b", "value": [1, 2]}
+row {"id": 0, "key": "c", "value": {"a": "bbb"}}
+done SELECT 3
+ready I
+> 245 select jsonb_path_query('[{"a": 1, "b": [1, 2]}, {"c": {"a": "bbb"}}]', '$[*].keyvalue()')
+columns jsonb_path_query:3802:-1:-1:0
+row {"id": 12, "key": "a", "value": 1}
+row {"id": 12, "key": "b", "value": [1, 2]}
+row {"id": 72, "key": "c", "value": {"a": "bbb"}}
+done SELECT 3
+ready I
+> 246 select jsonb_path_query('[{"a": 1, "b": [1, 2]}, {"c": {"a": "bbb"}}]', 'strict $.keyvalue()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 2203C | M jsonpath item method .keyvalue() can only be applied to an object
+ready I
+> 247 select jsonb_path_query('[{"a": 1, "b": [1, 2]}, {"c": {"a": "bbb"}}]', 'lax $.keyvalue()')
+columns jsonb_path_query:3802:-1:-1:0
+row {"id": 12, "key": "a", "value": 1}
+row {"id": 12, "key": "b", "value": [1, 2]}
+row {"id": 72, "key": "c", "value": {"a": "bbb"}}
+done SELECT 3
+ready I
+> 248 select jsonb_path_query('[{"a": 1, "b": [1, 2]}, {"c": {"a": "bbb"}}]', 'strict $.keyvalue().a')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 2203C | M jsonpath item method .keyvalue() can only be applied to an object
+ready I
+> 249 select jsonb '{"a": 1, "b": [1, 2]}' @? 'lax $.keyvalue()'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 250 select jsonb '{"a": 1, "b": [1, 2]}' @? 'lax $.keyvalue().key'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 251 select jsonb_path_query('null', '$.double()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .double() can only be applied to a string or numeric value
+ready I
+> 252 select jsonb_path_query('true', '$.double()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .double() can only be applied to a string or numeric value
+ready I
+> 253 select jsonb_path_query('null', '$.double()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 254 select jsonb_path_query('true', '$.double()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 255 select jsonb_path_query('[]', '$.double()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 256 select jsonb_path_query('[]', 'strict $.double()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .double() can only be applied to a string or numeric value
+ready I
+> 257 select jsonb_path_query('{}', '$.double()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .double() can only be applied to a string or numeric value
+ready I
+> 258 select jsonb_path_query('[]', 'strict $.double()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 259 select jsonb_path_query('{}', '$.double()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 260 select jsonb_path_query('1.23', '$.double()')
+columns jsonb_path_query:3802:-1:-1:0
+row 1.23
+done SELECT 1
+ready I
+> 261 select jsonb_path_query('"1.23"', '$.double()')
+columns jsonb_path_query:3802:-1:-1:0
+row 1.23
+done SELECT 1
+ready I
+> 262 select jsonb_path_query('"1.23aaa"', '$.double()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "1.23aaa" of jsonpath item method .double() is invalid for type double precision
+ready I
+> 263 select jsonb_path_query('1e1000', '$.double()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" of jsonpath item method .double() is invalid for type double precision
+ready I
+> 264 select jsonb_path_query('"nan"', '$.double()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M NaN or Infinity is not allowed for jsonpath item method .double()
+ready I
+> 265 select jsonb_path_query('"NaN"', '$.double()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M NaN or Infinity is not allowed for jsonpath item method .double()
+ready I
+> 266 select jsonb_path_query('"inf"', '$.double()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M NaN or Infinity is not allowed for jsonpath item method .double()
+ready I
+> 267 select jsonb_path_query('"-inf"', '$.double()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M NaN or Infinity is not allowed for jsonpath item method .double()
+ready I
+> 268 select jsonb_path_query('"inf"', '$.double()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 269 select jsonb_path_query('"-inf"', '$.double()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 270 select jsonb_path_query('{}', '$.abs()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .abs() can only be applied to a numeric value
+ready I
+> 271 select jsonb_path_query('true', '$.floor()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .floor() can only be applied to a numeric value
+ready I
+> 272 select jsonb_path_query('"1.2"', '$.ceiling()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .ceiling() can only be applied to a numeric value
+ready I
+> 273 select jsonb_path_query('{}', '$.abs()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 274 select jsonb_path_query('true', '$.floor()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 275 select jsonb_path_query('"1.2"', '$.ceiling()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 276 select jsonb_path_query('["", "a", "abc", "abcabc"]', '$[*] ? (@ starts with "abc")')
+columns jsonb_path_query:3802:-1:-1:0
+row "abc"
+row "abcabc"
+done SELECT 2
+ready I
+> 277 select jsonb_path_query('["", "a", "abc", "abcabc"]', 'strict $ ? (@[*] starts with "abc")')
+columns jsonb_path_query:3802:-1:-1:0
+row ["", "a", "abc", "abcabc"]
+done SELECT 1
+ready I
+> 278 select jsonb_path_query('["", "a", "abd", "abdabc"]', 'strict $ ? (@[*] starts with "abc")')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 279 select jsonb_path_query('["abc", "abcabc", null, 1]', 'strict $ ? (@[*] starts with "abc")')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 280 select jsonb_path_query('["abc", "abcabc", null, 1]', 'strict $ ? ((@[*] starts with "abc") is unknown)')
+columns jsonb_path_query:3802:-1:-1:0
+row ["abc", "abcabc", null, 1]
+done SELECT 1
+ready I
+> 281 select jsonb_path_query('[[null, 1, "abc", "abcabc"]]', 'lax $ ? (@[*] starts with "abc")')
+columns jsonb_path_query:3802:-1:-1:0
+row [null, 1, "abc", "abcabc"]
+done SELECT 1
+ready I
+> 282 select jsonb_path_query('[[null, 1, "abd", "abdabc"]]', 'lax $ ? ((@[*] starts with "abc") is unknown)')
+columns jsonb_path_query:3802:-1:-1:0
+row [null, 1, "abd", "abdabc"]
+done SELECT 1
+ready I
+> 283 select jsonb_path_query('[null, 1, "abd", "abdabc"]', 'lax $[*] ? ((@ starts with "abc") is unknown)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+row null
+done SELECT 2
+ready I
+> 284 select jsonb_path_query('[null, 1, "abc", "abd", "aBdC", "abdacb", "babc", "adc\nabc", "ab\nadc"]', 'lax $[*] ? (@ like_regex "^ab.*c")')
+columns jsonb_path_query:3802:-1:-1:0
+row "abc"
+row "abdacb"
+done SELECT 2
+ready I
+> 285 select jsonb_path_query('[null, 1, "abc", "abd", "aBdC", "abdacb", "babc", "adc\nabc", "ab\nadc"]', 'lax $[*] ? (@ like_regex "^ab.*c" flag "i")')
+columns jsonb_path_query:3802:-1:-1:0
+row "aBdC"
+row "abc"
+row "abdacb"
+done SELECT 3
+ready I
+> 286 select jsonb_path_query('[null, 1, "abc", "abd", "aBdC", "abdacb", "babc", "adc\nabc", "ab\nadc"]', 'lax $[*] ? (@ like_regex "^ab.*c" flag "m")')
+columns jsonb_path_query:3802:-1:-1:0
+row "abc"
+row "abdacb"
+row "adc\nabc"
+done SELECT 3
+ready I
+> 287 select jsonb_path_query('[null, 1, "abc", "abd", "aBdC", "abdacb", "babc", "adc\nabc", "ab\nadc"]', 'lax $[*] ? (@ like_regex "^ab.*c" flag "s")')
+columns jsonb_path_query:3802:-1:-1:0
+row "ab\nadc"
+row "abc"
+row "abdacb"
+done SELECT 3
+ready I
+> 288 select jsonb_path_query('[null, 1, "a\b", "a\\b", "^a\\b$"]', 'lax $[*] ? (@ like_regex "a\\b" flag "q")')
+columns jsonb_path_query:3802:-1:-1:0
+row "^a\\b$"
+row "a\\b"
+done SELECT 2
+ready I
+> 289 select jsonb_path_query('[null, 1, "a\b", "a\\b", "^a\\b$"]', 'lax $[*] ? (@ like_regex "a\\b" flag "")')
+columns jsonb_path_query:3802:-1:-1:0
+row "a\b"
+done SELECT 1
+ready I
+> 290 select jsonb_path_query('[null, 1, "a\b", "a\\b", "^a\\b$"]', 'lax $[*] ? (@ like_regex "^a\\b$" flag "q")')
+columns jsonb_path_query:3802:-1:-1:0
+row "^a\\b$"
+done SELECT 1
+ready I
+> 291 select jsonb_path_query('[null, 1, "a\b", "a\\b", "^a\\b$"]', 'lax $[*] ? (@ like_regex "^a\\B$" flag "q")')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 292 select jsonb_path_query('[null, 1, "a\b", "a\\b", "^a\\b$"]', 'lax $[*] ? (@ like_regex "^a\\B$" flag "iq")')
+columns jsonb_path_query:3802:-1:-1:0
+row "^a\\b$"
+done SELECT 1
+ready I
+> 293 select jsonb_path_query('[null, 1, "a\b", "a\\b", "^a\\b$"]', 'lax $[*] ? (@ like_regex "^a\\b$" flag "")')
+columns jsonb_path_query:3802:-1:-1:0
+row "a\b"
+done SELECT 1
+ready I
+> 294 select jsonb_path_query('null', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .datetime() can only be applied to a string
+ready I
+> 295 select jsonb_path_query('true', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .datetime() can only be applied to a string
+ready I
+> 296 select jsonb_path_query('1', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .datetime() can only be applied to a string
+ready I
+> 297 select jsonb_path_query('[]', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 298 select jsonb_path_query('[]', 'strict $.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .datetime() can only be applied to a string
+ready I
+> 299 select jsonb_path_query('{}', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .datetime() can only be applied to a string
+ready I
+> 300 select jsonb_path_query('"bogus"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M datetime format is not recognized: "bogus" | H Use a datetime template argument to specify the input data format.
+ready I
+> 301 select jsonb_path_query('"12:34"', '$.datetime("aaa")')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22007 | M invalid datetime format separator: "a"
+ready I
+> 302 select jsonb_path_query('"aaaa"', '$.datetime("HH24")')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22007 | M invalid value "aa" for "HH24" | D Value must be an integer.
+ready I
+> 303 select jsonb '"10-03-2017"' @? '$.datetime("dd-mm-yyyy")'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 304 select jsonb_path_query('"10-03-2017"', '$.datetime("dd-mm-yyyy")')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10"
+done SELECT 1
+ready I
+> 305 select jsonb_path_query('"10-03-2017"', '$.datetime("dd-mm-yyyy").type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "date"
+done SELECT 1
+ready I
+> 306 select jsonb_path_query('"10-03-2017 12:34"', '$.datetime("dd-mm-yyyy")')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22007 | M trailing characters remain in input string after datetime format
+ready I
+> 307 select jsonb_path_query('"10-03-2017 12:34"', '$.datetime("dd-mm-yyyy").type()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22007 | M trailing characters remain in input string after datetime format
+ready I
+> 308 select jsonb_path_query('"10-03-2017 12:34"', '       $.datetime("dd-mm-yyyy HH24:MI").type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "timestamp without time zone"
+done SELECT 1
+ready I
+> 309 select jsonb_path_query('"10-03-2017 12:34 +05:20"', '$.datetime("dd-mm-yyyy HH24:MI TZH:TZM").type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "timestamp with time zone"
+done SELECT 1
+ready I
+> 310 select jsonb_path_query('"12:34:56"', '$.datetime("HH24:MI:SS").type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "time without time zone"
+done SELECT 1
+ready I
+> 311 select jsonb_path_query('"12:34:56 +05:20"', '$.datetime("HH24:MI:SS TZH:TZM").type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "time with time zone"
+done SELECT 1
+ready I
+> 312 select jsonb_path_query('"10-03-2017T12:34:56"', '$.datetime("dd-mm-yyyy\"T\"HH24:MI:SS")')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:56"
+done SELECT 1
+ready I
+> 313 select jsonb_path_query('"10-03-2017t12:34:56"', '$.datetime("dd-mm-yyyy\"T\"HH24:MI:SS")')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22007 | M unmatched format character "T"
+ready I
+> 314 select jsonb_path_query('"10-03-2017 12:34:56"', '$.datetime("dd-mm-yyyy\"T\"HH24:MI:SS")')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22007 | M unmatched format character "T"
+ready I
+> 315 select jsonb_path_query('null', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .bigint() can only be applied to a string or numeric value
+ready I
+> 316 select jsonb_path_query('true', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .bigint() can only be applied to a string or numeric value
+ready I
+> 317 select jsonb_path_query('null', '$.bigint()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 318 select jsonb_path_query('true', '$.bigint()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 319 select jsonb_path_query('[]', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 320 select jsonb_path_query('[]', 'strict $.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .bigint() can only be applied to a string or numeric value
+ready I
+> 321 select jsonb_path_query('{}', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .bigint() can only be applied to a string or numeric value
+ready I
+> 322 select jsonb_path_query('[]', 'strict $.bigint()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 323 select jsonb_path_query('{}', '$.bigint()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 324 select jsonb_path_query('"1.23"', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "1.23" of jsonpath item method .bigint() is invalid for type bigint
+ready I
+> 325 select jsonb_path_query('"1.23aaa"', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "1.23aaa" of jsonpath item method .bigint() is invalid for type bigint
+ready I
+> 326 select jsonb_path_query('1e1000', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" of jsonpath item method .bigint() is invalid for type bigint
+ready I
+> 327 select jsonb_path_query('"nan"', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "nan" of jsonpath item method .bigint() is invalid for type bigint
+ready I
+> 328 select jsonb_path_query('"NaN"', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "NaN" of jsonpath item method .bigint() is invalid for type bigint
+ready I
+> 329 select jsonb_path_query('"inf"', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "inf" of jsonpath item method .bigint() is invalid for type bigint
+ready I
+> 330 select jsonb_path_query('"-inf"', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "-inf" of jsonpath item method .bigint() is invalid for type bigint
+ready I
+> 331 select jsonb_path_query('"inf"', '$.bigint()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 332 select jsonb_path_query('"-inf"', '$.bigint()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 333 select jsonb_path_query('123', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 334 select jsonb_path_query('"123"', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 335 select jsonb_path_query('1.23', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 336 select jsonb_path_query('1.83', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> 337 select jsonb_path_query('1234567890123', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+row 1234567890123
+done SELECT 1
+ready I
+> 338 select jsonb_path_query('"1234567890123"', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+row 1234567890123
+done SELECT 1
+ready I
+> 339 select jsonb_path_query('12345678901234567890', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "12345678901234567890" of jsonpath item method .bigint() is invalid for type bigint
+ready I
+> 340 select jsonb_path_query('"12345678901234567890"', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "12345678901234567890" of jsonpath item method .bigint() is invalid for type bigint
+ready I
+> 341 select jsonb_path_query('"+123"', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 342 select jsonb_path_query('-123', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+row -123
+done SELECT 1
+ready I
+> 343 select jsonb_path_query('"-123"', '$.bigint()')
+columns jsonb_path_query:3802:-1:-1:0
+row -123
+done SELECT 1
+ready I
+> 344 select jsonb_path_query('123', '$.bigint() * 2')
+columns jsonb_path_query:3802:-1:-1:0
+row 246
+done SELECT 1
+ready I
+> 345 select jsonb_path_query('null', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .boolean() can only be applied to a boolean, string, or numeric value
+ready I
+> 346 select jsonb_path_query('null', '$.boolean()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 347 select jsonb_path_query('[]', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 348 select jsonb_path_query('[]', 'strict $.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .boolean() can only be applied to a boolean, string, or numeric value
+ready I
+> 349 select jsonb_path_query('{}', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .boolean() can only be applied to a boolean, string, or numeric value
+ready I
+> 350 select jsonb_path_query('[]', 'strict $.boolean()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 351 select jsonb_path_query('{}', '$.boolean()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 352 select jsonb_path_query('1.23', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "1.23" of jsonpath item method .boolean() is invalid for type boolean
+ready I
+> 353 select jsonb_path_query('"1.23"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "1.23" of jsonpath item method .boolean() is invalid for type boolean
+ready I
+> 354 select jsonb_path_query('"1.23aaa"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "1.23aaa" of jsonpath item method .boolean() is invalid for type boolean
+ready I
+> 355 select jsonb_path_query('1e1000', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" of jsonpath item method .boolean() is invalid for type boolean
+ready I
+> 356 select jsonb_path_query('"nan"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "nan" of jsonpath item method .boolean() is invalid for type boolean
+ready I
+> 357 select jsonb_path_query('"NaN"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "NaN" of jsonpath item method .boolean() is invalid for type boolean
+ready I
+> 358 select jsonb_path_query('"inf"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "inf" of jsonpath item method .boolean() is invalid for type boolean
+ready I
+> 359 select jsonb_path_query('"-inf"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "-inf" of jsonpath item method .boolean() is invalid for type boolean
+ready I
+> 360 select jsonb_path_query('"inf"', '$.boolean()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 361 select jsonb_path_query('"-inf"', '$.boolean()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 362 select jsonb_path_query('"100"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "100" of jsonpath item method .boolean() is invalid for type boolean
+ready I
+> 363 select jsonb_path_query('true', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 364 select jsonb_path_query('false', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row false
+done SELECT 1
+ready I
+> 365 select jsonb_path_query('1', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 366 select jsonb_path_query('0', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row false
+done SELECT 1
+ready I
+> 367 select jsonb_path_query('-1', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 368 select jsonb_path_query('100', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 369 select jsonb_path_query('"1"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 370 select jsonb_path_query('"0"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row false
+done SELECT 1
+ready I
+> 371 select jsonb_path_query('"true"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 372 select jsonb_path_query('"false"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row false
+done SELECT 1
+ready I
+> 373 select jsonb_path_query('"TRUE"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 374 select jsonb_path_query('"FALSE"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row false
+done SELECT 1
+ready I
+> 375 select jsonb_path_query('"yes"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 376 select jsonb_path_query('"NO"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row false
+done SELECT 1
+ready I
+> 377 select jsonb_path_query('"T"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 378 select jsonb_path_query('"f"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row false
+done SELECT 1
+ready I
+> 379 select jsonb_path_query('"y"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 380 select jsonb_path_query('"N"', '$.boolean()')
+columns jsonb_path_query:3802:-1:-1:0
+row false
+done SELECT 1
+ready I
+> 381 select jsonb_path_query('true', '$.boolean().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "boolean"
+done SELECT 1
+ready I
+> 382 select jsonb_path_query('123', '$.boolean().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "boolean"
+done SELECT 1
+ready I
+> 383 select jsonb_path_query('"Yes"', '$.boolean().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "boolean"
+done SELECT 1
+ready I
+> 384 select jsonb_path_query_array('[1, "yes", false]', '$[*].boolean()')
+columns jsonb_path_query_array:3802:-1:-1:0
+row [true, true, false]
+done SELECT 1
+ready I
+> 385 select jsonb_path_query('null', '$.date()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .date() can only be applied to a string
+ready I
+> 386 select jsonb_path_query('true', '$.date()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .date() can only be applied to a string
+ready I
+> 387 select jsonb_path_query('1', '$.date()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .date() can only be applied to a string
+ready I
+> 388 select jsonb_path_query('[]', '$.date()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 389 select jsonb_path_query('[]', 'strict $.date()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .date() can only be applied to a string
+ready I
+> 390 select jsonb_path_query('{}', '$.date()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .date() can only be applied to a string
+ready I
+> 391 select jsonb_path_query('"bogus"', '$.date()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M date format is not recognized: "bogus"
+ready I
+> 392 select jsonb '"2023-08-15"' @? '$.date()'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 393 select jsonb_path_query('"2023-08-15"', '$.date()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15"
+done SELECT 1
+ready I
+> 394 select jsonb_path_query('"2023-08-15"', '$.date().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "date"
+done SELECT 1
+ready I
+> 395 select jsonb_path_query('"12:34:56"', '$.date()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M date format is not recognized: "12:34:56"
+ready I
+> 396 select jsonb_path_query('"12:34:56 +05:30"', '$.date()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M date format is not recognized: "12:34:56 +05:30"
+ready I
+> 397 select jsonb_path_query('"2023-08-15 12:34:56"', '$.date()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15"
+done SELECT 1
+ready I
+> 398 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.date()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to date without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 399 select jsonb_path_query_tz('"2023-08-15 12:34:56 +05:30"', '$.date()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2023-08-15"
+done SELECT 1
+ready I
+> 400 select jsonb_path_query('"2023-08-15"', '$.date(2)')
+error | S ERROR | C 42601 | M syntax error at or near "2" of jsonpath input | P 41
+ready I
+> 401 select jsonb_path_query('null', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .decimal() can only be applied to a string or numeric value
+ready I
+> 402 select jsonb_path_query('true', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .decimal() can only be applied to a string or numeric value
+ready I
+> 403 select jsonb_path_query('null', '$.decimal()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 404 select jsonb_path_query('true', '$.decimal()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 405 select jsonb_path_query('[]', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 406 select jsonb_path_query('[]', 'strict $.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .decimal() can only be applied to a string or numeric value
+ready I
+> 407 select jsonb_path_query('{}', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .decimal() can only be applied to a string or numeric value
+ready I
+> 408 select jsonb_path_query('[]', 'strict $.decimal()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 409 select jsonb_path_query('{}', '$.decimal()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 410 select jsonb_path_query('1.23', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+row 1.23
+done SELECT 1
+ready I
+> 411 select jsonb_path_query('"1.23"', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+row 1.23
+done SELECT 1
+ready I
+> 412 select jsonb_path_query('"1.23aaa"', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "1.23aaa" of jsonpath item method .decimal() is invalid for type numeric
+ready I
+> 413 select jsonb_path_query('1e1000', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+row 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+done SELECT 1
+ready I
+> 414 select jsonb_path_query('"nan"', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M NaN or Infinity is not allowed for jsonpath item method .decimal()
+ready I
+> 415 select jsonb_path_query('"NaN"', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M NaN or Infinity is not allowed for jsonpath item method .decimal()
+ready I
+> 416 select jsonb_path_query('"inf"', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M NaN or Infinity is not allowed for jsonpath item method .decimal()
+ready I
+> 417 select jsonb_path_query('"-inf"', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M NaN or Infinity is not allowed for jsonpath item method .decimal()
+ready I
+> 418 select jsonb_path_query('"inf"', '$.decimal()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 419 select jsonb_path_query('"-inf"', '$.decimal()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 420 select jsonb_path_query('123', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 421 select jsonb_path_query('"123"', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 422 select jsonb_path_query('12345678901234567890', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+row 12345678901234567890
+done SELECT 1
+ready I
+> 423 select jsonb_path_query('"12345678901234567890"', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+row 12345678901234567890
+done SELECT 1
+ready I
+> 424 select jsonb_path_query('"+12.3"', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+row 12.3
+done SELECT 1
+ready I
+> 425 select jsonb_path_query('-12.3', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+row -12.3
+done SELECT 1
+ready I
+> 426 select jsonb_path_query('"-12.3"', '$.decimal()')
+columns jsonb_path_query:3802:-1:-1:0
+row -12.3
+done SELECT 1
+ready I
+> 427 select jsonb_path_query('12.3', '$.decimal() * 2')
+columns jsonb_path_query:3802:-1:-1:0
+row 24.6
+done SELECT 1
+ready I
+> 428 select jsonb_path_query('12345.678', '$.decimal(6, 1)')
+columns jsonb_path_query:3802:-1:-1:0
+row 12345.7
+done SELECT 1
+ready I
+> 429 select jsonb_path_query('12345.678', '$.decimal(6, 2)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "12345.678" of jsonpath item method .decimal() is invalid for type numeric
+ready I
+> 430 select jsonb_path_query('1234.5678', '$.decimal(6, 2)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1234.57
+done SELECT 1
+ready I
+> 431 select jsonb_path_query('12345.678', '$.decimal(4, 6)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "12345.678" of jsonpath item method .decimal() is invalid for type numeric
+ready I
+> 432 select jsonb_path_query('12345.678', '$.decimal(0, 6)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22023 | M NUMERIC precision 0 must be between 1 and 1000
+ready I
+> 433 select jsonb_path_query('12345.678', '$.decimal(1001, 6)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22023 | M NUMERIC precision 1001 must be between 1 and 1000
+ready I
+> 434 select jsonb_path_query('1234.5678', '$.decimal(+6, +2)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1234.57
+done SELECT 1
+ready I
+> 435 select jsonb_path_query('1234.5678', '$.decimal(+6, -2)')
+columns jsonb_path_query:3802:-1:-1:0
+row 1200
+done SELECT 1
+ready I
+> 436 select jsonb_path_query('1234.5678', '$.decimal(-6, +2)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22023 | M NUMERIC precision -6 must be between 1 and 1000
+ready I
+> 437 select jsonb_path_query('1234.5678', '$.decimal(6, -1001)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22023 | M NUMERIC scale -1001 must be between -1000 and 1000
+ready I
+> 438 select jsonb_path_query('1234.5678', '$.decimal(6, 1001)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22023 | M NUMERIC scale 1001 must be between -1000 and 1000
+ready I
+> 439 select jsonb_path_query('-1234.5678', '$.decimal(+6, -2)')
+columns jsonb_path_query:3802:-1:-1:0
+row -1200
+done SELECT 1
+ready I
+> 440 select jsonb_path_query('0.0123456', '$.decimal(1,2)')
+columns jsonb_path_query:3802:-1:-1:0
+row 0.01
+done SELECT 1
+ready I
+> 441 select jsonb_path_query('0.0012345', '$.decimal(2,4)')
+columns jsonb_path_query:3802:-1:-1:0
+row 0.0012
+done SELECT 1
+ready I
+> 442 select jsonb_path_query('-0.00123456', '$.decimal(2,-4)')
+columns jsonb_path_query:3802:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 443 select jsonb_path_query('12.3', '$.decimal(12345678901,1)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M precision of jsonpath item method .decimal() is out of range for type integer
+ready I
+> 444 select jsonb_path_query('12.3', '$.decimal(1,12345678901)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M scale of jsonpath item method .decimal() is out of range for type integer
+ready I
+> 445 select jsonb_path_query('12345.678', '$.decimal(0, 6)', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 446 select jsonb_path_query('12345.678', '$.decimal(1001, 6)', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 447 select jsonb_path_query('1234.5678', '$.decimal(-6, +2)', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 448 select jsonb_path_query('1234.5678', '$.decimal(6, -1001)', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 449 select jsonb_path_query('1234.5678', '$.decimal(6, 1001)', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 450 select '1234.5678'::jsonb @? '$.decimal(0)'
+columns ?column?:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 451 select jsonb_path_query('null', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .integer() can only be applied to a string or numeric value
+ready I
+> 452 select jsonb_path_query('true', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .integer() can only be applied to a string or numeric value
+ready I
+> 453 select jsonb_path_query('null', '$.integer()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 454 select jsonb_path_query('true', '$.integer()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 455 select jsonb_path_query('[]', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 456 select jsonb_path_query('[]', 'strict $.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .integer() can only be applied to a string or numeric value
+ready I
+> 457 select jsonb_path_query('{}', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .integer() can only be applied to a string or numeric value
+ready I
+> 458 select jsonb_path_query('[]', 'strict $.integer()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 459 select jsonb_path_query('{}', '$.integer()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 460 select jsonb_path_query('"1.23"', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "1.23" of jsonpath item method .integer() is invalid for type integer
+ready I
+> 461 select jsonb_path_query('"1.23aaa"', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "1.23aaa" of jsonpath item method .integer() is invalid for type integer
+ready I
+> 462 select jsonb_path_query('1e1000', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" of jsonpath item method .integer() is invalid for type integer
+ready I
+> 463 select jsonb_path_query('"nan"', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "nan" of jsonpath item method .integer() is invalid for type integer
+ready I
+> 464 select jsonb_path_query('"NaN"', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "NaN" of jsonpath item method .integer() is invalid for type integer
+ready I
+> 465 select jsonb_path_query('"inf"', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "inf" of jsonpath item method .integer() is invalid for type integer
+ready I
+> 466 select jsonb_path_query('"-inf"', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "-inf" of jsonpath item method .integer() is invalid for type integer
+ready I
+> 467 select jsonb_path_query('"inf"', '$.integer()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 468 select jsonb_path_query('"-inf"', '$.integer()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 469 select jsonb_path_query('123', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 470 select jsonb_path_query('"123"', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 471 select jsonb_path_query('1.23', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 472 select jsonb_path_query('1.83', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> 473 select jsonb_path_query('12345678901', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "12345678901" of jsonpath item method .integer() is invalid for type integer
+ready I
+> 474 select jsonb_path_query('"12345678901"', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "12345678901" of jsonpath item method .integer() is invalid for type integer
+ready I
+> 475 select jsonb_path_query('"+123"', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 476 select jsonb_path_query('-123', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+row -123
+done SELECT 1
+ready I
+> 477 select jsonb_path_query('"-123"', '$.integer()')
+columns jsonb_path_query:3802:-1:-1:0
+row -123
+done SELECT 1
+ready I
+> 478 select jsonb_path_query('123', '$.integer() * 2')
+columns jsonb_path_query:3802:-1:-1:0
+row 246
+done SELECT 1
+ready I
+> 479 select jsonb_path_query('null', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .number() can only be applied to a string or numeric value
+ready I
+> 480 select jsonb_path_query('true', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .number() can only be applied to a string or numeric value
+ready I
+> 481 select jsonb_path_query('null', '$.number()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 482 select jsonb_path_query('true', '$.number()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 483 select jsonb_path_query('[]', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 484 select jsonb_path_query('[]', 'strict $.number()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .number() can only be applied to a string or numeric value
+ready I
+> 485 select jsonb_path_query('{}', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .number() can only be applied to a string or numeric value
+ready I
+> 486 select jsonb_path_query('[]', 'strict $.number()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 487 select jsonb_path_query('{}', '$.number()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 488 select jsonb_path_query('1.23', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+row 1.23
+done SELECT 1
+ready I
+> 489 select jsonb_path_query('"1.23"', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+row 1.23
+done SELECT 1
+ready I
+> 490 select jsonb_path_query('"1.23aaa"', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M argument "1.23aaa" of jsonpath item method .number() is invalid for type numeric
+ready I
+> 491 select jsonb_path_query('1e1000', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+row 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+done SELECT 1
+ready I
+> 492 select jsonb_path_query('"nan"', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M NaN or Infinity is not allowed for jsonpath item method .number()
+ready I
+> 493 select jsonb_path_query('"NaN"', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M NaN or Infinity is not allowed for jsonpath item method .number()
+ready I
+> 494 select jsonb_path_query('"inf"', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M NaN or Infinity is not allowed for jsonpath item method .number()
+ready I
+> 495 select jsonb_path_query('"-inf"', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M NaN or Infinity is not allowed for jsonpath item method .number()
+ready I
+> 496 select jsonb_path_query('"inf"', '$.number()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 497 select jsonb_path_query('"-inf"', '$.number()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 498 select jsonb_path_query('123', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 499 select jsonb_path_query('"123"', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+row 123
+done SELECT 1
+ready I
+> 500 select jsonb_path_query('12345678901234567890', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+row 12345678901234567890
+done SELECT 1
+ready I
+> 501 select jsonb_path_query('"12345678901234567890"', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+row 12345678901234567890
+done SELECT 1
+ready I
+> 502 select jsonb_path_query('"+12.3"', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+row 12.3
+done SELECT 1
+ready I
+> 503 select jsonb_path_query('-12.3', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+row -12.3
+done SELECT 1
+ready I
+> 504 select jsonb_path_query('"-12.3"', '$.number()')
+columns jsonb_path_query:3802:-1:-1:0
+row -12.3
+done SELECT 1
+ready I
+> 505 select jsonb_path_query('12.3', '$.number() * 2')
+columns jsonb_path_query:3802:-1:-1:0
+row 24.6
+done SELECT 1
+ready I
+> 506 select jsonb_path_query('null', '$.string()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .string() can only be applied to a boolean, string, numeric, or datetime value
+ready I
+> 507 select jsonb_path_query('null', '$.string()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 508 select jsonb_path_query('[]', '$.string()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 509 select jsonb_path_query('[]', 'strict $.string()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .string() can only be applied to a boolean, string, numeric, or datetime value
+ready I
+> 510 select jsonb_path_query('{}', '$.string()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22036 | M jsonpath item method .string() can only be applied to a boolean, string, numeric, or datetime value
+ready I
+> 511 select jsonb_path_query('[]', 'strict $.string()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 512 select jsonb_path_query('{}', '$.string()', silent => true)
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 513 select jsonb_path_query('1.23', '$.string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "1.23"
+done SELECT 1
+ready I
+> 514 select jsonb_path_query('"1.23"', '$.string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "1.23"
+done SELECT 1
+ready I
+> 515 select jsonb_path_query('"1.23aaa"', '$.string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "1.23aaa"
+done SELECT 1
+ready I
+> 516 select jsonb_path_query('1234', '$.string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "1234"
+done SELECT 1
+ready I
+> 517 select jsonb_path_query('true', '$.string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "true"
+done SELECT 1
+ready I
+> 518 select jsonb_path_query('1234', '$.string().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "string"
+done SELECT 1
+ready I
+> 519 select jsonb_path_query('[2, true]', '$.string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2"
+row "true"
+done SELECT 2
+ready I
+> 520 select jsonb_path_query_array('[1.23, "yes", false]', '$[*].string()')
+columns jsonb_path_query_array:3802:-1:-1:0
+row ["1.23", "yes", "false"]
+done SELECT 1
+ready I
+> 521 select jsonb_path_query_array('[1.23, "yes", false]', '$[*].string().type()')
+columns jsonb_path_query_array:3802:-1:-1:0
+row ["string", "string", "string"]
+done SELECT 1
+ready I
+> 522 select jsonb_path_query('"2023-08-15 12:34:56 +5:30"', '$.timestamp().string()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to timestamp without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 523 select jsonb_path_query_tz('"2023-08-15 12:34:56 +5:30"', '$.timestamp().string()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2023-08-15T07:04:56"
+done SELECT 1
+ready I
+> 524 select jsonb_path_query('"2023-08-15 12:34:56"', '$.timestamp_tz().string()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 525 select jsonb_path_query_tz('"2023-08-15 12:34:56"', '$.timestamp_tz().string()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2023-08-15T12:34:56+00:00"
+done SELECT 1
+ready I
+> 526 select jsonb_path_query('"2023-08-15 12:34:56 +5:30"', '$.timestamp_tz().string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:56+05:30"
+done SELECT 1
+ready I
+> 527 select jsonb_path_query('"2023-08-15 12:34:56"', '$.timestamp().string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:56"
+done SELECT 1
+ready I
+> 528 select jsonb_path_query('"12:34:56 +5:30"', '$.time_tz().string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:56+05:30"
+done SELECT 1
+ready I
+> 529 begin
+done BEGIN
+ready T
+> 530 set local timezone = 'UTC-10'
+done SET
+parameter TimeZone=UTC-10
+ready T
+> 531 select jsonb_path_query_tz('"12:34:56"', '$.time_tz().string()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:34:56+10:00"
+done SELECT 1
+ready T
+> 532 rollback
+done ROLLBACK
+parameter TimeZone=UTC
+ready I
+> 533 select jsonb_path_query('"12:34:56"', '$.time().string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:56"
+done SELECT 1
+ready I
+> 534 select jsonb_path_query('"2023-08-15"', '$.date().string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15"
+done SELECT 1
+ready I
+> 535 begin
+done BEGIN
+ready T
+> 536 set local timezone = 'UTC'
+done SET
+ready T
+> 537 set local datestyle = 'German'
+done SET
+parameter DateStyle=German, DMY
+ready T
+> 538 select jsonb_path_query('"2023-08-15 12:34:56 +5:30"', '$.timestamp_tz().string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:56+05:30"
+done SELECT 1
+ready T
+> 539 select jsonb_path_query('"2023-08-15 12:34:56"', '$.timestamp().string()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:56"
+done SELECT 1
+ready T
+> 540 rollback
+done ROLLBACK
+parameter DateStyle=ISO, MDY
+ready I
+> 541 select jsonb_path_query('null', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .time() can only be applied to a string
+ready I
+> 542 select jsonb_path_query('true', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .time() can only be applied to a string
+ready I
+> 543 select jsonb_path_query('1', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .time() can only be applied to a string
+ready I
+> 544 select jsonb_path_query('[]', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 545 select jsonb_path_query('[]', 'strict $.time()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .time() can only be applied to a string
+ready I
+> 546 select jsonb_path_query('{}', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .time() can only be applied to a string
+ready I
+> 547 select jsonb_path_query('"bogus"', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M time format is not recognized: "bogus"
+ready I
+> 548 select jsonb '"12:34:56"' @? '$.time()'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 549 select jsonb_path_query('"12:34:56"', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:56"
+done SELECT 1
+ready I
+> 550 select jsonb_path_query('"12:34:56"', '$.time().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "time without time zone"
+done SELECT 1
+ready I
+> 551 select jsonb_path_query('"2023-08-15"', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M time format is not recognized: "2023-08-15"
+ready I
+> 552 select jsonb_path_query('"12:34:56 +05:30"', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timetz to time without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 553 select jsonb_path_query_tz('"12:34:56 +05:30"', '$.time()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:34:56"
+done SELECT 1
+ready I
+> 554 select jsonb_path_query('"2023-08-15 12:34:56"', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:56"
+done SELECT 1
+ready I
+> 555 select jsonb_path_query('"12:34:56.789"', '$.time(-1)')
+error | S ERROR | C 42601 | M syntax error at or near "-" of jsonpath input | P 43
+ready I
+> 556 select jsonb_path_query('"12:34:56.789"', '$.time(2.0)')
+error | S ERROR | C 42601 | M syntax error at or near "2.0" of jsonpath input | P 43
+ready I
+> 557 select jsonb_path_query('"12:34:56.789"', '$.time(12345678901)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M time precision of jsonpath item method .time() is out of range for type integer
+ready I
+> 558 select jsonb_path_query('"12:34:56.789"', '$.time(0)')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:57"
+done SELECT 1
+ready I
+> 559 select jsonb_path_query('"12:34:56.789"', '$.time(2)')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:56.79"
+done SELECT 1
+ready I
+> 560 select jsonb_path_query('"12:34:56.789"', '$.time(5)')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:56.789"
+done SELECT 1
+ready I
+> 561 select jsonb_path_query('"12:34:56.789"', '$.time(10)')
+columns jsonb_path_query:3802:-1:-1:0
+notice | S WARNING | C 22023 | M TIME(10) precision reduced to maximum allowed, 6
+row "12:34:56.789"
+done SELECT 1
+ready I
+> 562 select jsonb_path_query('"12:34:56.789012"', '$.time(8)')
+columns jsonb_path_query:3802:-1:-1:0
+notice | S WARNING | C 22023 | M TIME(8) precision reduced to maximum allowed, 6
+row "12:34:56.789012"
+done SELECT 1
+ready I
+> 563 select jsonb_path_query('null', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .time_tz() can only be applied to a string
+ready I
+> 564 select jsonb_path_query('true', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .time_tz() can only be applied to a string
+ready I
+> 565 select jsonb_path_query('1', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .time_tz() can only be applied to a string
+ready I
+> 566 select jsonb_path_query('[]', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 567 select jsonb_path_query('[]', 'strict $.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .time_tz() can only be applied to a string
+ready I
+> 568 select jsonb_path_query('{}', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .time_tz() can only be applied to a string
+ready I
+> 569 select jsonb_path_query('"bogus"', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M time_tz format is not recognized: "bogus"
+ready I
+> 570 select jsonb '"12:34:56 +05:30"' @? '$.time_tz()'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 571 select jsonb_path_query('"12:34:56 +05:30"', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:56+05:30"
+done SELECT 1
+ready I
+> 572 select jsonb_path_query('"12:34:56 +05:30"', '$.time_tz().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "time with time zone"
+done SELECT 1
+ready I
+> 573 select jsonb_path_query('"2023-08-15"', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M time_tz format is not recognized: "2023-08-15"
+ready I
+> 574 select jsonb_path_query('"2023-08-15 12:34:56"', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M time_tz format is not recognized: "2023-08-15 12:34:56"
+ready I
+> 575 select jsonb_path_query('"12:34:56.789 +05:30"', '$.time_tz(-1)')
+error | S ERROR | C 42601 | M syntax error at or near "-" of jsonpath input | P 50
+ready I
+> 576 select jsonb_path_query('"12:34:56.789 +05:30"', '$.time_tz(2.0)')
+error | S ERROR | C 42601 | M syntax error at or near "2.0" of jsonpath input | P 50
+ready I
+> 577 select jsonb_path_query('"12:34:56.789 +05:30"', '$.time_tz(12345678901)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M time precision of jsonpath item method .time_tz() is out of range for type integer
+ready I
+> 578 select jsonb_path_query('"12:34:56.789 +05:30"', '$.time_tz(0)')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:57+05:30"
+done SELECT 1
+ready I
+> 579 select jsonb_path_query('"12:34:56.789 +05:30"', '$.time_tz(2)')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:56.79+05:30"
+done SELECT 1
+ready I
+> 580 select jsonb_path_query('"12:34:56.789 +05:30"', '$.time_tz(5)')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:56.789+05:30"
+done SELECT 1
+ready I
+> 581 select jsonb_path_query('"12:34:56.789 +05:30"', '$.time_tz(10)')
+columns jsonb_path_query:3802:-1:-1:0
+notice | S WARNING | C 22023 | M TIME(10) WITH TIME ZONE precision reduced to maximum allowed, 6
+row "12:34:56.789+05:30"
+done SELECT 1
+ready I
+> 582 select jsonb_path_query('"12:34:56.789012 +05:30"', '$.time_tz(8)')
+columns jsonb_path_query:3802:-1:-1:0
+notice | S WARNING | C 22023 | M TIME(8) WITH TIME ZONE precision reduced to maximum allowed, 6
+row "12:34:56.789012+05:30"
+done SELECT 1
+ready I
+> 583 select jsonb_path_query('null', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .timestamp() can only be applied to a string
+ready I
+> 584 select jsonb_path_query('true', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .timestamp() can only be applied to a string
+ready I
+> 585 select jsonb_path_query('1', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .timestamp() can only be applied to a string
+ready I
+> 586 select jsonb_path_query('[]', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 587 select jsonb_path_query('[]', 'strict $.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .timestamp() can only be applied to a string
+ready I
+> 588 select jsonb_path_query('{}', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .timestamp() can only be applied to a string
+ready I
+> 589 select jsonb_path_query('"bogus"', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M timestamp format is not recognized: "bogus"
+ready I
+> 590 select jsonb '"2023-08-15 12:34:56"' @? '$.timestamp()'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 591 select jsonb_path_query('"2023-08-15 12:34:56"', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:56"
+done SELECT 1
+ready I
+> 592 select jsonb_path_query('"2023-08-15 12:34:56"', '$.timestamp().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "timestamp without time zone"
+done SELECT 1
+ready I
+> 593 select jsonb_path_query('"2023-08-15"', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T00:00:00"
+done SELECT 1
+ready I
+> 594 select jsonb_path_query('"12:34:56"', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M timestamp format is not recognized: "12:34:56"
+ready I
+> 595 select jsonb_path_query('"12:34:56 +05:30"', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M timestamp format is not recognized: "12:34:56 +05:30"
+ready I
+> 596 select jsonb_path_query('"2023-08-15 12:34:56.789"', '$.timestamp(-1)')
+error | S ERROR | C 42601 | M syntax error at or near "-" of jsonpath input | P 54
+ready I
+> 597 select jsonb_path_query('"2023-08-15 12:34:56.789"', '$.timestamp(2.0)')
+error | S ERROR | C 42601 | M syntax error at or near "2.0" of jsonpath input | P 54
+ready I
+> 598 select jsonb_path_query('"2023-08-15 12:34:56.789"', '$.timestamp(12345678901)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M time precision of jsonpath item method .timestamp() is out of range for type integer
+ready I
+> 599 select jsonb_path_query('"2023-08-15 12:34:56.789"', '$.timestamp(0)')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:57"
+done SELECT 1
+ready I
+> 600 select jsonb_path_query('"2023-08-15 12:34:56.789"', '$.timestamp(2)')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:56.79"
+done SELECT 1
+ready I
+> 601 select jsonb_path_query('"2023-08-15 12:34:56.789"', '$.timestamp(5)')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:56.789"
+done SELECT 1
+ready I
+> 602 select jsonb_path_query('"2023-08-15 12:34:56.789"', '$.timestamp(10)')
+columns jsonb_path_query:3802:-1:-1:0
+notice | S WARNING | C 22023 | M TIMESTAMP(10) precision reduced to maximum allowed, 6
+row "2023-08-15T12:34:56.789"
+done SELECT 1
+ready I
+> 603 select jsonb_path_query('"2023-08-15 12:34:56.789012"', '$.timestamp(8)')
+columns jsonb_path_query:3802:-1:-1:0
+notice | S WARNING | C 22023 | M TIMESTAMP(8) precision reduced to maximum allowed, 6
+row "2023-08-15T12:34:56.789012"
+done SELECT 1
+ready I
+> 604 select jsonb_path_query('null', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .timestamp_tz() can only be applied to a string
+ready I
+> 605 select jsonb_path_query('true', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .timestamp_tz() can only be applied to a string
+ready I
+> 606 select jsonb_path_query('1', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .timestamp_tz() can only be applied to a string
+ready I
+> 607 select jsonb_path_query('[]', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 608 select jsonb_path_query('[]', 'strict $.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .timestamp_tz() can only be applied to a string
+ready I
+> 609 select jsonb_path_query('{}', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M jsonpath item method .timestamp_tz() can only be applied to a string
+ready I
+> 610 select jsonb_path_query('"bogus"', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M timestamp_tz format is not recognized: "bogus"
+ready I
+> 611 select jsonb '"2023-08-15 12:34:56 +05:30"' @? '$.timestamp_tz()'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 612 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:56+05:30"
+done SELECT 1
+ready I
+> 613 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.timestamp_tz().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "timestamp with time zone"
+done SELECT 1
+ready I
+> 614 select jsonb_path_query('"2023-08-15"', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from date to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 615 select jsonb_path_query_tz('"2023-08-15"', '$.timestamp_tz()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2023-08-15T00:00:00+00:00"
+done SELECT 1
+ready I
+> 616 select jsonb_path_query('"12:34:56"', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M timestamp_tz format is not recognized: "12:34:56"
+ready I
+> 617 select jsonb_path_query('"12:34:56 +05:30"', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M timestamp_tz format is not recognized: "12:34:56 +05:30"
+ready I
+> 618 select jsonb_path_query('"2023-08-15 12:34:56.789 +05:30"', '$.timestamp_tz(-1)')
+error | S ERROR | C 42601 | M syntax error at or near "-" of jsonpath input | P 61
+ready I
+> 619 select jsonb_path_query('"2023-08-15 12:34:56.789 +05:30"', '$.timestamp_tz(2.0)')
+error | S ERROR | C 42601 | M syntax error at or near "2.0" of jsonpath input | P 61
+ready I
+> 620 select jsonb_path_query('"2023-08-15 12:34:56.789 +05:30"', '$.timestamp_tz(12345678901)')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M time precision of jsonpath item method .timestamp_tz() is out of range for type integer
+ready I
+> 621 select jsonb_path_query('"2023-08-15 12:34:56.789 +05:30"', '$.timestamp_tz(0)')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:57+05:30"
+done SELECT 1
+ready I
+> 622 select jsonb_path_query('"2023-08-15 12:34:56.789 +05:30"', '$.timestamp_tz(2)')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:56.79+05:30"
+done SELECT 1
+ready I
+> 623 select jsonb_path_query('"2023-08-15 12:34:56.789 +05:30"', '$.timestamp_tz(5)')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:56.789+05:30"
+done SELECT 1
+ready I
+> 624 select jsonb_path_query('"2023-08-15 12:34:56.789 +05:30"', '$.timestamp_tz(10)')
+columns jsonb_path_query:3802:-1:-1:0
+notice | S WARNING | C 22023 | M TIMESTAMP(10) WITH TIME ZONE precision reduced to maximum allowed, 6
+row "2023-08-15T12:34:56.789+05:30"
+done SELECT 1
+ready I
+> 625 select jsonb_path_query('"2023-08-15 12:34:56.789012 +05:30"', '$.timestamp_tz(8)')
+columns jsonb_path_query:3802:-1:-1:0
+notice | S WARNING | C 22023 | M TIMESTAMP(8) WITH TIME ZONE precision reduced to maximum allowed, 6
+row "2023-08-15T12:34:56.789012+05:30"
+done SELECT 1
+ready I
+> 626 set time zone '+00'
+done SET
+parameter TimeZone=<+00>-00
+ready I
+> 627 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to time without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 628 select jsonb_path_query_tz('"2023-08-15 12:34:56 +05:30"', '$.time()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "07:04:56"
+done SELECT 1
+ready I
+> 629 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+row "07:04:56+00:00"
+done SELECT 1
+ready I
+> 630 select jsonb_path_query('"12:34:56"', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from time to timetz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 631 select jsonb_path_query_tz('"12:34:56"', '$.time_tz()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:34:56+00:00"
+done SELECT 1
+ready I
+> 632 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to timestamp without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 633 select jsonb_path_query_tz('"2023-08-15 12:34:56 +05:30"', '$.timestamp()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2023-08-15T07:04:56"
+done SELECT 1
+ready I
+> 634 select jsonb_path_query('"2023-08-15 12:34:56"', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 635 select jsonb_path_query_tz('"2023-08-15 12:34:56"', '$.timestamp_tz()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2023-08-15T12:34:56+00:00"
+done SELECT 1
+ready I
+> 636 select jsonb_path_query('"10-03-2017 12:34"', '$.datetime("dd-mm-yyyy HH24:MI")')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:00"
+done SELECT 1
+ready I
+> 637 select jsonb_path_query('"10-03-2017 12:34"', '$.datetime("dd-mm-yyyy HH24:MI TZH")')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22007 | M input string is too short for datetime format
+ready I
+> 638 select jsonb_path_query('"10-03-2017 12:34 +05"', '$.datetime("dd-mm-yyyy HH24:MI TZH")')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:00+05:00"
+done SELECT 1
+ready I
+> 639 select jsonb_path_query('"10-03-2017 12:34 -05"', '$.datetime("dd-mm-yyyy HH24:MI TZH")')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:00-05:00"
+done SELECT 1
+ready I
+> 640 select jsonb_path_query('"10-03-2017 12:34 +05:20"', '$.datetime("dd-mm-yyyy HH24:MI TZH:TZM")')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:00+05:20"
+done SELECT 1
+ready I
+> 641 select jsonb_path_query('"10-03-2017 12:34 -05:20"', '$.datetime("dd-mm-yyyy HH24:MI TZH:TZM")')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:00-05:20"
+done SELECT 1
+ready I
+> 642 select jsonb_path_query('"12:34"', '$.datetime("HH24:MI")')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:00"
+done SELECT 1
+ready I
+> 643 select jsonb_path_query('"12:34"', '$.datetime("HH24:MI TZH")')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22007 | M input string is too short for datetime format
+ready I
+> 644 select jsonb_path_query('"12:34 +05"', '$.datetime("HH24:MI TZH")')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:00+05:00"
+done SELECT 1
+ready I
+> 645 select jsonb_path_query('"12:34 -05"', '$.datetime("HH24:MI TZH")')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:00-05:00"
+done SELECT 1
+ready I
+> 646 select jsonb_path_query('"12:34 +05:20"', '$.datetime("HH24:MI TZH:TZM")')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:00+05:20"
+done SELECT 1
+ready I
+> 647 select jsonb_path_query('"12:34 -05:20"', '$.datetime("HH24:MI TZH:TZM")')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:00-05:20"
+done SELECT 1
+ready I
+> 648 set time zone '+10'
+done SET
+parameter TimeZone=<+10>-10
+ready I
+> 649 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to time without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 650 select jsonb_path_query_tz('"2023-08-15 12:34:56 +05:30"', '$.time()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "17:04:56"
+done SELECT 1
+ready I
+> 651 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+row "17:04:56+10:00"
+done SELECT 1
+ready I
+> 652 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to timestamp without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 653 select jsonb_path_query_tz('"2023-08-15 12:34:56 +05:30"', '$.timestamp()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2023-08-15T17:04:56"
+done SELECT 1
+ready I
+> 654 select jsonb_path_query('"2023-08-15 12:34:56"', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 655 select jsonb_path_query_tz('"2023-08-15 12:34:56"', '$.timestamp_tz()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2023-08-15T12:34:56+10:00"
+done SELECT 1
+ready I
+> 656 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:56+05:30"
+done SELECT 1
+ready I
+> 657 select jsonb_path_query('"10-03-2017 12:34"', '$.datetime("dd-mm-yyyy HH24:MI")')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:00"
+done SELECT 1
+ready I
+> 658 select jsonb_path_query('"10-03-2017 12:34"', '$.datetime("dd-mm-yyyy HH24:MI TZH")')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22007 | M input string is too short for datetime format
+ready I
+> 659 select jsonb_path_query('"10-03-2017 12:34 +05"', '$.datetime("dd-mm-yyyy HH24:MI TZH")')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:00+05:00"
+done SELECT 1
+ready I
+> 660 select jsonb_path_query('"10-03-2017 12:34 -05"', '$.datetime("dd-mm-yyyy HH24:MI TZH")')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:00-05:00"
+done SELECT 1
+ready I
+> 661 select jsonb_path_query('"10-03-2017 12:34 +05:20"', '$.datetime("dd-mm-yyyy HH24:MI TZH:TZM")')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:00+05:20"
+done SELECT 1
+ready I
+> 662 select jsonb_path_query('"10-03-2017 12:34 -05:20"', '$.datetime("dd-mm-yyyy HH24:MI TZH:TZM")')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:00-05:20"
+done SELECT 1
+ready I
+> 663 select jsonb_path_query('"12:34"', '$.datetime("HH24:MI")')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:00"
+done SELECT 1
+ready I
+> 664 select jsonb_path_query('"12:34"', '$.datetime("HH24:MI TZH")')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22007 | M input string is too short for datetime format
+ready I
+> 665 select jsonb_path_query('"12:34 +05"', '$.datetime("HH24:MI TZH")')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:00+05:00"
+done SELECT 1
+ready I
+> 666 select jsonb_path_query('"12:34 -05"', '$.datetime("HH24:MI TZH")')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:00-05:00"
+done SELECT 1
+ready I
+> 667 select jsonb_path_query('"12:34 +05:20"', '$.datetime("HH24:MI TZH:TZM")')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:00+05:20"
+done SELECT 1
+ready I
+> 668 select jsonb_path_query('"12:34 -05:20"', '$.datetime("HH24:MI TZH:TZM")')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:00-05:20"
+done SELECT 1
+ready I
+> 669 set time zone default
+done SET
+parameter TimeZone=UTC
+ready I
+> 670 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.time()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to time without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 671 select jsonb_path_query_tz('"2023-08-15 12:34:56 +05:30"', '$.time()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "07:04:56"
+done SELECT 1
+ready I
+> 672 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.time_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+row "07:04:56+00:00"
+done SELECT 1
+ready I
+> 673 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.timestamp()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to timestamp without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 674 select jsonb_path_query_tz('"2023-08-15 12:34:56 +05:30"', '$.timestamp()')
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2023-08-15T07:04:56"
+done SELECT 1
+ready I
+> 675 select jsonb_path_query('"2023-08-15 12:34:56 +05:30"', '$.timestamp_tz()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2023-08-15T12:34:56+05:30"
+done SELECT 1
+ready I
+> 676 select jsonb_path_query('"2017-03-10"', '$.datetime().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "date"
+done SELECT 1
+ready I
+> 677 select jsonb_path_query('"2017-03-10"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10"
+done SELECT 1
+ready I
+> 678 select jsonb_path_query('"2017-03-10 12:34:56"', '$.datetime().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "timestamp without time zone"
+done SELECT 1
+ready I
+> 679 select jsonb_path_query('"2017-03-10 12:34:56"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:56"
+done SELECT 1
+ready I
+> 680 select jsonb_path_query('"2017-03-10 12:34:56+3"', '$.datetime().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "timestamp with time zone"
+done SELECT 1
+ready I
+> 681 select jsonb_path_query('"2017-03-10 12:34:56+3"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:56+03:00"
+done SELECT 1
+ready I
+> 682 select jsonb_path_query('"2017-03-10 12:34:56+3:10"', '$.datetime().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "timestamp with time zone"
+done SELECT 1
+ready I
+> 683 select jsonb_path_query('"2017-03-10 12:34:56+3:10"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:56+03:10"
+done SELECT 1
+ready I
+> 684 select jsonb_path_query('"2017-03-10T12:34:56+3:10"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:56+03:10"
+done SELECT 1
+ready I
+> 685 select jsonb_path_query('"2017-03-10t12:34:56+3:10"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M datetime format is not recognized: "2017-03-10t12:34:56+3:10" | H Use a datetime template argument to specify the input data format.
+ready I
+> 686 select jsonb_path_query('"2017-03-10 12:34:56.789+3:10"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:56.789+03:10"
+done SELECT 1
+ready I
+> 687 select jsonb_path_query('"2017-03-10T12:34:56.789+3:10"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:56.789+03:10"
+done SELECT 1
+ready I
+> 688 select jsonb_path_query('"2017-03-10t12:34:56.789+3:10"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 22031 | M datetime format is not recognized: "2017-03-10t12:34:56.789+3:10" | H Use a datetime template argument to specify the input data format.
+ready I
+> 689 select jsonb_path_query('"2017-03-10T12:34:56.789EST"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:56.789-05:00"
+done SELECT 1
+ready I
+> 690 select jsonb_path_query('"2017-03-10T12:34:56.789Z"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+row "2017-03-10T12:34:56.789+00:00"
+done SELECT 1
+ready I
+> 691 select jsonb_path_query('"12:34:56"', '$.datetime().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "time without time zone"
+done SELECT 1
+ready I
+> 692 select jsonb_path_query('"12:34:56"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:56"
+done SELECT 1
+ready I
+> 693 select jsonb_path_query('"12:34:56+3"', '$.datetime().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "time with time zone"
+done SELECT 1
+ready I
+> 694 select jsonb_path_query('"12:34:56+3"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:56+03:00"
+done SELECT 1
+ready I
+> 695 select jsonb_path_query('"12:34:56+3:10"', '$.datetime().type()')
+columns jsonb_path_query:3802:-1:-1:0
+row "time with time zone"
+done SELECT 1
+ready I
+> 696 select jsonb_path_query('"12:34:56+3:10"', '$.datetime()')
+columns jsonb_path_query:3802:-1:-1:0
+row "12:34:56+03:10"
+done SELECT 1
+ready I
+> 697 set time zone '+00'
+done SET
+parameter TimeZone=<+00>-00
+ready I
+> 698 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from date to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 699 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from date to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 700 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from date to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 701 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10"
+row "2017-03-10T00:00:00"
+row "2017-03-10T03:00:00+03:00"
+done SELECT 3
+ready I
+> 702 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10"
+row "2017-03-10T00:00:00"
+row "2017-03-10T03:00:00+03:00"
+row "2017-03-10T12:34:56"
+row "2017-03-11"
+done SELECT 5
+ready I
+> 703 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-09"
+row "2017-03-10T01:02:03+04:00"
+done SELECT 2
+ready I
+> 704 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10"
+row "2017-03-10T00:00:00"
+row "2017-03-10T03:00:00+03:00"
+done SELECT 3
+ready I
+> 705 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10"
+row "2017-03-10T00:00:00"
+row "2017-03-10T03:00:00+03:00"
+row "2017-03-10T12:34:56"
+row "2017-03-11"
+done SELECT 5
+ready I
+> 706 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-09"
+row "2017-03-10T01:02:03+04:00"
+done SELECT 2
+ready I
+> 707 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to date without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 708 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to date without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 709 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to date without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 710 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10"
+row "2017-03-10"
+row "2017-03-10"
+row "2017-03-10"
+done SELECT 4
+ready I
+> 711 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10"
+row "2017-03-10"
+row "2017-03-10"
+row "2017-03-10"
+row "2017-03-11"
+done SELECT 5
+ready I
+> 712 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-09"
+row "2017-03-09"
+done SELECT 2
+ready I
+> 713 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from time to timetz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 714 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from time to timetz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 715 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from time to timetz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 716 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:35:00"
+row "12:35:00+00:00"
+done SELECT 2
+ready I
+> 717 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:35:00"
+row "12:35:00+00:00"
+row "12:36:00"
+done SELECT 3
+ready I
+> 718 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:34:00"
+row "12:35:00+01:00"
+row "13:35:00+01:00"
+done SELECT 3
+ready I
+> 719 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:35:00"
+row "12:35:00+00:00"
+done SELECT 2
+ready I
+> 720 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:35:00"
+row "12:35:00+00:00"
+row "12:36:00"
+done SELECT 3
+ready I
+> 721 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:34:00"
+row "12:35:00+01:00"
+row "13:35:00+01:00"
+done SELECT 3
+ready I
+> 722 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timetz to time without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 723 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timetz to time without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 724 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timetz to time without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 725 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timetz to time without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 726 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:35:00"
+row "12:35:00"
+row "12:35:00"
+row "12:35:00"
+done SELECT 4
+ready I
+> 727 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:35:00"
+row "12:35:00"
+row "12:35:00"
+row "12:35:00"
+row "12:36:00"
+row "13:35:00"
+done SELECT 6
+ready I
+> 728 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "11:35:00"
+row "12:34:00"
+done SELECT 2
+ready I
+> 729 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:35:00.12"
+row "12:35:00.12"
+row "12:36:00.11"
+row "13:35:00.12"
+done SELECT 4
+ready I
+> 730 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from time to timetz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 731 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from time to timetz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 732 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from time to timetz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 733 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:35:00+01:00"
+done SELECT 1
+ready I
+> 734 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "11:35:00"
+row "12:35:00"
+row "12:35:00+01:00"
+row "12:35:00-02:00"
+row "12:36:00+01:00"
+done SELECT 5
+ready I
+> 735 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "10:35:00"
+row "12:34:00+01:00"
+row "12:35:00+02:00"
+done SELECT 3
+ready I
+> 736 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:35:00+01:00"
+done SELECT 1
+ready I
+> 737 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "11:35:00"
+row "12:35:00"
+row "12:35:00+01:00"
+row "12:35:00-02:00"
+row "12:36:00+01:00"
+done SELECT 5
+ready I
+> 738 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "10:35:00"
+row "12:34:00+01:00"
+row "12:35:00+02:00"
+done SELECT 3
+ready I
+> 739 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from time to timetz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 740 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from time to timetz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 741 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from time to timetz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 742 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from time to timetz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 743 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "12:35:00+01:00"
+done SELECT 1
+ready I
+> 744 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "11:35:00+00:00"
+row "11:35:00+00:00"
+row "12:35:00+00:00"
+row "12:35:00+01:00"
+row "12:35:00-02:00"
+row "12:36:00+01:00"
+done SELECT 6
+ready I
+> 745 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "10:35:00+00:00"
+row "12:34:00+01:00"
+row "12:35:00+02:00"
+done SELECT 3
+ready I
+> 746 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "11:35:00.12+00:00"
+row "12:35:00.12+00:00"
+row "12:35:00.12+01:00"
+row "12:35:00.12-02:00"
+row "12:36:00.11+01:00"
+done SELECT 5
+ready I
+> 747 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 748 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 749 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 750 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T12:35:00"
+row "2017-03-10T13:35:00+01:00"
+done SELECT 2
+ready I
+> 751 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T12:35:00"
+row "2017-03-10T12:35:00-01:00"
+row "2017-03-10T12:36:00"
+row "2017-03-10T13:35:00+01:00"
+row "2017-03-11"
+done SELECT 5
+ready I
+> 752 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10"
+row "2017-03-10T12:34:00"
+row "2017-03-10T12:35:00+01:00"
+done SELECT 3
+ready I
+> 753 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T12:35:00"
+row "2017-03-10T13:35:00+01:00"
+done SELECT 2
+ready I
+> 754 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T12:35:00"
+row "2017-03-10T12:35:00-01:00"
+row "2017-03-10T12:36:00"
+row "2017-03-10T13:35:00+01:00"
+row "2017-03-11"
+done SELECT 5
+ready I
+> 755 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10"
+row "2017-03-10T12:34:00"
+row "2017-03-10T12:35:00+01:00"
+done SELECT 3
+ready I
+> 756 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to timestamp without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 757 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to timestamp without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 758 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to timestamp without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 759 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamptz to timestamp without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 760 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T12:35:00"
+row "2017-03-10T12:35:00"
+done SELECT 2
+ready I
+> 761 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T12:35:00"
+row "2017-03-10T12:35:00"
+row "2017-03-10T12:36:00"
+row "2017-03-10T13:35:00"
+row "2017-03-11T00:00:00"
+done SELECT 5
+ready I
+> 762 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T00:00:00"
+row "2017-03-10T11:35:00"
+row "2017-03-10T12:34:00"
+done SELECT 3
+ready I
+> 763 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T12:35:00.12"
+row "2017-03-10T12:35:00.12"
+row "2017-03-10T12:36:00.11"
+row "2017-03-10T13:35:00.1"
+row "2017-03-11T00:00:00"
+done SELECT 5
+ready I
+> 764 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 765 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 766 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 767 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T11:35:00"
+row "2017-03-10T12:35:00+01:00"
+done SELECT 2
+ready I
+> 768 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T11:35:00"
+row "2017-03-10T12:35:00"
+row "2017-03-10T12:35:00+01:00"
+row "2017-03-10T12:35:00-02:00"
+row "2017-03-10T12:36:00+01:00"
+row "2017-03-11"
+done SELECT 6
+ready I
+> 769 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10"
+row "2017-03-10T10:35:00"
+row "2017-03-10T12:34:00+01:00"
+row "2017-03-10T12:35:00+02:00"
+done SELECT 4
+ready I
+> 770 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T11:35:00"
+row "2017-03-10T12:35:00+01:00"
+done SELECT 2
+ready I
+> 771 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T11:35:00"
+row "2017-03-10T12:35:00"
+row "2017-03-10T12:35:00+01:00"
+row "2017-03-10T12:35:00-02:00"
+row "2017-03-10T12:36:00+01:00"
+row "2017-03-11"
+done SELECT 6
+ready I
+> 772 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10"
+row "2017-03-10T10:35:00"
+row "2017-03-10T12:34:00+01:00"
+row "2017-03-10T12:35:00+02:00"
+done SELECT 4
+ready I
+> 773 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 774 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 775 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 776 select jsonb_path_query(
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 0A000 | M cannot convert value from timestamp to timestamptz without time zone usage | H Use *_tz() function for time zone support.
+ready I
+> 777 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T11:35:00+00:00"
+row "2017-03-10T12:35:00+01:00"
+done SELECT 2
+ready I
+> 778 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T11:35:00+00:00"
+row "2017-03-10T12:35:00+00:00"
+row "2017-03-10T12:35:00+01:00"
+row "2017-03-10T12:35:00-02:00"
+row "2017-03-10T12:36:00+01:00"
+row "2017-03-11T00:00:00+00:00"
+done SELECT 6
+ready I
+> 779 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T00:00:00+00:00"
+row "2017-03-10T10:35:00+00:00"
+row "2017-03-10T12:34:00+01:00"
+row "2017-03-10T12:35:00+02:00"
+done SELECT 4
+ready I
+> 780 select jsonb_path_query_tz(
+columns jsonb_path_query_tz:3802:-1:-1:0
+row "2017-03-10T12:35:00.12+00:00"
+row "2017-03-10T12:35:00.12+01:00"
+row "2017-03-10T12:35:00.12-02:00"
+row "2017-03-10T12:36:00.11+01:00"
+row "2017-03-11T00:00:00+00:00"
+done SELECT 5
+ready I
+> 781 select jsonb_path_query('"1000000-01-01"', '$.datetime() > "2020-01-01 12:00:00".datetime()'::jsonpath)
+columns jsonb_path_query:3802:-1:-1:0
+row true
+done SELECT 1
+ready I
+> 782 set time zone default
+done SET
+parameter TimeZone=UTC
+ready I
+> 783 SELECT jsonb_path_query('[{"a": 1}, {"a": 2}]', '$[*]')
+columns jsonb_path_query:3802:-1:-1:0
+row {"a": 1}
+row {"a": 2}
+done SELECT 2
+ready I
+> 784 SELECT jsonb_path_query('[{"a": 1}, {"a": 2}]', '$[*] ? (@.a > 10)')
+columns jsonb_path_query:3802:-1:-1:0
+done SELECT 0
+ready I
+> 785 SELECT jsonb_path_query('[{"a": 1}]', '$undefined_var')
+columns jsonb_path_query:3802:-1:-1:0
+error | S ERROR | C 42704 | M could not find jsonpath variable "undefined_var"
+ready I
+> 786 SELECT jsonb_path_query('[{"a": 1}]', 'false')
+columns jsonb_path_query:3802:-1:-1:0
+row false
+done SELECT 1
+ready I
+> 787 SELECT jsonb_path_query_array('[{"a": 1}, {"a": 2}, {}]', 'strict $[*].a')
+error | S ERROR | C 2203A | M JSON object does not contain key "a"
+ready I
+> 788 SELECT jsonb_path_query_array('[{"a": 1}, {"a": 2}]', '$[*].a')
+columns jsonb_path_query_array:3802:-1:-1:0
+row [1, 2]
+done SELECT 1
+ready I
+> 789 SELECT jsonb_path_query_array('[{"a": 1}, {"a": 2}]', '$[*].a ? (@ == 1)')
+columns jsonb_path_query_array:3802:-1:-1:0
+row [1]
+done SELECT 1
+ready I
+> 790 SELECT jsonb_path_query_array('[{"a": 1}, {"a": 2}]', '$[*].a ? (@ > 10)')
+columns jsonb_path_query_array:3802:-1:-1:0
+row []
+done SELECT 1
+ready I
+> 791 SELECT jsonb_path_query_array('[{"a": 1}, {"a": 2}, {"a": 3}, {"a": 5}]', '$[*].a ? (@ > $min && @ < $max)', vars => '{"min": 1, "max": 4}')
+columns jsonb_path_query_array:3802:-1:-1:0
+row [2, 3]
+done SELECT 1
+ready I
+> 792 SELECT jsonb_path_query_array('[{"a": 1}, {"a": 2}, {"a": 3}, {"a": 5}]', '$[*].a ? (@ > $min && @ < $max)', vars => '{"min": 3, "max": 4}')
+columns jsonb_path_query_array:3802:-1:-1:0
+row []
+done SELECT 1
+ready I
+> 793 SELECT jsonb_path_query_first('[{"a": 1}, {"a": 2}, {}]', 'strict $[*].a')
+error | S ERROR | C 2203A | M JSON object does not contain key "a"
+ready I
+> 794 SELECT jsonb_path_query_first('[{"a": 1}, {"a": 2}, {}]', 'strict $[*].a', silent => true)
+columns jsonb_path_query_first:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 795 SELECT jsonb_path_query_first('[{"a": 1}, {"a": 2}]', '$[*].a')
+columns jsonb_path_query_first:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 796 SELECT jsonb_path_query_first('[{"a": 1}, {"a": 2}]', '$[*].a ? (@ == 1)')
+columns jsonb_path_query_first:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> 797 SELECT jsonb_path_query_first('[{"a": 1}, {"a": 2}]', '$[*].a ? (@ > 10)')
+columns jsonb_path_query_first:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 798 SELECT jsonb_path_query_first('[{"a": 1}, {"a": 2}, {"a": 3}, {"a": 5}]', '$[*].a ? (@ > $min && @ < $max)', vars => '{"min": 1, "max": 4}')
+columns jsonb_path_query_first:3802:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> 799 SELECT jsonb_path_query_first('[{"a": 1}, {"a": 2}, {"a": 3}, {"a": 5}]', '$[*].a ? (@ > $min && @ < $max)', vars => '{"min": 3, "max": 4}')
+columns jsonb_path_query_first:3802:-1:-1:0
+row null
+done SELECT 1
+ready I
+> 800 SELECT jsonb_path_query_first('[{"a": 1}]', '$undefined_var')
+error | S ERROR | C 42704 | M could not find jsonpath variable "undefined_var"
+ready I
+> 801 SELECT jsonb_path_query_first('[{"a": 1}]', 'false')
+columns jsonb_path_query_first:3802:-1:-1:0
+row false
+done SELECT 1
+ready I
+> 802 SELECT jsonb '[{"a": 1}, {"a": 2}]' @? '$[*].a ? (@ > 1)'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 803 SELECT jsonb '[{"a": 1}, {"a": 2}]' @? '$[*] ? (@.a > 2)'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 804 SELECT jsonb_path_exists('[{"a": 1}, {"a": 2}]', '$[*].a ? (@ > 1)')
+columns jsonb_path_exists:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 805 SELECT jsonb_path_exists('[{"a": 1}, {"a": 2}, {"a": 3}, {"a": 5}]', '$[*] ? (@.a > $min && @.a < $max)', vars => '{"min": 1, "max": 4}')
+columns jsonb_path_exists:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 806 SELECT jsonb_path_exists('[{"a": 1}, {"a": 2}, {"a": 3}, {"a": 5}]', '$[*] ? (@.a > $min && @.a < $max)', vars => '{"min": 3, "max": 4}')
+columns jsonb_path_exists:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 807 SELECT jsonb_path_exists('[{"a": 1}]', '$undefined_var')
+error | S ERROR | C 42704 | M could not find jsonpath variable "undefined_var"
+ready I
+> 808 SELECT jsonb_path_exists('[{"a": 1}]', 'false')
+columns jsonb_path_exists:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 809 SELECT jsonb_path_match('true', '$', silent => false)
+columns jsonb_path_match:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 810 SELECT jsonb_path_match('false', '$', silent => false)
+columns jsonb_path_match:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 811 SELECT jsonb_path_match('null', '$', silent => false)
+columns jsonb_path_match:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 812 SELECT jsonb_path_match('1', '$', silent => true)
+columns jsonb_path_match:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 813 SELECT jsonb_path_match('1', '$', silent => false)
+error | S ERROR | C 22038 | M single boolean result is expected
+ready I
+> 814 SELECT jsonb_path_match('"a"', '$', silent => false)
+error | S ERROR | C 22038 | M single boolean result is expected
+ready I
+> 815 SELECT jsonb_path_match('{}', '$', silent => false)
+error | S ERROR | C 22038 | M single boolean result is expected
+ready I
+> 816 SELECT jsonb_path_match('[true]', '$', silent => false)
+error | S ERROR | C 22038 | M single boolean result is expected
+ready I
+> 817 SELECT jsonb_path_match('{}', 'lax $.a', silent => false)
+error | S ERROR | C 22038 | M single boolean result is expected
+ready I
+> 818 SELECT jsonb_path_match('{}', 'strict $.a', silent => false)
+error | S ERROR | C 2203A | M JSON object does not contain key "a"
+ready I
+> 819 SELECT jsonb_path_match('{}', 'strict $.a', silent => true)
+columns jsonb_path_match:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> 820 SELECT jsonb_path_match('[true, true]', '$[*]', silent => false)
+error | S ERROR | C 22038 | M single boolean result is expected
+ready I
+> 821 SELECT jsonb '[{"a": 1}, {"a": 2}]' @@ '$[*].a > 1'
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 822 SELECT jsonb '[{"a": 1}, {"a": 2}]' @@ '$[*].a > 2'
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 823 SELECT jsonb_path_match('[{"a": 1}, {"a": 2}]', '$[*].a > 1')
+columns jsonb_path_match:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 824 SELECT jsonb_path_match('[{"a": 1}]', '$undefined_var')
+error | S ERROR | C 42704 | M could not find jsonpath variable "undefined_var"
+ready I
+> 825 SELECT jsonb_path_match('[{"a": 1}]', 'false')
+columns jsonb_path_match:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 826 WITH str(j, num) AS
+columns j:3802:-1:-1:0 j:3802:-1:-1:0 lt:3802:-1:-1:0 le:3802:-1:-1:0 eq:3802:-1:-1:0 ge:3802:-1:-1:0 gt:3802:-1:-1:0
+row {"s": ""} | {"s": ""} | false | true | true | true | false
+row {"s": ""} | {"s": "a"} | true | true | false | false | false
+row {"s": ""} | {"s": "ab"} | true | true | false | false | false
+row {"s": ""} | {"s": "abc"} | true | true | false | false | false
+row {"s": ""} | {"s": "abcd"} | true | true | false | false | false
+row {"s": ""} | {"s": "b"} | true | true | false | false | false
+row {"s": ""} | {"s": "A"} | true | true | false | false | false
+row {"s": ""} | {"s": "AB"} | true | true | false | false | false
+row {"s": ""} | {"s": "ABC"} | true | true | false | false | false
+row {"s": ""} | {"s": "ABc"} | true | true | false | false | false
+row {"s": ""} | {"s": "ABcD"} | true | true | false | false | false
+... 135 more lines, 8cacca12b955599e
+ready I

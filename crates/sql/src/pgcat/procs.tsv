@@ -649,7 +649,11 @@
 3988	percent_rank	2276	701	a	i	f	2276	f		
 3990	cume_dist	2276	701	a	i	f	2276	f		
 3992	dense_rank	2276	20	a	i	f	2276	f		
+4005	jsonb_path_exists	3802,4072,3802,16	16	f	i	t	0	f	target,path,vars,silent	'{}'::jsonb, false
 4006	jsonb_path_query	3802,4072,3802,16	3802	f	i	t	0	t	target,path,vars,silent	'{}'::jsonb, false
+4007	jsonb_path_query_array	3802,4072,3802,16	3802	f	i	t	0	f	target,path,vars,silent	'{}'::jsonb, false
+4008	jsonb_path_query_first	3802,4072,3802,16	3802	f	i	t	0	f	target,path,vars,silent	'{}'::jsonb, false
+4009	jsonb_path_match	3802,4072,3802,16	16	f	i	t	0	f	target,path,vars,silent	'{}'::jsonb, false
 4046	jsonb_contains	3802,3802	16	f	i	t	0	f		
 4047	jsonb_exists	3802,25	16	f	i	t	0	f		
 4048	jsonb_exists_any	3802,1009	16	f	i	t	0	f		

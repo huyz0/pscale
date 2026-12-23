@@ -2827,3 +2827,29 @@ select count(x), array_agg(x) from (values ('$ .b'::jsonpath), (null), ('$')) v(
 select to_json('10.0.0.1'::inet), to_jsonb('10.0.0.0/8'::cidr), jsonb_build_object('::1'::inet, '08:00:2b:01:02:03'::macaddr), array_to_json(array['08:00:2b:01:02:03:04:05'::macaddr8])
 --# rows
 select jsonb_agg(i order by i), json_object_agg(i, m order by i) from (values ('10.1.2.3/8'::inet, '08:00:2b:01:02:03'::macaddr), ('::1', null)) v(i, m)
+--# rows
+select '{"a": [1, 2, 3]}'::jsonb @? '$.a[*] ? (@ > 2)', '{"a": [1, 2, 3]}'::jsonb @@ '$.a[*] > 5', '[1]' @? 'strict $.a'
+--# rows
+select jsonb_path_query('[1, 2, 3]', '$[*] ? (@ > $x)', '{"x": 1}'), jsonb_path_exists('[1]', '$[*]')
+--# rows
+select * from jsonb_path_query('[1, {"a": 2}]', '$[*]') with ordinality v(x, n)
+--# rows
+select i, x from (values (1, '[1, 2]'::jsonb), (2, null), (3, '[]'), (4, '[5]')) v(i, j), jsonb_path_query(j, '$[*]', silent => true) x order by 1, 2
+--# rows
+select i from (values (1, '{"a": 1, "b": "x"}'::jsonb), (2, null), (3, '{"a": 2}'), (4, '{"b": "xy"}')) v(i, j) where j @? '$ ? (@.a == 1 || @.b starts with "x")' order by i
+--# rows
+select jsonb_path_query_array(j, p::jsonpath) from (values ('[1, 2]'::jsonb, '$[0]'), ('[3]', '$'), ('{"a": 4}', '$.a'), (null, '$')) v(j, p)
+--# rows
+select jsonb_path_query('[1]', 'strict $.a')
+--# rows
+select jsonb_path_query('[1]', '$', '[]')
+--# rows
+select jsonb_path_query_first('1', '$nope')
+--# rows
+select jsonb_path_match('1', '$', silent => true)
+--# rows
+select jsonb_path_match('true', '$')
+--# rows
+select jsonb_path_match('null', '$')
+--# rows
+select jsonb_path_match('1', '$')

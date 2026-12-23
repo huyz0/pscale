@@ -600,6 +600,57 @@ ready I
 > \sync
 error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
 ready I
+> create table q (id int primary key, b jsonb)
+done CREATE TABLE
+ready I
+> insert into q values (1, '{"a": [1, 2, 3], "n": "x"}'), (2, '{"a": 5}'), (3, '[]'), (4, null)
+done INSERT 0 4
+ready I
+> select id, b @? '$.a[*] ? (@ > 2)', b @@ '$.a == 5', b @@ '$.a' from q order by id
+columns id:23:4:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row 1 | t | f | null
+row 2 | t | t | null
+row 3 | f | f | null
+row 4 | null | null | null
+done SELECT 4
+ready I
+> select id, v from q, jsonb_path_query(b, '$.a[*] * 2', silent => true) v order by id, v
+columns id:23:4:-1:0 v:3802:-1:-1:0
+row 2 | 10
+done SELECT 1
+ready I
+> select id, jsonb_path_query(b, '$.a[*] ? (@ < $x)', '{"x": 3}') from q order by id
+columns id:23:4:-1:0 jsonb_path_query:3802:-1:-1:0
+row 1 | 1
+row 1 | 2
+done SELECT 2
+ready I
+> select id from q where b @? 'strict $.a ? (@.size() == 3)' order by id
+columns id:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select jsonb_path_query_array(b, 'strict $.b') from q where id = 1
+columns jsonb_path_query_array:3802:-1:-1:0
+error | S ERROR | C 2203A | M JSON object does not contain key "b"
+ready I
+> \parse find [3802 4072] select id, jsonb_path_exists(b, $2, $1), jsonb_path_query_first(b, $2, $1) from q order by id
+> \bind - find ['{"x": 1}' '$.a[*] ? (@ > $x)']
+> \describe p -
+> \execute - 0
+> \sync
+parsed
+bound
+columns id:23:4:-1:0 jsonb_path_exists:16:1:-1:0 jsonb_path_query_first:3802:-1:-1:0
+row 1 | t | 2
+row 2 | t | 5
+row 3 | f | null
+row 4 | null | null
+done SELECT 4
+ready I
+> drop table q
+done DROP TABLE
+ready I
 > drop table g
 done DROP TABLE
 ready I

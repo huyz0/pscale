@@ -214,6 +214,7 @@ bytes_kind!(Bpchar);
 bytes_kind!(Bytea);
 bytes_kind!(Json);
 bytes_kind!(Jsonb);
+bytes_kind!(JsonPath);
 
 /// One argument of a batch: a column, or a value for every row.
 pub(super) enum Reader<'a, A: Arg> {

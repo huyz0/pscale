@@ -177,7 +177,14 @@ bits_count|bit_count(bl)|bl
 bits_find|position(b'\''1111111111'\'' in bl)|bl
 bit_int|bi::int4|bi
 bit_length|bi::bit(32)|bi
-bit_lt|bi < x'\''0f0f0f'\''|bi'
+bit_lt|bi < x'\''0f0f0f'\''|bi
+jsonb_path_opr|jb @? '\''$.tags[*] ? (@ == "tag_5")'\''|jb
+jsonb_path_match|jb @@ '\''$.price > 500'\''|jb
+jsonb_path_exists|jsonb_path_exists(jb, '\''$.address.geo[1] ? (@ > 90 && @ < 170)'\'')|jb
+jsonb_path_like|jsonb_path_exists(jb, '\''$.name ? (@ like_regex "_9+[0-4]")'\'')|jb
+jsonb_path_deep|jsonb_path_exists(jb, '\''$.** ? (@ == "Springfield")'\'')|jb
+jsonb_path_first|jsonb_path_query_first(jb, '\''$.address.geo[*] ? (@ > 100)'\'')|jb
+jsonb_path_array|jsonb_path_query_array(jb, '\''$.address.geo[1] * 2'\'')|jb'
 calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 
 {

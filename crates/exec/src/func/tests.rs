@@ -122,6 +122,7 @@ fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
         TypeKind::Bool
         | TypeKind::Json
         | TypeKind::Jsonb
+        | TypeKind::JsonPath
         | TypeKind::Inet
         | TypeKind::Cidr
         | TypeKind::Macaddr

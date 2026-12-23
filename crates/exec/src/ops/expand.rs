@@ -10,7 +10,7 @@ use crate::batch::{Batch, Bitmap, Column, Sel, Values, push_default};
 use crate::error::{ExecError, Result};
 use crate::eval::qual;
 use crate::expr::Expr;
-use crate::sets::{Args, Gen, SetFunc, valid};
+use crate::sets::{Args, Gen, Paths, SetFunc, valid};
 use crate::types::Schema;
 
 /// The bytes of kept strings a batch may repeat before it ends early.
@@ -24,6 +24,8 @@ struct Set {
     cols: Range<usize>,
     /// Its rows for the current input row.
     rows: Gen,
+    /// What it leaves from row to row, if it reads paths.
+    paths: Paths,
 }
 
 /// Every input row beside each row of its sets.
@@ -78,6 +80,7 @@ impl Expand {
                 args: arg..arg + args,
                 cols: col..col + cols,
                 rows: Gen::Done,
+                paths: Paths::default(),
             };
             (arg, col) = (arg + args, col + cols);
             set
@@ -137,7 +140,8 @@ impl Expand {
         if self.given.is_none() {
             for s in &mut self.sets {
                 let columns = &columns[s.args.clone()];
-                s.rows = s.func.start(Args { columns, row }, &cx.env)?;
+                let args = Args { columns, row };
+                s.rows = s.func.start(args, &mut s.paths, &cx.env)?;
             }
             self.given = Some(0);
         }
@@ -148,7 +152,10 @@ impl Expand {
             let cols = &mut out.columns[s.cols.clone()];
             let args = Args { columns, row };
             let mut failed = None;
-            let n = (s.rows).fill(args, cols, room, &cx.env, &mut failed)?;
+            let n = (s.rows).fill(args, &s.paths, cols, room, &cx.env, &mut failed)?;
+            if let Gen::Done = s.rows {
+                s.paths.release();
+            }
             self.counts.push(n);
             // Of several that fail the first row to is reached first.
             if failed.is_some() && n < least {

@@ -5,6 +5,7 @@
 //! fills columns some rows at a time, so a set of any length
 //! takes no memory beyond a batch.
 
+mod documents;
 mod items;
 mod matches;
 mod series;
@@ -16,6 +17,7 @@ use crate::scalar::eval::Env;
 use crate::types::array::ArrayRef;
 use crate::types::{Datum, SqlType, TypeKind};
 
+pub(crate) use documents::Paths;
 pub(crate) use items::valid;
 use matches::Found;
 use series::{Ints, Numbers, Times};
@@ -35,6 +37,8 @@ pub enum SetFunc {
     Matches,
     /// `regexp_split_to_table`.
     Split,
+    /// `jsonb_path_query`.
+    PathQuery,
     /// `pg_timezone_names`.
     ZoneNames,
     /// `pg_timezone_abbrevs`.
@@ -69,6 +73,7 @@ impl SetFunc {
             2331 => SetFunc::Unnest,
             2763 | 2764 => SetFunc::Matches,
             2765 | 2766 => SetFunc::Split,
+            4006 => SetFunc::PathQuery,
             2856 => SetFunc::ZoneNames,
             2599 => SetFunc::ZoneAbbrevs,
             _ => return None,
@@ -127,6 +132,10 @@ impl SetFunc {
                 };
                 (2..=3).contains(&kinds.len()) && text && gives.is_some_and(one)
             }
+            SetFunc::PathQuery => {
+                use TypeKind::{Bool, JsonPath, Jsonb};
+                kinds == [Jsonb, JsonPath, Jsonb, Bool] && one(Jsonb)
+            }
             SetFunc::ZoneNames | SetFunc::ZoneAbbrevs => {
                 let own = self.columns();
                 args.is_empty()
@@ -137,8 +146,9 @@ impl SetFunc {
     }
 
     /// The set for one row of arguments: empty if any is null, as every one of
-    /// these functions but [`SetFunc::Row`] is strict.
-    pub(crate) fn start(self, args: Args<'_>, env: &Env<'_>) -> Result<Gen> {
+    /// these functions but [`SetFunc::Row`] is strict. `paths` is left to the
+    /// function's next rows, and holds what [`Gen::Values`] gives.
+    pub(crate) fn start(self, args: Args<'_>, paths: &mut Paths, env: &Env<'_>) -> Result<Gen> {
         if self != SetFunc::Row && args.columns.iter().any(|c| !c.is_valid(args.row)) {
             return Ok(Gen::Done);
         }
@@ -159,6 +169,10 @@ impl SetFunc {
             }
             SetFunc::Matches => Gen::Matches(Found::new(args, false)?),
             SetFunc::Split => Gen::Split(Found::new(args, true)?),
+            SetFunc::PathQuery => {
+                let end = paths.find(args, env)?;
+                Gen::Values { at: 0, end }
+            }
             SetFunc::ZoneNames => Gen::ZoneNames(0),
             SetFunc::ZoneAbbrevs => Gen::ZoneAbbrevs(0),
         })
@@ -184,6 +198,11 @@ pub(crate) enum Gen {
     Matches(Found),
     /// What is between them.
     Split(Found),
+    /// The values that [`Paths`] has.
+    Values {
+        at: usize,
+        end: usize,
+    },
     ZoneNames(usize),
     ZoneAbbrevs(usize),
 }
@@ -196,6 +215,7 @@ impl Gen {
     pub(crate) fn fill(
         &mut self,
         args: Args<'_>,
+        paths: &Paths,
         out: &mut [Column],
         room: usize,
         env: &Env<'_>,
@@ -223,6 +243,11 @@ impl Gen {
             }
             Gen::Matches(f) => f.matches(args, &mut out[0], room, env)?,
             Gen::Split(f) => f.parts(args, &mut out[0], room, env)?,
+            Gen::Values { at, end } => {
+                let to = *at + room.min(*end - *at);
+                paths.fill((*at, to), &mut out[0], env)?;
+                to - std::mem::replace(at, to)
+            }
             Gen::ZoneNames(at) => zones::names(at, out, room, env)?,
             Gen::ZoneAbbrevs(at) => zones::abbrevs(at, out, room, env)?,
         };

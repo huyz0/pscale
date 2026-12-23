@@ -90,8 +90,16 @@ impl Tag {
         })
     }
 
+    /// Makes the last `len` bytes of `out`, a scalar's, a document.
     #[inline]
-    fn is_number(self) -> bool {
+    pub(crate) fn close(self, len: usize, out: &mut Vec<u8>) {
+        let end = len as u32 | (self as u32) << KIND_SHIFT;
+        out.extend_from_slice(&end.to_le_bytes());
+        out.extend_from_slice(&trailer(Shape::Scalar, 1));
+    }
+
+    #[inline]
+    pub(crate) fn is_number(self) -> bool {
         matches!(self, Tag::Int | Tag::Decimal | Tag::Big)
     }
 }
@@ -177,9 +185,7 @@ impl<'a> Item<'a> {
     pub(crate) fn write(self, out: &mut Vec<u8>) {
         out.extend_from_slice(self.bytes);
         if self.tag != Tag::Container {
-            let end = self.bytes.len() as u32 | (self.tag as u32) << KIND_SHIFT;
-            out.extend_from_slice(&end.to_le_bytes());
-            out.extend_from_slice(&trailer(Shape::Scalar, 1));
+            self.tag.close(self.bytes.len(), out);
         }
     }
 }

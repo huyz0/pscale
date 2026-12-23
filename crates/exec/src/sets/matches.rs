@@ -133,11 +133,11 @@ impl Found {
 }
 
 /// Appends a string.
-type Write<'w> = &'w mut dyn FnMut(&mut Vec<u8>) -> Result<()>;
+pub(super) type Write<'w> = &'w mut dyn FnMut(&mut Vec<u8>) -> Result<()>;
 
 /// Has `f` append rows to a column of strings, whose memory counts: a match
 /// may be long and each hold most of the text.
-fn rows(
+pub(super) fn rows(
     out: &mut Column,
     env: &Env<'_>,
     f: impl FnOnce(&mut dyn FnMut(Write<'_>) -> Result<()>) -> Result<usize>,
@@ -166,7 +166,7 @@ fn rows(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Gen, SetFunc};
+    use super::super::{Gen, Paths, SetFunc};
     use super::*;
     use crate::arrays::{ArrayFunc, ArrayOp};
     use crate::memory::MemoryBudget;
@@ -190,10 +190,10 @@ mod tests {
             _ => SqlType::TEXT,
         };
         let mut out = [Column::with_capacity(ty, 1)?];
-        let mut set = func.start(args, env)?;
+        let mut set = func.start(args, &mut Paths::default(), env)?;
         while !matches!(set, Gen::Done) {
             let before = out[0].len();
-            let n = set.fill(args, &mut out, room, env, &mut None)?;
+            let n = set.fill(args, &Paths::default(), &mut out, room, env, &mut None)?;
             assert_eq!(out[0].len() - before, n);
             assert!(n <= room, "{n} rows where {room} were asked for");
         }

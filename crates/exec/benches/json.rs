@@ -7,8 +7,8 @@ use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use pscale_exec::arrays::{ArrayFunc, ArrayOp};
 use pscale_exec::batch::{BATCH_ROWS, Batch, Column, Sel};
 use pscale_exec::eval::{Val, eval};
-use pscale_exec::expr::{BinaryOp, Expr};
-use pscale_exec::scalar::eval::{Env, eval_row};
+use pscale_exec::expr::{BinaryOp, Expr, Func};
+use pscale_exec::scalar::eval::{Env, Patterns, eval_row};
 use pscale_exec::testgen::call;
 use pscale_exec::types::{Datum, SqlType, TypeKind};
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
@@ -76,7 +76,11 @@ fn batch(env: &Env<'_>) -> Batch {
 
 fn bench(c: &mut Criterion) {
     use TypeKind::{Int4, Json, JsonPath, Jsonb, Text};
-    let env = Env::default();
+    let patterns = Patterns::new(None);
+    let env = Env {
+        patterns: Some(&patterns),
+        ..Env::default()
+    };
     let b = batch(&env);
     let [doc_text, text, path_text, doc] = [0, 2, 3, 4].map(Expr::Column);
     let [number, json, names, paths] = [5, 6, 7, 8].map(Expr::Column);
@@ -119,6 +123,23 @@ fn bench(c: &mut Criterion) {
         let flag = Expr::lit(Datum::Bool(true));
         let args = vec![doc.clone(), steps.clone(), constant(new), flag];
         arrays(oid, args, JSONB)
+    };
+    // A function of `jsonpath`, with no variables and errors raised.
+    let search = |oid, path: &str| {
+        let path = cast(Expr::lit(Datum::Text(path.into())), JsonPath);
+        let path = Expr::Literal {
+            value: eval_row(&path, &[], &env).unwrap(),
+            ty: SqlType::JSONPATH,
+        };
+        let more = [constant("{}"), Expr::lit(Datum::Bool(false))];
+        let all = [doc.clone(), path].into_iter().chain(more);
+        let func = Func::by_oid(oid).unwrap();
+        // The operators have two arguments.
+        let args = all.take(if matches!(oid, 4010 | 4011) { 2 } else { 4 });
+        Expr::Func {
+            func,
+            args: args.collect(),
+        }
     };
     let json_type = SqlType::of(Json);
     // A number, a text, a truth and a list of texts.
@@ -206,6 +227,28 @@ fn bench(c: &mut Criterion) {
         ("to_jsonb", arrays(3787, vec![names.clone()], JSONB)),
         ("jsonpath_in", cast(path_text, JsonPath)),
         ("jsonpath_out", cast(paths, Text)),
+        (
+            "jsonb_path_opr",
+            search(4010, "$.tags[*] ? (@ == \"tag_5\")"),
+        ),
+        ("jsonb_path_match", search(4011, "$.price > 500")),
+        (
+            "jsonb_path_exists",
+            search(4005, "$.address.geo[1] ? (@ > 90 && @ < 170)"),
+        ),
+        (
+            "jsonb_path_like",
+            search(4005, "$.name ? (@ like_regex \"_9+[0-4]\")"),
+        ),
+        (
+            "jsonb_path_deep",
+            search(4005, "$.** ? (@ == \"Springfield\")"),
+        ),
+        (
+            "jsonb_path_first",
+            search(4008, "$.address.geo[*] ? (@ > 100)"),
+        ),
+        ("jsonb_path_array", search(4007, "$.address.geo[1] * 2")),
     ];
     let mut g = c.benchmark_group("funcs");
     g.throughput(Throughput::Elements(BATCH_ROWS as u64));

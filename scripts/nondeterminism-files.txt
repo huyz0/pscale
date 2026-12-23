@@ -16,6 +16,7 @@ crates/store/tests/threads.rs  runs sessions as tasks on a multi-threaded Tokio 
 crates/store/benches/store.rs  benchmarks the commit path with the production seal, ModuleAead
 crates/gateway/benches/session.rs  benchmarks a session's statements with the production seal, ModuleAead
 crates/node/benches/load.rs  times a running server's throughput under several clients: Instant and threads
+crates/exec/src/scalar/jsonpath/run/tests.rs  evaluates the deepest paths and documents on a thread with the stack that a server's have
 crates/exec/src/scalar/jsonpath/tests.rs  the depth test runs on a thread with the stack a server's have, which only a spawned thread can be given
 crates/exec/src/tests/run.rs  a session cancels a query from another thread while a semi join is inside one call; only a second thread can
 crates/exec/benches/draws.rs  benchmarks random UUIDs and the clock from the production sources, ModuleRandom and SystemTime
