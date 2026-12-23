@@ -195,6 +195,7 @@ mod tests {
             let before = out[0].len();
             let n = set.fill(args, &mut out, room, env, &mut None)?;
             assert_eq!(out[0].len() - before, n);
+            assert!(n <= room, "{n} rows where {room} were asked for");
         }
         Ok((0..out[0].len()).map(|i| out[0].datum(i)).collect())
     }
