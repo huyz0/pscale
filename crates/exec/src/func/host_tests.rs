@@ -202,8 +202,7 @@ fn a_server_is_asked_and_there_must_be_one() {
 
 #[test]
 fn a_session_names_who_it_is_and_what_it_is_connected_to() {
-    let mut s = session_at(|| NOW);
-    s = s.with_host(Box::<Fake>::default());
+    let s = session_at(|| NOW).with_host(Box::<Fake>::default());
     let named = |f: &str| {
         let e = call(f, &[], vec![]);
         assert_eq!(e.ty(&[]).unwrap(), SqlType::of(TypeKind::Name), "{f}");
@@ -215,4 +214,34 @@ fn a_session_names_who_it_is_and_what_it_is_connected_to() {
     assert_eq!(named("current_database"), text("Database"));
     assert_eq!(named("current_schema"), Datum::Null);
     assert_eq!(named("getdatabaseencoding"), text("UTF8"));
+}
+
+#[test]
+fn a_setting_is_set_to_what_is_given() {
+    let s = session_at(|| NOW).with_host(Box::<Fake>::default());
+    let kinds = [TypeKind::Text, TypeKind::Text, TypeKind::Bool];
+    let text = |t: &str| Expr::lit(Datum::Text(t.into()));
+    let set = |value: Expr, local: Expr| {
+        let e = call("set_config", &kinds, vec![text("a"), value, local]);
+        eval_row(&e, &[], &env(&s)).unwrap()
+    };
+    let bool = |b| Expr::lit(Datum::Bool(b));
+    let said = |t: &str| Datum::Text(t.into());
+    assert_eq!(set(text("b"), bool(true)), said("a=Some(\"b\") true"));
+    assert_eq!(set(text("b"), bool(false)), said("a=Some(\"b\") false"));
+    let null = Expr::null(SqlType::TEXT);
+    assert_eq!(set(null, Expr::null(SqlType::BOOL)), said("a=None false"));
+}
+
+#[test]
+fn the_ends_of_time_are_endlessly_far() {
+    assert_eq!(until(i64::MAX, 5), f64::INFINITY);
+    assert_eq!(until(i64::MIN, 5), f64::NEG_INFINITY);
+    assert_eq!(until(2_500_000, 500_000), 2.0);
+}
+
+#[test]
+fn all_random_bytes_are_in_a_uuid() {
+    let id = stamped(0, &[1, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(id as u64, 2 << 62 | 0x0102_0304_0506_0708 >> 2);
 }

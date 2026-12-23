@@ -5,7 +5,7 @@
 mod common;
 
 use common::recorded;
-use pscale_exec::expr::{BinaryOp, Expr};
+use pscale_exec::expr::{BinaryOp, Expr, Func};
 use pscale_exec::testgen::Rng;
 use pscale_exec::types::{Datum, SqlType, TypeKind};
 
@@ -95,6 +95,15 @@ const NETS: &[&str] = &[
     "::1.2.3.4.5",
     "::g",
     "fe80::1%eth0",
+    "::5",
+    "::0.5.0.1",
+    "::500/120",
+    "::500",
+    "::501",
+    "::500:0/112",
+    "1::5",
+    "1::500",
+    "1::1",
 ];
 
 const MACS: &[&str] = &[
@@ -140,6 +149,10 @@ const MACS: &[&str] = &[
     "0800:2b01:0203:0405",
     "0800:2b01:0203:04",
     "\t08002b010203\n",
+    // More digits than 64 bits have.
+    "ffffffffffffffff:1:2:3:4:5",
+    "10000000000000001:1:2:3:4:5",
+    "00000000000000001:1:2:3:4:5",
 ];
 
 /// One of the texts with some of its characters changed, taken out or
@@ -267,4 +280,20 @@ fn casts_and_order_match_recorded_postgres() {
         }
     }
     recorded::check("nets_order", &out);
+}
+
+/// `abbrev` of every address, whose zeros it leaves out by rules of its own.
+#[test]
+fn short_forms_are_as_recorded() {
+    let bits = (0..=128).step_by(8).map(|n| format!("::/{n}"));
+    let texts: Vec<String> = NETS.iter().map(|s| s.to_string()).chain(bits).collect();
+    let mut cases = Vec::new();
+    for s in &texts {
+        for (kind, oid) in [(TypeKind::Inet, 598), (TypeKind::Cidr, 599)] {
+            let func = Func::by_oid(oid).expect("in the table");
+            let args = vec![typed(s, kind)];
+            cases.push(Expr::Func { func, args });
+        }
+    }
+    recorded::check("nets_short", &cases);
 }

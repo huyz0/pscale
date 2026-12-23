@@ -133,7 +133,7 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
             mantissa: rng.below(2_000_000) as i128 - 1_000_000,
             scale: rng.below(4) as u16,
         }),
-        TypeKind::Text | TypeKind::Name => Datum::Text(
+        TypeKind::Text | TypeKind::Varchar | TypeKind::Name => Datum::Text(
             rng.pick(&[
                 "", "a", "ab", "AbC", "é", "ab%", "_x", "10", " 7 ", "x\\y", "true",
             ])

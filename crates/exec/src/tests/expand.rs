@@ -3,7 +3,7 @@
 
 use super::ops::{run, show};
 use crate::batch::Batch;
-use crate::error::SqlState;
+use crate::error::{ExecError, SqlState};
 use crate::expr::{BinaryOp, Expr};
 use crate::memory::MemoryBudget;
 use crate::ops::{Context, build};
@@ -11,8 +11,9 @@ use crate::plan::{PhysicalPlan, SetCall};
 use crate::scalar::eval::Env;
 use crate::scalar::ops::parse;
 use crate::sets::SetFunc;
-use crate::testgen::Rng;
 use crate::testgen::source::MemSource;
+use crate::testgen::{Rng, value};
+use crate::types::array::{Dim, build as array};
 use crate::types::{Datum, Field, Numeric, SqlType, TypeKind};
 
 fn call(func: SetFunc, args: Vec<Expr>, ty: SqlType) -> SetCall {
@@ -400,4 +401,59 @@ fn the_values_of_a_path_are_counted() {
         "{peak} at most, {left} at the end"
     );
     assert_eq!(run(peak / 2).0, Err(SqlState::OutOfMemory));
+}
+
+/// `unnest` and `generate_subscripts` of arrays of every kind of element, longer and shorter than
+/// a batch, with nulls and without.
+#[test]
+fn an_array_of_every_kind_gives_its_elements() {
+    let mut rng = Rng::new(17);
+    // An array of `varchar` or `name` is one of `text` by itself.
+    let own =
+        |k: &TypeKind| k.array().is_some() && !matches!(k, TypeKind::Varchar | TypeKind::Name);
+    for kind in TypeKind::ALL.into_iter().filter(own) {
+        for (len, nulls) in [(3, false), (40, true), (2_500, false), (1_500, true)] {
+            let items: Vec<Datum> = (0..len)
+                .map(|i| match nulls && i % 3 == 1 {
+                    true => Datum::Null,
+                    false => value(&mut rng, kind),
+                })
+                .collect();
+            let dim = Dim { len, lower: -2 };
+            let of = SqlType::of(kind.array().unwrap());
+            let given = array::<ExecError>(kind, &[dim], |i| Ok(items[i].clone())).unwrap();
+            let given = Expr::lit(Datum::Array(given));
+            let subscripts = |rest: &[Datum]| {
+                let rest = rest.iter().cloned().map(Expr::lit);
+                let args = std::iter::once(given.clone()).chain(rest).collect();
+                call(SetFunc::Subscripts, args, SqlType::INT4)
+            };
+            assert_eq!(given.ty(&[]).unwrap(), of);
+            let plan = PhysicalPlan::Expand {
+                input: Box::new(values(vec![], &[vec![]])),
+                carry: vec![],
+                sets: vec![
+                    call(SetFunc::Unnest, vec![given.clone()], SqlType::of(kind)),
+                    subscripts(&[Datum::Int4(1)]),
+                    subscripts(&[Datum::Int4(1), Datum::Bool(true)]),
+                    subscripts(&[Datum::Int4(1), Datum::Bool(false)]),
+                    // Dimensions it has not.
+                    subscripts(&[Datum::Int4(0)]),
+                    subscripts(&[Datum::Int4(2)]),
+                ],
+                ordinality: None,
+                outer: false,
+                on: None,
+            };
+            let got = run(&plan, &MemSource::new(), &MemoryBudget::new(1 << 30)).unwrap();
+            let want: Vec<Vec<Datum>> = (0..len)
+                .map(|i| {
+                    let (up, down) = (Datum::Int4(i - 2), Datum::Int4(len - 3 - i));
+                    let item = items[i as usize].clone();
+                    vec![item, up.clone(), down, up, Datum::Null, Datum::Null]
+                })
+                .collect();
+            assert_eq!(show(&got), show(&want), "{kind:?} {len}");
+        }
+    }
 }
