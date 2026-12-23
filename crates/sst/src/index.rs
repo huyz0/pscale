@@ -358,6 +358,14 @@ impl<'a> PartitionView<'a> {
         Handle::decode(&mut c)?.within(lo, hi)
     }
 
+    /// Entry `i`'s handle and [`BlockMeta::size`].
+    pub fn place(&self, i: usize, lo: u64, hi: u64) -> Result<(Handle, u32)> {
+        let mut c = self.cursor(i)?;
+        c.bytes(MAX_KEY)?;
+        c.u64()?;
+        Ok((Handle::decode(&mut c)?.within(lo, hi)?, c.u32()?))
+    }
+
     /// Entry `i` read in place, its handle checked to lie in `[lo, hi)`.
     pub fn block(&self, i: usize, lo: u64, hi: u64) -> Result<BlockRef<'a>> {
         let b = BlockRef::decode(&mut self.cursor(i)?)?;

@@ -12,9 +12,9 @@ use pscale_sst::index::{self, Handle};
 use pscale_sst::manifest::{SstEntry, SstSet};
 use pscale_sst::merge;
 use pscale_sst::meta::SstMeta;
-use pscale_sst::reader::{self, Lookup};
 use pscale_sst::scan::{Scan, ScanSpec};
 use pscale_sst::{Error, KeyRange, Keyring, Kind, Sst, WriterOptions};
+use pscale_sst::{Lookup, reader};
 
 /// Every section of `m`: its database, kind and handle.
 fn sections(m: &SstMeta, bytes: &Bytes, keys: &dyn Keyring) -> Vec<(u64, SectionKind, Handle)> {

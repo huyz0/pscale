@@ -3,71 +3,25 @@
 //! metadata region, then the block) and three for a large one (filter, index partition, block).
 //! Every section comes through [`Sections`], decoded once per miss.
 
-use crate::block::{Block, Point, prefetch_table};
+use crate::block::prefetch_table;
 use crate::bound::db_of;
 use crate::crypt::{Keyring, SectionKind};
 use crate::decode::{database_decoder, raw, region_decoder, section_decoder};
-use crate::entry::{KeyRange, Kind, MAX_KEY, MAX_VALUE};
+use crate::entry::{KeyRange, MAX_KEY, MAX_VALUE};
 use crate::error::{Error, Result};
 use crate::index::{Handle, PartitionView};
+use crate::lookup::{Entry, Lookup, entry_in, newest};
 use crate::meta::{self, DbRow, FOOTER_LEN, MAX_TOP_INDEX, OPEN_SUFFIX, SstMeta};
 use crate::region::RegionView;
 use crate::ribbon::{self, Filter};
 use crate::section::SectionView;
 use crate::source::Sections;
-use bytes::Bytes;
 use futures_util::future::try_join_all;
 
 /// The largest data block payload a reader accepts: one maximal entry.
 pub const MAX_BLOCK: usize = MAX_VALUE + MAX_KEY + 64 * 1024;
 /// The largest index or filter partition a reader accepts.
 pub const MAX_PARTITION: usize = 4 * 1024 * 1024;
-
-/// What one SST says about a key at a read timestamp.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Lookup {
-    /// The newest version at or below the read timestamp is a row.
-    Found {
-        /// Its commit timestamp.
-        ts: u64,
-        /// The row bytes. They may lie in the block's page, which then lives as long as they do
-        /// (a revoked page is freed once its last reader drops it): a caller that waits for
-        /// anything with them in hand takes [`Lookup::detached`].
-        value: Bytes,
-    },
-    /// The newest event at or below the read timestamp deletes the key.
-    Deleted {
-        /// The delete's timestamp.
-        ts: u64,
-        /// True for a range tombstone, which loses to a row at the same timestamp.
-        range: bool,
-    },
-    /// Nothing in this SST at or below the read timestamp.
-    Absent,
-}
-
-impl Lookup {
-    /// The event's timestamp and a tie-breaker (a row beats a range tombstone at the same ts);
-    /// `None` for `Absent`. Merging lookups across SSTs keeps the largest.
-    pub fn rank(&self) -> Option<(u64, bool)> {
-        match self {
-            Lookup::Found { ts, .. } => Some((*ts, true)),
-            Lookup::Deleted { ts, range } => Some((*ts, !range)),
-            Lookup::Absent => None,
-        }
-    }
-
-    /// The same, holding no page: the row's bytes are copied.
-    pub fn detached(self) -> Self {
-        match self {
-            Lookup::Found { ts, value } => Lookup::Found {
-                ts,
-                value: Bytes::copy_from_slice(&value),
-            },
-            other => other,
-        }
-    }
-}
 
 /// Opens SST `sst_id` from the object alone: one suffix read, two if the directory is larger
 /// than the suffix. The directory's MAC is checked, and so is that it names `sst_id` (another
@@ -165,24 +119,38 @@ impl<'m> Sst<'m> {
         src: &S,
         row: &DbRow,
     ) -> Result<Opened<S::Page>> {
-        let (sh, region) = (row.section(), row.is_small());
-        if let Some(page) = src.hit(if region { row.region() } else { sh }) {
-            return Ok(Opened { page, region });
+        if let Some(opened) = self.section_at_hand(src, row)? {
+            return Ok(opened);
         }
-        if region {
+        if row.is_small() {
             let dec = region_decoder(self.meta, row, self.keys);
             let page = src.page(row.db_id, row.region(), &dec).await?;
             return Ok(Opened { page, region: true });
         }
         let dec = database_decoder(self.meta, row, self.keys);
-        let page = match &row.large {
-            Some(l) => src.seeded(row.db_id, sh, &l.section, &dec)?,
-            None => src.page(row.db_id, sh, &dec).await?,
-        };
+        let page = src.page(row.db_id, row.section(), &dec).await?;
         Ok(Opened {
             page,
             region: false,
         })
+    }
+
+    /// The same, if that takes no read.
+    pub(crate) fn section_at_hand<S: Sections>(
+        &self,
+        src: &S,
+        row: &DbRow,
+    ) -> Result<Option<Opened<S::Page>>> {
+        let (sh, region) = (row.section(), row.is_small());
+        if let Some(page) = src.hit(if region { row.region() } else { sh }) {
+            return Ok(Some(Opened { page, region }));
+        }
+        let Some(l) = row.large.as_ref().filter(|_| !region) else {
+            return Ok(None);
+        };
+        let dec = database_decoder(self.meta, row, self.keys);
+        let page = src.seeded(row.db_id, sh, &l.section, &dec)?;
+        Ok(Some(Opened { page, region }))
     }
 
     /// One section of `row` read as its own page.
@@ -216,16 +184,7 @@ impl<'m> Sst<'m> {
             None
         };
         let point = self.point(src, row, &opened, key, ts).await?;
-        Ok(match (point, tomb) {
-            (Some((pts, _)), Some(t)) if pts < t => Lookup::Deleted { ts: t, range: true },
-            (Some((pts, Some(value))), _) => Lookup::Found { ts: pts, value },
-            (Some((pts, None)), _) => Lookup::Deleted {
-                ts: pts,
-                range: false,
-            },
-            (None, Some(t)) => Lookup::Deleted { ts: t, range: true },
-            (None, None) => Lookup::Absent,
-        })
+        Ok(newest(point, tomb))
     }
 
     /// The newest point entry for `key` at or below `ts`: its timestamp and value (`None` for a
@@ -237,7 +196,7 @@ impl<'m> Sst<'m> {
         opened: &Opened<S::Page>,
         key: &[u8],
         ts: u64,
-    ) -> Result<Option<(u64, Option<Bytes>)>> {
+    ) -> Result<Option<Entry>> {
         let sec = opened.view()?;
         if sec.entries() == 0 {
             return Ok(None);
@@ -291,18 +250,8 @@ impl<'m> Sst<'m> {
         let page = self
             .page(src, row, handle, SectionKind::Block, MAX_BLOCK)
             .await?;
-        let bytes = page.as_ref();
-        prefetch_table(bytes);
-        let (ts, value) = match Block::open(bytes)?.find(key, ts)? {
-            Point::At { ts, kind, value } => {
-                // Where in the page the value, a part of it, lies.
-                let from = value.as_ptr().addr() - bytes.as_ptr().addr();
-                (ts, (kind == Kind::Put).then(|| from..from + value.len()))
-            }
-            Point::Absent => return Ok(None),
-            Point::PastEnd => return Err(Error::Corrupt("block and fence disagree")),
-        };
-        Ok(Some((ts, value.map(|at| S::part(page, at)))))
+        prefetch_table(page.as_ref());
+        entry_in::<S>(page, None, key, ts)
     }
 
     /// Bytes of data this file holds of `range`'s database.
@@ -473,21 +422,5 @@ mod tests {
         assert_eq!(successor(&[1, 0xFF]), Some(vec![2]));
         assert_eq!(successor(&[0xFF, 0xFF]), None);
         assert_eq!(successor(b""), None);
-    }
-
-    #[test]
-    fn lookups_rank_rows_over_range_tombstones_at_one_ts() {
-        let row = Lookup::Found {
-            ts: 5,
-            value: Bytes::new(),
-        };
-        let range = Lookup::Deleted { ts: 5, range: true };
-        let point = Lookup::Deleted {
-            ts: 5,
-            range: false,
-        };
-        assert!(row.rank() > range.rank());
-        assert_eq!(row.rank(), point.rank());
-        assert!(Lookup::Absent.rank() < range.rank());
     }
 }

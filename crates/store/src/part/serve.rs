@@ -161,7 +161,7 @@ impl Served {
         let known = self.holds.filter(|h| *h);
         let changes = !matches!(
             op,
-            Op::Read(..) | Op::Latest(_) | Op::Wrote(_) | Op::Scan(_)
+            Op::Read(..) | Op::Reads(..) | Op::Latest(_) | Op::Wrote(_) | Op::Scan(_)
         );
         if changes {
             // Until it is done nobody knows.
@@ -184,14 +184,21 @@ impl Served {
     ) -> Result<(), StoreError> {
         let part = &self.part;
         // The others look at no snapshot, and may come before the statement has one.
-        if matches!(op, Op::Read(..) | Op::LockCurrent(..) | Op::Insert(..))
-            || matches!(op, Op::Write(..) | Op::Rows(..))
+        if matches!(
+            op,
+            Op::Read(..) | Op::Reads(..) | Op::LockCurrent(..) | Op::Insert(..)
+        ) || matches!(op, Op::Write(..) | Op::Rows(..))
             || matches!(&op, Op::Scan(s) if s.view.is_some())
         {
             part.follow(now).await?;
         }
         match op {
             Op::Read(view, key) => part.read(view, key, |v| put_row(v, out)).await?,
+            Op::Reads(view, keys) => {
+                let mut chunk = Chunk::new();
+                part.read_many(view, &keys, &mut chunk).await?.put(out);
+                chunk.put(out);
+            }
             Op::Latest(key) => part.read_latest(key, |v| put_row(v, out)).await?,
             Op::Wrote(key) => part.wrote(key)?.put(out),
             Op::Scan(s) => {

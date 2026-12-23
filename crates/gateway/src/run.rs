@@ -92,7 +92,8 @@ impl Statement {
             view: self.view,
             db: self.db,
             ahead: self.ahead.clone(),
-            places: (self.places.as_ref()).map(|c| (Arc::clone(c), self.budget.clone())),
+            places: self.places.clone(),
+            budget: self.budget.clone(),
             rows: Arc::new(rows),
         };
         Ok(Run::new(Arc::clone(query), settings, Arc::new(source))?)

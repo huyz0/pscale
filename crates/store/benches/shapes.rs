@@ -1,9 +1,10 @@
 //! Reads of rows of many shapes that are in files, warm, as a transaction runs them: from two
-//! integers to a page of text, under an integer or a text key. For each a point read, one of an
+//! integers to a page of text, under an integer or a text key. For each a point read, the same with
+//! many keys together, in order and as an index gives them, one of an
 //! absent key, a range of 100 rows and a scan, in time per row. `scripts/store-shapes-vs-pg.sh`
 //! runs the same on Postgres 17.
 //!
-//! `PSCALE_SHAPE_LOOP=<shape>:<get|absent|range|scan>:<n>` runs one of them n times and exits, for
+//! `PSCALE_SHAPE_LOOP=<shape>:<get|keys|index|absent|range|scan>:<n>` runs one of them n times and exits, for
 //! a profile.
 
 use std::hint::black_box;
@@ -91,6 +92,8 @@ struct Bench {
     chunk: Chunk,
     /// The keys read, made before: their making is not measured.
     keys: Vec<Vec<u8>>,
+    /// The same, each [`READS`] of them in order.
+    sorted: Vec<Vec<u8>>,
     at: usize,
     _store: Store,
 }
@@ -119,9 +122,11 @@ impl Bench {
         assert_eq!(s.memory_bytes().unwrap(), 0, "every row is in files");
         let o = BeginOptions::new(Isolation::ReadCommitted);
         let t = s.begin(o, Limits::default()).unwrap();
-        let keys = (0..200_000)
+        let keys: Vec<Vec<u8>> = (0..200_000)
             .map(|i| shape.key(spread(i, shape.rows) * 2))
             .collect();
+        let mut sorted = keys.clone();
+        (sorted.chunks_mut(READS as usize)).for_each(<[_]>::sort_unstable);
         Self {
             shape,
             rt,
@@ -129,6 +134,7 @@ impl Bench {
             t,
             chunk: Chunk::new(),
             keys,
+            sorted,
             at: 0,
             _store: s,
         }
@@ -163,6 +169,27 @@ impl Bench {
         }
     }
 
+    /// The same reads with the keys given together: as an index gives them, or `sorted`, as a join
+    /// that knows them all does.
+    fn many(&mut self, sorted: bool) {
+        self.at = (self.at / READS as usize + 1) * READS as usize % self.keys.len();
+        let keys = if sorted { &self.sorted } else { &self.keys };
+        let keys = &keys[self.at..][..READS as usize];
+        let keys: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+        let (t, view, chunk) = (&self.t, self.view, &mut self.chunk);
+        self.rt.block_on(async {
+            let mut at = 0;
+            while at < keys.len() {
+                let read = t.read_many(view, &keys[at..], chunk).await.unwrap();
+                assert_eq!(chunk.len(), read);
+                for i in 0..chunk.len() {
+                    black_box(chunk.row(i));
+                }
+                at += read;
+            }
+        });
+    }
+
     /// The rows from key number `from` up to `end`.
     fn scan(&mut self, from: u32, end: u32) {
         let (from, end) = (self.shape.key(from), self.shape.key(end));
@@ -189,6 +216,8 @@ impl Bench {
         match what {
             "get" => self.get(false),
             "absent" => self.get(true),
+            "keys" => self.many(true),
+            "index" => self.many(false),
             "range" => {
                 for _ in 0..READS / RANGE {
                     let from = spread(self.next() as u32, self.shape.rows - RANGE);
@@ -214,7 +243,7 @@ fn bench(c: &mut Criterion) {
         let mut g = c.benchmark_group(shape.name);
         let mut b = Bench::new(shape);
         (0..200).for_each(|_| b.run("get"));
-        for what in ["get", "absent", "range", "scan"] {
+        for what in ["get", "keys", "index", "absent", "range", "scan"] {
             let rows = if what == "scan" { shape.rows } else { READS };
             g.throughput(Throughput::Elements(u64::from(rows)));
             g.bench_function(what, |x| x.iter(|| b.run(what)));

@@ -12,7 +12,7 @@ use pscale_txn::{Branch, Isolation, LockMode, MAX_GROUPS, RowOp, RowOps, TxnName
 use pscale_txn::{wire_enum, wire_struct};
 
 use crate::txn::Limits;
-use crate::{Ended, StoreError};
+use crate::{Ended, LOOKUPS, StoreError};
 
 /// The first byte of the message that opens a part, for a node that takes other channels too.
 pub const PART: u8 = 0xfe;
@@ -66,6 +66,8 @@ pub(crate) enum Tell {
 #[derive(Debug)]
 pub(crate) enum Op<'a> {
     Read(Point, &'a [u8]),
+    /// The rows of the first of some keys.
+    Reads(Point, Cow<'a, [&'a [u8]]>),
     Latest(&'a [u8]),
     Wrote(&'a [u8]),
     Scan(ScanOf<'a>),
@@ -229,6 +231,7 @@ impl<'a> Op<'a> {
             | Op::LockCurrent(_, k, _)
             | Op::Insert(k, _)
             | Op::Write(k, _) => ours(k),
+            Op::Reads(_, keys) => keys.len() <= LOOKUPS && keys.iter().all(|k| ours(k)),
             Op::LockNewest(k, _, row) => ours(k) && row.is_none_or(|(_, k)| ours(k)),
             Op::Moved(old, new) => ours(old) && ours(new),
             Op::Tail(start, end, _) => bound(*start) && bound(*end),
@@ -328,6 +331,12 @@ impl<'a> Op<'a> {
                 put_bound(*end, out);
                 keys.put(out);
             }
+            Op::Reads(view, keys) => {
+                out.push(14);
+                view.put(out);
+                keys.len().put(out);
+                keys.iter().for_each(|k| put_bytes(k, out));
+            }
         }
     }
 
@@ -360,6 +369,11 @@ impl<'a> Op<'a> {
                 Op::LockNewest(key, mode, row)
             }
             13 => Op::Tail(take_bound(b)?, take_bound(b)?, Wire::take(b)?),
+            14 => {
+                let (view, n) = (Wire::take(b)?, usize::take(b)?);
+                let keys = (0..n).map(|_| take_key(b)).collect::<Option<Vec<_>>>()?;
+                Op::Reads(view, Cow::Owned(keys))
+            }
             _ => return None,
         })
     }

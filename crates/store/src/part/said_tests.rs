@@ -36,6 +36,7 @@ fn an_operation_is_of_its_part_s_database() {
         let (i, e) = (Bound::Included(&ours[..]), Bound::Excluded(&ours[..]));
         let mut all = vec![
             is_of(&Op::Read(now, a)),
+            is_of(&Op::Reads(now, vec![b, a].into())),
             is_of(&Op::Latest(a)),
             is_of(&Op::Wrote(a)),
             is_of(&Op::LockObject(a, mode)),
@@ -70,6 +71,8 @@ fn an_operation_is_of_its_part_s_database() {
     assert!(!of(&theirs, &ours).iter().any(|of| *of));
     assert!(!is_of(&scan(Bound::Unbounded, Bound::Unbounded, None)));
     assert!(is_of(&Op::Holds));
+    let many = |n| is_of(&Op::Reads(now, vec![&ours[..]; n].into()));
+    assert!(many(LOOKUPS) && !many(LOOKUPS + 1));
 }
 
 #[test]

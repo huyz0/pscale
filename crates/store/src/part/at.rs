@@ -9,7 +9,7 @@ use pscale_txn::{Current, Insert, LockMode, RowOp, RowOps, TxnError, View, fits}
 use super::said::{Op, Point, Rows, ScanOf, take_some};
 use super::{Across, Part};
 use crate::txn::Txn;
-use crate::{Chunk, StoreError};
+use crate::{Chunk, LOOKUPS, StoreError};
 
 /// How many row operations go to another node at once, and about how many bytes of them.
 const ROWS_AT_ONCE: usize = 1_024;
@@ -42,6 +42,37 @@ impl At<'_> {
                 Part::There(p) => {
                     let row = p.send(now, Op::Read(view, key)).answer().await?;
                     Ok(f(row_of(&row)?))
+                }
+            }
+        };
+        self.txn.fails(r.await)
+    }
+
+    /// [`Txn::read_many`], in one message to another node.
+    pub async fn read_many(
+        &self,
+        view: View,
+        keys: &[&[u8]],
+        chunk: &mut Chunk,
+    ) -> Result<usize, StoreError> {
+        let Some((a, part)) = self.part.as_ref().filter(|_| !keys.is_empty()) else {
+            return self.txn.read_many(view, keys, chunk).await;
+        };
+        let (now, view) = (a.state().now, view.into());
+        let r = async {
+            match part {
+                Part::Here(p) => {
+                    p.follow(now).await?;
+                    p.read_many(view, keys, chunk).await
+                }
+                Part::There(p) => {
+                    let keys = &keys[..keys.len().min(LOOKUPS)];
+                    let said = p.send(now, Op::Reads(view, keys.into())).answer().await?;
+                    let mut b = &said[..];
+                    chunk.restart();
+                    let looked = usize::take(&mut b).filter(|n| (1..=keys.len()).contains(n));
+                    let looked = looked.filter(|_| chunk.fill_with(b).is_some());
+                    looked.ok_or(StoreError::Txn(TxnError::NoSuchTxn))
                 }
             }
         };

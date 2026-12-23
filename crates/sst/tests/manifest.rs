@@ -4,9 +4,9 @@ mod common;
 
 use common::*;
 use proptest::prelude::*;
+use pscale_sst::Lookup;
 use pscale_sst::codec::Codec;
 use pscale_sst::manifest::{MAX_HEAT_HINTS, SealedRange, SstEntry, SstSet, sorted_files};
-use pscale_sst::reader::Lookup;
 use pscale_sst::{Error, KeyRange, Kind, RangeTombstone, Sst, SstMeta, WriterOptions};
 
 /// A bound over the test alphabet in one of two databases, or the empty key.

@@ -7,10 +7,10 @@ use common::*;
 use pscale_sst::codec::Codec;
 use pscale_sst::merge;
 use pscale_sst::meta::HEADER_LEN;
-use pscale_sst::reader::{self, Lookup};
 use pscale_sst::ribbon::{self, Filter};
 use pscale_sst::scan::{Scan, ScanSpec};
 use pscale_sst::{KeyRange, Kind, RangeTombstone, Result, Sst};
+use pscale_sst::{Lookup, reader};
 
 /// Everything a cold reader can learn from the object: open, every key's lookup, a full scan.
 fn read_all(bytes: Bytes, probes: &[Vec<u8>]) -> Result<(Vec<Lookup>, Vec<merge::Version>)> {

@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -86,6 +86,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time, through a pager of pscale's own |
 | OQ-73 | **How far a row is read:** rows are read where the store holds them, up to the last wanted column and a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
 | OQ-74 | **The ways to a few rows:** an index is read for several keys at once, in its order from either end, and by a join that finds one side small while it runs; prepared plans are shared by a database's sessions; a busy session waits in a thread of its own while such sessions are at most two for each core |
+| OQ-75 | **Rows are looked up 64 keys at a time** by index scans and joins by key: each step is done for all keys before the next, so waits for memory and for the object store overlap. The first batch is 8 keys, or what a `LIMIT` wants |
 
 ## Detail
 
@@ -3557,3 +3558,41 @@ choose plans by. Which ways to the rows does it need, who chooses them, and when
 **Reopen if:** a join by an index with few distinct keys shows as slower than a scan (a key may find any number of rows, and only
 the number of keys is bounded; then statistics, or a bound on the rows); a shared machine runs more than two busy sessions
 a core, where a higher `--own-threads` wins on lookups; a cluster's sessions, which stay on shared threads now, are measured on shared cores.
+
+### OQ-75: how the rows of many keys are looked up
+
+**Question.** A lookup by key is a few waits that depend on each other: the filter, the index, the block's head table, the row. In
+memory they are cache misses, and cold they are rounds of requests. An index scan and a join by key do thousands of
+lookups. Should they overlap, and at which layer?
+
+**Decision**
+- **Below the executor, step by step.** `Sst::get_many` takes each step for all keys and starts the loads of the next. The
+  executor keeps its row at a time and sees only a cursor that is faster.
+- **At most 64 keys.** In memory a batch of 2 or 3 gains nothing, one of 8 costs a quarter less a row and one of 64 half;
+  cold, more keys share a GET. A single key is read as before. A batch reads
+  and holds 2.5 MiB of blocks of one file, 8 MiB of all, and gives 2 MiB of rows, or one block and one row if they are longer: it
+  answers for the first of its keys, and the caller asks again for the others.
+- **Batches grow:** 8 keys, 32, then 64, as a cursor does not know when its reader stops. If a `LIMIT` says how many rows it wants, that is the
+  first batch. Long rows make it smaller. What a batch holds, with the pages its rows lie in, is reserved from the statement's memory.
+- **What is at hand is settled first,** the newest file before the others. Then the keys that need a read ask all files
+  that may have them at once, as one cold lookup does. So a cold key costs the others no request, and a cold batch keeps to three rounds.
+- **Another node gets the keys in one message** and answers with the rows in one, so its reads are together too.
+- **A batch conflicts as its reads would.** Under `SERIALIZABLE` each key looked up is a read of the transaction, also one whose
+  row the reader never took: up to a batch more than one by one, as a scan reads a chunk ahead.
+- **No switch.** No measured shape of row got slower.
+
+**Evidence** (`[code]`, provisional): 1.4 to 2.5 times as fast as one by one over six shapes of row, 2.6 to 5.3 times Postgres's nested loop
+over its primary key; 60 cold keys took 3 GETs, and 23 or 68 one by one.
+Through the server a range of an index took 0.54 of its CPU time before, a join by primary key 0.69; rows in memory cost the same as before ([numbers](milestones/M2/speed/numbers.md)).
+
+**Not chosen**
+- *Coroutines, one lookup each, resumed in turn:* the same overlap, but with a future's state for each key and a switch at each
+  step `[est]`, and requests of different keys would not join in one GET.
+- *A thread for each few keys:* that spends cores, and helps one query at the expense of others.
+- *Sorting the keys of an index scan:* neighbours would share blocks, but rows must come in the index's order. A bitmap scan, as
+  Postgres has, is the planner's to choose.
+
+**Open:** a join to a secondary index is at half of Postgres's speed, as each key is still a scan of the index of its own.
+
+**Reopen if:** an executor that takes batches of rows
+could use more than 64 at once.

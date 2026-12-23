@@ -119,7 +119,7 @@ impl Out for HeapOut {
 /// Decoded sections of one object.
 pub trait Sections: Sync {
     /// A decoded section; a cache's page guard, which the reader drops before it yields.
-    type Page: AsRef<[u8]> + Send + Sync;
+    type Page: AsRef<[u8]> + Clone + Send + Sync;
 
     /// The object's last `len` bytes, raw (to open the SST from its footer).
     fn read_suffix(&self, len: u32) -> impl Future<Output = Result<Bytes>> + Send;
@@ -265,6 +265,10 @@ impl<S: Sections<Page = Bytes>> Sections for Memo<S> {
 
     async fn read_suffix(&self, len: u32) -> Result<Bytes> {
         self.inner.read_suffix(len).await
+    }
+
+    fn hit(&self, h: Handle) -> Option<Bytes> {
+        self.lock().get(&h.offset).cloned()
     }
 
     async fn pages(&self, db: u64, handles: &[Handle], decode: &Decode<'_>) -> Result<Vec<Bytes>> {

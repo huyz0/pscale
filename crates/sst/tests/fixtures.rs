@@ -11,9 +11,9 @@ use bytes::Bytes;
 use common::*;
 use pscale_sst::codec::Codec;
 use pscale_sst::manifest::{SstEntry, SstSet};
-use pscale_sst::reader::{self, Lookup};
 use pscale_sst::ribbon::{self, Filter};
 use pscale_sst::{KeyRange, Kind, RangeTombstone, Sst, SstMeta, WriterOptions};
+use pscale_sst::{Lookup, reader};
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
 
