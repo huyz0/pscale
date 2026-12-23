@@ -10,7 +10,7 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use super::order::{Key, compare_at, sort_rows};
-use super::{BoxedOp, Context, OUT_ROWS, Operator};
+use super::{BoxedOp, Context, Cut, OUT_ROWS, Operator};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::Result;
 use crate::eval::{Val, broadcast, eval};
@@ -49,14 +49,8 @@ pub struct Sort {
 }
 
 impl Sort {
-    /// Sorts `input` by `keys`; with `bound`, only the first `bound` rows
-    /// in order are needed.
-    pub fn new(
-        input: BoxedOp,
-        keys: Vec<SortKey>,
-        bound: Option<u64>,
-        budget: &MemoryBudget,
-    ) -> Sort {
+    /// Sorts `input` by `keys`.
+    pub fn new(input: BoxedOp, keys: Vec<SortKey>, budget: &MemoryBudget) -> Sort {
         let schema = Arc::clone(input.schema());
         let mut computed = schema.len();
         let key_at = keys
@@ -72,7 +66,7 @@ impl Sort {
         Sort {
             input,
             keys,
-            bound,
+            bound: None,
             schema,
             reservation: budget.reservation(),
             work: budget.reservation(),
@@ -164,6 +158,17 @@ impl Sort {
                 self.order.truncate(bound as usize);
                 self.compact()?;
                 self.threshold = Some(self.kept - 1);
+                // Another key could fail on a row that is not wanted, and has to.
+                let plain = self.keys.iter().all(|k| matches!(k.expr, Expr::Column(_)));
+                if let Expr::Column(column) = self.keys[0].expr
+                    && plain
+                {
+                    self.input.cut(Cut {
+                        column,
+                        key: self.keys[0].clone(),
+                        last: self.rows[column].gather(&[self.kept as u32 - 1]),
+                    });
+                }
             }
         }
         Ok(())
@@ -201,6 +206,10 @@ impl Sort {
 impl Operator for Sort {
     fn schema(&self) -> &Arc<Schema> {
         &self.schema
+    }
+
+    fn bound(&mut self, rows: u64) {
+        self.bound = Some(rows);
     }
 
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {

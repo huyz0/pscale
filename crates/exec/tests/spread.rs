@@ -89,6 +89,7 @@ fn plans(t: &TableRef, u: &TableRef) -> Vec<(String, PhysicalPlan)> {
         JoinKind::Left,
         JoinKind::Semi,
         JoinKind::Anti,
+        JoinKind::NotIn,
     ] {
         let hash = P::HashJoin {
             left: Box::new(filter.clone()),
@@ -104,7 +105,10 @@ fn plans(t: &TableRef, u: &TableRef) -> Vec<(String, PhysicalPlan)> {
             predicate: Some(Expr::Column(0).binary(BinaryOp::Eq, Expr::Column(2))),
         };
         all.push((format!("{kind:?} hash join"), hash));
-        all.push((format!("{kind:?} nested loop"), nested));
+        // `NOT IN` is a hash join only.
+        if kind != JoinKind::NotIn {
+            all.push((format!("{kind:?} nested loop"), nested));
+        }
     }
     all.push(("filter".into(), filter));
     all.push(("project".into(), project));

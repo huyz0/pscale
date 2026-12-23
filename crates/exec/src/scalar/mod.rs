@@ -39,6 +39,7 @@ pub mod net;
 mod net_in;
 mod net_out;
 pub mod numeric;
+mod numeric_as;
 mod numeric_in;
 pub(crate) mod numeric_log;
 pub mod ops;

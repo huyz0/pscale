@@ -3,12 +3,12 @@
 use std::sync::Arc;
 
 use super::basic::{filter_or_defer, place, reset};
-use super::{BoxedOp, Context, KeyEnd, Known, OUT_ROWS, Operator, Part, RowCursor};
+use super::{BoxedOp, Context, Cut, KeyEnd, Known, OUT_ROWS, Operator, Part, RowCursor};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::expr::Expr;
 use crate::plan::{IndexRef, KeyBound, TableRef};
-use crate::row::Decoder;
+use crate::row::{Decoder, Late};
 use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Schema};
 
@@ -42,8 +42,8 @@ enum Rows {
 impl Rows {
     fn next(&mut self, decoder: &mut Decoder, cols: &mut [Column]) -> Result<bool> {
         match self {
-            // A cursor's rows are decoded a batch at a time by
-            // `Decoder::rows`; this one-row path reads the rest of none.
+            // A cursor's rows are read many at a time; this one-row
+            // path reads the rest of none.
             Rows::Cursor(_) | Rows::None => Ok(false),
             Rows::One(row) => {
                 let r = decoder.row(row, cols);
@@ -52,6 +52,12 @@ impl Rows {
             }
         }
     }
+}
+
+/// What reads row values.
+enum Reader {
+    Many(Box<Late>),
+    One(Decoder),
 }
 
 /// The values of a key prefix, `None` if one is null.
@@ -92,11 +98,15 @@ pub struct Scan {
     access: Access,
     /// What is left to read, once opened.
     rows: Rows,
-    /// Reads the table's row values, planned when the scan opens.
-    decoder: Option<Decoder>,
+    /// Reads the table's row values, planned when the scan opens: many, or a primary key's.
+    reader: Option<Reader>,
+    /// By the table's columns: whether the filter reads it.
+    tested: Vec<bool>,
     /// The table's columns, refilled per batch (unread ones stay empty).
     cols: Vec<Column>,
     sel: Vec<u32>,
+    /// The rows a sort above still wants, by a column of the table.
+    cut: Option<Cut>,
     /// An error held back until more rows are asked for.
     pending: Option<ExecError>,
     /// It has its rows from [`Operator::feed`] only.
@@ -116,10 +126,12 @@ impl Scan {
         let table = table.into();
         let mut wanted = vec![false; table.columns.len()];
         projection.iter().for_each(|&i| wanted[i] = true);
+        let mut tested = vec![false; table.columns.len()];
         if let Some(f) = &filter {
             f.visit(&mut |x| {
                 if let Expr::Column(i) = x {
                     wanted[*i] = true;
+                    tested[*i] = true;
                 }
             });
         }
@@ -131,9 +143,11 @@ impl Scan {
             wanted,
             access,
             rows: Rows::None,
-            decoder: None,
+            reader: None,
+            tested,
             cols: Vec::new(),
             sel: Vec::new(),
+            cut: None,
             pending: None,
             copy: false,
         }
@@ -179,9 +193,14 @@ impl Scan {
             .table
             .columns
             .iter()
-            .map(|f| Column::with_capacity(f.ty, capacity))
+            .zip(&self.wanted)
+            .map(|(f, w)| Column::with_capacity(f.ty, if *w { capacity } else { 0 }))
             .collect::<Result<_>>()?;
-        self.decoder = Some(Decoder::new(&self.table.columns, &self.wanted)?);
+        let columns = &self.table.columns;
+        self.reader = Some(match self.rows {
+            Rows::One(_) => Reader::One(Decoder::new(columns, &self.wanted)?),
+            _ => Reader::Many(Box::new(Late::new(columns, &self.wanted, &self.tested))),
+        });
         Ok(())
     }
 }
@@ -196,39 +215,41 @@ impl Operator for Scan {
             return Err(e);
         }
         cx.check()?;
-        if self.decoder.is_none() {
+        if self.reader.is_none() {
             if self.copy {
                 self.plan(OUT_ROWS)?;
             } else {
                 self.open(cx)?;
             }
         }
-        let Some(decoder) = self.decoder.as_mut() else {
-            unreachable!("opened above")
-        };
-        decoder.restart();
-        self.cols
-            .iter_mut()
-            .zip(&self.wanted)
-            .filter(|(_, w)| **w)
-            .for_each(|(c, _)| reset(c));
-        let mut n = 0;
-        if let Rows::Cursor(c) = &mut self.rows {
-            let (got, end) = decoder.rows(c.as_mut(), &mut self.cols, OUT_ROWS)?;
-            n = got;
-            if end {
-                self.rows = Rows::None;
+        let n = match self.reader.as_mut() {
+            Some(Reader::Many(rows)) => {
+                let Rows::Cursor(c) = &mut self.rows else {
+                    return Ok(false);
+                };
+                let (n, end) = rows.fill(c.as_mut(), OUT_ROWS)?;
+                if end {
+                    self.rows = Rows::None;
+                }
+                // A filter's columns first: the others may be read of few rows.
+                let all = self.filter.is_none() && self.cut.is_none();
+                rows.first(&mut self.cols, |c| all || self.tested[c])?;
+                n
             }
-        }
-        while n < OUT_ROWS && self.rows.next(decoder, &mut self.cols)? {
-            n += 1;
-        }
-        decoder.finish(&mut self.cols);
+            Some(Reader::One(decoder)) => {
+                let columns = self.cols.iter_mut().zip(&self.wanted);
+                columns.filter(|(_, w)| **w).for_each(|(c, _)| reset(c));
+                let one = self.rows.next(decoder, &mut self.cols)?;
+                decoder.finish(&mut self.cols);
+                usize::from(one)
+            }
+            None => unreachable!("opened above"),
+        };
         if n == 0 {
             return Ok(false);
         }
-        let mut sel = None;
-        if let Some(f) = &self.filter {
+        let (mut sel, mut n) = (None, n);
+        if self.filter.is_some() || self.cut.is_some() {
             // The filter reads the table's columns by ordinal; unread ones
             // are empty and never touched.
             let view = Batch {
@@ -236,17 +257,34 @@ impl Operator for Scan {
                 len: n,
                 sel: None,
             };
-            let r = filter_or_defer(
-                f,
-                &view,
-                Sel::All(n),
-                &cx.env,
-                &mut self.sel,
-                &mut self.pending,
-            );
+            let (env, kept) = (&cx.env, &mut self.sel);
+            let r = self.filter.as_ref().map_or(Ok(()), |f| {
+                filter_or_defer(f, &view, Sel::All(n), env, kept, &mut self.pending)
+            });
             self.cols = view.columns;
             r?;
-            sel = Some(std::mem::take(&mut self.sel));
+            if let Some(cut) = &self.cut {
+                let all = self.filter.is_none();
+                cut.keep(&self.cols[cut.column], n, &mut self.sel, all);
+            }
+            if let Some(Reader::Many(rows)) = &mut self.reader {
+                let kept = self.sel.len();
+                let few = kept * 4 < n * 3;
+                rows.rest(&mut self.cols, (&self.sel, n), few, |c| !self.tested[c])?;
+                if few {
+                    for &c in &self.projection {
+                        if self.tested[c] && self.cols[c].len() == n {
+                            self.cols[c].keep(&self.sel);
+                        }
+                    }
+                    n = kept;
+                }
+                if n != kept {
+                    sel = Some(std::mem::take(&mut self.sel));
+                }
+            } else {
+                sel = Some(std::mem::take(&mut self.sel));
+            }
         }
         place(out, &mut self.cols, &self.projection, n)?;
         if let Some(s) = sel {
@@ -256,6 +294,18 @@ impl Operator for Scan {
             out.sel = None;
         }
         Ok(true)
+    }
+
+    fn cut(&mut self, mut cut: Cut) {
+        if let (Some(Reader::Many(rows)), Some(&c)) =
+            (&mut self.reader, self.projection.get(cut.column))
+        {
+            cut.column = c;
+            if !std::mem::replace(&mut self.tested[c], true) {
+                **rows = Late::new(&self.table.columns, &self.wanted, &self.tested);
+            }
+            self.cut = Some(cut);
+        }
     }
 
     fn fork(&self, known: &Known) -> Option<BoxedOp> {
@@ -270,9 +320,11 @@ impl Operator for Scan {
                 wanted: self.wanted.clone(),
                 access: Access::All,
                 rows: Rows::None,
-                decoder: None,
+                reader: None,
+                tested: self.tested.clone(),
                 cols: Vec::new(),
                 sel: Vec::new(),
+                cut: self.cut.clone(),
                 pending: None,
                 copy: true,
             }) as BoxedOp

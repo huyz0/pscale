@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -84,6 +84,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-70 | **One query on several cores:** it starts on its own thread; after about a millisecond, and only while cores are idle, its scan is cut into parts that **helper threads** take, one for each core but one, in the lowest scheduling class; a helper gives its core back after any batch, and cores are kept for short statements while those come and go. The answer is that of one thread |
 | OQ-71 | **What a written row costs:** everything open transactions do to a key is in one hash table, looked up once a row; a transaction's writes are a plain list, put in key order only if it scans; rows reach the engine many at a time |
 | OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time, through a pager of pscale's own |
+| OQ-73 | **How far a row is read:** rows are put side by side up to the last wanted column and read a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
 
 ## Detail
 
@@ -3368,3 +3369,55 @@ independent reviews refused two earlier shapes of it `[code]`:
 **Reopen if:** `userfaultfd` is forbidden on the platform pscale is offered on; or, once built, a cold search over 10 segments needs over
 two rounds to its candidates; or a fault costs over 50 µs beyond the device's read; or heads take over a tenth of the memory of
 databases that use search.
+
+### OQ-73: how far a row is read, and what is done a batch at a time
+
+**Question.** The operators were at least twice as fast as Postgres 17 on the queries they were measured with
+(AC-72): narrow rows of integers. Which other shapes of data and query are slow, and what do they need?
+
+**Decision**
+- **One benchmark over many shapes:** `crates/sql/benches/shapes`, some 180 statements over tables narrow and wide,
+  with few and many nulls, skew, long strings, UTF-8 and documents of three sizes, against the same rows in Postgres
+  (`scripts/shapes-vs-pg.sh`). Its source hands rows out in chunks of 64 KiB, as the store does.
+- **Rows are read a column at a time** (`row/block.rs`). The rows of a batch, at most 256 KiB, are copied next to each other
+  up to the last wanted column, with the place of each wanted value; a column is then one loop over places. Strings go
+  straight to where their column keeps them, and all of a batch are checked as UTF-8 at once.
+- **The columns that decide come first** (`row/late.rs`). Where a filter leaves enough columns behind it, a row is walked
+  only as far as the filter reads and put aside; the rest is read of the rows it keeps. While a filter
+  keeps most rows, each is walked once.
+- **A sort that keeps its first rows tells the scan its last one** (`Operator::cut`): the scan drops rows whose first key sorts
+  after it before reading their other columns. An operator that computes anything takes no notice, as
+  Postgres would raise the errors of rows that are not among the first too.
+- **What is behind the last wanted column is not looked at,** so damage there is not noticed by that query. The store's
+  checksums find damage to a file; this check only found faults of our own.
+- **`NOT IN (SELECT ..)` is a join kind** (`JoinKind::NotIn`): a hash join that keeps a row if the other side is
+  empty, or if its key is not null, matches nothing, and the other side has no null key. As an anti join on
+  `(a = b) IS NOT FALSE` it could not be hashed, and compared every pair.
+- **Join keys of different integer types, and expressions, are hashed** after the cast that their comparison makes.
+- **The first match of each row of a batch is looked for in steps over all of them** (`ops/join/seek.rs`), so the reads
+  of a large table wait side by side. A semi, anti or `NOT IN` join without a residual condition is done with that.
+- **`= ANY` or `= ALL` of an array of a few columns, constants or parameters is a chain** of comparisons, and
+  a list of constants or parameters stays an array that is made once; so a query sent as text, whose literals the
+  plan cache turns into parameters, runs like one with constants.
+- **Numerics and intervals sort by a `u64`** as integers and floats do. `md5` digests eight strings at once, `LIKE` and `ILIKE`
+  look through all strings of a batch with one search, and casts between text and numbers run by column.
+
+**Evidence** (four shared cores, both servers by turns, best of each, provisional; `[code]`)
+- 183 statements, Postgres's time over pscale's. Before: 27 of the first 171 under 1x, 84 from 1x to 2x, 60 past it. After: 1, 70 and 112.
+  The one is `SELECT *` of 40 columns sorted on two (0.41x): pscale makes every column into values, while Postgres under
+  `EXPLAIN ANALYZE` moves rows it never takes apart.
+- Ratios before and after: a filter that keeps 1% of rows of 40 columns 0.28 and 1.25; `md5` of long strings 0.9 and 2.7; `ILIKE`
+  1.5 and 2.7; numerics sorted 1.34 and 4.55; `= ANY` of an array of columns 0.84 and 4.0; `text` to `integer` 0.8 and 1.9;
+  whole rows under `ORDER BY .. LIMIT 10` 0.93 and 1.47.
+- `NOT IN` over a large table did not end; it now takes 17 ms, 2.8 times as fast as Postgres's hashed subplan. A join of `int4` with `int8` took minutes and
+  takes 43 ms. Lookups in steps: semi joins 1.43 and 2.53, joins on unique keys 1.48 and 2.75, on text 1.48 and 2.08.
+- The lowest that remain (1.1 to 1.3) read 40 columns or small `jsonb` values: copying rows is most of what is left.
+
+**Not chosen**
+- *Prefetching the next rows of a scan:* they are in the cache already, as the store copies them out of its pages. It needed
+  `unsafe` and gained nothing.
+- *Always reading the filter's columns first:* under 12 narrow columns the second walk costs more than it saves.
+- *A sort's cut-off through expressions:* it would hide errors that Postgres raises.
+
+**Reopen if:** the store hands out batches of rows that stay where they are, which would save the copy into the block, now the largest single
+part of most scans.

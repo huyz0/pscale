@@ -208,6 +208,11 @@ impl ArrayOp {
         {
             return v;
         }
+        if let ArrayOp::Build { nested: false } = self
+            && let Some(v) = build::fast(args, ty, n, sel, env)
+        {
+            return v;
+        }
         call::batch(self, args, ty, n, sel, env)
     }
 

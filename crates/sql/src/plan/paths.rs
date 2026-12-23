@@ -2,22 +2,24 @@
 //! `create_index_paths` and `hash_inner_and_outer` would offer them: a scan whose filter fixes
 //! the whole primary key by equality reads one row by key; one whose filter fixes a prefix of an
 //! index's columns by equality, optionally followed by a range on the next column, reads that
-//! index range; a join whose condition equates a column of each side hashes the inner side.
+//! index range; a join whose condition equates a value of each side hashes the inner side
+//! (`super::hashkeys`).
 //! The conjuncts used as keys or bounds leave the filter; the rest keep their order.
 
 use std::collections::BTreeMap;
 
 use pscale_exec::expr::{BinaryOp, Expr as X};
-use pscale_exec::plan::{IndexRef, JoinKind, KeyBound, PhysicalPlan as P};
+use pscale_exec::plan::{IndexRef, KeyBound, PhysicalPlan as P};
 use pscale_exec::types::{Field, TypeKind};
 
 use super::PlanSettings;
+use super::hashkeys::hashed;
 
 /// The indexes of each table, the primary key's first, the plan scans, by table id.
 pub(crate) type Indexes = BTreeMap<u64, Vec<IndexRef>>;
 
 /// The conjuncts of a predicate, in order.
-fn conjuncts(e: X) -> Vec<X> {
+pub(super) fn conjuncts(e: X) -> Vec<X> {
     match e {
         X::And(v) => v,
         e => vec![e],
@@ -25,7 +27,7 @@ fn conjuncts(e: X) -> Vec<X> {
 }
 
 /// The predicate of the remaining conjuncts, or none.
-fn and(mut v: Vec<X>) -> Option<X> {
+pub(super) fn and(mut v: Vec<X>) -> Option<X> {
     match v.len() {
         0 => None,
         1 => v.pop(),
@@ -54,7 +56,7 @@ fn flip(op: BinaryOp) -> Option<BinaryOp> {
 
 /// The column whose values `e` has, and orders as: the column itself, or it as the type whose
 /// operators its own has: a `cidr` as an `inet`, a `varchar` or a `name` as `text`.
-fn column(e: &X, cols: &[Field]) -> Option<usize> {
+pub(super) fn column(e: &X, cols: &[Field]) -> Option<usize> {
     let (c, to) = match e {
         X::Column(c) => (*c, None),
         X::Cast { arg, to } => match arg.as_ref() {
@@ -206,80 +208,13 @@ fn scan_path(p: P, indexes: &Indexes) -> P {
 }
 
 /// The conjuncts not in `used`, in order.
-fn keep(parts: Vec<X>, used: &[usize]) -> Vec<X> {
+pub(super) fn keep(parts: Vec<X>, used: &[usize]) -> Vec<X> {
     parts
         .into_iter()
         .enumerate()
         .filter(|(i, _)| !used.contains(i))
         .map(|(_, e)| e)
         .collect()
-}
-
-/// A nested-loop join whose condition equates a column of each side, as a hash join.
-fn join_path(p: P) -> P {
-    let P::NestedLoopJoin {
-        left,
-        right,
-        kind,
-        predicate: Some(pred),
-    } = p
-    else {
-        return p;
-    };
-    let (Ok(l), Ok(r)) = (left.schema(), right.schema()) else {
-        return P::NestedLoopJoin {
-            left,
-            right,
-            kind,
-            predicate: Some(pred),
-        };
-    };
-    let lw = l.len();
-    let both: Vec<Field> = l.iter().chain(r.iter()).cloned().collect();
-    let parts = conjuncts(pred);
-    let mut keys = Vec::new();
-    let mut used = Vec::new();
-    for (i, e) in parts.iter().enumerate() {
-        if let X::Binary {
-            op: BinaryOp::Eq,
-            left: a,
-            right: b,
-        } = e
-            && let (Some(a), Some(b)) = (column(a, &both), column(b, &both))
-        {
-            let (a, b) = if a < lw && b >= lw {
-                (a, b - lw)
-            } else if b < lw && a >= lw {
-                (b, a - lw)
-            } else {
-                continue;
-            };
-            if l[a].ty.same_kind(r[b].ty) {
-                keys.push((X::Column(a), X::Column(b)));
-                used.push(i);
-            }
-        }
-    }
-    if keys.is_empty()
-        || !matches!(
-            kind,
-            JoinKind::Inner | JoinKind::Left | JoinKind::Semi | JoinKind::Anti
-        )
-    {
-        return P::NestedLoopJoin {
-            left,
-            right,
-            kind,
-            predicate: and(parts),
-        };
-    }
-    P::HashJoin {
-        left,
-        right,
-        kind,
-        keys,
-        residual: and(keep(parts, &used)),
-    }
 }
 
 /// Chooses access paths and join methods throughout `p`, inputs first.
@@ -293,7 +228,7 @@ pub(crate) fn choose(p: P, indexes: &Indexes, settings: &PlanSettings) -> P {
         p
     };
     if settings.hashjoin || !settings.nestloop {
-        join_path(p)
+        hashed(p)
     } else {
         p
     }

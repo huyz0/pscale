@@ -4,6 +4,7 @@ use crate::batch::{Batch, Bitmap, Charge, Column, Sel, Values};
 use crate::error::SqlState;
 use crate::scalar::cast::parse;
 use crate::scalar::eval::Env;
+use crate::testgen::{Rng, random_batch};
 use crate::types::{Datum, Numeric, SqlType};
 
 #[test]
@@ -217,5 +218,51 @@ fn a_column_cut_short_has_its_first_rows() {
         }
         cut.truncate(2);
         assert_eq!(cut, short);
+    }
+}
+
+/// Any ascending choice of rows, of a column of each type.
+#[test]
+fn a_column_keeps_the_rows_chosen() {
+    for seed in 0..60 {
+        let mut rng = Rng::new(seed);
+        let n = rng.below(200) as usize;
+        let (_, batch) = random_batch(&mut rng, n);
+        let some = 1 + rng.below(4);
+        let rows: Vec<u32> = (0..n as u32).filter(|_| rng.chance(some)).collect();
+        for c in &batch.columns {
+            let mut kept = c.clone();
+            kept.keep(&rows);
+            assert_eq!(kept.len(), rows.len());
+            let want: Vec<Datum> = rows.iter().map(|&r| c.datum(r as usize)).collect();
+            let got: Vec<Datum> = (0..rows.len()).map(|i| kept.datum(i)).collect();
+            assert_eq!(format!("{got:?}"), format!("{want:?}"), "seed {seed}");
+        }
+    }
+}
+
+/// Lengths about a word's end, whatever was there; what is dropped does not come back.
+#[test]
+fn a_bitmap_is_refilled_and_cut() {
+    let bit = |i: usize| i.is_multiple_of(3) || i > 60;
+    let first = |n: usize| {
+        let mut b = Bitmap::default();
+        (0..n).for_each(|i| b.push(bit(i)));
+        b
+    };
+    let mut b = Bitmap::all_set(300);
+    for len in [0, 1, 63, 64, 65, 128, 130] {
+        b.refill((0..len).map(bit));
+        assert_eq!(b, first(len));
+        for cut in [0, 1, 62, 64, 65, 127, 128, 200] {
+            let mut short = b.clone();
+            short.truncate(cut);
+            let mut want = first(len.min(cut));
+            assert_eq!(short, want, "{len} cut to {cut}");
+            for b in [&mut short, &mut want] {
+                (0..70).for_each(|_| b.push(false));
+            }
+            assert_eq!(short, want, "{len} cut to {cut}");
+        }
     }
 }

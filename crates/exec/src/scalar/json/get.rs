@@ -349,7 +349,7 @@ pub(crate) fn resolvable(text: &[u8]) -> Result<()> {
 }
 
 /// What a path leads to in a `json`: all of it if the path is empty.
-fn look<'a>(text: &'a [u8], path: &impl Path) -> Result<Option<&'a [u8]>> {
+pub(crate) fn look<'a>(text: &'a [u8], path: &impl Path) -> Result<Option<&'a [u8]>> {
     resolvable(text)?;
     if path.levels() > 0 {
         return Ok(find(text, path));

@@ -135,6 +135,7 @@ fn query_sql(c: &Case, kind: JoinKind) -> String {
         JoinKind::Left => format!("{select} LEFT JOIN r ON {on}"),
         JoinKind::Semi => format!("{select} WHERE EXISTS (SELECT 1 FROM r WHERE {on})"),
         JoinKind::Anti => format!("{select} WHERE NOT EXISTS (SELECT 1 FROM r WHERE {on})"),
+        JoinKind::NotIn => unreachable!("not one of the kinds drawn"),
     }
 }
 

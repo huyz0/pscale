@@ -6,8 +6,10 @@
 //! on `(key, row number)`, which is stable because row numbers are
 //! distinct, and runs of equal first keys are then sorted with the
 //! comparator on the rest of the keys, or on all if a part of the first
-//! was left out. A `numeric`, an `interval`, a `jsonb` or an array as the first key
-//! uses the comparator throughout.
+//! was left out. A `jsonb` or an array as the first key uses the comparator throughout.
+
+#[path = "order_numeric.rs"]
+mod numeric_keys;
 
 use std::cmp::Ordering;
 
@@ -160,6 +162,13 @@ pub(super) fn normalized(
             if longest > 8 || c.ty.kind == TypeKind::Bytea {
                 return Normal::Prefix;
             }
+        }
+        Values::Numeric(v) => return numeric_keys::keys(v, rows, flip, out),
+        Values::Interval(v) => {
+            // A span past 292,000 years is compared as it is.
+            const ENDS: [i128; 2] = [i64::MIN as i128, i64::MAX as i128];
+            fill!(v, |x| (x.span().clamp(ENDS[0], ENDS[1]) as u64) ^ SIGN);
+            return Normal::Prefix;
         }
         _ => return Normal::None,
     }

@@ -187,7 +187,7 @@ pub(super) fn bytes(
 
 /// [`bytes`] for a function that is null on some values: `false`, with
 /// nothing written.
-pub(super) fn some_bytes(
+pub(crate) fn some_bytes(
     ty: TypeKind,
     args: &[Val<'_>],
     n: usize,

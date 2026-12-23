@@ -7,6 +7,17 @@ use crate::batch::BATCH_ROWS;
 use crate::ops::{OUT_ROWS, hash};
 
 impl Join {
+    /// Of the rows selected, which match none of the right's, leaves those of `NOT IN`: a null key
+    /// on either side may be equal to any.
+    pub(super) fn certain(&mut self) {
+        let mut sel = std::mem::take(&mut self.sel);
+        match self.build.null {
+            true => sel.clear(),
+            false => sel.retain(|&l| self.pkey(0).is_valid(l as usize)),
+        }
+        self.sel = sel;
+    }
+
     /// The end of the candidates of the left row at `rows[i]`: its slot's
     /// last position plus one, or, for a nested loop, the right row count.
     fn end(&self, i: usize) -> u32 {
@@ -16,17 +27,6 @@ impl Join {
         } else {
             b.starts[((self.phashes[i] as usize) & (b.starts.len() - 2)) + 1]
         }
-    }
-
-    /// The first candidate position of the left row at `rows[i]`.
-    pub(super) fn first(&self, i: usize) -> u32 {
-        let b = &self.build;
-        let p = if self.right_keys.is_empty() {
-            0
-        } else {
-            b.starts[(self.phashes[i] as usize) & (b.starts.len() - 2)]
-        };
-        if p < self.end(i) { p } else { NONE }
     }
 
     /// The candidate position after `p` of the left row at `rows[i]`.
@@ -67,7 +67,7 @@ impl Join {
             let mut c = if self.chain != NONE {
                 self.chain
             } else {
-                self.first(self.at)
+                self.tried[self.at]
             };
             while c != NONE && self.pl.len() < OUT_ROWS {
                 if self.hit(self.at, c) {
@@ -88,8 +88,7 @@ impl Join {
 
     /// For a semi or anti join: fills `pl`/`pr` with the next matching
     /// right rows of each left row still open (no pair kept, chain not
-    /// done), up to `OUT_ROWS / open` each (one each with no residual, as
-    /// any match decides), each row's pairs together and in chain order;
+    /// done), up to `OUT_ROWS / open` each, each row's pairs together and in chain order;
     /// false when every row is decided.
     pub(super) fn tries(&mut self) -> bool {
         self.pl.clear();
@@ -101,11 +100,7 @@ impl Join {
             if self.open.is_empty() {
                 return false;
             }
-            let each = if self.residual.is_some() {
-                (OUT_ROWS / self.open.len()).max(1)
-            } else {
-                1
-            };
+            let each = (OUT_ROWS / self.open.len()).max(1);
             for n in 0..self.open.len() {
                 if self.pl.len() >= OUT_ROWS {
                     break;

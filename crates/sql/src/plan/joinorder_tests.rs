@@ -23,7 +23,17 @@ fn op(oid: u32, a: u32, b: u32) -> Expr {
 }
 
 fn cond(expr: Expr, rels: u64, sel: f64) -> Cond {
-    Cond { expr, rels, sel }
+    // Column 1 is of the first relation, and so on.
+    let sides = super::sides(
+        &expr,
+        &[vec![1], vec![2], vec![3], vec![4], vec![5], vec![6]],
+    );
+    Cond {
+        expr,
+        rels,
+        sides,
+        sel,
+    }
 }
 
 fn group(rows: &[f64], conds: Vec<Cond>) -> Group {
@@ -71,15 +81,22 @@ fn a_join_costs_a_hash_or_a_nested_loop_by_its_conditions() {
     let want = 100.0 + 10.0 + (100.0 + 15.0) + 10.0;
     check(&g.join(&a, 0b01, &b, 0b10), 10.0, want, "(0 1)");
     check(&g.join(&b, 0b10, &a, 0b01), 10.0, want, "(0 1)");
-    // A comparison or an equality over expressions is joined by a nested loop.
-    for e in [
-        op(LT, 1, 2),
-        Expr::Op {
-            oid: EQ,
-            args: vec![col(1), Expr::Not(Box::new(col(2)))],
-            ty: BOOL,
-        },
-    ] {
+    // An equality of expressions hashes too, if each reads one side.
+    let eq = |a: Expr, b: Expr| Expr::Op {
+        oid: EQ,
+        args: vec![a, b],
+        ty: BOOL,
+    };
+    let not = |e: Expr| Expr::Not(Box::new(e));
+    let g = group(&[100.0, 10.0, 7.0], conds(eq(not(col(2)), col(1))));
+    check(
+        &g.join(&g.leaf(0), 0b01, &g.leaf(1), 0b10),
+        10.0,
+        want,
+        "(0 1)",
+    );
+    // A comparison is joined by a nested loop, and so is an equality with a side that reads both.
+    for e in [op(LT, 1, 2), eq(col(1), Expr::And(vec![col(1), col(2)]))] {
         let g = group(&[100.0, 10.0, 7.0], conds(e));
         let want = 100.0 + 10.0 + 100.0 * 10.0 + 10.0;
         check(

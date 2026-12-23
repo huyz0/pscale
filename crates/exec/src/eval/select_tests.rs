@@ -72,7 +72,7 @@ fn selection_kernels_equal_the_general_path() {
         let some: Vec<u32> = (0..n as u32).filter(|_| rng.chance(2)).collect();
         for sel in [Sel::All(n), Sel::Some(&some)] {
             let mut got = vec![99];
-            if try_select(&e, &b, sel, &mut got) {
+            if try_select(&e, &b, sel, &Env::default(), &mut got) {
                 taken += 1;
                 assert_eq!(got, general(&e, &b, sel), "seed {seed}: {e:?}");
             } else {
@@ -81,6 +81,45 @@ fn selection_kernels_equal_the_general_path() {
         }
     }
     assert!(taken > 1_000, "the kernels took only {taken} cases");
+}
+
+/// The constant as a parameter, an init value that is ready or a cast of one: the same rows. What
+/// is null, or is refused by its cast, is left to the general path.
+#[test]
+fn a_constant_need_not_be_a_literal() {
+    let mut rng = Rng::new(5);
+    let (schema, b) = random_batch(&mut rng, 200);
+    let col = |k: TypeKind| Expr::col(schema.iter().position(|f| f.ty.kind == k).unwrap());
+    let param = |index, ty| Expr::Param { index, ty };
+    let params = [
+        Datum::Int8(3),
+        Datum::Null,
+        Datum::Text("2001-02-03".into()),
+        Datum::Text("soon".into()),
+    ];
+    let env = Env {
+        params: &params,
+        ..Env::default()
+    };
+    let take = |e: &Expr| {
+        let mut out = Vec::new();
+        try_select(e, &b, Sel::All(200), &env, &mut out).then_some(out)
+    };
+    let lit = |value, ty| Expr::Literal { value, ty };
+    let (int8, date) = (TypeKind::Int8, TypeKind::Date);
+    let text = |i| param(i, SqlType::TEXT).cast(SqlType::DATE);
+    for op in OPS {
+        let three = lit(Datum::Int8(3), SqlType::INT8);
+        let want = general(&col(int8).binary(op, three), &b, Sel::All(200));
+        let got = take(&col(int8).binary(op, param(1, SqlType::INT8)));
+        assert_eq!(got, Some(want));
+        let day = lit(Datum::Text("2001-02-03".into()), SqlType::TEXT).cast(SqlType::DATE);
+        let want = general(&col(date).binary(op, day), &b, Sel::All(200));
+        assert_eq!(take(&col(date).binary(op, text(3))), Some(want));
+        assert_eq!(take(&col(int8).binary(op, param(2, SqlType::INT8))), None);
+        assert_eq!(take(&col(date).binary(op, text(2))), None);
+        assert_eq!(take(&col(date).binary(op, text(4))), None);
+    }
 }
 
 #[test]
@@ -122,6 +161,9 @@ fn shapes_the_kernels_refuse() {
     ];
     for e in &refused {
         let mut out = Vec::new();
-        assert!(!try_select(e, &b, Sel::All(10), &mut out), "{e:?}");
+        assert!(
+            !try_select(e, &b, Sel::All(10), &Env::default(), &mut out),
+            "{e:?}"
+        );
     }
 }

@@ -177,14 +177,14 @@ fn an_equality_hashes_whichever_side_each_column_is_written() {
 }
 
 #[test]
-fn not_in_hashes_exactly_when_both_sides_are_provably_never_null() {
-    let hashes = |sql: &str| match body(sql, PlanSettings::default()) {
+fn not_in_is_an_anti_join_exactly_when_both_sides_are_provably_never_null() {
+    let plain = |sql: &str| match body(sql, PlanSettings::default()) {
         P::HashJoin {
             kind: pscale_exec::plan::JoinKind::Anti,
             ..
         } => true,
-        P::NestedLoopJoin {
-            kind: pscale_exec::plan::JoinKind::Anti,
+        P::HashJoin {
+            kind: pscale_exec::plan::JoinKind::NotIn,
             ..
         } => false,
         p => panic!("{sql}: {p:?}"),
@@ -211,10 +211,9 @@ fn not_in_hashes_exactly_when_both_sides_are_provably_never_null() {
         ("select x from u where x is not null and y = 'a'", true),
     ] {
         let sql = format!("select a from t where a not in ({sub})");
-        assert_eq!(hashes(&sql), want, "{sql}");
+        assert_eq!(plain(&sql), want, "{sql}");
     }
-    // Cast operands cannot hash, but a cast keeps a never-null operand never null, and
-    // `count` is never null: the test stays plain rather than `IS NOT FALSE`.
+    // A cast keeps a never-null operand never null, and `count` is never null.
     for (sql, plain) in [
         (
             "select a from t where a::int8 not in (select p::int8 from k)",
@@ -230,7 +229,21 @@ fn not_in_hashes_exactly_when_both_sides_are_provably_never_null() {
         ),
     ] {
         let p = format!("{:?}", body(sql, PlanSettings::default()));
-        assert_eq!(!p.contains("IsNotFalse"), plain, "{sql}: {p}");
+        assert_eq!(!p.contains("NotIn"), plain, "{sql}: {p}");
+    }
+    // Correlated, it hashes on what correlates it; without an equality there it does not.
+    for (sql, hash) in [
+        (
+            "select a from t where b not in (select r from k where k.q = t.a)",
+            true,
+        ),
+        (
+            "select a from t where b not in (select r from k where k.q < t.a)",
+            false,
+        ),
+    ] {
+        let p = body(sql, PlanSettings::default());
+        assert_eq!(matches!(p, P::HashJoin { .. }), hash, "{sql}: {p:?}");
     }
 }
 

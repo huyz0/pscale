@@ -3,7 +3,8 @@
 use super::plan::t;
 use crate::error::SqlState;
 use crate::expr::{BinaryOp, Expr, Func, UnaryOp};
-use crate::types::{Datum, SqlType, TypeKind};
+use crate::scalar::eval::{Env, eval_row};
+use crate::types::{Datum, Field, SqlType, TypeKind};
 
 #[test]
 fn expression_types_follow_postgres_operators() {
@@ -310,4 +311,113 @@ fn a_null_literal_takes_the_common_type() {
         otherwise: Some(Box::new(Expr::null(SqlType::DATE))),
     };
     assert_eq!(case.ty(&s).unwrap(), Expr::col(0).ty(&s).unwrap());
+}
+
+/// A list that is one for every row becomes one array, not only of literals; what may differ
+/// from row to row stays a list.
+#[test]
+fn a_list_that_is_the_same_for_each_row_is_an_array() {
+    let schema = [
+        Field::new("a", SqlType::INT4, true),
+        Field::new("b", SqlType::INT4, true),
+    ];
+    let param = |index| Expr::Param {
+        index,
+        ty: SqlType::INT4,
+    };
+    let one = || Expr::lit(Datum::Int4(1));
+    let random = Expr::Func {
+        func: Func::named("random", &[TypeKind::Int4, TypeKind::Int4]).unwrap(),
+        args: vec![one(), one()],
+    };
+    let double = param(2).binary(BinaryOp::Add, param(2));
+    let cases = [
+        (vec![one(), one()], true),
+        (vec![param(1), one(), double], true),
+        (vec![param(1), Expr::col(1)], false),
+        (vec![param(1), random], false),
+    ];
+    for (list, array) in cases {
+        for negated in [false, true] {
+            let e = Expr::InList {
+                arg: Box::new(Expr::col(0)),
+                list: list.clone(),
+                negated,
+            };
+            let folded = e.fold(&schema).unwrap();
+            assert_eq!(matches!(folded, Expr::Array { .. }), array, "{folded:?}");
+            assert_eq!(folded.ty(&schema).unwrap(), SqlType::BOOL);
+            let params = [Datum::Int4(5), Datum::Int4(3)];
+            let env = Env {
+                params: &params,
+                ..Env::default()
+            };
+            if array {
+                for x in [Datum::Null, Datum::Int4(1), Datum::Int4(5), Datum::Int4(6)] {
+                    let row = [x, Datum::Null];
+                    let want = eval_row(&e, &row, &env).unwrap();
+                    assert_eq!(eval_row(&folded, &row, &env).unwrap(), want);
+                }
+            }
+        }
+    }
+}
+
+/// `op ANY` and `op ALL` over an array of a few columns and constants are comparisons in a chain,
+/// whose answer is the array's, null or not; what may fail stays an array.
+#[test]
+fn any_of_a_few_columns_makes_no_array() {
+    use crate::arrays::{ArrayOp, Test};
+    let int = |name| Field::new(name, SqlType::INT4, true);
+    let schema = [
+        int("x"),
+        int("a"),
+        int("b"),
+        Field::new("c", SqlType::INT8, true),
+    ];
+    let test = |op, all, items: Vec<Expr>| Expr::Array {
+        op: ArrayOp::Any {
+            test: Test::Op(op),
+            all,
+        },
+        args: vec![
+            Expr::col(0),
+            Expr::Array {
+                op: ArrayOp::Build { nested: false },
+                args: items,
+                ty: SqlType::of(TypeKind::Int4.array().unwrap()),
+            },
+        ],
+        ty: SqlType::BOOL,
+    };
+    let two = || Expr::lit(Datum::Int4(2));
+    let fails = two().binary(BinaryOp::Div, Expr::col(1));
+    let wide = |n| (0..n).map(|_| Expr::col(1)).collect();
+    let cases = [
+        (vec![Expr::col(1), two(), Expr::col(2)], true),
+        (vec![Expr::col(1), Expr::null(SqlType::INT4)], true),
+        (wide(8), true),
+        (wide(9), false),
+        (wide(1), false),
+        (vec![two(), two()], false),
+        (vec![Expr::col(1), fails], false),
+    ];
+    let some = [Datum::Null, Datum::Int4(1), Datum::Int4(2), Datum::Int4(3)];
+    for (items, chain) in cases {
+        for (op, all) in [(BinaryOp::Eq, false), (BinaryOp::Lt, true)] {
+            let e = test(op, all, items.clone());
+            let folded = e.fold(&schema).unwrap();
+            let chained = match all {
+                true => matches!(folded, Expr::And(_)),
+                false => matches!(folded, Expr::Or(_)),
+            };
+            assert_eq!(chained, chain, "{folded:?}");
+            for i in (0..64).filter(|_| chain) {
+                let pick = |by: usize| some[i / by % 4].clone();
+                let row = [pick(1), pick(4), pick(16)];
+                let want = eval_row(&e, &row, &Env::default()).unwrap();
+                assert_eq!(eval_row(&folded, &row, &Env::default()).unwrap(), want);
+            }
+        }
+    }
 }

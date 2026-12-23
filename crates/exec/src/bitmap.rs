@@ -145,6 +145,35 @@ impl Bitmap {
         b.words.reserve_exact(target - b.words.len());
     }
 
+    /// Replaces its bits, keeping the allocation, a word at a time.
+    pub fn refill(&mut self, bits: impl Iterator<Item = bool>) {
+        self.clear();
+        let (mut word, mut len) = (0u64, 0);
+        for b in bits {
+            word |= u64::from(b) << (len % 64);
+            len += 1;
+            if len % 64 == 0 {
+                self.words.push(word);
+                word = 0;
+            }
+        }
+        if len % 64 != 0 {
+            self.words.push(word);
+        }
+        self.len = len;
+    }
+
+    /// Drops all bits but the first `len`.
+    pub fn truncate(&mut self, len: usize) {
+        if len < self.len {
+            self.words.truncate(len.div_ceil(64));
+            if !len.is_multiple_of(64) {
+                self.words[len / 64] &= mask(0, len % 64);
+            }
+            self.len = len;
+        }
+    }
+
     /// Empties it, keeping the allocation.
     pub fn clear(&mut self) {
         self.words.clear();

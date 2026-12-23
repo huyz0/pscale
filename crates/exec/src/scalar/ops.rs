@@ -7,8 +7,8 @@ use std::cmp::Ordering;
 
 use super::Style;
 use super::bits::Bits;
-pub(crate) use super::cast::to_float8;
-pub use super::cast::{assign_cast, cast, char_cut, length_excess, parse};
+pub use super::cast::{assign_cast, cast, char_cut, float8_to_float4, length_excess, parse};
+pub(crate) use super::cast::{float_to_int, numeric_to_int, to_float8};
 use super::datetime;
 pub use super::like::like;
 use super::net::Net;
@@ -292,12 +292,12 @@ pub fn output(d: &Datum, style: &Style, out: &mut String) {
     match d {
         Datum::Null => {}
         Datum::Bool(b) => out.push_str(text::format_bool(*b)),
-        Datum::Int2(x) => write!(out, "{x}").unwrap_or(()),
-        Datum::Int4(x) => write!(out, "{x}").unwrap_or(()),
-        Datum::Int8(x) => write!(out, "{x}").unwrap_or(()),
+        Datum::Int2(x) => out.push_str(text::int_text((*x).into(), &mut [0; 20])),
+        Datum::Int4(x) => out.push_str(text::int_text((*x).into(), &mut [0; 20])),
+        Datum::Int8(x) => out.push_str(text::int_text(*x, &mut [0; 20])),
         Datum::Float4(x) => text::format_float4(*x, style.float_digits, out),
         Datum::Float8(x) => text::format_float8(*x, style.float_digits, out),
-        Datum::Numeric(x) => write!(out, "{x}").unwrap_or(()),
+        Datum::Numeric(x) => x.push_to(out),
         Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s) => out.push_str(s),
         Datum::Jsonb(b) => super::json::output(b, LONGEST, out),
         Datum::JsonPath(s) => super::jsonpath::output(s, LONGEST, out),

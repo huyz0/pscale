@@ -39,6 +39,8 @@ struct Cond {
     expr: Expr,
     /// The relations it reads, as a bit set.
     rels: u64,
+    /// The relations each side of an equality reads, if it is one a hash join can use.
+    sides: Option<(u64, u64)>,
     sel: f64,
 }
 
@@ -66,8 +68,10 @@ impl Group {
         for c in &self.conds {
             if c.rels & s == c.rels && c.rels & sa != 0 && c.rels & sb != 0 {
                 sel *= c.sel;
-                hashable |= matches!(&c.expr, Expr::Op { oid, args, .. }
-                    if is_eq(*oid) && args.iter().all(|x| matches!(x, Expr::Col { .. })));
+                hashable |= c.sides.is_some_and(|(l, r)| {
+                    let within = |x: u64, y: u64| l & !x == 0 && r & !y == 0;
+                    within(sa, sb) || within(sb, sa)
+                });
             }
         }
         let rows = (a.rows * b.rows * sel).max(1.0);
@@ -196,6 +200,27 @@ fn flatten(r: Rel, rels: &mut Vec<Rel>, conds: &mut Vec<Expr>) {
     }
 }
 
+/// The relations, by their columns, that `e` reads, as a bit set.
+fn reads(e: &Expr, cols: &[Vec<ColId>]) -> u64 {
+    let mut read = Vec::new();
+    e.columns(&mut read);
+    let of = |(i, c): (usize, &Vec<ColId>)| u64::from(read.iter().any(|x| c.contains(x))) << i;
+    cols.iter().enumerate().map(of).sum()
+}
+
+/// The relations each side of an equality reads, if both read some and neither gives another
+/// value each time.
+fn sides(e: &Expr, cols: &[Vec<ColId>]) -> Option<(u64, u64)> {
+    match e {
+        Expr::Op { oid, args, .. } if is_eq(*oid) && !e.is_volatile() => {
+            let [a, b] = args.as_slice() else { return None };
+            let (a, b) = (reads(a, cols), reads(b, cols));
+            (a != 0 && b != 0).then_some((a, b))
+        }
+        _ => None,
+    }
+}
+
 fn group(rels: Vec<Rel>, exprs: Vec<Expr>) -> Group {
     let cols: Vec<Vec<ColId>> = rels
         .iter()
@@ -205,14 +230,7 @@ fn group(rels: Vec<Rel>, exprs: Vec<Expr>) -> Group {
     let conds = exprs
         .into_iter()
         .map(|expr| {
-            let mut read = Vec::new();
-            expr.columns(&mut read);
-            let mut set = 0u64;
-            for (i, c) in cols.iter().enumerate() {
-                if read.iter().any(|x| c.contains(x)) {
-                    set |= 1 << i;
-                }
-            }
+            let set = reads(&expr, &cols);
             let sel = match set.count_ones() {
                 2 => {
                     let mut idx = (0..cols.len()).filter(|i| set & (1 << i) != 0);
@@ -222,6 +240,7 @@ fn group(rels: Vec<Rel>, exprs: Vec<Expr>) -> Group {
                 _ => 0.5,
             };
             Cond {
+                sides: sides(&expr, &cols),
                 expr,
                 rels: set,
                 sel,
@@ -326,6 +345,7 @@ pub(crate) fn test_group(rows: &[f64], edges: &[(usize, usize, f64)]) -> (Best, 
             .map(|&(a, b, sel)| Cond {
                 expr: Expr::And(Vec::new()),
                 rels: (1 << a) | (1 << b),
+                sides: None,
                 sel,
             })
             .collect(),

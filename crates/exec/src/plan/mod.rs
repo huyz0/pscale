@@ -58,6 +58,17 @@ pub enum JoinKind {
     Semi,
     /// Left rows with no match (`NOT EXISTS`); left columns only.
     Anti,
+    /// Left rows whose key equals none of the right's for certain (`NOT IN`): all of them beside no
+    /// rows, else those whose key is not null, and none if one of the right's is. A hash join of
+    /// one key and no further condition; left columns only.
+    NotIn,
+}
+
+impl JoinKind {
+    /// Whether it gives some of the left rows, and nothing of the right.
+    pub fn narrows(self) -> bool {
+        matches!(self, JoinKind::Semi | JoinKind::Anti | JoinKind::NotIn)
+    }
 }
 
 /// One `ORDER BY` key.

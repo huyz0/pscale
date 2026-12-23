@@ -8,13 +8,16 @@
 //! every physical row, which the compiler vectorizes, and check errors only
 //! where they count.
 
+mod access;
 mod arith;
 mod bpchar;
 mod choose;
 mod cmp;
 mod generic;
 mod io;
+mod like;
 mod logic;
+mod number;
 pub(crate) mod room;
 mod select;
 pub(crate) mod strings;
@@ -159,7 +162,7 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                     Val::Const(Datum::Null, SqlType::BOOL)
                 }
                 (Val::Col(c), Val::Const(Datum::Text(p), _)) => {
-                    text::like(&c, p.as_bytes(), ci, negate, batch.len, sel)?
+                    like::like(&c, p.as_bytes(), ci, negate, batch.len, sel)?
                 }
                 _ => generic::per_row(e, SqlType::BOOL, batch, sel, env)?,
             }
@@ -169,6 +172,17 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
         {
             match eval(arg, batch, sel, env)? {
                 Val::Col(c) => match arith::widen(&c, *to, batch.len) {
+                    Some(v) => v,
+                    None => generic::per_row(e, *to, batch, sel, env)?,
+                },
+                Val::Const(..) => generic::per_row(e, *to, batch, sel, env)?,
+            }
+        }
+        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
+            if number::casts(arg_kind(arg, batch)?, to.kind) =>
+        {
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => match number::cast(&c, *to, sel)? {
                     Some(v) => v,
                     None => generic::per_row(e, *to, batch, sel, env)?,
                 },
@@ -221,7 +235,7 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             let v = eval(arg, batch, sel, env)?;
             io::related(v, arg_kind(arg, batch)?, *to, batch.len, sel, env)?
         }
-        Expr::Cast { arg, to } if io::reads(to.kind) && arg_kind(arg, batch)?.is_string() => {
+        Expr::Cast { arg, to } if io::reads_in(to.kind) && arg_kind(arg, batch)?.is_string() => {
             match eval(arg, batch, sel, env)? {
                 Val::Col(c) => match io::from_text(&c, *to, batch.len, sel, env)? {
                     Some(v) => v,
@@ -289,6 +303,9 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             }
         }
         Expr::Func { func, args } if func.has_kernel() => {
+            if let Some(v) = access::steps(e, batch, sel, env)? {
+                return Ok(v);
+            }
             let (args, _held) = operands(args, batch, sel, env)?;
             func.kernel(&args, batch.len, sel, env)?
         }
@@ -322,8 +339,7 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
 /// [`filter`] for a qual (`WHERE`, a scan filter, a join condition), as
 /// Postgres's `ExecQual` runs it: a top-level `AND`'s arms are tested in
 /// order, each on the rows every earlier arm found true, so a null arm
-/// stops a row as a false one does. Only an arm that may raise can tell
-/// the two apart, so otherwise the `AND` runs whole.
+/// stops a row as a false one does.
 pub fn qual(
     e: &Expr,
     batch: &Batch,
@@ -331,9 +347,11 @@ pub fn qual(
     env: &Env<'_>,
     out: &mut Vec<u32>,
 ) -> Result<()> {
+    if select::try_select(e, batch, sel, env, out) {
+        return Ok(());
+    }
     if let Expr::And(args) = e
         && args.len() > 1
-        && args[1..].iter().any(|a| logic::raises(a, env))
     {
         let mut rows: Vec<u32> = Vec::with_capacity(sel.len());
         sel.for_each(|i| rows.push(i as u32));
@@ -361,7 +379,7 @@ pub fn filter(
     env: &Env<'_>,
     out: &mut Vec<u32>,
 ) -> Result<()> {
-    if select::try_select(e, batch, sel, out) {
+    if select::try_select(e, batch, sel, env, out) {
         return Ok(());
     }
     out.clear();
@@ -436,11 +454,15 @@ pub(crate) fn is_distinct_op(op: BinaryOp) -> bool {
 }
 
 #[cfg(test)]
+mod access_tests;
+#[cfg(test)]
 mod bpchar_tests;
 #[cfg(test)]
 mod choose_tests;
 #[cfg(test)]
 mod kernel_tests;
+#[cfg(test)]
+mod number_tests;
 #[cfg(test)]
 mod select_tests;
 #[cfg(test)]

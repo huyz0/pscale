@@ -136,6 +136,9 @@ impl PhysicalPlan {
                         return Err(mismatch(format!("join keys {lt} and {rt} differ")));
                     }
                 }
+                if *kind == JoinKind::NotIn && (keys.len() != 1 || residual.is_some()) {
+                    return Err(mismatch("NOT IN joins on one key alone".into()));
+                }
                 join_schema(l, r, *kind, residual.as_ref())
             }
             PhysicalPlan::NestedLoopJoin {
@@ -143,7 +146,10 @@ impl PhysicalPlan {
                 right,
                 kind,
                 predicate,
-            } => join_schema(left.schema()?, right.schema()?, *kind, predicate.as_ref()),
+            } => match kind {
+                JoinKind::NotIn => Err(mismatch("NOT IN has a key to hash".into())),
+                _ => join_schema(left.schema()?, right.schema()?, *kind, predicate.as_ref()),
+            },
             PhysicalPlan::Insert {
                 table,
                 columns,
@@ -368,7 +374,7 @@ fn join_schema(l: Schema, r: Schema, kind: JoinKind, cond: Option<&Expr>) -> Res
     }
     Ok(match kind {
         JoinKind::Inner | JoinKind::Left => both,
-        JoinKind::Semi | JoinKind::Anti => l,
+        JoinKind::Semi | JoinKind::Anti | JoinKind::NotIn => l,
     })
 }
 

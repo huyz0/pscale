@@ -5,7 +5,7 @@ use crate::batch::Column;
 use crate::expr::Expr;
 use crate::plan::SortKey;
 use crate::testgen::{Rng, value};
-use crate::types::{Datum, SqlType, TypeKind};
+use crate::types::{Datum, Numeric, SqlType, TypeKind};
 
 fn column(rng: &mut Rng, kind: TypeKind, n: usize, nulls: bool) -> Column {
     let values: Vec<Datum> = (0..n)
@@ -64,4 +64,51 @@ fn long_strings_sort_by_all_their_bytes() {
     };
     assert_eq!(of(TypeKind::Text, &texts), [3, 1, 2, 4, 0]);
     assert_eq!(of(TypeKind::Bytea, &["a\0\0", "a", "a\0"]), [1, 2, 0]);
+}
+
+/// Numerics of few digits, which their keys tell apart, and of many, large and small, which share
+/// them: equal ones of other scales stay in the order they came.
+#[test]
+fn numerics_of_any_size_sort_by_value() {
+    let mut rng = Rng::new(11);
+    for round in 0..300 {
+        let (long, wide) = (round % 3 == 1, round % 3 == 2);
+        let values = (0..100).map(|_| {
+            let digits = rng.below(match (long, wide) {
+                (true, _) => 38,
+                _ => 9,
+            }) as u32;
+            let mantissa = rng.below(1 << 62) as i128 * rng.below(1 << 62) as i128;
+            let mantissa = mantissa % 10_i128.pow(digits + 1) / [1, 10_i128.pow(digits)][round % 2];
+            let scale = rng.below(if wide { 1000 } else { 8 }) as u16;
+            Datum::Numeric(match rng.below(20) {
+                0 => Numeric::NAN,
+                1 => Numeric::INFINITY,
+                2 => Numeric {
+                    mantissa: -1,
+                    scale: Numeric::SPECIAL,
+                },
+                3 => Numeric { mantissa: 0, scale },
+                x => Numeric {
+                    mantissa: if x % 2 == 0 { mantissa } else { -mantissa },
+                    scale,
+                },
+            })
+        });
+        let values: Vec<Datum> = values.collect();
+        let c = Column::from_datums(SqlType::of(TypeKind::Numeric), &values).unwrap();
+        for descending in [false, true] {
+            let key = SortKey {
+                expr: Expr::Column(0),
+                descending,
+                nulls_first: false,
+            };
+            let keys: [Key<'_>; 1] = [(&c, &key)];
+            let mut want: Vec<u32> = (0..100).collect();
+            want.sort_by(|&x, &y| compare_rows(&keys, x as usize, y as usize));
+            let mut got = Vec::new();
+            sort_rows(&keys, 100, &mut got, &mut Vec::new());
+            assert_eq!(got, want, "round {round}: {values:?}");
+        }
+    }
 }
