@@ -81,7 +81,7 @@ fn a_client_that_sends_no_more_hears_that_its_node_was_lost() {
         a.say(&query("hang")).await;
         a.half_close().await;
         ms(100).await;
-        c.world.lead(3);
+        c.world.lead(None);
         c.cut(2);
         assert_eq!(a.answers(2).await, "08007 I");
     });

@@ -2,7 +2,7 @@
 
 use std::io;
 
-use crate::conn::{Connection, Phase, Transport};
+use crate::conn::{Connection, Phase, Slot, Transport};
 use crate::engine::{Block, Service, Session, TxStatus};
 use crate::error::PgError;
 use crate::portable::Portable;
@@ -89,16 +89,19 @@ impl<S: Service> Connection<S> {
 
     /// Whether the session cannot take the message that begins at `pos`.
     pub(crate) fn has_moved(&self, pos: usize) -> bool {
+        // One that ran is no more use: drivers leave that of their `BEGIN`. One of a block before
+        // this one is gone already.
+        let is_of_use = |s: &S::Session, p: &Slot<S>| !p.ran && s.has_portal(&p.portal);
+        let mut portals = self.portals.values().chain(&self.unnamed_portal);
         self.movable
             && !self.skip_until_sync
             && pos < self.input.len()
             // The client's node knows of settings and of a block what the last `ReadyForQuery` told.
             && self.at_ready
-            && self.session.as_ref().is_some_and(|s| !s.serves())
-            // A portal does not go along with a block that has only begun, but one that ran is no
-            // more use: drivers leave that of their `BEGIN`.
-            && self.portals.is_empty()
-            && self.unnamed_portal.as_ref().is_none_or(|p| p.ran)
+            && self.session.as_ref().is_some_and(|s| {
+                // A portal does not go along with a block that has only begun.
+                !s.serves() && !portals.any(|p| is_of_use(s, p))
+            })
     }
 
     /// Forgets statement `name`.

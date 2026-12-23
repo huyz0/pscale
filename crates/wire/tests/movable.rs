@@ -7,8 +7,9 @@ use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
 use pscale_wire::testkit::{CountingRandom, message, messages, now};
 use pscale_wire::{
-    Block, CancelFlag, Config, Connection, Field, Flow, Format, Out, Output, Params, PgError,
-    Portable, Progress, Resume, Service, Session, StatementDesc, Transport, TxStatus,
+    Batch, Block, CancelFlag, Column, Config, Connection, Field, Flow, Format, Out, Output, Params,
+    PgError, Portable, Progress, Resume, Service, Session, StatementDesc, Transport, TxStatus,
+    Values,
 };
 
 /// What the world is for the sessions of [`Db`].
@@ -22,12 +23,13 @@ struct Facts {
     opened: Vec<&'static str>,
 }
 
-/// Knows `begin`, `commit`, `drop` (all statements) and `bad`. All else returns a column. Each
+/// Knows `begin`, `commit`, `chain`, `drop` (all statements), `rows` (without end) and `bad`. All else returns a column. Each
 /// statement has one parameter, a text if not declared.
 #[derive(Clone)]
 struct Db(Arc<Mutex<Facts>>);
 
-struct Work(Db, TxStatus, bool);
+/// Its status, whether it dropped its statements, and the number of its transaction.
+struct Work(Db, TxStatus, bool, u32);
 
 impl Db {
     fn new() -> Db {
@@ -45,7 +47,7 @@ impl Db {
 
     fn work(&self, how: &'static str) -> Result<Work, PgError> {
         self.facts().opened.push(how);
-        Ok(Work(self.clone(), TxStatus::Idle, false))
+        Ok(Work(self.clone(), TxStatus::Idle, false, 0))
     }
 }
 
@@ -71,7 +73,7 @@ impl Service for Db {
 
 impl Session for Work {
     type Statement = String;
-    type Portal = String;
+    type Portal = (String, u32);
 
     fn parameter_status(&self, _: &mut dyn FnMut(&str, &str)) {}
 
@@ -79,8 +81,8 @@ impl Session for Work {
         self.1
     }
 
-    async fn query(&mut self, sql: &str) -> Result<String, PgError> {
-        Ok(sql.into())
+    async fn query(&mut self, sql: &str) -> Result<Self::Portal, PgError> {
+        Ok((sql.into(), self.3))
     }
 
     async fn parse(&mut self, sql: &str, t: &[u32]) -> Result<(String, StatementDesc), PgError> {
@@ -102,19 +104,42 @@ impl Session for Work {
         Ok((sql.chars().take(9).collect(), desc))
     }
 
-    async fn bind(&mut self, s: &String, _: Params<'_>, _: &[Format]) -> Result<String, PgError> {
-        Ok(s.clone())
+    async fn bind(
+        &mut self,
+        s: &String,
+        _: Params<'_>,
+        _: &[Format],
+    ) -> Result<Self::Portal, PgError> {
+        Ok((s.clone(), self.3))
+    }
+
+    fn has_portal(&self, p: &Self::Portal) -> bool {
+        p.1 == self.3
     }
 
     async fn next(
         &mut self,
-        sql: &mut String,
+        (sql, _): &mut Self::Portal,
         _: u64,
         out: &mut Output<'_>,
     ) -> Result<Progress, PgError> {
         match &**sql {
             "begin" => self.1 = TxStatus::InBlock,
+            "chain" => self.3 += 1,
             "commit" => self.1 = TxStatus::Idle,
+            "rows" => {
+                let column = Column {
+                    values: Values::Int32(&[1]),
+                    validity: None,
+                };
+                out.batch(&Batch {
+                    columns: &[column],
+                    rows: 1,
+                    selection: None,
+                });
+                out.suspended();
+                return Ok(Progress::Done);
+            }
             "drop" => self.2 = true,
             "bad" => return Err(PgError::error(*b"22012", "bad")),
             _ => {}
@@ -343,7 +368,29 @@ fn a_block_moves_after_it_was_told_and_without_portals() {
     run(&db, &mut c, &[extended("begin"), sync()].concat());
     lead(false);
     assert_eq!(run(&db, &mut c, &query("x")).0, Flow::Moved);
-    // One that did not is still there.
+    // Nor is one whose transaction is gone.
+    lead(true);
+    let mut c = begun(&db, None);
+    run(&db, &mut c, &query("begin"));
+    let old = message(b'B', b"p\0\0\0\0\0\x01\xff\xff\xff\xff\0\0");
+    run(&db, &mut c, &[parse("", "x"), old, sync()].concat());
+    lead(false);
+    assert_eq!(run(&db, &mut c, &query("chain")).0, Flow::Continue);
+    assert_eq!(run(&db, &mut c, &query("x")).0, Flow::Moved);
+    // One with rows to come is still there.
+    lead(true);
+    let mut c = begun(&db, None);
+    run(&db, &mut c, &query("begin"));
+    let one = message(b'E', &[0, 0, 0, 0, 1]);
+    let (_, to) = run(
+        &db,
+        &mut c,
+        &[parse("", "rows"), bind(""), one, sync()].concat(),
+    );
+    assert_eq!(to.tags(), "1 2 D s Z");
+    lead(false);
+    assert_eq!(run(&db, &mut c, &execute()).0, Flow::Continue);
+    // One that did not run is, too.
     lead(true);
     let mut c = begun(&db, None);
     run(&db, &mut c, &query("begin"));
@@ -381,6 +428,12 @@ fn a_block_moves_after_it_was_told_and_without_portals() {
         skip: false,
     };
     let mut c = begun(&db, Some(resume));
+    lead(false);
+    assert_eq!(run(&db, &mut c, &query("x")).0, Flow::Moved);
+    // A `Flush` changes nothing.
+    lead(true);
+    let mut c = begun(&db, None);
+    run(&db, &mut c, &message(b'H', &[]));
     lead(false);
     assert_eq!(run(&db, &mut c, &query("x")).0, Flow::Moved);
     // Nothing came yet.

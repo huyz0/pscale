@@ -33,6 +33,8 @@ pub(crate) struct Link<'a> {
     pub(crate) track: Mutex<Track>,
     /// Told when nothing more is to be sent to it.
     pub(crate) stop: Notify,
+    /// The client sends no more.
+    pub(crate) ended: AtomicBool,
     /// Whether the last `ReadyForQuery` said so.
     pub(crate) idle: AtomicBool,
 }
@@ -60,6 +62,7 @@ impl Link<'_> {
                         return Ok(End::Over);
                     }
                     // It may still read the answers to what it sent.
+                    self.ended.store(true, Relaxed);
                     break;
                 }
             }

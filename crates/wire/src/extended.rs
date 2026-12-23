@@ -40,7 +40,8 @@ impl<S: Service> Connection<S> {
         // A cancel that arrived before this message was read in full cancels
         // nothing: Postgres drops it at the end of `ReadCommand`.
         self.cancel.clear();
-        self.at_ready = false;
+        // `Flush` and stray copy messages change nothing.
+        self.at_ready &= matches!(tag, b'H' | b'd' | b'c' | b'f');
         if self.skip_until_sync && tag != b'S' && tag != b'X' {
             if matches!(tag, b'Q' | b'F') {
                 self.out.settled += 1;
@@ -442,7 +443,8 @@ impl<S: Service> Connection<S> {
                         out.clear();
                     }
                     if progress == Progress::Done {
-                        slot.ran = true;
+                        // With as many rows as were asked for, more may follow.
+                        slot.ran = left > 0;
                         break Ok(());
                     }
                 }
