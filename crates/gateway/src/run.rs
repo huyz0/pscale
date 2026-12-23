@@ -18,8 +18,9 @@ use pscale_store::{Pin, Txn, blocking};
 use pscale_txn::{LockMode, View};
 use pscale_wire::{Format, Output};
 
+use crate::ahead::{self, Ahead};
 use crate::dml;
-use crate::error::{Result, fail};
+use crate::error::{Failure, Result, fail};
 use crate::pace::Pace;
 use crate::portal::Plan;
 use crate::rows::{Sender, fields};
@@ -55,6 +56,7 @@ pub(crate) struct Statement {
     pub(crate) stop: Arc<Stop>,
     pub(crate) txn: Arc<Txn>,
     pub(crate) view: View,
+    ahead: Option<Arc<Ahead>>,
     pub(crate) db: u64,
     /// Where its tables are, if they may lie in several groups.
     places: Option<Arc<Snapshot>>,
@@ -88,6 +90,7 @@ impl Statement {
             stop: Arc::clone(&self.stop),
             view: self.view,
             db: self.db,
+            ahead: self.ahead.clone(),
             places: (self.places.as_ref()).map(|c| (Arc::clone(c), self.budget.clone())),
             rows: Arc::new(rows),
         };
@@ -327,13 +330,14 @@ impl Session {
         Ok(())
     }
 
-    fn statement(&self, seen: &Seen, params: Arc<[Datum]>) -> Statement {
+    fn statement(&self, seen: &mut Seen, params: Arc<[Datum]>) -> Statement {
         Statement {
             node: Arc::clone(&self.node),
             tenure: Arc::clone(&self.tenure),
             stop: Arc::clone(&self.stop),
             txn: Arc::clone(&seen.txn),
             view: seen.view,
+            ahead: seen.ahead.take().map(Arc::new),
             db: self.db.data.id(),
             places: { self.db.data.is_spread() }.then(|| Arc::clone(&seen.catalog)),
             style: self.gucs.get().style.clone(),
@@ -371,7 +375,10 @@ impl Session {
             }
             seen = again;
         }
-        let st = self.statement(&seen, planned.params);
+        if self.db.data.is_spread() && seen.ahead.is_none() {
+            seen.ahead = self.read_ahead(&seen, &planned).await?;
+        }
+        let st = self.statement(&mut seen, planned.params);
         self.lend();
         let (query, tag, rows) = match &planned.program {
             Program::Read(q) => (Some(Arc::clone(q)), Tag::Sent, None),
@@ -412,6 +419,26 @@ impl Session {
             _held: planned.held,
             kept: Some(kept),
         })
+    }
+
+    /// The one row that `planned` begins with, if it lies in another group than the transaction.
+    async fn read_ahead(&self, seen: &Seen, planned: &Planned) -> Result<Option<Ahead>> {
+        let param = |n: usize| planned.params.get(n.checked_sub(1)?).cloned();
+        let root = ahead::root(&planned.program);
+        let Some((table, key)) = ahead::key_of(self.db.data.id(), root, param) else {
+            return Ok(None);
+        };
+        let group = seen.catalog.by_id(table as u32).map(|t| t.group);
+        let Some(group) = group.filter(|g| *g != self.db.data.home()) else {
+            return Ok(None);
+        };
+        let read = Box::pin(async {
+            let at = seen.txn.at(group).await?;
+            let row = at.read(seen.view, &key, |v| v.map(<[u8]>::to_vec)).await;
+            row.map_err(Failure::from)
+        });
+        let row = self.stop.unless(pin!(read)).await?;
+        Ok(Some(Ahead { key, row }))
     }
 
     /// `PreventCommandIfReadOnly`.

@@ -1,5 +1,7 @@
 //! The rules of one connection, frame by frame.
 
+use std::task::{Context, Waker};
+
 use super::*;
 
 #[path = "conn_tests/bounds.rs"]
@@ -13,12 +15,12 @@ const BOUNDS: Bounds = Bounds {
 };
 
 fn conn() -> Arc<Conn> {
-    Conn::new(BOUNDS, Peer::OpensChannels)
+    Conn::new(BOUNDS, Peer::OpensChannels, Arc::default())
 }
 
 /// Whose peer sends messages.
 fn hearer() -> Arc<Conn> {
-    Conn::new(BOUNDS, Peer::SendsMessages)
+    Conn::new(BOUNDS, Peer::SendsMessages, Arc::default())
 }
 
 fn frame(kind: Kind, channel: u32, len: usize) -> Head {
@@ -71,12 +73,12 @@ fn a_channel_carries_messages_both_ways_and_leaves_nothing() {
     assert_eq!(is(b.recv(id, 10)), Some(None));
     assert!(sends(&b, id, b""));
     b.finish(id);
-    b.close(id);
+    b.close(id, false);
     assert_eq!(carry(&b, &a).unwrap().len(), 2, "nobody is reset");
     assert_eq!(is(a.recv(id, 0)), Some(Some(Bytes::new())));
     assert_eq!(is(a.recv(id, 0)), Some(None));
     assert_eq!(a.send(id, b"more", &mut 0).err(), Some(Gone::Lost));
-    a.close(id);
+    a.close(id, false);
     assert!(carry(&a, &b).unwrap().is_empty());
     for c in [a, b] {
         let g = c.lock();
@@ -92,7 +94,7 @@ fn who_leaves_after_its_last_word_is_still_heard() {
     assert!(sends(&b, id, b"answer"));
     b.finish(id);
     // The asker has not finished: it is told that nobody listens any more.
-    b.close(id);
+    b.close(id, false);
     assert_eq!(carry(&b, &a).unwrap().last(), Some(&(Kind::Reset, id, 0)));
     assert!(matches!(a.is_gone(id), Look::Is(())));
     assert_eq!(a.send(id, b"x", &mut 0).err(), Some(Gone::Lost));
@@ -105,14 +107,40 @@ fn who_leaves_before_its_last_word_is_not() {
     let (a, b) = (conn(), conn());
     let id = a.open().unwrap();
     assert!(sends(&a, id, b"half"));
-    a.close(id);
+    a.close(id, false);
     carry(&a, &b).unwrap();
     assert_eq!(b.recv(id, 10).err(), Some(Gone::Lost));
     assert_eq!(b.lock().inbox, 0);
     // What was on its way to the one that left is dropped.
     assert_eq!(give(&a, Kind::Data, id, b"late"), Ok(Event::None));
-    b.close(id);
+    b.close(id, false);
     assert!(carry(&b, &a).unwrap().is_empty());
+}
+
+/// Whether the driver would write now.
+fn writes(c: &Conn) -> bool {
+    let told = std::pin::pin!(c.write.notified());
+    told.poll(&mut Context::from_waker(Waker::noop()))
+        .is_ready()
+}
+
+#[test]
+fn what_nobody_waits_for_goes_with_the_next_frame_or_a_push() {
+    let late = Arc::new(AtomicBool::new(false));
+    let c = Conn::new(BOUNDS, Peer::OpensChannels, Arc::clone(&late));
+    c.push();
+    assert!(!writes(&c), "nothing waits");
+    let id = c.open().unwrap();
+    assert!(writes(&c) && !late.load(Ordering::Relaxed));
+    c.take_out(Vec::new());
+    assert!(c.message(b"later", true));
+    c.close(id, true);
+    assert!(!writes(&c) && late.load(Ordering::Relaxed));
+    c.push();
+    assert!(writes(&c));
+    assert!(c.message(b"now", false));
+    assert!(writes(&c));
+    assert_eq!(c.take_out(Vec::new()).len(), 3 * HEAD + 8);
 }
 
 #[test]
@@ -287,7 +315,7 @@ fn a_peer_that_breaks_the_rules_is_found_out() {
 fn messages_come_whole_and_within_their_limit() {
     let (a, b) = (conn(), hearer());
     let msg = vec![7; 150_000];
-    assert!(a.message(&msg));
+    assert!(a.message(&msg, false));
     let out = a.take_out(Vec::new());
     let (mut rest, mut got) = (&out[..], vec![]);
     while let Some(h) = Head::read(rest).unwrap() {
@@ -299,8 +327,8 @@ fn messages_come_whole_and_within_their_limit() {
 
     // Written.
     a.take_out(Vec::new());
-    assert!(!a.message(&vec![0; BOUNDS.message + 1]));
-    assert!(a.message(&vec![0; BOUNDS.message]));
+    assert!(!a.message(&vec![0; BOUNDS.message + 1], false));
+    assert!(a.message(&vec![0; BOUNDS.message], false));
     for _ in 0..3 {
         give(&b, Kind::MessagePart, 0, &[0; MAX_PAYLOAD]).unwrap();
     }
@@ -328,10 +356,10 @@ fn a_lost_connection_gives_what_came_and_nothing_more() {
     assert_eq!(c.recv(1, 10).err(), Some(Gone::Lost));
     assert_eq!(c.send(1, b"", &mut 0).err(), Some(Gone::Lost));
     assert!(matches!(c.is_gone(1), Look::Is(())));
-    assert!(!c.message(b""));
+    assert!(!c.message(b"", false));
     assert_eq!(c.open(), None);
     c.finish(1);
-    c.close(1);
+    c.close(1, false);
     assert!(c.take_out(Vec::new()).is_empty());
 }
 
@@ -344,7 +372,7 @@ fn each_connection_takes_only_what_it_is_for() {
         (Peer::SendsMessages, Kind::Open),
         (Peer::OpensChannels, Kind::Message),
     ] {
-        let c = Conn::new(BOUNDS, peer);
+        let c = Conn::new(BOUNDS, peer, Arc::default());
         let r = give(&c, kind, 0, b"");
         assert_eq!(r, Err(Malformed::Unexpected(kind as u8)), "{peer:?}");
     }
@@ -370,7 +398,7 @@ fn what_nobody_took_is_let_go_of_with_the_channel() {
     give(&c, Kind::Open, 1, b"").unwrap();
     give(&c, Kind::Data, 1, b"unread").unwrap();
     assert!(c.lock().inbox > 0);
-    c.close(1);
+    c.close(1, false);
     assert_eq!(c.lock().inbox, 0);
 }
 

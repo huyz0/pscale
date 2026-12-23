@@ -32,6 +32,15 @@ pub trait Peers: Send + Sync {
     /// asks again. Never waits, and never calls the store back on the same thread.
     fn send(&self, to: NodeId, message: &[u8]);
 
+    /// [`Peers::send`] of a message that nobody waits for: it may stay until something else goes
+    /// there or [`Peers::push`] is called.
+    fn send_later(&self, to: NodeId, message: &[u8]) {
+        self.send(to, message);
+    }
+
+    /// Sends what stayed; called with every [`Store::tick`].
+    fn push(&self) {}
+
     /// The same to the node that serves `group`, which this node has no voter of, or to all of its
     /// voters if that is not known.
     fn tell(&self, group: GroupId, message: &[u8]);

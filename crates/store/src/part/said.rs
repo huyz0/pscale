@@ -70,8 +70,9 @@ pub(crate) enum Op<'a> {
     Wrote(&'a [u8]),
     Scan(ScanOf<'a>),
     LockObject(&'a [u8], LockMode),
-    /// The same, for the commit timestamp of its newest version.
-    LockNewest(&'a [u8], LockMode),
+    /// The same, for the commit timestamp of its newest version, and perhaps for a row at a view that
+    /// is older than the lock.
+    LockNewest(&'a [u8], LockMode, Option<(Point, &'a [u8])>),
     LockCurrent(Point, &'a [u8], LockMode),
     Insert(&'a [u8], &'a [u8]),
     Write(&'a [u8], Option<&'a [u8]>),
@@ -223,10 +224,10 @@ impl<'a> Op<'a> {
             | Op::Latest(k)
             | Op::Wrote(k)
             | Op::LockObject(k, _)
-            | Op::LockNewest(k, _)
             | Op::LockCurrent(_, k, _)
             | Op::Insert(k, _)
             | Op::Write(k, _) => ours(k),
+            Op::LockNewest(k, _, row) => ours(k) && row.is_none_or(|(_, k)| ours(k)),
             Op::Moved(old, new) => ours(old) && ours(new),
             Op::Scan(s) => bound(s.start) && bound(s.end) && s.after.is_none_or(ours),
             Op::Rows(_, rows) => {
@@ -309,10 +310,14 @@ impl<'a> Op<'a> {
                 others.len().put(out);
                 others.iter().for_each(|b| b.put(out));
             }
-            Op::LockNewest(key, mode) => {
+            Op::LockNewest(key, mode, row) => {
                 out.push(12);
                 put_bytes(key, out);
                 mode.put(out);
+                put_some(row.map(|(_, k)| k), out);
+                if let Some((view, _)) = row {
+                    view.put(out);
+                }
             }
         }
     }
@@ -337,7 +342,14 @@ impl<'a> Op<'a> {
             9 => Op::Rows(Wire::take(b)?, Rows::take(b)?),
             10 => Op::Holds,
             11 => Op::Commit(Cow::Owned(Wire::take(b)?)),
-            12 => Op::LockNewest(take_key(b)?, Wire::take(b)?),
+            12 => {
+                let (key, mode, row) = (take_key(b)?, Wire::take(b)?, take_some(b)?);
+                let row = match row {
+                    Some(k) => Some((Wire::take(b)?, k)),
+                    None => None,
+                };
+                Op::LockNewest(key, mode, row)
+            }
             _ => return None,
         })
     }
@@ -407,90 +419,5 @@ wire_struct! {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use pscale_txn::SPREAD;
-
-    const DB: u64 = SPREAD | 9;
-
-    fn scan<'a>(start: Bound<&'a [u8]>, end: Bound<&'a [u8]>, after: Option<&'a [u8]>) -> Op<'a> {
-        Op::Scan(ScanOf {
-            scan: 1,
-            view: None,
-            start,
-            end,
-            after,
-        })
-    }
-
-    fn is_of(op: &Op<'_>) -> bool {
-        // As it comes to the other node.
-        let sent = Message::Ask(1, Point::default(), Op::Holds).encode();
-        let mut bytes = sent[..sent.len() - 1].to_vec();
-        op.put(&mut bytes);
-        match Message::decode(&bytes) {
-            Some(Message::Ask(_, _, op)) => op.is_of((DB, 2)),
-            m => panic!("{m:?}"),
-        }
-    }
-
-    #[test]
-    fn an_operation_is_of_its_part_s_database() {
-        let (ours, theirs) = (DB.to_be_bytes(), (DB + 1).to_be_bytes());
-        let now = Point::default();
-        let of = |a: &[u8], b: &[u8]| {
-            let mode = LockMode::Update;
-            let (i, e) = (Bound::Included(&ours[..]), Bound::Excluded(&ours[..]));
-            let mut all = vec![
-                is_of(&Op::Read(now, a)),
-                is_of(&Op::Latest(a)),
-                is_of(&Op::Wrote(a)),
-                is_of(&Op::LockObject(a, mode)),
-                is_of(&Op::LockNewest(a, mode)),
-                is_of(&Op::LockCurrent(now, a, mode)),
-                is_of(&Op::Insert(a, b"v")),
-                is_of(&Op::Write(a, None)),
-                is_of(&Op::Moved(a, b)),
-                is_of(&Op::Moved(b, a)),
-                is_of(&scan(Bound::Included(a), e, None)),
-                is_of(&scan(i, Bound::Excluded(a), None)),
-                is_of(&scan(i, e, Some(a))),
-            ];
-            for op in [
-                RowOp::Lock(a, mode),
-                RowOp::Insert(a, b"v"),
-                RowOp::Fresh(a, b"v"),
-                RowOp::Delete(a),
-                RowOp::Moved(b, a),
-            ] {
-                let mut ops = RowOps::default();
-                ops.push(RowOp::Put(b, b"v"));
-                ops.push(op);
-                all.push(is_of(&Op::Rows(now, Rows::Of(&ops, 0..2))));
-            }
-            all
-        };
-        assert!(of(&ours, &ours).iter().all(|of| *of));
-        assert!(!of(&theirs, &ours).iter().any(|of| *of));
-        assert!(!is_of(&scan(Bound::Unbounded, Bound::Unbounded, None)));
-        assert!(is_of(&Op::Holds));
-    }
-
-    #[test]
-    fn a_commit_names_other_groups_once_each() {
-        let branch = |group| {
-            let id = 1;
-            let term = 1;
-            Branch { group, term, id }
-        };
-        let commit = |groups: &[u64]| {
-            let others: Vec<Branch> = groups.iter().map(|g| branch(*g)).collect();
-            is_of(&Op::Commit(others.into()))
-        };
-        assert!(commit(&[]) && commit(&[1, 3]));
-        assert!(!commit(&[1, 1]) && !commit(&[1, 2]));
-        let most: Vec<u64> = (3..2 + MAX_GROUPS as u64).collect();
-        assert!(commit(&most));
-        assert!(!commit(&[&most[..], &[1]].concat()));
-    }
-}
+#[path = "said_tests.rs"]
+mod tests;

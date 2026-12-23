@@ -74,6 +74,19 @@ impl Peers for Links {
         }
     }
 
+    fn send_later(&self, to: u64, message: &[u8]) {
+        match self.network.get().and_then(Weak::upgrade) {
+            Some(n) if to != self.node => drop(n.message_later(to, message)),
+            _ => self.send(to, message),
+        }
+    }
+
+    fn push(&self) {
+        if let Some(n) = self.network.get().and_then(Weak::upgrade) {
+            n.push();
+        }
+    }
+
     fn tell(&self, group: GroupId, message: &[u8]) {
         let Some(guide) = self.guide.get().and_then(Weak::upgrade) else {
             return;

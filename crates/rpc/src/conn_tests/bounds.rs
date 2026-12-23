@@ -7,14 +7,14 @@ use super::*;
 #[test]
 fn messages_behind_a_full_queue_are_dropped() {
     let a = conn();
-    assert!(a.message(&[0; 5000]), "one alone always goes");
-    assert!(!a.message(b""));
+    assert!(a.message(&[0; 5000], false), "one alone always goes");
+    assert!(!a.message(b"", false));
     a.take_out(Vec::new());
-    assert!(!a.message(b""), "it is being written");
+    assert!(!a.message(b"", false), "it is being written");
     a.take_out(Vec::new());
-    assert!(a.message(&[0; 500 - HEAD]));
-    assert!(!a.message(&[0; 501]));
-    assert!(a.message(&[0; 500]));
+    assert!(a.message(&[0; 500 - HEAD], false));
+    assert!(!a.message(&[0; 501], false));
+    assert!(a.message(&[0; 500], false));
 }
 
 #[test]
@@ -26,7 +26,7 @@ fn only_so_many_channels() {
     // Counted by who takes them too.
     assert_eq!(give(&b, Kind::Open, 99, b""), Ok(Event::None));
     assert_eq!(carry(&b, &a).unwrap(), [(Kind::Reset, 99, 0)]);
-    a.close(ids[1]);
+    a.close(ids[1], false);
     assert!(a.open().is_some());
 }
 
@@ -63,12 +63,12 @@ fn channels_wait_while_too_much_is_to_be_written() {
         message: 2 * OUT,
         ..BOUNDS
     };
-    let a = Conn::new(bounds, Peer::Answers);
+    let a = Conn::new(bounds, Peer::Answers, Arc::default());
     let id = a.open().unwrap();
-    assert!(a.message(&vec![0; OUT]));
+    assert!(a.message(&vec![0; OUT], false));
     assert!(!sends(&a, id, b"x"));
     assert!(a.open().is_some());
-    assert!(a.message(&vec![0; OUT]));
+    assert!(a.message(&vec![0; OUT], false));
     assert_eq!(a.open(), None);
     a.take_out(Vec::new());
     assert!(sends(&a, id, b"x"));
@@ -85,7 +85,7 @@ fn a_peer_that_asks_on_and_on_and_reads_no_answer_is_given_up() {
     let end = (0..CONTROL as u32).find_map(|id| {
         let r = give(&c, Kind::Open, id, b"").and_then(|_| give(&c, Kind::End, id, b""));
         c.finish(id);
-        c.close(id);
+        c.close(id, false);
         r.err()
     });
     assert_eq!(end, Some(Malformed::TooMany));
@@ -99,7 +99,7 @@ proptest! {
         frames in prop::collection::vec((1u8..12, 0u32..5, 0usize..MAX_PAYLOAD, any::<bool>()), 0..200),
         hears: bool,
     ) {
-        let c = Conn::new(BOUNDS, if hears { Peer::SendsMessages } else { Peer::OpensChannels });
+        let c = Conn::new(BOUNDS, if hears { Peer::SendsMessages } else { Peer::OpensChannels }, Arc::default());
         for (kind, id, len, take) in frames {
             let empty = [Kind::Open as u8, Kind::End as u8, Kind::Reset as u8];
             let len = match kind {
