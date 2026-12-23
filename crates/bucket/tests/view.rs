@@ -8,6 +8,11 @@ use pscale_bucket::store::sst_key;
 use pscale_bucket::{At, Cursor, SCAN_BYTES};
 use pscale_sst::{KeyRange, RangeTombstone};
 
+/// Blocks of an entry or two, and of many.
+fn block() -> impl Strategy<Value = usize> {
+    prop_oneof![Just(96), Just(4096)]
+}
+
 /// Commits: `(db, table, k, value)` at timestamps 1, 2, ...
 fn history() -> impl Strategy<Value = Vec<Row>> {
     let row = (
@@ -42,8 +47,8 @@ fn all_keys() -> Vec<Vec<u8>> {
 }
 
 /// Writes `h` as a run up to `run` cut at key `split`, then one L0 file per `per` commits.
-fn files(h: &[Row], run: u64, split: usize, per: u64) -> World {
-    let mut w = World::new(96);
+fn files(h: &[Row], run: u64, split: usize, per: u64, block: usize) -> World {
+    let mut w = World::new(block);
     let mid = all_keys().get(split).cloned().unwrap_or(vec![0xFF]);
     let old = |lo: bool| -> Vec<Row> {
         let mine = h.iter().filter(|r| r.1 <= run && (r.0 < mid) == lo);
@@ -73,8 +78,9 @@ proptest! {
     fn point_reads_and_scans_equal_the_history(
         h in history(), run in 0u64..40, split in 0usize..36, per in 1u64..12,
         s in 0u64..45, a in 0usize..36, b in 0usize..37, limit in 1usize..40,
+        block in block(), n in 1usize..12,
     ) {
-        let w = files(&h, run, split, per);
+        let w = files(&h, run, split, per, block);
         let v = w.view();
         for k in all_keys() {
             let got = w.run(v.get(&k, ts(s))).unwrap();
@@ -89,8 +95,10 @@ proptest! {
             .filter_map(|k| Some((k.clone(), at(&h, k, s)?.1?)))
             .take(limit)
             .collect();
+        let mut c = Cursor::new(v.clone(), range.clone(), ts(s));
+        prop_assert_eq!(&w.run(rows(&mut c, limit)), &want);
         let mut c = Cursor::new(v, range, ts(s));
-        prop_assert_eq!(w.run(rows(&mut c, limit)), want);
+        prop_assert_eq!(w.run(rows_in_runs(&mut c, limit, n)), want);
     }
 
     /// Range tombstones and drops hide what is older than them, wherever it lies.
@@ -98,9 +106,10 @@ proptest! {
     fn tombstones_and_drops_hide_older_rows(
         h in history(), split in 0u64..40, t in 1u64..45, s in 0u64..45,
         db in 1u64..4, lo in 0u32..6, hi in 0u32..7, dropped in any::<bool>(),
+        block in block(),
     ) {
         let hidden = KeyRange::new(&key(db, 1, lo), &key(db, 1, hi));
-        let mut w = World::new(96);
+        let mut w = World::new(block);
         let part = |keep: &dyn Fn(u64) -> bool| -> Vec<Row> {
             h.iter().filter(|r| keep(r.1)).cloned().collect()
         };
@@ -128,8 +137,10 @@ proptest! {
             prop_assert_eq!(got.map(|b| b.to_vec()), live(&k));
         }
         let want: Vec<_> = all_keys().into_iter().filter_map(|k| Some((k.clone(), live(&k)?))).collect();
+        let mut c = Cursor::new(v.clone(), KeyRange::all(), ts(s));
+        prop_assert_eq!(&w.run(rows(&mut c, 1000)), &want);
         let mut c = Cursor::new(v, KeyRange::all(), ts(s));
-        prop_assert_eq!(w.run(rows(&mut c, 1000)), want);
+        prop_assert_eq!(w.run(rows_in_runs(&mut c, 1000, 1000)), want);
     }
 
     /// A clip hides a file's keys outside it, from point reads and from scans.
@@ -149,8 +160,10 @@ proptest! {
         }
         let want: Vec<_> = keys.iter().filter(live)
             .filter_map(|k| Some((k.clone(), at(&h, k, 99)?.1?))).collect();
+        let mut c = Cursor::new(v.clone(), KeyRange::all(), ts(99));
+        prop_assert_eq!(&w.run(rows(&mut c, 1000)), &want);
         let mut c = Cursor::new(v, KeyRange::all(), ts(99));
-        prop_assert_eq!(w.run(rows(&mut c, 1000)), want);
+        prop_assert_eq!(w.run(rows_in_runs(&mut c, 1000, 1000)), want);
     }
 }
 
@@ -337,4 +350,36 @@ fn a_version_below_one_too_new_in_its_block_is_found() {
         let want: Vec<_> = (0..40).map(|k| (key(1, 1, k), vec![s as u8; 4])).collect();
         assert_eq!(got, want);
     }
+}
+
+/// A run hands out a block's rows without a step between them, and ends where a step does more:
+/// before `until`, before the next row of another file, and at once where rows may be hidden.
+#[test]
+fn a_run_goes_as_far_as_one_block_answers_alone() {
+    let run = |w: &World, until: Option<&[u8]>| {
+        let mut c = Cursor::new(w.view(), KeyRange::all(), ts(9));
+        while c.advance().unwrap() != At::Row {
+            w.run(c.fill()).unwrap();
+        }
+        let mut n = 0;
+        c.run(until, |_, _, _| {
+            n += 1;
+            true
+        })
+        .unwrap();
+        // The scan goes on after the last row the run gave.
+        let rest = w.run(rows(&mut c, 1000)).len();
+        (n, rest)
+    };
+    let mut w = World::new(4096);
+    let all = KeyRange::all();
+    w.file(1, &(0..40).map(|k| row(k, 1)).collect::<Vec<_>>(), &all);
+    assert_eq!(run(&w, None), (39, 0));
+    assert_eq!(run(&w, Some(&key(1, 1, 10))), (9, 30));
+    w.file(0, &[row(20, 2), row(30, 2)], &all);
+    assert_eq!(run(&w, None), (19, 20));
+    assert_eq!(run(&w, Some(&key(1, 1, 10))), (9, 30));
+    let gone = tombstone(&key(1, 1, 5), &key(1, 1, 6), 3);
+    w.file_with(0, &[row(50, 3)], &[gone], &all);
+    assert_eq!(run(&w, None), (0, 39));
 }

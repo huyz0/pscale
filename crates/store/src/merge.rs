@@ -183,7 +183,15 @@ impl Txn {
                 let r = match m.scan.advance() {
                     Ok(At::Row) => {
                         let (k, v) = m.scan.row();
-                        if chunk.push(k, v) {
+                        let mut more = chunk.push(k, v);
+                        if more {
+                            let run = m.scan.run(|k, page, at| {
+                                more = chunk.push_from(k, page, at);
+                                more
+                            });
+                            run.map_err(|e| StoreError::from(&FoldError::Sst(e)))?;
+                        }
+                        if more {
                             continue;
                         }
                         return Ok(true);

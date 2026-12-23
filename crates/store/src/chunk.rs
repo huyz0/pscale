@@ -1,7 +1,9 @@
 //! Rows copied out of the engine in one hold of the lock, or out of it and the files.
 
-use std::ops::{Bound, ControlFlow};
+use std::ops::{Bound, ControlFlow, Range};
 
+use bytes::Bytes;
+use pscale_sst::block::Slack;
 use pscale_txn::wire::Wire;
 use pscale_txn::{Memory, Step};
 
@@ -12,14 +14,38 @@ use crate::part::Asked;
 pub(crate) const CHUNK_BYTES: usize = 64 << 10;
 pub(crate) const CHUNK_ROWS: usize = 1024;
 
-/// A part of a scan: rows in key order, their bytes back to back, and where to go on. It belongs
+/// A value of so many bytes stays in the page of the cache it lies in, held until the chunk is
+/// filled again: a copy of it costs more than the rest of its row.
+const LEND: usize = 64;
+
+/// The most pages a chunk holds: where few rows of each are live it copies instead.
+pub(crate) const PAGES: usize = 16;
+
+/// A value in the chunk's data.
+const COPIED: u32 = u32::MAX;
+
+/// Where a row's bytes are: a chunk and a page are a few megabytes at most.
+#[derive(Clone, Copy, Debug)]
+struct Row {
+    /// Its key, in the chunk's data.
+    key: (u32, u32),
+    /// Its value, in the data or in a page.
+    value: (u32, u32),
+    /// Which page it is in, or [`COPIED`].
+    page: u32,
+}
+
+/// A part of a scan: rows in key order, and where to go on. It belongs
 /// to one scan until [`Chunk::restart`]: once the scan is over, further calls give no rows.
 /// Reused from call to call, its buffers grow only to the largest chunk.
 #[derive(Debug, Default)]
 pub struct Chunk {
+    /// Keys, and the values that were copied.
     data: Vec<u8>,
-    /// Where each row's key ends, and its value.
-    ends: Vec<(usize, usize)>,
+    rows: Vec<Row>,
+    /// Pages of the cache some values lie in, and the bytes of those.
+    pages: Vec<Bytes>,
+    lent: usize,
     /// The last key taken, when the range may hold more.
     resume: Vec<u8>,
     at: At,
@@ -72,19 +98,26 @@ impl Chunk {
 
     /// Rows held.
     pub fn len(&self) -> usize {
-        self.ends.len()
+        self.rows.len()
     }
 
     /// Whether it holds no row.
     pub fn is_empty(&self) -> bool {
-        self.ends.is_empty()
+        self.rows.is_empty()
     }
 
     /// Row `i`'s key and value.
     pub fn row(&self, i: usize) -> (&[u8], &[u8]) {
-        let start = i.checked_sub(1).map_or(0, |p| self.ends[p].1);
-        let (key, value) = self.ends[i];
-        (&self.data[start..key], &self.data[key..value])
+        let r = &self.rows[i];
+        let from = match r.page {
+            COPIED => &self.data[..],
+            page => &self.pages[page as usize],
+        };
+        let (key, value) = (r.key, r.value);
+        (
+            &self.data[key.0 as usize..key.1 as usize],
+            &from[value.0 as usize..value.1 as usize],
+        )
     }
 
     /// Whether the scan has rows after these.
@@ -95,12 +128,18 @@ impl Chunk {
     /// Bytes of its rows, and of those on their way here from another node.
     pub fn held(&self) -> usize {
         let coming = self.ahead.as_ref();
-        self.data.len() + coming.map_or(0, |_| CHUNK_BYTES.max(self.data.len()))
+        self.bytes() + coming.map_or(0, |_| CHUNK_BYTES.max(self.bytes()))
     }
 
-    /// Gives up the files a scan holds open, for one that rests for long (a suspended portal):
-    /// it goes on after the last row all the same.
+    /// Bytes of its rows, wherever they lie.
+    fn bytes(&self) -> usize {
+        self.data.len() + self.lent
+    }
+
+    /// Gives up the files a scan holds open and the pages of its rows, for one that rests for long
+    /// (a suspended portal): it goes on after the last row all the same.
     pub fn rest(&mut self) {
+        self.keep();
         self.merge = None;
         self.ahead = None;
     }
@@ -122,11 +161,40 @@ impl Chunk {
         }
     }
 
-    /// Writes the rows it holds and whether there are more, for [`Chunk::fill_with`].
+    /// Copies the values that lie in pages, and lets go of those.
+    fn keep(&mut self) {
+        self.data.reserve(self.lent);
+        for r in &mut self.rows {
+            if r.page == COPIED {
+                continue;
+            }
+            let at = self.data.len() as u32;
+            let value = &self.pages[r.page as usize][r.value.0 as usize..r.value.1 as usize];
+            self.data.extend_from_slice(value);
+            (r.value, r.page) = ((at, self.data.len() as u32), COPIED);
+        }
+        self.pages.clear();
+        self.lent = 0;
+    }
+
+    /// Writes the rows it holds and whether there are more, for [`Chunk::fill_with`]: where each
+    /// key ends and its value, then the bytes of all of them back to back.
     pub(crate) fn put(&self, out: &mut Vec<u8>) {
         self.more().put(out);
-        self.ends.put(out);
-        out.extend_from_slice(&self.data);
+        self.len().put(out);
+        let mut end = 0;
+        for i in 0..self.len() {
+            let (key, value) = self.row(i);
+            let ends = (end + key.len(), end + key.len() + value.len());
+            ends.put(out);
+            end = ends.1;
+        }
+        out.reserve(end);
+        for i in 0..self.len() {
+            let (key, value) = self.row(i);
+            out.extend_from_slice(key);
+            out.extend_from_slice(value);
+        }
     }
 
     /// Takes the rows another node put; `None` if they are none.
@@ -139,8 +207,12 @@ impl Chunk {
             if key < last || value < key {
                 return None;
             }
+            self.rows.push(Row {
+                key: (last as u32, key as u32),
+                value: (key as u32, value as u32),
+                page: COPIED,
+            });
             last = value;
-            self.ends.push((key, value));
         }
         if last != b.len() || more && self.is_empty() {
             return None;
@@ -152,7 +224,9 @@ impl Chunk {
 
     pub(crate) fn clear(&mut self) {
         self.data.clear();
-        self.ends.clear();
+        self.rows.clear();
+        self.pages.clear();
+        self.lent = 0;
     }
 
     /// The key to go on after, unless this is the scan's first chunk.
@@ -167,11 +241,50 @@ impl Chunk {
 
     /// Takes a row; false once the chunk is full with it.
     pub(crate) fn push(&mut self, key: &[u8], value: &[u8]) -> bool {
-        self.data.extend_from_slice(key);
-        let k = self.data.len();
-        self.data.extend_from_slice(value);
-        self.ends.push((k, self.data.len()));
-        self.data.len() < CHUNK_BYTES && self.ends.len() < CHUNK_ROWS
+        let key = self.copy(Slack::new(key, key.len()));
+        let value = self.copy(Slack::new(value, value.len()));
+        self.take(Row {
+            key,
+            value,
+            page: COPIED,
+        })
+    }
+
+    /// [`Chunk::push`] of a row whose value lies at `at` in `page`.
+    #[inline]
+    pub(crate) fn push_from(&mut self, key: Slack<'_>, page: &Bytes, at: Range<usize>) -> bool {
+        let key = self.copy(key);
+        let held = self.pages.last().map(|p| p.as_ptr()) == Some(page.as_ptr());
+        if at.len() < LEND || !held && self.pages.len() == PAGES {
+            let value = self.copy(Slack::new(&page[at.start..], at.len()));
+            return self.take(Row {
+                key,
+                value,
+                page: COPIED,
+            });
+        }
+        if !held {
+            self.pages.push(page.clone());
+        }
+        self.lent += at.len();
+        self.take(Row {
+            key,
+            value: (at.start as u32, at.end as u32),
+            page: self.pages.len() as u32 - 1,
+        })
+    }
+
+    #[inline]
+    fn copy(&mut self, bytes: Slack<'_>) -> (u32, u32) {
+        let from = self.data.len() as u32;
+        bytes.append_to(&mut self.data);
+        (from, self.data.len() as u32)
+    }
+
+    #[inline]
+    fn take(&mut self, row: Row) -> bool {
+        self.rows.push(row);
+        self.bytes() < CHUNK_BYTES && self.rows.len() < CHUNK_ROWS
     }
 
     /// Ends a fill: `full` if it stopped before the range's end.
@@ -181,7 +294,7 @@ impl Chunk {
             self.merge = None;
         }
         if full {
-            let last = self.ends.len() - 1;
+            let last = self.rows.len() - 1;
             let mut resume = std::mem::take(&mut self.resume);
             resume.clear();
             resume.extend_from_slice(self.row(last).0);

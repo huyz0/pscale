@@ -7,9 +7,12 @@
 //! that moves rows from one to the other between chunks loses none.
 
 use std::cmp::Ordering;
+use std::ops::Range;
 use std::sync::Arc;
 
+use bytes::Bytes;
 use pscale_clock::Timestamp;
+use pscale_sst::block::Slack;
 use pscale_sst::entry::cmp_key;
 use pscale_sst::{KeyRange, Result};
 
@@ -264,6 +267,20 @@ impl MergeScan {
             if self.chunk.slots[self.at - 1].kind == Kind::Live {
                 return Ok(At::Row);
             }
+        }
+    }
+
+    /// After a row of the files: gives `row` those that follow it, as [`Cursor::run`] does, up to
+    /// the next of memory's.
+    #[inline]
+    pub fn run(&mut self, row: impl FnMut(Slack<'_>, &Bytes, Range<usize>) -> bool) -> Result<()> {
+        let until = self.chunk.key(self.at);
+        if self.row != Some(Side::Files) || until.is_none() && self.chunk.cut {
+            return Ok(());
+        }
+        match &mut self.cursor {
+            Some(c) => c.run(until, row),
+            None => Ok(()),
         }
     }
 

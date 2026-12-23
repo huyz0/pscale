@@ -11,7 +11,7 @@ mod cursor;
 mod find;
 mod table;
 pub use build::BlockBuilder;
-pub use cursor::BlockCursor;
+pub use cursor::{BlockCursor, Settled, Slack, prefetch_block};
 pub use find::Point;
 use table::Table;
 pub use table::{fill, room};
