@@ -193,7 +193,7 @@ mod tests {
         let mut set = func.start(args, &mut Paths::default(), env)?;
         while !matches!(set, Gen::Done) {
             let before = out[0].len();
-            let n = set.fill(args, &Paths::default(), &mut out, room, env, &mut None)?;
+            let n = set.fill(args, &mut Paths::default(), &mut out, room, env, &mut None)?;
             assert_eq!(out[0].len() - before, n);
             assert!(n <= room, "{n} rows where {room} were asked for");
         }

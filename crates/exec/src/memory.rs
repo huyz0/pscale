@@ -93,6 +93,11 @@ impl Reservation {
         }
     }
 
+    /// One of nothing against the same budget.
+    pub(crate) fn none(&self) -> Reservation {
+        self.budget.reservation()
+    }
+
     /// Bytes held.
     pub fn bytes(&self) -> usize {
         self.bytes

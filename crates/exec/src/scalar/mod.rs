@@ -6,7 +6,7 @@ pub mod bits;
 mod bits_find;
 pub mod bits_made;
 pub mod bytes;
-mod cast;
+pub(crate) mod cast;
 pub mod datetime;
 pub(crate) mod draw;
 mod dt_decode;

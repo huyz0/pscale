@@ -9,7 +9,7 @@ mod print;
 mod tests;
 
 pub(crate) use parse::{check, strip_nulls, to_jsonb, too_deep};
-pub(crate) use print::{print, print_string};
+pub(crate) use print::{print, print_scalar, print_string};
 
 use super::jsonpath::{self, Path};
 use crate::error::Result;

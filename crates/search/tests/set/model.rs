@@ -14,7 +14,7 @@ struct Holds {
 #[derive(Clone, Debug)]
 enum Step {
     Fold { late: bool },
-    Seal,
+    Seal { with_merge: bool },
     CatchUp,
     Merge { at: usize, len: usize },
     Install,
@@ -28,7 +28,7 @@ enum Step {
 fn step() -> impl Strategy<Value = Step> {
     prop_oneof![
         3 => any::<bool>().prop_map(|late| Step::Fold { late }),
-        4 => Just(Step::Seal),
+        4 => any::<bool>().prop_map(|with_merge| Step::Seal { with_merge }),
         3 => Just(Step::CatchUp),
         2 => (0..5usize, 1..4usize).prop_map(|(at, len)| Step::Merge { at, len }),
         2 => Just(Step::Install),
@@ -59,7 +59,7 @@ proptest! {
         let (mut ends, mut begins) = (Vec::new(), Vec::new());
         // Made and not handed in yet.
         let mut sealed: Vec<Seal> = Vec::new();
-        let mut merged: Option<(Vec<(PackRef, u64)>, Segment)> = None;
+        let mut merged: Option<Merge> = None;
         let mut built: Vec<(u64, Segment)> = Vec::new();
         for step in steps {
             let (log, now) = (set.log(), set.position());
@@ -84,19 +84,21 @@ proptest! {
                             to,
                             segments: vec![new(Holds { build: i.build, from: (log, i.reached), to: (log, to) }, &mut holds)],
                             horizon: 0,
+                            merge: merged.clone(),
                         })
                     };
                     // One that another leader made as well may still come.
                     sealed.extend(seal.clone());
                     set.fold(to, seal.map(|s| (A, s)).into_iter().collect()).unwrap();
                 }
-                Step::Seal => sealed.extend(index.map(|i| Seal {
+                Step::Seal { with_merge } => sealed.extend(index.map(|i| Seal {
                     build: i.build,
                     log,
                     from: i.reached,
                     to: now,
                     segments: vec![new(Holds { build: i.build, from: (log, i.reached), to: (log, now) }, &mut holds)],
                     horizon: 0,
+                    merge: merged.clone().filter(|_| with_merge),
                 })),
                 Step::CatchUp => {
                     if let Some(s) = sealed.pop() {
@@ -106,14 +108,15 @@ proptest! {
                 Step::Merge { at, len } => {
                     let run = index.as_ref().and_then(|i| i.segments.get(at..at + len));
                     if let Some(run) = run {
-                        let of: Vec<Holds> = run.iter().map(|s| holds[&s.versions]).collect();
+                        let of: Vec<Holds> = run.iter().map(|s| holds[&s.heap]).collect();
                         let h = Holds { to: of[len - 1].to, ..of[0] };
-                        merged = Some((run.iter().map(Segment::id).collect(), new(h, &mut holds)));
+                        let sources: Vec<_> = run.iter().map(Segment::id).collect();
+                        merged = Some(merge(&sources, new(h, &mut holds), 0));
                     }
                 }
                 Step::Install => {
-                    if let Some((sources, s)) = merged.take() {
-                        let _ = set.merge(A, &sources, s, 0);
+                    if let Some(m) = merged.take() {
+                        let _ = set.merge(A, &m);
                     }
                 }
                 Step::Complete => {
@@ -136,7 +139,7 @@ proptest! {
             };
             let mut at = (0, 0);
             for s in &index.segments {
-                let h = holds[&s.versions];
+                let h = holds[&s.heap];
                 while h.from != at {
                     let end = ends.iter().position(|e| *e == at);
                     prop_assert!(end.is_some(), "a gap or a repeat at {at:?}: {h:?}");

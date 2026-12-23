@@ -2,6 +2,7 @@
 
 use super::Args;
 use super::matches::rows;
+use super::records::Fields;
 use crate::batch::{Charge, Column};
 use crate::error::Result;
 use crate::eval::room::{FREE, Room};
@@ -22,6 +23,8 @@ pub(crate) struct Paths {
     data: Vec<u8>,
     ends: Vec<usize>,
     held: (Option<Charge>, Option<Reservation>),
+    /// Where in a document a record's columns are.
+    pub(super) fields: Fields,
 }
 
 impl Paths {
@@ -65,6 +68,7 @@ impl Paths {
     /// buffers stay for the next row.
     pub(crate) fn release(&mut self) {
         self.held = (None, None);
+        self.fields.release();
         if self.data.capacity() > FREE || self.ends.capacity() * size_of::<usize>() > FREE {
             (self.data, self.ends) = Default::default();
         }

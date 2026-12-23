@@ -5,7 +5,7 @@ use pscale_exec::arrays::{ArrayFunc, ArrayOp};
 use pscale_exec::expr::{BinaryOp, Expr};
 use pscale_exec::func::Func;
 use pscale_exec::plan::{PhysicalPlan as P, SetCall};
-use pscale_exec::sets::{Members, Part, SetFunc};
+use pscale_exec::sets::{Members, Part, Records, SetFunc};
 use pscale_exec::types::array::ArrayRef;
 use pscale_exec::types::{Datum, Numeric, SqlType, TypeKind};
 
@@ -48,7 +48,7 @@ fn no_members(m: Members, doc: &str) -> String {
 }
 
 /// The parts of a text between the commas and the colons that are in no string and no container.
-fn split(text: &str) -> Vec<&str> {
+pub(super) fn split(text: &str) -> Vec<&str> {
     let (mut parts, mut from) = (Vec::new(), 0);
     let (mut depth, mut quoted, mut escaped) = (0, false, false);
     for (i, c) in text.char_indices() {
@@ -128,6 +128,10 @@ impl Eval<'_, '_> {
             return Ok(vec![args]);
         }
         if args.iter().any(Datum::is_null) {
+            // A record of no document is one of nulls.
+            if let SetFunc::Records(Records { set: false, .. }) = call.func {
+                return Ok(vec![vec![Datum::Null; call.cols.len()]]);
+            }
             return Ok(Vec::new());
         }
         let items = match call.func {
@@ -167,6 +171,7 @@ impl Eval<'_, '_> {
                     .collect::<Result<_>>()?
             }
             SetFunc::Members(m) => return self.members(m, &args[0]),
+            SetFunc::Records(r) => return self.records(r, &args, &call.cols),
             other => {
                 let e = pscale_exec::ExecError::unsupported(format!("{other:?} by reference"));
                 return Err(e.into());
@@ -187,30 +192,16 @@ impl Eval<'_, '_> {
             let state = pscale_exec::SqlState::InvalidParameterValue;
             return Err(pscale_exec::ExecError::new(state, no_members(m, text)).into());
         }
-        let (own, unquote) = if m.binary {
-            (SqlType::JSONB, 3940)
+        let own = if m.binary {
+            SqlType::JSONB
         } else {
-            (SqlType::JSON, 3953)
+            SqlType::JSON
         };
-        let whole = self.eval(
-            &Expr::Array {
-                op: ArrayOp::Build { nested: false },
-                args: Vec::new(),
-                ty: TEXTS,
-            },
-            &[],
-        )?;
         let read = |part: &str, as_text: bool| {
-            let d = cast(Datum::Text(part.into()), own)?;
             if as_text {
-                let call = Expr::Array {
-                    op: ArrayOp::Call(ArrayFunc::by_oid(unquote).expect("it is there")),
-                    args: vec![Expr::Column(0), Expr::Column(1)],
-                    ty: SqlType::TEXT,
-                };
-                return self.eval(&call, &[d, whole.clone()]);
+                return self.member_text(own, part);
             }
-            Ok(d)
+            cast(Datum::Text(part.into()), own)
         };
         let mut rows = Vec::new();
         let mut key = None;
@@ -226,6 +217,23 @@ impl Eval<'_, '_> {
             });
         }
         Ok(rows)
+    }
+
+    /// The text of a document of type `ty`: a string without its quotes.
+    pub(super) fn member_text(&self, ty: SqlType, doc: &str) -> Result<Datum> {
+        let none = Expr::Array {
+            op: ArrayOp::Build { nested: false },
+            args: Vec::new(),
+            ty: TEXTS,
+        };
+        // Of a path of no steps: json_extract_path_text, jsonb_extract_path_text.
+        let oid = if ty == SqlType::JSON { 3953 } else { 3940 };
+        let call = Expr::Array {
+            op: ArrayOp::Call(ArrayFunc::by_oid(oid).expect("it is there")),
+            args: vec![Expr::Column(0).cast(ty), none],
+            ty: SqlType::TEXT,
+        };
+        self.eval(&call, &[Datum::Text(doc.into())])
     }
 
     fn call(&self, oid: u32, args: &[Datum]) -> Result<Datum> {

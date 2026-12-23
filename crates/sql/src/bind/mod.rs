@@ -23,6 +23,7 @@ mod notation;
 mod ops;
 mod select;
 mod sets;
+mod sets_columns;
 mod sublink;
 mod target;
 mod update;

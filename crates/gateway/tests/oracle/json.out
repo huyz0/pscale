@@ -796,3 +796,104 @@ columns ?column?:16:1:-1:0
 row f
 done SELECT 1
 ready I
+> create table r (id int, d json, b jsonb)
+done CREATE TABLE
+ready I
+> insert into r values (1, '{"a": 1, "b": "x", "c": [1, 2]}', '[{"a": 1.5}, {"a": "2", "z": null}]'), (2, null, null), (3, '{"c": null, "a": "3"}', '[]')
+done INSERT 0 3
+ready I
+> select id, x.* from r, json_to_record(d) as x(a int, b varchar(2), c int[]) order by id
+columns id:23:4:-1:0 a:23:4:-1:0 b:1043:-1:6:0 c:1007:-1:-1:0
+row 1 | 1 | x | {1,2}
+row 2 | null | null | null
+row 3 | 3 | null | null
+done SELECT 3
+ready I
+> select id, x.a, x.z is null from r left join lateral jsonb_to_recordset(b) as x(a numeric(4,2), z json) on true order by id, a
+columns id:23:4:-1:0 a:1700:-1:262150:0 ?column?:16:1:-1:0
+row 1 | 1.50 | t
+row 1 | 2.00 | t
+row 2 | null | t
+row 3 | null | t
+done SELECT 4
+ready I
+> select x.* from r, json_to_record(d) as x(a int, b varchar(2), c date) where id = 1
+columns a:23:4:-1:0 b:1043:-1:6:0 c:1082:4:-1:0
+error | S ERROR | C 22007 | M invalid input syntax for type date: "[1, 2]"
+ready I
+> select x.* from r, json_to_record(d) as x(b varchar(2), a bool[]) where id = 1
+columns b:1043:-1:6:0 a:1000:-1:-1:0
+error | S ERROR | C 22P02 | M expected JSON array | H See the value of key "a".
+ready I
+> insert into r (id) select a from json_to_recordset('[{"a": 7}, {"a": 8}]') as x(a int)
+done INSERT 0 2
+ready I
+> update r set d = (select json_build_object('a', x.a) from jsonb_to_recordset('[{"i": 7, "a": "q"}]') as x(i int, a text)) where id = 7
+done UPDATE 1
+ready I
+> select * from r order by id
+columns id:23:4:-1:0 d:114:-1:-1:0 b:3802:-1:-1:0
+row 1 | {"a": 1, "b": "x", "c": [1, 2]} | [{"a": 1.5}, {"a": "2", "z": null}]
+row 2 | null | null
+row 3 | {"c": null, "a": "3"} | []
+row 7 | {"a" : "q"} | null
+row 8 | null | null
+done SELECT 5
+ready I
+> drop table r
+done DROP TABLE
+ready I
+> select * from json_to_recordset(E'[{"a":1},\n{"b":"\\u0000"}]') as x(a int)
+columns a:23:4:-1:0
+error | S ERROR | C 22P05 | M unsupported Unicode escape sequence | D \u0000 cannot be converted to text. | W JSON data, line 2: {"b":"\u0000...
+ready I
+> select x.a from (values (1, '{"a": 1, "b": "x"}'::json), (2, '{"a": 2, "b": 3}'), (3, '{"b": "y", "a": "q"}')) r(i, d), json_to_record(d) x(a int, b text) limit 2
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select x.a from (values (1, '{"a": 1, "b": "x"}'::jsonb), (2, '{"a": 2, "b": 3}'), (3, '{"b": "y", "a": "q"}')) r(i, d), jsonb_to_record(d) x(b text, a int) limit 2
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select exists (select 1 from (values (1, '{"a": 1, "b": "x"}'::json), (2, '{"a": 2, "b": 3}'), (3, '{"b": "y", "a": "q"}')) r(i, d), json_to_record(d) x(b text, a int) where x.a = 1)
+columns exists:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select i, x.a from (values (1, '{"a": 1, "b": "x"}'::json), (2, '{"a": 2, "b": 3}'), (3, '{"b": "y", "a": "q"}')) r(i, d) left join lateral json_to_record(d) x(b text, a int) on true limit 2
+columns i:23:4:-1:0 a:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> select i, x.a from (values (1, '[{"a": 1}, {"a": 2}]'::json), (2, '[{"a": 3}, 1]')) r(i, d), json_to_recordset(d) x(a int) limit 2
+columns i:23:4:-1:0 a:23:4:-1:0
+row 1 | 1
+row 1 | 2
+done SELECT 2
+ready I
+> select i, x.a from (values (1, '[{"a": 1}, {"a": 2}]'::json), (2, '[{"a": 3}, 1]')) r(i, d), json_to_recordset(d) x(a int) limit 3
+columns i:23:4:-1:0 a:23:4:-1:0
+row 1 | 1
+row 1 | 2
+error | S ERROR | C 22023 | M argument of json_to_recordset must be an array of objects
+ready I
+> select i, x.a from (values (1, '[{"a": 1}, {"a": 2}]'::jsonb), (2, '[{"a": 3}, 1]')) r(i, d), jsonb_to_recordset(d) x(a int) limit 2
+columns i:23:4:-1:0 a:23:4:-1:0
+row 1 | 1
+row 1 | 2
+done SELECT 2
+ready I
+> select count(*) from (select a from json_to_recordset(('[' || repeat('{"a":1},', 3000) || '{"a":"x"}]')::json) x(a int)) y
+columns count:20:8:-1:0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x"
+ready I
+> select * from json_to_record('{"a": "5", "b": "1:30", "c": ["5", "6"], "d": "{5}"}') x(a interval minute, b interval minute to second, c interval year[], d interval day[])
+columns a:1186:16:134283263:0 b:1186:16:402718719:0 c:1187:-1:327679:0 d:1187:-1:589823:0
+row 00:05:00 | 00:01:30 | {"5 years","6 years"} | {"5 days"}
+done SELECT 1
+ready I

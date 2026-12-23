@@ -223,3 +223,23 @@ drop table q
 drop table g
 drop table f
 select '{1}'::json[] = '{1,2}'::json[]
+create table r (id int, d json, b jsonb)
+insert into r values (1, '{"a": 1, "b": "x", "c": [1, 2]}', '[{"a": 1.5}, {"a": "2", "z": null}]'), (2, null, null), (3, '{"c": null, "a": "3"}', '[]')
+select id, x.* from r, json_to_record(d) as x(a int, b varchar(2), c int[]) order by id
+select id, x.a, x.z is null from r left join lateral jsonb_to_recordset(b) as x(a numeric(4,2), z json) on true order by id, a
+select x.* from r, json_to_record(d) as x(a int, b varchar(2), c date) where id = 1
+select x.* from r, json_to_record(d) as x(b varchar(2), a bool[]) where id = 1
+insert into r (id) select a from json_to_recordset('[{"a": 7}, {"a": 8}]') as x(a int)
+update r set d = (select json_build_object('a', x.a) from jsonb_to_recordset('[{"i": 7, "a": "q"}]') as x(i int, a text)) where id = 7
+select * from r order by id
+drop table r
+select * from json_to_recordset(E'[{"a":1},\n{"b":"\\u0000"}]') as x(a int)
+select x.a from (values (1, '{"a": 1, "b": "x"}'::json), (2, '{"a": 2, "b": 3}'), (3, '{"b": "y", "a": "q"}')) r(i, d), json_to_record(d) x(a int, b text) limit 2
+select x.a from (values (1, '{"a": 1, "b": "x"}'::jsonb), (2, '{"a": 2, "b": 3}'), (3, '{"b": "y", "a": "q"}')) r(i, d), jsonb_to_record(d) x(b text, a int) limit 2
+select exists (select 1 from (values (1, '{"a": 1, "b": "x"}'::json), (2, '{"a": 2, "b": 3}'), (3, '{"b": "y", "a": "q"}')) r(i, d), json_to_record(d) x(b text, a int) where x.a = 1)
+select i, x.a from (values (1, '{"a": 1, "b": "x"}'::json), (2, '{"a": 2, "b": 3}'), (3, '{"b": "y", "a": "q"}')) r(i, d) left join lateral json_to_record(d) x(b text, a int) on true limit 2
+select i, x.a from (values (1, '[{"a": 1}, {"a": 2}]'::json), (2, '[{"a": 3}, 1]')) r(i, d), json_to_recordset(d) x(a int) limit 2
+select i, x.a from (values (1, '[{"a": 1}, {"a": 2}]'::json), (2, '[{"a": 3}, 1]')) r(i, d), json_to_recordset(d) x(a int) limit 3
+select i, x.a from (values (1, '[{"a": 1}, {"a": 2}]'::jsonb), (2, '[{"a": 3}, 1]')) r(i, d), jsonb_to_recordset(d) x(a int) limit 2
+select count(*) from (select a from json_to_recordset(('[' || repeat('{"a":1},', 3000) || '{"a":"x"}]')::json) x(a int)) y
+select * from json_to_record('{"a": "5", "b": "1:30", "c": ["5", "6"], "d": "{5}"}') x(a interval minute, b interval minute to second, c interval year[], d interval day[])

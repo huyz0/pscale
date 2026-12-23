@@ -22,6 +22,7 @@ mod tests;
 mod text;
 
 pub use any::Test;
+pub(crate) use any::hash;
 pub(crate) use call::push_packed;
 pub use funcs::ArrayFunc;
 pub(crate) use text::push_groups;

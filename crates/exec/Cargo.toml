@@ -73,6 +73,10 @@ name = "nets"
 harness = false
 
 [[bench]]
+name = "records"
+harness = false
+
+[[bench]]
 name = "ops"
 harness = false
 

@@ -1,7 +1,9 @@
 //! Batches, columns and bitmaps: what goes in comes out, nulls included.
 
-use crate::batch::{Batch, Bitmap, Column, Sel, Values};
+use crate::batch::{Batch, Bitmap, Charge, Column, Sel, Values};
 use crate::error::SqlState;
+use crate::scalar::cast::parse;
+use crate::scalar::eval::Env;
 use crate::types::{Datum, Numeric, SqlType};
 
 #[test]
@@ -167,5 +169,53 @@ fn extending_a_bitmap_sets_the_new_bits_a_word_at_a_time() {
                 "from {from} to {to}"
             );
         }
+    }
+}
+
+#[test]
+fn a_charge_lends_its_reservation_unless_a_copy_holds_it() {
+    let budget = crate::memory::MemoryBudget::new(1000);
+    let of = |n| {
+        let mut held = budget.reservation();
+        held.resize(n).unwrap();
+        held
+    };
+    let mut charge = Charge::new(of(300));
+    let mut held = charge.take().unwrap();
+    held.resize(400).unwrap();
+    charge.give(held);
+    assert_eq!(budget.used(), 400);
+    // The copy keeps what they held together.
+    let copy = charge.clone();
+    assert!(charge.take().is_none());
+    charge.give(of(500));
+    assert_eq!(budget.used(), 900);
+    drop(copy);
+    assert_eq!(budget.used(), 500);
+    drop(charge);
+    assert_eq!(budget.used(), 0);
+}
+
+#[test]
+fn a_column_cut_short_has_its_first_rows() {
+    for ty in [
+        SqlType::INT4,
+        SqlType::TEXT,
+        SqlType::BOOL,
+        SqlType::NUMERIC,
+    ] {
+        let values = [Some("1"), None, Some("0"), None];
+        let mut cut = Column::with_capacity(ty, 4).unwrap();
+        let mut short = Column::with_capacity(ty, 4).unwrap();
+        for (i, v) in values.into_iter().enumerate() {
+            let env = Env::default();
+            let d = v.map_or(Datum::Null, |v| parse(v, ty, &env).unwrap());
+            cut.push(&d).unwrap();
+            if i < 2 {
+                short.push(&d).unwrap();
+            }
+        }
+        cut.truncate(2);
+        assert_eq!(cut, short);
     }
 }

@@ -1,12 +1,12 @@
 //! An [`IndexSet`] as bytes.
 //!
 //! ```text
-//! set     := "PSIX" ‖ format: u8 ‖ bucket ‖ position ‖ log ‖ builds: varints
+//! set     := "PSIX" ‖ format: u8 ‖ bucket ‖ position ‖ log ‖ shift ‖ builds: varints
 //!            ‖ packs: n ‖ (bucket: varint ‖ id: 16 bytes)*, ascending
 //!            ‖ indexes: n ‖ index*, ascending ‖ mac: 32 bytes
 //! index   := db ‖ id ‖ build ‖ definition ‖ built_from ‖ horizon ‖ reached: varints ‖ flags: u8
 //!            ‖ start? ‖ end?: bounds ‖ segments: n ‖ segment*
-//! segment := pack: its number above ‖ key_version ‖ offset ‖ len ‖ table ‖ versions: varints
+//! segment := pack: its number above ‖ key_version ‖ offset ‖ len ‖ table ‖ heap: varints
 //! ```
 
 use std::collections::BTreeSet;
@@ -20,7 +20,7 @@ use super::{Index, IndexSet, MAX_SEGMENTS, Segment, State};
 use crate::pack::{PackRef, Placed, Region};
 
 const MAGIC: &[u8; 4] = b"PSIX";
-const FORMAT: u8 = 1;
+const FORMAT: u8 = 2;
 const MAC: usize = 32;
 /// The most bytes a set encodes to: a part of a manifest that every reader takes whole.
 pub const MAX_BYTES: usize = 8 << 20;
@@ -53,6 +53,7 @@ impl IndexSet {
         put_varint(&mut out, self.bucket);
         put_varint(&mut out, self.position);
         put_varint(&mut out, self.log);
+        put_varint(&mut out, self.shift);
         put_varint(&mut out, self.builds);
         put_varint(&mut out, packs.len() as u64);
         for p in &packs {
@@ -86,7 +87,7 @@ impl IndexSet {
                     s.at.region.offset,
                     s.at.region.len,
                     u64::from(s.at.region.table),
-                    s.versions,
+                    s.heap,
                 ] {
                     put_varint(&mut out, v);
                 }
@@ -130,7 +131,7 @@ pub(super) fn parse(body: &[u8]) -> Result<IndexSet> {
         return Err(Error::Corrupt("search set format"));
     }
     let (bucket, position) = (c.varint()?, c.varint()?);
-    let (log, builds) = (c.varint()?, c.varint()?);
+    let (log, shift, builds) = (c.varint()?, c.varint()?, c.varint()?);
     let mut packs: Vec<PackRef> = Vec::new();
     // A count is trusted for nothing: each entry takes bytes that are there.
     for _ in 0..c.varint()? {
@@ -144,7 +145,7 @@ pub(super) fn parse(body: &[u8]) -> Result<IndexSet> {
         packs.push(pack);
     }
     let mut set = IndexSet::new(bucket, position);
-    (set.log, set.builds) = (log, builds);
+    (set.log, set.shift, set.builds) = (log, shift, builds);
     let mut used = BTreeSet::new();
     let mut seen = BTreeSet::new();
     for _ in 0..c.varint()? {
@@ -208,7 +209,7 @@ fn index(c: &mut Cursor<'_>, packs: &[PackRef], used: &mut BTreeSet<usize>) -> R
                 key_version,
                 region,
             },
-            versions: c.varint()?,
+            heap: c.varint()?,
         });
     }
     Ok(Index {

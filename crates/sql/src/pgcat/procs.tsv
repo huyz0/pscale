@@ -552,6 +552,7 @@
 3201	json_build_object		114	f	s	f	0	f		
 3202	json_object	1009	114	f	i	t	0	f		
 3203	json_object	1009,1009	114	f	i	t	0	f		
+3204	json_to_record	114	2249	f	s	t	0	f		
 3205	json_to_recordset	114	2249	f	s	f	0	t		
 3207	jsonb_array_length	3802	23	f	i	t	0	f		
 3208	jsonb_each	3802	2249	f	i	t	0	t	from_json	
@@ -615,6 +616,7 @@
 3465	jsonb_array_elements_text	3802	25	f	i	t	0	t	from_json	
 3475	jsonb_populate_recordset	2283,3802	2283	f	s	f	0	t		
 3478	jsonb_object_field	3802,25	3802	f	i	t	0	f	from_json,field_name	
+3490	jsonb_to_record	3802	2249	f	s	t	0	f		
 3491	jsonb_to_recordset	3802	2249	f	s	f	0	t		
 3526	max	3500	3500	a	i	f	0	f		
 3527	min	3500	3500	a	i	f	0	f		

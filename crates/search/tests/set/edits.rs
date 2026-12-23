@@ -78,7 +78,8 @@ fn a_fold_never_waits_for_an_index() {
 
     // A merge makes room, and it catches up.
     let sources: Vec<_> = all.iter().map(|n| segment(*n).id()).collect();
-    set.merge(A, &sources[..2], segment(500), 0).unwrap();
+    set.merge(A, &merge(&sources[..2], segment(500), 0))
+        .unwrap();
     catch_up(&mut set, A, seal(20, 30, &[99])).unwrap();
     assert_eq!(numbers(&set, A)[..2], [500, 2]);
     assert_eq!(numbers(&set, A).len(), MAX_SEGMENTS);
@@ -92,22 +93,31 @@ fn a_merge_takes_the_place_of_its_sources() {
     // One sealed meanwhile stays after it.
     fold(&mut set, 30, [(A, seal(20, 30, &[4]))]);
     let id = |n| segment(n).id();
-    refused(&mut set, |s| s.merge(A, &[], segment(9), 0));
-    refused(&mut set, |s| s.merge(A, &[id(1), id(3)], segment(9), 0));
-    refused(&mut set, |s| s.merge(A, &[id(3), id(2)], segment(9), 0));
-    refused(&mut set, |s| s.merge(A, &[id(4), id(5)], segment(9), 0));
-    refused(&mut set, |s| s.merge(B, &[id(1)], segment(9), 0));
-    set.merge(A, &[id(2), id(3)], segment(9), 25).unwrap();
+    refused(&mut set, |s| s.merge(A, &merge(&[], segment(9), 0)));
+    refused(&mut set, |s| {
+        s.merge(A, &merge(&[id(1), id(3)], segment(9), 0))
+    });
+    refused(&mut set, |s| {
+        s.merge(A, &merge(&[id(3), id(2)], segment(9), 0))
+    });
+    refused(&mut set, |s| {
+        s.merge(A, &merge(&[id(4), id(5)], segment(9), 0))
+    });
+    refused(&mut set, |s| s.merge(B, &merge(&[id(1)], segment(9), 0)));
+    set.merge(A, &merge(&[id(2), id(3)], segment(9), 25))
+        .unwrap();
     assert_eq!(numbers(&set, A), [1, 9, 4]);
     let index = set.get(A).unwrap();
     assert_eq!((index.horizon, index.reached), (25, 30));
     assert_eq!(index.usable(24), Err(Unusable::TooOld));
     assert_eq!(index.usable(25), Ok(()));
     // A lower horizon brings no version back.
-    set.merge(A, &[id(1)], segment(8), 3).unwrap();
+    set.merge(A, &merge(&[id(1)], segment(8), 3)).unwrap();
     assert_eq!(set.get(A).unwrap().horizon, 25);
     // The deposed leader's merge of the same segments.
-    refused(&mut set, |s| s.merge(A, &[id(2), id(3)], segment(7), 0));
+    refused(&mut set, |s| {
+        s.merge(A, &merge(&[id(2), id(3)], segment(7), 0))
+    });
 }
 
 #[test]
@@ -190,7 +200,13 @@ fn another_groups_log_has_none_of_what_an_index_lacks() {
     assert_eq!(IndexSet::decode(7, &bytes, &mac()).unwrap(), set);
     fold(&mut set, 5, [(A, seal(3, 5, &[2]))]);
     assert_eq!(numbers(&set, A), [1, 2]);
-    assert_eq!(set.split(8, BTreeMap::new()).unwrap().log(), 1);
+    // Shifted, the positions go on from where the last log ended.
+    let shifted = |set: &IndexSet| set.position().wrapping_add(set.shift());
+    assert_eq!(shifted(&set), 22);
+    set.change_log(1_000);
+    assert_eq!(shifted(&set), 22);
+    let child = set.split(8, BTreeMap::new()).unwrap();
+    assert_eq!((child.log(), child.shift()), (2, set.shift()));
 
     // A seal of the old log, from and to positions that the new one has too.
     let mut set = ready(&[A]);
@@ -244,6 +260,61 @@ fn a_split_gives_each_side_its_keys_of_the_same_segments() {
     let start = right.get(A).unwrap().start.clone();
     right.rebuild(A, 1, 20, 20).unwrap();
     assert_eq!(right.get(A).unwrap().start, start);
+}
+
+/// A seal written over a merge that the set lacks brings it, or is not taken.
+#[test]
+fn a_seal_brings_the_merge_it_was_written_over() {
+    let id = |n| segment(n).id();
+    let over = |sources: &[u64], to| {
+        let sources: Vec<_> = sources.iter().map(|n| id(*n)).collect();
+        Seal {
+            merge: Some(merge(&sources, segment(9), 17)),
+            ..seal(to - 10, to, &[10])
+        }
+    };
+    let mut set = ready(&[A, B]);
+    fold(
+        &mut set,
+        20,
+        [(A, seal(10, 20, &[1, 2, 3])), (B, seal(10, 20, &[4]))],
+    );
+    fold(
+        &mut set,
+        30,
+        [(A, over(&[1, 2], 30)), (B, seal(20, 30, &[]))],
+    );
+    assert_eq!(numbers(&set, A), [9, 3, 10]);
+    assert_eq!(set.get(A).unwrap().horizon, 20);
+    // Its sources are gone: with those that are there it would be wrong.
+    for sources in [&[1, 2][..], &[]] {
+        let mut set = set.clone();
+        let of = seals(&set, [(A, over(sources, 40)), (B, seal(30, 40, &[]))]);
+        let left = set.fold(40, of).unwrap();
+        assert_eq!((left.len(), left[0].index, left[0].why), (1, A, Why::Stale));
+        assert_eq!(numbers(&set, A), [9, 3, 10]);
+        refused(&mut set, |s| catch_up(s, A, over(sources, 40)));
+        catch_up(&mut set, A, over(&[3], 40)).unwrap();
+        assert_eq!(numbers(&set, A), [9, 9, 10, 10]);
+    }
+
+    // It makes the room it needs.
+    let most = MAX_SEGMENTS as u64;
+    let all: Vec<u64> = (101..100 + most).collect();
+    fold(
+        &mut set,
+        40,
+        [(A, seal(30, 40, &[])), (B, seal(30, 40, &all))],
+    );
+    let mut full = set.clone();
+    let of = seals(&set, [(B, over(&[101], 50)), (A, seal(40, 50, &[]))]);
+    assert_eq!(full.fold(50, of).unwrap()[0].why, Why::Full);
+    fold(
+        &mut set,
+        50,
+        [(B, over(&[101, 102], 50)), (A, seal(40, 50, &[]))],
+    );
+    assert_eq!(numbers(&set, B).len(), MAX_SEGMENTS);
 }
 
 #[test]
