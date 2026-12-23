@@ -60,8 +60,15 @@ impl From<SqlError> for Failure {
 
 impl From<ExecError> for Failure {
     fn from(e: ExecError) -> Self {
-        if e.state == pscale_exec::SqlState::Source("40001") {
-            return StoreError::Txn(TxnError::SerializationFailure).into();
+        use pscale_exec::SqlState::Source;
+        // What the store said in the middle of a scan ends what it ends elsewhere.
+        for same in [
+            StoreError::Txn(TxnError::SerializationFailure),
+            StoreError::NotServing,
+        ] {
+            if e.state == Source(same.sqlstate()) {
+                return same.into();
+            }
         }
         from_exec(e).into()
     }
@@ -137,6 +144,10 @@ mod tests {
         for e in [StoreError::Stopped, StoreError::NotServing] {
             assert_eq!(Failure::from(e).0.severity, Severity::Fatal);
         }
+        // Also when a scan ran into it.
+        let state = pscale_exec::SqlState::Source(StoreError::NotServing.sqlstate());
+        let e = Failure::from(ExecError::new(state, "gone")).0;
+        assert_eq!((e.severity, &e.code), (Severity::Fatal, b"57P03"));
         let e = Failure::from(StoreError::Txn(TxnError::ReadOnlyTransaction)).0;
         assert_eq!(e.severity, Severity::Error);
         assert_eq!(e.message, TxnError::ReadOnlyTransaction.message());

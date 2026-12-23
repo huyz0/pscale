@@ -125,6 +125,7 @@ mod tests {
             MasterKey::load(&dir, &dir.join("log")).unwrap()
         };
         let (a, b) = (key("a"), key("b"));
+        assert_ne!(a.cluster(), b.cluster(), "they would share config records");
         let file = |zone| ClusterFile::parse(&format!("node 1 a:1 {zone}\ngroup 1 1")).unwrap();
         let store = |url| Objects::connect(url, |_| None, |_| Ok(String::new())).unwrap();
         let (rows, others) = (store("s3://rows"), store("s3://others"));

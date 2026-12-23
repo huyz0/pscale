@@ -80,7 +80,8 @@ Clients also need the same user and password on every node.
 - `--data-memory` is what a node's groups share. All nodes need the same `--store`, or all none: one with
   another is refused like one with another key.
 - With an object store, a group that lost its quorum for good goes on if it has six nodes and three
-  are left (OQ-50). Any other waits until enough are back.
+  are left (OQ-50), within about 12 s. It then has those three as its voters: the others are not taken back in, and it does
+  not get over a second such loss. Any other waits until enough are back.
 - While a node is down the others keep the log that it misses, in memory and on disk, without a bound (AC-43).
 
 Not here yet: TLS for clients, moving a leader without an error, changing the cluster file while it runs. Without `--store` all rows are in memory, up to

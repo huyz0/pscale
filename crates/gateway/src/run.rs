@@ -22,7 +22,7 @@ use crate::error::{Result, fail};
 use crate::pace::Pace;
 use crate::portal::Plan;
 use crate::rows::{Sender, fields};
-use crate::service::Tenure;
+use crate::service::{Shared, Tenure};
 use crate::session::Session;
 use crate::source::Reader;
 use crate::stop::Stop;
@@ -55,6 +55,7 @@ struct Planned {
 
 /// Everything a running statement needs.
 pub(crate) struct Statement {
+    pub(crate) node: Arc<Shared>,
     pub(crate) tenure: Arc<Tenure>,
     pub(crate) stop: Arc<Stop>,
     pub(crate) txn: Arc<Txn>,
@@ -366,6 +367,7 @@ impl Session {
 
     fn statement(&self, seen: &Seen, params: Arc<[Datum]>) -> Statement {
         Statement {
+            node: Arc::clone(&self.node),
             tenure: Arc::clone(&self.tenure),
             stop: Arc::clone(&self.stop),
             txn: Arc::clone(&seen.txn),

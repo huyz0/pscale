@@ -93,6 +93,8 @@ impl MasterKey {
     /// Locks `dir`, which is the data of `c`'s node from now on, and reads the cluster's key.
     pub(crate) fn of_cluster(dir: &Path, log: &Path, c: &Membership) -> io::Result<Self> {
         let directory = lock(dir)?;
+        // Before anything is written: what is written cannot be changed.
+        let key = Self::read(&c.key, false)?;
         let own = dir.join("master.key");
         if own.try_exists()? {
             let e = format!(
@@ -121,7 +123,7 @@ impl MasterKey {
             replace(&name, is.as_bytes(), 0o644)?;
         }
         Ok(MasterKey {
-            key: Self::read(&c.key, false)?,
+            key,
             derived: Mutex::default(),
             _directory: directory,
         })

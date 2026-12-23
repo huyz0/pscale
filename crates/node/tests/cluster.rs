@@ -237,6 +237,12 @@ fn a_node_that_cannot_be_one_of_them_does_not_start() {
         e.ends_with("master.key is there: the data is a server's of one node"),
         "{e}"
     );
+    // One without the key writes nothing down that could not be changed after.
+    let key = nodes.files.path("key");
+    fs::rename(&key, nodes.files.path("elsewhere")).unwrap();
+    let e = refused(&nodes, 2);
+    assert!(e.contains("/key: No such file"), "{e}");
+    assert!(!nodes.files.data(2).join("node").exists());
 
     write(&text.replace("group 1 1 2 3", "group 1 1 3"));
     assert_eq!(refused(&nodes, 2), "node 2 must be one of group 1's");
