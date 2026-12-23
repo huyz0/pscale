@@ -60,10 +60,10 @@ impl InGroup {
         Ok(weight.map(|w: Weight| w.keys + w.own))
     }
 
-    /// How many rows lie from `first` to `last`, about.
+    /// How many rows lie from `first` to `last`, about, the transaction's own among them.
     pub(super) fn among(&self, first: &[u8], last: &[u8]) -> Result<Option<usize>> {
         let weight = self.weigh(Bound::Included(first), Bound::Included(last))?;
-        Ok(weight.map(|w| w.keys))
+        Ok(weight.map(|w| w.keys + w.own))
     }
 }
 

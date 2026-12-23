@@ -342,7 +342,10 @@ impl RowCursor for Kept {
 }
 
 #[cfg(test)]
-mod tests {
+mod tests;
+
+#[cfg(test)]
+mod waits {
     use super::*;
 
     #[tokio::test(flavor = "multi_thread")]

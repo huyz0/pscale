@@ -3731,4 +3731,5 @@ a few percent. In the scan the largest is the decoding of entries, a quarter. Th
   of files for each key, which are the larger part.
 - *The choice in the planner,* by a stored correlation as Postgres's: it differs from range to range, and the keys at hand show it.
 
-**Reopen if:** joins by key or ranges read backwards turn out to meet stretches often; both are looked up today.
+**Reopen if:** `near_1` or `near_5` of `scripts/lookups-vs-pg.sh`, read backwards or as a join by key, take more than twice Postgres's time; both are
+looked up today.

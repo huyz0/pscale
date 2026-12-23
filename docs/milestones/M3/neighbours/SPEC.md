@@ -22,7 +22,7 @@ profile shows most of such a query in those lookups, at up to 4.5 times Postgres
   stretches, falling, all over the table; with deleted and changed rows, the transaction's own writes, a snapshot older than others' writes, rows in memory
   and in files, a `LIMIT`, a cursor read in parts.
 - AC-291: A stretch is scanned if it has at least 256 keys and the storage tells that at most four times as many lie from its first to its
-  last. Where 32 times as many do, the rest of the range is not asked about. Otherwise, and in a serializable transaction, each key is looked up.
+  last, those that the transaction wrote itself among them. Where 32 times as many do, the rest of the range is not asked about. Otherwise, and in a serializable transaction, each key is looked up.
 - AC-292: An index entry whose row is missing is an error in both ways.
 - AC-293: Of a range, no more entries are read ahead of the rows than four times those already given, and 2,048 at most. Only the question whether the
   whole range is broad (AC-281) takes up to 2,048 before the first row, as before.

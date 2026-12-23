@@ -5,7 +5,8 @@ Evidence per acceptance criterion, on 4 shared cloud cores; times are provisiona
 - AC-290: `rows_side_by_side_are_those_of_the_table`, `so_are_those_in_files` (random ranges of four indexes against a table without any, and the order of
   the index where nothing sorts; seen failing with a scan that gives the rows between as well), `a_portal_goes_on_in_the_middle_of_a_stretch`.
 - AC-291: `stretches_are_long_and_rise` (seen failing with falling keys taken for a stretch),
-  `close_rows_are_scanned_and_far_ones_not_asked_about_again`; a serializable transaction in the first two tests of AC-290.
+  `close_rows_are_scanned_and_far_ones_not_asked_about_again`, `rows_far_apart_are_looked_up_whoever_wrote_them` (a store with committed rows and the
+  transaction's own, and a serializable transaction; seen failing when own rows were not counted).
 - AC-292: `an_entry_without_its_row_is_an_error`, of a row found alone, one lent with others, the last of a range, and one looked up (seen
   failing with a scan that skips the lost row).
 - AC-293: `entries_are_taken_more_and_more_at_a_time`.
@@ -28,3 +29,5 @@ Evidence per acceptance criterion, on 4 shared cloud cores; times are provisiona
   `one_in_10000` in memory reads 8% longer there; in 15 rounds of 12,000 queries, both servers by turns, the median CPU is 66 µs before and
   65 after, and no shape of `one_in_100`, `one_in_1000`, `join_1000` got slower. The default shapes, best of five rounds: ranges of 1 and of 100 rows
   0.073 and 0.075, 0.385 and 0.374 in memory, 0.096 and 0.095, 0.296 and 0.293 in files, before and after.
+  In a transaction that wrote 100,000 rows itself and has not committed, best of five, in memory, before and after: 10,000 of them all over the table 4.0 and 4.0 ms, 50,000
+  21.8 and 20.6 ms; 500 of them, best of 60 in four runs, 0.22 to 0.29 and 0.28 to 0.35 ms: the question where they lie costs some 0.05 ms there, about 20%.
