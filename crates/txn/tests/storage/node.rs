@@ -2,6 +2,7 @@
 //! futures it runs. What it calls is what the runtime calls; every wait is a poll.
 
 use std::future::poll_fn;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 
@@ -25,6 +26,8 @@ pub type Truth = Arc<Mutex<BTreeMap<(Index, u32), (u64, Vec<u8>)>>>;
 pub struct Wire {
     pub sent: Vec<(NodeId, Batch)>,
     pub sync: bool,
+    /// Logs that began anew, over all processes.
+    resets: Arc<AtomicU64>,
     truth: Truth,
     rest: Option<Rest>,
 }
@@ -35,6 +38,9 @@ impl Host for Wire {
     }
     fn sync(&mut self) {
         self.sync = true;
+    }
+    fn reset(&mut self, _: GroupId) {
+        self.resets.fetch_add(1, Ordering::Relaxed);
     }
     fn apply(&mut self, a: Applied<'_>) {
         if let Some(rest) = &self.rest {
@@ -238,6 +244,7 @@ impl Process {
         let mut rng = Entropy::new(seed);
         let s = txlog::Settings {
             raft: raft_config(id, cell.group),
+            retained_bytes: cell.retained,
             ..txlog::Settings::default()
         };
         let mut node = Node::open(id, disk, Seeded(rng.fork()), s, rng.fork()).unwrap();
@@ -254,6 +261,7 @@ impl Process {
                 node: Some(node),
                 wire: Wire {
                     truth: truth.clone(),
+                    resets: cell.resets.clone(),
                     rest: rest.cloned(),
                     ..Wire::default()
                 },

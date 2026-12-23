@@ -62,10 +62,7 @@ impl Raft {
         learners: BTreeSet<NodeId>,
     ) -> Result<(), ProposeError> {
         self.check_leading()?;
-        if self.conf_step.is_some()
-            || self.pending_conf > self.conf_index
-            || self.membership.is_joint()
-        {
+        if !self.can_change() {
             return Err(ProposeError::ChangeInProgress);
         }
         if voters.is_empty() || voters.len() > MAX_VOTERS || !voters.is_disjoint(&learners) {
@@ -95,21 +92,44 @@ impl Raft {
         Ok(())
     }
 
+    /// Whether no change of the membership is under way.
+    pub(super) fn can_change(&self) -> bool {
+        self.conf_step.is_none()
+            && self.pending_conf <= self.conf_index
+            && !self.membership.is_joint()
+    }
+
     /// The config record CAS of the running change finished: on success the change's entry
-    /// is proposed; on a refusal the change is abandoned and this leader steps down. `term` is
+    /// is proposed; on a refusal the change is abandoned and this leader steps down, but for a write that only
+    /// frees a voter: that is tried again later. `term` is
     /// the CASed record's: an answer to an earlier leadership's CAS is ignored, since this
     /// leadership's own CAS has not landed.
     pub fn cas_done(&mut self, term: Term, ok: bool) {
         if self.role != Role::Leader || term != self.term || self.conf_step.is_none() {
             return;
         }
-        let Some((_, target)) = self.conf_step.take() else {
+        let Some((step, target)) = self.conf_step.take() else {
             return;
         };
-        if !ok {
-            self.become_follower(self.term, None);
-            return;
+        match step {
+            // Whoever refuses the next heartbeat is told.
+            ConfStep::Release(epoch) if ok => self.released = epoch,
+            // The group works without the voter that waits for this, and a store that fails is no reason to
+            // stop it. If a recovery has won, the next read of the record says so.
+            ConfStep::Release(_) => self.release_after = self.now + self.cfg.election_ticks,
+            _ if ok => self.propose_conf(target),
+            _ => self.become_follower(self.term, None),
         }
+    }
+
+    /// The config record belongs to a later configuration: the leader of `term` is over.
+    pub fn superseded(&mut self, term: Term) {
+        if self.role == Role::Leader && term == self.term {
+            self.become_follower(self.term, None);
+        }
+    }
+
+    fn propose_conf(&mut self, target: Membership) {
         let e = Entry {
             term: self.term,
             index: self.log.last() + 1,

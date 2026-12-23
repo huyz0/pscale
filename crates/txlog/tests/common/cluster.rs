@@ -9,11 +9,10 @@ use std::time::Duration;
 
 use pscale_raft::{ConfigRecord, Index, Membership, NodeId as RaftId, Term};
 use pscale_sim::{Actor, Config as WorldConfig, Ctx, Entropy, NodeId, Profile, SimDisk, World};
-use pscale_txlog::{
-    Applied, Batch, ConfigRequest, Dropped, GroupId, Host, Node, Settings, SubmitError, wire,
-};
+use pscale_txlog::{Applied, Batch, ConfigRequest, GroupId, Node, Settings, SubmitError};
 
 pub use super::app::App;
+pub use super::calls::Out;
 use super::keys::{SealLog, TestCiphers};
 pub use super::oracle::{Answer, ConfigStore, Oracle};
 
@@ -31,56 +30,6 @@ const CONFIG: u64 = 1 << 32;
 pub const TICK_EVERY: Duration = Duration::from_millis(10);
 const WINDOW_EVERY: Duration = Duration::from_micros(500);
 const CONFIG_LATENCY: Duration = Duration::from_millis(30);
-
-/// The host calls of one handler, carried out when it returns.
-#[derive(Default)]
-pub struct Out {
-    sends: Vec<(RaftId, Batch)>,
-    sync: bool,
-    config: Vec<ConfigRequest>,
-    applied: Vec<(Term, Index, u32, u64, u64)>,
-    /// Each applied record's bytes, for an [`App`].
-    data: Vec<Vec<u8>>,
-    proposed: Vec<(u64, Term, Index)>,
-    dropped: Vec<(u64, Dropped)>,
-    faults: u64,
-}
-
-impl Host for Out {
-    fn send(&mut self, to: RaftId, batch: Batch) {
-        // As it goes over a wire.
-        let (from, mut bytes) = (batch[0].msg.from, Vec::new());
-        wire::encode(&batch, &mut bytes);
-        assert_eq!(wire::decode(from, to, bytes.into()).as_ref(), Ok(&batch));
-        self.sends.push((to, batch));
-    }
-    fn sync(&mut self) {
-        self.sync = true;
-    }
-    fn apply(&mut self, a: Applied<'_>) {
-        let id = u64::from_be_bytes(a.data[..8].try_into().expect("an id"));
-        self.applied.push((a.term, a.index, a.ordinal, a.db, id));
-        self.data.push(a.data.to_vec());
-    }
-    fn proposed(&mut self, _group: GroupId, window: u64, term: Term, index: Index) {
-        self.proposed.push((window, term, index));
-    }
-    fn dropped(&mut self, _group: GroupId, window: u64, why: Dropped) {
-        self.dropped.push((window, why));
-    }
-    fn config(&mut self, req: ConfigRequest) {
-        self.config.push(req);
-    }
-    fn fault(&mut self, _group: GroupId, _index: Index, _err: pscale_txlog::SealError) {
-        self.faults += 1;
-    }
-    // The plan's membership steps are asked again on the next leader.
-    fn change_refused(&mut self, _group: GroupId, _why: pscale_raft::ProposeError) {}
-    // No key is revoked in a simulated run.
-    fn parked(&mut self, _group: GroupId, index: Index, db: u64) {
-        panic!("parked {db} at {index}");
-    }
-}
 
 /// Shared between the nodes of a run.
 #[derive(Clone)]
@@ -116,6 +65,10 @@ pub struct TxNode {
     pub change: Option<BTreeSet<RaftId>>,
     /// The application, if any, in place of the numbered-record client.
     pub app: Option<Box<dyn App>>,
+    /// Drop each tick what was applied, as if the object store had it.
+    pub purges: bool,
+    /// An adoption is being handled.
+    adopting: bool,
 }
 
 impl TxNode {
@@ -138,6 +91,8 @@ impl TxNode {
             seen: Vec::new(),
             change: None,
             app: None,
+            purges: false,
+            adopting: false,
         };
         n.boot(SimDisk::new(), &mut Entropy::new(id));
         n
@@ -166,6 +121,8 @@ impl TxNode {
                 Some(super::oracle::ver(c.version)),
             );
         }
+        let base = node.raft(GROUP).map_or(0, |r| r.first_index() - 1);
+        self.shared.oracle.borrow_mut().begins(self.id, base);
         self.node = Some(node);
         self.windows.clear();
         self.proposed.clear();
@@ -232,6 +189,15 @@ impl TxNode {
         }
         assert_eq!(out.faults, 0, "a committed entry failed to open");
         let mut oracle = self.shared.oracle.borrow_mut();
+        if out.reset {
+            let node = self.node.as_ref().expect("running");
+            oracle.begins(
+                self.id,
+                node.raft(GROUP).expect("its group").first_index() - 1,
+            );
+            oracle.resets += 1;
+            oracle.adopted_anew += u64::from(self.adopting);
+        }
         for &(term, index, ordinal, _db, id) in &out.applied {
             oracle.record(self.id, index, term, id, ordinal);
             if let Some(ids) = self.proposed.get(&(term, index))
@@ -343,7 +309,11 @@ impl Actor for TxNode {
                 ));
             }
         }
+        let adoption =
+            |e: &pscale_txlog::Envelope| matches!(e.msg.body, pscale_raft::Body::Adopt { .. });
+        self.adopting = msg.iter().any(adoption);
         self.run(ctx, |n, out| n.receive(out, msg));
+        self.adopting = false;
     }
 
     fn on_timer(&mut self, ctx: &mut Ctx<'_, Batch>, timer: u64) {
@@ -356,6 +326,13 @@ impl Actor for TxNode {
                     });
                 }
                 self.run(ctx, |n, out| n.tick(out));
+                if self.purges {
+                    self.run(ctx, |n, out| {
+                        let needed = n.applied(GROUP).expect("its group") + 1;
+                        let below = n.purge_below(GROUP, needed).expect("its group");
+                        n.purge(out, GROUP, below - 1);
+                    });
+                }
             }
             WINDOW => {
                 self.window_armed = false;

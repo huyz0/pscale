@@ -189,6 +189,20 @@ pub fn min_recoverers(n: usize) -> usize {
     (n - n / 2).max(3)
 }
 
+/// Where a log begins that lost its first entries to the object store. The entry there is
+/// committed: only what every replica may read from the store is dropped.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Base {
+    /// The last entry dropped.
+    pub index: Index,
+    /// Its term.
+    pub term: Term,
+    /// The configuration in effect as of `conf_index`.
+    pub membership: Membership,
+    /// Configurations in entries up to here are history.
+    pub conf_index: Index,
+}
+
 /// A message between voters, or between a voter and a recoverer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Message {
@@ -255,6 +269,25 @@ pub enum Body {
         /// The heartbeat round it answers.
         ctx: u64,
     },
+    /// The leader's log begins after an entry that the follower lacks: make yours begin there too,
+    /// with nothing in it. What came before is in the object store.
+    Reset {
+        /// Where the log is to begin.
+        base: Base,
+        /// The leader's heartbeat round, as in an append.
+        ctx: u64,
+    },
+    /// This voter takes nothing of its leader: it promised `epoch` to a recovery.
+    Refused {
+        /// The epoch promised.
+        epoch: Epoch,
+    },
+    /// No recovery that claimed an epoch up to `through` can install any more: whoever promised one
+    /// is free, and never promises it again.
+    Release {
+        /// The last such epoch.
+        through: Epoch,
+    },
     /// Campaign now, at the leader's request.
     TimeoutNow,
     /// Recovery: would you let the configuration of `epoch` be recovered? Changes no state.
@@ -310,6 +343,9 @@ pub enum Body {
         last_index: Index,
         /// The recoverer.
         recoverer: NodeId,
+        /// Set if the sender's log begins at `prev_index`: a survivor that lacks that entry makes
+        /// its own begin there, as with [`Body::Reset`].
+        base: Option<Base>,
     },
     /// Recovery: the chosen log is persisted here.
     Adopted {

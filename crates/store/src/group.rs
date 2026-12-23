@@ -35,6 +35,7 @@ impl Host for Events {
     fn sync(&mut self) {
         self.sync = true;
     }
+    fn reset(&mut self, _: GroupId) {}
     fn apply(&mut self, _: Applied<'_>) {}
     fn proposed(&mut self, _: GroupId, _: u64, _: Term, _: Index) {}
     fn dropped(&mut self, _: GroupId, _: u64, _: Dropped) {}
@@ -86,6 +87,11 @@ impl Host for Hosts<'_> {
     fn entry(&mut self, group: GroupId, term: Term, index: Index) {
         if let Some(mut h) = self.of(group) {
             h.entry(group, term, index);
+        }
+    }
+    fn reset(&mut self, group: GroupId) {
+        if let Some(mut h) = self.of(group) {
+            h.reset(group);
         }
     }
     fn apply(&mut self, a: Applied<'_>) {

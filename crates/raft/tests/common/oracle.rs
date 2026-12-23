@@ -10,7 +10,7 @@ impl Cluster {
             // Leader completeness: a leader holds every acknowledged entry.
             if r.role() == Role::Leader {
                 for (&i, (t, d)) in &self.acked {
-                    if self.acked_in[&i] < r.term() {
+                    if self.acked_in[&i] < r.term() && i >= r.first_index() {
                         let e = r.entry(i).unwrap_or_else(|| {
                             panic!("leader {id} of term {} lacks acked index {i}", r.term())
                         });

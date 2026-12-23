@@ -186,6 +186,7 @@ fn installs_and_refusals_of_other_epochs_are_silent() {
             entries: Vec::new(),
             last_index: 0,
             recoverer: 101,
+            base: None,
         },
     ));
     assert!(out(&mut c, s).messages.is_empty());

@@ -18,10 +18,13 @@ Raft for one txlog group, as a sans-I/O state machine: one `Raft` per voter, dri
 - **Recovery** (AZ safety §2): a `Recoverer` asks who is willing, claims the next epoch in the
   config record by CAS, gathers promises of it from at least `min_recoverers(n)` survivors, has them adopt the longest reported log, CASes the config
   record to the survivors with a higher term and installs it. A promise fences the old epoch,
-  stops a promised leader and binds the voter to one recoverer; it is never released, only outranked by a later claimed epoch.
+  stops a promised leader and binds the voter to one recoverer; a later claimed epoch outranks it, and a leader
+  whose voter is left bound by a recovery that came to nothing frees it with a CAS of the record (`Refused`, `Release`).
+- **Behind the purge point:** a leader that no longer has what a member lacks sends `Reset`, where its own log begins; the
+  member drops its log and begins there (`Ready::reset`: its caller rebuilds what it keeps from the log).
 
 Not here: storage (`pscale-logstore`), sealing, batching and transport (`pscale-txlog`),
-snapshots beyond the purge point, trace validation against the model (M3), chunking of the
+trace validation against the model (M3), chunking of the
 recovery `Adopt` message (it carries the chosen log's tail above the target's match in one
 message; the transport bounds it).
 
@@ -29,4 +32,5 @@ Design: [txlog and buckets](../../docs/design/txlog-and-buckets.md),
 [AZ safety](../../docs/design/az-safety-and-reliability.md) §2;
 [decisions](../../docs/decisions.md) OQ-10, OQ-12, OQ-35, OQ-50. Spec:
 [M2 txlog](../../docs/milestones/M2/txlog/SPEC.md). Tests: `tests/safety.rs` (seeded fault
-sweeps), `tests/figure8.rs`, `tests/rules.rs`, `tests/membership.rs`, `tests/recovery.rs`, `tests/edges.rs`.
+sweeps), `tests/figure8.rs`, `tests/rules.rs`, `tests/membership.rs`, `tests/recovery.rs`,
+`tests/release.rs`, `tests/edges.rs`.

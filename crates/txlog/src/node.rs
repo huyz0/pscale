@@ -288,6 +288,23 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         Ok(())
     }
 
+    /// How far `group`'s log may go when the state machine needs it from `needed` on: not past what
+    /// a member lacks, unless that is more than `retained_bytes`. Such a member begins its log anew
+    /// ([`Host::reset`]).
+    pub fn purge_below(&self, group: GroupId, needed: Index) -> Option<Index> {
+        let raft = self.raft(group)?;
+        let lacks = |id| raft.matched(id).unwrap_or(0) + 1;
+        // One known to lack what is gone already begins anew whatever is kept.
+        let first = raft.first_index();
+        let gone = |from| 1 < from && from < first;
+        let kept = raft.membership().nodes().into_iter().map(lacks);
+        let kept = kept.filter(|&from| {
+            from >= needed
+                || (!gone(from) && raft.bytes(from, needed - 1) <= self.settings.retained_bytes)
+        });
+        Some(kept.min().unwrap_or(needed).min(needed))
+    }
+
     /// The object store holds `group`'s entries up to `index`: Raft and the log store drop
     /// them (at most up to what was applied and persisted).
     pub fn purge(&mut self, host: &mut impl Host, group: GroupId, index: Index) {

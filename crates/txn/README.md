@@ -66,8 +66,8 @@ buckets' memory, and the `Replica` that puts it on a txlog group.
 - **Waits are values:** an operation returns `Step::Wait(txn)`; `take_woken` lists who may retry.
 
 Not here: multi-group timestamp ordering, SIREAD summarisation (coarser locks under
-pressure), advisory locks, large-transaction chunks, the `(bucket, epoch)` check at apply, the
-rebuild of a member behind the purge point. Known costs to measure before M3: a commit that deletes
+pressure), advisory locks, large-transaction chunks, the `(bucket, epoch)` check at apply. A member behind
+the purge point starts anew (`Replica::reset`), as after a restart. Known costs to measure before M3: a commit that deletes
 a hot row wakes everyone who waits for it; a serializable write checks every range SIREAD lock
 linearly.
 

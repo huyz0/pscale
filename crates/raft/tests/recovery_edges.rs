@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use bytes::Bytes;
 use common::{Cluster, Faults};
 use pscale_raft::{
-    Body, ConfigRecord, Message, ProposeError, ReadError, Recoverer, RecoveryPhase, Role,
+    Base, Body, ConfigRecord, Message, ProposeError, ReadError, RecoveryPhase, Role,
 };
 
 fn msg(from: u64, to: u64, body: Body) -> Message {
@@ -156,6 +156,7 @@ fn adoption_refusals_and_repeated_installs() {
             entries: Vec::new(),
             last_index: 50,
             recoverer: 100,
+            base: None,
         },
     ));
     let rd = c.raft_mut(s).ready();
@@ -165,8 +166,7 @@ fn adoption_refusals_and_repeated_installs() {
         .filter(|m| matches!(m.body, Body::AdoptFailed { .. }))
         .count();
     assert_eq!(fails, 2);
-    // Purged past the commit a target knows, as a leader may once every voter holds an entry: it
-    // is sent what there is, and refuses if it does not hold the rest.
+    // Purged past what a target holds: it is told where this log begins, to begin there too.
     let last = c.raft(s).last_index();
     let lt = c.raft(s).term_at(last).unwrap();
     c.raft_mut(s).purge(last);
@@ -189,6 +189,12 @@ fn adoption_refusals_and_repeated_installs() {
         entries: Vec::new(),
         last_index: last,
         recoverer: 100,
+        base: Some(Base {
+            index: last,
+            term: lt,
+            membership: c.raft(s).membership().clone(),
+            conf_index: 0,
+        }),
     };
     assert_eq!(rd.messages.len(), 1);
     assert_eq!((rd.messages[0].to, &rd.messages[0].body), (42, &adopt));
@@ -403,7 +409,9 @@ fn mutant_recoverers_take_two_promises_count_the_incoming_set_and_skip_adoption(
         outgoing: (1..=6).collect(),
         ..ConfigRecord::default()
     };
-    let mut r = common::claim(Recoverer::new_with_rules(100, rec, 0, 2, rules));
+    let mut r = common::claim(pscale_raft::Recoverer::new_with_rules(
+        100, rec, 0, 2, rules,
+    ));
     assert_eq!(r.min_promises(), 2);
     let to: BTreeSet<u64> = r.take_messages().iter().map(|m| m.to).collect();
     assert_eq!(to, BTreeSet::from([4, 5, 6, 7]));

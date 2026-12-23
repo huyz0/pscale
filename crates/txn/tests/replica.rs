@@ -173,6 +173,7 @@ fn the_replicas_host_forwards_what_it_does_not_handle() {
     impl Host for Seen {
         fn send(&mut self, _: NodeId, _: Batch) {}
         fn sync(&mut self) {}
+        fn reset(&mut self, _: GroupId) {}
         fn apply(&mut self, _: Applied<'_>) {}
         fn proposed(&mut self, _: GroupId, _: u64, _: Term, _: Index) {}
         fn dropped(&mut self, _: GroupId, _: u64, _: Dropped) {}

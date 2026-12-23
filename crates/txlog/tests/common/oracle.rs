@@ -76,9 +76,20 @@ pub struct Oracle {
     pub at: BTreeMap<u64, Index>,
     /// Every record id ever submitted and taken.
     pub submitted: u64,
+    /// Logs that began anew, and those of them in an adoption.
+    pub resets: u64,
+    pub adopted_anew: u64,
 }
 
 impl Oracle {
+    /// The log of `node` begins after `base`: the object store has what was applied up to there.
+    pub fn begins(&mut self, node: RaftId, base: Index) {
+        if base > 0 {
+            let before = self.log.range(..=base).map(|(&i, _)| i).collect();
+            self.applied.insert(node, before);
+        }
+    }
+
     pub fn record(&mut self, node: RaftId, index: Index, term: Term, id: u64, ordinal: u32) {
         let entry = self.log.entry(index).or_insert_with(|| (term, Vec::new()));
         assert_eq!(

@@ -5,7 +5,9 @@
 //! The model makes an election, a log copy and each recovery phase atomic; here they are
 //! message exchanges, and the simulator checks the model's invariants after every event.
 
+mod base;
 mod client;
+mod conf;
 mod elect;
 mod output;
 mod recover;
@@ -20,8 +22,8 @@ use pscale_sim::Entropy;
 use crate::config::Config;
 use crate::log::RaftLog;
 use crate::types::{
-    Body, ConfigRecord, Entry, EntryKind, Epoch, HardState, Index, MAX_VOTERS, Membership, Message,
-    NodeId, ReadState, Term,
+    Base, Body, ConfigRecord, Entry, EntryKind, Epoch, HardState, Index, MAX_VOTERS, Membership,
+    Message, NodeId, ReadState, Term,
 };
 
 /// What a voter is doing.
@@ -75,6 +77,10 @@ pub struct Ready {
     /// the membership per window). A driver may write it with any later persistence: a restart
     /// that finds an older one commits the rest again through the next leader.
     pub commit: Option<Index>,
+    /// Drop the whole log first, persisted or not, and what was applied of it: it begins anew
+    /// after this entry, whose index and term these are, and the state machine is what the object
+    /// store has. As one write with the rest, `hard_state` among it.
+    pub reset: Option<(Index, Term)>,
     /// Drop every persisted entry after this index before appending.
     pub truncate_after: Option<Index>,
     /// Entries to persist; the first may overwrite a persisted index.
@@ -91,7 +97,7 @@ pub struct Ready {
     pub reads: Vec<ReadState>,
     /// Reads that will never be served here (leadership lost).
     pub failed_reads: Vec<u64>,
-    /// Followers behind the purge point: they need the log from the object store.
+    /// Followers behind the purge point that were told to begin anew ([`Body::Reset`]).
     pub behind: Vec<NodeId>,
 }
 
@@ -100,6 +106,7 @@ impl Ready {
     pub fn is_empty(&self) -> bool {
         self.hard_state.is_none()
             && self.commit.is_none()
+            && self.reset.is_none()
             && self.truncate_after.is_none()
             && self.entries.is_empty()
             && self.messages.is_empty()
@@ -115,6 +122,7 @@ impl Ready {
     pub fn must_persist(&self) -> bool {
         self.hard_state.is_some()
             || self.commit.is_some()
+            || self.reset.is_some()
             || self.truncate_after.is_some()
             || !self.entries.is_empty()
     }
@@ -165,6 +173,8 @@ enum ConfStep {
     Enter,
     /// Leaving joint.
     Leave,
+    /// No change: the record is written to end the recoveries that claimed up to this epoch.
+    Release(Epoch),
 }
 
 /// One voter's consensus state. See the crate docs for the contract.
@@ -210,6 +220,10 @@ pub struct Raft {
     reads_waiting_commit: Vec<u64>,
     transfer: Option<(NodeId, u64, bool)>,
     conf_step: Option<(ConfStep, Membership)>,
+    /// Recoveries that claimed up to here can install nothing: this leader wrote the record since.
+    released: Epoch,
+    /// No write that frees a voter before this tick: the last one failed.
+    release_after: u64,
     pending_conf: Index,
 
     out_msgs: Vec<Message>,
@@ -218,6 +232,7 @@ pub struct Raft {
     out_reads: Vec<ReadState>,
     out_failed: Vec<u64>,
     out_behind: BTreeSet<NodeId>,
+    out_reset: Option<(Index, Term)>,
     pending_report: Option<NodeId>,
     /// The last append slice built, shared by every follower at the same position.
     append_cache: Option<(Index, Index, Arc<[Entry]>)>,
@@ -281,6 +296,8 @@ impl Raft {
             reads_waiting_commit: Vec::new(),
             transfer: None,
             conf_step: None,
+            released: 0,
+            release_after: 0,
             pending_conf: 0,
             out_msgs: Vec::new(),
             out_persisted: Vec::new(),
@@ -288,6 +305,7 @@ impl Raft {
             out_reads: Vec::new(),
             out_failed: Vec::new(),
             out_behind: BTreeSet::new(),
+            out_reset: None,
             pending_report: None,
             append_cache: None,
             no_entries: Arc::from([]),
@@ -368,6 +386,10 @@ impl Raft {
     pub fn term_at(&self, index: Index) -> Option<Term> {
         self.log.term(index)
     }
+    /// Bytes of the entries in `lo..=hi` that are held.
+    pub fn bytes(&self, lo: Index, hi: Index) -> usize {
+        self.log.bytes(lo, hi)
+    }
     /// The entry at `index`, if held.
     pub fn entry(&self, index: Index) -> Option<&Entry> {
         self.log.entry(index)
@@ -409,7 +431,7 @@ impl Raft {
     }
 
     fn promotable(&self) -> bool {
-        self.membership.is_voter(self.cfg.id) && self.promised <= self.epoch
+        self.membership.is_voter(self.cfg.id) && !self.is_bound()
     }
 
     /// The highest value a quorum of every voter set has reached: `mine` for this voter,
