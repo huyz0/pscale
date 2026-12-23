@@ -40,6 +40,7 @@ mod rows;
 mod sight;
 mod store;
 mod tail;
+mod tap;
 #[cfg(test)]
 mod tests;
 mod time;

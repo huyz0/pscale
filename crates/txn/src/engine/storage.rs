@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use pscale_bucket::{Frozen, View as Files};
+use pscale_bucket::{Frozen, Untapped, View as Files};
 use pscale_clock::Timestamp;
 use pscale_fold::{Installed, Logged, Work};
 
@@ -41,6 +41,7 @@ impl Engine {
         b.ledger.commit(index);
         let first = b.parked.map_or(index, |(first, _)| first);
         b.parked = Some((first, index));
+        b.parts.end_taps(Untapped::Skipped);
     }
 
     /// The outcome of a prepare at `prepared_at` that this node may have skipped; false if it did
@@ -81,6 +82,15 @@ impl Engine {
     /// Reads of `bucket` go to `files` below memory.
     pub(crate) fn show(&mut self, bucket: u64, files: Option<Arc<Files>>) {
         self.data.show(bucket, files);
+    }
+
+    /// The files of the bucket with `key`, or the bucket whose manifest is still to be read.
+    pub(crate) fn files_at(&self, key: &[u8]) -> Result<Option<Arc<Files>>, u64> {
+        let b = self.data.of(key);
+        if b.is_unknown() {
+            return Err(b.id);
+        }
+        Ok(b.files().cloned())
     }
 
     /// Whether the manifest of `bucket` is still to be read.

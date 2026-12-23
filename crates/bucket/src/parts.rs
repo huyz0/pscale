@@ -11,8 +11,10 @@ use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
 
 use pscale_clock::Timestamp;
+use pscale_sst::KeyRange;
 
 use crate::memtable::{ApplyError, Entry, Memtable, ScanVersions, VersionRef, Write};
+use crate::tap::{self, Tap, Taps, Untapped};
 
 /// A part of the memory no commit goes into any more: what one fold writes.
 #[derive(Debug)]
@@ -43,6 +45,9 @@ pub struct Parts {
     /// above every frozen version of its key, unasked.
     cut: Timestamp,
     frozen_bytes: usize,
+    /// The last freeze whose part was let go.
+    let_go: u64,
+    taps: Taps,
 }
 
 /// Marks copied between two looks at whether it is enough: some microseconds.
@@ -135,12 +140,27 @@ impl Parts {
         {
             return Err(ApplyError::OutOfOrder { ts, newest });
         }
+        if self.taps.is_empty() {
+            return self.active.apply_owned(key, ts, value);
+        }
+        // A replay may bring a commit again: memory refuses it, and a tap has it already.
+        if let Some(newest) = self.active.latest(&key).map(|v| v.ts)
+            && ts <= newest
+        {
+            return Err(ApplyError::OutOfOrder { ts, newest });
+        }
+        let write = [(key, value)];
+        self.taps.commit(ts, &write);
+        let [(key, value)] = write;
         self.active.apply_owned(key, ts, value)
     }
 
     /// Adds one commit's versions, in rising order of their keys.
     pub fn apply_sorted(&mut self, ts: Timestamp, writes: Vec<Write>) -> Result<(), ApplyError> {
         if ts > self.cut {
+            if !self.taps.is_empty() {
+                self.taps.commit(ts, &writes);
+            }
             return self.active.apply_sorted(ts, writes);
         }
         let mut writes = writes.into_iter();
@@ -156,7 +176,31 @@ impl Parts {
         let table = std::mem::take(&mut self.active);
         self.cut = self.cut.max(table.newest());
         self.frozen_bytes += table.bytes();
-        self.frozen.push(Arc::new(Frozen { index, table }));
+        let part = Arc::new(Frozen { index, table });
+        self.taps.freeze(&part);
+        self.frozen.push(part);
+    }
+
+    /// A tap on the keys of `range`: every version whose commit came after the freeze at
+    /// `after`, and all later ones. It holds up to `limit` bytes of those that wait, and is whole once
+    /// [`Parts::copy`] says so. Refused if a part from after that freeze was let go already.
+    pub fn tap(&mut self, range: KeyRange, after: u64, limit: usize) -> Result<Tap, Untapped> {
+        if after < self.let_go {
+            return Err(Untapped::TooLate);
+        }
+        let from = self.frozen.partition_point(|f| f.index <= after);
+        Ok(self.taps.add(range, limit, &self.frozen[from..]))
+    }
+
+    /// Copies some of the active part for `tap`, about [`COPIED_AT_ONCE`](crate::COPIED_AT_ONCE)
+    /// versions, and says whether that was the last of it. Commits may be applied between two calls.
+    pub fn copy(&self, tap: &mut Tap) -> bool {
+        tap::copy(&self.active, tap)
+    }
+
+    /// Ends all taps, for `why`.
+    pub fn end_taps(&mut self, why: Untapped) {
+        self.taps.end(why);
     }
 
     /// Takes out the frozen parts that a fold up to the freeze at `through` covers, oldest first,
@@ -171,6 +215,7 @@ impl Parts {
             .take_while(|f| f.index <= through && pinned.is_none_or(|p| p >= f.table.newest()))
             .count();
         let gone: Vec<_> = self.frozen.drain(..n).collect();
+        self.let_go = gone.last().map_or(self.let_go, |f| f.index);
         self.frozen_bytes -= gone.iter().map(|f| f.table.bytes()).sum::<usize>();
         gone
     }

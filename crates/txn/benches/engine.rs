@@ -2,13 +2,20 @@
 //! durable) and a point read in a transaction, at each isolation level.
 //! Reports time (criterion); allocations per operation are measured and
 //! asserted against a budget, since a commit record owns its key and value.
+//!
+//! `write_tapped` is the write transaction with an index on the table, which takes its commits
+//! every 1,000th (decision OQ-78). With `PSCALE_TXN_LOOP=<n>` the bench runs `n` write
+//! transactions and exits, for an instruction count under callgrind; with `PSCALE_TXN_TAP=1`
+//! those with an index, and with `=others` those in a bucket with 1,000 indexes on other tables.
 
 use std::alloc::System;
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
+use pscale_bucket::Tap;
 use pscale_clock::Timestamp;
 use pscale_sim::SimTime;
+use pscale_sst::KeyRange;
 use pscale_txn::{
     BeginOptions, CommitLog, CommitRecord, Current, Engine, Isolation, LockMode, Settings, Step,
 };
@@ -85,7 +92,83 @@ fn key_share(c: &mut Criterion) {
     c.bench_function("engine/key_share/2000_updates", |b| b.iter(&mut lock));
 }
 
+/// Write transactions one after another, their rows taken by an index if there is one.
+struct Writes {
+    e: Engine,
+    tap: Option<Tap>,
+    others: Vec<Tap>,
+    done: u64,
+}
+
+impl Writes {
+    fn new(indexed: bool, others: u32) -> Self {
+        let mut e = loaded();
+        let tap = indexed.then(|| {
+            let mut tap = e.tap(KeyRange::all(), 0, 64 << 20).unwrap();
+            while !e.copy(&mut tap) {}
+            while !tap.take().unwrap().is_empty() {}
+            tap
+        });
+        let other = |i: u32| {
+            // Half lie before the table and half after it.
+            let table = if i < others / 2 { b"tbl0" } else { b"tbl2" };
+            let of = |i: u32| [&table[..], &i.to_be_bytes()].concat();
+            let range = KeyRange {
+                start: of(i),
+                end: Some(of(i + 1)),
+            };
+            e.tap(range, 0, 64 << 20).unwrap()
+        };
+        let others = (0..others).map(other).collect();
+        Self {
+            e,
+            tap,
+            others,
+            done: 0,
+        }
+    }
+
+    fn one(&mut self) {
+        self.done += 1;
+        self.e.advance(SimTime::from_nanos(self.done * 1_000));
+        let opts = BeginOptions::new(Isolation::ReadCommitted);
+        let t = self.e.begin(opts);
+        let key = key(self.done * 7_919 % KEYS);
+        self.e.write(t, &key, Some(&[2; 100]), false).unwrap();
+        black_box(self.e.commit(t, &mut Discard).unwrap());
+        self.e.on_durable(t);
+        if let Some(tap) = &mut self.tap
+            && self.done.is_multiple_of(1_000)
+        {
+            black_box(tap.take().unwrap());
+        }
+    }
+}
+
+fn tapped(c: &mut Criterion) {
+    let mut w = Writes::new(true, 0);
+    // The write transaction's: the copy of its row takes none of its own.
+    per_op("tapped write txn", 6, || w.one());
+    c.bench_function("engine/write_tapped", |b| b.iter(|| w.one()));
+    let mut w = Writes::new(false, 1_000);
+    per_op("write txn beside taps", 6, || w.one());
+    c.bench_function("engine/write_beside_1000_taps", |b| b.iter(|| w.one()));
+    assert!(w.others.iter().all(|t| t.bytes() == 0));
+}
+
 fn bench(c: &mut Criterion) {
+    let var = |name| std::env::var(name).ok();
+    if let Some(n) = var("PSCALE_TXN_LOOP").and_then(|v| v.parse().ok()) {
+        let mut w = match var("PSCALE_TXN_TAP").as_deref() {
+            None => Writes::new(false, 0),
+            Some("others") => Writes::new(false, 1_000),
+            Some(_) => Writes::new(true, 0),
+        };
+        for _ in 0..n {
+            w.one();
+        }
+        std::process::exit(0);
+    }
     for iso in [
         Isolation::ReadCommitted,
         Isolation::RepeatableRead,
@@ -149,5 +232,5 @@ fn bench(c: &mut Criterion) {
     }
 }
 
-criterion_group!(benches, bench, key_share);
+criterion_group!(benches, bench, tapped, key_share);
 criterion_main!(benches);

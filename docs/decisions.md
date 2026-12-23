@@ -3753,7 +3753,7 @@ the commits, when, and what happens after a restart, a new leader or a failed se
   scan does, then applies what the tap holds. So no thread belongs to an index, and freshness needs no signal. The
   store's background round empties the taps of indexes that nobody searches.
 - **A tap is bounded.** One that is full ends. The index is then opened again when it is needed, from memory, which is bounded by itself.
-- **The active part is copied in pieces,** up to 1,024 keys for each time the lock is held. Commits go on in between and land in the tap; at the end
+- **The active part is copied in pieces,** up to 1,024 versions or 1 MiB for each time the lock is held. Commits go on in between and land in the tap; at the end
   the versions that the tap has too are left out of the copy, so each comes once.
 - **A build reads at a snapshot taken between two folds,** by the folder, which alone writes the manifest. All commits after the snapshot are then in
   memory, so the new index's position is the last fold's. An index ignores commits at or below that snapshot, and a new leader's clock may be behind the old one's. So an

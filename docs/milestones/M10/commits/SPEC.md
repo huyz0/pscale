@@ -36,7 +36,7 @@ Decision OQ-78 has the choices and their reasons.
 
 - AC-50: over random commits, freezes, folds, skipped commits and drops of memory, a tap taken at any moment is refused or gives every version of its range after its freeze exactly once and none
   outside it, each part's before that part's freeze, and a key's in the order of their timestamps.
-- AC-51: a tap past its limit ends, frees what it held and says so; commits go on. Taking a tap holds the store's lock for at most 1,024 keys at a time.
+- AC-51: a tap past its limit ends, frees what it held and says so; commits go on. Taking a tap holds the store's lock for at most 1,024 versions or 1 MiB at a time, and whoever empties one holds up no commit.
 - AC-52: a manifest without indexes encodes to the bytes it did (golden). One with a set and packs reads back equal; each cut or changed byte is refused.
 - AC-53: a fold with sealed indexes, all open, makes one PUT more than one without, whatever their number, and no other request but the DELETE that a claim costs if its pack was not written. A bucket without indexes, one whose
   indexes had no commit in the part, and an idle one make none more.
@@ -54,7 +54,7 @@ Decision OQ-78 has the choices and their reasons.
   a tap from before the last part let go, a build on a node that skipped a commit, a build's snapshot that the log lacks, and a claim settled without a look at the packs named.
 - AC-59: under SERIALIZABLE, write skew through a search is refused as through a scan of the table.
 - AC-60: a commit to a table without an index costs at most 1% more instructions than before. One to a table with an index costs at most 15% more, for the copy of its rows: no wait,
-  no analysis, no request. Measured with callgrind on `benches/engine.rs`.
+  no analysis, no request. One to a table without, in a bucket with 1,000 indexes on other tables, costs at most 5% more. Measured with callgrind on `benches/engine.rs`.
 - AC-61: applying keeps up: over 200,000 rows of 50 words, commits with an index and the work that indexes them take together at most as much CPU as Postgres 17 takes for the same rows with a GIN index; the goal is half.
 - AC-62: opening an index of 200,000 rows whose segments are on NVMe, with 64 MiB of commits in memory, takes less CPU than those commits took to index live.
 - AC-63: mutation testing over the new code: every survivor is killed or explained in `VERIFIED.md`.
