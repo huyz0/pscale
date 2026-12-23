@@ -1462,6 +1462,12 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   endless loop of refused PUTs in the simulator `[run]`). It reads the record first unless it has read or written it in
   this term. If the record is of another epoch or a later term it writes nothing and steps down: the version it
   now knows would let it write over what a recovery installed.
+- **A recovery goes by its own version of the record**, not by the one its node knows as a leader (found in
+  the second review): a node elected while its claim was under way changed the membership, and its own recovery,
+  taking the leader's new version for its own, then wrote over that with the voters the leader had just
+  removed: two groups, each with a quorum `[run]`. A leader's write now ends every recovery, its own node's too.
+  The model leaves out the old configuration, so this rests on a scripted test
+  (`a_leader_ends_the_recovery_of_its_own_node`).
 - **Known and left:** a voter whose promise came to nothing refuses its group's messages for good, though the
   group may work without it. Letting it start a recovery of a working group was built and taken out again: the
   review showed that it can take the group down for good (the asker crashes after the promises) or

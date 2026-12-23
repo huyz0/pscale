@@ -116,7 +116,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
             host.config(ConfigRequest::Cas {
                 group,
                 origin: CasOrigin::Recoverer,
-                expected: g.record.version.clone(),
+                expected: g.record.recovers.clone(),
                 record,
             });
         }

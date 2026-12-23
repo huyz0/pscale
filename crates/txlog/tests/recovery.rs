@@ -66,7 +66,7 @@ fn a_recovery_replaces_the_record_it_began_with_and_no_other() {
     let version = pscale_blob::Version::new;
     // Nobody hears a leader, so each will promise.
     for (_, n, h) in &mut nodes {
-        for _ in 0..Settings::default().raft.election_ticks * 2 {
+        for _ in 0..Settings::default().recover_after_ticks + 10 {
             n.tick(h);
             settle(n, h);
         }
@@ -234,16 +234,138 @@ fn a_leader_of_an_epoch_that_is_over_writes_nothing() {
     serve(&mut store, &mut a, &mut ha);
     assert!(ha.config.is_empty());
     assert_eq!(ha.refused.len(), 1);
-    // Nor one that waits to end a change.
-    let (mut c, mut hc, d, hd, mut store) = joint();
-    store.record.epoch = 1;
-    store.version += 1;
-    serve(&mut store, &mut c, &mut hc);
-    let puts = store.puts;
-    drop((d, hd));
-    serve(&mut store, &mut c, &mut hc);
     exchange(&mut a, &mut ha, &mut b, &mut hb);
-    assert_eq!((store.puts, store.record.epoch), (puts, 1));
+    assert_eq!(store.puts, 0);
+}
+
+/// Nor one that would end a change, when the record is of a later epoch or a later leader.
+#[test]
+fn a_leader_that_ends_a_change_writes_over_no_later_record() {
+    for (epoch, term) in [(1, 0), (0, 1_000)] {
+        let (mut a, mut ha, mut b, mut hb, mut store) = joint();
+        ha.config.clear();
+        for _ in 0..Settings::default().raft.election_ticks * 3 {
+            a.tick(&mut ha);
+            settle(&mut a, &mut ha);
+            ha.sent.clear();
+        }
+        while hb.config.is_empty() {
+            b.tick(&mut hb);
+            exchange(&mut a, &mut ha, &mut b, &mut hb);
+        }
+        store.record.epoch = epoch;
+        store.record.term = term;
+        let puts = store.puts;
+        serve(&mut store, &mut b, &mut hb);
+        assert!(hb.config.is_empty(), "epoch {epoch} term {term}");
+        assert_eq!(store.puts, puts);
+        assert_ne!(b.raft(G).unwrap().role(), pscale_raft::Role::Leader);
+    }
+}
+
+/// A node may come to lead while its recovery is under way. What it then writes as the leader is
+/// a rival's write to the recovery, whose last one must fail: else the voters it had removed would be a
+/// group of their own beside it.
+#[test]
+fn a_leader_ends_the_recovery_of_its_own_node() {
+    let mut store = store_of(1..=5);
+    let all: Vec<u64> = (1..=5).collect();
+    let mut nodes: Vec<_> = all
+        .iter()
+        .map(|&id| (node(id, &all), Rec::default()))
+        .collect();
+    let turn = |nodes: &mut Vec<(N, Rec)>, store: &mut ConfigStore, on: bool, alone: bool| {
+        // Off: only node 1 has a clock, and its questions wait.
+        for i in 0..5 {
+            let (n, h) = &mut nodes[i];
+            if on || i == 0 {
+                n.tick(h);
+            }
+            settle(n, h);
+            if on {
+                serve(store, n, h);
+            }
+            for (to, batch) in std::mem::take(&mut h.sent) {
+                let to = to as usize - 1;
+                // Alone: 1 and 2 on one side, but the recovery of 1 reaches the others.
+                let recovers = |e: &Envelope| {
+                    e.msg.body.is_for_recoverer()
+                        || matches!(
+                            e.msg.body,
+                            Body::Promise { .. } | Body::AdoptFrom { .. } | Body::Adopt { .. }
+                        )
+                };
+                let mut batch = batch;
+                if alone && (i < 2) != (to < 2) {
+                    batch.retain(recovers);
+                }
+                let (n, h) = &mut nodes[to];
+                n.receive(h, batch);
+                settle(n, h);
+            }
+        }
+    };
+    // Nobody hears anybody until node 1 wants the record; then its claim is on the way.
+    let mut ticks = 0;
+    while nodes[0].1.config.is_empty() {
+        ticks += 1;
+        for (i, (n, h)) in nodes.iter_mut().enumerate() {
+            if i == 0 || ticks < 300 {
+                n.tick(h);
+                settle(n, h);
+            }
+            h.sent.clear();
+        }
+    }
+    let (n, h) = &mut nodes[0];
+    serve(&mut store, n, h);
+    let role = |n: &N| n.raft(G).unwrap().role();
+    let mut t = 0;
+    while role(&nodes[0].0) != pscale_raft::Role::Leader {
+        turn(&mut nodes, &mut store, false, false);
+        t += 1;
+        assert!(t < 5_000, "node 1 never led");
+    }
+    let phase = nodes[0].0.recoverer(G).map(|r| r.phase());
+    assert_eq!(phase, Some(RecoveryPhase::Claiming), "after {t} ticks");
+    // The claim lands, and the leader removes three voters.
+    for _ in 0..100 {
+        turn(&mut nodes, &mut store, true, false);
+    }
+    assert_eq!(store.record.claimed, 1);
+    let (n, h) = &mut nodes[0];
+    n.change_membership(h, G, BTreeSet::from([1, 2]), BTreeSet::new())
+        .unwrap();
+    for _ in 0..40 {
+        turn(&mut nodes, &mut store, true, false);
+    }
+    assert_eq!(store.record.voters, BTreeSet::from([1, 2]));
+    for _ in 0..600 {
+        turn(&mut nodes, &mut store, true, true);
+    }
+    assert_eq!(store.record.voters, BTreeSet::from([1, 2]));
+    assert_eq!(role(&nodes[0].0), pscale_raft::Role::Leader);
+    assert!(
+        nodes[2..]
+            .iter()
+            .all(|(n, _)| role(n) != pscale_raft::Role::Leader)
+    );
+}
+
+/// A leader that read the record and lost its quorum before the answer is without a leader at once, but
+/// not for long enough to recover the group.
+#[test]
+fn a_late_answer_starts_no_recovery() {
+    let (mut a, mut ha, _, _) = pair();
+    let mut store = store_of([1, 2]);
+    a.change_membership(&mut ha, G, BTreeSet::from([a.id()]), BTreeSet::new())
+        .unwrap();
+    while !a.raft(G).unwrap().without_leader() {
+        a.tick(&mut ha);
+        settle(&mut a, &mut ha);
+    }
+    serve(&mut store, &mut a, &mut ha);
+    assert!(a.recoverer(G).is_none());
 }
 
 /// A recovery that has written its configuration resends the install until all have it. It must not
@@ -256,11 +378,12 @@ fn a_recovery_that_is_over_is_dropped() {
         .map(|id| (id, node(id, &all), Rec::default()))
         .into();
     for (_, n, h) in &mut nodes {
-        for _ in 0..Settings::default().raft.election_ticks * 2 {
+        for _ in 0..Settings::default().recover_after_ticks + 10 {
             n.tick(h);
             settle(n, h);
         }
         h.sent.clear();
+        h.config.clear();
     }
     let version = pscale_blob::Version::new("1");
     let (_, n, h) = &mut nodes[0];
@@ -288,6 +411,17 @@ fn a_recovery_that_is_over_is_dropped() {
     h.config.clear();
     let settings = Settings::default();
     for _ in 0..settings.recover_after_ticks + 2 * settings.raft.election_ticks {
+        n.tick(h);
+        settle(n, h);
+    }
+    assert_eq!(h.config, [ConfigRequest::Read { group: G }]);
+    // One that is not in the group it installed goes on with it, since nobody else would.
+    let mut others = store.record.clone();
+    others.voters.remove(&4);
+    n.config_read(h, G, others, pscale_blob::Version::new("9"));
+    assert_eq!(n.recoverer(G).unwrap().epoch(), 1);
+    h.config.clear();
+    for _ in 0..settings.recover_after_ticks {
         n.tick(h);
         settle(n, h);
     }

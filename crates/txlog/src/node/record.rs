@@ -20,6 +20,11 @@ pub(super) struct Record {
     /// What this node, as the leader of that term, writes once it has read the record again, and the
     /// ticks since it asked for it.
     waits: Option<(Term, ConfigRecord, u64)>,
+    /// The version the recovery here goes by: of the record it began with, then of its own writes. Not
+    /// `version`: this node may come to lead meanwhile, and what it writes then must end the recovery.
+    pub(super) recovers: Option<Version>,
+    /// The record was asked for because there is no leader.
+    lost: bool,
 }
 
 impl Group {
@@ -51,13 +56,13 @@ impl Group {
             self.leaderless += 1;
         } else {
             self.leaderless = 0;
+            self.record.lost = false;
         }
         if self.leaderless < after || self.recovers() {
             return false;
         }
         self.leaderless = 0;
-        // What it installed does not work: a new recovery starts from there.
-        self.recoverer = None;
+        self.record.lost = true;
         true
     }
 
@@ -106,13 +111,9 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         let (gather, retry) = (self.settings.gather_ticks, self.settings.retry_ticks);
         let make = self.settings.recoverer;
         if let Some(g) = self.groups.get_mut(&group) {
-            // A running recovery goes by the record it began with: its CAS must fail if a rival has
-            // replaced that one since.
-            if !g.recovers() {
-                g.record.version = Some(version);
-                g.record.claimed = record.claimed;
-                g.record.seen = g.raft.term();
-            }
+            g.record.version = Some(version.clone());
+            g.record.claimed = record.claimed;
+            g.record.seen = g.raft.term();
             // A recovery this leader was left out of, or a later leader, has written the record: what
             // it would write now is of a configuration that is over.
             let over = record.epoch != g.raft.epoch() || record.term > g.raft.term();
@@ -135,8 +136,13 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                     host.config(g.leaders_cas(group, write));
                 }
             }
-            if g.raft.without_leader() && g.recoverer.is_none() && record.quorum_set().contains(&me)
+            // What a recovery installed from here does not work: another starts from there.
+            if std::mem::take(&mut g.record.lost)
+                && g.raft.without_leader()
+                && !g.recovers()
+                && record.quorum_set().contains(&me)
             {
+                g.record.recovers = Some(version);
                 g.recoverer = Some(make(me, record, gather, retry));
             }
         }
@@ -153,16 +159,20 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
     ) {
         if let Some(g) = self.groups.get_mut(&group) {
             let ok = version.is_some();
-            if ok {
-                g.record.version = version;
-                g.record.seen = g.raft.term();
-                if let (CasOrigin::Recoverer, Some(r)) = (origin, &g.recoverer) {
-                    g.record.claimed = r.epoch();
-                }
-            }
             match origin {
-                CasOrigin::Leader(term) => g.raft.cas_done(term, ok),
+                CasOrigin::Leader(term) => {
+                    if ok {
+                        g.record.version = version;
+                        g.record.seen = g.raft.term();
+                    }
+                    g.raft.cas_done(term, ok);
+                }
                 CasOrigin::Recoverer => {
+                    if ok {
+                        g.record.recovers = version;
+                        // A leader here reads the record again.
+                        g.record.seen = 0;
+                    }
                     if let Some(r) = g.recoverer.as_mut() {
                         r.cas_done(ok);
                     }
