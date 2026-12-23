@@ -87,6 +87,15 @@ impl<'a> Reader<'a> {
         self.at += char_len(self.rest());
     }
 
+    /// Skips `c` if it is next.
+    pub(super) fn takes(&mut self, c: char) -> bool {
+        let is = self
+            .rest()
+            .starts_with(c.encode_utf8(&mut [0; 4]).as_bytes());
+        self.at += if is { c.len_utf8() } else { 0 };
+        is
+    }
+
     /// `SKIP_THth`.
     pub(super) fn skip_ending(&mut self, marks: Marks) {
         if marks.ordinal.is_some() {

@@ -85,6 +85,18 @@ fn show(r: Result<Datum>, style: &Style) -> String {
     }
 }
 
+/// The queries of a session's cases, and what they give here.
+#[allow(dead_code, reason = "some tests use it")]
+pub fn ours(s: &Session) -> (Vec<String>, Vec<String>) {
+    let env = Env {
+        style: &s.style,
+        now: Some(NOW),
+        ..Env::default()
+    };
+    let each = (s.cases.iter()).map(|e| (query(e), show(eval_row(e, &[], &env), &s.style)));
+    each.unzip()
+}
+
 /// `e` with each literal moved to a column of three equal rows; those behind
 /// the first of an operation on arrays stay if `keep`.
 fn columns(e: &Expr, keep: bool, cols: &mut Vec<Column>) -> Expr {

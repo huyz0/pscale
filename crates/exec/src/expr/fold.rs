@@ -22,7 +22,7 @@ impl Expr {
         let mut stable = false;
         self.visit(&mut |e| {
             stable |= match e {
-                Expr::Func { func, .. } => func.is_stable(),
+                Expr::Func { func, args } => stable_call(*func, args),
                 Expr::Array { op, .. } => op.is_stable(),
                 Expr::Cast { arg, to } | Expr::AssignCast { arg, to } => arg
                     .ty(&[])
@@ -303,13 +303,19 @@ impl Folding<'_> {
     }
 }
 
+/// Whether what a call gives depends on the session.
+fn stable_call(func: Func, args: &[Expr]) -> bool {
+    func.is_stable()
+        || matches!(args, [_, Expr::Literal { value, .. }, ..] if func.reads_zone(value))
+}
+
 /// A call whose arguments are folded. One whose result depends on the
 /// session runs with the query.
 fn call(func: Func, args: Vec<Expr>, ty: SqlType, folding: &Folding<'_>) -> Result<Expr> {
     if func.is_strict() && args.iter().any(is_null) {
         return Ok(Expr::null(ty));
     }
-    let constant = !func.is_stable() && args.iter().all(is_const);
+    let constant = !stable_call(func, &args) && args.iter().all(is_const);
     let e = Expr::Func { func, args };
     if constant {
         folding.value(e, ty)

@@ -1,6 +1,6 @@
 //! Templates of numbers (`NUM_keywords`, `NUMDesc`).
 
-use super::{Case, Keyword, Marks, Part, parse};
+use super::{Case, Keyword, Marks, Part, itself, parse};
 use crate::error::{ExecError, Result, SqlState};
 
 /// What a keyword stands for.
@@ -234,7 +234,8 @@ impl NumberTemplate {
     pub(crate) fn read(text: &str) -> Result<NumberTemplate> {
         let mut shape = Shape::default();
         let mut pieces = Vec::with_capacity(text.len());
-        for part in parse(text, &KEYWORDS, false) {
+        let Ok(parts) = parse(text, &KEYWORDS, false, |s| itself(s, false));
+        for part in parts {
             pieces.push(match part {
                 Part::Key(k, Marks { case, .. }) => {
                     shape.add(k.key)?;

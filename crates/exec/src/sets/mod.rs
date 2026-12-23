@@ -37,8 +37,11 @@ pub enum SetFunc {
     Matches,
     /// `regexp_split_to_table`.
     Split,
-    /// `jsonb_path_query`.
-    PathQuery,
+    /// `jsonb_path_query`, or `jsonb_path_query_tz`, which is `zoned`.
+    PathQuery {
+        /// Whether it may use the time zone of the session.
+        zoned: bool,
+    },
     /// `pg_timezone_names`.
     ZoneNames,
     /// `pg_timezone_abbrevs`.
@@ -73,7 +76,8 @@ impl SetFunc {
             2331 => SetFunc::Unnest,
             2763 | 2764 => SetFunc::Matches,
             2765 | 2766 => SetFunc::Split,
-            4006 => SetFunc::PathQuery,
+            4006 => SetFunc::PathQuery { zoned: false },
+            1179 => SetFunc::PathQuery { zoned: true },
             2856 => SetFunc::ZoneNames,
             2599 => SetFunc::ZoneAbbrevs,
             _ => return None,
@@ -132,7 +136,7 @@ impl SetFunc {
                 };
                 (2..=3).contains(&kinds.len()) && text && gives.is_some_and(one)
             }
-            SetFunc::PathQuery => {
+            SetFunc::PathQuery { .. } => {
                 use TypeKind::{Bool, JsonPath, Jsonb};
                 kinds == [Jsonb, JsonPath, Jsonb, Bool] && one(Jsonb)
             }
@@ -169,8 +173,8 @@ impl SetFunc {
             }
             SetFunc::Matches => Gen::Matches(Found::new(args, false)?),
             SetFunc::Split => Gen::Split(Found::new(args, true)?),
-            SetFunc::PathQuery => {
-                let end = paths.find(args, env)?;
+            SetFunc::PathQuery { zoned } => {
+                let end = paths.find(args, zoned, env)?;
                 Gen::Values { at: 0, end }
             }
             SetFunc::ZoneNames => Gen::ZoneNames(0),

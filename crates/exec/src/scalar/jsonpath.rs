@@ -203,6 +203,13 @@ pub(crate) struct Path {
 }
 
 impl Path {
+    /// Whether it has a `.time_tz()`, which makes one of a `timestamptz` by
+    /// the session's zone in every function.
+    pub(crate) fn reads_zone(&self) -> bool {
+        let reads = |n: &Node| matches!(n.op, Op::Time(TimeMethod::TimeTz, _));
+        self.nodes.iter().any(reads)
+    }
+
     #[inline]
     pub(crate) fn node(&self, id: Id) -> Node {
         self.nodes[id.0 as usize]

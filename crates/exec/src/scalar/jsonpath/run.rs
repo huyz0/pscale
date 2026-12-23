@@ -6,6 +6,7 @@ mod method;
 mod predicate;
 #[cfg(test)]
 mod tests;
+mod times;
 mod value;
 
 pub(crate) use value::{Kept, Made, Seq, Value};
@@ -50,6 +51,8 @@ pub(crate) struct Call<'r> {
     /// The object of its variables; the operators have none.
     pub(crate) vars: Option<&'r [u8]>,
     pub(crate) silent: bool,
+    /// Whether it may use the session's time zone, as `_tz` functions do.
+    pub(crate) zoned: bool,
 }
 
 /// A path that is being evaluated (`JsonPathExecContext`).
@@ -65,6 +68,7 @@ struct Run<'r, 'k, 'e> {
     /// Where the next value made is kept.
     made: &'r Made,
     throws: bool,
+    zoned: bool,
     /// Whether a value of another shape than an accessor is for is nothing,
     /// rather than an error.
     ignores: bool,
@@ -160,6 +164,7 @@ impl<'r, 'k, 'e> Run<'r, 'k, 'e> {
             kept,
             made,
             throws: !call.silent,
+            zoned: call.zoned,
             ignores: call.path.lax,
             size: 0,
             base: (0, 0),
@@ -421,6 +426,6 @@ impl<'r, 'k, 'e> Run<'r, 'k, 'e> {
 fn end(v: Value<'_>) -> usize {
     match v {
         Value::Of(_, bytes) => bytes.as_ptr_range().end.addr(),
-        Value::Num(..) => 0,
+        _ => 0,
     }
 }

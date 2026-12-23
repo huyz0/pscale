@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use super::kernel::{
     Arg, Bool, JsonPath, Jsonb, Out, Reader, Ret, one_or_null, partial, some_bytes,
 };
-use super::{Entry, Run};
+use super::{Entry, Func, Run};
 use crate::error::{ExecError, Result, SqlState};
 use crate::eval::Val;
 use crate::scalar::eval::Env;
@@ -21,6 +21,8 @@ struct Calls<'a> {
     docs: Reader<'a, Jsonb>,
     paths: Reader<'a, JsonPath>,
     more: Option<(Reader<'a, Jsonb>, Reader<'a, Bool>)>,
+    /// Whether it may use the session's time zone.
+    zoned: bool,
     env: &'a Env<'a>,
     /// The path read last, and its text.
     last: RefCell<(Option<&'a [u8]>, Path)>,
@@ -28,7 +30,7 @@ struct Calls<'a> {
 }
 
 impl<'a> Calls<'a> {
-    fn new(args: &'a [Val<'_>], env: &'a Env<'a>) -> Calls<'a> {
+    fn new(args: &'a [Val<'_>], zoned: bool, env: &'a Env<'a>) -> Calls<'a> {
         Calls {
             docs: Reader::new(&args[0]),
             paths: Reader::new(&args[1]),
@@ -36,6 +38,7 @@ impl<'a> Calls<'a> {
                 [_, _, vars, silent] => Some((Reader::new(vars), Reader::new(silent))),
                 _ => None,
             },
+            zoned,
             env,
             last: RefCell::default(),
             kept: RefCell::new(Kept::new(env.budget)),
@@ -62,6 +65,7 @@ impl<'a> Calls<'a> {
             path: &last.1,
             vars: more.map(|(vars, _)| vars.get(i)),
             silent: more.is_none_or(|(_, silent)| silent.get(i)),
+            zoned: self.zoned,
         };
         f(call, self.env, &mut self.kept.borrow_mut())
     }
@@ -111,7 +115,12 @@ impl<'a> Calls<'a> {
 }
 
 /// Runs `f` with the call of one row.
-fn alone<R>(args: &[Datum], env: &Env<'_>, f: impl FnOnce(&Calls<'_>) -> Result<R>) -> Result<R> {
+fn alone<R>(
+    args: &[Datum],
+    zoned: bool,
+    env: &Env<'_>,
+    f: impl FnOnce(&Calls<'_>) -> Result<R>,
+) -> Result<R> {
     let kinds = [
         TypeKind::Jsonb,
         TypeKind::JsonPath,
@@ -121,7 +130,7 @@ fn alone<R>(args: &[Datum], env: &Env<'_>, f: impl FnOnce(&Calls<'_>) -> Result<
     let args: Vec<Val<'_>> = (args.iter().zip(kinds))
         .map(|(d, kind)| Val::Const(d.clone(), SqlType::of(kind)))
         .collect();
-    f(&Calls::new(&args, env))
+    f(&Calls::new(&args, zoned, env))
 }
 
 /// Writes the array of `values`.
@@ -142,39 +151,40 @@ const ALL: &[TypeKind] = &[
     TypeKind::Bool,
 ];
 
+/// Entries whose `$zoned` says whether they use the session's time zone.
 macro_rules! paths {
-    ($($oid:literal $name:literal $args:ident -> $ret:ident = $f:ident;)*) => {
+    ($($oid:literal $name:literal $args:ident $zoned:literal -> $ret:ident = $f:ident;)*) => {
         pub(super) static TABLE: &[Entry] = &[$(Entry {
             oid: $oid,
             name: $name,
             args: $args,
             ret: TypeKind::$ret,
-            stable: false,
-            run: paths!(@run $ret $f),
+            stable: $zoned,
+            run: paths!(@run $ret $f $zoned),
         },)*];
     };
-    (@run Bool $f:ident) => {
+    (@run Bool $f:ident $zoned:literal) => {
         Run::Partial(
             |args, n, sel, env| {
-                let calls = Calls::new(args, env);
+                let calls = Calls::new(args, $zoned, env);
                 partial::<Bool>(args, n, sel, |i| Ok(calls.$f(i)?.map(u8::from)))
             },
             |args, env| {
-                let is = alone(args, env, |c| c.$f(0))?;
+                let is = alone(args, $zoned, env, |c| c.$f(0))?;
                 Ok(is.map_or(Datum::Null, |is| Bool::datum(is.into())))
             },
         )
     };
-    (@run Jsonb $f:ident) => {
+    (@run Jsonb $f:ident $zoned:literal) => {
         Run::Partial(
             |args, n, sel, env| {
-                let calls = Calls::new(args, env);
+                let calls = Calls::new(args, $zoned, env);
                 some_bytes(<Jsonb as Arg>::KIND, args, n, sel, env.budget, |i, out| {
                     calls.$f(i, out)
                 })
             },
             |args, env| {
-                alone(args, env, |c| {
+                alone(args, $zoned, env, |c| {
                     one_or_null(TypeKind::Jsonb, env.budget, |out| c.$f(0, out))
                 })
             },
@@ -183,12 +193,31 @@ macro_rules! paths {
 }
 
 paths! {
-    4005 "jsonb_path_exists" ALL -> Bool = exists;
-    4010 "jsonb_path_exists_opr" OPERANDS -> Bool = exists;
-    4009 "jsonb_path_match" ALL -> Bool = matches;
-    4011 "jsonb_path_match_opr" OPERANDS -> Bool = matches;
-    4007 "jsonb_path_query_array" ALL -> Jsonb = array;
-    4008 "jsonb_path_query_first" ALL -> Jsonb = first;
+    4005 "jsonb_path_exists" ALL false -> Bool = exists;
+    4010 "jsonb_path_exists_opr" OPERANDS false -> Bool = exists;
+    4009 "jsonb_path_match" ALL false -> Bool = matches;
+    4011 "jsonb_path_match_opr" OPERANDS false -> Bool = matches;
+    4007 "jsonb_path_query_array" ALL false -> Jsonb = array;
+    4008 "jsonb_path_query_first" ALL false -> Jsonb = first;
+    1177 "jsonb_path_exists_tz" ALL true -> Bool = exists;
+    2030 "jsonb_path_match_tz" ALL true -> Bool = matches;
+    1180 "jsonb_path_query_array_tz" ALL true -> Jsonb = array;
+    2023 "jsonb_path_query_first_tz" ALL true -> Jsonb = first;
+}
+
+/// Whether a function called with `path` reads the session's time zone
+/// though Postgres calls it immutable: `.time_tz()` of a `timestamptz` does.
+pub(super) fn reads_zone(func: Func, path: &Datum) -> bool {
+    let Datum::JsonPath(text) = path else {
+        return false;
+    };
+    if TABLE.iter().all(|e| e.oid != func.0.oid) {
+        return false;
+    }
+    // Its text may have the name with blanks or escapes in it. One that cannot
+    // be read is an error when it runs.
+    let mut path = Path::default();
+    path.read(text.as_bytes(), None).is_err() || path.reads_zone()
 }
 
 impl Item<'_> {

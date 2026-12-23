@@ -202,7 +202,10 @@ char_out|nc::text|nc
 char_eq|nc = '\''F'\''|nc
 char_int|nc::int|nc
 convert_from|convert_from(nb, '\''UTF8'\'')|nb
-convert_to|convert_to(nl, '\''LATIN1'\'')|nl'
+convert_to|convert_to(nl, '\''LATIN1'\'')|nl
+jsonb_path_before|jsonb_path_exists(jd, '\''$ ? (@.datetime() < "2012-07-01".datetime())'\'')|jd
+jsonb_path_time|jsonb_path_query_first(jd, '\''$.datetime()'\'')|jd
+jsonb_path_form|jsonb_path_query_first(jd, '\''$.datetime("yyyy-mm-dd\"T\"HH24:MI:SS.US")'\'')|jd'
 calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 
 {
@@ -214,7 +217,7 @@ calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
     s, s at time zone 'UTC' as z, v,
     to_char((i * 7919 % 100003) / 100.0, 'FM99,999.00') as nt, to_char(s at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') as zt, (s at time zone 'UTC')::text as st, v::text as vt,
     ia, ia::text as iat, array[format('name_%s', n), 'x', format('name_%s', n)] as ta,
-    jt, jt::jsonb as jb, jt::json as js, n::text::jsonb as jn,
+    jt, jt::jsonb as jb, jt::json as js, n::text::jsonb as jn, to_jsonb(s + interval '2 microseconds') as jd,
     at::inet as a, at, a6t::inet as a6, a6t, mt::macaddr as m, mt::macaddr::text as mt,
     pt, pt::jsonpath as pp,
     n::bit(24)::\"bit\" as bi, n::bit(24)::text as bit,

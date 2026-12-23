@@ -44,7 +44,8 @@ fn path(n: usize) -> String {
 }
 
 /// The document, its number and names as text, a path too; then the first two as `jsonb`, the
-/// document as `json`, the names as a `text[]` and the path as a `jsonpath`.
+/// document as `json`, the names as a `text[]` and the path as a `jsonpath`;
+/// a time as a string of `jsonb`.
 fn batch(env: &Env<'_>) -> Batch {
     let n = |r: usize| r * 7919 % 100_003;
     let texts = |f: &dyn Fn(usize) -> String| {
@@ -71,6 +72,16 @@ fn batch(env: &Env<'_>) -> Batch {
             Val::Const(..) => unreachable!("its argument is a column"),
         }
     }
+    let times = (0..BATCH_ROWS).map(|r| {
+        let micros = n(r) as i64 * 7_654_321_987 + 2;
+        Expr::Array {
+            op: ArrayOp::Call(ArrayFunc::by_oid(3787).unwrap()),
+            args: vec![Expr::lit(Datum::Timestamp(micros))],
+            ty: JSONB,
+        }
+    });
+    let times: Vec<Datum> = times.map(|e| eval_row(&e, &[], env).unwrap()).collect();
+    cols.push(Column::from_datums(JSONB, &times).unwrap());
     Batch::new(cols, BATCH_ROWS)
 }
 
@@ -125,14 +136,14 @@ fn bench(c: &mut Criterion) {
         arrays(oid, args, JSONB)
     };
     // A function of `jsonpath`, with no variables and errors raised.
-    let search = |oid, path: &str| {
+    let search_in = |of: &Expr, oid, path: &str| {
         let path = cast(Expr::lit(Datum::Text(path.into())), JsonPath);
         let path = Expr::Literal {
             value: eval_row(&path, &[], &env).unwrap(),
             ty: SqlType::JSONPATH,
         };
         let more = [constant("{}"), Expr::lit(Datum::Bool(false))];
-        let all = [doc.clone(), path].into_iter().chain(more);
+        let all = [of.clone(), path].into_iter().chain(more);
         let func = Func::by_oid(oid).unwrap();
         // The operators have two arguments.
         let args = all.take(if matches!(oid, 4010 | 4011) { 2 } else { 4 });
@@ -141,6 +152,8 @@ fn bench(c: &mut Criterion) {
             args: args.collect(),
         }
     };
+    let search = |oid, path: &str| search_in(&doc, oid, path);
+    let timed = |oid, path: &str| search_in(&Expr::Column(9), oid, path);
     let json_type = SqlType::of(Json);
     // A number, a text, a truth and a list of texts.
     let given = |keys: bool| -> Vec<Expr> {
@@ -249,6 +262,15 @@ fn bench(c: &mut Criterion) {
             search(4008, "$.address.geo[*] ? (@ > 100)"),
         ),
         ("jsonb_path_array", search(4007, "$.address.geo[1] * 2")),
+        (
+            "jsonb_path_before",
+            timed(4005, "$ ? (@.datetime() < \"2012-07-01\".datetime())"),
+        ),
+        ("jsonb_path_time", timed(4008, "$.datetime()")),
+        (
+            "jsonb_path_form",
+            timed(4008, "$.datetime(\"yyyy-mm-dd\\\"T\\\"HH24:MI:SS.US\")"),
+        ),
     ];
     let mut g = c.benchmark_group("funcs");
     g.throughput(Throughput::Elements(BATCH_ROWS as u64));

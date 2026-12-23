@@ -105,8 +105,10 @@
 1174	timestamptz	1082	1184	f	s	t	0	f		
 1175	justify_hours	1186	1186	f	i	t	0	f		
 1176	timestamptz	1082,1083	1184	f	s	t	0	f		
+1177	jsonb_path_exists_tz	3802,4072,3802,16	16	f	s	t	0	f	target,path,vars,silent	'{}'::jsonb, false
 1178	date	1184	1082	f	s	t	0	f		
 1179	jsonb_path_query_tz	3802,4072,3802,16	3802	f	s	t	0	t	target,path,vars,silent	'{}'::jsonb, false
+1180	jsonb_path_query_array_tz	3802,4072,3802,16	3802	f	s	t	0	f	target,path,vars,silent	'{}'::jsonb, false
 1181	age	28	23	f	s	t	0	f		
 1191	generate_subscripts	2277,23,16	23	f	i	t	0	t		
 1192	generate_subscripts	2277,23	23	f	i	t	0	t		
@@ -290,11 +292,13 @@
 2020	date_trunc	25,1114	1114	f	i	t	0	f		
 2021	date_part	25,1114	701	f	i	t	0	f		
 2022	pg_stat_get_activity	23	2249	f	s	f	0	t	pid	
+2023	jsonb_path_query_first_tz	3802,4072,3802,16	3802	f	s	t	0	f	target,path,vars,silent	'{}'::jsonb, false
 2024	timestamp	1082	1114	f	i	t	0	f		
 2025	timestamp	1082,1083	1114	f	i	t	0	f		
 2027	timestamp	1184	1114	f	s	t	0	f		
 2028	timestamptz	1114	1184	f	s	t	0	f		
 2029	date	1114	1082	f	i	t	0	f		
+2030	jsonb_path_match_tz	3802,4072,3802,16	16	f	s	t	0	f	target,path,vars,silent	'{}'::jsonb, false
 2032	timestamp_pl_interval	1114,1186	1114	f	i	t	0	f		
 2033	timestamp_mi_interval	1114,1186	1114	f	i	t	0	f		
 2037	timezone	25,1266	1266	f	s	t	0	f		

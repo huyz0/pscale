@@ -24,7 +24,7 @@ interval	418	14
 join	246	203
 json	205	133
 jsonb	666	261
-jsonb_jsonpath	551	3
+jsonb_jsonpath	816	0
 jsonpath	223	0
 limit	21	36
 macaddr	30	0

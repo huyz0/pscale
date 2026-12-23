@@ -329,7 +329,11 @@ fn found(rows: &[(Option<&str>, &str)]) -> PhysicalPlan {
     PhysicalPlan::Expand {
         input: Box::new(values(schema, &rows)),
         carry: vec![],
-        sets: vec![call(SetFunc::PathQuery, args, SqlType::JSONB)],
+        sets: vec![call(
+            SetFunc::PathQuery { zoned: false },
+            args,
+            SqlType::JSONB,
+        )],
         ordinality: None,
         outer: false,
         on: None,
