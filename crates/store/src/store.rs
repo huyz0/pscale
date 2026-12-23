@@ -9,9 +9,10 @@ use pscale_logstore::OpenError;
 use pscale_raft::{Config, Membership, NodeId, Term};
 use pscale_sim::{Clock, Entropy, LogDisk};
 use pscale_txlog::{GroupId, Node};
-use pscale_txn::{Branch, Commit, Engine, Replica, TxnId};
+use pscale_txn::{Commit, Engine, Replica, TxnId};
 
 use crate::StoreError;
+use crate::carry::Others;
 use crate::disk::{SharedDisk, StagedDisk};
 use crate::files::{Buckets, FileSettings};
 use crate::group::{Group, State};
@@ -328,7 +329,7 @@ impl Store {
         &self,
         id: TxnId,
         waiter: &Waiter,
-        others: &mut Option<(u64, Vec<(Branch, u64)>)>,
+        others: &mut Option<Others>,
     ) -> Result<Option<Committing>, StoreError> {
         let mut g = self.lock();
         let s = &mut *g;
@@ -341,10 +342,12 @@ impl Store {
         if r.engine().is_some_and(|e| e.meets_doubt(id)) {
             return Ok(None);
         }
+        let mut held = Vec::new();
         let c = s.of(self.at, |r, node, host| match others.take() {
             None => r.commit(id, node, host),
-            Some((db, o)) => {
-                let goes_on = r.commit_with(id, db, o, node, host)?;
+            Some(o) => {
+                held = o.held;
+                let goes_on = r.commit_with(id, o.db, o.parts, node, host)?;
                 Ok(match goes_on {
                     true => Commit::Pending(Timestamp::MAX),
                     false => Commit::RolledBack,
@@ -356,6 +359,9 @@ impl Store {
         }
         s.settle(self.at);
         s.carry();
+        for part in held {
+            s.ask_along(part);
+        }
         let ended = match c? {
             Commit::Pending(_) => return Ok(Some(self.settled(g, waiter))),
             Commit::RolledBack => Ended::RolledBack,

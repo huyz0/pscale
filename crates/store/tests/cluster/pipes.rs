@@ -30,7 +30,10 @@ pub struct End {
     me: usize,
     /// How long a message takes, in milliseconds.
     takes: u64,
+    /// And how much longer now.
+    slower: Arc<AtomicU64>,
     left_later: Arc<AtomicU64>,
+    sent: Arc<AtomicU64>,
 }
 
 impl Pipe for End {
@@ -39,7 +42,8 @@ impl Pipe for End {
     }
 
     fn send(&self, message: Vec<u8>) {
-        let due = self.line.time.ms() + self.takes;
+        self.sent.fetch_add(1, Relaxed);
+        let due = self.line.time.ms() + self.takes + self.slower.load(Relaxed);
         let mut to = self.line.queues[1 - self.me].lock().unwrap();
         to.push_back((due, message.into()));
     }
@@ -77,6 +81,10 @@ pub struct Pipes {
     pub opened: u64,
     /// How many of them nobody waits for to be closed.
     pub left_later: Arc<AtomicU64>,
+    /// How many messages went, both ways.
+    pub sent: Arc<AtomicU64>,
+    /// How many milliseconds longer all of them take for now.
+    pub slower: Arc<AtomicU64>,
 }
 
 impl Pipes {
@@ -96,7 +104,9 @@ impl Pipes {
             line: Arc::clone(&line),
             me,
             takes,
+            slower: Arc::clone(&self.slower),
             left_later: Arc::clone(&self.left_later),
+            sent: Arc::clone(&self.sent),
         };
         self.new.push((to, end(1)));
         end(0)

@@ -18,6 +18,7 @@ use pscale_txlog::Ciphers;
 use pscale_txn::Isolation::ReadCommitted;
 use pscale_txn::{Branch, Engine, TxnParts};
 
+use crate::carry::Others;
 use crate::chunk::{CHUNK_BYTES, CHUNK_ROWS, Chunk, PAGES};
 use crate::disk::{SPARE_BYTES, SharedDisk, StagedDisk};
 use crate::merge::{Merge, range};
@@ -286,7 +287,11 @@ fn a_commit_that_meets_one_in_doubt_does_nothing_yet() {
         };
         let prepared = s.with(|e| e.prepare(a.id(), parts, |_| ())).unwrap();
         assert!(prepared.unwrap().is_some());
-        let mut others = Some((9, vec![]));
+        let mut others = Some(Others {
+            db: 9,
+            parts: vec![],
+            held: vec![],
+        });
         let r = s.commit(b.id(), &b.waiter, &mut others);
         assert!(matches!(r, Ok(None)));
         assert!(others.is_some() && b.is_open());

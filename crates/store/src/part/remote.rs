@@ -11,7 +11,7 @@ use pscale_txn::wire::Wire;
 use pscale_txn::{Branch, TxnError};
 
 use super::of_part;
-use super::said::{Head, Message, Op, Point, Rows, Tell};
+use super::said::{Head, Message, Op, Point, Rows, Tell, both};
 use crate::StoreError;
 
 /// What a [`Pipe`] answers later.
@@ -28,6 +28,10 @@ pub trait Pipe: Send + Sync {
     /// The other end need not hear at once that this one is dropped.
     fn leave_later(&self) {}
 }
+
+/// The longest write that is held back: enough for a short row, and little for a session that rests in
+/// its transaction to keep.
+const HELD: usize = 4 << 10;
 
 /// The part. Dropped, it ends there, unless it is being committed.
 pub(crate) struct Remote {
@@ -51,6 +55,9 @@ struct State {
     branch: Option<Branch>,
     /// How many writes were sent that nobody waits for.
     posted: u64,
+    /// The last of them, if it did not go yet: it goes along with whatever is said next, most often
+    /// the question to prepare.
+    held: Option<Vec<u8>>,
     /// Why nothing comes any more.
     lost: Option<StoreError>,
 }
@@ -62,6 +69,12 @@ const GONE: StoreError = StoreError::Txn(TxnError::NoSuchTxn);
 pub(crate) struct Asked {
     part: Arc<Remote>,
     n: u64,
+}
+
+impl fmt::Debug for Remote {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Remote({:?})", self.branch())
+    }
 }
 
 impl fmt::Debug for Asked {
@@ -78,7 +91,10 @@ impl Drop for Asked {
             // It may be done or not.
             s.forget();
             drop(s);
-            self.part.say(&Message::Tell(Tell::Cancel(self.n)));
+            // Of something that went before.
+            self.part
+                .pipe
+                .send(Message::Tell(Tell::Cancel(self.n)).encode());
         }
     }
 }
@@ -131,6 +147,7 @@ impl Remote {
                 since: 1,
                 branch: None,
                 posted: 0,
+                held: None,
                 lost: None,
             }),
             reads: tokio::sync::Mutex::new(()),
@@ -141,8 +158,35 @@ impl Remote {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Sends `m` after the write that was held back.
     fn say(&self, m: &Message<'_>) {
-        self.pipe.send(m.encode());
+        let m = m.encode();
+        // Under the lock, or what another thread says next would come before the write.
+        let mut s = self.state();
+        match s.held.take() {
+            Some(held) => self.pipe.send(both(&held, &m)),
+            None => {
+                drop(s);
+                self.pipe.send(m);
+            }
+        }
+    }
+
+    /// What the deciding group's leader says to the part. It goes with the write that was held back.
+    pub(crate) fn vote(&self, m: pscale_txn::Message) {
+        self.say(&Message::Vote(m));
+    }
+
+    /// Sends the write that was held back, if there is one.
+    pub(crate) fn let_go(&self) {
+        let mut s = self.state();
+        if let Some(held) = s.held.take() {
+            self.pipe.send(held);
+        }
+    }
+
+    pub(crate) fn holds_back(&self) -> bool {
+        self.state().held.is_some()
     }
 
     pub(crate) fn tell(&self, what: Tell) {
@@ -170,9 +214,19 @@ impl Remote {
 
     /// Sends writes that cannot but succeed, of rows that are locked. If one fails there after all,
     /// so does whatever is asked for next, and the commit.
+    /// A short one is held back until something else is said.
     pub(crate) fn post(&self, (now, view): (Point, Point), rows: Rows<'_>) {
-        self.state().posted += 1;
-        self.say(&Message::Post(now, view, rows));
+        let m = Message::Post(now, view, rows).encode();
+        let mut s = self.state();
+        s.posted += 1;
+        if let Some(before) = s.held.take() {
+            self.pipe.send(before);
+        }
+        if m.len() <= HELD {
+            s.held = Some(m);
+        } else {
+            self.pipe.send(m);
+        }
     }
 
     /// [`Remote::send`] and [`Asked::answer`].

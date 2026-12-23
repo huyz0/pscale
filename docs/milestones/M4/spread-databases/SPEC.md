@@ -108,4 +108,5 @@ No object-store request is added: each group folds its own bucket as today.
 - M4.14: measurements, mutation testing, `VERIFIED.md` (AC-57).
 - M4.15: a transfer for less CPU (AC-56, which M4.14 found not met): writes nobody waits for (AC-58), and who sends
   something writes it to the network itself.
-- M4.16: what AC-56 still lacks.
+- M4.16: the last write and the question to prepare in one message.
+- M4.17: what AC-56 still lacks: fewer threads woken.

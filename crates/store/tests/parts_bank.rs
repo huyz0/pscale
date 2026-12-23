@@ -26,7 +26,7 @@ use pscale_raft::NodeId;
 use pscale_sim::Entropy;
 use pscale_store::{Ended, Limits, Store, StoreError, Txn};
 use pscale_txn::Isolation::{self, ReadCommitted, RepeatableRead};
-use pscale_txn::{Current, LockMode, View};
+use pscale_txn::{Current, LockMode, RowOp, RowOps, View};
 use spanning::{DB, ERROR, key, start_with};
 
 const GROUPS: u64 = 3;
@@ -104,6 +104,27 @@ async fn take(t: &Txn, a: u8) -> Result<Version, StoreError> {
     }
 }
 
+/// Locks an account ahead of its statement if nobody has it, along with its table, and answers what
+/// `view` shows of it: a write of it may then be sent without waiting for it.
+async fn look(t: &Txn, view: View, a: u8) -> Result<Option<Version>, StoreError> {
+    let (g, k) = account(a);
+    let table = key(g, b"table");
+    let row = Some((view, &k[..], Some(LockMode::NoKeyUpdate)));
+    let at = t.at(g).await?;
+    let (_, read) = at.lock_newest((&table, LockMode::Share), row).await?;
+    Ok(read.map(|row| Version::get(row.as_deref())))
+}
+
+/// Writes `v` in the account as `view` shows it: false if it has changed since.
+async fn update(t: &Txn, view: View, a: u8, v: &Version) -> Result<bool, StoreError> {
+    let (g, k) = account(a);
+    let (mut ops, v) = (RowOps::default(), v.put());
+    ops.push(RowOp::Lock(&k, LockMode::NoKeyUpdate));
+    ops.push(RowOp::Put(&k, &v));
+    let (done, r) = t.at(g).await?.run_rows(view, &ops, 0).await;
+    r.map(|()| done == ops.len())
+}
+
 /// One transaction: everything read, or money moved between some accounts.
 async fn session(home: Store, n: u64, iso: Isolation, mut r: Entropy, h: Shared) {
     let limits = Limits {
@@ -145,28 +166,45 @@ async fn session(home: Store, n: u64, iso: Isolation, mut r: Entropy, h: Shared)
         for i in 0..some {
             let a = (first + i * step) % ACCOUNTS;
             t.statement()?;
-            let old = take(&t, a).await?;
-            assert!(
-                old.depth >= told[a as usize],
-                "{n} writes over the past of {a}: {old:?}"
-            );
+            let ahead = iso == ReadCommitted && r.chance(0.5);
+            let view = t.view()?;
+            let mut looked = match ahead {
+                true => look(&t, view, a).await?,
+                false => None,
+            };
             let by = if i + 1 == some {
                 -left
             } else {
                 r.below(20) as i64 - 10
             };
             left += by;
-            let new = Version {
-                balance: old.balance + by,
-                id: n << 8 | u64::from(a),
-                before: old.id,
-                depth: old.depth + 1,
+            let (old, new) = loop {
+                let ahead = looked.take();
+                let old = match ahead {
+                    Some(old) => old,
+                    None => take(&t, a).await?,
+                };
+                let new = Version {
+                    balance: old.balance + by,
+                    id: n << 8 | u64::from(a),
+                    before: old.id,
+                    depth: old.depth + 1,
+                };
+                if ahead.is_none() || update(&t, view, a, &new).await? {
+                    let (g, k) = account(a);
+                    if ahead.is_none() {
+                        t.at(g).await?.write(&k, Some(&new.put())).await?;
+                    }
+                    break (old, new);
+                }
             };
+            assert!(
+                old.depth >= told[a as usize],
+                "{n} writes over the past of {a}: {old:?}"
+            );
             seen.reads.push((a, Some(old.id)));
             seen.writes.push((a, new.id));
             h.borrow_mut().versions.insert(new.id, new);
-            let (g, k) = account(a);
-            t.at(g).await?.write(&k, Some(&new.put())).await?;
         }
         // Its node may die before it hears.
         h.borrow_mut().txns.insert(n, (seen.clone(), None));

@@ -15,6 +15,7 @@ use pscale_txn::{
 use pscale_txn::{Isolation, View};
 
 use super::said::{Opening, Point, Sought, Tell};
+use crate::carry::Others;
 use crate::pin::Pin;
 use crate::store::Store;
 use crate::txn::Txn;
@@ -375,9 +376,20 @@ impl Hosted {
         self.txn.store.arrived(self.branch, writes, failed);
     }
 
+    /// Another group's leader says `m` to the part.
+    pub(crate) fn hear(&self, m: pscale_txn::Message) {
+        self.txn.store.heard(m);
+    }
+
     /// `COMMIT` with `others`, the parts of other groups.
     pub(crate) async fn commit(&self, others: Vec<(Branch, u64)>) -> Result<Ended, StoreError> {
-        self.txn.commit_with(self.db, others).await
+        let others = Others {
+            db: self.db,
+            parts: others,
+            held: Vec::new(),
+        };
+        let others = Some(others).filter(|o| !o.parts.is_empty());
+        self.txn.commit_here(others).await
     }
 }
 

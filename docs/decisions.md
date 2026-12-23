@@ -3150,6 +3150,12 @@ session run, and how do a database's tables come to lie in several groups?
   answers once it has done as many; one that failed makes the answer no, with its reason, and fails whatever is
   asked for before that. `TwoPhase.tla` has the rule as `CountWrites`: without it a group commits without its last
   write (`Whole`). An `INSERT` is waited for: only the group knows whether the key is taken.
+- **The last such write goes with the question to prepare** (M4.16). A posted write of up to 4 KiB is held back until the
+  session has something else to say to the part, and goes with that in one message. At `COMMIT` that is the question, which the
+  deciding group's leader would send on the connection between the stores: if the session is at that node, the question to a part with a
+  write held back goes on the part's own channel instead. A part takes
+  only a question about its own branch there. The question is asked again on the other connection if no answer comes, so a
+  channel that broke costs time and no correctness. A cancel does not wait for what is held back.
 - **Who sends something writes it to the network itself** (M4.15), up to 64 KiB, after it let go of the node's lock. A task woken
   only to write displaced the session that the same message had woken, and tokio then wakes another thread, which wakes the next:
   on a node of four cores that cost more than the write. What the socket does not take, or is more, the
@@ -3162,14 +3168,14 @@ session run, and how do a database's tables come to lie in several groups?
   leader before that has the first entry of its term, so the leader waits too, for up to 5 s of its own, before it opens the part `[test]`. After 5 s the
   answer is `40001`; so it is at once if the group's leader is another than this node knows, or if the transaction has a part
   in the group already.
-- **What a transfer costs** (M4.14, provisional: one shared cloud host): two groups of one voter on two nodes, against
+- **What a transfer costs** (M4.16, provisional: one shared cloud host): two groups of one voter on two nodes, against
   two Postgres 17.12 servers that a client commits with `PREPARE TRANSACTION` at each, CPU of all server processes.
-  It is 1.2 times Postgres's with 8 clients and 1.3 with one, best of three rounds: AC-56 is not met.
-  What M4.15 saves, against the build before it in turns on the same host, median CPU a transfer: with one client 860 µs
-  before, 810 with writes that travel without an answer, 670 with the network written directly too; with 8 clients
-  600, 572 and 581, so there the direct write shows nothing beyond the noise. Waking threads is most of what is
-  left: with one worker thread a node a transfer costs a third less. Next (M4.16): the last write and the question to
-  prepare in one message, and fewer threads woken. The deciding group could log its writes with the outcome, one
+  AC-56 is not met: 1.12 times Postgres's with 8 clients and 1.47 with one, best of three rounds, at 0.99 and 1.12 of its
+  transfers a second. What M4.15 and M4.16 save, against the build before each in turns on the same host, median CPU a
+  transfer: with one client 860 µs before, 810 with writes that travel without an answer, 670 with the network written
+  directly too; with 8 clients 600, 572 and 581. Then the last write with the question: 630 to 600 with one client and
+  559 to 471 with 8, which make 4,949 transfers a second instead of 4,124 (best of six rounds). Waking threads is most
+  of what is left: with one worker thread a node a transfer costs a third less. Next (M4.17): fewer threads woken. The deciding group could log its writes with the outcome, one
   append less, but the client then waits for one append more, which is why OQ-65 does not.
 - **Whoever reads the newest catalog waits for a prepared writer of it.** With a table's lock in one group and its
   catalog rows in another, the lock can be free while the rows are still in doubt: a writer would miss an index

@@ -14,8 +14,8 @@ provisional. Postgres is 17.12 on the same machine.
 - AC-53: `ids_are_counted_without_the_bit_of_spread_databases`, `a_table_lies_in_the_group_it_names`.
 - AC-54: `a_scan_of_another_nodes_rows_comes_in_chunks`, `rows_on_their_way_from_another_node_are_the_statements_to_pay_for`.
 - AC-55: `a_lost_connection_fails_the_transaction_and_frees_its_locks` (during a `COMMIT` too), `a_group_that_lost_its_leader_fails_the_transaction_and_not_the_session`, `a_transaction_waits_for_a_group_to_have_a_leader`, `a_transaction_does_not_wait_for_a_leader_for_ever`; `a_block_whose_table_lost_its_node_fails_and_the_session_goes_on` from SQL.
-- AC-56: OBSERVED-NOT: `scripts/transfer-vs-pg.sh` finds 1.20 times the CPU of two Postgres servers with 8 clients and 1.30 with one; see below. M4.15 saves some of it, and it is still open as M4.16.
-- AC-57: `cargo mutants --list` over the diff: 2,168 changes to the nine crates that M4 wrote or changed; 118 go unnoticed, each with its reason in [mutants.md](mutants.md).
+- AC-56: OBSERVED-NOT: `scripts/transfer-vs-pg.sh` finds 1.12 times the CPU of two Postgres servers with 8 clients and 1.47 with one; see below. It is still open as M4.17. `a_last_write_goes_with_the_commit` and `each_part_s_last_write_goes_with_its_commit` count the messages.
+- AC-57: `cargo mutants --list` over the diff: 2,168 changes to the nine crates that M4 wrote or changed; 118 go unnoticed, each with its reason in [mutants.md](mutants.md). What M4.15 and M4.16 wrote came later and is not among them.
 - AC-58: `crates/store/tests/parts_posted.rs`, `crates/txn/tests/spread_posted.rs`, `a_row_is_locked_ahead_if_nothing_but_its_key_decides` in `crates/gateway/src/ahead.rs`; `CountWrites` in `model/TwoPhase.tla`, whose mutant breaks `Whole`.
 
 ## Postgres 17
@@ -24,14 +24,17 @@ provisional. Postgres is 17.12 on the same machine.
 
 | Clients | What | Transfers/s | CPU µs each | of two-phase |
 |---|---|---|---|---|
-| 1 | two Postgres servers, `PREPARE TRANSACTION` | 762 | 660 | 1.00 |
-| 1 | the same, `postgres_fdw`, not atomic | 1,172 | 521 | 0.79 |
-| 1 | pscale, two nodes, one voter a group | 762 | 855 | 1.30 |
-| 1 | pscale, three nodes, three voters a group | 793 | 1,831 | 2.77 |
-| 8 | two Postgres servers, `PREPARE TRANSACTION` | 3,743 | 523 | 1.00 |
-| 8 | the same, `postgres_fdw`, not atomic | 5,005 | 488 | 0.93 |
-| 8 | pscale, two nodes, one voter a group | 3,300 | 628 | 1.20 |
-| 8 | pscale, three nodes, three voters a group | 1,188 | 905 | 1.73 |
+| 1 | two Postgres servers, `PREPARE TRANSACTION` | 910 | 449 | 1.00 |
+| 1 | the same, `postgres_fdw`, not atomic | 1,162 | 463 | 1.03 |
+| 1 | pscale, two nodes, one voter a group | 1,023 | 659 | 1.47 |
+| 1 | pscale, three nodes, three voters a group | 772 | 1,739 | 3.87 |
+| 8 | two Postgres servers, `PREPARE TRANSACTION` | 4,520 | 458 | 1.00 |
+| 8 | the same, `postgres_fdw`, not atomic | 5,195 | 480 | 1.05 |
+| 8 | pscale, two nodes, one voter a group | 4,476 | 511 | 1.12 |
+| 8 | pscale, three nodes, three voters a group | 2,234 | 1,138 | 2.49 |
+
+These are of M4.16. M4.14 read 1.30 and 1.20 where these say 1.47 and 1.12, on a day when the host made Postgres itself cost
+660 and 523 µs: only builds in turns in one run compare.
 
 What is left of it is told in OQ-69. Not measured apart: `CREATE INDEX` over nodes, and the look at the lock's key once
 a bucket has files.

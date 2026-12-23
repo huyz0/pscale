@@ -8,6 +8,7 @@
 mod at;
 mod hosted;
 mod remote;
+mod rows;
 mod said;
 mod scan;
 mod serve;
@@ -24,13 +25,14 @@ use pscale_txn::{
 pub use at::At;
 use hosted::Hosted;
 pub(crate) use remote::Asked;
-use remote::Remote;
+pub(crate) use remote::Remote;
 pub use remote::{Later, Pipe};
 pub use said::PART;
 use said::{Op, Opening};
 pub(crate) use said::{Point, Tell};
 
 use crate::begin::Way;
+use crate::carry::Others;
 use crate::store::Store;
 use crate::txn::{Limits, Txn};
 use crate::{Ended, StoreError};
@@ -105,6 +107,14 @@ impl Part {
         match self {
             Part::Here(p) => Some((p.branch(), 0)),
             Part::There(p) => p.branch(),
+        }
+    }
+
+    /// The part, if its last write did not go yet.
+    fn held_back(&self) -> Option<Arc<Remote>> {
+        match self {
+            Part::There(p) if p.holds_back() => Some(Arc::clone(p)),
+            _ => None,
         }
     }
 
@@ -313,8 +323,19 @@ impl Txn {
         };
         // The home group is ended by a rollback if it takes no part.
         let ended = match first {
-            None => self.commit_here(Some((across.db, others))).await,
-            Some(p) => p.commit(others).await,
+            None => {
+                let held = takers.iter().filter_map(Part::held_back).collect();
+                let (db, parts) = (across.db, others);
+                self.commit_here(Some(Others { db, parts, held })).await
+            }
+            Some(p) => {
+                // They are asked from there.
+                takers
+                    .iter()
+                    .filter_map(Part::held_back)
+                    .for_each(|p| p.let_go());
+                p.commit(others).await
+            }
         };
         if ended == Ok(Ended::Committed) {
             for p in across.state().parts.values() {
