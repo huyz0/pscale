@@ -49,6 +49,8 @@ queries=(
   "unnest|SELECT count(*), sum(x) FROM t, unnest(ARRAY[k, g]) x"
   "path_query|SELECT count(*), count(x) FROM t, jsonb_path_query(jsonb_build_array(k, g), '\$[*] ? (@ < 500)') x"
   "json_each|SELECT count(*), count(x) FROM t, json_each_text(json_build_object('k', k, 'g', g)) x(x)"
+  "json_record|SELECT count(*), sum(x.k) FROM t, json_to_record(json_build_object('k', k, 'g', g)) x(k int, g int)"
+  "jsonb_record|SELECT count(*), sum(x.k) FROM t, jsonb_to_record(jsonb_build_object('k', k, 'g', g)) x(k int, g int)"
   "jsonb_elements|SELECT count(*), count(x) FROM t, jsonb_array_elements(jsonb_build_array(k, g)) x"
   "array_agg|SELECT g, array_agg(id) FROM t GROUP BY g"
   "array_agg_order|SELECT g, array_agg(id ORDER BY v) FROM t GROUP BY g"

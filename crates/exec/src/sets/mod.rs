@@ -9,6 +9,8 @@ mod documents;
 mod items;
 mod matches;
 mod members;
+mod populate;
+mod records;
 mod series;
 mod zones;
 
@@ -23,6 +25,7 @@ pub(crate) use items::valid;
 use matches::Found;
 use members::At;
 pub use members::{Members, Part};
+pub use records::Records;
 use series::{Ints, Numbers, Times};
 
 /// A function that gives a set of rows.
@@ -47,6 +50,9 @@ pub enum SetFunc {
     },
     /// `json_each`, `json_array_elements`, `json_object_keys` and their kin.
     Members(Members),
+    /// `json_to_record`, `json_to_recordset` and their kin. Its second
+    /// argument is the names of the columns.
+    Records(Records),
     /// `pg_timezone_names`.
     ZoneNames,
     /// `pg_timezone_abbrevs`.
@@ -85,7 +91,10 @@ impl SetFunc {
             1179 => SetFunc::PathQuery { zoned: true },
             2856 => SetFunc::ZoneNames,
             2599 => SetFunc::ZoneAbbrevs,
-            _ => return Members::by_oid(oid).map(SetFunc::Members),
+            _ => {
+                let members = Members::by_oid(oid).map(SetFunc::Members);
+                return members.or_else(|| Records::by_oid(oid).map(SetFunc::Records));
+            }
         })
     }
 
@@ -151,6 +160,7 @@ impl SetFunc {
                 let cols: Vec<TypeKind> = cols.iter().map(|c| c.kind).collect();
                 m.takes(&kinds, &cols)
             }
+            SetFunc::Records(r) => r.takes(&kinds) && !cols.is_empty(),
             SetFunc::ZoneNames | SetFunc::ZoneAbbrevs => {
                 let own = self.columns();
                 args.is_empty()
@@ -165,6 +175,10 @@ impl SetFunc {
     /// function's next rows, and holds what [`Gen::Values`] gives.
     pub(crate) fn start(self, args: Args<'_>, paths: &mut Paths, env: &Env<'_>) -> Result<Gen> {
         if self != SetFunc::Row && args.columns.iter().any(|c| !c.is_valid(args.row)) {
+            // A record of no document is one of nulls.
+            if let SetFunc::Records(Records { set: false, .. }) = self {
+                return Ok(Gen::NoRecord);
+            }
             return Ok(Gen::Done);
         }
         Ok(match self {
@@ -189,6 +203,7 @@ impl SetFunc {
                 Gen::Values { at: 0, end }
             }
             SetFunc::Members(m) => Gen::Members(m, m.start(args)?),
+            SetFunc::Records(r) => Gen::Records(r, r.start(args)?),
             SetFunc::ZoneNames => Gen::ZoneNames(0),
             SetFunc::ZoneAbbrevs => Gen::ZoneAbbrevs(0),
         })
@@ -221,6 +236,10 @@ pub(crate) enum Gen {
     },
     /// The members of the document that is the argument.
     Members(Members, At),
+    /// A record for each object in it.
+    Records(Records, At),
+    /// The one of nulls.
+    NoRecord,
     ZoneNames(usize),
     ZoneAbbrevs(usize),
 }
@@ -233,7 +252,7 @@ impl Gen {
     pub(crate) fn fill(
         &mut self,
         args: Args<'_>,
-        paths: &Paths,
+        paths: &mut Paths,
         out: &mut [Column],
         room: usize,
         env: &Env<'_>,
@@ -267,6 +286,24 @@ impl Gen {
                 to - std::mem::replace(at, to)
             }
             Gen::Members(m, at) => m.fill(at, args, out, room, env)?,
+            Gen::Records(r, at) => {
+                let had = out.first().map_or(0, Column::len);
+                match r.fill(at, args, &mut paths.fields, out, room, env) {
+                    Ok(n) => n,
+                    // Postgres makes the whole set before it gives a row.
+                    Err(e) => {
+                        out.iter_mut().for_each(|c| c.truncate(had));
+                        *failed = Some(e);
+                        0
+                    }
+                }
+            }
+            Gen::NoRecord if room == 0 => 0,
+            Gen::NoRecord => {
+                out.iter_mut().try_for_each(|c| c.push(&Datum::Null))?;
+                *self = Gen::Done;
+                return Ok(1);
+            }
             Gen::ZoneNames(at) => zones::names(at, out, room, env)?,
             Gen::ZoneAbbrevs(at) => zones::abbrevs(at, out, room, env)?,
         };

@@ -1,6 +1,6 @@
 //! Arrays as text (`array_in`, `array_out`), and their casts.
 
-use super::cast::parse;
+use super::cast::{input, parse};
 use super::eval::Env;
 use super::text::parse_int;
 use crate::error::{ExecError, Result, SqlState};
@@ -59,6 +59,8 @@ pub(crate) struct Input<'e> {
     writer: ArrayWriter<'e>,
     unescaped: Vec<u8>,
     room: Room<'e>,
+    /// Whether elements are read with the type's modifier.
+    typed: bool,
 }
 
 impl<'e> Input<'e> {
@@ -69,6 +71,15 @@ impl<'e> Input<'e> {
             writer: ArrayWriter::new(element.kind, env.budget),
             unescaped: Vec::new(),
             room: Room::new(env.budget),
+            typed: false,
+        }
+    }
+
+    /// Reads each element with the type's modifier, as [`input`] does.
+    pub(crate) fn typed(self) -> Input<'e> {
+        Input {
+            typed: true,
+            ..self
         }
     }
 
@@ -210,6 +221,7 @@ impl<'e> Input<'e> {
                 out.extend_from_slice(&v.to_le_bytes());
             }
             TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar => out.extend_from_slice(text),
+            _ if self.typed => packed::pack(&input(&shown(), self.element, self.env)?, out),
             _ => packed::pack(&parse(&shown(), self.element, self.env)?, out),
         }
         self.writer.item(out)

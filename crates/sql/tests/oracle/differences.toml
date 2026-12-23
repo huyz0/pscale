@@ -100,9 +100,13 @@ feature = "multiple-column assignment"
 reason = "UPDATE ... SET (a, b) = (...), after the M3 subset"
 
 [[refused]]
+feature = "function json_to_record(json)"
+reason = "a record outside FROM needs composite types, as whole-row references do"
+
+[[refused]]
 feature = "whole-row references"
 reason = "no composite types in the M3 subset"
-masks = ["42804"]
+masks = ["42804", "42883:operator does not exist: record"]
 
 # Met by the regression tests ported from Postgres (tests/oracle/regress).
 

@@ -207,6 +207,15 @@ fn eight(digits: [u8; 8]) -> Option<u8> {
     Some((v.wrapping_mul(0x8040_2010_0804_0201) >> 56) as u8)
 }
 
+/// How many bits `s` says there are, whether its digits are any or not.
+pub(super) fn count(s: &str) -> usize {
+    match s.as_bytes() {
+        [b'x' | b'X', digits @ ..] => 4 * digits.len(),
+        [b'b' | b'B', digits @ ..] => digits.len(),
+        digits => digits.len(),
+    }
+}
+
 /// `bit_in` and `varbit_in` without a length: appends what `s` says.
 pub fn parse(s: &str, out: &mut Vec<u8>) -> Result<()> {
     let (hex, digits) = match s.as_bytes() {

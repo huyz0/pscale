@@ -22,8 +22,8 @@ int4	97	0
 int8	162	0
 interval	418	14
 join	246	203
-json	212	133
-jsonb	674	261
+json	231	134
+jsonb	692	262
 jsonb_jsonpath	816	0
 jsonpath	223	0
 limit	21	36

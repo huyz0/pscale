@@ -157,14 +157,30 @@ impl Values {
 /// for as long as one of its copies lives. It takes no part in equality.
 #[derive(Clone, Debug)]
 pub struct Charge {
-    _held: Arc<Reservation>,
+    held: Arc<Reservation>,
 }
 
 impl Charge {
     /// A column's hold on `held`.
     pub(crate) fn new(held: Reservation) -> Charge {
         Charge {
-            _held: Arc::new(held),
+            held: Arc::new(held),
+        }
+    }
+
+    /// Takes what it holds, for the column to grow; `None` if a copy of the
+    /// column holds it too. [`Charge::give`] puts it back.
+    pub(crate) fn take(&mut self) -> Option<Reservation> {
+        let held = Arc::get_mut(&mut self.held)?;
+        let none = held.none();
+        Some(std::mem::replace(held, none))
+    }
+
+    /// Holds `held` instead.
+    pub(crate) fn give(&mut self, held: Reservation) {
+        match Arc::get_mut(&mut self.held) {
+            Some(own) => *own = held,
+            None => *self = Charge::new(held),
         }
     }
 }
@@ -189,6 +205,30 @@ pub struct Column {
 }
 
 impl Column {
+    /// Drops all rows but the first `len`.
+    pub(crate) fn truncate(&mut self, len: usize) {
+        match &mut self.values {
+            Values::Bool(v) => v.truncate(len),
+            Values::I16(v) => v.truncate(len),
+            Values::I32(v) => v.truncate(len),
+            Values::I64(v) => v.truncate(len),
+            Values::F32(v) => v.truncate(len),
+            Values::F64(v) => v.truncate(len),
+            Values::U128(v) => v.truncate(len),
+            Values::Interval(v) => v.truncate(len),
+            Values::Numeric(v) => v.truncate(len),
+            Values::Bytes { offsets, data } => {
+                offsets.truncate(len + 1);
+                data.truncate(offsets.last().map_or(0, |end| *end as usize));
+            }
+        }
+        if let Some(bits) = &mut self.validity {
+            let mut had = Bitmap::all_set(0);
+            (0..len.min(bits.len())).for_each(|i| had.push(bits.get(i)));
+            *bits = had;
+        }
+    }
+
     /// An empty column with room for `cap` rows.
     pub fn with_capacity(ty: SqlType, cap: usize) -> Result<Column> {
         Ok(Column {

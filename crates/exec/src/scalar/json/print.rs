@@ -60,7 +60,7 @@ pub(super) fn print_part(s: &[u8], out: &mut Out<'_>) -> Result<()> {
 
 /// Appends a scalar.
 #[inline]
-pub(super) fn print_scalar(item: Item<'_>, out: &mut Out<'_>) -> Result<()> {
+pub(crate) fn print_scalar(item: Item<'_>, out: &mut Out<'_>) -> Result<()> {
     match item.tag {
         Tag::Null => out.put(b"null"),
         Tag::True => out.put(b"true"),

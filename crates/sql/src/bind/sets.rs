@@ -27,9 +27,14 @@ fn split_to_array(oid: u32) -> Option<u32> {
 /// Whether the function that gives rows with this OID can run: one of several columns only as
 /// an item of `FROM`.
 pub(super) fn is_known(oid: u32, clause: Clause) -> bool {
-    let several = |f: SetFunc| f.columns().len() > 1;
+    let one = |f: SetFunc| f.columns().len() < 2 && !matches!(f, SetFunc::Records(_));
     split_to_array(oid).is_some()
-        || SetFunc::by_oid(oid).is_some_and(|f| clause == Clause::FromFunction || !several(f))
+        || SetFunc::by_oid(oid).is_some_and(|f| clause == Clause::FromFunction || one(f))
+}
+
+/// Whether the function with this OID returns `record`, whose columns the query says.
+pub(super) fn is_record(oid: u32) -> bool {
+    matches!(SetFunc::by_oid(oid), Some(SetFunc::Records(_)))
 }
 
 const UNNEST: u32 = 2331;
@@ -253,7 +258,8 @@ impl Binder<'_> {
     fn range_function_rel(&mut self, f: &RangeFunction) -> SqlResult<(Rel, Vec<Item>)> {
         let saved = std::mem::replace(&mut self.clause, Clause::FromFunction);
         let mut calls = Vec::with_capacity(f.functions.len());
-        let mut defined = f.coldeflist.first().map(|d| (d, 0));
+        // Where each call is, and its column definition list.
+        let mut lists: Vec<(i32, &[Node])> = Vec::with_capacity(f.functions.len());
         for pair in &f.functions {
             let Some(N::List(pair)) = inner(pair) else {
                 continue;
@@ -261,11 +267,12 @@ impl Binder<'_> {
             let [call, own @ ..] = &pair.items[..] else {
                 continue;
             };
-            if let Some(N::List(own)) = own.first().and_then(inner) {
-                defined = defined.or(own.items.first().map(|d| (d, calls.len())));
-            }
+            let own = match own.first().and_then(inner) {
+                Some(N::List(own)) => &own.items[..],
+                _ => &[],
+            };
             match inner(call) {
-                Some(N::FuncCall(c)) if is_unnest_of_many(c) => {
+                Some(N::FuncCall(c)) if is_unnest_of_many(c) && own.is_empty() => {
                     let name = |s: &str| Node {
                         node: Some(N::String(pg_query::protobuf::String { sval: s.into() })),
                     };
@@ -278,27 +285,29 @@ impl Binder<'_> {
                         calls.push(self.table_function(&Node {
                             node: Some(N::FuncCall(Box::new(one))),
                         })?);
+                        lists.push((location(call), own));
                     }
                 }
-                _ => calls.push(self.table_function(call)?),
+                _ => {
+                    calls.push(self.table_function(call)?);
+                    if !own.is_empty() && !f.coldeflist.is_empty() {
+                        return Err(self.two_lists(f));
+                    }
+                    lists.push((location(call), own));
+                }
             }
         }
         self.clause = saved;
-        if let Some((d, of)) = defined {
-            let several = |c: &(SetCall, Names)| c.0.func.columns().len() > 1;
-            return Err(self.err_at(
-                SqlState::SYNTAX_ERROR,
-                if calls.get(of).is_some_and(several) {
-                    "a column definition list is redundant for a function with OUT parameters"
-                } else {
-                    "a column definition list is only allowed for functions returning \"record\""
-                },
-                match inner(d) {
-                    Some(N::ColumnDef(d)) => d.location,
-                    _ => location(d),
-                },
-            ));
+        if !f.coldeflist.is_empty() {
+            self.one_list(f, calls.len())?;
+            lists.iter_mut().for_each(|l| l.1 = &f.coldeflist);
         }
+        let first = lists.first().map_or(-1, |l| l.0);
+        for ((call, cols), (at, list)) in calls.iter_mut().zip(lists) {
+            self.define_columns(call, cols, list, at)?;
+        }
+        let together = calls.iter().map(|(_, cols)| cols.len()).sum::<usize>();
+        self.few_columns(together + usize::from(f.ordinality), first)?;
         let alias = f.alias.as_ref().map(|a| a.aliasname.as_str());
         let first = f.functions.first().and_then(inner).and_then(|l| match l {
             N::List(l) => l.items.first().map(|n| super::target::figure_colname(n).0),
@@ -309,6 +318,7 @@ impl Binder<'_> {
         // unless the function names it.
         if let ([(call, cols)], Some(alias)) = (&mut calls[..], alias)
             && call.func.columns().is_empty()
+            && !matches!(call.func, SetFunc::Records(_))
             && let [(name, _)] = &mut cols[..]
         {
             *name = alias.into();
@@ -320,7 +330,9 @@ impl Binder<'_> {
         if f.ordinality {
             base.push("ordinality".into());
         }
-        let scalar = matches!(&calls[..], [(_, cols)] if cols.len() == 1) && !f.ordinality;
+        let scalar = !f.ordinality
+            && matches!(&calls[..], [(call, cols)] if cols.len() == 1
+                && !matches!(call.func, SetFunc::Records(_)));
         let mut names = self
             .alias_names(base, f.alias.as_ref(), "table")?
             .into_iter();

@@ -54,6 +54,11 @@ impl<'a> Room<'a> {
         Room { budget, held: None }
     }
 
+    /// The same for something that has `held` already.
+    pub(crate) fn of(budget: Option<&'a MemoryBudget>, held: Option<Reservation>) -> Room<'a> {
+        Room { budget, held }
+    }
+
     /// Makes room for a buffer that has grown to `bytes`, or fails with
     /// `53200`: in powers of two, as such a buffer grows.
     #[inline]
@@ -90,6 +95,11 @@ impl<'a> Room<'a> {
     /// The budget, if there is one.
     pub(crate) fn budget(&self) -> Option<&'a MemoryBudget> {
         self.budget
+    }
+
+    /// The reservation, for a buffer that is kept.
+    pub(crate) fn held(self) -> Option<Reservation> {
+        self.held
     }
 
     /// The reservation, for the finished column to hold.

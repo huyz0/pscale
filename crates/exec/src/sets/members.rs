@@ -2,7 +2,7 @@
 //! members of a document, read from where they stand in it.
 
 use super::Args;
-use crate::batch::{Column, Values};
+use crate::batch::{Charge, Column, Values};
 use crate::bitmap::Bitmap;
 use crate::error::{ExecError, Result, SqlState};
 use crate::eval::room::Room;
@@ -242,12 +242,7 @@ impl Members {
     ) -> Result<usize> {
         let object = self.part != Part::Elements;
         for n in 0..room {
-            s.blanks();
-            if s.peek() == Some(b',') {
-                s.at += 1;
-                s.blanks();
-            }
-            if matches!(s.peek(), None | Some(b']' | b'}')) {
+            if !s.member() {
                 return Ok(n);
             }
             if object {
@@ -275,21 +270,21 @@ impl Members {
 }
 
 /// A column of strings that rows are written behind.
-struct Strings<'c, 'b> {
+pub(super) struct Strings<'c, 'b> {
     column: &'c mut Column,
     out: Out<'b>,
-    /// How many rows it had, and their bytes.
-    before: (usize, usize),
+    /// How many rows it had.
+    before: usize,
 }
 
 impl<'c, 'b> Strings<'c, 'b> {
-    fn of(column: &'c mut Column, env: &Env<'b>) -> Strings<'c, 'b> {
-        let len = column.len();
+    pub(super) fn of(column: &'c mut Column, env: &Env<'b>) -> Strings<'c, 'b> {
+        let before = column.len();
         let Values::Bytes { data, .. } = &mut column.values else {
             unreachable!("{} is not stored so", column.ty)
         };
-        let before = (len, data.len());
-        let out = Out::over(std::mem::take(data), Room::new(env.budget));
+        let held = column.charge.as_mut().and_then(Charge::take);
+        let out = Out::over(std::mem::take(data), Room::of(env.budget, held));
         Strings {
             column,
             out,
@@ -299,7 +294,7 @@ impl<'c, 'b> Strings<'c, 'b> {
 
     /// Has `f` write a row's value; false if it is null.
     #[inline]
-    fn row(&mut self, f: impl FnOnce(&mut Out<'b>) -> Result<bool>) -> Result<()> {
+    pub(super) fn row(&mut self, f: impl FnOnce(&mut Out<'b>) -> Result<bool>) -> Result<()> {
         self.out.begin();
         let valid = f(&mut self.out)?;
         let end = self.out.end()?;
@@ -317,29 +312,26 @@ impl<'c, 'b> Strings<'c, 'b> {
     }
 
     /// Gives the column its rows, or if they are not `good` those it had.
-    fn close(self, good: bool) {
+    pub(super) fn close(self, good: bool) {
         let (mut bytes, room) = self.out.parts();
         let Column {
             values: Values::Bytes { offsets, data },
-            validity,
             charge,
             ..
         } = self.column
         else {
             unreachable!("it was one of strings")
         };
-        if !good {
-            bytes.truncate(self.before.1);
-            offsets.truncate(self.before.0 + 1);
-            if let Some(bits) = validity {
-                let mut had = Bitmap::all_set(0);
-                (0..self.before.0).for_each(|i| had.push(bits.get(i)));
-                *bits = had;
-            }
-        }
+        // What a row that failed wrote is behind the last end.
+        bytes.truncate(offsets.last().map_or(0, |end| *end as usize));
         *data = bytes;
-        if let Some(held) = room.charge() {
-            *charge = Some(held);
+        match (room.held(), charge) {
+            (None, _) => {}
+            (Some(held), Some(charge)) => charge.give(held),
+            (Some(held), none) => *none = Some(Charge::new(held)),
+        }
+        if !good {
+            self.column.truncate(self.before);
         }
     }
 }
@@ -391,7 +383,7 @@ mod tests {
         let mut set = func.start(args, &mut Paths::default(), env)?;
         while !matches!(set, Gen::Done) {
             let before = out[0].len();
-            let n = set.fill(args, &Paths::default(), out, room, env, &mut None)?;
+            let n = set.fill(args, &mut Paths::default(), out, room, env, &mut None)?;
             assert!(out.iter().all(|c| c.len() == before + n));
         }
         Ok(())

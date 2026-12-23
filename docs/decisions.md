@@ -2783,6 +2783,19 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   against 1,442 for `jsonb_array_elements` (provisional, a shared machine). A function in `FROM` that gives one value is also what its alias alone stands for
   (`SELECT e FROM jsonb_array_elements(..) e`), under the name the function gives its column (`value`). In a
   select list `json_each` would give a row, which waits for composite values (`0A000`).
+- **Records with declared columns need no composite types:** `json_to_record`, `json_to_recordset` and their
+  `jsonb` kin run in `FROM` with a column definition list, whose names go to the executor as one more
+  argument, a constant array. An object is read once, its keys tried first against the column after the
+  last one found and then by a hash table of the names, and each value is written straight into its column, by
+  the type's own input function where it is not a string, a `json` or a whole number already. Over 10^6
+  documents of two keys, the building of them included: 291 ms against 1,203 for `json_to_record` and 341
+  against 1,002 for `jsonb_to_record`; of 100 keys in any order, 16 ms against 28 (provisional, a shared
+  machine). Without such a list they are refused as in Postgres.
+- **A set is given as it is made,** a batch at a time, where Postgres makes a function's whole set before its
+  first row. So a query that stops early (`LIMIT`, `EXISTS`) does not see an error more than a batch
+  behind the rows it read: `json_to_recordset` of 5,000 good objects and a bad one answers `LIMIT 1` here, and
+  is `22P02` there. A query that reads the set has the same error in both, and none has part of a batch
+  whose set failed.
 - **Not built yet:** what takes a row (`row_to_json`, `json_populate_record`) waits for composite values,
   and the SQL/JSON constructors and predicates (`JSON_OBJECT(...)`, `JSON_ARRAY`, `JSON_SCALAR`, `IS
   JSON`) are `0A000`: they are syntax over the functions that are here, new in Postgres 16 and 17, and

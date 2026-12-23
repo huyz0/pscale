@@ -310,9 +310,11 @@ impl Binder<'_> {
         }
         let declared = p.args_of(inputs.len(), array);
         let result = resolve::resolve_polymorphic(p.result, &inputs, &declared)?;
-        let known = p.retset && sets::is_known(p.oid, self.clause);
+        // One that gives a single record is an item of `FROM` as one that gives several.
+        let gives_rows = p.retset || sets::is_record(p.oid);
+        let known = gives_rows && sets::is_known(p.oid, self.clause);
         if !is_supported(result) && !known
-            || p.retset && !known
+            || gives_rows && !known
             || p.args
                 .iter()
                 .any(|a| !is_supported(*a) && !types::is_polymorphic(*a) && *a != types::ANY)
@@ -357,7 +359,7 @@ impl Binder<'_> {
             });
         }
         let (oid, args, ty) = (p.oid, out, SqlType::new(result));
-        if p.retset {
+        if gives_rows {
             return self.set_call(p, args, ty, loc, sets);
         }
         Ok(match spread {
