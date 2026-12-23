@@ -262,3 +262,33 @@ fn a_forced_join_order_reads_the_tables_in_that_order() {
         assert_eq!(got, want, "{order:?}");
     }
 }
+
+/// `cidr` has the operators of `inet` and `varchar` those of `text`: the plan casts the column,
+/// which must not hide it from its index or from a hash join.
+#[test]
+fn a_column_read_as_the_type_of_its_operators_is_still_a_key() {
+    let get = "select m from n where c = '10/8' and v = 'a'";
+    let p = body(get, PlanSettings::default());
+    assert!(
+        matches!(&p, P::PkGet { key, .. } if key.len() == 2),
+        "{p:?}"
+    );
+    let range = "select m from n where c < inet '10.0.0.1/8'";
+    let p = body(range, PlanSettings::default());
+    assert!(
+        matches!(&p, P::IndexScan { hi: Some(h), .. } if !h.inclusive),
+        "{p:?}"
+    );
+    let join = "select a.m from n a join n b on a.c = b.c and a.v = b.v and a.m = b.m";
+    let p = body(join, PlanSettings::default());
+    assert!(
+        matches!(&p, P::HashJoin { keys, .. } if keys.len() == 3),
+        "{p:?}"
+    );
+    // Its text is another value.
+    let p = body(
+        "select m from n where c::text = '10.0.0.0/8'",
+        PlanSettings::default(),
+    );
+    assert!(matches!(&p, P::SeqScan { .. }), "{p:?}");
+}

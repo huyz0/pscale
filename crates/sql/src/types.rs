@@ -52,6 +52,14 @@ pub const UUID: Oid = 2950;
 pub const JSON: Oid = 114;
 /// `jsonb`.
 pub const JSONB: Oid = 3802;
+/// `cidr`.
+pub const CIDR: Oid = 650;
+/// `macaddr8`.
+pub const MACADDR8: Oid = 774;
+/// `macaddr`.
+pub const MACADDR: Oid = 829;
+/// `inet`.
+pub const INET: Oid = 869;
 /// `void`, what a function without a result returns.
 pub const VOID: Oid = 2278;
 /// The pseudo-type `any` (`count(any)`).
@@ -121,6 +129,10 @@ pub fn is_supported(oid: Oid) -> bool {
             | UUID
             | JSON
             | JSONB
+            | CIDR
+            | INET
+            | MACADDR
+            | MACADDR8
             | FLOAT4
             | FLOAT8
             | UNKNOWN
@@ -301,44 +313,19 @@ pub fn resolve_type_name(
     // Only pg_type names: the grammar spells the SQL keywords (`integer`, `char`, `real`) as
     // `pg_catalog.int4` and so on, so a quoted `"char"` is the one-byte type `char` and a
     // quoted `"integer"` names no type, as in Postgres.
-    let oid = match name {
-        "bool" => BOOL,
-        "bytea" => BYTEA,
-        "int8" => INT8,
-        "int2" => INT2,
-        "int4" => INT4,
-        "text" => TEXT,
-        "oid" => OID,
-        "uuid" => UUID,
-        "json" => JSON,
-        "jsonb" => JSONB,
-        "float4" => FLOAT4,
-        "float8" => FLOAT8,
-        "bpchar" => BPCHAR,
-        "varchar" => VARCHAR,
-        "date" => DATE,
-        "timestamp" => TIMESTAMP,
-        "timestamptz" => TIMESTAMPTZ,
-        "time" => TIME,
-        "timetz" => TIMETZ,
-        "interval" => INTERVAL,
-        "numeric" => NUMERIC,
-        "void" => VOID,
-        _ if let Some(oid) = pg().types_by_name.get(name) => {
-            if element_type(*oid).is_some_and(is_supported) {
-                let element = element_type(*oid).unwrap_or_default();
-                let typmod = typmod_in(element, typmods, false, written)?;
-                return Ok(SqlType::with_typmod(*oid, typmod));
-            }
-            return Err(SqlError::unsupported(&format!("type {name}")));
-        }
-        _ => {
-            return Err(SqlError::new(
-                SqlState::UNDEFINED_OBJECT,
-                format!("type \"{}\" does not exist", written()),
-            ));
-        }
+    let Some(&oid) = pg().types_by_name.get(name) else {
+        return Err(SqlError::new(
+            SqlState::UNDEFINED_OBJECT,
+            format!("type \"{}\" does not exist", written()),
+        ));
     };
+    if oid == UNKNOWN || !is_supported(oid) {
+        return Err(SqlError::unsupported(&format!("type {name}")));
+    }
+    if let Some(element) = element_type(oid) {
+        let typmod = typmod_in(element, typmods, false, written)?;
+        return Ok(SqlType::with_typmod(oid, typmod));
+    }
     let typmod = typmod_in(oid, typmods, bpchar_default_one, written)?;
     Ok(SqlType::with_typmod(oid, typmod))
 }

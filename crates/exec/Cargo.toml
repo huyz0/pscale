@@ -56,6 +56,10 @@ name = "json"
 harness = false
 
 [[bench]]
+name = "nets"
+harness = false
+
+[[bench]]
 name = "ops"
 harness = false
 

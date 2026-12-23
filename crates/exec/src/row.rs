@@ -8,12 +8,15 @@
 //! its 16 bytes, `numeric` a 16-byte mantissa and a 2-byte scale, strings a
 //! `u32` length and the UTF-8 bytes (`char(n)` with its padding), `bytea` the
 //! same with any bytes, an array the same with those of `types::array`, `json`
-//! its text and `jsonb` the bytes of `types::jsonb`.
+//! its text and `jsonb` the bytes of `types::jsonb`, `inet` and `cidr` those of
+//! `scalar::net`, `macaddr` and `macaddr8` the 8 bytes of their number in a
+//! column (`scalar::mac`).
 //! Decoding appends straight into column buffers: no value is built on the
 //! heap per row, and a short or malformed value is `XX001`, never a panic.
 
 use crate::batch::{Bitmap, Column, Values, offset, push_default};
 use crate::error::{ExecError, Result, SqlState};
+use crate::scalar::net::Net;
 use crate::types::array::ArrayRef;
 use crate::types::jsonb::JsonbRef;
 use crate::types::packed::{self, le};
@@ -136,6 +139,10 @@ enum Step {
     Bytea,
     /// A `jsonb` document, checked.
     Jsonb,
+    /// An `inet` or a `cidr`, checked.
+    Net(TypeKind),
+    /// A `macaddr`, checked.
+    Mac,
     /// An array of elements of this kind, checked.
     Array(TypeKind),
 }
@@ -175,11 +182,13 @@ fn width(step: Step) -> Option<usize> {
         Step::Bool => 1,
         Step::I16 => 2,
         Step::I32 | Step::F32 | Step::Oid => 4,
-        Step::I64 | Step::F64 => 8,
+        Step::I64 | Step::Mac | Step::F64 => 8,
         Step::TimeTz => 12,
         Step::Uuid | Step::Interval => 16,
         Step::Numeric => 18,
-        Step::SkipVar | Step::Bytes | Step::Bytea | Step::Jsonb | Step::Array(_) => return None,
+        Step::SkipVar | Step::Bytes | Step::Bytea | Step::Jsonb | Step::Net(_) | Step::Array(_) => {
+            return None;
+        }
     })
 }
 
@@ -200,6 +209,7 @@ impl Decoder {
                     TypeKind::Int4 | TypeKind::Date => Step::I32,
                     TypeKind::Int8
                     | TypeKind::Time
+                    | TypeKind::Macaddr8
                     | TypeKind::Timestamp
                     | TypeKind::TimestampTz => Step::I64,
                     TypeKind::Float4 => Step::F32,
@@ -211,6 +221,8 @@ impl Decoder {
                     TypeKind::Numeric => Step::Numeric,
                     TypeKind::Bytea => Step::Bytea,
                     TypeKind::Jsonb => Step::Jsonb,
+                    k @ (TypeKind::Inet | TypeKind::Cidr) => Step::Net(k),
+                    TypeKind::Macaddr => Step::Mac,
                     TypeKind::Array(_) => Step::Array(kind.element().unwrap_or(kind)),
                     _ => Step::Bytes,
                 })
@@ -362,6 +374,15 @@ impl Decoder {
                     data.extend_from_slice(v);
                     offsets.push(offset(data.len())?);
                 }
+                (Step::Net(kind), Values::Bytes { offsets, data }) => {
+                    let len = r.len()?;
+                    let v = r.take(len)?;
+                    if Net::checked(v, kind).is_none() {
+                        return Err(corrupt("a malformed network address".into()));
+                    }
+                    data.extend_from_slice(v);
+                    offsets.push(offset(data.len())?);
+                }
                 (Step::Array(element), Values::Bytes { offsets, data }) => {
                     let len = r.len()?;
                     let v = r.take(len)?;
@@ -428,6 +449,12 @@ fn fixed(step: Step, v: &[u8], out: &mut Values) -> Result<()> {
         (Step::I16, Values::I16(out)) => out.push(i16::from_le_bytes(le(v))),
         (Step::I32, Values::I32(out)) => out.push(i32::from_le_bytes(le(v))),
         (Step::I64, Values::I64(out)) => out.push(i64::from_le_bytes(le(v))),
+        (Step::Mac, Values::I64(out)) => {
+            if v[6..8] != [0, 0] {
+                return Err(corrupt("a network address past 48 bits".into()));
+            }
+            out.push(i64::from_le_bytes(le(v)));
+        }
         (Step::F64, Values::F64(out)) => out.push(f64::from_le_bytes(le(v))),
         (Step::F32, Values::F32(out)) => out.push(f32::from_le_bytes(le(v))),
         (Step::Oid, Values::I64(out)) => out.push(i64::from(u32::from_le_bytes(le(v)))),

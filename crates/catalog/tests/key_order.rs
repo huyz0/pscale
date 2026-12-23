@@ -16,7 +16,7 @@ use pscale_exec::types::{Datum, SqlType, TypeKind};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/key_order.txt");
 
-const TYPES: [(&str, TypeKind); 25] = [
+const TYPES: [(&str, TypeKind); 30] = [
     ("bool", TypeKind::Bool),
     ("int2", TypeKind::Int2),
     ("int4", TypeKind::Int4),
@@ -36,6 +36,11 @@ const TYPES: [(&str, TypeKind); 25] = [
     ("timetz", TypeKind::TimeTz),
     ("timestamptz", TypeKind::TimestampTz),
     ("interval", TypeKind::Interval),
+    ("inet", TypeKind::Inet),
+    ("cidr", TypeKind::Cidr),
+    ("macaddr", TypeKind::Macaddr),
+    ("macaddr8", TypeKind::Macaddr8),
+    ("inet[]", TypeKind::Inet.array().unwrap()),
     ("int4[]", TypeKind::Int4.array().unwrap()),
     ("text[]", TypeKind::Text.array().unwrap()),
     ("numeric[]", TypeKind::Numeric.array().unwrap()),
@@ -129,6 +134,38 @@ fn values(name: &str) -> &'static str {
             "SELECT unnest('{0,1,2147483647,2147483648,4294967295}'::oid[]) v
              UNION SELECT (random() * 2 ^ (random() * 32))::int8::oid
              FROM generate_series(1, 200)"
+        }
+        "inet" => {
+            "SELECT unnest('{0.0.0.0/0,0.0.0.1/0,0.0.0.0,255.255.255.255,255.0.0.0/8,255.0.0.1/8,
+                             10.0.0.0/8,10.0.0.0/9,10.0.0.1/8,10.128.0.0/9,::/0,::1/0,::,::1,
+                             ffff::/16,ffff:8000::/16,ffff:8000::/17}'::inet[]) v
+             UNION SELECT set_masklen(('10.' || (random() * 3)::int || '.0.' ||
+                                       (random() * 255)::int)::inet, (random() * 32)::int)
+             FROM generate_series(1, 200)
+             UNION SELECT set_masklen('ff00::'::inet + (random() * 2 ^ (random() * 62))::int8,
+                                      (random() * 128)::int)
+             FROM generate_series(1, 200)"
+        }
+        "cidr" => {
+            "SELECT unnest('{0.0.0.0/0,0.0.0.0/32,255.0.0.0/8,10.0.0.0/8,10.0.0.0/9,
+                             10.128.0.0/9,::/0,::/128,ffff::/16,ffff:8000::/17}'::cidr[]) v
+             UNION SELECT network(set_masklen(('10.' || (random() * 3)::int || '.0.' ||
+                                               (random() * 255)::int)::inet, (random() * 32)::int))
+             FROM generate_series(1, 200)"
+        }
+        "macaddr" => {
+            "SELECT unnest('{00:00:00:00:00:00,ff:ff:ff:ff:ff:ff,7f:ff:ff:ff:ff:ff,
+                             80:00:00:00:00:00}'::macaddr[]) v
+             UNION SELECT left(md5(random()::text), 12)::macaddr FROM generate_series(1, 200)"
+        }
+        "macaddr8" => {
+            "SELECT unnest('{00:00:00:00:00:00:00:00,ff:ff:ff:ff:ff:ff:ff:ff,
+                             7f:ff:ff:ff:ff:ff:ff:ff,80:00:00:00:00:00:00:00}'::macaddr8[]) v
+             UNION SELECT left(md5(random()::text), 16)::macaddr8 FROM generate_series(1, 200)"
+        }
+        "inet[]" => {
+            "SELECT unnest(ARRAY['{}', '{NULL}', '{0.0.0.0/0}', '{0.0.0.0/0,::}', '{0.0.0.1/0}',
+                                 '{1.2.3.4}', '{1.2.3.4,NULL}', '{::1,1.2.3.4}'])::inet[] v"
         }
         "time" => {
             "SELECT unnest('{00:00,00:00:00.000001,12:00,23:59:59.999999,24:00}'::time[]) v

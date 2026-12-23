@@ -12,7 +12,8 @@ pub(super) const DDL: &str = "create table t (a int4 primary key, b int4, c text
     create table u (x int4, y text);
     create table k (p int4, q int4, r int4, primary key (p, q));
     create index k_rq on k (r, q);
-    create table s (v varchar(3));";
+    create table s (v varchar(3));
+    create table n (c cidr, v varchar(9), m macaddr, primary key (c, v));";
 
 pub(super) fn root(sql: &str, settings: PlanSettings) -> Result<P, crate::SqlError> {
     let mut c = MemCatalog::new();

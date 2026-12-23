@@ -28,7 +28,7 @@ use std::cmp::Ordering;
 /// `SELECT typname, oid, typlen FROM pg_type` on Postgres 17, for every kind.
 #[test]
 fn oids_and_lengths_match_pg_type() {
-    let pg: [(TypeKind, u32, i16); 22] = [
+    let pg: [(TypeKind, u32, i16); 26] = [
         (TypeKind::Bool, 16, 1),
         (TypeKind::Int2, 21, 2),
         (TypeKind::Int4, 23, 4),
@@ -50,6 +50,10 @@ fn oids_and_lengths_match_pg_type() {
         (TypeKind::Json, 114, -1),
         (TypeKind::Jsonb, 3802, -1),
         (TypeKind::Oid, 26, 4),
+        (TypeKind::Inet, 869, -1),
+        (TypeKind::Cidr, 650, -1),
+        (TypeKind::Macaddr, 829, 6),
+        (TypeKind::Macaddr8, 774, 8),
         (TypeKind::Void, 2278, 4),
     ];
     for (kind, oid, len) in pg {
@@ -169,6 +173,10 @@ fn type_names_are_format_type_names() {
             "json",
             "jsonb",
             "oid",
+            "inet",
+            "cidr",
+            "macaddr",
+            "macaddr8",
             "void",
         ]
     );
@@ -205,6 +213,10 @@ fn datums_know_their_kind() {
         Datum::Uuid([0; 16]),
         Datum::Json("1".into()),
         Datum::Jsonb(Box::new([])),
+        Datum::Word(TypeKind::Macaddr, 1),
+        Datum::Word(TypeKind::Macaddr8, 1),
+        Datum::Packed(TypeKind::Inet, [2, 1, 2, 3, 4, 32].into()),
+        Datum::Packed(TypeKind::Cidr, [2, 1, 2, 3, 4, 32].into()),
     ];
     for d in &all {
         let k = d.kind().unwrap();

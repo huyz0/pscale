@@ -255,6 +255,7 @@ pub(crate) fn one(
     Ok(match ty {
         TypeKind::Bytea => Datum::Bytea(out.data.into()),
         TypeKind::Jsonb => Datum::Jsonb(out.data.into()),
+        TypeKind::Inet | TypeKind::Cidr => Datum::Packed(ty, out.data.into()),
         TypeKind::Json => Datum::Json(String::from_utf8_lossy(&out.data).into()),
         // Every function writes whole characters.
         _ => Datum::Text(String::from_utf8_lossy(&out.data).into()),

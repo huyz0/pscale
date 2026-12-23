@@ -2431,3 +2431,47 @@ select regexp_matches('abc', '(', 'g')
 select * from regexp_matches('abc', 'b', 'y')
 --# rows
 select m from regexp_matches('foobarbequebaz', '(?=(b.))', 'g') m limit 2
+--# rows
+select date('2024-02-29'), text(1.50), text(true), float8('1.5'), int4('12'), bool('t'), "numeric"('1.25'), uuid('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'), bytea('ab'), text('a'::varchar), int8('7'), timestamptz('2024-01-01 00:00+00'), pg_catalog.int2('3'), int4(1.5), bool(0), float4(2), int8(2.5::float8)
+--# rows
+select int4('x')
+--# rows
+select int4(date '2024-01-01')
+--# rows
+select bool(1.5)
+--# rows
+select '-ffffffffffffffff:0:0:0:0:0'::macaddr
+--# rows
+select '-ffffffffffffffffffffff:0:0:0:0:0'::macaddr
+--# rows
+select _int4('{1}'::int8[])
+--# rows
+select text(array[true]), _text('{a}'), float4(7::int2)
+--# rows
+select inet('10.1.2.3/8'), cidr('10.0.0.0/8'), inet('::1'::text), text('1.2.3.4'::inet), text('1.2.3.4'::cidr), macaddr8('08002b010203'), macaddr('08002b010203'::text)
+--# rows
+select cidr('10.1.2.3/8')
+--# rows
+select inet(1)
+--# rows
+select _int4('{1,2}'), text(array[1,2]), "varchar"(12), bpchar('ab')
+--# rows
+select "varchar"(c) || '.', text(a), bpchar(c) from t
+--# rows
+select text(true) || text(null::bool) is null, '[' || text('ab  '::char(4)) || ']'
+--# rows
+select network(i), count(*), min(i), max(i) from (values ('10.1.2.3/8'::inet), ('10.0.0.1/8'), ('::1'), ('10.0.0.1/16'), (null)) v(i) group by network(i) order by network(i)
+--# rows
+select i, m from (values ('10.1.2.3/8'::inet, '08:00:2b:01:02:03'::macaddr), ('10.0.0.1/8', null), ('::1', 'ff:ff:ff:ff:ff:ff'), ('9.0.0.0/8', '00:00:00:00:00:01')) v(i, m) where i << '10.0.0.0/7' or m > '80:00:00:00:00:00' order by i desc
+--# rows
+select a.i, b.c from (values ('10.1.2.3/8'::inet), ('10.0.0.0/8'), ('::1')) a(i) left join (values ('10.0.0.0/8'::cidr), ('::/0')) b(c) on a.i = b.c or a.i <<= b.c and b.c = '::/0' order by 1, 2
+--# rows
+select i in ('10.0.0.1', '10.0.0.0/8'), i between '10.0.0.0/8' and '10.0.0.255', coalesce(i, '1.1.1.1'), i::text, i::cidr from (values ('10.0.0.0/8'::inet), ('10.0.0.1'), (null)) v(i)
+--# rows
+select '10.1.2.3/8'::inet::cidr, '10.0.0.0/8'::cidr::inet, '08002b010203'::macaddr::macaddr8, '08002bfffe010203'::macaddr8::macaddr, '10.0.0.0/8'::cidr = '10.0.0.0/8'::inet
+--# rows
+select '08002b0102030405'::macaddr8::macaddr
+--# rows
+select '10.0.0.1'::inet + 9223372036854775807
+--# rows
+select '10.0.0.1'::inet = '08:00:2b:01:02:03'::macaddr

@@ -157,18 +157,6 @@ feature = "function boolor_statefunc"
 reason = "an internal support function; never callable in pscale"
 
 [[refused]]
-feature = "function float8"
-reason = "function-style casts to types outside M3 or not yet routed through the cast table"
-
-[[refused]]
-feature = "function int2"
-reason = "function-style casts to types outside M3 or not yet routed through the cast table"
-
-[[refused]]
-feature = "function int4"
-reason = "function-style casts to types outside M3 or not yet routed through the cast table"
-
-[[refused]]
 feature = "function percentile_disc"
 reason = "statistical aggregates arrive with the executor's aggregate kernels"
 masks = ["42803"]

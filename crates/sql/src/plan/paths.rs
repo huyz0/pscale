@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use pscale_exec::expr::{BinaryOp, Expr as X};
 use pscale_exec::plan::{IndexRef, JoinKind, KeyBound, PhysicalPlan as P};
-use pscale_exec::types::Field;
+use pscale_exec::types::{Field, TypeKind};
 
 use super::PlanSettings;
 
@@ -52,19 +52,40 @@ fn flip(op: BinaryOp) -> Option<BinaryOp> {
     })
 }
 
+/// The column whose values `e` has, and orders as: the column itself, or it as the type whose
+/// operators its own has: a `cidr` as an `inet`, a `varchar` as `text`.
+fn column(e: &X, cols: &[Field]) -> Option<usize> {
+    let (c, to) = match e {
+        X::Column(c) => (*c, None),
+        X::Cast { arg, to } => match arg.as_ref() {
+            X::Column(c) => (*c, Some(to.kind)),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let from = cols.get(c)?.ty.kind;
+    let alike = matches!(
+        (from, to),
+        (_, None)
+            | (TypeKind::Cidr, Some(TypeKind::Inet))
+            | (TypeKind::Varchar, Some(TypeKind::Text))
+    );
+    alike.then_some(c)
+}
+
 /// `column op value`, where the value is the same for every row and has the column's type, so it can be
 /// an index key: the column's ordinal, the operator as seen from the column, and the value.
 fn key_test<'e>(e: &'e X, cols: &[Field]) -> Option<(usize, BinaryOp, &'e X)> {
     let X::Binary { op, left, right } = e else {
         return None;
     };
-    let (c, op, v) = match (left.as_ref(), right.as_ref()) {
-        (X::Column(c), v) if fixed(v) => (*c, flip(*op).map(|_| *op)?, v),
-        (v, X::Column(c)) if fixed(v) => (*c, flip(*op)?, v),
+    let (key, c, op, v) = match (column(left, cols), column(right, cols)) {
+        (Some(c), _) if fixed(right) => (left, c, flip(*op).map(|_| *op)?, right.as_ref()),
+        (_, Some(c)) if fixed(left) => (right, c, flip(*op)?, left.as_ref()),
         _ => return None,
     };
-    let col = cols.get(c)?;
-    let same = v.ty(cols).is_ok_and(|t| t.same_kind(col.ty));
+    let key = key.ty(cols).ok()?;
+    let same = v.ty(cols).is_ok_and(|t| t.same_kind(key));
     same.then_some((c, op, v))
 }
 
@@ -214,6 +235,7 @@ fn join_path(p: P) -> P {
         };
     };
     let lw = l.len();
+    let both: Vec<Field> = l.iter().chain(r.iter()).cloned().collect();
     let parts = conjuncts(pred);
     let mut keys = Vec::new();
     let mut used = Vec::new();
@@ -223,12 +245,12 @@ fn join_path(p: P) -> P {
             left: a,
             right: b,
         } = e
-            && let (X::Column(a), X::Column(b)) = (a.as_ref(), b.as_ref())
+            && let (Some(a), Some(b)) = (column(a, &both), column(b, &both))
         {
-            let (a, b) = if *a < lw && *b >= lw {
-                (*a, *b - lw)
-            } else if *b < lw && *a >= lw {
-                (*b, *a - lw)
+            let (a, b) = if a < lw && b >= lw {
+                (a, b - lw)
+            } else if b < lw && a >= lw {
+                (b, a - lw)
             } else {
                 continue;
             };

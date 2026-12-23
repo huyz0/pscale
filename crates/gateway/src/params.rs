@@ -10,6 +10,7 @@ use pscale_wire::{Format, Params, PgError};
 
 use crate::arrays;
 use crate::error::{Failure, Result, fail};
+use crate::nets;
 use crate::rows::JSONB_VERSION;
 
 /// The executor's type of a parameter.
@@ -155,6 +156,8 @@ pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of, env: &Env<'_>) -> Result<D
         TypeKind::Float4 => Datum::Float4(f32::from_be_bytes(fixed(v, n)?)),
         TypeKind::Uuid => Datum::Uuid(fixed(v, n)?),
         TypeKind::Bytea => Datum::Bytea(v.into()),
+        TypeKind::Inet | TypeKind::Cidr => nets::recv(v, kind, n)?,
+        TypeKind::Macaddr | TypeKind::Macaddr8 => nets::recv_mac(v, kind, n)?,
         TypeKind::Bpchar => Datum::Bpchar(utf8(v)?.into()),
         TypeKind::Float8 => Datum::Float8(f64::from_be_bytes(fixed(v, n)?)),
         TypeKind::Date => {

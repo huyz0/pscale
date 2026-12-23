@@ -2684,6 +2684,14 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   many rows match, so there the error comes on an empty table too, which v1 accepts.
 - **`LIKE .. ESCAPE` and `SIMILAR TO` are the functions Postgres rewrites them to** (`like_escape`,
   `similar_to_escape`), folded when the pattern is a constant, so that the operators see an ordinary pattern.
+- **An `inet` or `cidr` is bytes that order as Postgres orders them:** the family, the network's address, how
+  many bits it has, and the host's bits if any is set, so 6 to 10 bytes for IPv4 and 18 to 34 for IPv6. A
+  comparison, a sort key and a group key are then the comparison of bytes that strings have already. `macaddr` and
+  `macaddr8` are numbers in the 64-bit column that `bigint` uses, the second with its highest bit flipped.
+- **`width_bucket` over an array of `macaddr` or `timetz` counts as it does for other types.** Postgres 17's steps
+  over their 6 and 12 bytes without the bytes that align them, and so compares garbage from the second value on.
+- **`type(value)` is a cast where Postgres makes it one:** the name is a type's, no function takes just that
+  argument, and it is a literal or its cast needs no function. `cidr('10.0.0.0/8')` is, `inet(1)` is `42883`.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.

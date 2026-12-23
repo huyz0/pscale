@@ -1,0 +1,84 @@
+# Addresses of networks and machines: in keys and defaults, as text and in binary.
+create table n (i inet primary key, c cidr not null default '10/8', m macaddr, e macaddr8, a inet[])
+insert into n values ('10.1.2.3/8', '10.1.2.0/24', '08:00:2b:01:02:03', '08:00:2b:ff:fe:01:02:03', '{10.0.0.1,::1/64,null}'), ('::ffff:1.2.3.4', '2001:db8::/32', '08002b010203', '08002b0102030405', '{}'), ('10.1.2.3', default, null, null, null)
+insert into n (i) values ('10.1.2.3/8')
+insert into n (i) values ('10.1.2.3/33')
+insert into n (i, c) values ('10.1.2.4', '10.1.2.3/24')
+insert into n (i, m) values ('10.1.2.4', '1:2:3')
+insert into n values ('0.0.0.0/0', '0.0.0.0/0', '00:00:00:00:00:00', 'ff:ff:ff:ff:ff:ff:ff:ff', array['1.2.3.4'::inet, '1.2.3.4/8'])
+select * from n order by i
+select i from n where i = '10.1.2.3'
+select i from n where i > '10.1.2.3/8' order by i desc
+select i, c from n where c >>= i order by i
+select i::text, c::text, m::text, e::text, i::varchar(5), host(i), abbrev(c) from n order by i
+select i::cidr, c::inet, m::macaddr8, c::inet::cidr from n order by i
+select e::macaddr from n where e = '08:00:2b:ff:fe:01:02:03'
+select e::macaddr from n order by i
+select c, count(*), max(i), min(i) from n group by c order by c
+select distinct family(i) from n order by 1
+select a.i, b.c from n a join n b on a.c = b.c and a.i >= b.c order by 1, 2
+select max(c), min(c), any_value(m) from n where m is not null and i <> '0.0.0.0/0'
+select max(m) from n
+select '1.2.3.4'::inet || 'x', 'x' || m, concat(i, c), format('%s %s', i, m), quote_literal(i) from n order by i limit 2
+select i + 1, 1 + i, i - 1, i - '10.0.0.0'::inet from n where family(i) = 4 order by i desc limit 2
+select i & '255.0.0.0', i | '0.0.0.255', ~i, m & 'ff:00:00:00:00:00', ~m, trunc(m), macaddr8_set7bit(e) from n where family(i) = 4 order by i
+select i & '::1' from n where i = '10.1.2.3'
+select '10.0.0.0/8' = c, c = '10.1.2.3'::inet, i in ('10.1.2.3', '::1'), i = any (a), i between '10.0.0.0/8' and '11.0.0.0' from n order by i
+select '1.2.3.4'::cidr = '1.2.3.4'::inet, '10/8'::cidr, inet '1.2.3.4', text('1.2.3.4'::inet)
+select cidr('10.1.2.3/8'), cidr('10.1.2.3/8'::inet), inet('10.1.2.3/8'), macaddr('1:2:3:4:5:6'), macaddr8('1:2:3:4:5:6')
+select '1.2.3.4'::text::inet, '1.2.3.4'::inet::int
+select '1.2.3.4'::inet::cidr::text, '10/8'::cidr::inet::text
+select set_masklen(c, 4), set_masklen(i, -1), netmask(i), hostmask(i), broadcast(i), network(i), masklen(c), inet_merge(i, i), inet_same_family(i, c) from n order by i
+select set_masklen('10.1.2.3'::inet, 33)
+select array_agg(i order by i desc), array_agg(m order by i) from n where family(i) = 4
+select a[1], a[2:3], '10.0.0.1' = any (a), a || '9.9.9.9'::inet, array_position(a, '::1/64') from n order by i
+update n set i = i + 1, c = network(set_masklen(i, 8)) where i = '10.1.2.3'
+select i, c from n where i = '10.1.2.4'
+create table g (c cidr, m macaddr, primary key (c, m))
+insert into g values ('10/8', '1:2:3:4:5:6'), ('10/9', '1:2:3:4:5:6'), ('10/8', '1:2:3:4:5:5')
+select * from g where c = '10/8' order by m
+select * from g where c = '10.0.0.0/8'::inet order by m
+select * from g where c = '10/8' and m = '010203040506'
+\parse p [869 650 829 774 1041] select $1, $2, $3, $4, $5
+\describe s p
+\bind - p ['1.2.3.4/8' '10/8' '010203040506' '010203040506' '{1.2.3.4,::1/3,null}'] [1]
+\execute - 0
+\bind - p [x'02080004010203ff' x'021001040a010000' x'010203040506' x'0102030405060708' null]
+\execute - 0
+\bind - p [x'0340001020010db8000000000000000000000001' x'0320011020010db8000000000000000000000000' x'010203040506' x'010203040506' null]
+\execute - 0
+\sync
+\bind - p [x'0108000401020304' null null null null]
+\sync
+\bind - p [x'0221000401020304' null null null null]
+\sync
+\bind - p [x'0220000301020304' null null null null]
+\sync
+\bind - p [x'02200004010203' null null null null]
+\sync
+\bind - p [x'022000040102030405' null null null null]
+\sync
+\bind - p [x'0220' null null null null]
+\sync
+\bind - p [x'' null null null null]
+\sync
+\bind - p [null x'0208010401020304' null null null]
+\sync
+\bind - p [null null x'0102030405' null null]
+\sync
+\bind - p [null null x'01020304050607' null null]
+\sync
+\bind - p [null null null x'01020304050607' null]
+\sync
+\bind - p [null null null x'010203040506070809' null]
+\sync
+\bind - p [null null null null x'0000000100000000000003650000000100000001000000080220000401020304']
+\execute - 0
+\sync
+\parse q [] select i, a from n where i = $1 and c >>= $2
+\describe s q
+\bind - q [x'0220000401020304' '10/8']
+\execute - 0
+\sync
+drop table g
+drop table n

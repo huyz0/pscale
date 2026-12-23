@@ -11,6 +11,7 @@ mod command;
 mod dml;
 mod error;
 mod guc;
+mod nets;
 mod options;
 mod params;
 mod portal;

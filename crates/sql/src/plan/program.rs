@@ -7,6 +7,7 @@ use std::sync::Arc;
 use pscale_exec::expr::{BinaryOp, Expr as X};
 use pscale_exec::ops::Ready;
 use pscale_exec::plan::{KeyBound, PhysicalPlan as P, Query, TableRef};
+use pscale_exec::types::{SqlType, TypeKind};
 
 use crate::error::{SqlError, SqlResult};
 
@@ -149,6 +150,16 @@ fn target(p: &mut P, table: u64) -> SqlResult<&mut P> {
     }
 }
 
+/// The column `c` as what its key is compared with: a `cidr` as an `inet`.
+fn key_column(table: &TableRef, c: usize, key: &X) -> X {
+    let inet = SqlType::of(TypeKind::Inet);
+    let of = table.columns.get(c).map(|f| f.ty.kind);
+    match (of, key.ty(&[])) {
+        (Some(TypeKind::Cidr), Ok(k)) if k == inet => X::Column(c).cast(inet),
+        _ => X::Column(c),
+    }
+}
+
 /// Everything a scan tests of its rows: its filter and what its key or range fixes.
 fn test_of(scan: &P) -> Option<X> {
     let mut all = Vec::new();
@@ -158,11 +169,12 @@ fn test_of(scan: &P) -> Option<X> {
             table, key, filter, ..
         } => {
             for (c, v) in table.primary_key.iter().zip(key) {
-                all.push(X::Column(*c).binary(BinaryOp::Eq, v.clone()));
+                all.push(key_column(table, *c, v).binary(BinaryOp::Eq, v.clone()));
             }
             filter
         }
         P::IndexScan {
+            table,
             index,
             lo,
             hi,
@@ -182,7 +194,7 @@ fn test_of(scan: &P) -> Option<X> {
                         (true, true) => exact,
                         (true, false) => open,
                     };
-                    all.push(X::Column(*c).binary(op, v.clone()));
+                    all.push(key_column(table, *c, v).binary(op, v.clone()));
                 }
             }
             filter

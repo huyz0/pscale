@@ -220,7 +220,11 @@ fn col_const(op: BinaryOp, c: &Column, d: &Datum, n: usize, sel: Sel<'_>) -> Res
     let v = per_op!(op, |o| match (&c.values, d) {
         (
             Values::I64(v),
-            Datum::Int8(x) | Datum::Time(x) | Datum::Timestamp(x) | Datum::TimestampTz(x),
+            Datum::Int8(x)
+            | Datum::Time(x)
+            | Datum::Timestamp(x)
+            | Datum::TimestampTz(x)
+            | Datum::Word(_, x),
         ) => {
             let x = *x;
             dense(v, n, |a| ord_kernel!(o, a, x))
@@ -262,7 +266,7 @@ fn col_const(op: BinaryOp, c: &Column, d: &Datum, n: usize, sel: Sel<'_>) -> Res
             let x = x.as_bytes();
             sparse(n, sel, |i| bytes_op(o, c.values.bytes(i), x))
         }
-        (Values::Bytes { .. }, Datum::Bytea(x)) => {
+        (Values::Bytes { .. }, Datum::Bytea(x) | Datum::Packed(_, x)) => {
             sparse(n, sel, |i| bytes_op(o, c.values.bytes(i), x))
         }
         (Values::Bytes { .. }, Datum::Array(x)) => {

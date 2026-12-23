@@ -16,6 +16,7 @@ mod hash;
 mod int;
 mod json;
 pub(crate) mod kernel;
+mod net;
 mod numeric;
 mod out;
 mod overlaps;
@@ -125,11 +126,14 @@ static TABLES: &[&[Entry]] = &[
     escapes::TABLE,
     escapes::NULLABLE,
     regex::TABLE,
+    net::TABLE,
 ];
 
 /// Whether a value of kind `given` is passed as `declared` without a cast.
 fn passes(given: TypeKind, declared: TypeKind) -> bool {
-    given == declared || (given == TypeKind::Varchar && declared == TypeKind::Text)
+    given == declared
+        || (given == TypeKind::Varchar && declared == TypeKind::Text)
+        || (given == TypeKind::Cidr && declared == TypeKind::Inet)
 }
 
 impl Func {
@@ -148,12 +152,12 @@ impl Func {
         TABLES.iter().copied().flatten().map(Func)
     }
 
-    /// The function that casts between two date or time types, or from
-    /// `jsonb`.
+    /// The function that casts between two date or time types, two of
+    /// network addresses, or from `jsonb`.
     pub(crate) fn casting(from: TypeKind, to: TypeKind) -> Option<Func> {
         let oid = match from {
             TypeKind::Jsonb => json::cast(to),
-            _ => zoned::cast(from, to),
+            _ => zoned::cast(from, to).or_else(|| net::cast(from, to)),
         };
         oid.and_then(Func::by_oid)
     }

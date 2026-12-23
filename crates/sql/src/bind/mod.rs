@@ -17,6 +17,7 @@ mod from;
 mod grouping;
 mod lateral;
 mod missing;
+mod named_cast;
 mod names;
 mod notation;
 mod ops;
