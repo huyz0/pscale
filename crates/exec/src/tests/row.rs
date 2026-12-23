@@ -363,6 +363,23 @@ fn a_cut_row_with_a_fixed_prefix_is_an_error() {
     }
 }
 
+/// A row that has another number of columns than its table, or than the batch it goes to, though
+/// none of its bytes is missing or left over.
+#[test]
+fn a_row_of_another_width_is_an_error() {
+    let schema = [0, 1].map(|i| Field::new(format!("c{i}"), SqlType::TEXT, true));
+    let row = |count: u8, cols: &mut [Column]| {
+        let mut d = Decoder::new(&schema, &[true, true]).unwrap();
+        d.row(&[count, 0, 0b11], cols).map_err(|e| e.state)
+    };
+    let mut cols = columns(&schema);
+    assert_eq!(row(2, &mut cols), Ok(()));
+    for (count, room) in [(1, 2), (3, 2), (2, 1)] {
+        let got = row(count, &mut cols[..room]);
+        assert_eq!(got, Err(SqlState::DataCorrupted), "{count} into {room}");
+    }
+}
+
 /// A boolean byte past 1 among the leading fixed-width columns, read by
 /// offset, is `XX001` as it is after a string.
 #[test]

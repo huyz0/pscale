@@ -2,7 +2,7 @@
 //! once, in order, however many rows they hold.
 
 use super::ops::{show, table};
-use crate::batch::{BATCH_ROWS, Batch};
+use crate::batch::{BATCH_ROWS, Batch, Column};
 use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr};
 use crate::memory::MemoryBudget;
 use crate::ops::{Context, build};
@@ -179,4 +179,22 @@ fn join_pairs_come_out_in_batches_of_at_most_batch_rows() {
         };
         assert_eq!(drain(&plan, &src).len(), many.len(), "{kind:?}");
     }
+}
+
+#[test]
+fn a_row_is_read_into_room_kept_with_null_for_what_nobody_needs() {
+    let schema = [0, 1].map(|i| Field::new(format!("c{i}"), SqlType::INT8, true));
+    let mut cols = schema.map(|f| Column::with_capacity(f.ty, 3).unwrap());
+    for i in 0..3 {
+        cols[0].push(&Datum::Int8(i)).unwrap();
+        cols[1].push(&Datum::Int8(10 + i)).unwrap();
+    }
+    let mut batch = Batch::new(cols.into(), 3);
+    batch.sel = Some(vec![0, 2]);
+    let mut row = vec![Datum::Bool(true); 5];
+    batch.row_into(1, |_| true, &mut row);
+    assert_eq!(row, batch.row(1));
+    assert_eq!(row, [Datum::Int8(2), Datum::Int8(12)]);
+    batch.row_into(0, |c| c == 1, &mut row);
+    assert_eq!(row, [Datum::Null, Datum::Int8(10)]);
 }

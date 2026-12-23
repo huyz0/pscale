@@ -93,6 +93,7 @@ mod tests {
         list.ops.push(RowOp::Put(b"key", b"value"));
         list.push(row(10));
         let small = list.capacity();
+        assert!(small > 0 && !list.ops.is_empty());
         list.finish();
         assert!(list.ops.is_empty() && list.rows.is_empty() && list.kept == 0);
         assert_eq!(list.capacity(), small, "kept for the next one");
@@ -107,14 +108,15 @@ mod tests {
         for room in rooms {
             room(&mut list).resize(1 << 20, 0);
             list.finish();
-            assert_eq!(list.capacity(), 0);
+            assert_eq!((room(&mut list).capacity(), list.capacity()), (0, 0));
         }
         list.ops.push(RowOp::Delete(&[0; 1 << 20]));
+        assert!(list.ops.capacity() >= 1 << 20);
         list.finish();
-        assert_eq!(list.capacity(), 0);
+        assert_eq!((list.ops.capacity(), list.capacity()), (0, 0));
         (0..1_000).for_each(|_| list.push(row(0)));
         list.finish();
-        assert_eq!(list.capacity(), 0);
+        assert_eq!((list.rows.capacity(), list.capacity()), (0, 0));
     }
 
     #[test]
@@ -126,5 +128,10 @@ mod tests {
         assert!(list.is_full());
         list.clear();
         assert!(!list.is_full());
+        list.push(row(LIST_BYTES));
+        assert!(list.is_full());
+        list.clear();
+        list.ops.push(RowOp::Delete(&[0; LIST_BYTES]));
+        assert!(list.is_full());
     }
 }

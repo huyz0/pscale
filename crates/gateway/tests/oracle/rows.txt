@@ -360,3 +360,47 @@ update h set b = 0 where a = 13
 commit
 @B ?
 select * from h
+insert into h values (21, 1), (22, 1)
+update h set a = 13 where a = 21
+update h set a = 13, b = 2 where a > 13 returning *
+select * from h order by a
+# An insert that waited goes on behind it once the other session gave up, a changed row's too.
+create table w (k int primary key, u int, v int)
+create unique index w_u on w (u)
+begin
+insert into w values (3, 103, 0)
+@B & insert into w select i, i, 0 from n
+rollback
+@B ?
+begin
+insert into w values (100, 13, 0)
+@B & insert into w select i + 10, i + 10, 0 from n
+rollback
+@B ?
+select k, u, v from w order by k
+@C begin
+@C insert into w values (200, 101, 0)
+begin
+update w set v = 1 where k = 1
+@B & update w set u = u + 100 where k < 10
+commit
+@C rollback
+@B ?
+select k, u, v from w order by k
+select k from w where u = 101
+@C begin
+@C insert into w values (200, 201, 0)
+begin
+update w set v = 2 where k = 1
+@B & update w set u = u + 100 where k < 10
+commit
+@C commit
+@B ?
+select k, u, v from w order by k
+# A row whose key changes and whose unique column does not is still found by that column.
+update w set k = k + 50 where k between 11 and 15
+select k, u from w where u = 13
+insert into w values (13, 13, 0)
+delete from w where u = 13
+insert into w values (13, 13, 0)
+select k, u from w where u = 13

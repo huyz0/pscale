@@ -31,3 +31,26 @@ Evidence per acceptance criterion, on 4 shared cloud cores; times are provisiona
   `who_need_not_write_the_next_flush_hands_it_on`, `a_flush_after_a_quick_one_keeps_its_thread`,
   `only_a_lone_session_keeps_its_thread_while_it_syncs`,
   `a_view_taken_with_a_lock_has_what_the_lock_waited_for`; each seen failing with its rule planted wrong.
+
+## Mutation testing
+
+`cargo mutants --test-tool nextest` over what this part changed: `memtable.rs` and `parts.rs` of `pscale-bucket`, `row.rs`,
+`row/prefix.rs` and `rows.rs` of `pscale-exec`, `keys.rs`, `txn.rs` and `engine/rows.rs` of `pscale-txn`, the last
+change's lines of `pscale-store`, and `pace.rs`, `dml.rs`, `dml/`, `written.rs` and `block/begin.rs` of
+`pscale-gateway`. Each ran against its own crate's tests, those of `pscale-gateway` with the unit, `oracle`, `writes`,
+`limits` and `ddl` tests; a survivor then against the crates above, or against a new test.
+
+| Crate | Mutants | Left |
+|---|---|---|
+| `pscale-bucket` | 147 | 3 |
+| `pscale-exec` | 121 | 3 |
+| `pscale-txn` | 211 | 7 |
+| `pscale-store` | 54 | 6 |
+| `pscale-gateway` | 162 | 19 |
+
+Those left are in [mutants.md](mutants.md): 31 change nothing but speed or room, 7 are OPEN: six need several nodes, or
+`FOR KEY SHARE` and foreign keys, and one is when a full list runs. The run brought new tests, each seen to fail with its mutant: more of `oracle/rows.txt`,
+recorded from Postgres (a row whose key changes and whose unique column does not, an insert that goes on after it
+waited, an update to a taken key in a table without a primary key), `a_list_knows_the_room_it_takes`, `keys_of_one_hash_are_told_apart`, `neighbouring_hashes_have_places_and_tags_of_their_own`,
+`a_row_of_another_width_is_an_error`, `a_row_is_read_into_room_kept_with_null_for_what_nobody_needs`, and more in
+`reads_over_parts_equal_the_model` and the two tests of a row list's room.
