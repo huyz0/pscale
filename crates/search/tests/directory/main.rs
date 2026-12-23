@@ -238,6 +238,20 @@ fn the_directory_keeps_lucenes_rules() {
     assert_eq!(kind(read.create_temp_output("a", "b").err().unwrap()), ro);
     assert_eq!(kind(read.delete_file("_0.cfs").unwrap_err()), ro);
     assert_eq!(kind(read.rename("_0.cfs", "b").unwrap_err()), ro);
+    assert_eq!(kind(read.sync(&[]).unwrap_err()), ro);
+    assert_eq!(kind(read.sync_meta_data().unwrap_err()), ro);
+}
+
+/// A closed file holds its own size, not that of the pieces it was written in.
+#[test]
+fn a_closed_file_takes_no_more_than_its_pages() {
+    let r = rig();
+    let memory = Memory::new(MIB);
+    let dir = PackDirectory::create(Room::new(&r.cache, 1, &memory));
+    let mut out = dir.create_output("a").unwrap();
+    out.write_bytes(b"one");
+    out.close().unwrap();
+    assert_eq!(memory.used(), 4096);
 }
 
 /// AC-4: each range once, at most 8 MiB, in one round; nothing from what is on NVMe.

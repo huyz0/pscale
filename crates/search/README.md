@@ -13,7 +13,11 @@ derived from the rows: it can be dropped and built again, and a search that cann
   file being written grows in pieces, which are then copied into one span: lucene-rust reads a file as
   one slice.
 - `memory`: `Memory`, a database's budget, and `Room`, where its files may go until it is revoked.
+- `index::SearchIndex`: one bucket's part of an index on one instance, over `lucene-mvcc`: it applies commits,
+  ends windows of the log, seals and merges them into packs, takes over what the set brings, and
+  answers as of a timestamp. One that missed anything drops all it has and refuses until it is opened again.
+- `index::Build`: the rows from before an index, written as segments while commits go on.
 
-Not here yet: the index over `lucene-mvcc`, and calls from the commit path.
+Not here yet: calls from the commit path.
 
 Design: [search](../../docs/design/search.md); spec [M10 storage](../../docs/milestones/M10/storage/SPEC.md).

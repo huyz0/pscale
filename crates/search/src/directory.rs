@@ -118,7 +118,7 @@ impl PackDirectory {
     }
 
     fn check(&self) -> io::Result<()> {
-        self.room.check().map_err(io::Error::other)
+        self.room.check().map_err(told)
     }
 
     fn check_writable(&self) -> io::Result<()> {
@@ -140,6 +140,27 @@ impl PackDirectory {
         };
         FsIndexOutput::from_sink(name, Box::new(sink))
     }
+}
+
+/// What a directory's caller gets for `e`, which stays in the error's sources: those of an
+/// `io::Error` begin below what it holds, and lucene-rust's own errors show none above it.
+#[derive(Debug)]
+struct Told(BlobError);
+
+impl std::fmt::Display for Told {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::error::Error for Told {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
+pub(crate) fn told(e: BlobError) -> io::Error {
+    io::Error::other(Told(e))
 }
 
 fn not_found(name: &str) -> io::Error {
@@ -275,12 +296,12 @@ impl Writing {
 
 impl OutputSink for Writing {
     fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.write(bytes).map_err(io::Error::other)
+        self.write(bytes).map_err(told)
     }
 
     fn finish(mut self: Box<Self>) -> io::Result<()> {
-        let span = self.join().map_err(io::Error::other)?;
-        self.room.check().map_err(io::Error::other)?;
+        let span = self.join().map_err(told)?;
+        self.room.check().map_err(told)?;
         let at = 0..self.len;
         let span = Arc::new(span);
         // A file deleted meanwhile stays deleted.

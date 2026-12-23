@@ -18,7 +18,9 @@ its tests play the log and the manifest. Decision OQ-72 has the choices and thei
   bytes; whoever seals anew takes a new number.
 - **`IndexSet`:** no Lucene type in it: for each index its state (building from `B`, ready, behind from a log
   position, invalid), key range (sealed), horizon and segments in order, each with its pack, key version and place.
-  Edits are pure functions: attach a seal, attach a merge, complete a build, fall behind, catch up, split. It encodes
+  Edits are pure functions: attach a seal, attach a merge, complete a build, fall behind, catch up, split. A seal also carries the merge its instance searched
+  when it was written, if the set may lack it, and both go in with one edit or neither. Positions of the log count on over a move to another
+  group's, whose own may be lower. It encodes
   to bytes that the bucket's manifest will carry; here a CAS'd object, fenced by epoch and term, stands in for it.
 - **`PackDirectory`:** a segment as a read-only Lucene directory. Its files are read whole before the open,
   in one round, checked and decrypted into locked, managed memory of `pscale-cache`. So a search, a commit, a seal and a
@@ -66,7 +68,9 @@ its tests play the log and the manifest. Decision OQ-72 has the choices and thei
   a split during a build, restarts from the set plus the log, revocations and grants, on three
   instances of one log. Every search equals a scan of a model at the same snapshot: text sets
   equal, vectors visible and with exact distances, and the nearest ones exactly when every cluster is read.
-  Every index answers again by the end of its run, and at most 20% of all searches are refused.
+  Every index answers again by the end of its run, and at most 20% of all searches are refused. The same holds
+  with commits, seals, merges and searches on threads of their own, where no instance is lost or opened again and
+  every set there was opens to the right rows.
 - AC-11: in the same runs the store fails, loses answers and repeats writes, memory is refused at any reservation, instances crash between any
   two steps, and leaders are deposed after their pack is written and before, during and after the
   set's edit. The set never names a pack that is not there or has other bytes than its editor wrote, a deposed leader's edit
@@ -79,11 +83,12 @@ its tests play the log and the manifest. Decision OQ-72 has the choices and thei
   `53200` when it does not fit. A refused commit stands, so the index is behind from it. A build is abandoned when the changes it keeps pass its limit. While one database is at its
   limit another opens and searches, and while search files fill their share of the node (a setting) SSTs still decode. Peak heap of an open, a seal and a merge, measured by a counting allocator,
   stays within what was reserved, over text, columns and vectors.
-- AC-14: each of seven planted faults is found by AC-10's or AC-11's runs: the set edited before the PUT is
+- AC-14: each of eight planted faults is found by AC-10's or AC-11's runs: the set edited before the PUT is
   acknowledged, a merge placed after a newer seal, a split child without its key range, a horizon not
   recorded, a build completed without its kept changes, a resealed pack under the old id, a later commit
-  applied while behind.
-- AC-15: a panic in a search, seal or merge stays in that call, and the index is invalid or as it was.
+  applied while behind, a seal without the merge it was written over.
+- AC-15: a panic in a search, seal or merge stays in that call. After a search or a merge the index is as it was, after
+  a seal it is opened again.
 - AC-16: `Cargo.lock` gains no crypto crate. `scripts/check-rust.py` refuses a manifest other than `pscale-search`'s
   that names a crate of lucene-rust, seen failing on a planted one.
 - AC-17: writing a pack, from finished segment files to its bytes, runs at ≥ 1 GB/s on one core, and so does opening one that

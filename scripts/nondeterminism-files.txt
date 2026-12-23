@@ -51,5 +51,7 @@ crates/rpc/tests/common/mod.rs  serves the test nodes' pipes as tasks of a one-t
 crates/rpc/tests/network.rs  a thousand channels at once, as tasks of that runtime, and lost wake-ups, which only several threads show
 crates/rpc/tests/hostile.rs  plays peers that break the rules, as tasks of that runtime
 crates/rpc/tests/tls.rs  serves a node on a TCP port, as tasks of a one-thread runtime
+crates/search/tests/index/beside.rs  commits, seals, merges and searches of one index on real threads: only those come between what one call does
 crates/search/benches/pack.rs  takes the time in the device off an open's: Instant
 crates/relay/benches/relay.rs  serves one client as a task of a one-thread runtime
+crates/search/benches/search/main.rs  times searches over two memories in turns: Instant

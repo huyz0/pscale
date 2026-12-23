@@ -13,7 +13,7 @@ use common::TestKeys;
 use proptest::prelude::*;
 use pscale_crypto::MacKey;
 use pscale_search::pack::{MAX_PACK, Placed};
-use pscale_search::set::{MAX_BYTES, MAX_SEGMENTS, Unusable, Why};
+use pscale_search::set::{MAX_BYTES, MAX_SEGMENTS, Merge, Unusable, Why};
 use pscale_search::{Error, IndexSet, PackRef, Region, Seal, Segment, State};
 use pscale_sst::bound::{Bound, Role};
 use pscale_sst::codec::put_varint;
@@ -40,7 +40,7 @@ fn segment(n: u64) -> Segment {
                 table: 40,
             },
         },
-        versions: n,
+        heap: n,
     }
 }
 
@@ -53,6 +53,15 @@ fn seal(from: u64, to: u64, segments: &[u64]) -> Seal {
         to,
         segments: segments.iter().map(|n| segment(*n)).collect(),
         horizon: from,
+        merge: None,
+    }
+}
+
+fn merge(sources: &[(PackRef, u64)], merged: Segment, horizon: u64) -> Merge {
+    Merge {
+        sources: sources.to_vec(),
+        merged,
+        horizon,
     }
 }
 
@@ -80,7 +89,7 @@ fn catch_up(set: &mut IndexSet, key: Key, mut seal: Seal) -> pscale_search::Resu
 
 fn numbers(set: &IndexSet, key: Key) -> Vec<u64> {
     let index = set.get(key).unwrap();
-    index.segments.iter().map(|s| s.versions).collect()
+    index.segments.iter().map(|s| s.heap).collect()
 }
 
 /// A set after a fold at 10, with these indexes ready since then.

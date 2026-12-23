@@ -206,7 +206,8 @@ opensearch-serverless against the branch before it merges. M10 needs rows 1 to 6
 replica sees alike: the `Freeze` record that already cuts a bucket's memory for a flush. What was applied
 since the last one is a window, held in its own buffer while commits go on. The leader seals the oldest
 window, or merges segments; a replica calls `attach` when the manifest edit reaches it, and searches the
-segment in place of its own window. The manifest may list a segment sealed during a merge before the merge.
+segment in place of its own window. A window sealed once a merge is in place does not say which versions the merge dropped had ended, so the
+edit that adds it must bring the merge too.
 
 - A sealed segment records a digest of its window's keys and begin timestamps, and one whose versions differ
   is refused. The digest covers neither deletes nor the documents' contents. A merged segment is matched by

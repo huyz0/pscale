@@ -3201,6 +3201,15 @@ lucene-rust reads a file as one slice of memory. A segment may be a gigabyte, se
 - **Sealing and merging write to RAM,** within a reservation, then to a pack: no plaintext reaches a disk. So the size of a
   merged segment is bounded by memory.
 - **The manifest holds an `IndexSet`,** encoded by `pscale-search`. The crates below carry it as bytes and the ids of the packs.
+- **A seal brings the merge under it.** An instance searches what it merged before the set has it. A window sealed meanwhile records
+  the ends of older versions, but not of those the merge left out. If the set took the window alone, an index
+  reopened from it would show those versions again. So the seal names the merge, and one edit takes both or refuses both.
+- **Segments count positions over all logs.** lucene-mvcc drops a window that its segments already reach. A group that a bucket
+  moves to may be at a lower position, so the set keeps what to add to make its positions go on from the last log's.
+- **A merge and its record change together.** `merge_holding` of lucene-mvcc swaps the merged segment in while pscale holds the lock on
+  its own list. Otherwise a seal between the two names a merge that the edit does not bring.
+- **The set holds what each segment takes of the heap** while open, by the measured formula of whoever wrote it, so it is reserved
+  before the first request. Ends of rows weigh as much as versions, and their keys are only in the files.
 
 **What the paged part owes,** found by reading the pager and the search code `[code]`:
 - *Failures.* A read that fails is retried forever, or answered with zeros and a note that the caller must ask for.
@@ -3223,6 +3232,8 @@ lucene-rust reads a file as one slice of memory. A segment may be a gigabyte, se
 - In the same segment vectors take 82%, because they are stored in the clusters and beside them.
 - On a locked mapping `madvise` and `process_madvise` with `MADV_DONTNEED` returned `EINVAL` and the bytes stayed; with
   `MADV_DONTNEED_LOCKED` they went (a probe on Linux 6.18, an ordinary anonymous mapping).
+- The oracle of `pscale-search` found the last two rules: deleted rows came back after a merge, a seal and a reopen (seeds 154 and
+  172), and new rows were lost after a move to another log (seed 642 of 1,000).
 - Two independent reviews of a first version of this decision, which had pages from the start, found the obligations above.
 
 **Not chosen**
