@@ -8,7 +8,7 @@ use super::ops::{float_overflow, float_underflow, int_out_of_range, int_value, m
 use super::{
     array, bits, bytes, datetime, interval_in, json,
     jsonpath::{jsonpath_in, jsonpath_out},
-    mac, numeric, text, time, timestamptz,
+    mac, money, name, numeric, text, time, timestamptz,
 };
 use crate::error::{ExecError, Result, SqlState};
 use crate::func::Func;
@@ -93,11 +93,11 @@ pub fn char_cut(b: &[u8], n: i32) -> Option<usize> {
 pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
     let k = to.kind;
     let out = match (d, k) {
-        (_, TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar) => {
+        (_, TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Name) => {
             let mut s = String::new();
             match d {
-                // To itself the padding stays, for the new length to judge.
-                Datum::Bpchar(b) if k == TypeKind::Bpchar => s.push_str(b),
+                // The padding stays, for the new length to judge.
+                Datum::Bpchar(b) if matches!(k, TypeKind::Bpchar | TypeKind::Name) => s.push_str(b),
                 Datum::Array(b) => {
                     array::Printer::new(env.budget).print(&ArrayRef::of(b), env.style, &mut s)?;
                 }
@@ -106,6 +106,8 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
                 Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => {
                     Bits::of(b).print(env.budget, &mut s)?;
                 }
+                // By way of its output, for want of a cast.
+                Datum::Bool(b) if k == TypeKind::Name => s.push(if *b { 't' } else { 'f' }),
                 _ => to_text(d, env.style, &mut s),
             }
             if let Some(n) = to.max_chars()
@@ -113,6 +115,12 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
             {
                 // An explicit cast to a length truncates, as Postgres's does.
                 s.truncate(cut);
+            }
+            if k == TypeKind::Name {
+                s.truncate(name::cut(s.as_bytes()));
+                if let Datum::Bpchar(_) = d {
+                    s.truncate(s.trim_end_matches(' ').len());
+                }
             }
             match (k, to.max_chars()) {
                 (TypeKind::Bpchar, Some(n)) => Datum::Bpchar(bpchar_pad(&s, n)),
@@ -140,6 +148,7 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         {
             f.call(&[d.clone(), Datum::Int4(to.typmod)], env)?
         }
+        (Datum::Word(TypeKind::Char, x), TypeKind::Int4) => Datum::Int4(name::char_int(*x)),
         (Datum::Packed(TypeKind::Bit, _), TypeKind::Int4 | TypeKind::Int8)
             if let Some(f) = Func::casting(TypeKind::Bit, k) =>
         {
@@ -214,6 +223,7 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
                 Datum::Numeric(n) => *n,
                 Datum::Float4(x) => numeric::from_f32(*x)?,
                 Datum::Float8(x) => numeric::from_f64(*x)?,
+                Datum::Word(TypeKind::Money, x) => money::to_numeric(*x),
                 _ => Numeric::from_i64(
                     int_value(d).unwrap_or_else(|| panic!("cast of {d:?} to {to}")),
                 ),
@@ -280,6 +290,8 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         TypeKind::Oid => Datum::Oid(bytes::parse_oid(s)?),
         TypeKind::Macaddr => Datum::Word(to.kind, mac::parse(s)? as i64),
         TypeKind::Macaddr8 => Datum::Word(to.kind, mac::wide_key(mac::parse8(s)?)),
+        TypeKind::Money => Datum::Word(to.kind, money::parse(b)?),
+        TypeKind::Char => Datum::Word(to.kind, name::parse_char(b).into()),
         TypeKind::Bit | TypeKind::Varbit => {
             let mut out = Vec::new();
             bits::parse(s, &mut out)?;
@@ -329,7 +341,7 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         }
         TypeKind::Jsonb => json::jsonb_in(s, env.budget)?,
         TypeKind::JsonPath => jsonpath_in(s, env.budget)?,
-        TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar => {
+        TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Name => {
             cast(&Datum::Text(s.into()), to, env)?
         }
     })

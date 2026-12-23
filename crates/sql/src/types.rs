@@ -58,6 +58,12 @@ pub const BIT: Oid = 1560;
 pub const VARBIT: Oid = 1562;
 /// `cidr`.
 pub const CIDR: Oid = 650;
+/// `name`.
+pub const NAME: Oid = 19;
+/// `"char"`.
+pub const CHAR: Oid = 18;
+/// `money`.
+pub const MONEY: Oid = 790;
 /// `macaddr8`.
 pub const MACADDR8: Oid = 774;
 /// `macaddr`.
@@ -141,6 +147,9 @@ pub fn is_supported(oid: Oid) -> bool {
             | INET
             | MACADDR
             | MACADDR8
+            | MONEY
+            | NAME
+            | CHAR
             | JSONPATH
             | FLOAT4
             | FLOAT8
@@ -242,6 +251,7 @@ pub(crate) fn sql_name(oid: Oid) -> Option<&'static str> {
         FLOAT8 => "double precision",
         VARCHAR => "character varying",
         BPCHAR => "character",
+        CHAR => "\"char\"",
         BIT => "bit",
         VARBIT => "bit varying",
         TIMESTAMP => "timestamp without time zone",

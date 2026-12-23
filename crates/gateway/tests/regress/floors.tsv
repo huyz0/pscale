@@ -2,18 +2,18 @@
 # depend on one refused. The first only rises, the second only falls, but for a statement that was
 # refused itself and now runs over what an earlier one left: note it when they do.
 aggregates	282	86
-arrays	287	141
+arrays	319	110
 bit	120	0
 boolean	93	0
 case	44	13
-char	9	10
+char	18	10
 create_index	205	108
 date	265	0
 delete	0	9
 float4	85	0
 float8	136	17
 functional_deps	0	15
-guc	159	15
+guc	160	15
 horology	384	0
 inet	92	2
 insert	44	180
@@ -29,6 +29,8 @@ jsonpath	223	0
 limit	21	36
 macaddr	30	0
 macaddr8	66	0
+money	109	0
+name	39	0
 numeric	414	513
 oid	27	0
 random	38	5
@@ -39,7 +41,7 @@ select_distinct	43	14
 select_distinct_on	1	0
 select_having	23	0
 select_implicit	38	4
-strings	431	0
+strings	438	0
 subselect	59	75
 text	74	0
 time	39	0

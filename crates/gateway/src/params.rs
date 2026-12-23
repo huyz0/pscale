@@ -3,6 +3,7 @@
 
 use pscale_exec::ExecError;
 use pscale_exec::scalar::eval::Env;
+use pscale_exec::scalar::name::cut;
 use pscale_exec::scalar::ops::cast;
 use pscale_exec::types::{Datum, Interval, Numeric, SqlType as ExecType, TimeTz, TypeKind};
 use pscale_sql::types::{self, SqlType};
@@ -148,7 +149,9 @@ pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of, env: &Env<'_>) -> Result<D
     }
     Ok(match kind {
         // `pq_getmsgbyte`'s own message.
-        TypeKind::Bool if v.is_empty() => return fail(b"08P01", "no data left in message"),
+        TypeKind::Bool | TypeKind::Char if v.is_empty() => {
+            return fail(b"08P01", "no data left in message");
+        }
         TypeKind::Bool => Datum::Bool(fixed::<1>(v, n)?[0] != 0),
         TypeKind::Int2 => Datum::Int2(i16::from_be_bytes(fixed(v, n)?)),
         TypeKind::Int4 => Datum::Int4(i32::from_be_bytes(fixed(v, n)?)),
@@ -160,7 +163,17 @@ pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of, env: &Env<'_>) -> Result<D
         TypeKind::Bit | TypeKind::Varbit => bits::recv(v, kind, n)?,
         TypeKind::Inet | TypeKind::Cidr => nets::recv(v, kind, n)?,
         TypeKind::Macaddr | TypeKind::Macaddr8 => nets::recv_mac(v, kind, n)?,
+        TypeKind::Char => Datum::Word(kind, fixed::<1>(v, n)?[0].into()),
+        TypeKind::Money => Datum::Word(kind, i64::from_be_bytes(fixed(v, n)?)),
         TypeKind::Bpchar => Datum::Bpchar(utf8(v)?.into()),
+        TypeKind::Name => match utf8(v)? {
+            s if cut(v) == v.len() => Datum::Text(s.into()),
+            _ => {
+                let e = PgError::error(*b"42622", "identifier too long");
+                let detail = "Identifier must be less than 64 characters.";
+                return Err(e.with_detail(detail).into());
+            }
+        },
         TypeKind::Float8 => Datum::Float8(f64::from_be_bytes(fixed(v, n)?)),
         TypeKind::Date => {
             let d = i32::from_be_bytes(fixed(v, n)?);

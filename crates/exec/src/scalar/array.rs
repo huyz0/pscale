@@ -379,7 +379,9 @@ pub(super) fn cast(
 ) -> Result<Datum> {
     let bytes = d.bytes().unwrap_or_default();
     let a = ArrayRef::of(bytes);
-    if a.element() == array::tag(element.kind) && element.typmod < 0 {
+    // A `name[]` may hold less of each text.
+    let same = a.element() == array::tag(element.kind) && element.typmod < 0;
+    if same && element.kind != TypeKind::Name {
         return Ok(d.clone());
     }
     let mut room = Room::new(env.budget);

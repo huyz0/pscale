@@ -2339,6 +2339,276 @@ SELECT CAST((NULL::bit varying < ANY (CAST('[-2:0]={"",NULL,"0"}'::text AS bit v
 SELECT CAST((CAST('01'::text AS bit varying) > ALL (NULL::bit varying[])) AS text)	\\N
 SELECT CAST((CAST('00000000'::text AS bit varying) > ANY (CAST('{""}'::text AS bit varying[]))) AS text)	true
 SELECT CAST((CAST(''::text AS bit varying) >= ANY (CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS bit varying[]))) AS text)	true
+SELECT CAST((CAST('{{"0",NULL}}'::text AS money[]) > CAST('{NULL}'::text AS money[])) AS text)	false
+SELECT CAST((CAST('{{"0",NULL}}'::text AS money[]) IS DISTINCT FROM CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[])) AS text)	true
+SELECT CAST((CAST('{{"0"},{"-1.5"}}'::text AS money[]) >= CAST('{NULL}'::text AS money[])) AS text)	false
+SELECT CAST((CAST('{"0","-1.5","12345678.9"}'::text AS money[]) < CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[])) AS text)	true
+SELECT CAST((NULL::money[] < CAST('{{{"0","-1.5"},{"-1.5","12345678.9"}},{{"12345678.9","$1,000"},{NULL,"0"}}}'::text AS money[])) AS text)	\\N
+SELECT CAST((CAST('{}'::text AS money[]) IS DISTINCT FROM CAST('{NULL}'::text AS money[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS money[]) >= CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[])) AS text)	false
+SELECT CAST((NULL::money[] <= CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[])) AS text)	\\N
+SELECT CAST((CAST('{"0"}'::text AS money[]) = CAST('{{"0",NULL}}'::text AS money[])) AS text)	false
+SELECT CAST((CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[]) IS NOT DISTINCT FROM CAST('[2:3][-1:0]={{"0","-1.5"},{"12345678.9","-92233720368547758.08"}}'::text AS money[])) AS text)	false
+SELECT CAST((CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[]) < CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[])) AS text)	false
+SELECT CAST((CAST('{"12345678.9","12345678.9"}'::text AS money[]) > NULL::money[]) AS text)	\\N
+SELECT CAST((CAST('{{"0",NULL}}'::text AS money[]) IS DISTINCT FROM CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[])) AS text)	true
+SELECT CAST((CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[]) <= CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[])) AS text)	false
+SELECT CAST((CAST('{{"0",NULL}}'::text AS money[]) IS DISTINCT FROM CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[])) AS text)	true
+SELECT CAST((NULL::money[] IS DISTINCT FROM CAST('{{{"0","-1.5"},{"-1.5","12345678.9"}},{{"12345678.9","$1,000"},{NULL,"0"}}}'::text AS money[])) AS text)	true
+SELECT CAST((CAST('{"12345678.9","12345678.9"}'::text AS money[]) >= CAST('{"0"}'::text AS money[])) AS text)	true
+SELECT CAST((CAST('{"12345678.9","12345678.9"}'::text AS money[]) <> CAST('{}'::text AS money[])) AS text)	true
+SELECT CAST((CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[]) <= CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[])) AS text)	true
+SELECT CAST((CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]) < CAST('{}'::text AS money[])) AS text)	false
+SELECT CAST((CAST('{NULL}'::text AS money[]) > NULL::money[]) AS text)	\\N
+SELECT CAST((CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]) >= NULL::money[]) AS text)	\\N
+SELECT CAST((CAST('{{"0",NULL}}'::text AS money[]) < CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[])) AS text)	true
+SELECT CAST((NULL::money[] = CAST('{"12345678.9","12345678.9"}'::text AS money[])) AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[]) > CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[])) AS text)	false
+SELECT CAST((CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[]) >= CAST('{{"0"},{"-1.5"}}'::text AS money[])) AS text)	true
+SELECT CAST((CAST('{"-92233720368547758.08","$1,000","12345678.9","-1.5","0","0","-1.5","12345678.9","$1,000","-92233720368547758.08",NULL,"-1.5","12345678.9"}'::text AS money[]) <> NULL::money[]) AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"0","-1.5"},{"12345678.9","-92233720368547758.08"}}'::text AS money[]) <= CAST('{{"0"},{"-1.5"}}'::text AS money[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS money[]) < CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[])) AS text)	true
+SELECT CAST((CAST('{{"0",NULL}}'::text AS money[]) IS DISTINCT FROM CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[])) AS text)	true
+SELECT CAST((CAST('-92233720368547758.08'::text AS money) >= ANY (CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('$1,000'::text AS money) >= ALL (CAST('{"-92233720368547758.08","$1,000","12345678.9","-1.5","0","0","-1.5","12345678.9","$1,000","-92233720368547758.08",NULL,"-1.5","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('$1,000'::text AS money) <= ANY (CAST('{"-92233720368547758.08","$1,000","12345678.9","-1.5","0","0","-1.5","12345678.9","$1,000","-92233720368547758.08",NULL,"-1.5","12345678.9"}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('0'::text AS money) <> ALL (CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('$1,000'::text AS money) > ANY (CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('0'::text AS money) > ALL (CAST('{"12345678.9","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('-92233720368547758.08'::text AS money) >= ALL (CAST('{"0","-1.5","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('-92233720368547758.08'::text AS money) > ALL (CAST('[2:3][-1:0]={{"0","-1.5"},{"12345678.9","-92233720368547758.08"}}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('$1,000'::text AS money) <> ANY (CAST('{{{"0","-1.5"},{"-1.5","12345678.9"}},{{"12345678.9","$1,000"},{NULL,"0"}}}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('-1.5'::text AS money) = ANY (CAST('{}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('-1.5'::text AS money) >= ALL (CAST('{NULL}'::text AS money[]))) AS text)	\\N
+SELECT CAST((CAST('$1,000'::text AS money) > ANY (CAST('{"12345678.9","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('$1,000'::text AS money) < ALL (CAST('{{"0"},{"-1.5"}}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('0'::text AS money) <> ANY (CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[]))) AS text)	true
+SELECT CAST((NULL::money <> ANY (NULL::money[])) AS text)	\\N
+SELECT CAST((CAST('0'::text AS money) >= ANY (CAST('[2:3][-1:0]={{"0","-1.5"},{"12345678.9","-92233720368547758.08"}}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('-92233720368547758.08'::text AS money) >= ANY (CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('-92233720368547758.08'::text AS money) <> ALL (CAST('{{"0"},{"-1.5"}}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('-1.5'::text AS money) > ANY (CAST('{NULL}'::text AS money[]))) AS text)	\\N
+SELECT CAST((CAST('12345678.9'::text AS money) >= ALL (CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[]))) AS text)	\\N
+SELECT CAST((NULL::money <> ANY (CAST('{"0","-1.5","12345678.9"}'::text AS money[]))) AS text)	\\N
+SELECT CAST((NULL::money <= ANY (CAST('{"0"}'::text AS money[]))) AS text)	\\N
+SELECT CAST((CAST('-1.5'::text AS money) <= ANY (CAST('{"0","-1.5","12345678.9"}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('0'::text AS money) = ANY (CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('$1,000'::text AS money) <> ALL (CAST('{{"0",NULL}}'::text AS money[]))) AS text)	\\N
+SELECT CAST((CAST('-92233720368547758.08'::text AS money) >= ANY (CAST('{"12345678.9","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((NULL::money > ALL (CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[]))) AS text)	\\N
+SELECT CAST((CAST('-1.5'::text AS money) = ALL (CAST('{{"0",NULL}}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('-1.5'::text AS money) <= ALL (CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('$1,000'::text AS money) <= ALL (CAST('{"12345678.9","12345678.9"}'::text AS money[]))) AS text)	true
+SELECT CAST((NULL::money <> ALL (CAST('{"0","-1.5","12345678.9"}'::text AS money[]))) AS text)	\\N
+SELECT CAST((CAST('12345678.9'::text AS money) > ALL (CAST('{"0"}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('12345678.9'::text AS money) < ALL (CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[]))) AS text)	false
+SELECT CAST((NULL::money < ALL (CAST('{NULL}'::text AS money[]))) AS text)	\\N
+SELECT CAST((CAST('-92233720368547758.08'::text AS money) <= ANY (CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('12345678.9'::text AS money) <> ALL (CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('$1,000'::text AS money) < ANY (CAST('[2:3][-1:0]={{"0","-1.5"},{"12345678.9","-92233720368547758.08"}}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('0'::text AS money) < ANY (CAST('{"12345678.9","12345678.9"}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('0'::text AS money) <= ALL (CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('$1,000'::text AS money) <> ALL (CAST('{{"0",NULL}}'::text AS money[]))) AS text)	\\N
+SELECT CAST((CAST('$1,000'::text AS money) <= ANY (CAST('{}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('-92233720368547758.08'::text AS money) < ALL (CAST('{"0","-1.5","12345678.9"}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('-92233720368547758.08'::text AS money) = ALL (CAST('[2:3][-1:0]={{"0","-1.5"},{"12345678.9","-92233720368547758.08"}}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('12345678.9'::text AS money) <> ALL (CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[]))) AS text)	\\N
+SELECT CAST((CAST('12345678.9'::text AS money) > ANY (CAST('{{"0",NULL}}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('0'::text AS money) <> ALL (NULL::money[])) AS text)	\\N
+SELECT CAST((CAST('12345678.9'::text AS money) > ALL (CAST('{"-92233720368547758.08","$1,000","12345678.9","-1.5","0","0","-1.5","12345678.9","$1,000","-92233720368547758.08",NULL,"-1.5","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('-1.5'::text AS money) <= ANY (CAST('{NULL}'::text AS money[]))) AS text)	\\N
+SELECT CAST((CAST('$1,000'::text AS money) >= ALL (CAST('{"12345678.9","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('-1.5'::text AS money) > ANY (CAST('{{"0"},{"-1.5"}}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('-1.5'::text AS money) <> ALL (CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((NULL::money = ANY (CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]))) AS text)	\\N
+SELECT CAST((CAST('-92233720368547758.08'::text AS money) <> ANY (CAST('{"0"}'::text AS money[]))) AS text)	true
+SELECT CAST((CAST('0'::text AS money) = ANY (CAST('{NULL}'::text AS money[]))) AS text)	\\N
+SELECT CAST((CAST('-1.5'::text AS money) = ALL (NULL::money[])) AS text)	\\N
+SELECT CAST((CAST('$1,000'::text AS money) < ALL (CAST('{{{"0","-1.5"},{"-1.5","12345678.9"}},{{"12345678.9","$1,000"},{NULL,"0"}}}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('12345678.9'::text AS money) = ALL (CAST('{"-92233720368547758.08","$1,000","12345678.9","-1.5","0","0","-1.5","12345678.9","$1,000","-92233720368547758.08",NULL,"-1.5","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('$1,000'::text AS money) > ALL (CAST('{"12345678.9","12345678.9"}'::text AS money[]))) AS text)	false
+SELECT CAST((CAST('-1.5'::text AS money) <= ALL (NULL::money[])) AS text)	\\N
+SELECT CAST((CAST('12345678.9'::text AS money) <= ALL (NULL::money[])) AS text)	\\N
+SELECT CAST((CAST('{"é",NULL,"","","NULL"}'::text AS name[]) >= CAST('{{""},{"a"}}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('{"","a","B c"}'::text AS name[]) < CAST('{"é",NULL,"","","NULL"}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('{{""},{"a"}}'::text AS name[]) = CAST('{"é",NULL,"","","NULL"}'::text AS name[])) AS text)	false
+SELECT CAST((CAST('{{""},{"a"}}'::text AS name[]) IS DISTINCT FROM CAST('{{"",NULL}}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('{""}'::text AS name[]) IS DISTINCT FROM CAST('[-2:0]={"",NULL,"a"}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('{{""},{"a"}}'::text AS name[]) = CAST('{{"",NULL}}'::text AS name[])) AS text)	false
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS name[]) >= CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('{NULL}'::text AS name[]) > CAST('[-2:0]={"",NULL,"a"}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]) <= NULL::name[]) AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]) > CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[])) AS text)	false
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS name[]) IS DISTINCT FROM CAST('{}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS name[]) = CAST('[0:1]={"a","B c"}'::text AS name[])) AS text)	false
+SELECT CAST((CAST('{"B c","B c"}'::text AS name[]) < CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[])) AS text)	false
+SELECT CAST((CAST('{{""},{"a"}}'::text AS name[]) < CAST('[-2:0]={"",NULL,"a"}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('{NULL}'::text AS name[]) <= CAST('{"B c","B c"}'::text AS name[])) AS text)	false
+SELECT CAST((CAST('{{""},{"a"}}'::text AS name[]) > CAST('{NULL}'::text AS name[])) AS text)	false
+SELECT CAST((CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[]) > CAST('[0:1]={"a","B c"}'::text AS name[])) AS text)	false
+SELECT CAST((NULL::name[] <= CAST('[-2:0]={"",NULL,"a"}'::text AS name[])) AS text)	\\N
+SELECT CAST((CAST('{"NULL","é","B c","a","","","a","B c","é","NULL",NULL,"a","B c"}'::text AS name[]) > CAST('{{"",NULL}}'::text AS name[])) AS text)	true
+SELECT CAST((NULL::name[] < CAST('{{""},{"a"}}'::text AS name[])) AS text)	\\N
+SELECT CAST((CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[]) IS DISTINCT FROM CAST('{{"",NULL}}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('{NULL}'::text AS name[]) > CAST('{"NULL","é","B c","a","","","a","B c","é","NULL",NULL,"a","B c"}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('{{""},{"a"}}'::text AS name[]) < CAST('{"NULL","é","B c","a","","","a","B c","é","NULL",NULL,"a","B c"}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('{"B c","B c"}'::text AS name[]) <> CAST('{}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('{{""},{"a"}}'::text AS name[]) <> CAST('{"","a","B c"}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('{"NULL","é","B c","a","","","a","B c","é","NULL",NULL,"a","B c"}'::text AS name[]) > CAST('{}'::text AS name[])) AS text)	true
+SELECT CAST((NULL::name[] = CAST('{{""},{"a"}}'::text AS name[])) AS text)	\\N
+SELECT CAST((CAST('{"NULL","é","B c","a","","","a","B c","é","NULL",NULL,"a","B c"}'::text AS name[]) >= CAST('[0:1]={"a","B c"}'::text AS name[])) AS text)	false
+SELECT CAST((CAST('{NULL}'::text AS name[]) < NULL::name[]) AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS name[]) >= CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[])) AS text)	true
+SELECT CAST((CAST('é'::text AS name) < ANY (CAST('{"B c","B c"}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST(''::text AS name) <= ALL (NULL::name[])) AS text)	\\N
+SELECT CAST((CAST('B c'::text AS name) <> ANY (CAST('[0:1]={"a","B c"}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('B c'::text AS name) < ANY (CAST('{"B c","B c"}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST('NULL'::text AS name) < ANY (CAST('{}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST('NULL'::text AS name) = ANY (CAST('{"NULL","é","B c","a","","","a","B c","é","NULL",NULL,"a","B c"}'::text AS name[]))) AS text)	true
+SELECT CAST((NULL::name = ALL (CAST('{{""},{"a"}}'::text AS name[]))) AS text)	\\N
+SELECT CAST((CAST('é'::text AS name) <= ALL (NULL::name[])) AS text)	\\N
+SELECT CAST((CAST('B c'::text AS name) <> ANY (CAST('{""}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('NULL'::text AS name) <> ANY (CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('NULL'::text AS name) <> ALL (CAST('{NULL}'::text AS name[]))) AS text)	\\N
+SELECT CAST((CAST('a'::text AS name) < ALL (NULL::name[])) AS text)	\\N
+SELECT CAST((CAST('a'::text AS name) <> ALL (CAST('{"NULL","é","B c","a","","","a","B c","é","NULL",NULL,"a","B c"}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST('B c'::text AS name) > ANY (CAST('{"é",NULL,"","","NULL"}'::text AS name[]))) AS text)	true
+SELECT CAST((NULL::name = ALL (CAST('{{"",NULL}}'::text AS name[]))) AS text)	\\N
+SELECT CAST((CAST(''::text AS name) = ANY (CAST('{{"",NULL}}'::text AS name[]))) AS text)	true
+SELECT CAST((NULL::name < ALL (CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]))) AS text)	\\N
+SELECT CAST((NULL::name < ANY (CAST('{{"",NULL}}'::text AS name[]))) AS text)	\\N
+SELECT CAST((CAST(''::text AS name) <= ANY (CAST('{}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST(''::text AS name) < ANY (CAST('{"é",NULL,"","","NULL"}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('a'::text AS name) < ANY (CAST('{"B c","B c"}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST('NULL'::text AS name) <> ANY (CAST('{"é",NULL,"","","NULL"}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('B c'::text AS name) <> ANY (CAST('{{""},{"a"}}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('NULL'::text AS name) <= ANY (CAST('[-2:0]={"",NULL,"a"}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('B c'::text AS name) >= ANY (CAST('{{""},{"a"}}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('é'::text AS name) >= ALL (CAST('{"é",NULL,"","","NULL"}'::text AS name[]))) AS text)	\\N
+SELECT CAST((CAST('é'::text AS name) < ALL (CAST('{"B c","B c"}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST('é'::text AS name) <> ALL (CAST('{"B c","B c"}'::text AS name[]))) AS text)	true
+SELECT CAST((NULL::name < ALL (CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[]))) AS text)	\\N
+SELECT CAST((CAST('NULL'::text AS name) <= ALL (CAST('{{"",NULL}}'::text AS name[]))) AS text)	false
+SELECT CAST((NULL::name >= ANY (CAST('{NULL}'::text AS name[]))) AS text)	\\N
+SELECT CAST((NULL::name = ANY (CAST('{{"",NULL}}'::text AS name[]))) AS text)	\\N
+SELECT CAST((CAST('B c'::text AS name) <> ALL (CAST('[0:1]={"a","B c"}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST(''::text AS name) <> ANY (CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('NULL'::text AS name) <= ANY (NULL::name[])) AS text)	\\N
+SELECT CAST((CAST('é'::text AS name) < ALL (CAST('{{"","a"},{"B c","é"}}'::text AS name[]))) AS text)	false
+SELECT CAST((NULL::name <> ANY (CAST('{"","a","B c"}'::text AS name[]))) AS text)	\\N
+SELECT CAST((CAST('a'::text AS name) >= ALL (CAST('{{"","a"},{"B c","é"}}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST('é'::text AS name) <= ANY (CAST('{}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST('NULL'::text AS name) > ANY (NULL::name[])) AS text)	\\N
+SELECT CAST((NULL::name > ANY (CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[]))) AS text)	\\N
+SELECT CAST((CAST(''::text AS name) >= ALL (CAST('[-2:0]={"",NULL,"a"}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST('a'::text AS name) >= ALL (NULL::name[])) AS text)	\\N
+SELECT CAST((CAST(''::text AS name) > ALL (CAST('{"é",NULL,"","","NULL"}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST('NULL'::text AS name) > ANY (CAST('{"B c","B c"}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST(''::text AS name) >= ANY (CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('B c'::text AS name) < ANY (CAST('{"é",NULL,"","","NULL"}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('a'::text AS name) > ALL (NULL::name[])) AS text)	\\N
+SELECT CAST((CAST(''::text AS name) < ANY (CAST('{""}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST('B c'::text AS name) <> ANY (CAST('{"B c","B c"}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST('é'::text AS name) > ALL (CAST('{}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('é'::text AS name) >= ALL (CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('é'::text AS name) < ALL (CAST('{NULL}'::text AS name[]))) AS text)	\\N
+SELECT CAST((CAST(''::text AS name) <> ALL (CAST('[-2:0]={"",NULL,"a"}'::text AS name[]))) AS text)	false
+SELECT CAST((NULL::name > ALL (CAST('{""}'::text AS name[]))) AS text)	\\N
+SELECT CAST((CAST('B c'::text AS name) = ALL (NULL::name[])) AS text)	\\N
+SELECT CAST((CAST('a'::text AS name) <> ALL (CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST(''::text AS name) <= ANY (CAST('{"","a","B c"}'::text AS name[]))) AS text)	true
+SELECT CAST((CAST('é'::text AS name) >= ANY (CAST('{NULL}'::text AS name[]))) AS text)	\\N
+SELECT CAST((CAST('NULL'::text AS name) >= ANY (CAST('{}'::text AS name[]))) AS text)	false
+SELECT CAST((CAST('{{{"","a"},{"a","Z"}},{{"Z","\\\\200"},{NULL,""}}}'::text AS "char"[]) = CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[]) > CAST('{NULL}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[]) = CAST('[0:1]={"a","Z"}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{"Z","Z"}'::text AS "char"[]) IS DISTINCT FROM CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[])) AS text)	true
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"Z"," "}}'::text AS "char"[]) <> CAST('{{""},{"a"}}'::text AS "char"[])) AS text)	true
+SELECT CAST((CAST('{""}'::text AS "char"[]) IS DISTINCT FROM CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[])) AS text)	true
+SELECT CAST((CAST('{"Z","Z"}'::text AS "char"[]) >= CAST('{{""},{"a"}}'::text AS "char"[])) AS text)	true
+SELECT CAST((NULL::"char"[] > CAST('{""}'::text AS "char"[])) AS text)	\\N
+SELECT CAST((CAST('{"","a","Z"}'::text AS "char"[]) < CAST('{"","a","Z"}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{{"",NULL}}'::text AS "char"[]) >= CAST('{{"",NULL}}'::text AS "char"[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS "char"[]) = CAST('{NULL}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]) = CAST('{"Z","Z"}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[]) IS DISTINCT FROM CAST('{NULL}'::text AS "char"[])) AS text)	true
+SELECT CAST((NULL::"char"[] IS NOT DISTINCT FROM CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[]) < CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[])) AS text)	true
+SELECT CAST((CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]) <> CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[])) AS text)	true
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"Z"," "}}'::text AS "char"[]) <= CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[])) AS text)	true
+SELECT CAST((CAST('{""}'::text AS "char"[]) = CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{{"",NULL}}'::text AS "char"[]) = CAST('{NULL}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS "char"[]) IS NOT DISTINCT FROM CAST('[0:1]={"a","Z"}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[]) <= CAST('{}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS "char"[]) > CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]) = CAST('{"","a","Z"}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"Z"," "}}'::text AS "char"[]) = CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]) IS NOT DISTINCT FROM CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{NULL}'::text AS "char"[]) >= CAST('{""}'::text AS "char"[])) AS text)	true
+SELECT CAST((CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]) >= CAST('{{{"","a"},{"a","Z"}},{{"Z","\\\\200"},{NULL,""}}}'::text AS "char"[])) AS text)	false
+SELECT CAST((NULL::"char"[] IS DISTINCT FROM CAST('[0:1]={"a","Z"}'::text AS "char"[])) AS text)	true
+SELECT CAST((CAST('{{""},{"a"}}'::text AS "char"[]) > CAST('{NULL}'::text AS "char"[])) AS text)	false
+SELECT CAST((CAST('{{""},{"a"}}'::text AS "char"[]) > CAST('{}'::text AS "char"[])) AS text)	true
+SELECT CAST((CAST('a'::text AS "char") <= ANY (CAST('{"Z","Z"}'::text AS "char"[]))) AS text)	false
+SELECT CAST((NULL::"char" < ANY (NULL::"char"[])) AS text)	\\N
+SELECT CAST((CAST('a'::text AS "char") >= ANY (CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST('\\\\200'::text AS "char") < ANY (CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST(' '::text AS "char") > ALL (CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST('\\\\200'::text AS "char") > ANY (CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST('\\\\200'::text AS "char") > ANY (CAST('{"Z","Z"}'::text AS "char"[]))) AS text)	true
+SELECT CAST((NULL::"char" = ANY (CAST('[2:3][-1:0]={{"","a"},{"Z"," "}}'::text AS "char"[]))) AS text)	\\N
+SELECT CAST((CAST(''::text AS "char") <> ALL (CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST(' '::text AS "char") <= ALL (CAST('{{""},{"a"}}'::text AS "char"[]))) AS text)	false
+SELECT CAST((NULL::"char" > ANY (CAST('{"Z","Z"}'::text AS "char"[]))) AS text)	\\N
+SELECT CAST((NULL::"char" < ANY (CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]))) AS text)	\\N
+SELECT CAST((CAST('Z'::text AS "char") <> ALL (CAST('{"","a","Z"}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST('\\\\200'::text AS "char") >= ALL (CAST('[2:3][-1:0]={{"","a"},{"Z"," "}}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST('Z'::text AS "char") <= ALL (CAST('[2:3][-1:0]={{"","a"},{"Z"," "}}'::text AS "char"[]))) AS text)	false
+SELECT CAST((NULL::"char" = ANY (CAST('{{""},{"a"}}'::text AS "char"[]))) AS text)	\\N
+SELECT CAST((NULL::"char" <> ANY (CAST('{{""},{"a"}}'::text AS "char"[]))) AS text)	\\N
+SELECT CAST((CAST('Z'::text AS "char") > ANY (CAST('{{{"","a"},{"a","Z"}},{{"Z","\\\\200"},{NULL,""}}}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST(''::text AS "char") <= ALL (CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST(''::text AS "char") >= ANY (CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST('Z'::text AS "char") >= ALL (CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST(''::text AS "char") <= ALL (CAST('{"","a","Z"}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST('a'::text AS "char") <= ANY (CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST('a'::text AS "char") > ALL (CAST('{{"",NULL}}'::text AS "char"[]))) AS text)	\\N
+SELECT CAST((CAST('a'::text AS "char") = ANY (CAST('[2:3][-1:0]={{"","a"},{"Z"," "}}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST('a'::text AS "char") >= ALL (CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST('\\\\200'::text AS "char") < ANY (CAST('{""}'::text AS "char"[]))) AS text)	false
+SELECT CAST((NULL::"char" <> ALL (CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]))) AS text)	\\N
+SELECT CAST((CAST('\\\\200'::text AS "char") >= ANY (NULL::"char"[])) AS text)	\\N
+SELECT CAST((CAST(''::text AS "char") > ALL (CAST('{}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST('Z'::text AS "char") <= ANY (CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST(''::text AS "char") < ANY (CAST('{"","a","Z"}'::text AS "char"[]))) AS text)	true
+SELECT CAST((NULL::"char" > ALL (CAST('{{"",NULL}}'::text AS "char"[]))) AS text)	\\N
+SELECT CAST((CAST('\\\\200'::text AS "char") <= ALL (CAST('{{"",NULL}}'::text AS "char"[]))) AS text)	false
+SELECT CAST((NULL::"char" >= ALL (NULL::"char"[])) AS text)	\\N
+SELECT CAST((CAST('a'::text AS "char") = ANY (CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[]))) AS text)	true
+SELECT CAST((NULL::"char" <= ANY (CAST('{"Z","Z"}'::text AS "char"[]))) AS text)	\\N
+SELECT CAST((CAST(' '::text AS "char") <= ANY (CAST('{"Z","Z"}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST(''::text AS "char") >= ALL (CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST('Z'::text AS "char") = ALL (CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST(' '::text AS "char") = ANY (CAST('{NULL}'::text AS "char"[]))) AS text)	\\N
+SELECT CAST((CAST(' '::text AS "char") <= ALL (CAST('{""}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST(' '::text AS "char") < ALL (CAST('{{""},{"a"}}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST('Z'::text AS "char") <= ALL (CAST('{}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST(' '::text AS "char") = ANY (CAST('{""}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST('a'::text AS "char") = ALL (CAST('{{"",NULL}}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST('\\\\200'::text AS "char") > ANY (CAST('{{""},{"a"}}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST('Z'::text AS "char") <= ANY (NULL::"char"[])) AS text)	\\N
+SELECT CAST((CAST('\\\\200'::text AS "char") >= ALL (CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST(''::text AS "char") = ALL (CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[]))) AS text)	false
+SELECT CAST((NULL::"char" <= ANY (CAST('{}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST('\\\\200'::text AS "char") = ALL (CAST('[0:1]={"a","Z"}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST('a'::text AS "char") < ALL (CAST('{NULL}'::text AS "char"[]))) AS text)	\\N
+SELECT CAST((CAST('\\\\200'::text AS "char") = ALL (CAST('{"","a","Z"}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST(''::text AS "char") = ANY (NULL::"char"[])) AS text)	\\N
+SELECT CAST((CAST(''::text AS "char") >= ANY (CAST('{""}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST(' '::text AS "char") < ANY (NULL::"char"[])) AS text)	\\N
+SELECT CAST((CAST('\\\\200'::text AS "char") < ANY (CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[]))) AS text)	true
+SELECT CAST((CAST('\\\\200'::text AS "char") < ALL (CAST('{{"",NULL}}'::text AS "char"[]))) AS text)	false
+SELECT CAST((CAST('\\\\200'::text AS "char") <> ANY (CAST('{"Z","Z"}'::text AS "char"[]))) AS text)	true
 SELECT CAST((CAST('B b'::text AS text) LIKE ANY (CAST('{{"a","B b"},{"é","ab"}}'::text AS text[]))) AS text)	true
 SELECT CAST((CAST('B b'::text AS text) ILIKE ALL (CAST('[-2:0]={"a",NULL,"B b"}'::text AS text[]))) AS text)	false
 SELECT CAST((CAST('x%'::text AS text) NOT ILIKE ALL (CAST('{}'::text AS text[]))) AS text)	true

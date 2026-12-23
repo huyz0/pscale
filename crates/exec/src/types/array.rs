@@ -255,11 +255,11 @@ impl<'a> ArrayRef<'a> {
     }
 }
 
-/// The kind arrays of `element` are marked with: a `varchar` is a `text`
+/// The kind arrays of `element` are marked with: a `varchar` or a `name` is a `text`
 /// to every function, and so are arrays of them.
 pub(crate) fn tag(element: TypeKind) -> TypeKind {
     match element {
-        TypeKind::Varchar => TypeKind::Text,
+        TypeKind::Varchar | TypeKind::Name => TypeKind::Text,
         k => k,
     }
 }

@@ -93,6 +93,8 @@ pub enum SqlState {
     ProgramLimitExceeded,
     /// `54001`: nested past what the stack allows.
     StatementTooComplex,
+    /// `22021`: bytes that are not text in their encoding.
+    CharacterNotInRepertoire,
     /// `22P05`: a character that text cannot hold.
     UntranslatableCharacter,
     /// `57014`: the user cancelled the query, or `statement_timeout` passed.
@@ -152,6 +154,7 @@ impl SqlState {
             SqlState::OutOfMemory => "53200",
             SqlState::ProgramLimitExceeded => "54000",
             SqlState::StatementTooComplex => "54001",
+            SqlState::CharacterNotInRepertoire => "22021",
             SqlState::UntranslatableCharacter => "22P05",
             SqlState::QueryCanceled => "57014",
             SqlState::AdminShutdown => "57P01",

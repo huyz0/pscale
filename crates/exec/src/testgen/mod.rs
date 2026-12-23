@@ -133,7 +133,7 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
             mantissa: rng.below(2_000_000) as i128 - 1_000_000,
             scale: rng.below(4) as u16,
         }),
-        TypeKind::Text => Datum::Text(
+        TypeKind::Text | TypeKind::Name => Datum::Text(
             rng.pick(&[
                 "", "a", "ab", "AbC", "é", "ab%", "_x", "10", " 7 ", "x\\y", "true",
             ])
@@ -201,7 +201,9 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
         | TypeKind::Bit
         | TypeKind::Varbit
         | TypeKind::Macaddr
-        | TypeKind::Macaddr8 => small::value(rng, kind),
+        | TypeKind::Macaddr8
+        | TypeKind::Money
+        | TypeKind::Char => small::value(rng, kind),
         TypeKind::Time => Datum::Time(time_of_day(rng, edge)),
         // Many at one instant on different clocks, which are not equal.
         TypeKind::TimeTz => {

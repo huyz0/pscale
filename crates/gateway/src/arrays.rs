@@ -81,7 +81,7 @@ fn element_send(d: &Datum, out: &mut Vec<u8>) {
             out.extend_from_slice(&v.months.to_be_bytes());
         }
         Datum::Numeric(v) => numeric_send(*v, out),
-        Datum::Word(kind, v) => nets::send_mac(*v, *kind, out),
+        Datum::Word(kind, v) => nets::send_word(*v, *kind, out),
         Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => bits::send(Bits::of(b), out),
         Datum::Packed(kind, b) => {
             if let Some(net) = Net::unpack(b) {

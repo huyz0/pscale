@@ -10,17 +10,20 @@
 //! same with any bytes, an array the same with those of `types::array`, `json`
 //! its text and `jsonb` the bytes of `types::jsonb`, `inet` and `cidr` those of
 //! `scalar::net`, `macaddr` and `macaddr8` the 8 bytes of their number in a
-//! column (`scalar::mac`).
+//! column (`scalar::mac`), `money` its 8 of cents, `"char"` its byte.
 //! Decoding appends straight into column buffers: no value is built on the
 //! heap per row, and a short or malformed value is `XX001`, never a panic.
 
+mod step;
+
+use self::step::{Step, fixed};
 use crate::batch::{Bitmap, Column, Values, offset, push_default};
 use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::bits::Bits;
 use crate::scalar::net::Net;
 use crate::types::array::ArrayRef;
 use crate::types::jsonb::JsonbRef;
-use crate::types::packed::{self, le};
+use crate::types::packed;
 use crate::types::{Datum, Field, TypeKind};
 
 mod prefix;
@@ -121,37 +124,6 @@ fn truncated() -> ExecError {
     corrupt("truncated".into())
 }
 
-/// How one column of a row value is read: skipped (fixed width or
-/// length-prefixed), or appended to its column as one of the layouts.
-#[derive(Clone, Copy, Debug)]
-enum Step {
-    Skip(usize),
-    SkipVar,
-    Bool,
-    I16,
-    I32,
-    I64,
-    F64,
-    Numeric,
-    F32,
-    Oid,
-    Uuid,
-    TimeTz,
-    Interval,
-    /// UTF-8, checked.
-    Bytes,
-    /// Any bytes.
-    Bytea,
-    /// A `jsonb` document, checked.
-    Jsonb,
-    /// An `inet`, a `cidr`, a `bit` or a `bit varying`, checked.
-    Packed(TypeKind),
-    /// A `macaddr`, checked.
-    Mac,
-    /// An array of elements of this kind, checked.
-    Array(TypeKind),
-}
-
 /// Decodes row values of one table into its columns, planned once per
 /// table: each value is read by a step chosen when the decoder was made,
 /// and nulls are noted and written to the validity bitmaps once per
@@ -171,66 +143,14 @@ pub struct Decoder {
 /// costs about as much as they do.
 const FEW_ROWS: usize = 64;
 
-/// The width of a fixed-width step, `None` for a string.
-fn width(step: Step) -> Option<usize> {
-    Some(match step {
-        Step::Skip(w) => w,
-        Step::Bool => 1,
-        Step::I16 => 2,
-        Step::I32 | Step::F32 | Step::Oid => 4,
-        Step::I64 | Step::Mac | Step::F64 => 8,
-        Step::TimeTz => 12,
-        Step::Uuid | Step::Interval => 16,
-        Step::Numeric => 18,
-        Step::SkipVar
-        | Step::Bytes
-        | Step::Bytea
-        | Step::Jsonb
-        | Step::Packed(_)
-        | Step::Array(_) => {
-            return None;
-        }
-    })
-}
-
 impl Decoder {
     /// A decoder for `schema`'s rows that appends the `wanted` columns.
     pub fn new(schema: &[Field], wanted: &[bool]) -> Result<Decoder> {
-        let steps = schema
+        let steps: Vec<Step> = schema
             .iter()
             .zip(wanted)
-            .map(|(f, &keep)| {
-                let kind = f.ty.kind;
-                if !keep {
-                    return Ok(packed::width(kind).map_or(Step::SkipVar, Step::Skip));
-                }
-                Ok(match kind {
-                    TypeKind::Bool => Step::Bool,
-                    TypeKind::Int2 => Step::I16,
-                    TypeKind::Int4 | TypeKind::Date => Step::I32,
-                    TypeKind::Int8
-                    | TypeKind::Time
-                    | TypeKind::Macaddr8
-                    | TypeKind::Timestamp
-                    | TypeKind::TimestampTz => Step::I64,
-                    TypeKind::Float4 => Step::F32,
-                    TypeKind::Float8 => Step::F64,
-                    TypeKind::Oid => Step::Oid,
-                    TypeKind::Uuid => Step::Uuid,
-                    TypeKind::TimeTz => Step::TimeTz,
-                    TypeKind::Interval => Step::Interval,
-                    TypeKind::Numeric => Step::Numeric,
-                    TypeKind::Bytea => Step::Bytea,
-                    TypeKind::Jsonb => Step::Jsonb,
-                    TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit => {
-                        Step::Packed(kind)
-                    }
-                    TypeKind::Macaddr => Step::Mac,
-                    TypeKind::Array(_) => Step::Array(kind.element().unwrap_or(kind)),
-                    _ => Step::Bytes,
-                })
-            })
-            .collect::<Result<Vec<Step>>>()?;
+            .map(|(f, &keep)| Step::of(f.ty.kind, keep))
+            .collect();
         Ok(Decoder {
             steps,
             nulls: Vec::new(),
@@ -382,7 +302,7 @@ impl Decoder {
                     data.extend_from_slice(v);
                     offsets.push(offset(data.len())?);
                 }
-                (_, values) => match width(step) {
+                (_, values) => match step.width() {
                     Some(w) => fixed(step, r.take(w)?, values)?,
                     None => return Err(corrupt("a column of another type".into())),
                 },
@@ -423,40 +343,6 @@ impl Decoder {
         }
         self.nulls.clear();
     }
-}
-
-/// Appends the fixed-width value at the start of `v` (at least as long as
-/// the step's width) to `out`.
-#[inline(always)]
-fn fixed(step: Step, v: &[u8], out: &mut Values) -> Result<()> {
-    match (step, out) {
-        (Step::Bool, Values::Bool(out)) => {
-            if v[0] > 1 {
-                return Err(corrupt("a boolean byte past 1".into()));
-            }
-            out.push(v[0]);
-        }
-        (Step::I16, Values::I16(out)) => out.push(i16::from_le_bytes(le(v))),
-        (Step::I32, Values::I32(out)) => out.push(i32::from_le_bytes(le(v))),
-        (Step::I64, Values::I64(out)) => out.push(i64::from_le_bytes(le(v))),
-        (Step::Mac, Values::I64(out)) => {
-            if v[6..8] != [0, 0] {
-                return Err(corrupt("a network address past 48 bits".into()));
-            }
-            out.push(i64::from_le_bytes(le(v)));
-        }
-        (Step::F64, Values::F64(out)) => out.push(f64::from_le_bytes(le(v))),
-        (Step::F32, Values::F32(out)) => out.push(f32::from_le_bytes(le(v))),
-        (Step::Oid, Values::I64(out)) => out.push(i64::from(u32::from_le_bytes(le(v)))),
-        (Step::Uuid, Values::U128(out)) => out.push(u128::from_be_bytes(le(v))),
-        (Step::TimeTz, Values::U128(out)) => {
-            out.push(packed::timetz(v).key());
-        }
-        (Step::Interval, Values::Interval(out)) => out.push(packed::interval(v)),
-        (Step::Numeric, Values::Numeric(out)) => out.push(packed::numeric(v)),
-        _ => return Err(corrupt("a column of another type".into())),
-    }
-    Ok(())
 }
 
 /// Decodes one row value and appends it to `cols`, which hold the table's

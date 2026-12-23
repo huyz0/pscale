@@ -14,8 +14,9 @@ const REFUSED: &str = include_str!("../../tests/oracle/functions.tsv");
 /// Every function that binds runs, or is listed with the reason it does not.
 #[test]
 fn a_function_that_does_not_run_is_listed() {
-    // SQL functions of `quote_literal(text)`, `quote_nullable(text)` and `substring(text, text)`.
-    let inlined = [1285, 1290, 2074];
+    // SQL functions of `quote_literal(text)`, `quote_nullable(text)` and `substring(text, text)`, and
+    // the casts of `name` and `"char"` to `text`.
+    let inlined = [1285, 1290, 2074, 406, 946];
     let missing: BTreeSet<String> = pg()
         .procs
         .iter()
@@ -51,6 +52,8 @@ fn functions_are_as_stable_as_postgres_s() {
             Some((p, stable?))
         })
         .filter(|(p, stable)| (p.volatility != b'i') != *stable)
+        // Those that depend on `lc_monetary` or on the encoding of the database, which are one here.
+        .filter(|(p, _)| !(p.name == "money" || p.name.starts_with("convert") || p.oid == 1713))
         .map(|(p, stable)| format!("{} {stable}", func_signature(p.name, &p.args)))
         .collect();
     let age = "age(timestamp with time zone, timestamp with time zone) true";

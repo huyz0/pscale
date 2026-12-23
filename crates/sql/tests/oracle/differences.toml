@@ -42,10 +42,6 @@ reason = "FR-Q1 (v1), after the M3 subset"
 masks = ["42P09"]
 
 [[refused]]
-feature = "SQL value functions"
-reason = "CURRENT_USER and the like need the session's roles and schemas; those of the time run"
-
-[[refused]]
 feature = "TABLESAMPLE"
 reason = "outside the M3 subset; no requirement row asks for it"
 
@@ -170,37 +166,9 @@ feature = "the expression JsonArrayConstructor"
 reason = "building documents is a later part of M3.107"
 
 [[refused]]
-feature = "type char"
-reason = "outside the M3 types (requirements: the v1 type list)"
-
-[[refused]]
-feature = "type money"
-reason = "outside the M3 types (requirements: the v1 type list)"
-
-[[refused]]
-feature = "type name"
-reason = "outside the M3 types (requirements: the v1 type list)"
-
-[[refused]]
 feature = "type point"
 reason = "outside the M3 types (requirements: the v1 type list)"
 masks = ["42883"]
-
-[[refused]]
-feature = "function convert(bytea, name, name)"
-reason = "takes the type name, and encodings other than UTF-8; name arrives with M3.109"
-
-[[refused]]
-feature = "function convert_from(bytea, name)"
-reason = "takes the type name, and encodings other than UTF-8; name arrives with M3.109"
-
-[[refused]]
-feature = "function convert_to(text, name)"
-reason = "takes the type name, and encodings other than UTF-8; name arrives with M3.109"
-
-[[refused]]
-feature = "function length(bytea, name)"
-reason = "takes the type name, and encodings other than UTF-8; name arrives with M3.109"
 
 [[refused]]
 feature = "function interval_hash"

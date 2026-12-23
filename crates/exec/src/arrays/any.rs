@@ -160,6 +160,7 @@ pub(super) fn fast(
         (Values::I64(v), TypeKind::Oid) => {
             among(v, &numbers(&a, |b| u32::from_le_bytes(b).into()), n)
         }
+        (Values::I64(v), TypeKind::Char) => among(v, &numbers(&a, |[b]: [u8; 1]| b.into()), n),
         (Values::I64(v), _) => among(v, &numbers(&a, i64::from_le_bytes), n),
         (Values::Bytes { .. }, TypeKind::Text | TypeKind::Bytea) => {
             let table = Table::new(items.clone(), |b| hash(b), a.len());

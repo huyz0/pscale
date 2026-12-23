@@ -20,7 +20,7 @@ mod snapshot;
 mod stored;
 
 pub use database::{Database, TxnCatalog};
-pub use define::{Notice, key_text};
+pub use define::{Notice, key_text, schema_known};
 pub use directory::Directory;
 pub use error::{Error, Violation};
 pub use snapshot::{Snapshot, Table};

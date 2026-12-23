@@ -172,6 +172,10 @@ impl Gucs {
         }
     }
 
+    pub(crate) fn user(&self) -> &str {
+        &self.user
+    }
+
     /// The settings in the form the session reads them.
     pub(crate) fn get(&self) -> &Derived {
         &self.now.derived

@@ -70,16 +70,27 @@ fn calls(func: Func, rng: &mut Rng, out: &mut Vec<Expr>) {
 fn functions_match_recorded_postgres() {
     let mut rng = Rng::new(1);
     let mut out = Vec::new();
-    // `parts_oracle`, `format_oracle`, `regex_oracle` and `json_access_oracle` have the others,
-    // and a session's functions answer differently each time.
+    // `parts_oracle`, `format_oracle`, `regex_oracle`, `name_oracle` and `json_access_oracle` have
+    // the others, and a session's functions answer differently each time.
     let asks = ["statement_timestamp", "version", "current_setting"];
-    let session = |f: &Func| f.is_volatile() || asks.contains(&f.name());
+    let who = [
+        "current_user",
+        "session_user",
+        "current_database",
+        "current_schema",
+    ];
+    let session = |f: &Func| f.is_volatile() || asks.contains(&f.name()) || who.contains(&f.name());
     let here = |f: &Func| !session(f) && (f.is_strict() || f.name() == "quote_nullable");
     let whole = ["jsonb_pretty", "jsonb_contains", "jsonb_contained"];
     let elsewhere = |f: &Func| {
         let name = f.name();
         let access = name.starts_with("json") && !whole.contains(&name);
-        access || parts::NAMES.contains(&name) || FORMATS.contains(&name) || is_pattern(*f)
+        let encoded = name.starts_with("convert") || f.oid() == 1713 || name == "char";
+        access
+            || encoded
+            || parts::NAMES.contains(&name)
+            || FORMATS.contains(&name)
+            || is_pattern(*f)
     };
     for func in Func::all().filter(|f| here(f) && !elsewhere(f)) {
         calls(func, &mut rng, &mut out);

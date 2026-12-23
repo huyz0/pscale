@@ -1488,6 +1488,20 @@ SELECT CAST("normalize"(CAST('é'::text AS text), CAST('ﬁé'::text AS text)) 
 SELECT CAST("normalize"(CAST('ﬁé'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
 SELECT CAST("normalize"(NULL::text, CAST('nfc'::text AS text)) AS text)	\\N
 SELECT CAST("normalize"(CAST('nfc'::text AS text), NULL::text) AS text)	\\N
+SELECT CAST(unicode_version() AS text)	15.1
+SELECT CAST(unicode_assigned(CAST(''::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('abc'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('Hello wORLD-x9'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('  two  '::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('ab'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('é'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('aéüb'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('aaaa'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('a'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('日本語'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('it''s \\ "q"'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('b'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(NULL::text) AS text)	\\N
 SELECT CAST(is_normalized(CAST('nfc'::text AS text), CAST('nfc'::text AS text)) AS text)	true
 SELECT CAST(is_normalized(CAST('NFD'::text AS text), CAST('nfc'::text AS text)) AS text)	true
 SELECT CAST(is_normalized(CAST('NFKc'::text AS text), CAST('nfc'::text AS text)) AS text)	true
@@ -1539,20 +1553,6 @@ SELECT CAST(is_normalized(CAST('é'::text AS text), CAST('ﬁé'::text AS text)
 SELECT CAST(is_normalized(CAST('ﬁé'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
 SELECT CAST(is_normalized(NULL::text, CAST('nfc'::text AS text)) AS text)	\\N
 SELECT CAST(is_normalized(CAST('nfc'::text AS text), NULL::text) AS text)	\\N
-SELECT CAST(unicode_version() AS text)	15.1
-SELECT CAST(unicode_assigned(CAST(''::text AS text)) AS text)	true
-SELECT CAST(unicode_assigned(CAST('abc'::text AS text)) AS text)	true
-SELECT CAST(unicode_assigned(CAST('Hello wORLD-x9'::text AS text)) AS text)	true
-SELECT CAST(unicode_assigned(CAST('  two  '::text AS text)) AS text)	true
-SELECT CAST(unicode_assigned(CAST('ab'::text AS text)) AS text)	true
-SELECT CAST(unicode_assigned(CAST('é'::text AS text)) AS text)	true
-SELECT CAST(unicode_assigned(CAST('aéüb'::text AS text)) AS text)	true
-SELECT CAST(unicode_assigned(CAST('aaaa'::text AS text)) AS text)	true
-SELECT CAST(unicode_assigned(CAST('a'::text AS text)) AS text)	true
-SELECT CAST(unicode_assigned(CAST('日本語'::text AS text)) AS text)	true
-SELECT CAST(unicode_assigned(CAST('it''s \\ "q"'::text AS text)) AS text)	true
-SELECT CAST(unicode_assigned(CAST('b'::text AS text)) AS text)	true
-SELECT CAST(unicode_assigned(NULL::text) AS text)	\\N
 SELECT CAST(abs(CAST('0'::text AS smallint)) AS text)	0
 SELECT CAST(abs(CAST('1'::text AS smallint)) AS text)	1
 SELECT CAST(abs(CAST('-7'::text AS smallint)) AS text)	7
@@ -12709,6 +12709,7 @@ SELECT CAST(timezone(CAST(''::text AS text), CAST('04:05:06.5-08'::text AS time 
 SELECT CAST(timezone(CAST('é'::text AS text), CAST('04:05:06.5-08'::text AS time with time zone)) AS text)	ERROR 22023 time zone "é" not recognized
 SELECT CAST(timezone(NULL::text, CAST('00:00+00'::text AS time with time zone)) AS text)	\\N
 SELECT CAST(timezone(CAST('UTC'::text AS text), NULL::time with time zone) AS text)	\\N
+SELECT CAST(getdatabaseencoding() AS text)	UTF8
 SELECT CAST(bool(CAST('null'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb null to type boolean
 SELECT CAST(bool(CAST('true'::text AS jsonb)) AS text)	true
 SELECT CAST(bool(CAST('1.50'::text AS jsonb)) AS text)	ERROR 22023 cannot cast jsonb numeric to type boolean
@@ -16505,3 +16506,1301 @@ SELECT CAST(varbit(CAST('101'::text AS bit varying), CAST('1'::text AS integer),
 SELECT CAST(varbit(NULL::bit varying, CAST('0'::text AS integer), CAST('t'::text AS boolean)) AS text)	\\N
 SELECT CAST(varbit(CAST(''::text AS bit varying), NULL::integer, CAST('t'::text AS boolean)) AS text)	\\N
 SELECT CAST(varbit(CAST(''::text AS bit varying), CAST('0'::text AS integer), NULL::boolean) AS text)	\\N
+SELECT CAST(cash_div_cash(CAST('$0.00'::text AS money), CAST('$0.00'::text AS money)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_cash(CAST('$0.01'::text AS money), CAST('$0.00'::text AS money)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_cash(CAST('-$0.05'::text AS money), CAST('$0.00'::text AS money)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_cash(CAST('$1.00'::text AS money), CAST('$0.00'::text AS money)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_cash(CAST('$1,234,567.89'::text AS money), CAST('$0.00'::text AS money)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_cash(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$0.00'::text AS money)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_cash(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$0.00'::text AS money)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_cash(CAST('$0.00'::text AS money), CAST('$0.01'::text AS money)) AS text)	0
+SELECT CAST(cash_div_cash(CAST('$0.01'::text AS money), CAST('$0.01'::text AS money)) AS text)	1
+SELECT CAST(cash_div_cash(CAST('-$0.05'::text AS money), CAST('$0.01'::text AS money)) AS text)	-5
+SELECT CAST(cash_div_cash(CAST('$1.00'::text AS money), CAST('$0.01'::text AS money)) AS text)	100
+SELECT CAST(cash_div_cash(CAST('$1,234,567.89'::text AS money), CAST('$0.01'::text AS money)) AS text)	123456789
+SELECT CAST(cash_div_cash(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$0.01'::text AS money)) AS text)	9.223372036854776e+18
+SELECT CAST(cash_div_cash(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$0.01'::text AS money)) AS text)	-9.223372036854776e+18
+SELECT CAST(cash_div_cash(CAST('$0.00'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-0
+SELECT CAST(cash_div_cash(CAST('$0.01'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-0.2
+SELECT CAST(cash_div_cash(CAST('-$0.05'::text AS money), CAST('-$0.05'::text AS money)) AS text)	1
+SELECT CAST(cash_div_cash(CAST('$1.00'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-20
+SELECT CAST(cash_div_cash(CAST('$1,234,567.89'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-24691357.8
+SELECT CAST(cash_div_cash(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-1.8446744073709553e+18
+SELECT CAST(cash_div_cash(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-$0.05'::text AS money)) AS text)	1.8446744073709553e+18
+SELECT CAST(cash_div_cash(CAST('$0.00'::text AS money), CAST('$1.00'::text AS money)) AS text)	0
+SELECT CAST(cash_div_cash(CAST('$0.01'::text AS money), CAST('$1.00'::text AS money)) AS text)	0.01
+SELECT CAST(cash_div_cash(CAST('-$0.05'::text AS money), CAST('$1.00'::text AS money)) AS text)	-0.05
+SELECT CAST(cash_div_cash(CAST('$1.00'::text AS money), CAST('$1.00'::text AS money)) AS text)	1
+SELECT CAST(cash_div_cash(CAST('$1,234,567.89'::text AS money), CAST('$1.00'::text AS money)) AS text)	1234567.89
+SELECT CAST(cash_div_cash(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$1.00'::text AS money)) AS text)	9.223372036854776e+16
+SELECT CAST(cash_div_cash(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$1.00'::text AS money)) AS text)	-9.223372036854776e+16
+SELECT CAST(cash_div_cash(CAST('$0.00'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	0
+SELECT CAST(cash_div_cash(CAST('$0.01'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	8.100000073710001e-09
+SELECT CAST(cash_div_cash(CAST('-$0.05'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	-4.050000036855e-08
+SELECT CAST(cash_div_cash(CAST('$1.00'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	8.100000073710001e-07
+SELECT CAST(cash_div_cash(CAST('$1,234,567.89'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	1
+SELECT CAST(cash_div_cash(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	74709314178.37845
+SELECT CAST(cash_div_cash(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	-74709314178.37845
+SELECT CAST(cash_div_cash(CAST('$0.00'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	0
+SELECT CAST(cash_div_cash(CAST('$0.01'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	1.0842021724855044e-19
+SELECT CAST(cash_div_cash(CAST('-$0.05'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	-5.421010862427522e-19
+SELECT CAST(cash_div_cash(CAST('$1.00'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	1.0842021724855044e-17
+SELECT CAST(cash_div_cash(CAST('$1,234,567.89'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	1.3385211884188453e-11
+SELECT CAST(cash_div_cash(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	1
+SELECT CAST(cash_div_cash(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	-1
+SELECT CAST(cash_div_cash(CAST('$0.00'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-0
+SELECT CAST(cash_div_cash(CAST('$0.01'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-1.0842021724855044e-19
+SELECT CAST(cash_div_cash(CAST('-$0.05'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	5.421010862427522e-19
+SELECT CAST(cash_div_cash(CAST('$1.00'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-1.0842021724855044e-17
+SELECT CAST(cash_div_cash(CAST('$1,234,567.89'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-1.3385211884188453e-11
+SELECT CAST(cash_div_cash(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-1
+SELECT CAST(cash_div_cash(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	1
+SELECT CAST(cash_div_cash(NULL::money, CAST('$0.00'::text AS money)) AS text)	\\N
+SELECT CAST(cash_div_cash(CAST('$0.00'::text AS money), NULL::money) AS text)	\\N
+SELECT CAST(cash_div_flt4(CAST('$0.00'::text AS money), CAST('0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('$0.01'::text AS money), CAST('0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('-$0.05'::text AS money), CAST('0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('$1.00'::text AS money), CAST('0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('$1,234,567.89'::text AS money), CAST('0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('$0.00'::text AS money), CAST('-0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('$0.01'::text AS money), CAST('-0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('-$0.05'::text AS money), CAST('-0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('$1.00'::text AS money), CAST('-0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('$1,234,567.89'::text AS money), CAST('-0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-0'::text AS real)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt4(CAST('$0.00'::text AS money), CAST('1.5'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_div_flt4(CAST('$0.01'::text AS money), CAST('1.5'::text AS real)) AS text)	$0.01
+SELECT CAST(cash_div_flt4(CAST('-$0.05'::text AS money), CAST('1.5'::text AS real)) AS text)	-$0.03
+SELECT CAST(cash_div_flt4(CAST('$1.00'::text AS money), CAST('1.5'::text AS real)) AS text)	$0.67
+SELECT CAST(cash_div_flt4(CAST('$1,234,567.89'::text AS money), CAST('1.5'::text AS real)) AS text)	$823,045.26
+SELECT CAST(cash_div_flt4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1.5'::text AS real)) AS text)	$61,489,146,912,365,168.64
+SELECT CAST(cash_div_flt4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1.5'::text AS real)) AS text)	-$61,489,146,912,365,168.64
+SELECT CAST(cash_div_flt4(CAST('$0.00'::text AS money), CAST('-2.25'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_div_flt4(CAST('$0.01'::text AS money), CAST('-2.25'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_div_flt4(CAST('-$0.05'::text AS money), CAST('-2.25'::text AS real)) AS text)	$0.02
+SELECT CAST(cash_div_flt4(CAST('$1.00'::text AS money), CAST('-2.25'::text AS real)) AS text)	-$0.44
+SELECT CAST(cash_div_flt4(CAST('$1,234,567.89'::text AS money), CAST('-2.25'::text AS real)) AS text)	-$548,696.84
+SELECT CAST(cash_div_flt4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-2.25'::text AS real)) AS text)	-$40,992,764,608,243,445.76
+SELECT CAST(cash_div_flt4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-2.25'::text AS real)) AS text)	$40,992,764,608,243,445.76
+SELECT CAST(cash_div_flt4(CAST('$0.00'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt4(CAST('$0.01'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt4(CAST('-$0.05'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt4(CAST('$1.00'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt4(CAST('$1,234,567.89'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt4(CAST('$0.00'::text AS money), CAST('-Infinity'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_div_flt4(CAST('$0.01'::text AS money), CAST('-Infinity'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_div_flt4(CAST('-$0.05'::text AS money), CAST('-Infinity'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_div_flt4(CAST('$1.00'::text AS money), CAST('-Infinity'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_div_flt4(CAST('$1,234,567.89'::text AS money), CAST('-Infinity'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_div_flt4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-Infinity'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_div_flt4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-Infinity'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_div_flt4(NULL::money, CAST('0'::text AS real)) AS text)	\\N
+SELECT CAST(cash_div_flt4(CAST('$0.00'::text AS money), NULL::real) AS text)	\\N
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('100'::text AS double precision)) AS text)	$12,345.68
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1000'::text AS double precision)) AS text)	$92,233,720,368,547.76
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('-1e300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-7.25'::text AS double precision)) AS text)	$12,721,892,464,627,276.80
+SELECT CAST(cash_div_flt8(CAST('$0.01'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$1.00'::text AS money), CAST('-0.5'::text AS double precision)) AS text)	-$2.00
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1.5'::text AS double precision)) AS text)	$61,489,146,912,365,168.64
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1000'::text AS double precision)) AS text)	-$92,233,720,368,547.76
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('0'::text AS double precision)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('0.5'::text AS double precision)) AS text)	-$0.10
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('1e300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('-Infinity'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('709'::text AS double precision)) AS text)	-$130,089,873,580,462.28
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1e300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-1e300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-1000'::text AS double precision)) AS text)	$92,233,720,368,547.76
+SELECT CAST(cash_div_flt8(CAST('$0.01'::text AS money), CAST('-1000'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('-1'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	-$36,893,488,147,419,105.28
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('1e-300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$0.01'::text AS money), CAST('3'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$1.00'::text AS money), CAST('2.5'::text AS double precision)) AS text)	$0.40
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-0.5'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('2.5'::text AS double precision)) AS text)	-$0.02
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('0.5'::text AS double precision)) AS text)	$2,469,135.78
+SELECT CAST(cash_div_flt8(CAST('$0.01'::text AS money), CAST('1'::text AS double precision)) AS text)	$0.01
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('709'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('1e-300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('1e-300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('10'::text AS double precision)) AS text)	-$9,223,372,036,854,776.32
+SELECT CAST(cash_div_flt8(CAST('$0.01'::text AS money), CAST('Infinity'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('NaN'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt8(CAST('$0.01'::text AS money), CAST('1'::text AS double precision)) AS text)	$0.01
+SELECT CAST(cash_div_flt8(CAST('$1.00'::text AS money), CAST('2.5'::text AS double precision)) AS text)	$0.40
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('1e-10'::text AS double precision)) AS text)	-$500,000,000.00
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('2.5'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('-0'::text AS double precision)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt8(CAST('$1.00'::text AS money), CAST('3'::text AS double precision)) AS text)	$0.33
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('10'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('-1e300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$0.01'::text AS money), CAST('3'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('0'::text AS double precision)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('-7.25'::text AS double precision)) AS text)	$0.01
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('0.5'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('-1e300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$0.01'::text AS money), CAST('10'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('3'::text AS double precision)) AS text)	$30,744,573,456,182,584.32
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('-Infinity'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$1.00'::text AS money), CAST('1000'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('1'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$0.01'::text AS money), CAST('1'::text AS double precision)) AS text)	$0.01
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('1'::text AS double precision)) AS text)	-$0.05
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('1000'::text AS double precision)) AS text)	$1,234.57
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	$36,893,488,147,419,105.28
+SELECT CAST(cash_div_flt8(CAST('$0.01'::text AS money), CAST('709'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$1.00'::text AS money), CAST('-1'::text AS double precision)) AS text)	-$1.00
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1e-10'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	$0.02
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('-1'::text AS double precision)) AS text)	-$1,234,567.89
+SELECT CAST(cash_div_flt8(CAST('$0.01'::text AS money), CAST('-1000'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('1e-10'::text AS double precision)) AS text)	-$500,000,000.00
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('0.5'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	$0.02
+SELECT CAST(cash_div_flt8(CAST('$1.00'::text AS money), CAST('-1000'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-1e300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('2.5'::text AS double precision)) AS text)	-$0.02
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('3'::text AS double precision)) AS text)	-$0.02
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-1e300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-0.5'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('-0.5'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('709'::text AS double precision)) AS text)	-$130,089,873,580,462.28
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('Infinity'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	-$36,893,488,147,419,105.28
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('709'::text AS double precision)) AS text)	-$130,089,873,580,462.28
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('Infinity'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-Infinity'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-1'::text AS double precision)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('-0.5'::text AS double precision)) AS text)	-$2,469,135.78
+SELECT CAST(cash_div_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('709'::text AS double precision)) AS text)	-$130,089,873,580,462.28
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('10'::text AS double precision)) AS text)	$9,223,372,036,854,776.32
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-0.5'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('-7.25'::text AS double precision)) AS text)	-$170,285.23
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('Infinity'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('1e300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('10'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('709'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1.5'::text AS double precision)) AS text)	$61,489,146,912,365,168.64
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('1e-300'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt8(CAST('$1.00'::text AS money), CAST('1'::text AS double precision)) AS text)	$1.00
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('Infinity'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$1.00'::text AS money), CAST('0.5'::text AS double precision)) AS text)	$2.00
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), CAST('100'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_div_flt8(CAST('$1.00'::text AS money), CAST('-0.5'::text AS double precision)) AS text)	-$2.00
+SELECT CAST(cash_div_flt8(CAST('-$0.05'::text AS money), CAST('1e-300'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt8(CAST('$1.00'::text AS money), CAST('-0'::text AS double precision)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_flt8(CAST('$0.01'::text AS money), CAST('1'::text AS double precision)) AS text)	$0.01
+SELECT CAST(cash_div_flt8(CAST('$1,234,567.89'::text AS money), CAST('100'::text AS double precision)) AS text)	$12,345.68
+SELECT CAST(cash_div_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('0.5'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_flt8(NULL::money, CAST('0'::text AS double precision)) AS text)	\\N
+SELECT CAST(cash_div_flt8(CAST('$0.00'::text AS money), NULL::double precision) AS text)	\\N
+SELECT CAST(cash_div_int2(CAST('$0.00'::text AS money), CAST('0'::text AS smallint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int2(CAST('$0.01'::text AS money), CAST('0'::text AS smallint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int2(CAST('-$0.05'::text AS money), CAST('0'::text AS smallint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int2(CAST('$1.00'::text AS money), CAST('0'::text AS smallint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int2(CAST('$1,234,567.89'::text AS money), CAST('0'::text AS smallint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int2(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('0'::text AS smallint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int2(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('0'::text AS smallint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int2(CAST('$0.00'::text AS money), CAST('1'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('$0.01'::text AS money), CAST('1'::text AS smallint)) AS text)	$0.01
+SELECT CAST(cash_div_int2(CAST('-$0.05'::text AS money), CAST('1'::text AS smallint)) AS text)	-$0.05
+SELECT CAST(cash_div_int2(CAST('$1.00'::text AS money), CAST('1'::text AS smallint)) AS text)	$1.00
+SELECT CAST(cash_div_int2(CAST('$1,234,567.89'::text AS money), CAST('1'::text AS smallint)) AS text)	$1,234,567.89
+SELECT CAST(cash_div_int2(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1'::text AS smallint)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cash_div_int2(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1'::text AS smallint)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cash_div_int2(CAST('$0.00'::text AS money), CAST('-7'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('$0.01'::text AS money), CAST('-7'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('-$0.05'::text AS money), CAST('-7'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('$1.00'::text AS money), CAST('-7'::text AS smallint)) AS text)	-$0.14
+SELECT CAST(cash_div_int2(CAST('$1,234,567.89'::text AS money), CAST('-7'::text AS smallint)) AS text)	-$176,366.84
+SELECT CAST(cash_div_int2(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-7'::text AS smallint)) AS text)	-$13,176,245,766,935,394.01
+SELECT CAST(cash_div_int2(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-7'::text AS smallint)) AS text)	$13,176,245,766,935,394.01
+SELECT CAST(cash_div_int2(CAST('$0.00'::text AS money), CAST('12'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('$0.01'::text AS money), CAST('12'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('-$0.05'::text AS money), CAST('12'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('$1.00'::text AS money), CAST('12'::text AS smallint)) AS text)	$0.08
+SELECT CAST(cash_div_int2(CAST('$1,234,567.89'::text AS money), CAST('12'::text AS smallint)) AS text)	$102,880.65
+SELECT CAST(cash_div_int2(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('12'::text AS smallint)) AS text)	$7,686,143,364,045,646.50
+SELECT CAST(cash_div_int2(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('12'::text AS smallint)) AS text)	-$7,686,143,364,045,646.50
+SELECT CAST(cash_div_int2(CAST('$0.00'::text AS money), CAST('32767'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('$0.01'::text AS money), CAST('32767'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('-$0.05'::text AS money), CAST('32767'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('$1.00'::text AS money), CAST('32767'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('$1,234,567.89'::text AS money), CAST('32767'::text AS smallint)) AS text)	$37.67
+SELECT CAST(cash_div_int2(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('32767'::text AS smallint)) AS text)	$2,814,835,669,074.00
+SELECT CAST(cash_div_int2(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('32767'::text AS smallint)) AS text)	-$2,814,835,669,074.00
+SELECT CAST(cash_div_int2(CAST('$0.00'::text AS money), CAST('-32768'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('$0.01'::text AS money), CAST('-32768'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('-$0.05'::text AS money), CAST('-32768'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('$1.00'::text AS money), CAST('-32768'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_div_int2(CAST('$1,234,567.89'::text AS money), CAST('-32768'::text AS smallint)) AS text)	-$37.67
+SELECT CAST(cash_div_int2(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-32768'::text AS smallint)) AS text)	-$2,814,749,767,106.55
+SELECT CAST(cash_div_int2(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-32768'::text AS smallint)) AS text)	$2,814,749,767,106.56
+SELECT CAST(cash_div_int2(NULL::money, CAST('0'::text AS smallint)) AS text)	\\N
+SELECT CAST(cash_div_int2(CAST('$0.00'::text AS money), NULL::smallint) AS text)	\\N
+SELECT CAST(cash_div_int4(CAST('$0.00'::text AS money), CAST('0'::text AS integer)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int4(CAST('$0.01'::text AS money), CAST('0'::text AS integer)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int4(CAST('-$0.05'::text AS money), CAST('0'::text AS integer)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int4(CAST('$1.00'::text AS money), CAST('0'::text AS integer)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int4(CAST('$1,234,567.89'::text AS money), CAST('0'::text AS integer)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('0'::text AS integer)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('0'::text AS integer)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int4(CAST('$0.00'::text AS money), CAST('1'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$0.01'::text AS money), CAST('1'::text AS integer)) AS text)	$0.01
+SELECT CAST(cash_div_int4(CAST('-$0.05'::text AS money), CAST('1'::text AS integer)) AS text)	-$0.05
+SELECT CAST(cash_div_int4(CAST('$1.00'::text AS money), CAST('1'::text AS integer)) AS text)	$1.00
+SELECT CAST(cash_div_int4(CAST('$1,234,567.89'::text AS money), CAST('1'::text AS integer)) AS text)	$1,234,567.89
+SELECT CAST(cash_div_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1'::text AS integer)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cash_div_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1'::text AS integer)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cash_div_int4(CAST('$0.00'::text AS money), CAST('2'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$0.01'::text AS money), CAST('2'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('-$0.05'::text AS money), CAST('2'::text AS integer)) AS text)	-$0.02
+SELECT CAST(cash_div_int4(CAST('$1.00'::text AS money), CAST('2'::text AS integer)) AS text)	$0.50
+SELECT CAST(cash_div_int4(CAST('$1,234,567.89'::text AS money), CAST('2'::text AS integer)) AS text)	$617,283.94
+SELECT CAST(cash_div_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('2'::text AS integer)) AS text)	$46,116,860,184,273,879.03
+SELECT CAST(cash_div_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('2'::text AS integer)) AS text)	-$46,116,860,184,273,879.04
+SELECT CAST(cash_div_int4(CAST('$0.00'::text AS money), CAST('3'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$0.01'::text AS money), CAST('3'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('-$0.05'::text AS money), CAST('3'::text AS integer)) AS text)	-$0.01
+SELECT CAST(cash_div_int4(CAST('$1.00'::text AS money), CAST('3'::text AS integer)) AS text)	$0.33
+SELECT CAST(cash_div_int4(CAST('$1,234,567.89'::text AS money), CAST('3'::text AS integer)) AS text)	$411,522.63
+SELECT CAST(cash_div_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('3'::text AS integer)) AS text)	$30,744,573,456,182,586.02
+SELECT CAST(cash_div_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('3'::text AS integer)) AS text)	-$30,744,573,456,182,586.02
+SELECT CAST(cash_div_int4(CAST('$0.00'::text AS money), CAST('-1'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$0.01'::text AS money), CAST('-1'::text AS integer)) AS text)	-$0.01
+SELECT CAST(cash_div_int4(CAST('-$0.05'::text AS money), CAST('-1'::text AS integer)) AS text)	$0.05
+SELECT CAST(cash_div_int4(CAST('$1.00'::text AS money), CAST('-1'::text AS integer)) AS text)	-$1.00
+SELECT CAST(cash_div_int4(CAST('$1,234,567.89'::text AS money), CAST('-1'::text AS integer)) AS text)	-$1,234,567.89
+SELECT CAST(cash_div_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-1'::text AS integer)) AS text)	-$92,233,720,368,547,758.07
+SELECT CAST(cash_div_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-1'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_div_int4(CAST('$0.00'::text AS money), CAST('-2'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$0.01'::text AS money), CAST('-2'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('-$0.05'::text AS money), CAST('-2'::text AS integer)) AS text)	$0.02
+SELECT CAST(cash_div_int4(CAST('$1.00'::text AS money), CAST('-2'::text AS integer)) AS text)	-$0.50
+SELECT CAST(cash_div_int4(CAST('$1,234,567.89'::text AS money), CAST('-2'::text AS integer)) AS text)	-$617,283.94
+SELECT CAST(cash_div_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-2'::text AS integer)) AS text)	-$46,116,860,184,273,879.03
+SELECT CAST(cash_div_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-2'::text AS integer)) AS text)	$46,116,860,184,273,879.04
+SELECT CAST(cash_div_int4(CAST('$0.00'::text AS money), CAST('6'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$0.01'::text AS money), CAST('6'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('-$0.05'::text AS money), CAST('6'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$1.00'::text AS money), CAST('6'::text AS integer)) AS text)	$0.16
+SELECT CAST(cash_div_int4(CAST('$1,234,567.89'::text AS money), CAST('6'::text AS integer)) AS text)	$205,761.31
+SELECT CAST(cash_div_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('6'::text AS integer)) AS text)	$15,372,286,728,091,293.01
+SELECT CAST(cash_div_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('6'::text AS integer)) AS text)	-$15,372,286,728,091,293.01
+SELECT CAST(cash_div_int4(CAST('$0.00'::text AS money), CAST('10'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$0.01'::text AS money), CAST('10'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('-$0.05'::text AS money), CAST('10'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$1.00'::text AS money), CAST('10'::text AS integer)) AS text)	$0.10
+SELECT CAST(cash_div_int4(CAST('$1,234,567.89'::text AS money), CAST('10'::text AS integer)) AS text)	$123,456.78
+SELECT CAST(cash_div_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('10'::text AS integer)) AS text)	$9,223,372,036,854,775.80
+SELECT CAST(cash_div_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('10'::text AS integer)) AS text)	-$9,223,372,036,854,775.80
+SELECT CAST(cash_div_int4(CAST('$0.00'::text AS money), CAST('2147483647'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$0.01'::text AS money), CAST('2147483647'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('-$0.05'::text AS money), CAST('2147483647'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$1.00'::text AS money), CAST('2147483647'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$1,234,567.89'::text AS money), CAST('2147483647'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('2147483647'::text AS integer)) AS text)	$42,949,672.98
+SELECT CAST(cash_div_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('2147483647'::text AS integer)) AS text)	-$42,949,672.98
+SELECT CAST(cash_div_int4(CAST('$0.00'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$0.01'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('-$0.05'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$1.00'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$1,234,567.89'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_div_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	-$42,949,672.95
+SELECT CAST(cash_div_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	$42,949,672.96
+SELECT CAST(cash_div_int4(NULL::money, CAST('0'::text AS integer)) AS text)	\\N
+SELECT CAST(cash_div_int4(CAST('$0.00'::text AS money), NULL::integer) AS text)	\\N
+SELECT CAST(cash_div_int8(CAST('$0.00'::text AS money), CAST('0'::text AS bigint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int8(CAST('$0.01'::text AS money), CAST('0'::text AS bigint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int8(CAST('-$0.05'::text AS money), CAST('0'::text AS bigint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int8(CAST('$1.00'::text AS money), CAST('0'::text AS bigint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int8(CAST('$1,234,567.89'::text AS money), CAST('0'::text AS bigint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('0'::text AS bigint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('0'::text AS bigint)) AS text)	ERROR 22012 division by zero
+SELECT CAST(cash_div_int8(CAST('$0.00'::text AS money), CAST('1'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$0.01'::text AS money), CAST('1'::text AS bigint)) AS text)	$0.01
+SELECT CAST(cash_div_int8(CAST('-$0.05'::text AS money), CAST('1'::text AS bigint)) AS text)	-$0.05
+SELECT CAST(cash_div_int8(CAST('$1.00'::text AS money), CAST('1'::text AS bigint)) AS text)	$1.00
+SELECT CAST(cash_div_int8(CAST('$1,234,567.89'::text AS money), CAST('1'::text AS bigint)) AS text)	$1,234,567.89
+SELECT CAST(cash_div_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1'::text AS bigint)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cash_div_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1'::text AS bigint)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cash_div_int8(CAST('$0.00'::text AS money), CAST('5'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$0.01'::text AS money), CAST('5'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('-$0.05'::text AS money), CAST('5'::text AS bigint)) AS text)	-$0.01
+SELECT CAST(cash_div_int8(CAST('$1.00'::text AS money), CAST('5'::text AS bigint)) AS text)	$0.20
+SELECT CAST(cash_div_int8(CAST('$1,234,567.89'::text AS money), CAST('5'::text AS bigint)) AS text)	$246,913.57
+SELECT CAST(cash_div_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('5'::text AS bigint)) AS text)	$18,446,744,073,709,551.61
+SELECT CAST(cash_div_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('5'::text AS bigint)) AS text)	-$18,446,744,073,709,551.61
+SELECT CAST(cash_div_int8(CAST('$0.00'::text AS money), CAST('7'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$0.01'::text AS money), CAST('7'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('-$0.05'::text AS money), CAST('7'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$1.00'::text AS money), CAST('7'::text AS bigint)) AS text)	$0.14
+SELECT CAST(cash_div_int8(CAST('$1,234,567.89'::text AS money), CAST('7'::text AS bigint)) AS text)	$176,366.84
+SELECT CAST(cash_div_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('7'::text AS bigint)) AS text)	$13,176,245,766,935,394.01
+SELECT CAST(cash_div_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('7'::text AS bigint)) AS text)	-$13,176,245,766,935,394.01
+SELECT CAST(cash_div_int8(CAST('$0.00'::text AS money), CAST('-6'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$0.01'::text AS money), CAST('-6'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('-$0.05'::text AS money), CAST('-6'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$1.00'::text AS money), CAST('-6'::text AS bigint)) AS text)	-$0.16
+SELECT CAST(cash_div_int8(CAST('$1,234,567.89'::text AS money), CAST('-6'::text AS bigint)) AS text)	-$205,761.31
+SELECT CAST(cash_div_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-6'::text AS bigint)) AS text)	-$15,372,286,728,091,293.01
+SELECT CAST(cash_div_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-6'::text AS bigint)) AS text)	$15,372,286,728,091,293.01
+SELECT CAST(cash_div_int8(CAST('$0.00'::text AS money), CAST('33'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$0.01'::text AS money), CAST('33'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('-$0.05'::text AS money), CAST('33'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$1.00'::text AS money), CAST('33'::text AS bigint)) AS text)	$0.03
+SELECT CAST(cash_div_int8(CAST('$1,234,567.89'::text AS money), CAST('33'::text AS bigint)) AS text)	$37,411.14
+SELECT CAST(cash_div_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('33'::text AS bigint)) AS text)	$2,794,961,223,289,326.00
+SELECT CAST(cash_div_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('33'::text AS bigint)) AS text)	-$2,794,961,223,289,326.00
+SELECT CAST(cash_div_int8(CAST('$0.00'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$0.01'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('-$0.05'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$1.00'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$1,234,567.89'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	$21,474,836.47
+SELECT CAST(cash_div_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	-$21,474,836.48
+SELECT CAST(cash_div_int8(CAST('$0.00'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$0.01'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('-$0.05'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$1.00'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$1,234,567.89'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	$0.01
+SELECT CAST(cash_div_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	-$0.01
+SELECT CAST(cash_div_int8(CAST('$0.00'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$0.01'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('-$0.05'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$1.00'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$1,234,567.89'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_div_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	$0.01
+SELECT CAST(cash_div_int8(NULL::money, CAST('0'::text AS bigint)) AS text)	\\N
+SELECT CAST(cash_div_int8(CAST('$0.00'::text AS money), NULL::bigint) AS text)	\\N
+SELECT CAST(cash_mi(CAST('$0.00'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(cash_mi(CAST('$0.01'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.01
+SELECT CAST(cash_mi(CAST('-$0.05'::text AS money), CAST('$0.00'::text AS money)) AS text)	-$0.05
+SELECT CAST(cash_mi(CAST('$1.00'::text AS money), CAST('$0.00'::text AS money)) AS text)	$1.00
+SELECT CAST(cash_mi(CAST('$1,234,567.89'::text AS money), CAST('$0.00'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cash_mi(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$0.00'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cash_mi(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$0.00'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cash_mi(CAST('$0.00'::text AS money), CAST('$0.01'::text AS money)) AS text)	-$0.01
+SELECT CAST(cash_mi(CAST('$0.01'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.00
+SELECT CAST(cash_mi(CAST('-$0.05'::text AS money), CAST('$0.01'::text AS money)) AS text)	-$0.06
+SELECT CAST(cash_mi(CAST('$1.00'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.99
+SELECT CAST(cash_mi(CAST('$1,234,567.89'::text AS money), CAST('$0.01'::text AS money)) AS text)	$1,234,567.88
+SELECT CAST(cash_mi(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$0.01'::text AS money)) AS text)	$92,233,720,368,547,758.06
+SELECT CAST(cash_mi(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$0.01'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mi(CAST('$0.00'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$0.05
+SELECT CAST(cash_mi(CAST('$0.01'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$0.06
+SELECT CAST(cash_mi(CAST('-$0.05'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$0.00
+SELECT CAST(cash_mi(CAST('$1.00'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$1.05
+SELECT CAST(cash_mi(CAST('$1,234,567.89'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$1,234,567.94
+SELECT CAST(cash_mi(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-$0.05'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mi(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$92,233,720,368,547,758.03
+SELECT CAST(cash_mi(CAST('$0.00'::text AS money), CAST('$1.00'::text AS money)) AS text)	-$1.00
+SELECT CAST(cash_mi(CAST('$0.01'::text AS money), CAST('$1.00'::text AS money)) AS text)	-$0.99
+SELECT CAST(cash_mi(CAST('-$0.05'::text AS money), CAST('$1.00'::text AS money)) AS text)	-$1.05
+SELECT CAST(cash_mi(CAST('$1.00'::text AS money), CAST('$1.00'::text AS money)) AS text)	$0.00
+SELECT CAST(cash_mi(CAST('$1,234,567.89'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1,234,566.89
+SELECT CAST(cash_mi(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$1.00'::text AS money)) AS text)	$92,233,720,368,547,757.07
+SELECT CAST(cash_mi(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$1.00'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mi(CAST('$0.00'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	-$1,234,567.89
+SELECT CAST(cash_mi(CAST('$0.01'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	-$1,234,567.88
+SELECT CAST(cash_mi(CAST('-$0.05'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	-$1,234,567.94
+SELECT CAST(cash_mi(CAST('$1.00'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	-$1,234,566.89
+SELECT CAST(cash_mi(CAST('$1,234,567.89'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$0.00
+SELECT CAST(cash_mi(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$92,233,720,367,313,190.18
+SELECT CAST(cash_mi(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mi(CAST('$0.00'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	-$92,233,720,368,547,758.07
+SELECT CAST(cash_mi(CAST('$0.01'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	-$92,233,720,368,547,758.06
+SELECT CAST(cash_mi(CAST('-$0.05'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mi(CAST('$1.00'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	-$92,233,720,368,547,757.07
+SELECT CAST(cash_mi(CAST('$1,234,567.89'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	-$92,233,720,367,313,190.18
+SELECT CAST(cash_mi(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$0.00
+SELECT CAST(cash_mi(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mi(CAST('$0.00'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mi(CAST('$0.01'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mi(CAST('-$0.05'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$92,233,720,368,547,758.03
+SELECT CAST(cash_mi(CAST('$1.00'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mi(CAST('$1,234,567.89'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mi(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mi(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$0.00
+SELECT CAST(cash_mi(NULL::money, CAST('$0.00'::text AS money)) AS text)	\\N
+SELECT CAST(cash_mi(CAST('$0.00'::text AS money), NULL::money) AS text)	\\N
+SELECT CAST(cash_mul_flt4(CAST('$0.00'::text AS money), CAST('0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('$0.01'::text AS money), CAST('0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('-$0.05'::text AS money), CAST('0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('$1.00'::text AS money), CAST('0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('$1,234,567.89'::text AS money), CAST('0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('$0.00'::text AS money), CAST('-0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('$0.01'::text AS money), CAST('-0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('-$0.05'::text AS money), CAST('-0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('$1.00'::text AS money), CAST('-0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('$1,234,567.89'::text AS money), CAST('-0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-0'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('$0.00'::text AS money), CAST('1.5'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('$0.01'::text AS money), CAST('1.5'::text AS real)) AS text)	$0.02
+SELECT CAST(cash_mul_flt4(CAST('-$0.05'::text AS money), CAST('1.5'::text AS real)) AS text)	-$0.08
+SELECT CAST(cash_mul_flt4(CAST('$1.00'::text AS money), CAST('1.5'::text AS real)) AS text)	$1.50
+SELECT CAST(cash_mul_flt4(CAST('$1,234,567.89'::text AS money), CAST('1.5'::text AS real)) AS text)	$1,851,851.84
+SELECT CAST(cash_mul_flt4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1.5'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1.5'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('$0.00'::text AS money), CAST('-2.25'::text AS real)) AS text)	$0.00
+SELECT CAST(cash_mul_flt4(CAST('$0.01'::text AS money), CAST('-2.25'::text AS real)) AS text)	-$0.02
+SELECT CAST(cash_mul_flt4(CAST('-$0.05'::text AS money), CAST('-2.25'::text AS real)) AS text)	$0.11
+SELECT CAST(cash_mul_flt4(CAST('$1.00'::text AS money), CAST('-2.25'::text AS real)) AS text)	-$2.25
+SELECT CAST(cash_mul_flt4(CAST('$1,234,567.89'::text AS money), CAST('-2.25'::text AS real)) AS text)	-$2,777,777.75
+SELECT CAST(cash_mul_flt4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-2.25'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-2.25'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('$0.00'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('$0.01'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('-$0.05'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('$1.00'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('$1,234,567.89'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('NaN'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('$0.00'::text AS money), CAST('-Infinity'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('$0.01'::text AS money), CAST('-Infinity'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('-$0.05'::text AS money), CAST('-Infinity'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('$1.00'::text AS money), CAST('-Infinity'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('$1,234,567.89'::text AS money), CAST('-Infinity'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-Infinity'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-Infinity'::text AS real)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt4(NULL::money, CAST('0'::text AS real)) AS text)	\\N
+SELECT CAST(cash_mul_flt4(CAST('$0.00'::text AS money), NULL::real) AS text)	\\N
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('-1'::text AS double precision)) AS text)	$0.05
+SELECT CAST(cash_mul_flt8(CAST('$0.01'::text AS money), CAST('1e300'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$0.01'::text AS money), CAST('-7.25'::text AS double precision)) AS text)	-$0.07
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('0.5'::text AS double precision)) AS text)	$0.50
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('1'::text AS double precision)) AS text)	$1.00
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('100'::text AS double precision)) AS text)	$100.00
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1e300'::text AS double precision)) AS text)	ERROR 22003 value out of range: overflow
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-1e300'::text AS double precision)) AS text)	ERROR 22003 value out of range: overflow
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('-7.25'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1000'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	-$2.50
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1000'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	-$2.50
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('1'::text AS double precision)) AS text)	$1,234,567.89
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('1'::text AS double precision)) AS text)	-$0.05
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('10'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('1e-10'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1000'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('100'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('NaN'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('1.5'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('1e-300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('709'::text AS double precision)) AS text)	$709.00
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('1e-10'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('1.5'::text AS double precision)) AS text)	$1,851,851.84
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('-7.25'::text AS double precision)) AS text)	$0.36
+SELECT CAST(cash_mul_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1.5'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('1e300'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('2.5'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('3'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('1000'::text AS double precision)) AS text)	$1,234,567,890.00
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('-1'::text AS double precision)) AS text)	-$1.00
+SELECT CAST(cash_mul_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('0.5'::text AS double precision)) AS text)	-$46,116,860,184,273,879.04
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('0.5'::text AS double precision)) AS text)	$617,283.94
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$0.01'::text AS money), CAST('1'::text AS double precision)) AS text)	$0.01
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('1e-300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('NaN'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('-Infinity'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1000'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('1'::text AS double precision)) AS text)	$1.00
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('-Infinity'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('-1e300'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('1'::text AS double precision)) AS text)	-$0.05
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('-1000'::text AS double precision)) AS text)	$50.00
+SELECT CAST(cash_mul_flt8(CAST('$0.01'::text AS money), CAST('-1000'::text AS double precision)) AS text)	-$10.00
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('NaN'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-1'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('0'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('-7.25'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('-0.5'::text AS double precision)) AS text)	-$617,283.94
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('0'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$0.01'::text AS money), CAST('-0'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$0.01'::text AS money), CAST('1'::text AS double precision)) AS text)	$0.01
+SELECT CAST(cash_mul_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('100'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('10'::text AS double precision)) AS text)	$12,345,678.90
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	$0.12
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('1e-10'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-1e300'::text AS double precision)) AS text)	ERROR 22003 value out of range: overflow
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('-7.25'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('-7.25'::text AS double precision)) AS text)	-$7.25
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('-7.25'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('1e300'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$0.01'::text AS money), CAST('3'::text AS double precision)) AS text)	$0.03
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('1e-300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$0.01'::text AS money), CAST('-1000'::text AS double precision)) AS text)	-$10.00
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	-$3,086,419.72
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('-Infinity'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('0'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-7.25'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('-Infinity'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('Infinity'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('1.5'::text AS double precision)) AS text)	$1.50
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1e-300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$0.01'::text AS money), CAST('1.5'::text AS double precision)) AS text)	$0.02
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('-1e300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('1e-300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$0.01'::text AS money), CAST('-2.5'::text AS double precision)) AS text)	-$0.02
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('2.5'::text AS double precision)) AS text)	$2.50
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('Infinity'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('-Infinity'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('0.5'::text AS double precision)) AS text)	$46,116,860,184,273,879.04
+SELECT CAST(cash_mul_flt8(CAST('$0.01'::text AS money), CAST('-1'::text AS double precision)) AS text)	-$0.01
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('1.5'::text AS double precision)) AS text)	$1,851,851.84
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('3'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$0.01'::text AS money), CAST('2.5'::text AS double precision)) AS text)	$0.02
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('100'::text AS double precision)) AS text)	$123,456,789.00
+SELECT CAST(cash_mul_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('NaN'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('NaN'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('0'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('-$0.05'::text AS money), CAST('-0.5'::text AS double precision)) AS text)	$0.02
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1e-300'::text AS double precision)) AS text)	$0.00
+SELECT CAST(cash_mul_flt8(CAST('$1.00'::text AS money), CAST('3'::text AS double precision)) AS text)	$3.00
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), CAST('NaN'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1e-10'::text AS double precision)) AS text)	-$9,223,372.04
+SELECT CAST(cash_mul_flt8(CAST('$1,234,567.89'::text AS money), CAST('1e300'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-Infinity'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('10'::text AS double precision)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_flt8(NULL::money, CAST('0'::text AS double precision)) AS text)	\\N
+SELECT CAST(cash_mul_flt8(CAST('$0.00'::text AS money), NULL::double precision) AS text)	\\N
+SELECT CAST(cash_mul_int2(CAST('$0.00'::text AS money), CAST('0'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_mul_int2(CAST('$0.01'::text AS money), CAST('0'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_mul_int2(CAST('-$0.05'::text AS money), CAST('0'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_mul_int2(CAST('$1.00'::text AS money), CAST('0'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_mul_int2(CAST('$1,234,567.89'::text AS money), CAST('0'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_mul_int2(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('0'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_mul_int2(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('0'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_mul_int2(CAST('$0.00'::text AS money), CAST('1'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_mul_int2(CAST('$0.01'::text AS money), CAST('1'::text AS smallint)) AS text)	$0.01
+SELECT CAST(cash_mul_int2(CAST('-$0.05'::text AS money), CAST('1'::text AS smallint)) AS text)	-$0.05
+SELECT CAST(cash_mul_int2(CAST('$1.00'::text AS money), CAST('1'::text AS smallint)) AS text)	$1.00
+SELECT CAST(cash_mul_int2(CAST('$1,234,567.89'::text AS money), CAST('1'::text AS smallint)) AS text)	$1,234,567.89
+SELECT CAST(cash_mul_int2(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1'::text AS smallint)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cash_mul_int2(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1'::text AS smallint)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cash_mul_int2(CAST('$0.00'::text AS money), CAST('-7'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_mul_int2(CAST('$0.01'::text AS money), CAST('-7'::text AS smallint)) AS text)	-$0.07
+SELECT CAST(cash_mul_int2(CAST('-$0.05'::text AS money), CAST('-7'::text AS smallint)) AS text)	$0.35
+SELECT CAST(cash_mul_int2(CAST('$1.00'::text AS money), CAST('-7'::text AS smallint)) AS text)	-$7.00
+SELECT CAST(cash_mul_int2(CAST('$1,234,567.89'::text AS money), CAST('-7'::text AS smallint)) AS text)	-$8,641,975.23
+SELECT CAST(cash_mul_int2(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-7'::text AS smallint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int2(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-7'::text AS smallint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int2(CAST('$0.00'::text AS money), CAST('12'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_mul_int2(CAST('$0.01'::text AS money), CAST('12'::text AS smallint)) AS text)	$0.12
+SELECT CAST(cash_mul_int2(CAST('-$0.05'::text AS money), CAST('12'::text AS smallint)) AS text)	-$0.60
+SELECT CAST(cash_mul_int2(CAST('$1.00'::text AS money), CAST('12'::text AS smallint)) AS text)	$12.00
+SELECT CAST(cash_mul_int2(CAST('$1,234,567.89'::text AS money), CAST('12'::text AS smallint)) AS text)	$14,814,814.68
+SELECT CAST(cash_mul_int2(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('12'::text AS smallint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int2(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('12'::text AS smallint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int2(CAST('$0.00'::text AS money), CAST('32767'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_mul_int2(CAST('$0.01'::text AS money), CAST('32767'::text AS smallint)) AS text)	$327.67
+SELECT CAST(cash_mul_int2(CAST('-$0.05'::text AS money), CAST('32767'::text AS smallint)) AS text)	-$1,638.35
+SELECT CAST(cash_mul_int2(CAST('$1.00'::text AS money), CAST('32767'::text AS smallint)) AS text)	$32,767.00
+SELECT CAST(cash_mul_int2(CAST('$1,234,567.89'::text AS money), CAST('32767'::text AS smallint)) AS text)	$40,453,086,051.63
+SELECT CAST(cash_mul_int2(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('32767'::text AS smallint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int2(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('32767'::text AS smallint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int2(CAST('$0.00'::text AS money), CAST('-32768'::text AS smallint)) AS text)	$0.00
+SELECT CAST(cash_mul_int2(CAST('$0.01'::text AS money), CAST('-32768'::text AS smallint)) AS text)	-$327.68
+SELECT CAST(cash_mul_int2(CAST('-$0.05'::text AS money), CAST('-32768'::text AS smallint)) AS text)	$1,638.40
+SELECT CAST(cash_mul_int2(CAST('$1.00'::text AS money), CAST('-32768'::text AS smallint)) AS text)	-$32,768.00
+SELECT CAST(cash_mul_int2(CAST('$1,234,567.89'::text AS money), CAST('-32768'::text AS smallint)) AS text)	-$40,454,320,619.52
+SELECT CAST(cash_mul_int2(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-32768'::text AS smallint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int2(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-32768'::text AS smallint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int2(NULL::money, CAST('0'::text AS smallint)) AS text)	\\N
+SELECT CAST(cash_mul_int2(CAST('$0.00'::text AS money), NULL::smallint) AS text)	\\N
+SELECT CAST(cash_mul_int4(CAST('$0.00'::text AS money), CAST('0'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$0.01'::text AS money), CAST('0'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('-$0.05'::text AS money), CAST('0'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$1.00'::text AS money), CAST('0'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$1,234,567.89'::text AS money), CAST('0'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('0'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('0'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$0.00'::text AS money), CAST('1'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$0.01'::text AS money), CAST('1'::text AS integer)) AS text)	$0.01
+SELECT CAST(cash_mul_int4(CAST('-$0.05'::text AS money), CAST('1'::text AS integer)) AS text)	-$0.05
+SELECT CAST(cash_mul_int4(CAST('$1.00'::text AS money), CAST('1'::text AS integer)) AS text)	$1.00
+SELECT CAST(cash_mul_int4(CAST('$1,234,567.89'::text AS money), CAST('1'::text AS integer)) AS text)	$1,234,567.89
+SELECT CAST(cash_mul_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1'::text AS integer)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cash_mul_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1'::text AS integer)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cash_mul_int4(CAST('$0.00'::text AS money), CAST('2'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$0.01'::text AS money), CAST('2'::text AS integer)) AS text)	$0.02
+SELECT CAST(cash_mul_int4(CAST('-$0.05'::text AS money), CAST('2'::text AS integer)) AS text)	-$0.10
+SELECT CAST(cash_mul_int4(CAST('$1.00'::text AS money), CAST('2'::text AS integer)) AS text)	$2.00
+SELECT CAST(cash_mul_int4(CAST('$1,234,567.89'::text AS money), CAST('2'::text AS integer)) AS text)	$2,469,135.78
+SELECT CAST(cash_mul_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('2'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('2'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('$0.00'::text AS money), CAST('3'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$0.01'::text AS money), CAST('3'::text AS integer)) AS text)	$0.03
+SELECT CAST(cash_mul_int4(CAST('-$0.05'::text AS money), CAST('3'::text AS integer)) AS text)	-$0.15
+SELECT CAST(cash_mul_int4(CAST('$1.00'::text AS money), CAST('3'::text AS integer)) AS text)	$3.00
+SELECT CAST(cash_mul_int4(CAST('$1,234,567.89'::text AS money), CAST('3'::text AS integer)) AS text)	$3,703,703.67
+SELECT CAST(cash_mul_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('3'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('3'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('$0.00'::text AS money), CAST('-1'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$0.01'::text AS money), CAST('-1'::text AS integer)) AS text)	-$0.01
+SELECT CAST(cash_mul_int4(CAST('-$0.05'::text AS money), CAST('-1'::text AS integer)) AS text)	$0.05
+SELECT CAST(cash_mul_int4(CAST('$1.00'::text AS money), CAST('-1'::text AS integer)) AS text)	-$1.00
+SELECT CAST(cash_mul_int4(CAST('$1,234,567.89'::text AS money), CAST('-1'::text AS integer)) AS text)	-$1,234,567.89
+SELECT CAST(cash_mul_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-1'::text AS integer)) AS text)	-$92,233,720,368,547,758.07
+SELECT CAST(cash_mul_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-1'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('$0.00'::text AS money), CAST('-2'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$0.01'::text AS money), CAST('-2'::text AS integer)) AS text)	-$0.02
+SELECT CAST(cash_mul_int4(CAST('-$0.05'::text AS money), CAST('-2'::text AS integer)) AS text)	$0.10
+SELECT CAST(cash_mul_int4(CAST('$1.00'::text AS money), CAST('-2'::text AS integer)) AS text)	-$2.00
+SELECT CAST(cash_mul_int4(CAST('$1,234,567.89'::text AS money), CAST('-2'::text AS integer)) AS text)	-$2,469,135.78
+SELECT CAST(cash_mul_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-2'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-2'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('$0.00'::text AS money), CAST('6'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$0.01'::text AS money), CAST('6'::text AS integer)) AS text)	$0.06
+SELECT CAST(cash_mul_int4(CAST('-$0.05'::text AS money), CAST('6'::text AS integer)) AS text)	-$0.30
+SELECT CAST(cash_mul_int4(CAST('$1.00'::text AS money), CAST('6'::text AS integer)) AS text)	$6.00
+SELECT CAST(cash_mul_int4(CAST('$1,234,567.89'::text AS money), CAST('6'::text AS integer)) AS text)	$7,407,407.34
+SELECT CAST(cash_mul_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('6'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('6'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('$0.00'::text AS money), CAST('10'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$0.01'::text AS money), CAST('10'::text AS integer)) AS text)	$0.10
+SELECT CAST(cash_mul_int4(CAST('-$0.05'::text AS money), CAST('10'::text AS integer)) AS text)	-$0.50
+SELECT CAST(cash_mul_int4(CAST('$1.00'::text AS money), CAST('10'::text AS integer)) AS text)	$10.00
+SELECT CAST(cash_mul_int4(CAST('$1,234,567.89'::text AS money), CAST('10'::text AS integer)) AS text)	$12,345,678.90
+SELECT CAST(cash_mul_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('10'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('10'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('$0.00'::text AS money), CAST('2147483647'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$0.01'::text AS money), CAST('2147483647'::text AS integer)) AS text)	$21,474,836.47
+SELECT CAST(cash_mul_int4(CAST('-$0.05'::text AS money), CAST('2147483647'::text AS integer)) AS text)	-$107,374,182.35
+SELECT CAST(cash_mul_int4(CAST('$1.00'::text AS money), CAST('2147483647'::text AS integer)) AS text)	$2,147,483,647.00
+SELECT CAST(cash_mul_int4(CAST('$1,234,567.89'::text AS money), CAST('2147483647'::text AS integer)) AS text)	$2,651,214,354,886,294.83
+SELECT CAST(cash_mul_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('2147483647'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('2147483647'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('$0.00'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	$0.00
+SELECT CAST(cash_mul_int4(CAST('$0.01'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	-$21,474,836.48
+SELECT CAST(cash_mul_int4(CAST('-$0.05'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	$107,374,182.40
+SELECT CAST(cash_mul_int4(CAST('$1.00'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	-$2,147,483,648.00
+SELECT CAST(cash_mul_int4(CAST('$1,234,567.89'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	-$2,651,214,356,120,862.72
+SELECT CAST(cash_mul_int4(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-2147483648'::text AS integer)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int4(NULL::money, CAST('0'::text AS integer)) AS text)	\\N
+SELECT CAST(cash_mul_int4(CAST('$0.00'::text AS money), NULL::integer) AS text)	\\N
+SELECT CAST(cash_mul_int8(CAST('$0.00'::text AS money), CAST('0'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$0.01'::text AS money), CAST('0'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('-$0.05'::text AS money), CAST('0'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$1.00'::text AS money), CAST('0'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$1,234,567.89'::text AS money), CAST('0'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('0'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('0'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$0.00'::text AS money), CAST('1'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$0.01'::text AS money), CAST('1'::text AS bigint)) AS text)	$0.01
+SELECT CAST(cash_mul_int8(CAST('-$0.05'::text AS money), CAST('1'::text AS bigint)) AS text)	-$0.05
+SELECT CAST(cash_mul_int8(CAST('$1.00'::text AS money), CAST('1'::text AS bigint)) AS text)	$1.00
+SELECT CAST(cash_mul_int8(CAST('$1,234,567.89'::text AS money), CAST('1'::text AS bigint)) AS text)	$1,234,567.89
+SELECT CAST(cash_mul_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('1'::text AS bigint)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cash_mul_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('1'::text AS bigint)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cash_mul_int8(CAST('$0.00'::text AS money), CAST('5'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$0.01'::text AS money), CAST('5'::text AS bigint)) AS text)	$0.05
+SELECT CAST(cash_mul_int8(CAST('-$0.05'::text AS money), CAST('5'::text AS bigint)) AS text)	-$0.25
+SELECT CAST(cash_mul_int8(CAST('$1.00'::text AS money), CAST('5'::text AS bigint)) AS text)	$5.00
+SELECT CAST(cash_mul_int8(CAST('$1,234,567.89'::text AS money), CAST('5'::text AS bigint)) AS text)	$6,172,839.45
+SELECT CAST(cash_mul_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('5'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('5'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('$0.00'::text AS money), CAST('7'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$0.01'::text AS money), CAST('7'::text AS bigint)) AS text)	$0.07
+SELECT CAST(cash_mul_int8(CAST('-$0.05'::text AS money), CAST('7'::text AS bigint)) AS text)	-$0.35
+SELECT CAST(cash_mul_int8(CAST('$1.00'::text AS money), CAST('7'::text AS bigint)) AS text)	$7.00
+SELECT CAST(cash_mul_int8(CAST('$1,234,567.89'::text AS money), CAST('7'::text AS bigint)) AS text)	$8,641,975.23
+SELECT CAST(cash_mul_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('7'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('7'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('$0.00'::text AS money), CAST('-6'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$0.01'::text AS money), CAST('-6'::text AS bigint)) AS text)	-$0.06
+SELECT CAST(cash_mul_int8(CAST('-$0.05'::text AS money), CAST('-6'::text AS bigint)) AS text)	$0.30
+SELECT CAST(cash_mul_int8(CAST('$1.00'::text AS money), CAST('-6'::text AS bigint)) AS text)	-$6.00
+SELECT CAST(cash_mul_int8(CAST('$1,234,567.89'::text AS money), CAST('-6'::text AS bigint)) AS text)	-$7,407,407.34
+SELECT CAST(cash_mul_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-6'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-6'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('$0.00'::text AS money), CAST('33'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$0.01'::text AS money), CAST('33'::text AS bigint)) AS text)	$0.33
+SELECT CAST(cash_mul_int8(CAST('-$0.05'::text AS money), CAST('33'::text AS bigint)) AS text)	-$1.65
+SELECT CAST(cash_mul_int8(CAST('$1.00'::text AS money), CAST('33'::text AS bigint)) AS text)	$33.00
+SELECT CAST(cash_mul_int8(CAST('$1,234,567.89'::text AS money), CAST('33'::text AS bigint)) AS text)	$40,740,740.37
+SELECT CAST(cash_mul_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('33'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('33'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('$0.00'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$0.01'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	$42,949,672.96
+SELECT CAST(cash_mul_int8(CAST('-$0.05'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	-$214,748,364.80
+SELECT CAST(cash_mul_int8(CAST('$1.00'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	$4,294,967,296.00
+SELECT CAST(cash_mul_int8(CAST('$1,234,567.89'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	$5,302,428,712,241,725.44
+SELECT CAST(cash_mul_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('4294967296'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('$0.00'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$0.01'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cash_mul_int8(CAST('-$0.05'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('$1.00'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('$1,234,567.89'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('9223372036854775807'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('$0.00'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	$0.00
+SELECT CAST(cash_mul_int8(CAST('$0.01'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cash_mul_int8(CAST('-$0.05'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('$1.00'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('$1,234,567.89'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-9223372036854775808'::text AS bigint)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_mul_int8(NULL::money, CAST('0'::text AS bigint)) AS text)	\\N
+SELECT CAST(cash_mul_int8(CAST('$0.00'::text AS money), NULL::bigint) AS text)	\\N
+SELECT CAST(cash_pl(CAST('$0.00'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(cash_pl(CAST('$0.01'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.01
+SELECT CAST(cash_pl(CAST('-$0.05'::text AS money), CAST('$0.00'::text AS money)) AS text)	-$0.05
+SELECT CAST(cash_pl(CAST('$1.00'::text AS money), CAST('$0.00'::text AS money)) AS text)	$1.00
+SELECT CAST(cash_pl(CAST('$1,234,567.89'::text AS money), CAST('$0.00'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cash_pl(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$0.00'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cash_pl(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$0.00'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cash_pl(CAST('$0.00'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.01
+SELECT CAST(cash_pl(CAST('$0.01'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.02
+SELECT CAST(cash_pl(CAST('-$0.05'::text AS money), CAST('$0.01'::text AS money)) AS text)	-$0.04
+SELECT CAST(cash_pl(CAST('$1.00'::text AS money), CAST('$0.01'::text AS money)) AS text)	$1.01
+SELECT CAST(cash_pl(CAST('$1,234,567.89'::text AS money), CAST('$0.01'::text AS money)) AS text)	$1,234,567.90
+SELECT CAST(cash_pl(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$0.01'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_pl(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$0.01'::text AS money)) AS text)	-$92,233,720,368,547,758.07
+SELECT CAST(cash_pl(CAST('$0.00'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(cash_pl(CAST('$0.01'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$0.04
+SELECT CAST(cash_pl(CAST('-$0.05'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$0.10
+SELECT CAST(cash_pl(CAST('$1.00'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$0.95
+SELECT CAST(cash_pl(CAST('$1,234,567.89'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$1,234,567.84
+SELECT CAST(cash_pl(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$92,233,720,368,547,758.02
+SELECT CAST(cash_pl(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-$0.05'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_pl(CAST('$0.00'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1.00
+SELECT CAST(cash_pl(CAST('$0.01'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1.01
+SELECT CAST(cash_pl(CAST('-$0.05'::text AS money), CAST('$1.00'::text AS money)) AS text)	$0.95
+SELECT CAST(cash_pl(CAST('$1.00'::text AS money), CAST('$1.00'::text AS money)) AS text)	$2.00
+SELECT CAST(cash_pl(CAST('$1,234,567.89'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1,234,568.89
+SELECT CAST(cash_pl(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$1.00'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_pl(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$1.00'::text AS money)) AS text)	-$92,233,720,368,547,757.08
+SELECT CAST(cash_pl(CAST('$0.00'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cash_pl(CAST('$0.01'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.90
+SELECT CAST(cash_pl(CAST('-$0.05'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.84
+SELECT CAST(cash_pl(CAST('$1.00'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,568.89
+SELECT CAST(cash_pl(CAST('$1,234,567.89'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$2,469,135.78
+SELECT CAST(cash_pl(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_pl(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	-$92,233,720,367,313,190.19
+SELECT CAST(cash_pl(CAST('$0.00'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cash_pl(CAST('$0.01'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_pl(CAST('-$0.05'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.02
+SELECT CAST(cash_pl(CAST('$1.00'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_pl(CAST('$1,234,567.89'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_pl(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_pl(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	-$0.01
+SELECT CAST(cash_pl(CAST('$0.00'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cash_pl(CAST('$0.01'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.07
+SELECT CAST(cash_pl(CAST('-$0.05'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_pl(CAST('$1.00'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,757.08
+SELECT CAST(cash_pl(CAST('$1,234,567.89'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,367,313,190.19
+SELECT CAST(cash_pl(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$0.01
+SELECT CAST(cash_pl(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(cash_pl(NULL::money, CAST('$0.00'::text AS money)) AS text)	\\N
+SELECT CAST(cash_pl(CAST('$0.00'::text AS money), NULL::money) AS text)	\\N
+SELECT CAST(cash_words(CAST('$0.00'::text AS money)) AS text)	Zero dollars and zero cents
+SELECT CAST(cash_words(CAST('$0.01'::text AS money)) AS text)	Zero dollars and one cent
+SELECT CAST(cash_words(CAST('-$0.05'::text AS money)) AS text)	Minus zero dollars and five cents
+SELECT CAST(cash_words(CAST('$1.00'::text AS money)) AS text)	One dollar and zero cents
+SELECT CAST(cash_words(CAST('$1,234,567.89'::text AS money)) AS text)	One million two hundred thirty four thousand five hundred sixty seven dollars and eighty nine cents
+SELECT CAST(cash_words(CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	Ninety two quadrillion two hundred thirty three trillion seven hundred twenty billion three hundred sixty eight million five hundred forty seven thousand seven hundred fifty eight dollars and seven cents
+SELECT CAST(cash_words(CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	Minus ninety two quadrillion two hundred thirty three trillion seven hundred twenty billion three hundred sixty eight million five hundred forty seven thousand seven hundred fifty eight dollars and eight cents
+SELECT CAST(cash_words(NULL::money) AS text)	\\N
+SELECT CAST(cashlarger(CAST('$0.00'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(cashlarger(CAST('$0.01'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.01
+SELECT CAST(cashlarger(CAST('-$0.05'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(cashlarger(CAST('$1.00'::text AS money), CAST('$0.00'::text AS money)) AS text)	$1.00
+SELECT CAST(cashlarger(CAST('$1,234,567.89'::text AS money), CAST('$0.00'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashlarger(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$0.00'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(cashlarger(CAST('$0.00'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.01
+SELECT CAST(cashlarger(CAST('$0.01'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.01
+SELECT CAST(cashlarger(CAST('-$0.05'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.01
+SELECT CAST(cashlarger(CAST('$1.00'::text AS money), CAST('$0.01'::text AS money)) AS text)	$1.00
+SELECT CAST(cashlarger(CAST('$1,234,567.89'::text AS money), CAST('$0.01'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashlarger(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$0.01'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.01
+SELECT CAST(cashlarger(CAST('$0.00'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$0.00
+SELECT CAST(cashlarger(CAST('$0.01'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$0.01
+SELECT CAST(cashlarger(CAST('-$0.05'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashlarger(CAST('$1.00'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$1.00
+SELECT CAST(cashlarger(CAST('$1,234,567.89'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashlarger(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-$0.05'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashlarger(CAST('$0.00'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1.00
+SELECT CAST(cashlarger(CAST('$0.01'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1.00
+SELECT CAST(cashlarger(CAST('-$0.05'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1.00
+SELECT CAST(cashlarger(CAST('$1.00'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1.00
+SELECT CAST(cashlarger(CAST('$1,234,567.89'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashlarger(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$1.00'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1.00
+SELECT CAST(cashlarger(CAST('$0.00'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashlarger(CAST('$0.01'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashlarger(CAST('-$0.05'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashlarger(CAST('$1.00'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashlarger(CAST('$1,234,567.89'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashlarger(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashlarger(CAST('$0.00'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('$0.01'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('-$0.05'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('$1.00'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('$1,234,567.89'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('$0.00'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$0.00
+SELECT CAST(cashlarger(CAST('$0.01'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$0.01
+SELECT CAST(cashlarger(CAST('-$0.05'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashlarger(CAST('$1.00'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$1.00
+SELECT CAST(cashlarger(CAST('$1,234,567.89'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashlarger(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashlarger(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashlarger(NULL::money, CAST('$0.00'::text AS money)) AS text)	\\N
+SELECT CAST(cashlarger(CAST('$0.00'::text AS money), NULL::money) AS text)	\\N
+SELECT CAST(cashsmaller(CAST('$0.00'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(cashsmaller(CAST('$0.01'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(cashsmaller(CAST('-$0.05'::text AS money), CAST('$0.00'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashsmaller(CAST('$1.00'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(cashsmaller(CAST('$1,234,567.89'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(cashsmaller(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(cashsmaller(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$0.00'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(CAST('$0.00'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.00
+SELECT CAST(cashsmaller(CAST('$0.01'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.01
+SELECT CAST(cashsmaller(CAST('-$0.05'::text AS money), CAST('$0.01'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashsmaller(CAST('$1.00'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.01
+SELECT CAST(cashsmaller(CAST('$1,234,567.89'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.01
+SELECT CAST(cashsmaller(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$0.01'::text AS money)) AS text)	$0.01
+SELECT CAST(cashsmaller(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$0.01'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(CAST('$0.00'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashsmaller(CAST('$0.01'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashsmaller(CAST('-$0.05'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashsmaller(CAST('$1.00'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashsmaller(CAST('$1,234,567.89'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashsmaller(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashsmaller(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-$0.05'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(CAST('$0.00'::text AS money), CAST('$1.00'::text AS money)) AS text)	$0.00
+SELECT CAST(cashsmaller(CAST('$0.01'::text AS money), CAST('$1.00'::text AS money)) AS text)	$0.01
+SELECT CAST(cashsmaller(CAST('-$0.05'::text AS money), CAST('$1.00'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashsmaller(CAST('$1.00'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1.00
+SELECT CAST(cashsmaller(CAST('$1,234,567.89'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1.00
+SELECT CAST(cashsmaller(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$1.00'::text AS money)) AS text)	$1.00
+SELECT CAST(cashsmaller(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$1.00'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(CAST('$0.00'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$0.00
+SELECT CAST(cashsmaller(CAST('$0.01'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$0.01
+SELECT CAST(cashsmaller(CAST('-$0.05'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashsmaller(CAST('$1.00'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1.00
+SELECT CAST(cashsmaller(CAST('$1,234,567.89'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashsmaller(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashsmaller(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$1,234,567.89'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(CAST('$0.00'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$0.00
+SELECT CAST(cashsmaller(CAST('$0.01'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$0.01
+SELECT CAST(cashsmaller(CAST('-$0.05'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	-$0.05
+SELECT CAST(cashsmaller(CAST('$1.00'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$1.00
+SELECT CAST(cashsmaller(CAST('$1,234,567.89'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(cashsmaller(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(cashsmaller(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(CAST('$0.00'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(CAST('$0.01'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(CAST('-$0.05'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(CAST('$1.00'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(CAST('$1,234,567.89'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(CAST('$92,233,720,368,547,758.07'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(CAST('-$92,233,720,368,547,758.08'::text AS money), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(cashsmaller(NULL::money, CAST('$0.00'::text AS money)) AS text)	\\N
+SELECT CAST(cashsmaller(CAST('$0.00'::text AS money), NULL::money) AS text)	\\N
+SELECT CAST(flt4_mul_cash(CAST('0'::text AS real), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('-0'::text AS real), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('1.5'::text AS real), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('-2.25'::text AS real), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('NaN'::text AS real), CAST('$0.00'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('-Infinity'::text AS real), CAST('$0.00'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('0'::text AS real), CAST('$0.01'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('-0'::text AS real), CAST('$0.01'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('1.5'::text AS real), CAST('$0.01'::text AS money)) AS text)	$0.02
+SELECT CAST(flt4_mul_cash(CAST('-2.25'::text AS real), CAST('$0.01'::text AS money)) AS text)	-$0.02
+SELECT CAST(flt4_mul_cash(CAST('NaN'::text AS real), CAST('$0.01'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('-Infinity'::text AS real), CAST('$0.01'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('0'::text AS real), CAST('-$0.05'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('-0'::text AS real), CAST('-$0.05'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('1.5'::text AS real), CAST('-$0.05'::text AS money)) AS text)	-$0.08
+SELECT CAST(flt4_mul_cash(CAST('-2.25'::text AS real), CAST('-$0.05'::text AS money)) AS text)	$0.11
+SELECT CAST(flt4_mul_cash(CAST('NaN'::text AS real), CAST('-$0.05'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('-Infinity'::text AS real), CAST('-$0.05'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('0'::text AS real), CAST('$1.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('-0'::text AS real), CAST('$1.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('1.5'::text AS real), CAST('$1.00'::text AS money)) AS text)	$1.50
+SELECT CAST(flt4_mul_cash(CAST('-2.25'::text AS real), CAST('$1.00'::text AS money)) AS text)	-$2.25
+SELECT CAST(flt4_mul_cash(CAST('NaN'::text AS real), CAST('$1.00'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('-Infinity'::text AS real), CAST('$1.00'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('0'::text AS real), CAST('$1,234,567.89'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('-0'::text AS real), CAST('$1,234,567.89'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('1.5'::text AS real), CAST('$1,234,567.89'::text AS money)) AS text)	$1,851,851.84
+SELECT CAST(flt4_mul_cash(CAST('-2.25'::text AS real), CAST('$1,234,567.89'::text AS money)) AS text)	-$2,777,777.75
+SELECT CAST(flt4_mul_cash(CAST('NaN'::text AS real), CAST('$1,234,567.89'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('-Infinity'::text AS real), CAST('$1,234,567.89'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('0'::text AS real), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('-0'::text AS real), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('1.5'::text AS real), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('-2.25'::text AS real), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('NaN'::text AS real), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('-Infinity'::text AS real), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('0'::text AS real), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('-0'::text AS real), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$0.00
+SELECT CAST(flt4_mul_cash(CAST('1.5'::text AS real), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('-2.25'::text AS real), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('NaN'::text AS real), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(CAST('-Infinity'::text AS real), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt4_mul_cash(NULL::real, CAST('$0.00'::text AS money)) AS text)	\\N
+SELECT CAST(flt4_mul_cash(CAST('0'::text AS real), NULL::money) AS text)	\\N
+SELECT CAST(flt8_mul_cash(CAST('0.5'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$46,116,860,184,273,879.04
+SELECT CAST(flt8_mul_cash(CAST('10'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('-0'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('NaN'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('1.5'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	$1.50
+SELECT CAST(flt8_mul_cash(CAST('-Infinity'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('NaN'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('709'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	$7.09
+SELECT CAST(flt8_mul_cash(CAST('3'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	$0.03
+SELECT CAST(flt8_mul_cash(CAST('-1000'::text AS double precision), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('100'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	-$5.00
+SELECT CAST(flt8_mul_cash(CAST('-2.5'::text AS double precision), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('-7.25'::text AS double precision), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('-1'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	-$1.00
+SELECT CAST(flt8_mul_cash(CAST('10'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	-$0.50
+SELECT CAST(flt8_mul_cash(CAST('0.5'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	$0.50
+SELECT CAST(flt8_mul_cash(CAST('-1000'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('-1000'::text AS double precision), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('1.5'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('3'::text AS double precision), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('1e300'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('100'::text AS double precision), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('1000'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('-Infinity'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('-0'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('1.5'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	$1,851,851.84
+SELECT CAST(flt8_mul_cash(CAST('2.5'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	$3,086,419.72
+SELECT CAST(flt8_mul_cash(CAST('1000'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('1.5'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('1000'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	-$50.00
+SELECT CAST(flt8_mul_cash(CAST('10'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	$0.10
+SELECT CAST(flt8_mul_cash(CAST('-Infinity'::text AS double precision), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('1e-10'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('0'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('10'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	$10.00
+SELECT CAST(flt8_mul_cash(CAST('2.5'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	$0.02
+SELECT CAST(flt8_mul_cash(CAST('Infinity'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('10'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	$12,345,678.90
+SELECT CAST(flt8_mul_cash(CAST('1e-10'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('709'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	$709.00
+SELECT CAST(flt8_mul_cash(CAST('-7.25'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	-$7.25
+SELECT CAST(flt8_mul_cash(CAST('-2.5'::text AS double precision), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('0.5'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$46,116,860,184,273,879.04
+SELECT CAST(flt8_mul_cash(CAST('-0.5'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	-$617,283.94
+SELECT CAST(flt8_mul_cash(CAST('-7.25'::text AS double precision), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('10'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	-$0.50
+SELECT CAST(flt8_mul_cash(CAST('2.5'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	$2.50
+SELECT CAST(flt8_mul_cash(CAST('0'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('-0'::text AS double precision), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('-2.5'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	$0.12
+SELECT CAST(flt8_mul_cash(CAST('100'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	$1.00
+SELECT CAST(flt8_mul_cash(CAST('1.5'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	$1,851,851.84
+SELECT CAST(flt8_mul_cash(CAST('2.5'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	$2.50
+SELECT CAST(flt8_mul_cash(CAST('-2.5'::text AS double precision), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('1e300'::text AS double precision), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 value out of range: overflow
+SELECT CAST(flt8_mul_cash(CAST('-2.5'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	$0.12
+SELECT CAST(flt8_mul_cash(CAST('1000'::text AS double precision), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('1.5'::text AS double precision), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('709'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	-$35.45
+SELECT CAST(flt8_mul_cash(CAST('-0'::text AS double precision), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('-2.5'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	$0.12
+SELECT CAST(flt8_mul_cash(CAST('709'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	-$35.45
+SELECT CAST(flt8_mul_cash(CAST('10'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	$12,345,678.90
+SELECT CAST(flt8_mul_cash(CAST('1e300'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('-0.5'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	-$0.50
+SELECT CAST(flt8_mul_cash(CAST('-1'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('-1'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	-$1.00
+SELECT CAST(flt8_mul_cash(CAST('1000'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('-1000'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	-$1,000.00
+SELECT CAST(flt8_mul_cash(CAST('NaN'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('2.5'::text AS double precision), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('-1e300'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 value out of range: overflow
+SELECT CAST(flt8_mul_cash(CAST('-2.5'::text AS double precision), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('-1e300'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 value out of range: overflow
+SELECT CAST(flt8_mul_cash(CAST('-1'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	-$0.01
+SELECT CAST(flt8_mul_cash(CAST('0.5'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	-$0.02
+SELECT CAST(flt8_mul_cash(CAST('1e-300'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('100'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	$100.00
+SELECT CAST(flt8_mul_cash(CAST('-1000'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	$50.00
+SELECT CAST(flt8_mul_cash(CAST('-1000'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	$50.00
+SELECT CAST(flt8_mul_cash(CAST('1'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(flt8_mul_cash(CAST('1000'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	$10.00
+SELECT CAST(flt8_mul_cash(CAST('1000'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567,890.00
+SELECT CAST(flt8_mul_cash(CAST('1e-300'::text AS double precision), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('-2.5'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	-$0.02
+SELECT CAST(flt8_mul_cash(CAST('-1000'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	-$1,234,567,890.00
+SELECT CAST(flt8_mul_cash(CAST('100'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	$100.00
+SELECT CAST(flt8_mul_cash(CAST('100'::text AS double precision), CAST('$0.01'::text AS money)) AS text)	$1.00
+SELECT CAST(flt8_mul_cash(CAST('1e-10'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('1000'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	-$50.00
+SELECT CAST(flt8_mul_cash(CAST('1000'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	-$50.00
+SELECT CAST(flt8_mul_cash(CAST('-1'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	$0.05
+SELECT CAST(flt8_mul_cash(CAST('709'::text AS double precision), CAST('$1,234,567.89'::text AS money)) AS text)	$875,308,634.01
+SELECT CAST(flt8_mul_cash(CAST('-0'::text AS double precision), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('0'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('Infinity'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(flt8_mul_cash(CAST('100'::text AS double precision), CAST('-$0.05'::text AS money)) AS text)	-$5.00
+SELECT CAST(flt8_mul_cash(CAST('0'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('0'::text AS double precision), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$0.00
+SELECT CAST(flt8_mul_cash(CAST('1000'::text AS double precision), CAST('$1.00'::text AS money)) AS text)	$1,000.00
+SELECT CAST(flt8_mul_cash(NULL::double precision, CAST('$0.00'::text AS money)) AS text)	\\N
+SELECT CAST(flt8_mul_cash(CAST('0'::text AS double precision), NULL::money) AS text)	\\N
+SELECT CAST(int2_mul_cash(CAST('0'::text AS smallint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int2_mul_cash(CAST('1'::text AS smallint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int2_mul_cash(CAST('-7'::text AS smallint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int2_mul_cash(CAST('12'::text AS smallint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int2_mul_cash(CAST('32767'::text AS smallint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int2_mul_cash(CAST('-32768'::text AS smallint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int2_mul_cash(CAST('0'::text AS smallint), CAST('$0.01'::text AS money)) AS text)	$0.00
+SELECT CAST(int2_mul_cash(CAST('1'::text AS smallint), CAST('$0.01'::text AS money)) AS text)	$0.01
+SELECT CAST(int2_mul_cash(CAST('-7'::text AS smallint), CAST('$0.01'::text AS money)) AS text)	-$0.07
+SELECT CAST(int2_mul_cash(CAST('12'::text AS smallint), CAST('$0.01'::text AS money)) AS text)	$0.12
+SELECT CAST(int2_mul_cash(CAST('32767'::text AS smallint), CAST('$0.01'::text AS money)) AS text)	$327.67
+SELECT CAST(int2_mul_cash(CAST('-32768'::text AS smallint), CAST('$0.01'::text AS money)) AS text)	-$327.68
+SELECT CAST(int2_mul_cash(CAST('0'::text AS smallint), CAST('-$0.05'::text AS money)) AS text)	$0.00
+SELECT CAST(int2_mul_cash(CAST('1'::text AS smallint), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(int2_mul_cash(CAST('-7'::text AS smallint), CAST('-$0.05'::text AS money)) AS text)	$0.35
+SELECT CAST(int2_mul_cash(CAST('12'::text AS smallint), CAST('-$0.05'::text AS money)) AS text)	-$0.60
+SELECT CAST(int2_mul_cash(CAST('32767'::text AS smallint), CAST('-$0.05'::text AS money)) AS text)	-$1,638.35
+SELECT CAST(int2_mul_cash(CAST('-32768'::text AS smallint), CAST('-$0.05'::text AS money)) AS text)	$1,638.40
+SELECT CAST(int2_mul_cash(CAST('0'::text AS smallint), CAST('$1.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int2_mul_cash(CAST('1'::text AS smallint), CAST('$1.00'::text AS money)) AS text)	$1.00
+SELECT CAST(int2_mul_cash(CAST('-7'::text AS smallint), CAST('$1.00'::text AS money)) AS text)	-$7.00
+SELECT CAST(int2_mul_cash(CAST('12'::text AS smallint), CAST('$1.00'::text AS money)) AS text)	$12.00
+SELECT CAST(int2_mul_cash(CAST('32767'::text AS smallint), CAST('$1.00'::text AS money)) AS text)	$32,767.00
+SELECT CAST(int2_mul_cash(CAST('-32768'::text AS smallint), CAST('$1.00'::text AS money)) AS text)	-$32,768.00
+SELECT CAST(int2_mul_cash(CAST('0'::text AS smallint), CAST('$1,234,567.89'::text AS money)) AS text)	$0.00
+SELECT CAST(int2_mul_cash(CAST('1'::text AS smallint), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(int2_mul_cash(CAST('-7'::text AS smallint), CAST('$1,234,567.89'::text AS money)) AS text)	-$8,641,975.23
+SELECT CAST(int2_mul_cash(CAST('12'::text AS smallint), CAST('$1,234,567.89'::text AS money)) AS text)	$14,814,814.68
+SELECT CAST(int2_mul_cash(CAST('32767'::text AS smallint), CAST('$1,234,567.89'::text AS money)) AS text)	$40,453,086,051.63
+SELECT CAST(int2_mul_cash(CAST('-32768'::text AS smallint), CAST('$1,234,567.89'::text AS money)) AS text)	-$40,454,320,619.52
+SELECT CAST(int2_mul_cash(CAST('0'::text AS smallint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$0.00
+SELECT CAST(int2_mul_cash(CAST('1'::text AS smallint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(int2_mul_cash(CAST('-7'::text AS smallint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int2_mul_cash(CAST('12'::text AS smallint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int2_mul_cash(CAST('32767'::text AS smallint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int2_mul_cash(CAST('-32768'::text AS smallint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int2_mul_cash(CAST('0'::text AS smallint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$0.00
+SELECT CAST(int2_mul_cash(CAST('1'::text AS smallint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(int2_mul_cash(CAST('-7'::text AS smallint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int2_mul_cash(CAST('12'::text AS smallint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int2_mul_cash(CAST('32767'::text AS smallint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int2_mul_cash(CAST('-32768'::text AS smallint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int2_mul_cash(NULL::smallint, CAST('$0.00'::text AS money)) AS text)	\\N
+SELECT CAST(int2_mul_cash(CAST('0'::text AS smallint), NULL::money) AS text)	\\N
+SELECT CAST(int4_mul_cash(CAST('0'::text AS integer), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('1'::text AS integer), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('2'::text AS integer), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('3'::text AS integer), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('-1'::text AS integer), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('-2'::text AS integer), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('6'::text AS integer), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('10'::text AS integer), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('2147483647'::text AS integer), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('-2147483648'::text AS integer), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('0'::text AS integer), CAST('$0.01'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('1'::text AS integer), CAST('$0.01'::text AS money)) AS text)	$0.01
+SELECT CAST(int4_mul_cash(CAST('2'::text AS integer), CAST('$0.01'::text AS money)) AS text)	$0.02
+SELECT CAST(int4_mul_cash(CAST('3'::text AS integer), CAST('$0.01'::text AS money)) AS text)	$0.03
+SELECT CAST(int4_mul_cash(CAST('-1'::text AS integer), CAST('$0.01'::text AS money)) AS text)	-$0.01
+SELECT CAST(int4_mul_cash(CAST('-2'::text AS integer), CAST('$0.01'::text AS money)) AS text)	-$0.02
+SELECT CAST(int4_mul_cash(CAST('6'::text AS integer), CAST('$0.01'::text AS money)) AS text)	$0.06
+SELECT CAST(int4_mul_cash(CAST('10'::text AS integer), CAST('$0.01'::text AS money)) AS text)	$0.10
+SELECT CAST(int4_mul_cash(CAST('2147483647'::text AS integer), CAST('$0.01'::text AS money)) AS text)	$21,474,836.47
+SELECT CAST(int4_mul_cash(CAST('-2147483648'::text AS integer), CAST('$0.01'::text AS money)) AS text)	-$21,474,836.48
+SELECT CAST(int4_mul_cash(CAST('0'::text AS integer), CAST('-$0.05'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('1'::text AS integer), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(int4_mul_cash(CAST('2'::text AS integer), CAST('-$0.05'::text AS money)) AS text)	-$0.10
+SELECT CAST(int4_mul_cash(CAST('3'::text AS integer), CAST('-$0.05'::text AS money)) AS text)	-$0.15
+SELECT CAST(int4_mul_cash(CAST('-1'::text AS integer), CAST('-$0.05'::text AS money)) AS text)	$0.05
+SELECT CAST(int4_mul_cash(CAST('-2'::text AS integer), CAST('-$0.05'::text AS money)) AS text)	$0.10
+SELECT CAST(int4_mul_cash(CAST('6'::text AS integer), CAST('-$0.05'::text AS money)) AS text)	-$0.30
+SELECT CAST(int4_mul_cash(CAST('10'::text AS integer), CAST('-$0.05'::text AS money)) AS text)	-$0.50
+SELECT CAST(int4_mul_cash(CAST('2147483647'::text AS integer), CAST('-$0.05'::text AS money)) AS text)	-$107,374,182.35
+SELECT CAST(int4_mul_cash(CAST('-2147483648'::text AS integer), CAST('-$0.05'::text AS money)) AS text)	$107,374,182.40
+SELECT CAST(int4_mul_cash(CAST('0'::text AS integer), CAST('$1.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('1'::text AS integer), CAST('$1.00'::text AS money)) AS text)	$1.00
+SELECT CAST(int4_mul_cash(CAST('2'::text AS integer), CAST('$1.00'::text AS money)) AS text)	$2.00
+SELECT CAST(int4_mul_cash(CAST('3'::text AS integer), CAST('$1.00'::text AS money)) AS text)	$3.00
+SELECT CAST(int4_mul_cash(CAST('-1'::text AS integer), CAST('$1.00'::text AS money)) AS text)	-$1.00
+SELECT CAST(int4_mul_cash(CAST('-2'::text AS integer), CAST('$1.00'::text AS money)) AS text)	-$2.00
+SELECT CAST(int4_mul_cash(CAST('6'::text AS integer), CAST('$1.00'::text AS money)) AS text)	$6.00
+SELECT CAST(int4_mul_cash(CAST('10'::text AS integer), CAST('$1.00'::text AS money)) AS text)	$10.00
+SELECT CAST(int4_mul_cash(CAST('2147483647'::text AS integer), CAST('$1.00'::text AS money)) AS text)	$2,147,483,647.00
+SELECT CAST(int4_mul_cash(CAST('-2147483648'::text AS integer), CAST('$1.00'::text AS money)) AS text)	-$2,147,483,648.00
+SELECT CAST(int4_mul_cash(CAST('0'::text AS integer), CAST('$1,234,567.89'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('1'::text AS integer), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(int4_mul_cash(CAST('2'::text AS integer), CAST('$1,234,567.89'::text AS money)) AS text)	$2,469,135.78
+SELECT CAST(int4_mul_cash(CAST('3'::text AS integer), CAST('$1,234,567.89'::text AS money)) AS text)	$3,703,703.67
+SELECT CAST(int4_mul_cash(CAST('-1'::text AS integer), CAST('$1,234,567.89'::text AS money)) AS text)	-$1,234,567.89
+SELECT CAST(int4_mul_cash(CAST('-2'::text AS integer), CAST('$1,234,567.89'::text AS money)) AS text)	-$2,469,135.78
+SELECT CAST(int4_mul_cash(CAST('6'::text AS integer), CAST('$1,234,567.89'::text AS money)) AS text)	$7,407,407.34
+SELECT CAST(int4_mul_cash(CAST('10'::text AS integer), CAST('$1,234,567.89'::text AS money)) AS text)	$12,345,678.90
+SELECT CAST(int4_mul_cash(CAST('2147483647'::text AS integer), CAST('$1,234,567.89'::text AS money)) AS text)	$2,651,214,354,886,294.83
+SELECT CAST(int4_mul_cash(CAST('-2147483648'::text AS integer), CAST('$1,234,567.89'::text AS money)) AS text)	-$2,651,214,356,120,862.72
+SELECT CAST(int4_mul_cash(CAST('0'::text AS integer), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('1'::text AS integer), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(int4_mul_cash(CAST('2'::text AS integer), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('3'::text AS integer), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('-1'::text AS integer), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	-$92,233,720,368,547,758.07
+SELECT CAST(int4_mul_cash(CAST('-2'::text AS integer), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('6'::text AS integer), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('10'::text AS integer), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('2147483647'::text AS integer), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('-2147483648'::text AS integer), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('0'::text AS integer), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$0.00
+SELECT CAST(int4_mul_cash(CAST('1'::text AS integer), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(int4_mul_cash(CAST('2'::text AS integer), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('3'::text AS integer), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('-1'::text AS integer), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('-2'::text AS integer), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('6'::text AS integer), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('10'::text AS integer), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('2147483647'::text AS integer), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(CAST('-2147483648'::text AS integer), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int4_mul_cash(NULL::integer, CAST('$0.00'::text AS money)) AS text)	\\N
+SELECT CAST(int4_mul_cash(CAST('0'::text AS integer), NULL::money) AS text)	\\N
+SELECT CAST(int8_mul_cash(CAST('0'::text AS bigint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('1'::text AS bigint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('5'::text AS bigint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('7'::text AS bigint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('-6'::text AS bigint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('33'::text AS bigint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('4294967296'::text AS bigint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('9223372036854775807'::text AS bigint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('-9223372036854775808'::text AS bigint), CAST('$0.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('0'::text AS bigint), CAST('$0.01'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('1'::text AS bigint), CAST('$0.01'::text AS money)) AS text)	$0.01
+SELECT CAST(int8_mul_cash(CAST('5'::text AS bigint), CAST('$0.01'::text AS money)) AS text)	$0.05
+SELECT CAST(int8_mul_cash(CAST('7'::text AS bigint), CAST('$0.01'::text AS money)) AS text)	$0.07
+SELECT CAST(int8_mul_cash(CAST('-6'::text AS bigint), CAST('$0.01'::text AS money)) AS text)	-$0.06
+SELECT CAST(int8_mul_cash(CAST('33'::text AS bigint), CAST('$0.01'::text AS money)) AS text)	$0.33
+SELECT CAST(int8_mul_cash(CAST('4294967296'::text AS bigint), CAST('$0.01'::text AS money)) AS text)	$42,949,672.96
+SELECT CAST(int8_mul_cash(CAST('9223372036854775807'::text AS bigint), CAST('$0.01'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(int8_mul_cash(CAST('-9223372036854775808'::text AS bigint), CAST('$0.01'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(int8_mul_cash(CAST('0'::text AS bigint), CAST('-$0.05'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('1'::text AS bigint), CAST('-$0.05'::text AS money)) AS text)	-$0.05
+SELECT CAST(int8_mul_cash(CAST('5'::text AS bigint), CAST('-$0.05'::text AS money)) AS text)	-$0.25
+SELECT CAST(int8_mul_cash(CAST('7'::text AS bigint), CAST('-$0.05'::text AS money)) AS text)	-$0.35
+SELECT CAST(int8_mul_cash(CAST('-6'::text AS bigint), CAST('-$0.05'::text AS money)) AS text)	$0.30
+SELECT CAST(int8_mul_cash(CAST('33'::text AS bigint), CAST('-$0.05'::text AS money)) AS text)	-$1.65
+SELECT CAST(int8_mul_cash(CAST('4294967296'::text AS bigint), CAST('-$0.05'::text AS money)) AS text)	-$214,748,364.80
+SELECT CAST(int8_mul_cash(CAST('9223372036854775807'::text AS bigint), CAST('-$0.05'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('-9223372036854775808'::text AS bigint), CAST('-$0.05'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('0'::text AS bigint), CAST('$1.00'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('1'::text AS bigint), CAST('$1.00'::text AS money)) AS text)	$1.00
+SELECT CAST(int8_mul_cash(CAST('5'::text AS bigint), CAST('$1.00'::text AS money)) AS text)	$5.00
+SELECT CAST(int8_mul_cash(CAST('7'::text AS bigint), CAST('$1.00'::text AS money)) AS text)	$7.00
+SELECT CAST(int8_mul_cash(CAST('-6'::text AS bigint), CAST('$1.00'::text AS money)) AS text)	-$6.00
+SELECT CAST(int8_mul_cash(CAST('33'::text AS bigint), CAST('$1.00'::text AS money)) AS text)	$33.00
+SELECT CAST(int8_mul_cash(CAST('4294967296'::text AS bigint), CAST('$1.00'::text AS money)) AS text)	$4,294,967,296.00
+SELECT CAST(int8_mul_cash(CAST('9223372036854775807'::text AS bigint), CAST('$1.00'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('-9223372036854775808'::text AS bigint), CAST('$1.00'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('0'::text AS bigint), CAST('$1,234,567.89'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('1'::text AS bigint), CAST('$1,234,567.89'::text AS money)) AS text)	$1,234,567.89
+SELECT CAST(int8_mul_cash(CAST('5'::text AS bigint), CAST('$1,234,567.89'::text AS money)) AS text)	$6,172,839.45
+SELECT CAST(int8_mul_cash(CAST('7'::text AS bigint), CAST('$1,234,567.89'::text AS money)) AS text)	$8,641,975.23
+SELECT CAST(int8_mul_cash(CAST('-6'::text AS bigint), CAST('$1,234,567.89'::text AS money)) AS text)	-$7,407,407.34
+SELECT CAST(int8_mul_cash(CAST('33'::text AS bigint), CAST('$1,234,567.89'::text AS money)) AS text)	$40,740,740.37
+SELECT CAST(int8_mul_cash(CAST('4294967296'::text AS bigint), CAST('$1,234,567.89'::text AS money)) AS text)	$5,302,428,712,241,725.44
+SELECT CAST(int8_mul_cash(CAST('9223372036854775807'::text AS bigint), CAST('$1,234,567.89'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('-9223372036854775808'::text AS bigint), CAST('$1,234,567.89'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('0'::text AS bigint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('1'::text AS bigint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(int8_mul_cash(CAST('5'::text AS bigint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('7'::text AS bigint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('-6'::text AS bigint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('33'::text AS bigint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('4294967296'::text AS bigint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('9223372036854775807'::text AS bigint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('-9223372036854775808'::text AS bigint), CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('0'::text AS bigint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	$0.00
+SELECT CAST(int8_mul_cash(CAST('1'::text AS bigint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(int8_mul_cash(CAST('5'::text AS bigint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('7'::text AS bigint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('-6'::text AS bigint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('33'::text AS bigint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('4294967296'::text AS bigint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('9223372036854775807'::text AS bigint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(CAST('-9223372036854775808'::text AS bigint), CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	ERROR 22003 money out of range
+SELECT CAST(int8_mul_cash(NULL::bigint, CAST('$0.00'::text AS money)) AS text)	\\N
+SELECT CAST(int8_mul_cash(CAST('0'::text AS bigint), NULL::money) AS text)	\\N
+SELECT CAST(money(CAST('0'::text AS bigint)) AS text)	$0.00
+SELECT CAST(money(CAST('1'::text AS bigint)) AS text)	$1.00
+SELECT CAST(money(CAST('5'::text AS bigint)) AS text)	$5.00
+SELECT CAST(money(CAST('7'::text AS bigint)) AS text)	$7.00
+SELECT CAST(money(CAST('-6'::text AS bigint)) AS text)	-$6.00
+SELECT CAST(money(CAST('33'::text AS bigint)) AS text)	$33.00
+SELECT CAST(money(CAST('4294967296'::text AS bigint)) AS text)	$4,294,967,296.00
+SELECT CAST(money(CAST('9223372036854775807'::text AS bigint)) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(money(CAST('-9223372036854775808'::text AS bigint)) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(money(NULL::bigint) AS text)	\\N
+SELECT CAST(money(CAST('0'::text AS integer)) AS text)	$0.00
+SELECT CAST(money(CAST('1'::text AS integer)) AS text)	$1.00
+SELECT CAST(money(CAST('2'::text AS integer)) AS text)	$2.00
+SELECT CAST(money(CAST('3'::text AS integer)) AS text)	$3.00
+SELECT CAST(money(CAST('-1'::text AS integer)) AS text)	-$1.00
+SELECT CAST(money(CAST('-2'::text AS integer)) AS text)	-$2.00
+SELECT CAST(money(CAST('6'::text AS integer)) AS text)	$6.00
+SELECT CAST(money(CAST('10'::text AS integer)) AS text)	$10.00
+SELECT CAST(money(CAST('2147483647'::text AS integer)) AS text)	$2,147,483,647.00
+SELECT CAST(money(CAST('-2147483648'::text AS integer)) AS text)	-$2,147,483,648.00
+SELECT CAST(money(NULL::integer) AS text)	\\N
+SELECT CAST(money(CAST('0'::text AS numeric)) AS text)	$0.00
+SELECT CAST(money(CAST('0.00'::text AS numeric)) AS text)	$0.00
+SELECT CAST(money(CAST('1'::text AS numeric)) AS text)	$1.00
+SELECT CAST(money(CAST('-1'::text AS numeric)) AS text)	-$1.00
+SELECT CAST(money(CAST('2.5'::text AS numeric)) AS text)	$2.50
+SELECT CAST(money(CAST('-2.5'::text AS numeric)) AS text)	-$2.50
+SELECT CAST(money(CAST('0.5'::text AS numeric)) AS text)	$0.50
+SELECT CAST(money(CAST('-0.05'::text AS numeric)) AS text)	-$0.05
+SELECT CAST(money(CAST('12.3400'::text AS numeric)) AS text)	$12.34
+SELECT CAST(money(CAST('1234.5678'::text AS numeric)) AS text)	$1,234.57
+SELECT CAST(money(CAST('-99.995'::text AS numeric)) AS text)	-$100.00
+SELECT CAST(money(CAST('100'::text AS numeric)) AS text)	$100.00
+SELECT CAST(money(CAST('7'::text AS numeric)) AS text)	$7.00
+SELECT CAST(money(CAST('NaN'::text AS numeric)) AS text)	ERROR 0A000 cannot convert NaN to bigint
+SELECT CAST(money(CAST('Infinity'::text AS numeric)) AS text)	ERROR 0A000 cannot convert infinity to bigint
+SELECT CAST(money(CAST('-Infinity'::text AS numeric)) AS text)	ERROR 0A000 cannot convert infinity to bigint
+SELECT CAST(money(NULL::numeric) AS text)	\\N
+SELECT CAST("numeric"(CAST('$0.00'::text AS money)) AS text)	0.00
+SELECT CAST("numeric"(CAST('$0.01'::text AS money)) AS text)	0.01
+SELECT CAST("numeric"(CAST('-$0.05'::text AS money)) AS text)	-0.05
+SELECT CAST("numeric"(CAST('$1.00'::text AS money)) AS text)	1.00
+SELECT CAST("numeric"(CAST('$1,234,567.89'::text AS money)) AS text)	1234567.89
+SELECT CAST("numeric"(CAST('$92,233,720,368,547,758.07'::text AS money)) AS text)	92233720368547758.07
+SELECT CAST("numeric"(CAST('-$92,233,720,368,547,758.08'::text AS money)) AS text)	-92233720368547758.08
+SELECT CAST("numeric"(NULL::money) AS text)	\\N
+SELECT CAST(int4(CAST(''::text AS "char")) AS text)	0
+SELECT CAST(int4(CAST('a'::text AS "char")) AS text)	97
+SELECT CAST(int4(CAST('b'::text AS "char")) AS text)	98
+SELECT CAST(int4(CAST(' '::text AS "char")) AS text)	32
+SELECT CAST(int4(CAST('\\200'::text AS "char")) AS text)	-128
+SELECT CAST(int4(CAST('\\377'::text AS "char")) AS text)	-1
+SELECT CAST(int4(CAST('\\'::text AS "char")) AS text)	92
+SELECT CAST(int4(NULL::"char") AS text)	\\N

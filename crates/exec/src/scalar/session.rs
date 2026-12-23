@@ -20,6 +20,19 @@ const STEP: i64 = 1_000_000 / 4096 + 1;
 /// Tells the time, in microseconds of UTC since 2000-01-01.
 pub type Now = Box<dyn Fn() -> i64 + Send + Sync>;
 
+/// Whom or what a session is connected as and to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Identity {
+    /// Whose privileges hold now.
+    CurrentUser,
+    /// Who logged in.
+    SessionUser,
+    /// The database.
+    Database,
+    /// The schema that a new table goes to.
+    Schema,
+}
+
 /// What a session's functions ask of the server that runs it.
 pub trait Host: Send + Sync {
     /// The value of the setting `name`, as `SHOW` prints it; `None` if there is none.
@@ -27,6 +40,9 @@ pub trait Host: Send + Sync {
 
     /// `SET [LOCAL] name = value`, or to its default; the value it has then.
     fn set(&self, name: &str, value: Option<&str>, local: bool) -> Result<String>;
+
+    /// The name of what the session has for `of`; `None` if there is none.
+    fn identity(&self, of: Identity) -> Result<Option<String>>;
 
     /// The error for a setting that there is not.
     fn no_setting(&self, name: &str) -> ExecError;

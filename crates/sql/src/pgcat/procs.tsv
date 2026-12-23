@@ -32,12 +32,24 @@
 723	get_bit	17,20	23	f	i	t	0	f		
 724	set_bit	17,20,23	17	f	i	t	0	f		
 730	text	869	25	f	i	t	0	f		
+745	current_user		19	f	s	t	0	f		
+746	session_user		19	f	s	t	0	f		
 747	array_dims	2277	25	f	i	t	0	f		
 748	array_ndims	2277	23	f	i	t	0	f		
 749	overlay	17,17,23,23	17	f	i	t	0	f		
 752	overlay	17,17,23	17	f	i	t	0	f		
 753	trunc	829	829	f	i	t	0	f		
+846	cash_mul_flt4	790,700	790	f	i	t	0	f		
+847	cash_div_flt4	790,700	790	f	i	t	0	f		
+848	flt4_mul_cash	700,790	790	f	i	t	0	f		
 849	position	25,25	23	f	i	t	0	f		
+861	current_database		19	f	s	t	0	f		
+862	int4_mul_cash	23,790	790	f	i	t	0	f		
+863	int2_mul_cash	21,790	790	f	i	t	0	f		
+864	cash_mul_int4	790,23	790	f	i	t	0	f		
+865	cash_div_int4	790,23	790	f	i	t	0	f		
+866	cash_mul_int2	790,21	790	f	i	t	0	f		
+867	cash_div_int2	790,21	790	f	i	t	0	f		
 868	strpos	25,25	23	f	i	t	0	f		
 870	lower	25	25	f	i	t	0	f		
 871	upper	25	25	f	i	t	0	f		
@@ -55,10 +67,18 @@
 883	substr	25,23	25	f	i	t	0	f		
 884	btrim	25,25	25	f	i	t	0	f		
 885	btrim	25	25	f	i	t	0	f		
+894	cash_pl	790,790	790	f	i	t	0	f		
+895	cash_mi	790,790	790	f	i	t	0	f		
+896	cash_mul_flt8	790,701	790	f	i	t	0	f		
+897	cash_div_flt8	790,701	790	f	i	t	0	f		
+898	cashlarger	790,790	790	f	i	t	0	f		
+899	cashsmaller	790,790	790	f	i	t	0	f		
+919	flt8_mul_cash	701,790	790	f	i	t	0	f		
 927	network_sub	869,869	16	f	i	t	0	f		
 928	network_subeq	869,869	16	f	i	t	0	f		
 929	network_sup	869,869	16	f	i	t	0	f		
 930	network_supeq	869,869	16	f	i	t	0	f		
+935	cash_words	790	25	f	i	t	0	f		
 936	substring	25,23,23	25	f	i	t	0	f		
 937	substring	25,23	25	f	i	t	0	f		
 938	generate_series	1114,1114,1186	1114	f	i	t	0	t		
@@ -68,6 +88,7 @@
 946	text	18	25	f	i	t	0	f		
 947	mod	20,20	20	f	i	t	0	f		
 1026	timezone	1186,1184	1114	f	i	t	0	f		
+1039	getdatabaseencoding		19	f	s	t	0	f		
 1065	pg_prepared_xact		2249	f	v	t	0	t		
 1066	generate_series	23,23,23	23	f	i	t	0	t		
 1067	generate_series	23,23	23	f	i	t	0	t		
@@ -152,6 +173,7 @@
 1396	abs	20	20	f	i	t	0	f		
 1397	abs	23	23	f	i	t	0	f		
 1398	abs	21	21	f	i	t	0	f		
+1402	current_schema		19	f	s	t	0	f		
 1404	overlay	25,25,23,23	25	f	i	t	0	f		
 1405	overlay	25,25,23	25	f	i	t	0	f		
 1419	time	1186	1083	f	i	t	0	f		
@@ -565,10 +587,13 @@
 3329	pg_show_all_file_settings		2249	f	v	t	0	t		
 3334	pg_size_bytes	25	20	f	i	t	0	f		
 3343	jsonb_delete	3802,1009	3802	f	i	t	25	f	from_json,path_elems	
+3344	cash_mul_int8	790,20	790	f	i	t	0	f		
+3345	cash_div_int8	790,20	790	f	i	t	0	f		
 3353	pg_ls_logdir		2249	f	v	t	0	t		
 3354	pg_ls_waldir		2249	f	v	t	0	t		
 3396	regexp_match	25,25	1009	f	i	t	0	f		
 3397	regexp_match	25,25,25	1009	f	i	t	0	f		
+3399	int8_mul_cash	20,790	790	f	i	t	0	f		
 3400	pg_config		2249	f	s	t	0	t		
 3401	pg_hba_file_rules		2249	f	v	t	0	t		
 3419	sha224	17	17	f	i	t	0	f		
@@ -614,7 +639,11 @@
 3784	pg_logical_slot_peek_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
 3785	pg_logical_slot_peek_binary_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
 3787	to_jsonb	2283	3802	f	s	t	0	f		
+3811	money	23	790	f	s	t	0	f		
+3812	money	20	790	f	s	t	0	f		
 3819	pg_get_multixact_members	28	2249	f	v	t	0	t	multixid	
+3822	cash_div_cash	790,790	701	f	i	t	0	f		
+3824	money	1700	790	f	s	t	0	f		
 3846	make_date	23,23,23	1082	f	i	t	0	f	year,month,day	
 3847	make_time	23,23,701	1083	f	i	t	0	f	hour,min,sec	
 3848	lower	3831	2283	f	i	t	0	f		

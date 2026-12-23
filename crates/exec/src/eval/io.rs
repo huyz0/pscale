@@ -18,17 +18,17 @@ use crate::scalar::eval::Env;
 use crate::scalar::jsonpath::{self, Path};
 use crate::scalar::net::Net;
 use crate::scalar::{
-    bytes, datetime, format_interval, interval, interval_in, json, mac, ops, text, time,
-    timestamptz,
+    bytes, datetime, format_interval, interval, interval_in, json, mac, money, name, ops, text,
+    time, timestamptz,
 };
 use crate::types::array::ArrayRef;
 use crate::types::jsonb::{Builder, JsonbRef};
 use crate::types::{Datum, SqlType, TimeTz, TypeKind};
 
 /// Whether they are two types of network addresses with a cast between them,
-/// or `bit` and a number it is cast to.
+/// `bit` and a number it is cast to, or `money` and a number.
 pub(super) fn relates(from: TypeKind, to: TypeKind) -> bool {
-    use TypeKind::{Bit, Cidr, Inet, Int4, Int8, Macaddr, Macaddr8};
+    use TypeKind::{Bit, Cidr, Inet, Int4, Int8, Macaddr, Macaddr8, Money, Numeric};
     matches!(
         (from, to),
         (Inet, Cidr)
@@ -36,6 +36,10 @@ pub(super) fn relates(from: TypeKind, to: TypeKind) -> bool {
             | (Macaddr, Macaddr8)
             | (Macaddr8, Macaddr)
             | (Bit, Int4 | Int8)
+            | (Int4 | Int8 | Numeric, Money)
+            | (Money, Numeric)
+            | (Int4, TypeKind::Char)
+            | (TypeKind::Char, Int4)
     )
 }
 
@@ -60,7 +64,12 @@ pub(super) fn reads(kind: TypeKind) -> bool {
     matches!(kind, Bytea | Float4 | Float8 | TypeKind::Uuid)
         || matches!(
             kind,
-            TypeKind::Inet | TypeKind::Cidr | TypeKind::Macaddr | TypeKind::Macaddr8
+            TypeKind::Inet
+                | TypeKind::Cidr
+                | TypeKind::Macaddr
+                | TypeKind::Macaddr8
+                | TypeKind::Money
+                | TypeKind::Char
         )
         || matches!(
             kind,
@@ -121,8 +130,8 @@ pub(super) fn from_text(
     sel: Sel<'_>,
     env: &Env<'_>,
 ) -> Result<Option<Val<'static>>> {
-    use TypeKind::{Json, Text, Varchar};
-    if !matches!(c.ty.kind, Text | Varchar | Json) {
+    use TypeKind::{Json, Name, Text, Varchar};
+    if !matches!(c.ty.kind, Text | Varchar | Name | Json) {
         return Ok(None);
     }
     let (style, now) = (env.style, env.now);
@@ -168,6 +177,8 @@ pub(super) fn from_text(
         TypeKind::Macaddr8 => Values::I64(read(c, n, sel, |b| {
             mac::parse8(&utf8(b)).map(mac::wide_key)
         })?),
+        TypeKind::Money => Values::I64(read(c, n, sel, money::parse)?),
+        TypeKind::Char => Values::I64(read(c, n, sel, |b| Ok(name::parse_char(b).into()))?),
         TypeKind::Array(_) => return arrays_in(c, to, n, sel, env),
         _ => return Ok(None),
     };
@@ -389,9 +400,10 @@ pub(super) fn to_text(
         (Values::U128(v), _) => write(c, n, 36, |i, out| {
             bytes::format_uuid(v[i].to_be_bytes(), out);
         }),
-        (Values::I64(v), k @ (TypeKind::Macaddr | TypeKind::Macaddr8)) => {
-            write(c, n, 23, |i, out| ops::word_out(k, v[i], out))
-        }
+        (
+            Values::I64(v),
+            k @ (TypeKind::Macaddr | TypeKind::Macaddr8 | TypeKind::Money | TypeKind::Char),
+        ) => write(c, n, 23, |i, out| ops::word_out(k, v[i], out)),
         (Values::Bytes { .. }, TypeKind::Inet | TypeKind::Cidr) => write(c, n, 18, |i, out| {
             Net::of(c.values.bytes(i)).write(true, out)
         }),

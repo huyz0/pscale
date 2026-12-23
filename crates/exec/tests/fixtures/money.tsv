@@ -1,0 +1,495 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(CAST('0'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('1'::text AS money) AS text)	$1.00
+SELECT CAST(CAST('123.45'::text AS money) AS text)	$123.45
+SELECT CAST(CAST('$123.45'::text AS money) AS text)	$123.45
+SELECT CAST(CAST('$123,456.78'::text AS money) AS text)	$123,456.78
+SELECT CAST(CAST('-1'::text AS money) AS text)	-$1.00
+SELECT CAST(CAST('-$1.5'::text AS money) AS text)	-$1.50
+SELECT CAST(CAST('$-1.5'::text AS money) AS text)	-$1.50
+SELECT CAST(CAST('- $ 1.5'::text AS money) AS text)	-$1.50
+SELECT CAST(CAST(' $ - $ 7'::text AS money) AS text)	-$7.00
+SELECT CAST(CAST('(1)'::text AS money) AS text)	-$1.00
+SELECT CAST(CAST('($2.50)'::text AS money) AS text)	-$2.50
+SELECT CAST(CAST('(1'::text AS money) AS text)	-$1.00
+SELECT CAST(CAST('1)'::text AS money) AS text)	$1.00
+SELECT CAST(CAST('1-'::text AS money) AS text)	-$1.00
+SELECT CAST(CAST('1 -'::text AS money) AS text)	-$1.00
+SELECT CAST(CAST('1$'::text AS money) AS text)	$1.00
+SELECT CAST(CAST('1 $ '::text AS money) AS text)	$1.00
+SELECT CAST(CAST('+3'::text AS money) AS text)	$3.00
+SELECT CAST(CAST('+$3'::text AS money) AS text)	$3.00
+SELECT CAST(CAST('3+'::text AS money) AS text)	$3.00
+SELECT CAST(CAST('+-3'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+-3"
+SELECT CAST(CAST('-+3'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-+3"
+SELECT CAST(CAST('--3'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "--3"
+SELECT CAST(CAST('3--'::text AS money) AS text)	-$3.00
+SELECT CAST(CAST('$$3'::text AS money) AS text)	$3.00
+SELECT CAST(CAST('$ $3'::text AS money) AS text)	$3.00
+SELECT CAST(CAST('$-$3'::text AS money) AS text)	-$3.00
+SELECT CAST(CAST('$-$$3'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$-$$3"
+SELECT CAST(CAST(''::text AS money) AS text)	$0.00
+SELECT CAST(CAST(' '::text AS money) AS text)	$0.00
+SELECT CAST(CAST('$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('-'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('('::text AS money) AS text)	$0.00
+SELECT CAST(CAST('()'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('.'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('.5'::text AS money) AS text)	$0.50
+SELECT CAST(CAST('5.'::text AS money) AS text)	$5.00
+SELECT CAST(CAST('5.1'::text AS money) AS text)	$5.10
+SELECT CAST(CAST('5.123'::text AS money) AS text)	$5.12
+SELECT CAST(CAST('5.125'::text AS money) AS text)	$5.13
+SELECT CAST(CAST('5.124999'::text AS money) AS text)	$5.12
+SELECT CAST(CAST('5.1259'::text AS money) AS text)	$5.13
+SELECT CAST(CAST('-5.125'::text AS money) AS text)	-$5.13
+SELECT CAST(CAST('0.005'::text AS money) AS text)	$0.01
+SELECT CAST(CAST('0.004'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('-0.005'::text AS money) AS text)	-$0.01
+SELECT CAST(CAST('1,2,3'::text AS money) AS text)	$123.00
+SELECT CAST(CAST(','::text AS money) AS text)	$0.00
+SELECT CAST(CAST(',1'::text AS money) AS text)	$1.00
+SELECT CAST(CAST('1,'::text AS money) AS text)	$1.00
+SELECT CAST(CAST('1.,5'::text AS money) AS text)	$1.50
+SELECT CAST(CAST('1.5,5'::text AS money) AS text)	$1.55
+SELECT CAST(CAST('1.55,5'::text AS money) AS text)	$1.56
+SELECT CAST(CAST('1.55,9'::text AS money) AS text)	$1.56
+SELECT CAST(CAST('1.5.5'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1.5.5"
+SELECT CAST(CAST('1..5'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1..5"
+SELECT CAST(CAST('1 2'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1 2"
+SELECT CAST(CAST('1x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1x"
+SELECT CAST(CAST('x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x"
+SELECT CAST(CAST('1e5'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1e5"
+SELECT CAST(CAST('0x10'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0x10"
+SELECT CAST(CAST('\t1\n'::text AS money) AS text)	$1.00
+SELECT CAST(CAST('1'::text AS money) AS text)	$1.00
+SELECT CAST(CAST('1 '::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1 "
+SELECT CAST(CAST('€1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "€1"
+SELECT CAST(CAST('١'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "١"
+SELECT CAST(CAST('-(1)'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-(1)"
+SELECT CAST(CAST('(-1)'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "(-1)"
+SELECT CAST(CAST('(+1)'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "(+1)"
+SELECT CAST(CAST('1.55-'::text AS money) AS text)	-$1.55
+SELECT CAST(CAST('1.557-'::text AS money) AS text)	-$1.56
+SELECT CAST(CAST('1.557 )$-+'::text AS money) AS text)	-$1.56
+SELECT CAST(CAST('1.557('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1.557("
+SELECT CAST(CAST('92233720368547758.07'::text AS money) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(CAST('92233720368547758.074'::text AS money) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(CAST('92233720368547758.075'::text AS money) AS text)	ERROR 22003 value "92233720368547758.075" is out of range for type money
+SELECT CAST(CAST('92233720368547758.08'::text AS money) AS text)	ERROR 22003 value "92233720368547758.08" is out of range for type money
+SELECT CAST(CAST('-92233720368547758.08'::text AS money) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(CAST('-92233720368547758.084'::text AS money) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(CAST('-92233720368547758.085'::text AS money) AS text)	ERROR 22003 value "-92233720368547758.085" is out of range for type money
+SELECT CAST(CAST('-92233720368547758.09'::text AS money) AS text)	ERROR 22003 value "-92233720368547758.09" is out of range for type money
+SELECT CAST(CAST('92233720368547758.08-'::text AS money) AS text)	-$92,233,720,368,547,758.08
+SELECT CAST(CAST('922337203685477580'::text AS money) AS text)	ERROR 22003 value "922337203685477580" is out of range for type money
+SELECT CAST(CAST('9223372036854775807'::text AS money) AS text)	ERROR 22003 value "9223372036854775807" is out of range for type money
+SELECT CAST(CAST('99999999999999999999'::text AS money) AS text)	ERROR 22003 value "99999999999999999999" is out of range for type money
+SELECT CAST(CAST('000000000000000000000000000001'::text AS money) AS text)	$1.00
+SELECT CAST(CAST('92233720368547758'::text AS money) AS text)	$92,233,720,368,547,758.00
+SELECT CAST(CAST('92233720368547759'::text AS money) AS text)	ERROR 22003 value "92233720368547759" is out of range for type money
+SELECT CAST(CAST('$92,233,720,368,547,758.07'::text AS money) AS text)	$92,233,720,368,547,758.07
+SELECT CAST(CAST('878.08'::text AS money) AS text)	$878.08
+SELECT CAST(CAST('878.10'::text AS money) AS text)	$878.10
+SELECT CAST(CAST('1234567890'::text AS money) AS text)	$1,234,567,890.00
+SELECT CAST(CAST('123451234512345.12'::text AS money) AS text)	$123,451,234,512,345.12
+SELECT CAST(CAST('123'::text AS money) AS text)	$123.00
+SELECT CAST(CAST('1xx('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1xx("
+SELECT CAST(CAST('50149'::text AS money) AS text)	$50,149.00
+SELECT CAST(CAST(' 0 )1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " 0 )1"
+SELECT CAST(CAST('-123-'::text AS money) AS text)	-$123.00
+SELECT CAST(CAST('49'::text AS money) AS text)	$49.00
+SELECT CAST(CAST('$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('15)'::text AS money) AS text)	$15.00
+SELECT CAST(CAST('++'::text AS money) AS text)	$0.00
+SELECT CAST(CAST(' '::text AS money) AS text)	$0.00
+SELECT CAST(CAST('1x123).'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1x123)."
+SELECT CAST(CAST(',1),('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",1),("
+SELECT CAST(CAST(',)1230'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",)1230"
+SELECT CAST(CAST(' '::text AS money) AS text)	$0.00
+SELECT CAST(CAST('+1 1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+1 1"
+SELECT CAST(CAST(')'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('.5x.49)'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".5x.49)"
+SELECT CAST(CAST(' ,$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST(') 0'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ") 0"
+SELECT CAST(CAST('49(+123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "49(+123"
+SELECT CAST(CAST('0$-123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0$-123"
+SELECT CAST(CAST('. .('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ". .("
+SELECT CAST(CAST('$.)5)5'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$.)5)5"
+SELECT CAST(CAST('49x0)$,'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "49x0)$,"
+SELECT CAST(CAST(')1235+1x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")1235+1x"
+SELECT CAST(CAST('1+1 '::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1+1 "
+SELECT CAST(CAST('5012312301'::text AS money) AS text)	$5,012,312,301.00
+SELECT CAST(CAST('49'::text AS money) AS text)	$49.00
+SELECT CAST(CAST('0'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('0.'::text AS money) AS text)	$0.00
+SELECT CAST(CAST(', +x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ", +x"
+SELECT CAST(CAST(' )x '::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " )x "
+SELECT CAST(CAST('123). $'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "123). $"
+SELECT CAST(CAST('495,-'::text AS money) AS text)	-$495.00
+SELECT CAST(CAST(',,xx'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",,xx"
+SELECT CAST(CAST('5123'::text AS money) AS text)	$5,123.00
+SELECT CAST(CAST(')) '::text AS money) AS text)	$0.00
+SELECT CAST(CAST('.'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('x1490,.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x1490,."
+SELECT CAST(CAST('..+'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "..+"
+SELECT CAST(CAST('1230,'::text AS money) AS text)	$1,230.00
+SELECT CAST(CAST('.0+x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".0+x"
+SELECT CAST(CAST('-'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('- .123'::text AS money) AS text)	-$0.12
+SELECT CAST(CAST('0 '::text AS money) AS text)	$0.00
+SELECT CAST(CAST(' 0+'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('x.,1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x.,1"
+SELECT CAST(CAST('.-x+ ,'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".-x+ ,"
+SELECT CAST(CAST('..'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".."
+SELECT CAST(CAST('('::text AS money) AS text)	$0.00
+SELECT CAST(CAST(',49'::text AS money) AS text)	$49.00
+SELECT CAST(CAST(')'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('0$+123,1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0$+123,1"
+SELECT CAST(CAST('0(123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0(123"
+SELECT CAST(CAST(')(49(('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")(49(("
+SELECT CAST(CAST('-.1.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-.1."
+SELECT CAST(CAST('$,(495'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$,(495"
+SELECT CAST(CAST('123123'::text AS money) AS text)	$123,123.00
+SELECT CAST(CAST('123.123-'::text AS money) AS text)	-$123.12
+SELECT CAST(CAST('$x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$x"
+SELECT CAST(CAST('-0$(,.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-0$(,."
+SELECT CAST(CAST('0 - 49'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0 - 49"
+SELECT CAST(CAST(' +'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('1.49(1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1.49(1"
+SELECT CAST(CAST('..1231 123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "..1231 123"
+SELECT CAST(CAST('('::text AS money) AS text)	$0.00
+SELECT CAST(CAST(' (,'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('$($'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('49-$'::text AS money) AS text)	-$49.00
+SELECT CAST(CAST('..+'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "..+"
+SELECT CAST(CAST(')49+'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")49+"
+SELECT CAST(CAST(' 1 ('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " 1 ("
+SELECT CAST(CAST('+'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('11123123x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "11123123x"
+SELECT CAST(CAST(' -x+)'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " -x+)"
+SELECT CAST(CAST('101123.0'::text AS money) AS text)	$101,123.00
+SELECT CAST(CAST(' 5.'::text AS money) AS text)	$5.00
+SELECT CAST(CAST('++,15'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "++,15"
+SELECT CAST(CAST('x149.-('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x149.-("
+SELECT CAST(CAST('.123,(49'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".123,(49"
+SELECT CAST(CAST('.5(x 0'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".5(x 0"
+SELECT CAST(CAST(',.'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('x0$'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x0$"
+SELECT CAST(CAST('5  -$0'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "5  -$0"
+SELECT CAST(CAST('1+x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1+x"
+SELECT CAST(CAST('1)151'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1)151"
+SELECT CAST(CAST('49'::text AS money) AS text)	$49.00
+SELECT CAST(CAST('5+)'::text AS money) AS text)	$5.00
+SELECT CAST(CAST('049)x$.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "049)x$."
+SELECT CAST(CAST('+)'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('$x$-'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$x$-"
+SELECT CAST(CAST('00x) 0'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "00x) 0"
+SELECT CAST(CAST('$-+'::text AS money) AS text)	$0.00
+SELECT CAST(CAST(' -'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('(5549'::text AS money) AS text)	-$5,549.00
+SELECT CAST(CAST('0'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('-.)123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-.)123"
+SELECT CAST(CAST('1)0,'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1)0,"
+SELECT CAST(CAST(' '::text AS money) AS text)	$0.00
+SELECT CAST(CAST('(49x5123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "(49x5123"
+SELECT CAST(CAST('x.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x."
+SELECT CAST(CAST('$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('123)'::text AS money) AS text)	$123.00
+SELECT CAST(CAST('$123,x.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$123,x."
+SELECT CAST(CAST('123'::text AS money) AS text)	$123.00
+SELECT CAST(CAST('$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('-123'::text AS money) AS text)	-$123.00
+SELECT CAST(CAST('.x0('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".x0("
+SELECT CAST(CAST('1x5x-'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1x5x-"
+SELECT CAST(CAST('x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x"
+SELECT CAST(CAST(',001149'::text AS money) AS text)	$1,149.00
+SELECT CAST(CAST('4949 x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "4949 x"
+SELECT CAST(CAST('+)0.1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+)0.1"
+SELECT CAST(CAST('$ )'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('  '::text AS money) AS text)	$0.00
+SELECT CAST(CAST(' $+,$ '::text AS money) AS text)	$0.00
+SELECT CAST(CAST('0'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('5x$ 5'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "5x$ 5"
+SELECT CAST(CAST('+)123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+)123"
+SELECT CAST(CAST(','::text AS money) AS text)	$0.00
+SELECT CAST(CAST(' '::text AS money) AS text)	$0.00
+SELECT CAST(CAST(',...+'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",...+"
+SELECT CAST(CAST('x049123x+'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x049123x+"
+SELECT CAST(CAST(')((++-'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")((++-"
+SELECT CAST(CAST('+-)49$'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+-)49$"
+SELECT CAST(CAST('491,,'::text AS money) AS text)	$491.00
+SELECT CAST(CAST('049$,1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "049$,1"
+SELECT CAST(CAST('5 '::text AS money) AS text)	$5.00
+SELECT CAST(CAST('+49'::text AS money) AS text)	$49.00
+SELECT CAST(CAST('0-5-'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0-5-"
+SELECT CAST(CAST('505149$'::text AS money) AS text)	$505,149.00
+SELECT CAST(CAST(' (+123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " (+123"
+SELECT CAST(CAST('x(+-()'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x(+-()"
+SELECT CAST(CAST(')49(0'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")49(0"
+SELECT CAST(CAST('123$'::text AS money) AS text)	$123.00
+SELECT CAST(CAST('1231231(49'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1231231(49"
+SELECT CAST(CAST('50,0-'::text AS money) AS text)	-$500.00
+SELECT CAST(CAST('())49'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "())49"
+SELECT CAST(CAST(' 05,$x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " 05,$x"
+SELECT CAST(CAST('123$ $'::text AS money) AS text)	$123.00
+SELECT CAST(CAST(') '::text AS money) AS text)	$0.00
+SELECT CAST(CAST(',+$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST(')(('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")(("
+SELECT CAST(CAST('-,x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-,x"
+SELECT CAST(CAST('1)$'::text AS money) AS text)	$1.00
+SELECT CAST(CAST('$10+.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$10+."
+SELECT CAST(CAST('.1)0x,'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".1)0x,"
+SELECT CAST(CAST('-).$'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-).$"
+SELECT CAST(CAST('49)x$-49'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "49)x$-49"
+SELECT CAST(CAST(').1123+49'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ").1123+49"
+SELECT CAST(CAST('$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('x,'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x,"
+SELECT CAST(CAST('(('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "(("
+SELECT CAST(CAST('1 '::text AS money) AS text)	$1.00
+SELECT CAST(CAST('.49)x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".49)x"
+SELECT CAST(CAST(',-,)(49'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",-,)(49"
+SELECT CAST(CAST('1235.xx'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1235.xx"
+SELECT CAST(CAST('- 0491'::text AS money) AS text)	-$491.00
+SELECT CAST(CAST('1'::text AS money) AS text)	$1.00
+SELECT CAST(CAST(',)$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('-$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('x5$'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x5$"
+SELECT CAST(CAST('+4951123x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+4951123x"
+SELECT CAST(CAST('149x1123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "149x1123"
+SELECT CAST(CAST(' + 123(1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " + 123(1"
+SELECT CAST(CAST('(5'::text AS money) AS text)	-$5.00
+SELECT CAST(CAST('123$'::text AS money) AS text)	$123.00
+SELECT CAST(CAST('.55'::text AS money) AS text)	$0.55
+SELECT CAST(CAST('1-'::text AS money) AS text)	-$1.00
+SELECT CAST(CAST('0,,-'::text AS money) AS text)	$0.00
+SELECT CAST(CAST(' $1+,5'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " $1+,5"
+SELECT CAST(CAST('(49,.1'::text AS money) AS text)	-$49.10
+SELECT CAST(CAST('(49$'::text AS money) AS text)	-$49.00
+SELECT CAST(CAST('1()x,5'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1()x,5"
+SELECT CAST(CAST(', 1( $'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ", 1( $"
+SELECT CAST(CAST('-'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('(0 '::text AS money) AS text)	$0.00
+SELECT CAST(CAST('(490.'::text AS money) AS text)	-$490.00
+SELECT CAST(CAST(' x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " x"
+SELECT CAST(CAST(')51'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")51"
+SELECT CAST(CAST('x$ '::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x$ "
+SELECT CAST(CAST('+1+5)'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+1+5)"
+SELECT CAST(CAST('5x1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "5x1"
+SELECT CAST(CAST('x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x"
+SELECT CAST(CAST('1x(-,49'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1x(-,49"
+SELECT CAST(CAST('5'::text AS money) AS text)	$5.00
+SELECT CAST(CAST('x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x"
+SELECT CAST(CAST('5123--'::text AS money) AS text)	-$5,123.00
+SELECT CAST(CAST('14949,'::text AS money) AS text)	$14,949.00
+SELECT CAST(CAST('(123x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "(123x"
+SELECT CAST(CAST('49(5 -+'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "49(5 -+"
+SELECT CAST(CAST('$123'::text AS money) AS text)	$123.00
+SELECT CAST(CAST('+5--'::text AS money) AS text)	-$5.00
+SELECT CAST(CAST(',),'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",),"
+SELECT CAST(CAST('123.'::text AS money) AS text)	$123.00
+SELECT CAST(CAST(' .$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('123'::text AS money) AS text)	$123.00
+SELECT CAST(CAST('49 x(-'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "49 x(-"
+SELECT CAST(CAST('-49 1)'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-49 1)"
+SELECT CAST(CAST('-.)123,'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-.)123,"
+SELECT CAST(CAST(')5123)0-'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")5123)0-"
+SELECT CAST(CAST('+,'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('-+x1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-+x1"
+SELECT CAST(CAST('$ .+1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$ .+1"
+SELECT CAST(CAST('49-'::text AS money) AS text)	-$49.00
+SELECT CAST(CAST('.512349'::text AS money) AS text)	$0.51
+SELECT CAST(CAST(' $$1-'::text AS money) AS text)	-$1.00
+SELECT CAST(CAST('-$.49x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-$.49x"
+SELECT CAST(CAST('49.))'::text AS money) AS text)	$49.00
+SELECT CAST(CAST('-'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('-.'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('-05'::text AS money) AS text)	-$5.00
+SELECT CAST(CAST('+'::text AS money) AS text)	$0.00
+SELECT CAST(CAST(',('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",("
+SELECT CAST(CAST('xx) ('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "xx) ("
+SELECT CAST(CAST('-01 '::text AS money) AS text)	-$1.00
+SELECT CAST(CAST('5'::text AS money) AS text)	$5.00
+SELECT CAST(CAST('11-'::text AS money) AS text)	-$11.00
+SELECT CAST(CAST('x-123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x-123"
+SELECT CAST(CAST('$+.,'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('..'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".."
+SELECT CAST(CAST(').'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")."
+SELECT CAST(CAST('.('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".("
+SELECT CAST(CAST('5)'::text AS money) AS text)	$5.00
+SELECT CAST(CAST('x.)49'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x.)49"
+SELECT CAST(CAST('-x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-x"
+SELECT CAST(CAST('+(149'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+(149"
+SELECT CAST(CAST('123-),+1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "123-),+1"
+SELECT CAST(CAST('01(-123)'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "01(-123)"
+SELECT CAST(CAST('49'::text AS money) AS text)	$49.00
+SELECT CAST(CAST(')'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('51'::text AS money) AS text)	$51.00
+SELECT CAST(CAST('.'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('('::text AS money) AS text)	$0.00
+SELECT CAST(CAST('0)'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('$49(495'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$49(495"
+SELECT CAST(CAST('.0$0+('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".0$0+("
+SELECT CAST(CAST('.'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('+,123,'::text AS money) AS text)	$123.00
+SELECT CAST(CAST('0'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('(.-123+.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "(.-123+."
+SELECT CAST(CAST(','::text AS money) AS text)	$0.00
+SELECT CAST(CAST('.15123.0'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".15123.0"
+SELECT CAST(CAST(', '::text AS money) AS text)	$0.00
+SELECT CAST(CAST(')-'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('( 1 '::text AS money) AS text)	-$1.00
+SELECT CAST(CAST('.($x$'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".($x$"
+SELECT CAST(CAST('0x('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0x("
+SELECT CAST(CAST('+1'::text AS money) AS text)	$1.00
+SELECT CAST(CAST('0(xx123+'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0(xx123+"
+SELECT CAST(CAST('x,05)'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x,05)"
+SELECT CAST(CAST('1'::text AS money) AS text)	$1.00
+SELECT CAST(CAST('.$--'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('.xx('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".xx("
+SELECT CAST(CAST('5--+))'::text AS money) AS text)	-$5.00
+SELECT CAST(CAST('().'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "()."
+SELECT CAST(CAST('(,5'::text AS money) AS text)	-$5.00
+SELECT CAST(CAST('1)('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1)("
+SELECT CAST(CAST('+)5 '::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+)5 "
+SELECT CAST(CAST('-1('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-1("
+SELECT CAST(CAST('5-+5'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "5-+5"
+SELECT CAST(CAST('+-49123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+-49123"
+SELECT CAST(CAST('x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x"
+SELECT CAST(CAST('49 .12301'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "49 .12301"
+SELECT CAST(CAST('$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('5'::text AS money) AS text)	$5.00
+SELECT CAST(CAST('+..0'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+..0"
+SELECT CAST(CAST('123-$.49'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "123-$.49"
+SELECT CAST(CAST(' x .'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " x ."
+SELECT CAST(CAST('49x1.$.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "49x1.$."
+SELECT CAST(CAST('$549+149'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$549+149"
+SELECT CAST(CAST('x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x"
+SELECT CAST(CAST('149.()123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "149.()123"
+SELECT CAST(CAST(',123-5'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",123-5"
+SELECT CAST(CAST(' 123), ('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " 123), ("
+SELECT CAST(CAST('49, '::text AS money) AS text)	$49.00
+SELECT CAST(CAST('+49-- '::text AS money) AS text)	-$49.00
+SELECT CAST(CAST('1-'::text AS money) AS text)	-$1.00
+SELECT CAST(CAST('50'::text AS money) AS text)	$50.00
+SELECT CAST(CAST('$0('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$0("
+SELECT CAST(CAST('xx,$+'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "xx,$+"
+SELECT CAST(CAST('x--)x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x--)x"
+SELECT CAST(CAST('0+ ,'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0+ ,"
+SELECT CAST(CAST('($'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('49$'::text AS money) AS text)	$49.00
+SELECT CAST(CAST('.1-49 0'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".1-49 0"
+SELECT CAST(CAST('(0'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('123()(.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "123()(."
+SELECT CAST(CAST('$50,'::text AS money) AS text)	$50.00
+SELECT CAST(CAST('-('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-("
+SELECT CAST(CAST('0$$$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST(' 49+ x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " 49+ x"
+SELECT CAST(CAST('xx'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "xx"
+SELECT CAST(CAST('$$123'::text AS money) AS text)	$123.00
+SELECT CAST(CAST('5,$'::text AS money) AS text)	$5.00
+SELECT CAST(CAST('x49123-,'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x49123-,"
+SELECT CAST(CAST(',0$-'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('549(...'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "549(..."
+SELECT CAST(CAST('.'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('49x+('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "49x+("
+SELECT CAST(CAST('x$'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x$"
+SELECT CAST(CAST('5+0.5)'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "5+0.5)"
+SELECT CAST(CAST('0x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0x"
+SELECT CAST(CAST(',495++'::text AS money) AS text)	$495.00
+SELECT CAST(CAST('$-'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('+)5. .'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+)5. ."
+SELECT CAST(CAST('55+5 '::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "55+5 "
+SELECT CAST(CAST('123-5,491'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "123-5,491"
+SELECT CAST(CAST('(-x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "(-x"
+SELECT CAST(CAST('$123123,(5'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$123123,(5"
+SELECT CAST(CAST('+49,'::text AS money) AS text)	$49.00
+SELECT CAST(CAST('51'::text AS money) AS text)	$51.00
+SELECT CAST(CAST('0-'::text AS money) AS text)	$0.00
+SELECT CAST(CAST(' x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " x"
+SELECT CAST(CAST(' .x123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " .x123"
+SELECT CAST(CAST('-0'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('$ 49'::text AS money) AS text)	$49.00
+SELECT CAST(CAST('('::text AS money) AS text)	$0.00
+SELECT CAST(CAST('495$ .x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "495$ .x"
+SELECT CAST(CAST('.'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('123 '::text AS money) AS text)	$123.00
+SELECT CAST(CAST('123,'::text AS money) AS text)	$123.00
+SELECT CAST(CAST('$49,'::text AS money) AS text)	$49.00
+SELECT CAST(CAST('x491123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x491123"
+SELECT CAST(CAST('549$'::text AS money) AS text)	$549.00
+SELECT CAST(CAST(',1x+$.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",1x+$."
+SELECT CAST(CAST('x()1$'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x()1$"
+SELECT CAST(CAST('('::text AS money) AS text)	$0.00
+SELECT CAST(CAST('x-5.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x-5."
+SELECT CAST(CAST(' 5'::text AS money) AS text)	$5.00
+SELECT CAST(CAST('-49495,'::text AS money) AS text)	-$49,495.00
+SELECT CAST(CAST('()--123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "()--123"
+SELECT CAST(CAST('495+('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "495+("
+SELECT CAST(CAST('49,- . '::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "49,- . "
+SELECT CAST(CAST('(+$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('x$)0'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x$)0"
+SELECT CAST(CAST('x('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x("
+SELECT CAST(CAST('($'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('x(('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x(("
+SELECT CAST(CAST(' 123'::text AS money) AS text)	$123.00
+SELECT CAST(CAST('-'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('((,123$'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "((,123$"
+SELECT CAST(CAST('$$'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('5'::text AS money) AS text)	$5.00
+SELECT CAST(CAST('-'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('0)00'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0)00"
+SELECT CAST(CAST(',+ .('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",+ .("
+SELECT CAST(CAST('5)'::text AS money) AS text)	$5.00
+SELECT CAST(CAST(',+,.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",+,."
+SELECT CAST(CAST('-+.-()'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "-+.-()"
+SELECT CAST(CAST('.123+ '::text AS money) AS text)	$0.12
+SELECT CAST(CAST('123x549-.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "123x549-."
+SELECT CAST(CAST('11.1'::text AS money) AS text)	$11.10
+SELECT CAST(CAST('5.'::text AS money) AS text)	$5.00
+SELECT CAST(CAST(',$)(+('::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",$)(+("
+SELECT CAST(CAST(',1,123'::text AS money) AS text)	$1,123.00
+SELECT CAST(CAST('+x123.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+x123."
+SELECT CAST(CAST('123'::text AS money) AS text)	$123.00
+SELECT CAST(CAST(')5$x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")5$x"
+SELECT CAST(CAST('.)1  ,'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ".)1  ,"
+SELECT CAST(CAST(' '::text AS money) AS text)	$0.00
+SELECT CAST(CAST('0x5123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0x5123"
+SELECT CAST(CAST(')50(5)'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")50(5)"
+SELECT CAST(CAST('0( $'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "0( $"
+SELECT CAST(CAST(')5$123123-'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")5$123123-"
+SELECT CAST(CAST('x50'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x50"
+SELECT CAST(CAST('x(.x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x(.x"
+SELECT CAST(CAST('0'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('$,(1,'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "$,(1,"
+SELECT CAST(CAST('1--($'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1--($"
+SELECT CAST(CAST('x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x"
+SELECT CAST(CAST('+)-+()'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+)-+()"
+SELECT CAST(CAST('55x491'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "55x491"
+SELECT CAST(CAST('+(.49x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "+(.49x"
+SELECT CAST(CAST('$+001'::text AS money) AS text)	$1.00
+SELECT CAST(CAST('(+x'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "(+x"
+SELECT CAST(CAST('50-.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "50-."
+SELECT CAST(CAST('495-'::text AS money) AS text)	-$495.00
+SELECT CAST(CAST('5.050'::text AS money) AS text)	$5.05
+SELECT CAST(CAST('+5 '::text AS money) AS text)	$5.00
+SELECT CAST(CAST('1 ,(123 '::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1 ,(123 "
+SELECT CAST(CAST('$1.11+'::text AS money) AS text)	$1.11
+SELECT CAST(CAST('(1'::text AS money) AS text)	-$1.00
+SELECT CAST(CAST(','::text AS money) AS text)	$0.00
+SELECT CAST(CAST('++(49+.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "++(49+."
+SELECT CAST(CAST('x505-'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x505-"
+SELECT CAST(CAST('1231'::text AS money) AS text)	$1,231.00
+SELECT CAST(CAST(')123123'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")123123"
+SELECT CAST(CAST('1$'::text AS money) AS text)	$1.00
+SELECT CAST(CAST(')$, $.'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ")$, $."
+SELECT CAST(CAST('x.1'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "x.1"
+SELECT CAST(CAST('051231231'::text AS money) AS text)	$51,231,231.00
+SELECT CAST(CAST('5.123+'::text AS money) AS text)	$5.12
+SELECT CAST(CAST(' ,-1+'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: " ,-1+"
+SELECT CAST(CAST('4901x$'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "4901x$"
+SELECT CAST(CAST('+0'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('.'::text AS money) AS text)	$0.00
+SELECT CAST(CAST('1-.49- '::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "1-.49- "
+SELECT CAST(CAST(',-5'::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: ",-5"
+SELECT CAST(CAST('(x.0 '::text AS money) AS text)	ERROR 22P02 invalid input syntax for type money: "(x.0 "

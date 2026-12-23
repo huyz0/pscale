@@ -45,7 +45,7 @@ impl<'a> Cell<'a> {
             Val::Const(d, _) => return Cell::of(d),
         };
         match c.ty.kind {
-            TypeKind::Text | TypeKind::Varchar => Cell::Text(c.values.bytes(i)),
+            TypeKind::Text | TypeKind::Varchar | TypeKind::Name => Cell::Text(c.values.bytes(i)),
             TypeKind::Bpchar => Cell::Bpchar(c.values.bytes(i)),
             _ => Cell::Other(c.datum(i)),
         }

@@ -333,7 +333,12 @@ fn stable_cast(from: TypeKind, to: TypeKind) -> bool {
         (None, Some(b)) => return stable_cast(from, b),
         (None, None) => {}
     }
-    let text = |k| matches!(k, TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar);
+    let text = |k| {
+        matches!(
+            k,
+            TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Name
+        )
+    };
     let time = |k| matches!(k, TypeKind::Time | TypeKind::TimeTz);
     let datetime = |k| k == TypeKind::Date || Func::rounding(k).is_some();
     let styled = (datetime(from) && !time(from))

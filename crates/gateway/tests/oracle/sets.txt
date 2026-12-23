@@ -171,4 +171,6 @@ select * from generate_series(1, 2), generate_series(1, 2)
 select * from unnest(1)
 select generate_series(1, 2) group by 1 having count(*) > 1
 create table d (a int default generate_series(1, 2))
+select unnest('{a,NULL,b}'::"char"[]), unnest('{x,NULL}'::name[]), unnest('{1,-2.5}'::money[]), unnest('{1,NULL,4294967295}'::oid[]), unnest('{08:00:2b:01:02:03}'::macaddr[])
+select x, count(*) from unnest(('{' || repeat('a,b,"",', 1000) || '\\377}')::"char"[]) x group by x order by x
 drop table s

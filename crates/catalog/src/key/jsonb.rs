@@ -6,7 +6,8 @@ use pscale_exec::types::Datum;
 use pscale_exec::types::jsonb::{Builder, Decimal, Item, JsonbRef, Shape, Tag, Token, Walk};
 use pscale_exec::{ExecError, Result, SqlState};
 
-use super::{MAX, NEGATIVE, POSITIVE, ZERO, corrupt, split, split_at_byte};
+use super::numeric::{NEGATIVE, POSITIVE, ZERO};
+use super::{MAX, corrupt, split, split_at_byte};
 
 /// The types, in Postgres's order.
 const NULL: u8 = 1;

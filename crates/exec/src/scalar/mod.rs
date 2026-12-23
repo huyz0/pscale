@@ -33,6 +33,8 @@ pub(crate) mod json;
 pub(crate) mod jsonpath;
 pub mod like;
 pub mod mac;
+pub mod money;
+pub mod name;
 pub mod net;
 mod net_in;
 mod net_out;

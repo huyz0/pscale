@@ -361,6 +361,7 @@ impl AggExpr {
             }
             (AggFunc::Sum, Float4) => Some(SqlType::of(Float4)),
             (AggFunc::Sum | AggFunc::Avg, Float8) | (AggFunc::Avg, Float4) => Some(SqlType::FLOAT8),
+            (AggFunc::Sum, TypeKind::Money) => Some(SqlType::of(TypeKind::Money)),
             (AggFunc::Sum | AggFunc::Avg, TypeKind::Interval) => Some(SqlType::INTERVAL),
             (AggFunc::Min | AggFunc::Max, TypeKind::Varchar | TypeKind::Text) => {
                 Some(SqlType::TEXT)
@@ -446,7 +447,7 @@ impl AggExpr {
 }
 
 fn is_text(k: TypeKind) -> bool {
-    matches!(k, TypeKind::Text | TypeKind::Varchar)
+    matches!(k, TypeKind::Text | TypeKind::Varchar | TypeKind::Name)
 }
 
 /// Kinds Postgres 17 has `min` and `max` for, besides the strings: not
@@ -469,6 +470,7 @@ fn has_min_max(k: TypeKind) -> bool {
             | TypeKind::Interval
             | TypeKind::Oid
             | TypeKind::Inet
+            | TypeKind::Money
             | TypeKind::Array(_)
     )
 }

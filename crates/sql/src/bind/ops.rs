@@ -145,32 +145,52 @@ impl Binder<'_> {
         for i in &items {
             list.push(self.expr(i)?);
         }
+        // What reads a column takes no part in the type of the others.
+        let reads = |e: &Expr| {
+            let mut ids = Vec::new();
+            e.columns(&mut ids);
+            !ids.is_empty()
+        };
+        let constant: Vec<bool> = list.iter().map(|e| !reads(e)).collect();
         let mut types: Vec<u32> = vec![left.ty().oid];
-        types.extend(list.iter().map(|e| e.ty().oid));
+        types.extend(
+            list.iter()
+                .zip(&constant)
+                .filter(|(_, c)| **c)
+                .map(|(e, _)| e.ty().oid),
+        );
+        let mut terms = Vec::with_capacity(list.len());
         if let Some(common) = resolve::select_common(&types)
-            && list.len() > 1
+            && types.len() > 2
+            // `verify_common_type`.
+            && types.iter().all(|&t| resolve::can_coerce(&[t], &[common], resolve::Ctx::Implicit))
         {
-            let ty = SqlType::new(common);
             // Postgres's `make_scalar_array_op`: only the list is of the common type.
             let op = resolve::oper(name, Some(left.ty().oid), common).map_err(|mut e| {
                 e.position = crate::error::char_position(self.sql, a.location);
                 e
             })?;
-            if op.result == BOOL && op.right == common {
-                let arg = self.coerce_implicit(left, SqlType::new(op.left), a.location)?;
-                let mut out = Vec::with_capacity(list.len());
-                for (e, n) in list.into_iter().zip(&items) {
-                    out.push(self.coerce_implicit(e, ty, location(n))?);
+            if op.result == BOOL && !types::is_polymorphic(op.right) {
+                let arg = self.coerce_implicit(left.clone(), SqlType::new(op.left), a.location)?;
+                let (mut same, mut rest) = (Vec::with_capacity(list.len()), Vec::new());
+                for ((e, n), constant) in list.into_iter().zip(&items).zip(constant) {
+                    if constant {
+                        let e = self.coerce_implicit(e, SqlType::new(common), location(n))?;
+                        // `cidr` has the operators of `inet`.
+                        same.push(self.coerce_implicit(e, SqlType::new(op.right), location(n))?);
+                    } else {
+                        rest.push(e);
+                    }
                 }
-                return Ok(Expr::InList {
+                terms.push(Expr::InList {
                     arg: Box::new(arg),
-                    list: out,
+                    list: same,
                     op: op.oid,
                     all,
                 });
+                list = rest;
             }
         }
-        let mut terms = Vec::with_capacity(list.len());
         for e in list {
             terms.push(self.make_op(name, Some(left.clone()), e, a.location)?);
         }

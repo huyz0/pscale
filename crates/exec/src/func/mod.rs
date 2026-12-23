@@ -10,6 +10,7 @@ mod cell;
 pub(crate) mod concat;
 mod dates;
 mod draws;
+mod encoding;
 mod erf;
 mod escapes;
 mod float;
@@ -20,6 +21,8 @@ mod int;
 mod json;
 pub(crate) mod jsonpath;
 pub(crate) mod kernel;
+mod money;
+mod name;
 mod net;
 pub(crate) mod numeric;
 mod out;
@@ -127,6 +130,7 @@ static TABLES: &[&[Entry]] = &[
     draws::CLOCKS,
     draws::TABLE,
     host::TABLE,
+    encoding::TABLE,
     parts::NOW,
     parts::TABLE,
     parts::NAMED,
@@ -141,12 +145,14 @@ static TABLES: &[&[Entry]] = &[
     regex::TABLE,
     net::TABLE,
     bits::TABLE,
+    money::TABLE,
+    name::TABLE,
 ];
 
 /// Whether a value of kind `given` is passed as `declared` without a cast.
 fn passes(given: TypeKind, declared: TypeKind) -> bool {
     given == declared
-        || (given == TypeKind::Varchar && declared == TypeKind::Text)
+        || (matches!(given, TypeKind::Varchar | TypeKind::Name) && declared == TypeKind::Text)
         || (given == TypeKind::Cidr && declared == TypeKind::Inet)
         || matches!(
             (given, declared),
@@ -171,13 +177,15 @@ impl Func {
     }
 
     /// The function that casts between two date or time types, two of
-    /// network addresses, or from `jsonb`.
+    /// network addresses, from `jsonb`, or to or from `bit` and `money`.
     pub(crate) fn casting(from: TypeKind, to: TypeKind) -> Option<Func> {
         let oid = match from {
             TypeKind::Jsonb => json::cast(to),
             _ => zoned::cast(from, to)
                 .or_else(|| net::cast(from, to))
-                .or_else(|| bits::cast(from, to)),
+                .or_else(|| bits::cast(from, to))
+                .or_else(|| money::cast(from, to))
+                .or_else(|| name::cast(from, to)),
         };
         oid.and_then(Func::by_oid)
     }

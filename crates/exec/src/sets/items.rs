@@ -7,8 +7,9 @@ use super::{Args, Gen};
 use crate::arrays::push_packed;
 use crate::batch::{Bitmap, Column, Values, offset, push_default};
 use crate::error::Result;
+use crate::types::Datum;
 use crate::types::array::ArrayRef;
-use crate::types::{Datum, TypeKind};
+use crate::types::packed::width;
 
 /// Marks the values just appended to `out` as valid.
 pub(crate) fn valid(out: &mut Column) {
@@ -33,7 +34,7 @@ pub(super) fn extend(out: &mut Column, a: &ArrayRef<'_>, range: Range<usize>) ->
     match &mut out.values {
         Values::I16(v) => fixed!(v, i16),
         Values::I32(v) => fixed!(v, i32),
-        Values::I64(v) if kind != TypeKind::Oid => fixed!(v, i64),
+        Values::I64(v) if width(kind) == Some(8) => fixed!(v, i64),
         Values::F32(v) => fixed!(v, f32),
         Values::F64(v) => fixed!(v, f64),
         Values::Bytes { offsets, data } => {

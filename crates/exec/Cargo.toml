@@ -61,6 +61,14 @@ name = "bits"
 harness = false
 
 [[bench]]
+name = "money"
+harness = false
+
+[[bench]]
+name = "names"
+harness = false
+
+[[bench]]
 name = "nets"
 harness = false
 

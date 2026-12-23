@@ -65,7 +65,7 @@ fn skipped_existing(name: &str) -> Notice {
 }
 
 /// Whether a name may stand in `schema`, though nothing is made in the system's.
-pub(crate) fn schema_known(schema: &str) -> bool {
+pub fn schema_known(schema: &str) -> bool {
     schema_exists(schema) || matches!(schema, "pg_catalog" | "information_schema")
 }
 

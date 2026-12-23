@@ -2722,6 +2722,19 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   a `bytea`'s, and then a byte that grows with the bits used of the last. `bit(n)` is made of a number in one step,
   as Postgres does: by way of `bit(1)` all but its last bit would be lost. The search of `position`
   takes time in proportion to both lengths (Postgres's takes their product), since nothing ends one once it began.
+- **`money` is a 64-bit count of cents, always written as `$1,234.56`.** Postgres writes and reads it by
+  `lc_monetary`; here it is the form Postgres has in the locale C, whatever the client asks: Postgres's own
+  documentation warns that an amount means something else once that setting changes. It sorts, hashes and is an index key as a
+  `bigint`.
+- **A `name` is a text of at most 63 bytes, cut at a character.** It is stored as the bytes it has, not as 64. It
+  compares with `text` without a copy, as a `varchar` now does too, and an index on one answers a `text`.
+- **`"char"` is one byte**, which orders without a sign, though its cast to `int` has one, as in Postgres. Of a
+  byte that is no character by itself, `char(n)` takes the text `\200`: Postgres's would hold the bare byte, which is
+  no UTF-8.
+- **`convert_from` and its kin know `UTF8`, `LATIN1` and `SQL_ASCII`.** Postgres's other encodings are refused with
+  `0A000`: each needs a table, and no client of a UTF-8 database has asked for one.
+- **`current_user` and `session_user` are who logged in,** as there is no `SET ROLE`; `current_schema` is the first
+  of `search_path` that exists. They ask the session, as `current_setting` does.
 - **`width_bucket` over an array of `macaddr` or `timetz` counts as it does for other types.** Postgres 17's steps
   over their 6 and 12 bytes without the bytes that align them, and so compares garbage from the second value on.
 - **`type(value)` is a cast where Postgres makes it one:** the name is a type's, no function takes just that

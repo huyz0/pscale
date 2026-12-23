@@ -15,10 +15,12 @@ pub(crate) fn send(net: Net, kind: TypeKind, out: &mut Vec<u8>) {
     out.extend_from_slice(&octets[..n]);
 }
 
-/// Appends a `macaddr` or a `macaddr8`, from the number a column holds.
-pub(crate) fn send_mac(v: i64, kind: TypeKind, out: &mut Vec<u8>) {
+/// Appends a `macaddr`, a `macaddr8`, a `money` or a `"char"`, from the number a column holds.
+pub(crate) fn send_word(v: i64, kind: TypeKind, out: &mut Vec<u8>) {
     match kind {
         TypeKind::Macaddr => out.extend_from_slice(&mac::of_key(v).to_be_bytes()[2..]),
+        TypeKind::Char => out.push(v as u8),
+        TypeKind::Money => out.extend_from_slice(&v.to_be_bytes()),
         _ => out.extend_from_slice(&mac::of_wide_key(v).to_be_bytes()),
     }
 }

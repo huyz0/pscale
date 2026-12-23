@@ -579,6 +579,54 @@ SELECT CAST(CAST('{"000000000","00000000","01","0","","","0","01","00000000","00
 SELECT CAST(CAST('{"01","01"}'::text AS bit varying[]) AS text)	{01,01}
 SELECT CAST(CAST('{x}'::text AS bit varying[]) AS text)	{""}
 SELECT CAST(CAST('{""}'::text AS bit varying[]) AS text)	{""}
+SELECT CAST(CAST('{}'::text AS money[]) AS text)	{}
+SELECT CAST(CAST('{"0"}'::text AS money[]) AS text)	{$0.00}
+SELECT CAST(CAST('{NULL}'::text AS money[]) AS text)	{NULL}
+SELECT CAST(CAST('{"0","-1.5","12345678.9"}'::text AS money[]) AS text)	{$0.00,-$1.50,"$12,345,678.90"}
+SELECT CAST(CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[]) AS text)	{"$1,000.00",NULL,$0.00,$0.00,"-$92,233,720,368,547,758.08"}
+SELECT CAST(CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]) AS text)	[0:1]={-$1.50,"$12,345,678.90"}
+SELECT CAST(CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[]) AS text)	[-2:0]={$0.00,NULL,-$1.50}
+SELECT CAST(CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[]) AS text)	{{$0.00,-$1.50},{"$12,345,678.90","$1,000.00"}}
+SELECT CAST(CAST('{{"0",NULL}}'::text AS money[]) AS text)	{{$0.00,NULL}}
+SELECT CAST(CAST('{{"0"},{"-1.5"}}'::text AS money[]) AS text)	{{$0.00},{-$1.50}}
+SELECT CAST(CAST('[2:3][-1:0]={{"0","-1.5"},{"12345678.9","-92233720368547758.08"}}'::text AS money[]) AS text)	[2:3][-1:0]={{$0.00,-$1.50},{"$12,345,678.90","-$92,233,720,368,547,758.08"}}
+SELECT CAST(CAST('{{{"0","-1.5"},{"-1.5","12345678.9"}},{{"12345678.9","$1,000"},{NULL,"0"}}}'::text AS money[]) AS text)	{{{$0.00,-$1.50},{-$1.50,"$12,345,678.90"}},{{"$12,345,678.90","$1,000.00"},{NULL,$0.00}}}
+SELECT CAST(CAST('{"-92233720368547758.08","$1,000","12345678.9","-1.5","0","0","-1.5","12345678.9","$1,000","-92233720368547758.08",NULL,"-1.5","12345678.9"}'::text AS money[]) AS text)	{"-$92,233,720,368,547,758.08","$1,000.00","$12,345,678.90",-$1.50,$0.00,$0.00,-$1.50,"$12,345,678.90","$1,000.00","-$92,233,720,368,547,758.08",NULL,-$1.50,"$12,345,678.90"}
+SELECT CAST(CAST('{"12345678.9","12345678.9"}'::text AS money[]) AS text)	{"$12,345,678.90","$12,345,678.90"}
+SELECT CAST(CAST('{x}'::text AS money[]) AS text)	ERROR 22P02 invalid input syntax for type money: "x"
+SELECT CAST(CAST('{""}'::text AS money[]) AS text)	{$0.00}
+SELECT CAST(CAST('{}'::text AS name[]) AS text)	{}
+SELECT CAST(CAST('{""}'::text AS name[]) AS text)	{""}
+SELECT CAST(CAST('{NULL}'::text AS name[]) AS text)	{NULL}
+SELECT CAST(CAST('{"","a","B c"}'::text AS name[]) AS text)	{"",a,"B c"}
+SELECT CAST(CAST('{"é",NULL,"","","NULL"}'::text AS name[]) AS text)	{é,NULL,"","","NULL"}
+SELECT CAST(CAST('[0:1]={"a","B c"}'::text AS name[]) AS text)	[0:1]={a,"B c"}
+SELECT CAST(CAST('[-2:0]={"",NULL,"a"}'::text AS name[]) AS text)	[-2:0]={"",NULL,a}
+SELECT CAST(CAST('{{"","a"},{"B c","é"}}'::text AS name[]) AS text)	{{"",a},{"B c",é}}
+SELECT CAST(CAST('{{"",NULL}}'::text AS name[]) AS text)	{{"",NULL}}
+SELECT CAST(CAST('{{""},{"a"}}'::text AS name[]) AS text)	{{""},{a}}
+SELECT CAST(CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]) AS text)	[2:3][-1:0]={{"",a},{"B c","NULL"}}
+SELECT CAST(CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[]) AS text)	{{{"",a},{a,"B c"}},{{"B c",é},{NULL,""}}}
+SELECT CAST(CAST('{"NULL","é","B c","a","","","a","B c","é","NULL",NULL,"a","B c"}'::text AS name[]) AS text)	{"NULL",é,"B c",a,"","",a,"B c",é,"NULL",NULL,a,"B c"}
+SELECT CAST(CAST('{"B c","B c"}'::text AS name[]) AS text)	{"B c","B c"}
+SELECT CAST(CAST('{x}'::text AS name[]) AS text)	{x}
+SELECT CAST(CAST('{""}'::text AS name[]) AS text)	{""}
+SELECT CAST(CAST('{}'::text AS "char"[]) AS text)	{}
+SELECT CAST(CAST('{""}'::text AS "char"[]) AS text)	{""}
+SELECT CAST(CAST('{NULL}'::text AS "char"[]) AS text)	{NULL}
+SELECT CAST(CAST('{"","a","Z"}'::text AS "char"[]) AS text)	{"",a,Z}
+SELECT CAST(CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]) AS text)	{"\\\\200",NULL,"",""," "}
+SELECT CAST(CAST('[0:1]={"a","Z"}'::text AS "char"[]) AS text)	[0:1]={a,Z}
+SELECT CAST(CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[]) AS text)	[-2:0]={"",NULL,a}
+SELECT CAST(CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]) AS text)	{{"",a},{Z,"\\\\200"}}
+SELECT CAST(CAST('{{"",NULL}}'::text AS "char"[]) AS text)	{{"",NULL}}
+SELECT CAST(CAST('{{""},{"a"}}'::text AS "char"[]) AS text)	{{""},{a}}
+SELECT CAST(CAST('[2:3][-1:0]={{"","a"},{"Z"," "}}'::text AS "char"[]) AS text)	[2:3][-1:0]={{"",a},{Z," "}}
+SELECT CAST(CAST('{{{"","a"},{"a","Z"}},{{"Z","\\\\200"},{NULL,""}}}'::text AS "char"[]) AS text)	{{{"",a},{a,Z}},{{Z,"\\\\200"},{NULL,""}}}
+SELECT CAST(CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[]) AS text)	{" ","\\\\200",Z,a,"","",a,Z,"\\\\200"," ",NULL,a,Z}
+SELECT CAST(CAST('{"Z","Z"}'::text AS "char"[]) AS text)	{Z,Z}
+SELECT CAST(CAST('{x}'::text AS "char"[]) AS text)	{x}
+SELECT CAST(CAST('{""}'::text AS "char"[]) AS text)	{""}
 SELECT CAST(CAST(CAST('{{"t",NULL},{"f","t"}}'::text AS boolean[]) AS text[]) AS text)	{{true,NULL},{false,true}}
 SELECT CAST(CAST(CAST('{{"t",NULL},{"f","t"}}'::text AS boolean[]) AS boolean[]) AS text)	{{t,NULL},{f,t}}
 SELECT CAST(CAST(CAST('{{"t",NULL},{"f","t"}}'::text AS boolean[]) AS character(1)[]) AS text)	{{t,NULL},{f,t}}
@@ -727,3 +775,21 @@ SELECT CAST(CAST(CAST('{{"",NULL},{"0","01"}}'::text AS "bit"[]) AS character va
 SELECT CAST(CAST(CAST('{{"",NULL},{"0","01"}}'::text AS bit varying[]) AS text[]) AS text)	{{"",NULL},{0,01}}
 SELECT CAST(CAST(CAST('{{"",NULL},{"0","01"}}'::text AS bit varying[]) AS character(1)[]) AS text)	{{" ",NULL},{0,0}}
 SELECT CAST(CAST(CAST('{{"",NULL},{"0","01"}}'::text AS bit varying[]) AS character varying(1)[]) AS text)	{{"",NULL},{0,0}}
+SELECT CAST(CAST(CAST('{{"0",NULL},{"-1.5","12345678.9"}}'::text AS money[]) AS text[]) AS text)	{{$0.00,NULL},{-$1.50,"$12,345,678.90"}}
+SELECT CAST(CAST(CAST('{{"0",NULL},{"-1.5","12345678.9"}}'::text AS money[]) AS character(1)[]) AS text)	{{$,NULL},{-,$}}
+SELECT CAST(CAST(CAST('{{"0",NULL},{"-1.5","12345678.9"}}'::text AS money[]) AS character varying(1)[]) AS text)	{{$,NULL},{-,$}}
+SELECT CAST(CAST(CAST('{{"0",NULL},{"-1.5","12345678.9"}}'::text AS money[]) AS numeric(3,1)[]) AS text)	ERROR 22003 numeric field overflow
+SELECT CAST(CAST(CAST('{{"0",NULL},{"-1.5","12345678.9"}}'::text AS money[]) AS numeric[]) AS text)	{{0.00,NULL},{-1.50,12345678.90}}
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","B c"}}'::text AS name[]) AS text[]) AS text)	{{"",NULL},{a,"B c"}}
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","B c"}}'::text AS name[]) AS bigint[]) AS text)	ERROR 22P02 invalid input syntax for type bigint: ""
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","B c"}}'::text AS name[]) AS smallint[]) AS text)	ERROR 22P02 invalid input syntax for type smallint: ""
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","B c"}}'::text AS name[]) AS boolean[]) AS text)	ERROR 22P02 invalid input syntax for type boolean: ""
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","B c"}}'::text AS name[]) AS double precision[]) AS text)	ERROR 22P02 invalid input syntax for type double precision: ""
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","B c"}}'::text AS name[]) AS date[]) AS text)	ERROR 22007 invalid input syntax for type date: ""
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","B c"}}'::text AS name[]) AS character(1)[]) AS text)	{{" ",NULL},{a,B}}
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","B c"}}'::text AS name[]) AS character varying(1)[]) AS text)	{{"",NULL},{a,B}}
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","B c"}}'::text AS name[]) AS numeric(3,1)[]) AS text)	ERROR 22P02 invalid input syntax for type numeric: ""
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","B c"}}'::text AS name[]) AS numeric[]) AS text)	ERROR 22P02 invalid input syntax for type numeric: ""
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","B c"}}'::text AS name[]) AS timestamp without time zone[]) AS text)	ERROR 22007 invalid input syntax for type timestamp: ""
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","Z"}}'::text AS "char"[]) AS text[]) AS text)	{{"",NULL},{a,Z}}
+SELECT CAST(CAST(CAST('{{"",NULL},{"a","Z"}}'::text AS "char"[]) AS character varying(1)[]) AS text)	{{"",NULL},{a,Z}}

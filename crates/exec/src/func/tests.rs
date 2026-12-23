@@ -128,6 +128,8 @@ fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
         | TypeKind::Macaddr
         | TypeKind::Macaddr8
         | TypeKind::Bit
+        | TypeKind::Money
+        | TypeKind::Char
         | TypeKind::Varbit => crate::testgen::value(rng, kind),
         other => unreachable!("no function takes {other:?}"),
     }

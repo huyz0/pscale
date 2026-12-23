@@ -271,6 +271,8 @@ pub fn to_text(d: &Datum, style: &Style, out: &mut String) {
 pub fn word_out(kind: TypeKind, x: i64, out: &mut String) {
     match kind {
         TypeKind::Macaddr8 => mac::write(mac::of_wide_key(x), 8, out),
+        TypeKind::Money => super::money::write(x, out),
+        TypeKind::Char => super::name::write_char(x as u8, out),
         _ => mac::write(x as u64, 6, out),
     }
 }

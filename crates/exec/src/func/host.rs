@@ -12,7 +12,8 @@ use super::parts::Uuid;
 use super::{Entry, Run};
 use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::eval::Env;
-use crate::scalar::session::FROM_1970;
+use crate::scalar::name::cut;
+use crate::scalar::session::{FROM_1970, Identity};
 use crate::scalar::timestamptz;
 use crate::types::{Datum, TypeKind};
 
@@ -59,7 +60,34 @@ macro_rules! pause {
     };
 }
 
+/// A function of no argument that gives the name of what the session has.
+macro_rules! identity {
+    ($oid:literal $name:literal $of:ident) => {
+        entry(
+            $oid,
+            $name,
+            &[],
+            TypeKind::Name,
+            Run::Row(|_, env| {
+                let name = session(env)?.host()?.identity(Identity::$of)?;
+                Ok(name.map_or(Datum::Null, |n| Datum::Text(n[..cut(n.as_bytes())].into())))
+            }),
+        )
+    };
+}
+
 pub(super) static TABLE: &[Entry] = &[
+    identity!(745 "current_user" CurrentUser),
+    identity!(746 "session_user" SessionUser),
+    identity!(861 "current_database" Database),
+    identity!(1402 "current_schema" Schema),
+    entry(
+        1039,
+        "getdatabaseencoding",
+        &[],
+        TypeKind::Name,
+        Run::Row(|_, _| Ok(Datum::Text("UTF8".into()))),
+    ),
     pause!(2626 "pg_sleep" Float8 |s, env| s),
     pause!(3935 "pg_sleep_for" Interval |v, env| {
         let now = session(env)?.now();

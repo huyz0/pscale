@@ -59,6 +59,9 @@ pub fn elements(kind: TypeKind) -> [&'static str; 5] {
             "10.0.0.0/9",
             "0.0.0.0/0",
         ],
+        TypeKind::Name => ["", "a", "B c", "é", "NULL"],
+        TypeKind::Char => ["", "a", "Z", "\\\\200", " "],
+        TypeKind::Money => ["0", "-1.5", "12345678.9", "$1,000", "-92233720368547758.08"],
         TypeKind::Macaddr => [
             "08:00:2b:01:02:03",
             "00:00:00:00:00:00",

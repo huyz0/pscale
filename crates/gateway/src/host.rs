@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use pscale_exec::scalar::session::Host;
+use pscale_catalog::schema_known;
+use pscale_exec::scalar::session::{Host, Identity};
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::SqlError;
 use pscale_store::blocking;
@@ -83,6 +84,8 @@ impl Session {
 
 /// A session, to its queries.
 pub(crate) struct Caller {
+    /// The name of the database.
+    pub(crate) database: String,
     pub(crate) lent: Arc<Lent>,
     pub(crate) stop: Arc<Stop>,
     /// The node's queries that sleep now.
@@ -106,6 +109,19 @@ impl Host for Caller {
                 Err(e) if e.code == pscale_sql::SqlState::UNDEFINED_OBJECT => Ok(None),
                 Err(e) => Err(exec_error(e)),
             })
+    }
+
+    fn identity(&self, of: Identity) -> Result<Option<String>> {
+        self.lent.with(|gucs, _| {
+            Ok(match of {
+                Identity::CurrentUser | Identity::SessionUser => Some(gucs.user().into()),
+                Identity::Database => Some(self.database.clone()),
+                Identity::Schema => {
+                    let mut path = gucs.get().bind.search_path.iter();
+                    path.find(|s| schema_known(s)).cloned()
+                }
+            })
+        })
     }
 
     fn no_setting(&self, name: &str) -> ExecError {
@@ -180,6 +196,7 @@ mod tests {
             .build()
             .unwrap();
         let caller = Caller {
+            database: String::new(),
             lent: Arc::default(),
             stop: Arc::default(),
             asleep: Arc::new(AtomicUsize::new(SLEEPERS - 1)),

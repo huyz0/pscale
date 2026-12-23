@@ -1975,3 +1975,231 @@ SELECT CAST((CAST('[-2:0]={"",NULL,"0"}'::text AS bit varying[]))['-1'::integer]
 SELECT CAST((CAST('{"01","01"}'::text AS bit varying[]))['-1'::integer:'-1'::integer] AS text)	{}
 SELECT CAST((CAST('[-2:0]={"",NULL,"0"}'::text AS bit varying[]))[NULL::integer]['3'::integer]['2'::integer] AS text)	\\N
 SELECT CAST((CAST('{{"",NULL}}'::text AS bit varying[]))[:NULL::integer][:]['-1'::integer:'2'::integer] AS text)	\\N
+SELECT CAST(ARRAY[]::money[] AS text)	{}
+SELECT CAST(ARRAY[]::money[] AS text)	{}
+SELECT CAST(ARRAY[CAST('-1.5'::text AS money)]::money[] AS text)	{-$1.50}
+SELECT CAST(ARRAY[CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[])]::money[] AS text)	[1:1][0:1]={{-$1.50,"$12,345,678.90"}}
+SELECT CAST(ARRAY[CAST('-1.5'::text AS money), CAST('12345678.9'::text AS money)]::money[] AS text)	{-$1.50,"$12,345,678.90"}
+SELECT CAST(ARRAY[CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]), CAST('{"0"}'::text AS money[])]::money[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[NULL::money, CAST('-92233720368547758.08'::text AS money), CAST('12345678.9'::text AS money)]::money[] AS text)	{NULL,"-$92,233,720,368,547,758.08","$12,345,678.90"}
+SELECT CAST(ARRAY[CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[]), CAST('[2:3][-1:0]={{"0","-1.5"},{"12345678.9","-92233720368547758.08"}}'::text AS money[]), CAST('{{"0"},{"-1.5"}}'::text AS money[])]::money[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[CAST('-1.5'::text AS money), CAST('$1,000'::text AS money), CAST('12345678.9'::text AS money), CAST('0'::text AS money)]::money[] AS text)	{-$1.50,"$1,000.00","$12,345,678.90",$0.00}
+SELECT CAST(ARRAY[]::money[] AS text)	{}
+SELECT CAST(ARRAY[CAST('-92233720368547758.08'::text AS money), CAST('$1,000'::text AS money), CAST('-92233720368547758.08'::text AS money), CAST('0'::text AS money), CAST('-1.5'::text AS money)]::money[] AS text)	{"-$92,233,720,368,547,758.08","$1,000.00","-$92,233,720,368,547,758.08",$0.00,-$1.50}
+SELECT CAST(ARRAY[NULL::money[]]::money[] AS text)	{}
+SELECT CAST(ARRAY[CAST('-1.5'::text AS money), CAST('12345678.9'::text AS money), CAST('-92233720368547758.08'::text AS money), CAST('-92233720368547758.08'::text AS money), CAST('$1,000'::text AS money), NULL::money]::money[] AS text)	{-$1.50,"$12,345,678.90","-$92,233,720,368,547,758.08","-$92,233,720,368,547,758.08","$1,000.00",NULL}
+SELECT CAST(ARRAY[CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[]), CAST('{}'::text AS money[])]::money[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[CAST('0'::text AS money), CAST('-1.5'::text AS money), CAST('-92233720368547758.08'::text AS money), NULL::money, CAST('12345678.9'::text AS money), CAST('$1,000'::text AS money), CAST('-1.5'::text AS money)]::money[] AS text)	{$0.00,-$1.50,"-$92,233,720,368,547,758.08",NULL,"$12,345,678.90","$1,000.00",-$1.50}
+SELECT CAST(ARRAY[CAST('{{"0"},{"-1.5"}}'::text AS money[]), CAST('{NULL}'::text AS money[]), CAST('{{{"0","-1.5"},{"-1.5","12345678.9"}},{{"12345678.9","$1,000"},{NULL,"0"}}}'::text AS money[])]::money[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST((NULL::money[])['-1'::integer] AS text)	\\N
+SELECT CAST((NULL::money[])['-2'::integer:] AS text)	\\N
+SELECT CAST((CAST('{"0","-1.5","12345678.9"}'::text AS money[]))['-2'::integer]['1'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"0","-1.5","12345678.9"}'::text AS money[]))[:'-2'::integer][:][:] AS text)	{}
+SELECT CAST((CAST('{"12345678.9","12345678.9"}'::text AS money[]))['-1'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[]))['1'::integer:]['-2'::integer:'2'::integer] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS money[]))['1'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"-92233720368547758.08","$1,000","12345678.9","-1.5","0","0","-1.5","12345678.9","$1,000","-92233720368547758.08",NULL,"-1.5","12345678.9"}'::text AS money[]))[:'1'::integer]['1'::integer:'1'::integer] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS money[]))['2'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"-92233720368547758.08","$1,000","12345678.9","-1.5","0","0","-1.5","12345678.9","$1,000","-92233720368547758.08",NULL,"-1.5","12345678.9"}'::text AS money[]))['-1'::integer:'2'::integer]['-1'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('{"0","-1.5","12345678.9"}'::text AS money[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"0",NULL}}'::text AS money[]))['0'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]))['-2'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[]))['-1'::integer:'-2'::integer][:'1'::integer] AS text)	{}
+SELECT CAST((CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]))['2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"0"},{"-1.5"}}'::text AS money[]))['-1'::integer:'2'::integer][:'3'::integer] AS text)	{{$0.00},{-$1.50}}
+SELECT CAST((CAST('{"12345678.9","12345678.9"}'::text AS money[]))['0'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"0","-1.5"},{"-1.5","12345678.9"}},{{"12345678.9","$1,000"},{NULL,"0"}}}'::text AS money[]))[:][:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{}'::text AS money[]))[NULL::integer]['3'::integer] AS text)	\\N
+SELECT CAST((NULL::money[])[:][:'3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"0"}'::text AS money[]))['0'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]))[:] AS text)	{-$1.50,"$12,345,678.90"}
+SELECT CAST((NULL::money[])['0'::integer]['2'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"-92233720368547758.08","$1,000","12345678.9","-1.5","0","0","-1.5","12345678.9","$1,000","-92233720368547758.08",NULL,"-1.5","12345678.9"}'::text AS money[]))[:]['-2'::integer:][:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[]))[NULL::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[]))['0'::integer:NULL::integer] AS text)	\\N
+SELECT CAST((NULL::money[])['1'::integer]['-2'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((NULL::money[])['0'::integer:'1'::integer][:'-2'::integer][:'-2'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"0",NULL,"-1.5"}'::text AS money[]))['3'::integer]['3'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS money[]))['-1'::integer:'3'::integer]['-2'::integer:][:] AS text)	{}
+SELECT CAST((CAST('{"12345678.9","12345678.9"}'::text AS money[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"0"},{"-1.5"}}'::text AS money[]))[:] AS text)	{{$0.00},{-$1.50}}
+SELECT CAST((CAST('{"0"}'::text AS money[]))['-1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[]))['0'::integer:'-1'::integer][:'0'::integer] AS text)	{}
+SELECT CAST((NULL::money[])['-2'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"0"}'::text AS money[]))['0'::integer:]['1'::integer:'-2'::integer] AS text)	{}
+SELECT CAST((CAST('{{{"0","-1.5"},{"-1.5","12345678.9"}},{{"12345678.9","$1,000"},{NULL,"0"}}}'::text AS money[]))['1'::integer]['1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((NULL::money[])['0'::integer:'1'::integer][:'1'::integer]['1'::integer:'0'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"0"},{"-1.5"}}'::text AS money[]))['0'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"0","-1.5"},{"12345678.9","-92233720368547758.08"}}'::text AS money[]))[:] AS text)	{{$0.00,-$1.50},{"$12,345,678.90","-$92,233,720,368,547,758.08"}}
+SELECT CAST((CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[]))['1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"0","-1.5"},{"-1.5","12345678.9"}},{{"12345678.9","$1,000"},{NULL,"0"}}}'::text AS money[]))['1'::integer:][:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[]))['2'::integer]['-1'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"$1,000",NULL,"0","0","-92233720368547758.08"}'::text AS money[]))[:][:'-1'::integer]['-2'::integer:] AS text)	{}
+SELECT CAST((NULL::money[])['-1'::integer]['2'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"-92233720368547758.08","$1,000","12345678.9","-1.5","0","0","-1.5","12345678.9","$1,000","-92233720368547758.08",NULL,"-1.5","12345678.9"}'::text AS money[]))[:'-1'::integer]['0'::integer:'2'::integer][:] AS text)	{}
+SELECT CAST((CAST('{{"0","-1.5"},{"12345678.9","$1,000"}}'::text AS money[]))['2'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"0","-1.5"},{"12345678.9","-92233720368547758.08"}}'::text AS money[]))[:'2'::integer] AS text)	{{$0.00,-$1.50}}
+SELECT CAST((CAST('{}'::text AS money[]))['0'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"0",NULL}}'::text AS money[]))['-1'::integer:'0'::integer][:'2'::integer] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS money[]))['3'::integer]['-1'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"0",NULL}}'::text AS money[]))['-2'::integer:'3'::integer][:'-1'::integer]['1'::integer:'1'::integer] AS text)	{}
+SELECT CAST((CAST('{"-92233720368547758.08","$1,000","12345678.9","-1.5","0","0","-1.5","12345678.9","$1,000","-92233720368547758.08",NULL,"-1.5","12345678.9"}'::text AS money[]))['0'::integer]['2'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS money[]))['-2'::integer:'0'::integer]['-1'::integer:'2'::integer][:'-2'::integer] AS text)	{}
+SELECT CAST((CAST('{{{"0","-1.5"},{"-1.5","12345678.9"}},{{"12345678.9","$1,000"},{NULL,"0"}}}'::text AS money[]))['-1'::integer]['-2'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"0","-1.5"},{"-1.5","12345678.9"}},{{"12345678.9","$1,000"},{NULL,"0"}}}'::text AS money[]))[:][:'-2'::integer][:] AS text)	{}
+SELECT CAST((CAST('[0:1]={"-1.5","12345678.9"}'::text AS money[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS money[]))['-1'::integer:] AS text)	{}
+SELECT CAST((CAST('{"12345678.9","12345678.9"}'::text AS money[]))['0'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"0"}'::text AS money[]))[:'0'::integer][:] AS text)	{}
+SELECT CAST(ARRAY[]::name[] AS text)	{}
+SELECT CAST(ARRAY[]::name[] AS text)	{}
+SELECT CAST(ARRAY[CAST('NULL'::text AS name)]::name[] AS text)	{"NULL"}
+SELECT CAST(ARRAY[CAST('{{"",NULL}}'::text AS name[])]::name[] AS text)	{{{"",NULL}}}
+SELECT CAST(ARRAY[CAST('é'::text AS name), CAST(''::text AS name)]::name[] AS text)	{é,""}
+SELECT CAST(ARRAY[CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[]), CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[])]::name[] AS text)	{{{{"",a},{a,"B c"}},{{"B c",é},{NULL,""}}},{{{"",a},{a,"B c"}},{{"B c",é},{NULL,""}}}}
+SELECT CAST(ARRAY[CAST('B c'::text AS name), NULL::name, NULL::name]::name[] AS text)	{"B c",NULL,NULL}
+SELECT CAST(ARRAY[CAST('{""}'::text AS name[]), CAST('{""}'::text AS name[]), CAST('{""}'::text AS name[])]::name[] AS text)	{{""},{""},{""}}
+SELECT CAST(ARRAY[CAST('B c'::text AS name), CAST('é'::text AS name), CAST('é'::text AS name), NULL::name]::name[] AS text)	{"B c",é,é,NULL}
+SELECT CAST(ARRAY[]::name[] AS text)	{}
+SELECT CAST(ARRAY[NULL::name, CAST('é'::text AS name), CAST('B c'::text AS name), CAST('B c'::text AS name), CAST('B c'::text AS name)]::name[] AS text)	{NULL,é,"B c","B c","B c"}
+SELECT CAST(ARRAY[CAST('{"NULL","é","B c","a","","","a","B c","é","NULL",NULL,"a","B c"}'::text AS name[])]::name[] AS text)	{{"NULL",é,"B c",a,"","",a,"B c",é,"NULL",NULL,a,"B c"}}
+SELECT CAST(ARRAY[CAST('B c'::text AS name), NULL::name, CAST('a'::text AS name), CAST('é'::text AS name), CAST('NULL'::text AS name), NULL::name]::name[] AS text)	{"B c",NULL,a,é,"NULL",NULL}
+SELECT CAST(ARRAY[CAST('{"é",NULL,"","","NULL"}'::text AS name[]), CAST('{"é",NULL,"","","NULL"}'::text AS name[])]::name[] AS text)	{{é,NULL,"","","NULL"},{é,NULL,"","","NULL"}}
+SELECT CAST(ARRAY[NULL::name, CAST('é'::text AS name), NULL::name, CAST('a'::text AS name), NULL::name, CAST('NULL'::text AS name), CAST('B c'::text AS name)]::name[] AS text)	{NULL,é,NULL,a,NULL,"NULL","B c"}
+SELECT CAST(ARRAY[CAST('[-2:0]={"",NULL,"a"}'::text AS name[]), NULL::name[], NULL::name[]]::name[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST((CAST('{""}'::text AS name[]))['0'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"",NULL}}'::text AS name[]))[:'0'::integer][:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[]))['-2'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{""}'::text AS name[]))[:][:'2'::integer] AS text)	{}
+SELECT CAST((CAST('{{"","a"},{"B c","é"}}'::text AS name[]))[NULL::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[]))['-1'::integer:NULL::integer][:'2'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS name[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"","a","B c"}'::text AS name[]))['1'::integer:'3'::integer] AS text)	{"",a,"B c"}
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]))['0'::integer]['-2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS name[]))['1'::integer:]['0'::integer:'-2'::integer]['1'::integer:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{"é",NULL,"","","NULL"}'::text AS name[]))['2'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"a","B c"}'::text AS name[]))[:] AS text)	{a,"B c"}
+SELECT CAST((CAST('{}'::text AS name[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"","a","B c"}'::text AS name[]))['-1'::integer:] AS text)	{"",a,"B c"}
+SELECT CAST((NULL::name[])['1'::integer]['3'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"B c","B c"}'::text AS name[]))['-2'::integer:]['-1'::integer:]['-2'::integer:] AS text)	{}
+SELECT CAST((NULL::name[])['1'::integer]['2'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS name[]))['0'::integer:]['-1'::integer:'2'::integer]['-1'::integer:'1'::integer] AS text)	{}
+SELECT CAST((CAST('{}'::text AS name[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[]))[:'3'::integer] AS text)	{{{"",a},{a,"B c"}},{{"B c",é},{NULL,""}}}
+SELECT CAST((CAST('{}'::text AS name[]))['1'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"a","B c"}'::text AS name[]))['0'::integer:'1'::integer]['-1'::integer:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{{"",NULL}}'::text AS name[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS name[]))['-2'::integer:'-1'::integer] AS text)	{"",NULL}
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]))['1'::integer]['-2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS name[]))[:'1'::integer]['-2'::integer:'-2'::integer][:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{{"","a"},{"B c","é"}}'::text AS name[]))['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"",NULL}}'::text AS name[]))['-2'::integer:'2'::integer] AS text)	{{"",NULL}}
+SELECT CAST((CAST('{"é",NULL,"","","NULL"}'::text AS name[]))['2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"é",NULL,"","","NULL"}'::text AS name[]))['0'::integer:]['-1'::integer:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{"","a","B c"}'::text AS name[]))['2'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"",NULL}}'::text AS name[]))[:'2'::integer]['-2'::integer:'2'::integer] AS text)	{{"",NULL}}
+SELECT CAST((CAST('{{{"","a"},{"a","B c"}},{{"B c","é"},{NULL,""}}}'::text AS name[]))['-1'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{""},{"a"}}'::text AS name[]))[:][:] AS text)	{{""},{a}}
+SELECT CAST((CAST('{NULL}'::text AS name[]))['3'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"B c","B c"}'::text AS name[]))['1'::integer:'3'::integer]['1'::integer:] AS text)	{}
+SELECT CAST((CAST('{""}'::text AS name[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"é",NULL,"","","NULL"}'::text AS name[]))[:] AS text)	{é,NULL,"","","NULL"}
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]))['1'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"","a","B c"}'::text AS name[]))['1'::integer:]['-1'::integer:'2'::integer] AS text)	{}
+SELECT CAST((CAST('{{""},{"a"}}'::text AS name[]))['-2'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"a","B c"}'::text AS name[]))[:'-2'::integer]['-2'::integer:] AS text)	{}
+SELECT CAST((CAST('{{"",NULL}}'::text AS name[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"","a","B c"}'::text AS name[]))[:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('[0:1]={"a","B c"}'::text AS name[]))['2'::integer][NULL::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"NULL","é","B c","a","","","a","B c","é","NULL",NULL,"a","B c"}'::text AS name[]))[:'2'::integer][:NULL::integer]['0'::integer:'0'::integer] AS text)	\\N
+SELECT CAST((NULL::name[])['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"B c","B c"}'::text AS name[]))['-2'::integer:'1'::integer] AS text)	{"B c"}
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]))['0'::integer]['0'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"a","B c"}'::text AS name[]))['0'::integer:'0'::integer]['-1'::integer:'0'::integer]['-1'::integer:] AS text)	{}
+SELECT CAST((CAST('{"é",NULL,"","","NULL"}'::text AS name[]))['2'::integer]['3'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"B c","B c"}'::text AS name[]))['-1'::integer:'2'::integer]['-1'::integer:'3'::integer]['1'::integer:'2'::integer] AS text)	{}
+SELECT CAST((CAST('{}'::text AS name[]))['3'::integer][NULL::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"","a"},{"B c","é"}}'::text AS name[]))[:]['-2'::integer:][:] AS text)	{}
+SELECT CAST((CAST('{"é",NULL,"","","NULL"}'::text AS name[]))['3'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"NULL","é","B c","a","","","a","B c","é","NULL",NULL,"a","B c"}'::text AS name[]))[:'3'::integer]['0'::integer:] AS text)	{}
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]))['1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"B c","NULL"}}'::text AS name[]))[:][:'0'::integer] AS text)	{{"",a},{"B c","NULL"}}
+SELECT CAST((CAST('{""}'::text AS name[]))['3'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"","a"},{"B c","é"}}'::text AS name[]))[:'3'::integer][:] AS text)	{{"",a},{"B c",é}}
+SELECT CAST(ARRAY[]::"char"[] AS text)	{}
+SELECT CAST(ARRAY[]::"char"[] AS text)	{}
+SELECT CAST(ARRAY[CAST('Z'::text AS "char")]::"char"[] AS text)	{Z}
+SELECT CAST(ARRAY[NULL::"char"[]]::"char"[] AS text)	{}
+SELECT CAST(ARRAY[CAST('a'::text AS "char"), CAST('Z'::text AS "char")]::"char"[] AS text)	{a,Z}
+SELECT CAST(ARRAY[CAST('[0:1]={"a","Z"}'::text AS "char"[]), CAST('{""}'::text AS "char"[])]::"char"[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[NULL::"char", CAST(''::text AS "char"), NULL::"char"]::"char"[] AS text)	{NULL,"",NULL}
+SELECT CAST(ARRAY[CAST('{}'::text AS "char"[]), CAST('{}'::text AS "char"[]), CAST('{""}'::text AS "char"[])]::"char"[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[CAST('\\\\200'::text AS "char"), CAST('\\\\200'::text AS "char"), CAST('Z'::text AS "char"), CAST('Z'::text AS "char")]::"char"[] AS text)	{"\\\\","\\\\",Z,Z}
+SELECT CAST(ARRAY[]::"char"[] AS text)	{}
+SELECT CAST(ARRAY[CAST(''::text AS "char"), CAST('Z'::text AS "char"), CAST(''::text AS "char"), CAST(' '::text AS "char"), CAST('\\\\200'::text AS "char")]::"char"[] AS text)	{"",Z,""," ","\\\\"}
+SELECT CAST(ARRAY[CAST('{}'::text AS "char"[])]::"char"[] AS text)	{}
+SELECT CAST(ARRAY[CAST(''::text AS "char"), NULL::"char", NULL::"char", CAST('Z'::text AS "char"), CAST('a'::text AS "char"), CAST('Z'::text AS "char")]::"char"[] AS text)	{"",NULL,NULL,Z,a,Z}
+SELECT CAST(ARRAY[CAST('{{"",NULL}}'::text AS "char"[]), CAST('{{"",NULL}}'::text AS "char"[])]::"char"[] AS text)	{{{"",NULL}},{{"",NULL}}}
+SELECT CAST(ARRAY[CAST('\\\\200'::text AS "char"), CAST(''::text AS "char"), CAST('\\\\200'::text AS "char"), CAST('\\\\200'::text AS "char"), CAST(' '::text AS "char"), CAST('\\\\200'::text AS "char"), CAST(' '::text AS "char")]::"char"[] AS text)	{"\\\\","","\\\\","\\\\"," ","\\\\"," "}
+SELECT CAST(ARRAY[CAST('{{"",NULL}}'::text AS "char"[]), CAST('{"Z","Z"}'::text AS "char"[]), CAST('{"Z","Z"}'::text AS "char"[])]::"char"[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[]))[NULL::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]))['1'::integer:NULL::integer]['-1'::integer:'1'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"Z"," "}}'::text AS "char"[]))['0'::integer]['0'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[]))['-2'::integer:'0'::integer]['-1'::integer:]['-1'::integer:] AS text)	{}
+SELECT CAST((CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"a","Z"}'::text AS "char"[]))['-2'::integer:'3'::integer] AS text)	{a,Z}
+SELECT CAST((CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]))['0'::integer]['0'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"",NULL}}'::text AS "char"[]))['-2'::integer:][:][:'3'::integer] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS "char"[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"","a"},{"a","Z"}},{{"Z","\\\\200"},{NULL,""}}}'::text AS "char"[]))['-2'::integer:] AS text)	{{{"",a},{a,Z}},{{Z,"\\\\200"},{NULL,""}}}
+SELECT CAST((CAST('{"Z","Z"}'::text AS "char"[]))['0'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[]))[:]['1'::integer:] AS text)	{}
+SELECT CAST((CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]))[NULL::integer]['-1'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"Z","Z"}'::text AS "char"[]))[:NULL::integer]['-1'::integer:][:'-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[]))['-2'::integer] AS text)	
+SELECT CAST((CAST('{}'::text AS "char"[]))['-1'::integer:] AS text)	{}
+SELECT CAST((CAST('{}'::text AS "char"[]))['3'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{""},{"a"}}'::text AS "char"[]))[:'3'::integer][:] AS text)	{{""},{a}}
+SELECT CAST((CAST('{{""},{"a"}}'::text AS "char"[]))['0'::integer]['2'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((NULL::"char"[])[:'0'::integer]['-1'::integer:]['1'::integer:] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"Z"," "}}'::text AS "char"[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{""},{"a"}}'::text AS "char"[]))['-2'::integer:] AS text)	{{""},{a}}
+SELECT CAST((CAST('{"","a","Z"}'::text AS "char"[]))['-1'::integer]['3'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{{""},{"a"}}'::text AS "char"[]))['-2'::integer:'-1'::integer][:'3'::integer]['-2'::integer:] AS text)	{}
+SELECT CAST((NULL::"char"[])['-1'::integer]['1'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{""}'::text AS "char"[]))['1'::integer:'-1'::integer][:]['0'::integer:] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS "char"[]))['-2'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{""}'::text AS "char"[]))['0'::integer:][:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]))['-1'::integer]['0'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]))['-1'::integer:]['-2'::integer:][:] AS text)	{}
+SELECT CAST((CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]))['0'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[]))['0'::integer:]['-1'::integer:'1'::integer] AS text)	{}
+SELECT CAST((CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]))['-2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((NULL::"char"[])['-1'::integer:'-2'::integer][:] AS text)	\\N
+SELECT CAST((NULL::"char"[])['-1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{""}'::text AS "char"[]))[:][:] AS text)	{}
+SELECT CAST((CAST('{"Z","Z"}'::text AS "char"[]))['2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{""}'::text AS "char"[]))['0'::integer:'2'::integer]['-2'::integer:] AS text)	{}
+SELECT CAST((CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[]))['-1'::integer]['2'::integer][NULL::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"Z"," "}}'::text AS "char"[]))['-2'::integer:'-1'::integer][:]['0'::integer:NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{"Z","Z"}'::text AS "char"[]))[NULL::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"","a"},{"Z","\\\\200"}}'::text AS "char"[]))[:]['-2'::integer:] AS text)	{{"",a},{Z,"\\\\200"}}
+SELECT CAST((CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[]))['1'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"","a"},{"a","Z"}},{{"Z","\\\\200"},{NULL,""}}}'::text AS "char"[]))[:][:] AS text)	{{{"",a},{a,Z}},{{Z,"\\\\200"},{NULL,""}}}
+SELECT CAST((CAST('{{{"","a"},{"a","Z"}},{{"Z","\\\\200"},{NULL,""}}}'::text AS "char"[]))['-1'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"",NULL,"a"}'::text AS "char"[]))[:'-1'::integer]['1'::integer:] AS text)	{}
+SELECT CAST((CAST('{{""},{"a"}}'::text AS "char"[]))['-2'::integer]['2'::integer][NULL::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"a","Z"}'::text AS "char"[]))['1'::integer:'-2'::integer][:]['-2'::integer:NULL::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"","a"},{"Z"," "}}'::text AS "char"[]))['3'::integer]['1'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"","a","Z"}'::text AS "char"[]))['1'::integer:]['1'::integer:'1'::integer][:] AS text)	{}
+SELECT CAST((NULL::"char"[])['0'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"","a","Z"}'::text AS "char"[]))[:][:'1'::integer] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS "char"[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"",NULL}}'::text AS "char"[]))['-1'::integer:] AS text)	{{"",NULL}}
+SELECT CAST((CAST('{""}'::text AS "char"[]))['-1'::integer][NULL::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"a","Z"}'::text AS "char"[]))['0'::integer:][:]['1'::integer:'1'::integer] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS "char"[]))[NULL::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"",NULL}}'::text AS "char"[]))[:]['-2'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('{" ","\\\\200","Z","a","","","a","Z","\\\\200"," ",NULL,"a","Z"}'::text AS "char"[]))['0'::integer]['0'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"\\\\200",NULL,"",""," "}'::text AS "char"[]))['1'::integer:][:][:] AS text)	{}
