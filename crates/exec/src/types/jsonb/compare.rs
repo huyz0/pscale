@@ -5,6 +5,9 @@ use std::cmp::Ordering;
 use super::number::{self, order};
 use super::{Item, JsonbRef, Shape, Tag, Token, Walk};
 
+/// How many containers in one another [`alike`] looks into by a call each.
+const CALLS: usize = 64;
+
 /// The rank of a value's type (`jbvType`).
 #[inline]
 fn rank(tag: Tag) -> u8 {
@@ -71,13 +74,17 @@ pub(crate) fn compare(a: &[u8], b: &[u8]) -> Ordering {
 /// `jsonb_eq`.
 #[inline]
 pub(crate) fn equal(a: &[u8], b: &[u8]) -> bool {
-    a == b || alike(JsonbRef::of(a), JsonbRef::of(b))
+    a == b || alike(a, b, CALLS)
 }
 
 /// Whether documents of other bytes are equal, which only the scale of a number in them can make
-/// them: all but the numbers has to be the same. It calls itself as deep as they nest, as
-/// [`within`] does.
-fn alike(a: JsonbRef<'_>, b: JsonbRef<'_>) -> bool {
+/// them: all but the numbers has to be the same. It calls itself for `calls` containers in one
+/// another; what is deeper is walked.
+fn alike(a: &[u8], b: &[u8], calls: usize) -> bool {
+    if calls == 0 {
+        return compare(a, b).is_eq();
+    }
+    let (a, b) = (JsonbRef::of(a), JsonbRef::of(b));
     if a.shape != b.shape || a.len != b.len {
         return false;
     }
@@ -90,7 +97,7 @@ fn alike(a: JsonbRef<'_>, b: JsonbRef<'_>) -> bool {
     (0..a.len).all(|i| {
         let (x, y) = (a.value(i), b.value(i));
         match (x.container(), y.container()) {
-            (Some(p), Some(q)) => x.bytes == y.bytes || alike(p, q),
+            (Some(_), Some(_)) => x.bytes == y.bytes || alike(x.bytes, y.bytes, calls - 1),
             (None, None) => same(x, y),
             _ => false,
         }
