@@ -7,8 +7,8 @@ use pscale_txlog::GroupId;
 use pscale_txn::wire::Wire;
 use pscale_txn::{Current, Insert, LockMode, RowOp, RowOps, TxnError, View, fits};
 
-use super::said::{Op, Point, Rows, ScanOf, take_some};
-use super::{Across, Part};
+use super::said::{Op, Rows, Sought, take_some};
+use super::{Across, Locked, Part};
 use crate::txn::Txn;
 use crate::{Chunk, LOOKUPS, StoreError, Weight};
 
@@ -218,20 +218,30 @@ impl At<'_> {
     }
 
     /// [`Txn::lock_newest`]. The part may be asked for the row under a key too, at a `view` taken
-    /// before the lock is there: none comes back if the statement needs a new view.
+    /// before the lock is there: none comes back if the statement needs a new view. With a mode, the
+    /// row is locked as well if nobody has to be waited for: a write of it by this statement is then
+    /// not waited for ([`At::run_rows`]).
     pub async fn lock_newest(
         &self,
         (key, mode): (&[u8], LockMode),
-        row: Option<(View, &[u8])>,
+        row: Option<(View, &[u8], Option<LockMode>)>,
     ) -> Result<(Timestamp, Option<Option<Vec<u8>>>), StoreError> {
         let Some((a, part)) = &self.part else {
             return Ok((self.txn.lock_newest(key, mode).await?, None));
         };
         let now = a.state().now;
-        let row = row.map(|(view, k)| (Point::from(view), k));
+        let row = row.map(|(view, key, lock)| Sought {
+            key,
+            view: view.into(),
+            // Here a write takes no round trip.
+            lock: lock.filter(|_| matches!(part, Part::There(_))),
+        });
         let r = async {
             let p = match part {
-                Part::Here(p) => return p.lock_newest((key, mode), now, row).await,
+                Part::Here(p) => {
+                    let (newest, read) = p.lock_newest((key, mode), now, row).await?;
+                    return Ok((newest, read.map(|(row, _)| row)));
+                }
                 Part::There(p) => p,
             };
             let said = p.send(now, Op::LockNewest(key, mode, row)).answer().await?;
@@ -239,7 +249,18 @@ impl At<'_> {
             let gone = StoreError::Txn(TxnError::NoSuchTxn);
             let newest = Timestamp::take(&mut b).ok_or(gone)?;
             let read = match bool::take(&mut b).ok_or(gone)? {
-                true => Some(row_of(b)?.map(<[u8]>::to_vec)),
+                true => {
+                    let locked = bool::take(&mut b).ok_or(gone)?;
+                    if let Some((r, mode)) = row.and_then(|r| Some((r, r.lock?))).filter(|_| locked)
+                    {
+                        a.state().locked = Some(Locked {
+                            view: r.view,
+                            key: r.key.to_vec(),
+                            mode,
+                        });
+                    }
+                    Some(row_of(b)?.map(<[u8]>::to_vec))
+                }
                 false => None,
             };
             Ok((newest, read))
@@ -357,6 +378,10 @@ impl At<'_> {
             }
             Part::There(p) => p,
         };
+        if from == 0 && a.is_sure(view, ops) && some_of(ops, 0) == ops.len() {
+            p.post((now, view), Rows::Of(ops, 0..ops.len()));
+            return (ops.len(), Ok(()));
+        }
         while from < ops.len() {
             let to = some_of(ops, from);
             if to == from {
@@ -411,60 +436,6 @@ fn some_of(ops: &RowOps, from: usize) -> usize {
 
 fn row_of(mut b: &[u8]) -> Result<Option<&[u8]>, StoreError> {
     take_some(&mut b).ok_or(StoreError::Txn(TxnError::NoSuchTxn))
-}
-
-impl Across {
-    async fn scan(
-        &self,
-        part: &Part,
-        view: Option<Point>,
-        (start, end): (Bound<&[u8]>, Bound<&[u8]>),
-        chunk: &mut Chunk,
-    ) -> Result<(), StoreError> {
-        let p = match part {
-            Part::Here(p) => {
-                let now = self.state().now;
-                p.follow(now).await?;
-                return p.scan(view, (start, end), chunk).await;
-            }
-            Part::There(p) => p,
-        };
-        if chunk.is_done() {
-            chunk.clear();
-            return Ok(());
-        }
-        let ask = |scan: u64, after: Option<&[u8]>| {
-            let now = self.state().now;
-            let next = ScanOf {
-                scan,
-                view,
-                start,
-                end,
-                after,
-            };
-            p.send(now, Op::Scan(next))
-        };
-        let (scan, asked) = match chunk.ahead.take() {
-            Some(ahead) => ahead,
-            None => {
-                let scan = {
-                    let mut s = self.state();
-                    s.scans += 1;
-                    s.scans
-                };
-                (scan, ask(scan, chunk.after()))
-            }
-        };
-        let came = asked.answer().await?;
-        chunk
-            .fill_with(&came)
-            .ok_or(StoreError::Txn(TxnError::NoSuchTxn))?;
-        // Not of the newest versions, which the caller may change before it asks for more.
-        if view.is_some() && chunk.more() {
-            chunk.ahead = Some((scan, ask(scan, chunk.after())));
-        }
-        Ok(())
-    }
 }
 
 #[cfg(test)]

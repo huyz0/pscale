@@ -9,7 +9,7 @@ use pscale_clock::Timestamp;
 use pscale_sim::{LogDisk, SimTime};
 use pscale_txlog::{Ciphers, Host, Node};
 
-use super::Deciding;
+use super::{Deciding, Other};
 use crate::replica::message::{Message, Say};
 use crate::replica::prepared::first_key;
 use crate::replica::{Replica, db_of};
@@ -94,7 +94,7 @@ impl Replica {
                 // A group that did not answer in time gives no reason.
                 let why = d.refused.unwrap_or(TxnError::SerializationFailure);
                 self.failed.extend(d.client.then_some((d.id, why)));
-                let others: Vec<Branch> = d.others.into_iter().map(|(o, _)| o).collect();
+                let others: Vec<Branch> = d.others.iter().map(|o| o.branch).collect();
                 self.abort_others(b, d.db, &others);
             }
             // The client may have to wait for the clocks still.
@@ -116,7 +116,15 @@ impl Replica {
             let d = Deciding {
                 id: p.branch.id,
                 db: db_of(first_key(p)),
-                others: p.others.iter().map(|o| (*o, None)).collect(),
+                others: p
+                    .others
+                    .iter()
+                    .map(|o| Other {
+                        branch: *o,
+                        writes: 0,
+                        yes: None,
+                    })
+                    .collect(),
                 client: false,
                 ours: false,
                 refused: None,
@@ -155,7 +163,7 @@ impl Replica {
             };
             if let (Some(own), None) = (own, d.outcome) {
                 let all: Option<Timestamp> =
-                    (d.others.iter()).try_fold(own, |max, (_, ts)| ts.map(|ts| max.max(ts)));
+                    (d.others.iter()).try_fold(own, |max, o| o.yes.map(|ts| max.max(ts)));
                 let late = d.ours && now.since(d.since) > timeout;
                 d.outcome = match all {
                     Some(ts) => Some(Some(ts)),
@@ -174,13 +182,15 @@ impl Replica {
                 }
                 None if now.since(d.asked) >= RESEND => {
                     d.asked = now;
-                    let say = if d.ours { Say::Prepare } else { Say::Status };
-                    for (o, _) in d.others.iter().filter(|(_, ts)| ts.is_none()) {
+                    for o in d.others.iter().filter(|o| o.yes.is_none()) {
                         self.spread.out.push(Message {
-                            to: *o,
+                            to: o.branch,
                             from: *b,
                             db: d.db,
-                            say,
+                            say: match d.ours {
+                                true => Say::Prepare(o.writes),
+                                false => Say::Status,
+                            },
                         });
                     }
                 }
@@ -191,7 +201,7 @@ impl Replica {
                 self.spread.stirred.push(*b);
             }
             if let (Some(ts), Some(_)) = (d.outcome, own) {
-                let keep = ts.map_or(vec![], |_| d.others.iter().map(|(o, _)| *o).collect());
+                let keep = ts.map_or(vec![], |_| d.others.iter().map(|o| o.branch).collect());
                 conclude.push((*b, ts, keep));
             }
         }
@@ -199,7 +209,7 @@ impl Replica {
             if let Some(d) = self.spread.deciding.remove(&b)
                 && d.outcome.is_none()
             {
-                let others: Vec<Branch> = d.others.into_iter().map(|(o, _)| o).collect();
+                let others: Vec<Branch> = d.others.iter().map(|o| o.branch).collect();
                 self.abort_others(b, d.db, &others);
             }
         }
@@ -282,5 +292,6 @@ impl Replica {
         }
         self.spread.names.retain(|_, (_, ids)| !ids.is_empty());
         self.spread.named.retain(|id, _| engine.is_open(*id));
+        self.spread.arrived.retain(|b, _| engine.is_open(b.id));
     }
 }

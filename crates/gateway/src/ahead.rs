@@ -6,6 +6,8 @@ use pscale_exec::ops::sole_row;
 use pscale_exec::plan::PhysicalPlan;
 use pscale_exec::types::Datum;
 use pscale_sql::plan::Program;
+use pscale_sql::plan::program::{Write, WriteKind};
+use pscale_txn::LockMode;
 
 /// The row, if there is one, and its key.
 pub(crate) struct Ahead {
@@ -21,6 +23,22 @@ pub(crate) fn root(program: &Program) -> &PhysicalPlan {
     }
 }
 
+/// How `w` locks the row under the key it begins with, if it is to write it whatever the row says.
+/// An update may need more, if it changes a key, and says so then.
+pub(crate) fn lock_of(w: &Write) -> Option<LockMode> {
+    let mut plan = &w.source.root;
+    while let PhysicalPlan::Project { input, .. } = plan {
+        plan = input;
+    }
+    match (plan, &w.kind) {
+        (PhysicalPlan::PkGet { filter: None, .. }, WriteKind::Update(_)) => {
+            Some(LockMode::NoKeyUpdate)
+        }
+        (PhysicalPlan::PkGet { filter: None, .. }, WriteKind::Delete) => Some(LockMode::Update),
+        _ => None,
+    }
+}
+
 /// The table and the key of the one row that `plan` reads by a primary key known now, in database
 /// `db`; none if it reads anything else, or fails to: that is for the statement to say.
 pub(crate) fn key_of(
@@ -33,4 +51,40 @@ pub(crate) fn key_of(
     key::begin(&mut k, db, u32::try_from(table.id).ok()?, 0);
     let found = key::find(&mut k, &values).ok()?;
     found.then_some((table.id, k))
+}
+
+#[cfg(test)]
+mod tests {
+    use pscale_exec::scalar::eval::Env;
+    use pscale_sql::MemCatalog;
+    use pscale_sql::cache::Prepared;
+
+    use super::*;
+
+    /// A row is locked before its statement runs only if the statement writes it whatever it holds:
+    /// Postgres locks no row that a condition leaves out.
+    #[test]
+    fn a_row_is_locked_ahead_if_nothing_but_its_key_decides() {
+        let mut c = MemCatalog::new();
+        c.apply_ddl("create table t (a int4 primary key, b int4)")
+            .unwrap();
+        let lock = |sql: &str| {
+            let (all, planned) = (Default::default(), Default::default());
+            let p = Prepared::new(&c, &all, &planned, sql, &[], &Env::default()).unwrap();
+            let program = p.program().unwrap().0;
+            let param = |_| Some(Datum::Int4(1));
+            let key = key_of(1, root(program), param);
+            assert_eq!(key.map(|(table, _)| table), Some(16_384), "{sql}");
+            match program {
+                Program::Write(w) => lock_of(w),
+                Program::Read(_) => panic!("{sql} writes"),
+            }
+        };
+        let update = Some(LockMode::NoKeyUpdate);
+        assert_eq!(lock("update t set b = b + $1 where a = $2"), update);
+        assert_eq!(lock("update t set b = 1 where a = $1 returning b"), update);
+        assert_eq!(lock("delete from t where a = $1"), Some(LockMode::Update));
+        assert_eq!(lock("update t set b = 1 where a = $1 and b > 0"), None);
+        assert_eq!(lock("delete from t where a = $1 and b > $2"), None);
+    }
 }

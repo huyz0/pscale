@@ -15,7 +15,8 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
 - **`pscale-store`:** `Txn` has a *part* in each group it touched, here or on another node, and commits
   through `commit` for one part or `commit_with` for more. What needs no answer (writes, moved rows, savepoints,
   rolling back to one, failing a statement, pins) goes to a part in order, ahead of the next request
-  that waits; the statement ends only when all of it is answered, so an error belongs to its statement.
+  that waits; the statement ends only when all of it is answered, so an error belongs to its statement. The
+  exception is a write that cannot but succeed (AC-58).
 - **`pscale-txn`:** a database is spread if bit 47 of its id is set, in place of `set_spread`; a leader
   on a server of several groups always raises its clock's floor. Reads of the newest version wait for a
   writer whose commit is prepared or not yet shown.
@@ -62,6 +63,11 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
   (`postgres_fdw` cannot prepare; its one-phase commit is measured beside it). One voter a group, as no Postgres
   there has a replica. The goal is half.
 - AC-57: mutation testing over the new code: every survivor is killed or explained in `VERIFIED.md`.
+- AC-58: an `UPDATE` or `DELETE` of one row by its key in another group takes one round trip: its write is not
+  waited for where it cannot but succeed. No part is prepared before every write posted to it is done,
+  however messages overtake each other. If one fails after all, so do the part's next operation and the
+  `COMMIT`, with its reason, and no group commits; a `ROLLBACK TO` a savepoint older than the write mends it.
+
 
 ## Test plan
 
@@ -73,6 +79,7 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
 | 49, 50 | the two schedules by script, then DDL with a crash after each record | a row without its index entry; two tables with one id |
 | 51, 54 | counts of records, messages and bytes | 2PC for everybody; a whole table in memory |
 | 52, 53 | a node without the option; a cold leader | an order no clock backs |
+| 58 | the model first, with a rule taken away; a question to prepare that overtakes a write; a posted write too large | half a commit; a lost write that nobody is told of |
 | 56 | a script beside `scripts/server-vs-pg.sh` | a commit dearer than Postgres's |
 
 ## Request budget
@@ -83,7 +90,7 @@ No object-store request is added: each group folds its own bucket as today.
 
 - Commit in one group: as before, plus the commit wait in a spread database. In several: one round trip more (NFR-L5: p99 ≤ 15 ms).
 - A read or lock of a row in another group: one round trip. Writes there travel with the next request.
-  Batching locks waits for pushdown; the number is measured here.
+  A row's update by its key is one in all (AC-58). Batching locks waits for pushdown; the number is measured here.
 
 ## Risks
 
@@ -98,4 +105,6 @@ No object-store request is added: each group folds its own bucket as today.
 - M4.13: tables in groups, in SQL (AC-46, AC-49).
 - M4.13b: the table's group fences writers with an old catalog (AC-49).
 - M4.14: measurements, mutation testing, `VERIFIED.md` (AC-57).
-- M4.15: a transfer for less CPU (AC-56, which M4.14 found not met).
+- M4.15: a transfer for less CPU (AC-56, which M4.14 found not met): writes nobody waits for (AC-58), and who sends
+  something writes it to the network itself.
+- M4.16: what AC-56 still lacks.

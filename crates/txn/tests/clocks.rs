@@ -121,7 +121,7 @@ fn a_clock_too_far_ahead_prepares_nothing() {
         };
         // An outcome this far ahead, or further, is taken.
         let b = s.write(1, name(9), 9, 1);
-        assert_eq!(s.asked(b, Say::Prepare), []);
+        assert_eq!(s.asked(b, Say::Prepare(0)), []);
         s.until(|s| s.rep(1).engine().unwrap().in_doubt().count() == 1);
         s.g.iter_mut()
             .for_each(|t| t.pace = Duration::from_micros(1));

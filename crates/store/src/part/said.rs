@@ -72,9 +72,8 @@ pub(crate) enum Op<'a> {
     Wrote(&'a [u8]),
     Scan(ScanOf<'a>),
     LockObject(&'a [u8], LockMode),
-    /// The same, for the commit timestamp of its newest version, and perhaps for a row at a view that
-    /// is older than the lock.
-    LockNewest(&'a [u8], LockMode, Option<(Point, &'a [u8])>),
+    /// The same, for the commit timestamp of its newest version, and perhaps for a row.
+    LockNewest(&'a [u8], LockMode, Option<Sought<'a>>),
     LockCurrent(Point, &'a [u8], LockMode),
     Insert(&'a [u8], &'a [u8]),
     Write(&'a [u8], Option<&'a [u8]>),
@@ -86,8 +85,19 @@ pub(crate) enum Op<'a> {
     Weigh(Bound<&'a [u8]>, Bound<&'a [u8]>),
     /// Whether it wrote or locked anything.
     Holds,
-    /// `COMMIT` with the parts of these groups.
-    Commit(Cow<'a, [Branch]>),
+    /// `COMMIT` with the parts of these groups, and how many writes were posted to each.
+    Commit(Cow<'a, [(Branch, u64)]>),
+}
+
+/// A row that a statement asks for along with its table's lock.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Sought<'a> {
+    pub(crate) key: &'a [u8],
+    /// A view older than the lock.
+    pub(crate) view: Point,
+    /// How the statement will lock the row, if it is known to: it is locked at once if nobody has to be
+    /// waited for.
+    pub(crate) lock: Option<LockMode>,
 }
 
 /// The next chunk of a scan.
@@ -138,6 +148,7 @@ wire_enum! {
 /// The first byte of a message to an open part.
 const TELL: u8 = 0;
 const ASK: u8 = 1;
+const POST: u8 = 2;
 
 /// A message to an open part.
 #[derive(Debug)]
@@ -145,6 +156,9 @@ pub(crate) enum Message<'a> {
     Tell(Tell),
     /// An operation, its number, and the statement it is for.
     Ask(u64, Point, Op<'a>),
+    /// Row operations at a view that cannot but succeed, and that nobody waits for. If one fails, so
+    /// does all that follows.
+    Post(Point, Point, Rows<'a>),
 }
 
 impl<'a> Message<'a> {
@@ -161,6 +175,12 @@ impl<'a> Message<'a> {
                 now.put(&mut out);
                 op.put(&mut out);
             }
+            Message::Post(now, view, rows) => {
+                out.push(POST);
+                now.put(&mut out);
+                view.put(&mut out);
+                rows.put(&mut out);
+            }
         }
         out
     }
@@ -170,6 +190,7 @@ impl<'a> Message<'a> {
         let m = match u8::take(b)? {
             TELL => Message::Tell(Wire::take(b)?),
             ASK => Message::Ask(Wire::take(b)?, Wire::take(b)?, Op::take(b)?),
+            POST => Message::Post(Wire::take(b)?, Wire::take(b)?, Rows::take(b)?),
             _ => return None,
         };
         b.is_empty().then_some(m)
@@ -219,8 +240,8 @@ impl<'a> Op<'a> {
     /// Whether it touches nothing but the rows of the database `db`, and commits with other groups
     /// than its own.
     pub(crate) fn is_of(&self, (db, group): (u64, GroupId)) -> bool {
-        let db = db.to_be_bytes();
-        let ours = |k: &[u8]| k.starts_with(&db);
+        let id = db.to_be_bytes();
+        let ours = |k: &[u8]| k.starts_with(&id);
         let bound = |b: Bound<&[u8]>| match b {
             Bound::Unbounded => false,
             Bound::Included(k) | Bound::Excluded(k) => ours(k),
@@ -234,23 +255,14 @@ impl<'a> Op<'a> {
             | Op::Insert(k, _)
             | Op::Write(k, _) => ours(k),
             Op::Reads(_, keys) => keys.len() <= LOOKUPS && keys.iter().all(|k| ours(k)),
-            Op::LockNewest(k, _, row) => ours(k) && row.is_none_or(|(_, k)| ours(k)),
+            Op::LockNewest(k, _, row) => ours(k) && row.is_none_or(|r| ours(r.key)),
             Op::Moved(old, new) => ours(old) && ours(new),
             Op::Tail(start, end, _) | Op::Weigh(start, end) => bound(*start) && bound(*end),
             Op::Scan(s) => bound(s.start) && bound(s.end) && s.after.is_none_or(ours),
-            Op::Rows(_, rows) => {
-                let ops = match rows {
-                    Rows::Of(ops, _) => ops,
-                    Rows::Sent(ops) => ops,
-                };
-                (0..ops.len()).all(|i| match ops.get(i) {
-                    RowOp::Moved(old, new) => ours(old) && ours(new),
-                    op => ours(op.key()),
-                })
-            }
+            Op::Rows(_, rows) => rows.are_of(db),
             Op::Holds => true,
             Op::Commit(others) => {
-                let mut groups: Vec<GroupId> = others.iter().map(|b| b.group).collect();
+                let mut groups: Vec<GroupId> = others.iter().map(|(b, _)| b.group).collect();
                 groups.push(group);
                 groups.sort_unstable();
                 groups.len() <= MAX_GROUPS && groups.windows(2).all(|w| w[0] != w[1])
@@ -322,9 +334,10 @@ impl<'a> Op<'a> {
                 out.push(12);
                 put_bytes(key, out);
                 mode.put(out);
-                put_some(row.map(|(_, k)| k), out);
-                if let Some((view, _)) = row {
-                    view.put(out);
+                put_some(row.map(|r| r.key), out);
+                if let Some(r) = row {
+                    r.view.put(out);
+                    r.lock.put(out);
                 }
             }
             Op::Tail(start, end, keys) => {
@@ -370,7 +383,11 @@ impl<'a> Op<'a> {
             12 => {
                 let (key, mode, row) = (take_key(b)?, Wire::take(b)?, take_some(b)?);
                 let row = match row {
-                    Some(k) => Some((Wire::take(b)?, k)),
+                    Some(key) => Some(Sought {
+                        key,
+                        view: Wire::take(b)?,
+                        lock: Wire::take(b)?,
+                    }),
                     None => None,
                 };
                 Op::LockNewest(key, mode, row)
@@ -388,6 +405,23 @@ impl<'a> Op<'a> {
 }
 
 impl Rows<'_> {
+    pub(crate) fn ops(&self) -> &RowOps {
+        match self {
+            Rows::Of(ops, _) => ops,
+            Rows::Sent(ops) => ops,
+        }
+    }
+
+    /// Whether they touch nothing but rows of the database `db`.
+    pub(crate) fn are_of(&self, db: u64) -> bool {
+        let ours = |k: &[u8]| k.starts_with(&db.to_be_bytes());
+        let ops = self.ops();
+        (0..ops.len()).all(|i| match ops.get(i) {
+            RowOp::Moved(old, new) => ours(old) && ours(new),
+            op => ours(op.key()),
+        })
+    }
+
     fn put(&self, out: &mut Vec<u8>) {
         let (ops, range) = match self {
             Rows::Of(ops, range) => (*ops, range.clone()),

@@ -5,7 +5,7 @@ use std::pin::pin;
 
 use bytes::Bytes;
 use pscale_txn::wire::Wire;
-use pscale_txn::{RowOps, SPREAD};
+use pscale_txn::{SPREAD, TxnError};
 
 use super::hosted::Hosted;
 use super::remote::Pipe;
@@ -53,6 +53,8 @@ impl Store {
             part,
             holds: Some(false),
             scan: (0, Chunk::new()),
+            posts: 0,
+            failed: None,
         };
         let mut waiting = VecDeque::new();
         loop {
@@ -67,6 +69,8 @@ impl Store {
                 Some(Message::Tell(t)) => served.tell(t),
                 // What no session says would harm the other transactions here.
                 Some(Message::Ask(_, _, op)) if !op.is_of(of) => return,
+                Some(Message::Post(_, _, rows)) if !rows.are_of(of.0) => return,
+                Some(Message::Post(now, view, rows)) => served.posted((now, view), &rows).await,
                 Some(Message::Ask(n, now, op)) => {
                     let mut body = Vec::new();
                     let Some(done) = served
@@ -108,6 +112,10 @@ struct Served {
     holds: Option<bool>,
     /// The scan that went on last, by the session's number, and its last chunk.
     scan: (u64, Chunk),
+    /// How many writes came that nobody waits for.
+    posts: u64,
+    /// Why one of them failed.
+    failed: Option<StoreError>,
 }
 
 impl Served {
@@ -115,8 +123,33 @@ impl Served {
         if matches!(t, Tell::RollbackTo(_) | Tell::Fail) {
             self.holds = None;
         }
+        let back = matches!(t, Tell::RollbackTo(_));
         // The next operation finds a transaction that cannot do what it is told.
-        let _ = self.part.tell(t);
+        let done = self.part.tell(t);
+        if back && done.is_ok() && self.failed.take().is_some() {
+            // No savepoint is set in a part that failed, so this one is older than what failed.
+            self.part.arrived(self.posts, None);
+        }
+    }
+
+    /// Runs writes that nobody waits for.
+    async fn posted(&mut self, (now, view): (Point, Point), rows: &Rows<'_>) {
+        let ops = rows.ops();
+        let mut r = self.failed.map_or(Ok(()), Err);
+        if r.is_ok() {
+            r = self.part.follow(now).await;
+        }
+        if r.is_ok() {
+            let (done, ran) = self.part.run_rows((now, view), ops, 0).await;
+            let short = TxnError::SerializationFailure;
+            r = ran.and((done == ops.len()).then_some(()).ok_or(short.into()));
+        }
+        self.failed = r.err();
+        if self.failed.is_some() {
+            let _ = self.part.tell(Tell::Fail);
+        }
+        self.posts += 1;
+        self.part.arrived(self.posts, self.failed);
     }
 
     /// Runs operation `n` while it listens for its cancel: none inside if that came, none at all if
@@ -182,6 +215,9 @@ impl Served {
         op: Op<'_>,
         out: &mut Vec<u8>,
     ) -> Result<(), StoreError> {
+        if let Some(e) = self.failed {
+            return Err(e);
+        }
         let part = &self.part;
         // The others look at no snapshot, and may come before the statement has one.
         if matches!(
@@ -211,7 +247,8 @@ impl Served {
                 let (newest, read) = part.lock_newest((key, mode), now, row).await?;
                 newest.put(out);
                 read.is_some().put(out);
-                if let Some(row) = read {
+                if let Some((row, locked)) = read {
+                    locked.put(out);
                     put_some(row.as_deref(), out);
                 }
             }
@@ -220,11 +257,7 @@ impl Served {
             Op::Write(key, value) => part.write(now, key, value)?,
             Op::Moved(old, new) => part.note_move(old, new)?,
             Op::Rows(view, rows) => {
-                let ops: &RowOps = match &rows {
-                    Rows::Of(ops, _) => ops,
-                    Rows::Sent(ops) => ops,
-                };
-                let (done, r) = part.run_rows((now, view), ops, 0).await;
+                let (done, r) = part.run_rows((now, view), rows.ops(), 0).await;
                 (done, r.err()).put(out);
             }
             Op::Tail(start, end, keys) => part.tail(start, end, keys).await?.put(out),

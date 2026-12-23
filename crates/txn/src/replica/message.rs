@@ -24,8 +24,9 @@ pub struct Message {
 /// What a [`Message`] says. The deciding part is one side of every message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Say {
-    /// Prepare, and say how it went.
-    Prepare,
+    /// Prepare, and say how it went, once this many writes that nobody waited for are done there
+    /// ([`Replica::arrived`](crate::Replica::arrived)).
+    Prepare(u64),
     /// Are you prepared? From a new leader of the deciding group: a part that is not never will be.
     Status,
     /// Durably prepared, at this timestamp.

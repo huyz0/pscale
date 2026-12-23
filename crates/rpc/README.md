@@ -5,6 +5,8 @@ What the nodes of a cluster say to each other (decision OQ-69). It knows nothing
 - **Two connections for each pair of nodes and direction,** both dialled by the side that speaks first on
   them: one for messages that may be lost (Raft, the commit protocol), one for channels. So a large
   scan never delays a heartbeat.
+- **Who sends writes,** up to 64 KiB, if the socket takes it: a task woken only for that costs more than the write. What is
+  left, the connection's own task writes, up to 512 KiB before others get a turn.
 - **A message** is dropped when its connection is down or 32 MiB already wait. One over 64 KiB goes in several
   frames.
 - **A channel** is messages both ways, in order, until a side lets go or the connection breaks; then both

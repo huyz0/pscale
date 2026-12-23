@@ -39,7 +39,7 @@ fn a_commit_over_three_groups_is_one_round_and_leaves_nothing() {
     let (mut s, parts) = begun(3);
     s.until(|s| s.end(parts[0]).is_some());
     assert_eq!(s.end(parts[0]), Some(End::Committed));
-    let prepares = s.sent.iter().filter(|m| m.say == Say::Prepare).count();
+    let prepares = s.sent.iter().filter(|m| m.say == Say::Prepare(0)).count();
     assert_eq!(prepares, 2, "asked once each: {:?}", s.sent);
     s.steps(20);
     assert!(agreed(&s, &parts, "no fault"));
@@ -269,7 +269,7 @@ fn only_a_leader_that_must_know_says_there_is_none() {
     let b = s.write(1, name(1), 1, 7);
     let ts = pscale_clock::Timestamp::from_parts(1, 0);
     let answers = [
-        (Say::Prepare, Say::No(TxnError::SerializationFailure)),
+        (Say::Prepare(0), Say::No(TxnError::SerializationFailure)),
         (Say::Status, Say::No(TxnError::SerializationFailure)),
         (Say::Inquire, Say::Abort),
         (Say::Commit(ts), Say::Ack),

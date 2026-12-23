@@ -11,7 +11,7 @@ use pscale_txn::wire::Wire;
 use pscale_txn::{Branch, TxnError};
 
 use super::of_part;
-use super::said::{Head, Message, Op, Point, Tell};
+use super::said::{Head, Message, Op, Point, Rows, Tell};
 use crate::StoreError;
 
 /// What a [`Pipe`] answers later.
@@ -49,6 +49,8 @@ struct State {
     /// The first operation asked for since.
     since: u64,
     branch: Option<Branch>,
+    /// How many writes were sent that nobody waits for.
+    posted: u64,
     /// Why nothing comes any more.
     lost: Option<StoreError>,
 }
@@ -128,6 +130,7 @@ impl Remote {
                 holds: Some(false),
                 since: 1,
                 branch: None,
+                posted: 0,
                 lost: None,
             }),
             reads: tokio::sync::Mutex::new(()),
@@ -165,6 +168,13 @@ impl Remote {
         }
     }
 
+    /// Sends writes that cannot but succeed, of rows that are locked. If one fails there after all,
+    /// so does whatever is asked for next, and the commit.
+    pub(crate) fn post(&self, (now, view): (Point, Point), rows: Rows<'_>) {
+        self.state().posted += 1;
+        self.say(&Message::Post(now, view, rows));
+    }
+
     /// [`Remote::send`] and [`Asked::answer`].
     pub(crate) async fn ask<T: Wire>(
         self: &Arc<Self>,
@@ -195,9 +205,10 @@ impl Remote {
         self.pipe.leave_later();
     }
 
-    /// The part's name, once it answered anything.
-    pub(crate) fn branch(&self) -> Option<Branch> {
-        self.state().branch
+    /// The part's name, once it answered anything, and how many writes were posted to it.
+    pub(crate) fn branch(&self) -> Option<(Branch, u64)> {
+        let s = self.state();
+        Some((s.branch?, s.posted))
     }
 }
 

@@ -313,7 +313,7 @@ impl Shared {
         (
             Arc<Conn>,
             Reader<impl AsyncRead + Unpin + use<>>,
-            impl AsyncWrite + Unpin + use<>,
+            impl AsyncWrite + Send + Unpin + use<>,
         ),
         Refusal,
     > {

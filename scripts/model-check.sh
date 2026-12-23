@@ -180,6 +180,7 @@ done
 for rule in UseMax WaitPrepared ObserveRead LeaderFloor; do
   mutant TwoPhase TwoPhase.cfg SnapshotReads "$rule" FALSE
 done
+mutant TwoPhase TwoPhase.cfg Whole CountWrites FALSE
 tlc CommitWait model/CommitWait.cfg ok CommitWait
 for rule in WaitToAnswer WaitToShow ReadLatest; do
   mutant CommitWait CommitWait.cfg RealTime "$rule" FALSE

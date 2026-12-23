@@ -215,11 +215,11 @@ fn failed_and_undone_parts_end_as_in_postgres() {
 #[test]
 fn a_leader_is_silent_while_a_record_is_on_its_way() {
     let ts = pscale_clock::Timestamp::from_parts(1, 0);
-    let all = [Say::Prepare, Say::Status, Say::Inquire, Say::Commit(ts)];
+    let all = [Say::Prepare(0), Say::Status, Say::Inquire, Say::Commit(ts)];
     let mut s = Groups::new(2);
     let parts = two(&mut s);
     // Its window stays open.
-    assert_eq!(s.asked(parts[1], Say::Prepare), []);
+    assert_eq!(s.asked(parts[1], Say::Prepare(0)), []);
     for say in all {
         assert_eq!(s.asked(parts[1], say), [], "preparing: {say:?}");
     }

@@ -208,7 +208,7 @@ wire_struct! {
 
 wire_enum! {
     Say {
-        0 => Prepare,
+        0 => Prepare(writes),
         1 => Status,
         2 => Yes(ts),
         3 => No(why),
@@ -300,7 +300,8 @@ mod tests {
     fn what_the_groups_say_reads_back() {
         let ts = Timestamp::from_u64(1 << 50);
         let says = [
-            Say::Prepare,
+            Say::Prepare(0),
+            Say::Prepare(u64::MAX),
             Say::Status,
             Say::Yes(ts),
             Say::No(TxnError::Deadlock),

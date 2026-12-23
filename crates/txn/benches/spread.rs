@@ -85,7 +85,7 @@ impl Pair {
                 b
             });
             let l = &mut self.of[0];
-            let others = vec![parts[1]];
+            let others = vec![(parts[1], 0)];
             let c = (l.replica).commit_with(parts[0].id, DB, others, &mut l.node, &mut l.sink);
             assert_eq!(c, Ok(true));
         }
