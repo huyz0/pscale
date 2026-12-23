@@ -70,7 +70,8 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
   group's log on the others beyond what they need themselves, in memory and on disk. Beyond that the log goes
   on without it, no write is refused for it, and once it is back it begins anew at the purge point and is
   brought up from the files and the log after them. A voter that a recovery which came to nothing left
-  refusing its group (OQ-50) is freed by its leader.
+  refusing its group (OQ-50) is freed by its leader, and one that a recovery which won never told of it is
+  taken in by the leader of the new epoch.
 
 ## Test plan
 

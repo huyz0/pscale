@@ -212,6 +212,14 @@ fn put_body(out: &mut Vec<u8>, body: &Body) {
             out.push(19);
             put(out, &[through]);
         }
+        Body::Admit {
+            membership,
+            conf_index,
+        } => {
+            out.push(20);
+            put_membership(out, membership);
+            put(out, &[*conf_index]);
+        }
         &Body::Ask { epoch } => {
             out.push(15);
             put(out, &[epoch]);
@@ -302,16 +310,24 @@ impl Reader {
         let base = Base {
             index: self.u64()?,
             term: self.u64()?,
-            membership: self.membership()?,
+            membership: self.voted_membership()?,
             conf_index: self.u64()?,
         };
         // It is written to the log as it is: one that no log can begin at is refused here.
-        let (voters, before) = (&base.membership.voters, &base.membership.outgoing);
-        let too_many = voters.len().max(before.len()) > MAX_VOTERS;
-        if base.index == Index::MAX || voters.is_empty() || too_many {
+        if base.index == Index::MAX {
             return Err(NotABatch);
         }
         Ok(base)
+    }
+
+    /// The membership a voter is to be of.
+    fn voted_membership(&mut self) -> Read<Membership> {
+        let m = self.membership()?;
+        let too_many = m.voters.len().max(m.outgoing.len()) > MAX_VOTERS;
+        if m.voters.is_empty() || too_many {
+            return Err(NotABatch);
+        }
+        Ok(m)
     }
 
     fn entry(&mut self, index: Index) -> Read<Entry> {
@@ -421,6 +437,10 @@ impl Reader {
             18 => Body::Refused { epoch: self.u64()? },
             19 => Body::Release {
                 through: self.u64()?,
+            },
+            20 => Body::Admit {
+                membership: self.voted_membership()?,
+                conf_index: self.u64()?,
             },
             _ => return Err(NotABatch),
         })

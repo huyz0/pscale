@@ -288,6 +288,14 @@ pub enum Body {
         /// The last such epoch.
         through: Epoch,
     },
+    /// The recovery that installed this message's epoch won, and you adopted for it: be in that
+    /// epoch, follow me.
+    Admit {
+        /// The configuration in effect.
+        membership: Membership,
+        /// The index it is of; config entries at or below it are history.
+        conf_index: Index,
+    },
     /// Campaign now, at the leader's request.
     TimeoutNow,
     /// Recovery: would you let the configuration of `epoch` be recovered? Changes no state.
