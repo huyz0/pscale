@@ -14,7 +14,7 @@ untracked files. Each path selects:
   depends on it, through normal, build or dev dependencies, transitively.
   The closure comes from `cargo metadata`, so it is never maintained by hand.
 - Cargo.lock: the members whose resolved dependency graph holds a package
-  the lockfile added, removed or changed. A member that adds a dependency
+  the lockfile added, removed, changed or gave other dependencies. A member that adds a dependency
   changes its own Cargo.toml too, so it is selected by the rule above.
 - a path every crate builds with (the root Cargo.toml, rust-toolchain.toml,
   .cargo/, the gate itself, CI): every member.
@@ -109,7 +109,11 @@ def dependents(meta: dict, names: set[str]) -> set[str]:
 
 def lock_packages(text: str) -> set[tuple]:
     data = tomllib.loads(text) if text else {}
-    return {(p["name"], p.get("version"), p.get("source"), p.get("checksum")) for p in data.get("package", [])}
+    # What it depends on too: the same package may stop compiling on another version of that.
+    return {
+        (p["name"], p.get("version"), p.get("source"), p.get("checksum"), *p.get("dependencies", []))
+        for p in data.get("package", [])
+    }
 
 
 def lock_changes(base: str | None) -> set[str] | None:
