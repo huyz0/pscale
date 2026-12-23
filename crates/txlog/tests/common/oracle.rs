@@ -36,7 +36,7 @@ impl ConfigStore {
                 ..
             } => {
                 self.puts += 1;
-                if *origin == pscale_txlog::CasOrigin::Recoverer {
+                if matches!(origin, pscale_txlog::CasOrigin::Recoverer(_)) {
                     self.recoverer_puts += 1;
                 }
                 if *expected == Some(ver(self.version)) {

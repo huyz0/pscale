@@ -113,9 +113,10 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 .push(Envelope { group, msg: m });
         }
         if let Some(record) = r.take_cas() {
+            g.record.question += 1;
             host.config(ConfigRequest::Cas {
                 group,
-                origin: CasOrigin::Recoverer,
+                origin: CasOrigin::Recoverer(g.record.question),
                 expected: g.record.recovers.clone(),
                 record,
             });

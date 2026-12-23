@@ -23,6 +23,8 @@ pub(super) struct Record {
     /// The version the recovery here goes by: of the record it began with, then of its own writes. Not
     /// `version`: this node may come to lead meanwhile, and what it writes then must end the recovery.
     pub(super) recovers: Option<Version>,
+    /// The number of the last write a recovery here asked for.
+    pub(super) question: u64,
     /// The record was asked for because there is no leader.
     lost: bool,
 }
@@ -113,10 +115,11 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
         if let Some(g) = self.groups.get_mut(&group) {
             g.record.version = Some(version.clone());
             g.record.claimed = record.claimed;
-            g.record.seen = g.raft.term();
             // A recovery this leader was left out of, or a later leader, has written the record: what
             // it would write now is of a configuration that is over.
             let over = record.epoch != g.raft.epoch() || record.term > g.raft.term();
+            // Nor may it later in this term, by the version it knows now.
+            g.record.seen = if over { 0 } else { g.raft.term() };
             if let Some((voters, learners)) = g.change.take() {
                 let changed = if over {
                     Err(ProposeError::NotLeader(None))
@@ -135,6 +138,12 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 } else {
                     host.config(g.leaders_cas(group, write));
                 }
+            }
+            if g.recoverer
+                .as_ref()
+                .is_some_and(|r| r.phase() == RecoveryPhase::Installing && record.epoch > r.epoch())
+            {
+                g.recoverer = None;
             }
             // What a recovery installed from here does not work: another starts from there.
             if std::mem::take(&mut g.record.lost)
@@ -167,7 +176,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                     }
                     g.raft.cas_done(term, ok);
                 }
-                CasOrigin::Recoverer => {
+                CasOrigin::Recoverer(question) if question == g.record.question => {
                     if ok {
                         g.record.recovers = version;
                         // A leader here reads the record again.
@@ -177,6 +186,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                         r.cas_done(ok);
                     }
                 }
+                CasOrigin::Recoverer(_) => {}
             }
         }
         self.pump(host);

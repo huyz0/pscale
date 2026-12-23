@@ -4,34 +4,11 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use common::oracle::{Answer, ConfigStore};
+use common::oracle::ConfigStore;
+use common::shelf::{serve, store_of};
 use common::solo::{G, N, Rec, exchange, node, pair, settle};
 use pscale_raft::{Body, Message, RecoveryPhase};
 use pscale_txlog::{ConfigRequest, Envelope, Settings};
-
-/// Answers what `n` has asked of `store`.
-fn serve(store: &mut ConfigStore, n: &mut N, h: &mut Rec) {
-    for req in std::mem::take(&mut h.config) {
-        match (store.answer(&req), req) {
-            (Answer::Read(record, version), _) => n.config_read(h, G, record, version),
-            (Answer::Cas(version), ConfigRequest::Cas { origin, .. }) => {
-                n.cas_done(h, G, origin, version);
-            }
-            _ => unreachable!(),
-        }
-    }
-}
-
-fn store_of(voters: impl IntoIterator<Item = u64>) -> ConfigStore {
-    ConfigStore {
-        record: pscale_raft::ConfigRecord {
-            voters: voters.into_iter().collect(),
-            ..Default::default()
-        },
-        version: 1,
-        ..Default::default()
-    }
-}
 
 #[test]
 fn a_node_without_a_leader_starts_a_recovery() {
@@ -145,122 +122,54 @@ fn an_own_window_after_a_config_entry_applies_and_is_not_dropped() {
     assert_eq!(ha.applied.len(), 1);
 }
 
-/// Leaves a group of two in the joint configuration of a change to its leader alone: written in the
-/// record and in the log, with the write that ends it still to come.
-fn joint() -> (N, Rec, N, Rec, ConfigStore) {
-    let (mut a, mut ha, mut b, mut hb) = pair();
-    let mut store = store_of([1, 2]);
-    let alone = BTreeSet::from([a.id()]);
-    a.change_membership(&mut ha, G, alone, BTreeSet::new())
-        .unwrap();
-    serve(&mut store, &mut a, &mut ha);
-    serve(&mut store, &mut a, &mut ha);
-    assert!(!store.record.outgoing.is_empty());
-    for _ in 0..20 {
-        exchange(&mut a, &mut ha, &mut b, &mut hb);
-        a.tick(&mut ha);
-        b.tick(&mut hb);
-    }
-    assert!(!b.raft(G).unwrap().membership().outgoing.is_empty());
-    assert_eq!(ha.config.len(), 1, "the write that ends it");
-    (a, ha, b, hb, store)
-}
-
-/// Runs both for a while; the record and the group must end in the new configuration, at a bounded
-/// number of requests.
-fn ends(mut a: N, mut ha: Rec, mut b: N, mut hb: Rec, mut store: ConfigStore) {
-    let voters = store.record.voters.clone();
-    for _ in 0..3_000 {
-        serve(&mut store, &mut a, &mut ha);
-        serve(&mut store, &mut b, &mut hb);
-        exchange(&mut a, &mut ha, &mut b, &mut hb);
-        a.tick(&mut ha);
-        b.tick(&mut hb);
-    }
-    assert!(store.record.outgoing.is_empty(), "{:?}", store.record);
-    let stays = if voters.contains(&a.id()) { &a } else { &b };
-    let m = stays.raft(G).unwrap().membership();
-    assert_eq!((&m.voters, m.outgoing.len()), (&voters, 0));
-    assert!(
-        store.gets <= 4 && store.puts <= 5,
-        "{} GETs, {} PUTs",
-        store.gets,
-        store.puts
-    );
-}
-
-/// A claim changes the record's version: the leader's next write of it is refused, and the leader
-/// after reads it again.
+/// The answer to a write of a recovery that is over must not pass for the next one's.
 #[test]
-fn a_claim_that_comes_to_nothing_does_not_leave_a_group_joint() {
-    let (a, ha, b, hb, mut store) = joint();
-    store.record.claimed = 1;
-    store.version += 1;
-    ends(a, ha, b, hb, store);
-}
-
-/// So does the leader lost before it wrote the record, whose version no other node knows.
-#[test]
-fn a_leader_lost_while_joint_does_not_leave_the_group_joint() {
-    let (mut a, mut ha, mut b, mut hb, store) = joint();
-    ha.config.clear();
-    let settings = Settings::default().raft;
-    // Without an answer it steps down; then the other campaigns first.
-    for _ in 0..settings.election_ticks * 3 {
-        a.tick(&mut ha);
-        settle(&mut a, &mut ha);
-        ha.sent.clear();
-    }
-    for _ in 0..settings.election_ticks * 6 {
-        b.tick(&mut hb);
-        exchange(&mut a, &mut ha, &mut b, &mut hb);
-    }
-    assert_eq!(b.raft(G).unwrap().role(), pscale_raft::Role::Leader);
-    assert!(matches!(hb.config[..], [ConfigRequest::Read { .. }]));
-    // The answer is lost once: it asks again.
-    hb.config.clear();
-    ends(a, ha, b, hb, store);
-}
-
-/// A leader that a recovery left out must not write over the configuration that recovery installed,
-/// though it reads the record's version now.
-#[test]
-fn a_leader_of_an_epoch_that_is_over_writes_nothing() {
-    let (mut a, mut ha, mut b, mut hb) = pair();
-    let mut store = store_of([1, 2]);
-    a.change_membership(&mut ha, G, BTreeSet::from([a.id()]), BTreeSet::new())
-        .unwrap();
-    store.record.epoch = 1;
-    serve(&mut store, &mut a, &mut ha);
-    assert!(ha.config.is_empty());
-    assert_eq!(ha.refused.len(), 1);
-    exchange(&mut a, &mut ha, &mut b, &mut hb);
-    assert_eq!(store.puts, 0);
-}
-
-/// Nor one that would end a change, when the record is of a later epoch or a later leader.
-#[test]
-fn a_leader_that_ends_a_change_writes_over_no_later_record() {
-    for (epoch, term) in [(1, 0), (0, 1_000)] {
-        let (mut a, mut ha, mut b, mut hb, mut store) = joint();
-        ha.config.clear();
-        for _ in 0..Settings::default().raft.election_ticks * 3 {
-            a.tick(&mut ha);
-            settle(&mut a, &mut ha);
-            ha.sent.clear();
+fn a_late_answer_to_another_recovery_is_ignored() {
+    let all: Vec<u64> = (1..=6).collect();
+    let mut n = node(4, &all);
+    let mut h = Rec::default();
+    let mut store = store_of(1..=6);
+    let mut claims = Vec::new();
+    for round in 0..2 {
+        while n.recoverer(G).is_none() {
+            n.tick(&mut h);
+            settle(&mut n, &mut h);
+            serve(&mut store, &mut n, &mut h);
         }
-        while hb.config.is_empty() {
-            b.tick(&mut hb);
-            exchange(&mut a, &mut ha, &mut b, &mut hb);
+        for from in [4, 5, 6] {
+            let msg = Message {
+                from,
+                to: 4,
+                term: 0,
+                epoch: 0,
+                body: Body::Willing { epoch: 0 },
+            };
+            n.receive(&mut h, vec![Envelope { group: G, msg }]);
         }
-        store.record.epoch = epoch;
-        store.record.term = term;
-        let puts = store.puts;
-        serve(&mut store, &mut b, &mut hb);
-        assert!(hb.config.is_empty(), "epoch {epoch} term {term}");
-        assert_eq!(store.puts, puts);
-        assert_ne!(b.raft(G).unwrap().role(), pscale_raft::Role::Leader);
+        let Some(ConfigRequest::Cas { origin, .. }) = h.config.pop() else {
+            panic!("a claim");
+        };
+        claims.push(origin);
+        if round == 0 {
+            // A rival's promise ends the first.
+            let msg = Message {
+                from: 5,
+                to: 4,
+                term: 0,
+                epoch: 0,
+                body: Body::Promise { epoch: 2 },
+            };
+            n.receive(&mut h, vec![Envelope { group: G, msg }]);
+            n.tick(&mut h);
+            assert!(n.recoverer(G).is_none());
+        }
     }
+    let version = || Some(pscale_blob::Version::new("2"));
+    let phase = |n: &N| n.recoverer(G).unwrap().phase();
+    n.cas_done(&mut h, G, claims[0], version());
+    assert_eq!(phase(&n), RecoveryPhase::Claiming);
+    n.cas_done(&mut h, G, claims[1], version());
+    assert_eq!(phase(&n), RecoveryPhase::Promising);
 }
 
 /// A node may come to lead while its recovery is under way. What it then writes as the leader is
@@ -418,8 +327,12 @@ fn a_recovery_that_is_over_is_dropped() {
     // One that is not in the group it installed goes on with it, since nobody else would.
     let mut others = store.record.clone();
     others.voters.remove(&4);
-    n.config_read(h, G, others, pscale_blob::Version::new("9"));
+    n.config_read(h, G, others.clone(), pscale_blob::Version::new("9"));
     assert_eq!(n.recoverer(G).unwrap().epoch(), 1);
+    // Until a later one has written the record.
+    others.epoch = 2;
+    n.config_read(h, G, others, pscale_blob::Version::new("9"));
+    assert!(n.recoverer(G).is_none());
     h.config.clear();
     for _ in 0..settings.recover_after_ticks {
         n.tick(h);

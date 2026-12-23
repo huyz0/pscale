@@ -7,4 +7,5 @@ pub mod invariants;
 pub mod keys;
 pub mod matrix;
 pub mod oracle;
+pub mod shelf;
 pub mod solo;
