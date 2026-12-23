@@ -9,8 +9,8 @@ use bench::*;
 use pscale_clock::{Bounds, Timestamp};
 use pscale_sim::SimTime;
 use pscale_txn::{
-    Commit, Current, Engine, Insert, LockMode, Memory, RowLock, Settings, Standing, Step, TxnError,
-    TxnId, WaitPolicy,
+    BeginOptions, Commit, Current, Engine, Insert, LockMode, Memory, RowLock, Settings, Standing,
+    Step, TxnError, TxnId, WaitPolicy,
 };
 
 const SPREAD: u64 = pscale_txn::SPREAD | 7;
@@ -116,6 +116,24 @@ fn a_database_inside_one_group_waits_for_nothing() {
     assert!(told);
     let r = b.begin(RC);
     assert_eq!(b.read(r, &k), one());
+}
+
+/// Its snapshot is for every group, so no group's own clock has a say in it.
+#[test]
+fn a_snapshot_of_a_spread_database_is_the_latest_time_it_may_be() {
+    let mut b = bench();
+    // This group's own clock runs ahead of the time.
+    let (_, first, _) = put(&mut b, &key(INSIDE, 1), Some(b"1"));
+    let (_, ts, _) = put(&mut b, &key(INSIDE, 1), Some(b"2"));
+    assert!(ts > first);
+    for level in [RC, RR] {
+        let t = b.e.begin(BeginOptions {
+            spread: Some(SPREAD),
+            ..BeginOptions::new(level)
+        });
+        let s = b.e.view(t).unwrap().ts();
+        assert_eq!(s, Timestamp::from_parts(105_000, 0), "{level:?}");
+    }
 }
 
 #[test]

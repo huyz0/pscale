@@ -97,4 +97,5 @@ No object-store request is added: each group folds its own bucket as today.
 - M4.12: a transaction with parts on other nodes (AC-45, AC-47, AC-48, AC-51, AC-54, AC-55).
 - M4.13: tables in groups, in SQL (AC-46, AC-49).
 - M4.13b: the table's group fences writers with an old catalog (AC-49).
-- M4.14: measurements, mutation testing, `VERIFIED.md` (AC-56, AC-57).
+- M4.14: measurements, mutation testing, `VERIFIED.md` (AC-57).
+- M4.15: a transfer for less CPU (AC-56, which M4.14 found not met).

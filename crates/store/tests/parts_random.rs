@@ -10,6 +10,7 @@ mod spanning;
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::ops::Bound::{Excluded, Included};
+use std::time::Duration;
 
 use common::run;
 use pscale_sim::Entropy;
@@ -321,22 +322,33 @@ async fn compare(home: &Store) {
     assert_eq!(all[0], all[1]);
 }
 
+/// Programs one after another in one world, which begins anew before every seed that 500 divides.
 fn sweep(seeds: std::ops::Range<u64>) {
-    run(async {
-        let (mut w, leaders) = apart(3);
-        for seed in seeds {
-            let _ = writeln!(std::io::stderr(), "seed {seed}");
-            let mut r = Entropy::new(seed);
-            let iso = [ReadCommitted, RepeatableRead][(seed % 2) as usize];
-            // The world stands still but for what the program waits for.
-            let home = w.store(leaders[0], 1);
-            w.until(async {
-                program(&home, iso, &mut r).await;
-                compare(&home).await;
-            })
-            .await;
-        }
-    });
+    let mut from = seeds.start;
+    while from < seeds.end {
+        let to = seeds.end.min((from / 500 + 1) * 500);
+        run(in_one_world(from..to));
+        from = to;
+    }
+}
+
+async fn in_one_world(seeds: std::ops::Range<u64>) {
+    let (mut w, leaders) = apart(3);
+    for seed in seeds {
+        let _ = writeln!(std::io::stderr(), "seed {seed}");
+        let mut r = Entropy::new(seed);
+        let iso = [ReadCommitted, RepeatableRead][(seed % 2) as usize];
+        // The world stands still but for what the program waits for.
+        let home = w.store(leaders[0], 1);
+        w.until(async {
+            program(&home, iso, &mut r).await;
+            compare(&home).await;
+        })
+        .await;
+        // The end of a part on another node is not waited for: its locks are gone a little later,
+        // and a batch of writes stops where it would have to wait.
+        w.run(Duration::from_millis(30));
+    }
 }
 
 #[test]

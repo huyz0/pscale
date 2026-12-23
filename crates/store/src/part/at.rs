@@ -388,3 +388,26 @@ impl Across {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many of 2,000 rows of `len` bytes, under keys of eight, go in the first message.
+    fn first(len: usize) -> usize {
+        let mut ops = RowOps::default();
+        for i in 0..2_000_u64 {
+            ops.push(RowOp::Put(&i.to_be_bytes(), &vec![1; len]));
+        }
+        some_of(&ops, 0)
+    }
+
+    #[test]
+    fn a_message_has_so_many_rows_or_bytes_of_them() {
+        assert_eq!(first(10), ROWS_AT_ONCE);
+        // The one that reaches the bound is the last.
+        assert_eq!(first(1_016), BYTES_AT_ONCE / 1_024);
+        assert_eq!(first(1_015), BYTES_AT_ONCE / 1_023 + 1);
+        assert_eq!(first(BYTES_AT_ONCE), 1);
+    }
+}

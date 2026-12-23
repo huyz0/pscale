@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 use common::oracle::ConfigStore;
 use common::shelf::{serve, store_of};
 use common::solo::{G, N, Rec, exchange, pair, settle};
-use pscale_txlog::{ConfigRequest, Settings};
+use pscale_raft::{Body, Message};
+use pscale_txlog::{ConfigRequest, Envelope, Settings};
 
 /// Leaves a group of two in the joint configuration of a change to its leader alone: written in the
 /// record and in the log, with the write that ends it still to come.
@@ -153,4 +154,59 @@ fn a_leader_that_found_its_epoch_over_does_not_write_later() {
     }
     assert!(!a.raft(G).unwrap().membership().outgoing.is_empty());
     assert_eq!((store.record.epoch, store.puts), (1, puts));
+}
+
+/// A leader that knows the record's version reads it again all the same before the write that ends a
+/// dead recovery: the claim of that recovery changed it.
+#[test]
+fn a_leader_that_knows_the_version_takes_a_bound_voter_back() {
+    let (mut a, mut ha, mut b, mut hb) = pair();
+    let mut store = store_of([1, 2]);
+    let (alone, both) = (BTreeSet::from([a.id()]), BTreeSet::from([1, 2]));
+    let other = BTreeSet::from([b.id()]);
+    // Two changes, after which all is as before and the version known.
+    for (voters, learners) in [(alone, other), (both.clone(), BTreeSet::new())] {
+        a.change_membership(&mut ha, G, voters, learners).unwrap();
+        for _ in 0..100 {
+            serve(&mut store, &mut a, &mut ha);
+            exchange(&mut a, &mut ha, &mut b, &mut hb);
+            a.tick(&mut ha);
+            b.tick(&mut hb);
+        }
+    }
+    assert_eq!(store.record.voters, both);
+    // A voter that hears of no leader for a while promises a recovery, which claims the record and dies.
+    let ticks = Settings::default().raft.election_ticks;
+    for _ in 0..3 * ticks {
+        b.tick(&mut hb);
+        settle(&mut b, &mut hb);
+        hb.sent.clear();
+    }
+    store.record.claimed = 1;
+    store.version += 1;
+    let msg = Message {
+        from: 100,
+        to: b.id(),
+        term: 0,
+        epoch: 0,
+        body: Body::Promise { epoch: 1 },
+    };
+    b.receive(&mut hb, vec![Envelope { group: G, msg }]);
+    settle(&mut b, &mut hb);
+    hb.sent.clear();
+    assert_eq!(b.raft(G).unwrap().promised(), 1);
+    let (gets, puts, term) = (store.gets, store.puts, a.raft(G).unwrap().term());
+    for _ in 0..ticks {
+        exchange(&mut a, &mut ha, &mut b, &mut hb);
+        serve(&mut store, &mut a, &mut ha);
+        a.tick(&mut ha);
+        b.tick(&mut hb);
+    }
+    assert_eq!((store.gets, store.puts), (gets + 1, puts + 1));
+    a.submit(&mut ha, G, 10, b"x").unwrap();
+    a.close_windows(&mut ha);
+    exchange(&mut a, &mut ha, &mut b, &mut hb);
+    let (l, f) = (a.raft(G).unwrap(), b.raft(G).unwrap());
+    assert_eq!((l.term(), l.commit()), (term, l.last_index()));
+    assert_eq!(f.last_index(), l.last_index());
 }

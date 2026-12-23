@@ -258,6 +258,14 @@ fn a_lost_node_ends_what_was_under_way_and_no_more() {
             told: "08007 I 08007 I",
             next: (query("a"), "A I"),
         },
+        // One that failed already has its error, and is skipped to its end at the next node too.
+        Case {
+            before: vec![],
+            under_way: [parse("", "fail"), bind(""), execute()].concat(),
+            ends: 0,
+            told: "",
+            next: ([bind(""), execute(), sync()].concat(), "1 2 22012 I"),
+        },
         // The rest of a batch is skipped, whoever hears it.
         Case {
             before: vec![],

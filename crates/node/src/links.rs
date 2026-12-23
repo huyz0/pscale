@@ -163,6 +163,10 @@ impl Handler for Inbox {
     }
 }
 
+#[cfg(test)]
+#[path = "links_tests.rs"]
+mod tests;
+
 /// Connects `store` and `clients` to the nodes `peers`, on the runtime this is called on, until what it returns
 /// is dropped.
 pub(crate) fn connect(

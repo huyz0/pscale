@@ -82,7 +82,7 @@ impl Pipe for Line {
 
 #[cfg(test)]
 #[path = "../../rpc/tests/common/mod.rs"]
-mod common;
+pub(crate) mod common;
 
 #[cfg(test)]
 mod tests {
@@ -120,6 +120,11 @@ mod tests {
     /// Sends `n` messages of `len` bytes to a node that reads none before all are sent; how many
     /// it gets then.
     fn got_of(n: usize, len: usize) -> usize {
+        got_of_each(1, n, len)
+    }
+
+    /// The same `rounds` times, each once the one before has arrived.
+    fn got_of_each(rounds: usize, n: usize, len: usize) -> usize {
         run(async {
             let pipes = Pipes::default();
             let deaf = Deaf::default();
@@ -130,12 +135,13 @@ mod tests {
                 ms(1).await;
             }
             let line = Line::new(a.open(2).unwrap());
-            for _ in 0..n {
-                line.send(vec![7; len]);
-                tokio::task::yield_now().await;
+            for _ in 0..rounds {
+                for _ in 0..n {
+                    line.send(vec![7; len]);
+                }
+                deaf.hears.notify_one();
+                ms(1_000).await;
             }
-            deaf.hears.notify_one();
-            ms(1_000).await;
             let (got, bytes) = *deaf.got.lock().unwrap();
             assert_eq!(bytes, got * len);
             got
@@ -148,5 +154,20 @@ mod tests {
         assert!(got_of(40, 1 << 20) < 12);
         assert_eq!(got_of(4_000, 1_000), 4_000);
         assert!(got_of(8_000, 1_000) < 8_000);
+    }
+
+    #[test]
+    fn what_was_sent_waits_no_more() {
+        assert_eq!(got_of_each(4, 7, 1 << 20), 28);
+        assert_eq!(got_of_each(4, 4_000, 1_000), 16_000);
+    }
+
+    #[test]
+    fn what_was_sent_makes_room_for_as_much_and_no_more() {
+        let b = Backlog::default();
+        assert!(b.add(3 << 20) && b.add(4 << 20));
+        b.sent(3 << 20);
+        assert!(b.add(4 << 20));
+        assert!(!b.add(1));
     }
 }
