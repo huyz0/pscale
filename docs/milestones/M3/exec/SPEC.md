@@ -43,7 +43,7 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   executor does not run yet fails with `0A000` before any row is read.
 - AC-61: Row values round-trip: encode then decode into columns equals the input for random rows
   of every executed type with nulls (proptest); a truncated or corrupt value up to the last
-  column read (OQ-73) is an error, never a panic.
+  column read (OQ-73), but for `jsonb` fields that nobody reads, is an error, never a panic.
 - AC-62: Each expression kernel, vectorized over random batches with nulls and a random
   selection vector, equals a row-at-a-time scalar evaluator of the same `Expr` (the twin), for
   every operator and executed type: comparison, arithmetic, boolean (three-valued), `IS [NOT]

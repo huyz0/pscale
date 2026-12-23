@@ -3,6 +3,10 @@
 //! those places, for all of the rows or for the few that a filter over other columns kept. Nothing
 //! of a row is copied but the values, straight into their column.
 
+use std::cell::Cell;
+use std::sync::Arc;
+
+use super::fields::{Fields, Seen};
 use super::prefix::Prefix;
 use super::step::Step;
 use super::{corrupt, truncated, valid_bytes};
@@ -37,6 +41,10 @@ impl Walk {
 /// string is read from memory fastest right behind its length.
 #[derive(Debug, Default)]
 struct Strings {
+    /// Of documents of which not all is read, what is.
+    fields: Option<Arc<Fields>>,
+    /// Of the documents read so.
+    seen: Cell<Seen>,
     /// Whether they are to be copied then.
     eager: bool,
     /// Where each row's ends, behind a 0.
@@ -92,6 +100,15 @@ impl Block {
         }
     }
 
+    /// The same, but of the documents in a column with [`Fields`] it reads these alone.
+    pub fn with_fields(mut self, fields: &[Option<Arc<Fields>>]) -> Block {
+        for (s, &(column, step)) in self.strings.iter_mut().zip(&self.wanted) {
+            let of = fields.get(column).filter(|_| matches!(step, Step::Jsonb));
+            s.fields = of.cloned().flatten();
+        }
+        self
+    }
+
     /// How many rows it holds.
     pub fn len(&self) -> usize {
         self.rows
@@ -122,7 +139,7 @@ impl Block {
 
     fn begin(&mut self, some: bool, eager: impl Fn(usize) -> bool) {
         for (s, &(column, step)) in self.strings.iter_mut().zip(&self.wanted) {
-            s.eager = step.is_string() && eager(column);
+            s.eager = step.is_string() && s.fields.is_none() && eager(column);
             s.data.clear();
             s.offsets.clear();
             s.offsets.push(0);
@@ -301,6 +318,10 @@ impl Block {
                     self.column(slot, (step, copied), values, &mut cols[i])?;
                 }
             }
+            let s = &mut self.strings[slot];
+            if s.fields.as_ref().is_some_and(|f| !f.pays(&s.seen)) {
+                s.fields = None;
+            }
         }
         Ok(())
     }
@@ -372,14 +393,24 @@ impl Block {
                     offsets.push(0);
                     o.clear();
                 }
-                let rest = (!copied).then(|| places.clone());
-                for (row, p) in rest.into_iter().flatten() {
-                    if p != NULL {
+                let string = |(row, p): (&'a [u8], u32)| {
+                    (p != NULL).then(|| {
                         let value = &row[p as usize..];
-                        let len = u32::from_le_bytes(le(value)) as usize;
-                        keep(o, &value[4..][..len]);
+                        &value[4..][..u32::from_le_bytes(le(value)) as usize]
+                    })
+                };
+                let rest = (!copied).then(|| places.clone().map(string));
+                let Strings { fields, seen, .. } = &self.strings[slot];
+                match fields {
+                    Some(fields) => {
+                        fields.copy_all(rest.into_iter().flatten(), offsets, o, seen)?;
                     }
-                    offsets.push(offset(o.len())?);
+                    None => {
+                        for value in rest.into_iter().flatten() {
+                            value.into_iter().for_each(|v| keep(o, v));
+                            offsets.push(offset(o.len())?);
+                        }
+                    }
                 }
                 if !(matches!(step, Step::Bytea)
                     || matches!(step, Step::Bytes) && all_utf8(offsets, o))
@@ -415,8 +446,14 @@ fn all_utf8(offsets: &[u32], data: &[u8]) -> bool {
 /// Appends bytes to a buffer that no budget counts: it grows by a quarter, not to twice its size.
 #[inline]
 pub(super) fn keep(data: &mut Vec<u8>, bytes: &[u8]) {
-    if data.capacity() - data.len() < bytes.len() {
-        data.reserve_exact(bytes.len().max(data.len() / 4).max(1 << 13));
-    }
+    room(data, bytes.len());
     data.extend_from_slice(bytes);
+}
+
+/// The same room, for `bytes` more.
+#[inline]
+pub(crate) fn room(data: &mut Vec<u8>, bytes: usize) {
+    if data.capacity() - data.len() < bytes {
+        data.reserve_exact(bytes.max(data.len() / 4).max(1 << 13));
+    }
 }

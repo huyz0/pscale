@@ -61,6 +61,10 @@ impl Operator for Limit {
         self.input.rest();
     }
 
+    fn fields(&mut self, column: usize, names: Vec<Expr>) {
+        self.input.fields(column, names);
+    }
+
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         if self.counts.is_none() {
             let l = count(

@@ -8,6 +8,8 @@ mod broad;
 mod clock;
 mod expand;
 mod expr;
+mod fields;
+mod fields_read;
 mod join;
 mod join_few;
 mod join_gate;

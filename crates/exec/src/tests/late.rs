@@ -87,7 +87,7 @@ fn the_rows_a_filter_keeps_are_whole() {
         };
         let mut gathered = Gathered::default();
         let mut block = Block::new(&schema, &wanted);
-        let mut late = Late::new(&schema, &wanted, &tested);
+        let mut late = Late::new(&schema, &wanted, &tested, &[]);
         let (mut want, mut got) = (columns(&schema), columns(&schema));
         let mut done = 0;
         while done < total {
@@ -135,7 +135,7 @@ fn large_rows_put_aside_are_cut() {
     };
     let mut cursor = Encoded(vec![row(50_000), row(3 << 20), row(1), row(2)], 0);
     let tested = [true, false, false, false, false];
-    let mut late = Late::new(&schema, &[true; 5], &tested);
+    let mut late = Late::new(&schema, &[true; 5], &tested, &[]);
     let mut gathered = Gathered::default();
     let mut cols = columns(&schema);
     for len in [3 << 20, 2] {

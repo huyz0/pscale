@@ -1,5 +1,6 @@
 //! The table scans: every row, an index's range, or one primary key.
 
+mod fields;
 mod keys;
 mod whole;
 
@@ -16,6 +17,7 @@ use crate::memory::{MemoryBudget, Reservation};
 use crate::plan::{IndexRef, KeyBound, KeyPart, TableRef};
 use crate::row::{Decoder, Gathered, Late};
 use crate::types::{Datum, Schema};
+use fields::Read;
 pub use keys::sole_row;
 use keys::{all_keys, before_nulls, end_values, key_end, key_values};
 
@@ -119,6 +121,7 @@ pub struct Scan {
     most: usize,
     /// It has its rows from [`Operator::feed`] only.
     copy: bool,
+    read: Read,
 }
 
 impl Scan {
@@ -156,6 +159,7 @@ impl Scan {
             keys: None,
             most: OUT_ROWS,
             copy: false,
+            read: Read::default(),
         };
         scan.reads_of_filter();
         scan
@@ -280,7 +284,7 @@ impl Scan {
                 }
             }
         };
-        self.plan(capacity)
+        self.plan(capacity, &cx.env)
     }
 
     /// The rows of `cursor`, which gave none yet.
@@ -292,23 +296,6 @@ impl Scan {
             cursor.expect(self.most);
         }
         Ok(Rows::Cursor(cursor))
-    }
-
-    /// Plans the decoding of `capacity` rows at a time.
-    fn plan(&mut self, capacity: usize) -> Result<()> {
-        self.cols = self
-            .table
-            .columns
-            .iter()
-            .zip(&self.wanted)
-            .map(|(f, w)| Column::with_capacity(f.ty, if *w { capacity } else { 0 }))
-            .collect::<Result<_>>()?;
-        let columns = &self.table.columns;
-        self.reader = Some(match self.rows {
-            Rows::One(_) => Reader::One(Decoder::new(columns, &self.wanted)?),
-            _ => Reader::Many(Box::new(Late::new(columns, &self.wanted, &self.tested))),
-        });
-        Ok(())
     }
 }
 
@@ -337,10 +324,12 @@ impl Operator for Scan {
         cx.check()?;
         if self.reader.is_none() {
             if self.copy {
-                self.plan(OUT_ROWS)?;
+                self.plan(OUT_ROWS, &cx.env)?;
             } else {
                 self.open(cx)?;
             }
+        } else if self.read.late {
+            self.reader = Some(Reader::Many(Box::new(self.late(&cx.env))));
         }
         let mut rows = again(std::mem::take(&mut self.slots));
         let n = match self.reader.as_mut() {
@@ -423,14 +412,19 @@ impl Operator for Scan {
     }
 
     fn cut(&mut self, mut cut: Cut) {
-        if let (Some(Reader::Many(rows)), Some(&c)) =
-            (&mut self.reader, self.projection.get(cut.column))
-        {
+        if let (Some(Reader::Many(_)), Some(&c)) = (&self.reader, self.projection.get(cut.column)) {
             cut.column = c;
             if !std::mem::replace(&mut self.tested[c], true) {
-                **rows = Late::new(&self.table.columns, &self.wanted, &self.tested);
+                self.reader = Some(Reader::Many(Box::new(self.many())));
             }
             self.cut = Some(cut);
+        }
+    }
+
+    fn fields(&mut self, column: usize, names: Vec<Expr>) {
+        let c = self.projection[column];
+        if self.projection.iter().filter(|p| **p == c).count() == 1 {
+            self.read.above.push((c, names));
         }
     }
 
@@ -479,6 +473,7 @@ impl Operator for Scan {
                 keys: None,
                 most: OUT_ROWS,
                 copy: true,
+                read: self.read.clone(),
             }) as BoxedOp
         })
     }

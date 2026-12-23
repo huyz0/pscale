@@ -26,6 +26,7 @@ mod check;
 mod compare;
 mod edit;
 pub(crate) mod number;
+pub(crate) mod pick;
 #[cfg(test)]
 mod tests;
 mod walk;

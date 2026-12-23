@@ -84,7 +84,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-70 | **One query on several cores:** it starts on its own thread; after about a millisecond, and only while cores are idle, its scan is cut into parts that **helper threads** take, one for each core but one, in the lowest scheduling class; a helper gives its core back after any batch, and cores are kept for short statements while those come and go. The answer is that of one thread |
 | OQ-71 | **What a written row costs:** everything open transactions do to a key is in one hash table, looked up once a row; a transaction's writes are a plain list, put in key order only if it scans; rows reach the engine many at a time |
 | OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time, through a pager of pscale's own |
-| OQ-73 | **How far a row is read:** rows are read where the store holds them, up to the last wanted column and a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
+| OQ-73 | **How far a row is read:** rows are read where the store holds them, up to the last wanted column and a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept; of a `jsonb` document only the fields that the query names. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
 | OQ-74 | **The ways to a few rows:** an index is read for several keys at once, in its order from either end, and by a join that finds one side small while it runs; prepared plans are shared by a database's sessions; a busy session waits in a thread of its own while such sessions are at most two for each core |
 | OQ-75 | **Rows are looked up 64 keys at a time** by index scans and joins by key: each step is done for all keys before the next, so waits for memory and for the object store overlap. The first batch is 8 keys, or what a `LIMIT` wants |
 | OQ-76 | **Table sizes come from storage, when asked:** the memtable's marks and the files' block index tell about how many keys a range has, so there is no `ANALYZE` to wait for. An index scan that finds itself broad reads the table instead; joins are ordered by size |
@@ -3466,8 +3466,16 @@ databases that use search.
 - **A sort that keeps its first rows tells the scan its last one** (`Operator::cut`): the scan drops rows whose first key sorts
   after it before reading their other columns. An operator that computes anything takes no notice, as
   Postgres would raise the errors of rows that are not among the first too.
-- **What is behind the last wanted column is not looked at,** so damage there is not noticed by that query. The store's
+- **What is behind the last wanted column is not looked at,** nor are fields of a document that nobody reads, so damage there is not noticed by that query. The store's
   checksums find damage to a file; this check only found faults of our own.
+- **Of a `jsonb` document only the fields that the query names are read** (`Operator::fields`, `row/fields.rs`), where it reads the column through
+  `->`, `->>`, `?`, `@>` and `IS NULL` alone, with keys that are the same for all rows, at most 16. The scan writes a smaller document with those
+  fields, and checks that; what reads it knows of nothing. What sorts, filters or limits between them passes the names on.
+  A key that a subquery gives and that nobody asked for yet is not computed for this: the first batch is read whole. It reads a
+  byte of each cache line that a field is likely found by, for 16 documents at once, so the waits for memory overlap.
+  After a batch, once it has seen 256 documents, the scan looks at what this saved: under 32 bytes a document and 56 more for each field looked for, copying and
+  checking all is faster, and it goes back to that for its rest, as does each helper for itself. So a scan of one batch does not go back, which costs it tens of
+  microseconds at most, and one whose first documents are small and later ones large reads them all whole, as before. Whether damage in an unread field is noticed depends on it.
 - **`NOT IN (SELECT ..)` is a join kind** (`JoinKind::NotIn`): a hash join that keeps a row if the other side is
   empty, or if its key is not null, matches nothing, and the other side has no null key. As an anti join on
   `(a = b) IS NOT FALSE` it could not be hashed, and compared every pair.
@@ -3499,6 +3507,12 @@ databases that use search.
   1% of narrow rows 0.71 and 1.19, no row kept 0.71 and 1.20, the first ten of a sort 0.90 and 1.77, 1% of 40-column rows 0.78 and 0.96. The build
   that ships, 30 shapes with rows in memory: none under 1x, the lowest 1.07 (1% of 40-column rows), median 1.5. 27 with rows in files, of which
   `--data-memory 128` may hold the newest in memory: one under, a sum over a small `jsonb` field (0.89), median 1.5.
+- Fields of `jsonb` documents, before and after with one build profile, rows in files, Postgres's time over pscale's: one of 69 fields 1.84 and 9.74, one of a
+  medium document 1.96 and 3.72, whether a key is there 2.17 and 4.83, `@>` 1.08 and 1.25, an integer out of a document of 8 fields 0.87 and 0.99. Without asking for
+  16 documents at once small ones gained nothing. The executor alone, rows in cache, whole documents over fields (`benches/fields.rs`): one field of 16
+  1.6, of 60 1.8, of 8 1.03 to 1.17. Without going back to whole ones, one field of a document that has no other took 1.4 times as long, all fields of 8 or 16 1.4 to
+  1.5 times. The build that ships, 30 `jsonb` shapes: none under 1x, the lowest 1.27 in memory and 1.09 in files (`@>`);
+  that integer 1.34 and 1.15.
 - A second walk from 4 columns on instead of 12, server, ms: a filter that keeps half of the rows 22.9 instead of 24.4, 40% 19.2 and 21.4; with
   five columns to spare, 48% 16.7 and 17.7, 40% 14.5 and 16.3, 20% 11.6 and 13.2.
 - Short scans of 100,000 rows in memory that came in no order, before and after, best of six, µs: 1 row 0.61 and 0.67, 5 rows 0.85 and 0.87, 20 rows
@@ -3516,12 +3530,15 @@ databases that use search.
 - *Rows as ranges of a page instead of slices:* half the size, but every reader has to know of pages, and no
   query was faster.
 - *Copying long strings after the walk, by place:* a second pass over rows that have left the cache; slower than one copy in the walk.
+- *Taking fields straight from the row to the function that wants them:* it saves the smaller document, but every function would need a second form
+  over rows that are lent.
 - *Always reading the filter's columns first:* under 4 narrow columns (12 where the first walk is not the short one) the second walk costs more than it saves.
 - *A sort's cut-off through expressions:* it would hide errors that Postgres raises.
 
 **Reopen if:** a shape that ran at 1x or more through the server falls under it, or a workload spends a fifth of its time on copying rows in memory
-  into a chunk and their strings once more into columns, or on checking whole `jsonb` documents of which it reads one field: that is what keeps 40-column rows
-  under a selective filter (1.07) and a field of small documents (1.08 in memory, 0.89 in files) from being faster.
+  into a chunk and their strings once more into columns: that is what keeps 40-column rows under a selective filter (1.07) from being faster. Or a
+  workload spends a fifth of its time on copying and checking whole documents that it reads by path (`#>`, `jsonpath`) or above a join, or whose first
+  documents in a table are small and the others large.
 
 ### OQ-74: the ways to a few rows
 

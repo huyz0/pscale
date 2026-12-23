@@ -15,6 +15,7 @@
 //! heap per row, and a short or malformed value is `XX001`, never a panic.
 
 mod block;
+mod fields;
 mod late;
 mod step;
 
@@ -31,6 +32,8 @@ use crate::types::{Datum, Field, TypeKind};
 mod prefix;
 
 pub use block::Block;
+pub(crate) use block::room;
+pub use fields::Fields;
 pub use late::{Gathered, Late};
 
 /// Appends the encoding of `row` (one value per field of `schema`); on an

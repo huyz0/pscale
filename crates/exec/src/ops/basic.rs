@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use super::fields::pass;
 use super::prefix::{Stop, first_failure};
 use super::{BoxedOp, Context, Known, OUT_ROWS, Operator, Part, Wanted};
 use crate::batch::{Batch, Column, Sel};
@@ -237,6 +238,10 @@ impl Operator for Filter {
         // Nobody knows how many rows it takes.
         let passing = if self.predicate.is_some() { 4 } else { 1 };
         self.input.expect(rows.saturating_mul(passing));
+    }
+
+    fn fields(&mut self, column: usize, names: Vec<Expr>) {
+        pass(&mut *self.input, &self.predicate, column, names);
     }
 
     fn finds(&self, columns: &[Option<usize>]) -> bool {
