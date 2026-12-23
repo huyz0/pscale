@@ -26,6 +26,7 @@ run on the query's thread and on any idle core of its node. Decision OQ-70 has t
 - **Sorts** of 65,536 rows or more that keep every row: `Steps`, work anyone may take in any order; chunks of 16,384 rows
   are sorted, their order is cut into ranges of about as many, and these are merged from all chunks (`ops::ranges`). A row's
   number is its last key, so a range ends anywhere: no step takes more than five chunks' rows, however many share a key.
+  The query's thread chooses the cuts alone: past 256 chunks (4 million rows) that grows with their square.
 - Not here: join builds and `DISTINCT` in several threads, a query over several
   nodes (M4), `EXPLAIN`'s workers (FR-Q7), a limit on what one database may take of the idle cores (OQ-4's buckets).
 
