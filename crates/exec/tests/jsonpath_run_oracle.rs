@@ -248,6 +248,23 @@ fn paths_find_what_postgres_finds() {
     }
 }
 
+/// Filters one behind the other are not one inside the other, however many.
+#[test]
+fn filters_in_a_row_are_not_deep() {
+    let path = format!("$[*]{}", " ? (@ > 1)".repeat(5_000));
+    let asked = Asked::new("[1, 2, 3]", &path).expect("a path");
+    assert_eq!(got(&asked.call(FUNCS[0], false)), "=[2, 3]");
+}
+
+/// What a path makes is let go one after another, not one inside another,
+/// which would need a deep stack.
+#[test]
+fn a_path_may_make_many_values() {
+    let doc = format!("[{}1]", "1,".repeat(400_000));
+    let asked = Asked::new(&doc, "$[*].string() ? (@ == \"2\")").expect("a path");
+    assert_eq!(got(&asked.call(FUNCS[0], false)), "=[]");
+}
+
 /// `PSCALE_FUZZ_SEEDS` rounds of 1,000 more, against a server.
 #[test]
 #[ignore = "asks a live Postgres (PSCALE_PG17)"]

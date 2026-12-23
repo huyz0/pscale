@@ -29,6 +29,20 @@ END $f$;
 ";
 
 const TEXTS: &[&str] = &[
+    "0e2000000000",
+    "0e1073741823",
+    "0e1073741824",
+    "0e-1073741824",
+    "0e2147483648",
+    "1e1073741823",
+    // The part of a long line that is shown begins with a whole character.
+    "[\"ééééééééééééééééééééééééééééééééééééé\", x]",
+    "[\"aéééééééééééééééééééééééééééééééééééé\", x]",
+    "[\"😄😄😄😄😄😄😄😄😄😄😄😄😄😄😄\", x]",
+    "[\"a😄😄😄😄😄😄😄😄😄😄😄😄😄😄\", x]",
+    "[\"日本語日本語日本語日本語日本語日本語\", x]",
+    "[\"0123456789012345678901234567890123456789é\", x]",
+    "[\"01234567890123456789012345678901234567890123\", x]",
     "",
     " ",
     "  1  ",
@@ -297,6 +311,17 @@ fn documents_compare_and_contain_as_postgres_says() {
         ));
     }
     recorded::check_answers("json_pairs", "", &queries, &ours);
+}
+
+/// Long parts are joined: what is refused is a sum, not a product.
+#[test]
+fn long_documents_are_joined() {
+    let long = |c: &str| c.repeat(20_000);
+    let args = ["a", "b"].map(|c| jsonb(&format!("[\"{}\"]", long(c))));
+    let join = Func::by_oid(3301).expect("jsonb_concat");
+    let joined = join.call(&args, &Env::default()).expect("a document");
+    let both = format!("[\"{}\", \"{}\"]", long("a"), long("b"));
+    assert!(joined == jsonb(&both));
 }
 
 #[test]

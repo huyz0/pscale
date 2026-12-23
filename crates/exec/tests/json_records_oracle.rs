@@ -197,14 +197,20 @@ fn object(rng: &mut Rng) -> String {
 
 /// The rows of a call, as the queries below show them.
 fn rows(oid: u32, doc: &str, columns: &[(String, SqlType)], budget: usize) -> Result<String> {
+    let columns: Vec<_> = columns.iter().map(|(_, t)| *t).zip(["a", "b"]).collect();
+    named_rows(oid, doc, &columns, budget)
+}
+
+/// The same with columns of these names.
+fn named_rows(oid: u32, doc: &str, columns: &[(SqlType, &str)], budget: usize) -> Result<String> {
     let func = SetFunc::by_oid(oid).expect("a function of rows");
     let ty = if oid < 3400 {
         SqlType::JSON
     } else {
         SqlType::JSONB
     };
-    let names = common::jsons::texts(&["a", "b"].map(Some)).1;
-    let own = columns.iter().zip(["a", "b"]);
+    let names: Vec<Option<&str>> = columns.iter().map(|(_, n)| Some(*n)).collect();
+    let names = common::jsons::texts(&names).1;
     let query = Query {
         init: Vec::new(),
         root: PhysicalPlan::Expand {
@@ -216,7 +222,10 @@ fn rows(oid: u32, doc: &str, columns: &[(String, SqlType)], budget: usize) -> Re
             sets: vec![SetCall {
                 func,
                 args: vec![text(doc).cast(ty), names],
-                cols: own.map(|((_, t), n)| Field::new(n, *t, true)).collect(),
+                cols: columns
+                    .iter()
+                    .map(|(t, n)| Field::new(*n, *t, true))
+                    .collect(),
             }],
             ordinality: None,
             outer: false,
@@ -245,6 +254,27 @@ fn rows(oid: u32, doc: &str, columns: &[(String, SqlType)], budget: usize) -> Re
     Ok(out.join("\n"))
 }
 
+/// A query that shows the rows of a call as [`rows`] gives them, and what
+/// comes of it here.
+fn ask(oid: u32, name: &str, doc: &str, columns: &[(String, SqlType)]) -> (String, String) {
+    let ty = if oid < 3400 { "json" } else { "jsonb" };
+    let query = format!(
+        "SELECT string_agg(coalesce('=' || a::text, 'null') || '|' || \
+         coalesce('=' || b::text, 'null'), E'\\n' ORDER BY n) \
+         FROM ROWS FROM ({name}({}::{ty}) AS (a {}, b {})) WITH ORDINALITY f(a, b, n)",
+        quote(doc),
+        columns[0].0,
+        columns[1].0
+    );
+    let ours = rows(oid, doc, columns, 64 << 20).unwrap_or_else(|e| {
+        let detail = e.detail.as_deref().unwrap_or_default();
+        let hint = e.hint.as_deref().unwrap_or_default();
+        let context = e.context.as_deref().unwrap_or_default();
+        format!("{}|{}|{detail}|{hint}|{context}", e.state.code(), e.message)
+    });
+    (format!("SELECT pg_temp.got({})", quote(&query)), ours)
+}
+
 /// Random calls with these documents: the queries, and the answers here.
 fn asked(rng: &mut Rng, docs: impl Iterator<Item = String>) -> (Vec<String>, Vec<String>) {
     let types = types();
@@ -260,22 +290,9 @@ fn asked(rng: &mut Rng, docs: impl Iterator<Item = String>) -> (Vec<String>, Vec
                 _ => doc.clone(),
             };
             let columns = [rng.pick(&types).clone(), rng.pick(&types).clone()];
-            let ty = if oid < 3400 { "json" } else { "jsonb" };
-            let query = format!(
-                "SELECT string_agg(coalesce('=' || a::text, 'null') || '|' || \
-                 coalesce('=' || b::text, 'null'), E'\\n' ORDER BY n) \
-                 FROM ROWS FROM ({name}({}::{ty}) AS (a {}, b {})) WITH ORDINALITY f(a, b, n)",
-                quote(&doc),
-                columns[0].0,
-                columns[1].0
-            );
-            queries.push(format!("SELECT pg_temp.got({})", quote(&query)));
-            ours.push(rows(oid, &doc, &columns, 64 << 20).unwrap_or_else(|e| {
-                let detail = e.detail.as_deref().unwrap_or_default();
-                let hint = e.hint.as_deref().unwrap_or_default();
-                let context = e.context.as_deref().unwrap_or_default();
-                format!("{}|{}|{detail}|{hint}|{context}", e.state.code(), e.message)
-            }));
+            let (query, answer) = ask(oid, name, &doc, &columns);
+            queries.push(query);
+            ours.push(answer);
         }
     }
     (queries, ours)
@@ -288,6 +305,48 @@ fn records_are_the_recorded_rows() {
     docs.extend((0..320).map(|_| object(&mut rng)));
     let (queries, ours) = asked(&mut rng, docs.into_iter());
     recorded::check_answers("json_records", GOT, &queries, &ours);
+}
+
+/// Values that are nearly what is read the short way.
+#[test]
+fn values_at_the_edge_are_the_recorded_ones() {
+    const VALUES: [&str; 16] = [
+        r#""\u0041""#,
+        r#""a\nb""#,
+        r#"{"b": "\n"}"#,
+        r#"["\u0041", "\""]"#,
+        r#""12""#,
+        r#""1\u0032""#,
+        "12",
+        "12.0",
+        "1.5",
+        "18446744073709551616",
+        "36893488147419103244",
+        "9223372036854775807",
+        "2147483648",
+        "32768",
+        "-32768",
+        "null",
+    ];
+    let types = types();
+    let of = |name: &str| types.iter().find(|(n, _)| n == name).cloned();
+    let all = ["json", "jsonb", "text", "bigint", "integer", "smallint"];
+    let all = all.map(|name| of(name).expect("one of the types"));
+    let (mut queries, mut ours) = (Vec::new(), Vec::new());
+    for value in VALUES {
+        let doc = format!("{{\"a\": {value}, \"b\": {value}}}");
+        for (oid, name) in [FUNCS[0], FUNCS[2]] {
+            for columns in all.chunks(2) {
+                // The first may be refused, and then the other is not seen.
+                for columns in [[0, 0], [1, 1]].map(|c| c.map(|i| columns[i].clone())) {
+                    let (query, answer) = ask(oid, name, &doc, &columns);
+                    queries.push(query);
+                    ours.push(answer);
+                }
+            }
+        }
+    }
+    recorded::check_answers("json_record_values", GOT, &queries, &ours);
 }
 
 /// A column of 3.4 MB that grows value by value is counted once, at 4 MiB,
@@ -305,6 +364,73 @@ fn a_long_column_is_counted_once() {
         let least = (1..64).find(|mb| rows(oid, &doc, &columns, mb << 20).is_ok());
         assert_eq!(least, Some(8), "{oid}");
     }
+}
+
+#[test]
+fn a_function_takes_its_own_document_and_names() {
+    let names = SqlType::of(TypeKind::Text.array().expect("text[]"));
+    for (oid, _) in FUNCS {
+        let func = SetFunc::by_oid(oid).expect("a function of rows");
+        let (own, other) = match oid {
+            ..3400 => (SqlType::JSON, SqlType::JSONB),
+            _ => (SqlType::JSONB, SqlType::JSON),
+        };
+        assert!(func.takes(&[own, names], &[SqlType::INT4]));
+        assert!(!func.takes(&[other, names], &[SqlType::INT4]));
+        assert!(!func.takes(&[own, SqlType::TEXT], &[SqlType::INT4]));
+        assert!(!func.takes(&[own], &[SqlType::INT4]));
+    }
+}
+
+/// Names of one length whose hashes are nearly the same are not one name.
+#[test]
+fn a_key_is_not_a_column_of_a_like_name() {
+    for (column, key) in [("price1", "price2"), ("item_a", "item_b")] {
+        for oid in [3204, 3490] {
+            let columns = [(SqlType::INT4, column)];
+            let doc = format!("{{\"{key}\": 5}}");
+            let found = named_rows(oid, &doc, &columns, 64 << 20).expect("a record");
+            assert_eq!(found, "null", "{oid} {key}");
+        }
+    }
+}
+
+/// Among many columns each key finds its own, in any order of them, and a key
+/// that is no column's finds none.
+#[test]
+fn keys_find_their_columns_among_many() {
+    for n in [1, 2, 7, 16, 63, 200] {
+        let names: Vec<String> = (0..n).map(|i| format!("c{i}")).collect();
+        let columns: Vec<_> = names.iter().map(|n| (SqlType::INT4, n.as_str())).collect();
+        let shown: Vec<String> = (0..n).map(|i| format!("={i}")).collect();
+        for step in [1, 7, 11, n - 1] {
+            // The steps go through all of the columns, or some are null.
+            let order: Vec<usize> = (0..n).map(|i| (i * step + n / 2) % n).collect();
+            let expected: Vec<&str> = (0..n)
+                .map(|i| {
+                    if order.contains(&i) {
+                        &shown[i]
+                    } else {
+                        "null"
+                    }
+                })
+                .collect();
+            let members = order.iter().map(|i| format!("\"d{i}\": -1, \"c{i}\": {i}"));
+            let doc = format!("{{{}}}", members.collect::<Vec<_>>().join(", "));
+            for oid in [3204, 3490] {
+                let found = named_rows(oid, &doc, &columns, 64 << 20).expect("a record");
+                assert_eq!(found, expected.join("|"), "{oid}, {n} by {step}");
+            }
+        }
+    }
+}
+
+/// A long string is given the room it takes as a `jsonb`, not some times that.
+#[test]
+fn a_long_value_of_a_record_is_counted_once() {
+    let doc = format!("{{\"a\": \"{}\"}}", "x".repeat(4 << 20));
+    let found = named_rows(3490, &doc, &[(SqlType::JSONB, "a")], 24 << 20).expect("a record");
+    assert_eq!(found.len(), (4 << 20) + 3);
 }
 
 /// The same for other documents, `PSCALE_FUZZ_SEEDS` of them, against a

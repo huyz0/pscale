@@ -131,6 +131,50 @@ SELECT pg_temp.got('jsonb_set(''1''::jsonb, array[''1'',''1'',''1'',''0'']::text
 SELECT pg_temp.got('jsonb_insert(''1''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, false)')	22023|cannot set path in scalar|
 SELECT pg_temp.got('jsonb_set(''1''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, true)')	22023|cannot set path in scalar|
 SELECT pg_temp.got('jsonb_insert(''1''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('json_strip_nulls(''1''::json)')	=1
+SELECT pg_temp.got('jsonb_strip_nulls(''1''::jsonb)')	=1
+SELECT pg_temp.got('''1''::jsonb || ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb')	=[1, {"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}]
+SELECT pg_temp.got('''1''::jsonb - ''c''::text')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''1''::jsonb - (7)')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''1''::jsonb - array[''c'']::text[]')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''1''::jsonb #- array[''c'']::text[]')	22023|cannot delete path in scalar|
+SELECT pg_temp.got('jsonb_set(''1''::jsonb, array[''c'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''1''::jsonb, array[''c'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_set(''1''::jsonb, array[''c'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''1''::jsonb, array[''c'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('json_strip_nulls(''1''::json)')	=1
+SELECT pg_temp.got('jsonb_strip_nulls(''1''::jsonb)')	=1
+SELECT pg_temp.got('''1''::jsonb || ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb')	=[1, {"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''1''::jsonb - ''bb''::text')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''1''::jsonb - (8)')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''1''::jsonb - array[''bb'']::text[]')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''1''::jsonb #- array[''bb'']::text[]')	22023|cannot delete path in scalar|
+SELECT pg_temp.got('jsonb_set(''1''::jsonb, array[''bb'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''1''::jsonb, array[''bb'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_set(''1''::jsonb, array[''bb'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''1''::jsonb, array[''bb'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('json_strip_nulls(''1''::json)')	=1
+SELECT pg_temp.got('jsonb_strip_nulls(''1''::jsonb)')	=1
+SELECT pg_temp.got('''1''::jsonb || ''1''::jsonb')	=[1, 1]
+SELECT pg_temp.got('''1''::jsonb - ''ccc''::text')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''1''::jsonb - (9)')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''1''::jsonb - array[''ccc'']::text[]')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''1''::jsonb #- array[''ccc'']::text[]')	22023|cannot delete path in scalar|
+SELECT pg_temp.got('jsonb_set(''1''::jsonb, array[''ccc'']::text[], ''1''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''1''::jsonb, array[''ccc'']::text[], ''1''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_set(''1''::jsonb, array[''ccc'']::text[], ''1''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''1''::jsonb, array[''ccc'']::text[], ''1''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('json_strip_nulls(''1''::json)')	=1
+SELECT pg_temp.got('jsonb_strip_nulls(''1''::jsonb)')	=1
+SELECT pg_temp.got('''1''::jsonb || ''null''::jsonb')	=[1, null]
+SELECT pg_temp.got('''1''::jsonb - ''b''::text')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''1''::jsonb - (10)')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''1''::jsonb - array[''b'',''1'',''1'']::text[]')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''1''::jsonb #- array[''b'',''1'',''1'']::text[]')	22023|cannot delete path in scalar|
+SELECT pg_temp.got('jsonb_set(''1''::jsonb, array[''b'',''1'',''1'']::text[], ''null''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''1''::jsonb, array[''b'',''1'',''1'']::text[], ''null''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_set(''1''::jsonb, array[''b'',''1'',''1'']::text[], ''null''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''1''::jsonb, array[''b'',''1'',''1'']::text[], ''null''::jsonb, true)')	22023|cannot set path in scalar|
 SELECT pg_temp.got('json_strip_nulls(''null''::json)')	=null
 SELECT pg_temp.got('jsonb_strip_nulls(''null''::jsonb)')	=null
 SELECT pg_temp.got('''null''::jsonb || ''null''::jsonb')	=[null, null]
@@ -263,6 +307,50 @@ SELECT pg_temp.got('jsonb_set(''null''::jsonb, array[''1'',''1'',''1'',''0'']::t
 SELECT pg_temp.got('jsonb_insert(''null''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, false)')	22023|cannot set path in scalar|
 SELECT pg_temp.got('jsonb_set(''null''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, true)')	22023|cannot set path in scalar|
 SELECT pg_temp.got('jsonb_insert(''null''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('json_strip_nulls(''null''::json)')	=null
+SELECT pg_temp.got('jsonb_strip_nulls(''null''::jsonb)')	=null
+SELECT pg_temp.got('''null''::jsonb || ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb')	=[null, {"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''null''::jsonb - ''c''::text')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''null''::jsonb - (7)')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''null''::jsonb - array[''c'']::text[]')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''null''::jsonb #- array[''c'']::text[]')	22023|cannot delete path in scalar|
+SELECT pg_temp.got('jsonb_set(''null''::jsonb, array[''c'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''null''::jsonb, array[''c'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_set(''null''::jsonb, array[''c'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''null''::jsonb, array[''c'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('json_strip_nulls(''null''::json)')	=null
+SELECT pg_temp.got('jsonb_strip_nulls(''null''::jsonb)')	=null
+SELECT pg_temp.got('''null''::jsonb || ''1''::jsonb')	=[null, 1]
+SELECT pg_temp.got('''null''::jsonb - ''bb''::text')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''null''::jsonb - (8)')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''null''::jsonb - array[''bb'']::text[]')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''null''::jsonb #- array[''bb'']::text[]')	22023|cannot delete path in scalar|
+SELECT pg_temp.got('jsonb_set(''null''::jsonb, array[''bb'']::text[], ''1''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''null''::jsonb, array[''bb'']::text[], ''1''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_set(''null''::jsonb, array[''bb'']::text[], ''1''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''null''::jsonb, array[''bb'']::text[], ''1''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('json_strip_nulls(''null''::json)')	=null
+SELECT pg_temp.got('jsonb_strip_nulls(''null''::jsonb)')	=null
+SELECT pg_temp.got('''null''::jsonb || ''null''::jsonb')	=[null, null]
+SELECT pg_temp.got('''null''::jsonb - ''ccc''::text')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''null''::jsonb - (9)')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''null''::jsonb - array[''ccc'']::text[]')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''null''::jsonb #- array[''ccc'']::text[]')	22023|cannot delete path in scalar|
+SELECT pg_temp.got('jsonb_set(''null''::jsonb, array[''ccc'']::text[], ''null''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''null''::jsonb, array[''ccc'']::text[], ''null''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_set(''null''::jsonb, array[''ccc'']::text[], ''null''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''null''::jsonb, array[''ccc'']::text[], ''null''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('json_strip_nulls(''null''::json)')	=null
+SELECT pg_temp.got('jsonb_strip_nulls(''null''::jsonb)')	=null
+SELECT pg_temp.got('''null''::jsonb || ''"a"''::jsonb')	=[null, "a"]
+SELECT pg_temp.got('''null''::jsonb - ''b''::text')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''null''::jsonb - (10)')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''null''::jsonb - array[''b'',''1'',''1'']::text[]')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''null''::jsonb #- array[''b'',''1'',''1'']::text[]')	22023|cannot delete path in scalar|
+SELECT pg_temp.got('jsonb_set(''null''::jsonb, array[''b'',''1'',''1'']::text[], ''"a"''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''null''::jsonb, array[''b'',''1'',''1'']::text[], ''"a"''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_set(''null''::jsonb, array[''b'',''1'',''1'']::text[], ''"a"''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''null''::jsonb, array[''b'',''1'',''1'']::text[], ''"a"''::jsonb, true)')	22023|cannot set path in scalar|
 SELECT pg_temp.got('json_strip_nulls(''"a"''::json)')	="a"
 SELECT pg_temp.got('jsonb_strip_nulls(''"a"''::jsonb)')	="a"
 SELECT pg_temp.got('''"a"''::jsonb || ''"a"''::jsonb')	=["a", "a"]
@@ -395,6 +483,50 @@ SELECT pg_temp.got('jsonb_set(''"a"''::jsonb, array[''1'',''1'',''1'',''0'']::te
 SELECT pg_temp.got('jsonb_insert(''"a"''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, false)')	22023|cannot set path in scalar|
 SELECT pg_temp.got('jsonb_set(''"a"''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, true)')	22023|cannot set path in scalar|
 SELECT pg_temp.got('jsonb_insert(''"a"''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('json_strip_nulls(''"a"''::json)')	="a"
+SELECT pg_temp.got('jsonb_strip_nulls(''"a"''::jsonb)')	="a"
+SELECT pg_temp.got('''"a"''::jsonb || ''1''::jsonb')	=["a", 1]
+SELECT pg_temp.got('''"a"''::jsonb - ''c''::text')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''"a"''::jsonb - (7)')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''"a"''::jsonb - array[''c'']::text[]')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''"a"''::jsonb #- array[''c'']::text[]')	22023|cannot delete path in scalar|
+SELECT pg_temp.got('jsonb_set(''"a"''::jsonb, array[''c'']::text[], ''1''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''"a"''::jsonb, array[''c'']::text[], ''1''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_set(''"a"''::jsonb, array[''c'']::text[], ''1''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''"a"''::jsonb, array[''c'']::text[], ''1''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('json_strip_nulls(''"a"''::json)')	="a"
+SELECT pg_temp.got('jsonb_strip_nulls(''"a"''::jsonb)')	="a"
+SELECT pg_temp.got('''"a"''::jsonb || ''null''::jsonb')	=["a", null]
+SELECT pg_temp.got('''"a"''::jsonb - ''bb''::text')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''"a"''::jsonb - (8)')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''"a"''::jsonb - array[''bb'']::text[]')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''"a"''::jsonb #- array[''bb'']::text[]')	22023|cannot delete path in scalar|
+SELECT pg_temp.got('jsonb_set(''"a"''::jsonb, array[''bb'']::text[], ''null''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''"a"''::jsonb, array[''bb'']::text[], ''null''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_set(''"a"''::jsonb, array[''bb'']::text[], ''null''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''"a"''::jsonb, array[''bb'']::text[], ''null''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('json_strip_nulls(''"a"''::json)')	="a"
+SELECT pg_temp.got('jsonb_strip_nulls(''"a"''::jsonb)')	="a"
+SELECT pg_temp.got('''"a"''::jsonb || ''"a"''::jsonb')	=["a", "a"]
+SELECT pg_temp.got('''"a"''::jsonb - ''ccc''::text')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''"a"''::jsonb - (9)')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''"a"''::jsonb - array[''ccc'']::text[]')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''"a"''::jsonb #- array[''ccc'']::text[]')	22023|cannot delete path in scalar|
+SELECT pg_temp.got('jsonb_set(''"a"''::jsonb, array[''ccc'']::text[], ''"a"''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''"a"''::jsonb, array[''ccc'']::text[], ''"a"''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_set(''"a"''::jsonb, array[''ccc'']::text[], ''"a"''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''"a"''::jsonb, array[''ccc'']::text[], ''"a"''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('json_strip_nulls(''"a"''::json)')	="a"
+SELECT pg_temp.got('jsonb_strip_nulls(''"a"''::jsonb)')	="a"
+SELECT pg_temp.got('''"a"''::jsonb || ''[]''::jsonb')	=["a"]
+SELECT pg_temp.got('''"a"''::jsonb - ''b''::text')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''"a"''::jsonb - (10)')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''"a"''::jsonb - array[''b'',''1'',''1'']::text[]')	22023|cannot delete from scalar|
+SELECT pg_temp.got('''"a"''::jsonb #- array[''b'',''1'',''1'']::text[]')	22023|cannot delete path in scalar|
+SELECT pg_temp.got('jsonb_set(''"a"''::jsonb, array[''b'',''1'',''1'']::text[], ''[]''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''"a"''::jsonb, array[''b'',''1'',''1'']::text[], ''[]''::jsonb, false)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_set(''"a"''::jsonb, array[''b'',''1'',''1'']::text[], ''[]''::jsonb, true)')	22023|cannot set path in scalar|
+SELECT pg_temp.got('jsonb_insert(''"a"''::jsonb, array[''b'',''1'',''1'']::text[], ''[]''::jsonb, true)')	22023|cannot set path in scalar|
 SELECT pg_temp.got('json_strip_nulls(''[]''::json)')	=[]
 SELECT pg_temp.got('jsonb_strip_nulls(''[]''::jsonb)')	=[]
 SELECT pg_temp.got('''[]''::jsonb || ''[]''::jsonb')	=[]
@@ -527,6 +659,50 @@ SELECT pg_temp.got('jsonb_set(''[]''::jsonb, array[''1'',''1'',''1'',''0'']::tex
 SELECT pg_temp.got('jsonb_insert(''[]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''1''::jsonb, false)')	=[]
 SELECT pg_temp.got('jsonb_set(''[]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''1''::jsonb, true)')	=[]
 SELECT pg_temp.got('jsonb_insert(''[]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''1''::jsonb, true)')	=[]
+SELECT pg_temp.got('json_strip_nulls(''[]''::json)')	=[]
+SELECT pg_temp.got('jsonb_strip_nulls(''[]''::jsonb)')	=[]
+SELECT pg_temp.got('''[]''::jsonb || ''null''::jsonb')	=[null]
+SELECT pg_temp.got('''[]''::jsonb - ''c''::text')	=[]
+SELECT pg_temp.got('''[]''::jsonb - (7)')	=[]
+SELECT pg_temp.got('''[]''::jsonb - array[''c'']::text[]')	=[]
+SELECT pg_temp.got('''[]''::jsonb #- array[''c'']::text[]')	=[]
+SELECT pg_temp.got('jsonb_set(''[]''::jsonb, array[''c'']::text[], ''null''::jsonb, false)')	=[]
+SELECT pg_temp.got('jsonb_insert(''[]''::jsonb, array[''c'']::text[], ''null''::jsonb, false)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_set(''[]''::jsonb, array[''c'']::text[], ''null''::jsonb, true)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_insert(''[]''::jsonb, array[''c'']::text[], ''null''::jsonb, true)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('json_strip_nulls(''[]''::json)')	=[]
+SELECT pg_temp.got('jsonb_strip_nulls(''[]''::jsonb)')	=[]
+SELECT pg_temp.got('''[]''::jsonb || ''"a"''::jsonb')	=["a"]
+SELECT pg_temp.got('''[]''::jsonb - ''bb''::text')	=[]
+SELECT pg_temp.got('''[]''::jsonb - (8)')	=[]
+SELECT pg_temp.got('''[]''::jsonb - array[''bb'']::text[]')	=[]
+SELECT pg_temp.got('''[]''::jsonb #- array[''bb'']::text[]')	=[]
+SELECT pg_temp.got('jsonb_set(''[]''::jsonb, array[''bb'']::text[], ''"a"''::jsonb, false)')	=[]
+SELECT pg_temp.got('jsonb_insert(''[]''::jsonb, array[''bb'']::text[], ''"a"''::jsonb, false)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_set(''[]''::jsonb, array[''bb'']::text[], ''"a"''::jsonb, true)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_insert(''[]''::jsonb, array[''bb'']::text[], ''"a"''::jsonb, true)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('json_strip_nulls(''[]''::json)')	=[]
+SELECT pg_temp.got('jsonb_strip_nulls(''[]''::jsonb)')	=[]
+SELECT pg_temp.got('''[]''::jsonb || ''[]''::jsonb')	=[]
+SELECT pg_temp.got('''[]''::jsonb - ''ccc''::text')	=[]
+SELECT pg_temp.got('''[]''::jsonb - (9)')	=[]
+SELECT pg_temp.got('''[]''::jsonb - array[''ccc'']::text[]')	=[]
+SELECT pg_temp.got('''[]''::jsonb #- array[''ccc'']::text[]')	=[]
+SELECT pg_temp.got('jsonb_set(''[]''::jsonb, array[''ccc'']::text[], ''[]''::jsonb, false)')	=[]
+SELECT pg_temp.got('jsonb_insert(''[]''::jsonb, array[''ccc'']::text[], ''[]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_set(''[]''::jsonb, array[''ccc'']::text[], ''[]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_insert(''[]''::jsonb, array[''ccc'']::text[], ''[]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('json_strip_nulls(''[]''::json)')	=[]
+SELECT pg_temp.got('jsonb_strip_nulls(''[]''::jsonb)')	=[]
+SELECT pg_temp.got('''[]''::jsonb || ''{}''::jsonb')	=[{}]
+SELECT pg_temp.got('''[]''::jsonb - ''b''::text')	=[]
+SELECT pg_temp.got('''[]''::jsonb - (10)')	=[]
+SELECT pg_temp.got('''[]''::jsonb - array[''b'',''1'',''1'']::text[]')	=[]
+SELECT pg_temp.got('''[]''::jsonb #- array[''b'',''1'',''1'']::text[]')	=[]
+SELECT pg_temp.got('jsonb_set(''[]''::jsonb, array[''b'',''1'',''1'']::text[], ''{}''::jsonb, false)')	=[]
+SELECT pg_temp.got('jsonb_insert(''[]''::jsonb, array[''b'',''1'',''1'']::text[], ''{}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_set(''[]''::jsonb, array[''b'',''1'',''1'']::text[], ''{}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_insert(''[]''::jsonb, array[''b'',''1'',''1'']::text[], ''{}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "b"|
 SELECT pg_temp.got('json_strip_nulls(''{}''::json)')	={}
 SELECT pg_temp.got('jsonb_strip_nulls(''{}''::jsonb)')	={}
 SELECT pg_temp.got('''{}''::jsonb || ''{}''::jsonb')	={}
@@ -659,6 +835,50 @@ SELECT pg_temp.got('jsonb_set(''{}''::jsonb, array[''1'',''1'',''1'',''0'']::tex
 SELECT pg_temp.got('jsonb_insert(''{}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''null''::jsonb, false)')	={}
 SELECT pg_temp.got('jsonb_set(''{}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''null''::jsonb, true)')	={}
 SELECT pg_temp.got('jsonb_insert(''{}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''null''::jsonb, true)')	={}
+SELECT pg_temp.got('json_strip_nulls(''{}''::json)')	={}
+SELECT pg_temp.got('jsonb_strip_nulls(''{}''::jsonb)')	={}
+SELECT pg_temp.got('''{}''::jsonb || ''"a"''::jsonb')	=[{}, "a"]
+SELECT pg_temp.got('''{}''::jsonb - ''c''::text')	={}
+SELECT pg_temp.got('''{}''::jsonb - (7)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{}''::jsonb - array[''c'']::text[]')	={}
+SELECT pg_temp.got('''{}''::jsonb #- array[''c'']::text[]')	={}
+SELECT pg_temp.got('jsonb_set(''{}''::jsonb, array[''c'']::text[], ''"a"''::jsonb, false)')	={}
+SELECT pg_temp.got('jsonb_insert(''{}''::jsonb, array[''c'']::text[], ''"a"''::jsonb, false)')	={"c": "a"}
+SELECT pg_temp.got('jsonb_set(''{}''::jsonb, array[''c'']::text[], ''"a"''::jsonb, true)')	={"c": "a"}
+SELECT pg_temp.got('jsonb_insert(''{}''::jsonb, array[''c'']::text[], ''"a"''::jsonb, true)')	={"c": "a"}
+SELECT pg_temp.got('json_strip_nulls(''{}''::json)')	={}
+SELECT pg_temp.got('jsonb_strip_nulls(''{}''::jsonb)')	={}
+SELECT pg_temp.got('''{}''::jsonb || ''[]''::jsonb')	=[{}]
+SELECT pg_temp.got('''{}''::jsonb - ''bb''::text')	={}
+SELECT pg_temp.got('''{}''::jsonb - (8)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{}''::jsonb - array[''bb'']::text[]')	={}
+SELECT pg_temp.got('''{}''::jsonb #- array[''bb'']::text[]')	={}
+SELECT pg_temp.got('jsonb_set(''{}''::jsonb, array[''bb'']::text[], ''[]''::jsonb, false)')	={}
+SELECT pg_temp.got('jsonb_insert(''{}''::jsonb, array[''bb'']::text[], ''[]''::jsonb, false)')	={"bb": []}
+SELECT pg_temp.got('jsonb_set(''{}''::jsonb, array[''bb'']::text[], ''[]''::jsonb, true)')	={"bb": []}
+SELECT pg_temp.got('jsonb_insert(''{}''::jsonb, array[''bb'']::text[], ''[]''::jsonb, true)')	={"bb": []}
+SELECT pg_temp.got('json_strip_nulls(''{}''::json)')	={}
+SELECT pg_temp.got('jsonb_strip_nulls(''{}''::jsonb)')	={}
+SELECT pg_temp.got('''{}''::jsonb || ''{}''::jsonb')	={}
+SELECT pg_temp.got('''{}''::jsonb - ''ccc''::text')	={}
+SELECT pg_temp.got('''{}''::jsonb - (9)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{}''::jsonb - array[''ccc'']::text[]')	={}
+SELECT pg_temp.got('''{}''::jsonb #- array[''ccc'']::text[]')	={}
+SELECT pg_temp.got('jsonb_set(''{}''::jsonb, array[''ccc'']::text[], ''{}''::jsonb, false)')	={}
+SELECT pg_temp.got('jsonb_insert(''{}''::jsonb, array[''ccc'']::text[], ''{}''::jsonb, false)')	={"ccc": {}}
+SELECT pg_temp.got('jsonb_set(''{}''::jsonb, array[''ccc'']::text[], ''{}''::jsonb, true)')	={"ccc": {}}
+SELECT pg_temp.got('jsonb_insert(''{}''::jsonb, array[''ccc'']::text[], ''{}''::jsonb, true)')	={"ccc": {}}
+SELECT pg_temp.got('json_strip_nulls(''{}''::json)')	={}
+SELECT pg_temp.got('jsonb_strip_nulls(''{}''::jsonb)')	={}
+SELECT pg_temp.got('''{}''::jsonb || ''[null]''::jsonb')	=[{}, null]
+SELECT pg_temp.got('''{}''::jsonb - ''b''::text')	={}
+SELECT pg_temp.got('''{}''::jsonb - (10)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{}''::jsonb - array[''b'',''1'',''1'']::text[]')	={}
+SELECT pg_temp.got('''{}''::jsonb #- array[''b'',''1'',''1'']::text[]')	={}
+SELECT pg_temp.got('jsonb_set(''{}''::jsonb, array[''b'',''1'',''1'']::text[], ''[null]''::jsonb, false)')	={}
+SELECT pg_temp.got('jsonb_insert(''{}''::jsonb, array[''b'',''1'',''1'']::text[], ''[null]''::jsonb, false)')	={}
+SELECT pg_temp.got('jsonb_set(''{}''::jsonb, array[''b'',''1'',''1'']::text[], ''[null]''::jsonb, true)')	={}
+SELECT pg_temp.got('jsonb_insert(''{}''::jsonb, array[''b'',''1'',''1'']::text[], ''[null]''::jsonb, true)')	={}
 SELECT pg_temp.got('json_strip_nulls(''[null]''::json)')	=[null]
 SELECT pg_temp.got('jsonb_strip_nulls(''[null]''::jsonb)')	=[null]
 SELECT pg_temp.got('''[null]''::jsonb || ''[null]''::jsonb')	=[null, null]
@@ -791,6 +1011,50 @@ SELECT pg_temp.got('jsonb_set(''[null]''::jsonb, array[''1'',''1'',''1'',''0'']:
 SELECT pg_temp.got('jsonb_insert(''[null]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''"a"''::jsonb, false)')	=[null]
 SELECT pg_temp.got('jsonb_set(''[null]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''"a"''::jsonb, true)')	=[null]
 SELECT pg_temp.got('jsonb_insert(''[null]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''"a"''::jsonb, true)')	=[null]
+SELECT pg_temp.got('json_strip_nulls(''[null]''::json)')	=[null]
+SELECT pg_temp.got('jsonb_strip_nulls(''[null]''::jsonb)')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb || ''[]''::jsonb')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb - ''c''::text')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb - (7)')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb - array[''c'']::text[]')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb #- array[''c'']::text[]')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_set(''[null]''::jsonb, array[''c'']::text[], ''[]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_insert(''[null]''::jsonb, array[''c'']::text[], ''[]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_set(''[null]''::jsonb, array[''c'']::text[], ''[]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_insert(''[null]''::jsonb, array[''c'']::text[], ''[]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('json_strip_nulls(''[null]''::json)')	=[null]
+SELECT pg_temp.got('jsonb_strip_nulls(''[null]''::jsonb)')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb || ''{}''::jsonb')	=[null, {}]
+SELECT pg_temp.got('''[null]''::jsonb - ''bb''::text')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb - (8)')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb - array[''bb'']::text[]')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb #- array[''bb'']::text[]')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_set(''[null]''::jsonb, array[''bb'']::text[], ''{}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_insert(''[null]''::jsonb, array[''bb'']::text[], ''{}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_set(''[null]''::jsonb, array[''bb'']::text[], ''{}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_insert(''[null]''::jsonb, array[''bb'']::text[], ''{}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('json_strip_nulls(''[null]''::json)')	=[null]
+SELECT pg_temp.got('jsonb_strip_nulls(''[null]''::jsonb)')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb || ''[null]''::jsonb')	=[null, null]
+SELECT pg_temp.got('''[null]''::jsonb - ''ccc''::text')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb - (9)')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb - array[''ccc'']::text[]')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb #- array[''ccc'']::text[]')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_set(''[null]''::jsonb, array[''ccc'']::text[], ''[null]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_insert(''[null]''::jsonb, array[''ccc'']::text[], ''[null]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_set(''[null]''::jsonb, array[''ccc'']::text[], ''[null]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_insert(''[null]''::jsonb, array[''ccc'']::text[], ''[null]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('json_strip_nulls(''[null]''::json)')	=[null]
+SELECT pg_temp.got('jsonb_strip_nulls(''[null]''::jsonb)')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb || ''{"a":null}''::jsonb')	=[null, {"a": null}]
+SELECT pg_temp.got('''[null]''::jsonb - ''b''::text')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb - (10)')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb - array[''b'',''1'',''1'']::text[]')	=[null]
+SELECT pg_temp.got('''[null]''::jsonb #- array[''b'',''1'',''1'']::text[]')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_set(''[null]''::jsonb, array[''b'',''1'',''1'']::text[], ''{"a":null}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_insert(''[null]''::jsonb, array[''b'',''1'',''1'']::text[], ''{"a":null}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_set(''[null]''::jsonb, array[''b'',''1'',''1'']::text[], ''{"a":null}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_insert(''[null]''::jsonb, array[''b'',''1'',''1'']::text[], ''{"a":null}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "b"|
 SELECT pg_temp.got('json_strip_nulls(''{"a":null}''::json)')	={}
 SELECT pg_temp.got('jsonb_strip_nulls(''{"a":null}''::jsonb)')	={}
 SELECT pg_temp.got('''{"a":null}''::jsonb || ''{"a":null}''::jsonb')	={"a": null}
@@ -923,6 +1187,50 @@ SELECT pg_temp.got('jsonb_set(''{"a":null}''::jsonb, array[''1'',''1'',''1'',''0
 SELECT pg_temp.got('jsonb_insert(''{"a":null}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''[]''::jsonb, false)')	={"a": null}
 SELECT pg_temp.got('jsonb_set(''{"a":null}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''[]''::jsonb, true)')	={"a": null}
 SELECT pg_temp.got('jsonb_insert(''{"a":null}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''[]''::jsonb, true)')	={"a": null}
+SELECT pg_temp.got('json_strip_nulls(''{"a":null}''::json)')	={}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"a":null}''::jsonb)')	={}
+SELECT pg_temp.got('''{"a":null}''::jsonb || ''{}''::jsonb')	={"a": null}
+SELECT pg_temp.got('''{"a":null}''::jsonb - ''c''::text')	={"a": null}
+SELECT pg_temp.got('''{"a":null}''::jsonb - (7)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"a":null}''::jsonb - array[''c'']::text[]')	={"a": null}
+SELECT pg_temp.got('''{"a":null}''::jsonb #- array[''c'']::text[]')	={"a": null}
+SELECT pg_temp.got('jsonb_set(''{"a":null}''::jsonb, array[''c'']::text[], ''{}''::jsonb, false)')	={"a": null}
+SELECT pg_temp.got('jsonb_insert(''{"a":null}''::jsonb, array[''c'']::text[], ''{}''::jsonb, false)')	={"a": null, "c": {}}
+SELECT pg_temp.got('jsonb_set(''{"a":null}''::jsonb, array[''c'']::text[], ''{}''::jsonb, true)')	={"a": null, "c": {}}
+SELECT pg_temp.got('jsonb_insert(''{"a":null}''::jsonb, array[''c'']::text[], ''{}''::jsonb, true)')	={"a": null, "c": {}}
+SELECT pg_temp.got('json_strip_nulls(''{"a":null}''::json)')	={}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"a":null}''::jsonb)')	={}
+SELECT pg_temp.got('''{"a":null}''::jsonb || ''[null]''::jsonb')	=[{"a": null}, null]
+SELECT pg_temp.got('''{"a":null}''::jsonb - ''bb''::text')	={"a": null}
+SELECT pg_temp.got('''{"a":null}''::jsonb - (8)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"a":null}''::jsonb - array[''bb'']::text[]')	={"a": null}
+SELECT pg_temp.got('''{"a":null}''::jsonb #- array[''bb'']::text[]')	={"a": null}
+SELECT pg_temp.got('jsonb_set(''{"a":null}''::jsonb, array[''bb'']::text[], ''[null]''::jsonb, false)')	={"a": null}
+SELECT pg_temp.got('jsonb_insert(''{"a":null}''::jsonb, array[''bb'']::text[], ''[null]''::jsonb, false)')	={"a": null, "bb": [null]}
+SELECT pg_temp.got('jsonb_set(''{"a":null}''::jsonb, array[''bb'']::text[], ''[null]''::jsonb, true)')	={"a": null, "bb": [null]}
+SELECT pg_temp.got('jsonb_insert(''{"a":null}''::jsonb, array[''bb'']::text[], ''[null]''::jsonb, true)')	={"a": null, "bb": [null]}
+SELECT pg_temp.got('json_strip_nulls(''{"a":null}''::json)')	={}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"a":null}''::jsonb)')	={}
+SELECT pg_temp.got('''{"a":null}''::jsonb || ''{"a":null}''::jsonb')	={"a": null}
+SELECT pg_temp.got('''{"a":null}''::jsonb - ''ccc''::text')	={"a": null}
+SELECT pg_temp.got('''{"a":null}''::jsonb - (9)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"a":null}''::jsonb - array[''ccc'']::text[]')	={"a": null}
+SELECT pg_temp.got('''{"a":null}''::jsonb #- array[''ccc'']::text[]')	={"a": null}
+SELECT pg_temp.got('jsonb_set(''{"a":null}''::jsonb, array[''ccc'']::text[], ''{"a":null}''::jsonb, false)')	={"a": null}
+SELECT pg_temp.got('jsonb_insert(''{"a":null}''::jsonb, array[''ccc'']::text[], ''{"a":null}''::jsonb, false)')	={"a": null, "ccc": {"a": null}}
+SELECT pg_temp.got('jsonb_set(''{"a":null}''::jsonb, array[''ccc'']::text[], ''{"a":null}''::jsonb, true)')	={"a": null, "ccc": {"a": null}}
+SELECT pg_temp.got('jsonb_insert(''{"a":null}''::jsonb, array[''ccc'']::text[], ''{"a":null}''::jsonb, true)')	={"a": null, "ccc": {"a": null}}
+SELECT pg_temp.got('json_strip_nulls(''{"a":null}''::json)')	={}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"a":null}''::jsonb)')	={}
+SELECT pg_temp.got('''{"a":null}''::jsonb || ''["a","b","a",["a"]]''::jsonb')	=[{"a": null}, "a", "b", "a", ["a"]]
+SELECT pg_temp.got('''{"a":null}''::jsonb - ''b''::text')	={"a": null}
+SELECT pg_temp.got('''{"a":null}''::jsonb - (10)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"a":null}''::jsonb - array[''b'',''1'',''1'']::text[]')	={"a": null}
+SELECT pg_temp.got('''{"a":null}''::jsonb #- array[''b'',''1'',''1'']::text[]')	={"a": null}
+SELECT pg_temp.got('jsonb_set(''{"a":null}''::jsonb, array[''b'',''1'',''1'']::text[], ''["a","b","a",["a"]]''::jsonb, false)')	={"a": null}
+SELECT pg_temp.got('jsonb_insert(''{"a":null}''::jsonb, array[''b'',''1'',''1'']::text[], ''["a","b","a",["a"]]''::jsonb, false)')	={"a": null}
+SELECT pg_temp.got('jsonb_set(''{"a":null}''::jsonb, array[''b'',''1'',''1'']::text[], ''["a","b","a",["a"]]''::jsonb, true)')	={"a": null}
+SELECT pg_temp.got('jsonb_insert(''{"a":null}''::jsonb, array[''b'',''1'',''1'']::text[], ''["a","b","a",["a"]]''::jsonb, true)')	={"a": null}
 SELECT pg_temp.got('json_strip_nulls(''["a","b","a",["a"]]''::json)')	=["a","b","a",["a"]]
 SELECT pg_temp.got('jsonb_strip_nulls(''["a","b","a",["a"]]''::jsonb)')	=["a", "b", "a", ["a"]]
 SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb || ''["a","b","a",["a"]]''::jsonb')	=["a", "b", "a", ["a"], "a", "b", "a", ["a"]]
@@ -1055,6 +1363,50 @@ SELECT pg_temp.got('jsonb_set(''["a","b","a",["a"]]''::jsonb, array[''1'',''1'',
 SELECT pg_temp.got('jsonb_insert(''["a","b","a",["a"]]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{}''::jsonb, false)')	=["a", "b", "a", ["a"]]
 SELECT pg_temp.got('jsonb_set(''["a","b","a",["a"]]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{}''::jsonb, true)')	=["a", "b", "a", ["a"]]
 SELECT pg_temp.got('jsonb_insert(''["a","b","a",["a"]]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{}''::jsonb, true)')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('json_strip_nulls(''["a","b","a",["a"]]''::json)')	=["a","b","a",["a"]]
+SELECT pg_temp.got('jsonb_strip_nulls(''["a","b","a",["a"]]''::jsonb)')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb || ''[null]''::jsonb')	=["a", "b", "a", ["a"], null]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb - ''c''::text')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb - (7)')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb - array[''c'']::text[]')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb #- array[''c'']::text[]')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_set(''["a","b","a",["a"]]''::jsonb, array[''c'']::text[], ''[null]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_insert(''["a","b","a",["a"]]''::jsonb, array[''c'']::text[], ''[null]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_set(''["a","b","a",["a"]]''::jsonb, array[''c'']::text[], ''[null]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_insert(''["a","b","a",["a"]]''::jsonb, array[''c'']::text[], ''[null]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('json_strip_nulls(''["a","b","a",["a"]]''::json)')	=["a","b","a",["a"]]
+SELECT pg_temp.got('jsonb_strip_nulls(''["a","b","a",["a"]]''::jsonb)')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb || ''{"a":null}''::jsonb')	=["a", "b", "a", ["a"], {"a": null}]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb - ''bb''::text')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb - (8)')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb - array[''bb'']::text[]')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb #- array[''bb'']::text[]')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_set(''["a","b","a",["a"]]''::jsonb, array[''bb'']::text[], ''{"a":null}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_insert(''["a","b","a",["a"]]''::jsonb, array[''bb'']::text[], ''{"a":null}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_set(''["a","b","a",["a"]]''::jsonb, array[''bb'']::text[], ''{"a":null}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_insert(''["a","b","a",["a"]]''::jsonb, array[''bb'']::text[], ''{"a":null}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('json_strip_nulls(''["a","b","a",["a"]]''::json)')	=["a","b","a",["a"]]
+SELECT pg_temp.got('jsonb_strip_nulls(''["a","b","a",["a"]]''::jsonb)')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb || ''["a","b","a",["a"]]''::jsonb')	=["a", "b", "a", ["a"], "a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb - ''ccc''::text')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb - (9)')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb - array[''ccc'']::text[]')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb #- array[''ccc'']::text[]')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_set(''["a","b","a",["a"]]''::jsonb, array[''ccc'']::text[], ''["a","b","a",["a"]]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_insert(''["a","b","a",["a"]]''::jsonb, array[''ccc'']::text[], ''["a","b","a",["a"]]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_set(''["a","b","a",["a"]]''::jsonb, array[''ccc'']::text[], ''["a","b","a",["a"]]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_insert(''["a","b","a",["a"]]''::jsonb, array[''ccc'']::text[], ''["a","b","a",["a"]]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('json_strip_nulls(''["a","b","a",["a"]]''::json)')	=["a","b","a",["a"]]
+SELECT pg_temp.got('jsonb_strip_nulls(''["a","b","a",["a"]]''::jsonb)')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb || ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb')	=["a", "b", "a", ["a"], {"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb - ''b''::text')	=["a", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb - (10)')	=["a", "b", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb - array[''b'',''1'',''1'']::text[]')	=["a", "a", ["a"]]
+SELECT pg_temp.got('''["a","b","a",["a"]]''::jsonb #- array[''b'',''1'',''1'']::text[]')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_set(''["a","b","a",["a"]]''::jsonb, array[''b'',''1'',''1'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_insert(''["a","b","a",["a"]]''::jsonb, array[''b'',''1'',''1'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_set(''["a","b","a",["a"]]''::jsonb, array[''b'',''1'',''1'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_insert(''["a","b","a",["a"]]''::jsonb, array[''b'',''1'',''1'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "b"|
 SELECT pg_temp.got('json_strip_nulls(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::json)')	={"a":{"a":{"b":[null,{}]}},"b":[1,[2,3]]}
 SELECT pg_temp.got('jsonb_strip_nulls(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb)')	={"a": {"a": {"b": [null, {}]}}, "b": [1, [2, 3]]}
 SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb || ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
@@ -1187,6 +1539,50 @@ SELECT pg_temp.got('jsonb_set(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":
 SELECT pg_temp.got('jsonb_insert(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''[null]''::jsonb, false)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
 SELECT pg_temp.got('jsonb_set(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''[null]''::jsonb, true)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
 SELECT pg_temp.got('jsonb_insert(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''[null]''::jsonb, true)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('json_strip_nulls(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::json)')	={"a":{"a":{"b":[null,{}]}},"b":[1,[2,3]]}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb)')	={"a": {"a": {"b": [null, {}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb || ''{"a":null}''::jsonb')	={"a": null, "b": [1, [2, 3]]}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb - ''c''::text')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb - (7)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb - array[''c'']::text[]')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb #- array[''c'']::text[]')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('jsonb_set(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''c'']::text[], ''{"a":null}''::jsonb, false)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('jsonb_insert(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''c'']::text[], ''{"a":null}''::jsonb, false)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]], "c": {"a": null}}
+SELECT pg_temp.got('jsonb_set(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''c'']::text[], ''{"a":null}''::jsonb, true)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]], "c": {"a": null}}
+SELECT pg_temp.got('jsonb_insert(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''c'']::text[], ''{"a":null}''::jsonb, true)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]], "c": {"a": null}}
+SELECT pg_temp.got('json_strip_nulls(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::json)')	={"a":{"a":{"b":[null,{}]}},"b":[1,[2,3]]}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb)')	={"a": {"a": {"b": [null, {}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb || ''["a","b","a",["a"]]''::jsonb')	=[{"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}, "a", "b", "a", ["a"]]
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb - ''bb''::text')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb - (8)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb - array[''bb'']::text[]')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb #- array[''bb'']::text[]')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('jsonb_set(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''bb'']::text[], ''["a","b","a",["a"]]''::jsonb, false)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('jsonb_insert(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''bb'']::text[], ''["a","b","a",["a"]]''::jsonb, false)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]], "bb": ["a", "b", "a", ["a"]]}
+SELECT pg_temp.got('jsonb_set(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''bb'']::text[], ''["a","b","a",["a"]]''::jsonb, true)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]], "bb": ["a", "b", "a", ["a"]]}
+SELECT pg_temp.got('jsonb_insert(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''bb'']::text[], ''["a","b","a",["a"]]''::jsonb, true)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]], "bb": ["a", "b", "a", ["a"]]}
+SELECT pg_temp.got('json_strip_nulls(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::json)')	={"a":{"a":{"b":[null,{}]}},"b":[1,[2,3]]}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb)')	={"a": {"a": {"b": [null, {}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb || ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb - ''ccc''::text')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb - (9)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb - array[''ccc'']::text[]')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb #- array[''ccc'']::text[]')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('jsonb_set(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''ccc'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, false)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('jsonb_insert(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''ccc'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, false)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]], "ccc": {"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}}
+SELECT pg_temp.got('jsonb_set(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''ccc'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, true)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]], "ccc": {"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}}
+SELECT pg_temp.got('jsonb_insert(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''ccc'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, true)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]], "ccc": {"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}}
+SELECT pg_temp.got('json_strip_nulls(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::json)')	={"a":{"a":{"b":[null,{}]}},"b":[1,[2,3]]}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb)')	={"a": {"a": {"b": [null, {}]}}, "b": [1, [2, 3]]}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb || ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb')	={"a": 2, "b": [1, [2, 3]], "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb - ''b''::text')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb - (10)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb - array[''b'',''1'',''1'']::text[]')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}}
+SELECT pg_temp.got('''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb #- array[''b'',''1'',''1'']::text[]')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2]]}
+SELECT pg_temp.got('jsonb_set(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''b'',''1'',''1'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, false)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, {"a": 2, "c": 4, "bb": 1, "ccc": 3}]]}
+SELECT pg_temp.got('jsonb_insert(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''b'',''1'',''1'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, false)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, {"a": 2, "c": 4, "bb": 1, "ccc": 3}, 3]]}
+SELECT pg_temp.got('jsonb_set(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''b'',''1'',''1'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, true)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, {"a": 2, "c": 4, "bb": 1, "ccc": 3}]]}
+SELECT pg_temp.got('jsonb_insert(''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, array[''b'',''1'',''1'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, true)')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3, {"a": 2, "c": 4, "bb": 1, "ccc": 3}]]}
 SELECT pg_temp.got('json_strip_nulls(''{"bb":1,"a":2,"ccc":3,"c":4}''::json)')	={"bb":1,"a":2,"ccc":3,"c":4}
 SELECT pg_temp.got('jsonb_strip_nulls(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb)')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
 SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb || ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
@@ -1319,6 +1715,50 @@ SELECT pg_temp.got('jsonb_set(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''1
 SELECT pg_temp.got('jsonb_insert(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"a":null}''::jsonb, false)')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
 SELECT pg_temp.got('jsonb_set(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"a":null}''::jsonb, true)')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
 SELECT pg_temp.got('jsonb_insert(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"a":null}''::jsonb, true)')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('json_strip_nulls(''{"bb":1,"a":2,"ccc":3,"c":4}''::json)')	={"bb":1,"a":2,"ccc":3,"c":4}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb)')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb || ''["a","b","a",["a"]]''::jsonb')	=[{"a": 2, "c": 4, "bb": 1, "ccc": 3}, "a", "b", "a", ["a"]]
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb - ''c''::text')	={"a": 2, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb - (7)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb - array[''c'']::text[]')	={"a": 2, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb #- array[''c'']::text[]')	={"a": 2, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('jsonb_set(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''c'']::text[], ''["a","b","a",["a"]]''::jsonb, false)')	={"a": 2, "c": ["a", "b", "a", ["a"]], "bb": 1, "ccc": 3}
+SELECT pg_temp.got('jsonb_insert(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''c'']::text[], ''["a","b","a",["a"]]''::jsonb, false)')	22023|cannot replace existing key|
+SELECT pg_temp.got('jsonb_set(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''c'']::text[], ''["a","b","a",["a"]]''::jsonb, true)')	={"a": 2, "c": ["a", "b", "a", ["a"]], "bb": 1, "ccc": 3}
+SELECT pg_temp.got('jsonb_insert(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''c'']::text[], ''["a","b","a",["a"]]''::jsonb, true)')	22023|cannot replace existing key|
+SELECT pg_temp.got('json_strip_nulls(''{"bb":1,"a":2,"ccc":3,"c":4}''::json)')	={"bb":1,"a":2,"ccc":3,"c":4}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb)')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb || ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]], "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb - ''bb''::text')	={"a": 2, "c": 4, "ccc": 3}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb - (8)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb - array[''bb'']::text[]')	={"a": 2, "c": 4, "ccc": 3}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb #- array[''bb'']::text[]')	={"a": 2, "c": 4, "ccc": 3}
+SELECT pg_temp.got('jsonb_set(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''bb'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, false)')	={"a": 2, "c": 4, "bb": {"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}, "ccc": 3}
+SELECT pg_temp.got('jsonb_insert(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''bb'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, false)')	22023|cannot replace existing key|
+SELECT pg_temp.got('jsonb_set(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''bb'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, true)')	={"a": 2, "c": 4, "bb": {"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}, "ccc": 3}
+SELECT pg_temp.got('jsonb_insert(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''bb'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, true)')	22023|cannot replace existing key|
+SELECT pg_temp.got('json_strip_nulls(''{"bb":1,"a":2,"ccc":3,"c":4}''::json)')	={"bb":1,"a":2,"ccc":3,"c":4}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb)')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb || ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb - ''ccc''::text')	={"a": 2, "c": 4, "bb": 1}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb - (9)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb - array[''ccc'']::text[]')	={"a": 2, "c": 4, "bb": 1}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb #- array[''ccc'']::text[]')	={"a": 2, "c": 4, "bb": 1}
+SELECT pg_temp.got('jsonb_set(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''ccc'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, false)')	={"a": 2, "c": 4, "bb": 1, "ccc": {"a": 2, "c": 4, "bb": 1, "ccc": 3}}
+SELECT pg_temp.got('jsonb_insert(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''ccc'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, false)')	22023|cannot replace existing key|
+SELECT pg_temp.got('jsonb_set(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''ccc'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, true)')	={"a": 2, "c": 4, "bb": 1, "ccc": {"a": 2, "c": 4, "bb": 1, "ccc": 3}}
+SELECT pg_temp.got('jsonb_insert(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''ccc'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, true)')	22023|cannot replace existing key|
+SELECT pg_temp.got('json_strip_nulls(''{"bb":1,"a":2,"ccc":3,"c":4}''::json)')	={"bb":1,"a":2,"ccc":3,"c":4}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb)')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb || ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb')	={"a": 6, "b": 5, "c": 4, "bb": 1, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb - ''b''::text')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb - (10)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb - array[''b'',''1'',''1'']::text[]')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb #- array[''b'',''1'',''1'']::text[]')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('jsonb_set(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''b'',''1'',''1'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, false)')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('jsonb_insert(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''b'',''1'',''1'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, false)')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('jsonb_set(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''b'',''1'',''1'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, true)')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
+SELECT pg_temp.got('jsonb_insert(''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, array[''b'',''1'',''1'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, true)')	={"a": 2, "c": 4, "bb": 1, "ccc": 3}
 SELECT pg_temp.got('json_strip_nulls(''{"b":5,"a":6,"dd":7,"ccc":{}}''::json)')	={"b":5,"a":6,"dd":7,"ccc":{}}
 SELECT pg_temp.got('jsonb_strip_nulls(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
 SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb || ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
@@ -1451,6 +1891,50 @@ SELECT pg_temp.got('jsonb_set(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''
 SELECT pg_temp.got('jsonb_insert(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''["a","b","a",["a"]]''::jsonb, false)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
 SELECT pg_temp.got('jsonb_set(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''["a","b","a",["a"]]''::jsonb, true)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
 SELECT pg_temp.got('jsonb_insert(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''["a","b","a",["a"]]''::jsonb, true)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('json_strip_nulls(''{"b":5,"a":6,"dd":7,"ccc":{}}''::json)')	={"b":5,"a":6,"dd":7,"ccc":{}}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb || ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb')	={"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]], "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb - ''c''::text')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb - (7)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb - array[''c'']::text[]')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb #- array[''c'']::text[]')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('jsonb_set(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''c'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, false)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('jsonb_insert(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''c'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, false)')	={"a": 6, "b": 5, "c": {"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('jsonb_set(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''c'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, true)')	={"a": 6, "b": 5, "c": {"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('jsonb_insert(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''c'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, true)')	={"a": 6, "b": 5, "c": {"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('json_strip_nulls(''{"b":5,"a":6,"dd":7,"ccc":{}}''::json)')	={"b":5,"a":6,"dd":7,"ccc":{}}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb || ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb')	={"a": 2, "b": 5, "c": 4, "bb": 1, "dd": 7, "ccc": 3}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb - ''bb''::text')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb - (8)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb - array[''bb'']::text[]')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb #- array[''bb'']::text[]')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('jsonb_set(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''bb'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, false)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('jsonb_insert(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''bb'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, false)')	={"a": 6, "b": 5, "bb": {"a": 2, "c": 4, "bb": 1, "ccc": 3}, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('jsonb_set(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''bb'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, true)')	={"a": 6, "b": 5, "bb": {"a": 2, "c": 4, "bb": 1, "ccc": 3}, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('jsonb_insert(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''bb'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, true)')	={"a": 6, "b": 5, "bb": {"a": 2, "c": 4, "bb": 1, "ccc": 3}, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('json_strip_nulls(''{"b":5,"a":6,"dd":7,"ccc":{}}''::json)')	={"b":5,"a":6,"dd":7,"ccc":{}}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb || ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb - ''ccc''::text')	={"a": 6, "b": 5, "dd": 7}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb - (9)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb - array[''ccc'']::text[]')	={"a": 6, "b": 5, "dd": 7}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb #- array[''ccc'']::text[]')	={"a": 6, "b": 5, "dd": 7}
+SELECT pg_temp.got('jsonb_set(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''ccc'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, false)')	={"a": 6, "b": 5, "dd": 7, "ccc": {"a": 6, "b": 5, "dd": 7, "ccc": {}}}
+SELECT pg_temp.got('jsonb_insert(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''ccc'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, false)')	22023|cannot replace existing key|
+SELECT pg_temp.got('jsonb_set(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''ccc'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, true)')	={"a": 6, "b": 5, "dd": 7, "ccc": {"a": 6, "b": 5, "dd": 7, "ccc": {}}}
+SELECT pg_temp.got('jsonb_insert(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''ccc'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, true)')	22023|cannot replace existing key|
+SELECT pg_temp.got('json_strip_nulls(''{"b":5,"a":6,"dd":7,"ccc":{}}''::json)')	={"b":5,"a":6,"dd":7,"ccc":{}}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb || ''[1,[2,[3,[4]]]]''::jsonb')	=[{"a": 6, "b": 5, "dd": 7, "ccc": {}}, 1, [2, [3, [4]]]]
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb - ''b''::text')	={"a": 6, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb - (10)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb - array[''b'',''1'',''1'']::text[]')	={"a": 6, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb #- array[''b'',''1'',''1'']::text[]')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('jsonb_set(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''b'',''1'',''1'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, false)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('jsonb_insert(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''b'',''1'',''1'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, false)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('jsonb_set(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''b'',''1'',''1'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, true)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
+SELECT pg_temp.got('jsonb_insert(''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, array[''b'',''1'',''1'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, true)')	={"a": 6, "b": 5, "dd": 7, "ccc": {}}
 SELECT pg_temp.got('json_strip_nulls(''[1,[2,[3,[4]]]]''::json)')	=[1,[2,[3,[4]]]]
 SELECT pg_temp.got('jsonb_strip_nulls(''[1,[2,[3,[4]]]]''::jsonb)')	=[1, [2, [3, [4]]]]
 SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb || ''[1,[2,[3,[4]]]]''::jsonb')	=[1, [2, [3, [4]]], 1, [2, [3, [4]]]]
@@ -1583,6 +2067,50 @@ SELECT pg_temp.got('jsonb_set(''[1,[2,[3,[4]]]]''::jsonb, array[''1'',''1'',''1'
 SELECT pg_temp.got('jsonb_insert(''[1,[2,[3,[4]]]]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, false)')	=[1, [2, [3, [{"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}, 4]]]]
 SELECT pg_temp.got('jsonb_set(''[1,[2,[3,[4]]]]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, true)')	=[1, [2, [3, [{"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}]]]]
 SELECT pg_temp.got('jsonb_insert(''[1,[2,[3,[4]]]]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"a":{"a":{"a":null,"b":[null,{"c":null}]}},"b":[1,[2,3]]}''::jsonb, true)')	=[1, [2, [3, [4, {"a": {"a": {"a": null, "b": [null, {"c": null}]}}, "b": [1, [2, 3]]}]]]]
+SELECT pg_temp.got('json_strip_nulls(''[1,[2,[3,[4]]]]''::json)')	=[1,[2,[3,[4]]]]
+SELECT pg_temp.got('jsonb_strip_nulls(''[1,[2,[3,[4]]]]''::jsonb)')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb || ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb')	=[1, [2, [3, [4]]], {"a": 2, "c": 4, "bb": 1, "ccc": 3}]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb - ''c''::text')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb - (7)')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb - array[''c'']::text[]')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb #- array[''c'']::text[]')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_set(''[1,[2,[3,[4]]]]''::jsonb, array[''c'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_insert(''[1,[2,[3,[4]]]]''::jsonb, array[''c'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_set(''[1,[2,[3,[4]]]]''::jsonb, array[''c'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_insert(''[1,[2,[3,[4]]]]''::jsonb, array[''c'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('json_strip_nulls(''[1,[2,[3,[4]]]]''::json)')	=[1,[2,[3,[4]]]]
+SELECT pg_temp.got('jsonb_strip_nulls(''[1,[2,[3,[4]]]]''::jsonb)')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb || ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb')	=[1, [2, [3, [4]]], {"a": 6, "b": 5, "dd": 7, "ccc": {}}]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb - ''bb''::text')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb - (8)')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb - array[''bb'']::text[]')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb #- array[''bb'']::text[]')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_set(''[1,[2,[3,[4]]]]''::jsonb, array[''bb'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_insert(''[1,[2,[3,[4]]]]''::jsonb, array[''bb'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, false)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_set(''[1,[2,[3,[4]]]]''::jsonb, array[''bb'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_insert(''[1,[2,[3,[4]]]]''::jsonb, array[''bb'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, true)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('json_strip_nulls(''[1,[2,[3,[4]]]]''::json)')	=[1,[2,[3,[4]]]]
+SELECT pg_temp.got('jsonb_strip_nulls(''[1,[2,[3,[4]]]]''::jsonb)')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb || ''[1,[2,[3,[4]]]]''::jsonb')	=[1, [2, [3, [4]]], 1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb - ''ccc''::text')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb - (9)')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb - array[''ccc'']::text[]')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb #- array[''ccc'']::text[]')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_set(''[1,[2,[3,[4]]]]''::jsonb, array[''ccc'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_insert(''[1,[2,[3,[4]]]]''::jsonb, array[''ccc'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_set(''[1,[2,[3,[4]]]]''::jsonb, array[''ccc'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_insert(''[1,[2,[3,[4]]]]''::jsonb, array[''ccc'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('json_strip_nulls(''[1,[2,[3,[4]]]]''::json)')	=[1,[2,[3,[4]]]]
+SELECT pg_temp.got('jsonb_strip_nulls(''[1,[2,[3,[4]]]]''::jsonb)')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb || ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb')	=[1, [2, [3, [4]]], {"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb - ''b''::text')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb - (10)')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb - array[''b'',''1'',''1'']::text[]')	=[1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[1,[2,[3,[4]]]]''::jsonb #- array[''b'',''1'',''1'']::text[]')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_set(''[1,[2,[3,[4]]]]''::jsonb, array[''b'',''1'',''1'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, false)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_insert(''[1,[2,[3,[4]]]]''::jsonb, array[''b'',''1'',''1'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, false)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_set(''[1,[2,[3,[4]]]]''::jsonb, array[''b'',''1'',''1'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, true)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_insert(''[1,[2,[3,[4]]]]''::jsonb, array[''b'',''1'',''1'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, true)')	22P02|path element at position 1 is not an integer: "b"|
 SELECT pg_temp.got('json_strip_nulls(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::json)')	={"a":"A\\n\\"/é","c":[1.50,1e2,true,false]}
 SELECT pg_temp.got('jsonb_strip_nulls(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb)')	={"a": "A\\n\\"/é", "c": [1.50, 100, true, false]}
 SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb || ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
@@ -1715,6 +2243,50 @@ SELECT pg_temp.got('jsonb_set(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" :
 SELECT pg_temp.got('jsonb_insert(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, false)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
 SELECT pg_temp.got('jsonb_set(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, true)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
 SELECT pg_temp.got('jsonb_insert(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"bb":1,"a":2,"ccc":3,"c":4}''::jsonb, true)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('json_strip_nulls(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::json)')	={"a":"A\\n\\"/é","c":[1.50,1e2,true,false]}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb)')	={"a": "A\\n\\"/é", "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb || ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb')	={"a": 6, "b": 5, "c": [1.50, 100, true, false], "dd": 7, "ccc": {}}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb - ''c''::text')	={"a": "A\\n\\"/é", "b": null}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb - (7)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb - array[''c'']::text[]')	={"a": "A\\n\\"/é", "b": null}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb #- array[''c'']::text[]')	={"a": "A\\n\\"/é", "b": null}
+SELECT pg_temp.got('jsonb_set(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''c'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, false)')	={"a": "A\\n\\"/é", "b": null, "c": {"a": 6, "b": 5, "dd": 7, "ccc": {}}}
+SELECT pg_temp.got('jsonb_insert(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''c'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, false)')	22023|cannot replace existing key|
+SELECT pg_temp.got('jsonb_set(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''c'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, true)')	={"a": "A\\n\\"/é", "b": null, "c": {"a": 6, "b": 5, "dd": 7, "ccc": {}}}
+SELECT pg_temp.got('jsonb_insert(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''c'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, true)')	22023|cannot replace existing key|
+SELECT pg_temp.got('json_strip_nulls(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::json)')	={"a":"A\\n\\"/é","c":[1.50,1e2,true,false]}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb)')	={"a": "A\\n\\"/é", "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb || ''[1,[2,[3,[4]]]]''::jsonb')	=[{"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}, 1, [2, [3, [4]]]]
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb - ''bb''::text')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb - (8)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb - array[''bb'']::text[]')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb #- array[''bb'']::text[]')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('jsonb_set(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''bb'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, false)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('jsonb_insert(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''bb'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, false)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false], "bb": [1, [2, [3, [4]]]]}
+SELECT pg_temp.got('jsonb_set(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''bb'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, true)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false], "bb": [1, [2, [3, [4]]]]}
+SELECT pg_temp.got('jsonb_insert(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''bb'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, true)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false], "bb": [1, [2, [3, [4]]]]}
+SELECT pg_temp.got('json_strip_nulls(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::json)')	={"a":"A\\n\\"/é","c":[1.50,1e2,true,false]}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb)')	={"a": "A\\n\\"/é", "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb || ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb - ''ccc''::text')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb - (9)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb - array[''ccc'']::text[]')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb #- array[''ccc'']::text[]')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('jsonb_set(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''ccc'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, false)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('jsonb_insert(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''ccc'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, false)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false], "ccc": {"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}}
+SELECT pg_temp.got('jsonb_set(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''ccc'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, true)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false], "ccc": {"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}}
+SELECT pg_temp.got('jsonb_insert(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''ccc'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, true)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false], "ccc": {"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}}
+SELECT pg_temp.got('json_strip_nulls(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::json)')	={"a":"A\\n\\"/é","c":[1.50,1e2,true,false]}
+SELECT pg_temp.got('jsonb_strip_nulls(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb)')	={"a": "A\\n\\"/é", "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb || ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb')	=[{"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}, {"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb - ''b''::text')	={"a": "A\\n\\"/é", "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb - (10)')	22023|cannot delete from object using integer index|
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb - array[''b'',''1'',''1'']::text[]')	={"a": "A\\n\\"/é", "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb #- array[''b'',''1'',''1'']::text[]')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('jsonb_set(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''b'',''1'',''1'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, false)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('jsonb_insert(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''b'',''1'',''1'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, false)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('jsonb_set(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''b'',''1'',''1'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, true)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
+SELECT pg_temp.got('jsonb_insert(''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, array[''b'',''1'',''1'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, true)')	={"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}
 SELECT pg_temp.got('json_strip_nulls(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::json)')	=[{},{"b":{}},{"a":1}]
 SELECT pg_temp.got('jsonb_strip_nulls(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb)')	=[{}, {"b": {}}, {"a": 1}]
 SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb || ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}, {"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
@@ -1847,6 +2419,50 @@ SELECT pg_temp.got('jsonb_set(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d"
 SELECT pg_temp.got('jsonb_insert(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, false)')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
 SELECT pg_temp.got('jsonb_set(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, true)')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
 SELECT pg_temp.got('jsonb_insert(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''1'',''1'',''1'',''0'']::text[], ''{"b":5,"a":6,"dd":7,"ccc":{}}''::jsonb, true)')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('json_strip_nulls(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::json)')	=[{},{"b":{}},{"a":1}]
+SELECT pg_temp.got('jsonb_strip_nulls(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb)')	=[{}, {"b": {}}, {"a": 1}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb || ''[1,[2,[3,[4]]]]''::jsonb')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}, 1, [2, [3, [4]]]]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb - ''c''::text')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb - (7)')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb - array[''c'']::text[]')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb #- array[''c'']::text[]')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_set(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''c'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_insert(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''c'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_set(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''c'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('jsonb_insert(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''c'']::text[], ''[1,[2,[3,[4]]]]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "c"|
+SELECT pg_temp.got('json_strip_nulls(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::json)')	=[{},{"b":{}},{"a":1}]
+SELECT pg_temp.got('jsonb_strip_nulls(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb)')	=[{}, {"b": {}}, {"a": 1}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb || ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}, {"a": "A\\n\\"/é", "b": null, "c": [1.50, 100, true, false]}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb - ''bb''::text')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb - (8)')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb - array[''bb'']::text[]')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb #- array[''bb'']::text[]')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_set(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''bb'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, false)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_insert(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''bb'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, false)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_set(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''bb'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, true)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('jsonb_insert(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''bb'']::text[], ''{"a":"\\u0041\\n\\"\\/é","\\u0062":null , "c" : [ 1.50 , 1e2,true,false ] }''::jsonb, true)')	22P02|path element at position 1 is not an integer: "bb"|
+SELECT pg_temp.got('json_strip_nulls(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::json)')	=[{},{"b":{}},{"a":1}]
+SELECT pg_temp.got('jsonb_strip_nulls(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb)')	=[{}, {"b": {}}, {"a": 1}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb || ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}, {"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb - ''ccc''::text')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb - (9)')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb - array[''ccc'']::text[]')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb #- array[''ccc'']::text[]')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_set(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''ccc'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_insert(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''ccc'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, false)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_set(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''ccc'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('jsonb_insert(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''ccc'']::text[], ''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, true)')	22P02|path element at position 1 is not an integer: "ccc"|
+SELECT pg_temp.got('json_strip_nulls(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::json)')	=[{},{"b":{}},{"a":1}]
+SELECT pg_temp.got('jsonb_strip_nulls(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb)')	=[{}, {"b": {}}, {"a": 1}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb || ''1''::jsonb')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}, 1]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb - ''b''::text')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb - (10)')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb - array[''b'',''1'',''1'']::text[]')	=[{"a": null}, {"b": {"c": null}}, {"a": 1, "d": null}]
+SELECT pg_temp.got('''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb #- array[''b'',''1'',''1'']::text[]')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_set(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''b'',''1'',''1'']::text[], ''1''::jsonb, false)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_insert(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''b'',''1'',''1'']::text[], ''1''::jsonb, false)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_set(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''b'',''1'',''1'']::text[], ''1''::jsonb, true)')	22P02|path element at position 1 is not an integer: "b"|
+SELECT pg_temp.got('jsonb_insert(''[{"a":null},{"b":{"c":null}},{"a":null,"a":1,"d":null}]''::jsonb, array[''b'',''1'',''1'']::text[], ''1''::jsonb, true)')	22P02|path element at position 1 is not an integer: "b"|
 SELECT pg_temp.got('jsonb_set_lax(''{"a":1,"b":[1]}''::jsonb, array[''a'']::text[], null::jsonb, true, ''raise_exception'')')	22004|JSON value must not be null|Exception was raised because null_value_treatment is "raise_exception".
 SELECT pg_temp.got('jsonb_set_lax(''{"a":1,"b":[1]}''::jsonb, array[''a'']::text[], null::jsonb, false, ''raise_exception'')')	22004|JSON value must not be null|Exception was raised because null_value_treatment is "raise_exception".
 SELECT pg_temp.got('jsonb_set_lax(''{"a":1,"b":[1]}''::jsonb, array[''a'']::text[], null::jsonb, null, ''raise_exception'')')	null
