@@ -214,6 +214,13 @@ fn the_table_has_the_rows_of_every_key() {
 }
 
 #[test]
+fn many_keys_keep_the_index() {
+    let keys = |n| probe(vec![KeyPart::List((0..n).map(int).collect())]);
+    assert_eq!(read(&keys(16), true, false).1, 1);
+    assert_eq!(read(&keys(17), true, false).1, 0);
+}
+
+#[test]
 fn what_the_index_stood_for_is_tested_before_the_filter() {
     let end = || {
         let values = vec![int(1)];
@@ -261,20 +268,20 @@ fn a_join_by_key_reads_the_table_whole() {
         input: Box::new(all(vec![1, 0])),
         index: by_a_b(),
         one: false,
+        only: false,
     };
-    for left in [true, false] {
-        let (l, r) = if left {
-            (keyed.clone(), few.clone())
-        } else {
-            (few.clone(), keyed.clone())
-        };
-        let join = PhysicalPlan::HashJoin {
-            left: Box::new(l),
-            right: Box::new(r),
-            kind: JoinKind::Inner,
-            keys: vec![(Expr::col(0), Expr::col(0))],
-            residual: None,
-        };
-        assert_eq!(same_rows(&join), 20);
+    let join = |l: &PhysicalPlan, r: &PhysicalPlan| PhysicalPlan::HashJoin {
+        left: Box::new(l.clone()),
+        right: Box::new(r.clone()),
+        kind: JoinKind::Inner,
+        keys: vec![(Expr::col(0), Expr::col(0))],
+        residual: None,
+    };
+    assert_eq!(same_rows(&join(&keyed, &few)), 20);
+    assert_eq!(same_rows(&join(&few, &keyed)), 20);
+    let mut index_only = keyed;
+    if let PhysicalPlan::Keyed { only, .. } = &mut index_only {
+        *only = true;
     }
+    assert_eq!(read(&join(&few, &index_only), true, false).1, 0);
 }

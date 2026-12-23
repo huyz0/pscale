@@ -24,15 +24,16 @@ and a join of ten rows to half a million might build its hash table of the half 
 - AC-280: A scan answers with the same rows whether it reads the index's rows or the table: for ranges, equalities, lists of keys, `IS NOT
   NULL` and joins, with nulls, parameters, a filter beside, rows in memory and in files, and the transaction's own writes.
 - AC-281: The table is read where a range has at least 1/12 of its rows and the rows lie over at least a quarter of it. The index is
-  kept for less than 64 rows, without asking for a size; for a `LIMIT` that ends early; where the index's order is needed; and in a
-  serializable transaction, whose conflicts would become more.
+  kept for less than 64 rows, without asking for a size; for a `LIMIT` that ends early; where the index's order is needed; for more than 16 keys, unless a
+  join tests them; with `enable_seqscan` off; and in a serializable transaction, whose conflicts would become more.
 - AC-282: `weigh` is within a factor of 2 for ranges of 16,384 keys and more, in memory and in files, whatever other keys were
   written between them; and within 2,048 keys, or a block of each file, for smaller ones.
 - AC-283: `weigh` reads at most the section and two index partitions of the first and the last file of each chain that the range meets, all
   files at once, and nothing that is at hand.
 - AC-284: In a join of tables of different sizes the hash table is built of the smaller, and three and more tables are joined in the order
   that their sizes give, in a database without any command to collect statistics.
-- AC-285: A cached plan of a join is made again after one of its tables has grown or shrunk four times over; a statement of one table never asks for a size to
+- AC-285: What a transaction has not committed never counts for the joins of others, and for its own once the size that the sessions share, if
+  there is one, has run out (64 s at most). A cached plan of a join is made again after one of its tables has grown or shrunk four times over; a statement of one table never asks for a size to
   plan, and an idle database asks for nothing.
 - AC-286: Through the server, 500,000 rows, one client: every share of rows from one in two to one in 10,000 found by an index, and joined by
   it, takes at most Postgres's time; lookups of up to 50 rows take at most 3% longer than before.
@@ -67,7 +68,8 @@ and a join of ten rows to half a million might build its hash table of the half 
 ## Risks
 
 - A wrong guess reads a large table for few rows. So the choice needs both a share of the rows and their spread, memory's guess
-  is never lower than what is there by more than 1,024 keys a part, and the transaction's own writes count as the table's.
+  is never lower than what is there by more than 1,024 keys a part, and the transaction's own writes in the table count as rows.
+- A question about a size must not fail a statement: one that cannot be asked has no answer, and the reads that follow tell why.
 - Rows that lie together in cold files are cheap by the index and dear by the table: hence the spread.
 
 ## Tasks

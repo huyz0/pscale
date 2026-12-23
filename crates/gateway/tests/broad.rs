@@ -55,6 +55,7 @@ fn random(r: &mut Entropy) -> String {
         format!("a < {n}"),
         format!("a >= {n} and 100 / (a + 1) >= 0"),
         format!("a in ({n}, {m}, 3, 4, 5, 6, 7)"),
+        format!("a = any('{{{n}, {m}, null, 3, 4, 5, 6, 7, 8, 9}}') and b <> {m}"),
         format!("b = {n}"),
         format!("b > {n} and b <= {m}"),
         format!("b = {n} and a > {m}"),
@@ -115,6 +116,10 @@ fn check(s: &Running) {
     assert!(!whole(&mut c, "c < 12"));
     // Few of them are wanted.
     assert!(!whole(&mut c, "a < 12 limit 900"));
+    rows(&mut c, "set enable_seqscan = off");
+    assert!(!whole(&mut c, "a < 12"));
+    assert!(!whole(&mut c, "a in (12, 11, 10, 9, 8, 7, 6, 5, 4, 3)"));
+    rows(&mut c, "reset enable_seqscan");
     rows(&mut c, "begin isolation level serializable");
     assert!(!whole(&mut c, "a < 12"));
     rows(&mut c, "commit");

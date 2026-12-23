@@ -19,7 +19,7 @@ use crate::TxnId;
 pub struct Count {
     /// In memory.
     pub held: usize,
-    /// The transaction's own writes, wherever they are.
+    /// The transaction's own writes in the range, about.
     pub own: usize,
     /// The files that have others.
     pub files: Option<Arc<Files>>,
@@ -114,7 +114,7 @@ impl Engine {
     }
 
     /// About how many keys memory has in the range ([`Parts::count`](pscale_bucket::Parts::count)), how many
-    /// writes the transaction has made itself anywhere, and the files that know of others. `None` as
+    /// writes the transaction has made in it, and the files that know of others. `None` as
     /// [`Engine::shared_marks`] says.
     pub fn shared_count(&self, id: TxnId, range: &KeyRange) -> Option<Count> {
         if !self.is_untracked(id) {
@@ -124,7 +124,7 @@ impl Engine {
         let bucket = self.only_bucket(range)?;
         Some(Count {
             held: bucket.parts.count(start, end),
-            own: self.txns[&id].writes.len(),
+            own: self.txns[&id].writes.count(|k| range.contains(k)),
             files: bucket.files().cloned(),
         })
     }

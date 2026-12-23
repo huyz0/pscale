@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use pscale_catalog::Snapshot;
 use pscale_sql::{Catalog, TableDef};
-use pscale_store::Txn;
+use pscale_store::{Txn, Weight};
 
 use super::{InGroup, key, slice};
 use crate::stop::Stop;
@@ -67,7 +67,7 @@ pub(crate) struct Sized<'a> {
 
 impl Sized<'_> {
     /// Asks the storage; `None` where it does not tell.
-    fn weigh(&self, table: u32) -> Option<f64> {
+    fn weigh(&self, table: u32) -> Option<Weight> {
         let rows = InGroup {
             txn: Arc::clone(self.txn),
             stop: Arc::clone(self.stop),
@@ -79,9 +79,8 @@ impl Sized<'_> {
         let mut prefix = Vec::with_capacity(key::PREFIX);
         key::begin(&mut prefix, self.db, table, 0);
         let (lo, hi) = key::all(&prefix);
-        // A failure is for the statement to meet, if it still does.
-        let w = rows.weigh(slice(&lo), slice(&hi)).ok()??;
-        Some((w.keys + w.own) as f64)
+        // Who is told to stop meets that again.
+        rows.weigh(slice(&lo), slice(&hi)).ok()?
     }
 }
 
@@ -105,12 +104,15 @@ impl Catalog for Sized<'_> {
         {
             return Some(s.rows);
         }
-        let Some(rows) = self.weigh(table.id) else {
+        let Some(Weight { keys, own }) = self.weigh(table.id) else {
             return known.map(|s| s.rows);
         };
-        let rows = rows.max(SMALL);
-        self.sizes.note(table.id, rows, now);
-        Some(rows)
+        let of = |rows: usize| (rows as f64).max(SMALL);
+        // What only this transaction sees is not for the others, if it is much.
+        if own as f64 <= of(keys) / 8.0 {
+            self.sizes.note(table.id, of(keys), now);
+        }
+        Some(of(keys + own))
     }
 }
 

@@ -13,7 +13,7 @@ pub struct Weight {
     /// Those that were committed. One written again since it went to a file counts twice, and one
     /// deleted until no file has it.
     pub keys: usize,
-    /// All that the transaction has written itself, inside the range or not.
+    /// Those that the transaction has written, about.
     pub own: usize,
 }
 

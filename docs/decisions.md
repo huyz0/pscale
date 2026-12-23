@@ -3632,7 +3632,8 @@ them. Postgres chooses by statistics that `ANALYZE` samples and autovacuum renew
   0.75 µs and 1.1 µs if its neighbours are far, 0.55 µs and 0.27 µs if they are near. A lower bound would win time on a machine with
   idle cores, as a scan has helpers and lookups have none, and lose it on a busy one.
 - **The planner says where that may be done:** a scan by an index carries the conditions that the index stands for, unless the
-  index's order is used. A join by key tests its keys itself.
+  index's order is used or `enable_seqscan` is off. A join by key tests its keys itself. A list of more than 16 keys keeps the index: each row of the table
+  would be compared with each key (10,000 `uuid`s against 100,000 rows: 12 ms by the index, 3 s by the table).
 - **Joins are ordered by `weigh` of their tables** at planning. A statement of one table has nothing to order and asks nothing. All
   sessions of a database share the sizes, which hold for a second, and up to 64 while they stay as they are; tables of less than 1,000 rows count as
   1,000. A plan of a join notes them, and one that is used when a table has four times the rows, or a quarter, is made again.

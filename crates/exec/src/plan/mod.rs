@@ -180,8 +180,8 @@ pub enum PhysicalPlan {
         not_null: bool,
         /// From the last row to the first.
         backward: bool,
-        /// What reads the rows relies on their order. If not, a scan of many rows may read the
-        /// table instead, in its own order.
+        /// What reads the rows relies on their order, or whole tables are not to be scanned. If not, a
+        /// scan of many rows may read the table instead, in its own order.
         ordered: bool,
         /// The columns produced, by ordinal in the table.
         projection: Vec<usize>,
@@ -200,8 +200,8 @@ pub enum PhysicalPlan {
         key: Vec<KeyPart>,
         /// From the last row to the first.
         backward: bool,
-        /// What reads the rows relies on their order. If not, a scan of many rows may read the
-        /// table instead, in its own order.
+        /// What reads the rows relies on their order, or whole tables are not to be scanned. If not, a
+        /// scan of many rows may read the table instead, in its own order.
         ordered: bool,
         /// The columns produced, by ordinal in the table.
         projection: Vec<usize>,
@@ -228,6 +228,8 @@ pub enum PhysicalPlan {
         index: IndexRef,
         /// It finds one row at most by each of the join's keys.
         one: bool,
+        /// Many rows that it finds are not read from the whole table instead.
+        only: bool,
     },
     /// Rows where the predicate is true.
     Filter {

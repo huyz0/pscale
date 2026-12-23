@@ -89,6 +89,15 @@ fn check(s: &Running) {
     let mut d = login();
     prepare(&mut d, &join("a", "a, b"));
     assert_eq!(all(&mut d), [[false; 2], [true; 2], [false; 2]]);
+    // What a transaction has not committed counts for itself alone.
+    rows(&mut c, "create table e (id int primary key, v int)");
+    add(&mut c, "e", 0, 1_500);
+    rows(&mut c, "begin");
+    add(&mut c, "e", 1_500, 60_000);
+    let join = "select a.id from a, e where a.v = e.v";
+    assert!(!in_order(&rows(&mut c, join)));
+    assert!(in_order(&rows(&mut d, join)));
+    rows(&mut c, "rollback");
 }
 
 #[test]

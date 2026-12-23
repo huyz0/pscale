@@ -129,6 +129,7 @@ pub(super) fn keyed(t: &TableRef) -> PhysicalPlan {
             unique: false,
         },
         one: false,
+        only: false,
     }
 }
 

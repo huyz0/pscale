@@ -6,6 +6,9 @@ use crate::arrays::{ArrayOp, Test};
 use crate::expr::{BinaryOp, Expr, UnaryOp};
 use crate::types::{SqlType, TypeKind};
 
+/// Lists of so many values are as good as comparisons with each.
+const SHORT: usize = 16;
+
 /// The column `c` as what its key is compared with: a `cidr` as an `inet`.
 fn key_column(table: &TableRef, c: usize, key: &Expr) -> Expr {
     let inet = SqlType::of(TypeKind::Inet);
@@ -31,6 +34,15 @@ impl KeyPart {
     pub fn test(&self, table: &TableRef, c: usize) -> Expr {
         match self {
             KeyPart::One(v) => key_column(table, c, v).binary(BinaryOp::Eq, v.clone()),
+            // As the planner writes a short one, which is tested a column at a time.
+            KeyPart::List(vs) if (1..=SHORT).contains(&vs.len()) => {
+                let one = |v: &Expr| key_column(table, c, v).binary(BinaryOp::Eq, v.clone());
+                let first = one(&vs[0]);
+                match vs.len() {
+                    1 => first,
+                    _ => Expr::Or(vs.iter().map(one).collect()),
+                }
+            }
             KeyPart::List(vs) => Expr::InList {
                 arg: Box::new(
                     vs.first()

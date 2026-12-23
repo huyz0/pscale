@@ -8,8 +8,9 @@ use pscale_exec::plan::{IndexRef, JoinKind, PhysicalPlan as P};
 use super::order::calls_volatile;
 use super::paths::Indexes;
 
-/// `p`, if a hash join, with the scans of its sides that an index on its keys serves marked.
-pub(super) fn keyed(mut p: P, indexes: &Indexes) -> P {
+/// `p`, if a hash join, with the scans of its sides that an index on its keys serves marked, to be
+/// read by it `only` or not.
+pub(super) fn keyed(mut p: P, indexes: &Indexes, only: bool) -> P {
     if let P::HashJoin {
         left,
         right,
@@ -23,36 +24,52 @@ pub(super) fn keyed(mut p: P, indexes: &Indexes) -> P {
             _ => None,
         };
         if matches!(kind, JoinKind::Inner | JoinKind::Semi) {
-            mark(left, keys.iter().map(|k| column(&k.0)).collect(), indexes);
+            mark(
+                left,
+                keys.iter().map(|k| column(&k.0)).collect(),
+                (indexes, only),
+            );
         }
         // `NOT IN` asks for more of its right side: whether it has a row, and a null.
         if *kind == JoinKind::NotIn {
             return p;
         }
-        mark(right, keys.iter().map(|k| column(&k.1)).collect(), indexes);
+        mark(
+            right,
+            keys.iter().map(|k| column(&k.1)).collect(),
+            (indexes, only),
+        );
     }
     p
 }
 
 /// Marks the scan below `p` that `columns`, output columns of `p`, come from.
-fn mark(p: &mut P, columns: Vec<Option<usize>>, indexes: &Indexes) {
+fn mark(p: &mut P, columns: Vec<Option<usize>>, (indexes, only): (&Indexes, bool)) {
     match p {
         // Each row calls it, whether it is wanted or not.
         _ if calls_volatile(p) => {}
-        P::Filter { input, .. } => mark(input, columns, indexes),
+        P::Filter { input, .. } => mark(input, columns, (indexes, only)),
         P::Project { input, exprs } => {
             let below = |c: Option<usize>| match exprs.get(c?) {
                 Some((X::Column(i), _)) => Some(*i),
                 _ => None,
             };
-            mark(input, columns.into_iter().map(below).collect(), indexes);
+            mark(
+                input,
+                columns.into_iter().map(below).collect(),
+                (indexes, only),
+            );
         }
         P::HashJoin { left, .. } => {
             let Ok(width) = left.schema().map(|s| s.len()) else {
                 return;
             };
             let ours = |c: Option<usize>| c.filter(|c| *c < width);
-            mark(left, columns.into_iter().map(ours).collect(), indexes);
+            mark(
+                left,
+                columns.into_iter().map(ours).collect(),
+                (indexes, only),
+            );
         }
         P::SeqScan {
             table, projection, ..
@@ -74,7 +91,12 @@ fn mark(p: &mut P, columns: Vec<Option<usize>>, indexes: &Indexes) {
                         rows: Vec::new(),
                     },
                 ));
-                *p = P::Keyed { input, index, one };
+                *p = P::Keyed {
+                    input,
+                    index,
+                    one,
+                    only,
+                };
             }
         }
         _ => {}

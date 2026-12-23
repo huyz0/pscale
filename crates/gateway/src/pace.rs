@@ -232,6 +232,7 @@ mod tests {
                 input: Box::new(all()),
                 index: index(vec![0], true),
                 one,
+                only: false,
             }),
             exprs: Vec::new(),
         };

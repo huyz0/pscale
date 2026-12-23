@@ -86,7 +86,8 @@ fn own_writes_are_told_and_a_serializable_transaction_asks_nothing() {
         for i in 0..5 {
             t.write(&key(&format!("row{i}")), Some(b"v")).unwrap();
         }
-        assert_eq!(weigh(&t, "a", "b").await.unwrap().own, 5);
+        assert_eq!(weigh(&t, "a", "b").await.unwrap().own, 0);
+        assert_eq!(weigh(&t, "row1", "row3").await.unwrap().own, 2);
         let t = begin(&s, Serializable);
         assert_eq!(weigh(&t, "row", "row~").await, None);
     });

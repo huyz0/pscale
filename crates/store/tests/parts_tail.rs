@@ -46,12 +46,32 @@ fn a_tail_of_another_nodes_rows_is_as_here() {
                 assert_eq!(tail(&all, 1).await, Some(k(100)));
                 assert_eq!(tail(&few, 51).await, None, "there are fewer");
                 assert_eq!(tail(&from, 1).await, None, "nothing is in it");
-                let weight = at.weigh(Included(&from), Excluded(&all)).await.unwrap();
+                let weight = t.weigh_at(group, Included(&from), Excluded(&all)).await;
                 let weight = weight.unwrap();
                 assert!(weight.keys <= 2_048 && weight.own == 1, "{weight:?}");
             };
             w.until(ask).await;
             t.rollback();
         }
+    });
+}
+
+/// A size is only a hint: where nobody can tell it, the transaction goes on.
+#[test]
+fn a_group_that_cannot_be_asked_has_no_weight_and_fails_nothing() {
+    run(async {
+        let (mut w, leaders) = apart(3);
+        let t = begin(&w, leaders[0], ReadCommitted);
+        let ask = async {
+            t.view().unwrap();
+            let k = key(1, "a");
+            t.at(1).await.unwrap().write(&k, Some(b"v")).await.unwrap();
+            let view = t.view().unwrap();
+            assert_eq!(t.weigh_at(99, Included(&k), Included(&k)).await, None);
+            let at = t.at(1).await.unwrap();
+            assert!(at.read(view, &k, |r| r.is_some()).await.unwrap());
+        };
+        w.until(ask).await;
+        assert_eq!(w.until(t.commit()).await, Ok(Ended::Committed));
     });
 }

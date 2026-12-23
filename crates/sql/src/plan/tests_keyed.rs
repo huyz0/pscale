@@ -67,3 +67,30 @@ fn a_join_marks_the_tables_with_an_index_on_its_columns() {
     };
     assert!(marked("select u.y from u join t on t.a = u.x", none).is_empty());
 }
+
+#[test]
+fn without_scans_of_whole_tables_an_index_is_never_left() {
+    fn kept(p: &P, into: &mut Vec<bool>) {
+        match p {
+            P::Keyed { only, .. } => into.push(*only),
+            P::IndexScan { ordered, .. } | P::IndexProbe { ordered, .. } => into.push(*ordered),
+            _ => {}
+        }
+        p.children().into_iter().for_each(|c| kept(c, into));
+    }
+    for sql in [
+        "select u.y from u join t on t.b = u.x",
+        "select c from t where b > 3",
+        "select c from t where b in (3, 4)",
+    ] {
+        for seqscan in [true, false] {
+            let settings = PlanSettings {
+                seqscan,
+                ..PlanSettings::default()
+            };
+            let mut all = Vec::new();
+            kept(&body(sql, settings), &mut all);
+            assert_eq!(all, [!seqscan], "{sql}");
+        }
+    }
+}

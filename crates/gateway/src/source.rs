@@ -223,12 +223,12 @@ impl InGroup {
         })
     }
 
-    /// [`Txn::weigh`].
+    /// [`Txn::weigh`]. It fails only if the statement is told to stop.
     fn weigh(&self, lo: Bound<&[u8]>, hi: Bound<&[u8]>) -> Result<Option<Weight>> {
         settle(&self.stop, async {
             Ok(match self.group {
                 None => self.txn.weigh(lo, hi).await,
-                Some(g) => self.txn.at(g).await?.weigh(lo, hi).await?,
+                Some(g) => self.txn.weigh_at(g, lo, hi).await,
             })
         })
     }
