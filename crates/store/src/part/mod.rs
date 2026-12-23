@@ -1,0 +1,297 @@
+//! A transaction's parts in other groups of its database (decision OQ-69). The session's own
+//! transaction is the part in the database's home group; it begins one in another group with the
+//! first operation there, on whichever node leads that group.
+//!
+//! All parts read at the snapshot that the home group gives, and each knows by a number which of
+//! its writes a view of the session's sees.
+
+mod at;
+mod hosted;
+mod remote;
+mod said;
+mod serve;
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use pscale_txlog::GroupId;
+use pscale_txn::wire::Wire;
+use pscale_txn::{BeginOptions, Branch, Isolation, TxnError, TxnName, View};
+
+pub use at::At;
+use hosted::Hosted;
+pub(crate) use remote::Asked;
+use remote::Remote;
+pub use remote::{Later, Pipe};
+pub use said::PART;
+use said::{Op, Opening};
+pub(crate) use said::{Point, Tell};
+
+use crate::store::Store;
+use crate::txn::{Limits, Txn};
+use crate::{Ended, StoreError};
+
+/// What a transaction of a spread database knows of its parts in other groups.
+pub(crate) struct Across {
+    db: u64,
+    name: TxnName,
+    /// The part in the home group.
+    home: Branch,
+    isolation: Isolation,
+    read_only: bool,
+    state: Mutex<State>,
+}
+
+struct State {
+    /// The newest view.
+    now: Point,
+    limits: Limits,
+    saves: Vec<u32>,
+    pins: Vec<Point>,
+    parts: BTreeMap<GroupId, Part>,
+    /// Scans over other nodes' rows so far.
+    scans: u64,
+}
+
+/// One part.
+#[derive(Clone)]
+enum Part {
+    /// This node leads its group.
+    Here(Arc<Hosted>),
+    There(Arc<Remote>),
+}
+
+/// What an error of a part is to the session. A group that its leader lost is no reason to end the
+/// session, whose own group may go on: the transaction is to be tried again.
+fn of_part(e: StoreError) -> StoreError {
+    match e {
+        StoreError::NotServing | StoreError::Stopped => TxnError::NoSuchTxn.into(),
+        e => e,
+    }
+}
+
+impl Part {
+    fn tell(&self, what: Tell) {
+        match self {
+            // The next operation finds a transaction that cannot do what it is told.
+            Part::Here(p) => drop(p.tell(what)),
+            Part::There(p) => p.tell(what),
+        }
+    }
+
+    async fn holds(&self) -> Result<bool, StoreError> {
+        let r = match self {
+            Part::Here(p) => p.holds(),
+            Part::There(p) => p.holds().await,
+        };
+        r.map_err(of_part)
+    }
+
+    fn branch(&self) -> Option<Branch> {
+        match self {
+            Part::Here(p) => Some(p.branch()),
+            Part::There(p) => p.branch(),
+        }
+    }
+
+    /// `COMMIT` with `others`.
+    async fn commit(&self, others: Vec<Branch>) -> Result<Ended, StoreError> {
+        match self {
+            Part::Here(p) => p.commit(others).await.map_err(of_part),
+            Part::There(p) => {
+                let asked = p.ask(Point::default(), Op::Commit(others.into())).await;
+                // Of a leader that is gone nobody knows how far it came.
+                asked.map_err(|e| match e {
+                    StoreError::Txn(TxnError::NoSuchTxn) => StoreError::Unknown,
+                    e => of_part(e),
+                })
+            }
+        }
+    }
+}
+
+impl Across {
+    pub(crate) fn new(
+        (db, name, home): (u64, TxnName, Branch),
+        opts: BeginOptions,
+        limits: Limits,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            db,
+            name,
+            home,
+            isolation: opts.isolation,
+            read_only: opts.read_only,
+            state: Mutex::new(State {
+                now: Point::default(),
+                limits,
+                saves: Vec::new(),
+                pins: Vec::new(),
+                parts: BTreeMap::new(),
+                scans: 0,
+            }),
+        })
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A new view of the session's: it gets its number.
+    pub(crate) fn saw(&self, view: &mut View) {
+        let mut s = self.state();
+        view.tag = s.now.seq + 1;
+        s.now = Point::from(*view);
+    }
+
+    /// Something for every part, those that come later too.
+    pub(crate) fn tell(&self, what: Tell) {
+        let mut s = self.state();
+        match what {
+            Tell::Savepoint(h) => s.saves.push(h),
+            Tell::RollbackTo(h) => {
+                let at = s.saves.iter().position(|o| *o == h);
+                s.saves.truncate(at.map_or(0, |at| at + 1));
+            }
+            Tell::Release(h) => {
+                let at = s.saves.iter().position(|o| *o == h);
+                s.saves.truncate(at.unwrap_or(0));
+            }
+            Tell::Pin(p) => s.pins.push(p),
+            Tell::Unpin(p) => {
+                if let Some(at) = s.pins.iter().position(|o| *o == p) {
+                    s.pins.remove(at);
+                }
+            }
+            Tell::Limits(limits) => s.limits = limits,
+            Tell::Fail | Tell::Cancel(_) => {}
+        }
+        s.parts.values().for_each(|p| p.tell(what));
+    }
+
+    /// The part in `group`, begun if there is none.
+    async fn part(&self, store: &Store, group: GroupId) -> Result<Part, StoreError> {
+        let begun = self.state().parts.get(&group).cloned();
+        match begun {
+            Some(p) => Ok(p),
+            // Rare, and its future is large.
+            None => Box::pin(self.begin(store, group)).await,
+        }
+    }
+
+    async fn begin(&self, store: &Store, group: GroupId) -> Result<Part, StoreError> {
+        if self.isolation == Isolation::Serializable {
+            return Err(TxnError::SerializableAcrossGroups.into());
+        }
+        let gone = StoreError::Txn(TxnError::NoSuchTxn);
+        let here = store.group(group).filter(Store::serves);
+        let pipe = match &here {
+            Some(_) => None,
+            None => Some(store.pipe_to(group).await.ok_or(gone)?),
+        };
+        let mut s = self.state();
+        if let Some(p) = s.parts.get(&group) {
+            // Begun meanwhile.
+            return Ok(p.clone());
+        }
+        let mut pins = s.pins.clone();
+        pins.sort_unstable();
+        let how = Opening {
+            group,
+            name: self.name,
+            db: self.db,
+            isolation: self.isolation,
+            read_only: self.read_only,
+            limits: s.limits,
+            saves: s.saves.clone(),
+            pins,
+        };
+        let part = match (pipe, here) {
+            (Some(pipe), _) => {
+                let mut opening = vec![PART];
+                how.put(&mut opening);
+                Part::There(Remote::new(pipe, opening))
+            }
+            (None, Some(g)) => Part::Here(Arc::new(Hosted::open(&g, how).map_err(of_part)?)),
+            (None, None) => return Err(gone),
+        };
+        s.parts.insert(group, part.clone());
+        Ok(part)
+    }
+
+    /// Ends the parts, but for what the protocol of a commit goes on with.
+    pub(crate) fn end(&self) {
+        let parts = std::mem::take(&mut self.state().parts);
+        drop(parts);
+    }
+}
+
+impl Txn {
+    /// The rows of `group`, one of those that the transaction's database is spread over: the
+    /// operations of [`Txn`] on them. For the group the transaction began in too.
+    pub async fn at(&self, group: GroupId) -> Result<At<'_>, StoreError> {
+        let part = match &self.across {
+            Some(_) if !self.is_open() => return Err(TxnError::NoSuchTxn.into()),
+            Some(a) if a.home.group != group => {
+                let part = a.part(&self.store, group).await;
+                Some((&**a, self.fails(part)?))
+            }
+            _ => None,
+        };
+        Ok(At { txn: self, part })
+    }
+
+    /// Fails the statement in every part if one of them failed it.
+    fn fails<T>(&self, r: Result<T, StoreError>) -> Result<T, StoreError> {
+        r.map_err(|e| {
+            let _ = self.fail_statement();
+            of_part(e)
+        })
+    }
+
+    /// `COMMIT` with the parts in other groups. None if there is nothing in them to commit.
+    pub(crate) async fn commit_parts(&self, across: &Across) -> Option<Result<Ended, StoreError>> {
+        let parts: Vec<Part> = across.state().parts.values().cloned().collect();
+        if parts.is_empty() {
+            return None;
+        }
+        // One that failed or is gone takes the whole transaction with it.
+        let failed = |e| match e {
+            StoreError::Txn(TxnError::InFailedTransaction) => Ok(Ended::RolledBack),
+            e => Err(e),
+        };
+        let mut home = match self.store.takes_part(&across.home) {
+            Ok(holds) => holds,
+            Err(e) => return Some(failed(e)),
+        };
+        let mut takers = Vec::new();
+        for p in parts {
+            match p.holds().await {
+                Ok(true) => takers.push(p),
+                Ok(false) => {}
+                Err(e) => return Some(failed(e)),
+            }
+        }
+        if takers.is_empty() {
+            return None;
+        }
+        // The first decides: the home group if it is one of them, for the least on the way.
+        let first = if home { None } else { Some(takers.remove(0)) };
+        let others: Option<Vec<Branch>> = takers.iter().map(Part::branch).collect();
+        let Some(others) = others else {
+            return Some(Err(StoreError::Txn(TxnError::NoSuchTxn)));
+        };
+        if home {
+            if let Err(e) = self.wait_out_doubt().await {
+                return Some(Err(e));
+            }
+            // One that takes no part is ended by a rollback.
+            home = self.closes();
+        }
+        Some(match first {
+            None if !home => Err(StoreError::Txn(TxnError::NoSuchTxn)),
+            None => self.commit_here(Some((across.db, others))).await,
+            Some(p) => p.commit(others).await,
+        })
+    }
+}

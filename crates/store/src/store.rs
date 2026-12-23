@@ -9,7 +9,7 @@ use pscale_logstore::OpenError;
 use pscale_raft::{Config, Membership, NodeId, Term};
 use pscale_sim::{Clock, Entropy, LogDisk};
 use pscale_txlog::{GroupId, Node};
-use pscale_txn::{BeginOptions, Commit, Engine, Isolation, Replica, TxnId};
+use pscale_txn::{Branch, Commit, Engine, Replica, TxnId};
 
 use crate::StoreError;
 use crate::disk::{SharedDisk, StagedDisk};
@@ -19,7 +19,7 @@ use crate::keys::Keys;
 use crate::locked::Locked;
 use crate::member::Member;
 use crate::time::{Time, elect};
-use crate::txn::{Ended, Limits, Txn, blocking};
+use crate::txn::{Ended, blocking};
 use crate::waiter::Waiter;
 
 /// The one group of a single-node store.
@@ -62,9 +62,6 @@ pub struct GroupSettings {
     pub files: Option<FileSettings>,
 }
 
-/// How long after another session's last transaction a session is the only one at work.
-const ALONE_AFTER: Duration = Duration::from_secs(1);
-
 /// How long a flush may take for the next one to keep its thread: several times what handing the
 /// other sessions to another thread costs, and little enough for them to wait.
 const QUICK: Duration = Duration::from_micros(200);
@@ -75,6 +72,10 @@ pub(crate) struct Shared {
     pub(crate) clock: Time,
     /// Each group's buckets' files; none for data kept in memory.
     files: Vec<Buckets>,
+    /// Each group's id.
+    pub(crate) ids: Vec<GroupId>,
+    /// When it began, by its clock: what it names its transactions by.
+    pub(crate) start: u64,
     /// How it reaches the groups' other members, on a server of several nodes.
     pub(crate) member: Option<Member>,
 }
@@ -183,7 +184,9 @@ impl Store {
         }
         node.disk_mut().stage(true);
         let all = Shared {
-            state: RwLock::new(State::new(node, all, now)),
+            ids: all.iter().map(|g| g.id).collect(),
+            start: clock.now().as_nanos(),
+            state: RwLock::new(State::new(node, all, now, member.is_some())),
             disk,
             clock: Time {
                 clock: Box::new(clock),
@@ -201,37 +204,6 @@ impl Store {
 
     pub(crate) fn files(&self) -> &Buckets {
         &self.all.files[self.at]
-    }
-
-    /// Starts a transaction whose waits end after `limits`.
-    pub fn begin(&self, opts: BeginOptions, limits: Limits) -> Result<Txn, StoreError> {
-        Ok(self.begin_and(opts, limits, |_, _| ())?.0)
-    }
-
-    /// [`begin`](Self::begin), and `first` with it in the same turn.
-    pub(crate) fn begin_and<R>(
-        &self,
-        opts: BeginOptions,
-        limits: Limits,
-        first: impl FnOnce(&mut Engine, TxnId) -> R,
-    ) -> Result<(Txn, R), StoreError> {
-        let waiter = Arc::<Waiter>::default();
-        let tracked = opts.isolation == Isolation::Serializable;
-        let mut g = self.lock();
-        self.keep_time(&mut g);
-        if self.term.is_some() && self.term != g.groups[self.at].serving {
-            return Err(StoreError::NotServing);
-        }
-        let (id, r) = self.turn(&mut g, |e| {
-            let id = e.begin(opts);
-            (id, first(e, id))
-        })?;
-        if limits.session.is_none() || limits.session != g.session {
-            g.session = limits.session;
-            g.shared_until = self.all.clock.now() + ALONE_AFTER;
-        }
-        g.groups[self.at].sessions.insert(id, Arc::clone(&waiter));
-        Ok((Txn::new(self.clone(), id, waiter, limits, tracked), r))
     }
 
     /// Bytes of data in memory, counted against `txn.max_memory_bytes`.
@@ -254,12 +226,15 @@ impl Store {
             return Err(StoreError::Stopped);
         }
         self.all.clock.tell_all(&mut g.groups);
+        // Each ends with the session or the pipe it is for.
+        g.groups.iter_mut().for_each(|g| g.replica.keep_all());
         match &self.all.member {
             Some(m) => m.catch_up(&mut g),
             None => g.call(|node, host| node.tick(host)),
         }
         let commits = g.groups.iter().any(|g| !g.committing.is_empty());
-        if !g.flushing && (g.io.sync || commits) {
+        let open = commits || g.node.has_open_window();
+        if !g.flushing && (g.io.sync || open) {
             g = self.flush(g, None);
         }
         if g.stopped {
@@ -338,7 +313,7 @@ impl Store {
 
     /// Before the node counts on its leases: a process that was held up has lost them, and finds out
     /// by its clock.
-    fn keep_time(&self, s: &mut State) {
+    pub(crate) fn keep_time(&self, s: &mut State) {
         if let Some(m) = &self.all.member
             && m.is_late(s)
         {
@@ -365,7 +340,14 @@ impl Store {
 
     /// Hands `id`'s commit to the log and, if nobody flushes, flushes it, all in one hold of the
     /// lock but for the disk's part.
-    pub(crate) fn commit(&self, id: TxnId, waiter: &Waiter) -> Result<Committing, StoreError> {
+    ///
+    /// With `others`, the parts of other groups in a database, theirs too.
+    pub(crate) fn commit(
+        &self,
+        id: TxnId,
+        waiter: &Waiter,
+        others: Option<(u64, Vec<Branch>)>,
+    ) -> Result<Committing, StoreError> {
         let mut g = self.lock();
         let s = &mut *g;
         if s.stopped {
@@ -373,11 +355,21 @@ impl Store {
         }
         self.keep_time(s);
         self.all.clock.tell(&mut s.groups[self.at].replica);
-        let c = s.of(self.at, |r, node, others| r.commit(id, node, others));
+        let c = s.of(self.at, |r, node, host| match others {
+            None => r.commit(id, node, host),
+            Some((db, o)) => {
+                let goes_on = r.commit_with(id, db, o, node, host)?;
+                Ok(match goes_on {
+                    true => Commit::Pending(Timestamp::MAX),
+                    false => Commit::RolledBack,
+                })
+            }
+        });
         if matches!(c, Ok(Commit::Pending(_))) {
             s.groups[self.at].committing.push_back(id);
         }
         s.settle(self.at);
+        s.carry();
         let ended = match c? {
             Commit::Pending(_) => return Ok(self.settled(g, waiter)),
             Commit::RolledBack => Ended::RolledBack,

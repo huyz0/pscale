@@ -42,9 +42,11 @@ impl Drop for Locked<'_> {
 impl Locked<'_> {
     fn post(&mut self, member: &Member) {
         let out = std::mem::take(&mut self.io.out);
+        let said = std::mem::take(&mut self.said);
         let asks = !self.io.asks.is_empty();
         self.state = None;
         member.send(&out);
+        member.tell(&said);
         if asks {
             member.asked.notify_one();
         }

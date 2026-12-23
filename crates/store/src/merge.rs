@@ -8,7 +8,8 @@ use pscale_fold::{FoldError, Replaced};
 use pscale_sst::KeyRange;
 use pscale_txn::{Base, Engine, Memory, Step, TxnError, TxnId, View};
 
-use crate::txn::{Txn, Waits};
+use crate::txn::Txn;
+use crate::wait::Waits;
 use crate::{Chunk, StoreError};
 
 /// A scan of memory and files, between two chunks of rows.
@@ -132,9 +133,10 @@ impl Txn {
         self.checked(got.map_err(|e| StoreError::from(&e)))
     }
 
-    /// Fails the statement if a file failed it: the engine knows nothing of that.
+    /// Fails the statement if a file failed it: the engine knows nothing of that. A part of another
+    /// group's transaction leaves that to its session, which may not want the rows any more.
     fn checked<T>(&self, r: Result<T, StoreError>) -> Result<T, StoreError> {
-        if r.is_err() {
+        if r.is_err() && !self.is_part {
             let _ = self.fail_statement();
         }
         r

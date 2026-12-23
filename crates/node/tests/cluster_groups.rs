@@ -119,6 +119,10 @@ fn each_group_goes_on_when_its_leader_is_lost() {
         let leader = nodes.leader_of(group);
         nodes.stop(leader);
         for c in &mut all {
+            // On its way before this node had heard of the loss: it may have run.
+            let first = c.query("select 1");
+            let unsure = first[0].contains("C 08007");
+            assert!(unsure || first.contains(&"row 1".into()), "{first:?}");
             assert_eq!(rows(c, "show work_mem"), ["1MB"]);
             made += 1;
             let sql = format!("create database made{made}");
