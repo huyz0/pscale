@@ -198,7 +198,7 @@ dependencies = [
  "regex",
  "rustc-hash 2.1.5",
  "shlex 2.0.1",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -2040,6 +2040,14 @@ dependencies = [
  "rustix 1.1.6",
  "tikv-jemallocator",
  "tokio",
+]
+
+[[package]]
+name = "pscale-pager"
+version = "0.1.0"
+dependencies = [
+ "criterion 0.8.2",
+ "libc",
 ]
 
 [[package]]
