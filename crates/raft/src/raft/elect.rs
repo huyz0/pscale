@@ -144,6 +144,7 @@ impl Raft {
         self.leader = Some(self.cfg.id);
         self.transfer = None;
         self.conf_step = None;
+        self.released = 0;
         self.lease_until = 0;
         self.lease_void = false;
         self.heartbeat_elapsed = 0;

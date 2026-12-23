@@ -199,18 +199,9 @@ impl Replica {
             floor: self.engine.floor(),
             settled,
             needs: self.engine.needs_after(bucket, freeze_index),
-            purge: self.purge_point(node)?,
+            purge: node.purge_below(self.group, self.engine.log_needed_from())?,
         });
         self.log_record(tenure, &record, node, host)
-    }
-
-    /// The first index some bucket or member still needs. A member behind it could not be
-    /// brought up again: no node is rebuilt from the object store yet.
-    fn purge_point<D: LogDisk, C: Ciphers>(&self, node: &Node<D, C>) -> Option<Index> {
-        let raft = node.raft(self.group)?;
-        let members = raft.membership().nodes().into_iter();
-        let held = members.map(|id| raft.matched(id).unwrap_or(0) + 1).min()?;
-        Some(held.min(self.engine.log_needed_from()))
     }
 
     /// Drops the log below what an applied install record says is needed. The runtime calls it

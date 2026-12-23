@@ -406,6 +406,18 @@ impl Replica {
         self.serving = false;
     }
 
+    /// The log begins anew at a later entry ([`Host::reset`]): what was applied is dropped, and
+    /// what follows applied to nothing, as after a restart. Ids of transactions are not reused.
+    pub(crate) fn reset(&mut self) {
+        self.step_down();
+        self.engine.restart();
+        self.prepared.clear();
+        self.parked.clear();
+        self.needed_from = 0;
+        self.log_term = 0;
+        self.lead(None);
+    }
+
     /// The node's host for a call on this group (`tick`, `receive`, `synced`,
     /// `close_windows`): the replica sees each event as it happens, and `inner` sees all.
     pub fn host<'a, H: Host>(&'a mut self, inner: &'a mut H) -> ReplicaHost<'a, H> {

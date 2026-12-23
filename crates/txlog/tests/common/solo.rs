@@ -31,6 +31,7 @@ impl Host for Rec {
     fn sync(&mut self) {
         self.sync = true;
     }
+    fn reset(&mut self, _: GroupId) {}
     fn apply(&mut self, a: Applied<'_>) {
         self.applied
             .push((a.index, a.ordinal, a.db, a.data.to_vec()));
@@ -58,8 +59,14 @@ impl Host for Rec {
 pub type N = Node<SimDisk, TestCiphers>;
 
 pub fn node(id: NodeId, voters: &[NodeId]) -> N {
+    keeping(id, voters, Settings::default().retained_bytes)
+}
+
+/// A node that keeps this much of the log for a member that lacks it.
+pub fn keeping(id: NodeId, voters: &[NodeId], retained_bytes: usize) -> N {
     let s = Settings {
         raft: Config::new(id, G),
+        retained_bytes,
         ..Settings::default()
     };
     let c = TestCiphers::new(id, [10, 20], SealLog::default());

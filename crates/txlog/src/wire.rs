@@ -7,16 +7,15 @@
 //!
 //! Neither end is written: the connection proves who sends, so nobody can speak for another.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bytes::{Buf, Bytes};
-use pscale_raft::{Body, Entry, EntryKind, Index, Membership, Message, NodeId};
+use pscale_raft::{Base, Body, Entry, EntryKind, Index, MAX_VOTERS, Membership, Message, NodeId};
 
 use crate::{Batch, Envelope};
 
 /// The format this code writes and reads.
-const FORMAT: u8 = 1;
+const FORMAT: u8 = 2;
 
 /// The bytes are not a batch of this format: the peer is broken or runs another version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,9 +62,7 @@ fn put_entries(out: &mut Vec<u8>, prev: Index, entries: &[Entry]) {
             EntryKind::Noop => out.push(NOOP),
             EntryKind::Config(m) => {
                 out.push(CONFIG);
-                for set in [&m.voters, &m.outgoing, &m.learners] {
-                    put_nodes(out, set.iter());
-                }
+                put_membership(out, m);
             }
         }
     }
@@ -86,6 +83,18 @@ pub fn encode(batch: &Batch, out: &mut Vec<u8>) {
         put(out, &[*group, msg.term, msg.epoch]);
         put_body(out, &msg.body);
     }
+}
+
+fn put_membership(out: &mut Vec<u8>, m: &Membership) {
+    for set in [&m.voters, &m.outgoing, &m.learners] {
+        put_nodes(out, set.iter());
+    }
+}
+
+fn put_base(out: &mut Vec<u8>, base: &Base) {
+    put(out, &[base.index, base.term]);
+    put_membership(out, &base.membership);
+    put(out, &[base.conf_index]);
 }
 
 fn put_body(out: &mut Vec<u8>, body: &Body) {
@@ -158,11 +167,14 @@ fn put_body(out: &mut Vec<u8>, body: &Body) {
             entries,
             last_index,
             recoverer,
+            base,
         } => {
             out.push(10);
             put(out, &[*epoch, *prev_index, *prev_term]);
             put_entries(out, *prev_index, entries);
             put(out, &[*last_index, *recoverer]);
+            out.push(base.is_some().into());
+            base.iter().for_each(|b| put_base(out, b));
         }
         &Body::Adopted { epoch, last_index } => {
             out.push(11);
@@ -186,6 +198,19 @@ fn put_body(out: &mut Vec<u8>, body: &Body) {
         &Body::Installed { epoch } => {
             out.push(14);
             put(out, &[epoch]);
+        }
+        Body::Reset { base, ctx } => {
+            out.push(17);
+            put_base(out, base);
+            put(out, &[*ctx]);
+        }
+        &Body::Refused { epoch } => {
+            out.push(18);
+            put(out, &[epoch]);
+        }
+        &Body::Release { through } => {
+            out.push(19);
+            put(out, &[through]);
         }
         &Body::Ask { epoch } => {
             out.push(15);
@@ -265,6 +290,30 @@ impl Reader {
         (0..n as u64).map(|i| self.entry(from + i)).collect()
     }
 
+    fn membership(&mut self) -> Read<Membership> {
+        Ok(Membership {
+            voters: self.nodes()?,
+            outgoing: self.nodes()?,
+            learners: self.nodes()?,
+        })
+    }
+
+    fn base(&mut self) -> Read<Base> {
+        let base = Base {
+            index: self.u64()?,
+            term: self.u64()?,
+            membership: self.membership()?,
+            conf_index: self.u64()?,
+        };
+        // It is written to the log as it is: one that no log can begin at is refused here.
+        let (voters, before) = (&base.membership.voters, &base.membership.outgoing);
+        let too_many = voters.len().max(before.len()) > MAX_VOTERS;
+        if base.index == Index::MAX || voters.is_empty() || too_many {
+            return Err(NotABatch);
+        }
+        Ok(base)
+    }
+
     fn entry(&mut self, index: Index) -> Read<Entry> {
         let (term, mut data) = (self.u64()?, Bytes::new());
         let kind = match self.u8()? {
@@ -274,14 +323,7 @@ impl Reader {
                 EntryKind::Normal
             }
             NOOP => EntryKind::Noop,
-            CONFIG => {
-                let mut set = || self.nodes::<BTreeSet<_>>();
-                EntryKind::Config(Membership {
-                    voters: set()?,
-                    outgoing: set()?,
-                    learners: set()?,
-                })
-            }
+            CONFIG => EntryKind::Config(self.membership()?),
             _ => return Err(NotABatch),
         };
         Ok(Entry {
@@ -351,6 +393,11 @@ impl Reader {
                     entries: self.entries(prev_index)?,
                     last_index: self.u64()?,
                     recoverer: self.u64()?,
+                    base: if self.bool()? {
+                        Some(self.base()?)
+                    } else {
+                        None
+                    },
                 }
             }
             11 => Body::Adopted {
@@ -367,6 +414,14 @@ impl Reader {
             14 => Body::Installed { epoch: self.u64()? },
             15 => Body::Ask { epoch: self.u64()? },
             16 => Body::Willing { epoch: self.u64()? },
+            17 => Body::Reset {
+                base: self.base()?,
+                ctx: self.u64()?,
+            },
+            18 => Body::Refused { epoch: self.u64()? },
+            19 => Body::Release {
+                through: self.u64()?,
+            },
             _ => return Err(NotABatch),
         })
     }

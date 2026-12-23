@@ -134,6 +134,17 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 .or_default()
                 .push(Envelope { group, msg: m });
         }
+        if let Some((index, term)) = rd.reset {
+            self.store.append(group, Some(0), &[], None, None);
+            self.store.purge(group, index, term);
+            let g = self.groups.get_mut(&group).expect("a group");
+            g.applied = index;
+            for (_, _, w) in g.own.drain(..) {
+                host.dropped(group, w.seq, Dropped::Overwritten);
+                g.spare.push(w);
+            }
+            host.reset(group);
+        }
         if rd.must_persist() {
             self.store.append(
                 group,

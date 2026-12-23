@@ -4,6 +4,7 @@
 
 #![allow(dead_code)]
 
+mod disk;
 mod drive;
 mod faults;
 mod oracle;
@@ -12,51 +13,19 @@ mod recover;
 pub use recover::{claim, claimed};
 
 #[allow(unused_imports)]
+pub use disk::Disk;
+#[allow(unused_imports)]
 pub use drive::{deliver_only, set};
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use bytes::Bytes;
+use disk::Write;
 use pscale_raft::{
     Body, Config, ConfigRecord, Entry, HardState, Index, Membership, Message, NodeId, Raft, Ready,
     Recoverer, Role, Term,
 };
 use pscale_sim::Entropy;
-
-/// What one node has durably.
-#[derive(Clone, Debug, Default)]
-pub struct Disk {
-    pub hs: HardState,
-    pub entries: Vec<Entry>,
-}
-
-impl Disk {
-    fn apply(&mut self, w: &Write) {
-        if let Some(t) = w.truncate {
-            self.entries.retain(|e| e.index <= t);
-        }
-        if let Some(first) = w.entries.first() {
-            self.entries.retain(|e| e.index < first.index);
-            self.entries.extend(w.entries.iter().cloned());
-        }
-        if let Some(hs) = &w.hs {
-            self.hs = hs.clone();
-        }
-        if let Some(c) = w.commit {
-            self.hs.commit = c;
-        }
-    }
-}
-
-#[derive(Debug)]
-struct Write {
-    truncate: Option<Index>,
-    entries: Vec<Entry>,
-    hs: Option<HardState>,
-    commit: Option<Index>,
-    last: Option<(Term, Index)>,
-    after: Vec<Message>,
-}
 
 pub struct Node {
     pub raft: Option<Raft>,
@@ -72,6 +41,8 @@ pub struct Faults {
     pub duplicate: f64,
     pub crash: f64,
     pub partition: f64,
+    /// Dropping what a node knows to be committed, as if the object store had it.
+    pub purge: f64,
 }
 
 impl Faults {
@@ -81,6 +52,7 @@ impl Faults {
             duplicate: 0.0,
             crash: 0.0,
             partition: 0.0,
+            purge: 0.0,
         }
     }
     pub fn all() -> Self {
@@ -89,6 +61,14 @@ impl Faults {
             duplicate: 0.03,
             crash: 0.002,
             partition: 0.002,
+            purge: 0.0,
+        }
+    }
+    /// All of them, over logs that lose their first entries.
+    pub fn purging() -> Self {
+        Self {
+            purge: 0.005,
+            ..Self::all()
         }
     }
 }
@@ -119,6 +99,8 @@ pub struct Cluster {
     pub read_floor: BTreeMap<(NodeId, u64), Index>,
     /// Refuse the next this many leader CASes, as another writer would.
     pub refuse_cas: usize,
+    /// Logs that began anew.
+    pub resets: usize,
     events: u64,
 }
 
@@ -162,7 +144,7 @@ impl Cluster {
             let raft = Raft::new(cfg(id), membership.clone(), 0, rng.fork()).unwrap();
             let disk = Disk {
                 hs: raft.hard_state(),
-                entries: Vec::new(),
+                ..Disk::default()
             };
             nodes.insert(
                 id,
@@ -194,6 +176,7 @@ impl Cluster {
             reads: Vec::new(),
             read_floor: BTreeMap::new(),
             refuse_cas: 0,
+            resets: 0,
             events: 0,
         }
     }
@@ -305,7 +288,12 @@ impl Cluster {
             self.cas_log.push((id, ok));
             node.raft.as_mut().unwrap().cas_done(term, ok);
         }
+        if rd.reset.is_some() {
+            self.resets += 1;
+        }
         let w = Write {
+            purge: None,
+            reset: rd.reset,
             truncate: rd.truncate_after,
             entries: rd.entries.clone(),
             hs: rd.hard_state.take(),
@@ -350,8 +338,8 @@ impl Cluster {
         let raft = Raft::restore(
             cfg,
             node.disk.hs.clone(),
-            0,
-            0,
+            node.disk.base.0,
+            node.disk.base.1,
             node.disk.entries.clone(),
             rng,
         )
@@ -383,8 +371,26 @@ impl Cluster {
         self.raft_mut(l).propose(data).is_ok()
     }
 
+    /// Node `id` drops what it knows to be committed and has persisted.
+    pub fn purge(&mut self, id: NodeId) {
+        let node = self.nodes.get_mut(&id).unwrap();
+        let Some(raft) = node.raft.as_mut() else {
+            return;
+        };
+        raft.purge(raft.commit());
+        let base = raft.first_index() - 1;
+        node.writes.push_back(Write {
+            purge: Some((base, raft.term_at(base).unwrap())),
+            ..Write::default()
+        });
+    }
+
     /// One random event.
     pub fn step(&mut self) {
+        if self.faults.purge > 0.0 && self.rng.chance(self.faults.purge) {
+            let id = self.rng.below(self.nodes.len() as u64) + 1;
+            self.purge(id);
+        }
         let roll = self.rng.unit();
         let ids: Vec<NodeId> = self.nodes.keys().copied().collect();
         let pick = ids[self.rng.below(ids.len() as u64) as usize];

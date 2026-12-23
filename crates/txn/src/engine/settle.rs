@@ -30,7 +30,7 @@ pub(super) struct Settle {
     earliest: Option<SimTime>,
     /// This node's error is known now.
     bounded: bool,
-    waiting: BTreeSet<(Timestamp, TxnId)>,
+    pub(super) waiting: BTreeSet<(Timestamp, TxnId)>,
     /// One-group commits past their wait, to be answered.
     done: Vec<TxnId>,
     /// The newest commit of a spread database applied here, by whichever leader.

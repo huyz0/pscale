@@ -77,6 +77,8 @@ pub struct Counts {
     /// Snapshots of other groups taken here, and refused.
     pub taken: u64,
     pub too_old: u64,
+    /// Logs that began anew after what a node lacked was let go.
+    pub resets: u64,
 }
 
 impl std::ops::AddAssign for Counts {
@@ -94,6 +96,7 @@ impl std::ops::AddAssign for Counts {
         self.needed += o.needed;
         self.taken += o.taken;
         self.too_old += o.too_old;
+        self.resets += o.resets;
     }
 }
 
@@ -123,6 +126,24 @@ impl World {
     pub fn new(seed: u64) -> Self {
         SPREAD.set(false);
         Self::with(seed, None, Duration::ZERO)
+    }
+
+    /// The log is kept for nobody who lacks more than about ten entries.
+    pub fn anew(seed: u64) -> Self {
+        Self::new(seed).forgetting(seed)
+    }
+
+    /// The same with transactions that prepare.
+    pub fn spread_anew(seed: u64) -> Self {
+        Self::spread(seed).forgetting(seed)
+    }
+
+    fn forgetting(mut self, seed: u64) -> Self {
+        self.cell.retained = 1_000 * (seed % 3) as usize;
+        for i in 0..3 {
+            self.crash(i, 0);
+        }
+        self
     }
 
     /// Some transactions prepare for a commit with other groups.
@@ -230,6 +251,7 @@ impl World {
     /// What the run went through so far.
     pub fn counts(&self) -> Counts {
         let mut c = self.counts;
+        c.resets = self.cell.resets.load(Ordering::Relaxed);
         let mut purged = 0;
         for (db, data) in self.truth.lock().unwrap().values() {
             let p = pscale_txn::Prepare::decode(data);

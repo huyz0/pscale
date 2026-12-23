@@ -93,6 +93,7 @@ impl Host for Sink {
     fn sync(&mut self) {
         self.sync = true;
     }
+    fn reset(&mut self, _: GroupId) {}
     fn apply(&mut self, a: Applied<'_>) {
         black_box(a.data);
     }

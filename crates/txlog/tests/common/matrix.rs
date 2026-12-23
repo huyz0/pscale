@@ -48,6 +48,8 @@ pub struct Plan {
     pub change_window: u8,
     /// Each client submits four records at a time, so windows interleave databases.
     pub bursts: bool,
+    /// Every node drops what it applied, but for the little `Settings::retained_bytes` keeps.
+    pub purge: bool,
 }
 
 pub fn settings() -> Settings {
@@ -126,6 +128,9 @@ pub fn run_with(
         for n in 0..6 {
             w.node_mut(n).burst = 4;
         }
+    }
+    for n in 0..6 {
+        w.node_mut(n).purges = plan.purge;
     }
     install(&mut w);
     let mut rng = Entropy::new(seed ^ 0x5eed);

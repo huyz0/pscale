@@ -45,6 +45,7 @@ impl Host for Hx {
         self.sync = true;
     }
     // The replica's host hands it these as they happen.
+    fn reset(&mut self, _: GroupId) {}
     fn apply(&mut self, a: Applied<'_>) {
         if a.db == 0 {
             self.record = a.data.to_vec();

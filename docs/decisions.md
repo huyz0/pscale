@@ -1469,11 +1469,24 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   removed: two groups, each with a quorum `[run]`. A leader's write now ends every recovery, its own node's too.
   The model leaves out the old configuration, so this rests on a scripted test
   (`a_leader_ends_the_recovery_of_its_own_node`).
-- **Known and left:** a voter whose promise came to nothing refuses its group's messages for good, though the
-  group may work without it. Letting it start a recovery of a working group was built and taken out again: the
-  review showed that it can take the group down for good (the asker crashes after the promises) or
-  shrink it (whoever answers late is left out). It needs the leader to take it back in, as a member that was
-  left behind (M4.8b).
+- **A voter whose promise came to nothing is freed by its leader** (M4.8b, AC-43). Until then it refused its
+  group's messages for good, though the group worked without it. Letting it start a recovery of a working group
+  was built and taken out again: the review showed that it can take the group down for good (the asker crashes
+  after the promises) or shrink it (whoever answers late is left out). Now it answers an append of its epoch with
+  the epoch it promised. The leader writes the config record again by CAS, the same voters under a new version:
+  every recovery that claimed before then fails its own CAS `[model]`, so nothing can come of the promise, and the
+  leader tells the voter so. A write that is refused or
+  fails frees nobody and is tried again an election timeout later at the earliest, over a record read again: the
+  group works without the voter, so a store that takes no writes must not stop it. A leader steps down if that
+  record is of a later epoch or term, a recovery that won. The voter forgets
+  whom it promised, never the epoch `[model]`: what that recovery sent may still arrive, and an adoption
+  taken then would remove entries the voter has acknowledged since. One GET and one PUT for each dead claim that
+  a leader hears of. Reopened by: a store whose CAS does not see a write that leaves the content the same (each
+  record carries a nonce, so none does).
+- **Known and left:** a voter that promised, and adopted, for a recovery that won, but never got its `Install`
+  because the recoverer went down first, stays in the old epoch: it ignores the new leader, whose messages are of an
+  epoch it is not in. The group works without it, and the next recovery takes it back in. The new leader should
+  install it; it needs its own rule for the membership at that point (M4.8c).
 - **Promises are bound:** a promise names its recoverer and the record version it read. The
   model makes adopt and CAS one atomic step, so it cannot see a losing recoverer's late `adopt`
   overwrite a survivor the winner already installed, after the new leader committed on it. So a
@@ -1482,8 +1495,8 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   promise repeated by the same recoverer (a resend, or the network's duplicate) keeps the
   binding and the adoption: found by mutation testing, where resetting the adoption let a
   duplicated promise free the survivor for a racing recoverer.
-  A promise is never released, only outranked by a later claimed epoch: a survivor stays fenced until
-  it installs an epoch. With one recoverer to an epoch what the binding still guards against is a
+  A promise is outranked by a later claimed epoch, or ended by the leader as above: until then a survivor stays
+  fenced until it installs an epoch. With one recoverer to an epoch what the binding still guards against is a
   repeated adoption: one that arrives again after the install, when the new leader has committed,
   would erase that commit (`pscale-raft`'s late-adoption test, and the model).
 - **One seal per database per window** (found by the M2 txlog benchmark): sealing each record
@@ -2164,9 +2177,19 @@ what a deposed leader may still do. Serves OQ-21, OQ-34, OQ-54, NFR-A3, NFR-O9 a
   READ COMMITTED statement gives its snapshot up when it ends, as in Postgres.
 - **Purge:** up to, not including, the lowest of: each bucket's oldest commit no applied `Installed`
   covers `[model]` (a bucket without one does not hold the log, however long idle); the newest
-  `Installed`; and any `Freeze` or `Compact` no `Installed` calls settled. Never past what every
-  voter and learner holds: a member cannot yet be rebuilt from the object store, so adding or
-  replacing one after a purge waits for that work (`Raft` reports it `behind`).
+  `Installed`; and any `Freeze` or `Compact` no `Installed` calls settled. A member
+  that lacks entries holds them for at most `txlog.retained_bytes` of log it has not got (below).
+- **A member behind the purge point begins anew** (M4.8b, AC-43): the leader sends it the point its own log
+  begins at (index, term and membership there), the member drops its log and takes that as its first entry, in
+  one flush, rebuilds the group's state from the manifests as a restarted node does, and goes on with the log
+  after it. Only entries the group has committed are purged `[model]`, so what it drops is either in the files or
+  was never committed; it drops all of it `[model]`, ignores a point at or below its own commit `[model]` and
+  one from a leader of an earlier term `[model]`. An adoption in a recovery carries the same point.
+- **`txlog.retained_bytes` is 64 MiB,** where the draft of AC-43 said 1 GiB. The log a silent member holds
+  back is kept in memory on every other member, for each group it is in, and beginning anew costs one round and a
+  GET per manifest the member then reads. So a member away for a restart catches up from the log, and one away for
+  longer costs its peers little. Reopened by: a measurement that shows members beginning anew in normal
+  operation.
 - **A new leader** starts its clock above every commit it applied and every `Installed` floor
   `[model]`, so buckets may load lazily. It reads a bucket's files only once it holds its manifest
   `[model]` (one GET per bucket touched), then drops what the manifest covers and folds the rest.

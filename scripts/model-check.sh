@@ -234,6 +234,17 @@ for rule in ClaimFirst ClaimByCas KeepClaim; do
   mutant RecoveryClaims RecoveryClaimsThree.cfg NeverBlocked "$rule" FALSE
 done
 mutant RecoveryClaims RecoveryClaims.cfg LeaderComplete Bound FALSE
+# A leader that frees a voter bound by a recovery that came to nothing.
+tlc RecoveryClaims model/RecoveryClaimsLed.cfg ok RecoveryClaimsLed
+mutant RecoveryClaims RecoveryClaimsLed.cfg LeaderComplete FreeByCas FALSE
+mutant RecoveryClaims RecoveryClaimsLed.cfg AckSurvives Remember FALSE
+
+# A member behind the purge point that begins anew.
+tlc LogBase model/LogBase.cfg ok LogBase
+mutant LogBase LogBase.cfg Safe PurgeCommitted FALSE
+mutant LogBase LogBase.cfg Safe HeedCommit FALSE
+mutant LogBase LogBase.cfg Ordered DropAll FALSE
+mutant LogBase LogBaseThree.cfg Safe HeedTerm FALSE
 
 if [ "$deep" = 1 ]; then
   # Racing recoverers that share survivors; and a second value, so that

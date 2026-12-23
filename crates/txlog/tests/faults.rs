@@ -131,3 +131,31 @@ fn az_plus_one_during_a_membership_change_in_both_windows() {
         }
     }
 }
+
+/// Logs that lose what was applied: a member that was away begins anew, also as the survivor of an
+/// AZ and one more, in the adoption itself.
+#[test]
+fn logs_without_their_first_entries_through_faults_and_recovery() {
+    let mut s = settings();
+    s.retained_bytes = 300;
+    let (mut resets, mut adopted) = (0, 0);
+    for seed in 600..600 + 2 * SEEDS {
+        let shared = run(
+            seed,
+            Plan {
+                loss: 0.02,
+                duplicate: 0.02,
+                partitions: true,
+                crashes: true,
+                lose_az: seed % 2 == 0,
+                lose_one_more: seed % 2 == 0,
+                purge: true,
+                ..Plan::default()
+            },
+            s.clone(),
+        );
+        let o = shared.oracle.borrow();
+        (resets, adopted) = (resets + o.resets, adopted + o.adopted_anew);
+    }
+    assert!(resets > SEEDS && adopted >= 2, "{resets} {adopted}");
+}

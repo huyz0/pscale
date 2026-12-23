@@ -16,6 +16,7 @@ macro_rules! sweeps {
     };
 }
 
+mod anew;
 mod node;
 mod prepared;
 mod scripted;
@@ -28,6 +29,7 @@ mod testkit {
 mod world;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -86,6 +88,9 @@ struct Cell {
     keys: Arc<TestKeys>,
     fold: pscale_fold::Settings,
     txn: Settings,
+    /// Bytes of the log kept for a node that lacks them, and how often one began anew.
+    retained: usize,
+    resets: Arc<AtomicU64>,
 }
 
 impl Cell {
@@ -133,6 +138,8 @@ impl Cell {
                 fold_age: Duration::from_secs(2),
                 ..Settings::default()
             },
+            retained: 1 << 30,
+            resets: Arc::default(),
         }
     }
 
@@ -465,7 +472,8 @@ sweeps! {
 fn long_sweep() {
     let seeds = seeds();
     sweep(seeds.clone(), World::new);
-    sweep_spread(seeds);
+    sweep_spread(seeds.clone());
+    anew::sweep_anew(seeds);
 }
 
 #[test]

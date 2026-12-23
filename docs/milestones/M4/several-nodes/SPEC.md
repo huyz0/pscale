@@ -66,10 +66,11 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
 - AC-41: measured with `scripts/server-vs-pg.sh`'s profile: `select_pk` and `update_pk` through a
   relaying node cost at most the CPU of Postgres behind PgBouncer. The goal is half.
 - AC-42: mutation testing over the new code: every survivor is killed or explained in `VERIFIED.md`.
-- AC-43: with an object store, a member that is down holds at most `txlog.retained_bytes` (1 GiB) of the
-  group's log on the others, in memory and on disk. Beyond that the log goes on without it, no write is
-  refused for it, and once it is back it is brought up from the files and the log after them.
-  So is a voter that a recovery which came to nothing left refusing its group (OQ-50).
+- AC-43: with an object store, a member that is down holds at most `txlog.retained_bytes` (64 MiB) of the
+  group's log on the others beyond what they need themselves, in memory and on disk. Beyond that the log goes
+  on without it, no write is refused for it, and once it is back it begins anew at the purge point and is
+  brought up from the files and the log after them. A voter that a recovery which came to nothing left
+  refusing its group (OQ-50) is freed by its leader.
 
 ## Test plan
 
@@ -116,5 +117,6 @@ the object store.
 - M4.7: `pscale-rpc` (AC-30 to AC-32).
 - M4.8: the store over several voters and groups, cluster file and key (AC-33 to AC-36).
 - M4.8b: a member left behind is brought up from the files (AC-43).
+- M4.8c: the leader installs a voter that a recovery which won never reached (OQ-50).
 - M4.9: the directory, sessions relayed to the leader and moved after a failure (AC-37 to AC-40).
 - M4.10: measurements, mutation testing, `VERIFIED.md` (AC-41, AC-42).

@@ -38,6 +38,9 @@ impl<H: Host> Host for Deferring<'_, H> {
     fn sync(&mut self) {
         self.inner.sync();
     }
+    fn reset(&mut self, group: GroupId) {
+        self.inner.reset(group);
+    }
     fn apply(&mut self, a: Applied<'_>) {
         // A submit only closes a window; what commits arrives in a later call.
         debug_assert!(false, "nothing applies during a submit");
@@ -99,6 +102,12 @@ impl<H: Host> Host for ReplicaHost<'_, H> {
     fn entry(&mut self, group: GroupId, term: Term, index: Index) {
         self.replica.entry(group, term, index);
         self.inner.entry(group, term, index);
+    }
+    fn reset(&mut self, group: GroupId) {
+        if group == self.replica.group {
+            self.replica.reset();
+        }
+        self.inner.reset(group);
     }
     fn apply(&mut self, a: Applied<'_>) {
         if let Err(e) = self.replica.apply(&a) {

@@ -10,6 +10,7 @@ impl Raft {
     pub fn has_ready(&self) -> bool {
         self.hs_dirty
             || self.commit_dirty
+            || self.out_reset.is_some()
             || self.log.truncated.is_some()
             || self.log.handed < self.log.last()
             || !self.out_msgs.is_empty()
@@ -56,6 +57,7 @@ impl Raft {
         Ready {
             hard_state,
             commit,
+            reset: self.out_reset.take(),
             truncate_after,
             entries,
             messages: std::mem::replace(&mut self.out_msgs, spare.messages),
@@ -95,6 +97,7 @@ impl Raft {
         rd.hard_state = None;
         rd.commit = None;
         rd.cas = None;
+        rd.reset = None;
         rd.truncate_after = None;
         self.spare = rd;
     }
