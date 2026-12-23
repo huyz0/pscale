@@ -295,8 +295,9 @@ impl Engine {
     }
 
     /// Whether `id` writes a key that a transaction in doubt writes too: no lock guards the
-    /// catalog's version row, and the later outcome could come at the lower timestamp.
-    pub(super) fn meets_doubt(&self, id: TxnId) -> bool {
+    /// catalog's version row, and the later outcome could come at the lower timestamp. Its `COMMIT`
+    /// fails with [`TxnError::SerializationFailure`] while that is so.
+    pub fn meets_doubt(&self, id: TxnId) -> bool {
         self.doubted_by(id).is_some()
     }
 
@@ -304,15 +305,16 @@ impl Engine {
         if self.doubt.open.is_empty() {
             return None;
         }
-        self.txns.get(&id)?.writes.keys().find_map(|k| {
+        // One that failed is rolled back, whoever writes what it wrote.
+        let txn = self.txns.get(&id).filter(|_| self.is_active(id))?;
+        txn.writes.keys().find_map(|k| {
             let mut others = self.keys[k].writers().iter().map(|w| w.txn);
             others.find(|w| *w != id && self.is_preparing(*w))
         })
     }
 
-    /// Waits until nobody in doubt writes what `id` writes: to be asked before its `COMMIT`, which
-    /// fails with [`TxnError::SerializationFailure`] otherwise. Who is in doubt waits for nobody, so
-    /// this ends.
+    /// Waits until nobody in doubt writes what `id` writes ([`Engine::meets_doubt`]). Another may be by
+    /// the time `id` commits, so ask again then. Who is in doubt waits for nobody, so this ends.
     pub fn wait_out_doubt(&mut self, id: TxnId) -> Step<()> {
         match self.doubted_by(id) {
             Some(w) => self.wait_for_commit(id, w),

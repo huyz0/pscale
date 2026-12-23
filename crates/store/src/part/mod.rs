@@ -260,7 +260,7 @@ impl Txn {
             StoreError::Txn(TxnError::InFailedTransaction) => Ok(Ended::RolledBack),
             e => Err(e),
         };
-        let mut home = match self.store.takes_part(&across.home) {
+        let home = match self.store.takes_part(&across.home) {
             Ok(holds) => holds,
             Err(e) => return Some(failed(e)),
         };
@@ -281,15 +281,8 @@ impl Txn {
         let Some(others) = others else {
             return Some(Err(StoreError::Txn(TxnError::NoSuchTxn)));
         };
-        if home {
-            if let Err(e) = self.wait_out_doubt().await {
-                return Some(Err(e));
-            }
-            // One that takes no part is ended by a rollback.
-            home = self.closes();
-        }
+        // The home group is ended by a rollback if it takes no part.
         let ended = match first {
-            None if !home => Err(StoreError::Txn(TxnError::NoSuchTxn)),
             None => self.commit_here(Some((across.db, others))).await,
             Some(p) => p.commit(others).await,
         };

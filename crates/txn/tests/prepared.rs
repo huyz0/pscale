@@ -204,6 +204,12 @@ fn a_key_without_a_lock_has_one_writer_in_doubt() {
     assert_eq!(b.e.wait_out_doubt(asks), Step::Done(()));
     b.e.write_derived(asks, b"version", Some(b"z")).unwrap();
     assert_eq!(b.e.wait_out_doubt(asks), Step::Wait(t));
+    // One that failed has nothing to wait for.
+    let fails = b.begin(RC);
+    b.e.write_derived(fails, b"version", Some(b"z")).unwrap();
+    b.e.fail_statement(fails);
+    assert!(b.e.meets_doubt(asks) && !b.e.meets_doubt(fails));
+    b.e.rollback(fails).unwrap();
     assert_eq!(
         b.e.commit(u, &mut Log::default()),
         Err(TxnError::SerializationFailure)

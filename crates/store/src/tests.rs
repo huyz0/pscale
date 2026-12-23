@@ -15,8 +15,8 @@ use pscale_sim::{LogDisk, SimDisk};
 use pscale_sst::KeyRange;
 use pscale_sst::block::Slack;
 use pscale_txlog::Ciphers;
-use pscale_txn::Engine;
 use pscale_txn::Isolation::ReadCommitted;
+use pscale_txn::{Branch, Engine, TxnParts};
 
 use crate::chunk::{CHUNK_BYTES, CHUNK_ROWS, Chunk, PAGES};
 use crate::disk::{SPARE_BYTES, SharedDisk, StagedDisk};
@@ -261,6 +261,37 @@ fn who_need_not_write_the_next_flush_hands_it_on() {
         assert!(matches!(s.outcome(&other), Committing::Done(Ok(_))));
         let done = tokio::time::timeout(Duration::from_secs(10), commit).await;
         assert!(done.expect("it was asked").is_ok());
+    });
+}
+
+/// Another can be in doubt by the time a commit has waited for the last one that was. So the hold of the
+/// lock that would commit looks again, and does nothing then; it once refused the commit.
+#[test]
+fn a_commit_that_meets_one_in_doubt_does_nothing_yet() {
+    common::run(async {
+        let s = common::open(&common::Disk::default());
+        let [a, b] = [1, 2].map(|_| common::begin(&s, ReadCommitted));
+        for t in [&a, &b] {
+            t.write(&common::key("version"), Some(b"1")).unwrap();
+        }
+        let branch = Branch {
+            group: 1,
+            term: 1,
+            id: 1,
+        };
+        let parts = TxnParts {
+            branch,
+            decider: branch,
+            others: vec![],
+        };
+        let prepared = s.with(|e| e.prepare(a.id(), parts, |_| ())).unwrap();
+        assert!(prepared.unwrap().is_some());
+        let mut others = Some((9, vec![]));
+        let r = s.commit(b.id(), &b.waiter, &mut others);
+        assert!(matches!(r, Ok(None)));
+        assert!(others.is_some() && b.is_open());
+        assert!(s.with(|e| e.abort_committing(a.id())).unwrap());
+        assert_eq!(b.commit().await, Ok(crate::Ended::Committed));
     });
 }
 

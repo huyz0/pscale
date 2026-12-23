@@ -407,20 +407,8 @@ impl Txn {
                 self.rollback();
                 return r;
             }
-            self.wait_out_doubt().await?;
-        }
-        // The engine ends it now, whatever the answer.
-        if !self.closes() {
-            return Err(StoreError::Txn(TxnError::NoSuchTxn));
         }
         self.commit_here(None).await
-    }
-
-    /// Two may change the catalog's version row at once; the later commit waits for the outcome of
-    /// the earlier, if that is not known yet.
-    pub(crate) async fn wait_out_doubt(&self) -> Result<(), StoreError> {
-        self.wait(Waits::Commit, |e, id| Ok(e.wait_out_doubt(id)))
-            .await
     }
 
     pub(crate) fn is_open(&self) -> bool {
@@ -438,19 +426,32 @@ impl Txn {
         db: u64,
         others: Vec<Branch>,
     ) -> Result<Ended, StoreError> {
-        if !self.closes() {
-            return Err(StoreError::Txn(TxnError::NoSuchTxn));
-        }
         self.commit_here(Some((db, others)).filter(|(_, o)| !o.is_empty()))
             .await
     }
 
-    /// `COMMIT` of what was open here a moment ago.
+    /// `COMMIT` here. The engine ends the transaction, whatever the answer.
+    ///
+    /// Two may change the catalog's version row at once; the later commit waits for the outcome of the
+    /// earlier, if that is not known yet. Another may be in doubt by the time that one is not, so whether
+    /// to wait is asked in the same hold of the lock that commits.
     pub(crate) async fn commit_here(
         &self,
-        others: Option<(u64, Vec<Branch>)>,
+        mut others: Option<(u64, Vec<Branch>)>,
     ) -> Result<Ended, StoreError> {
-        let mut now = self.store.commit(self.id, &self.waiter, others)?;
+        if !self.is_open() {
+            return Err(StoreError::Txn(TxnError::NoSuchTxn));
+        }
+        let first = loop {
+            let r = self.store.commit(self.id, &self.waiter, &mut others);
+            if let Some(first) = r.transpose() {
+                break first;
+            }
+            self.wait(Waits::Commit, |e, id| Ok(e.wait_out_doubt(id)))
+                .await?;
+        };
+        self.closes();
+        let mut now = first?;
         loop {
             match now {
                 Committing::Done(r) => {
