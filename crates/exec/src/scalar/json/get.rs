@@ -83,9 +83,10 @@ pub(crate) fn integer(text: &[u8]) -> Option<i32> {
 }
 
 /// A `json` text, which is known to be one, and a place in it.
-struct Scan<'a> {
-    text: &'a [u8],
-    at: usize,
+#[derive(Clone, Copy)]
+pub(crate) struct Scan<'a> {
+    pub text: &'a [u8],
+    pub at: usize,
 }
 
 /// An array or an object that the path may lead into.
@@ -101,12 +102,12 @@ struct Level {
 
 impl<'a> Scan<'a> {
     #[inline]
-    fn peek(&self) -> Option<u8> {
+    pub(crate) fn peek(&self) -> Option<u8> {
         self.text.get(self.at).copied()
     }
 
     #[inline]
-    fn blanks(&mut self) {
+    pub(crate) fn blanks(&mut self) {
         while let Some(b' ' | b'\t' | b'\n' | b'\r') = self.peek() {
             self.at += 1;
         }
@@ -134,7 +135,7 @@ impl<'a> Scan<'a> {
 
     /// Goes past the value that begins here, and gives its text.
     #[inline]
-    fn value(&mut self) -> &'a [u8] {
+    pub(crate) fn value(&mut self) -> &'a [u8] {
         let from = self.at;
         match self.peek() {
             Some(b'"') => {
@@ -169,6 +170,19 @@ impl<'a> Scan<'a> {
                 return;
             }
         }
+    }
+
+    /// Goes past the key that begins here, and gives it in its quotes with whether it has
+    /// escapes. The value is next.
+    #[inline]
+    pub(crate) fn key(&mut self) -> (&'a [u8], bool) {
+        let from = self.at;
+        let escapes = self.string();
+        let quoted = self.text.get(from..self.at).unwrap_or_default();
+        self.blanks();
+        self.at += 1;
+        self.blanks();
+        (quoted, escapes)
     }
 
     /// How many elements the array has that begins here.
@@ -237,7 +251,7 @@ impl<'a> Scan<'a> {
 }
 
 /// Calls `f` with the string that a text in quotes is; damaged, an empty one.
-fn with_string<T>(quoted: &[u8], f: impl FnOnce(&[u8]) -> T) -> T {
+pub(crate) fn with_string<T>(quoted: &[u8], f: impl FnOnce(&[u8]) -> T) -> T {
     let mut lexer = Lexer::new(quoted, true);
     if lexer.next().is_err() || lexer.token != Token::String {
         return f(b"");
@@ -282,12 +296,7 @@ fn find<'a>(text: &'a [u8], path: &impl Path) -> Option<&'a [u8]> {
         }
         let level = around.len();
         let hit = if now.object {
-            let from = s.at;
-            let escapes = s.string();
-            let quoted = text.get(from..s.at).unwrap_or_default();
-            s.blanks();
-            s.at += 1;
-            s.blanks();
+            let (quoted, escapes) = s.key();
             let key = path.key(level).filter(|_| now.ok);
             key.is_some_and(|k| Scan::is_key(quoted, escapes, k))
         } else {
@@ -314,14 +323,17 @@ fn find<'a>(text: &'a [u8], path: &impl Path) -> Option<&'a [u8]> {
     }
 }
 
+/// Postgres resolves every escape in a text it looks into, and some cannot be.
+pub(crate) fn resolvable(text: &[u8]) -> Result<()> {
+    match memchr::memchr(b'\\', text) {
+        Some(at) if memchr::memmem::find(&text[at..], b"\\u").is_some() => check_escapes(text),
+        _ => Ok(()),
+    }
+}
+
 /// What a path leads to in a `json`: all of it if the path is empty.
 fn look<'a>(text: &'a [u8], path: &impl Path) -> Result<Option<&'a [u8]>> {
-    // Postgres resolves every escape on the way, and some cannot be.
-    if let Some(at) = memchr::memchr(b'\\', text)
-        && memchr::memmem::find(&text[at..], b"\\u").is_some()
-    {
-        check_escapes(text)?;
-    }
+    resolvable(text)?;
     if path.levels() > 0 {
         return Ok(find(text, path));
     }
@@ -342,12 +354,22 @@ pub(crate) fn json(text: &[u8], path: &impl Path, out: &mut Out<'_>) -> Result<b
 /// escapes, and null for `null`.
 pub(crate) fn json_text(text: &[u8], path: &impl Path, out: &mut Out<'_>) -> Result<bool> {
     match look(text, path)? {
-        None | Some(b"null") => return Ok(false),
-        Some(v @ [b'"', inner @ .., b'"']) => match memchr::memchr(b'\\', inner) {
+        None => Ok(false),
+        Some(v @ (b"null" | [b'"', ..])) => value_text(v, out),
+        Some(v) => out.put(from_start(text, path, v)).map(|()| true),
+    }
+}
+
+/// Gives the value whose text `v` is as `->>` does.
+#[inline]
+pub(crate) fn value_text(v: &[u8], out: &mut Out<'_>) -> Result<bool> {
+    match v {
+        b"null" => return Ok(false),
+        [b'"', inner @ .., b'"'] => match memchr::memchr(b'\\', inner) {
             None => out.put(inner)?,
             Some(_) => with_string(v, |s| out.put(s))?,
         },
-        Some(v) => out.put(from_start(text, path, v))?,
+        _ => out.put(v)?,
     }
     Ok(true)
 }

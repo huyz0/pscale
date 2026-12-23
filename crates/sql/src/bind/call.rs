@@ -310,8 +310,9 @@ impl Binder<'_> {
         }
         let declared = p.args_of(inputs.len(), array);
         let result = resolve::resolve_polymorphic(p.result, &inputs, &declared)?;
-        if !is_supported(result)
-            || p.retset && !sets::is_known(p.oid)
+        let known = p.retset && sets::is_known(p.oid, self.clause);
+        if !is_supported(result) && !known
+            || p.retset && !known
             || p.args
                 .iter()
                 .any(|a| !is_supported(*a) && !types::is_polymorphic(*a) && *a != types::ANY)

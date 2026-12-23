@@ -24,9 +24,12 @@ fn split_to_array(oid: u32) -> Option<u32> {
     }
 }
 
-/// Whether the function that gives rows with this OID can run where it gives one column.
-pub(super) fn is_known(oid: u32) -> bool {
-    split_to_array(oid).is_some() || SetFunc::by_oid(oid).is_some_and(|f| f.columns().is_empty())
+/// Whether the function that gives rows with this OID can run: one of several columns only as
+/// an item of `FROM`.
+pub(super) fn is_known(oid: u32, clause: Clause) -> bool {
+    let several = |f: SetFunc| f.columns().len() > 1;
+    split_to_array(oid).is_some()
+        || SetFunc::by_oid(oid).is_some_and(|f| clause == Clause::FromFunction || !several(f))
 }
 
 const UNNEST: u32 = 2331;
@@ -201,24 +204,10 @@ impl Binder<'_> {
     /// One function of a `FROM` item: the call, and its columns' names and types.
     fn table_function(&mut self, n: &Node) -> SqlResult<(SetCall, Names)> {
         let name = super::target::figure_colname(n).0;
-        if let Some(N::FuncCall(c)) = inner(n)
-            && c.args.is_empty()
-            && is_builtin(&c.funcname)
-            && let Some(f) = many_columns(last_name(&c.funcname))
-        {
-            let cols = f.columns().iter();
-            let cols = cols.map(|(n, t)| (Arc::from(*n), SqlType::new(t.kind.oid())));
-            let call = SetCall {
-                func: f,
-                args: Vec::new(),
-                cols: Vec::new(),
-            };
-            return Ok((call, cols.collect()));
-        }
         let before = self.set_calls.len();
         let e = self.expr(n)?;
         let e = self.resolve_unknown_as_text(e);
-        let cols = vec![(Arc::from(name), e.ty())];
+        let ty = e.ty();
         let (func, args) = match e {
             Expr::Set { oid, args, .. } => (SetFunc::by_oid(oid).unwrap_or(SetFunc::Row), args),
             e => {
@@ -228,6 +217,13 @@ impl Binder<'_> {
                 (SetFunc::Row, vec![e])
             }
         };
+        let own = func.columns().iter();
+        let mut cols: Names = own
+            .map(|(n, t)| (Arc::from(*n), SqlType::new(t.kind.oid())))
+            .collect();
+        if cols.is_empty() {
+            cols.push((name.into(), ty));
+        }
         let call = SetCall {
             func,
             args,
@@ -257,7 +253,7 @@ impl Binder<'_> {
     fn range_function_rel(&mut self, f: &RangeFunction) -> SqlResult<(Rel, Vec<Item>)> {
         let saved = std::mem::replace(&mut self.clause, Clause::FromFunction);
         let mut calls = Vec::with_capacity(f.functions.len());
-        let mut defined = f.coldeflist.first();
+        let mut defined = f.coldeflist.first().map(|d| (d, 0));
         for pair in &f.functions {
             let Some(N::List(pair)) = inner(pair) else {
                 continue;
@@ -266,7 +262,7 @@ impl Binder<'_> {
                 continue;
             };
             if let Some(N::List(own)) = own.first().and_then(inner) {
-                defined = defined.or(own.items.first());
+                defined = defined.or(own.items.first().map(|d| (d, calls.len())));
             }
             match inner(call) {
                 Some(N::FuncCall(c)) if is_unnest_of_many(c) => {
@@ -288,10 +284,15 @@ impl Binder<'_> {
             }
         }
         self.clause = saved;
-        if let Some(d) = defined {
+        if let Some((d, of)) = defined {
+            let several = |c: &(SetCall, Names)| c.0.func.columns().len() > 1;
             return Err(self.err_at(
                 SqlState::SYNTAX_ERROR,
-                "a column definition list is only allowed for functions returning \"record\"",
+                if calls.get(of).is_some_and(several) {
+                    "a column definition list is redundant for a function with OUT parameters"
+                } else {
+                    "a column definition list is only allowed for functions returning \"record\""
+                },
                 match inner(d) {
                     Some(N::ColumnDef(d)) => d.location,
                     _ => location(d),
@@ -304,8 +305,10 @@ impl Binder<'_> {
             _ => None,
         });
         let item_name = alias.or(first).unwrap_or("").to_string();
-        // chooseScalarFunctionAlias: the only column of the only function has the alias's name.
-        if let ([(_, cols)], Some(alias)) = (&mut calls[..], alias)
+        // chooseScalarFunctionAlias: the only column of the only function has the alias's name,
+        // unless the function names it.
+        if let ([(call, cols)], Some(alias)) = (&mut calls[..], alias)
+            && call.func.columns().is_empty()
             && let [(name, _)] = &mut cols[..]
         {
             *name = alias.into();
@@ -317,6 +320,7 @@ impl Binder<'_> {
         if f.ordinality {
             base.push("ordinality".into());
         }
+        let scalar = matches!(&calls[..], [(_, cols)] if cols.len() == 1) && !f.ordinality;
         let mut names = self
             .alias_names(base, f.alias.as_ref(), "table")?
             .into_iter();
@@ -343,6 +347,7 @@ impl Binder<'_> {
             table_schema: None,
             cols,
             rel_visible: true,
+            scalar,
             cols_visible: true,
             join: false,
         };
@@ -354,23 +359,5 @@ impl Binder<'_> {
             on: None,
         };
         Ok((rel, vec![item]))
-    }
-}
-
-/// Whether a function's name stands alone or in `pg_catalog`.
-fn is_builtin(name: &[Node]) -> bool {
-    match name {
-        [_] => true,
-        [schema, _] => super::string(schema) == Some("pg_catalog"),
-        _ => false,
-    }
-}
-
-/// The function of this name that gives rows of several columns.
-fn many_columns(name: &str) -> Option<SetFunc> {
-    match name {
-        "pg_timezone_names" => Some(SetFunc::ZoneNames),
-        "pg_timezone_abbrevs" => Some(SetFunc::ZoneAbbrevs),
-        _ => None,
     }
 }

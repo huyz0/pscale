@@ -8,6 +8,7 @@
 mod documents;
 mod items;
 mod matches;
+mod members;
 mod series;
 mod zones;
 
@@ -20,6 +21,8 @@ use crate::types::{Datum, SqlType, TypeKind};
 pub(crate) use documents::Paths;
 pub(crate) use items::valid;
 use matches::Found;
+use members::At;
+pub use members::{Members, Part};
 use series::{Ints, Numbers, Times};
 
 /// A function that gives a set of rows.
@@ -42,6 +45,8 @@ pub enum SetFunc {
         /// Whether it may use the time zone of the session.
         zoned: bool,
     },
+    /// `json_each`, `json_array_elements`, `json_object_keys` and their kin.
+    Members(Members),
     /// `pg_timezone_names`.
     ZoneNames,
     /// `pg_timezone_abbrevs`.
@@ -80,15 +85,17 @@ impl SetFunc {
             1179 => SetFunc::PathQuery { zoned: true },
             2856 => SetFunc::ZoneNames,
             2599 => SetFunc::ZoneAbbrevs,
-            _ => return None,
+            _ => return Members::by_oid(oid).map(SetFunc::Members),
         })
     }
 
-    /// The columns of a function that gives more than one, by name.
+    /// The columns that the function gives names, which it does if they are
+    /// more than one.
     pub fn columns(self) -> &'static [(&'static str, SqlType)] {
         match self {
             SetFunc::ZoneNames => &zones::NAMES,
             SetFunc::ZoneAbbrevs => &zones::ABBREVS,
+            SetFunc::Members(m) => m.columns(),
             _ => &[],
         }
     }
@@ -140,6 +147,10 @@ impl SetFunc {
                 use TypeKind::{Bool, JsonPath, Jsonb};
                 kinds == [Jsonb, JsonPath, Jsonb, Bool] && one(Jsonb)
             }
+            SetFunc::Members(m) => {
+                let cols: Vec<TypeKind> = cols.iter().map(|c| c.kind).collect();
+                m.takes(&kinds, &cols)
+            }
             SetFunc::ZoneNames | SetFunc::ZoneAbbrevs => {
                 let own = self.columns();
                 args.is_empty()
@@ -177,6 +188,7 @@ impl SetFunc {
                 let end = paths.find(args, zoned, env)?;
                 Gen::Values { at: 0, end }
             }
+            SetFunc::Members(m) => Gen::Members(m, m.start(args)?),
             SetFunc::ZoneNames => Gen::ZoneNames(0),
             SetFunc::ZoneAbbrevs => Gen::ZoneAbbrevs(0),
         })
@@ -207,6 +219,8 @@ pub(crate) enum Gen {
         at: usize,
         end: usize,
     },
+    /// The members of the document that is the argument.
+    Members(Members, At),
     ZoneNames(usize),
     ZoneAbbrevs(usize),
 }
@@ -252,6 +266,7 @@ impl Gen {
                 paths.fill((*at, to), &mut out[0], env)?;
                 to - std::mem::replace(at, to)
             }
+            Gen::Members(m, at) => m.fill(at, args, out, room, env)?,
             Gen::ZoneNames(at) => zones::names(at, out, room, env)?,
             Gen::ZoneAbbrevs(at) => zones::abbrevs(at, out, room, env)?,
         };

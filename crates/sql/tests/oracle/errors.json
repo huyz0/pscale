@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "db209eae4795e98ac574590c5890ce0d1020c4c15ab8b81836b076be32d62817", "cases": [
+{"server_version": 170012, "corpus_sha256": "60159d15b7781c986e91b462533dca10d33cd98766ac9994314bda8bc6f38c6c", "cases": [
 {"mode": "describe", "sql": "select nope from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 8}},
 {"mode": "describe", "sql": "select t.nope from t", "error": {"code": "42703", "message": "column t.nope does not exist", "position": 8}},
 {"mode": "describe", "sql": "select a from nope", "error": {"code": "42P01", "message": "relation \"nope\" does not exist", "position": 15}},
@@ -441,5 +441,18 @@
 {"mode": "describe", "sql": "select b ~ 1 from t", "error": {"code": "42883", "message": "operator does not exist: text ~ integer", "position": 10, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "describe", "sql": "select a from t where a ~ b", "error": {"code": "42883", "message": "operator does not exist: integer ~ text", "position": 25, "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "describe", "sql": "select a from t where b similar to 1", "error": {"code": "42883", "message": "function pg_catalog.similar_to_escape(integer) does not exist", "position": 25, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
-{"mode": "describe", "sql": "select regexp_replace(b, 'x') from t", "error": {"code": "42883", "message": "function regexp_replace(text, unknown) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}}
+{"mode": "describe", "sql": "select regexp_replace(b, 'x') from t", "error": {"code": "42883", "message": "function regexp_replace(text, unknown) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select w from jsonb_each('{}') v", "error": {"code": "42703", "message": "column \"w\" does not exist", "position": 8}},
+{"mode": "describe", "sql": "select v.x from json_array_elements('[]') v", "error": {"code": "42703", "message": "column v.x does not exist", "position": 8}},
+{"mode": "describe", "sql": "select value from json_array_elements('[]') a, json_array_elements('[]') b", "error": {"code": "42702", "message": "column reference \"value\" is ambiguous", "position": 8}},
+{"mode": "describe", "sql": "select * from json_each()", "error": {"code": "42883", "message": "function json_each() does not exist", "position": 15, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select * from json_each(1)", "error": {"code": "42883", "message": "function json_each(integer) does not exist", "position": 15, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select * from json_each('{}'::jsonb)", "error": {"code": "42883", "message": "function json_each(jsonb) does not exist", "position": 15, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select * from json_each('{}') as x(a, b, c)", "error": {"code": "42P10", "message": "table \"x\" has 2 columns available but 3 columns specified", "position": null}},
+{"mode": "describe", "sql": "select * from jsonb_array_elements('[]') as x(a, b)", "error": {"code": "42P10", "message": "table \"x\" has 1 columns available but 2 columns specified", "position": null}},
+{"mode": "describe", "sql": "select * from upper(json_each_text('{\"a\": \"b\"}'))", "error": {"code": "42883", "message": "function upper(record) does not exist", "position": 15, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
+{"mode": "describe", "sql": "select k from json_each('{}') as e(k), json_object_keys('{}') k", "error": {"code": "42702", "message": "column reference \"k\" is ambiguous", "position": 8}},
+{"mode": "describe", "sql": "select v.value from jsonb_array_elements('[]') as v(x)", "error": {"code": "42703", "message": "column v.value does not exist", "position": 8}},
+{"mode": "describe", "sql": "select * from json_each('{}') as x(a int, b int)", "error": {"code": "42601", "message": "a column definition list is redundant for a function with OUT parameters", "position": 36}},
+{"mode": "describe", "sql": "select a from t where json_object_keys('{}') = b", "error": {"code": "0A000", "message": "set-returning functions are not allowed in WHERE", "position": 23}}
 ]}

@@ -191,6 +191,18 @@ select jsonb_path_query_array(b, 'strict $.b') from q where id = 1
 \describe p -
 \execute - 0
 \sync
+select id, key, value from q, jsonb_each(b) where id < 3 order by id, key
+select id, v from q, jsonb_array_elements(b -> 'a') v where id = 1 order by v desc
+select id, jsonb_array_elements_text(b -> 'a') from q where id = 1
+select id, jsonb_array_elements_text(b -> 'a') from q order by id
+select * from json_each_text('{"a": null, "b": "\u00e9"}') with ordinality
+select json_object_keys('["a"]')
+select count(*) from q, json_array_elements(b)
+\parse members [3802] select key, value from jsonb_each_text($1) where key <> $2
+\bind - members ['{"a": {"b": 1}, "c": null, "d": "x"}' 'd']
+\describe p -
+\execute - 0
+\sync
 set timezone = 'Asia/Kolkata'
 select jsonb_path_query_array('["2017-03-10 12:34:56+00"]', '$[*].time_tz()')
 select id, jsonb_path_query_tz('["2017-03-10", "2017-03-10 01:00:00"]', '$[*].timestamp_tz()') from q order by id

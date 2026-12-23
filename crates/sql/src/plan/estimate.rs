@@ -38,6 +38,7 @@ fn set_rows(s: &SetCall) -> f64 {
             args.len() as f64
         }
         (SetFunc::Unnest, _) => 10.0,
+        (SetFunc::Members(_), _) => 100.0,
         _ => DEFAULT_ROWS,
     }
 }

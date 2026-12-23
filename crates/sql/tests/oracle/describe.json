@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "76471622c4173336c6d4e5772391a82c0874b669e3457bfe3e6b0d5afc5c2a1b", "cases": [
+{"server_version": 170012, "corpus_sha256": "0491383b44dc5669a7c1cf074e064979c24026de40b15a045fd18f1c55b485e0", "cases": [
 {"mode": "describe", "sql": "select * from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
 {"mode": "describe", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select t.a, t.* from t", "describe": {"columns": [["a", 23, -1], ["a", 23, -1], ["b", 25, -1], ["c", 1700, 655366], ["d", 16, -1], ["e", 20, -1], ["f", 701, -1], ["g", 1043, 24], ["h", 1082, -1], ["i", 21, -1], ["j", 1114, -1], ["k", 1042, 9], ["r", 700, -1]], "params": []}},
@@ -409,7 +409,7 @@
 {"mode": "describe", "sql": "select sum(rank(1) within group (order by a, b)) from t", "error": {"code": "42883", "message": "function rank(integer, integer, text) does not exist", "position": 12, "hint": "To use the hypothetical-set aggregate rank, the number of hypothetical direct arguments (here 1) must match the number of ordering columns (here 2)."}},
 {"mode": "describe", "sql": "select sum(sum(a) within group (order by a)) from t", "error": {"code": "42883", "message": "function sum(integer, integer) does not exist", "position": 12, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
 {"mode": "describe", "sql": "select x.* from u x", "describe": {"columns": [["x", 23, -1], ["y", 25, -1], ["z", 1700, -1]], "params": []}},
-{"mode": "describe", "sql": "select u from u", "describe": {"columns": [["u", 98438, -1]], "params": []}},
+{"mode": "describe", "sql": "select u from u", "describe": {"columns": [["u", 57697, -1]], "params": []}},
 {"mode": "describe", "sql": "select * from w where (a, b) = (1, 'x')", "describe": {"columns": [["a", 23, -1], ["b", 25, -1], ["c", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select a from t where a = 1 and exists (select 1 from u where u.x = t.a and u.y = t.b)", "describe": {"columns": [["a", 23, -1]], "params": []}},
 {"mode": "describe", "sql": "select x, count(*) from u group by x having count(*) > (select count(*) from v where v.a = u.x)", "describe": {"columns": [["x", 23, -1], ["count", 20, -1]], "params": []}},
@@ -548,11 +548,11 @@
 {"mode": "describe", "sql": "select array_agg(a order by 5) from t", "describe": {"columns": [["array_agg", 1007, -1]], "params": []}},
 {"mode": "describe", "sql": "select array_agg(a order by nope) from t", "error": {"code": "42703", "message": "column \"nope\" does not exist", "position": 29}},
 {"mode": "describe", "sql": "select array(select a, b from t)", "error": {"code": "42601", "message": "subquery must return only one column", "position": 8}},
-{"mode": "describe", "sql": "select array(select t from t)", "describe": {"columns": [["array", 98430, -1]], "params": []}},
+{"mode": "describe", "sql": "select array(select t from t)", "describe": {"columns": [["array", 57689, -1]], "params": []}},
 {"mode": "describe", "sql": "select array(select null::void)", "error": {"code": "42704", "message": "could not find array type for data type void", "position": null}},
 {"mode": "describe", "sql": "select array(select array[a] from t), array(select b::varchar(3) from t)", "describe": {"columns": [["array", 1007, -1], ["array", 1015, 7]], "params": []}},
 {"mode": "describe", "sql": "select array_agg(a order by a) over () from t", "error": {"code": "0A000", "message": "aggregate ORDER BY is not implemented for window functions", "position": 8}},
-{"mode": "describe", "sql": "select array_agg(t) from t", "describe": {"columns": [["array_agg", 98430, -1]], "params": []}},
+{"mode": "describe", "sql": "select array_agg(t) from t", "describe": {"columns": [["array_agg", 57689, -1]], "params": []}},
 {"mode": "describe", "sql": "select array_agg(distinct a order by 1) from t", "error": {"code": "42P10", "message": "in an aggregate with DISTINCT, ORDER BY expressions must appear in argument list", "position": 38}},
 {"mode": "describe", "sql": "select a, array_agg(b order by a) from t", "error": {"code": "42803", "message": "column \"t.a\" must appear in the GROUP BY clause or be used in an aggregate function", "position": 8}},
 {"mode": "describe", "sql": "select b from t group by b order by array_agg(a order by b, a)", "describe": {"columns": [["b", 25, -1]], "params": []}},
@@ -768,5 +768,13 @@
 {"mode": "describe", "sql": "select 'x'::text::jsonpath, '$'::jsonpath::text, '$'::jsonpath::varchar(3)", "describe": {"columns": [["jsonpath", 4072, -1], ["text", 25, -1], ["varchar", 1043, 7]], "params": []}},
 {"mode": "describe", "sql": "select '$'::jsonpath || 'a', 'a'::text || '$'::jsonpath", "describe": {"columns": [["?column?", 25, -1], ["?column?", 25, -1]], "params": []}},
 {"mode": "describe", "sql": "select length('$'::jsonpath)", "error": {"code": "42883", "message": "function length(jsonpath) does not exist", "position": 8, "hint": "No function matches the given name and argument types. You might need to add explicit type casts."}},
-{"mode": "describe", "sql": "select coalesce('$'::jsonpath, '$.a'), case when true then '$' else '$.b'::jsonpath end", "describe": {"columns": [["coalesce", 4072, -1], ["case", 4072, -1]], "params": []}}
+{"mode": "describe", "sql": "select coalesce('$'::jsonpath, '$.a'), case when true then '$' else '$.b'::jsonpath end", "describe": {"columns": [["coalesce", 4072, -1], ["case", 4072, -1]], "params": []}},
+{"mode": "describe", "sql": "select * from json_each('{}')", "describe": {"columns": [["key", 25, -1], ["value", 114, -1]], "params": []}},
+{"mode": "describe", "sql": "select * from jsonb_each_text(null) with ordinality", "describe": {"columns": [["key", 25, -1], ["value", 25, -1], ["ordinality", 20, -1]], "params": []}},
+{"mode": "describe", "sql": "select v, v.value from jsonb_array_elements('[]') v", "describe": {"columns": [["v", 3802, -1], ["value", 3802, -1]], "params": []}},
+{"mode": "describe", "sql": "select v.* from json_array_elements_text('[]') as v", "describe": {"columns": [["value", 25, -1]], "params": []}},
+{"mode": "describe", "sql": "select jsonb_array_elements(j), json_object_keys(t) from jdoc", "describe": {"columns": [["jsonb_array_elements", 3802, -1], ["json_object_keys", 25, -1]], "params": []}},
+{"mode": "describe", "sql": "select id, (select x from json_object_keys(t) x) from jdoc", "describe": {"columns": [["id", 23, -1], ["x", 25, -1]], "params": []}},
+{"mode": "describe", "sql": "select id, x.value, y from jdoc, jsonb_each(j) x, jsonb_array_elements(x.value) y", "describe": {"columns": [["id", 23, -1], ["value", 3802, -1], ["y", 3802, -1]], "params": []}},
+{"mode": "describe", "sql": "select (select v from (select 1) w) from jsonb_array_elements('[]') v", "describe": {"columns": [["v", 3802, -1]], "params": []}}
 ]}

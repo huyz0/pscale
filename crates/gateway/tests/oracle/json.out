@@ -648,6 +648,59 @@ row 3 | f | null
 row 4 | null | null
 done SELECT 4
 ready I
+> select id, key, value from q, jsonb_each(b) where id < 3 order by id, key
+columns id:23:4:-1:0 key:25:-1:-1:0 value:3802:-1:-1:0
+row 1 | a | [1, 2, 3]
+row 1 | n | "x"
+row 2 | a | 5
+done SELECT 3
+ready I
+> select id, v from q, jsonb_array_elements(b -> 'a') v where id = 1 order by v desc
+columns id:23:4:-1:0 v:3802:-1:-1:0
+row 1 | 3
+row 1 | 2
+row 1 | 1
+done SELECT 3
+ready I
+> select id, jsonb_array_elements_text(b -> 'a') from q where id = 1
+columns id:23:4:-1:0 jsonb_array_elements_text:25:-1:-1:0
+row 1 | 1
+row 1 | 2
+row 1 | 3
+done SELECT 3
+ready I
+> select id, jsonb_array_elements_text(b -> 'a') from q order by id
+columns id:23:4:-1:0 jsonb_array_elements_text:25:-1:-1:0
+row 1 | 1
+row 1 | 2
+row 1 | 3
+error | S ERROR | C 22023 | M cannot extract elements from a scalar
+ready I
+> select * from json_each_text('{"a": null, "b": "\u00e9"}') with ordinality
+columns key:25:-1:-1:0 value:25:-1:-1:0 ordinality:20:8:-1:0
+row a | null | 1
+row b | é | 2
+done SELECT 2
+ready I
+> select json_object_keys('["a"]')
+columns json_object_keys:25:-1:-1:0
+error | S ERROR | C 22023 | M cannot call json_object_keys on an array
+ready I
+> select count(*) from q, json_array_elements(b)
+error | S ERROR | C 42883 | M function json_array_elements(jsonb) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 25
+ready I
+> \parse members [3802] select key, value from jsonb_each_text($1) where key <> $2
+> \bind - members ['{"a": {"b": 1}, "c": null, "d": "x"}' 'd']
+> \describe p -
+> \execute - 0
+> \sync
+parsed
+bound
+columns key:25:-1:-1:0 value:25:-1:-1:0
+row a | {"b": 1}
+row c | null
+done SELECT 2
+ready I
 > set timezone = 'Asia/Kolkata'
 done SET
 parameter TimeZone=Asia/Kolkata

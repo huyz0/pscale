@@ -112,6 +112,7 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
         // Documents are only counted.
         let (ty, agg) = match func {
             SetFunc::PathQuery { .. } => (SqlType::JSONB, AggFunc::Count),
+            SetFunc::Members(_) => (SqlType::TEXT, AggFunc::Count),
             _ => (SqlType::INT4, AggFunc::Sum),
         };
         PhysicalPlan::HashAggregate {
@@ -121,7 +122,10 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                 sets: vec![SetCall {
                     func,
                     args,
-                    cols: vec![Field::new("x", ty, true)],
+                    cols: match func.columns() {
+                        [] => vec![Field::new("x", ty, true)],
+                        own => own.iter().map(|(n, t)| Field::new(*n, *t, true)).collect(),
+                    },
                 }],
                 ordinality: None,
                 outer: false,
@@ -267,6 +271,31 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                 SetFunc::PathQuery { zoned: false },
                 args,
             )
+        }),
+        // SELECT count(*), count(x) FROM t, json_each_text(json_build_object('k', k, 'g', g)) x(x)
+        ("json_each", {
+            let object = Expr::Array {
+                op: ArrayOp::Call(ArrayFunc::by_oid(3200).expect("json_build_object")),
+                args: vec![
+                    Expr::lit(Datum::Text("k".into())),
+                    Expr::Column(0),
+                    Expr::lit(Datum::Text("g".into())),
+                    Expr::Column(1),
+                ],
+                ty: SqlType::JSON,
+            };
+            let each = SetFunc::by_oid(3959).expect("json_each_text");
+            summed(scan(vec![1, 2], None), each, vec![object])
+        }),
+        // SELECT count(*), count(x) FROM t, jsonb_array_elements(jsonb_build_array(k, g)) x
+        ("jsonb_elements", {
+            let array = Expr::Array {
+                op: ArrayOp::Call(ArrayFunc::by_oid(3271).expect("jsonb_build_array")),
+                args: vec![Expr::Column(0), Expr::Column(1)],
+                ty: SqlType::JSONB,
+            };
+            let elements = SetFunc::by_oid(3219).expect("jsonb_array_elements");
+            summed(scan(vec![1, 2], None), elements, vec![array])
         }),
         // SELECT g, array_agg(id) FROM t GROUP BY g
         ("array_agg", gathered(vec![2, 0], AggFunc::ArrayAgg, None)),

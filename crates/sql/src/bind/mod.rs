@@ -168,6 +168,8 @@ pub(crate) struct Item {
     pub rel_visible: bool,
     /// Its columns reachable unqualified.
     pub cols_visible: bool,
+    /// A function that gives one value: its column is what the item's name alone stands for.
+    pub scalar: bool,
     /// A join's own entry, which the column hints skip as Postgres skips `RTE_JOIN`.
     pub join: bool,
 }

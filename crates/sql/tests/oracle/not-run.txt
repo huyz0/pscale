@@ -31,7 +31,10 @@ insert into t values (20, 20, 'twenty', 20, 20, true, '2020-02-20', 20): DML
 insert into u select g, 'g' || g, null from generate_series(100, 103) g returning x, y: DML
 insert into u values (generate_series(200, 201), 'v', unnest(array[7, 8, 9])) returning x, z: DML
 insert into u values (null, null, null) returning *: DML
+select a from t where exists (select 1 from jsonb_each_text(jsonb_build_object('x', b)) x where x.value = '20') order by a: this correlated subquery is not supported
 select a from t where exists (select 1 from u where x = a) or b = 30: this subquery in the executor is not supported
+select a, (select sum(x::int4) from jsonb_array_elements_text(jsonb_build_array(a, b)) x) from t where a < 7 order by 1: this subquery in the executor is not supported
+select a, (select x from json_array_elements(json_build_array(a, b)) x limit 1) from t order by 1: this subquery in the executor is not supported
 select a, x from t full join u on a = x: FULL JOIN in the executor is not supported
 select array_shuffle(array[7, 7]), array_sample(array[7, 7, 7], 2), cardinality(array_shuffle(array[1, 2, 3])): a volatile function outside a session is not supported yet
 select k, (select u.y from u where u.x = any (r.a) order by u.y limit 1) from r order by k: this subquery in the executor is not supported

@@ -84,6 +84,7 @@ impl Binder<'_> {
             table_schema: Some(table.schema.clone()),
             cols,
             rel_visible: true,
+            scalar: false,
             cols_visible: true,
             join: false,
         };
@@ -129,6 +130,7 @@ impl Binder<'_> {
         let rel = keep_only(rel, &output.iter().map(|c| c.id).collect::<Vec<_>>());
         let item = Item {
             rel_visible: alias.is_some(),
+            scalar: false,
             name: alias,
             table: None,
             schema: None,
@@ -329,12 +331,14 @@ impl Binder<'_> {
                 table_schema: None,
                 cols: cols[..using.len().min(cols.len())].to_vec(),
                 rel_visible: true,
+                scalar: false,
                 cols_visible: false,
                 join: true,
             });
         }
         items.push(Item {
             rel_visible: alias.is_some(),
+            scalar: false,
             name: alias,
             table: None,
             schema: None,
