@@ -122,11 +122,10 @@ bound: (sst_id, offset) already names one place, and an index or filter partitio
   sweep. Revoke zeroizes and frees every unpinned page of that database before it returns and
   marks pinned ones, which the last guard zeroizes; it reports both counts. A scan pins the blocks
   it is at and at most 16 whose long values it lent to the rows in hand. A suspended portal copies
-  those rows and gives up its pins, so they last one batch, and revoke waits up to 1 s for marked
-  pins and reports any left. Two scans keep theirs longer: one whose client is slow to take a full
-  buffer, and one served to a session on another node, between two chunks. They end with their
-  session, which revocation ends too; to give up the pins at every full buffer would have the scan
-  open its files again each time. It is called by the KMS
+  those rows, gives its blocks back to the cache and keeps its place, as does a scan served to
+  another node between two chunks. Revoke waits up to 1 s for marked pins and reports any left:
+  those of a statement still running that waits, for a client slow to take a full buffer, a row
+  lock or the other side of a join. They end with their session, which revocation ends too. It is called by the KMS
   re-unwrap loop (≤ 60 s), by `DROP DATABASE`, by the customer's revocation through the control
   plane, and by an operator. Re-granting bumps the epoch again; pages fill on demand.
 - **Folds and compactions** exclude a revoked database: its rows stay in their input SSTs, which

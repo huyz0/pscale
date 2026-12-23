@@ -116,6 +116,44 @@ fn a_scan_of_one_row_reads_one_block_of_each_file() {
     assert!(w.gets() - g0 < 60, "{} requests", w.gets() - g0);
 }
 
+/// A scan paused every few rows holds no page meanwhile, and asks the object store for what it
+/// would have asked without: the blocks it gave back are in the cache, and those after them come in
+/// reads as large.
+#[test]
+fn a_paused_scan_makes_no_other_request() {
+    let w = large(2);
+    let read = |every: usize| {
+        let cache = w.roomy_cache();
+        let v = View::new(Arc::new(w.manifest.clone()), &cache, w.keys.clone());
+        let g0 = w.gets();
+        let mut c = Cursor::new(Arc::new(v), KeyRange::all(), ts(99));
+        let (mut got, mut held) = (vec![], 0);
+        loop {
+            let some = w.run(rows(&mut c, every));
+            if some.is_empty() {
+                break;
+            }
+            got.extend(some);
+            if every < usize::MAX {
+                held = held.max(c.held_bytes());
+                c.pause();
+                assert_eq!(c.held_bytes(), 0);
+                // Twice is once.
+                c.pause();
+            }
+        }
+        assert!(held > 0 || every == usize::MAX);
+        (got, w.gets() - g0)
+    };
+    let (all, gets) = read(usize::MAX);
+    assert_eq!(all.len(), 6_000);
+    for every in [1, 7, 100, 1_000] {
+        let (got, paused) = read(every);
+        assert!(got == all, "{every}");
+        assert_eq!(paused, gets, "{every} rows between two pauses");
+    }
+}
+
 #[test]
 fn a_file_that_is_gone_is_told_from_other_failures() {
     let w = large(0);

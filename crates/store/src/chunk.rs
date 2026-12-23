@@ -138,6 +138,16 @@ impl Chunk {
         self.data.len() + self.lent
     }
 
+    /// Gives up the pages of the cache that a scan holds while its caller waits for another (a
+    /// suspended portal). The next chunk takes them again, from the cache if they are still there,
+    /// and no more is read than without.
+    pub fn pause(&mut self) {
+        self.keep();
+        if let Some(m) = &mut self.merge {
+            m.pause();
+        }
+    }
+
     /// Gives up the files a scan holds open and the pages of its rows, for one that rests for long
     /// (a suspended portal): it goes on after the last row all the same.
     pub fn rest(&mut self) {

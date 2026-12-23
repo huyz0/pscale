@@ -287,9 +287,10 @@ fn a_scan_of_another_nodes_rows_comes_in_chunks() {
     });
 }
 
-/// Rows sent to the session's node keep no page of the cache where they were read.
+/// Rows sent to the session's node keep no page of the cache where they were read, nor does the
+/// scan of those that follow, which goes on all the same.
 #[test]
-fn a_scan_served_to_another_node_holds_no_page_once_it_is_over() {
+fn a_scan_served_to_another_node_holds_no_page_between_its_chunks() {
     run(async {
         let (mut w, leaders) = (0..200)
             .map(|seed| {
@@ -300,13 +301,14 @@ fn a_scan_served_to_another_node_holds_no_page_once_it_is_over() {
             })
             .find(|(_, leaders)| leaders[0] != leaders[1])
             .expect("a seed");
-        let k = |i: u8| key(2, [i]);
+        const N: usize = 3_000;
+        let k = |i: usize| key(2, format!("{i:05}"));
         let t = begin(&w, leaders[0], ReadCommitted);
         let fill = async {
             t.view().unwrap();
             let at = t.at(2).await.unwrap();
-            for i in 0..100 {
-                at.write(&k(i), Some(&[i; 100])).await.unwrap();
+            for i in 0..N {
+                at.write(&k(i), Some(&[i as u8; 100])).await.unwrap();
             }
         };
         w.until(fill).await;
@@ -317,27 +319,32 @@ fn a_scan_served_to_another_node_holds_no_page_once_it_is_over() {
             w.until(there.maintain()).await.unwrap();
         }
         let t = begin(&w, leaders[0], ReadCommitted);
+        let caches = w.cell.as_ref().unwrap().caches.clone();
+        let mut unlinked = 0;
         let scan = async {
             let v = t.view().unwrap();
             let mut c = Chunk::new();
-            let (from, to) = (k(0), k(100));
+            let (from, to) = (k(0), k(N));
             let (from, to) = (Included(&from[..]), Excluded(&to[..]));
-            t.at(2)
-                .await
-                .unwrap()
-                .scan(v, from, to, &mut c)
-                .await
-                .unwrap();
-            assert!(c.len() == 100 && !c.more());
-            assert!((0..100).all(|i| c.row(i).1 == [i as u8; 100]));
+            let at = t.at(2).await.unwrap();
+            let mut seen = 0;
+            loop {
+                at.scan(v, from, to, &mut c).await.unwrap();
+                assert!((0..c.len()).all(|i| c.row(i).1 == [(seen + i) as u8; 100]));
+                seen += c.len();
+                // The next chunk, asked for ahead, is read there.
+                tokio::time::sleep(Duration::from_millis(1)).await;
+                let revoked: Vec<_> = caches.iter().map(|c| c.revoke(spanning::DB)).collect();
+                unlinked += revoked.iter().map(|r| r.unlinked_entries).sum::<u64>();
+                assert!(revoked.iter().all(|r| r.pinned == 0), "{revoked:?}");
+                if !c.more() {
+                    break;
+                }
+            }
+            assert_eq!(seen, N);
         };
         w.until(scan).await;
-        // The transaction goes on, and so does its part there.
-        let caches = &w.cell.as_ref().unwrap().caches;
-        let revoked: Vec<_> = caches.iter().map(|c| c.revoke(spanning::DB)).collect();
-        assert!(revoked.iter().any(|r| r.unlinked_entries > 0));
-        assert!(revoked.iter().all(|r| r.pinned == 0), "{revoked:?}");
-        drop(t);
+        assert!(unlinked > 0);
     });
 }
 

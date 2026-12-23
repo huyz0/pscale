@@ -69,6 +69,8 @@ enum State {
     /// Out of blocks.
     #[default]
     Dry,
+    /// On an entry of a block it has given back.
+    Away,
     /// Out of files.
     Done,
 }
@@ -121,9 +123,30 @@ impl Source {
         Ok(())
     }
 
+    /// Gives back its blocks, and stays where it is.
+    fn pause(&mut self) {
+        if self.state == State::On
+            && let Some(scan) = &mut self.scan
+        {
+            scan.give_back(self.block);
+            self.blocks.clear();
+            self.block = 0;
+            self.state = State::Away;
+        }
+    }
+
     /// Fetches until the source is on an entry or done.
     async fn load(&mut self, view: &View, chain: usize, range: &KeyRange, at: u64) -> Result<()> {
         let files = &view.chains()[chain].files;
+        if self.state == State::Away
+            && let Some(scan) = &mut self.scan
+        {
+            let f = &files[self.file];
+            let blocks = scan.next_round(&view.sst(f), &f.object).await?;
+            // The first is the one it is in.
+            self.blocks = blocks.expect("blocks were given back");
+            self.state = State::On;
+        }
         while self.state == State::Dry {
             let Some(f) = files.get(self.file) else {
                 self.state = State::Done;
@@ -209,6 +232,8 @@ pub struct Cursor {
     /// the block's own prefix lengths tell a repeat without comparing keys.
     by: usize,
     fresh: bool,
+    /// The sources gave back their blocks.
+    away: bool,
 }
 
 impl std::fmt::Debug for Cursor {
@@ -249,6 +274,7 @@ impl Cursor {
             any: false,
             by: 0,
             fresh: false,
+            away: false,
         }
     }
 
@@ -269,21 +295,35 @@ impl Cursor {
         self.any.then_some(&*self.settled)
     }
 
-    /// Fetches the next blocks of every chain that ran out.
+    /// Gives back the blocks held, for a scan that waits for its caller's caller: it stays where it
+    /// is, with nothing to lend until the next [`Cursor::fill`].
+    pub fn pause(&mut self) {
+        self.sources.iter_mut().for_each(Source::pause);
+        self.away = true;
+    }
+
+    /// Whether it is paused, and [`Cursor::fill`] is to come before any other step.
+    pub fn is_paused(&self) -> bool {
+        self.away
+    }
+
+    /// Fetches the next blocks of every chain that ran out, and those given back.
     pub async fn fill(&mut self) -> Result<()> {
         let (view, range, at) = (&*self.view, &self.range, self.at);
-        let dry = self
+        // A chain that is only away is on the entry it was on.
+        self.ranked &= self.sources.iter().all(|s| s.state != State::Dry);
+        let missing = self
             .sources
             .iter_mut()
             .enumerate()
-            .filter(|(_, s)| s.state == State::Dry)
+            .filter(|(_, s)| matches!(s.state, State::Dry | State::Away))
             .map(|(i, s)| s.load(view, i, range, at));
-        try_join_all(dry).await?;
+        try_join_all(missing).await?;
+        self.away = false;
         for s in &mut self.sources {
             self.tombs.append(&mut s.tombs);
         }
         self.hides |= !self.tombs.is_empty();
-        self.ranked = false;
         Ok(())
     }
 
@@ -292,7 +332,7 @@ impl Cursor {
         self.order.clear();
         for (i, s) in self.sources.iter().enumerate() {
             match s.state {
-                State::Dry => return false,
+                State::Dry | State::Away => return false,
                 State::Done => {}
                 State::On => self.order.push(i),
             }
@@ -323,7 +363,7 @@ impl Cursor {
                     self.order[..=n].rotate_left(1);
                 }
             }
-            State::Dry => self.ranked = false,
+            State::Dry | State::Away => self.ranked = false,
             State::Done => {
                 self.order.remove(0);
             }
@@ -334,6 +374,9 @@ impl Cursor {
     /// Moves to the next live row.
     #[inline]
     pub fn advance(&mut self) -> Result<At> {
+        if self.away {
+            return Ok(At::Fill);
+        }
         loop {
             if !self.pass()? {
                 return Ok(At::Fill);

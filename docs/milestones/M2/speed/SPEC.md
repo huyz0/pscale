@@ -49,9 +49,9 @@ else here has a measured downside, so nothing else has a switch.
 - AC-256: A chunk holds at most 16 pages of the cache, counts them whole in what it holds, and lets go
   of every page when it rests or is filled again; its form on the wire is the same either way.
 - AC-257: `flush/rows` and `flush/tiny` take at least 10% less time than before, `compact/*` no more.
-- AC-258: A suspended portal holds no page of the cache and no file, whatever operators and helpers its
-  query has, and reads on from where it was; nor does a part that another node's session scanned to
-  the end.
+- AC-258: A suspended portal holds no page of the cache, whatever operators and helpers its query has,
+  nor does a scan served to another node between two chunks. Each reads on from where it was, and a
+  scan so paused makes the requests it would have made without while the cache keeps its blocks.
 
 ## Performance budget
 

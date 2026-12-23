@@ -75,6 +75,9 @@ impl Store {
                     else {
                         return;
                     };
+                    // Its rows are the session's now, or nobody's; more may never be asked for.
+                    served.scan.1.clear();
+                    served.scan.1.pause();
                     let Some(r) = done else {
                         continue;
                     };
@@ -195,8 +198,6 @@ impl Served {
                 let chunk = Self::resumed(&mut self.scan, &s);
                 part.scan(s.view, (s.start, s.end), chunk).await?;
                 chunk.put(out);
-                // They are the session's now; the next ones may never be asked for.
-                chunk.clear();
             }
             Op::LockObject(key, mode) => part.lock_object(key, mode).await?,
             Op::LockCurrent(view, key, mode) => part.lock_current(view, key, mode).await?.put(out),

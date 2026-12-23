@@ -2962,6 +2962,7 @@ short of NFR-L7's goal of 2x. Asked by Huy on 2026-12-22. Serves NFR-L7. Bytes:
   one. `store shapes/small_30b/get`, 500,000 warm rows of 30 bytes, six alternating rounds: 1,320 to
   1,970 ns without, 1,020 to 1,280 with; Postgres 2,050. The price is up to 9% of the cached bytes of
   such tables, where Postgres keeps 28 bytes of header and line pointer a row; `head_tables` turns it off.
+  The table counts towards the block's 32 KiB, so a cold scan of such a table reads as many blocks more.
   Rows of 8 bytes would pay 17% and stay without, at 1.7 to 1.9x Postgres.
 - **Huge pages for the cache's arena** (`MADV_HUGEPAGE`) after all: over 500,000 rows of 16 shapes lookups gained 5 to
   20% and none lost beyond the noise. Where the kernel has none, the call does nothing.

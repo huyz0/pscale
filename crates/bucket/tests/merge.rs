@@ -116,10 +116,12 @@ proptest! {
         a in 0u32..12, b in 0u32..13, moves in proptest::collection::vec(between(), 24),
         block in prop_oneof![Just(96usize), Just(4096)],
         runs in proptest::collection::vec(0usize..5, 1..6),
+        pauses in proptest::collection::vec(any::<bool>(), 1..6),
     ) {
         let mut bucket = Bucket::new();
         bucket.world.writer.block_size = block;
         let mut runs = runs.into_iter().cycle();
+        let mut pauses = pauses.into_iter().cycle();
         for (i, c) in commits.iter().enumerate() {
             let t = i as u64 + 1;
             let mut rows: Vec<Row> = vec![];
@@ -150,12 +152,17 @@ proptest! {
         let mut scan = MergeScan::new(range, ts(s));
         let mut got = vec![];
         let mut moves = moves.into_iter();
+        let mut filled = false;
         while scan.rest().is_some() {
             scan.chunk(|range, out| {
                 bucket.memory(range, s, &own, out);
                 Ok::<_, ()>(bucket.view.clone())
             }).unwrap();
             loop {
+                // Not straight after a fill, or it would get nowhere.
+                if !std::mem::take(&mut filled) && pauses.next().unwrap() {
+                    scan.pause();
+                }
                 match scan.advance().unwrap() {
                     At::Row => {
                         let (k, v) = scan.row();
@@ -178,7 +185,10 @@ proptest! {
                             scan.retake();
                             break;
                         }
-                        _ => bucket.world.run(scan.fill()).unwrap(),
+                        _ => {
+                            bucket.world.run(scan.fill()).unwrap();
+                            filled = true;
+                        }
                     },
                     At::End => break,
                 }

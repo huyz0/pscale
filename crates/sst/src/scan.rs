@@ -164,6 +164,9 @@ struct DbScan {
     blocks: Vec<(u64, u32, Action)>,
     /// Beside `blocks`: each one's decoded length, and [`ScanBlock::within`].
     more: Vec<(u32, bool)>,
+    /// So many of the first are those of the last round, planned until the next in case they are
+    /// given back.
+    lent: usize,
 }
 
 /// A scan of one SST in rounds of at most `window` reads, each round within one database.
@@ -175,6 +178,10 @@ pub struct Scan {
     dbs: VecDeque<DbScan>,
     /// The most blocks the next round holds.
     ramp: usize,
+    /// Blocks given back ([`Scan::give_back`]) and not fetched again, and how many of them the
+    /// next round holds at most.
+    again: usize,
+    slow: usize,
     tombstones: Vec<RangeTombstone>,
 }
 
@@ -218,6 +225,7 @@ impl Scan {
                 parts: VecDeque::new(),
                 blocks: Vec::new(),
                 more: Vec::new(),
+                lent: 0,
             };
             if let Some(f) = view.find_index(&spec.range.start, u64::MAX)? {
                 for i in f..view.index_len() {
@@ -238,6 +246,8 @@ impl Scan {
         }
         Ok(Scan {
             ramp: spec.first_blocks.max(1),
+            again: 0,
+            slow: 0,
             spec,
             dbs,
             tombstones,
@@ -254,8 +264,20 @@ impl Scan {
     pub fn reads(&self) -> Vec<Read> {
         self.dbs
             .iter()
-            .flat_map(|d| coalesce_capped(&d.blocks, self.spec.gap, self.spec.max_blocks))
+            .flat_map(|d| coalesce_capped(&d.blocks[d.lent..], self.spec.gap, self.spec.max_blocks))
             .collect()
+    }
+
+    /// Takes back the blocks of the last round but for its first `used`, for a caller that drops them
+    /// and goes on later: the next rounds give them again, one at first and then twice as many each
+    /// time. They were read a moment ago, so most often the cache has them. The rounds after are
+    /// those there would have been, so that no other block is asked for in smaller reads.
+    pub fn give_back(&mut self, used: usize) {
+        if let Some(db) = self.dbs.front_mut() {
+            db.used(used);
+            // Some of an earlier time may follow them.
+            (self.again, self.slow) = (self.again + std::mem::take(&mut db.lent), 1);
+        }
     }
 
     /// Fetches the next round: up to `window` reads of one database in one call, after the
@@ -270,9 +292,14 @@ impl Scan {
             let Some(db) = self.dbs.front_mut() else {
                 return Ok(None);
             };
+            db.used(db.lent);
             let row = &sst.meta.dbs[db.row];
+            let most = match self.again {
+                0 => self.ramp,
+                n => n.min(self.slow),
+            };
             let mut decoded = 0usize;
-            let fits = db.more.iter().take(self.ramp).take_while(|b| {
+            let fits = db.more.iter().take(most).take_while(|b| {
                 decoded = decoded.saturating_add(b.0 as usize);
                 decoded <= self.spec.round_bytes
             });
@@ -281,7 +308,7 @@ impl Scan {
                 coalesce_capped(&db.blocks[..known], self.spec.gap, self.spec.max_blocks);
             // The last read may grow with the next partition's blocks: read that first, unless
             // the round is full as it is.
-            let short = known == db.blocks.len() && known < self.ramp;
+            let short = known == db.blocks.len() && known < most;
             if short && reads.len() <= window && !db.parts.is_empty() {
                 let batch = if self.ramp >= FULL_RAMP { window } else { 1 };
                 let n = batch.min(db.parts.len());
@@ -317,15 +344,17 @@ impl Scan {
             if sizes.any(|(p, m)| p.as_ref().len() != m.0 as usize) {
                 return Err(Error::Corrupt("block size"));
             }
-            db.blocks.drain(..handles.len());
-            let more: Vec<(u32, bool)> = db.more.drain(..handles.len()).collect();
-            self.ramp = self.ramp.saturating_mul(2);
+            db.lent = handles.len();
+            match self.again {
+                0 => self.ramp = self.ramp.saturating_mul(2),
+                n => (self.again, self.slow) = (n - handles.len(), self.slow.saturating_mul(2)),
+            }
             return Ok(Some(
                 pages
                     .into_iter()
                     .zip(actions)
-                    .zip(more)
-                    .map(|((data, action), (_, within))| ScanBlock {
+                    .zip(&db.more)
+                    .map(|((data, action), &(_, within))| ScanBlock {
                         data,
                         action,
                         within,
@@ -337,6 +366,13 @@ impl Scan {
 }
 
 impl DbScan {
+    /// Forgets the first `n` blocks: they were read.
+    fn used(&mut self, n: usize) {
+        self.blocks.drain(..n);
+        self.more.drain(..n);
+        self.lent -= n;
+    }
+
     /// Adds the blocks of one index partition that the scan wants. Entries outside the range are
     /// not looked at: a short range of a large table wants one or two of hundreds.
     fn add_partition(&mut self, spec: &ScanSpec, row: &DbRow, buf: &[u8]) -> Result<()> {

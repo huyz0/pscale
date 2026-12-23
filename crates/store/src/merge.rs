@@ -34,6 +34,11 @@ impl Merge {
         }
     }
 
+    /// Gives back the pages of the files that it holds, and keeps its place.
+    pub(crate) fn pause(&mut self) {
+        self.scan.pause();
+    }
+
     /// [`Merge::take`] beside other reads, if it has nothing else to do and the files are known.
     fn take_shared(&mut self, e: &Engine, id: TxnId, view: View) -> Option<()> {
         let replaced = &self.replaced;

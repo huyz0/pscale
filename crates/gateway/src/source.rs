@@ -228,9 +228,9 @@ impl Chunks {
         Ok(Some(self.next - 1))
     }
 
-    /// Holds no page of the cache and no file until the next row is asked for, which may be long.
+    /// Holds no page of the cache until the next row is asked for, which may be long.
     fn rest(&mut self) {
-        self.chunk.rest();
+        self.chunk.pause();
     }
 
     /// Ends the scan with the chunk held and gives the rest of it in parts, each a scan of its

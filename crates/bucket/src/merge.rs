@@ -223,6 +223,9 @@ impl MergeScan {
         if self.row.take() == Some(Side::Files) {
             self.held = false;
         }
+        if self.cursor.as_ref().is_some_and(Cursor::is_paused) {
+            return Ok(At::Fill);
+        }
         loop {
             if !self.held
                 && !self.dry
@@ -314,6 +317,17 @@ impl MergeScan {
         }
     }
 
+    /// Between two rows: gives back the blocks held ([`Cursor::pause`]). The row it is on is lent no
+    /// more.
+    pub fn pause(&mut self) {
+        if self.row.take() == Some(Side::Files) {
+            self.held = false;
+        }
+        if let Some(c) = &mut self.cursor {
+            c.pause();
+        }
+    }
+
     /// Fetches the blocks [`At::Fill`] asked for.
     pub async fn fill(&mut self) -> Result<()> {
         match &mut self.cursor {
@@ -328,9 +342,12 @@ impl MergeScan {
         // The files' side may be ahead of the memory's, over deleted keys: then the next memory
         // row, or the end of what memory was taken for, is where to go on.
         let after = |k: &[u8]| [k, &[0]].concat();
+        // A row held, of a scan paused before it was given, is still to come.
+        let given = !self.held || self.row == Some(Side::Files);
         let file = self.cursor.as_ref().and_then(Cursor::settled);
+        let file = file.map(|k| if given { after(k) } else { k.to_vec() });
         let past = self.at.checked_sub(1).and_then(|i| self.chunk.key(i));
-        let done = past.max(file).map(after);
+        let done = past.map(after).max(file);
         let known = match self.chunk.key(self.at) {
             Some(k) => Some(k.to_vec()),
             None if self.chunk.cut => past.map(after),
@@ -340,7 +357,9 @@ impl MergeScan {
             (Some(d), Some(k)) => Some(d.min(k)),
             (d, _) => d,
         };
-        if let Some(from) = from {
+        // Of a scan paused since, both sides may be behind where the chunk began.
+        let ahead = |k: &Vec<u8>| self.rest.as_ref().is_some_and(|r| *k > r.start);
+        if let Some(from) = from.filter(ahead) {
             self.go_on(from);
         }
         self.cursor = None;
