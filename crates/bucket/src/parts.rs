@@ -45,6 +45,20 @@ pub struct Parts {
     frozen_bytes: usize,
 }
 
+/// Marks copied between two looks at whether it is enough: some microseconds.
+const MARKS_AT_ONCE: usize = 32;
+
+/// Keys to cut a range at, in no order, and how far the walk for them came ([`Parts::marks`]).
+#[derive(Debug, Default)]
+pub struct Marks {
+    /// The keys.
+    pub keys: Vec<Vec<u8>>,
+    /// Parts that are done.
+    parts: usize,
+    /// The last key is of the part after those.
+    within: bool,
+}
+
 impl Parts {
     /// No memory yet.
     pub fn new() -> Self {
@@ -62,15 +76,29 @@ impl Parts {
         self.active.versions() + frozen.sum::<usize>()
     }
 
-    /// Keys inside a range to cut it at, of every part ([`Memtable::marks`]), in no order.
-    pub fn marks<'a>(
-        &'a self,
-        start: Bound<&'a [u8]>,
-        end: Bound<&'a [u8]>,
-    ) -> impl Iterator<Item = &'a [u8]> + 'a {
-        let all = self.frozen.iter().map(|f| &f.table);
-        all.chain([&self.active])
-            .flat_map(move |t| t.marks(start, end))
+    /// Adds to `found` the keys inside a range to cut it at, of every part ([`Memtable::marks`]).
+    /// False if it stopped at `enough`, looked at every few keys: the next call goes on there.
+    pub fn marks(
+        &self,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+        found: &mut Marks,
+        enough: impl Fn() -> bool,
+    ) -> bool {
+        let frozen = self.frozen.iter().map(|f| &f.table);
+        for part in frozen.chain([&self.active]).skip(found.parts) {
+            let last = found.keys.last().filter(|_| found.within).cloned();
+            for k in part.marks(last.as_deref().map_or(start, Bound::Excluded), end) {
+                found.keys.push(k.to_vec());
+                found.within = true;
+                if found.keys.len().is_multiple_of(MARKS_AT_ONCE) && enough() {
+                    return false;
+                }
+            }
+            found.parts += 1;
+            found.within = false;
+        }
+        true
     }
 
     /// The part that takes commits.

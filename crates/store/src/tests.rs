@@ -230,3 +230,26 @@ fn a_scan_beside_someone_who_waits_reads_a_few_rows_at_a_time() {
         assert_eq!(sizes, [32, 32, 32, 4, 100]);
     });
 }
+
+#[test]
+fn a_scan_is_cut_the_same_beside_someone_who_waits() {
+    let s = common::open(&common::Disk::default());
+    common::run(async {
+        for part in 0..12 {
+            let t = common::begin(&s, ReadCommitted);
+            for i in 0..crate::PART_KEYS / 4 {
+                t.write(&common::key(&format!("{part:02}{i:05}")), Some(b"v"))
+                    .unwrap();
+            }
+            t.commit().await.unwrap();
+        }
+        let t = common::begin(&s, ReadCommitted);
+        let (from, to) = (common::key(""), common::key("~"));
+        let cuts = async || t.cuts(Included(&from), Excluded(&to)).await;
+        let alone = cuts().await;
+        assert!(alone.len() >= 2);
+        s.all.asking.raise();
+        assert_eq!(cuts().await, alone);
+        s.all.asking.lower();
+    });
+}

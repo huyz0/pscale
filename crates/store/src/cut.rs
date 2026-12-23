@@ -2,7 +2,7 @@
 
 use std::ops::Bound;
 
-use pscale_bucket::{Fences, KEYS_PER_MARK};
+use pscale_bucket::{Fences, KEYS_PER_MARK, Marks};
 
 use crate::merge::range;
 use crate::txn::Txn;
@@ -23,15 +23,22 @@ impl Txn {
         if all.is_empty() {
             return Vec::new();
         }
-        let Some((marks, files)) = self.beside(|e, id| e.shared_marks(id, &all)) else {
-            return Vec::new();
+        let mut marks = Marks::default();
+        let files = loop {
+            let waiting = || self.store.is_asked();
+            match self.beside(|e, id| e.shared_marks(id, &all, &mut marks, waiting)) {
+                Some((true, files)) => break files,
+                // Who waits goes first.
+                Some((false, _)) => {}
+                None => return Vec::new(),
+            }
         };
         let fences = match files {
             // A failure is for the scan to meet, if it still does.
             Some(f) => f.fences(&all).await.unwrap_or_default(),
             None => Fences::default(),
         };
-        cuts(marks, fences.keys, fences.most.unwrap_or(MAX_PARTS))
+        cuts(marks.keys, fences.keys, fences.most.unwrap_or(MAX_PARTS))
     }
 }
 

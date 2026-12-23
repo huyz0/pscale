@@ -5,7 +5,7 @@
 use std::ops::Bound::{self, Excluded, Included, Unbounded};
 
 use proptest::prelude::*;
-use pscale_bucket::{ApplyError, Parts};
+use pscale_bucket::{ApplyError, KEYS_PER_MARK, Marks, Parts};
 use pscale_clock::Timestamp;
 
 /// `(key, ts, value, log index)`, in log order.
@@ -231,4 +231,39 @@ fn a_commit_below_the_cut_goes_in_unless_its_key_has_a_newer_version() {
     // Nothing to fold: a freeze of an empty part makes none.
     p.freeze(4);
     assert_eq!(p.frozen().len(), 1);
+}
+
+/// A walk over the marks that is stopped again and again, with a freeze meanwhile, finds what one
+/// that nobody stops does.
+#[test]
+fn marks_are_found_a_few_at_a_time() {
+    let mut parts = Parts::new();
+    let marks = [70, 0, 32, 5];
+    for (at, n) in marks.iter().enumerate() {
+        for i in 0..n * KEYS_PER_MARK as u32 {
+            let key = [&i.to_be_bytes()[..], &[at as u8]].concat();
+            parts.apply(&key, ts(1), Some(b"v")).unwrap();
+        }
+        if at < 3 {
+            parts.freeze(at as u64 + 1);
+        }
+    }
+    let mut whole = Marks::default();
+    assert!(parts.marks(Unbounded, Unbounded, &mut whole, || false));
+    assert_eq!(whole.keys.len(), 107);
+    let (mut some, mut held) = (Marks::default(), Vec::new());
+    while !parts.marks(Unbounded, Unbounded, &mut some, || true) {
+        held.push(some.keys.len());
+        parts.freeze(9);
+    }
+    assert_eq!(held, [32, 64, 96]);
+    assert_eq!(some.keys, whole.keys);
+    // Only those inside the range, wherever it goes on.
+    let (lo, hi) = (whole.keys[10].clone(), whole.keys[60].clone());
+    let (lo, hi) = (Excluded(&lo[..]), Included(&hi[..]));
+    let mut some = Marks::default();
+    while !parts.marks(lo, hi, &mut some, || true) {}
+    let inside = |k: &&Vec<u8>| **k > whole.keys[10] && **k <= whole.keys[60];
+    let want: Vec<_> = whole.keys.iter().filter(inside).cloned().collect();
+    assert_eq!(some.keys, want);
 }
