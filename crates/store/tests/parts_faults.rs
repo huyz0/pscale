@@ -21,7 +21,7 @@ use pscale_store::{Chunk, Ended, StoreError, Txn};
 use pscale_txlog::GroupId;
 use pscale_txn::Isolation::ReadCommitted;
 use pscale_txn::{LockMode, TxnError};
-use spanning::{ERROR, apart, begin, key};
+use spanning::{ERROR, apart, begin, key, world};
 
 const GONE: StoreError = StoreError::Txn(TxnError::NoSuchTxn);
 
@@ -90,6 +90,70 @@ fn a_group_that_lost_its_leader_fails_the_transaction_and_not_the_session() {
             assert_eq!(w.until(read(&next, 1, "a")).await, Ok(None));
             assert_eq!(w.until(read(&next, 2, "a")).await, Ok(None));
         }
+    });
+}
+
+/// `f`, while the world and tokio's timers go on together, a millisecond at a time.
+async fn in_step<T>(w: &mut World, f: impl Future<Output = T>) -> T {
+    let mut f = pin!(f);
+    loop {
+        tokio::select! {
+            biased;
+            r = &mut f => return r,
+            () = tokio::time::sleep(Duration::from_millis(1)) => w.step(),
+        }
+    }
+}
+
+#[test]
+fn a_transaction_waits_for_a_group_to_have_a_leader() {
+    // Who has the group when the transaction begins: nobody, or a node that does not serve it yet,
+    // the session's or another.
+    let mut found = [0; 3];
+    for seed in 0..60 {
+        run(async {
+            tokio::time::pause();
+            let (mut w, leaders) = world(seed, 2);
+            let [home, lost] = leaders[..] else { panic!() };
+            if home == lost {
+                return;
+            }
+            w.crash(lost);
+            let store = w.store(home, 2);
+            while store.leader().is_some() {
+                w.step();
+            }
+            if seed % 4 > 0 {
+                while store.leader().is_none() {
+                    w.step();
+                }
+            }
+            assert!(w.serving(2).is_empty());
+            let who = store.leader().map_or(0, |l| 1 + usize::from(l != home));
+            found[who] += 1;
+            let t = begin(&w, home, ReadCommitted);
+            let wrote = in_step(&mut w, write(&t, 2, "a", b"1")).await;
+            assert_eq!(wrote, Ok(()), "{who}");
+            assert_eq!(in_step(&mut w, t.commit()).await, Ok(Ended::Committed));
+        });
+    }
+    assert!(found.iter().all(|n| *n > 0), "{found:?}");
+}
+
+#[test]
+fn a_transaction_does_not_wait_for_a_leader_for_ever() {
+    run(async {
+        tokio::time::pause();
+        let (mut w, leaders) = apart(3);
+        let t = begin(&w, leaders[0], ReadCommitted);
+        leaders[1..].iter().for_each(|n| w.crash(*n));
+        while w.store(leaders[0], 2).leader().is_some() {
+            w.step();
+        }
+        let since = w.time.ms();
+        assert_eq!(in_step(&mut w, read(&t, 2, "a")).await, Err(GONE));
+        let took = w.time.ms() - since;
+        assert!((5_000..5_200).contains(&took), "{took}");
     });
 }
 

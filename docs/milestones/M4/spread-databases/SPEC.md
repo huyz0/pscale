@@ -57,7 +57,8 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
 - AC-54: a scan of a table in another group is read in chunks of 64 KiB and at most a row more, one asked for
   while the last is worked on, and both count against `query_memory`.
 - AC-55: a connection lost inside a transaction gives `40001`, during its `COMMIT` `08007`, and no lock is
-  left after `participant_timeout`.
+  left after `participant_timeout`. A transaction's first statement in a group that nobody serves waits for up
+  to 5 s before it gives `40001`.
 - AC-56: a transfer between tables of two groups on two nodes costs at most the CPU of one between two
   Postgres 17 servers that a client commits with `PREPARE TRANSACTION` and `COMMIT PREPARED` at each
   (`postgres_fdw` cannot prepare; its one-phase commit is measured beside it). One voter a group, as no Postgres

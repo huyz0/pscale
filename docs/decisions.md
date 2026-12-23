@@ -3155,6 +3155,13 @@ session run, and how do a database's tables come to lie in several groups?
   on a node of four cores that cost more than the write. What the socket does not take, or is more, the
   connection's own task writes. The write is outside tokio's budget for a task: in one whose worker was taken over while it
   blocked, a spent budget says "not ready" and wakes at once, and the task went round for ever `[test]`.
+- **A transaction waits for a group that nobody serves yet** where it is to begin a part there, up to 5 s: the group has
+  just begun, or lost its leader. It did nothing in the group so far, so the wait costs time, its locks elsewhere held for
+  as much longer, while a refusal would be a `40001` that no concurrent transaction caused: 11 of 80 first inserts into a
+  table of another node's group right after a cluster began were refused so, and none of 40 since. Others know a new
+  leader before that has the first entry of its term, so the leader waits too, for up to 5 s of its own, before it opens the part `[test]`. After 5 s the
+  answer is `40001`; so it is at once if the group's leader is another than this node knows, or if the transaction has a part
+  in the group already.
 - **What a transfer costs** (M4.14, provisional: one shared cloud host): two groups of one voter on two nodes, against
   two Postgres 17.12 servers that a client commits with `PREPARE TRANSACTION` at each, CPU of all server processes.
   It is 1.2 times Postgres's with 8 clients and 1.3 with one, best of three rounds: AC-56 is not met.

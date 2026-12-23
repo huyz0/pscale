@@ -3,8 +3,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use pscale_sim::{Clock, SimTime};
 use pscale_txlog::GroupId;
 use pscale_txn::{BeginOptions, Branch, Engine, Isolation, TxnError, TxnId, TxnName};
+use tokio::time::sleep;
 
 use crate::StoreError;
 use crate::part::{Across, Pipe};
@@ -12,8 +14,41 @@ use crate::store::Store;
 use crate::txn::{Limits, Txn};
 use crate::waiter::Waiter;
 
+/// How long a transaction waits for a node that serves a group it is to begin in. A lost leader is
+/// replaced within this time.
+const LEADERLESS: Duration = Duration::from_secs(5);
+/// Before the second look for one; then twice as long each time, up to [`SELDOM`].
+const AGAIN: Duration = Duration::from_millis(5);
+const SELDOM: Duration = Duration::from_millis(100);
 /// How long after another session's last transaction a session is the only one at work.
 const ALONE_AFTER: Duration = Duration::from_secs(1);
+
+/// Who waits for a node to serve a group.
+struct Patience<'a> {
+    uptime: &'a (dyn Clock + Send + Sync),
+    since: SimTime,
+    pause: Duration,
+}
+
+impl Patience<'_> {
+    /// Waits for the next look, unless there was time enough.
+    async fn lasts(&mut self) -> bool {
+        if self.uptime.now().since(self.since) >= LEADERLESS {
+            return false;
+        }
+        sleep(self.pause).await;
+        self.pause = SELDOM.min(self.pause * 2);
+        true
+    }
+}
+
+/// Where the part of a transaction in another group is to be.
+pub(crate) enum Way {
+    /// This node serves the group.
+    Here(Store),
+    /// Another does, at the other end.
+    There(Box<dyn Pipe>),
+}
 
 /// What a transaction that began is known by.
 struct Begun {
@@ -109,8 +144,47 @@ impl Store {
         Ok(r?)
     }
 
-    /// A pipe to the node that serves `group`, which this one does not.
-    pub(crate) async fn pipe_to(&self, group: GroupId) -> Option<Box<dyn Pipe>> {
+    /// The way to `group`, once a node serves it: a group that has just begun, or lost its leader, is
+    /// soon to have one. None if none does for [`LEADERLESS`].
+    pub(crate) async fn way_to(&self, group: GroupId) -> Option<Way> {
+        let mut patience = self.patience();
+        loop {
+            if let Some(here) = self.group(group).filter(Store::serves) {
+                return Some(Way::Here(here));
+            }
+            if let Some(pipe) = self.pipe_to(group).await {
+                return Some(Way::There(pipe));
+            }
+            // Without peers, nobody else ever will.
+            if !patience.as_mut()?.lasts().await {
+                return None;
+            }
+        }
+    }
+
+    /// Waits while this node leads the group and does not serve it: others know a new leader before it
+    /// has the first entry of its term.
+    pub(crate) async fn settles(&self) {
+        let mut patience = self.patience();
+        while !self.serves() && self.leads() {
+            let Some(p) = &mut patience else { return };
+            if !p.lasts().await {
+                return;
+            }
+        }
+    }
+
+    fn patience(&self) -> Option<Patience<'_>> {
+        let uptime = &*self.all.member.as_ref()?.uptime;
+        Some(Patience {
+            uptime,
+            since: uptime.now(),
+            pause: AGAIN,
+        })
+    }
+
+    /// A pipe to the node that serves `group`, if this one can tell which does and it is another.
+    async fn pipe_to(&self, group: GroupId) -> Option<Box<dyn Pipe>> {
         let member = self.all.member.as_ref()?;
         let leader = self.group(group).map(|g| g.leader());
         let to = match leader {
