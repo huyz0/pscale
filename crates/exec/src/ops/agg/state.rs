@@ -127,6 +127,9 @@ impl State {
                 AggFunc::ArrayAgg | AggFunc::StringAgg | AggFunc::Json(_) | AggFunc::Ordered(_),
                 Some(_),
             ) => State::None,
+            (AggFunc::BitAnd | AggFunc::BitOr | AggFunc::BitXor, Some(k)) => {
+                State::Pick(Pick::new(func, k).ok_or_else(|| unsupported(func, arg))?)
+            }
             (_, Some(k)) => {
                 State::Spread(Spread::new(func, k).ok_or_else(|| unsupported(func, arg))?)
             }

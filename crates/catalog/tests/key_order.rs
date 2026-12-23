@@ -16,7 +16,7 @@ use pscale_exec::types::{Datum, SqlType, TypeKind};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/key_order.txt");
 
-const TYPES: [(&str, TypeKind); 30] = [
+const TYPES: [(&str, TypeKind); 32] = [
     ("bool", TypeKind::Bool),
     ("int2", TypeKind::Int2),
     ("int4", TypeKind::Int4),
@@ -40,6 +40,8 @@ const TYPES: [(&str, TypeKind); 30] = [
     ("cidr", TypeKind::Cidr),
     ("macaddr", TypeKind::Macaddr),
     ("macaddr8", TypeKind::Macaddr8),
+    ("varbit", TypeKind::Varbit),
+    ("varbit[]", TypeKind::Varbit.array().unwrap()),
     ("inet[]", TypeKind::Inet.array().unwrap()),
     ("int4[]", TypeKind::Int4.array().unwrap()),
     ("text[]", TypeKind::Text.array().unwrap()),
@@ -162,6 +164,18 @@ fn values(name: &str) -> &'static str {
             "SELECT unnest('{00:00:00:00:00:00:00:00,ff:ff:ff:ff:ff:ff:ff:ff,
                              7f:ff:ff:ff:ff:ff:ff:ff,80:00:00:00:00:00:00:00}'::macaddr8[]) v
              UNION SELECT left(md5(random()::text), 16)::macaddr8 FROM generate_series(1, 200)"
+        }
+        // Of all bits like another's, but fewer or more of them.
+        "varbit" => {
+            "SELECT unnest(ARRAY['', '0', '1', '00', '01', '10', '00000000', '000000000',
+                                 '0000000000000001', '11111111', '111111110', '10000000']::varbit[]) v
+             UNION SELECT substring((random() * 2 ^ 62)::int8::bit(64) & x'5000ff0000ff0fff'
+                                    from (random() * 9)::int * 4 for (random() * 19)::int)
+             FROM generate_series(1, 200)"
+        }
+        "varbit[]" => {
+            "SELECT unnest(ARRAY['{}', '{NULL}', '{0}', '{0,1}', '{00}', '{1}', '{\"\"}',
+                                 '{\"\",0}', '{00000000,1}', '{000000000}'])::varbit[] v"
         }
         "inet[]" => {
             "SELECT unnest(ARRAY['{}', '{NULL}', '{0.0.0.0/0}', '{0.0.0.0/0,::}', '{0.0.0.1/0}',

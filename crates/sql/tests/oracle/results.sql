@@ -2580,6 +2580,128 @@ select int4(date '2024-01-01')
 --# rows
 select bool(1.5)
 --# rows
+select b'101', B'', x'1Fa', b'1' || x'f', bit '101', varbit '101', bit(3) '101', bit varying(5) '101'
+--# rows
+select b'102'
+--# rows
+select x'1g'
+--# rows
+select bit(3) '10'
+--# rows
+select '10'::bit, '1011'::bit(3), '1011'::varbit(2), '10'::bit(4), '10'::varbit(4), '10'::"bit"
+--# rows
+select 5::bit(8), 5::bit, -5::int8::bit(70), 44::bit(3), 5::"bit"
+--# rows
+select 5::int2::bit(8)
+--# rows
+select 5::varbit(8)
+--# rows
+select b'101'::int4, b'101'::int8, int4(b'11'), int8(b'11'), x'ffffffff'::int4, "bit"(5, 4), "bit"(b'101', 2, true)
+--# rows
+select x'fffffffff'::int4
+--# rows
+select b'101'::text, b'101'::varchar(2), b'101'::varbit::bit, text(b'101'), '101'::text::bit(5), ('x' || 'f')::bit(3)
+--# rows
+select b'101'::int2
+--# rows
+select ~b'101', b'101' & b'110', b'101' | b'010', b'101' # b'110', b'101' << 1, b'101' >> 1, b'101' << -1, b'101' || b'11'
+--# rows
+select b'101' & b'11'
+--# rows
+select b'101' # b'11'
+--# rows
+select b'101' | '11'
+--# rows
+select b'101' & '110', b'101'::varbit & b'110'::varbit, b'101'::varbit = b'101', b'101' < b'1010', '10' > b'1'
+--# rows
+select length(b'1010'), bit_length(b'1010'), octet_length(x'fff'), bit_count(b'1011'), length(b'1010'::varbit)
+--# rows
+select get_bit(b'1010', 1), set_bit(b'1010', 1, 1), get_bit(b'1010'::varbit, 0)
+--# rows
+select get_bit(b'1010', 4)
+--# rows
+select set_bit(b'1010', 0, 2)
+--# rows
+select substring(b'110010' from 2 for 3), substring(b'110010' from 3), substring(b'110010' for 2), substr('1', 1)
+--# rows
+select substring(b'110010' from 2 for -3)
+--# rows
+select overlay(b'110010' placing b'000' from 2), overlay(b'110010' placing b'1' from 2 for 4), position(b'01' in b'110010')
+--# rows
+select overlay(b'110010' placing b'000' from 0)
+--# rows
+select "position"(b'110', b'10'), "overlay"(b'111', b'0', 2, 0), "substring"(b'111', 2, 1)
+--# rows
+select bit_and(b), bit_or(b), bit_xor(b), count(distinct b) from (values (b'1010'), (b'0110'), (null), (b'1010')) v(b)
+--# rows
+select bit_and(b), bit_xor(b), any_value(b) from (values (b'1010'::varbit)) v(b)
+--# rows
+select bit_or(b) from (values (b'1010'), (b'01')) v(b)
+--# rows
+select bit_and(b), bit_or(b), bit_xor(b) from (values (b'1')) v(b) where false
+--# rows
+select n, bit_and(b), bit_or(b), bit_xor(b) from (values (1, b'1010'), (2, b'0110'), (1, b'0011'), (3, null)) v(n, b) group by n order by n
+--# rows
+select min(b'101')
+--# rows
+select sum(b'101')
+--# rows
+select b, count(*) from (values (b'0'), (b'00'), (b''), (b'1'), (b'0'), (b'000000000'), (b'10000000'), (b'100000000'), (null)) v(b) group by b order by b
+--# rows
+select b from (values (b'0'), (b'00'), (b''), (b'1'), (b'01'), (b'000000000'), (b'10000000'), (null)) v(b) where b < b'1' and b <> b'00' order by b desc nulls last
+--# rows
+select a.b, c.b from (values (b'0'), (b'00'), (b'1')) a(b) join (values (b'0'::varbit), (b'1'), (b'000')) c(b) on a.b = c.b order by 1
+--# rows
+select b in (b'0', b'1'), b between b'0' and b'01', coalesce(b, b'1'), b is distinct from b'0', nullif(b, b'0') from (values (b'0'), (b'01'), (null)) v(b)
+--# rows
+select array[b'1', b'01'], array['1']::bit(3)[], '{101,x1f}'::varbit[], '{101,x1f}'::bit(4)[], b'1' = any('{0,1}'::bit[]), array[b'1'] || b'0'
+--# rows
+select array_agg(b order by b), string_agg(b::text, ',' order by b desc) from (values (b'0'), (b'00'), (b'')) v(b)
+--# rows
+select case when true then b'1' else b'01'::varbit end
+--# rows
+select b'101' = 5
+--# rows
+select b'101' + 1
+--# rows
+select b'1' < 1.5
+--# rows
+select cast(b'101' as bit(5)), cast(b'10111' as bit varying(3)), cast(null as bit(3)), null::varbit
+--# rows
+select '1'::bit(0)
+--# rows
+select '1'::bit(83886081)
+--# rows
+select '1'::varbit(0)
+--# rows
+select '1'::varbit(83886081)
+--# rows
+select '1'::bit(1, 2)
+--# rows
+select '1'::varbit(1, 2)
+--# rows
+select 'b1'::varbit || 'x1', '1' || b'0', b'0' || '1'::text
+--# rows
+select '12'::varbit
+--# rows
+select length(format('%*s', (repeat('0', 1100000) || '101')::varbit, 'x')), length(format('%*s', repeat('0', 1100000)::varbit, 'x')), format('%*s', '0101'::bit(4), 'x')
+--# rows
+select 'xg'::bit(4)
+--# rows
+select '{5,6,null}'::int[]::bit(4)[], (select array[5, 3])::bit(4)[], array[5, 6]::int8[]::bit(4)[]::int4[], (select array[5, -3]::int8[])::bit(70)[], '{5,3}'::int[]::"bit"[], '{5,3}'::int[]::bit[]
+--# rows
+select a::bit(4)[] from (values (array[5, 3]), (null), ('{}'::int[])) v(a)
+--# rows
+select array_agg(g)::bit(4)[], array_agg(g)::bit(4)[]::bit(6)[] from generate_series(1, 3) g
+--# rows
+select array_agg(g::text)::bit(4)[] from generate_series(1, 3) g
+--# rows
+select '{101,1}'::varbit[]::bit(4)[], (select array[b'101', b'1'])::bit(2)[]
+--# rows
+select '{5}'::int2[]::bit(4)[]
+--# rows
+select unnest('{1,01}'::varbit[]) b order by b
+--# rows
 select '-ffffffffffffffff:0:0:0:0:0'::macaddr
 --# rows
 select '-ffffffffffffffffffffff:0:0:0:0:0'::macaddr

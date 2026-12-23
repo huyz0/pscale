@@ -144,6 +144,45 @@ fn functions_do_with_matches_what_was_recorded() {
             });
         }
     }
+    // Groups and later matches that there are, which few of the numbers above ask for.
+    let near = |rng: &mut Rng, kinds: &[TypeKind]| -> Vec<Expr> {
+        let each = kinds.iter().enumerate().map(|(i, kind)| {
+            let from: &[&str] = match (i, kind) {
+                (0, _) => &["foobarbequebaz", "abcabcabc", "x=1;y=22;;z=", "a b\nA B"],
+                (1, _) => &[
+                    "(a|b)(.)?",
+                    "([a-z])",
+                    "(b)(a)?",
+                    "(.)(\\w)",
+                    "a b # it",
+                    "(?:b)",
+                ],
+                (4, TypeKind::Int4) if kinds.len() == 7 => &["0", "1"],
+                (_, TypeKind::Int4) => &["1", "2", "1", "3"],
+                _ => &["", "i", "x", "xt", "xtn"],
+            };
+            typed(pick(rng, from), *kind)
+        });
+        each.collect()
+    };
+    for func in Func::all().filter(|f| named(f) && f.name() != "regexp_replace") {
+        for _ in 0..40 {
+            let args = near(&mut rng, func.args());
+            cases.push(Expr::Func { func, args });
+        }
+    }
+    // Groups after the first in what a match is replaced by.
+    let replace = Func::by_oid(2285).expect("in the table");
+    for to in [r"\2", r"\2-\1", r"\1\3", r"\3", r"\4", r"<\2\&>"] {
+        for (text, pattern) in [("abcabd", "(a)(b)(c)?"), ("x=1;y=22", r"(\w)=(\d+)")] {
+            let args = [text, pattern, to, "g"].map(|v| typed(v, TypeKind::Text));
+            let args = args.to_vec();
+            cases.push(Expr::Func {
+                func: replace,
+                args,
+            });
+        }
+    }
     recorded::check("regex", &cases);
 }
 
@@ -258,6 +297,29 @@ fn escapes_are_rewritten_as_recorded() {
             }
             args.truncate(func.args().len());
             cases.push(Expr::Func { func, args });
+        }
+    }
+    // Characters of several bytes escaped inside brackets, where they say what a `]` is.
+    let similar = Func::by_oid(1986).expect("in the table");
+    for p in [
+        "[\u{e9}]%]_",
+        "[\u{65e5}]%]_",
+        "[\u{e9}\u{65e5}]%]_",
+        "[#]%]_",
+        "[#\u{65e5}]%]_",
+        "[^\u{65e5}]%]_",
+        "[^\u{e9}\u{65e5}]%]_",
+        "[^#\u{e9}]%]_",
+        "[\u{e9}a]%]_",
+        "[\u{65e5}^]%]_",
+        "[a]%]_",
+    ] {
+        for escape in ["#", "\u{e9}", "\u{65e5}"] {
+            let args = vec![typed(p, TypeKind::Text), typed(escape, TypeKind::Text)];
+            cases.push(Expr::Func {
+                func: similar,
+                args,
+            });
         }
     }
     recorded::check("regex_escapes", &cases);

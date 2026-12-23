@@ -71,3 +71,34 @@ fn a_long_document_is_counted_as_it_is_written() {
         assert_eq!(budget.used(), 0);
     }
 }
+
+/// A bit string is eight times as long as text.
+#[test]
+fn the_text_of_bits_is_counted_and_not_kept() {
+    let column = |n: usize| {
+        let value = Datum::Packed(TypeKind::Varbit, vec![0; n / 8 + 1].into());
+        Column::from_datums(SqlType::of(TypeKind::Varbit), &[value]).expect("a column")
+    };
+    let mut sender = Sender::default();
+    let budget = MemoryBudget::new(8 << 20);
+    for (n, formats, expected) in [
+        (8 << 20, &[][..], Ok(())),
+        ((8 << 20) + 8, &[], Err(*b"53200")),
+        ((8 << 20) + 8, &[Format::Binary], Ok(())),
+    ] {
+        let batch = Batch::new(vec![column(n)], 1);
+        let mut out = Out::default();
+        let mut out = Output::simple(&mut out);
+        let sent = sender.send(
+            &batch,
+            (0, 1),
+            &Style::default(),
+            formats,
+            &budget,
+            &mut out,
+        );
+        assert_eq!(sent.map_err(|e| e.0.code), expected);
+        assert!(sender.columns.iter().all(|s| s.text.capacity() <= KEPT));
+        assert_eq!(budget.used(), 0);
+    }
+}

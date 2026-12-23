@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 
 use super::{Column, Values};
+use crate::scalar::bits::Bits;
 use crate::types::{Datum, TimeTz, TypeKind, array, bpchar_trim, jsonb, packed};
 
 impl Column {
@@ -39,6 +40,7 @@ impl Column {
             TypeKind::Array(_) => array::compare(a, b),
             TypeKind::Jsonb => jsonb::compare(a, b),
             TypeKind::Bpchar => bpchar_trim(a).cmp(bpchar_trim(b)),
+            TypeKind::Bit | TypeKind::Varbit => Bits::of(a).cmp(&Bits::of(b)),
             _ => a.cmp(b),
         }
     }
@@ -86,9 +88,10 @@ impl Column {
             (Values::U128(v), TypeKind::TimeTz) => Datum::TimeTz(TimeTz::from_key(v[i])),
             (Values::U128(v), _) => Datum::Uuid(v[i].to_be_bytes()),
             (Values::Bytes { .. }, TypeKind::Bytea) => Datum::Bytea(self.values.bytes(i).into()),
-            (Values::Bytes { .. }, k @ (TypeKind::Inet | TypeKind::Cidr)) => {
-                Datum::Packed(k, self.values.bytes(i).into())
-            }
+            (
+                Values::Bytes { .. },
+                k @ (TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit),
+            ) => Datum::Packed(k, self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Array(_)) => Datum::Array(self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Jsonb) => Datum::Jsonb(self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Json) => {

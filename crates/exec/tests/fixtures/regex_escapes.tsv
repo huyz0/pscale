@@ -999,3 +999,36 @@ SELECT CAST(similar_to_escape(CAST('.[^]#\\"[[:alpha:]]_[[:alpha:]]#"'::text AS 
 SELECT CAST(similar_to_escape(CAST('\\"é[^]a'::text AS text)) AS text)	^(?:){1,1}?(é[^]a)$
 SELECT CAST(similar_to_escape(CAST('\\^_'::text AS text)) AS text)	^(?:\\^.)$
 SELECT CAST(similar_to_escape(CAST('|[^]){2}%_'::text AS text)) AS text)	^(?:|[^]){2}%_)$
+SELECT CAST(similar_to_escape(CAST('[é]%]_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[é].*].)$
+SELECT CAST(similar_to_escape(CAST('[é]%]_'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[\\]%].)$
+SELECT CAST(similar_to_escape(CAST('[é]%]_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:[é]%].)$
+SELECT CAST(similar_to_escape(CAST('[日]%]_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[日].*].)$
+SELECT CAST(similar_to_escape(CAST('[日]%]_'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[日]%].)$
+SELECT CAST(similar_to_escape(CAST('[日]%]_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:[\\]%].)$
+SELECT CAST(similar_to_escape(CAST('[é日]%]_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[é日].*].)$
+SELECT CAST(similar_to_escape(CAST('[é日]%]_'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[\\日]%].)$
+SELECT CAST(similar_to_escape(CAST('[é日]%]_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:[é\\]%].)$
+SELECT CAST(similar_to_escape(CAST('[#]%]_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[\\]%].)$
+SELECT CAST(similar_to_escape(CAST('[#]%]_'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[#].*].)$
+SELECT CAST(similar_to_escape(CAST('[#]%]_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:[#].*].)$
+SELECT CAST(similar_to_escape(CAST('[#日]%]_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[\\日].*].)$
+SELECT CAST(similar_to_escape(CAST('[#日]%]_'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[#日].*].)$
+SELECT CAST(similar_to_escape(CAST('[#日]%]_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:[#\\]%].)$
+SELECT CAST(similar_to_escape(CAST('[^日]%]_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[^日].*].)$
+SELECT CAST(similar_to_escape(CAST('[^日]%]_'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[^日]%].)$
+SELECT CAST(similar_to_escape(CAST('[^日]%]_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:[^\\]%].)$
+SELECT CAST(similar_to_escape(CAST('[^é日]%]_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[^é日].*].)$
+SELECT CAST(similar_to_escape(CAST('[^é日]%]_'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[^\\日]%].)$
+SELECT CAST(similar_to_escape(CAST('[^é日]%]_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:[^é\\]%].)$
+SELECT CAST(similar_to_escape(CAST('[^#é]%]_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[^\\é].*].)$
+SELECT CAST(similar_to_escape(CAST('[^#é]%]_'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[^#\\]%].)$
+SELECT CAST(similar_to_escape(CAST('[^#é]%]_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:[^#é].*].)$
+SELECT CAST(similar_to_escape(CAST('[éa]%]_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[éa].*].)$
+SELECT CAST(similar_to_escape(CAST('[éa]%]_'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[\\a].*].)$
+SELECT CAST(similar_to_escape(CAST('[éa]%]_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:[éa].*].)$
+SELECT CAST(similar_to_escape(CAST('[日^]%]_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[日^].*].)$
+SELECT CAST(similar_to_escape(CAST('[日^]%]_'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[日^]%].)$
+SELECT CAST(similar_to_escape(CAST('[日^]%]_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:[\\^].*].)$
+SELECT CAST(similar_to_escape(CAST('[a]%]_'::text AS text), CAST('#'::text AS text)) AS text)	^(?:[a].*].)$
+SELECT CAST(similar_to_escape(CAST('[a]%]_'::text AS text), CAST('é'::text AS text)) AS text)	^(?:[a].*].)$
+SELECT CAST(similar_to_escape(CAST('[a]%]_'::text AS text), CAST('日'::text AS text)) AS text)	^(?:[a].*].)$

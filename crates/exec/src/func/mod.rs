@@ -4,6 +4,7 @@
 //! planned.
 
 mod any;
+mod bits;
 mod bytea;
 mod cell;
 pub(crate) mod concat;
@@ -137,6 +138,7 @@ static TABLES: &[&[Entry]] = &[
     escapes::NULLABLE,
     regex::TABLE,
     net::TABLE,
+    bits::TABLE,
 ];
 
 /// Whether a value of kind `given` is passed as `declared` without a cast.
@@ -144,6 +146,10 @@ fn passes(given: TypeKind, declared: TypeKind) -> bool {
     given == declared
         || (given == TypeKind::Varchar && declared == TypeKind::Text)
         || (given == TypeKind::Cidr && declared == TypeKind::Inet)
+        || matches!(
+            (given, declared),
+            (TypeKind::Bit, TypeKind::Varbit) | (TypeKind::Varbit, TypeKind::Bit)
+        )
 }
 
 impl Func {
@@ -167,9 +173,17 @@ impl Func {
     pub(crate) fn casting(from: TypeKind, to: TypeKind) -> Option<Func> {
         let oid = match from {
             TypeKind::Jsonb => json::cast(to),
-            _ => zoned::cast(from, to).or_else(|| net::cast(from, to)),
+            _ => zoned::cast(from, to)
+                .or_else(|| net::cast(from, to))
+                .or_else(|| bits::cast(from, to)),
         };
         oid.and_then(Func::by_oid)
+    }
+
+    /// The function that cuts or fills up a `bit` or `bit varying` to its
+    /// type's length, given that and whether the cast is explicit.
+    pub(crate) fn lengthening(kind: TypeKind) -> Option<Func> {
+        bits::length(kind).and_then(Func::by_oid)
     }
 
     /// The function that rounds a date or time type to a typmod.

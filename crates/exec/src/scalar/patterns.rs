@@ -311,6 +311,27 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_pattern_counts_what_it_takes() {
+        let budget = MemoryBudget::new(64 << 20);
+        let patterns = Patterns::new(None);
+        let env = Env {
+            budget: Some(&budget),
+            patterns: Some(&patterns),
+            ..Env::default()
+        };
+        // Its automaton grows with what it reads.
+        for s in ["x", "abcab", "the quick brown fox 123 jumps"] {
+            eval_row(&matches(s, "([a-z]+) ([0-9]+)"), &[], &env).unwrap();
+            let kept = patterns.kept.borrow();
+            let one = &kept.all[0];
+            let spans = 3 * size_of::<Option<Span>>();
+            let takes = one.pattern.len() + spans + one.regex.size();
+            assert_eq!(one.held.as_ref().unwrap().bytes(), takes);
+            assert_eq!(budget.used(), takes);
+        }
+    }
+
+    #[test]
     fn as_many_as_postgres_keeps_are_kept() {
         let budget = MemoryBudget::new(64 << 20);
         let patterns = Patterns::new(None);

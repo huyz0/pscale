@@ -73,6 +73,7 @@ pub fn elements(kind: TypeKind) -> [&'static str; 5] {
             "80:00:00:00:00:00:00:00",
             "00:00:00:00:00:00:00:01",
         ],
+        TypeKind::Bit | TypeKind::Varbit => ["", "0", "01", "00000000", "000000000"],
         other => unreachable!("no elements of {other:?}"),
     }
 }

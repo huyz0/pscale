@@ -1823,3 +1823,155 @@ SELECT CAST((CAST('{{{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00"},{"00:
 SELECT CAST((CAST('{"80:00:00:00:00:00:00:00",NULL,"08:00:2b:ff:fe:01:02:03","08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:01"}'::text AS macaddr8[]))['1'::integer:][:] AS text)	{}
 SELECT CAST((CAST('{"08:00:2b:ff:fe:01:02:03","00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['1'::integer] AS text)	08:00:2b:ff:fe:01:02:03
 SELECT CAST((CAST('{"ff:ff:ff:ff:ff:ff:ff:ff","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]))['-1'::integer:'1'::integer] AS text)	{ff:ff:ff:ff:ff:ff:ff:ff}
+SELECT CAST(ARRAY[]::"bit"[] AS text)	{}
+SELECT CAST(ARRAY[]::"bit"[] AS text)	{}
+SELECT CAST(ARRAY[CAST('01'::text AS "bit")]::"bit"[] AS text)	{01}
+SELECT CAST(ARRAY[CAST('[0:1]={"0","01"}'::text AS "bit"[])]::"bit"[] AS text)	[1:1][0:1]={{0,01}}
+SELECT CAST(ARRAY[CAST('0'::text AS "bit"), NULL::"bit"]::"bit"[] AS text)	{0,NULL}
+SELECT CAST(ARRAY[CAST('{"","0","01"}'::text AS "bit"[]), CAST('{"","0","01"}'::text AS "bit"[])]::"bit"[] AS text)	{{"",0,01},{"",0,01}}
+SELECT CAST(ARRAY[CAST(''::text AS "bit"), NULL::"bit", CAST('000000000'::text AS "bit")]::"bit"[] AS text)	{"",NULL,000000000}
+SELECT CAST(ARRAY[CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS "bit"[]), CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS "bit"[]), CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS "bit"[])]::"bit"[] AS text)	{{000000000,00000000,01,0,"","",0,01,00000000,000000000,NULL,0,01},{000000000,00000000,01,0,"","",0,01,00000000,000000000,NULL,0,01},{000000000,00000000,01,0,"","",0,01,00000000,000000000,NULL,0,01}}
+SELECT CAST(ARRAY[CAST('01'::text AS "bit"), CAST('00000000'::text AS "bit"), CAST('00000000'::text AS "bit"), CAST('01'::text AS "bit")]::"bit"[] AS text)	{01,00000000,00000000,01}
+SELECT CAST(ARRAY[]::"bit"[] AS text)	{}
+SELECT CAST(ARRAY[CAST('00000000'::text AS "bit"), CAST('0'::text AS "bit"), NULL::"bit", CAST('01'::text AS "bit"), CAST('0'::text AS "bit")]::"bit"[] AS text)	{00000000,0,NULL,01,0}
+SELECT CAST(ARRAY[CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS "bit"[])]::"bit"[] AS text)	{{000000000,00000000,01,0,"","",0,01,00000000,000000000,NULL,0,01}}
+SELECT CAST(ARRAY[CAST(''::text AS "bit"), NULL::"bit", CAST(''::text AS "bit"), CAST('000000000'::text AS "bit"), CAST('01'::text AS "bit"), CAST('0'::text AS "bit")]::"bit"[] AS text)	{"",NULL,"",000000000,01,0}
+SELECT CAST(ARRAY[CAST('{}'::text AS "bit"[]), CAST('{}'::text AS "bit"[])]::"bit"[] AS text)	{}
+SELECT CAST(ARRAY[CAST('01'::text AS "bit"), CAST(''::text AS "bit"), NULL::"bit", CAST('0'::text AS "bit"), NULL::"bit", NULL::"bit", CAST('01'::text AS "bit")]::"bit"[] AS text)	{01,"",NULL,0,NULL,NULL,01}
+SELECT CAST(ARRAY[CAST('[-2:0]={"",NULL,"0"}'::text AS "bit"[]), CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS "bit"[]), CAST('{{"","0"},{"01","00000000"}}'::text AS "bit"[])]::"bit"[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST((CAST('{NULL}'::text AS "bit"[]))['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{""}'::text AS "bit"[]))[:] AS text)	{""}
+SELECT CAST((CAST('{{""},{"0"}}'::text AS "bit"[]))['-2'::integer]['1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"","0"},{"0","01"}},{{"01","00000000"},{NULL,""}}}'::text AS "bit"[]))['1'::integer:'-2'::integer]['1'::integer:]['0'::integer:] AS text)	{}
+SELECT CAST((CAST('[-2:0]={"",NULL,"0"}'::text AS "bit"[]))['3'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"",NULL}}'::text AS "bit"[]))[:'3'::integer]['-2'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS "bit"[]))[NULL::integer]['0'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"","0"},{"01","00000000"}}'::text AS "bit"[]))['1'::integer:NULL::integer]['1'::integer:][:'-2'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"",NULL,"0"}'::text AS "bit"[]))['1'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS "bit"[]))[:][:'2'::integer] AS text)	{}
+SELECT CAST((CAST('{""}'::text AS "bit"[]))['-1'::integer]['1'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"","0"},{"01","000000000"}}'::text AS "bit"[]))['0'::integer:'-1'::integer]['0'::integer:]['-2'::integer:] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS "bit"[]))['0'::integer] AS text)	\\N
+SELECT CAST((CAST('[-2:0]={"",NULL,"0"}'::text AS "bit"[]))['0'::integer:'0'::integer] AS text)	{0}
+SELECT CAST((CAST('{}'::text AS "bit"[]))['3'::integer]['1'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{{"","0"},{"0","01"}},{{"01","00000000"},{NULL,""}}}'::text AS "bit"[]))['1'::integer:]['-2'::integer:][:] AS text)	{{{"",0},{0,01}},{{01,00000000},{NULL,""}}}
+SELECT CAST((CAST('{""}'::text AS "bit"[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{""}'::text AS "bit"[]))['1'::integer:] AS text)	{""}
+SELECT CAST((CAST('{{"",NULL}}'::text AS "bit"[]))['2'::integer]['1'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('[2:3][-1:0]={{"","0"},{"01","000000000"}}'::text AS "bit"[]))['0'::integer:][:'1'::integer][:] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS "bit"[]))['-1'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS "bit"[]))['-1'::integer:'-1'::integer]['-1'::integer:] AS text)	{}
+SELECT CAST((CAST('{"00000000",NULL,"","","000000000"}'::text AS "bit"[]))['-2'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS "bit"[]))['-1'::integer:'-2'::integer][:'2'::integer] AS text)	{}
+SELECT CAST((CAST('{"01","01"}'::text AS "bit"[]))['-1'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((NULL::"bit"[])[:][:'2'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS "bit"[]))['1'::integer]['0'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"","0"},{"01","00000000"}}'::text AS "bit"[]))[:'1'::integer]['-1'::integer:'0'::integer]['-1'::integer:] AS text)	{}
+SELECT CAST((CAST('{"","0","01"}'::text AS "bit"[]))['2'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"0","01"}'::text AS "bit"[]))[:'2'::integer]['1'::integer:] AS text)	{}
+SELECT CAST((CAST('{NULL}'::text AS "bit"[]))['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS "bit"[]))[:'1'::integer] AS text)	{NULL}
+SELECT CAST((CAST('{{{"","0"},{"0","01"}},{{"01","00000000"},{NULL,""}}}'::text AS "bit"[]))['-2'::integer]['-2'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"",NULL}}'::text AS "bit"[]))[:]['-2'::integer:'-2'::integer][:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('{{"","0"},{"01","00000000"}}'::text AS "bit"[]))['3'::integer]['1'::integer][NULL::integer] AS text)	\\N
+SELECT CAST((CAST('{"00000000",NULL,"","","000000000"}'::text AS "bit"[]))[:]['0'::integer:'1'::integer]['1'::integer:NULL::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"0","01"}'::text AS "bit"[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"","0","01"}'::text AS "bit"[]))['-2'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('{{""},{"0"}}'::text AS "bit"[]))['-2'::integer]['0'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"01","01"}'::text AS "bit"[]))[:'-2'::integer][:][:'1'::integer] AS text)	{}
+SELECT CAST((CAST('[-2:0]={"",NULL,"0"}'::text AS "bit"[]))['0'::integer] AS text)	0
+SELECT CAST((NULL::"bit"[])['1'::integer:] AS text)	\\N
+SELECT CAST((CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS "bit"[]))['0'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"0","01"}'::text AS "bit"[]))[:] AS text)	{0,01}
+SELECT CAST((CAST('{}'::text AS "bit"[]))['1'::integer]['2'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS "bit"[]))['1'::integer:'1'::integer][:]['0'::integer:'-2'::integer] AS text)	{}
+SELECT CAST((CAST('{}'::text AS "bit"[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"","0","01"}'::text AS "bit"[]))['0'::integer:] AS text)	{"",0,01}
+SELECT CAST((CAST('{{"","0"},{"01","00000000"}}'::text AS "bit"[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"",NULL}}'::text AS "bit"[]))['0'::integer:'3'::integer] AS text)	{{"",NULL}}
+SELECT CAST((CAST('{}'::text AS "bit"[]))['3'::integer]['-1'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"","0"},{"01","00000000"}}'::text AS "bit"[]))['-2'::integer:'3'::integer][:'-1'::integer][:'1'::integer] AS text)	{}
+SELECT CAST((NULL::"bit"[])['1'::integer]['1'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"01","01"}'::text AS "bit"[]))['1'::integer:'1'::integer]['-1'::integer:][:] AS text)	{}
+SELECT CAST((CAST('{{""},{"0"}}'::text AS "bit"[]))['-1'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{""},{"0"}}'::text AS "bit"[]))['0'::integer:]['-1'::integer:] AS text)	{{""},{0}}
+SELECT CAST((CAST('[-2:0]={"",NULL,"0"}'::text AS "bit"[]))['0'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((NULL::"bit"[])[:]['1'::integer:] AS text)	\\N
+SELECT CAST((CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS "bit"[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"0","01"}'::text AS "bit"[]))['-1'::integer:'-1'::integer] AS text)	{}
+SELECT CAST(ARRAY[]::bit varying[] AS text)	{}
+SELECT CAST(ARRAY[]::bit varying[] AS text)	{}
+SELECT CAST(ARRAY[CAST('0'::text AS bit varying)]::bit varying[] AS text)	{0}
+SELECT CAST(ARRAY[CAST('{{{"","0"},{"0","01"}},{{"01","00000000"},{NULL,""}}}'::text AS bit varying[])]::bit varying[] AS text)	{{{{"",0},{0,01}},{{01,00000000},{NULL,""}}}}
+SELECT CAST(ARRAY[CAST('0'::text AS bit varying), CAST('000000000'::text AS bit varying)]::bit varying[] AS text)	{0,000000000}
+SELECT CAST(ARRAY[CAST('{}'::text AS bit varying[]), NULL::bit varying[]]::bit varying[] AS text)	{}
+SELECT CAST(ARRAY[CAST('01'::text AS bit varying), CAST('01'::text AS bit varying), NULL::bit varying]::bit varying[] AS text)	{01,01,NULL}
+SELECT CAST(ARRAY[CAST('{{""},{"0"}}'::text AS bit varying[]), CAST('{{{"","0"},{"0","01"}},{{"01","00000000"},{NULL,""}}}'::text AS bit varying[]), CAST('{{""},{"0"}}'::text AS bit varying[])]::bit varying[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST(ARRAY[CAST('000000000'::text AS bit varying), NULL::bit varying, CAST('0'::text AS bit varying), CAST('01'::text AS bit varying)]::bit varying[] AS text)	{000000000,NULL,0,01}
+SELECT CAST(ARRAY[]::bit varying[] AS text)	{}
+SELECT CAST(ARRAY[CAST(''::text AS bit varying), CAST(''::text AS bit varying), CAST('00000000'::text AS bit varying), CAST(''::text AS bit varying), CAST(''::text AS bit varying)]::bit varying[] AS text)	{"","",00000000,"",""}
+SELECT CAST(ARRAY[CAST('[-2:0]={"",NULL,"0"}'::text AS bit varying[])]::bit varying[] AS text)	[1:1][-2:0]={{"",NULL,0}}
+SELECT CAST(ARRAY[CAST(''::text AS bit varying), CAST(''::text AS bit varying), CAST('000000000'::text AS bit varying), NULL::bit varying, CAST('000000000'::text AS bit varying), NULL::bit varying]::bit varying[] AS text)	{"","",000000000,NULL,000000000,NULL}
+SELECT CAST(ARRAY[CAST('{{"",NULL}}'::text AS bit varying[]), CAST('{{"",NULL}}'::text AS bit varying[])]::bit varying[] AS text)	{{{"",NULL}},{{"",NULL}}}
+SELECT CAST(ARRAY[CAST('00000000'::text AS bit varying), CAST('000000000'::text AS bit varying), CAST('000000000'::text AS bit varying), CAST('0'::text AS bit varying), CAST('00000000'::text AS bit varying), CAST('00000000'::text AS bit varying), CAST('00000000'::text AS bit varying)]::bit varying[] AS text)	{00000000,000000000,000000000,0,00000000,00000000,00000000}
+SELECT CAST(ARRAY[CAST('{{""},{"0"}}'::text AS bit varying[]), CAST('{}'::text AS bit varying[]), CAST('{{""},{"0"}}'::text AS bit varying[])]::bit varying[] AS text)	ERROR 2202E multidimensional arrays must have array expressions with matching dimensions
+SELECT CAST((CAST('[-2:0]={"",NULL,"0"}'::text AS bit varying[]))['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS bit varying[]))[:'3'::integer] AS text)	{NULL}
+SELECT CAST((CAST('{"01","01"}'::text AS bit varying[]))['2'::integer]['1'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"0","01"}'::text AS bit varying[]))[:'2'::integer]['-2'::integer:][:'0'::integer] AS text)	{}
+SELECT CAST((CAST('{{"","0"},{"01","00000000"}}'::text AS bit varying[]))['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS bit varying[]))[:] AS text)	{000000000,00000000,01,0,"","",0,01,00000000,000000000,NULL,0,01}
+SELECT CAST((CAST('{}'::text AS bit varying[]))['-1'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS bit varying[]))[:'-1'::integer]['-2'::integer:'-2'::integer] AS text)	{}
+SELECT CAST((CAST('{{"",NULL}}'::text AS bit varying[]))['-2'::integer]['3'::integer]['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{""}'::text AS bit varying[]))['-2'::integer:]['-2'::integer:'3'::integer][:] AS text)	{}
+SELECT CAST((CAST('[0:1]={"0","01"}'::text AS bit varying[]))['3'::integer]['-2'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS bit varying[]))['-1'::integer:'3'::integer]['-2'::integer:'-2'::integer]['0'::integer:] AS text)	{}
+SELECT CAST((CAST('{{{"","0"},{"0","01"}},{{"01","00000000"},{NULL,""}}}'::text AS bit varying[]))['2'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{"01","01"}'::text AS bit varying[]))['1'::integer:'2'::integer][:] AS text)	{}
+SELECT CAST((NULL::bit varying[])['0'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS bit varying[]))['1'::integer:] AS text)	{NULL}
+SELECT CAST((CAST('{{"",NULL}}'::text AS bit varying[]))['-2'::integer]['0'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"01","01"}'::text AS bit varying[]))['-2'::integer:][:'0'::integer][:'2'::integer] AS text)	{}
+SELECT CAST((CAST('{{{"","0"},{"0","01"}},{{"01","00000000"},{NULL,""}}}'::text AS bit varying[]))['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{NULL}'::text AS bit varying[]))[:'2'::integer] AS text)	{NULL}
+SELECT CAST((CAST('{{""},{"0"}}'::text AS bit varying[]))[NULL::integer]['0'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"","0"},{"01","00000000"}}'::text AS bit varying[]))[:NULL::integer]['-1'::integer:'0'::integer][:'-2'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"0","01"}'::text AS bit varying[]))['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"","0"},{"01","00000000"}}'::text AS bit varying[]))['-2'::integer:] AS text)	{{"",0},{01,00000000}}
+SELECT CAST((CAST('{"00000000",NULL,"","","000000000"}'::text AS bit varying[]))['2'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((NULL::bit varying[])[:][:] AS text)	\\N
+SELECT CAST((CAST('{""}'::text AS bit varying[]))['2'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((NULL::bit varying[])[:'2'::integer][:] AS text)	\\N
+SELECT CAST((CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS bit varying[]))['1'::integer] AS text)	000000000
+SELECT CAST((CAST('{}'::text AS bit varying[]))[:'1'::integer] AS text)	{}
+SELECT CAST((CAST('[2:3][-1:0]={{"","0"},{"01","000000000"}}'::text AS bit varying[]))['2'::integer]['0'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS bit varying[]))['-2'::integer:][:][:] AS text)	{}
+SELECT CAST((NULL::bit varying[])['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"","0"},{"01","00000000"}}'::text AS bit varying[]))['1'::integer:] AS text)	{{"",0},{01,00000000}}
+SELECT CAST((CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS bit varying[]))['3'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('[0:1]={"0","01"}'::text AS bit varying[]))['0'::integer:][:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('{"00000000",NULL,"","","000000000"}'::text AS bit varying[]))['3'::integer]['3'::integer] AS text)	\\N
+SELECT CAST((CAST('{""}'::text AS bit varying[]))['1'::integer:][:] AS text)	{}
+SELECT CAST((CAST('{"","0","01"}'::text AS bit varying[]))['3'::integer]['1'::integer] AS text)	\\N
+SELECT CAST((NULL::bit varying[])[:'3'::integer][:'1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{""},{"0"}}'::text AS bit varying[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{""}'::text AS bit varying[]))[:] AS text)	{""}
+SELECT CAST((CAST('{""}'::text AS bit varying[]))['-2'::integer]['3'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"",NULL}}'::text AS bit varying[]))[:'-2'::integer]['1'::integer:'3'::integer][:] AS text)	{}
+SELECT CAST((CAST('{{""},{"0"}}'::text AS bit varying[]))['1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS bit varying[]))['-2'::integer:'1'::integer] AS text)	{000000000}
+SELECT CAST((CAST('[-2:0]={"",NULL,"0"}'::text AS bit varying[]))['3'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{}'::text AS bit varying[]))['1'::integer:'3'::integer][:] AS text)	{}
+SELECT CAST((CAST('[0:1]={"0","01"}'::text AS bit varying[]))['0'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{{""},{"0"}}'::text AS bit varying[]))[:][:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('[2:3][-1:0]={{"","0"},{"01","000000000"}}'::text AS bit varying[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS bit varying[]))['0'::integer:] AS text)	{000000000,00000000,01,0,"","",0,01,00000000,000000000,NULL,0,01}
+SELECT CAST((CAST('{"01","01"}'::text AS bit varying[]))['-1'::integer]['-2'::integer] AS text)	\\N
+SELECT CAST((NULL::bit varying[])['-1'::integer:'-1'::integer]['1'::integer:'-2'::integer] AS text)	\\N
+SELECT CAST((CAST('{"01","01"}'::text AS bit varying[]))['2'::integer]['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"01","01"}'::text AS bit varying[]))['-1'::integer:'2'::integer]['0'::integer:] AS text)	{}
+SELECT CAST((CAST('[-2:0]={"",NULL,"0"}'::text AS bit varying[]))['-1'::integer] AS text)	\\N
+SELECT CAST((CAST('{"01","01"}'::text AS bit varying[]))['-1'::integer:'-1'::integer] AS text)	{}
+SELECT CAST((CAST('[-2:0]={"",NULL,"0"}'::text AS bit varying[]))[NULL::integer]['3'::integer]['2'::integer] AS text)	\\N
+SELECT CAST((CAST('{{"",NULL}}'::text AS bit varying[]))[:NULL::integer][:]['-1'::integer:'2'::integer] AS text)	\\N

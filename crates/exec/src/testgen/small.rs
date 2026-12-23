@@ -1,0 +1,45 @@
+//! Random addresses, bit strings and the other small types.
+
+use super::Rng;
+use crate::scalar::bits_made::Writer;
+use crate::scalar::net::Net;
+use crate::types::{Datum, TypeKind};
+
+/// A value of `kind`, often one of those at an edge.
+pub(super) fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
+    match kind {
+        TypeKind::Inet | TypeKind::Cidr => {
+            let v6 = rng.chance(3);
+            let width = if v6 { 128 } else { 32 };
+            let addr = u128::from(rng.pick(&[0u32, 0x0A00_0000, 0x0A80_0001, u32::MAX])) << 96;
+            let net = Net {
+                v6,
+                bits: rng.pick(&[0, 8, 9, 24, width]),
+                addr: addr | u128::from(v6),
+            };
+            match kind {
+                TypeKind::Cidr => net.network().datum(kind),
+                _ => net.datum(kind),
+            }
+        }
+        // Many that differ in how many zeros they end in.
+        TypeKind::Bit | TypeKind::Varbit => {
+            let mut b = Vec::new();
+            let n = rng.pick(&[0usize, 1, 3, 7, 8, 9, 64, 65]);
+            let v = rng.pick(&[0i64, -1, 1 << 62, 0x5A5A_5A5A_5A5A_5A5A]);
+            let mut w = Writer::new(&mut b);
+            w.bits(&v.to_be_bytes(), 0, n);
+            w.end();
+            Datum::Packed(kind, b.into())
+        }
+        TypeKind::Macaddr => Datum::Word(
+            kind,
+            rng.pick(&[0, 1, 0x0800_2B01_0203, 3 << 46, (1 << 48) - 1]),
+        ),
+        TypeKind::Macaddr8 => Datum::Word(
+            kind,
+            rng.pick(&[0, -1, i64::MIN, i64::MAX, 0x0800_2BFF_FE01_0203]),
+        ),
+        _ => unreachable!("{kind:?} is made elsewhere"),
+    }
+}

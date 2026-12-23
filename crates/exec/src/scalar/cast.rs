@@ -1,11 +1,12 @@
 //! Casts on single values: `CAST`, the assignment cast, and the types'
 //! input functions.
 
+use super::bits::Bits;
 use super::eval::Env;
 use super::net::Net;
 use super::ops::{float_overflow, float_underflow, int_out_of_range, int_value, make_int, to_text};
 use super::{
-    array, bytes, datetime, interval_in, json,
+    array, bits, bytes, datetime, interval_in, json,
     jsonpath::{jsonpath_in, jsonpath_out},
     mac, numeric, text, time, timestamptz,
 };
@@ -15,7 +16,7 @@ use crate::types::array::ArrayRef;
 use crate::types::{Datum, Numeric, SqlType, TypeKind};
 
 /// The assignment cast of a non-null value to a column of type `to`.
-/// Differs from [`cast`] only for `varchar(n)`, `char(n)` and arrays of them: Postgres's
+/// Differs from [`cast`] only for `varchar(n)`, `char(n)`, `bit(n)`, `varbit(n)` and arrays of them: Postgres's
 /// `varchar(.., isExplicit = false)` and `bpchar(.., isExplicit = false)`
 /// raise `22001` where a non-space follows the first `n` characters, and
 /// drop trailing spaces otherwise.
@@ -35,8 +36,18 @@ pub fn assign_cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
             let cut = length_excess(s.as_bytes(), to)?.unwrap_or(s.len());
             Datum::Bpchar(bpchar_pad(&s[..cut], to.max_chars().unwrap_or(0)))
         }
-        other => other,
+        other => lengthened(other, to, false, env)?,
     })
+}
+
+/// A `bit` or `bit varying` of the length of its type, if that has one.
+fn lengthened(d: Datum, to: SqlType, explicit: bool, env: &Env<'_>) -> Result<Datum> {
+    match Func::lengthening(to.kind) {
+        Some(f) if to.typmod > 0 => {
+            f.call(&[d, Datum::Int4(to.typmod), Datum::Bool(explicit)], env)
+        }
+        _ => Ok(d),
+    }
 }
 
 /// Where an assignment to `varchar(n)` or `char(n)` cuts `b`, `None` when
@@ -92,6 +103,9 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
                 }
                 Datum::Jsonb(b) => json::jsonb_out(b, env.budget, &mut s)?,
                 Datum::JsonPath(p) => jsonpath_out(p.as_bytes(), env.budget, &mut s)?,
+                Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => {
+                    Bits::of(b).print(env.budget, &mut s)?;
+                }
                 _ => to_text(d, env.style, &mut s),
             }
             if let Some(n) = to.max_chars()
@@ -118,6 +132,19 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
             cast(&f.call(std::slice::from_ref(d), env)?, to, env)?
         }
         (Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s), _) => parse(s, to, env)?,
+        (Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b), TypeKind::Bit | TypeKind::Varbit) => {
+            lengthened(Datum::Packed(k, b.clone()), to, true, env)?
+        }
+        (Datum::Int4(_) | Datum::Int8(_), TypeKind::Bit)
+            if let Some(f) = d.kind().and_then(|from| Func::casting(from, k)) =>
+        {
+            f.call(&[d.clone(), Datum::Int4(to.typmod)], env)?
+        }
+        (Datum::Packed(TypeKind::Bit, _), TypeKind::Int4 | TypeKind::Int8)
+            if let Some(f) = Func::casting(TypeKind::Bit, k) =>
+        {
+            f.call(std::slice::from_ref(d), env)?
+        }
         (Datum::Array(_), TypeKind::Array(_)) => {
             array::cast(d, to.element().unwrap_or(to), env, cast)?
         }
@@ -253,6 +280,11 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         TypeKind::Oid => Datum::Oid(bytes::parse_oid(s)?),
         TypeKind::Macaddr => Datum::Word(to.kind, mac::parse(s)? as i64),
         TypeKind::Macaddr8 => Datum::Word(to.kind, mac::wide_key(mac::parse8(s)?)),
+        TypeKind::Bit | TypeKind::Varbit => {
+            let mut out = Vec::new();
+            bits::parse(s, &mut out)?;
+            lengthened(Datum::Packed(to.kind, out.into()), to, true, env)?
+        }
         TypeKind::Inet | TypeKind::Cidr => Net::parse(s, to.kind)?.datum(to.kind),
         TypeKind::Numeric => {
             let n = numeric::parse(s)?;

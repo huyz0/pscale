@@ -137,6 +137,10 @@ kinds! {
     Macaddr "macaddr" 829 1040 6;
     /// `macaddr8`.
     Macaddr8 "macaddr8" 774 775 8;
+    /// `bit`.
+    Bit "bit" 1560 1561 -1;
+    /// `bit varying`.
+    Varbit "bit varying" 1562 1563 -1;
     /// `void`, what a function without a result returns: an empty string.
     Void "void" 2278 0 4;
 }

@@ -99,11 +99,12 @@ impl Out<'_> {
             jsonpath_out(p.as_bytes(), self.room.budget(), &mut text)?;
             return f(self, text.as_bytes());
         }
-        // Only a `bytea` prints as something long; it is there twice, for as
-        // long as this takes.
-        let each = match style.bytea {
-            ByteaOutput::Hex => 2,
-            ByteaOutput::Escape => 4,
+        // Only a `bytea` and a bit string print as something long; it is there
+        // twice, for as long as this takes.
+        let each = match (d, style.bytea) {
+            (Datum::Packed(TypeKind::Bit | TypeKind::Varbit, _), _) => 8,
+            (_, ByteaOutput::Hex) => 2,
+            (_, ByteaOutput::Escape) => 4,
         };
         let long = each * d.bytes().map_or(0, <[u8]>::len);
         self.reserve(long)?;

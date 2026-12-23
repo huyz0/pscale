@@ -2716,6 +2716,12 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   many bits it has, and the host's bits if any is set, so 6 to 10 bytes for IPv4 and 18 to 34 for IPv6. A
   comparison, a sort key and a group key are then the comparison of bytes that strings have already. `macaddr` and
   `macaddr8` are numbers in the 64-bit column that `bigint` uses, the second with its highest bit flipped.
+- **A `bit` or `bit varying` is its bits and then a byte that says how many of the last ones are unused.** Equal
+  values are equal bytes, so hashing and `=` are those of strings; the order is that of the bits' bytes and then of
+  the lengths, which one comparison of all bytes would not give, so sorting has its own. An index key is the bits as
+  a `bytea`'s, and then a byte that grows with the bits used of the last. `bit(n)` is made of a number in one step,
+  as Postgres does: by way of `bit(1)` all but its last bit would be lost. The search of `position`
+  takes time in proportion to both lengths (Postgres's takes their product), since nothing ends one once it began.
 - **`width_bucket` over an array of `macaddr` or `timetz` counts as it does for other types.** Postgres 17's steps
   over their 6 and 12 bytes without the bytes that align them, and so compares garbage from the second value on.
 - **`type(value)` is a cast where Postgres makes it one:** the name is a type's, no function takes just that

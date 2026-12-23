@@ -2,9 +2,10 @@
 
 use pscale_catalog::{Violation, key_text};
 use pscale_exec::scalar::array;
+use pscale_exec::scalar::bits::Bits;
 use pscale_exec::scalar::ops::output;
-use pscale_exec::types::Datum;
 use pscale_exec::types::array::ArrayRef;
+use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::{SqlError, SqlState};
 
 use super::Target;
@@ -88,6 +89,9 @@ impl Target<'_> {
                     ArrayRef::new(b)
                         .iter()
                         .for_each(|a| array::output(a, &self.st.style, 64, &mut one));
+                }
+                Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => {
+                    Bits::of(b).first(65).write(&mut one);
                 }
                 v => output(v, &self.st.style, &mut one),
             }

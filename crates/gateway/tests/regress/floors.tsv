@@ -3,6 +3,7 @@
 # refused itself and now runs over what an earlier one left: note it when they do.
 aggregates	282	86
 arrays	287	141
+bit	120	0
 boolean	93	0
 case	44	13
 char	9	10

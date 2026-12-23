@@ -59,7 +59,7 @@ impl State {
                 }
                 (n[0], sx[0], sxx[0]) = (a, b, q);
             }
-            State::Pick(p) if p.set.len() == 1 && p.func != AggFunc::AnyValue => {
+            State::Pick(p) if p.set.len() == 1 && matches!(p.func, AggFunc::Min | AggFunc::Max) => {
                 // A tie keeps the newer value, as in `update`.
                 let max = p.func == AggFunc::Max;
                 let keep = |o: std::cmp::Ordering| if max { o.is_ge() } else { o.is_le() };

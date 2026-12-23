@@ -3599,3 +3599,1015 @@ SELECT CAST(regexp_match(CAST('abcabcabc'::text AS text), CAST('('::text AS text
 SELECT CAST(regexp_match(CAST('a'::text AS text), CAST('[^a-z]'::text AS text), CAST('i'::text AS text)) AS text)	\\N
 SELECT CAST(regexp_match(CAST('a.b\\c"d'::text AS text), CAST('(z)|(a)'::text AS text), CAST('s'::text AS text)) AS text)	{NULL,a}
 SELECT CAST(regexp_match(CAST('abcabcabc'::text AS text), CAST('(z)|(a)'::text AS text), CAST('w'::text AS text)) AS text)	{NULL,a}
+SELECT CAST(texticregexeq(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(texticregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(texticregexeq(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(texticregexeq(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(texticregexeq(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(texticregexne(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(texticregexne(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(textregexeq(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(textregexeq(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(textregexne(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(textregexne(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexeq(CAST('abcabcabc'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('abcabcabc'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('abcabcabc'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('a b\nA B'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('a b\nA B'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('a b\nA B'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('a b\nA B'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('abcabcabc'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('abcabcabc'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('a b\nA B'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('a b\nA B'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('a b\nA B'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('a b\nA B'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexeq(CAST('a b\nA B'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('a b\nA B'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('abcabcabc'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('a b\nA B'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('abcabcabc'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('abcabcabc'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('abcabcabc'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('a b\nA B'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('a b\nA B'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('abcabcabc'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('abcabcabc'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('a b\nA B'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('a b\nA B'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('abcabcabc'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('abcabcabc'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('abcabcabc'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('a b\nA B'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('a b\nA B'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('a b\nA B'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('abcabcabc'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('a b\nA B'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('abcabcabc'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('abcabcabc'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('a b\nA B'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('abcabcabc'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('a b\nA B'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('abcabcabc'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('a b\nA B'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharicregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharicregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('abcabcabc'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('abcabcabc'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('abcabcabc'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('abcabcabc'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('abcabcabc'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('a b\nA B'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('a b\nA B'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('a b\nA B'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('abcabcabc'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('a b\nA B'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('abcabcabc'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('a b\nA B'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('a b\nA B'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('abcabcabc'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('a b\nA B'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('a b\nA B'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('abcabcabc'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('abcabcabc'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('foobarbequebaz'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('a b\nA B'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('a b\nA B'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexeq(CAST('abcabcabc'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('a b\nA B'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('a b\nA B'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('a b\nA B'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexne(CAST('a b\nA B'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexne(CAST('a b\nA B'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('a b\nA B'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('a b\nA B'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('a b\nA B'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('(b)(a)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('a b\nA B'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('(.)(\\w)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('([a-z])'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('foobarbequebaz'::text AS bpchar), CAST('a b # it'::text AS text)) AS text)	true
+SELECT CAST(bpcharregexne(CAST('abcabcabc'::text AS bpchar), CAST('(?:b)'::text AS text)) AS text)	false
+SELECT CAST(bpcharregexne(CAST('x=1;y=22;;z='::text AS bpchar), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST("substring"(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	b
+SELECT CAST("substring"(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST("substring"(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	b
+SELECT CAST("substring"(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	\\N
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	b
+SELECT CAST("substring"(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST("substring"(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text)) AS text)	\\N
+SELECT CAST("substring"(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST("substring"(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	f
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	a
+SELECT CAST("substring"(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	a
+SELECT CAST("substring"(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	\\N
+SELECT CAST("substring"(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	a
+SELECT CAST("substring"(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	b
+SELECT CAST("substring"(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	f
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	a
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	b
+SELECT CAST("substring"(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	b
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	b
+SELECT CAST("substring"(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	x
+SELECT CAST("substring"(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	b
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	a
+SELECT CAST("substring"(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	x
+SELECT CAST("substring"(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST("substring"(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	f
+SELECT CAST("substring"(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	f
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	b
+SELECT CAST("substring"(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	a
+SELECT CAST("substring"(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	f
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	b
+SELECT CAST("substring"(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	b
+SELECT CAST("substring"(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST("substring"(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	b
+SELECT CAST("substring"(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	x
+SELECT CAST("substring"(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	x
+SELECT CAST("substring"(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	b
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	2
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	14
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	4
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	4
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	2
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	2
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	1
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	2
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	1
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	9
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	2
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	7
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	14
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer)) AS text)	2
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer)) AS text)	14
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer)) AS text)	4
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('3'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer)) AS text)	1
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer)) AS text)	6
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer)) AS text)	1
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer)) AS text)	6
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer)) AS text)	8
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('2'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('3'::text AS integer)) AS text)	2
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer)) AS text)	3
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer)) AS text)	12
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer)) AS text)	1
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('x'::text AS text)) AS text)	4
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST(''::text AS text)) AS text)	2
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('xt'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST(''::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('x'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('i'::text AS text)) AS text)	2
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('i'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('x'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer), CAST(''::text AS text)) AS text)	2
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('xt'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST(''::text AS text)) AS text)	4
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer), CAST('x'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST(''::text AS text)) AS text)	14
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('3'::text AS integer), CAST('i'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer), CAST('xtn'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('x'::text AS text)) AS text)	7
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('x'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST(''::text AS text)) AS text)	7
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('3'::text AS integer), CAST(''::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('i'::text AS text)) AS text)	2
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('xt'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('2'::text AS integer), CAST('x'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST(''::text AS text)) AS text)	1
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST(''::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('xt'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('xt'::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST(''::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer), CAST(''::text AS text)) AS text)	2
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	2
+SELECT CAST(regexp_count(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST(''::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST(''::text AS text)) AS text)	6
+SELECT CAST(regexp_count(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('xt'::text AS text)) AS text)	3
+SELECT CAST(regexp_count(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer), CAST(''::text AS text)) AS text)	0
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('i'::text AS text)) AS text)	8
+SELECT CAST(regexp_count(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('x'::text AS text)) AS text)	4
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	2
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	1
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	3
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	2
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text)) AS text)	2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	4
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	1
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	4
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	4
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	1
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	1
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text)) AS text)	2
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	4
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	1
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	1
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	4
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	2
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	0
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	4
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	1
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	3
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	1
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	2
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	2
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	1
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text)) AS text)	4
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	4
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	1
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	4
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	1
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('2'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer)) AS text)	5
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('2'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer)) AS text)	5
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('3'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer)) AS text)	12
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	5
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer)) AS text)	7
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer)) AS text)	8
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	7
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	5
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer)) AS text)	6
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	5
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	6
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('3'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	13
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	5
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('3'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	6
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	6
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer), CAST('3'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	5
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('3'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('3'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('3'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer), CAST('3'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('3'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	5
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('3'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('3'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer), CAST('3'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer), CAST('2'::text AS integer)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('xt'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text)) AS text)	8
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text)) AS text)	5
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	6
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text)) AS text)	12
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('i'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('xt'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('xtn'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text)) AS text)	6
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST(''::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('xtn'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST(''::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('i'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('xtn'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text)) AS text)	4
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text)) AS text)	8
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text)) AS text)	9
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('i'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST('xt'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('x'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	8
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('x'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('xtn'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text)) AS text)	2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	8
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST(''::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST('i'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST(''::text AS text)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST('xtn'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text)) AS text)	4
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	6
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('xtn'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('xt'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('x'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST(''::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 3
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text)) AS text)	12
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('xtn'::text AS text)) AS text)	ERROR 22023 invalid value for parameter "endoption": 2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('0'::text AS integer), CAST('xtn'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('0'::text AS integer), CAST('xt'::text AS text), CAST('2'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text), CAST('1'::text AS integer)) AS text)	5
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text), CAST('2'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text), CAST('1'::text AS integer)) AS text)	6
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST('0'::text AS integer), CAST('xt'::text AS text), CAST('1'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST(''::text AS text), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('0'::text AS integer), CAST('x'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text), CAST('1'::text AS integer)) AS text)	6
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('0'::text AS integer), CAST('xtn'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('0'::text AS integer), CAST('i'::text AS text), CAST('1'::text AS integer)) AS text)	5
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('0'::text AS integer), CAST('xtn'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('0'::text AS integer), CAST('xtn'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('0'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	1
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('0'::text AS integer), CAST('x'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST('0'::text AS integer), CAST('xtn'::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('0'::text AS integer), CAST(''::text AS text), CAST('1'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('0'::text AS integer), CAST('xt'::text AS text), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('0'::text AS integer), CAST('xtn'::text AS text), CAST('2'::text AS integer)) AS text)	5
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('0'::text AS integer), CAST(''::text AS text), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('0'::text AS integer), CAST('xtn'::text AS text), CAST('1'::text AS integer)) AS text)	2
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('0'::text AS integer), CAST('xtn'::text AS text), CAST('2'::text AS integer)) AS text)	5
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('0'::text AS integer), CAST('x'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	3
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('0'::text AS integer), CAST(''::text AS text), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text), CAST('1'::text AS integer)) AS text)	6
+SELECT CAST(regexp_instr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST('0'::text AS integer), CAST('xtn'::text AS text), CAST('1'::text AS integer)) AS text)	12
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('0'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	4
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('0'::text AS integer), CAST('xtn'::text AS text), CAST('2'::text AS integer)) AS text)	0
+SELECT CAST(regexp_instr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('x'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST(''::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('xtn'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('xtn'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST(''::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('i'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('xt'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('xt'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('xtn'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('x'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('x'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('x'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('xt'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST(''::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('xtn'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST(''::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST(''::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST(''::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('i'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST(''::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('xt'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST(''::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('i'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('x'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('x'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST(''::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('xt'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('xt'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('x'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('xt'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('xtn'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('i'::text AS text)) AS text)	false
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('i'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('x'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('xtn'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('xtn'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('xt'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('xt'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('xt'::text AS text)) AS text)	true
+SELECT CAST(regexp_like(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('xtn'::text AS text)) AS text)	true
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	ab
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	a
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	ba
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	b
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	f
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	=1
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	f
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	=1
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	x
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	b
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	=1
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	 b
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	b
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	a
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	ab
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	ba
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text)) AS text)	x
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text)) AS text)	f
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	=1
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	ab
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	b
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text)) AS text)	b
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text)) AS text)	a
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text)) AS text)	a 
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text)) AS text)	ab
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text)) AS text)	a
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer)) AS text)	o
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer)) AS text)	a
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer)) AS text)	ba
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer)) AS text)	=1
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer)) AS text)	oo
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer)) AS text)	ba
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer)) AS text)	ba
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer)) AS text)	bc
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer)) AS text)	=1
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer)) AS text)	c
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer)) AS text)	ab
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer)) AS text)	a
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer)) AS text)	a
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer)) AS text)	oo
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer)) AS text)	y
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer)) AS text)	x
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer)) AS text)	ba
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer)) AS text)	a
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer)) AS text)	x
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer)) AS text)	ba
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer)) AS text)	x
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer)) AS text)	a
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	ab
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	a 
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	fo
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer)) AS text)	ab
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	ba
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	bc
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	ab
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	ab
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	=1
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	bc
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	c
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	ba
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	ar
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer)) AS text)	ab
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	y
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer)) AS text)	y
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer)) AS text)	ba
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer)) AS text)	ar
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer)) AS text)	o
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer)) AS text)	=1
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST('i'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text)) AS text)	b
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('x'::text AS text)) AS text)	be
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('xt'::text AS text)) AS text)	 B
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('i'::text AS text)) AS text)	ba
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST(''::text AS text)) AS text)	=2
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('xt'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST(''::text AS text)) AS text)	b
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST(''::text AS text)) AS text)	f
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST(''::text AS text)) AS text)	b
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('3'::text AS integer), CAST(''::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	a 
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text)) AS text)	b
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('xt'::text AS text)) AS text)	y
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer), CAST('xt'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text)) AS text)	x
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST(''::text AS text)) AS text)	ab
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('xtn'::text AS text)) AS text)	be
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('x'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('xtn'::text AS text)) AS text)	=2
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text)) AS text)	bc
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text)) AS text)	ab
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text)) AS text)	ba
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST(''::text AS text)) AS text)	;y
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text)) AS text)	b
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(.)(\\w)'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer), CAST(''::text AS text)) AS text)	;y
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST(''::text AS text)) AS text)	o
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('xtn'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('xtn'::text AS text)) AS text)	o
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('xt'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text)) AS text)	a
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	b
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('xtn'::text AS text)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text)) AS text)	a 
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('x'::text AS text)) AS text)	b
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text)) AS text)	x
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('xt'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(b)(a)?'::text AS text), CAST('2'::text AS integer), CAST('2'::text AS integer), CAST('xt'::text AS text), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST(''::text AS text), CAST('1'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST(''::text AS text), CAST('1'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('i'::text AS text), CAST('1'::text AS integer)) AS text)	o
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text), CAST('1'::text AS integer)) AS text)	 
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST(''::text AS text), CAST('1'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('i'::text AS text), CAST('1'::text AS integer)) AS text)	a
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('xtn'::text AS text), CAST('1'::text AS integer)) AS text)	a
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('a b # it'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('xt'::text AS text), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	 
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('i'::text AS text), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer), CAST('2'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('i'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('x=1;y=22;;z='::text AS text), CAST('(?:b)'::text AS text), CAST('3'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('([a-z])'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('xt'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST(''::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('xtn'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(b)(a)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('xtn'::text AS text), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('xt'::text AS text), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text), CAST('1'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('xt'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('a b # it'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('i'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('foobarbequebaz'::text AS text), CAST('(.)(\\w)'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('x'::text AS text), CAST('1'::text AS integer)) AS text)	f
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(b)(a)?'::text AS text), CAST('2'::text AS integer), CAST('1'::text AS integer), CAST('xt'::text AS text), CAST('1'::text AS integer)) AS text)	b
+SELECT CAST(regexp_substr(CAST('abcabcabc'::text AS text), CAST('(?:b)'::text AS text), CAST('1'::text AS integer), CAST('2'::text AS integer), CAST('xtn'::text AS text), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('([a-z])'::text AS text), CAST('3'::text AS integer), CAST('3'::text AS integer), CAST('xtn'::text AS text), CAST('1'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('(a|b)(.)?'::text AS text), CAST('1'::text AS integer), CAST('3'::text AS integer), CAST('x'::text AS text), CAST('3'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_substr(CAST('a b\nA B'::text AS text), CAST('a b # it'::text AS text), CAST('1'::text AS integer), CAST('1'::text AS integer), CAST('xtn'::text AS text), CAST('2'::text AS integer)) AS text)	\\N
+SELECT CAST(regexp_replace(CAST('abcabd'::text AS text), CAST('(a)(b)(c)?'::text AS text), CAST('\\2'::text AS text), CAST('g'::text AS text)) AS text)	bbd
+SELECT CAST(regexp_replace(CAST('x=1;y=22'::text AS text), CAST('(\\w)=(\\d+)'::text AS text), CAST('\\2'::text AS text), CAST('g'::text AS text)) AS text)	1;22
+SELECT CAST(regexp_replace(CAST('abcabd'::text AS text), CAST('(a)(b)(c)?'::text AS text), CAST('\\2-\\1'::text AS text), CAST('g'::text AS text)) AS text)	b-ab-ad
+SELECT CAST(regexp_replace(CAST('x=1;y=22'::text AS text), CAST('(\\w)=(\\d+)'::text AS text), CAST('\\2-\\1'::text AS text), CAST('g'::text AS text)) AS text)	1-x;22-y
+SELECT CAST(regexp_replace(CAST('abcabd'::text AS text), CAST('(a)(b)(c)?'::text AS text), CAST('\\1\\3'::text AS text), CAST('g'::text AS text)) AS text)	acad
+SELECT CAST(regexp_replace(CAST('x=1;y=22'::text AS text), CAST('(\\w)=(\\d+)'::text AS text), CAST('\\1\\3'::text AS text), CAST('g'::text AS text)) AS text)	x;y
+SELECT CAST(regexp_replace(CAST('abcabd'::text AS text), CAST('(a)(b)(c)?'::text AS text), CAST('\\3'::text AS text), CAST('g'::text AS text)) AS text)	cd
+SELECT CAST(regexp_replace(CAST('x=1;y=22'::text AS text), CAST('(\\w)=(\\d+)'::text AS text), CAST('\\3'::text AS text), CAST('g'::text AS text)) AS text)	;
+SELECT CAST(regexp_replace(CAST('abcabd'::text AS text), CAST('(a)(b)(c)?'::text AS text), CAST('\\4'::text AS text), CAST('g'::text AS text)) AS text)	d
+SELECT CAST(regexp_replace(CAST('x=1;y=22'::text AS text), CAST('(\\w)=(\\d+)'::text AS text), CAST('\\4'::text AS text), CAST('g'::text AS text)) AS text)	;
+SELECT CAST(regexp_replace(CAST('abcabd'::text AS text), CAST('(a)(b)(c)?'::text AS text), CAST('<\\2\\&>'::text AS text), CAST('g'::text AS text)) AS text)	<babc><bab>d
+SELECT CAST(regexp_replace(CAST('x=1;y=22'::text AS text), CAST('(\\w)=(\\d+)'::text AS text), CAST('<\\2\\&>'::text AS text), CAST('g'::text AS text)) AS text)	<1x=1>;<22y=22>

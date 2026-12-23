@@ -202,3 +202,29 @@ fn keep<T: Copy>(
         }
     }
 }
+
+/// Appends the rows of `sel` where `v` is 1, branch-free.
+pub(super) fn select_true(v: &[u8], sel: Sel<'_>, out: &mut Vec<u32>) {
+    match sel {
+        Sel::All(n) => {
+            out.reserve(n);
+            let mut k = out.len();
+            // Branch-free compaction: write every index, advance by the bit.
+            out.resize(k + n, 0);
+            for (i, &b) in v[..n].iter().enumerate() {
+                out[k] = i as u32;
+                k += usize::from(b & 1);
+            }
+            out.truncate(k);
+        }
+        Sel::Some(s) => {
+            let mut k = out.len();
+            out.resize(k + s.len(), 0);
+            for &i in s {
+                out[k] = i;
+                k += usize::from(v[i as usize] & 1);
+            }
+            out.truncate(k);
+        }
+    }
+}

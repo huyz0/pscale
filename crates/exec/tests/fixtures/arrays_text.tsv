@@ -547,6 +547,38 @@ SELECT CAST(CAST('{"00:00:00:00:00:00:00:01","80:00:00:00:00:00:00:00","ff:ff:ff
 SELECT CAST(CAST('{"ff:ff:ff:ff:ff:ff:ff:ff","ff:ff:ff:ff:ff:ff:ff:ff"}'::text AS macaddr8[]) AS text)	{ff:ff:ff:ff:ff:ff:ff:ff,ff:ff:ff:ff:ff:ff:ff:ff}
 SELECT CAST(CAST('{x}'::text AS macaddr8[]) AS text)	ERROR 22P02 invalid input syntax for type macaddr8: "x"
 SELECT CAST(CAST('{""}'::text AS macaddr8[]) AS text)	ERROR 22P02 invalid input syntax for type macaddr8: ""
+SELECT CAST(CAST('{}'::text AS "bit"[]) AS text)	{}
+SELECT CAST(CAST('{""}'::text AS "bit"[]) AS text)	{""}
+SELECT CAST(CAST('{NULL}'::text AS "bit"[]) AS text)	{NULL}
+SELECT CAST(CAST('{"","0","01"}'::text AS "bit"[]) AS text)	{"",0,01}
+SELECT CAST(CAST('{"00000000",NULL,"","","000000000"}'::text AS "bit"[]) AS text)	{00000000,NULL,"","",000000000}
+SELECT CAST(CAST('[0:1]={"0","01"}'::text AS "bit"[]) AS text)	[0:1]={0,01}
+SELECT CAST(CAST('[-2:0]={"",NULL,"0"}'::text AS "bit"[]) AS text)	[-2:0]={"",NULL,0}
+SELECT CAST(CAST('{{"","0"},{"01","00000000"}}'::text AS "bit"[]) AS text)	{{"",0},{01,00000000}}
+SELECT CAST(CAST('{{"",NULL}}'::text AS "bit"[]) AS text)	{{"",NULL}}
+SELECT CAST(CAST('{{""},{"0"}}'::text AS "bit"[]) AS text)	{{""},{0}}
+SELECT CAST(CAST('[2:3][-1:0]={{"","0"},{"01","000000000"}}'::text AS "bit"[]) AS text)	[2:3][-1:0]={{"",0},{01,000000000}}
+SELECT CAST(CAST('{{{"","0"},{"0","01"}},{{"01","00000000"},{NULL,""}}}'::text AS "bit"[]) AS text)	{{{"",0},{0,01}},{{01,00000000},{NULL,""}}}
+SELECT CAST(CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS "bit"[]) AS text)	{000000000,00000000,01,0,"","",0,01,00000000,000000000,NULL,0,01}
+SELECT CAST(CAST('{"01","01"}'::text AS "bit"[]) AS text)	{01,01}
+SELECT CAST(CAST('{x}'::text AS "bit"[]) AS text)	{""}
+SELECT CAST(CAST('{""}'::text AS "bit"[]) AS text)	{""}
+SELECT CAST(CAST('{}'::text AS bit varying[]) AS text)	{}
+SELECT CAST(CAST('{""}'::text AS bit varying[]) AS text)	{""}
+SELECT CAST(CAST('{NULL}'::text AS bit varying[]) AS text)	{NULL}
+SELECT CAST(CAST('{"","0","01"}'::text AS bit varying[]) AS text)	{"",0,01}
+SELECT CAST(CAST('{"00000000",NULL,"","","000000000"}'::text AS bit varying[]) AS text)	{00000000,NULL,"","",000000000}
+SELECT CAST(CAST('[0:1]={"0","01"}'::text AS bit varying[]) AS text)	[0:1]={0,01}
+SELECT CAST(CAST('[-2:0]={"",NULL,"0"}'::text AS bit varying[]) AS text)	[-2:0]={"",NULL,0}
+SELECT CAST(CAST('{{"","0"},{"01","00000000"}}'::text AS bit varying[]) AS text)	{{"",0},{01,00000000}}
+SELECT CAST(CAST('{{"",NULL}}'::text AS bit varying[]) AS text)	{{"",NULL}}
+SELECT CAST(CAST('{{""},{"0"}}'::text AS bit varying[]) AS text)	{{""},{0}}
+SELECT CAST(CAST('[2:3][-1:0]={{"","0"},{"01","000000000"}}'::text AS bit varying[]) AS text)	[2:3][-1:0]={{"",0},{01,000000000}}
+SELECT CAST(CAST('{{{"","0"},{"0","01"}},{{"01","00000000"},{NULL,""}}}'::text AS bit varying[]) AS text)	{{{"",0},{0,01}},{{01,00000000},{NULL,""}}}
+SELECT CAST(CAST('{"000000000","00000000","01","0","","","0","01","00000000","000000000",NULL,"0","01"}'::text AS bit varying[]) AS text)	{000000000,00000000,01,0,"","",0,01,00000000,000000000,NULL,0,01}
+SELECT CAST(CAST('{"01","01"}'::text AS bit varying[]) AS text)	{01,01}
+SELECT CAST(CAST('{x}'::text AS bit varying[]) AS text)	{""}
+SELECT CAST(CAST('{""}'::text AS bit varying[]) AS text)	{""}
 SELECT CAST(CAST(CAST('{{"t",NULL},{"f","t"}}'::text AS boolean[]) AS text[]) AS text)	{{true,NULL},{false,true}}
 SELECT CAST(CAST(CAST('{{"t",NULL},{"f","t"}}'::text AS boolean[]) AS boolean[]) AS text)	{{t,NULL},{f,t}}
 SELECT CAST(CAST(CAST('{{"t",NULL},{"f","t"}}'::text AS boolean[]) AS character(1)[]) AS text)	{{t,NULL},{f,t}}
@@ -688,3 +720,10 @@ SELECT CAST(CAST(CAST('{{"08:00:2b:01:02:03",NULL},{"00:00:00:00:00:00","ff:ff:f
 SELECT CAST(CAST(CAST('{{"08:00:2b:ff:fe:01:02:03",NULL},{"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}}'::text AS macaddr8[]) AS text[]) AS text)	{{08:00:2b:ff:fe:01:02:03,NULL},{00:00:00:00:00:00:00:00,ff:ff:ff:ff:ff:ff:ff:ff}}
 SELECT CAST(CAST(CAST('{{"08:00:2b:ff:fe:01:02:03",NULL},{"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}}'::text AS macaddr8[]) AS character(1)[]) AS text)	{{0,NULL},{0,f}}
 SELECT CAST(CAST(CAST('{{"08:00:2b:ff:fe:01:02:03",NULL},{"00:00:00:00:00:00:00:00","ff:ff:ff:ff:ff:ff:ff:ff"}}'::text AS macaddr8[]) AS character varying(1)[]) AS text)	{{0,NULL},{0,f}}
+SELECT CAST(CAST(CAST('{{"",NULL},{"0","01"}}'::text AS "bit"[]) AS text[]) AS text)	{{"",NULL},{0,01}}
+SELECT CAST(CAST(CAST('{{"",NULL},{"0","01"}}'::text AS "bit"[]) AS bigint[]) AS text)	{{0,NULL},{0,1}}
+SELECT CAST(CAST(CAST('{{"",NULL},{"0","01"}}'::text AS "bit"[]) AS character(1)[]) AS text)	{{" ",NULL},{0,0}}
+SELECT CAST(CAST(CAST('{{"",NULL},{"0","01"}}'::text AS "bit"[]) AS character varying(1)[]) AS text)	{{"",NULL},{0,0}}
+SELECT CAST(CAST(CAST('{{"",NULL},{"0","01"}}'::text AS bit varying[]) AS text[]) AS text)	{{"",NULL},{0,01}}
+SELECT CAST(CAST(CAST('{{"",NULL},{"0","01"}}'::text AS bit varying[]) AS character(1)[]) AS text)	{{" ",NULL},{0,0}}
+SELECT CAST(CAST(CAST('{{"",NULL},{"0","01"}}'::text AS bit varying[]) AS character varying(1)[]) AS text)	{{"",NULL},{0,0}}

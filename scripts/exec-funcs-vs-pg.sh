@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Times the functions of crates/exec/benches/funcs.rs, times.rs, draws.rs, formats.rs, arrays.rs,
-# json.rs, patterns.rs and nets.rs on Postgres 17 and on pscale-exec, per call: Postgres over a million rows, less the same scan without the call. The numbers are
+# json.rs, patterns.rs, nets.rs and bits.rs on Postgres 17 and on pscale-exec, per call: Postgres over a million rows, less the same scan without the call. The numbers are
 # provisional on a shared machine; run it with nothing else running.
 #   PSCALE_PG17=<conninfo> scripts/exec-funcs-vs-pg.sh
 # PSCALE_ONLY is a pattern of the names to run, such as 'jsonb?_.*'; all by default.
@@ -161,7 +161,23 @@ jsonb_build_array|jsonb_build_array(jn::int4, iat, true, ta)|ta
 to_json|to_json(ta)|ta
 to_jsonb|to_jsonb(ta)|ta
 jsonpath_in|pt::jsonpath|pt
-jsonpath_out|pp::text|pp'
+jsonpath_out|pp::text|pp
+bit_out|bi::text|bi
+bits_out|bl::text|bl
+bit_in|bit::"bit"|bit
+bits_in|blt::varbit|blt
+bit_and|bi & x'\''0f0f0f'\''|bi
+bits_xor|bl # bl|bl
+bits_not|~bl|bl
+bits_shift|bl << 13|bl
+bit_cat|bitcat(bi, b'\''101'\'')|bi
+bits_cat|bitcat(b'\''101'\'', bl)|bl
+bits_part|substring(bl, 14, 100)|bl
+bits_count|bit_count(bl)|bl
+bits_find|position(b'\''1111111111'\'' in bl)|bl
+bit_int|bi::int4|bi
+bit_length|bi::bit(32)|bi
+bit_lt|bi < x'\''0f0f0f'\''|bi'
 calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 
 {
@@ -175,7 +191,9 @@ calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
     ia, ia::text as iat, array[format('name_%s', n), 'x', format('name_%s', n)] as ta,
     jt, jt::jsonb as jb, jt::json as js, n::text::jsonb as jn,
     at::inet as a, at, a6t::inet as a6, a6t, mt::macaddr as m, mt::macaddr::text as mt,
-    pt, pt::jsonpath as pp
+    pt, pt::jsonpath as pp,
+    n::bit(24)::\"bit\" as bi, n::bit(24)::text as bit,
+    repeat(n::bit(24)::text, 21)::varbit as bl, repeat(n::bit(24)::text, 21) as blt
     from generate_series(0, $((rows - 1))::int8) i,
     lateral (select i * 7919 % 100003 as n) n,
     lateral (select timestamp '2000-01-01' + n * 7654.321987 * interval '1 second' as s,
@@ -197,7 +215,7 @@ calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 } >"$tmp/pg.sql"
 psql -X -q -A -t -v ON_ERROR_STOP=1 "$PSCALE_PG17" -f "$tmp/pg.sql" >"$tmp/pg.txt"
 cargo bench -q -p pscale-exec --bench funcs --bench times --bench draws \
-  --bench formats --bench arrays --bench json --bench patterns --bench nets -- --warm-up-time 0.3 --measurement-time 0.7 \
+  --bench formats --bench arrays --bench json --bench patterns --bench nets --bench bits -- --warm-up-time 0.3 --measurement-time 0.7 \
   --sample-size 20 --output-format bencher "funcs/(${PSCALE_ONLY:-.*})\$" >"$tmp/ours.txt"
 
 python3 - "$tmp" "$rows" <<'P'

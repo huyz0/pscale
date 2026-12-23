@@ -16,6 +16,7 @@
 
 use crate::batch::{Bitmap, Column, Values, offset, push_default};
 use crate::error::{ExecError, Result, SqlState};
+use crate::scalar::bits::Bits;
 use crate::scalar::net::Net;
 use crate::types::array::ArrayRef;
 use crate::types::jsonb::JsonbRef;
@@ -139,8 +140,8 @@ enum Step {
     Bytea,
     /// A `jsonb` document, checked.
     Jsonb,
-    /// An `inet` or a `cidr`, checked.
-    Net(TypeKind),
+    /// An `inet`, a `cidr`, a `bit` or a `bit varying`, checked.
+    Packed(TypeKind),
     /// A `macaddr`, checked.
     Mac,
     /// An array of elements of this kind, checked.
@@ -186,7 +187,12 @@ fn width(step: Step) -> Option<usize> {
         Step::TimeTz => 12,
         Step::Uuid | Step::Interval => 16,
         Step::Numeric => 18,
-        Step::SkipVar | Step::Bytes | Step::Bytea | Step::Jsonb | Step::Net(_) | Step::Array(_) => {
+        Step::SkipVar
+        | Step::Bytes
+        | Step::Bytea
+        | Step::Jsonb
+        | Step::Packed(_)
+        | Step::Array(_) => {
             return None;
         }
     })
@@ -221,7 +227,9 @@ impl Decoder {
                     TypeKind::Numeric => Step::Numeric,
                     TypeKind::Bytea => Step::Bytea,
                     TypeKind::Jsonb => Step::Jsonb,
-                    k @ (TypeKind::Inet | TypeKind::Cidr) => Step::Net(k),
+                    TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit => {
+                        Step::Packed(kind)
+                    }
                     TypeKind::Macaddr => Step::Mac,
                     TypeKind::Array(_) => Step::Array(kind.element().unwrap_or(kind)),
                     _ => Step::Bytes,
@@ -374,11 +382,15 @@ impl Decoder {
                     data.extend_from_slice(v);
                     offsets.push(offset(data.len())?);
                 }
-                (Step::Net(kind), Values::Bytes { offsets, data }) => {
+                (Step::Packed(kind), Values::Bytes { offsets, data }) => {
                     let len = r.len()?;
                     let v = r.take(len)?;
-                    if Net::checked(v, kind).is_none() {
-                        return Err(corrupt("a malformed network address".into()));
+                    let whole = match kind {
+                        TypeKind::Bit | TypeKind::Varbit => Bits::checked(v).is_some(),
+                        _ => Net::checked(v, kind).is_some(),
+                    };
+                    if !whole {
+                        return Err(corrupt(format!("a malformed {}", kind.name())));
                     }
                     data.extend_from_slice(v);
                     offsets.push(offset(data.len())?);

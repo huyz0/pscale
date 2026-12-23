@@ -137,10 +137,17 @@ impl SqlType {
         Some((m >> 16, scale))
     }
 
-    /// Whether this is `varchar(n)` or `char(n)`, or an array of them, where
-    /// an assignment cast differs from `CAST`.
+    /// The declared length of `bit(n)` or `bit varying(n)`.
+    pub fn max_bits(self) -> Option<i32> {
+        let bits = matches!(self.kind, TypeKind::Bit | TypeKind::Varbit);
+        (bits && self.typmod > 0).then_some(self.typmod)
+    }
+
+    /// Whether this is `varchar(n)`, `char(n)`, `bit(n)` or `bit varying(n)`,
+    /// or an array of them, where an assignment cast differs from `CAST`.
     pub fn has_length(self) -> bool {
-        self.element().unwrap_or(self).max_chars().is_some()
+        let one = self.element().unwrap_or(self);
+        one.max_chars().or(one.max_bits()).is_some()
     }
 
     /// An array's element type: a modifier of the array is its elements'.
@@ -161,7 +168,7 @@ impl fmt::Display for SqlType {
             return write!(f, "{element}[]");
         }
         let name = self.kind.name();
-        if let Some(n) = self.max_chars() {
+        if let Some(n) = self.max_chars().or(self.max_bits()) {
             write!(f, "{name}({n})")
         } else if let Some((p, s)) = self.precision_scale() {
             write!(f, "{name}({p},{s})")
@@ -175,6 +182,9 @@ impl fmt::Display for SqlType {
         } else if *self == SqlType::BPCHAR {
             // `character` alone is read as `character(1)`.
             f.write_str("bpchar")
+        } else if self.kind == TypeKind::Bit {
+            // And `bit` alone as `bit(1)`.
+            f.write_str("\"bit\"")
         } else {
             f.write_str(name)
         }

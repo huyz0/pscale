@@ -6,6 +6,7 @@
 use std::cmp::Ordering;
 
 use super::Style;
+use super::bits::Bits;
 pub use super::cast::{assign_cast, cast, char_cut, length_excess, parse};
 use super::datetime;
 pub use super::like::like;
@@ -165,6 +166,9 @@ pub fn cmp(a: &Datum, b: &Datum) -> Ordering {
         (Datum::Float4(x), Datum::Float4(y)) => float8_cmp((*x).into(), (*y).into()),
         (Datum::Float8(x), Datum::Float8(y)) => float8_cmp(*x, *y),
         (Datum::Uuid(x), Datum::Uuid(y)) => x.cmp(y),
+        (Datum::Packed(TypeKind::Bit | TypeKind::Varbit, x), Datum::Packed(_, y)) => {
+            Bits::of(x).cmp(&Bits::of(y))
+        }
         (Datum::Bytea(x), Datum::Bytea(y)) | (Datum::Packed(_, x), Datum::Packed(_, y)) => x.cmp(y),
         (Datum::Array(x), Datum::Array(y)) => array::compare(x, y),
         (Datum::Jsonb(x), Datum::Jsonb(y)) => jsonb::compare(x, y),
@@ -273,7 +277,10 @@ pub fn word_out(kind: TypeKind, x: i64, out: &mut String) {
 
 /// What a type whose values are packed bytes prints one as.
 pub(crate) fn packed_out(kind: TypeKind, b: &[u8], out: &mut String) {
-    Net::of(b).write(kind == TypeKind::Cidr, out);
+    match kind {
+        TypeKind::Bit | TypeKind::Varbit => Bits::of(b).write(out),
+        _ => Net::of(b).write(kind == TypeKind::Cidr, out),
+    }
 }
 
 /// The type's output function, as a result row shows it.

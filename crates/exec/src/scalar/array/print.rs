@@ -5,6 +5,7 @@ use crate::error::Result;
 use crate::eval::room::Room;
 use crate::func::kernel::{LONGEST, Out, too_long};
 use crate::memory::MemoryBudget;
+use crate::scalar::bits::Bits;
 use crate::scalar::bytes::format_bytea;
 use crate::scalar::json::{self, jsonb_out};
 use crate::scalar::jsonpath::jsonpath_out;
@@ -43,6 +44,14 @@ impl<'b> Printer<'b> {
             counted: 0,
             most: LONGEST,
         }
+    }
+
+    /// Counts `len` bytes that are written elsewhere, or fails as [`Printer::print`] does.
+    pub fn count(&mut self, len: usize) -> Result<()> {
+        if u32::try_from(len).is_err() {
+            return Err(too_long());
+        }
+        self.room.fit(len)
     }
 
     /// Appends values of `jsonb` or `jsonpath` as text, each behind `before`, to `data`, and
@@ -196,6 +205,7 @@ pub(crate) fn item_text(
         }
         TypeKind::Jsonb => return jsonb_out(b, budget, out),
         TypeKind::JsonPath => return jsonpath_out(b, budget, out),
+        TypeKind::Bit | TypeKind::Varbit => return Bits::of(b).print(budget, out),
         _ => {
             ops::output(&packed::unpack(kind, b), style, out);
             return Ok(());

@@ -20,3 +20,21 @@ match is found or how memory is counted. Rows marked OPEN are not proved to be e
 | `lex.rs:325:29: replace match guard self.ended() with true in Lexer<'a>::bracketed`<br>`lex.rs:325:29: replace match guard self.ended() with false in Lexer<'a>::bracketed`<br>`lex/escape.rs:59:54: replace > with >= in Lexer<'_>::escape` | The end of the pattern inside brackets: the next token gives the same error. A number that begins with a digit that is not 0 is not 0. |
 | `chars.rs:230:14: replace > with >= in before`<br>`chars.rs:179:14: replace < with <= in Classes::at` | No character begins with the byte 128, and the text begins with one that starts a character. |
 | `lang.rs:134:13: delete match arm 0 in Langs::cat` | Joining no languages gives the empty one, as the general case does. |
+
+# The functions of regular expressions in pscale-exec: surviving mutants
+
+`cargo mutants` over the 273 mutants of `func/escapes.rs`, `func/regex.rs`, `scalar/patterns.rs` and
+`sets/matches.rs`, 253 of which build, with the crate's unit tests and its recorded cases of Postgres: 9 survive,
+96.4% are caught. None is known to change an answer.
+
+| Survivors | Why they survive |
+|---|---|
+| `func/escapes.rs:92: replace + with * in similar` | How much room is made at first; more is made as it is needed. |
+| `func/regex.rs:218: replace < with > in place` | A shortcut past the count of characters, which says the same. |
+| `func/regex.rs:334: replace > with >= in Nth::find` | No match has fewer than no groups. |
+| `func/regex.rs:346: replace > with >= in Nth::find` | One more match is looked for after the one wanted is kept. |
+| `func/regex.rs:454: replace - with + in groups_in` | It is told of more groups than are read, at most those there are. |
+| `scalar/patterns.rs:66: replace > with >= in Until::leaves` | A pattern or a text of just the size that is left to the query. |
+| `scalar/patterns.rs:101: replace One::is -> bool with false` | A pattern is read again and not kept: slower. |
+| `scalar/patterns.rs:116: replace / with % in One::read` | How many patterns the planner reads before it leaves them to the query. |
+| `scalar/patterns.rs:214: replace match guard !kept.all.is_empty() with true` | A second try with no pattern given back, which fails as the first did. |

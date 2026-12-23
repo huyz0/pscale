@@ -13,6 +13,7 @@ use std::cmp::Ordering;
 
 use crate::batch::{Column, Values};
 use crate::plan::SortKey;
+use crate::scalar::bits::Bits;
 use crate::scalar::numeric;
 use crate::types::{TypeKind, float8_cmp};
 
@@ -139,6 +140,13 @@ pub(super) fn normalized(
         Values::F64(v) => fill!(v, |x| float_key(x)),
         Values::U128(v) => {
             fill!(v, |x| (x >> 64) as u64);
+            return Normal::Prefix;
+        }
+        Values::Bytes { .. } if matches!(c.ty.kind, TypeKind::Bit | TypeKind::Varbit) => {
+            out.extend(rows.iter().map(|&i| {
+                let bits = Bits::of(c.values.bytes(i as usize));
+                (string_key(bits.data) ^ flip, i)
+            }));
             return Normal::Prefix;
         }
         Values::Bytes { .. } if !c.ty.kind.is_array() && c.ty.kind != TypeKind::Jsonb => {

@@ -6,6 +6,7 @@
 //! its table's lock, then its rows' locks, and keeps every index entry with its row.
 
 mod arrays;
+mod bits;
 mod block;
 mod command;
 mod dml;

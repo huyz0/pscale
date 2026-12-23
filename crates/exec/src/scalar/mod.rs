@@ -2,6 +2,9 @@
 //! dates, and the row-at-a-time evaluator that is the kernels' twin.
 
 pub mod array;
+pub mod bits;
+mod bits_find;
+pub mod bits_made;
 pub mod bytes;
 mod cast;
 pub mod datetime;

@@ -57,7 +57,8 @@ pub enum Datum {
     /// orders as the values do.
     Word(TypeKind, i64),
     /// `inet` or `cidr`, as the bytes [`Net::pack`](crate::scalar::net::Net::pack)
-    /// writes, which order as the values do.
+    /// writes, which order as the values do; `bit` or `bit varying`, as
+    /// [`Bits`](crate::scalar::bits::Bits) reads it.
     Packed(TypeKind, Box<[u8]>),
     /// An array, as [`ArrayRef`] reads it.
     Array(Box<[u8]>),

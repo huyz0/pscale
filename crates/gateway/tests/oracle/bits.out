@@ -1,0 +1,259 @@
+> create table b (k varbit primary key, f bit(4) not null default b'0101', v varbit(5), o bit, a bit(3)[])
+done CREATE TABLE
+ready I
+> insert into b values (b'1', b'1010', b'101', b'1', '{101,null,000}'), (b'', x'f', b'', '0', '{}'), ('10', default, null, null, null), ('x00', '0000', '11111', b'0', array[b'111'])
+done INSERT 0 4
+ready I
+> insert into b (k) values (b'1')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "b_pkey" | D Key (k)=(1) already exists. | s public | t b | n b_pkey
+ready I
+> insert into b (k) values ('10000000'), ('100000000'), ('1000000')
+done INSERT 0 3
+ready I
+> insert into b (k, f) values (b'111', b'10')
+error | S ERROR | C 22026 | M bit string length 2 does not match type bit(4)
+ready I
+> insert into b (k, v) values (b'111', b'101010')
+error | S ERROR | C 22001 | M bit string too long for type bit varying(5)
+ready I
+> insert into b (k, o) values (b'111', b'')
+error | S ERROR | C 22026 | M bit string length 0 does not match type bit(1)
+ready I
+> insert into b (k, a) values (b'111', array[b'1'])
+error | S ERROR | C 22026 | M bit string length 1 does not match type bit(3)
+ready I
+> insert into b (k, f) values (b'111', b'10'::bit(4)), (b'110', 3::bit(4))
+done INSERT 0 2
+ready I
+> insert into b (k, f) values (b'011', '10102')
+error | S ERROR | C 22P02 | M "2" is not a valid binary digit | P 38
+ready I
+> insert into b (k, f) values (b'011', 5)
+error | S ERROR | C 42804 | M column "f" is of type bit but expression is of type integer | H You will need to rewrite or cast the expression. | P 38
+ready I
+> select * from b order by k
+columns k:1562:-1:-1:0 f:1560:-1:4:0 v:1562:-1:5:0 o:1560:-1:1:0 a:1561:-1:3:0
+row  | 1111 |  | 0 | {}
+row 00000000 | 0000 | 11111 | 0 | {111}
+row 1 | 1010 | 101 | 1 | {101,NULL,000}
+row 10 | 0101 | null | null | null
+row 1000000 | 0101 | null | null | null
+row 10000000 | 0101 | null | null | null
+row 100000000 | 0101 | null | null | null
+row 110 | 0011 | null | null | null
+row 111 | 1000 | null | null | null
+done SELECT 9
+ready I
+> select k from b where k = b'10'
+columns k:1562:-1:-1:0
+row 10
+done SELECT 1
+ready I
+> select k from b where k > b'1' order by k desc
+columns k:1562:-1:-1:0
+row 111
+row 110
+row 100000000
+row 10000000
+row 1000000
+row 10
+done SELECT 6
+ready I
+> select k from b where k >= '10000000' and k < b'11' order by k
+columns k:1562:-1:-1:0
+row 10000000
+row 100000000
+done SELECT 2
+ready I
+> select k from b where k = b'10'::bit(2) or k in (b'1', b'0')
+columns k:1562:-1:-1:0
+row 1
+row 10
+done SELECT 2
+ready I
+> select f, count(*), bit_and(f), bit_or(f), bit_xor(f) from b group by f order by f
+columns f:1560:-1:4:0 count:20:8:-1:0 bit_and:1560:-1:-1:0 bit_or:1560:-1:-1:0 bit_xor:1560:-1:-1:0
+row 0000 | 1 | 0000 | 0000 | 0000
+row 0011 | 1 | 0011 | 0011 | 0011
+row 0101 | 4 | 0101 | 0101 | 0000
+row 1000 | 1 | 1000 | 1000 | 1000
+row 1010 | 1 | 1010 | 1010 | 1010
+row 1111 | 1 | 1111 | 1111 | 1111
+done SELECT 6
+ready I
+> select x.k, y.k from b x join b y on x.k = y.k::bit(3) order by 1, 2
+columns k:1562:-1:-1:0 k:1562:-1:-1:0
+row 110 | 110
+row 111 | 111
+done SELECT 2
+ready I
+> select k::text, f::int4, f::int8, k::bit(3), v::varbit(2), v::varchar(2), length(k), k || f from b order by b.k
+columns k:25:-1:-1:0 f:23:4:-1:0 f:20:8:-1:0 k:1560:-1:3:0 v:1562:-1:2:0 v:1043:-1:6:0 length:23:4:-1:0 ?column?:1562:-1:-1:0
+row  | 15 | 15 | 000 |  |  | 0 | 1111
+row 00000000 | 0 | 0 | 000 | 11 | 11 | 8 | 000000000000
+row 1 | 10 | 10 | 100 | 10 | 10 | 1 | 11010
+row 10 | 5 | 5 | 100 | null | null | 2 | 100101
+row 1000000 | 5 | 5 | 100 | null | null | 7 | 10000000101
+row 10000000 | 5 | 5 | 100 | null | null | 8 | 100000000101
+row 100000000 | 5 | 5 | 100 | null | null | 9 | 1000000000101
+row 110 | 3 | 3 | 110 | null | null | 3 | 1100011
+row 111 | 8 | 8 | 111 | null | null | 3 | 1111000
+done SELECT 9
+ready I
+> update b set k = k || b'1', f = ~f where k < b'1'
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "b_pkey" | D Key (k)=(1) already exists. | s public | t b | n b_pkey
+ready I
+> update b set f = k where k = b'1'
+error | S ERROR | C 22026 | M bit string length 1 does not match type bit(4)
+ready I
+> update b set f = k::bit(4) where k = b'1' returning k, f
+columns k:1562:-1:-1:0 f:1560:-1:4:0
+row 1 | 1000
+done UPDATE 1
+ready I
+> delete from b where k = b'10000000' returning k
+columns k:1562:-1:-1:0
+row 10000000
+done DELETE 1
+ready I
+> select k, f from b order by k
+columns k:1562:-1:-1:0 f:1560:-1:4:0
+row  | 1111
+row 00000000 | 0000
+row 1 | 1000
+row 10 | 0101
+row 1000000 | 0101
+row 100000000 | 0101
+row 110 | 0011
+row 111 | 1000
+done SELECT 8
+ready I
+> create table h (f bit(9), g varbit, primary key (g, f))
+done CREATE TABLE
+ready I
+> insert into h values (b'000000001', ''), ('000000000', '0'), ('000000001', '0'), ('100000000', '')
+done INSERT 0 4
+ready I
+> select * from h order by g, f
+columns f:1560:-1:9:0 g:1562:-1:-1:0
+row 000000001 | 
+row 100000000 | 
+row 000000000 | 0
+row 000000001 | 0
+done SELECT 4
+ready I
+> select * from h where g = '' and f > '000000001'
+columns f:1560:-1:9:0 g:1562:-1:-1:0
+row 100000000 | 
+done SELECT 1
+ready I
+> \parse p [1560 1562 1561] select $1, $2, $3, $1 || $2
+> \describe s p
+> \bind - p ['101' 'x1f' '{1,01}'] [1]
+> \execute - 0
+> \bind - p [x'00000003a0' x'0000000900ff' null] [1]
+> \execute - 0
+> \bind - p [x'00000003bf' x'00000000' null]
+> \execute - 0
+> \bind - p [x'' null null]
+> \sync
+parsed
+parameters 1560 1562 1561
+columns ?column?:1560:-1:-1:0 ?column?:1562:-1:-1:0 ?column?:1561:-1:-1:0 ?column?:1562:-1:-1:0
+bound
+row \x00000003a0 | \x000000081f | \x0000000100000000000006180000000200000001000000050000000180000000050000000240 | \x0000000ba3e0
+done SELECT 1
+bound
+row \x00000003a0 | \x000000090080 | null | \x0000000ca010
+done SELECT 1
+bound
+row 101 |  | null | 101
+done SELECT 1
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - p [x'000003' null null]
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - p [x'00000009ff' null null]
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - p [x'00000003a000' null null]
+> \sync
+error | S ERROR | C 22P03 | M incorrect binary data format in bind parameter 1 | W unnamed portal parameter $1
+ready I
+> \bind - p [x'ffffffff' null null]
+> \sync
+error | S ERROR | C 22P03 | M invalid length in external bit string | W unnamed portal parameter $1
+ready I
+> \bind - p [x'7ffffff9' null null]
+> \sync
+error | S ERROR | C 22P03 | M invalid length in external bit string | W unnamed portal parameter $1
+ready I
+> \bind - p ['12' null null]
+> \sync
+error | S ERROR | C 22P02 | M "2" is not a valid binary digit | W unnamed portal parameter $1 = '...'
+ready I
+> \bind - p [null null x'0000000100000000000006180000000100000001000000050000000340']
+> \execute - 0
+> \sync
+bound
+row null | null | {010} | null
+done SELECT 1
+ready I
+> \parse q [] select k, f from b where k = $1 and f <> $2
+> \describe s q
+> \bind - q [x'0000000240' '0000']
+> \execute - 0
+> \sync
+parsed
+parameters 1562 1560
+columns k:1562:-1:-1:0 f:1560:-1:4:0
+bound
+done SELECT 0
+ready I
+> \parse r [] insert into b (k, f) values ($1, $2)
+> \describe s r
+> \bind - r ['01010' '0110']
+> \execute - 0
+> \sync
+parsed
+parameters 1562 1560
+no data
+bound
+done INSERT 0 1
+ready I
+> insert into b (k, a) select '111111', v from (values ('{101,011}'::varbit[])) t(v)
+done INSERT 0 1
+ready I
+> insert into b (k, a) select '1111111', v from (values ('{101,01}'::varbit[])) t(v)
+error | S ERROR | C 22026 | M bit string length 2 does not match type bit(3)
+ready I
+> insert into b (k, a) select '1111110', v from (values ('{5,3}'::int[])) t(v)
+error | S ERROR | C 42804 | M column "a" is of type bit[] but expression is of type integer[] | H You will need to rewrite or cast the expression. | P 40
+ready I
+> insert into b (k, a) select '1111100', v::bit(3)[] from (values ('{5,3}'::int[])) t(v)
+done INSERT 0 1
+ready I
+> select k, a from b where a is not null order by k
+columns k:1562:-1:-1:0 a:1561:-1:3:0
+row  | {}
+row 00000000 | {111}
+row 1 | {101,NULL,000}
+row 1111100 | {101,011}
+row 111111 | {101,011}
+done SELECT 5
+ready I
+> insert into b (k, f) values (repeat('01', 32)::varbit, null)
+error | S ERROR | C 23502 | M null value in column "f" of relation "b" violates not-null constraint | D Failing row contains (0101010101010101010101010101010101010101010101010101010101010101, null, null, null, null). | s public | t b | c f
+ready I
+> insert into b (k, f) values (repeat('01', 40)::varbit, null)
+error | S ERROR | C 23502 | M null value in column "f" of relation "b" violates not-null constraint | D Failing row contains (0101010101010101010101010101010101010101010101010101010101010101..., null, null, null, null). | s public | t b | c f
+ready I
+> drop table h
+done DROP TABLE
+ready I
+> drop table b
+done DROP TABLE
+ready I

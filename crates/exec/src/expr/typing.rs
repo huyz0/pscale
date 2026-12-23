@@ -300,6 +300,7 @@ pub fn can_cast(from: TypeKind, to: TypeKind) -> bool {
         (Int4, Bool) | (Bool, Int4) => true,
         (Int2 | Int4 | Int8, Oid) | (Oid, Int4 | Int8) => true,
         (TypeKind::Cidr, TypeKind::Inet) => true,
+        (TypeKind::Bit, TypeKind::Varbit) | (TypeKind::Varbit, TypeKind::Bit) => true,
         _ => Func::casting(from, to).is_some(),
     }
 }
