@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::error::{Result, SqlState};
 use crate::expr::{BinaryOp, Expr};
 use crate::memory::MemoryBudget;
-use crate::ops::run_query;
+use crate::ops::{run_query, sole_row};
 use crate::plan::{IndexRef, KeyBound, PhysicalPlan, Query, TableRef};
 use crate::scalar::eval::Env;
 use crate::testgen::source::MemSource;
@@ -154,6 +154,42 @@ fn a_key_finds_its_row_or_none() {
     let three = Expr::lit(Datum::Int8(3));
     assert_eq!(run(get(three.clone(), Some(a_is(2))), &[]), Ok(vec![3]));
     assert_eq!(run(get(three, Some(a_is(1))), &[]), Ok(vec![]));
+}
+
+#[test]
+fn a_plan_of_one_row_by_a_key_known_before_it_runs() {
+    let of = |plan: &PhysicalPlan, values: &[Datum]| {
+        let row = sole_row(plan, |n| values.get(n - 1).cloned());
+        row.map(|(t, key)| (t.id, key))
+    };
+    let param = Expr::Param {
+        index: 2,
+        ty: SqlType::INT8,
+    };
+    let (seven, id) = (Datum::Int8(7), table().id);
+    let above = |input| PhysicalPlan::Project {
+        input: Box::new(PhysicalPlan::Filter {
+            input: Box::new(input),
+            predicate: Expr::lit(Datum::Bool(true)),
+        }),
+        exprs: vec![(Expr::col(0), "k".into())],
+    };
+    let by_param = above(get(param.clone(), None));
+    let values = [Datum::Null, seven.clone()];
+    assert_eq!(of(&by_param, &values), Some((id, vec![seven.clone()])));
+    let by_value = get(Expr::lit(seven.clone()), None);
+    assert_eq!(of(&by_value, &[]), Some((id, vec![seven.clone()])));
+    // One that is not there, that finds nothing, that is computed; and other plans.
+    assert_eq!(of(&by_param, &values[..1]), None);
+    assert_eq!(of(&by_param, &[seven, Datum::Null]), None);
+    let sum = bin(BinaryOp::Add, param.clone(), param);
+    assert_eq!(of(&get(sum, None), &values), None);
+    let all = PhysicalPlan::SeqScan {
+        table: (*table()).clone(),
+        projection: vec![0],
+        filter: None,
+    };
+    assert_eq!(of(&all, &values), None);
 }
 
 #[test]

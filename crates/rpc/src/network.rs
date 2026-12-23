@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -141,6 +142,8 @@ struct Shared {
     accepted: Mutex<BTreeMap<(NodeId, u8), Arc<Conn>>>,
     handler: Arc<dyn Handler>,
     dial: Box<dyn Dial>,
+    /// Whether a frame waits for something to go along with.
+    late: Arc<AtomicBool>,
 }
 
 /// A node's connections to its peers, kept up for as long as it exists.
@@ -176,6 +179,7 @@ impl Network {
             accepted: Mutex::default(),
             handler,
             dial: Box::new(dial),
+            late: Arc::default(),
         });
         let mut tasks = Vec::new();
         for &to in shared.peers.keys() {
@@ -194,9 +198,34 @@ impl Network {
     /// Sends `msg` to `to` if there is a connection that is not behind; it may be lost anyway.
     /// False if it was dropped here.
     pub fn message(&self, to: NodeId, msg: &[u8]) -> bool {
+        self.queue(to, msg, false)
+    }
+
+    /// [`Network::message`] of one that nobody waits for: it goes along with the next one, or at the
+    /// next [`Network::push`].
+    pub fn message_later(&self, to: NodeId, msg: &[u8]) -> bool {
+        self.queue(to, msg, true)
+    }
+
+    fn queue(&self, to: NodeId, msg: &[u8], later: bool) -> bool {
         let link = |p: &Peer| lock(&p.messages).clone();
         let conn = self.shared.peers.get(&to).and_then(link);
-        conn.is_some_and(|c| c.message(msg))
+        conn.is_some_and(|c| c.message(msg, later))
+    }
+
+    /// Sends what waits for something to go along with. To be called every few milliseconds: it
+    /// costs next to nothing if there is no such thing.
+    pub fn push(&self) {
+        if !self.shared.late.swap(false, Ordering::Acquire) {
+            return;
+        }
+        for p in self.shared.peers.values() {
+            for link in [&p.messages, &p.channels] {
+                if let Some(c) = &*lock(link) {
+                    c.push();
+                }
+            }
+        }
     }
 
     /// Opens a channel to `to`, none if it is not connected.
@@ -254,7 +283,7 @@ impl Shared {
             channels: s.channels,
             inbox: s.inbox_bytes,
         };
-        Conn::new(bounds, peer)
+        Conn::new(bounds, peer, Arc::clone(&self.late))
     }
 
     async fn keep_up(self: Arc<Self>, to: NodeId, purpose: Purpose) {

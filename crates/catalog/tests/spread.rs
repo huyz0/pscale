@@ -20,18 +20,19 @@ mod spanning;
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::future::poll_fn;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::task::{Context, Waker};
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use cluster::World;
-use pscale_catalog::{Database, Error, Groups, TxnCatalog};
+use pscale_catalog::{Database, Error, Groups, TxnCatalog, key};
 use pscale_exec::types::Datum;
 use pscale_store::{Chunk, Ended, Store, StoreError};
 use pscale_txn::Isolation::{self, ReadCommitted, RepeatableRead};
-use pscale_txn::TxnError;
+use pscale_txn::{LockMode, TxnError};
 use session::common::{self, run};
 use session::{Session, through};
 use spanning::{DB, ERROR, apart, start};
@@ -358,5 +359,123 @@ fn a_leader_that_is_over_and_does_not_know_writes_no_row_by_its_old_catalog() {
             };
             w.until(checked).await;
         }
+    });
+}
+
+/// A statement asks for a row of another node along with its table's lock, in the view that it has by
+/// then. That view does for the whole statement, unless the table was defined anew after it.
+#[test]
+fn a_row_comes_with_the_lock_of_a_table_that_is_as_the_view_shows_it() {
+    run(async {
+        let (mut w, leaders) = apart(3);
+        let db = w.until(open(w.store(leaders[0], 1))).await;
+        prepare(&mut w, &db).await;
+        let (mut old, new) = (session(&db, ReadCommitted), session(&db, ReadCommitted));
+        let table = {
+            let c = w.until(old.catalog()).await;
+            c.find("public", "t").unwrap().def.id
+        };
+        let key = |a| {
+            let mut k = Vec::new();
+            key::begin(&mut k, DB, table, 0);
+            assert!(key::find(&mut k, &[Datum::Int4(a)]).unwrap());
+            k
+        };
+        let ask = async |s: &Session, view, a| {
+            let (t, k) = ((table, TABLES), key(a));
+            let both = db.lock_table_and_read(&s.txn, t, LockMode::Share, (view, &k));
+            both.await.unwrap()
+        };
+        let before = old.txn.view().unwrap();
+        let there = w.until(ask(&new, new.txn.view().unwrap(), 1)).await;
+        assert!(there.unwrap().is_some());
+        let none = w.until(ask(&new, new.txn.view().unwrap(), 7)).await;
+        assert_eq!(none, Some(None));
+        w.until(new.commit()).await;
+
+        let mut d = session(&db, ReadCommitted);
+        w.until(d.ddl("create index i on t (b)")).await.unwrap();
+        w.until(d.commit()).await;
+        assert_eq!(w.until(ask(&old, before, 1)).await, None);
+        // The lock is there: the next view shows what the table is now.
+        old.txn.statement().unwrap();
+        let there = w.until(ask(&old, old.txn.view().unwrap(), 1)).await;
+        assert!(there.unwrap().is_some());
+        w.until(old.commit()).await;
+    });
+}
+
+/// A lock that was waited for brings no row: the view is of before the wait, and what the lock was
+/// waited for may have changed the row, or be older by then than snapshots are kept for.
+#[test]
+fn no_row_comes_with_a_lock_that_was_waited_for() {
+    run(async {
+        for commits in [true, false] {
+            let (mut w, leaders) = apart(3);
+            let db = w.until(open(w.store(leaders[0], 1))).await;
+            prepare(&mut w, &db).await;
+            let (mut d, s) = (session(&db, ReadCommitted), session(&db, ReadCommitted));
+            let c = w.until(d.catalog()).await;
+            let table = c.find("public", "t").unwrap().def.id;
+            let mut k = Vec::new();
+            key::begin(&mut k, DB, table, 0);
+            assert!(key::find(&mut k, &[Datum::Int4(1)]).unwrap());
+            w.until(d.ddl("create index i on t (b)")).await.unwrap();
+            let view = s.txn.view().unwrap();
+            let t = (table, TABLES);
+            let mut ask =
+                Box::pin(db.lock_table_and_read(&s.txn, t, LockMode::Share, (view, k.as_slice())));
+            // It waits for as long as the other holds the lock.
+            let (time, end) = (w.time.clone(), w.time.ms() + 200);
+            w.until(poll_fn(|cx| {
+                assert!(ask.as_mut().poll(cx).is_pending());
+                match time.ms() < end {
+                    true => Poll::Pending,
+                    false => Poll::Ready(()),
+                }
+            }))
+            .await;
+            match commits {
+                true => w.until(d.commit()).await,
+                false => drop(d),
+            }
+            assert_eq!(w.until(ask).await.unwrap(), None, "commits: {commits}");
+            w.until(s.commit()).await;
+        }
+    });
+}
+
+/// Nor with one granted at once when the view is of before all that the leader knows: the statement
+/// takes a new view, where it would fail with this one.
+#[test]
+fn no_row_comes_in_a_view_that_is_too_old() {
+    run(async {
+        let (mut w, leaders) = apart(3);
+        let db = w.until(open(w.store(leaders[0], 1))).await;
+        prepare(&mut w, &db).await;
+        let mut s = session(&db, ReadCommitted);
+        let c = w.until(s.catalog()).await;
+        let table = c.find("public", "t").unwrap().def.id;
+        let mut k = Vec::new();
+        key::begin(&mut k, DB, table, 0);
+        assert!(key::find(&mut k, &[Datum::Int4(1)]).unwrap());
+        let ask = async |view| {
+            let row = (view, k.as_slice());
+            let both = db.lock_table_and_read(&s.txn, (table, TABLES), LockMode::Share, row);
+            both.await.unwrap()
+        };
+        let before = s.txn.view().unwrap();
+        let mut other = session(&db, ReadCommitted);
+        w.until(other.insert("t", &row(2))).await;
+        w.until(other.commit()).await;
+        // A new leader does not know which rows a commit of before it moved.
+        w.crash(leaders[1]);
+        assert_ne!(w.elect(TABLES), leaders[1]);
+        w.run(Duration::from_millis(500));
+        assert_eq!(w.until(ask(before)).await, None);
+        s.txn.statement().unwrap();
+        let there = w.until(ask(s.txn.view().unwrap())).await;
+        assert!(there.unwrap().is_some());
+        w.until(s.commit()).await;
     });
 }

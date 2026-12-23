@@ -1,8 +1,11 @@
 //! A transaction's part in a group that this node leads, whoever asks: the session's own
 //! transaction where that is on this node too, or [`serve`](super::serve) for one elsewhere.
 
+use std::future::{Future, poll_fn};
 use std::ops::Bound;
+use std::pin::pin;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::task::Poll;
 
 use pscale_clock::Timestamp;
 use pscale_txn::{BeginOptions, Branch, Current, Engine, Insert, LockMode, RowOps, Step, TxnError};
@@ -184,12 +187,32 @@ impl Hosted {
         self.txn.lock_object(key, mode).await
     }
 
+    /// [`Txn::lock_newest`], and what is under a `row` at a view that was taken before: none if that
+    /// view may not do for a statement that has the lock, because it is older than the version found or
+    /// than what the lock was waited for, or too old to be read.
     pub(crate) async fn lock_newest(
         &self,
-        key: &[u8],
-        mode: LockMode,
-    ) -> Result<Timestamp, StoreError> {
-        self.txn.lock_newest(key, mode).await
+        (key, mode): (&[u8], LockMode),
+        now: Point,
+        row: Option<(Point, &[u8])>,
+    ) -> Result<(Timestamp, Option<Option<Vec<u8>>>), StoreError> {
+        let mut lock = pin!(self.txn.lock_newest(key, mode));
+        let at_once = poll_fn(|cx| Poll::Ready(lock.as_mut().poll(cx))).await;
+        let newest = match at_once {
+            Poll::Ready(newest) => newest?,
+            Poll::Pending => return Ok((lock.await?, None)),
+        };
+        let Some((view, row)) = row.filter(|(view, _)| newest <= view.ts) else {
+            return Ok((newest, None));
+        };
+        let read = async {
+            self.follow(now).await?;
+            self.read(view, row, |v| v.map(<[u8]>::to_vec)).await
+        };
+        match read.await {
+            Err(StoreError::Txn(TxnError::SnapshotTooOld)) => Ok((newest, None)),
+            r => Ok((newest, Some(r?))),
+        }
     }
 
     pub(crate) async fn lock_current(

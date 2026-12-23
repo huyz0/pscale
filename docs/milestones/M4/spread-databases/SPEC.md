@@ -57,8 +57,10 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
   while the last is worked on, and both count against `query_memory`.
 - AC-55: a connection lost inside a transaction gives `40001`, during its `COMMIT` `08007`, and no lock is
   left after `participant_timeout`.
-- AC-56: a two-group transfer costs at most the CPU of Postgres 17's `postgres_fdw` with `PREPARE
-  TRANSACTION` on both servers. The goal is half.
+- AC-56: a transfer between tables of two groups on two nodes costs at most the CPU of one between two
+  Postgres 17 servers that a client commits with `PREPARE TRANSACTION` and `COMMIT PREPARED` at each
+  (`postgres_fdw` cannot prepare; its one-phase commit is measured beside it). One voter a group, as no Postgres
+  there has a replica. The goal is half.
 - AC-57: mutation testing over the new code: every survivor is killed or explained in `VERIFIED.md`.
 
 ## Test plan

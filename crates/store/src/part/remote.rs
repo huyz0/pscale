@@ -24,6 +24,9 @@ pub trait Pipe: Send + Sync {
 
     /// The next message, none once the other end is gone. A future that is dropped loses none.
     fn recv(&self) -> Later<'_, Option<Bytes>>;
+
+    /// The other end need not hear at once that this one is dropped.
+    fn leave_later(&self) {}
 }
 
 /// The part. Dropped, it ends there, unless it is being committed.
@@ -185,6 +188,11 @@ impl Remote {
             (Some(true), None) => Ok(true),
             (None, None) => self.ask(Point::default(), Op::Holds).await,
         }
+    }
+
+    /// The transaction committed: the part has nothing left that others wait for.
+    pub(crate) fn committed(&self) {
+        self.pipe.leave_later();
     }
 
     /// The part's name, once it answered anything.

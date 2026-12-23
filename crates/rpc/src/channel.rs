@@ -3,6 +3,7 @@
 use std::fmt;
 use std::pin::pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bytes::Bytes;
 use tokio::sync::Mutex;
@@ -50,6 +51,8 @@ pub struct Channel {
     id: u32,
     /// Held while a message goes out: the parts of two would be read as one.
     sending: Mutex<()>,
+    /// Whether the other side may hear later that this one let go.
+    later: AtomicBool,
 }
 
 impl Channel {
@@ -58,6 +61,7 @@ impl Channel {
             conn,
             id,
             sending: Mutex::const_new(()),
+            later: AtomicBool::new(false),
         }
     }
 
@@ -107,6 +111,13 @@ impl Channel {
         let _ = self.until(|c| Ok::<_, Gone>(c.is_gone(self.id))).await;
     }
 
+    /// Nothing at the other side waits for this one to let go: dropped, it says so along with the
+    /// next frame to that node, or at the next [`Network::push`](crate::Network::push). For the side
+    /// that opened the channel.
+    pub fn leave_later(&self) {
+        self.later.store(true, Ordering::Relaxed);
+    }
+
     /// Says that this side sends no more.
     pub fn finish(&self) {
         self.conn.finish(self.id);
@@ -120,13 +131,13 @@ struct Sent<'a>(&'a Channel, usize);
 impl Drop for Sent<'_> {
     fn drop(&mut self) {
         if self.1 > 0 {
-            self.0.conn.close(self.0.id);
+            self.0.conn.close(self.0.id, false);
         }
     }
 }
 
 impl Drop for Channel {
     fn drop(&mut self) {
-        self.conn.close(self.id);
+        self.conn.close(self.id, self.later.load(Ordering::Relaxed));
     }
 }

@@ -71,6 +71,8 @@ pub struct Net {
     pub delay: u64,
     /// Messages from group to group so far.
     pub across: u64,
+    /// Those of them that waited for a tick.
+    pub late: u64,
     pub pipes: Pipes,
 }
 
@@ -93,6 +95,8 @@ struct Link {
     time: Time,
     net: Arc<Mutex<Net>>,
     rng: Mutex<Entropy>,
+    /// What waits for a push.
+    late: Mutex<Vec<(NodeId, Vec<u8>)>>,
 }
 
 impl Peers for Link {
@@ -107,6 +111,16 @@ impl Peers for Link {
         let at = (self.time.ms() + 1 + rng.below(n.delay + 1), n.sent);
         n.due
             .insert(at, (self.from, to, Bytes::copy_from_slice(message)));
+    }
+
+    fn send_later(&self, to: NodeId, message: &[u8]) {
+        self.net.lock().unwrap().late += 1;
+        self.late.lock().unwrap().push((to, message.to_vec()));
+    }
+
+    fn push(&self) {
+        let late = std::mem::take(&mut *self.late.lock().unwrap());
+        late.iter().for_each(|(to, m)| self.send(*to, m));
     }
 
     fn tell(&self, _: GroupId, message: &[u8]) {
@@ -206,6 +220,7 @@ impl World {
             time: self.time.clone(),
             net: self.net.clone(),
             rng: Mutex::new(self.rng.fork()),
+            late: Mutex::default(),
         };
         let cluster = Cluster {
             node: id,

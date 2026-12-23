@@ -4,7 +4,7 @@
 //! Nothing wakes who waits for a message: the world's steps ask every future again.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, Weak};
 use std::task::Poll;
 
@@ -30,9 +30,14 @@ pub struct End {
     me: usize,
     /// How long a message takes, in milliseconds.
     takes: u64,
+    left_later: Arc<AtomicU64>,
 }
 
 impl Pipe for End {
+    fn leave_later(&self) {
+        self.left_later.fetch_add(1, Relaxed);
+    }
+
     fn send(&self, message: Vec<u8>) {
         let due = self.line.time.ms() + self.takes;
         let mut to = self.line.queues[1 - self.me].lock().unwrap();
@@ -70,6 +75,8 @@ pub struct Pipes {
     pub new: Vec<(NodeId, End)>,
     /// How many were opened.
     pub opened: u64,
+    /// How many of them nobody waits for to be closed.
+    pub left_later: Arc<AtomicU64>,
 }
 
 impl Pipes {
@@ -89,6 +96,7 @@ impl Pipes {
             line: Arc::clone(&line),
             me,
             takes,
+            left_later: Arc::clone(&self.left_later),
         };
         self.new.push((to, end(1)));
         end(0)

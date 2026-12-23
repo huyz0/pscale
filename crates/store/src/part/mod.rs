@@ -288,10 +288,18 @@ impl Txn {
             // One that takes no part is ended by a rollback.
             home = self.closes();
         }
-        Some(match first {
+        let ended = match first {
             None if !home => Err(StoreError::Txn(TxnError::NoSuchTxn)),
             None => self.commit_here(Some((across.db, others))).await,
             Some(p) => p.commit(others).await,
-        })
+        };
+        if ended == Ok(Ended::Committed) {
+            for p in across.state().parts.values() {
+                if let Part::There(p) = p {
+                    p.committed();
+                }
+            }
+        }
+        Some(ended)
     }
 }

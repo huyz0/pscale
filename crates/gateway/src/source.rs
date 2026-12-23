@@ -19,6 +19,7 @@ use pscale_store::{Chunk, StoreError, Txn, blocking};
 use pscale_txn::View;
 use tokio::runtime::Handle;
 
+use crate::ahead::Ahead;
 use crate::stop::Stop;
 use crate::written::Written;
 
@@ -55,6 +56,8 @@ pub(crate) struct Reader {
     pub(crate) txn: Arc<Txn>,
     pub(crate) stop: Arc<Stop>,
     pub(crate) view: View,
+    /// A row at that view that is here already.
+    pub(crate) ahead: Option<Arc<Ahead>>,
     pub(crate) db: u64,
     /// Where its tables are, and what pays for rows on their way from another node; none if all
     /// are in the transaction's own group.
@@ -118,6 +121,11 @@ impl TableSource for Reader {
         let mut k = self.prefix(table, 0);
         if !key::find(&mut k, values)? {
             return Ok(false);
+        }
+        if let Some(a) = self.ahead.as_ref().filter(|a| a.key == k) {
+            row.clear();
+            row.extend_from_slice(a.row.as_deref().unwrap_or_default());
+            return Ok(a.row.is_some());
         }
         let of = (&*self.txn, &*self.stop, self.group_of(table)?);
         read(of, self.view, &k, row)
