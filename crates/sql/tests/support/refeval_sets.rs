@@ -112,12 +112,28 @@ impl Eval<'_, '_> {
                 }
                 all
             }
+            SetFunc::PathQuery => {
+                // The elements of what `jsonb_path_query_array` gives.
+                let all = self.call(4007, &args)?;
+                let element = |i| self.call(3215, &[all.clone(), Datum::Int4(i)]);
+                let each = (0..).map(element);
+                each.take_while(|d| !matches!(d, Ok(Datum::Null)))
+                    .collect::<Result<_>>()?
+            }
             other => {
                 let e = pscale_exec::ExecError::unsupported(format!("{other:?} by reference"));
                 return Err(e.into());
             }
         };
         Ok(items.into_iter().map(|d| vec![d]).collect())
+    }
+
+    fn call(&self, oid: u32, args: &[Datum]) -> Result<Datum> {
+        let call = Expr::Func {
+            func: Func::by_oid(oid).expect("it is there"),
+            args: (0..args.len()).map(Expr::Column).collect(),
+        };
+        self.eval(&call, args)
     }
 
     /// The elements that the function `oid`, which gives a `text[]`, gives.

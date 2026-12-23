@@ -2741,6 +2741,18 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   instead and printed by reading them: Postgres's binary form has no such trouble with itself, but its dumps do.
   Paths nest at most 3,000 deep, of parentheses, filters and operations (`54001`); Postgres's parser gives
   up near 5,000 brackets.
+- **A path is evaluated over the document's own bytes,** by one function that goes on in a loop while one
+  value follows from another and calls itself only where there are several, as Postgres's `executeItem`
+  does. A value is a piece of the document or a computed number, 24 bytes, and nothing is allocated for a
+  row that makes no new string or document. Operands that lead to one value, `@.price` or a constant, are
+  followed without a list for their values, and a comparison of numbers with at most 8 bytes of digits
+  does no 128-bit work: together this took `@?` and `@@` from at par with Postgres to about twice as fast.
+  Evaluation nests at most 12,000 deep in path and document together (`54001`), counts its lists against
+  the budget, and can be cancelled every 256 steps.
+- **Three answers of paths differ from Postgres.** The ids of `keyvalue()` are how far before the end of
+  the document an object ends, in our form: they tell objects apart as Postgres's do but are other numbers. Arithmetic past
+  the 38 digits of `numeric` (OQ-53) is an error, also under `silent`, rather than an answer that would be
+  wrong. The date and time methods and the `_tz` functions are `0A000` until they are built.
 - **Not built yet:** what takes a row (`row_to_json`, `json_populate_record`) waits for composite values,
   and the SQL/JSON constructors and predicates (`JSON_OBJECT(...)`, `JSON_ARRAY`, `JSON_SCALAR`, `IS
   JSON`) are `0A000`: they are syntax over the functions that are here, new in Postgres 16 and 17, and

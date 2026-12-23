@@ -5,9 +5,11 @@
 //! and `s`.
 
 use super::source::MemSource;
-use crate::arrays::ArrayOp;
+use crate::arrays::{ArrayFunc, ArrayOp};
 use crate::expr::{AggExpr, AggFunc, BinaryOp, Expr, Ordered, Regr};
 use crate::plan::{JoinKind, PhysicalPlan, SetCall, SortKey, TableRef};
+use crate::scalar::eval::Env;
+use crate::scalar::ops::parse;
 use crate::sets::SetFunc;
 use crate::types::{Datum, Field, SqlType, TypeKind};
 
@@ -106,15 +108,20 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
     };
     let half = || vec![Expr::lit(Datum::Float8(0.5))];
     // The count and the sum of the rows one function gives, beside its input.
-    let summed =
-        |input: Box<PhysicalPlan>, func: SetFunc, args: Vec<Expr>| PhysicalPlan::HashAggregate {
+    let summed = |input: Box<PhysicalPlan>, func: SetFunc, args: Vec<Expr>| {
+        // Documents are only counted.
+        let (ty, agg) = match func {
+            SetFunc::PathQuery => (SqlType::JSONB, AggFunc::Count),
+            _ => (SqlType::INT4, AggFunc::Sum),
+        };
+        PhysicalPlan::HashAggregate {
             input: Box::new(PhysicalPlan::Expand {
                 input,
                 carry: vec![],
                 sets: vec![SetCall {
                     func,
                     args,
-                    cols: vec![Field::new("x", SqlType::INT4, true)],
+                    cols: vec![Field::new("x", ty, true)],
                 }],
                 ordinality: None,
                 outer: false,
@@ -123,12 +130,10 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
             group_by: vec![],
             aggs: vec![
                 (AggExpr::new(AggFunc::CountStar, None), "count".into()),
-                (
-                    AggExpr::new(AggFunc::Sum, Some(Expr::Column(0))),
-                    "sum".into(),
-                ),
+                (AggExpr::new(agg, Some(Expr::Column(0))), "sum".into()),
             ],
-        };
+        }
+    };
     let by_v = vec![SortKey::asc(Expr::Column(1)), SortKey::asc(Expr::Column(0))];
     // An anti join on g with a residual over v, the left side's ids below
     // `ids`: columns (a.g, a.v, b.g, b.v).
@@ -238,6 +243,26 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                 ty: SqlType::of(TypeKind::Int4.array().expect("it has one")),
             };
             summed(scan(vec![1, 2], None), SetFunc::Unnest, vec![array])
+        }),
+        // SELECT count(*), count(x) FROM t,
+        //   jsonb_path_query(jsonb_build_array(k, g), '$[*] ? (@ < 500)') x
+        ("path_query", {
+            let array = Expr::Array {
+                op: ArrayOp::Call(ArrayFunc::by_oid(3271).expect("jsonb_build_array")),
+                args: vec![Expr::Column(0), Expr::Column(1)],
+                ty: SqlType::JSONB,
+            };
+            let literal = |text: &str, ty| Expr::Literal {
+                value: parse(text, ty, &Env::default()).expect("it is one"),
+                ty,
+            };
+            let args = vec![
+                array,
+                literal("$[*] ? (@ < 500)", SqlType::JSONPATH),
+                literal("{}", SqlType::JSONB),
+                Expr::lit(Datum::Bool(false)),
+            ];
+            summed(scan(vec![1, 2], None), SetFunc::PathQuery, args)
         }),
         // SELECT g, array_agg(id) FROM t GROUP BY g
         ("array_agg", gathered(vec![2, 0], AggFunc::ArrayAgg, None)),

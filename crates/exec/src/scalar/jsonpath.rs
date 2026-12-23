@@ -5,6 +5,7 @@ mod keep;
 mod lex;
 mod parse;
 mod print;
+pub(crate) mod run;
 #[cfg(test)]
 mod tests;
 
@@ -87,6 +88,22 @@ pub(crate) enum Op {
 impl Op {
     /// The level of the values that have none in them.
     pub(crate) const DEEPEST: u32 = u32::MAX;
+
+    /// Whether it is true, false or unknown.
+    #[inline]
+    pub(crate) fn is_predicate(self) -> bool {
+        matches!(
+            self,
+            Op::And(..)
+                | Op::Or(..)
+                | Op::Not(_)
+                | Op::IsUnknown(_)
+                | Op::Exists(_)
+                | Op::Compare(..)
+                | Op::StartsWith(..)
+                | Op::LikeRegex(..)
+        )
+    }
 }
 
 /// A method without arguments.

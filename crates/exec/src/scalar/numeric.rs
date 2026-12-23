@@ -59,6 +59,15 @@ pub(super) fn div_round(a: i128, b: i128) -> i128 {
     }
 }
 
+/// The multiple of `unit`, a power of ten, that is nearest to `n`.
+pub(crate) fn rounded_to(n: Numeric, unit: i128) -> Result<Numeric> {
+    let whole = pow10(n.scale.into()).ok().and_then(|p| p.checked_mul(unit));
+    // A larger one is more than twice any mantissa.
+    let mantissa = whole.map_or(0, |w| div_round(n.mantissa, w));
+    let mantissa = mantissa.checked_mul(unit).ok_or_else(overflow)?;
+    Ok(Numeric { mantissa, scale: 0 })
+}
+
 /// The sign of a value: -1, 0 or 1 (`NaN` reads 0; callers test it first).
 fn sign(n: Numeric) -> i128 {
     n.mantissa.signum()

@@ -9,6 +9,7 @@ use crate::memory::MemoryBudget;
 use crate::ops::{Context, build};
 use crate::plan::{PhysicalPlan, SetCall};
 use crate::scalar::eval::Env;
+use crate::scalar::ops::parse;
 use crate::sets::SetFunc;
 use crate::testgen::Rng;
 use crate::testgen::source::MemSource;
@@ -301,4 +302,102 @@ fn a_call_that_does_not_give_its_columns_is_refused() {
         on: None,
     };
     assert_eq!(plan.schema().unwrap_err().state, SqlState::DatatypeMismatch);
+}
+
+/// The rows of `jsonb_path_query` over documents and paths of a table.
+fn found(rows: &[(Option<&str>, &str)]) -> PhysicalPlan {
+    let read = |s: &str, ty| parse(s, ty, &Env::default()).unwrap();
+    let rows: Vec<_> = (rows.iter())
+        .map(|(doc, path)| {
+            vec![
+                doc.map_or(Datum::Null, |d| read(d, SqlType::JSONB)),
+                read(path, SqlType::JSONPATH),
+            ]
+        })
+        .collect();
+    let schema = vec![
+        Field::new("doc", SqlType::JSONB, true),
+        Field::new("path", SqlType::JSONPATH, false),
+    ];
+    let args = vec![
+        Expr::Column(0),
+        Expr::Column(1),
+        Expr::lit(read("{}", SqlType::JSONB)),
+        Expr::lit(Datum::Bool(false)),
+    ];
+    PhysicalPlan::Expand {
+        input: Box::new(values(schema, &rows)),
+        carry: vec![],
+        sets: vec![call(SetFunc::PathQuery, args, SqlType::JSONB)],
+        ordinality: None,
+        outer: false,
+        on: None,
+    }
+}
+
+fn numbers(n: usize) -> String {
+    let all: Vec<_> = (0..n).map(|i| i.to_string()).collect();
+    format!("[{}]", all.join(","))
+}
+
+/// A path is read again when it is another one, and nothing of a row's
+/// values is left to the next.
+#[test]
+fn each_row_has_the_values_of_its_own_path() {
+    let long = numbers(5_000);
+    let plan = found(&[
+        (Some("[1, 2]"), "$[0]"),
+        (Some("[3, 4]"), "$[1]"),
+        (Some("[]"), "$[1]"),
+        (None, "$[0]"),
+        (Some(&long), "$[*]"),
+        (Some("[5, 6]"), "$[0]"),
+        (Some("[7, 8]"), "$[0]"),
+    ]);
+    let want = ["1", "4"].into_iter().map(String::from);
+    let want = (want.chain((0..5_000).map(|i| i.to_string()))).chain(["5".into(), "7".into()]);
+    let want: Vec<_> = want
+        .map(|v| vec![parse(&v, SqlType::JSONB, &Env::default()).unwrap()])
+        .collect();
+    let got = run(&plan, &MemSource::new(), &MemoryBudget::new(1 << 30)).unwrap();
+    assert_eq!(show(&got), show(&want));
+}
+
+/// Values are counted while they are given, no longer, and refused where
+/// there is no room for them.
+#[test]
+fn the_values_of_a_path_are_counted() {
+    let plan = found(&[(Some(&numbers(60_000)), "$[*]")]);
+    let run = |most: usize| {
+        let (src, budget) = (MemSource::new(), MemoryBudget::new(most));
+        let cx = Context {
+            env: Env {
+                budget: Some(&budget),
+                ..Env::default()
+            },
+            source: &src,
+            interrupt: None,
+        };
+        let mut op = build(&plan, &budget).unwrap();
+        let (mut out, mut n, mut peak) = (Batch::empty(), 0, 0);
+        let done = loop {
+            match op.next(&cx, &mut out) {
+                Ok(true) => n += out.rows(),
+                Ok(false) => break Ok(n),
+                Err(e) => break Err(e.state),
+            }
+            peak = peak.max(budget.used());
+        };
+        let left = budget.used();
+        drop((op, out));
+        assert_eq!(budget.used(), 0);
+        (done, peak, left)
+    };
+    let (done, peak, left) = run(1 << 30);
+    assert_eq!(done, Ok(60_000));
+    assert!(
+        peak > left + (512 << 10),
+        "{peak} at most, {left} at the end"
+    );
+    assert_eq!(run(peak / 2).0, Err(SqlState::OutOfMemory));
 }

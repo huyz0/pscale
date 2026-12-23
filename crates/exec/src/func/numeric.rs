@@ -72,7 +72,7 @@ fn number(mantissa: i128, scale: u16) -> Numeric {
     Numeric { mantissa, scale }
 }
 
-fn abs(x: Numeric) -> Numeric {
+pub(crate) fn abs(x: Numeric) -> Numeric {
     number(x.mantissa.abs(), x.scale)
 }
 
@@ -85,7 +85,7 @@ fn sign(x: Numeric) -> Numeric {
 
 /// `x` without its fraction, moved one in the direction `up` if that is
 /// where the fraction pointed.
-fn whole(x: Numeric, up: i128) -> Numeric {
+pub(crate) fn whole(x: Numeric, up: i128) -> Numeric {
     if x.is_special() || x.scale == 0 {
         return x;
     }

@@ -135,16 +135,7 @@ fn integer(j: &[u8], kind: TypeKind) -> Result<i64> {
         TypeKind::Int4 => "integer",
         _ => "bigint",
     };
-    let v = match number(j, name)? {
-        Number::Small(n) if n.scale <= 38 => numeric::to_i64(n, name)?,
-        // Of a longer number either too much stands before the point, or the
-        // digits behind it only round.
-        n => match n.decimal() {
-            d if d.point > 20 => None,
-            d if d.point < 0 => Some(0),
-            d => numeric::to_i64(d.leading(), name)?,
-        },
-    };
+    let v = number(j, name)?.to_i64();
     v.filter(|v| ops::int_fits(kind, *v))
         .ok_or_else(|| ops::int_out_of_range(kind))
 }

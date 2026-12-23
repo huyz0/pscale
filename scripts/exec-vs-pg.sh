@@ -47,6 +47,7 @@ queries=(
   "distinct|SELECT DISTINCT g FROM t"
   "series_1m|SELECT count(*), sum(g) FROM generate_series(1, 1000000) g"
   "unnest|SELECT count(*), sum(x) FROM t, unnest(ARRAY[k, g]) x"
+  "path_query|SELECT count(*), count(x) FROM t, jsonb_path_query(jsonb_build_array(k, g), '\$[*] ? (@ < 500)') x"
   "array_agg|SELECT g, array_agg(id) FROM t GROUP BY g"
   "array_agg_order|SELECT g, array_agg(id ORDER BY v) FROM t GROUP BY g"
   "string_agg|SELECT g, string_agg(s, ',') FROM t GROUP BY g"

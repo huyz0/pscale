@@ -179,6 +179,19 @@ create table h (p jsonpath primary key)
 \sync
 \bind - path [x'' null]
 \sync
+create table q (id int primary key, b jsonb)
+insert into q values (1, '{"a": [1, 2, 3], "n": "x"}'), (2, '{"a": 5}'), (3, '[]'), (4, null)
+select id, b @? '$.a[*] ? (@ > 2)', b @@ '$.a == 5', b @@ '$.a' from q order by id
+select id, v from q, jsonb_path_query(b, '$.a[*] * 2', silent => true) v order by id, v
+select id, jsonb_path_query(b, '$.a[*] ? (@ < $x)', '{"x": 3}') from q order by id
+select id from q where b @? 'strict $.a ? (@.size() == 3)' order by id
+select jsonb_path_query_array(b, 'strict $.b') from q where id = 1
+\parse find [3802 4072] select id, jsonb_path_exists(b, $2, $1), jsonb_path_query_first(b, $2, $1) from q order by id
+\bind - find ['{"x": 1}' '$.a[*] ? (@ > $x)']
+\describe p -
+\execute - 0
+\sync
+drop table q
 drop table g
 drop table f
 select '{1}'::json[] = '{1,2}'::json[]

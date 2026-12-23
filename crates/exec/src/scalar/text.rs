@@ -102,11 +102,15 @@ pub fn parse_int(s: &str, kind: TypeKind) -> Result<i64> {
 /// `boolin`: `t`, `true`, `y`, `yes`, `on`, `1` and their opposites, any
 /// unique prefix, any case, whitespace around.
 pub fn parse_bool(s: &str) -> Result<bool> {
-    let t = s
-        .trim_matches(|c: char| c.is_ascii_whitespace())
-        .to_ascii_lowercase();
+    bool_word(s.trim_matches(|c: char| c.is_ascii_whitespace()))
+        .ok_or_else(|| invalid(TypeKind::Bool, s))
+}
+
+/// The same without whitespace (Postgres's `parse_bool`).
+pub(crate) fn bool_word(s: &str) -> Option<bool> {
+    let t = s.to_ascii_lowercase();
     let prefix_of = |word: &str, min: usize| t.len() >= min && word.starts_with(t.as_str());
-    let v = match t.as_bytes().first() {
+    match t.as_bytes().first() {
         Some(b't') if prefix_of("true", 1) => Some(true),
         Some(b'f') if prefix_of("false", 1) => Some(false),
         Some(b'y') if prefix_of("yes", 1) => Some(true),
@@ -116,8 +120,7 @@ pub fn parse_bool(s: &str) -> Result<bool> {
         Some(b'1') if t.len() == 1 => Some(true),
         Some(b'0') if t.len() == 1 => Some(false),
         _ => None,
-    };
-    v.ok_or_else(|| invalid(TypeKind::Bool, s))
+    }
 }
 
 /// `boolout`.

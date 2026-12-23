@@ -18,9 +18,10 @@ mod hash;
 mod host;
 mod int;
 mod json;
+pub(crate) mod jsonpath;
 pub(crate) mod kernel;
 mod net;
-mod numeric;
+pub(crate) mod numeric;
 mod out;
 mod overlaps;
 mod parts;
@@ -134,6 +135,7 @@ static TABLES: &[&[Entry]] = &[
     format::NUMBERS,
     format::INPUTS,
     json::TABLE,
+    jsonpath::TABLE,
     escapes::TABLE,
     escapes::NULLABLE,
     regex::TABLE,

@@ -108,19 +108,26 @@ fn int_bytes(v: i128) -> usize {
     if v == 0 { 0 } else { bits / 8 + 1 }
 }
 
+/// The integer whose bytes are `b`, at most 8. Most have one to three.
+#[inline]
+fn word(b: &[u8]) -> i64 {
+    let mut v = match b.last() {
+        Some(last) if last >> 7 == 1 => -1,
+        _ => 0,
+    };
+    for b in b.iter().rev() {
+        v = v << 8 | i64::from(*b);
+    }
+    v
+}
+
 /// The integer whose bytes are `b`, at most 16.
 #[inline]
 fn int(b: &[u8]) -> i128 {
-    let fill = match b.last() {
-        Some(last) if last >> 7 == 1 => 0xFF,
-        _ => 0,
-    };
     if b.len() <= 8 {
-        let mut w = [fill; 8];
-        w[..b.len()].copy_from_slice(b);
-        return i64::from_le_bytes(w).into();
+        return word(b).into();
     }
-    let mut w = [fill; 16];
+    let mut w = [(b[b.len() - 1] as i8 >> 7) as u8; 16];
     w[..b.len()].copy_from_slice(b);
     i128::from_le_bytes(w)
 }
@@ -201,6 +208,22 @@ pub(crate) fn read(s: &[u8], out: &mut Vec<u8>) -> Result<Tag> {
         return Ok(pack(n, out));
     }
     read_any(s, out)
+}
+
+/// What `numeric_in` reads as a decimal number, as [`read`] does.
+pub(crate) fn normal_text(text: &[u8]) -> Option<Vec<u8>> {
+    let text = text.trim_ascii();
+    let (sign, digits) = match text {
+        [b'-', rest @ ..] => ("-", rest),
+        [b'+', rest @ ..] => ("", rest),
+        _ => ("", text),
+    };
+    let plain = |c: &u8| matches!(c, b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-' | b'_');
+    if !digits.iter().all(plain) {
+        return None;
+    }
+    let digits = digits.iter().filter(|c| **c != b'_');
+    Some(sign.bytes().chain(digits.copied()).collect())
 }
 
 #[inline(never)]
@@ -328,6 +351,47 @@ impl<'a> Number<'a> {
         }
     }
 
+    #[inline]
+    pub(crate) fn is_negative(self) -> bool {
+        match self {
+            Number::Small(n) => n.mantissa < 0,
+            Number::Big(b) => b.negative,
+        }
+    }
+
+    /// It rounded to an integer, if 64 bits hold that.
+    pub(crate) fn to_i64(self) -> Option<i64> {
+        match self {
+            Number::Small(n) if n.scale <= 38 => {
+                let n = numeric::rescale(n, 0).ok()?;
+                i64::try_from(n.mantissa).ok()
+            }
+            // Of a longer number either too much stands before the point, or
+            // the digits behind it only round.
+            n => match n.decimal() {
+                d if d.point > 20 => None,
+                d if d.point < 0 => Some(0),
+                d => Number::Small(d.leading()).to_i64(),
+            },
+        }
+    }
+
+    /// It without what is behind the point, if 64 bits hold that.
+    pub(crate) fn trunc(self) -> Option<i64> {
+        let cut = |n: Numeric| {
+            let one = numeric::pow10(n.scale.into()).unwrap_or(i128::MAX);
+            i64::try_from(n.mantissa / one).ok()
+        };
+        match self {
+            Number::Small(n) => cut(n),
+            n => match n.decimal() {
+                d if d.point > 20 => None,
+                d if d.point < 0 => Some(0),
+                d => cut(d.leading()),
+            },
+        }
+    }
+
     /// Its digits.
     pub(crate) fn decimal(self) -> Decimal<'a> {
         match self {
@@ -350,6 +414,42 @@ impl<'a> Number<'a> {
         }
     }
 }
+
+/// The digits as an integer and the scale of a number that takes at most 8
+/// bytes, as most do.
+#[inline]
+pub(crate) fn short(tag: Tag, b: &[u8]) -> Option<(i64, u16)> {
+    let (scale, digits) = match tag {
+        Tag::Int => (0, b),
+        Tag::Decimal => (u16::from_le_bytes(le(b)), &b[2..]),
+        _ => return None,
+    };
+    (digits.len() <= 8).then(|| (word(digits), scale))
+}
+
+/// [`order`] of two such numbers, if their scales are near.
+#[inline]
+pub(crate) fn short_order(a: (i64, u16), b: (i64, u16)) -> Option<Ordering> {
+    if a.1 == b.1 {
+        return Some(a.0.cmp(&b.0));
+    }
+    let at = |(n, scale): (i64, u16), other: u16| {
+        let more = TENS.get(usize::from(other.saturating_sub(scale)))?;
+        Some(i128::from(n) * i128::from(*more))
+    };
+    Some(at(a, b.1)?.cmp(&at(b, a.1)?))
+}
+
+/// The powers of ten that fit.
+const TENS: [i64; 19] = {
+    let mut tens = [1; 19];
+    let mut i = 1;
+    while i < 19 {
+        tens[i] = tens[i - 1] * 10;
+        i += 1;
+    }
+    tens
+};
 
 /// `numeric_cmp`.
 #[inline]

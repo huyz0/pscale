@@ -39,6 +39,22 @@ pub enum SqlState {
     NullValueNotAllowed,
     /// `22030`: a key twice in an object that may have it once.
     DuplicateJsonKey,
+    /// `22033`
+    InvalidSqlJsonSubscript,
+    /// `22036`: a method on a value it is not for
+    NonNumericSqlJsonItem,
+    /// `22038`: not one value where one is asked for
+    SingletonSqlJsonItemRequired,
+    /// `22039`
+    SqlJsonArrayNotFound,
+    /// `2203A`
+    SqlJsonMemberNotFound,
+    /// `2203B`
+    SqlJsonNumberNotFound,
+    /// `2203C`
+    SqlJsonObjectNotFound,
+    /// `42704`: a variable that a path has and nobody gave
+    UndefinedObject,
     /// `22025`: a `LIKE` pattern ending in its escape character.
     InvalidEscapeSequence,
     /// `22026`: a `bit` of another length than its type's, or than the one it is combined with.
@@ -109,6 +125,14 @@ impl SqlState {
             SqlState::ArraySubscriptError => "2202E",
             SqlState::NullValueNotAllowed => "22004",
             SqlState::DuplicateJsonKey => "22030",
+            SqlState::InvalidSqlJsonSubscript => "22033",
+            SqlState::NonNumericSqlJsonItem => "22036",
+            SqlState::SingletonSqlJsonItemRequired => "22038",
+            SqlState::SqlJsonArrayNotFound => "22039",
+            SqlState::SqlJsonMemberNotFound => "2203A",
+            SqlState::SqlJsonNumberNotFound => "2203B",
+            SqlState::SqlJsonObjectNotFound => "2203C",
+            SqlState::UndefinedObject => "42704",
             SqlState::InvalidEscapeSequence => "22025",
             SqlState::StringDataLengthMismatch => "22026",
             SqlState::StringDataRightTruncation => "22001",

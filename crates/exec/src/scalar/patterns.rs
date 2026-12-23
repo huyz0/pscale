@@ -189,6 +189,15 @@ impl Patterns {
     }
 }
 
+/// Whether other work of a query may go on, or its error; matching asks for
+/// itself.
+pub(crate) fn go_on(env: &Env<'_>) -> Result<()> {
+    match env.patterns {
+        Some(p) if p.until.over() => Err(p.until.error(Error::Stopped, "")),
+        _ => Ok(()),
+    }
+}
+
 /// Has `f` look for `pattern` in `text`.
 pub(crate) fn matching<R>(
     env: &Env<'_>,
