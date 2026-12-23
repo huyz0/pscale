@@ -40,7 +40,9 @@ impl GroupTable {
         } else {
             self.hashes.capacity()
         };
-        let more = if grow_slots { slots * 4 } else { 0 } + (hashes - self.hashes.capacity()) * 8;
+        let grow_hashes = hashes > self.hashes.capacity();
+        let more =
+            if grow_slots { slots * 4 } else { 0 } + if grow_hashes { hashes * 8 } else { 0 };
         if more == 0 {
             return Ok(());
         }
@@ -108,10 +110,9 @@ impl GroupTable {
 mod tests {
     use super::GroupTable;
 
-    /// `reserve` charges what the table grows by, and on a rehash the new
-    /// slots whole, the old ones included (a deliberate overcharge: the
-    /// aggregate resizes its reservation to the bytes held after each
-    /// batch); inserts up to the reserved count never grow it uncharged.
+    /// `reserve` charges the slots or the hashes that grow whole, as the
+    /// old ones are there until the values have moved (the aggregate
+    /// resizes its reservation to the bytes held after each batch); inserts up to the reserved count never grow it uncharged.
     #[test]
     fn reserve_charges_its_growth_and_new_slots_whole() {
         let mut t = GroupTable::default();
@@ -119,6 +120,7 @@ mod tests {
         for round in 0..40 {
             groups += 1 + round * 37 % 300;
             let (before, old_slots) = (t.bytes(), t.slots.len() * 4);
+            let old_hashes = t.hashes.capacity() * 8;
             let mut call = 0;
             t.reserve(groups, |b| {
                 call += b;
@@ -130,7 +132,12 @@ mod tests {
             } else {
                 0
             };
-            assert_eq!(call, t.bytes() - before + rehashed, "round {round}");
+            let moved = if t.hashes.capacity() * 8 != old_hashes {
+                old_hashes
+            } else {
+                0
+            };
+            assert_eq!(call, t.bytes() - before + rehashed + moved, "round {round}");
             let held = t.bytes();
             while t.len() < groups {
                 let h = (t.len() as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);

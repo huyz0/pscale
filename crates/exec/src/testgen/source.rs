@@ -132,6 +132,9 @@ fn compare(a: &[Datum], b: &[Datum]) -> Ordering {
         .unwrap_or(Ordering::Equal)
 }
 
+/// How many bytes of rows are lent at once, as the store does.
+const LENT: usize = 64 << 10;
+
 struct Cursor {
     rows: Arc<Rows>,
     at: usize,
@@ -144,6 +147,30 @@ impl RowCursor for Cursor {
         let r = self.rows.get(self.at).filter(|_| self.at < self.end);
         self.at += 1;
         Ok(r)
+    }
+
+    fn lends(&self) -> bool {
+        true
+    }
+
+    fn rows<'a>(&'a mut self, max: usize, rows: &mut Vec<&'a [u8]>) -> Result<()> {
+        let (first, ends) = (self.at.min(self.end), &self.rows.ends[..self.end]);
+        let start = first.checked_sub(1).map_or(0, |i| ends[i]);
+        let end = ends.len().min(first + max);
+        let mut to = first;
+        while to < end && (to == first || ends[to - 1] - start < LENT) {
+            to += 1;
+        }
+        if to > first {
+            let mut from = start;
+            rows.extend(ends[first..to].iter().map(|&end| {
+                let row = &self.rows.data[from..end];
+                from = end;
+                row
+            }));
+        }
+        self.at = to;
+        Ok(())
     }
 
     fn split(&mut self) -> Result<Vec<Box<dyn RowCursor + Send>>> {

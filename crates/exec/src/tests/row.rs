@@ -3,7 +3,7 @@
 
 use crate::batch::Column;
 use crate::error::{ExecError, SqlState};
-use crate::row::{Block, Decoder, decode_into, encode};
+use crate::row::{Block, Decoder, Gathered, decode_into, encode};
 use crate::scalar::json::jsonb_in;
 use crate::testgen::{Rng, random_batch, value};
 use crate::types::array::{Dim, build};
@@ -284,19 +284,27 @@ fn rows_decode_in_batches_whatever_the_column_order() {
             })
             .collect();
         let mut cursor = Encoded(encoded, 0);
+        let mut gathered = Gathered::default();
         let mut block = Block::new(&s, &wanted);
         let mut done = 0;
         let mut cols = columns(&s);
         while done < n {
             let max = 1 + rng.below(150) as usize;
-            let end = block.fill(&mut cursor, max).unwrap();
-            assert_eq!(end, block.len() < max, "seed {seed}");
+            let mut lie = Vec::new();
+            gathered.fill(&mut cursor, max, &mut lie).unwrap();
+            assert_eq!(lie.len(), max.min(n - done), "seed {seed}");
             // Some columns of every row, then the others of a few.
             let first: Vec<bool> = s.iter().map(|_| rng.chance(2)).collect();
-            let few: Vec<u32> = (0..block.len() as u32).filter(|_| rng.chance(2)).collect();
-            let whole: Vec<u32> = (0..block.len() as u32).collect();
-            block.read(&mut cols, None, |c| first[c]).unwrap();
-            block.read(&mut cols, Some(&few), |c| !first[c]).unwrap();
+            block.walk(&lie, |c| first[c]).unwrap();
+            let few: Vec<u32> = (0..lie.len() as u32).filter(|_| rng.chance(2)).collect();
+            let whole: Vec<u32> = (0..lie.len() as u32).collect();
+            block.read(&lie, &mut cols, None, |c| first[c]).unwrap();
+            if rng.chance(2) {
+                block.walk_some(&lie, &few, |c| !first[c]).unwrap();
+            }
+            block
+                .read(&lie, &mut cols, Some(&few), |c| !first[c])
+                .unwrap();
             for (c, col) in cols.iter().enumerate() {
                 let picks = match (wanted[c], first[c]) {
                     (false, _) => &[],
@@ -313,14 +321,14 @@ fn rows_decode_in_batches_whatever_the_column_order() {
                     );
                 }
             }
-            done += block.len();
+            done += lie.len();
         }
     }
 }
 
-/// A block stops at 256 KiB, whatever the number of rows, and still takes one that is larger.
+/// Rows are gathered up to 256 KiB, whatever their number, and one that is larger is still taken.
 #[test]
-fn a_block_of_large_rows_is_cut() {
+fn a_batch_of_large_rows_is_cut() {
     let schema = [Field::new("t", SqlType::TEXT, true)];
     let row = |len: usize| {
         let mut b = Vec::new();
@@ -328,13 +336,15 @@ fn a_block_of_large_rows_is_cut() {
         b
     };
     let mut cursor = Encoded(vec![row(100_000), row(3 << 20), row(1), row(2)], 0);
+    let mut gathered = Gathered::default();
     let mut block = Block::new(&schema, &[true]);
     let mut cols = columns(&schema);
-    for (want, last) in [(&[100_000, 3 << 20][..], false), (&[1, 2], true)] {
-        assert_eq!(block.fill(&mut cursor, 1024).unwrap(), last);
-        assert!(!block.is_empty());
-        block.read(&mut cols, None, |_| true).unwrap();
-        let got: Vec<usize> = (0..block.len())
+    for want in [&[100_000, 3 << 20][..], &[1, 2], &[]] {
+        let mut lie = Vec::new();
+        gathered.fill(&mut cursor, 1024, &mut lie).unwrap();
+        block.walk(&lie, |_| true).unwrap();
+        block.read(&lie, &mut cols, None, |_| true).unwrap();
+        let got: Vec<usize> = (0..lie.len())
             .map(|i| cols[0].values.bytes(i).len())
             .collect();
         assert_eq!(got, want);
@@ -346,12 +356,12 @@ fn a_block_of_large_rows_is_cut() {
 fn refused(good: &[u8], bad: &[u8], schema: &[Field]) -> SqlState {
     let all = vec![true; schema.len()];
     let first = decode_into(bad, schema, &all, &mut columns(schema)).unwrap_err();
-    let mut rows = vec![good.to_vec(); 70];
-    rows.push(bad.to_vec());
+    let mut rows = vec![good; 70];
+    rows.push(bad);
     let mut block = Block::new(schema, &all);
     let later = block
-        .fill(&mut Encoded(rows, 0), 100)
-        .and_then(|_| block.read(&mut columns(schema), None, |_| true));
+        .walk(&rows, |_| true)
+        .and_then(|()| block.read(&rows, &mut columns(schema), None, |_| true));
     assert_eq!(first.state, later.unwrap_err().state);
     first.state
 }
@@ -478,10 +488,10 @@ fn a_damaged_address_is_an_error() {
             // So too in a column, beside a null.
             let mut null = Vec::new();
             encode(&[Datum::Null, Datum::Int4(1)], &schema, &mut null).unwrap();
-            for rows in [vec![b.clone()], vec![null, b]] {
+            for rows in [&[&b[..]][..], &[&null, &b]] {
                 let mut block = Block::new(&schema, &[true; 2]);
-                block.fill(&mut Encoded(rows, 0), 9).unwrap();
-                let got = block.read(&mut columns(&schema), None, |_| true);
+                block.walk(rows, |_| true).unwrap();
+                let got = block.read(rows, &mut columns(&schema), None, |_| true);
                 assert_eq!(got.map_err(|e| e.state), state, "{d:?}");
             }
         }

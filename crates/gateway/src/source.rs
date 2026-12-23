@@ -296,6 +296,24 @@ impl RowCursor for Rows {
         Ok(self.0.advance()?.map(|i| self.0.chunk.row(i).1))
     }
 
+    fn lends(&self) -> bool {
+        true
+    }
+
+    fn rows<'a>(&'a mut self, max: usize, rows: &mut Vec<&'a [u8]>) -> Result<()> {
+        if max == 0 {
+            return Ok(());
+        }
+        if let Some(first) = self.0.advance()? {
+            // The rest of the chunk as well.
+            let end = self.0.chunk.len().min(first.saturating_add(max));
+            self.0.next = end;
+            let chunk = &self.0.chunk;
+            rows.extend((first..end).map(|i| chunk.row(i).1));
+        }
+        Ok(())
+    }
+
     fn rest(&mut self) {
         self.0.rest();
     }

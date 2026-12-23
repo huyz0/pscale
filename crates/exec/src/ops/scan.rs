@@ -8,7 +8,7 @@ use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::expr::Expr;
 use crate::plan::{IndexRef, KeyBound, PhysicalPlan, TableRef};
-use crate::row::{Decoder, Late};
+use crate::row::{Decoder, Gathered, Late};
 use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Schema};
 
@@ -125,6 +125,10 @@ pub struct Scan {
     rows: Rows,
     /// Reads the table's row values, planned when the scan opens: many, or a primary key's.
     reader: Option<Reader>,
+    /// Rows copied to be read together, from a cursor that does not lend them.
+    gathered: Gathered,
+    /// Room for the places of a batch's rows, empty between batches.
+    slots: Vec<&'static [u8]>,
     /// By the table's columns: whether the filter reads it.
     tested: Vec<bool>,
     /// The table's columns, refilled per batch (unread ones stay empty).
@@ -169,6 +173,8 @@ impl Scan {
             access,
             rows: Rows::None,
             reader: None,
+            gathered: Gathered::default(),
+            slots: Vec::new(),
             tested,
             cols: Vec::new(),
             sel: Vec::new(),
@@ -230,6 +236,13 @@ impl Scan {
     }
 }
 
+/// The same room, empty, for slices that live for another time.
+fn again<'b>(mut v: Vec<&[u8]>) -> Vec<&'b [u8]> {
+    v.clear();
+    // Collected in place, so nothing is allocated.
+    v.into_iter().map(|_| &[][..]).collect()
+}
+
 impl Operator for Scan {
     fn schema(&self) -> &Arc<Schema> {
         &self.schema
@@ -253,19 +266,21 @@ impl Operator for Scan {
                 self.open(cx)?;
             }
         }
+        let mut rows = again(std::mem::take(&mut self.slots));
         let n = match self.reader.as_mut() {
-            Some(Reader::Many(rows)) => {
+            Some(Reader::Many(late)) => {
                 let Rows::Cursor(c) = &mut self.rows else {
                     return Ok(false);
                 };
-                let (n, end) = rows.fill(c.as_mut(), OUT_ROWS)?;
-                if end {
+                self.gathered.fill(c.as_mut(), OUT_ROWS, &mut rows)?;
+                if rows.is_empty() {
                     self.rows = Rows::None;
+                    return Ok(false);
                 }
                 // A filter's columns first: the others may be read of few rows.
                 let all = self.filter.is_none() && self.cut.is_none();
-                rows.first(&mut self.cols, |c| all || self.tested[c])?;
-                n
+                late.first(&rows, &mut self.cols, |c| all || self.tested[c])?;
+                rows.len()
             }
             Some(Reader::One(decoder)) => {
                 let columns = self.cols.iter_mut().zip(&self.wanted);
@@ -298,10 +313,10 @@ impl Operator for Scan {
                 let all = self.filter.is_none();
                 cut.keep(&self.cols[cut.column], n, &mut self.sel, all);
             }
-            if let Some(Reader::Many(rows)) = &mut self.reader {
+            if let Some(Reader::Many(late)) = &mut self.reader {
                 let kept = self.sel.len();
                 let few = kept * 4 < n * 3;
-                rows.rest(&mut self.cols, (&self.sel, n), few, |c| !self.tested[c])?;
+                late.rest(&rows, &mut self.cols, (&self.sel, few), |c| !self.tested[c])?;
                 if few {
                     for &c in &self.projection {
                         if self.tested[c] && self.cols[c].len() == n {
@@ -317,6 +332,7 @@ impl Operator for Scan {
                 sel = Some(std::mem::take(&mut self.sel));
             }
         }
+        self.slots = again(rows);
         place(out, &mut self.cols, &self.projection, n)?;
         if let Some(s) = sel {
             // Hand the selection over and take the old one back to reuse.
@@ -352,6 +368,8 @@ impl Operator for Scan {
                 access: Access::All,
                 rows: Rows::None,
                 reader: None,
+                gathered: Gathered::default(),
+                slots: Vec::new(),
                 tested: self.tested.clone(),
                 cols: Vec::new(),
                 sel: Vec::new(),
