@@ -166,20 +166,23 @@ impl Binder<'_> {
         col: &str,
         loc: i32,
     ) -> SqlError {
-        let blocked = self
-            .scopes
-            .iter()
-            .flat_map(|s| &s.blocked)
-            .find(|(i, _)| match rel {
-                Some(r) => i.rel_visible && i.name.as_deref() == Some(r),
-                None => i.cols_visible && i.cols.iter().any(|c| *c.name == *col),
-            })
-            .map(|(i, target)| {
-                (
-                    i.name.as_deref().unwrap_or("unnamed_join").to_owned(),
-                    *target,
-                )
-            });
+        let blocked = |found: &dyn Fn(&super::Item) -> bool| {
+            let items = self.scopes.iter().flat_map(|s| &s.blocked);
+            items.into_iter().find(|(i, _)| found(i))
+        };
+        let named = |name: &str| blocked(&|i| i.rel_visible && i.name.as_deref() == Some(name));
+        let blocked = match rel {
+            Some(r) => named(r),
+            // The item that is called so is meant only where no column is.
+            None => blocked(&|i| i.cols_visible && i.cols.iter().any(|c| *c.name == *col))
+                .or_else(|| named(col)),
+        };
+        let blocked = blocked.map(|(i, target)| {
+            (
+                i.name.as_deref().unwrap_or("unnamed_join").to_owned(),
+                *target,
+            )
+        });
         if let Some((name, target)) = blocked {
             let e = self.err_at(
                 SqlState::INVALID_COLUMN_REFERENCE,
@@ -293,6 +296,7 @@ mod tests {
             table_schema: None,
             cols: Vec::new(),
             rel_visible: true,
+            scalar: false,
             cols_visible: true,
             join: false,
         }

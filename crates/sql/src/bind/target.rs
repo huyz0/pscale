@@ -265,7 +265,10 @@ impl Binder<'_> {
             && let Some(name) = string(&c.fields[0])
         {
             // GROUP BY prefers an input column of that name (SQL99); ORDER BY an output one.
-            if what == "GROUP BY" && self.lookup(None, name, c.location).is_ok() {
+            // An item of `FROM` that the name alone stands for is no such column.
+            let is_column =
+                |i: &super::Item| i.cols_visible && i.cols.iter().any(|c| *c.name == *name);
+            if what == "GROUP BY" && self.scope().items.iter().any(is_column) {
                 return Ok(None);
             }
             let mut found: Option<usize> = None;

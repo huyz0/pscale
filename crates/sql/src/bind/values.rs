@@ -103,6 +103,7 @@ impl Binder<'_> {
                 })
                 .collect(),
             rel_visible: true,
+            scalar: false,
             cols_visible: true,
             join: false,
         });

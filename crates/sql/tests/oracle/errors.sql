@@ -893,3 +893,29 @@ select a from t where a ~ b
 select a from t where b similar to 1
 --# describe
 select regexp_replace(b, 'x') from t
+--# describe
+select w from jsonb_each('{}') v
+--# describe
+select v.x from json_array_elements('[]') v
+--# describe
+select value from json_array_elements('[]') a, json_array_elements('[]') b
+--# describe
+select * from json_each()
+--# describe
+select * from json_each(1)
+--# describe
+select * from json_each('{}'::jsonb)
+--# describe
+select * from json_each('{}') as x(a, b, c)
+--# describe
+select * from jsonb_array_elements('[]') as x(a, b)
+--# describe
+select * from upper(json_each_text('{"a": "b"}'))
+--# describe
+select k from json_each('{}') as e(k), json_object_keys('{}') k
+--# describe
+select v.value from jsonb_array_elements('[]') as v(x)
+--# describe
+select * from json_each('{}') as x(a int, b int)
+--# describe
+select a from t where json_object_keys('{}') = b

@@ -1549,3 +1549,19 @@ select '$'::jsonpath || 'a', 'a'::text || '$'::jsonpath
 select length('$'::jsonpath)
 --# describe
 select coalesce('$'::jsonpath, '$.a'), case when true then '$' else '$.b'::jsonpath end
+--# describe
+select * from json_each('{}')
+--# describe
+select * from jsonb_each_text(null) with ordinality
+--# describe
+select v, v.value from jsonb_array_elements('[]') v
+--# describe
+select v.* from json_array_elements_text('[]') as v
+--# describe
+select jsonb_array_elements(j), json_object_keys(t) from jdoc
+--# describe
+select id, (select x from json_object_keys(t) x) from jdoc
+--# describe
+select id, x.value, y from jdoc, jsonb_each(j) x, jsonb_array_elements(x.value) y
+--# describe
+select (select v from (select 1) w) from jsonb_array_elements('[]') v

@@ -5,7 +5,7 @@ use pscale_exec::arrays::{ArrayFunc, ArrayOp};
 use pscale_exec::expr::{BinaryOp, Expr};
 use pscale_exec::func::Func;
 use pscale_exec::plan::{PhysicalPlan as P, SetCall};
-use pscale_exec::sets::SetFunc;
+use pscale_exec::sets::{Members, Part, SetFunc};
 use pscale_exec::types::array::ArrayRef;
 use pscale_exec::types::{Datum, Numeric, SqlType, TypeKind};
 
@@ -23,6 +23,52 @@ fn one(kind: TypeKind) -> Datum {
         TypeKind::Int8 => Datum::Int8(1),
         _ => Datum::Numeric(Numeric::from_i64(1)),
     }
+}
+
+/// What Postgres says of a document that has no such members.
+fn no_members(m: Members, doc: &str) -> String {
+    let scalar = !doc.starts_with(['{', '[']);
+    let text = if m.text { "_text" } else { "" };
+    match (m.part, m.binary) {
+        (Part::Pairs, true) => format!("cannot call jsonb_each{text} on a non-object"),
+        (Part::Pairs, false) if scalar => "cannot deconstruct a scalar".into(),
+        (Part::Pairs, false) => "cannot deconstruct an array as an object".into(),
+        (Part::Elements, true) if scalar => "cannot extract elements from a scalar".into(),
+        (Part::Elements, true) => "cannot extract elements from an object".into(),
+        (Part::Elements, false) => {
+            let what = if scalar { "scalar" } else { "non-array" };
+            format!("cannot call json_array_elements{text} on a {what}")
+        }
+        (Part::Keys, binary) => {
+            let b = if binary { "b" } else { "" };
+            let what = if scalar { "a scalar" } else { "an array" };
+            format!("cannot call json{b}_object_keys on {what}")
+        }
+    }
+}
+
+/// The parts of a text between the commas and the colons that are in no string and no container.
+fn split(text: &str) -> Vec<&str> {
+    let (mut parts, mut from) = (Vec::new(), 0);
+    let (mut depth, mut quoted, mut escaped) = (0, false, false);
+    for (i, c) in text.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => quoted = !quoted,
+            _ if quoted => {}
+            '[' | '{' => depth += 1,
+            ']' | '}' => depth -= 1,
+            ',' | ':' if depth == 0 => {
+                parts.push(text[from..i].trim());
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(text[from..].trim());
+    parts.retain(|p| !p.is_empty());
+    parts
 }
 
 impl Eval<'_, '_> {
@@ -120,12 +166,66 @@ impl Eval<'_, '_> {
                 each.take_while(|d| !matches!(d, Ok(Datum::Null)))
                     .collect::<Result<_>>()?
             }
+            SetFunc::Members(m) => return self.members(m, &args[0]),
             other => {
                 let e = pscale_exec::ExecError::unsupported(format!("{other:?} by reference"));
                 return Err(e.into());
             }
         };
         Ok(items.into_iter().map(|d| vec![d]).collect())
+    }
+
+    /// Each member as it stands in the document's text, read as a document of its own.
+    fn members(&self, m: Members, doc: &Datum) -> Result<Vec<Vec<Datum>>> {
+        let cast = |d: Datum, ty| self.eval(&Expr::Column(0).cast(ty), &[d]);
+        let Datum::Text(text) = cast(doc.clone(), SqlType::TEXT)? else {
+            panic!("no text of {doc:?}")
+        };
+        let text = text.trim();
+        let open = if m.part == Part::Elements { '[' } else { '{' };
+        if !text.starts_with(open) {
+            let state = pscale_exec::SqlState::InvalidParameterValue;
+            return Err(pscale_exec::ExecError::new(state, no_members(m, text)).into());
+        }
+        let (own, unquote) = if m.binary {
+            (SqlType::JSONB, 3940)
+        } else {
+            (SqlType::JSON, 3953)
+        };
+        let whole = self.eval(
+            &Expr::Array {
+                op: ArrayOp::Build { nested: false },
+                args: Vec::new(),
+                ty: TEXTS,
+            },
+            &[],
+        )?;
+        let read = |part: &str, as_text: bool| {
+            let d = cast(Datum::Text(part.into()), own)?;
+            if as_text {
+                let call = Expr::Array {
+                    op: ArrayOp::Call(ArrayFunc::by_oid(unquote).expect("it is there")),
+                    args: vec![Expr::Column(0), Expr::Column(1)],
+                    ty: SqlType::TEXT,
+                };
+                return self.eval(&call, &[d, whole.clone()]);
+            }
+            Ok(d)
+        };
+        let mut rows = Vec::new();
+        let mut key = None;
+        for part in split(&text[1..text.len() - 1]) {
+            if m.part != Part::Elements && key.is_none() {
+                key = Some(read(part, true)?);
+                continue;
+            }
+            rows.push(match m.part {
+                Part::Elements => vec![read(part, m.text)?],
+                Part::Keys => vec![key.take().expect("read before")],
+                Part::Pairs => vec![key.take().expect("read before"), read(part, m.text)?],
+            });
+        }
+        Ok(rows)
     }
 
     fn call(&self, oid: u32, args: &[Datum]) -> Result<Datum> {

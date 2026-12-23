@@ -3001,3 +3001,123 @@ select jsonb_path_exists_tz('"2017-03-10"', '$.date() ? (@ < "2017-03-10 12:00:0
 select jsonb_path_match_tz('"2017-03-10"', '$.date() < "2017-03-10 12:00:00+00".datetime()')
 --# rows
 select jsonb_path_match('"2017-03-10"', '$.date() < "2017-03-10 12:00:00+00".datetime()', silent => true)
+--# rows
+select * from json_each('{"a": 1, "b": [1, {"c": 2}], "a": null, "\u00e9": "x\ny"}')
+--# rows
+select * from json_each_text('{"a": 1, "b": [1, {"c": 2}], "a": null, "\u00e9": "x\ny"}')
+--# rows
+select * from jsonb_each('{"a": 1, "b": [1, {"c": 2}], "a": null, "\u00e9": "x\ny"}')
+--# rows
+select key, value || '!' from jsonb_each_text('{"b": [1, {"c": 2}], "a": null, "\u00e9": "x\ny"}')
+--# rows
+select * from json_array_elements('[1, "a\tb", null, [2, 3], {"a" : 1.50}]')
+--# rows
+select * from json_array_elements_text('[1, "a\tb", null, [2, 3], {"a" : 1.50}]')
+--# rows
+select value from jsonb_array_elements('[1, "a\tb", null, [2, 3], {"a" : 1.50}]')
+--# rows
+select v from jsonb_array_elements_text('[1, "a\tb", null, [2, 3], {"a" : 1.50}]') as v
+--# rows
+select v, v.value, v -> 'a' from jsonb_array_elements('[{"a": 1}, {"b": 2}]') v
+--# rows
+select v ->> 'a' as a, count(*) from json_array_elements('[{"a": 1}, {"a": 2}, {"a": 1}]') v group by v ->> 'a' order by a
+--# rows
+select x, n from jsonb_array_elements('[5, 6]') with ordinality v(x, n)
+--# rows
+select value, ordinality from jsonb_array_elements('[5, 6]') with ordinality v
+--# rows
+select v from jsonb_array_elements('[5, 6]') with ordinality v
+--# rows
+select v from jsonb_each('{"a": 1}') v
+--# rows
+select k, v from jsonb_each('{"b": 1, "a": 2}') as e(k, v) order by k
+--# rows
+select k, value from jsonb_each('{"b": 1, "a": 2}') as e(k) order by k
+--# rows
+select e.* from json_each_text('{"b": 1, "a": 2}') e
+--# rows
+select json_object_keys, json_object_keys from json_object_keys('{"b": 1, "a": {"c": 1}, "b": 2}')
+--# rows
+select k from jsonb_object_keys('{"bb": 1, "a": {"c": 1}, "b": 2}') k
+--# rows
+select json_array_elements('[1, [2], null]'), jsonb_array_elements_text('["a", null]')
+--# rows
+select jsonb_object_keys('{"bb": 1, "a": 2}') as k, json_object_keys('{}')
+--# rows
+select a, k from t, jsonb_object_keys(jsonb_build_object(c, a, 'z', b)) k where a in (1, 6) order by 1, 2
+--# rows
+select a, key, value from t left join lateral json_each_text(json_build_object('a', a, 'b', b)) on value <> '10' where a < 5 order by 1, 2
+--# rows
+select a, e.value from t, jsonb_array_elements(to_jsonb(array[a, b])) e order by 1, 2
+--# rows
+select a, (select x from json_array_elements(json_build_array(a, b)) x limit 1) from t order by 1
+--# rows
+select a, (select sum(x::int4) from jsonb_array_elements_text(jsonb_build_array(a, b)) x) from t where a < 7 order by 1
+--# rows
+select a from t where exists (select 1 from jsonb_each_text(jsonb_build_object('x', b)) x where x.value = '20') order by a
+--# rows
+select x.key, y.value from jsonb_each('{"a": [1, 2], "b": [3]}') x, jsonb_array_elements(x.value) y order by 1, 2
+--# rows
+select * from rows from (json_each('{"a": 1}'), json_array_elements('[1, 2]'), jsonb_object_keys('{"q": 1}')) as r
+--# rows
+select * from jsonb_each(null), generate_series(1, 2)
+--# rows
+select * from generate_series(1, 2) g left join json_array_elements(null) v on true
+--# rows
+select from_json from jsonb_array_elements_text(from_json => '["a"]') as t(from_json)
+--# rows
+select json_each('{"a": 1}')
+--# rows
+select jsonb_each_text('{"a": 1}')
+--# rows
+select * from lower(jsonb_array_elements_text('["A"]'))
+--# rows
+select * from json_each('[1]')
+--# rows
+select * from json_each_text('1')
+--# rows
+select * from jsonb_each('[1]')
+--# rows
+select * from jsonb_each_text('1')
+--# rows
+select * from json_array_elements('{"a": 1}')
+--# rows
+select * from json_array_elements_text('"a"')
+--# rows
+select * from jsonb_array_elements('{"a": 1}')
+--# rows
+select * from jsonb_array_elements_text('"a"')
+--# rows
+select json_object_keys('[1]')
+--# rows
+select json_object_keys('1')
+--# rows
+select jsonb_object_keys('[1]')
+--# rows
+select jsonb_object_keys('1')
+--# rows
+select a from t where jsonb_array_elements('[1]') = '1'
+--# rows
+select count(json_array_elements('[1]')) from t
+--# rows
+select v ->> 'k' as v, sum((v ->> 'n')::int4) from jsonb_array_elements('[{"k": "a", "n": 1}, {"k": "a", "n": 2}]') v group by v
+--# rows
+select v.value ->> 'k' as v, count(*) from json_array_elements('[{"k": "a"}, {"k": "a"}, {"k": "b"}]') v group by v order by v
+--# rows
+select g % 2 as g, count(*) from generate_series(1, 4) g(x) group by g
+--# rows
+select g % 2 as g, count(*) from generate_series(1, 4) g group by g
+--# rows
+select v, count(*) from jsonb_array_elements('[1, 2, 1]') v group by v order by v
+--# rows
+select (select y || '' as a from u where x = 1 group by a) from t where a < 3
+--# rows
+select x + 1 as value, count(*) from generate_series(1, 2) x, json_array_elements_text('["a"]') y, json_array_elements_text('["b"]') z group by value
+--# rows
+select x.value, v from jsonb_each('{"a": 1}') x, jsonb_array_elements('[1, 2]') v order by x.value, v desc
+--# rows
+select w from jsonb_array_elements('[[1], [2]]') v full join jsonb_array_elements(v) w on true
+--# rows
+select w from jsonb_array_elements('[[1], [2]]') v right join jsonb_array_elements(v) w on true
+--# rows
+select w from (jsonb_array_elements('[[1]]') v cross join (select '[1]'::jsonb as v) z) full join jsonb_array_elements(v) w on true

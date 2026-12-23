@@ -40,6 +40,23 @@ impl<'a> Place<'a> {
         }
     }
 
+    /// The place that [`Place::parts`] told of.
+    #[inline]
+    pub(crate) fn at(of: JsonbRef<'a>, [next, key, value]: [usize; 3]) -> Place<'a> {
+        Place {
+            of,
+            next,
+            key,
+            value,
+        }
+    }
+
+    /// What tells it from other places in the container.
+    #[inline]
+    pub(crate) fn parts(&self) -> [usize; 3] {
+        [self.next, self.key, self.value]
+    }
+
     #[inline]
     pub(crate) fn shape(&self) -> Shape {
         self.of.shape

@@ -2775,6 +2775,13 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   without `_tz` refuse what needs the session's time zone (`0A000`), but for one that Postgres overlooked:
   `.time_tz()` of a `timestamptz` reads the zone. Postgres still calls those functions immutable; here a call
   with such a path is not folded into a plan that outlives the setting.
+- **The members of a document are rows read from where they stand in it:** `json_each`,
+  `json_array_elements`, `json_object_keys` and their `jsonb` and `_text` kin keep a place in the document between
+  batches and copy each key and value once into the columns, where Postgres forms a tuple for each and puts
+  it in a tuplestore: over 10^6 documents of two members, 354 ms against 2,709 for `json_each_text` and 327
+  against 1,442 for `jsonb_array_elements` (provisional, a shared machine). A function in `FROM` that gives one value is also what its alias alone stands for
+  (`SELECT e FROM jsonb_array_elements(..) e`), under the name the function gives its column (`value`). In a
+  select list `json_each` would give a row, which waits for composite values (`0A000`).
 - **Not built yet:** what takes a row (`row_to_json`, `json_populate_record`) waits for composite values,
   and the SQL/JSON constructors and predicates (`JSON_OBJECT(...)`, `JSON_ARRAY`, `JSON_SCALAR`, `IS
   JSON`) are `0A000`: they are syntax over the functions that are here, new in Postgres 16 and 17, and
