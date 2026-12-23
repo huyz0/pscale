@@ -1,12 +1,12 @@
-//! Memtable reads: a point read at a timestamp, and visibility per row over
-//! a range scan. Reports time (criterion) and allocations per operation.
+//! The memtable: a point read at a timestamp, visibility per row over a range scan, and the rows of
+//! a commit going in. Reports time (criterion) and allocations per operation.
 
 use std::alloc::System;
 use std::hint::black_box;
 use std::ops::Bound::{Included, Unbounded};
 
-use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use pscale_bucket::Memtable;
+use criterion::{BatchSize, Criterion, Throughput, criterion_group, criterion_main};
+use pscale_bucket::{Memtable, Write};
 use pscale_clock::Timestamp;
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
@@ -79,6 +79,45 @@ fn bench(c: &mut Criterion) {
     let mut g = c.benchmark_group("memtable");
     g.throughput(Throughput::Elements(SCAN_ROWS as u64));
     g.bench_function("scan_visibility_per_row", |b| b.iter(&mut scan));
+    g.finish();
+
+    // 100 rows of one commit: neighbours, spread out, and new ones behind the last.
+    let mut g = c.benchmark_group("memtable/commit_100_rows");
+    for (name, from, step) in [
+        ("side_by_side", 500, 1),
+        ("spread", 0, 97),
+        ("new", KEYS, 1),
+    ] {
+        let writes = |from: u64| -> Vec<Write> {
+            let row = |i: u64| (Box::from(key(from + i * step)), Some([9; 100][..].into()));
+            (0..100).map(row).collect()
+        };
+        for sorted in [false, true] {
+            let how = if sorted { "in_order" } else { "each" };
+            let mut m = table();
+            let (mut ts, mut from) = (VERSIONS * 1_000, from);
+            g.bench_function(format!("{name}/{how}"), |b| {
+                b.iter_batched(
+                    || {
+                        from += if name == "new" { 100 } else { 0 };
+                        writes(from)
+                    },
+                    |writes| {
+                        ts += 1;
+                        let ts = Timestamp::from_parts(ts, 0);
+                        if sorted {
+                            m.apply_sorted(ts, writes).unwrap();
+                        } else {
+                            for (key, value) in writes {
+                                m.apply_owned(key, ts, value).unwrap();
+                            }
+                        }
+                    },
+                    BatchSize::SmallInput,
+                )
+            });
+        }
+    }
     g.finish();
 }
 

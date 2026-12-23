@@ -22,6 +22,10 @@ use crate::types::jsonb::JsonbRef;
 use crate::types::packed::{self, le};
 use crate::types::{Datum, Field, TypeKind};
 
+mod prefix;
+
+use prefix::Prefix;
+
 /// Appends the encoding of `row` (one value per field of `schema`); on an
 /// error `out` is left as it was.
 pub fn encode(row: &[Datum], schema: &[Field], out: &mut Vec<u8>) -> Result<()> {
@@ -158,22 +162,13 @@ pub struct Decoder {
     nulls: Vec<(u32, u32)>,
     /// The leading fixed-width columns (at most 8, before the first
     /// string), read at offsets looked up by their null bitmap byte rather
-    /// than found by walking the row.
+    /// than found by walking the row. Empty until a batch has a number of rows.
     prefix: Prefix,
 }
 
-/// The fixed-width columns a row value starts with: at most 8, so their
-/// nulls are one bitmap byte, and each of the 256 bytes has its offsets.
-#[derive(Debug, Default)]
-struct Prefix {
-    /// How many columns.
-    cols: usize,
-    /// `(column, step)` of each wanted one.
-    wanted: Vec<(usize, Step)>,
-    /// For each null byte (the prefix's bits), each wanted column's
-    /// offset, then the prefix's length: `wanted.len() + 1` entries.
-    offsets: Vec<u32>,
-}
+/// How many rows of a batch are read one column after the other before [`Prefix`] is made, which
+/// costs about as much as they do.
+const FEW_ROWS: usize = 64;
 
 /// The width of a fixed-width step, `None` for a string.
 fn width(step: Step) -> Option<usize> {
@@ -228,37 +223,10 @@ impl Decoder {
                 })
             })
             .collect::<Result<Vec<Step>>>()?;
-        let widths: Vec<usize> = steps.iter().take(8).map_while(|&s| width(s)).collect();
-        let mut prefix = Prefix {
-            cols: widths.len(),
-            ..Prefix::default()
-        };
-        for (i, &step) in steps.iter().enumerate().take(prefix.cols) {
-            if !matches!(step, Step::Skip(_)) {
-                prefix.wanted.push((i, step));
-            }
-        }
-        if prefix.cols > 0 {
-            let per = prefix.wanted.len() + 1;
-            prefix.offsets.reserve_exact(256 * per);
-            for mask in 0..256usize {
-                let mut at = 0;
-                let mut wanted = prefix.wanted.iter().map(|&(i, _)| i).peekable();
-                for (i, &w) in widths.iter().enumerate() {
-                    if wanted.next_if_eq(&i).is_some() {
-                        prefix.offsets.push(at as u32);
-                    }
-                    if mask >> i & 1 == 0 {
-                        at += w;
-                    }
-                }
-                prefix.offsets.push(at as u32);
-            }
-        }
         Ok(Decoder {
             steps,
             nulls: Vec::new(),
-            prefix,
+            prefix: Prefix::default(),
         })
     }
 
@@ -279,6 +247,7 @@ impl Decoder {
     ) -> Result<(usize, bool)> {
         let base = self.base(cols);
         for n in 0..max {
+            self.plan_from(n);
             match cursor.next_row()? {
                 Some(row) => self.decode(row, cols, base + n as u32)?,
                 None => return Ok((n, true)),
@@ -293,7 +262,16 @@ impl Decoder {
     /// `finish` must run before the columns are read.
     pub fn row(&mut self, bytes: &[u8], cols: &mut [Column]) -> Result<()> {
         let at = self.base(cols);
+        self.plan_from(at as usize);
         self.decode(bytes, cols, at)
+    }
+
+    /// Makes the offsets once a batch has a number of rows.
+    #[inline(always)]
+    fn plan_from(&mut self, rows: usize) {
+        if rows == FEW_ROWS && self.prefix.offsets.is_empty() {
+            self.prefix = Prefix::new(&self.steps);
+        }
     }
 
     /// The row number the next row decodes to: every wanted column holds

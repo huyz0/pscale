@@ -11,13 +11,13 @@ use pscale_sim::SimTime;
 use pscale_sst::zone::NoZones;
 use pscale_txlog::Node;
 use pscale_txn::{Layout, Replica, TxnId};
-use tokio::sync::Notify;
 
 use crate::StoreError;
 use crate::disk::StagedDisk;
 use crate::group::Hosts;
 use crate::keys::Keys;
 use crate::store::{Committing, Store};
+use crate::waiter::Waiter;
 
 type Log = Node<StagedDisk, Keys>;
 
@@ -187,7 +187,7 @@ struct BucketHost<'a> {
 struct Waiting<'a> {
     store: &'a Store,
     id: TxnId,
-    notify: Arc<Notify>,
+    waiter: Arc<Waiter>,
 }
 
 impl Drop for Waiting<'_> {
@@ -211,9 +211,9 @@ impl<'a> BucketHost<'a> {
             let at = self.store.at;
             g.groups[at].replica.advance(self.store.all.clock.now());
             let id = g.of(at, submit);
-            let notify = Arc::new(Notify::new());
+            let waiter = Arc::<Waiter>::default();
             if let Some(id) = id {
-                g.groups[at].sessions.insert(id, notify.clone());
+                g.groups[at].sessions.insert(id, waiter.clone());
                 g.groups[at].committing.push_back(id);
             }
             g.settle(at);
@@ -225,15 +225,15 @@ impl<'a> BucketHost<'a> {
             Waiting {
                 store: self.store,
                 id: id.ok_or(refused)?,
-                notify,
+                waiter,
             }
         };
         loop {
-            match self.store.outcome(w.id) {
-                Committing::Done(Ok(())) => return Ok(()),
+            match self.store.outcome(&w.waiter) {
+                Committing::Done(Ok(_)) => return Ok(()),
                 Committing::Done(Err(StoreError::Txn(_))) => return Err(FoldError::Log),
                 Committing::Done(Err(_)) => return Err(FoldError::Over),
-                Committing::Wait => w.notify.notified().await,
+                Committing::Wait => w.waiter.woken().await,
             }
         }
     }

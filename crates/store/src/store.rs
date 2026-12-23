@@ -1,8 +1,7 @@
 //! The store's lock and what is done under it: the engine's turn, commits and flushes.
 
 use std::io;
-use std::ops::{Deref, DerefMut};
-use std::sync::{Arc, RwLock, RwLockWriteGuard};
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use pscale_clock::Timestamp;
@@ -11,15 +10,16 @@ use pscale_raft::{Config, Membership, NodeId};
 use pscale_sim::{Clock, Entropy, LogDisk};
 use pscale_txlog::{GroupId, Node};
 use pscale_txn::{BeginOptions, Commit, Engine, Isolation, Replica, TxnId};
-use tokio::sync::Notify;
 
 use crate::StoreError;
 use crate::disk::{SharedDisk, StagedDisk};
 use crate::files::{Buckets, FileSettings};
 use crate::group::{Group, State};
 use crate::keys::Keys;
+use crate::locked::Locked;
 use crate::member::Member;
-use crate::txn::{Limits, Txn, blocking};
+use crate::txn::{Ended, Limits, Txn, blocking};
+use crate::waiter::Waiter;
 
 /// The one group of a single-node store.
 const GROUP: GroupId = 1;
@@ -62,6 +62,10 @@ pub struct GroupSettings {
 /// How long after another session's last transaction a session is the only one at work.
 const ALONE_AFTER: Duration = Duration::from_secs(1);
 
+/// How long a flush may take for the next one to keep its thread: several times what handing the
+/// other sessions to another thread costs, and little enough for them to wait.
+const QUICK: Duration = Duration::from_micros(200);
+
 pub(crate) struct Shared {
     state: RwLock<State>,
     disk: SharedDisk,
@@ -80,53 +84,10 @@ pub struct Store {
     pub(crate) at: usize,
 }
 
-/// The lock. What the node had to send meanwhile goes out once it is free.
-pub(crate) struct Locked<'a> {
-    state: Option<RwLockWriteGuard<'a, State>>,
-    all: &'a Shared,
-}
-
-const HELD: &str = "held until dropped";
-
-impl Deref for Locked<'_> {
-    type Target = State;
-    #[inline]
-    fn deref(&self) -> &State {
-        self.state.as_ref().expect(HELD)
-    }
-}
-
-impl DerefMut for Locked<'_> {
-    #[inline]
-    fn deref_mut(&mut self) -> &mut State {
-        self.state.as_mut().expect(HELD)
-    }
-}
-
-impl Drop for Locked<'_> {
-    #[inline]
-    fn drop(&mut self) {
-        if let Some(member) = &self.all.member {
-            self.post(member);
-        }
-    }
-}
-
-impl Locked<'_> {
-    fn post(&mut self, member: &Member) {
-        let out = std::mem::take(&mut self.io.out);
-        let asks = !self.io.asks.is_empty();
-        self.state = None;
-        member.send(&out);
-        if asks {
-            member.asked.notify_one();
-        }
-    }
-}
-
 /// What `COMMIT` found when it last looked.
 pub(crate) enum Committing {
-    Done(Result<(), StoreError>),
+    /// Its session is forgotten.
+    Done(Result<Ended, StoreError>),
     /// Someone else flushes; wait to be woken.
     Wait,
 }
@@ -235,16 +196,29 @@ impl Store {
 
     /// Starts a transaction whose waits end after `limits`.
     pub fn begin(&self, opts: BeginOptions, limits: Limits) -> Result<Txn, StoreError> {
-        let notify = Arc::new(Notify::new());
+        Ok(self.begin_and(opts, limits, |_, _| ())?.0)
+    }
+
+    /// [`begin`](Self::begin), and `first` with it in the same turn.
+    pub(crate) fn begin_and<R>(
+        &self,
+        opts: BeginOptions,
+        limits: Limits,
+        first: impl FnOnce(&mut Engine, TxnId) -> R,
+    ) -> Result<(Txn, R), StoreError> {
+        let waiter = Arc::<Waiter>::default();
         let tracked = opts.isolation == Isolation::Serializable;
         let mut g = self.lock();
-        let id = self.turn(&mut g, |e| e.begin(opts))?;
+        let (id, r) = self.turn(&mut g, |e| {
+            let id = e.begin(opts);
+            (id, first(e, id))
+        })?;
         if limits.session.is_none() || limits.session != g.session {
             g.session = limits.session;
             g.shared_until = self.all.clock.now() + ALONE_AFTER;
         }
-        g.groups[self.at].sessions.insert(id, Arc::clone(&notify));
-        Ok(Txn::new(self.clone(), id, notify, limits, tracked))
+        g.groups[self.at].sessions.insert(id, Arc::clone(&waiter));
+        Ok((Txn::new(self.clone(), id, waiter, limits, tracked), r))
     }
 
     /// Bytes of data in memory, counted against `txn.max_memory_bytes`.
@@ -361,7 +335,6 @@ impl Store {
         let mut s = self.lock();
         let g = &mut s.groups[self.at];
         g.sessions.remove(&id);
-        g.outcomes.remove(&id);
         if rollback {
             self.let_go(&mut s, |e| {
                 // Refused where a lost leadership ended it.
@@ -374,8 +347,9 @@ impl Store {
         }
     }
 
-    /// Hands `id`'s commit to the log. `Some` if it needs no flush.
-    pub(crate) fn submit(&self, id: TxnId) -> Result<Option<Commit>, StoreError> {
+    /// Hands `id`'s commit to the log and, if nobody flushes, flushes it, all in one hold of the
+    /// lock but for the disk's part.
+    pub(crate) fn commit(&self, id: TxnId, waiter: &Waiter) -> Result<Committing, StoreError> {
         let mut g = self.lock();
         let s = &mut *g;
         if s.stopped {
@@ -388,32 +362,52 @@ impl Store {
             s.groups[self.at].committing.push_back(id);
         }
         s.settle(self.at);
-        Ok(match c? {
-            Commit::Pending(_) => None,
-            c => Some(c),
-        })
+        let ended = match c? {
+            Commit::Pending(_) => return Ok(self.settled(g, waiter)),
+            Commit::RolledBack => Ended::RolledBack,
+            Commit::Done(_) => Ended::Committed,
+        };
+        s.groups[self.at].sessions.remove(&id);
+        if !s.flushing {
+            s.hand_over();
+        }
+        Ok(Committing::Done(Ok(ended)))
     }
 
-    /// `id`'s outcome, flushing the log itself if nobody does.
-    pub(crate) fn outcome(&self, id: TxnId) -> Committing {
-        let mut g = self.lock();
-        if !g.groups[self.at].outcomes.contains_key(&id) && !g.flushing {
-            g = self.flush(g, Some(id));
+    /// The outcome of the commit that `waiter` waits for, flushing the log if nobody does.
+    pub(crate) fn outcome(&self, waiter: &Waiter) -> Committing {
+        match waiter.outcome() {
+            // Told before it was forgotten, so nobody can ask it for a flush after this.
+            Some(r) if !waiter.is_asked() => Committing::Done(r.map(|()| Ended::Committed)),
+            _ => self.settled(self.lock(), waiter),
         }
-        match g.groups[self.at].outcomes.remove(&id) {
-            Some(r) => Committing::Done(r),
-            // It stopped before this commit was handed over or after its outcome was told.
+    }
+
+    fn settled<'a>(&'a self, mut g: Locked<'a>, waiter: &Waiter) -> Committing {
+        let asked = waiter.takes_over();
+        if !g.flushing {
+            if waiter.outcome().is_none() {
+                g = self.flush(g, Some(waiter));
+            } else if asked {
+                // Who else has something to write may count on this session.
+                g.hand_over();
+            }
+        }
+        match waiter.outcome() {
+            Some(r) => Committing::Done(r.map(|()| Ended::Committed)),
+            // It stopped before this commit was handed over.
             None if g.stopped => Committing::Done(Err(StoreError::Unknown)),
             None => Committing::Wait,
         }
     }
 
     /// Closes the open windows and makes what is staged durable, writing without the lock, until
-    /// `id`'s commit has its outcome or waits for others than this disk; then hands the next
+    /// `waiter`'s commit has its outcome or waits for others than this disk; then hands the next
     /// window to the session that has waited longest for it, so no session flushes for others
-    /// longer than it waits for itself. What came meanwhile and no session waits for, a follower's entries, it
-    /// writes once; if they keep coming, whoever brings the next writes them.
-    pub(crate) fn flush<'a>(&'a self, mut g: Locked<'a>, id: Option<TxnId>) -> Locked<'a> {
+    /// longer than it waits for itself. What came meanwhile and no session waits for, a
+    /// follower's entries, it writes once; if they keep coming, whoever brings the next writes
+    /// them.
+    pub(crate) fn flush<'a>(&'a self, mut g: Locked<'a>, waiter: Option<&Waiter>) -> Locked<'a> {
         if g.stopped {
             return g;
         }
@@ -426,19 +420,22 @@ impl Store {
                 break;
             };
             g.flushing = true;
-            let alone = flush.is_small() && g.shared_until <= self.all.clock.now();
+            let start = self.all.clock.now();
+            let stays = flush.is_small() && (g.quick || g.shared_until <= start);
             drop(g);
             let broken = Broken(self);
             // Meanwhile this thread serves nobody: a session that comes now waits for one short
             // write and its sync.
-            let r = if alone {
+            let r = if stays {
                 self.all.disk.flush(&mut flush)
             } else {
                 blocking(|| self.all.disk.flush(&mut flush))
             };
             std::mem::forget(broken);
+            let took = self.all.clock.now().since(start);
             g = self.lock();
             g.flushing = false;
+            g.quick = took <= QUICK;
             if g.stopped {
                 break;
             }
@@ -448,8 +445,8 @@ impl Store {
             s.groups.iter_mut().for_each(|g| g.replica.advance(now));
             // A failed sync stops the node, which the groups see.
             let _ = s.call(|node, host| node.synced(host));
-            let served = id.is_none_or(|id| s.groups[self.at].outcomes.contains_key(&id));
-            if served && (s.next_writer().is_some() || again && id.is_some()) {
+            let served = waiter.is_none_or(|w| w.outcome().is_some());
+            if served && (s.next_writer().is_some() || again && waiter.is_some()) {
                 break;
             }
             again = served;

@@ -162,3 +162,49 @@ fn first_after_names_the_first_unseen_change() {
     assert_eq!(m.first_after(b"k", ts(30)), None);
     assert_eq!(m.first_after(b"x", ts(0)), None);
 }
+
+/// Commits of sorted writes leave what applying each alone does, whether their keys lie side by
+/// side, are new, or both.
+#[test]
+fn sorted_writes_do_what_each_alone_does() {
+    let mut rng = pscale_sim::Entropy::new(7);
+    let mut walked = 0;
+    for round in 0..200 {
+        let (mut all, mut each) = (Memtable::new(), Memtable::new());
+        for t in 1..20 {
+            let (from, step) = (rng.below(200), 1 + rng.below(3) * rng.below(2));
+            let mut writes: Vec<Write> = Vec::new();
+            for k in (0..rng.below(80)).map(|i| from + i * step) {
+                if rng.below(12) > 0 {
+                    let value = (rng.below(3) > 0).then(|| k.to_string().into_bytes().into());
+                    writes.push((Box::from(&k.to_be_bytes()[..]), value));
+                }
+            }
+            walked += writes.len();
+            for (key, value) in &writes {
+                each.apply(key, ts(t), value.as_deref()).unwrap();
+            }
+            all.apply_sorted(ts(t), writes).unwrap();
+        }
+        assert!(all.iter().eq(each.iter()), "round {round}");
+        let sums = |m: &Memtable| (m.bytes(), m.versions(), m.newest(), m.oldest());
+        assert_eq!(sums(&all), sums(&each));
+    }
+    assert!(walked > 100_000);
+}
+
+#[test]
+fn sorted_writes_out_of_order_are_refused() {
+    let mut m = Memtable::new();
+    let writes = || (0..20u8).map(|k| (Box::from([k]), None));
+    m.apply(&[9], ts(5), None).unwrap();
+    assert!(m.apply_sorted(ts(5), writes()).is_err());
+    assert!(m.apply_sorted(ts(4), writes().skip(9)).is_err());
+    assert_eq!(
+        m.apply_sorted(Timestamp::MAX, writes()),
+        Err(ApplyError::ReservedTimestamp)
+    );
+    assert_eq!(m.apply_sorted(ts(6), writes()), Ok(()));
+    assert_eq!(m.first_after(&[9], ts(5)), Some(ts(6)));
+    assert_eq!(m.first_after(&[9], ts(6)), None);
+}

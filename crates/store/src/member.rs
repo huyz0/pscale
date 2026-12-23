@@ -15,7 +15,8 @@ use tokio::sync::Notify;
 use crate::disk::StagedDisk;
 use crate::group::{Hosts, State};
 use crate::keys::Keys;
-use crate::store::{GroupSettings, Locked, Settings, Store};
+use crate::locked::Locked;
+use crate::store::{GroupSettings, Settings, Store};
 
 /// A tick of the log's clock.
 const TICK: Duration = Duration::from_millis(10);

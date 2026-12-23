@@ -60,6 +60,18 @@ impl Batch {
         let p = self.sel.as_ref().map_or(i, |s| s[i] as usize);
         self.columns.iter().map(|c| c.datum(p)).collect()
     }
+
+    /// The same over what `row` holds, with NULL for each column that `needs` leaves out: a value
+    /// nobody reads need not be copied.
+    pub fn row_into(&self, i: usize, needs: impl Fn(usize) -> bool, row: &mut Vec<Datum>) {
+        let p = self.sel.as_ref().map_or(i, |s| s[i] as usize);
+        row.clear();
+        let value = |(at, c): (usize, &Column)| match needs(at) {
+            true => c.datum(p),
+            false => Datum::Null,
+        };
+        row.extend(self.columns.iter().enumerate().map(value));
+    }
 }
 
 /// A set of physical rows: all of the first `n`, or a list.

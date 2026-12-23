@@ -201,6 +201,9 @@ fn a_commit_below_the_cut_goes_in_unless_its_key_has_a_newer_version() {
     assert_eq!(p.apply(b"a", ts(5), None), below(5, 5));
     assert_eq!(p.apply(b"a", ts(4), None), below(4, 5));
     assert_eq!(p.apply(b"c", ts(3), None), below(3, 3));
+    let list = |k: &[u8]| vec![(k.into(), None)];
+    assert_eq!(p.apply_sorted(ts(5), list(b"a")), below(5, 5));
+    assert_eq!(p.apply_sorted(ts(3), list(b"c")), below(3, 3));
     // Prepared before the freeze, its outcome logged after.
     p.apply(b"b", ts(4), Some(b"2")).unwrap();
     p.apply(b"c", ts(4), None).unwrap();

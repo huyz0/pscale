@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use pscale_clock::Timestamp;
 
-use crate::memtable::{ApplyError, Entry, Memtable, ScanVersions, VersionRef};
+use crate::memtable::{ApplyError, Entry, Memtable, ScanVersions, VersionRef, Write};
 
 /// A part of the memory no commit goes into any more: what one fold writes.
 #[derive(Debug)]
@@ -97,6 +97,15 @@ impl Parts {
             return Err(ApplyError::OutOfOrder { ts, newest });
         }
         self.active.apply_owned(key, ts, value)
+    }
+
+    /// Adds one commit's versions, in rising order of their keys.
+    pub fn apply_sorted(&mut self, ts: Timestamp, writes: Vec<Write>) -> Result<(), ApplyError> {
+        if ts > self.cut {
+            return self.active.apply_sorted(ts, writes);
+        }
+        let mut writes = writes.into_iter();
+        writes.try_for_each(|(key, value)| self.apply_owned(key, ts, value))
     }
 
     /// The freeze logged at `index`: the active part, exactly the commits of earlier entries,

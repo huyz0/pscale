@@ -259,19 +259,22 @@ impl Session {
 
     /// What a statement that begins now sees.
     pub(crate) async fn see(&mut self) -> Result<Seen> {
-        self.keep_last()?;
-        let txn = self.txn()?;
-        let view = txn.next_view()?;
-        self.seen(txn, view).await
+        self.look(None).await
     }
 
-    async fn seen(&mut self, txn: Arc<Txn>, view: View) -> Result<Seen> {
+    /// Locks table `lock` for a write of its rows if there is one, then starts a statement.
+    async fn look(&mut self, lock: Option<u64>) -> Result<Seen> {
+        self.keep_last()?;
+        let lock = lock.map(|id| (id as u32, LockMode::Share));
+        let (db, limits) = (&self.db.data, self.gucs.get().limits);
+        let (txn, sight) = self.block.txn_with(db, limits, lock)?;
+        let sight = match sight {
+            Some(s) => s,
+            None => self.stop.unless(db.start(&txn, lock)).await?,
+        };
         let one = self.block.one_snapshot();
-        let catalog = self
-            .block
-            .catalog
-            .at(&self.db.data, &txn, view, one)
-            .await?;
+        let catalog = self.block.catalog.at(db, &txn, sight, one).await?;
+        let view = sight.view;
         Ok(Seen { txn, view, catalog })
     }
 
@@ -294,14 +297,7 @@ impl Session {
         if self.block.one_snapshot() || self.block.modes().read_only {
             return Ok(None);
         }
-        self.keep_last()?;
-        let txn = self.txn()?;
-        let lock = self
-            .db
-            .data
-            .lock_then_view(&txn, id as u32, LockMode::Share);
-        let view = self.stop.unless(lock).await?;
-        Ok(Some((self.seen(txn, view).await?, id)))
+        Ok(Some((self.look(Some(id)).await?, id)))
     }
 
     fn plan(&mut self, text: Text<'_>, catalog: &Snapshot) -> Result<Planned> {

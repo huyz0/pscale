@@ -17,6 +17,21 @@ struct Version {
     value: Option<Box<[u8]>>,
 }
 
+/// One write of a commit: a key and its new value, `None` for a delete.
+pub type Write = (Box<[u8]>, Option<Box<[u8]>>);
+
+impl Version {
+    /// Bytes it is charged, without its key's.
+    fn size(&self) -> usize {
+        VERSION_OVERHEAD + self.value.as_ref().map_or(0, |v| v.len())
+    }
+}
+
+/// Fewer writes than this are not worth a walk ([`Memtable::apply_sorted`]).
+const SHORT_WALK: usize = 8;
+/// How many writes are searched for one by one after a walk ended.
+const REST: usize = 32;
+
 /// A key's versions, oldest first; one nearly always, which needs no allocation.
 type Chain = SmallVec<[Version; 1]>;
 
@@ -138,26 +153,85 @@ impl Memtable {
             return Err(ApplyError::ReservedTimestamp);
         }
         let version = Version { ts, value };
-        let mut size = VERSION_OVERHEAD + version.value.as_ref().map_or(0, |v| v.len());
+        let mut size = version.size();
         match self.keys.entry(key) {
-            btree_map::Entry::Occupied(mut chain) => {
-                let chain = chain.get_mut();
-                let newest = chain.last().map_or(Timestamp::ZERO, |v| v.ts);
-                if ts <= newest {
-                    return Err(ApplyError::OutOfOrder { ts, newest });
-                }
-                chain.push(version);
-            }
+            btree_map::Entry::Occupied(mut chain) => push(chain.get_mut(), version)?,
             btree_map::Entry::Vacant(place) => {
                 size += place.key().len();
                 place.insert(smallvec![version]);
             }
         }
-        self.bytes += size;
-        self.versions += 1;
+        self.count(ts, 1, size);
+        Ok(())
+    }
+
+    /// Adds one commit's versions, in rising order of their keys. Rows that lie side by side here
+    /// too, as a statement over a range of them leaves, are found by walking on from one to the
+    /// next, not each from the top.
+    pub fn apply_sorted(
+        &mut self,
+        ts: Timestamp,
+        writes: impl IntoIterator<Item = Write>,
+    ) -> Result<(), ApplyError> {
+        if ts == Timestamp::MAX {
+            return Err(ApplyError::ReservedTimestamp);
+        }
+        let mut writes = writes.into_iter().fuse();
+        // A walk costs a search of its own, so one that led nowhere is not tried again at once.
+        let mut rest = 0;
+        while let Some(first) = writes.next() {
+            let mut next = Some(first);
+            if rest == 0 && writes.size_hint().0 >= SHORT_WALK {
+                next = self.walk(ts, next, &mut writes)?;
+                rest = REST;
+            }
+            rest = rest.saturating_sub(1);
+            if let Some((key, value)) = next {
+                self.apply_owned(key, ts, value)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds `next` and those of `writes` after it while each is the key after the last one, and
+    /// returns the first that is not.
+    fn walk(
+        &mut self,
+        ts: Timestamp,
+        mut next: Option<Write>,
+        writes: &mut impl Iterator<Item = Write>,
+    ) -> Result<Option<Write>, ApplyError> {
+        let Some((first, _)) = &next else {
+            return Ok(None);
+        };
+        let from = (Bound::Included(&**first), Bound::Unbounded);
+        let mut chains = self.keys.range_mut::<[u8], _>(from);
+        let (mut n, mut size, mut done) = (0, 0, Ok(()));
+        while let Some((key, _)) = &next
+            && let Some((_, chain)) = chains.next().filter(|(k, _)| *k == key)
+        {
+            let value = next.take().and_then(|(_, value)| value);
+            let version = Version { ts, value };
+            let bytes = version.size();
+            done = push(chain, version);
+            if done.is_err() {
+                break;
+            }
+            (n, size) = (n + 1, size + bytes);
+            next = writes.next();
+        }
+        if n > 0 {
+            self.count(ts, n, size);
+        }
+        done.map(|()| next)
+    }
+
+    /// Notes `n` versions of `bytes` committed at `ts`.
+    fn count(&mut self, ts: Timestamp, n: usize, bytes: usize) {
+        self.bytes += bytes;
+        self.versions += n;
         self.newest = self.newest.max(ts);
         self.oldest = Some(self.oldest.map_or(ts, |t| t.min(ts)));
-        Ok(())
     }
 
     /// The newest version of `key` committed at or before `ts`.
@@ -173,6 +247,9 @@ impl Memtable {
     /// The timestamp of the oldest version of `key` newer than `ts`: the
     /// first change a reader at `ts` did not see.
     pub fn first_after(&self, key: &[u8], ts: Timestamp) -> Option<Timestamp> {
+        if self.newest <= ts {
+            return None;
+        }
         let chain = self.keys.get(key)?;
         let i = chain.partition_point(|v| v.ts <= ts);
         chain.get(i).map(|v| v.ts)
@@ -255,6 +332,17 @@ fn is_empty_range(start: Bound<&[u8]>, end: Bound<&[u8]>) -> bool {
         (Included(s), Included(e)) => s > e,
         (Included(s) | Excluded(s), Excluded(e)) | (Excluded(s), Included(e)) => s >= e,
     }
+}
+
+/// Adds the newest version of a key.
+fn push(chain: &mut Chain, version: Version) -> Result<(), ApplyError> {
+    let newest = chain.last().map_or(Timestamp::ZERO, |v| v.ts);
+    if version.ts <= newest {
+        let ts = version.ts;
+        return Err(ApplyError::OutOfOrder { ts, newest });
+    }
+    chain.push(version);
+    Ok(())
 }
 
 fn version_ref(v: &Version) -> VersionRef<'_> {

@@ -75,7 +75,7 @@ done
 
 # Workload and transactions, enough for a second or so of either server's CPU time.
 sizes=("select_pk 40000" "select_range 10000" "tpcb_like 4000" "insert_one 16000" "agg_scan 8"
-  "insert_indexed 8000" "insert_100 1500" "update_pk 10000" "update_100 1000" "delete_pk 10000"
+  "insert_indexed 16000" "insert_100 1500" "update_pk 10000" "update_100 1000" "delete_pk 10000"
   "delete_100 1000" "copy_10k 10")
 slow=0
 printf '%-14s %7s %10s %10s %10s %10s %6s\n' \

@@ -70,9 +70,12 @@ pub(crate) async fn write(
     let mut run = st.run(&w.source, Written::new(st))?;
     let (mut batch, mut count) = (Batch::empty(), 0);
     let mut pace = Pace::new(&w.source, &st.node);
+    let needs = t.needs();
+    let mut row = Vec::new();
     while pace.step(&mut run, &mut batch)? {
         for i in 0..batch.rows() {
-            let failed = t.add(list, i, batch.row(i));
+            batch.row_into(i, |c| needs.as_ref().is_none_or(|n| n[c]), &mut row);
+            let failed = t.add(list, i, &mut row);
             if failed || list.is_full() {
                 count += t.run(list, &batch).await?;
             }
@@ -84,27 +87,42 @@ pub(crate) async fn write(
 }
 
 impl Target<'_> {
-    /// Adds the operations of row `at` of a batch to `list`; true if it fails after them.
-    fn add(&self, list: &mut List, at: usize, mut row: Vec<Datum>) -> bool {
+    /// The columns of the source that the write reads; `None` for all. A delete only has to find
+    /// the row and its index entries.
+    fn needs(&self) -> Option<Vec<bool>> {
+        let finds = matches!(self.write.kind, WriteKind::Delete) && self.written.is_none();
+        finds.then(|| {
+            let mut needs = vec![false; self.table.rows.columns.len()];
+            let indexed = self.table.indexes.iter().flat_map(|i| &i.columns);
+            for c in self.table.rows.primary_key.iter().chain(indexed) {
+                needs[*c] = true;
+            }
+            needs
+        })
+    }
+
+    /// Adds the operations of `row`, the one at `at` in its batch, to `list`; true if it fails
+    /// after them.
+    fn add(&self, list: &mut List, at: usize, row: &mut Vec<Datum>) -> bool {
         let from = list.ops.len();
         let added = match &self.write.kind {
             WriteKind::Insert => {
                 if self.table.has_row_id() {
-                    self.put_row_id(&mut row);
+                    self.put_row_id(row);
                 }
-                self.insert(list, &row)
+                self.insert(list, row)
             }
             WriteKind::Update(columns) => {
-                let (old, new) = split(row, self.table.rows.columns.len(), columns);
+                let (old, new) = split(std::mem::take(row), self.table.rows.columns.len(), columns);
                 self.key(&old, &mut list.key).and_then(|()| {
                     let mode = self.mode(&old, &new);
                     list.ops.push(RowOp::Lock(&list.key, mode));
                     self.update(list, &old, &new, mode)
                 })
             }
-            WriteKind::Delete => self.key(&row, &mut list.key).and_then(|()| {
+            WriteKind::Delete => self.key(row, &mut list.key).and_then(|()| {
                 list.ops.push(RowOp::Lock(&list.key, LockMode::Update));
-                self.delete(list, &row)
+                self.delete(list, row)
             }),
         };
         let (kept, failure) = match added {

@@ -114,10 +114,7 @@ impl Engine {
         // First, since it looks at the writes, which then move into memory; whom it wakes looks
         // after both.
         self.let_go(id, &touched, &writes, ts);
-        for (key, value) in writes {
-            self.apply(key, ts, value)?;
-        }
-        Ok(())
+        self.apply_all(ts, writes)
     }
 
     /// `id`, taken out of the open ones, committed `writes` at `ts`: releases the keys it
