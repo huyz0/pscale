@@ -96,9 +96,9 @@ fn kinds() -> impl Iterator<Item = TypeKind> {
 /// What draws the cases of a kind: those that came later have their own, so
 /// that the cases of the others stay what they were.
 fn drawn<'a>(k: TypeKind, rng: &'a mut Rng, own: &'a mut Rng) -> &'a mut Rng {
-    use TypeKind::{Cidr, Inet, Jsonb, Macaddr, Macaddr8};
+    use TypeKind::{Bit, Cidr, Inet, Jsonb, Macaddr, Macaddr8, Varbit};
     match k {
-        Jsonb | Inet | Cidr | Macaddr | Macaddr8 => own,
+        Jsonb | Inet | Cidr | Macaddr | Macaddr8 | Bit | Varbit => own,
         _ => rng,
     }
 }

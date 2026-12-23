@@ -4,6 +4,7 @@
 use std::cmp::Ordering;
 
 use super::{Datum, Interval, Numeric, TimeTz, TypeKind, bpchar_trim, float8_cmp};
+use crate::scalar::bits::Bits;
 use crate::scalar::numeric;
 
 /// The bytes a packed value of a kind takes; `None` where values differ in
@@ -123,7 +124,9 @@ pub(crate) fn unpack(kind: TypeKind, b: &[u8]) -> Datum {
         TypeKind::Int8 => Datum::Int8(int8()),
         TypeKind::Time => Datum::Time(int8()),
         TypeKind::Macaddr | TypeKind::Macaddr8 => Datum::Word(kind, int8()),
-        TypeKind::Inet | TypeKind::Cidr => Datum::Packed(kind, b.into()),
+        TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit => {
+            Datum::Packed(kind, b.into())
+        }
         TypeKind::Timestamp => Datum::Timestamp(int8()),
         TypeKind::TimestampTz => Datum::TimestampTz(int8()),
         TypeKind::TimeTz => Datum::TimeTz(timetz(b)),
@@ -202,6 +205,10 @@ macro_rules! with_cmp {
                 let $cmp = c::bpchar;
                 $body
             }
+            K::Bit | K::Varbit => {
+                let $cmp = c::bits;
+                $body
+            }
             K::Jsonb => {
                 let $cmp = c::jsonb;
                 $body
@@ -268,6 +275,11 @@ pub(crate) mod compare {
     #[inline(always)]
     pub(crate) fn jsonb(a: &[u8], b: &[u8]) -> Ordering {
         crate::types::jsonb::compare(a, b)
+    }
+
+    #[inline(always)]
+    pub(crate) fn bits(a: &[u8], b: &[u8]) -> Ordering {
+        Bits::of(a).cmp(&Bits::of(b))
     }
 
     /// `boolean`, `uuid`, `text`, `bytea`, `inet` and `cidr`.

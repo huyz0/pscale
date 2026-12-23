@@ -1,5 +1,5 @@
 //! The aggregates that give one of their values: `min`, `max` and
-//! `any_value`, which is the first.
+//! `any_value`, which is the first; and those that combine bit strings.
 
 use std::cmp::Ordering;
 
@@ -7,6 +7,8 @@ use super::state::mismatch;
 use crate::batch::{Column, Values};
 use crate::error::Result;
 use crate::expr::AggFunc;
+use crate::scalar::bits::Bits;
+use crate::scalar::bits_made::same_size;
 use crate::scalar::numeric;
 use crate::types::{Interval, Numeric, SqlType, TypeKind, array, bpchar_trim, float8_cmp};
 
@@ -44,12 +46,15 @@ impl Pick {
                 T::Float4 | T::Float8 => Kept::Floats(Vec::new()),
                 T::Numeric => Kept::Nums(Vec::new()),
                 T::Macaddr | T::Macaddr8 if any => Kept::Ints(Vec::new()),
-                T::Cidr if any => Kept::Bytes(Vec::new(), 0),
+                T::Cidr | T::Bit | T::Varbit if any => Kept::Bytes(Vec::new(), 0),
                 T::Inet | T::Text | T::Varchar | T::Bpchar | T::Array(_) => {
                     Kept::Bytes(Vec::new(), 0)
                 }
                 T::Bytea if any => Kept::Bytes(Vec::new(), 0),
                 T::Uuid if any => Kept::Wides(Vec::new()),
+                T::Bit if matches!(func, AggFunc::BitAnd | AggFunc::BitOr | AggFunc::BitXor) => {
+                    Kept::Bytes(Vec::new(), 0)
+                }
                 _ => return None,
             },
             set: Vec::new(),
@@ -92,8 +97,44 @@ impl Pick {
         match self.func {
             AggFunc::Max => self.fold(c, rows, gid, Ordering::is_ge),
             AggFunc::Min => self.fold(c, rows, gid, Ordering::is_le),
+            AggFunc::BitAnd => self.combine(c, rows, gid, "AND", |a, b| a & b),
+            AggFunc::BitOr => self.combine(c, rows, gid, "OR", |a, b| a | b),
+            AggFunc::BitXor => self.combine(c, rows, gid, "XOR", |a, b| a ^ b),
             _ => self.fold(c, rows, gid, |_| false),
         }
+    }
+
+    /// [`Pick::update`] for bit strings of one length, which are combined into
+    /// the one kept.
+    fn combine(
+        &mut self,
+        c: &Column,
+        rows: impl Iterator<Item = usize>,
+        gid: &[u32],
+        name: &str,
+        f: impl Fn(u8, u8) -> u8,
+    ) -> Result<()> {
+        let Kept::Bytes(kept, heap) = &mut self.vals else {
+            return Err(mismatch(c));
+        };
+        for r in rows {
+            let g = gid[r] as usize;
+            let (x, kept) = (c.values.bytes(r), &mut kept[g]);
+            if !self.set[g] {
+                let before = kept.capacity();
+                kept.extend_from_slice(x);
+                *heap += kept.capacity() - before;
+                self.set[g] = true;
+                continue;
+            }
+            same_size(Bits::of(kept), Bits::of(x), name)?;
+            // All but the byte that says how many bits there are, which is the same.
+            let bits = x.len() - 1;
+            for (a, b) in kept[..bits].iter_mut().zip(x) {
+                *a = f(*a, *b);
+            }
+        }
+        Ok(())
     }
 
     /// [`Pick::update`], where a value replaces the one kept if `replaces`

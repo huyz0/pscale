@@ -6,11 +6,14 @@
 
 use std::borrow::Cow;
 
-use super::Val;
+use super::{Val, typed};
 use crate::batch::{Column, Sel, Values, offset};
 use crate::error::Result;
+use crate::expr::Expr;
+use crate::func::Func;
 use crate::func::kernel::write_rows;
 use crate::scalar::array::{Input, Printer};
+use crate::scalar::bits::{self, Bits};
 use crate::scalar::eval::Env;
 use crate::scalar::jsonpath::{self, Path};
 use crate::scalar::net::Net;
@@ -20,15 +23,35 @@ use crate::scalar::{
 };
 use crate::types::array::ArrayRef;
 use crate::types::jsonb::{Builder, JsonbRef};
-use crate::types::{SqlType, TimeTz, TypeKind};
+use crate::types::{Datum, SqlType, TimeTz, TypeKind};
 
-/// Whether they are two types of network addresses with a cast between them.
+/// Whether they are two types of network addresses with a cast between them,
+/// or `bit` and a number it is cast to.
 pub(super) fn relates(from: TypeKind, to: TypeKind) -> bool {
-    use TypeKind::{Cidr, Inet, Macaddr, Macaddr8};
+    use TypeKind::{Bit, Cidr, Inet, Int4, Int8, Macaddr, Macaddr8};
     matches!(
         (from, to),
-        (Inet, Cidr) | (Cidr, Inet) | (Macaddr, Macaddr8) | (Macaddr8, Macaddr)
+        (Inet, Cidr)
+            | (Cidr, Inet)
+            | (Macaddr, Macaddr8)
+            | (Macaddr8, Macaddr)
+            | (Bit, Int4 | Int8)
     )
+}
+
+/// `v`, of `from`, as `to`, where they are [related](relates).
+pub(super) fn related<'b>(
+    v: Val<'b>,
+    from: TypeKind,
+    to: SqlType,
+    n: usize,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+) -> Result<Val<'b>> {
+    match Func::casting(from, to.kind) {
+        Some(f) => f.kernel(&[v], n, sel, env),
+        None => Ok(typed(v, to)),
+    }
 }
 
 /// Whether [`from_text`] reads `kind` and [`to_text`] writes it.
@@ -44,6 +67,7 @@ pub(super) fn reads(kind: TypeKind) -> bool {
             Date | Interval | Time | TimeTz | Timestamp | TimestampTz
         )
         || matches!(kind, TypeKind::Json | TypeKind::Jsonb | TypeKind::JsonPath)
+        || matches!(kind, TypeKind::Bit | TypeKind::Varbit)
         || kind.is_array()
 }
 
@@ -51,6 +75,42 @@ pub(super) fn reads(kind: TypeKind) -> bool {
 pub(super) fn is_json_cast(from: TypeKind, to: TypeKind) -> bool {
     use TypeKind::{Json, Jsonb};
     matches!((from, to), (Json, Jsonb) | (Jsonb, Json))
+}
+
+/// `v`, of `from`, as the `bit` or `bit varying` that the cast `e` makes it;
+/// `None` where that is made row by row.
+pub(super) fn to_bits<'b>(
+    v: Val<'b>,
+    from: TypeKind,
+    e: &Expr,
+    to: SqlType,
+    n: usize,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+) -> Result<Option<Val<'b>>> {
+    let typmod = Val::Const(Datum::Int4(to.typmod), SqlType::of(TypeKind::Int4));
+    if let Some(f) = Func::casting(from, to.kind) {
+        return f.kernel(&[v, typmod], n, sel, env).map(Some);
+    }
+    let v = if from.is_string() {
+        let Val::Col(c) = &v else {
+            return Ok(None);
+        };
+        match from_text(c, SqlType::of(to.kind), n, sel, env)? {
+            Some(read) => read,
+            None => return Ok(None),
+        }
+    } else {
+        typed(v, SqlType::of(to.kind))
+    };
+    match Func::lengthening(to.kind) {
+        Some(f) if to.has_length() => {
+            let explicit = Datum::Bool(matches!(e, Expr::Cast { .. }));
+            let explicit = Val::Const(explicit, SqlType::BOOL);
+            f.kernel(&[v, typmod, explicit], n, sel, env).map(Some)
+        }
+        _ => Ok(Some(typed(v, to))),
+    }
 }
 
 /// A column of text or `json` read as `to`; `None` for other casts.
@@ -98,6 +158,7 @@ pub(super) fn from_text(
             return json_in(c, to, n, sel, env).map(Some);
         }
         TypeKind::Bytea => read_bytes(c, n, sel, bytes::parse_bytea)?,
+        TypeKind::Bit | TypeKind::Varbit => read_bytes(c, n, sel, bits::parse)?,
         TypeKind::Inet | TypeKind::Cidr => read_bytes(c, n, sel, |s, out| {
             Net::parse(s, to.kind).map(|net| net.pack(out))
         })?,
@@ -260,8 +321,27 @@ fn json_out(
     Ok(out.column(to, offsets, c.validity.clone()))
 }
 
+/// A column of bit strings as text, which is eight times as long as they are.
+fn bits_out(
+    c: &Column,
+    to: SqlType,
+    n: usize,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+) -> Result<Val<'static>> {
+    let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
+        if c.is_valid(i) {
+            let v = Bits::of(c.values.bytes(i));
+            let out = out.spare(v.len())?;
+            v.digits(|part| out.extend_from_slice(part));
+        }
+        Ok(())
+    })?;
+    Ok(out.column(to, offsets, c.validity.clone()))
+}
+
 /// A column written as `text` in the session's output style, every row of
-/// it but those of an array or JSON not in `sel`, which have no value; `None` for
+/// it but those of an array, JSON or bits not in `sel`, which have no value; `None` for
 /// other casts.
 pub(super) fn to_text(
     c: &Column,
@@ -281,6 +361,9 @@ pub(super) fn to_text(
     }
     if c.ty.kind.is_array() {
         return arrays_out(c, n, sel, env).map(Some);
+    }
+    if matches!(c.ty.kind, TypeKind::Bit | TypeKind::Varbit) {
+        return bits_out(c, to, n, sel, env).map(Some);
     }
     let style = env.style;
     let digits = style.float_digits;

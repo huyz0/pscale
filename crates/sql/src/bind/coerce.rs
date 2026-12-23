@@ -5,7 +5,7 @@ use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{CastKind, Expr};
 use crate::pgcat::pg;
 use crate::resolve::{Ctx, Path, coercion_path};
-use crate::types::{BOOL, SqlType, UNKNOWN, element_type, type_name, type_name_with_typmod};
+use crate::types::{BIT, BOOL, INT4, INT8, SqlType, UNKNOWN, element_type, type_name};
 
 use super::Binder;
 
@@ -44,9 +44,15 @@ impl Binder<'_> {
                 Path::Func(f) => CastKind::Func(f),
                 Path::Io => CastKind::Io,
             };
+            // A number is made a `bit` of a length, not of one and then of another.
+            let ty = match (kind, element_type(source.oid)) {
+                (CastKind::Func(_), _) if target.oid == BIT => target,
+                (_, Some(INT4 | INT8)) if element_type(target.oid) == Some(BIT) => target,
+                _ => base,
+            };
             Expr::Cast {
                 arg: Box::new(e),
-                ty: base,
+                ty,
                 kind,
             }
         };
@@ -91,7 +97,7 @@ impl Binder<'_> {
                     SqlState::DATATYPE_MISMATCH,
                     format!(
                         "column \"{column}\" is of type {} but expression is of type {}",
-                        type_name_with_typmod(SqlType::new(target.oid)),
+                        type_name(target.oid),
                         type_name(source.oid)
                     ),
                     location,

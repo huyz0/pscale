@@ -8,6 +8,7 @@ use super::kernel::Out;
 use super::string::{chars, put};
 use super::{Entry, Run};
 use crate::error::{ExecError, Result, SqlState};
+use crate::scalar::bits::Bits;
 use crate::scalar::eval::Env;
 use crate::scalar::{Style, array, json, jsonpath, ops};
 use crate::types::array::ArrayRef;
@@ -309,6 +310,17 @@ fn as_width(v: &Cell<'_>, style: &Style) -> Result<i32> {
         // Nor is a document or a path that is so long as text.
         Cell::Other(Datum::Jsonb(b)) => json::output(b, MOST, &mut text),
         Cell::Other(Datum::JsonPath(p)) => jsonpath::output(p, MOST, &mut text),
+        // Many zeros before a number do not change it, and more digits than this are none.
+        Cell::Other(Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b)) => {
+            let bits = Bits::of(b);
+            match bits.len() > MOST {
+                true => {
+                    text.push('0');
+                    bits.after_zeros().first(MOST).write(&mut text);
+                }
+                false => bits.write(&mut text),
+            }
+        }
         Cell::Other(d) => ops::output(d, style, &mut text),
         Cell::Text(s) | Cell::Bpchar(s) => text.push_str(&String::from_utf8_lossy(s)),
     }

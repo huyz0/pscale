@@ -8,6 +8,7 @@ use super::{Val, and_validity};
 use crate::batch::{Column, Sel, Values};
 use crate::error::Result;
 use crate::expr::BinaryOp;
+use crate::scalar::bits::Bits;
 use crate::scalar::{numeric, ops};
 use crate::types::{Datum, SqlType, TypeKind, array, bpchar_trim, jsonb};
 
@@ -161,6 +162,15 @@ fn bytes_op(op: BinaryOp, a: &[u8], b: &[u8]) -> bool {
     }
 }
 
+/// Two `bit`s, or two `bit varying`s.
+fn bits_op(op: BinaryOp, a: &[u8], b: &[u8]) -> bool {
+    match op {
+        BinaryOp::Eq => a == b,
+        BinaryOp::Ne => a != b,
+        _ => ops::compare(op, Bits::of(a).cmp(&Bits::of(b))),
+    }
+}
+
 /// Two arrays of one type. A null row holds no bytes, and no array is so.
 fn array_op(op: BinaryOp, a: &[u8], b: &[u8]) -> bool {
     match op {
@@ -266,6 +276,9 @@ fn col_const(op: BinaryOp, c: &Column, d: &Datum, n: usize, sel: Sel<'_>) -> Res
             let x = x.as_bytes();
             sparse(n, sel, |i| bytes_op(o, c.values.bytes(i), x))
         }
+        (Values::Bytes { .. }, Datum::Packed(TypeKind::Bit | TypeKind::Varbit, x)) => {
+            sparse(n, sel, |i| bits_op(o, c.values.bytes(i), x))
+        }
         (Values::Bytes { .. }, Datum::Bytea(x) | Datum::Packed(_, x)) => {
             sparse(n, sel, |i| bytes_op(o, c.values.bytes(i), x))
         }
@@ -303,6 +316,11 @@ fn col_col(op: BinaryOp, a: &Column, b: &Column, n: usize, sel: Sel<'_>) -> Resu
             sparse(n, sel, |i| {
                 array_op(o, a.values.bytes(i), b.values.bytes(i))
             })
+        }
+        (Values::Bytes { .. }, Values::Bytes { .. })
+            if matches!(a.ty.kind, TypeKind::Bit | TypeKind::Varbit) =>
+        {
+            sparse(n, sel, |i| bits_op(o, a.values.bytes(i), b.values.bytes(i)))
         }
         (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind == TypeKind::Jsonb => {
             sparse(n, sel, |i| {

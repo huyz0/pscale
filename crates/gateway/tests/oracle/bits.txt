@@ -1,0 +1,73 @@
+# Bit strings: in keys and defaults, of a length or up to one, as text and in binary.
+create table b (k varbit primary key, f bit(4) not null default b'0101', v varbit(5), o bit, a bit(3)[])
+insert into b values (b'1', b'1010', b'101', b'1', '{101,null,000}'), (b'', x'f', b'', '0', '{}'), ('10', default, null, null, null), ('x00', '0000', '11111', b'0', array[b'111'])
+insert into b (k) values (b'1')
+insert into b (k) values ('10000000'), ('100000000'), ('1000000')
+insert into b (k, f) values (b'111', b'10')
+insert into b (k, v) values (b'111', b'101010')
+insert into b (k, o) values (b'111', b'')
+insert into b (k, a) values (b'111', array[b'1'])
+insert into b (k, f) values (b'111', b'10'::bit(4)), (b'110', 3::bit(4))
+insert into b (k, f) values (b'011', '10102')
+insert into b (k, f) values (b'011', 5)
+select * from b order by k
+select k from b where k = b'10'
+select k from b where k > b'1' order by k desc
+select k from b where k >= '10000000' and k < b'11' order by k
+select k from b where k = b'10'::bit(2) or k in (b'1', b'0')
+select f, count(*), bit_and(f), bit_or(f), bit_xor(f) from b group by f order by f
+select x.k, y.k from b x join b y on x.k = y.k::bit(3) order by 1, 2
+select k::text, f::int4, f::int8, k::bit(3), v::varbit(2), v::varchar(2), length(k), k || f from b order by b.k
+update b set k = k || b'1', f = ~f where k < b'1'
+update b set f = k where k = b'1'
+update b set f = k::bit(4) where k = b'1' returning k, f
+delete from b where k = b'10000000' returning k
+select k, f from b order by k
+create table h (f bit(9), g varbit, primary key (g, f))
+insert into h values (b'000000001', ''), ('000000000', '0'), ('000000001', '0'), ('100000000', '')
+select * from h order by g, f
+select * from h where g = '' and f > '000000001'
+\parse p [1560 1562 1561] select $1, $2, $3, $1 || $2
+\describe s p
+\bind - p ['101' 'x1f' '{1,01}'] [1]
+\execute - 0
+\bind - p [x'00000003a0' x'0000000900ff' null] [1]
+\execute - 0
+\bind - p [x'00000003bf' x'00000000' null]
+\execute - 0
+\bind - p [x'' null null]
+\sync
+\bind - p [x'000003' null null]
+\sync
+\bind - p [x'00000009ff' null null]
+\sync
+\bind - p [x'00000003a000' null null]
+\sync
+\bind - p [x'ffffffff' null null]
+\sync
+\bind - p [x'7ffffff9' null null]
+\sync
+\bind - p ['12' null null]
+\sync
+\bind - p [null null x'0000000100000000000006180000000100000001000000050000000340']
+\execute - 0
+\sync
+\parse q [] select k, f from b where k = $1 and f <> $2
+\describe s q
+\bind - q [x'0000000240' '0000']
+\execute - 0
+\sync
+\parse r [] insert into b (k, f) values ($1, $2)
+\describe s r
+\bind - r ['01010' '0110']
+\execute - 0
+\sync
+insert into b (k, a) select '111111', v from (values ('{101,011}'::varbit[])) t(v)
+insert into b (k, a) select '1111111', v from (values ('{101,01}'::varbit[])) t(v)
+insert into b (k, a) select '1111110', v from (values ('{5,3}'::int[])) t(v)
+insert into b (k, a) select '1111100', v::bit(3)[] from (values ('{5,3}'::int[])) t(v)
+select k, a from b where a is not null order by k
+insert into b (k, f) values (repeat('01', 32)::varbit, null)
+insert into b (k, f) values (repeat('01', 40)::varbit, null)
+drop table h
+drop table b

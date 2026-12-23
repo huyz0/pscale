@@ -3,7 +3,7 @@
 
 use pscale_exec::error::Result;
 use pscale_exec::scalar::net::Net;
-use pscale_exec::types::TypeKind;
+use pscale_exec::types::{Datum, TypeKind};
 
 use super::corrupt;
 
@@ -17,13 +17,13 @@ pub(super) fn push(out: &mut Vec<u8>, b: &[u8]) -> Result<()> {
 }
 
 /// Takes what [`push`] appended from the front of `bytes`.
-pub(super) fn take(bytes: &[u8], kind: TypeKind) -> Result<(&[u8], &[u8])> {
+pub(super) fn take(bytes: &[u8], kind: TypeKind) -> Result<(Datum, &[u8])> {
     let (short, long) = net_sizes(*bytes.first().ok_or_else(corrupt)?)?;
     let (v, rest) = bytes.split_at_checked(long).ok_or_else(corrupt)?;
     let host = v[short..].iter().any(|b| *b != 0);
     let v = &v[..if host { long } else { short }];
     Net::checked(v, kind).ok_or_else(corrupt)?;
-    Ok((v, rest))
+    Ok((Datum::Packed(kind, v.into()), rest))
 }
 
 /// How many bytes an address of this family takes without its host's bits, and with them.

@@ -218,7 +218,9 @@ fn weight(q: &mut Query) -> usize {
         if let X::Literal { value, .. } = e {
             let heap = match value {
                 Datum::Text(s) | Datum::Json(s) | Datum::JsonPath(s) => s.len(),
-                Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b) => b.len(),
+                Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b) | Datum::Packed(_, b) => {
+                    b.len()
+                }
                 _ => 0,
             };
             *n += heap.div_ceil(std::mem::size_of::<X>());

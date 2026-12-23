@@ -18,6 +18,7 @@
 //! one encoded: the row holds the exact one.
 
 mod array;
+mod bits;
 mod jsonb;
 mod net;
 
@@ -63,7 +64,9 @@ pub fn push(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Text(s) => s.len(),
         Datum::Bpchar(s) => unpadded(s).len(),
         // A zero byte takes two, and so does the end.
-        Datum::Bytea(b) => 1 + b.len() + b.iter().filter(|x| **x == 0).count(),
+        Datum::Bytea(b) | Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => {
+            1 + b.len() + b.iter().filter(|x| **x == 0).count()
+        }
         Datum::Array(_) | Datum::Jsonb(_) => return array::push(out, value),
         _ => 0,
     };
@@ -120,6 +123,7 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Float4(v) => out.extend_from_slice(&float4_bits(*v).to_be_bytes()),
         Datum::Uuid(v) => out.extend_from_slice(v),
         Datum::Bytea(b) => push_bytea(out, b),
+        Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => bits::push(out, b)?,
         Datum::Packed(_, b) => net::push(out, b)?,
         Datum::Array(b) => array::append(out, b)?,
         Datum::Jsonb(b) => jsonb::append(out, b)?,
@@ -314,10 +318,8 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
             }
             (Datum::Word(kind, v), rest)
         }
-        TypeKind::Inet | TypeKind::Cidr => {
-            let (v, rest) = net::take(rest, kind)?;
-            (Datum::Packed(kind, v.into()), rest)
-        }
+        TypeKind::Inet | TypeKind::Cidr => net::take(rest, kind)?,
+        TypeKind::Bit | TypeKind::Varbit => bits::take(rest, kind)?,
         TypeKind::Bytea => take_bytea(rest)?,
         TypeKind::Jsonb => jsonb::take(rest)?,
         k if let Some(element) = k.element() => array::take(element, rest)?,

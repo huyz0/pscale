@@ -5,9 +5,12 @@ use pg_query::protobuf::{
     AConst, BoolExprType, BoolTestType, ColumnRef, Node, NullTestType, TypeCast, a_const,
 };
 
+use pscale_exec::scalar::bits;
+
 use super::{Binder, inner, last_name, location, qualifier, string};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{BoolTest, Expr, Value};
+use crate::plan::from_exec;
 use crate::resolve::Ctx;
 use crate::types::{self, BOOL, INT4, INT8, NUMERIC, SqlType, UNKNOWN, type_name};
 
@@ -208,7 +211,18 @@ impl Binder<'_> {
                 ty: SqlType::new(UNKNOWN),
                 slot,
             },
-            Some(a_const::Val::Bsval(_)) => return Err(SqlError::unsupported("bit strings")),
+            Some(a_const::Val::Bsval(b)) => {
+                // Its digits are looked at here, as `make_const` does.
+                bits::parse(&b.bsval, &mut Vec::new()).map_err(|e| {
+                    let e = from_exec(e);
+                    self.err_at(e.code, e.message, c.location)
+                })?;
+                Expr::Const {
+                    value: Value::Str(b.bsval.clone()),
+                    ty: SqlType::new(types::BIT),
+                    slot: None,
+                }
+            }
             None => Expr::Const {
                 value: Value::Null,
                 ty: SqlType::new(UNKNOWN),
@@ -350,7 +364,7 @@ impl Binder<'_> {
                 format!(
                     "cannot cast type {} to {}",
                     type_name(source.oid),
-                    types::type_name_with_typmod(SqlType::new(target.oid))
+                    type_name(target.oid)
                 ),
                 loc,
             )

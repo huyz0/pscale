@@ -207,10 +207,6 @@ feature = "function interval_hash"
 reason = "hash functions of the access methods are not offered as SQL functions"
 
 [[refused]]
-feature = "type varbit"
-reason = "FR-T1 (v1): M3.109"
-
-[[refused]]
 feature = "function float8_accum"
 reason = "an aggregate's own function, which nothing but the aggregate calls"
 

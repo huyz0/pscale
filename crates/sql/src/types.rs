@@ -52,6 +52,10 @@ pub const UUID: Oid = 2950;
 pub const JSON: Oid = 114;
 /// `jsonb`.
 pub const JSONB: Oid = 3802;
+/// `bit`.
+pub const BIT: Oid = 1560;
+/// `varbit`.
+pub const VARBIT: Oid = 1562;
 /// `cidr`.
 pub const CIDR: Oid = 650;
 /// `macaddr8`.
@@ -131,6 +135,8 @@ pub fn is_supported(oid: Oid) -> bool {
             | UUID
             | JSON
             | JSONB
+            | BIT
+            | VARBIT
             | CIDR
             | INET
             | MACADDR
@@ -236,6 +242,8 @@ pub(crate) fn sql_name(oid: Oid) -> Option<&'static str> {
         FLOAT8 => "double precision",
         VARCHAR => "character varying",
         BPCHAR => "character",
+        BIT => "bit",
+        VARBIT => "bit varying",
         TIMESTAMP => "timestamp without time zone",
         TIMESTAMPTZ => "timestamp with time zone",
         TIME => "time without time zone",
@@ -276,6 +284,13 @@ pub fn type_name_with_typmod(ty: SqlType) -> String {
         && let Ok(t) = crate::plan::lower::ty(ty)
     {
         return t.to_string();
+    }
+    if matches!(ty.oid, BIT | VARBIT) && ty.typmod > 0 {
+        return format!("{}({})", type_name(ty.oid), ty.typmod);
+    }
+    if ty.oid == BIT {
+        // And `bit` alone means `bit(1)`.
+        return "\"bit\"".to_string();
     }
     if ty.oid == BPCHAR {
         // `bpchar` with no length is not `character`, which means `character(1)`.
@@ -354,6 +369,19 @@ fn typmod_in(
                 Ok(n + VARHDRSZ)
             }
         }
+        (BIT | VARBIT, [n]) => {
+            /// `MaxAttrSize` bytes of bits.
+            const MOST: i32 = 10_485_760 * 8;
+            let t = if oid == BIT { "bit" } else { "varbit" };
+            if *n < 1 {
+                bad(format!("length for type {t} must be at least 1"))
+            } else if *n > MOST {
+                bad(format!("length for type {t} cannot exceed {MOST}"))
+            } else {
+                Ok(*n)
+            }
+        }
+        (BIT | VARBIT, _) => bad("invalid type modifier".to_string()),
         (NUMERIC, [p]) => numeric_typmod(*p, 0),
         (NUMERIC, [p, s]) => numeric_typmod(*p, *s),
         (TIME | TIMETZ | TIMESTAMP | TIMESTAMPTZ, [p]) => {

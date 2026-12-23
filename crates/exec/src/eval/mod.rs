@@ -240,13 +240,18 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
             let v = eval(arg, batch, sel, env)?;
             f.kernel(&[v], batch.len, sel, env)?
         }
-        Expr::Cast { arg, to } if io::relates(arg_kind(arg, batch)?, to.kind) => {
-            let from = arg_kind(arg, batch)?;
+        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
+            if Func::lengthening(to.kind).is_some() =>
+        {
             let v = eval(arg, batch, sel, env)?;
-            match Func::casting(from, to.kind) {
-                Some(f) => f.kernel(&[v], batch.len, sel, env)?,
-                None => typed(v, *to),
+            match io::to_bits(v, arg_kind(arg, batch)?, e, *to, batch.len, sel, env)? {
+                Some(v) => typed(v, *to),
+                None => generic::per_row(e, *to, batch, sel, env)?,
             }
+        }
+        Expr::Cast { arg, to } if io::relates(arg_kind(arg, batch)?, to.kind) => {
+            let v = eval(arg, batch, sel, env)?;
+            io::related(v, arg_kind(arg, batch)?, *to, batch.len, sel, env)?
         }
         Expr::Cast { arg, to } if io::reads(to.kind) && arg_kind(arg, batch)?.is_string() => {
             match eval(arg, batch, sel, env)? {
@@ -400,7 +405,7 @@ pub fn filter(
                 unreachable!("a predicate is boolean")
             };
             match &c.validity {
-                None => select_true(v, sel, out),
+                None => select::select_true(v, sel, out),
                 Some(valid) => sel.for_each(|i| {
                     if v[i] != 0 && valid.get(i) {
                         out.push(i as u32);
@@ -410,32 +415,6 @@ pub fn filter(
         }
     }
     Ok(())
-}
-
-/// Appends the rows of `sel` where `v` is 1, branch-free.
-fn select_true(v: &[u8], sel: Sel<'_>, out: &mut Vec<u32>) {
-    match sel {
-        Sel::All(n) => {
-            out.reserve(n);
-            let mut k = out.len();
-            // Branch-free compaction: write every index, advance by the bit.
-            out.resize(k + n, 0);
-            for (i, &b) in v[..n].iter().enumerate() {
-                out[k] = i as u32;
-                k += usize::from(b & 1);
-            }
-            out.truncate(k);
-        }
-        Sel::Some(s) => {
-            let mut k = out.len();
-            out.resize(k + s.len(), 0);
-            for &i in s {
-                out[k] = i;
-                k += usize::from(v[i as usize] & 1);
-            }
-            out.truncate(k);
-        }
-    }
 }
 
 /// `v` under the type `to`, of its own kind.

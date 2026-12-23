@@ -3,6 +3,7 @@
 use pscale_exec::batch::{Batch, Column, Values};
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::scalar::array::Printer;
+use pscale_exec::scalar::bits::Bits;
 use pscale_exec::scalar::bytes::{format_bytea, format_uuid};
 use pscale_exec::scalar::datetime::{format_date, format_timestamp};
 use pscale_exec::scalar::net::Net;
@@ -18,6 +19,7 @@ use pscale_sql::types;
 use pscale_wire::{Field, Format, Output};
 
 use crate::arrays;
+use crate::bits;
 use crate::error::Result;
 use crate::nets;
 
@@ -245,6 +247,34 @@ impl Scratch {
                     })
                 } else {
                     W::Bytea { offsets: at, data }
+                }
+            }
+            Values::Bytes {
+                offsets: at,
+                data: b,
+            } if matches!(c.ty.kind, TypeKind::Bit | TypeKind::Varbit) => {
+                // A null holds no bytes, and no bit string is so.
+                let each = at.windows(2).map(|w| &b[w[0] as usize..w[1] as usize]);
+                let each = each.map(|b| (!b.is_empty()).then(|| Bits::of(b)));
+                if shown {
+                    let mut printer = printer();
+                    let len = each.clone().flatten().map(Bits::len).sum();
+                    let counted = printer.count(len);
+                    held.push(printer);
+                    counted?;
+                    text.reserve(len);
+                }
+                match shown {
+                    true => texts(each, (offsets, text), |v, out| {
+                        if let Some(v) = v {
+                            v.write(out);
+                        }
+                    }),
+                    false => bytes(each, (offsets, data), |v, out| {
+                        if let Some(v) = v {
+                            bits::send(v, out);
+                        }
+                    }),
                 }
             }
             Values::Bytes {

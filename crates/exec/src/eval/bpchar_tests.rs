@@ -4,11 +4,12 @@
 use super::eval;
 use super::room::FREE;
 use super::tests::compare_one;
+use crate::arrays::ArrayOp;
 use crate::batch::{Batch, Column, Sel};
 use crate::error::SqlState;
-use crate::expr::Expr;
+use crate::expr::{Expr, Func};
 use crate::memory::MemoryBudget;
-use crate::scalar::eval::Env;
+use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, SqlType, TypeKind};
 
 fn strings(ty: SqlType, texts: &[Option<&str>]) -> Batch {
@@ -103,5 +104,70 @@ fn make_cast(e: &Expr, to: SqlType) -> Expr {
             Expr::Coalesce(vec![first, Expr::null(to)])
         }
         e => e.clone().cast(to),
+    }
+}
+
+/// Bits as text are eight times as long, which is counted before it is written; those of rows
+/// that are not asked for are not written.
+#[test]
+fn the_text_of_bits_is_counted_against_the_budget() {
+    let ty = SqlType::of(TypeKind::Varbit);
+    let long = Datum::Packed(TypeKind::Varbit, vec![0; (4 << 20) / 8 + 1].into());
+    let b = Batch::new(
+        vec![Column::from_datums(ty, &[long, Datum::Null]).unwrap()],
+        2,
+    );
+    let run = |sel: Sel<'_>, budget: &MemoryBudget| {
+        let env = Env {
+            budget: Some(budget),
+            ..Env::default()
+        };
+        eval(&Expr::col(0).cast(SqlType::TEXT), &b, sel, &env)?.into_column(2, sel, &env)
+    };
+    let budget = MemoryBudget::new(4 << 20);
+    let c = run(Sel::All(2), &budget).unwrap();
+    assert_eq!(budget.used(), 4 << 20);
+    drop(c);
+    assert_eq!(budget.used(), 0);
+    let small = MemoryBudget::new((4 << 20) - 1);
+    let e = run(Sel::All(2), &small).unwrap_err();
+    assert_eq!((e.state, small.used()), (SqlState::OutOfMemory, 0));
+    assert!(run(Sel::Some(&[1]), &small).is_ok());
+}
+
+/// The same where one value is printed at a time.
+#[test]
+fn the_text_of_one_bit_string_is_counted_before_it_is_written() {
+    let bits = |n: usize| Expr::lit(Datum::Packed(TypeKind::Varbit, vec![0; n / 8 + 1].into()));
+    let array = |n: usize| Expr::Array {
+        op: ArrayOp::Build { nested: false },
+        args: vec![bits(n)],
+        ty: SqlType::of(TypeKind::Varbit.array().unwrap()),
+    };
+    let func = Func::all().find(|f| f.oid() == 3058).expect("concat");
+    let concat = |n: usize| Expr::Func {
+        func,
+        args: vec![bits(n)],
+    };
+    let cast = |e: Expr, to| e.cast(to);
+    let forms: [&dyn Fn(usize) -> Expr; 4] = [
+        &|n| cast(bits(n), SqlType::TEXT),
+        &|n| cast(bits(n), SqlType::varchar(3)),
+        &|n| cast(array(n), SqlType::TEXT),
+        &concat,
+    ];
+    for (i, form) in forms.iter().enumerate() {
+        let run = |n: usize, room: usize| {
+            let budget = MemoryBudget::new(room);
+            let env = Env {
+                budget: Some(&budget),
+                ..Env::default()
+            };
+            eval_row(&form(n), &[], &env).map(|_| budget.used())
+        };
+        let n = 4 << 20;
+        assert_eq!(run(n, 4 * n).expect("room"), 0, "{i}");
+        let e = run(n, n - 1).unwrap_err();
+        assert_eq!(e.state, SqlState::OutOfMemory, "{i}");
     }
 }

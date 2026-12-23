@@ -109,6 +109,8 @@ impl Values {
             | TypeKind::Inet
             | TypeKind::Cidr
             | TypeKind::JsonPath
+            | TypeKind::Bit
+            | TypeKind::Varbit
             | TypeKind::Array(_) => {
                 let mut offsets = Vec::with_capacity(cap + 1);
                 offsets.push(0);

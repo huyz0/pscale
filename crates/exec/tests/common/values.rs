@@ -379,6 +379,16 @@ pub fn values(func: Func, kind: TypeKind) -> &'static [&'static str] {
             "ff:ff:ff:ff:ff:ff:ff:ff",
             "80:00:0f:f0:00:01:02:03",
         ],
+        TypeKind::Bit | TypeKind::Varbit => &[
+            "",
+            "0",
+            "1",
+            "101",
+            "00010000",
+            "110010001",
+            "x1F2e3D4c5B6a7988",
+            "x8000000000000001f",
+        ],
         other => unreachable!("no function takes {other:?}"),
     }
 }

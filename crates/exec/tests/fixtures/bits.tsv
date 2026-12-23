@@ -1,0 +1,1202 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(CAST(CAST('b101'::text AS "bit") AS text) AS text)	101
+SELECT CAST(CAST(CAST('b101'::text AS "bit") AS character varying(5)) AS text)	101
+SELECT CAST(CAST(CAST('b101'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('b101'::text AS "bit") AS bit(8)) AS text)	10100000
+SELECT CAST(CAST(CAST('b101'::text AS "bit") AS bit(9)) AS text)	101000000
+SELECT CAST(CAST(CAST('b101'::text AS "bit") AS bit(64)) AS text)	1010000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('b101'::text AS "bit") AS bit(70)) AS text)	1010000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('b101'::text AS "bit") AS "bit") AS bit varying) AS text)	101
+SELECT CAST(CAST('b101'::text AS "bit") AS text)	101
+SELECT CAST(CAST(CAST('b101'::text AS bit varying) AS text) AS text)	101
+SELECT CAST(CAST(CAST('b101'::text AS bit varying) AS character varying(5)) AS text)	101
+SELECT CAST(CAST(CAST('b101'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('b101'::text AS bit varying) AS bit varying(8)) AS text)	101
+SELECT CAST(CAST(CAST('b101'::text AS bit varying) AS bit varying(9)) AS text)	101
+SELECT CAST(CAST(CAST('b101'::text AS bit varying) AS bit varying(64)) AS text)	101
+SELECT CAST(CAST(CAST('b101'::text AS bit varying) AS bit varying(70)) AS text)	101
+SELECT CAST(CAST(CAST(CAST('b101'::text AS bit varying) AS "bit") AS bit varying) AS text)	101
+SELECT CAST(CAST('b101'::text AS bit varying) AS text)	101
+SELECT CAST(CAST(CAST('b101'::text AS "bit") AS integer) AS text)	5
+SELECT CAST(CAST(CAST('b101'::text AS "bit") AS bigint) AS text)	5
+SELECT CAST(CAST(CAST('B'::text AS "bit") AS text) AS text)	
+SELECT CAST(CAST(CAST('B'::text AS "bit") AS character varying(5)) AS text)	
+SELECT CAST(CAST(CAST('B'::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST('B'::text AS "bit") AS bit(8)) AS text)	00000000
+SELECT CAST(CAST(CAST('B'::text AS "bit") AS bit(9)) AS text)	000000000
+SELECT CAST(CAST(CAST('B'::text AS "bit") AS bit(64)) AS text)	0000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('B'::text AS "bit") AS bit(70)) AS text)	0000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('B'::text AS "bit") AS "bit") AS bit varying) AS text)	
+SELECT CAST(CAST('B'::text AS "bit") AS text)	
+SELECT CAST(CAST(CAST('B'::text AS bit varying) AS text) AS text)	
+SELECT CAST(CAST(CAST('B'::text AS bit varying) AS character varying(5)) AS text)	
+SELECT CAST(CAST(CAST('B'::text AS bit varying) AS bit varying(1)) AS text)	
+SELECT CAST(CAST(CAST('B'::text AS bit varying) AS bit varying(8)) AS text)	
+SELECT CAST(CAST(CAST('B'::text AS bit varying) AS bit varying(9)) AS text)	
+SELECT CAST(CAST(CAST('B'::text AS bit varying) AS bit varying(64)) AS text)	
+SELECT CAST(CAST(CAST('B'::text AS bit varying) AS bit varying(70)) AS text)	
+SELECT CAST(CAST(CAST(CAST('B'::text AS bit varying) AS "bit") AS bit varying) AS text)	
+SELECT CAST(CAST('B'::text AS bit varying) AS text)	
+SELECT CAST(CAST(CAST('B'::text AS "bit") AS integer) AS text)	0
+SELECT CAST(CAST(CAST('B'::text AS "bit") AS bigint) AS text)	0
+SELECT CAST(CAST(CAST('x'::text AS "bit") AS text) AS text)	
+SELECT CAST(CAST(CAST('x'::text AS "bit") AS character varying(5)) AS text)	
+SELECT CAST(CAST(CAST('x'::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST('x'::text AS "bit") AS bit(8)) AS text)	00000000
+SELECT CAST(CAST(CAST('x'::text AS "bit") AS bit(9)) AS text)	000000000
+SELECT CAST(CAST(CAST('x'::text AS "bit") AS bit(64)) AS text)	0000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('x'::text AS "bit") AS bit(70)) AS text)	0000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('x'::text AS "bit") AS "bit") AS bit varying) AS text)	
+SELECT CAST(CAST('x'::text AS "bit") AS text)	
+SELECT CAST(CAST(CAST('x'::text AS bit varying) AS text) AS text)	
+SELECT CAST(CAST(CAST('x'::text AS bit varying) AS character varying(5)) AS text)	
+SELECT CAST(CAST(CAST('x'::text AS bit varying) AS bit varying(1)) AS text)	
+SELECT CAST(CAST(CAST('x'::text AS bit varying) AS bit varying(8)) AS text)	
+SELECT CAST(CAST(CAST('x'::text AS bit varying) AS bit varying(9)) AS text)	
+SELECT CAST(CAST(CAST('x'::text AS bit varying) AS bit varying(64)) AS text)	
+SELECT CAST(CAST(CAST('x'::text AS bit varying) AS bit varying(70)) AS text)	
+SELECT CAST(CAST(CAST(CAST('x'::text AS bit varying) AS "bit") AS bit varying) AS text)	
+SELECT CAST(CAST('x'::text AS bit varying) AS text)	
+SELECT CAST(CAST(CAST('x'::text AS "bit") AS integer) AS text)	0
+SELECT CAST(CAST(CAST('x'::text AS "bit") AS bigint) AS text)	0
+SELECT CAST(CAST(CAST('X'::text AS "bit") AS text) AS text)	
+SELECT CAST(CAST(CAST('X'::text AS "bit") AS character varying(5)) AS text)	
+SELECT CAST(CAST(CAST('X'::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST('X'::text AS "bit") AS bit(8)) AS text)	00000000
+SELECT CAST(CAST(CAST('X'::text AS "bit") AS bit(9)) AS text)	000000000
+SELECT CAST(CAST(CAST('X'::text AS "bit") AS bit(64)) AS text)	0000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('X'::text AS "bit") AS bit(70)) AS text)	0000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('X'::text AS "bit") AS "bit") AS bit varying) AS text)	
+SELECT CAST(CAST('X'::text AS "bit") AS text)	
+SELECT CAST(CAST(CAST('X'::text AS bit varying) AS text) AS text)	
+SELECT CAST(CAST(CAST('X'::text AS bit varying) AS character varying(5)) AS text)	
+SELECT CAST(CAST(CAST('X'::text AS bit varying) AS bit varying(1)) AS text)	
+SELECT CAST(CAST(CAST('X'::text AS bit varying) AS bit varying(8)) AS text)	
+SELECT CAST(CAST(CAST('X'::text AS bit varying) AS bit varying(9)) AS text)	
+SELECT CAST(CAST(CAST('X'::text AS bit varying) AS bit varying(64)) AS text)	
+SELECT CAST(CAST(CAST('X'::text AS bit varying) AS bit varying(70)) AS text)	
+SELECT CAST(CAST(CAST(CAST('X'::text AS bit varying) AS "bit") AS bit varying) AS text)	
+SELECT CAST(CAST('X'::text AS bit varying) AS text)	
+SELECT CAST(CAST(CAST('X'::text AS "bit") AS integer) AS text)	0
+SELECT CAST(CAST(CAST('X'::text AS "bit") AS bigint) AS text)	0
+SELECT CAST(CAST(CAST('xF'::text AS "bit") AS text) AS text)	1111
+SELECT CAST(CAST(CAST('xF'::text AS "bit") AS character varying(5)) AS text)	1111
+SELECT CAST(CAST(CAST('xF'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('xF'::text AS "bit") AS bit(8)) AS text)	11110000
+SELECT CAST(CAST(CAST('xF'::text AS "bit") AS bit(9)) AS text)	111100000
+SELECT CAST(CAST(CAST('xF'::text AS "bit") AS bit(64)) AS text)	1111000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('xF'::text AS "bit") AS bit(70)) AS text)	1111000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('xF'::text AS "bit") AS "bit") AS bit varying) AS text)	1111
+SELECT CAST(CAST('xF'::text AS "bit") AS text)	1111
+SELECT CAST(CAST(CAST('xF'::text AS bit varying) AS text) AS text)	1111
+SELECT CAST(CAST(CAST('xF'::text AS bit varying) AS character varying(5)) AS text)	1111
+SELECT CAST(CAST(CAST('xF'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('xF'::text AS bit varying) AS bit varying(8)) AS text)	1111
+SELECT CAST(CAST(CAST('xF'::text AS bit varying) AS bit varying(9)) AS text)	1111
+SELECT CAST(CAST(CAST('xF'::text AS bit varying) AS bit varying(64)) AS text)	1111
+SELECT CAST(CAST(CAST('xF'::text AS bit varying) AS bit varying(70)) AS text)	1111
+SELECT CAST(CAST(CAST(CAST('xF'::text AS bit varying) AS "bit") AS bit varying) AS text)	1111
+SELECT CAST(CAST('xF'::text AS bit varying) AS text)	1111
+SELECT CAST(CAST(CAST('xF'::text AS "bit") AS integer) AS text)	15
+SELECT CAST(CAST(CAST('xF'::text AS "bit") AS bigint) AS text)	15
+SELECT CAST(CAST(CAST('Xf0a'::text AS "bit") AS text) AS text)	111100001010
+SELECT CAST(CAST(CAST('Xf0a'::text AS "bit") AS character varying(5)) AS text)	11110
+SELECT CAST(CAST(CAST('Xf0a'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('Xf0a'::text AS "bit") AS bit(8)) AS text)	11110000
+SELECT CAST(CAST(CAST('Xf0a'::text AS "bit") AS bit(9)) AS text)	111100001
+SELECT CAST(CAST(CAST('Xf0a'::text AS "bit") AS bit(64)) AS text)	1111000010100000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('Xf0a'::text AS "bit") AS bit(70)) AS text)	1111000010100000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('Xf0a'::text AS "bit") AS "bit") AS bit varying) AS text)	111100001010
+SELECT CAST(CAST('Xf0a'::text AS "bit") AS text)	111100001010
+SELECT CAST(CAST(CAST('Xf0a'::text AS bit varying) AS text) AS text)	111100001010
+SELECT CAST(CAST(CAST('Xf0a'::text AS bit varying) AS character varying(5)) AS text)	11110
+SELECT CAST(CAST(CAST('Xf0a'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('Xf0a'::text AS bit varying) AS bit varying(8)) AS text)	11110000
+SELECT CAST(CAST(CAST('Xf0a'::text AS bit varying) AS bit varying(9)) AS text)	111100001
+SELECT CAST(CAST(CAST('Xf0a'::text AS bit varying) AS bit varying(64)) AS text)	111100001010
+SELECT CAST(CAST(CAST('Xf0a'::text AS bit varying) AS bit varying(70)) AS text)	111100001010
+SELECT CAST(CAST(CAST(CAST('Xf0a'::text AS bit varying) AS "bit") AS bit varying) AS text)	111100001010
+SELECT CAST(CAST('Xf0a'::text AS bit varying) AS text)	111100001010
+SELECT CAST(CAST(CAST('Xf0a'::text AS "bit") AS integer) AS text)	3850
+SELECT CAST(CAST(CAST('Xf0a'::text AS "bit") AS bigint) AS text)	3850
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS "bit") AS text) AS text)	0000000100100011010001010110011110001001101010111100110111101111101010111100110111101111
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS "bit") AS character varying(5)) AS text)	00000
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS "bit") AS bit(8)) AS text)	00000001
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS "bit") AS bit(9)) AS text)	000000010
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS "bit") AS bit(64)) AS text)	0000000100100011010001010110011110001001101010111100110111101111
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS "bit") AS bit(70)) AS text)	0000000100100011010001010110011110001001101010111100110111101111101010
+SELECT CAST(CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS "bit") AS "bit") AS bit varying) AS text)	0000000100100011010001010110011110001001101010111100110111101111101010111100110111101111
+SELECT CAST(CAST('x0123456789abcdefABCDEF'::text AS "bit") AS text)	0000000100100011010001010110011110001001101010111100110111101111101010111100110111101111
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS bit varying) AS text) AS text)	0000000100100011010001010110011110001001101010111100110111101111101010111100110111101111
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS bit varying) AS character varying(5)) AS text)	00000
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS bit varying) AS bit varying(1)) AS text)	0
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS bit varying) AS bit varying(8)) AS text)	00000001
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS bit varying) AS bit varying(9)) AS text)	000000010
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS bit varying) AS bit varying(64)) AS text)	0000000100100011010001010110011110001001101010111100110111101111
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS bit varying) AS bit varying(70)) AS text)	0000000100100011010001010110011110001001101010111100110111101111101010
+SELECT CAST(CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS bit varying) AS "bit") AS bit varying) AS text)	0000000100100011010001010110011110001001101010111100110111101111101010111100110111101111
+SELECT CAST(CAST('x0123456789abcdefABCDEF'::text AS bit varying) AS text)	0000000100100011010001010110011110001001101010111100110111101111101010111100110111101111
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS "bit") AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('x0123456789abcdefABCDEF'::text AS "bit") AS bigint) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(CAST(CAST('xg'::text AS "bit") AS text) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST(CAST('xg'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST('xg'::text AS "bit") AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS bit varying) AS text) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST(CAST('xg'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST('xg'::text AS bit varying) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS "bit") AS integer) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS "bit") AS text) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST(CAST('x1g'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST('x1g'::text AS "bit") AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS bit varying) AS text) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST(CAST('x1g'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST('x1g'::text AS bit varying) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS "bit") AS integer) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1g'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS "bit") AS text) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST(CAST('xg1'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST('xg1'::text AS "bit") AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS bit varying) AS text) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST(CAST('xg1'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST('xg1'::text AS bit varying) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS "bit") AS integer) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xg1'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "g" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS "bit") AS text) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST(CAST('x 1'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST('x 1'::text AS "bit") AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS bit varying) AS text) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST(CAST('x 1'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST('x 1'::text AS bit varying) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS "bit") AS integer) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x 1'::text AS "bit") AS bigint) AS text)	ERROR 22P02 " " is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('12'::text AS "bit") AS text) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('12'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST('12'::text AS "bit") AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS bit varying) AS text) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('12'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST('12'::text AS bit varying) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS "bit") AS integer) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('12'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS "bit") AS text) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('1b'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST('1b'::text AS "bit") AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS bit varying) AS text) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('1b'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST('1b'::text AS bit varying) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS "bit") AS integer) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('1b'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS "bit") AS text) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST(' 1'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(' 1'::text AS "bit") AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS bit varying) AS text) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST(' 1'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(' 1'::text AS bit varying) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS "bit") AS integer) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(' 1'::text AS "bit") AS bigint) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS "bit") AS text) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('1 '::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST('1 '::text AS "bit") AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS bit varying) AS text) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('1 '::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST('1 '::text AS bit varying) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS "bit") AS integer) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('1 '::text AS "bit") AS bigint) AS text)	ERROR 22P02 " " is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS "bit") AS text) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('0b1'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST('0b1'::text AS "bit") AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS bit varying) AS text) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('0b1'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST('0b1'::text AS bit varying) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS "bit") AS integer) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0b1'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS "bit") AS text) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('0x1'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST('0x1'::text AS "bit") AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS bit varying) AS text) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('0x1'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST('0x1'::text AS bit varying) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS "bit") AS integer) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('0x1'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "x" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS "bit") AS text) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('2'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST('2'::text AS "bit") AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS bit varying) AS text) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('2'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST('2'::text AS bit varying) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS "bit") AS integer) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('2'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS "bit") AS text) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('é1'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST('é1'::text AS "bit") AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS bit varying) AS text) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('é1'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST('é1'::text AS bit varying) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS "bit") AS integer) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('é1'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS "bit") AS text) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('1é'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST('1é'::text AS "bit") AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS bit varying) AS text) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('1é'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST('1é'::text AS bit varying) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS "bit") AS integer) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('1é'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('x1日'::text AS "bit") AS text) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST(CAST('x1日'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST('x1日'::text AS "bit") AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS bit varying) AS text) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST(CAST('x1日'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST('x1日'::text AS bit varying) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS "bit") AS integer) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('x1日'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "日" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('00000000é'::text AS "bit") AS text) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('00000000é'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST('00000000é'::text AS "bit") AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS bit varying) AS text) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('00000000é'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST('00000000é'::text AS bit varying) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS "bit") AS integer) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('00000000é'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "é" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS "bit") AS text) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('000000012'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST('000000012'::text AS "bit") AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS bit varying) AS text) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('000000012'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST('000000012'::text AS bit varying) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS "bit") AS integer) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('000000012'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "2" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS "bit") AS text) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('bb1'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST('bb1'::text AS "bit") AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS bit varying) AS text) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('bb1'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST('bb1'::text AS bit varying) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS "bit") AS integer) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('bb1'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "b" is not a valid binary digit
+SELECT CAST(CAST(CAST('xx1'::text AS "bit") AS text) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST(CAST('xx1'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST('xx1'::text AS "bit") AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS bit varying) AS text) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST(CAST('xx1'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST('xx1'::text AS bit varying) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS "bit") AS integer) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('xx1'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "x" is not a valid hexadecimal digit
+SELECT CAST(CAST(CAST('-1'::text AS "bit") AS text) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS "bit") AS character varying(5)) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS "bit") AS bit(1)) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS "bit") AS bit(8)) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS "bit") AS bit(9)) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS "bit") AS bit(64)) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS "bit") AS bit(70)) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('-1'::text AS "bit") AS "bit") AS bit varying) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST('-1'::text AS "bit") AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS bit varying) AS text) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS bit varying) AS character varying(5)) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS bit varying) AS bit varying(1)) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS bit varying) AS bit varying(8)) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS bit varying) AS bit varying(9)) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS bit varying) AS bit varying(64)) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS bit varying) AS bit varying(70)) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST(CAST('-1'::text AS bit varying) AS "bit") AS bit varying) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST('-1'::text AS bit varying) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS "bit") AS integer) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST('-1'::text AS "bit") AS bigint) AS text)	ERROR 22P02 "-" is not a valid binary digit
+SELECT CAST(CAST(CAST(''::text AS "bit") AS text) AS text)	
+SELECT CAST(CAST(CAST(''::text AS "bit") AS character varying(5)) AS text)	
+SELECT CAST(CAST(CAST(''::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST(''::text AS "bit") AS bit(8)) AS text)	00000000
+SELECT CAST(CAST(CAST(''::text AS "bit") AS bit(9)) AS text)	000000000
+SELECT CAST(CAST(CAST(''::text AS "bit") AS bit(64)) AS text)	0000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(''::text AS "bit") AS bit(70)) AS text)	0000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST(''::text AS "bit") AS "bit") AS bit varying) AS text)	
+SELECT CAST(CAST(''::text AS "bit") AS text)	
+SELECT CAST(CAST(CAST(''::text AS bit varying) AS text) AS text)	
+SELECT CAST(CAST(CAST(''::text AS bit varying) AS character varying(5)) AS text)	
+SELECT CAST(CAST(CAST(''::text AS bit varying) AS bit varying(1)) AS text)	
+SELECT CAST(CAST(CAST(''::text AS bit varying) AS bit varying(8)) AS text)	
+SELECT CAST(CAST(CAST(''::text AS bit varying) AS bit varying(9)) AS text)	
+SELECT CAST(CAST(CAST(''::text AS bit varying) AS bit varying(64)) AS text)	
+SELECT CAST(CAST(CAST(''::text AS bit varying) AS bit varying(70)) AS text)	
+SELECT CAST(CAST(CAST(CAST(''::text AS bit varying) AS "bit") AS bit varying) AS text)	
+SELECT CAST(CAST(''::text AS bit varying) AS text)	
+SELECT CAST(CAST(CAST(''::text AS "bit") AS integer) AS text)	0
+SELECT CAST(CAST(CAST(''::text AS "bit") AS bigint) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS "bit") AS text) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS "bit") AS character varying(5)) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS "bit") AS bit(8)) AS text)	00000000
+SELECT CAST(CAST(CAST('0'::text AS "bit") AS bit(9)) AS text)	000000000
+SELECT CAST(CAST(CAST('0'::text AS "bit") AS bit(64)) AS text)	0000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('0'::text AS "bit") AS bit(70)) AS text)	0000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('0'::text AS "bit") AS "bit") AS bit varying) AS text)	0
+SELECT CAST(CAST('0'::text AS "bit") AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS bit varying) AS text) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS bit varying) AS character varying(5)) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS bit varying) AS bit varying(1)) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS bit varying) AS bit varying(8)) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS bit varying) AS bit varying(9)) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS bit varying) AS bit varying(64)) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS bit varying) AS bit varying(70)) AS text)	0
+SELECT CAST(CAST(CAST(CAST('0'::text AS bit varying) AS "bit") AS bit varying) AS text)	0
+SELECT CAST(CAST('0'::text AS bit varying) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS "bit") AS integer) AS text)	0
+SELECT CAST(CAST(CAST('0'::text AS "bit") AS bigint) AS text)	0
+SELECT CAST(CAST(CAST('1'::text AS "bit") AS text) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS "bit") AS character varying(5)) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS "bit") AS bit(8)) AS text)	10000000
+SELECT CAST(CAST(CAST('1'::text AS "bit") AS bit(9)) AS text)	100000000
+SELECT CAST(CAST(CAST('1'::text AS "bit") AS bit(64)) AS text)	1000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('1'::text AS "bit") AS bit(70)) AS text)	1000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('1'::text AS "bit") AS "bit") AS bit varying) AS text)	1
+SELECT CAST(CAST('1'::text AS "bit") AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS bit varying) AS text) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS bit varying) AS character varying(5)) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS bit varying) AS bit varying(8)) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS bit varying) AS bit varying(9)) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS bit varying) AS bit varying(64)) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS bit varying) AS bit varying(70)) AS text)	1
+SELECT CAST(CAST(CAST(CAST('1'::text AS bit varying) AS "bit") AS bit varying) AS text)	1
+SELECT CAST(CAST('1'::text AS bit varying) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS "bit") AS integer) AS text)	1
+SELECT CAST(CAST(CAST('1'::text AS "bit") AS bigint) AS text)	1
+SELECT CAST(CAST(CAST('00000000'::text AS "bit") AS text) AS text)	00000000
+SELECT CAST(CAST(CAST('00000000'::text AS "bit") AS character varying(5)) AS text)	00000
+SELECT CAST(CAST(CAST('00000000'::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST('00000000'::text AS "bit") AS bit(8)) AS text)	00000000
+SELECT CAST(CAST(CAST('00000000'::text AS "bit") AS bit(9)) AS text)	000000000
+SELECT CAST(CAST(CAST('00000000'::text AS "bit") AS bit(64)) AS text)	0000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('00000000'::text AS "bit") AS bit(70)) AS text)	0000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('00000000'::text AS "bit") AS "bit") AS bit varying) AS text)	00000000
+SELECT CAST(CAST('00000000'::text AS "bit") AS text)	00000000
+SELECT CAST(CAST(CAST('00000000'::text AS bit varying) AS text) AS text)	00000000
+SELECT CAST(CAST(CAST('00000000'::text AS bit varying) AS character varying(5)) AS text)	00000
+SELECT CAST(CAST(CAST('00000000'::text AS bit varying) AS bit varying(1)) AS text)	0
+SELECT CAST(CAST(CAST('00000000'::text AS bit varying) AS bit varying(8)) AS text)	00000000
+SELECT CAST(CAST(CAST('00000000'::text AS bit varying) AS bit varying(9)) AS text)	00000000
+SELECT CAST(CAST(CAST('00000000'::text AS bit varying) AS bit varying(64)) AS text)	00000000
+SELECT CAST(CAST(CAST('00000000'::text AS bit varying) AS bit varying(70)) AS text)	00000000
+SELECT CAST(CAST(CAST(CAST('00000000'::text AS bit varying) AS "bit") AS bit varying) AS text)	00000000
+SELECT CAST(CAST('00000000'::text AS bit varying) AS text)	00000000
+SELECT CAST(CAST(CAST('00000000'::text AS "bit") AS integer) AS text)	0
+SELECT CAST(CAST(CAST('00000000'::text AS "bit") AS bigint) AS text)	0
+SELECT CAST(CAST(CAST('11111111'::text AS "bit") AS text) AS text)	11111111
+SELECT CAST(CAST(CAST('11111111'::text AS "bit") AS character varying(5)) AS text)	11111
+SELECT CAST(CAST(CAST('11111111'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('11111111'::text AS "bit") AS bit(8)) AS text)	11111111
+SELECT CAST(CAST(CAST('11111111'::text AS "bit") AS bit(9)) AS text)	111111110
+SELECT CAST(CAST(CAST('11111111'::text AS "bit") AS bit(64)) AS text)	1111111100000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('11111111'::text AS "bit") AS bit(70)) AS text)	1111111100000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('11111111'::text AS "bit") AS "bit") AS bit varying) AS text)	11111111
+SELECT CAST(CAST('11111111'::text AS "bit") AS text)	11111111
+SELECT CAST(CAST(CAST('11111111'::text AS bit varying) AS text) AS text)	11111111
+SELECT CAST(CAST(CAST('11111111'::text AS bit varying) AS character varying(5)) AS text)	11111
+SELECT CAST(CAST(CAST('11111111'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('11111111'::text AS bit varying) AS bit varying(8)) AS text)	11111111
+SELECT CAST(CAST(CAST('11111111'::text AS bit varying) AS bit varying(9)) AS text)	11111111
+SELECT CAST(CAST(CAST('11111111'::text AS bit varying) AS bit varying(64)) AS text)	11111111
+SELECT CAST(CAST(CAST('11111111'::text AS bit varying) AS bit varying(70)) AS text)	11111111
+SELECT CAST(CAST(CAST(CAST('11111111'::text AS bit varying) AS "bit") AS bit varying) AS text)	11111111
+SELECT CAST(CAST('11111111'::text AS bit varying) AS text)	11111111
+SELECT CAST(CAST(CAST('11111111'::text AS "bit") AS integer) AS text)	255
+SELECT CAST(CAST(CAST('11111111'::text AS "bit") AS bigint) AS text)	255
+SELECT CAST(CAST(CAST('000000000'::text AS "bit") AS text) AS text)	000000000
+SELECT CAST(CAST(CAST('000000000'::text AS "bit") AS character varying(5)) AS text)	00000
+SELECT CAST(CAST(CAST('000000000'::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST('000000000'::text AS "bit") AS bit(8)) AS text)	00000000
+SELECT CAST(CAST(CAST('000000000'::text AS "bit") AS bit(9)) AS text)	000000000
+SELECT CAST(CAST(CAST('000000000'::text AS "bit") AS bit(64)) AS text)	0000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('000000000'::text AS "bit") AS bit(70)) AS text)	0000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('000000000'::text AS "bit") AS "bit") AS bit varying) AS text)	000000000
+SELECT CAST(CAST('000000000'::text AS "bit") AS text)	000000000
+SELECT CAST(CAST(CAST('000000000'::text AS bit varying) AS text) AS text)	000000000
+SELECT CAST(CAST(CAST('000000000'::text AS bit varying) AS character varying(5)) AS text)	00000
+SELECT CAST(CAST(CAST('000000000'::text AS bit varying) AS bit varying(1)) AS text)	0
+SELECT CAST(CAST(CAST('000000000'::text AS bit varying) AS bit varying(8)) AS text)	00000000
+SELECT CAST(CAST(CAST('000000000'::text AS bit varying) AS bit varying(9)) AS text)	000000000
+SELECT CAST(CAST(CAST('000000000'::text AS bit varying) AS bit varying(64)) AS text)	000000000
+SELECT CAST(CAST(CAST('000000000'::text AS bit varying) AS bit varying(70)) AS text)	000000000
+SELECT CAST(CAST(CAST(CAST('000000000'::text AS bit varying) AS "bit") AS bit varying) AS text)	000000000
+SELECT CAST(CAST('000000000'::text AS bit varying) AS text)	000000000
+SELECT CAST(CAST(CAST('000000000'::text AS "bit") AS integer) AS text)	0
+SELECT CAST(CAST(CAST('000000000'::text AS "bit") AS bigint) AS text)	0
+SELECT CAST(CAST(CAST('11'::text AS "bit") AS text) AS text)	11
+SELECT CAST(CAST(CAST('11'::text AS "bit") AS character varying(5)) AS text)	11
+SELECT CAST(CAST(CAST('11'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('11'::text AS "bit") AS bit(8)) AS text)	11000000
+SELECT CAST(CAST(CAST('11'::text AS "bit") AS bit(9)) AS text)	110000000
+SELECT CAST(CAST(CAST('11'::text AS "bit") AS bit(64)) AS text)	1100000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('11'::text AS "bit") AS bit(70)) AS text)	1100000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('11'::text AS "bit") AS "bit") AS bit varying) AS text)	11
+SELECT CAST(CAST('11'::text AS "bit") AS text)	11
+SELECT CAST(CAST(CAST('11'::text AS bit varying) AS text) AS text)	11
+SELECT CAST(CAST(CAST('11'::text AS bit varying) AS character varying(5)) AS text)	11
+SELECT CAST(CAST(CAST('11'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('11'::text AS bit varying) AS bit varying(8)) AS text)	11
+SELECT CAST(CAST(CAST('11'::text AS bit varying) AS bit varying(9)) AS text)	11
+SELECT CAST(CAST(CAST('11'::text AS bit varying) AS bit varying(64)) AS text)	11
+SELECT CAST(CAST(CAST('11'::text AS bit varying) AS bit varying(70)) AS text)	11
+SELECT CAST(CAST(CAST(CAST('11'::text AS bit varying) AS "bit") AS bit varying) AS text)	11
+SELECT CAST(CAST('11'::text AS bit varying) AS text)	11
+SELECT CAST(CAST(CAST('11'::text AS "bit") AS integer) AS text)	3
+SELECT CAST(CAST(CAST('11'::text AS "bit") AS bigint) AS text)	3
+SELECT CAST(CAST(CAST('0110011'::text AS "bit") AS text) AS text)	0110011
+SELECT CAST(CAST(CAST('0110011'::text AS "bit") AS character varying(5)) AS text)	01100
+SELECT CAST(CAST(CAST('0110011'::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST('0110011'::text AS "bit") AS bit(8)) AS text)	01100110
+SELECT CAST(CAST(CAST('0110011'::text AS "bit") AS bit(9)) AS text)	011001100
+SELECT CAST(CAST(CAST('0110011'::text AS "bit") AS bit(64)) AS text)	0110011000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('0110011'::text AS "bit") AS bit(70)) AS text)	0110011000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('0110011'::text AS "bit") AS "bit") AS bit varying) AS text)	0110011
+SELECT CAST(CAST('0110011'::text AS "bit") AS text)	0110011
+SELECT CAST(CAST(CAST('0110011'::text AS bit varying) AS text) AS text)	0110011
+SELECT CAST(CAST(CAST('0110011'::text AS bit varying) AS character varying(5)) AS text)	01100
+SELECT CAST(CAST(CAST('0110011'::text AS bit varying) AS bit varying(1)) AS text)	0
+SELECT CAST(CAST(CAST('0110011'::text AS bit varying) AS bit varying(8)) AS text)	0110011
+SELECT CAST(CAST(CAST('0110011'::text AS bit varying) AS bit varying(9)) AS text)	0110011
+SELECT CAST(CAST(CAST('0110011'::text AS bit varying) AS bit varying(64)) AS text)	0110011
+SELECT CAST(CAST(CAST('0110011'::text AS bit varying) AS bit varying(70)) AS text)	0110011
+SELECT CAST(CAST(CAST(CAST('0110011'::text AS bit varying) AS "bit") AS bit varying) AS text)	0110011
+SELECT CAST(CAST('0110011'::text AS bit varying) AS text)	0110011
+SELECT CAST(CAST(CAST('0110011'::text AS "bit") AS integer) AS text)	51
+SELECT CAST(CAST(CAST('0110011'::text AS "bit") AS bigint) AS text)	51
+SELECT CAST(CAST(CAST('10000001'::text AS "bit") AS text) AS text)	10000001
+SELECT CAST(CAST(CAST('10000001'::text AS "bit") AS character varying(5)) AS text)	10000
+SELECT CAST(CAST(CAST('10000001'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('10000001'::text AS "bit") AS bit(8)) AS text)	10000001
+SELECT CAST(CAST(CAST('10000001'::text AS "bit") AS bit(9)) AS text)	100000010
+SELECT CAST(CAST(CAST('10000001'::text AS "bit") AS bit(64)) AS text)	1000000100000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('10000001'::text AS "bit") AS bit(70)) AS text)	1000000100000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('10000001'::text AS "bit") AS "bit") AS bit varying) AS text)	10000001
+SELECT CAST(CAST('10000001'::text AS "bit") AS text)	10000001
+SELECT CAST(CAST(CAST('10000001'::text AS bit varying) AS text) AS text)	10000001
+SELECT CAST(CAST(CAST('10000001'::text AS bit varying) AS character varying(5)) AS text)	10000
+SELECT CAST(CAST(CAST('10000001'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('10000001'::text AS bit varying) AS bit varying(8)) AS text)	10000001
+SELECT CAST(CAST(CAST('10000001'::text AS bit varying) AS bit varying(9)) AS text)	10000001
+SELECT CAST(CAST(CAST('10000001'::text AS bit varying) AS bit varying(64)) AS text)	10000001
+SELECT CAST(CAST(CAST('10000001'::text AS bit varying) AS bit varying(70)) AS text)	10000001
+SELECT CAST(CAST(CAST(CAST('10000001'::text AS bit varying) AS "bit") AS bit varying) AS text)	10000001
+SELECT CAST(CAST('10000001'::text AS bit varying) AS text)	10000001
+SELECT CAST(CAST(CAST('10000001'::text AS "bit") AS integer) AS text)	129
+SELECT CAST(CAST(CAST('10000001'::text AS "bit") AS bigint) AS text)	129
+SELECT CAST(CAST(CAST('111110100'::text AS "bit") AS text) AS text)	111110100
+SELECT CAST(CAST(CAST('111110100'::text AS "bit") AS character varying(5)) AS text)	11111
+SELECT CAST(CAST(CAST('111110100'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('111110100'::text AS "bit") AS bit(8)) AS text)	11111010
+SELECT CAST(CAST(CAST('111110100'::text AS "bit") AS bit(9)) AS text)	111110100
+SELECT CAST(CAST(CAST('111110100'::text AS "bit") AS bit(64)) AS text)	1111101000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('111110100'::text AS "bit") AS bit(70)) AS text)	1111101000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('111110100'::text AS "bit") AS "bit") AS bit varying) AS text)	111110100
+SELECT CAST(CAST('111110100'::text AS "bit") AS text)	111110100
+SELECT CAST(CAST(CAST('111110100'::text AS bit varying) AS text) AS text)	111110100
+SELECT CAST(CAST(CAST('111110100'::text AS bit varying) AS character varying(5)) AS text)	11111
+SELECT CAST(CAST(CAST('111110100'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('111110100'::text AS bit varying) AS bit varying(8)) AS text)	11111010
+SELECT CAST(CAST(CAST('111110100'::text AS bit varying) AS bit varying(9)) AS text)	111110100
+SELECT CAST(CAST(CAST('111110100'::text AS bit varying) AS bit varying(64)) AS text)	111110100
+SELECT CAST(CAST(CAST('111110100'::text AS bit varying) AS bit varying(70)) AS text)	111110100
+SELECT CAST(CAST(CAST(CAST('111110100'::text AS bit varying) AS "bit") AS bit varying) AS text)	111110100
+SELECT CAST(CAST('111110100'::text AS bit varying) AS text)	111110100
+SELECT CAST(CAST(CAST('111110100'::text AS "bit") AS integer) AS text)	500
+SELECT CAST(CAST(CAST('111110100'::text AS "bit") AS bigint) AS text)	500
+SELECT CAST(CAST(CAST('010111111011101'::text AS "bit") AS text) AS text)	010111111011101
+SELECT CAST(CAST(CAST('010111111011101'::text AS "bit") AS character varying(5)) AS text)	01011
+SELECT CAST(CAST(CAST('010111111011101'::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST('010111111011101'::text AS "bit") AS bit(8)) AS text)	01011111
+SELECT CAST(CAST(CAST('010111111011101'::text AS "bit") AS bit(9)) AS text)	010111111
+SELECT CAST(CAST(CAST('010111111011101'::text AS "bit") AS bit(64)) AS text)	0101111110111010000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('010111111011101'::text AS "bit") AS bit(70)) AS text)	0101111110111010000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('010111111011101'::text AS "bit") AS "bit") AS bit varying) AS text)	010111111011101
+SELECT CAST(CAST('010111111011101'::text AS "bit") AS text)	010111111011101
+SELECT CAST(CAST(CAST('010111111011101'::text AS bit varying) AS text) AS text)	010111111011101
+SELECT CAST(CAST(CAST('010111111011101'::text AS bit varying) AS character varying(5)) AS text)	01011
+SELECT CAST(CAST(CAST('010111111011101'::text AS bit varying) AS bit varying(1)) AS text)	0
+SELECT CAST(CAST(CAST('010111111011101'::text AS bit varying) AS bit varying(8)) AS text)	01011111
+SELECT CAST(CAST(CAST('010111111011101'::text AS bit varying) AS bit varying(9)) AS text)	010111111
+SELECT CAST(CAST(CAST('010111111011101'::text AS bit varying) AS bit varying(64)) AS text)	010111111011101
+SELECT CAST(CAST(CAST('010111111011101'::text AS bit varying) AS bit varying(70)) AS text)	010111111011101
+SELECT CAST(CAST(CAST(CAST('010111111011101'::text AS bit varying) AS "bit") AS bit varying) AS text)	010111111011101
+SELECT CAST(CAST('010111111011101'::text AS bit varying) AS text)	010111111011101
+SELECT CAST(CAST(CAST('010111111011101'::text AS "bit") AS integer) AS text)	12253
+SELECT CAST(CAST(CAST('010111111011101'::text AS "bit") AS bigint) AS text)	12253
+SELECT CAST(CAST(CAST('11011101110010101'::text AS "bit") AS text) AS text)	11011101110010101
+SELECT CAST(CAST(CAST('11011101110010101'::text AS "bit") AS character varying(5)) AS text)	11011
+SELECT CAST(CAST(CAST('11011101110010101'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('11011101110010101'::text AS "bit") AS bit(8)) AS text)	11011101
+SELECT CAST(CAST(CAST('11011101110010101'::text AS "bit") AS bit(9)) AS text)	110111011
+SELECT CAST(CAST(CAST('11011101110010101'::text AS "bit") AS bit(64)) AS text)	1101110111001010100000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('11011101110010101'::text AS "bit") AS bit(70)) AS text)	1101110111001010100000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('11011101110010101'::text AS "bit") AS "bit") AS bit varying) AS text)	11011101110010101
+SELECT CAST(CAST('11011101110010101'::text AS "bit") AS text)	11011101110010101
+SELECT CAST(CAST(CAST('11011101110010101'::text AS bit varying) AS text) AS text)	11011101110010101
+SELECT CAST(CAST(CAST('11011101110010101'::text AS bit varying) AS character varying(5)) AS text)	11011
+SELECT CAST(CAST(CAST('11011101110010101'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('11011101110010101'::text AS bit varying) AS bit varying(8)) AS text)	11011101
+SELECT CAST(CAST(CAST('11011101110010101'::text AS bit varying) AS bit varying(9)) AS text)	110111011
+SELECT CAST(CAST(CAST('11011101110010101'::text AS bit varying) AS bit varying(64)) AS text)	11011101110010101
+SELECT CAST(CAST(CAST('11011101110010101'::text AS bit varying) AS bit varying(70)) AS text)	11011101110010101
+SELECT CAST(CAST(CAST(CAST('11011101110010101'::text AS bit varying) AS "bit") AS bit varying) AS text)	11011101110010101
+SELECT CAST(CAST('11011101110010101'::text AS bit varying) AS text)	11011101110010101
+SELECT CAST(CAST(CAST('11011101110010101'::text AS "bit") AS integer) AS text)	113557
+SELECT CAST(CAST(CAST('11011101110010101'::text AS "bit") AS bigint) AS text)	113557
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS "bit") AS text) AS text)	110000101010000111100000
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS "bit") AS character varying(5)) AS text)	11000
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS "bit") AS bit(8)) AS text)	11000010
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS "bit") AS bit(9)) AS text)	110000101
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS "bit") AS bit(64)) AS text)	1100001010100001111000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS "bit") AS bit(70)) AS text)	1100001010100001111000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('110000101010000111100000'::text AS "bit") AS "bit") AS bit varying) AS text)	110000101010000111100000
+SELECT CAST(CAST('110000101010000111100000'::text AS "bit") AS text)	110000101010000111100000
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS bit varying) AS text) AS text)	110000101010000111100000
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS bit varying) AS character varying(5)) AS text)	11000
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS bit varying) AS bit varying(8)) AS text)	11000010
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS bit varying) AS bit varying(9)) AS text)	110000101
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS bit varying) AS bit varying(64)) AS text)	110000101010000111100000
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS bit varying) AS bit varying(70)) AS text)	110000101010000111100000
+SELECT CAST(CAST(CAST(CAST('110000101010000111100000'::text AS bit varying) AS "bit") AS bit varying) AS text)	110000101010000111100000
+SELECT CAST(CAST('110000101010000111100000'::text AS bit varying) AS text)	110000101010000111100000
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS "bit") AS integer) AS text)	12755424
+SELECT CAST(CAST(CAST('110000101010000111100000'::text AS "bit") AS bigint) AS text)	12755424
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS "bit") AS text) AS text)	1001111100110011010010010101011
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS "bit") AS character varying(5)) AS text)	10011
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS "bit") AS bit(8)) AS text)	10011111
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS "bit") AS bit(9)) AS text)	100111110
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS "bit") AS bit(64)) AS text)	1001111100110011010010010101011000000000000000000000000000000000
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS "bit") AS bit(70)) AS text)	1001111100110011010010010101011000000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('1001111100110011010010010101011'::text AS "bit") AS "bit") AS bit varying) AS text)	1001111100110011010010010101011
+SELECT CAST(CAST('1001111100110011010010010101011'::text AS "bit") AS text)	1001111100110011010010010101011
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS bit varying) AS text) AS text)	1001111100110011010010010101011
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS bit varying) AS character varying(5)) AS text)	10011
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS bit varying) AS bit varying(8)) AS text)	10011111
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS bit varying) AS bit varying(9)) AS text)	100111110
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS bit varying) AS bit varying(64)) AS text)	1001111100110011010010010101011
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS bit varying) AS bit varying(70)) AS text)	1001111100110011010010010101011
+SELECT CAST(CAST(CAST(CAST('1001111100110011010010010101011'::text AS bit varying) AS "bit") AS bit varying) AS text)	1001111100110011010010010101011
+SELECT CAST(CAST('1001111100110011010010010101011'::text AS bit varying) AS text)	1001111100110011010010010101011
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS "bit") AS integer) AS text)	1335469227
+SELECT CAST(CAST(CAST('1001111100110011010010010101011'::text AS "bit") AS bigint) AS text)	1335469227
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS "bit") AS text) AS text)	010111010110011100100000000110101
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS "bit") AS character varying(5)) AS text)	01011
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS "bit") AS bit(8)) AS text)	01011101
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS "bit") AS bit(9)) AS text)	010111010
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS "bit") AS bit(64)) AS text)	0101110101100111001000000001101010000000000000000000000000000000
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS "bit") AS bit(70)) AS text)	0101110101100111001000000001101010000000000000000000000000000000000000
+SELECT CAST(CAST(CAST(CAST('010111010110011100100000000110101'::text AS "bit") AS "bit") AS bit varying) AS text)	010111010110011100100000000110101
+SELECT CAST(CAST('010111010110011100100000000110101'::text AS "bit") AS text)	010111010110011100100000000110101
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS bit varying) AS text) AS text)	010111010110011100100000000110101
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS bit varying) AS character varying(5)) AS text)	01011
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS bit varying) AS bit varying(1)) AS text)	0
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS bit varying) AS bit varying(8)) AS text)	01011101
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS bit varying) AS bit varying(9)) AS text)	010111010
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS bit varying) AS bit varying(64)) AS text)	010111010110011100100000000110101
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS bit varying) AS bit varying(70)) AS text)	010111010110011100100000000110101
+SELECT CAST(CAST(CAST(CAST('010111010110011100100000000110101'::text AS bit varying) AS "bit") AS bit varying) AS text)	010111010110011100100000000110101
+SELECT CAST(CAST('010111010110011100100000000110101'::text AS bit varying) AS text)	010111010110011100100000000110101
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS "bit") AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('010111010110011100100000000110101'::text AS "bit") AS bigint) AS text)	3134079029
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS "bit") AS text) AS text)	100100001111110100010110001110001001001100011001100111011100101
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS "bit") AS character varying(5)) AS text)	10010
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS "bit") AS bit(8)) AS text)	10010000
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS "bit") AS bit(9)) AS text)	100100001
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS "bit") AS bit(64)) AS text)	1001000011111101000101100011100010010011000110011001110111001010
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS "bit") AS bit(70)) AS text)	1001000011111101000101100011100010010011000110011001110111001010000000
+SELECT CAST(CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS "bit") AS "bit") AS bit varying) AS text)	100100001111110100010110001110001001001100011001100111011100101
+SELECT CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS "bit") AS text)	100100001111110100010110001110001001001100011001100111011100101
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS bit varying) AS text) AS text)	100100001111110100010110001110001001001100011001100111011100101
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS bit varying) AS character varying(5)) AS text)	10010
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS bit varying) AS bit varying(8)) AS text)	10010000
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS bit varying) AS bit varying(9)) AS text)	100100001
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS bit varying) AS bit varying(64)) AS text)	100100001111110100010110001110001001001100011001100111011100101
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS bit varying) AS bit varying(70)) AS text)	100100001111110100010110001110001001001100011001100111011100101
+SELECT CAST(CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS bit varying) AS "bit") AS bit varying) AS text)	100100001111110100010110001110001001001100011001100111011100101
+SELECT CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS bit varying) AS text)	100100001111110100010110001110001001001100011001100111011100101
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS "bit") AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('100100001111110100010110001110001001001100011001100111011100101'::text AS "bit") AS bigint) AS text)	5223765571405663973
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS "bit") AS text) AS text)	0011101111001001010001110000011110011000111001010110000001010000
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS "bit") AS character varying(5)) AS text)	00111
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS "bit") AS bit(8)) AS text)	00111011
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS "bit") AS bit(9)) AS text)	001110111
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS "bit") AS bit(64)) AS text)	0011101111001001010001110000011110011000111001010110000001010000
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS "bit") AS bit(70)) AS text)	0011101111001001010001110000011110011000111001010110000001010000000000
+SELECT CAST(CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS "bit") AS "bit") AS bit varying) AS text)	0011101111001001010001110000011110011000111001010110000001010000
+SELECT CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS "bit") AS text)	0011101111001001010001110000011110011000111001010110000001010000
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS bit varying) AS text) AS text)	0011101111001001010001110000011110011000111001010110000001010000
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS bit varying) AS character varying(5)) AS text)	00111
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS bit varying) AS bit varying(1)) AS text)	0
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS bit varying) AS bit varying(8)) AS text)	00111011
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS bit varying) AS bit varying(9)) AS text)	001110111
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS bit varying) AS bit varying(64)) AS text)	0011101111001001010001110000011110011000111001010110000001010000
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS bit varying) AS bit varying(70)) AS text)	0011101111001001010001110000011110011000111001010110000001010000
+SELECT CAST(CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS bit varying) AS "bit") AS bit varying) AS text)	0011101111001001010001110000011110011000111001010110000001010000
+SELECT CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS bit varying) AS text)	0011101111001001010001110000011110011000111001010110000001010000
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS "bit") AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('0011101111001001010001110000011110011000111001010110000001010000'::text AS "bit") AS bigint) AS text)	4308052616512102480
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS "bit") AS text) AS text)	11110110000111110001101011111101111111010110101011101010101000111
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS "bit") AS character varying(5)) AS text)	11110
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS "bit") AS bit(8)) AS text)	11110110
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS "bit") AS bit(9)) AS text)	111101100
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS "bit") AS bit(64)) AS text)	1111011000011111000110101111110111111101011010101110101010100011
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS "bit") AS bit(70)) AS text)	1111011000011111000110101111110111111101011010101110101010100011100000
+SELECT CAST(CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS "bit") AS "bit") AS bit varying) AS text)	11110110000111110001101011111101111111010110101011101010101000111
+SELECT CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS "bit") AS text)	11110110000111110001101011111101111111010110101011101010101000111
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS bit varying) AS text) AS text)	11110110000111110001101011111101111111010110101011101010101000111
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS bit varying) AS character varying(5)) AS text)	11110
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS bit varying) AS bit varying(8)) AS text)	11110110
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS bit varying) AS bit varying(9)) AS text)	111101100
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS bit varying) AS bit varying(64)) AS text)	1111011000011111000110101111110111111101011010101110101010100011
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS bit varying) AS bit varying(70)) AS text)	11110110000111110001101011111101111111010110101011101010101000111
+SELECT CAST(CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS bit varying) AS "bit") AS bit varying) AS text)	11110110000111110001101011111101111111010110101011101010101000111
+SELECT CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS bit varying) AS text)	11110110000111110001101011111101111111010110101011101010101000111
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS "bit") AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('11110110000111110001101011111101111111010110101011101010101000111'::text AS "bit") AS bigint) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS "bit") AS text) AS text)	01111001111110011111110111010000010010011110101101111100010001010011010100001111
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS "bit") AS character varying(5)) AS text)	01111
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS "bit") AS bit(1)) AS text)	0
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS "bit") AS bit(8)) AS text)	01111001
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS "bit") AS bit(9)) AS text)	011110011
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS "bit") AS bit(64)) AS text)	0111100111111001111111011101000001001001111010110111110001000101
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS "bit") AS bit(70)) AS text)	0111100111111001111111011101000001001001111010110111110001000101001101
+SELECT CAST(CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS "bit") AS "bit") AS bit varying) AS text)	01111001111110011111110111010000010010011110101101111100010001010011010100001111
+SELECT CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS "bit") AS text)	01111001111110011111110111010000010010011110101101111100010001010011010100001111
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS bit varying) AS text) AS text)	01111001111110011111110111010000010010011110101101111100010001010011010100001111
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS bit varying) AS character varying(5)) AS text)	01111
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS bit varying) AS bit varying(1)) AS text)	0
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS bit varying) AS bit varying(8)) AS text)	01111001
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS bit varying) AS bit varying(9)) AS text)	011110011
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS bit varying) AS bit varying(64)) AS text)	0111100111111001111111011101000001001001111010110111110001000101
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS bit varying) AS bit varying(70)) AS text)	0111100111111001111111011101000001001001111010110111110001000101001101
+SELECT CAST(CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS bit varying) AS "bit") AS bit varying) AS text)	01111001111110011111110111010000010010011110101101111100010001010011010100001111
+SELECT CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS bit varying) AS text)	01111001111110011111110111010000010010011110101101111100010001010011010100001111
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS "bit") AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('01111001111110011111110111010000010010011110101101111100010001010011010100001111'::text AS "bit") AS bigint) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS "bit") AS text) AS text)	10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS "bit") AS character varying(5)) AS text)	10000
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS "bit") AS bit(8)) AS text)	10000000
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS "bit") AS bit(9)) AS text)	100000000
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS "bit") AS bit(64)) AS text)	1000000001010110111010100011110000110001111110001111111001111010
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS "bit") AS bit(70)) AS text)	1000000001010110111010100011110000110001111110001111111001111010010100
+SELECT CAST(CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS "bit") AS "bit") AS bit varying) AS text)	10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101
+SELECT CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS "bit") AS text)	10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS bit varying) AS text) AS text)	10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS bit varying) AS character varying(5)) AS text)	10000
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS bit varying) AS bit varying(8)) AS text)	10000000
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS bit varying) AS bit varying(9)) AS text)	100000000
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS bit varying) AS bit varying(64)) AS text)	1000000001010110111010100011110000110001111110001111111001111010
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS bit varying) AS bit varying(70)) AS text)	1000000001010110111010100011110000110001111110001111111001111010010100
+SELECT CAST(CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS bit varying) AS "bit") AS bit varying) AS text)	10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101
+SELECT CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS bit varying) AS text)	10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS "bit") AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('10000000010101101110101000111100001100011111100011111110011110100101001011100001100000000100010111110110010100101100001000000100101'::text AS "bit") AS bigint) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS "bit") AS text) AS text)	11111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS "bit") AS character varying(5)) AS text)	11111
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS "bit") AS bit(1)) AS text)	1
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS "bit") AS bit(8)) AS text)	11111111
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS "bit") AS bit(9)) AS text)	111111111
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS "bit") AS bit(64)) AS text)	1111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS "bit") AS bit(70)) AS text)	1111111111111111111111111111111111111111111111111111111111111111100000
+SELECT CAST(CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS "bit") AS "bit") AS bit varying) AS text)	11111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS "bit") AS text)	11111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS bit varying) AS text) AS text)	11111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS bit varying) AS character varying(5)) AS text)	11111
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS bit varying) AS bit varying(1)) AS text)	1
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS bit varying) AS bit varying(8)) AS text)	11111111
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS bit varying) AS bit varying(9)) AS text)	111111111
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS bit varying) AS bit varying(64)) AS text)	1111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS bit varying) AS bit varying(70)) AS text)	11111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS bit varying) AS "bit") AS bit varying) AS text)	11111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS bit varying) AS text)	11111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS "bit") AS integer) AS text)	ERROR 22003 integer out of range
+SELECT CAST(CAST(CAST('11111111111111111111111111111111111111111111111111111111111111111'::text AS "bit") AS bigint) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(CAST('0'::integer AS bit(1)) AS text)	0
+SELECT CAST(CAST('1'::integer AS bit(1)) AS text)	1
+SELECT CAST(CAST('-1'::integer AS bit(1)) AS text)	1
+SELECT CAST(CAST('5'::integer AS bit(1)) AS text)	1
+SELECT CAST(CAST('-5'::integer AS bit(1)) AS text)	1
+SELECT CAST(CAST('-2147483648'::integer AS bit(1)) AS text)	0
+SELECT CAST(CAST('2147483647'::integer AS bit(1)) AS text)	1
+SELECT CAST(CAST('252645940'::integer AS bit(1)) AS text)	0
+SELECT CAST(CAST('0'::bigint AS bit(1)) AS text)	0
+SELECT CAST(CAST('1'::bigint AS bit(1)) AS text)	1
+SELECT CAST(CAST('-1'::bigint AS bit(1)) AS text)	1
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(1)) AS text)	0
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(1)) AS text)	1
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(1)) AS text)	0
+SELECT CAST(CAST('1099511627776'::bigint AS bit(1)) AS text)	0
+SELECT CAST(CAST('0'::integer AS bit(7)) AS text)	0000000
+SELECT CAST(CAST('1'::integer AS bit(7)) AS text)	0000001
+SELECT CAST(CAST('-1'::integer AS bit(7)) AS text)	1111111
+SELECT CAST(CAST('5'::integer AS bit(7)) AS text)	0000101
+SELECT CAST(CAST('-5'::integer AS bit(7)) AS text)	1111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(7)) AS text)	0000000
+SELECT CAST(CAST('2147483647'::integer AS bit(7)) AS text)	1111111
+SELECT CAST(CAST('252645940'::integer AS bit(7)) AS text)	0110100
+SELECT CAST(CAST('0'::bigint AS bit(7)) AS text)	0000000
+SELECT CAST(CAST('1'::bigint AS bit(7)) AS text)	0000001
+SELECT CAST(CAST('-1'::bigint AS bit(7)) AS text)	1111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(7)) AS text)	0000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(7)) AS text)	1111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(7)) AS text)	1000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(7)) AS text)	0000000
+SELECT CAST(CAST('0'::integer AS bit(8)) AS text)	00000000
+SELECT CAST(CAST('1'::integer AS bit(8)) AS text)	00000001
+SELECT CAST(CAST('-1'::integer AS bit(8)) AS text)	11111111
+SELECT CAST(CAST('5'::integer AS bit(8)) AS text)	00000101
+SELECT CAST(CAST('-5'::integer AS bit(8)) AS text)	11111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(8)) AS text)	00000000
+SELECT CAST(CAST('2147483647'::integer AS bit(8)) AS text)	11111111
+SELECT CAST(CAST('252645940'::integer AS bit(8)) AS text)	00110100
+SELECT CAST(CAST('0'::bigint AS bit(8)) AS text)	00000000
+SELECT CAST(CAST('1'::bigint AS bit(8)) AS text)	00000001
+SELECT CAST(CAST('-1'::bigint AS bit(8)) AS text)	11111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(8)) AS text)	00000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(8)) AS text)	11111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(8)) AS text)	01000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(8)) AS text)	00000000
+SELECT CAST(CAST('0'::integer AS bit(9)) AS text)	000000000
+SELECT CAST(CAST('1'::integer AS bit(9)) AS text)	000000001
+SELECT CAST(CAST('-1'::integer AS bit(9)) AS text)	111111111
+SELECT CAST(CAST('5'::integer AS bit(9)) AS text)	000000101
+SELECT CAST(CAST('-5'::integer AS bit(9)) AS text)	111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(9)) AS text)	000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(9)) AS text)	111111111
+SELECT CAST(CAST('252645940'::integer AS bit(9)) AS text)	000110100
+SELECT CAST(CAST('0'::bigint AS bit(9)) AS text)	000000000
+SELECT CAST(CAST('1'::bigint AS bit(9)) AS text)	000000001
+SELECT CAST(CAST('-1'::bigint AS bit(9)) AS text)	111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(9)) AS text)	000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(9)) AS text)	111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(9)) AS text)	101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(9)) AS text)	000000000
+SELECT CAST(CAST('0'::integer AS bit(31)) AS text)	0000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(31)) AS text)	0000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(31)) AS text)	1111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(31)) AS text)	0000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(31)) AS text)	1111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(31)) AS text)	0000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(31)) AS text)	1111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(31)) AS text)	0001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(31)) AS text)	0000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(31)) AS text)	0000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(31)) AS text)	1111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(31)) AS text)	0000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(31)) AS text)	1111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(31)) AS text)	0101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(31)) AS text)	0000000000000000000000000000000
+SELECT CAST(CAST('0'::integer AS bit(32)) AS text)	00000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(32)) AS text)	00000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(32)) AS text)	11111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(32)) AS text)	00000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(32)) AS text)	11111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(32)) AS text)	10000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(32)) AS text)	01111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(32)) AS text)	00001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(32)) AS text)	00000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(32)) AS text)	00000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(32)) AS text)	11111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(32)) AS text)	00000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(32)) AS text)	11111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(32)) AS text)	10101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(32)) AS text)	00000000000000000000000000000000
+SELECT CAST(CAST('0'::integer AS bit(33)) AS text)	000000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(33)) AS text)	000000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(33)) AS text)	111111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(33)) AS text)	000000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(33)) AS text)	111111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(33)) AS text)	110000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(33)) AS text)	001111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(33)) AS text)	000001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(33)) AS text)	000000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(33)) AS text)	000000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(33)) AS text)	111111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(33)) AS text)	000000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(33)) AS text)	111111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(33)) AS text)	110101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(33)) AS text)	000000000000000000000000000000000
+SELECT CAST(CAST('0'::integer AS bit(39)) AS text)	000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(39)) AS text)	000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(39)) AS text)	111111111111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(39)) AS text)	000000000000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(39)) AS text)	111111111111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(39)) AS text)	111111110000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(39)) AS text)	000000001111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(39)) AS text)	000000000001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(39)) AS text)	000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(39)) AS text)	000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(39)) AS text)	111111111111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(39)) AS text)	000000000000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(39)) AS text)	111111111111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(39)) AS text)	100101110101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(39)) AS text)	000000000000000000000000000000000000000
+SELECT CAST(CAST('0'::integer AS bit(40)) AS text)	0000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(40)) AS text)	0000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(40)) AS text)	1111111111111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(40)) AS text)	0000000000000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(40)) AS text)	1111111111111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(40)) AS text)	1111111110000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(40)) AS text)	0000000001111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(40)) AS text)	0000000000001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(40)) AS text)	0000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(40)) AS text)	0000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(40)) AS text)	1111111111111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(40)) AS text)	0000000000000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(40)) AS text)	1111111111111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(40)) AS text)	1100101110101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(40)) AS text)	0000000000000000000000000000000000000000
+SELECT CAST(CAST('0'::integer AS bit(41)) AS text)	00000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(41)) AS text)	00000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(41)) AS text)	11111111111111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(41)) AS text)	00000000000000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(41)) AS text)	11111111111111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(41)) AS text)	11111111110000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(41)) AS text)	00000000001111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(41)) AS text)	00000000000001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(41)) AS text)	00000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(41)) AS text)	00000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(41)) AS text)	11111111111111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(41)) AS text)	00000000000000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(41)) AS text)	11111111111111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(41)) AS text)	11100101110101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(41)) AS text)	10000000000000000000000000000000000000000
+SELECT CAST(CAST('0'::integer AS bit(63)) AS text)	000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(63)) AS text)	000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(63)) AS text)	111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(63)) AS text)	000000000000000000000000000000000000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(63)) AS text)	111111111111111111111111111111111111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(63)) AS text)	111111111111111111111111111111110000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(63)) AS text)	000000000000000000000000000000001111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(63)) AS text)	000000000000000000000000000000000001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(63)) AS text)	000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(63)) AS text)	000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(63)) AS text)	111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(63)) AS text)	000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(63)) AS text)	111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(63)) AS text)	111111111111111111011011100101110101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(63)) AS text)	000000000000000000000010000000000000000000000000000000000000000
+SELECT CAST(CAST('0'::integer AS bit(64)) AS text)	0000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(64)) AS text)	0000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(64)) AS text)	1111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(64)) AS text)	0000000000000000000000000000000000000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(64)) AS text)	1111111111111111111111111111111111111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(64)) AS text)	1111111111111111111111111111111110000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(64)) AS text)	0000000000000000000000000000000001111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(64)) AS text)	0000000000000000000000000000000000001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(64)) AS text)	0000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(64)) AS text)	0000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(64)) AS text)	1111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(64)) AS text)	1000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(64)) AS text)	0111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(64)) AS text)	1111111111111111111011011100101110101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(64)) AS text)	0000000000000000000000010000000000000000000000000000000000000000
+SELECT CAST(CAST('0'::integer AS bit(65)) AS text)	00000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(65)) AS text)	00000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(65)) AS text)	11111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(65)) AS text)	00000000000000000000000000000000000000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(65)) AS text)	11111111111111111111111111111111111111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(65)) AS text)	11111111111111111111111111111111110000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(65)) AS text)	00000000000000000000000000000000001111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(65)) AS text)	00000000000000000000000000000000000001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(65)) AS text)	00000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(65)) AS text)	00000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(65)) AS text)	11111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(65)) AS text)	11000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(65)) AS text)	00111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(65)) AS text)	11111111111111111111011011100101110101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(65)) AS text)	00000000000000000000000010000000000000000000000000000000000000000
+SELECT CAST(CAST('0'::integer AS bit(71)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(71)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(71)) AS text)	11111111111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(71)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(71)) AS text)	11111111111111111111111111111111111111111111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(71)) AS text)	11111111111111111111111111111111111111110000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(71)) AS text)	00000000000000000000000000000000000000001111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(71)) AS text)	00000000000000000000000000000000000000000001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(71)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(71)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(71)) AS text)	11111111111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(71)) AS text)	11111111000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(71)) AS text)	00000000111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(71)) AS text)	11111111111111111111111111011011100101110101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(71)) AS text)	00000000000000000000000000000010000000000000000000000000000000000000000
+SELECT CAST(CAST('0'::integer AS bit(72)) AS text)	000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(72)) AS text)	000000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(72)) AS text)	111111111111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(72)) AS text)	000000000000000000000000000000000000000000000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(72)) AS text)	111111111111111111111111111111111111111111111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(72)) AS text)	111111111111111111111111111111111111111110000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(72)) AS text)	000000000000000000000000000000000000000001111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(72)) AS text)	000000000000000000000000000000000000000000001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(72)) AS text)	000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(72)) AS text)	000000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(72)) AS text)	111111111111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(72)) AS text)	111111111000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(72)) AS text)	000000000111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(72)) AS text)	111111111111111111111111111011011100101110101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(72)) AS text)	000000000000000000000000000000010000000000000000000000000000000000000000
+SELECT CAST(CAST('0'::integer AS bit(73)) AS text)	0000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(73)) AS text)	0000000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(73)) AS text)	1111111111111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(73)) AS text)	0000000000000000000000000000000000000000000000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(73)) AS text)	1111111111111111111111111111111111111111111111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(73)) AS text)	1111111111111111111111111111111111111111110000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(73)) AS text)	0000000000000000000000000000000000000000001111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(73)) AS text)	0000000000000000000000000000000000000000000001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(73)) AS text)	0000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(73)) AS text)	0000000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(73)) AS text)	1111111111111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(73)) AS text)	1111111111000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(73)) AS text)	0000000000111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(73)) AS text)	1111111111111111111111111111011011100101110101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(73)) AS text)	0000000000000000000000000000000010000000000000000000000000000000000000000
+SELECT CAST(CAST('0'::integer AS bit(140)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::integer AS bit(140)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::integer AS bit(140)) AS text)	11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('5'::integer AS bit(140)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000101
+SELECT CAST(CAST('-5'::integer AS bit(140)) AS text)	11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111011
+SELECT CAST(CAST('-2147483648'::integer AS bit(140)) AS text)	11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111110000000000000000000000000000000
+SELECT CAST(CAST('2147483647'::integer AS bit(140)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001111111111111111111111111111111
+SELECT CAST(CAST('252645940'::integer AS bit(140)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001111000011110001001000110100
+SELECT CAST(CAST('0'::bigint AS bit(140)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('1'::bigint AS bit(140)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+SELECT CAST(CAST('-1'::bigint AS bit(140)) AS text)	11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-9223372036854775808'::bigint AS bit(140)) AS text)	11111111111111111111111111111111111111111111111111111111111111111111111111111000000000000000000000000000000000000000000000000000000000000000
+SELECT CAST(CAST('9223372036854775807'::bigint AS bit(140)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000000000000111111111111111111111111111111111111111111111111111111111111111
+SELECT CAST(CAST('-20015998343868'::bigint AS bit(140)) AS text)	11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111011011100101110101001100001110110010101000100
+SELECT CAST(CAST('1099511627776'::bigint AS bit(140)) AS text)	00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000
+SELECT CAST("bit"('5'::integer, '-1'::integer) AS text)	1
+SELECT CAST("bit"('5'::bigint, '-1'::integer) AS text)	1
+SELECT CAST("bit"('5'::integer, '0'::integer) AS text)	1
+SELECT CAST("bit"('5'::bigint, '0'::integer) AS text)	1
+SELECT CAST("bit"('5'::integer, '3'::integer) AS text)	101
+SELECT CAST("bit"('5'::bigint, '3'::integer) AS text)	101

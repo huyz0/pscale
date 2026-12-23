@@ -1,12 +1,14 @@
 //! Arrays as `array_send` writes them and `array_recv` reads them.
 
 use pscale_exec::scalar::array::Printer;
+use pscale_exec::scalar::bits::Bits;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::net::Net;
 use pscale_exec::types::array::{self, ArrayRef, Dim, MAX_DIMS};
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::types::type_name;
 
+use crate::bits;
 use crate::error::{Result, fail};
 use crate::nets;
 use crate::params::{Of, binary};
@@ -80,6 +82,7 @@ fn element_send(d: &Datum, out: &mut Vec<u8>) {
         }
         Datum::Numeric(v) => numeric_send(*v, out),
         Datum::Word(kind, v) => nets::send_mac(*v, *kind, out),
+        Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => bits::send(Bits::of(b), out),
         Datum::Packed(kind, b) => {
             if let Some(net) = Net::unpack(b) {
                 nets::send(net, *kind, out);

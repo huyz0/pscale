@@ -177,10 +177,20 @@
 1622	repeat	25,23	25	f	i	t	0	f		
 1623	similar_escape	25,25	25	f	i	f	0	f		
 1637	like_escape	25,25	25	f	i	t	0	f		
+1673	bitand	1560,1560	1560	f	i	t	0	f		
+1674	bitor	1560,1560	1560	f	i	t	0	f		
+1675	bitxor	1560,1560	1560	f	i	t	0	f		
+1676	bitnot	1560	1560	f	i	t	0	f		
+1677	bitshiftleft	1560,23	1560	f	i	t	0	f		
+1678	bitshiftright	1560,23	1560	f	i	t	0	f		
+1679	bitcat	1562,1562	1562	f	i	t	0	f		
 1680	substring	1560,23,23	1560	f	i	t	0	f		
 1681	length	1560	23	f	i	t	0	f		
 1682	octet_length	1560	23	f	i	t	0	f		
+1683	bit	23,23	1560	f	i	t	0	f		
+1685	bit	1560,23,16	1560	f	i	t	0	f		
 1686	pg_get_keywords		2249	f	s	t	0	t		
+1687	varbit	1562,23,16	1562	f	i	t	0	f		
 1689	aclexplode	1034	2249	f	s	t	0	t	acl	
 1698	position	1560,1560	23	f	i	t	0	f		
 1699	substring	1560,23	1560	f	i	t	0	f		
@@ -283,6 +293,7 @@
 2070	timezone	1186,1114	1184	f	i	t	0	f		
 2073	substring	25,25	25	f	i	t	0	f		
 2074	substring	25,25,25	25	f	i	t	0	f		
+2075	bit	20,23	1560	f	i	t	0	f		
 2077	current_setting	25	25	f	s	t	0	f		
 2078	set_config	25,25,16	25	f	v	f	0	f		
 2084	pg_show_all_settings		2249	f	s	t	0	t		

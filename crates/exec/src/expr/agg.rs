@@ -370,6 +370,9 @@ impl AggExpr {
             (AggFunc::BitAnd | AggFunc::BitOr | AggFunc::BitXor, k @ (Int2 | Int4 | Int8)) => {
                 Some(SqlType::of(k))
             }
+            (AggFunc::BitAnd | AggFunc::BitOr | AggFunc::BitXor, TypeKind::Bit) => {
+                Some(SqlType::of(TypeKind::Bit))
+            }
             (AggFunc::AnyValue, k) => Some(SqlType::of(k)),
             (AggFunc::ArrayAgg, k @ TypeKind::Array(_)) => Some(SqlType::of(k)),
             (AggFunc::ArrayAgg, k) => k.array().map(SqlType::of),

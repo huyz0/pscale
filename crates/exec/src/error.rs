@@ -41,6 +41,8 @@ pub enum SqlState {
     DuplicateJsonKey,
     /// `22025`: a `LIKE` pattern ending in its escape character.
     InvalidEscapeSequence,
+    /// `22026`: a `bit` of another length than its type's, or than the one it is combined with.
+    StringDataLengthMismatch,
     /// `22001`: a string longer than its `varchar(n)` or `char(n)`.
     StringDataRightTruncation,
     /// `22008`: a date or timestamp, or one of its fields, out of range.
@@ -108,6 +110,7 @@ impl SqlState {
             SqlState::NullValueNotAllowed => "22004",
             SqlState::DuplicateJsonKey => "22030",
             SqlState::InvalidEscapeSequence => "22025",
+            SqlState::StringDataLengthMismatch => "22026",
             SqlState::StringDataRightTruncation => "22001",
             SqlState::DatetimeFieldOverflow => "22008",
             SqlState::InvalidTimeZoneDisplacementValue => "22009",

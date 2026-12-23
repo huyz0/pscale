@@ -28,7 +28,7 @@ use std::cmp::Ordering;
 /// `SELECT typname, oid, typlen FROM pg_type` on Postgres 17, for every kind.
 #[test]
 fn oids_and_lengths_match_pg_type() {
-    let pg: [(TypeKind, u32, i16); 27] = [
+    let pg: [(TypeKind, u32, i16); 29] = [
         (TypeKind::Bool, 16, 1),
         (TypeKind::Int2, 21, 2),
         (TypeKind::Int4, 23, 4),
@@ -55,6 +55,8 @@ fn oids_and_lengths_match_pg_type() {
         (TypeKind::Cidr, 650, -1),
         (TypeKind::Macaddr, 829, 6),
         (TypeKind::Macaddr8, 774, 8),
+        (TypeKind::Bit, 1560, -1),
+        (TypeKind::Varbit, 1562, -1),
         (TypeKind::Void, 2278, 4),
     ];
     for (kind, oid, len) in pg {
@@ -121,6 +123,7 @@ fn sqlstates_are_postgres_codes() {
         (SqlState::SubstringError, "22011"),
         (SqlState::InvalidArgumentForPowerFunction, "2201F"),
         (SqlState::InvalidEscapeSequence, "22025"),
+        (SqlState::StringDataLengthMismatch, "22026"),
         (SqlState::StringDataRightTruncation, "22001"),
         (SqlState::DatetimeFieldOverflow, "22008"),
         (SqlState::InvalidRowCountInLimitClause, "2201W"),
@@ -146,7 +149,7 @@ fn sqlstates_are_postgres_codes() {
     );
 }
 
-/// `format_type(oid, -1)` on Postgres 17.
+/// `format_type(oid, null)` on Postgres 17.
 #[test]
 fn type_names_are_format_type_names() {
     let names: Vec<&str> = TypeKind::ALL.iter().map(|k| k.name()).collect();
@@ -179,6 +182,8 @@ fn type_names_are_format_type_names() {
             "cidr",
             "macaddr",
             "macaddr8",
+            "bit",
+            "bit varying",
             "void",
         ]
     );
@@ -219,6 +224,8 @@ fn datums_know_their_kind() {
         Datum::Word(TypeKind::Macaddr8, 1),
         Datum::Packed(TypeKind::Inet, [2, 1, 2, 3, 4, 32].into()),
         Datum::Packed(TypeKind::Cidr, [2, 1, 2, 3, 4, 32].into()),
+        Datum::Packed(TypeKind::Bit, [128, 7].into()),
+        Datum::Packed(TypeKind::Varbit, [0].into()),
     ];
     for d in &all {
         let k = d.kind().unwrap();
