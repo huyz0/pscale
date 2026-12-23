@@ -42,8 +42,8 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
 - AC-76: Building an executable operator tree from a plan with a node, expression or type the
   executor does not run yet fails with `0A000` before any row is read.
 - AC-61: Row values round-trip: encode then decode into columns equals the input for random rows
-  of every executed type with nulls (proptest); a truncated or corrupt value is an error, never a
-  panic.
+  of every executed type with nulls (proptest); a truncated or corrupt value up to the last
+  column read (OQ-73) is an error, never a panic.
 - AC-62: Each expression kernel, vectorized over random batches with nulls and a random
   selection vector, equals a row-at-a-time scalar evaluator of the same `Expr` (the twin), for
   every operator and executed type: comparison, arithmetic, boolean (three-valued), `IS [NOT]
@@ -124,7 +124,7 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   read no column are evaluated once before the input, as Postgres's gating `Result` evaluates
   pseudoconstant quals. A subquery's plan reads only earlier init values. Postgres 17's answers over
   the same tables are tests (`src/tests/query.rs`), each seen red with its rule removed.
-- AC-82: `HashJoin` and `NestedLoopJoin` (inner, left, semi, anti) equal a nested-loop model on keys
+- AC-82: `HashJoin` and `NestedLoopJoin` (inner, left, semi, anti, `NOT IN`) equal a nested-loop model on keys
   of every hashed type (null never matching, `NaN = NaN`, `-0 = 0`, `1.0 = 1.00`), with and without
   a residual and colliding chains, and match Postgres 17 on random tables (`tests/join_vs_pg.rs`:
   1,000 recorded queries as both joins, a live run over more). As `ExecHashJoin`: chains run newest

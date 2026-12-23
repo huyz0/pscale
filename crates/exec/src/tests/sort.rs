@@ -222,3 +222,33 @@ fn a_limit_bounds_the_sort_under_a_budget() {
     let got = collect(op.as_mut(), &cx).unwrap();
     assert_eq!(got, [[Datum::Int8(n - 4)], [Datum::Int8(n - 5)]]);
 }
+
+/// A later key that fails on a row far behind the first ones fails the query, though the first key
+/// says that the row is not among them.
+#[test]
+fn a_later_key_fails_beyond_the_cut_off() {
+    let t = table(vec![
+        Field::new("a", SqlType::INT4, false),
+        Field::new("b", SqlType::INT4, false),
+    ]);
+    let n = 9_000;
+    let row = |i| vec![Datum::Int4(i), Datum::Int4(i32::from(i + 1 < n))];
+    let mut src = MemSource::new();
+    src.insert(&t, &(0..n).map(row).collect::<Vec<_>>())
+        .unwrap();
+    let fails = Expr::lit(Datum::Int4(10)).binary(BinaryOp::Div, Expr::col(1));
+    let top = PhysicalPlan::Limit {
+        input: Box::new(PhysicalPlan::Sort {
+            input: Box::new(PhysicalPlan::SeqScan {
+                table: t,
+                projection: vec![0, 1],
+                filter: None,
+            }),
+            keys: vec![SortKey::asc(Expr::col(0)), SortKey::asc(fails)],
+        }),
+        limit: Some(Expr::lit(Datum::Int8(1))),
+        offset: None,
+    };
+    let e = run(&top, &src, &MemoryBudget::new(1 << 30)).unwrap_err();
+    assert_eq!(e.state, crate::error::SqlState::DivisionByZero);
+}

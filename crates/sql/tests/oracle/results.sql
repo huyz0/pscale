@@ -4017,3 +4017,9 @@ select x from (values (1), (2), (null), (4)) l (x) where x not in (select y from
 select x, z from (values (1, 1), (2, 1), (null, 2), (4, 2), (null, 3)) l (x, z) where x not in (select y from (values (1, 1), (5, 2)) r (y, w) where w = z) order by x, z
 --# rows
 select x from (values (1), (0)) l (x) where 1 / x not in (select y from (values (2), (null)) r (y) where y > 5) order by x
+--# rows
+select a from (values (1), (2)) t (a) where a = any (array[a, (select y from (values (1), (2)) u (y))])
+--# rows
+select a from (values (1), (2)) t (a) where a <> all (array[a, (select 1 / y from (values (0)) u (y))])
+--# rows
+select x::int from (values (repeat(' ', 17) || '5'), ('-' || repeat('0', 17) || '7')) t (x)

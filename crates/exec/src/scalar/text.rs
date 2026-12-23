@@ -35,7 +35,8 @@ pub(crate) fn plain_int(b: &[u8]) -> Option<i64> {
     for c in digits {
         let d = c.wrapping_sub(b'0');
         other |= d > 9;
-        v = v * 10 + i64::from(d);
+        // It can only wrap where a byte is no digit.
+        v = v.wrapping_mul(10).wrapping_add(i64::from(d));
     }
     (!other).then_some(if negative { -v } else { v })
 }

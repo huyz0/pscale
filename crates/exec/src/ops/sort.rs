@@ -158,7 +158,11 @@ impl Sort {
                 self.order.truncate(bound as usize);
                 self.compact()?;
                 self.threshold = Some(self.kept - 1);
-                if let Expr::Column(column) = self.keys[0].expr {
+                // Another key could fail on a row that is not wanted, and has to.
+                let plain = self.keys.iter().all(|k| matches!(k.expr, Expr::Column(_)));
+                if let Expr::Column(column) = self.keys[0].expr
+                    && plain
+                {
                     self.input.cut(Cut {
                         column,
                         key: self.keys[0].clone(),

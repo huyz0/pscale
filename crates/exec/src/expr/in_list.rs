@@ -53,8 +53,8 @@ pub(super) fn in_list(
 const FEW: usize = 8;
 
 /// `x op ANY (ARRAY[a, b])` as `x op a OR x op b`, `ALL` with `AND`, which makes no array for each
-/// row: where the elements are a few columns and values known before, so that none can fail, and one is a
-/// column. Takes what it needs out of `args`, the operands, if it is one.
+/// row: where the elements are a few columns, constants and parameters, so that none can fail, and one is a
+/// column. Not with a subquery, which has to fail also where the first comparison decides. Takes what it needs out of `args`, the operands, if it is one.
 pub(super) fn any_of_few(op: &ArrayOp, args: &mut [Expr], input: &[Field]) -> Result<Option<Expr>> {
     let ArrayOp::Any { test, all } = op else {
         return Ok(None);
@@ -78,7 +78,7 @@ pub(super) fn any_of_few(op: &ArrayOp, args: &mut [Expr], input: &[Field]) -> Re
     let mut reads = false;
     for e in &*items {
         let column = matches!(e, Expr::Column(_));
-        let known = is_const(e) || matches!(e, Expr::Param { .. } | Expr::InitRef { .. });
+        let known = is_const(e) || matches!(e, Expr::Param { .. });
         same &= (column || known) && e.ty(input)?.kind == kind;
         reads |= column;
     }
