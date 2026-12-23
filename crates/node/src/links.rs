@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use bytes::Bytes;
+use pscale_gateway::Gateway;
+use pscale_relay::{Nodes, Relay};
 use pscale_rpc::{Channel, Handler, Network, Refusal, Settings, Tls};
 use pscale_store::{Peers, Store};
 use tokio::net::TcpListener;
@@ -57,6 +59,31 @@ impl Peers for Links {
 struct Inbox {
     store: Store,
     said: Mutex<Said>,
+    relay: Arc<Clients>,
+}
+
+/// Serves clients of this node and of others.
+pub(crate) type Clients = Relay<Gateway, Ways>;
+
+/// How this node finds the one that serves a database.
+pub(crate) struct Ways {
+    pub(crate) links: Arc<Links>,
+    /// The group that holds the databases.
+    pub(crate) store: Store,
+}
+
+impl Nodes for Ways {
+    fn serving(&self, _: &str) -> Option<u64> {
+        if self.store.serves() {
+            return Some(self.links.node);
+        }
+        // One that leads but does not serve waits for its term's first entry, or for its lease.
+        self.store.leader().filter(|n| *n != self.links.node)
+    }
+
+    fn open(&self, node: u64) -> Option<Channel> {
+        self.links.network.get()?.upgrade()?.open(node)
+    }
 }
 
 impl Handler for Inbox {
@@ -67,18 +94,18 @@ impl Handler for Inbox {
         }
     }
 
-    /// Nothing is asked of a node yet.
-    fn channel(&self, _: u64, _: Channel) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-        Box::pin(async {})
+    fn channel(&self, _: u64, c: Channel) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        let relay = Arc::clone(&self.relay);
+        Box::pin(async move { relay.host(c).await })
     }
 }
 
-/// Connects `store` to the nodes `peers`, on the runtime this is called on, until what it returns
+/// Connects `store` and `relay` to the nodes `peers`, on the runtime this is called on, until what it returns
 /// is dropped.
 pub(crate) fn connect(
-    links: &Links,
-    mut own: Receiver<Bytes>,
+    (links, mut own): (&Links, Receiver<Bytes>),
     store: Store,
+    relay: Arc<Clients>,
     peers: Vec<u64>,
     listener: TcpListener,
     tls: Tls,
@@ -87,6 +114,7 @@ pub(crate) fn connect(
     let inbox = Arc::new(Inbox {
         store: store.clone(),
         said: Mutex::default(),
+        relay,
     });
     let settings = Settings::default();
     let network = Network::start(

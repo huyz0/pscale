@@ -1,0 +1,122 @@
+//! The settings of a session that goes on at another node.
+
+use std::sync::Arc;
+
+use super::{Derived, Gucs, Values, find};
+
+/// Bytes that [`Gucs::export`] did not write.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Malformed;
+
+fn put(to: &mut Vec<u8>, s: &str) {
+    to.extend_from_slice(&(s.len() as u32).to_be_bytes());
+    to.extend_from_slice(s.as_bytes());
+}
+
+fn take<'a>(from: &mut &'a [u8]) -> Result<&'a str, Malformed> {
+    let (len, rest) = from.split_first_chunk().ok_or(Malformed)?;
+    let len = u32::from_be_bytes(*len) as usize;
+    let (s, rest) = rest.split_at_checked(len).ok_or(Malformed)?;
+    *from = rest;
+    std::str::from_utf8(s).map_err(|_| Malformed)
+}
+
+impl Gucs {
+    /// Writes what differs from what the session began with, if that has changed since the last
+    /// call. To be called outside a transaction, which could undo a change.
+    pub(crate) fn export(&mut self, to: &mut Vec<u8>) -> bool {
+        let last = self.exported.as_ref().unwrap_or(&self.base);
+        if Arc::ptr_eq(last, &self.now) {
+            return false;
+        }
+        for (i, text) in self.now.text.iter().enumerate() {
+            if *text != self.base.text[i] {
+                put(to, super::SETTINGS[i].name);
+                put(to, text);
+            }
+        }
+        for (name, value) in &self.now.custom {
+            put(to, name);
+            put(to, value);
+        }
+        self.exported = Some(Arc::clone(&self.now));
+        true
+    }
+
+    /// Takes up what [`export`](Gucs::export) wrote elsewhere, which the client was told there.
+    pub(crate) fn import(&mut self, mut from: &[u8]) -> Result<(), Malformed> {
+        let mut new = Values::clone(&self.base);
+        while !from.is_empty() {
+            let (name, value) = (take(&mut from)?, take(&mut from)?);
+            match find(name) {
+                Some((i, _)) => new.text[i] = value.into(),
+                None => drop(new.custom.insert(name.into(), value.into())),
+            }
+        }
+        new.derived = Derived::new(&self.user, &new.text);
+        let new = Arc::new(new);
+        self.now = Arc::clone(&new);
+        self.after = Arc::clone(&new);
+        self.reported = Some(Arc::clone(&new));
+        self.exported = Some(new);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pscale_sql::utility::SetValue;
+
+    fn all(g: &Gucs) -> Vec<String> {
+        g.show_all().map(|s| s.join("|")).collect()
+    }
+
+    fn began() -> Gucs {
+        let mut g = Gucs::new("ann", 100);
+        g.set_at_startup("application_name", "psql").unwrap();
+        g
+    }
+
+    fn set(g: &mut Gucs, name: &str, values: &[&str]) {
+        let values: Vec<_> = values.iter().map(|v| SetValue::Text((*v).into())).collect();
+        g.set(name, &values, false).unwrap();
+        g.commit();
+    }
+
+    #[test]
+    fn settings_go_along_and_are_reset_to_what_they_began_with() {
+        let (mut a, mut out) = (began(), Vec::new());
+        assert!(!a.export(&mut out));
+        set(&mut a, "application_name", &["new"]);
+        set(&mut a, "search_path", &["x y", "$user"]);
+        set(&mut a, "statement_timeout", &["7s"]);
+        set(&mut a, "my.own", &["é"]);
+        assert!(a.export(&mut out));
+        assert!(!a.export(&mut out));
+        let mut b = began();
+        b.import(&out).unwrap();
+        assert_eq!(all(&b), all(&a));
+        assert_eq!(b.show("my.own").unwrap().1, "é");
+        assert_eq!(b.get().statement_timeout, a.get().statement_timeout);
+        assert_eq!(b.get().bind.search_path, ["x y", "ann"]);
+        // The client knows them, and the node that holds it.
+        b.report_changes(&mut |name, _| panic!("{name} told twice"));
+        assert!(!b.export(&mut out));
+        b.reset_all();
+        assert_eq!(b.show("application_name").unwrap().1, "psql");
+        out.clear();
+        assert!(b.export(&mut out));
+        assert_eq!(out, b"");
+    }
+
+    #[test]
+    fn a_part_of_them_is_refused() {
+        let (mut a, mut out) = (began(), Vec::new());
+        set(&mut a, "statement_timeout", &["7s"]);
+        a.export(&mut out);
+        for n in 1..out.len() {
+            assert_eq!(began().import(&out[..n]), Err(Malformed), "{n}");
+        }
+    }
+}

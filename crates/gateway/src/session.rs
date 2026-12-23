@@ -15,7 +15,8 @@ use pscale_sql::utility::{Utility, text_of, utility};
 use pscale_sql::{SqlError, SqlState};
 use pscale_wire::startup::Startup;
 use pscale_wire::{
-    CancelFlag, Format, Output, Params, PgError, Progress, Severity, StatementDesc, TxStatus,
+    Block as Resumed, CancelFlag, Format, Output, Params, PgError, Progress, Severity,
+    StatementDesc, TxStatus,
 };
 
 use crate::block::Block;
@@ -482,6 +483,22 @@ impl pscale_wire::Session for Session {
 
     fn dropped_statements(&mut self) -> bool {
         std::mem::take(&mut self.dropped)
+    }
+
+    fn serves(&self) -> bool {
+        // A transaction ends where it began.
+        !self.block.is_idle() || self.tenure.store.serves()
+    }
+
+    fn export(&mut self, to: &mut Vec<u8>) -> bool {
+        self.block.is_idle() && self.gucs.export(to)
+    }
+
+    fn resume(&mut self, settings: &[u8], block: Resumed) -> Answer<()> {
+        let malformed = |_| PgError::fatal(*b"XX000", "malformed settings from another node");
+        self.gucs.import(settings).map_err(malformed)?;
+        self.block.resume(block, &self.gucs);
+        Ok(())
     }
 
     fn error_sent(&mut self) {

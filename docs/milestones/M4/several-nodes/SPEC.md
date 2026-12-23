@@ -19,7 +19,7 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
   database's row names its anchor group. What a process counts or caches in memory (table ids, hidden row
   ids, the catalog) is thrown away and seeded again at each term of the group.
 - **`pscale-gateway`:** a session runs at the leader of its database's anchor group. Another node that a
-  client reached authenticates it and relays.
+  client reached authenticates it and relays (**`pscale-relay`**, new, layer 7).
 - **`pscale-node`:** a cluster file names the nodes and groups; every node is given the same cluster key.
 - Not here: a database over several groups (the [next part](../spread-databases/SPEC.md)); planned moves
   of a leader and draining a node (FR-X2's zero aborts, `57P01`), which come with handover; moving
@@ -52,7 +52,7 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
   prepared statement whose end the client saw, without an error; one in a transaction with nothing under
   way gets `40001` at its next statement, unless that is `ROLLBACK`, and is in a failed block. A setting changed
   in that block is undone, a statement prepared in it stays. Whatever was under way gets `08007`,
-  unless the executor refused it before it ran, and is never sent again: a `COMMIT`, an autocommit
+  unless the executor refused it before it ran (then it runs at the next), and is never sent again: a `COMMIT`, an autocommit
   `UPDATE`, `BEGIN; …; COMMIT` in one message and pipelined messages up to `Sync`; each `Query` and `Sync` gets its `ReadyForQuery`. After an `UPDATE` lost
   in a block, an `INSERT` gets `25P02`; it does not commit by itself.
 - AC-39: a `CancelRequest` at any node ends the statement wherever it runs. A client that goes away, or a

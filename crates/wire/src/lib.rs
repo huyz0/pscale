@@ -18,6 +18,7 @@ pub mod frontend;
 mod net;
 mod out;
 mod output;
+mod portable;
 pub mod read;
 pub mod rows;
 pub mod scram;
@@ -27,11 +28,12 @@ pub mod testkit;
 
 pub use conn::{Config, Connection, DEFAULT_MAX_MESSAGE, Flow, IDLE_BUFFER, Transport};
 pub use engine::{
-    CancelFlag, Field, Format, Param, ParamIter, Params, Progress, Service, Session, StatementDesc,
-    TxStatus,
+    Block, CancelFlag, Field, Format, Param, ParamIter, Params, Progress, Service, Session,
+    StatementDesc, TxStatus,
 };
 pub use error::{ErrorObject, PgError, Severity, code};
-pub use net::{DEFAULT_MESSAGE_BUDGET, Server};
+pub use net::{DEFAULT_MESSAGE_BUDGET, Server, fill, listen};
 pub use out::Out;
 pub use output::Output;
+pub use portable::{Malformed, Portable, Resume, Source, Statements, moved};
 pub use rows::{Batch, Column, Values};

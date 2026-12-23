@@ -8,7 +8,7 @@ use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
 use pscale_wire::testkit::{CountingRandom, ROWS, Table, message, messages, now, startup_message};
 use pscale_wire::{
-    CancelFlag, Config, Connection, Field, Flow, Format, Output, Params, PgError, Progress,
+    CancelFlag, Config, Connection, Field, Flow, Format, Out, Output, Params, PgError, Progress,
     Service, Session, StatementDesc, Transport, TxStatus,
 };
 
@@ -162,8 +162,8 @@ pub fn stmt(sql: &str) -> Stmt {
 pub struct Writes(pub Vec<Vec<u8>>);
 
 impl Transport for Writes {
-    async fn write_all(&mut self, buf: &[u8]) -> io::Result<()> {
-        self.0.push(buf.to_vec());
+    async fn send(&mut self, out: &mut Out) -> io::Result<()> {
+        self.0.push(out.bytes().to_vec());
         Ok(())
     }
 }
@@ -172,7 +172,7 @@ impl Transport for Writes {
 pub struct Broken;
 
 impl Transport for Broken {
-    async fn write_all(&mut self, _buf: &[u8]) -> io::Result<()> {
+    async fn send(&mut self, _: &mut Out) -> io::Result<()> {
         Err(io::Error::new(io::ErrorKind::BrokenPipe, "gone"))
     }
 }

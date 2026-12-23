@@ -17,6 +17,7 @@ pscale-crypto = { path = "../crypto" }
 pscale-fold = { path = "../fold" }
 pscale-gateway = { path = "../gateway" }
 pscale-logstore = { path = "../logstore" }
+pscale-relay = { path = "../relay" }
 pscale-rpc = { path = "../rpc" }
 pscale-sim = { path = "../sim" }
 pscale-sql = { path = "../sql" }

@@ -1,0 +1,239 @@
+//! SQL sessions of clients at any node of three.
+
+#[path = "../../gateway/tests/support/client.rs"]
+mod client;
+#[path = "support/cluster.rs"]
+mod cluster;
+#[path = "support/nodes.rs"]
+mod nodes;
+#[path = "../../gateway/tests/support/oracle.rs"]
+mod oracle;
+#[path = "support/running.rs"]
+#[allow(dead_code)]
+mod running;
+#[path = "../../gateway/tests/support/script.rs"]
+#[allow(dead_code)]
+mod script;
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::time::Duration;
+
+use client::Client;
+use nodes::Nodes;
+
+/// Through a node that only passes it on, every recorded session is what it is at a server of one.
+#[test]
+fn a_session_through_another_node_answers_as_postgres_does() {
+    let n = AtomicU32::new(0);
+    oracle::all_answer_as_recorded(4, || {
+        let name = format!("oracle{}", n.fetch_add(1, Ordering::Relaxed));
+        let nodes = Nodes::three(&name);
+        let other = nodes.other(nodes.leader());
+        let made = nodes.client(other).query("create database o");
+        assert_eq!(last(&made), "ready I");
+        (nodes.address(other), nodes)
+    });
+}
+
+/// A named statement, or the unnamed one.
+fn parse(c: &mut Client, name: &str, sql: &str) {
+    let body = [name.as_bytes(), &[0], sql.as_bytes(), &[0, 0, 0]].concat();
+    c.send(b'P', &body);
+}
+
+fn execute(c: &mut Client, name: &str) {
+    let body = [&[0], name.as_bytes(), &[0, 0, 0, 0, 0, 0, 0]].concat();
+    c.send(b'B', &body);
+    c.send(b'E', &[0; 5]);
+}
+
+fn sync(c: &mut Client) -> Vec<String> {
+    c.send(b'S', &[]);
+    c.until_ready()
+}
+
+fn code(answer: &[String]) -> &str {
+    let e = answer.iter().find_map(|l| l.split_once("| C "));
+    e.map_or("", |(_, rest)| &rest[..5])
+}
+
+fn last(answer: &[String]) -> &str {
+    answer.last().unwrap()
+}
+
+/// The leader's process is gone at every step of a session.
+#[test]
+fn a_session_outlives_the_node_it_ran_on() {
+    let mut nodes = Nodes::three("outlives");
+    let leader = nodes.leader();
+    let at = nodes.other(leader);
+    let mut idle = nodes.client(at);
+    idle.query("create table t (a int primary key)");
+    idle.query("insert into t values (1), (2)");
+    idle.query("set statement_timeout = '77s'");
+    idle.query("set my.own = 'x'");
+    parse(&mut idle, "s", "select a from t where a = 2");
+    parse(&mut idle, "", "select 5");
+    assert_eq!(last(&sync(&mut idle)), "ready I");
+    let mut block = nodes.client(at);
+    for sql in [
+        "set lock_timeout = 5",
+        "begin",
+        "set lock_timeout = 6",
+        "insert into t values (3)",
+    ] {
+        let answer = block.query(sql);
+        assert!(code(&answer).is_empty(), "{answer:?}");
+    }
+    parse(&mut block, "in", "select 7");
+    assert_eq!(last(&sync(&mut block)), "ready T");
+    let mut undone = nodes.client(at);
+    undone.query("begin; insert into t values (4)");
+    let mut failed = nodes.client(at);
+    failed.query("begin");
+    assert_eq!(code(&failed.query("select 1 / 0")), "22012");
+    // Waits for the row of the block above, and two more messages behind it.
+    let mut busy = nodes.client(at);
+    busy.send(b'Q', b"insert into t values (3)\0");
+    busy.send(b'Q', b"insert into t values (5)\0");
+    execute(&mut busy, "");
+    let mut batch = nodes.client(at);
+    parse(&mut batch, "", "insert into t values (4)");
+    execute(&mut batch, "");
+    std::thread::sleep(Duration::from_millis(300));
+
+    nodes.stop(leader);
+    // Under way: it may have been done, and is not done again.
+    for _ in 0..2 {
+        let answer = busy.until_ready();
+        assert_eq!((code(&answer), last(&answer)), ("08007", "ready I"));
+    }
+    let answer = sync(&mut busy);
+    assert_eq!((code(&answer), last(&answer)), ("08007", "ready I"));
+    let answer = sync(&mut batch);
+    assert_eq!((code(&answer), last(&answer)), ("08007", "ready I"));
+    // Idle: nothing happened.
+    assert_eq!(idle.query("show statement_timeout")[1], "row 77s");
+    assert_eq!(idle.query("show my.own")[1], "row x");
+    execute(&mut idle, "s");
+    let answer = sync(&mut idle);
+    assert!(answer.contains(&"row 2".into()), "{answer:?}");
+    // In a block: lost as if another transaction had been in its way.
+    let answer = block.query("select a from t");
+    assert_eq!((code(&answer), last(&answer)), ("40001", "ready E"));
+    assert_eq!(code(&block.query("select 1")), "25P02");
+    assert_eq!(last(&block.query("rollback")), "ready I");
+    assert_eq!(block.query("show lock_timeout")[1], "row 5ms");
+    execute(&mut block, "in");
+    assert!(sync(&mut block).contains(&"row 7".into()));
+    assert_eq!(undone.query("rollback"), ["done ROLLBACK", "ready I"]);
+    assert_eq!(code(&failed.query("select 1")), "25P02");
+    assert_eq!(failed.query("commit"), ["done ROLLBACK", "ready I"]);
+    let rows = idle.query("select a from t order by a");
+    assert_eq!(rows[1..], ["row 1", "row 2", "done SELECT 2", "ready I"]);
+}
+
+/// Cancels find the session, and its locks end with its client.
+#[test]
+fn a_cancel_and_a_lock_go_wherever_the_session_runs() {
+    let nodes = Nodes::three("cancel");
+    let leader = nodes.leader();
+    let at = nodes.other(leader);
+    let mut a = nodes.client(at);
+    a.query("create table t (a int primary key)");
+    a.query("begin; insert into t values (1)");
+    let mut b = nodes.client(leader);
+    b.send(b'Q', b"insert into t values (1)\0");
+    std::thread::sleep(Duration::from_millis(200));
+    for n in 1..=3 {
+        b.cancel_at(&nodes.address(n));
+        let answer = b.until_ready();
+        assert_eq!((code(&answer), last(&answer)), ("57014", "ready I"));
+        b.send(b'Q', b"insert into t values (1)\0");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    // Its transaction ends with its connection.
+    drop(a);
+    assert_eq!(b.until_ready(), ["done INSERT 0 1", "ready I"]);
+}
+
+/// Makes databases and tables, two rows in each table, through one node after the other until told to
+/// stop; returns the numbers of those acknowledged.
+fn make(addresses: &Mutex<[String; 3]>, w: usize, stop: &AtomicBool) -> [Vec<usize>; 2] {
+    let (mut databases, mut tables) = (Vec::new(), Vec::new());
+    let mut n = (w..).step_by(3);
+    while !stop.load(Ordering::Relaxed) {
+        let i = n.next().unwrap();
+        let address = addresses.lock().unwrap()[(i / 3 + w) % 3].clone();
+        // The node may stop at any time.
+        let login = || Client::login(&address, &[("database", "postgres")]);
+        let Ok(Ok(mut c)) = std::panic::catch_unwind(login) else {
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
+        };
+        for i in n.by_ref().take(5) {
+            if c.query(&format!("create database d{i}"))[0] == "done CREATE DATABASE" {
+                databases.push(i);
+            }
+            c.query(&format!("create table t{i} (a int)"));
+            let insert = format!("insert into t{i} values ({i}), ({i})");
+            if c.query(&insert)[0] == "done INSERT 0 2" {
+                tables.push(i);
+            }
+        }
+    }
+    [databases, tables]
+}
+
+/// Made through every node at once while the leader changes, no two databases or tables share an
+/// id, nor two rows without a primary key: each holds its own rows and no others.
+#[test]
+fn what_is_made_through_all_nodes_is_apart() {
+    let mut nodes = Nodes::three("apart");
+    drop(nodes.client(1));
+    let addresses = Mutex::new([1, 2, 3].map(|n| nodes.address(n)));
+    let stop = AtomicBool::new(false);
+    let made = std::thread::scope(|s| {
+        let work = |w| make(&addresses, w, &stop);
+        let workers = [0, 1, 2].map(|w| s.spawn(move || work(w)));
+        for _ in 0..3 {
+            std::thread::sleep(Duration::from_millis(600));
+            let leader = nodes.leader();
+            nodes.stop(leader);
+            nodes.leader();
+            nodes.start(leader);
+            addresses.lock().unwrap()[leader as usize - 1] = nodes.address(leader);
+        }
+        std::thread::sleep(Duration::from_millis(600));
+        stop.store(true, Ordering::Relaxed);
+        workers.map(|w| w.join().unwrap())
+    });
+    let [databases, tables] = [0, 1].map(|k| made.iter().flat_map(|m| &m[k]).collect::<Vec<_>>());
+    assert!(tables.len() > 30 && databases.len() > 30, "{made:?}");
+    let leader = nodes.leader();
+    let mut c = nodes.client(leader);
+    for i in &tables {
+        let rows = c.query(&format!("select a from t{i}"));
+        assert_eq!(rows[1..3], [format!("row {i}"), format!("row {i}")], "{i}");
+        assert_eq!(rows.len(), 5, "{i}: {rows:?}");
+    }
+    let address = nodes.address(leader);
+    let of = |i: &usize| Client::login(&address, &[("database", &format!("d{i}"))]).unwrap();
+    for i in &databases {
+        let mut c = of(i);
+        assert_eq!(
+            c.query("create table t (a int)")[0],
+            "done CREATE TABLE",
+            "{i}"
+        );
+        c.query(&format!("insert into t values ({i})"));
+    }
+    for i in &databases {
+        let rows = of(i).query("select a from t");
+        assert_eq!(
+            rows[1..],
+            [format!("row {i}"), "done SELECT 1".into(), "ready I".into()]
+        );
+    }
+}

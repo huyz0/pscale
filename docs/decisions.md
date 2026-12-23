@@ -2991,6 +2991,12 @@ session run, and how do a database's tables come to lie in several groups?
   `08007`, unless the executor refused it before it ran, and is never sent again. The session then stands as the
   last `ReadyForQuery` that was relayed had it: in a block, it is a failed one until `ROLLBACK` or `COMMIT`; else
   idle. Portable settings are those that a rollback would leave.
+- **A node that lives hands a session over itself.** Once it serves the data no longer it takes no message of an idle
+  session, and sends back those it has not handled, for the relay to give to the next node: they were refused before
+  they ran. A transaction stays and fails there with `40001`. The relay, too, leaves an idle session's node as soon as it
+  knows of another leader, before it sends into a connection whose loss nobody has noticed.
+- **The client's node holds the session's process id:** 10 bits of it say which node that is, so a cluster has at
+  most 1,024, and a `CancelRequest` at any node is passed on twice at most.
 - **So only one process runs a database's SQL.** The catalog cache, plan cache and counters (table ids, hidden
   row ids) stay as OQ-57 has them, thrown away and seeded again at each new term of the anchor group.
 - **The directory is group 1's,** and any node asks its leader to find or create a database; only that

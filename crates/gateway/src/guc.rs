@@ -4,6 +4,7 @@
 //! planner's `enable_sort`) are kept and printed all the same, as clients set them blindly.
 
 mod derive;
+mod portable;
 mod table;
 mod value;
 
@@ -51,6 +52,8 @@ pub(crate) struct Gucs {
     named: Arc<Mutex<BTreeSet<String>>>,
     /// The settings as last told to the client, if that was after the start.
     reported: Option<Arc<Values>>,
+    /// The settings as last written for another node, if that was after the start.
+    exported: Option<Arc<Values>>,
 }
 
 pub(crate) fn unrecognized(name: &str) -> SqlError {
@@ -169,6 +172,7 @@ impl Gucs {
             after: values,
             named: Arc::default(),
             reported: None,
+            exported: None,
         }
     }
 

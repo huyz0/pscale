@@ -227,6 +227,11 @@ impl CancelFlag {
         self.0.set.load(Ordering::Acquire)
     }
 
+    /// Whether `other` is a clone of this one.
+    pub fn is_same(&self, other: &CancelFlag) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     /// Clears the flag before the next command.
     pub fn clear(&self) {
         self.0.set.store(false, Ordering::Release);
@@ -265,6 +270,18 @@ pub trait Service: Send + Sync + 'static {
         pid: u32,
         cancel: CancelFlag,
     ) -> impl Future<Output = Result<Self::Session, PgError>> + Send;
+}
+
+/// The transaction block a session is in when it goes on elsewhere.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Block {
+    /// None.
+    None,
+    /// One whose transaction is lost, which the client has not been told: its next statement fails
+    /// with `40001`, unless it is `ROLLBACK`.
+    Lost,
+    /// A failed one.
+    Failed,
 }
 
 /// One client session's engine.
@@ -331,6 +348,26 @@ pub trait Session: Send {
 
     /// `Sync`: ends the implicit transaction of an extended-query batch.
     fn sync(&mut self) -> impl Future<Output = Result<(), PgError>> + Send;
+
+    /// Whether the session can go on here. False only while it has no transaction and its data is
+    /// served elsewhere, or by nobody.
+    fn serves(&self) -> bool {
+        true
+    }
+
+    /// Writes the settings to `to` if they changed since the last call and no transaction is open
+    /// that may undo them; true if it did. Asked before each `ReadyForQuery` of a movable session.
+    fn export(&mut self, to: &mut Vec<u8>) -> bool {
+        let _ = to;
+        false
+    }
+
+    /// Goes on as a session that began elsewhere: with the settings it exported last, the client
+    /// having been told of them, and in the block that `block` says.
+    fn resume(&mut self, settings: &[u8], block: Block) -> Result<(), PgError> {
+        let _ = (settings, block);
+        Ok(())
+    }
 
     /// The client was just sent an `ERROR`, raised by this session or by the
     /// wire itself (an unknown statement or portal, a parameter count, a bad

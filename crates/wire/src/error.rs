@@ -166,6 +166,10 @@ pub mod code {
     pub const IN_FAILED_TRANSACTION: [u8; 5] = *b"25P02";
     /// `22021` character not in repertoire.
     pub const BAD_ENCODING: [u8; 5] = *b"22021";
+    /// `cannot_connect_now`.
+    pub const CANNOT_CONNECT_NOW: [u8; 5] = *b"57P03";
+    /// `transaction_resolution_unknown`.
+    pub const TRANSACTION_RESOLUTION_UNKNOWN: [u8; 5] = *b"08007";
 }
 
 #[cfg(test)]

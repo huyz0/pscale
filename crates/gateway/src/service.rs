@@ -53,6 +53,8 @@ pub(crate) struct Open {
 /// leader gives out ids and changes catalogs too, so a later term begins anew.
 pub(crate) struct Tenure {
     term: u64,
+    /// The group in this term alone.
+    pub(crate) store: Store,
     pub(crate) directory: Directory,
     open: Mutex<BTreeMap<u64, Arc<Open>>>,
     next_row: AtomicI64,
@@ -208,6 +210,7 @@ impl Gateway {
         }
         let new = Arc::new(Tenure {
             term,
+            store: store.clone(),
             directory: Directory::open(store).await?,
             open: Mutex::default(),
             next_row: AtomicI64::new(since_epoch(self.shared.clock.now()).max(1)),

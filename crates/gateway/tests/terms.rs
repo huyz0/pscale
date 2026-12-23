@@ -20,7 +20,9 @@ use pscale_sim::{Clock, Entropy, SimTime};
 use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
 use pscale_wire::testkit::{CountingRandom, logged_in, message, messages};
-use pscale_wire::{CancelFlag, Connection, Flow, Service, Severity};
+use pscale_wire::{
+    Block, CancelFlag, Config, Connection, Flow, Portable, Resume, Service, Severity,
+};
 
 /// The same instant for all, so that what is counted from it is the same on every node.
 struct Still;
@@ -138,6 +140,119 @@ fn a_leader_that_leads_again_knows_what_the_one_between_did() {
             ids.insert(directory.find(name).await.unwrap().expect(name).id());
         }
         assert_eq!(ids.len(), 4, "a database id was given twice");
+    });
+}
+
+/// A session that may go on elsewhere ends no more than its transaction, with the one error that
+/// says that nothing of it was done.
+#[test]
+fn a_movable_session_loses_its_transaction_and_hands_over_the_rest() {
+    common::run(async {
+        let mut w = World::new(5, 3, 1);
+        w.start_all();
+        give(&mut w, 1);
+        let verifier = Verifier::from_password("p", b"0123456789abcdef", 4096);
+        let gateway = |w: &World, n| {
+            let users = BTreeMap::from([("ann".to_string(), verifier.clone())]);
+            Gateway::new(
+                w.store(n, 1),
+                Still,
+                users,
+                [7; 32],
+                random,
+                Settings::default(),
+            )
+        };
+        let (g, next) = (gateway(&w, 1), gateway(&w, 2));
+        w.until(g.ensure_database("postgres")).await.unwrap();
+        let startup = Startup {
+            user: "ann".into(),
+            database: "postgres".into(),
+            ..Startup::default()
+        };
+        let config = Config {
+            max_message_bytes: 1 << 20,
+            pid: 1,
+            key: 1,
+        };
+        let new = || {
+            let c = Connection::<Gateway>::new(config, CancelFlag::new());
+            Client(c.movable().authenticated(startup.clone()))
+        };
+        let begun = async |w: &mut World, g: &Gateway, resume| {
+            let mut c = new();
+            w.until(c.0.begin(g, resume)).await.unwrap();
+            c.0.greet(&mut Vec::new()).await.unwrap();
+            c
+        };
+        let mut idle = begun(&mut w, &g, None).await;
+        query(&mut w, &g, &mut idle, "create table t (a int primary key)")
+            .await
+            .unwrap();
+        // Read, written, or neither yet; seen by a statement or by the commit.
+        let mut open = Vec::new();
+        for (first, then) in [
+            ("select 1", "select a from t"),
+            ("select a from t", "select a from t"),
+            ("insert into t values (1)", "insert into t values (2)"),
+            ("insert into t values (3)", "commit"),
+            ("select a from t", "savepoint s"),
+        ] {
+            let mut c = begun(&mut w, &g, None).await;
+            query(&mut w, &g, &mut c, &format!("begin; {first}"))
+                .await
+                .unwrap();
+            open.push((c, then));
+        }
+        give(&mut w, 2);
+        for (mut c, then) in open {
+            let e = query(&mut w, &g, &mut c, then).await;
+            let e = e.expect_err(then);
+            assert!(
+                e.starts_with("Continue") && e.contains("40001"),
+                "{then}: {e}"
+            );
+            if then != "commit" {
+                let e = query(&mut w, &g, &mut c, "select 1").await.unwrap_err();
+                assert!(e.contains("25P02"), "{e}");
+                query(&mut w, &g, &mut c, "rollback").await.unwrap();
+            }
+            c.0.feed(&message(b'Q', b"select 1\0"));
+            let mut out = Vec::new();
+            let flow = c.0.process(&g, &mut CountingRandom(0), &mut out).await;
+            assert_eq!((flow.unwrap(), out.len()), (Flow::Moved, 0));
+            assert_eq!(c.0.input().len(), 14);
+        }
+        for (block, then, error) in [
+            (Block::None, "select a from t", None),
+            (Block::Lost, "rollback", None),
+            (Block::Lost, "select 1", Some("40001")),
+            (Block::Lost, "commit", Some("40001")),
+            (Block::Lost, "rollback to s", Some("40001")),
+            (Block::Failed, "select 1", Some("25P02")),
+            (Block::Failed, "commit", None),
+        ] {
+            let resume = Resume {
+                portable: Portable::default(),
+                block,
+                skip: false,
+            };
+            let mut c = begun(&mut w, &next, Some(resume)).await;
+            let r = query(&mut w, &next, &mut c, then).await;
+            let told = r.as_ref().err().map(|e| e.contains(error.unwrap_or("?")));
+            assert_eq!(told, error.map(|_| true), "{block:?} {then}: {r:?}");
+            if error.is_some() {
+                let e = query(&mut w, &next, &mut c, "select 1").await.unwrap_err();
+                assert!(e.contains("25P02"), "{e}");
+                query(&mut w, &next, &mut c, "rollback").await.unwrap();
+            }
+            assert!(
+                query(&mut w, &next, &mut c, "select a from t")
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        }
     });
 }
 
