@@ -75,6 +75,7 @@ them. CI (`.github/workflows/ci.yml`) runs the same gate: on a PR over the crate
 | `unsafe` denied at the root, allowed item by item in named patterns, with Miri and a safe twin | oss `unsafe-code` (pstore confines it to one crate) | `unsafe-code` skill, `check-rust.py`, and the per-file audit list `scripts/unsafe-files.txt` (OQ-40) |
 | Measure first, one change at a time, numbers in the PR; Rust-first hot-path rules; `x86-64-v3` target | oss `rust-performance`, `.cargo/config.toml` | `performance` skill, with the Postgres baseline and allocation counts added |
 | Object-store clients in one metered crate; `// LIST:` reasons | oss | `check-rust.py` |
+| lucene-rust used by one crate, `pscale-search` | OQ-64 | `check-rust.py` |
 | Module size with a shrink-only baseline | oss | `check-rust.py`, `scripts/size-baseline.txt` |
 | No milestone ids in code comments | oss | `check-rust.py` |
 | Deterministic code under a seed: no real clock, OS entropy or default hasher outside a listed runtime edge | FoundationDB and TigerBeetle simulation practice (OQ-39) | `check-rust.py`, `scripts/nondeterminism-files.txt` |

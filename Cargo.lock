@@ -1840,6 +1840,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-search"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "criterion 0.7.0",
+ "proptest",
+ "pscale-blob",
+ "pscale-crypto",
+ "pscale-sim",
+ "pscale-sst",
+]
+
+[[package]]
 name = "pscale-sim"
 version = "0.1.0"
 dependencies = [

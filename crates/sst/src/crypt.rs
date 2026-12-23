@@ -19,6 +19,8 @@ pub const TAG_LEN: usize = 16;
 pub const SEALED_TRAILER: usize = TAG_LEN + NONCE_LEN + 4;
 /// Bytes of a section's associated data.
 pub const AAD_LEN: usize = 45;
+/// The format of search packs (decision OQ-72), which an SST format leaves as it is.
+pub const PACK_FORMAT: u32 = 1;
 /// Bytes of a directory MAC (HMAC-SHA-256, truncated).
 pub const MAC_LEN: usize = 16;
 
@@ -33,6 +35,8 @@ pub enum SectionKind {
     Filter = 3,
     /// A database section.
     Database = 4,
+    /// A block of a search pack (decision OQ-72), whose id stands for the SST's.
+    Search = 5,
 }
 
 impl SectionKind {
@@ -41,7 +45,7 @@ impl SectionKind {
         match self {
             SectionKind::Block => Some(block::room),
             SectionKind::Index => Some(index::room),
-            SectionKind::Filter | SectionKind::Database => None,
+            SectionKind::Filter | SectionKind::Database | SectionKind::Search => None,
         }
     }
 
@@ -50,7 +54,7 @@ impl SectionKind {
         match self {
             SectionKind::Block => block::fill(page, stored),
             SectionKind::Index => index::fill(page, stored),
-            SectionKind::Filter | SectionKind::Database => Ok(()),
+            SectionKind::Filter | SectionKind::Database | SectionKind::Search => Ok(()),
         }
     }
 }
@@ -99,11 +103,16 @@ pub struct Place {
 }
 
 impl Place {
-    /// `"PSST" ‖ version ‖ sst_id ‖ db_id ‖ key_version ‖ kind ‖ offset`, big-endian.
+    /// `"PSST" ‖ version ‖ sst_id ‖ db_id ‖ key_version ‖ kind ‖ offset`, big-endian; a search
+    /// pack's begins with `"PSPK"` and its own version.
     pub fn aad(&self) -> [u8; AAD_LEN] {
         let mut a = [0u8; AAD_LEN];
-        a[..4].copy_from_slice(b"PSST");
-        a[4..8].copy_from_slice(&crate::meta::FORMAT_VERSION.to_be_bytes());
+        let (magic, version) = match self.kind {
+            SectionKind::Search => (b"PSPK", PACK_FORMAT),
+            _ => (b"PSST", crate::meta::FORMAT_VERSION),
+        };
+        a[..4].copy_from_slice(magic);
+        a[4..8].copy_from_slice(&version.to_be_bytes());
         a[8..24].copy_from_slice(&self.sst_id.to_be_bytes());
         a[24..32].copy_from_slice(&self.db_id.to_be_bytes());
         a[32..36].copy_from_slice(&self.key_version.to_be_bytes());

@@ -30,6 +30,10 @@ pub enum Role {
     SstStart = 7,
     /// A large database's last key in an SST.
     SstEnd = 8,
+    /// The first key of a bucket's part of a search index.
+    SearchStart = 9,
+    /// The key after the last of a bucket's part of a search index.
+    SearchEnd = 10,
 }
 
 /// The sealed part of a bound: `key_version ‖ ciphertext ‖ tag ‖ nonce`.
