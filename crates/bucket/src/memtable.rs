@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, btree_map};
 use std::fmt;
-use std::ops::Bound;
+use std::ops::{Bound, ControlFlow};
 
 use pscale_clock::Timestamp;
 use pscale_sst::block::prefetch;
@@ -306,7 +306,7 @@ impl Memtable {
     ) -> ScanVersions<'a> {
         ScanVersions {
             range: self.range(start, end),
-            ahead: None,
+            next: [None; 2 * AHEAD],
             given: 0,
             ts,
         }
@@ -347,14 +347,65 @@ impl Memtable {
 
 type Chains<'a> = btree_map::Range<'a, Box<[u8]>, Chain>;
 
+type Slot<'a> = <Chains<'a> as Iterator>::Item;
+
 /// The entries of a key range at a timestamp ([`Memtable::scan_versions`]).
 #[derive(Debug)]
 pub struct ScanVersions<'a> {
     range: Chains<'a>,
-    /// Where it asks for memory, once it is more than a few entries long.
-    ahead: Option<Chains<'a>>,
+    /// Once it is more than a few entries long, the next ones: their places in the tree are
+    /// asked for as they come in, and what those point to [`AHEAD`] entries before it is given.
+    next: [Option<Slot<'a>>; 2 * AHEAD],
     given: usize,
     ts: Timestamp,
+}
+
+impl<'a> ScanVersions<'a> {
+    /// The next key and its versions.
+    #[inline]
+    fn step(&mut self) -> Option<Slot<'a>> {
+        if self.given < SHORT_SCAN {
+            self.given += 1;
+            return self.range.next();
+        }
+        if self.given == SHORT_SCAN {
+            self.look_ahead();
+        }
+        let at = self.given % self.next.len();
+        self.given += 1;
+        if let Some(slot) = self.next[(at + AHEAD) % self.next.len()] {
+            ask_newest(slot);
+        }
+        let new = self.range.next();
+        new.into_iter().for_each(ask_place);
+        std::mem::replace(&mut self.next[at], new)
+    }
+
+    /// Fills `next`, the entry to give first where [`ScanVersions::step`] goes on.
+    #[inline(never)]
+    fn look_ahead(&mut self) {
+        let len = self.next.len();
+        for (i, slot) in self.range.by_ref().take(len).enumerate() {
+            ask_place(slot);
+            self.next[(SHORT_SCAN + i) % len] = Some(slot);
+        }
+        let first = self.next[SHORT_SCAN..].iter().take(AHEAD);
+        first.flatten().for_each(|&slot| ask_newest(slot));
+    }
+
+    /// See [`Merged::visit`](crate::Merged::visit).
+    #[inline]
+    pub(crate) fn visit(
+        &mut self,
+        mut visit: impl FnMut(&'a [u8], Option<&'a [u8]>, bool) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        while let Some((key, chain)) = self.step() {
+            let version = seen(chain, self.ts);
+            let value = version.and_then(|v| v.value.as_deref());
+            visit(key, value, version.is_some())?;
+        }
+        ControlFlow::Continue(())
+    }
 }
 
 impl<'a> Iterator for ScanVersions<'a> {
@@ -362,16 +413,7 @@ impl<'a> Iterator for ScanVersions<'a> {
 
     #[inline]
     fn next(&mut self) -> Option<Entry<'a>> {
-        let (key, chain) = self.range.next()?;
-        if let Some(ahead) = &mut self.ahead {
-            ahead.next().into_iter().for_each(|(k, c)| ask_newest(k, c));
-        } else {
-            self.given += 1;
-            if self.given == SHORT_SCAN {
-                let ahead = self.ahead.insert(self.range.clone());
-                ahead.take(AHEAD).for_each(|(k, c)| ask_newest(k, c));
-            }
-        }
+        let (key, chain) = self.step()?;
         Some(Entry {
             key,
             visible: visible(chain, self.ts),
@@ -388,11 +430,20 @@ fn ask(key: &[u8], chain: &Chain) {
 
 /// Asks for a key and its newest value, the one a scan nearly always reads: a key may have
 /// thousands of others.
-fn ask_newest(key: &[u8], chain: &Chain) {
+#[inline]
+fn ask_newest((key, chain): Slot<'_>) {
     prefetch(key.first());
     chain.last().into_iter().for_each(ask_value);
 }
 
+/// Asks for where the tree says where a key and its versions are.
+#[inline]
+fn ask_place((key, chain): Slot<'_>) {
+    prefetch(Some(key));
+    prefetch(Some(chain));
+}
+
+#[inline]
 fn ask_value(version: &Version) {
     let value = version.value.as_deref().unwrap_or_default();
     for line in value.chunks(64).take(LINES) {
@@ -429,8 +480,14 @@ fn version_ref(v: &Version) -> VersionRef<'_> {
 
 /// The newest version at or before `ts`: a walk from the newest end, which
 /// is one step for a reader at the present.
+#[inline]
+fn seen(chain: &[Version], ts: Timestamp) -> Option<&Version> {
+    chain.iter().rev().find(|v| v.ts <= ts)
+}
+
+#[inline]
 fn visible(chain: &[Version], ts: Timestamp) -> Option<VersionRef<'_>> {
-    chain.iter().rev().find(|v| v.ts <= ts).map(version_ref)
+    seen(chain, ts).map(version_ref)
 }
 
 #[cfg(test)]

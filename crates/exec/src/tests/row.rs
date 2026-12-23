@@ -9,7 +9,7 @@ use crate::testgen::{Rng, random_batch, value};
 use crate::types::array::{Dim, build};
 use crate::types::{Datum, Field, Numeric, SqlType, TypeKind};
 
-fn columns(schema: &[Field]) -> Vec<Column> {
+pub(super) fn columns(schema: &[Field]) -> Vec<Column> {
     schema
         .iter()
         .map(|f| Column::with_capacity(f.ty, 4).unwrap())

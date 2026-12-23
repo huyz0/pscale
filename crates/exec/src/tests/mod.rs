@@ -20,6 +20,7 @@ mod plan_init;
 mod plan_sql;
 mod query;
 mod row;
+mod row_prefix;
 mod run;
 mod scalar;
 mod scan;

@@ -256,6 +256,10 @@ struct Head<'a> {
 }
 
 #[derive(Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "boxed, every scan would allocate, that of one key too"
+)]
 enum Sources<'a> {
     /// Nothing is frozen: no merge, no allocation.
     One(ScanVersions<'a>),
@@ -268,12 +272,20 @@ enum Sources<'a> {
 pub struct Merged<'a>(Sources<'a>);
 
 impl<'a> Merged<'a> {
-    /// Calls `visit` for the entries left until it breaks. An entry is four words, so a long scan
-    /// is quicker so than by one [`Iterator::next`] for each.
-    pub fn visit(self, mut visit: impl FnMut(Entry<'a>) -> ControlFlow<()>) -> ControlFlow<()> {
+    /// Calls `visit` until it breaks with each key left, the value visible, `None` for a delete,
+    /// and whether there is a version visible at all. All of that fits in registers: by
+    /// [`Entry`]s a long scan spends a fifth of its time on writing and reading them back.
+    #[inline]
+    pub fn visit(
+        self,
+        mut visit: impl FnMut(&'a [u8], Option<&'a [u8]>, bool) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
         match self.0 {
-            Sources::One(mut only) => only.try_for_each(visit),
-            many @ Sources::Many(_) => Merged(many).try_for_each(&mut visit),
+            Sources::One(mut only) => only.visit(visit),
+            many @ Sources::Many(_) => Merged(many).try_for_each(|e| {
+                let value = e.visible.and_then(|v| v.value);
+                visit(e.key, value, e.visible.is_some())
+            }),
         }
     }
 }

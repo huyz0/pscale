@@ -133,12 +133,14 @@ proptest! {
         let all: Vec<_> = parts.scan_versions(as_ref(&lo), as_ref(&hi), ts(s)).collect();
         for n in 1..=all.len() + 1 {
             let mut seen = Vec::new();
-            let end = parts.scan_versions(as_ref(&lo), as_ref(&hi), ts(s)).visit(|e| {
-                seen.push(e);
+            let end = parts.scan_versions(as_ref(&lo), as_ref(&hi), ts(s)).visit(|key, value, any| {
+                seen.push((key, value, any));
                 if seen.len() == n { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
             });
             prop_assert_eq!(end.is_break(), n <= all.len());
-            prop_assert_eq!(&seen[..], &all[..n.min(all.len())]);
+            let want = all.iter().take(n);
+            let want = want.map(|e| (e.key, e.visible.and_then(|v| v.value), e.visible.is_some()));
+            prop_assert_eq!(seen, want.collect::<Vec<_>>());
         }
         let live: Vec<_> = (0..8u8)
             .filter(|k| inside(*k, &lo, &hi))

@@ -237,13 +237,14 @@ impl Engine {
         if own.peek().is_none() {
             // Nothing to merge, as nearly always.
             let mut last = None;
-            let _ = self.data.visit_versions(start, end, view.ts, |e| {
-                let step = visit(e.key, seen(&e));
+            let each = |key: &[u8], value: Option<&[u8]>, any: bool| {
+                let step = visit(key, if any { value.into() } else { Seen::Nothing });
                 if step.is_break() {
-                    last = Some(Box::from(e.key));
+                    last = Some(Box::from(key));
                 }
                 step
-            });
+            };
+            let _ = self.data.visit_versions(start, end, view.ts, each);
             return last;
         }
         let committed = self.data.scan_versions(start, end, view.ts);
