@@ -82,7 +82,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-68 | **Deadlocks across groups:** the leader where a wait has lasted `deadlock_timeout` asks group by group whom those in its way wait for; once that leads back it asks all of them again, and only if each is still in the same wait is it the victim, with `40P01` |
 | OQ-69 | **A server of several nodes:** a session runs at the leader of its database's anchor group and any other node relays it; the transaction handle has a part in each group it touches, local or over `pscale-rpc` (mutual TLS over TCP); a spread database is marked in its id, and each table lives whole in one group, the anchor's unless said otherwise |
 | OQ-71 | **What a written row costs:** everything open transactions do to a key is in one hash table, looked up once a row; a transaction's writes are a plain list, put in key order only if it scans; rows reach the engine many at a time |
-| OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time through lucene-rust's pager, once failures, revocation and announced reads are right there |
+| OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time, through a pager of pscale's own |
 
 ## Detail
 
@@ -3196,8 +3196,8 @@ lucene-rust reads a file as one slice of memory. A segment may be a gigabyte, se
 - **Whole files first.** A segment is read in one round into locked, managed memory, and its index opens on that. Commits,
   searches, seals and merges then touch memory only: none waits for the store or meets a failed read. An index that
   does not fit its database's budget is not opened, and searches scan. The simulator can run all of it.
-- **Pages next, as a part of its own,** before SQL reaches the index: larger files mapped through lucene-rust's pager over Linux
-  `userfaultfd`, fed from `pscale-cache`, so a hot page costs a plain load and a cold search reads what it needs.
+- **Pages next, as a part of its own,** before SQL reaches the index: larger files mapped over Linux `userfaultfd`, fed from `pscale-cache`, so
+  a hot page costs a plain load and a cold search reads what it needs.
 - **Sealing and merging write to RAM,** within a reservation, then to a pack: no plaintext reaches a disk. So the size of a
   merged segment is bounded by memory.
 - **The manifest holds an `IndexSet`,** encoded by `pscale-search`. The crates below carry it as bytes and the ids of the packs.
@@ -3211,19 +3211,21 @@ lucene-rust reads a file as one slice of memory. A segment may be a gigabyte, se
 - **The set holds what each segment takes of the heap** while open, by the measured formula of whoever wrote it, so it is reserved
   before the first request. Ends of rows weigh as much as versions, and their keys are only in the files.
 
-**What the paged part owes,** found by reading the pager and the search code `[code]`:
-- *Failures.* A read that fails is retried forever, or answered with zeros and a note that the caller must ask for.
-  `lucene-mvcc` does not ask. Errors must be typed, end the search in bounded time, and never reach a merge as zeros. A panic in the
-  fault's handler ends the process.
-- *Revocation.* Locked pages refuse the pager's `MADV_DONTNEED`, and it ignores the refusal; `MADV_DONTNEED_LOCKED` (Linux 5.18)
-  works. A page decrypted before a revoke must not be installed after it.
-- *Rounds.* With rows in the buffer a text search announces nothing, so each term is a chain of faults; vectors are searched a segment after
-  another; each hit's key is a fault. All segments' reads must be announced together.
-- *Commits.* Ending a version looks its key up in the sealed segments, under the writer's lock: a read per updated row
-  unless a batch's keys are fetched together.
-- *Opens.* What an open needs is not whole files: also the ends of large ones, the norms, the column of begin timestamps, and the
-  vectors' document table. They should lie together, to be read in one request.
-- *Budgets.* The pager has one budget for the process, with no share per database.
+**The paged part** (its [spec](milestones/M10/paged/SPEC.md)). Reading the pager and the search code gave its obligations, and two
+independent reviews refused two earlier shapes of it `[code]`:
+- *Only searches fault.* A slice of memory cannot say that a read failed: the pager gives zeros and a note. In a commit, a cached
+  mask or a merge those zeros would last. So keys, begin timestamps, versions and all else that commits, seals, snapshots and
+  opens read stay in memory: about 20 bytes a row in the first measurement. A merge reads its sources whole. A search that met zeros fails, and leaves nothing.
+- *The failure is a segment's,* noted before the zeros go in and cleared after they are gone, so a later search that finds them there fails too.
+  A count compared before and after a call would miss that.
+- *A page leaves by `mremap` with `MREMAP_DONTUNMAP`,* then is zeroed. Zeroing in place shows zeros to whoever reads; `MADV_DONTNEED_LOCKED` leaves the
+  plaintext in a free frame. The page goes to a place kept for it. Where the kernel chose one next to a region without pages, it made both one mapping
+  and reported no fault there any more: all of it read as zeros, without an error (Linux 6.18; `pscale-pager` has the test).
+- *The pager is pscale's.* One thread takes the kernel's messages and starts fetches; lucene-rust only learns to ask it about addresses. A fault this way, with
+  the copy of its 64 KiB, took 55 µs in the median on a busy VM; announced pages do not pay it.
+- *Whoever waits is no thread of the runtime that reads.* Otherwise one thread waits for itself.
+- *All segments' reads are announced together,* and vectors are reranked after all segments are scanned: two rounds.
+- *Keys are found in a file of `lucene-mvcc`'s own.* With two groups of postings files lucene-rust copies all of them to the heap at each open.
 
 **Evidence**
 - 50,000 rows of 50 words and a 128-dimension vector: a segment of 61 MB. An open touched 124 KB of it, a one-term BM25
@@ -3235,8 +3237,14 @@ lucene-rust reads a file as one slice of memory. A segment may be a gigabyte, se
 - The oracle of `pscale-search` found the last two rules: deleted rows came back after a merge, a seal and a reopen (seeds 154 and
   172), and new rows were lost after a move to another log (seed 642 of 1,000).
 - Two independent reviews of a first version of this decision, which had pages from the start, found the obligations above.
+- On the same kernel a page of 64 KiB left a locked mapping under `userfaultfd` by `mremap` in 15 µs, the place faulted again and took a new page;
+  `UFFDIO_MOVE` refused a locked mapping. The move took the lock off the whole mapping. Locking all of it again took 71 µs beside 2 MiB of pages, so the page is made a mapping of
+  its own first (`madvise`), and only it is locked: 95 µs a page became 25 for fetching and evicting together. A fault with its eviction takes 40 µs (`crates/pager/benches`; one busy VM, provisional).
 
 **Not chosen**
+- *Every read by pages, commits' too:* each place that keeps something it read would need its own check for zeros, in lucene-rust's readers as well.
+- *lucene-rust's pager with groups added:* it retries, reads ahead and serves faults in a signal handler, where a panic ends the process. Of what a group needs (a
+  fetch that is a future, a failure per segment, locked pages, closing) it has nothing, and opensearch-serverless runs on it.
 - *Pages from the start:* the format, the leader changes and the merges can be proved right without them, and a fault of the pager
   would hide in every failing test.
 - *lucene-rust's `CachedBlobDirectory`:* it brings its own page cache and disk tier, a second cache beside pscale's with
@@ -3247,4 +3255,5 @@ lucene-rust reads a file as one slice of memory. A segment may be a gigabyte, se
 - *Local plaintext files with `mmap`:* bytes outside the budget, and beyond any revoke (OQ-48).
 
 **Reopen if:** `userfaultfd` is forbidden on the platform pscale is offered on; or, once built, a cold search over 10 segments needs over
-three rounds to its candidates; or a fault costs over 50 µs beyond the device's read.
+two rounds to its candidates; or a fault costs over 50 µs beyond the device's read; or heads take over a tenth of the memory of
+databases that use search.
