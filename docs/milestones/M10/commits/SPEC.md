@@ -11,17 +11,21 @@ FR-I4, FR-I6 and FR-I7 (their freshness and durability), NFR-L7, NFR-C1, NFR-X2,
 
 Decision OQ-78 has the choices and their reasons.
 - **A tap on memory** (`pscale-bucket`). `Parts` gives a tap on a range of keys: first the versions its parts hold
-  after a freeze, part by part, then each commit as it is applied, with the freezes between them. A tap has a limit in bytes: past it, it
-  ends and says so. A bucket without taps pays one test per commit.
-- **The manifest carries the set** (`pscale-bucket`, `pscale-fold`): the bytes of an `IndexSet`, which these crates do not read, and
-  the packs to delete. A manifest without them is written as before, byte for byte. A log record's claim covers the pack its
-  leaders may have written, once the bucket has had an index.
+  after a freeze, part by part, then each commit as it is applied, with the freezes between them. Memory
+  refuses a tap from before the last part it let go, and one while the node lacks commits it skipped for want of a key; skipping one ends the taps there are.
+  A tap has a limit in bytes: past it, it ends and says so. A bucket without taps pays one test per commit.
+- **The manifest carries the set** (`pscale-bucket`, `pscale-fold`): the bytes of an `IndexSet`, which these crates do not read, and beside them
+  the packs it names and those to delete. A manifest without them is written as before, byte for byte. A claim covers as many packs as SSTs, a freeze's one,
+  if the manifest that settles it has a set: the log need not know. A view that is held keeps its manifest's packs as it does its SSTs.
 - **A fold brings the seals** (`pscale-fold`). Through a trait, `Indexes`, the folder asks for the pack of the frozen part it folds, and puts that
-  pack before its manifest edit, which takes the file of the rows and the seals. If there is no pack, for whatever reason, the fold goes on and
-  the indexes with commits in the part are behind.
+  pack before its manifest edit, which takes the file of the rows and the seals. Pack and seals are
+  kept until that is done: a retry sends the same bytes under the same name. If there is no pack, for whatever reason, the fold goes on and
+  the indexes with commits in the part are behind; one without gets an empty seal, open or not. The set's position is the manifest's freeze after every fold: a set where it is not is refused.
 - **A service** (`pscale-search`) implements `Indexes`. It opens an index when a search or a fold needs it, from the set and a tap, and closes it
-  after a while without use. Whoever uses it next applies what its tap holds; `Store::maintain` does so for one that
-  nobody searches. It creates, builds, merges, rebuilds and drops indexes, each by an edit of the folder's.
+  after a while without use. Whoever uses it next applies what its tap holds, one at a time, and a search waits for whoever is at it;
+  `Store::maintain` does so for one that nobody searches. It creates, builds, merges, rebuilds and drops indexes in turns between folds, each by an edit of the folder's.
+  A merge, and each turn of a build, logs a `Compact` record for its pack first. A build's packs are in the set as they are written, apart from its segments until the build is complete.
+- **A build's snapshot is in the log** before a manifest names it, as the floor of an install record, so no later leader commits at or below it. A build that another leader began is begun anew.
 - **A search waits as a scan does** (`pscale-txn`, `pscale-store`): one engine call notes the read of the index's keys for SSI and waits for commits
   on their way there at or below the snapshot. What the tap holds then is all the search has to apply.
 - **Only the leader has open indexes.** A new leader opens them from the set and its own memory.
@@ -30,13 +34,13 @@ Decision OQ-78 has the choices and their reasons.
 
 ## Acceptance criteria
 
-- AC-50: over random commits, freezes, folds and drops of memory, a tap taken at any moment gives every version of its range after its freeze exactly once and none
+- AC-50: over random commits, freezes, folds, skipped commits and drops of memory, a tap taken at any moment is refused or gives every version of its range after its freeze exactly once and none
   outside it, each part's before that part's freeze, and a key's in the order of their timestamps.
 - AC-51: a tap past its limit ends, frees what it held and says so; commits go on. Taking a tap holds the store's lock for at most 1,024 keys at a time.
 - AC-52: a manifest without indexes encodes to the bytes it did (golden). One with a set and packs reads back equal; each cut or changed byte is refused.
-- AC-53: a fold with sealed indexes makes one PUT more than one without, whatever their number, and no other request. A bucket without indexes, one whose
+- AC-53: a fold with sealed indexes, all open, makes one PUT more than one without, whatever their number, and no other request but the DELETE that a claim costs if its pack was not written. A bucket without indexes, one whose
   indexes had no commit in the part, and an idle one make none more.
-- AC-54: with a leader stopped, deposed or refused by the store before and after each request of a fold, a merge, a build and a drop: the manifest never names a pack that is not there,
+- AC-54: with a leader stopped, deposed or refused by the store before and after each request of a fold, a merge, a build and a drop: the manifest never names a pack that is not there or has other bytes than its editor wrote,
   and once the claims are settled and the wait is over, no pack is left that it does not name.
 - AC-55: a seal that fails, panics or runs out of memory leaves the fold as it would be without the index: same file, same install record. The index is behind,
   searches are refused with a reason, and it is rebuilt without anyone asking, each failed try twice as long after the last.
@@ -46,9 +50,10 @@ Decision OQ-78 has the choices and their reasons.
   three nodes, a store that fails, and a key revoked and granted again. Every search equals a scan of the same transaction: the rows with a word are equal, the neighbours are visible
   rows with exact distances. At most 20% of searches are refused, and at the end every index answers.
 - AC-58: each planted fault is found by AC-50's to AC-57's tests: a commit that skips the tap, a freeze marked before the commits it covers, a set edited before the pack is there,
-  a build that starts from a snapshot with a commit still on its way below it, a search that does not wait, and an index used on after its tap ended.
+  a build that starts from a snapshot with a commit still on its way below it, a search that does not wait for commits or for another that applies them, an index used on after its tap ended,
+  a tap from before the last part let go, a build on a node that skipped a commit, a build's snapshot that the log lacks, and a claim settled without a look at the packs named.
 - AC-59: under SERIALIZABLE, write skew through a search is refused as through a scan of the table.
-- AC-60: a commit to a table without an index costs at most 1% more instructions than before. One to a table with an index costs at most the copy of its rows: no wait,
+- AC-60: a commit to a table without an index costs at most 1% more instructions than before. One to a table with an index costs at most 15% more, for the copy of its rows: no wait,
   no analysis, no request. Measured with callgrind on `benches/engine.rs`.
 - AC-61: applying keeps up: over 200,000 rows of 50 words, commits with an index and the work that indexes them take together at most as much CPU as Postgres 17 takes for the same rows with a GIN index; the goal is half.
 - AC-62: opening an index of 200,000 rows whose segments are on NVMe, with 64 MiB of commits in memory, takes less CPU than those commits took to index live.
@@ -71,7 +76,7 @@ Decision OQ-78 has the choices and their reasons.
 | Fold, with commits to indexed tables | 1 more | 0; an index not open: its heads, if not on NVMe | 1 more |
 | Merge | 1 and a manifest write | sources not on NVMe | 2 |
 | Create, drop | a manifest write | 0 | 1 |
-| Build | 1 for each 64 MiB of segments, and a manifest write | the rows' blocks | per chunk |
+| Build | 1 and a manifest write for each turn, of 16 MiB of rows | the rows' blocks | per turn |
 | Commit, search of an open index, idle | 0 | as the paged part says | |
 
 A pack is deleted once, with the SSTs. LIST is never used.
@@ -86,6 +91,7 @@ A pack is deleted once, with the SSTs. LIST is never used.
 - *Leader changes are slow with large memory:* the first search after one indexes up to `storage.fold_bytes`. AC-62 measures it. Followers with open
   indexes are the remedy, once zone replicas exist.
 - *A rebuild reads the whole table* where a fold's file would do. How often seals fail decides (OQ-78).
+- *A long merge or turn of a build holds up the bucket's folds,* as a compaction does. Both are bounded by bytes.
 - *The manifest grows by up to 4 MiB.* It is written at each fold; a bucket with many small indexes pays for them there.
 
 ## Tasks

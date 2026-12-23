@@ -3745,7 +3745,9 @@ the commits, when, and what happens after a restart, a new leader or a failed se
 **Decision**
 - **A tap on the bucket's memory.** Memory has every commit since the last fold the manifest has, on the leader and on every follower, by the same
   code live and in replay. The manifest has the index's segments up to that very fold. So "open the segments, then take what memory holds, then
-  every commit as it is applied" is whole at any moment, and there is no second way to read the log. The tap copies the rows of its
+  every commit as it is applied" is whole, and there is no second way to read the log. That holds only if no fold came between reading the set and
+  taking the tap: memory remembers the last freeze it let go and refuses a tap from before it, and the opener begins again with the newer set. It also refuses
+  one while the node lacks commits that it skipped because their key was revoked. The tap copies the rows of its
   range under the store's lock; all else is done outside it.
 - **Whoever needs the index applies.** A commit leaves its rows in the tap. A search first waits, in one engine call, for the commits it must see, as a
   scan does, then applies what the tap holds. So no thread belongs to an index, and freshness needs no signal. The
@@ -3754,15 +3756,19 @@ the commits, when, and what happens after a restart, a new leader or a failed se
 - **The active part is copied in pieces,** up to 1,024 keys for each time the lock is held. Commits go on in between and land in the tap; at the end
   the versions that the tap has too are left out of the copy, so each comes once.
 - **A build reads at a snapshot taken between two folds,** by the folder, which alone writes the manifest. All commits after the snapshot are then in
-  memory, so the new index's position is the last fold's.
+  memory, so the new index's position is the last fold's. An index ignores commits at or below that snapshot, and a new leader's clock may be behind the old one's. So an
+  install record, whose floor every later clock starts above, is applied before a manifest names the snapshot.
+- **Builds and merges take turns with folds,** in the folder, as compactions do. A turn of a build reads 16 MiB of rows and has a pack of its own, which the
+  manifest names at once: otherwise the next settled claim would delete it.
+- **A pack is kept in memory until the manifest has it,** as a fold's SST is. Sealed again, it would be other bytes under the same key and name.
 - **Rows of a build count as written at the build's snapshot,** not at their own timestamps: no search below it may use the index, so nobody can tell.
 - **Only the leader opens indexes.** Followers would index every commit twice more, for searches that they may not answer. The first search after a change of leader
   pays for the memory's commits.
 - **Behind means built again.** The design would catch up from the fold's SSTs. It needs a reader of all versions of one L0 file, and care when a compaction replaces it, for something that happens
   only if a seal fails. Until that is seen to matter, the index is built anew, after a wait that doubles.
-- **The manifest carries the set as bytes** and names packs to delete itself. It stays in its first format while a bucket never had an index.
+- **The manifest carries the set as bytes,** and beside them the packs it names and those to delete, so the crates below settle claims without reading a set. It stays in its first format while a bucket never had an index.
 
-**Evidence** `[code]`: `Parts` applies each commit by one of two functions and cuts at one; the folder trims memory only for a manifest it has shown; a scan waits for commits by
+**Evidence** `[code]`; an independent review of a first version found the refusals of a tap, the floor of a build's snapshot and the list of packs missing. `Parts` applies each commit by one of two functions and cuts at one; the folder trims memory only for a manifest it has shown; a scan waits for commits by
 `committing_in`, and `note_range` tells SSI. `lucene-mvcc` leaves out a commit it has and takes commits of different keys in any order.
 
 **Not chosen**
