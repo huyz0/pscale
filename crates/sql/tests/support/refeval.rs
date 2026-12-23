@@ -409,8 +409,9 @@ impl Eval<'_, '_> {
                     for (lk, rk) in keys {
                         let a = me.eval(lk, &row[..lw])?;
                         let b = me.eval(rk, &row[lw..])?;
-                        if a.is_null() || b.is_null() || ops::cmp(&a, &b) != Ordering::Equal {
-                            return Ok(false);
+                        let null = a.is_null() || b.is_null();
+                        if null || ops::cmp(&a, &b) != Ordering::Equal {
+                            return Ok(null && *kind == JoinKind::NotIn);
                         }
                     }
                     me.keep(residual.as_ref(), row)
@@ -476,7 +477,7 @@ impl Eval<'_, '_> {
                     hit = true;
                     match kind {
                         JoinKind::Inner | JoinKind::Left => out.push(row),
-                        JoinKind::Semi | JoinKind::Anti => break,
+                        _ => break,
                     }
                 }
             }
@@ -489,7 +490,7 @@ impl Eval<'_, '_> {
                     );
                 }
                 JoinKind::Semi if hit => out.push(l),
-                JoinKind::Anti if !hit => out.push(l),
+                JoinKind::Anti | JoinKind::NotIn if !hit => out.push(l),
                 _ => {}
             }
         }

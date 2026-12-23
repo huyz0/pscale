@@ -212,7 +212,7 @@ impl Join {
         self.tail = 0;
         self.tried.clear();
         self.open.clear();
-        if matches!(self.kind, JoinKind::Semi | JoinKind::Anti) {
+        if self.kind.narrows() {
             for i in 0..self.rows.len() {
                 let c = self.first(i);
                 self.tried.push(c);
@@ -233,7 +233,7 @@ impl Join {
 
     /// Makes `out` a batch of no rows, once the right side is read.
     fn nothing(&mut self, out: &mut Batch) -> Result<()> {
-        if matches!(self.kind, JoinKind::Semi | JoinKind::Anti) {
+        if self.kind.narrows() {
             std::mem::swap(out, &mut self.probe);
             out.sel = Some(Vec::new());
             return Ok(());
@@ -392,6 +392,11 @@ impl Operator for Join {
                 {
                     return Ok(false);
                 }
+                if self.build.rows == 0 && self.kind == JoinKind::NotIn && !self.build.null {
+                    // Nothing to compare with: the keys are not computed.
+                    std::mem::swap(out, &mut self.probe);
+                    return Ok(true);
+                }
                 self.start(cx)?;
             }
             match self.kind {
@@ -418,7 +423,7 @@ impl Operator for Join {
                     self.nothing(out)?;
                     return Ok(true);
                 }
-                JoinKind::Semi | JoinKind::Anti => {
+                JoinKind::Semi | JoinKind::Anti | JoinKind::NotIn => {
                     while self.tries() {
                         cx.check()?;
                         let mut b = std::mem::replace(&mut self.scratch, Batch::empty());
@@ -435,10 +440,11 @@ impl Operator for Join {
                     }
                     let want = self.kind == JoinKind::Semi;
                     self.sel.clear();
-                    for &l in &self.rows {
-                        if self.matched[l as usize] == want {
-                            self.sel.push(l);
-                        }
+                    let rows = self.rows.iter().copied();
+                    self.sel
+                        .extend(rows.filter(|&l| self.matched[l as usize] == want));
+                    if self.kind == JoinKind::NotIn {
+                        self.certain();
                     }
                     self.probing = false;
                     self.pending = self.held.take();

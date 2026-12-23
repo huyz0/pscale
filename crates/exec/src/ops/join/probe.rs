@@ -7,6 +7,17 @@ use crate::batch::BATCH_ROWS;
 use crate::ops::{OUT_ROWS, hash};
 
 impl Join {
+    /// Of the rows selected, which match none of the right's, leaves those of `NOT IN`: a null key
+    /// on either side may be equal to any.
+    pub(super) fn certain(&mut self) {
+        let mut sel = std::mem::take(&mut self.sel);
+        match self.build.null {
+            true => sel.clear(),
+            false => sel.retain(|&l| self.pkey(0).is_valid(l as usize)),
+        }
+        self.sel = sel;
+    }
+
     /// The end of the candidates of the left row at `rows[i]`: its slot's
     /// last position plus one, or, for a nested loop, the right row count.
     fn end(&self, i: usize) -> u32 {

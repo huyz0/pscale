@@ -2,7 +2,7 @@
 //! one side with an expression over the other, as Postgres's `hash_inner_and_outer` finds them.
 //! What is left of the condition is tested on the pairs with equal keys.
 
-use pscale_exec::expr::{BinaryOp, Expr as X};
+use pscale_exec::expr::{BinaryOp, Expr as X, UnaryOp};
 use pscale_exec::plan::{JoinKind, PhysicalPlan as P};
 use pscale_exec::types::{Field, TypeKind};
 
@@ -76,6 +76,18 @@ fn keys_of(e: &X, both: &[Field], width: usize) -> Option<(X, X)> {
     alike(kinds.0, kinds.1).then_some((l, r))
 }
 
+/// `a = b` of `(a = b) IS NOT FALSE`, the condition that `a NOT IN (SELECT b ..)` is an anti
+/// join on.
+fn not_in(pred: &X) -> Option<&X> {
+    match pred {
+        X::Unary {
+            op: UnaryOp::IsNotFalse,
+            arg,
+        } => Some(arg),
+        _ => None,
+    }
+}
+
 /// A nested-loop join whose condition equates a value of each side, as a hash join.
 pub(super) fn hashed(p: P) -> P {
     let P::NestedLoopJoin {
@@ -89,14 +101,27 @@ pub(super) fn hashed(p: P) -> P {
     };
     let parts = conjuncts(pred);
     let (mut keys, mut used) = (Vec::new(), Vec::new());
+    let (mut both, mut width) = (Vec::<Field>::new(), 0);
     if let (Ok(l), Ok(r)) = (left.schema(), right.schema()) {
-        let both: Vec<Field> = l.iter().chain(r.iter()).cloned().collect();
-        for (i, e) in parts.iter().enumerate() {
-            if let Some(k) = keys_of(e, &both, l.len()) {
-                keys.push(k);
-                used.push(i);
-            }
+        width = l.len();
+        both.extend(l.iter().chain(r.iter()).cloned());
+    }
+    for (i, e) in parts.iter().enumerate() {
+        if let Some(k) = keys_of(e, &both, width) {
+            keys.push(k);
+            used.push(i);
         }
+    }
+    if let (JoinKind::Anti, [only]) = (kind, &parts[..])
+        && let Some(k) = not_in(only).and_then(|e| keys_of(e, &both, width))
+    {
+        return P::HashJoin {
+            left,
+            right,
+            kind: JoinKind::NotIn,
+            keys: vec![k],
+            residual: None,
+        };
     }
     if keys.is_empty() {
         return P::NestedLoopJoin {

@@ -354,7 +354,7 @@ fn twelve_relation_join_plans_every_join() {
 }
 
 #[test]
-fn not_in_hashes_only_when_both_sides_are_never_null() {
+fn not_in_is_a_plain_anti_join_only_when_both_sides_are_never_null() {
     let p = body(
         "select a from t where a not in (select p from k)",
         PlanSettings::default(),
@@ -378,8 +378,8 @@ fn not_in_hashes_only_when_both_sides_are_never_null() {
         assert!(
             matches!(
                 &p,
-                P::NestedLoopJoin {
-                    kind: JoinKind::Anti,
+                P::HashJoin {
+                    kind: JoinKind::NotIn,
                     ..
                 }
             ),

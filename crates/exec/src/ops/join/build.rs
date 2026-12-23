@@ -27,6 +27,8 @@ pub(super) struct Build {
     pub(super) order: Vec<u32>,
     pub(super) hashes: Vec<u64>,
     pub(super) rows: usize,
+    /// Whether a row was left out for a null key.
+    pub(super) null: bool,
 }
 
 impl Join {
@@ -53,6 +55,7 @@ impl Join {
                     kept.push(i as u32);
                 }
             });
+            b.null |= kept.len() < sel.len();
             if kept.is_empty() {
                 continue;
             }

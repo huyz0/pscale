@@ -223,7 +223,7 @@ fn join(
     if let Some(e) = extra {
         e.visit(&mut |x| correlated |= matches!(x, Expr::Column(i) if *i < ls.len()));
     }
-    if !correlated && matches!(kind, JoinKind::Semi | JoinKind::Anti) && !ls.is_empty() {
+    if !correlated && kind.narrows() && !ls.is_empty() {
         on.push("(l0 IS NOT DISTINCT FROM l0)".to_string());
     }
     let cond = if on.is_empty() {
@@ -244,7 +244,7 @@ fn join(
     let (l, r) = (side(left, &ls, "l")?, side(right, &rs, "r")?);
     let out = match kind {
         JoinKind::Inner | JoinKind::Left => &both[..],
-        JoinKind::Semi | JoinKind::Anti => &both[..ls.len()],
+        JoinKind::Semi | JoinKind::Anti | JoinKind::NotIn => &both[..ls.len()],
     };
     let cols: Vec<String> = out
         .iter()
@@ -261,6 +261,10 @@ fn join(
         JoinKind::Anti => {
             format!("{select} FROM {l} l WHERE NOT EXISTS (SELECT 1 FROM {r} r WHERE {cond})")
         }
+        // No row of the right may make the keys' equality true or null.
+        JoinKind::NotIn => format!(
+            "{select} FROM {l} l WHERE NOT EXISTS (SELECT 1 FROM {r} r WHERE ({cond}) IS NOT FALSE)"
+        ),
     })
 }
 

@@ -4007,3 +4007,13 @@ select interval '1.', interval '.5', interval '1. day', interval '.5 day'
 select to_timestamp('5', 'US'), to_timestamp('.5', '.US'), to_timestamp('123456', 'US'), to_timestamp('12', 'MS')
 --# rows
 select to_date('20240229', 'YYYYMMDD'), to_date('2024229', 'YYYYMMDD'), to_date('202402', 'YYYYMMDD'), to_date('2024 7', 'IYYY IW')
+--# rows
+select x from (values (1), (2), (null), (4)) l (x) where x not in (select y from (values (2), (3)) r (y)) order by x
+--# rows
+select x from (values (1), (2), (null), (4)) l (x) where x not in (select y from (values (2), (null)) r (y)) order by x
+--# rows
+select x from (values (1), (2), (null), (4)) l (x) where x not in (select y from (values (2), (null)) r (y) where y > 5) order by x
+--# rows
+select x, z from (values (1, 1), (2, 1), (null, 2), (4, 2), (null, 3)) l (x, z) where x not in (select y from (values (1, 1), (5, 2)) r (y, w) where w = z) order by x, z
+--# rows
+select x from (values (1), (0)) l (x) where 1 / x not in (select y from (values (2), (null)) r (y) where y > 5) order by x

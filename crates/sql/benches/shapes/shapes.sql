@@ -182,6 +182,6 @@ json_build|SELECT json_build_object('id', id, 'few', few, 'price', price, 'at', 
 jsonb_agg_group|SELECT few, jsonb_agg(many) FROM facts GROUP BY few
 jsonb_pretty|SELECT jsonb_pretty(b) FROM small
 not_in|SELECT count(*) FROM facts WHERE many NOT IN (SELECT c4 FROM wide WHERE c4 IS NOT NULL)
-not_in_small|SELECT count(*) FROM facts WHERE half NOT IN (SELECT c1 FROM wide WHERE c0 < 500)
+not_in_small|SELECT count(*) FROM facts WHERE half NOT IN (SELECT c1 FROM wide WHERE c0 + 0 < 500)
 join_expr|SELECT count(*) FROM strings a JOIN strings b ON lower(a.email) = lower(b.email)
 join_varchar|SELECT count(*) FROM strings a JOIN strings b ON a.email::varchar = b.email

@@ -10,6 +10,7 @@ mod expr;
 mod join;
 mod join_gate;
 mod late;
+mod not_in;
 mod numeric;
 mod ops;
 mod plan;
