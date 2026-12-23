@@ -321,21 +321,26 @@ impl Store {
     /// Hands `id`'s commit to the log and, if nobody flushes, flushes it, all in one hold of the
     /// lock but for the disk's part.
     ///
-    /// With `others`, the parts of other groups in a database, theirs too.
+    /// With `others`, the parts of other groups in a database, theirs too. None, and nothing is done,
+    /// while one in doubt writes the same key without a lock ([`pscale_txn::Engine::meets_doubt`]).
     pub(crate) fn commit(
         &self,
         id: TxnId,
         waiter: &Waiter,
-        others: Option<(u64, Vec<Branch>)>,
-    ) -> Result<Committing, StoreError> {
+        others: &mut Option<(u64, Vec<Branch>)>,
+    ) -> Result<Option<Committing>, StoreError> {
         let mut g = self.lock();
         let s = &mut *g;
         if s.stopped {
             return Err(StoreError::Stopped);
         }
         self.keep_time(s);
-        self.all.clock.tell(&mut s.groups[self.at].replica);
-        let c = s.of(self.at, |r, node, host| match others {
+        let r = &mut s.groups[self.at].replica;
+        self.all.clock.tell(r);
+        if r.engine().is_some_and(|e| e.meets_doubt(id)) {
+            return Ok(None);
+        }
+        let c = s.of(self.at, |r, node, host| match others.take() {
             None => r.commit(id, node, host),
             Some((db, o)) => {
                 let goes_on = r.commit_with(id, db, o, node, host)?;
@@ -351,7 +356,7 @@ impl Store {
         s.settle(self.at);
         s.carry();
         let ended = match c? {
-            Commit::Pending(_) => return Ok(self.settled(g, waiter)),
+            Commit::Pending(_) => return Ok(Some(self.settled(g, waiter))),
             Commit::RolledBack => Ended::RolledBack,
             Commit::Done(_) => Ended::Committed,
         };
@@ -359,7 +364,7 @@ impl Store {
         if !s.flushing {
             s.hand_over();
         }
-        Ok(Committing::Done(Ok(ended)))
+        Ok(Some(Committing::Done(Ok(ended))))
     }
 
     /// The outcome of the commit that `waiter` waits for, flushing the log if nobody does.

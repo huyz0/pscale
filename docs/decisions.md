@@ -3150,8 +3150,8 @@ session run, and how do a database's tables come to lie in several groups?
 - **Whoever reads the newest catalog waits for a prepared writer of it.** With a table's lock in one group and its
   catalog rows in another, the lock can be free while the rows are still in doubt: a writer would miss an index
   just built, and a new leader's id counter a table just created. The version row has no lock at all, so a
-  definition's `COMMIT` waits first until nobody in doubt writes it; two that meet in the instant after that
-  wait get `40001` for one of them. A failure instead of the wait made a session's `DROP TABLE` right after its own
+  definition's `COMMIT` waits first until nobody in doubt writes it, and asks again in the same hold of the lock that
+  commits: two that had waited for the same outcome met there, and one got `40001` `[test]`. A failure instead of the wait made a session's `DROP TABLE` right after its own
   `CREATE TABLE` fail one time in three.
 - **Leaders move only by failure for now.** Planned moves that abort nothing (OQ-28, FR-X2) come with handover.
 - **The clock's error bound is an option,** `--clock-error`, which the operator vouches for, as CockroachDB's

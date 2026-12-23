@@ -367,3 +367,30 @@ fn a_wait_given_up_holds_up_nobody() {
         assert_eq!(w.until(lock(&third, 2)).await, Ok(()));
     });
 }
+
+/// Nobody locks the row that names the catalog's version. Whoever writes it while another commit that did
+/// is in doubt waits for that one's outcome.
+#[test]
+fn a_commit_waits_for_one_in_doubt_that_wrote_the_same_key() {
+    run(async {
+        let (mut w, leaders) = apart(3);
+        let all = [1u8, 2, 3].map(|_| begin(&w, leaders[0], ReadCommitted));
+        for (n, t) in (0u8..).zip(&all) {
+            let write = async {
+                t.view().unwrap();
+                t.write(&key(1, "version"), Some(&[n])).unwrap();
+                // Two of them commit in two groups, the last in one.
+                let at = t.at(2).await.unwrap();
+                match n {
+                    2 => at.read_latest(&key(2, [n]), |_| ()).await,
+                    _ => at.write(&key(2, [n]), Some(&[n])).await,
+                }
+            };
+            w.until(write).await.unwrap();
+        }
+        let [a, b, c] = &all;
+        let ended = async { tokio::join!(a.commit(), b.commit(), c.commit()) };
+        let whole = Ok(Ended::Committed);
+        assert_eq!(w.until(ended).await, (whole, whole, whole));
+    });
+}
