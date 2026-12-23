@@ -84,7 +84,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-70 | **One query on several cores:** it starts on its own thread; after about a millisecond, and only while cores are idle, its scan is cut into parts that **helper threads** take, one for each core but one, in the lowest scheduling class; a helper gives its core back after any batch, and cores are kept for short statements while those come and go. The answer is that of one thread |
 | OQ-71 | **What a written row costs:** everything open transactions do to a key is in one hash table, looked up once a row; a transaction's writes are a plain list, put in key order only if it scans; rows reach the engine many at a time |
 | OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time, through a pager of pscale's own |
-| OQ-73 | **How far a row is read:** rows are put side by side up to the last wanted column and read a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
+| OQ-73 | **How far a row is read:** rows are read where the store holds them, up to the last wanted column and a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
 
 ## Detail
 
@@ -3411,10 +3411,13 @@ databases that use search.
 **Decision**
 - **One benchmark over many shapes:** `crates/sql/benches/shapes`, some 180 statements over tables narrow and wide,
   with few and many nulls, skew, long strings, UTF-8 and documents of three sizes, against the same rows in Postgres
-  (`scripts/shapes-vs-pg.sh`). Its source hands rows out in chunks of 64 KiB, as the store does.
-- **Rows are read a column at a time** (`row/block.rs`). The rows of a batch, at most 256 KiB, are copied next to each other
-  up to the last wanted column, with the place of each wanted value; a column is then one loop over places. Strings go
-  straight to where their column keeps them, and all of a batch are checked as UTF-8 at once.
+  (`scripts/shapes-vs-pg.sh`). Its source lends 64 KiB of rows at a time, as the store does.
+- **Rows are read where they are** (`RowCursor::rows`). A cursor lends slices of a batch of rows that stay until it is asked again;
+  how much it pins for that is its own to bound (the store: 16 pages, 64 KiB of rows). A cursor that merges, or looks a row up for each
+  index entry, has one row at a time (`RowCursor::lends`); up to 256 KiB of those are copied next to each other.
+- **They are read a column at a time** (`row/block.rs`). Each row is walked once up to its last wanted column, which notes the place
+  of each wanted value; a column is then one loop over places. Strings that are wanted of every row are copied in the
+  walk to where their column keeps them, and all of a batch are checked as UTF-8 at once.
 - **The columns that decide come first** (`row/late.rs`). Where a filter leaves enough columns behind it, a row is walked
   only as far as the filter reads and put aside; the rest is read of the rows it keeps. While a filter
   keeps most rows, each is walked once.
@@ -3449,8 +3452,10 @@ databases that use search.
 **Not chosen**
 - *Prefetching the next rows of a scan:* they are in the cache already, as the store copies them out of its pages. It needed
   `unsafe` and gained nothing.
+- *Rows as ranges of a page instead of slices:* half the size, but every reader has to know of pages, and no
+  query was faster.
+- *Copying long strings after the walk, by place:* a second pass over rows that have left the cache; slower than one copy in the walk.
 - *Always reading the filter's columns first:* under 12 narrow columns the second walk costs more than it saves.
 - *A sort's cut-off through expressions:* it would hide errors that Postgres raises.
 
-**Reopen if:** the store hands out batches of rows that stay where they are, which would save the copy into the block, now the largest single
-part of most scans.
+**Reopen if:** REOPEN

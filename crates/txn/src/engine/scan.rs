@@ -4,7 +4,7 @@
 use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
 
-use pscale_bucket::{Chunk, View as Files};
+use pscale_bucket::{Chunk, Entry, View as Files};
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 
@@ -233,11 +233,21 @@ impl Engine {
         mut visit: impl FnMut(&[u8], Seen<'_>) -> ControlFlow<()>,
     ) -> Option<Box<[u8]>> {
         let txn = &self.txns[&id];
-        let committed = self.data.scan_versions(start, end, view.ts);
-        let mut committed = committed
-            .map(|e| (e.key, e.visible.map_or(Seen::Nothing, |v| v.value.into())))
-            .peekable();
         let mut own = txn.writes.range(start, end, view.mark).peekable();
+        if own.peek().is_none() {
+            // Nothing to merge, as nearly always.
+            let mut last = None;
+            let _ = self.data.visit_versions(start, end, view.ts, |e| {
+                let step = visit(e.key, seen(&e));
+                if step.is_break() {
+                    last = Some(Box::from(e.key));
+                }
+                step
+            });
+            return last;
+        }
+        let committed = self.data.scan_versions(start, end, view.ts);
+        let mut committed = committed.map(|e| (e.key, seen(&e))).peekable();
         loop {
             let take_own = match (committed.peek(), own.peek()) {
                 (None, None) => return None,
@@ -274,6 +284,10 @@ impl<'a> From<Option<&'a [u8]>> for Seen<'a> {
     fn from(v: Option<&'a [u8]>) -> Self {
         v.map_or(Seen::Deleted, Seen::Live)
     }
+}
+
+fn seen<'a>(e: &Entry<'a>) -> Seen<'a> {
+    e.visible.map_or(Seen::Nothing, |v| v.value.into())
 }
 
 /// Passes on the rows that exist.

@@ -308,8 +308,7 @@ impl RowCursor for Rows {
             // The rest of the chunk as well.
             let end = self.0.chunk.len().min(first.saturating_add(max));
             self.0.next = end;
-            let chunk = &self.0.chunk;
-            rows.extend((first..end).map(|i| chunk.row(i).1));
+            self.0.chunk.values(first..end, rows);
         }
         Ok(())
     }

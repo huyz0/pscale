@@ -61,6 +61,10 @@ fn a_chunk_lends_long_values_and_lets_go_of_them() {
         for (i, (page, at)) in rows.iter().enumerate() {
             assert_eq!(c.row(i), (&[i as u8, 7][..], &page[at.clone()]));
         }
+        let mut values = vec![];
+        c.values(1..rows.len(), &mut values);
+        assert!((1..rows.len()).all(|i| values[i - 1] == c.row(i).1));
+        assert_eq!(values.len(), rows.len() - 1);
         assert_eq!(c.held(), 10 + 63 + lent);
     };
     // Both pages, whatever its rows take of them.

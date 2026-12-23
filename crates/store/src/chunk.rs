@@ -120,6 +120,17 @@ impl Chunk {
         )
     }
 
+    /// Adds the values of the rows in `range` to `out`.
+    pub fn values<'a>(&'a self, range: Range<usize>, out: &mut Vec<&'a [u8]>) {
+        out.extend(self.rows[range].iter().map(|r| {
+            let from = match r.page {
+                COPIED => &self.data[..],
+                page => &self.pages[page as usize],
+            };
+            &from[r.value.0 as usize..r.value.1 as usize]
+        }));
+    }
+
     /// Whether the scan has rows after these.
     pub fn more(&self) -> bool {
         self.at == At::Middle
