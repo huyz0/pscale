@@ -3459,6 +3459,7 @@ databases that use search.
 - Through the server, 27 of the scans, filters, `LIKE`s, aggregates and sorts, 200,000 rows a table, one thread, `psql` timing.
   Rows in memory: 15 were slower than Postgres before and 3 are now (1% of narrow rows 0.77, a sum over a small `jsonb` field 0.90, 1% of 40-column rows
   0.95); the median went from 0.99 to 1.44. Rows in files: 5 before and 2 now, median 1.35 and 1.47.
+  While three clients update rows, a scan takes 55 ms instead of 76 (median of three rounds), for 2% to 7% fewer updates a second beside it.
 
 **Not chosen**
 - *Prefetching the next rows in the executor:* they are in the cache already where the store copied them, and the processor
