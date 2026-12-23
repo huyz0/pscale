@@ -2711,6 +2711,15 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   and the SQL/JSON constructors and predicates (`JSON_OBJECT(...)`, `JSON_ARRAY`, `JSON_SCALAR`, `IS
   JSON`) are `0A000`: they are syntax over the functions that are here, new in Postgres 16 and 17, and
   little used by programs that also run on older servers.
+- **A query asks its server through a trait** (`Host` in `scalar/session.rs`): `current_setting`,
+  `set_config`, `pg_sleep`, `version`. The session lends a query its settings before each step and takes
+  back what became of them after, so that a rollback undoes them as it does `SET`. What the query itself
+  prints and parses follows the settings it began with, where Postgres follows each at once. A query
+  that calls `set_config` or `pg_sleep` in its select list computes one row at a time, in the list's
+  order, and never again after an error; each is its own batch, so a `LIMIT` stops it in time. One
+  that sleeps keeps a thread, so 256 of a node may at once, and the next fails with `53000`.
+- **`uuidv7` is Postgres 18's** (FR-T3): milliseconds, then 12 bits of the fraction, so that those of a
+  session ascend whatever its clock does. `uuid_extract_timestamp` stays 17's, which reads version 1 only.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.
@@ -2720,6 +2729,24 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   by Postgres's own rules, down to its estimates in `double precision`. An integer power is exact where it fits. The digits differ from
   Postgres's only where the exact value is within some 1e-8 of the middle between two answers: here it is nearly always the
   nearer one, there now and then the other.
+- **A choice is computed by the batch** (`eval/choose.rs`): `CASE`, `COALESCE`, `NULLIF`, `GREATEST` and
+  `LEAST` evaluate each of their expressions once, over the rows for which Postgres would, and merge the
+  answers. `GREATEST` and `LEAST` are an expression of their own, as in Postgres, since no function takes
+  arguments of any one type. One of a type without an order (`json`) is refused when planned, even in a branch
+  that constants rule out, which Postgres lets pass.
+- **Unicode normal forms come from the crate `unicode-normalization`, and what is assigned from a table**
+  recorded from Postgres 17, whose Unicode is 15.1: the crate knows later characters, and one that 15.1 has
+  not assigned is left as it is.
+- **An aggregate `WITHIN GROUP` does not sort its groups.** A percentile is found by selection, which takes
+  time in proportion to the group; an array of more than eight sorts it once. A rank counts the rows
+  before the one asked about. Only `mode` and `dense_rank` sort, a group at a time. The direct arguments
+  are expressions over the group's keys, evaluated when the groups are done, so what a query refuses for
+  reading an ungrouped column cannot be planned. Over 1M rows in 1,000 groups, against Postgres 17.12
+  without its JIT: `percentile_cont` 82 ms and 561, `percentile_disc` of text 171 and 741, `mode` 104 and 506,
+  `rank` 114 and 1,077, `dense_rank` 197 and 582 `[measured: provisional]`.
+- **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
+  plan and runs with the query, under the query's budget. Values kept while a call's other arguments
+  are computed count against that budget, and a string is counted before it is written.
 
 **Evidence**
 - Postgres 17's `pg_proc` has over 3,000 rows `[code]`. An enum variant per function, as the first ten

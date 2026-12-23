@@ -87,7 +87,7 @@ fn float_key(x: f64) -> u64 {
 
 /// What the `u64` of a value says about its order.
 #[derive(Clone, Copy, PartialEq)]
-enum Normal {
+pub(super) enum Normal {
     /// Nothing: its type has none.
     None,
     /// The order of two that differ.
@@ -112,7 +112,7 @@ fn string_key(b: &[u8]) -> u64 {
 
 /// Fills `out` with a `u64` for each of `rows`, whose unsigned order is the
 /// values' order.
-fn normalized(
+pub(super) fn normalized(
     c: &Column,
     n: usize,
     descending: bool,

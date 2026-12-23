@@ -81,11 +81,12 @@ pub fn plan(p: &PhysicalPlan) -> Result<String> {
             aggs,
         } => {
             let s = names(&input.schema()?, "c");
-            let keys: Vec<String> = group_by.iter().map(|(e, _)| expr(e, &s, &[])).collect();
+            let by: Vec<_> = group_by.iter().map(|(e, _)| e.clone()).collect();
+            let keys: Vec<String> = by.iter().map(|e| expr(e, &s, &[])).collect();
             let cols: Vec<String> = keys
                 .iter()
                 .cloned()
-                .chain(aggs.iter().map(|(a, _)| agg(a, &s)))
+                .chain(aggs.iter().map(|(a, _)| agg(a, &s, &by)))
                 .enumerate()
                 .map(|(k, c)| format!("{c} AS c{k}"))
                 .collect();

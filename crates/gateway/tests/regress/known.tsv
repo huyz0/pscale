@@ -7,6 +7,7 @@ aggregates:171	the child tables were refused (INHERITS)
 aggregates:315	an aggregate of the outer query inside a subquery is not bound yet
 aggregates:327	an aggregate of the outer query inside a subquery is not bound yet: another message
 aggregates:329	an aggregate of the outer query inside a subquery is not bound yet: another message
+aggregates:346	the groups come in another order, which the statement does not ask for
 create_index:503	a refused function creates the table
 create_index:597	the schema that search_path names was refused
 create_index:599	the schema on its search path was refused

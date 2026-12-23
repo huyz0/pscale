@@ -16,7 +16,7 @@ pscale-sql = { path = "../sql" }
 pscale-store = { path = "../store" }
 pscale-txn = { path = "../txn" }
 pscale-wire = { path = "../wire" }
-tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync"] }
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time"] }
 
 [dev-dependencies]
 bytes = "1.11"

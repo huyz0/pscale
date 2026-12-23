@@ -43,6 +43,15 @@ quote_ident|quote_ident(w)|w
 md5|md5(t)|t
 sha256|sha256(b)|b
 encode|encode(b, '\''base64'\'')|b
+case_int|case when i < 50000 then i else 0 end|i
+case_text|case when i < 50000 then t else w end|t
+case_of|case i % 4 when 0 then '\''a'\'' when 1 then '\''b'\'' when 2 then '\''c'\'' else '\''d'\'' end|i
+coalesce|coalesce(nullif(i, 5), 0)|i
+greatest|greatest(i, 50000)|i
+greatest_float|greatest(f, 500)|f
+greatest_text|greatest(t, w)|t
+join_text|t || '\''k'\''|t
+join_texts|w || t|t
 ts_pl_interval|s + v|s
 tstz_pl_day|z + interval '\''1 day'\''|z
 ts_mi|s - timestamp '\''2000-01-01'\''|s

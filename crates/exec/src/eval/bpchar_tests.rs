@@ -58,7 +58,7 @@ fn casts_equal_the_row_evaluator() {
 }
 
 /// Padding is reserved before it is written, and held as long as the
-/// column lives; by the kernel, row by row and for a constant alike.
+/// column lives; by the kernel, inside a choice and for a constant alike.
 #[test]
 fn a_padded_column_is_counted_against_the_budget() {
     let rows = 1024;
@@ -67,7 +67,7 @@ fn a_padded_column_is_counted_against_the_budget() {
     let width = 2 * FREE / rows;
     for (make, name) in [
         (Expr::col(0), "kernel"),
-        (Expr::Coalesce(vec![Expr::col(0)]), "rows"),
+        (Expr::Coalesce(vec![Expr::col(0)]), "a choice"),
         (constant, "constant"),
     ] {
         let to = |n: usize| make_cast(&make, SqlType::bpchar(n as i32));

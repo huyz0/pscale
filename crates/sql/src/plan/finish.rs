@@ -134,7 +134,15 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             finish_in(input, gated, folding)?;
             let s = schema(input)?;
             fold_named(group_by, &s, folding)?;
+            let keys = group_by.iter().map(|(e, name)| {
+                let ty = e.ty(&s).map_err(from_exec)?;
+                Ok(Field::new(name.clone(), ty, true))
+            });
+            let keys = keys.collect::<SqlResult<Vec<Field>>>()?;
             for (a, _) in aggs {
+                a.direct
+                    .iter_mut()
+                    .try_for_each(|e| fold(e, &keys, folding))?;
                 a.exprs_mut().try_for_each(|e| fold(e, &s, folding))?;
             }
             Ok(())

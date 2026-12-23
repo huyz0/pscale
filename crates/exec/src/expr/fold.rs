@@ -50,6 +50,13 @@ impl Expr {
         calls
     }
 
+    /// Whether it calls a function that [acts](crate::func::Func::acts).
+    pub(crate) fn acts(&self) -> bool {
+        let mut acts = false;
+        self.visit(&mut |e| acts |= matches!(e, Expr::Func { func, .. } if func.acts()));
+        acts
+    }
+
     /// Whether it has any.
     pub fn is_volatile(&self) -> bool {
         self.volatile_calls() > 0
@@ -189,6 +196,11 @@ impl Expr {
                     _ => Expr::Coalesce(kept),
                 }
             }
+            Expr::Extreme { greatest, args } => {
+                let args = args.iter().map(f).collect::<Result<Vec<_>>>()?;
+                let greatest = *greatest;
+                rebuild(Expr::Extreme { greatest, args }, false, ty, folding)?
+            }
             Expr::NullIf { left, right } => {
                 let (l, r) = (f(left)?, f(right)?);
                 if is_null(&l) || is_null(&r) {
@@ -234,7 +246,9 @@ fn children(e: &Expr) -> Vec<&Expr> {
             vec![arg]
         }
         Expr::Binary { left, right, .. } | Expr::NullIf { left, right } => vec![left, right],
-        Expr::Func { args, .. } | Expr::Array { args, .. } => args.iter().collect(),
+        Expr::Func { args, .. } | Expr::Array { args, .. } | Expr::Extreme { args, .. } => {
+            args.iter().collect()
+        }
         Expr::InList { arg, list, .. } => std::iter::once(&**arg).chain(list).collect(),
         _ => vec![],
     }

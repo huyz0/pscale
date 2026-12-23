@@ -7,8 +7,8 @@ mod derive;
 mod table;
 mod value;
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use pscale_sql::cache::path_bytes;
 use pscale_sql::utility::SetValue;
@@ -36,6 +36,7 @@ pub(crate) struct Saved {
 }
 
 /// A session's settings.
+#[derive(Clone)]
 pub(crate) struct Gucs {
     user: String,
     /// What `RESET` goes back to: the defaults with the startup message's settings.
@@ -44,11 +45,15 @@ pub(crate) struct Gucs {
     now: Arc<Values>,
     /// What holds once the transaction commits: without its `SET LOCAL`s.
     after: Arc<Values>,
+    /// Every custom setting named so far, in lower case: Postgres knows one for as long as the
+    /// session lasts, empty where it was only set in a transaction that is over or undone. Shared
+    /// with the copies, so that a query that fails leaves its names too.
+    named: Arc<Mutex<BTreeSet<String>>>,
     /// The settings as last told to the client, if that was after the start.
     reported: Option<Arc<Values>>,
 }
 
-fn unrecognized(name: &str) -> SqlError {
+pub(crate) fn unrecognized(name: &str) -> SqlError {
     if table::is_missing(name) {
         return SqlError::unsupported(&format!("the setting \"{}\"", name.to_ascii_lowercase()));
     }
@@ -68,9 +73,9 @@ impl Values {
         custom.chain(text).sum::<usize>() + path_bytes(&self.derived.bind.search_path)
     }
 
-    /// Itself, if it is no larger than a session's settings may be.
-    fn bounded(self) -> Result<Self, SqlError> {
-        if self.bytes() <= MAX_BYTES {
+    /// Itself, if with `more` bytes it is no larger than a session's settings may be.
+    fn bounded(self, more: usize) -> Result<Self, SqlError> {
+        if self.bytes() + more <= MAX_BYTES {
             return Ok(self);
         }
         let detail = format!("A session's settings may take {MAX_BYTES} bytes.");
@@ -124,6 +129,17 @@ fn find(name: &str) -> Option<(usize, &'static Setting)> {
         .find(|(_, s)| s.name.eq_ignore_ascii_case(name))
 }
 
+/// A setting's value in one string, as `SET` would have it: a list's entries.
+fn parts(name: &str, new: &str) -> Result<Vec<SetValue>, SqlError> {
+    let list = matches!(find(name), Some((_, s)) if s.kind.is_list());
+    if !list {
+        return Ok(vec![SetValue::Text(new.to_string())]);
+    }
+    let all = value::split_list(new)
+        .ok_or_else(|| value::invalid(name, new).with_detail("List syntax is invalid."))?;
+    Ok(all.into_iter().map(SetValue::Text).collect())
+}
+
 fn cannot_change(s: &Setting, more: &str) -> SqlError {
     SqlError::new(
         SqlState(*b"55P02"),
@@ -151,6 +167,7 @@ impl Gucs {
             base: Arc::clone(&values),
             now: Arc::clone(&values),
             after: values,
+            named: Arc::default(),
             reported: None,
         }
     }
@@ -160,8 +177,24 @@ impl Gucs {
         &self.now.derived
     }
 
-    /// `values` with `name` set to `new`, a list only where the setting is one.
-    fn with(&self, values: &Values, name: &str, new: &[SetValue]) -> Result<Values, SqlError> {
+    fn known(&self) -> MutexGuard<'_, BTreeSet<String>> {
+        self.named.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What the names of the custom settings take.
+    fn names(&self) -> usize {
+        self.known().iter().map(|n| 32 + n.len()).sum()
+    }
+
+    /// `values` with `name` set to `new`, a list only where the setting is one; a search path
+    /// is shown as it was `written`.
+    fn with(
+        &self,
+        values: &Values,
+        name: &str,
+        new: &[SetValue],
+        written: Option<&str>,
+    ) -> Result<Values, SqlError> {
         let mut out = values.clone();
         let Some((i, setting)) = find(name) else {
             if !name.contains('.') {
@@ -170,7 +203,7 @@ impl Gucs {
             check_custom(name)?;
             let all: Vec<&str> = new.iter().map(SetValue::as_str).collect();
             out.custom.insert(name.to_ascii_lowercase(), all.join(", "));
-            return out.bounded();
+            return out.bounded(self.names());
         };
         match setting.kind {
             // There are no other roles to become (FR-S5).
@@ -195,7 +228,10 @@ impl Gucs {
         }
         out.text[i] = value::check(setting, name, new, &values.text[i])?.into();
         out.derived = Derived::new(&self.user, &out.text);
-        out.bounded()
+        if let (Kind::SearchPath, Some(w)) = (&setting.kind, written) {
+            out.text[i] = w.into();
+        }
+        out.bounded(self.names())
     }
 
     /// `values` with `name` as the session began with it.
@@ -210,17 +246,17 @@ impl Gucs {
             }
             Some((i, _)) => out.text[i] = Arc::clone(&self.base.text[i]),
             None => {
+                if !name.contains('.') {
+                    return Err(unrecognized(name));
+                }
+                check_custom(name)?;
                 let name = name.to_ascii_lowercase();
-                // A custom setting once named is remembered, empty.
-                let known = out
-                    .custom
-                    .get_mut(&name)
-                    .ok_or_else(|| unrecognized(&name))?;
-                *known = self.base.custom.get(&name).cloned().unwrap_or_default();
+                let first = self.base.custom.get(&name).cloned().unwrap_or_default();
+                out.custom.insert(name, first);
             }
         }
         out.derived = Derived::new(&self.user, &out.text);
-        Ok(out)
+        out.bounded(self.names())
     }
 
     /// `SET [LOCAL] name = new`; no value is `DEFAULT`.
@@ -230,9 +266,19 @@ impl Gucs {
         new: &[SetValue],
         local: bool,
     ) -> Result<(), SqlError> {
+        self.set_as(name, (!new.is_empty()).then_some(new), None, local)
+    }
+
+    fn set_as(
+        &mut self,
+        name: &str,
+        new: Option<&[SetValue]>,
+        written: Option<&str>,
+        local: bool,
+    ) -> Result<(), SqlError> {
         let change = |values: &Values| match new {
-            [] => self.reset_in(values, name),
-            _ => self.with(values, name, new),
+            None => self.reset_in(values, name),
+            Some(new) => self.with(values, name, new, written),
         };
         let now = Arc::new(change(&self.now)?);
         if !local {
@@ -244,7 +290,38 @@ impl Gucs {
             };
         }
         self.now = now;
+        self.know(name);
         Ok(())
+    }
+
+    /// Remembers the name of a custom setting, whose size has been checked with its value.
+    fn know(&self, name: &str) {
+        if find(name).is_none() {
+            let name = name.to_ascii_lowercase();
+            self.known().insert(name);
+        }
+    }
+
+    /// `set_config`: a value as one string, `None` for `DEFAULT`.
+    pub(crate) fn set_text(
+        &mut self,
+        name: &str,
+        new: Option<&str>,
+        local: bool,
+    ) -> Result<(), SqlError> {
+        let all = new.map(|v| parts(name, v)).transpose()?;
+        self.set_as(name, all.as_deref(), new, local)
+    }
+
+    /// Whether `other` has the very same values.
+    pub(crate) fn is_same(&self, other: &Gucs) -> bool {
+        Arc::ptr_eq(&self.now, &other.now) && Arc::ptr_eq(&self.after, &other.after)
+    }
+
+    /// Takes the values that `changed`, once a copy of these, has now.
+    pub(crate) fn follow(&mut self, changed: &Gucs) {
+        self.now = Arc::clone(&changed.now);
+        self.after = Arc::clone(&changed.after);
     }
 
     /// `RESET ALL`.
@@ -255,29 +332,9 @@ impl Gucs {
 
     /// A setting of the startup message: the value as one string, and what `RESET` gives.
     pub(crate) fn set_at_startup(&mut self, name: &str, new: &str) -> Result<(), SqlError> {
-        let list = matches!(find(name), Some((_, s)) if s.kind.is_list());
-        let all: Vec<SetValue> = if list {
-            value::split_list(new)
-                .ok_or_else(|| value::invalid(name, new).with_detail("List syntax is invalid."))?
-                .into_iter()
-                .map(SetValue::Text)
-                .collect()
-        } else {
-            vec![SetValue::Text(new.to_string())]
-        };
-        let mut base = self.with(&self.base, name, &all)?;
-        if let Some((
-            i,
-            Setting {
-                kind: Kind::SearchPath,
-                ..
-            },
-        )) = find(name)
-        {
-            // Shown as it was written.
-            base.text[i] = new.into();
-        }
-        let base = Arc::new(base);
+        let all = parts(name, new)?;
+        let base = Arc::new(self.with(&self.base, name, &all, Some(new))?);
+        self.know(name);
         self.now = Arc::clone(&base);
         self.after = Arc::clone(&base);
         self.base = base;
@@ -291,8 +348,11 @@ impl Gucs {
         }
         let lower = name.to_ascii_lowercase();
         let v = self.now.custom.get(&lower);
-        v.map(|v| (lower, v.clone()))
-            .ok_or_else(|| unrecognized(name))
+        match v {
+            Some(v) => Ok((lower, v.clone())),
+            None if self.known().contains(&lower) => Ok((lower, String::new())),
+            None => Err(unrecognized(name)),
+        }
     }
 
     /// The name that `SHOW name` heads its column with.

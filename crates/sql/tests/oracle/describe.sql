@@ -728,6 +728,106 @@ select * from u natural left join w
 --# describe
 select x from u where x = (select a from t where t.a = u.x)
 --# describe
+select percentile_disc(0.5) within group (order by b), percentile_disc('{0.5}') within group (order by b), mode() within group (order by c) from t
+--# describe
+select percentile_cont(0.5) within group (order by c) from t
+--# describe
+select percentile_cont(0.5, 0.6) within group (order by a) from t
+--# describe
+select percentile_cont() within group (order by a) from t
+--# describe
+select percentile_cont(0.5, a) from t
+--# describe
+select mode(a) from t
+--# describe
+select mode() from t
+--# describe
+select mode(1) within group (order by a) from t
+--# describe
+select mode() within group (order by a, b) from t
+--# describe
+select percentile_cont(0.5) within group (order by a, b) from t
+--# describe
+select rank(1) within group (order by a, b) from t
+--# describe
+select rank(1, 2, 3) within group (order by a) from t
+--# describe
+select rank() within group (order by a) from t
+--# describe
+select rank('x') within group (order by a) from t
+--# describe
+select rank(1) within group (order by c) from t
+--# describe
+select rank(true) within group (order by a) from t
+--# describe
+select percentile_disc(a) within group (order by b) from t
+--# describe
+select b, percentile_disc(b + a) within group (order by b) from t group by b
+--# describe
+select a, percentile_disc(a) within group (order by b), sum(b) from t group by b
+--# describe
+select 1 from t having percentile_disc(a) within group (order by b) > 0
+--# describe
+select percentile_disc(sum(a)) within group (order by b) from t
+--# describe
+select percentile_disc(0.5) within group (order by sum(a)) from t
+--# describe
+select current_setting('a'), current_setting('a', true), set_config('a', 'b', false), version(), pg_sleep(1), pg_sleep_for('1 s'), pg_sleep_until('now')
+--# describe
+select current_setting($1), set_config($2, $3, $4), pg_sleep($5)
+--# describe
+select a from t where current_setting('app.a')::int = a
+--# describe
+select pg_sleep('x')
+--# describe
+select version(1)
+--# describe
+select set_config('a', 'b')
+--# describe
+select percentile_disc(0.5) within group (order by a) filter (where sum(a) > 0) from t
+--# describe
+select a from t where percentile_disc(0.5) within group (order by a) > 1
+--# describe
+select percentile_disc(0.5) within group (order by 'x') from t
+--# describe
+select percentile_disc(0.5) within group (order by generate_series(1, a)) from t
+--# describe
+select percentile_disc(generate_series(1, 2)) within group (order by a) from t
+--# describe
+select percentile_disc(0.5) within group (order by a) over () from t
+--# describe
+select mode() within group (order by a) over () from t
+--# describe
+select percentile_disc(0.5) within group (order by '[1]'::json) from t
+--# describe
+select percentile_disc('{0.5}') within group (order by '{1}'::int4[]) from t
+--# describe
+select sum(a) within group (order by b) from t
+--# describe
+select percentile_disc(p => 0.5) within group (order by a) from t
+--# describe
+select percentile_disc($1) within group (order by a) from t
+--# describe
+select rank($1) within group (order by a), rank($2, 1) within group (order by c, a) from t
+--# describe
+select percentile_disc((select a)) within group (order by b) from t
+--# describe
+select row_number() within group (order by a) from t
+--# describe
+select abs(1) within group (order by a) from t
+--# describe
+select cume_dist(1) from t
+--# describe
+select rank(1) from t
+--# describe
+select rank(mode() within group (order by a)) within group (order by a) from t
+--# describe
+select sum(percentile_disc(0.5) within group (order by a)) from t
+--# describe
+select sum(rank(1) within group (order by a, b)) from t
+--# describe
+select sum(sum(a) within group (order by a)) from t
+--# describe
 select x.* from u x
 --# describe
 select u from u

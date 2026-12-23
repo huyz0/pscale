@@ -136,6 +136,7 @@ fn children(e: &X, f: &mut impl FnMut(&X)) {
         X::And(es)
         | X::Or(es)
         | X::Coalesce(es)
+        | X::Extreme { args: es, .. }
         | X::Func { args: es, .. }
         | X::Array { args: es, .. } => es.iter().for_each(f),
         X::InList { arg, list, .. } => {
@@ -168,6 +169,7 @@ pub(super) fn children_mut(e: &mut X, f: &mut impl FnMut(&mut X)) {
         X::And(es)
         | X::Or(es)
         | X::Coalesce(es)
+        | X::Extreme { args: es, .. }
         | X::Func { args: es, .. }
         | X::Array { args: es, .. } => es.iter_mut().for_each(f),
         X::InList { arg, list, .. } => {
@@ -253,13 +255,33 @@ fn columns(p: &P) -> usize {
     own + p.children().into_iter().map(columns).sum::<usize>()
 }
 
+/// Whether `e` calls the function `name`.
+fn calls(e: &X, name: &str) -> bool {
+    let mut found = false;
+    e.visit(&mut |x| found |= matches!(x, X::Func { func, .. } if func.name() == name));
+    found
+}
+
 /// Hoists every expression over slots alone into an init value. A hoisted value reads no init
 /// value, and a subquery init value may read one, so the hoisted values go first and the plan's
-/// own move past them: every init value then reads only earlier ones.
+/// own move past them: every init value then reads only earlier ones. Where a query sets settings,
+/// those it reads are not one value.
 fn hoist(q: &mut Query, first: u32) {
     let own = q.init.len();
     let mut extra = Vec::new();
-    let mut f = |e: &mut X| hoist_expr(e, first, own, &mut extra);
+    let mut sets = false;
+    let mut look = |e: &mut X| sets |= calls(e, "set_config");
+    for v in &mut q.init {
+        if let InitValue::Subquery(p) = v {
+            each_expr(p, &mut look);
+        }
+    }
+    each_expr(&mut q.root, &mut look);
+    let mut f = |e: &mut X| {
+        if !(sets && calls(e, "current_setting")) {
+            hoist_expr(e, first, own, &mut extra);
+        }
+    };
     for v in &mut q.init {
         if let InitValue::Subquery(p) = v {
             each_expr(p, &mut f);
@@ -337,6 +359,7 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             group_by.iter_mut().for_each(|(e, _)| f(e));
             for (a, _) in aggs {
                 a.exprs_mut().for_each(&mut *f);
+                a.direct.iter_mut().for_each(&mut *f);
             }
             each_expr(input, f);
         }

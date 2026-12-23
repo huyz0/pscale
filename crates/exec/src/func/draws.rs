@@ -27,7 +27,7 @@ impl Ret for Uuid {
     }
 }
 
-fn session<'a>(env: &Env<'a>) -> Result<&'a Session> {
+pub(super) fn session<'a>(env: &Env<'a>) -> Result<&'a Session> {
     env.session
         .ok_or_else(|| ExecError::unsupported("a volatile function outside a session"))
 }
@@ -42,6 +42,28 @@ const fn entry(oid: u32, name: &'static str, ret: TypeKind, run: Run) -> Entry {
         run,
     }
 }
+
+/// A random UUID.
+pub(super) const RANDOM_UUID: Run = Run::Each(
+    |args, n, sel, env| {
+        // The random bytes of all rows at once, then a row's each.
+        let mut random = vec![0; 16 * sel.len()];
+        session(env)?.secret(&mut random)?;
+        let rows = RefCell::new(random.chunks_exact(16));
+        fixed::<Uuid>(args, n, sel, |_| {
+            let mut id = [0; 16];
+            if let Some(row) = rows.borrow_mut().next() {
+                id.copy_from_slice(row);
+            }
+            Ok(version_4(id))
+        })
+    },
+    |_, env| {
+        let mut id = [0; 16];
+        session(env)?.secret(&mut id)?;
+        Ok(Uuid::datum(version_4(id)))
+    },
+);
 
 /// The time, and what has no argument to draw by.
 pub(super) static CLOCKS: &[Entry] = &[
@@ -80,31 +102,7 @@ pub(super) static CLOCKS: &[Entry] = &[
             },
         ),
     ),
-    entry(
-        3432,
-        "gen_random_uuid",
-        TypeKind::Uuid,
-        Run::Each(
-            |args, n, sel, env| {
-                // The random bytes of all rows at once, then a row's each.
-                let mut random = vec![0; 16 * sel.len()];
-                session(env)?.secret(&mut random)?;
-                let rows = RefCell::new(random.chunks_exact(16));
-                fixed::<Uuid>(args, n, sel, |_| {
-                    let mut id = [0; 16];
-                    if let Some(row) = rows.borrow_mut().next() {
-                        id.copy_from_slice(row);
-                    }
-                    Ok(version_4(id))
-                })
-            },
-            |_, env| {
-                let mut id = [0; 16];
-                session(env)?.secret(&mut id)?;
-                Ok(Uuid::datum(version_4(id)))
-            },
-        ),
-    ),
+    entry(3432, "gen_random_uuid", TypeKind::Uuid, RANDOM_UUID),
     Entry {
         oid: 1599,
         name: "setseed",

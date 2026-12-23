@@ -4,18 +4,41 @@
 use std::fmt;
 use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use pscale_crypto::SecureRandom;
 
 use super::prng::Prng;
 use crate::error::{ExecError, Result, SqlState};
 
+/// From 1970-01-01 to 2000-01-01, in microseconds.
+pub(crate) const FROM_1970: i64 = 946_684_800_000_000;
+/// The least time between two UUIDs of version 7: a little more than the 4,096th of a
+/// millisecond that they tell apart.
+const STEP: i64 = 1_000_000 / 4096 + 1;
+
 /// Tells the time, in microseconds of UTC since 2000-01-01.
 pub type Now = Box<dyn Fn() -> i64 + Send + Sync>;
+
+/// What a session's functions ask of the server that runs it.
+pub trait Host: Send + Sync {
+    /// The value of the setting `name`, as `SHOW` prints it; `None` if there is none.
+    fn setting(&self, name: &str) -> Result<Option<String>>;
+
+    /// `SET [LOCAL] name = value`, or to its default; the value it has then.
+    fn set(&self, name: &str, value: Option<&str>, local: bool) -> Result<String>;
+
+    /// The error for a setting that there is not.
+    fn no_setting(&self, name: &str) -> ExecError;
+
+    /// Waits for so long, unless the query is asked to stop.
+    fn sleep(&self, time: Duration) -> Result<()>;
+}
 
 /// One session's, for as long as it lasts.
 pub struct Session {
     now: Now,
+    host: Option<Box<dyn Host>>,
     statement: AtomicI64,
     random: Mutex<Random>,
 }
@@ -24,6 +47,8 @@ struct Random {
     secure: Box<dyn SecureRandom + Send>,
     /// Seeded on first use, unless by `setseed` before it.
     drawn: Option<Prng>,
+    /// The time in the last UUID of version 7, in nanoseconds since 1970.
+    stamped: i64,
 }
 
 impl fmt::Debug for Session {
@@ -44,11 +69,24 @@ impl Session {
         Session {
             statement: AtomicI64::new(now()),
             now,
+            host: None,
             random: Mutex::new(Random {
                 secure,
                 drawn: None,
+                stamped: 0,
             }),
         }
+    }
+
+    /// The same, run by `host`.
+    pub fn with_host(mut self, host: Box<dyn Host>) -> Session {
+        self.host = Some(host);
+        self
+    }
+
+    pub(crate) fn host(&self) -> Result<&dyn Host> {
+        let none = || ExecError::unsupported("a function of the server outside one");
+        self.host.as_deref().ok_or_else(none)
     }
 
     /// What time it is.
@@ -74,6 +112,17 @@ impl Session {
         random.secure.fill(out).map_err(|_| no_randomness())
     }
 
+    /// Times for `n` UUIDs of version 7, in nanoseconds since 1970: the first, and each of the
+    /// others `STEP` later. All are later than those given before, whatever the clock says.
+    pub(crate) fn stamps(&self, n: usize) -> impl Iterator<Item = i64> + use<> {
+        let now = (self.now() + FROM_1970).saturating_mul(1000);
+        let mut random = self.random.lock().unwrap_or_else(PoisonError::into_inner);
+        let first = now.max(random.stamped + STEP);
+        let n = n as i64;
+        random.stamped = first + (n - 1).max(0) * STEP;
+        (0..n).map(move |i| first + i * STEP)
+    }
+
     /// `setseed`.
     pub(crate) fn seed(&self, seed: f64) {
         let mut random = self.random.lock().unwrap_or_else(PoisonError::into_inner);
@@ -83,7 +132,7 @@ impl Session {
     /// Has `f` draw numbers.
     pub(crate) fn draw<T>(&self, f: impl FnOnce(&mut Prng) -> Result<T>) -> Result<T> {
         let mut random = self.random.lock().unwrap_or_else(PoisonError::into_inner);
-        let Random { secure, drawn } = &mut *random;
+        let Random { secure, drawn, .. } = &mut *random;
         if drawn.is_none() {
             let mut seed = [0; 16];
             secure.fill(&mut seed).map_err(|_| no_randomness())?;

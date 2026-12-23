@@ -150,11 +150,13 @@ proptest! {
     #[test]
     fn a_kernel_is_its_row_call(seed in any::<u64>()) {
         let mut rng = Rng::new(seed);
-        for func in Func::all() {
+        // A batch of `uuidv7()` looks at the clock once.
+        for func in Func::all().filter(|f| f.oid() != 6429) {
             let n = 9;
             // More arguments, of any type, where they may be.
             let mut kinds = func.args().to_vec();
-            if !func.is_strict() && !["quote_nullable", "overlaps", "similar_escape"].contains(&func.name()) {
+            let few = ["quote_nullable", "overlaps", "similar_escape", "set_config"];
+            if !func.is_strict() && !few.contains(&func.name()) {
                 let any = [TypeKind::Text, TypeKind::Int4, TypeKind::Bpchar, TypeKind::Bytea];
                 (0..rng.below(4)).for_each(|_| kinds.push(rng.pick(&any)));
             }
@@ -440,12 +442,15 @@ fn only_a_null_or_a_function_that_makes_one_is_nullable() {
 /// Without a session nothing is random and there is no time.
 #[test]
 fn a_volatile_function_needs_a_session() {
-    let volatile: Vec<Func> = Func::all().filter(|f| f.is_volatile()).collect();
-    assert_eq!(volatile.len(), 9);
+    // `host_tests` has those that ask the server.
+    let volatile = Func::all().filter(|f| f.is_volatile() && !f.acts());
+    let volatile: Vec<Func> = volatile.collect();
+    assert_eq!(volatile.len(), 12);
     for func in volatile {
         let args = func.args().iter().map(|k| match k {
             TypeKind::Int8 => Expr::lit(Datum::Int8(1)),
             TypeKind::Int4 => Expr::lit(Datum::Int4(1)),
+            TypeKind::Interval => Expr::lit(Datum::Interval(Interval::default())),
             TypeKind::Numeric => Expr::lit(Datum::Numeric(Numeric::from_i64(1))),
             _ => Expr::lit(Datum::Float8(0.5)),
         });

@@ -11,7 +11,7 @@ use crate::types::{Oid, SqlType};
 mod agg;
 mod rel;
 pub use agg::AggCall;
-pub use rel::{Rel, SetCall};
+pub use rel::{Rel, SetCall, SortKey};
 
 /// A column's id, unique within one statement. Expressions name columns by id, so rewrites
 /// can move them between relations without renumbering.
@@ -169,6 +169,15 @@ pub enum Expr {
         /// The common type.
         ty: SqlType,
     },
+    /// `GREATEST` or `LEAST`.
+    Extreme {
+        /// `GREATEST`.
+        greatest: bool,
+        /// The arguments, coerced to the common type.
+        args: Vec<Expr>,
+        /// The common type.
+        ty: SqlType,
+    },
     /// `NULLIF(a, b)`.
     NullIf {
         /// The `=` operator chosen.
@@ -302,17 +311,6 @@ pub enum JoinKind {
     Anti,
 }
 
-/// One `ORDER BY` key.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SortKey {
-    /// The value.
-    pub expr: Expr,
-    /// `DESC`.
-    pub descending: bool,
-    /// `NULLS FIRST`.
-    pub nulls_first: bool,
-}
-
 impl Expr {
     /// The expression's type.
     pub fn ty(&self) -> SqlType {
@@ -328,6 +326,7 @@ impl Expr {
             | Expr::Array { ty, .. }
             | Expr::Case { ty, .. }
             | Expr::Coalesce { ty, .. }
+            | Expr::Extreme { ty, .. }
             | Expr::NullIf { ty, .. }
             | Expr::Agg { ty, .. }
             | Expr::Init { ty, .. }
@@ -369,6 +368,7 @@ impl Expr {
             | Expr::Or(args)
             | Expr::Distinct { args, .. }
             | Expr::Coalesce { args, .. }
+            | Expr::Extreme { args, .. }
             | Expr::NullIf { args, .. } => Box::new(args.iter()),
             Expr::Case {
                 operand,
@@ -410,6 +410,7 @@ impl Expr {
             | Expr::Or(args)
             | Expr::Distinct { args, .. }
             | Expr::Coalesce { args, .. }
+            | Expr::Extreme { args, .. }
             | Expr::NullIf { args, .. } => args.iter_mut().collect(),
             Expr::Case {
                 operand,

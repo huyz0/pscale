@@ -336,6 +336,7 @@ impl Binder<'_> {
             distinct: false,
             order: Vec::new(),
             filter: None,
+            direct: Vec::new(),
             ty,
         };
         let all = self.new_col("subquery", "array");

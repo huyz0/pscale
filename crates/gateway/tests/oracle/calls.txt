@@ -1,0 +1,130 @@
+# Settings read and set by a query, and queries that sleep.
+select current_setting('statement_timeout'), current_setting('DateStyle'), current_setting('datestyle')
+select current_setting('nope')
+select current_setting('nope', false)
+select current_setting('nope', true), current_setting('nope.nope', true), current_setting(null), current_setting('datestyle', null)
+select current_setting('nope.nope')
+select set_config('statement_timeout', '90s', false)
+show statement_timeout
+select set_config('STATEMENT_TIMEOUT', '0', false), current_setting('statement_timeout')
+select set_config('app.tenant', 'x y', false)
+select current_setting('app.tenant'), current_setting('APP.Tenant')
+show app.tenant
+begin
+select set_config('app.tenant', 'local', true)
+select current_setting('app.tenant')
+select set_config('app.tenant', 'kept', false), set_config('app.tenant', 'local again', true)
+show app.tenant
+commit
+show app.tenant
+begin
+select set_config('app.tenant', 'undone', false)
+rollback
+show app.tenant
+begin
+select set_config('app.tenant', 'outer', false)
+savepoint s
+select set_config('app.tenant', 'inner', false)
+rollback to s
+select current_setting('app.tenant')
+savepoint s
+select set_config('app.tenant', 'inner', false), 1 / 0
+rollback to s
+select current_setting('app.tenant')
+commit
+select set_config('app.tenant', 'gone at once', true)
+show app.tenant
+select set_config('app.tenant', null, false), set_config('app.other', '', null)
+select set_config(null, 'x', false)
+select set_config('nope', 'x', false)
+select set_config('enable_seqscan', 'maybe', false)
+select set_config('statement_timeout', '5 parsecs', false)
+select set_config('server_version', '1', false)
+select set_config('max_connections', '1', false)
+select set_config('intervalstyle', 'nope', false)
+select set_config('search_path', '', false)
+show search_path
+select set_config('datestyle', '', false)
+select set_config('search_path', 'a, "B c",public', false), current_setting('search_path')
+show search_path
+begin
+select set_config('search_path', 'only_here', true)
+show search_path
+commit
+show search_path
+select set_config('search_path', null, false)
+select set_config('search_path', 'a,,b', false)
+select set_config('datestyle', 'german', false)
+select date '2024-02-29'
+show datestyle
+select set_config('datestyle', 'iso, mdy', false)
+select set_config('timezone', 'Europe/Paris', false)
+select timestamptz '2024-02-29 12:00:00+00'
+select set_config('timezone', 'UTC', false)
+select set_config('app.n', x::text, false) from generate_series(1, 5) x
+show app.n
+select x, set_config('app.n', x::text, false) from generate_series(1, 5000) x where x % 2500 = 0
+show app.n
+select set_config('app.n', 'new', false), set_config('app.m', '2', false), current_setting('app.n')
+select x, set_config('app.n', x::text, false), current_setting('app.n') from generate_series(1, 3) x
+select current_setting('app.n'), set_config('app.n', x::text, false), current_setting('app.n') || x from generate_series(5, 7) x
+select x, set_config('app.n', x::text, false) from generate_series(1, 5) x limit 2
+show app.n
+set statement_timeout = '2s'
+select pg_sleep(0.3) from generate_series(1, 100) limit 1
+select pg_sleep(0.1), 1 / (x - 3) from generate_series(1, 100) x
+select x from generate_series(1, 100) x where pg_sleep(0.1) is not null and 1 / (x - 3) < 5
+set statement_timeout = 0
+begin
+select set_config('app.first', 'x', true)
+commit
+select current_setting('app.first') = '', current_setting('app.first', true) = ''
+begin
+select set_config('app.second', 'x', false)
+rollback
+show app.second
+begin; savepoint s; set local app.third to 'x'; rollback to s; commit
+show app.third
+select set_config('app.fourth', null, false)
+show app.fourth
+select set_config('app.failed', x::text, false), 1 / (x - 1) from generate_series(1, 1) x
+show app.failed
+values (set_config('app.n', 'first', false)), (set_config('app.n', 'second', false)) limit 1
+show app.n
+select x, y, set_config('app.n', y, false), y || x from (values (1, 'a'), (2, null), (3, 'c')) v(x, y) where x <> 1
+reset app.fifth
+show app.fifth
+set app.sixth to default
+discard all
+show app.sixth
+select current_setting('app.seventh', true)
+select set_config('seventh', null, false)
+select set_config('app .x', null, false)
+reset "app .x"
+select set_config('app.a', '1', false); select current_setting('app.a'); select set_config('app.a', '2', false)
+show app.a
+create table log (id int primary key, tenant text default current_setting('app.tenant'), who text)
+select set_config('app.tenant', 'seven', false)
+insert into log (id, who) values (1, set_config('app.who', 'first', false)), (2, current_setting('app.who'))
+select * from log order by id
+select id from log where tenant = current_setting('app.tenant') and id < 2
+update log set who = set_config('app.who', 'third', false) where id = 1 returning who
+show app.who
+select current_setting('transaction_isolation'), current_setting('transaction_read_only')
+begin isolation level repeatable read read only
+select current_setting('transaction_isolation'), current_setting('transaction_read_only'), current_setting('transaction_deferrable')
+commit
+select split_part(version(), ' ', 1), split_part(version(), ' ', 2) = current_setting('server_version')
+select pg_sleep(0), pg_sleep(-1), pg_sleep('nan'), pg_sleep(null)
+select pg_sleep(0.01)
+select pg_sleep(0.01)::text = '' from generate_series(1, 3)
+select pg_sleep_for('10 ms'), pg_sleep_for('-1 day'), pg_sleep_for('-infinity')
+select pg_sleep_until('2020-01-01'), pg_sleep_until('-infinity')
+select pg_sleep_until(clock_timestamp() + '10 ms')
+select extract(epoch from clock_timestamp() - statement_timestamp()) >= 0.02 from (select pg_sleep(0.02) offset 0) x
+set statement_timeout = 50
+select pg_sleep(100)
+select pg_sleep('infinity')
+select count(*) from generate_series(1, 1000) where pg_sleep(0.01) is not null
+set statement_timeout = 0
+select 1

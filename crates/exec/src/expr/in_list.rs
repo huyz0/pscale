@@ -71,6 +71,7 @@ impl Expr {
             | Expr::Or(args)
             | Expr::Func { args, .. }
             | Expr::Array { args, .. }
+            | Expr::Extreme { args, .. }
             | Expr::Coalesce(args) => {
                 args.iter_mut().for_each(Expr::lower_in_place);
             }

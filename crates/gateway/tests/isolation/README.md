@@ -52,7 +52,6 @@ pscale-gateway --test isolation sort -- --ignored --nocapture` tells it again):
 - a partial index: `partial-index`
 - a temporary table: `inherit-temp`
 - an index access method but btree: `predicate-hash`
-- function current_setting: `multixact-no-forget`
 - string_agg with several arguments: `reindex-concurrently-toast`
 - the setting "allow_in_place_tablespaces": `tablespace-dependency-locking`
 - the setting "debug_parallel_query": `serializable-parallel`

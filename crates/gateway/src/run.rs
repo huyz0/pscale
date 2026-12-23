@@ -411,6 +411,7 @@ impl Session {
             seen = again;
         }
         let st = self.statement(&seen, planned.params);
+        self.lend();
         let (query, tag, rows) = match &planned.program {
             Program::Read(q) => (Some(Arc::clone(q)), Tag::Sent, None),
             Program::Write(w) => {
@@ -429,6 +430,7 @@ impl Session {
         if let Some(run) = &mut run {
             run.start()?;
         }
+        self.take_back();
         let kept = Arc::<Kept>::default();
         self.last = Some(Last {
             txn: seen.txn,

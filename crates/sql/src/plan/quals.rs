@@ -61,6 +61,7 @@ fn cost(e: &X) -> u64 {
             op: ArrayOp::Call(_),
             ..
         } => 2,
+        X::Extreme { .. } => 1,
         X::Case {
             operand: Some(_),
             whens,
@@ -112,6 +113,7 @@ fn children(e: &X, f: &mut impl FnMut(&X)) {
         X::And(es)
         | X::Or(es)
         | X::Coalesce(es)
+        | X::Extreme { args: es, .. }
         | X::Func { args: es, .. }
         | X::Array { args: es, .. } => es.iter().for_each(f),
         X::InList { arg, list, .. } => {
@@ -414,7 +416,7 @@ mod tests {
         for sql in [
             "select * from t join u on a = x and b / (x - 10) > 0 and c <> y",
             "select * from t left join u on a = x and b / (x - 10) > 0 and c <> y",
-            "select b, count(*) from t group by b having 1 / (count(*) - 10) > 0 and b <> 1",
+            "select b, count(*) from t group by b having 1 / (count(*) - 10) > 0 and min(a) <> 1",
             "delete from t where 1 / (b - 10) > 0 and c <> 'x'",
             "update t set b = 1 where 1 / (b - 10) > 0 and c <> 'x'",
             "insert into u select a, c from t where 1 / (b - 10) > 0 and c <> 'x'",

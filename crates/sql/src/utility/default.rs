@@ -82,6 +82,7 @@ fn replace(e: &mut Node, loc: i32, text: &str) -> bool {
         Some(N::BoolExpr(x)) => all(&mut x.args),
         Some(N::FuncCall(x)) => all(&mut x.args),
         Some(N::CoalesceExpr(x)) => all(&mut x.args),
+        Some(N::MinMaxExpr(x)) => all(&mut x.args),
         Some(N::AArrayExpr(x)) => all(&mut x.elements),
         Some(N::AIndirection(x)) => one(&mut x.arg) || all(&mut x.indirection),
         Some(N::AIndices(x)) => one(&mut x.lidx) || one(&mut x.uidx),

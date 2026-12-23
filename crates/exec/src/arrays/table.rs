@@ -2,7 +2,7 @@
 
 use super::funcs::Of::{self, Array, Element};
 use super::funcs::{BOOL, Entry, INT, JSON, JSONB, TEXT, nulls, stable, strict, volatile};
-use super::{change, find, json, make, text};
+use super::{change, find, ident, json, make, text};
 
 pub(super) static TABLE: &[Entry] = &[
     nulls(
@@ -79,6 +79,7 @@ pub(super) static TABLE: &[Entry] = &[
         Array,
         change::fill,
     ),
+    strict(1268, "parse_ident", &[TEXT, BOOL], Of::Texts, ident::parse),
     strict(2091, "array_lower", &[Array, INT], INT, find::lower),
     strict(2092, "array_upper", &[Array, INT], INT, find::upper),
     strict(2176, "array_length", &[Array, INT], INT, find::length),

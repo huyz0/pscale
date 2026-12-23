@@ -1,14 +1,14 @@
-//! `transformFuncCall` and `transformSubLink`: functions, aggregates and subqueries.
+//! `transformFuncCall`: functions and aggregates.
 
+use pg_query::protobuf::FuncCall;
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{FuncCall, Node, SubLink, SubLinkType};
 
 use super::named_cast::{cast_by_name, no_cast_by_name};
-use super::{Binder, Clause, inner, last_name, location, notation, qualifier, sets};
+use super::{Binder, inner, last_name, location, notation, qualifier, sets};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{ArrayForm, Expr, SubqueryKind, Value};
+use crate::ir::{ArrayForm, Expr};
 use crate::resolve::{self, Ctx};
-use crate::types::{self, BOOL, SqlType, UNKNOWN, is_supported, type_name};
+use crate::types::{self, SqlType, UNKNOWN, is_supported};
 
 impl Binder<'_> {
     /// `get_namespace_oid`: Postgres's `3F000` for a schema that does not exist.
@@ -48,7 +48,10 @@ impl Binder<'_> {
             "window function calls cannot contain set-returning function calls",
         )?;
         let name = last_name(&f.funcname);
-        let inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
+        let mut inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
+        if f.agg_within_group {
+            inputs.extend(self.keys_within(f)?);
+        }
         let p = resolve::window_func(name, &inputs, &names).map_err(|e| self.lookup_error(f, e))?;
         if p.kind != b'w' && p.kind != b'a' {
             return Err(self.err_at(
@@ -61,6 +64,26 @@ impl Binder<'_> {
         }
         // ParseFuncOrColumn's refusals for a window call, in its order.
         let agg = p.kind == b'a';
+        let misused = match (p.direct_args().is_some(), f.agg_within_group) {
+            (true, false) => Some(format!(
+                "WITHIN GROUP is required for ordered-set aggregate {name}"
+            )),
+            (false, true) if agg => Some(format!(
+                "{name} is not an ordered-set aggregate, so it cannot have WITHIN GROUP"
+            )),
+            (false, true) => Some(format!("window function {name} cannot have WITHIN GROUP")),
+            _ => None,
+        };
+        if let Some(message) = misused {
+            return Err(self.err_at(SqlState::WRONG_OBJECT_TYPE, message, f.location));
+        }
+        if f.agg_within_group {
+            return Err(self.err_at(
+                SqlState::FEATURE_NOT_SUPPORTED,
+                format!("OVER is not supported for ordered-set aggregate {name}"),
+                f.location,
+            ));
+        }
         let refusal = if f.agg_distinct {
             Some("DISTINCT is not implemented for window functions")
         } else if agg && args.is_empty() && !f.agg_star {
@@ -97,6 +120,19 @@ impl Binder<'_> {
         self.window_calls.push(f.location);
         self.refuse_later("window functions");
         Ok(Expr::Coalesce { args, ty })
+    }
+
+    /// The types of the keys of `WITHIN GROUP`, which are arguments too.
+    pub(super) fn keys_within(&mut self, f: &FuncCall) -> SqlResult<Vec<u32>> {
+        let mut types = Vec::with_capacity(f.agg_order.len());
+        for o in &f.agg_order {
+            if let Some(N::SortBy(by)) = inner(o)
+                && let Some(n) = by.node.as_deref()
+            {
+                types.push(self.expr(n)?.ty().oid);
+            }
+        }
+        Ok(types)
     }
 
     /// A window function's name called without `OVER`: ParseFuncOrColumn looks it up first
@@ -211,13 +247,7 @@ impl Binder<'_> {
             // WITHIN GROUP the ordering expressions are arguments too.
             let mut inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
             if f.agg_within_group {
-                for o in &f.agg_order {
-                    if let Some(N::SortBy(sb)) = inner(o)
-                        && let Some(n) = sb.node.as_deref()
-                    {
-                        inputs.push(self.expr(n)?.ty().oid);
-                    }
-                }
+                inputs.extend(self.keys_within(f)?);
             }
             resolve::func(&name, &inputs).map_err(|e| self.lookup_error(f, e))?;
             return Err(self.err_at(
@@ -337,144 +367,5 @@ impl Binder<'_> {
                 ty,
             },
         })
-    }
-
-    /// `transformSubLink`.
-    pub(crate) fn sublink(&mut self, s: &SubLink) -> SqlResult<Expr> {
-        if self.clause == Clause::Default {
-            return Err(self.err_at(
-                SqlState::FEATURE_NOT_SUPPORTED,
-                "cannot use subquery in DEFAULT expression",
-                s.location,
-            ));
-        }
-        let kind = SubLinkType::try_from(s.sub_link_type).unwrap_or(SubLinkType::Undefined);
-        let Some(N::SelectStmt(sel)) = s.subselect.as_deref().and_then(inner) else {
-            return Err(SqlError::new(SqlState::SYNTAX_ERROR, "subquery expected"));
-        };
-        let saved = self.clause;
-        self.clause = Clause::Other;
-        self.scopes.push(super::Scope::default());
-        let sets = self.set_calls.len();
-        let bound = self.select_stmt(sel, false);
-        self.set_calls.truncate(sets);
-        let scope = self.scopes.pop().unwrap_or_default();
-        self.clause = saved;
-        let (rel, output) = bound?;
-        let correlated = scope.outer_ref;
-        match kind {
-            SubLinkType::ExistsSublink => Ok(Expr::Subquery {
-                kind: SubqueryKind::Exists,
-                rel: Box::new(rel),
-                ty: SqlType::new(BOOL),
-                correlated,
-            }),
-            SubLinkType::ExprSublink => {
-                if output.len() != 1 {
-                    return Err(self.err_at(
-                        SqlState::SYNTAX_ERROR,
-                        "subquery must return only one column",
-                        s.location,
-                    ));
-                }
-                Ok(Expr::Subquery {
-                    kind: SubqueryKind::Scalar,
-                    rel: Box::new(rel),
-                    ty: output[0].ty,
-                    correlated,
-                })
-            }
-            SubLinkType::AnySublink | SubLinkType::AllSublink => {
-                // A row on the left compares column by column (make_row_comparison_op).
-                if let Some(N::RowExpr(r)) = s.testexpr.as_deref().and_then(inner) {
-                    if r.args.len() == output.len() {
-                        return Err(SqlError::unsupported("row constructors"));
-                    }
-                    let msg = if output.len() > r.args.len() {
-                        "subquery has too many columns"
-                    } else {
-                        "subquery has too few columns"
-                    };
-                    return Err(self.err_at(SqlState::SYNTAX_ERROR, msg, s.location));
-                }
-                if output.len() != 1 {
-                    let msg = if output.len() > 1 {
-                        "subquery has too many columns"
-                    } else {
-                        "subquery has too few columns"
-                    };
-                    return Err(self.err_at(SqlState::SYNTAX_ERROR, msg, s.location));
-                }
-                let name = if s.oper_name.is_empty() {
-                    "=".to_string()
-                } else {
-                    last_name(&s.oper_name).to_string()
-                };
-                let empty = Node::default();
-                let test = self.expr(s.testexpr.as_deref().unwrap_or(&empty))?;
-                let col = Expr::Col {
-                    id: output[0].id,
-                    ty: output[0].ty,
-                };
-                let Expr::Op { oid, args, ty } =
-                    self.make_op(&name, Some(test), col, s.location)?
-                else {
-                    return Err(SqlError::new(
-                        SqlState::INTERNAL_ERROR,
-                        "operator did not bind",
-                    ));
-                };
-                if ty.oid != BOOL {
-                    return Err(self.err_at(
-                        SqlState::DATATYPE_MISMATCH,
-                        format!(
-                            "row comparison operator must yield type boolean, not type {}",
-                            type_name(ty.oid)
-                        ),
-                        s.location,
-                    ));
-                }
-                let mut args = args;
-                let right = args.pop().unwrap_or(Expr::Const {
-                    value: Value::Null,
-                    ty,
-                    slot: None,
-                });
-                let left = args.pop().unwrap_or(Expr::Const {
-                    value: Value::Null,
-                    ty,
-                    slot: None,
-                });
-                // The subquery's column may need a coercion to the operator's right type:
-                // apply it inside the subquery by projecting.
-                let rel = if right
-                    == (Expr::Col {
-                        id: output[0].id,
-                        ty: output[0].ty,
-                    }) {
-                    rel
-                } else {
-                    let id = self.new_col("subquery", "?column?");
-                    crate::ir::Rel::Project {
-                        input: Box::new(rel),
-                        exprs: vec![(id, right)],
-                    }
-                };
-                if kind == SubLinkType::AllSublink {
-                    return Err(SqlError::unsupported("ALL (subquery)"));
-                }
-                Ok(Expr::Subquery {
-                    kind: SubqueryKind::Any {
-                        arg: Box::new(left),
-                        op: oid,
-                    },
-                    rel: Box::new(rel),
-                    ty: SqlType::new(BOOL),
-                    correlated,
-                })
-            }
-            SubLinkType::ArraySublink => self.array_of(rel, correlated, s.location),
-            _ => Err(SqlError::unsupported("this subquery form")),
-        }
     }
 }

@@ -101,4 +101,5 @@ M3.100 this spec, `float4`, `char(n)`, `bytea`, `uuid`, `oid`. M3.101 the functi
 `timetz`, `timestamptz`, `interval` and time zones. M3.104 date and time functions, named
 arguments and defaults; then volatile functions, `to_char` and its inverses. M3.105 arrays, `ANY` and `ALL`, `array_agg`, `string_agg`. M3.106 functions in `FROM`. M3.107
 `json` and `jsonb`. M3.108 regular expressions. M3.109 the network, bit string, money and name types.
-M3.110 `erf`, and roots, powers and logarithms of `numeric`; performance, mutation sweep, VERIFIED.md.
+M3.110 `erf`, and roots, powers and logarithms of `numeric`; `GREATEST`, `LEAST`, Unicode normal forms;
+aggregates `WITHIN GROUP`; settings, `pg_sleep` and `uuidv7` (FR-W11); performance, mutation sweep, VERIFIED.md.

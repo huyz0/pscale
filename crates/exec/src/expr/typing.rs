@@ -95,12 +95,12 @@ impl Expr {
                 }
                 Ok(SqlType::BOOL)
             }
-            Expr::Coalesce(args) => {
+            Expr::Coalesce(args) | Expr::Extreme { args, .. } => {
                 let mut result = None;
                 for a in args {
                     unify(&mut result, a, input)?;
                 }
-                result.ok_or_else(|| mismatch("COALESCE needs an argument".to_string()))
+                result.ok_or_else(|| mismatch("no arguments to choose from".to_string()))
             }
             Expr::NullIf { left, right } => {
                 let (l, r) = (left.ty(input)?, right.ty(input)?);
@@ -145,7 +145,9 @@ impl Expr {
             Expr::InList { arg, list, .. } => {
                 arg.nullable(input) || list.iter().any(|e| e.nullable(input))
             }
-            Expr::Coalesce(args) => args.iter().all(|a| a.nullable(input)),
+            Expr::Coalesce(args) | Expr::Extreme { args, .. } => {
+                args.iter().all(|a| a.nullable(input))
+            }
             Expr::NullIf { .. } => true,
         }
     }

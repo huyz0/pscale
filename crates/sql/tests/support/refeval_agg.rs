@@ -42,18 +42,27 @@ impl Eval<'_, '_> {
         if group_by.is_empty() && groups.is_empty() {
             groups.push((Vec::new(), Vec::new()));
         }
+        let keys = group_by.iter();
+        let keys = keys.map(|(e, _)| Ok(Field::new("k", e.ty(&schema)?, true)));
+        let keys = keys.collect::<Result<Vec<Field>>>()?;
         let mut out = Vec::new();
         for (key, members) in groups {
-            let mut row = key;
+            let mut row = key.clone();
             for (a, _) in aggs {
-                row.push(self.agg(a, &schema, &members)?);
+                row.push(self.agg(a, &schema, &members, (&keys, &key))?);
             }
             out.push(row);
         }
         Ok(out)
     }
 
-    fn agg(&self, a: &AggExpr, input: &[Field], rows: &[Vec<Datum>]) -> Result<Datum> {
+    fn agg(
+        &self,
+        a: &AggExpr,
+        input: &[Field],
+        rows: &[Vec<Datum>],
+        key: (&[Field], &[Datum]),
+    ) -> Result<Datum> {
         let ty = a.ty(input)?;
         use AggFunc as F;
         if !matches!(
@@ -62,7 +71,7 @@ impl Eval<'_, '_> {
         ) || !a.order.is_empty()
             || (ty.kind == TypeKind::Interval && matches!(a.func, F::Sum | F::Avg))
         {
-            return self.executed(a, input, rows);
+            return self.executed(a, input, rows, key);
         }
         let mut vals: Vec<Datum> = Vec::new();
         let mut count_star = 0_i64;
@@ -166,14 +175,28 @@ impl Eval<'_, '_> {
 
     /// The executor's own aggregate over the group's arguments: what the plan gives it is
     /// checked here, and its arithmetic against Postgres's recorded results.
-    fn executed(&self, a: &AggExpr, input: &[Field], rows: &[Vec<Datum>]) -> Result<Datum> {
+    fn executed(
+        &self,
+        a: &AggExpr,
+        input: &[Field],
+        rows: &[Vec<Datum>],
+        key: (&[Field], &[Datum]),
+    ) -> Result<Datum> {
         let args: Vec<&Expr> = a
             .arg
             .iter()
             .chain(&a.second)
             .chain(a.order.iter().map(|k| &k.expr))
             .collect();
-        let fields = args.iter().map(|e| Ok(Field::new("x", e.ty(input)?, true)));
+        let fields = args.iter().map(|e| {
+            let ty = e.ty(input)?;
+            // A value that is an array of `varchar` says it is one of `text`.
+            let ty = match ty.kind == TypeKind::Varchar.array().unwrap_or(ty.kind) {
+                true => TypeKind::Text.array().map_or(ty, SqlType::of),
+                false => ty,
+            };
+            Ok(Field::new("x", ty, true))
+        });
         let schema = fields.collect::<Result<Vec<Field>>>()?;
         let mut values = Vec::new();
         for r in rows {
@@ -192,6 +215,15 @@ impl Eval<'_, '_> {
         let mut over = AggExpr::new(a.func, Some(Expr::col(0)));
         over.second = a.second.as_ref().map(|_| Expr::col(1));
         over.distinct = a.distinct;
+        // The group's keys are gone by then: what a direct argument is for them.
+        let direct = a.direct.iter().map(|e| {
+            let ty = e.ty(key.0)?;
+            Ok(match self.eval(e, key.1)? {
+                Datum::Null => Expr::null(ty),
+                d => Expr::lit(d),
+            })
+        });
+        over.direct = direct.collect::<Result<_>>()?;
         // A key that is an argument is the argument's column.
         let column = |e: &Expr| args.iter().position(|a| *a == e).unwrap_or(0);
         let keys = a.order.iter().map(|k| SortKey {

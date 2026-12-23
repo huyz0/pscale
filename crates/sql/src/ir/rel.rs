@@ -3,7 +3,7 @@
 use pscale_exec::sets::SetFunc;
 use std::sync::Arc;
 
-use super::{AggCall, ColId, Expr, JoinKind, SortKey};
+use super::{AggCall, ColId, Expr, JoinKind};
 use crate::catalog::TableDef;
 use crate::types::SqlType;
 
@@ -179,7 +179,8 @@ impl Rel {
             Rel::Join { on, .. } => on.iter().for_each(f),
             Rel::Aggregate { groups, aggs, .. } => {
                 groups.iter().for_each(|(_, e)| f(e));
-                aggs.iter().flat_map(|(_, a)| a.exprs()).for_each(f);
+                let all = aggs.iter().map(|(_, a)| a);
+                all.flat_map(|a| a.exprs().chain(&a.direct)).for_each(f);
             }
             Rel::Sort { keys, .. } => keys.iter().for_each(|k| f(&k.expr)),
             Rel::Limit { limit, offset, .. } => limit.iter().chain(offset).for_each(f),
@@ -215,7 +216,10 @@ impl Rel {
             Rel::Join { on, .. } => on.iter_mut().for_each(f),
             Rel::Aggregate { groups, aggs, .. } => {
                 groups.iter_mut().for_each(|(_, e)| f(e));
-                aggs.iter_mut().flat_map(|(_, a)| a.exprs_mut()).for_each(f);
+                for (_, a) in aggs {
+                    a.exprs_mut().for_each(&mut f);
+                    a.direct.iter_mut().for_each(&mut f);
+                }
             }
             Rel::Sort { keys, .. } => keys.iter_mut().for_each(|k| f(&mut k.expr)),
             Rel::Limit { limit, offset, .. } => {
@@ -246,4 +250,15 @@ impl Rel {
             i.walk(f);
         }
     }
+}
+
+/// One `ORDER BY` key.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SortKey {
+    /// The value.
+    pub expr: Expr,
+    /// `DESC`.
+    pub descending: bool,
+    /// `NULLS FIRST`.
+    pub nulls_first: bool,
 }

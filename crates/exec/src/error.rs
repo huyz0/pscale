@@ -1,5 +1,6 @@
 //! Executor errors, each with the SQLSTATE Postgres raises for it.
 
+use std::borrow::Cow;
 use std::fmt;
 
 /// A Postgres SQLSTATE the executor raises.
@@ -143,7 +144,7 @@ pub struct ExecError {
     /// Postgres's detail line, if any.
     pub detail: Option<Box<str>>,
     /// Postgres's hint line, if any.
-    pub hint: Option<&'static str>,
+    pub hint: Option<Cow<'static, str>>,
     /// Postgres's context line, if any.
     pub context: Option<Box<str>>,
 }
@@ -170,8 +171,8 @@ impl ExecError {
     }
 
     /// Adds Postgres's hint line.
-    pub fn with_hint(mut self, hint: &'static str) -> ExecError {
-        self.hint = Some(hint);
+    pub fn with_hint(mut self, hint: impl Into<Cow<'static, str>>) -> ExecError {
+        self.hint = Some(hint.into());
         self
     }
 

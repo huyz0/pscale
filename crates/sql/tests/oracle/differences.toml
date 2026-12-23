@@ -13,6 +13,12 @@ reason = "bound and type-checked, then refused; the planner gains it with anti-j
 [[refused]]
 feature = "COLLATE"
 reason = "one collation (C) in v1 storage; checked for a collatable type, then refused"
+masks = ["42P21"]
+
+[[refused]]
+feature = "an aggregate of an outer query"
+reason = "an aggregate that reads only the outer query's columns is that query's; not bound yet"
+masks = ["42803"]
 
 [[refused]]
 feature = "DISTINCT ON"
@@ -25,10 +31,6 @@ reason = "needs a ties-aware limit operator in the executor"
 [[refused]]
 feature = "FOR UPDATE and FOR SHARE"
 reason = "row locks arrive with the transaction wiring of the SQL front"
-
-[[refused]]
-feature = "GREATEST and LEAST"
-reason = "not in the executor's expression set yet"
 
 [[refused]]
 feature = "GROUPING SETS, ROLLUP and CUBE"
@@ -98,16 +100,6 @@ feature = "ORDER BY ... USING"
 reason = "needs operator-class lookup the M3 catalog tables do not carry"
 
 [[refused]]
-feature = "WITHIN GROUP in aggregates"
-reason = "ordered-set aggregates, FR-Q1 (v1), after the M3 subset"
-masks = ["42803", "42804", "42P21"]
-
-[[refused]]
-feature = "function percentile_cont"
-reason = "ordered-set aggregates, FR-Q1 (v1), after the M3 subset"
-masks = ["42809"]
-
-[[refused]]
 feature = "multiple-column assignment"
 reason = "UPDATE ... SET (a, b) = (...), after the M3 subset"
 
@@ -153,11 +145,6 @@ feature = "function boolor_statefunc"
 reason = "an internal support function; never callable in pscale"
 
 [[refused]]
-feature = "function percentile_disc"
-reason = "statistical aggregates arrive with the executor's aggregate kernels"
-masks = ["42803"]
-
-[[refused]]
 feature = "function pg_get_viewdef"
 reason = "a system administration function; outside pscale's SQL surface"
 
@@ -171,10 +158,6 @@ reason = "a system administration function; outside pscale's SQL surface"
 
 [[refused]]
 feature = "function pg_lsn"
-reason = "a system administration function; outside pscale's SQL surface"
-
-[[refused]]
-feature = "function pg_sleep"
 reason = "a system administration function; outside pscale's SQL surface"
 
 [[refused]]
@@ -202,14 +185,6 @@ reason = "outside the M3 types (requirements: the v1 type list)"
 feature = "type point"
 reason = "outside the M3 types (requirements: the v1 type list)"
 masks = ["42883"]
-
-[[refused]]
-feature = "function normalize"
-reason = "Unicode normal forms need tables no crate of the workspace has yet; M3.110 decides"
-
-[[refused]]
-feature = "function is_normalized"
-reason = "as normalize"
 
 [[refused]]
 feature = "function convert(bytea, name, name)"

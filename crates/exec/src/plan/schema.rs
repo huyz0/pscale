@@ -100,6 +100,7 @@ impl PhysicalPlan {
                     .map(|(e, name)| field(e, name, &s))
                     .collect::<Result<Schema>>()?;
                 for (a, name) in aggs {
+                    a.check_direct(&out[..group_by.len()], &s)?;
                     out.push(Field::new(name.clone(), a.ty(&s)?, a.nullable()));
                 }
                 Ok(out)
@@ -247,7 +248,7 @@ impl PhysicalPlan {
             PhysicalPlan::HashAggregate { group_by, aggs, .. } => {
                 let mut v = named_exprs(group_by);
                 for (a, _) in aggs {
-                    v.extend(a.exprs());
+                    v.extend(a.exprs().chain(&a.direct));
                 }
                 v
             }

@@ -9,7 +9,7 @@ pub mod source;
 pub mod sql;
 pub mod suite;
 
-pub use aggs::{random_aggs, random_ordered, random_spreads};
+pub use aggs::{random_aggs, random_ordered, random_sets, random_spreads};
 pub use json::json;
 
 use crate::batch::{Batch, Column};
@@ -478,6 +478,10 @@ pub fn random_expr(rng: &mut Rng, schema: &[Field], ty: SqlType, depth: u32) -> 
         (_, 5) if rng.chance(2) => Expr::NullIf {
             left: Box::new(sub(rng, ty)),
             right: Box::new(sub(rng, ty)),
+        },
+        (_, 5) => Expr::Extreme {
+            greatest: rng.chance(2),
+            args: (0..1 + rng.below(3)).map(|_| sub(rng, ty)).collect(),
         },
         _ => Expr::Coalesce((0..2).map(|_| sub(rng, ty)).collect()),
     }

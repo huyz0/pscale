@@ -102,6 +102,16 @@ pub(crate) struct PgCatalog {
 }
 
 impl ProcRow {
+    /// How many arguments an aggregate over an ordered set has before `WITHIN GROUP`; 0 of
+    /// one that takes as many as it has keys. `None` for any other function.
+    pub fn direct_args(&self) -> Option<usize> {
+        match self.name {
+            "percentile_cont" | "percentile_disc" => Some(1),
+            "mode" => Some(0),
+            _ => (self.kind == b'a' && self.variadic == ANY).then_some(0),
+        }
+    }
+
     /// The type of the values that a call's last arguments are, which reach the function as
     /// one array.
     pub fn gathers(&self) -> Option<Oid> {
@@ -141,6 +151,8 @@ const TYPES: &str = include_str!("pgcat/types.tsv");
 const OPERATORS: &str = include_str!("pgcat/operators.tsv");
 const CASTS: &str = include_str!("pgcat/casts.tsv");
 const PROCS: &str = include_str!("pgcat/procs.tsv");
+/// Functions that Postgres has since version 18.
+const LATER_PROCS: &str = include_str!("pgcat/later_procs.tsv");
 const PROCNAMES: &str = include_str!("pgcat/procnames.tsv");
 const RELNAMES: &str = include_str!("pgcat/relnames.tsv");
 
@@ -220,6 +232,7 @@ fn load() -> PgCatalog {
         })
         .collect();
     let procs: Vec<ProcRow> = rows(PROCS)
+        .chain(rows(LATER_PROCS))
         .map(|r| ProcRow {
             oid: oid(r[0]),
             name: r[1],

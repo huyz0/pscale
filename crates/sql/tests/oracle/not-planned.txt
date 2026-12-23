@@ -6,4 +6,3 @@ select a, x from t full join u on a = x: FULL JOIN in the executor is not suppor
 select array_shuffle(array[7, 7]), array_sample(array[7, 7, 7], 2), cardinality(array_shuffle(array[1, 2, 3])): a volatile function outside a session is not supported yet
 select k, (select u.y from u where u.x = any (r.a) order by u.y limit 1) from r order by k: this subquery in the executor is not supported
 select k, a[1] in (select x from u) from r order by k: this subquery in the executor is not supported
-select least(iv, '1 day') from m where false: GREATEST and LEAST is not supported

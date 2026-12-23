@@ -13,6 +13,8 @@ use crate::ir::{ColId, Expr, Rel};
 enum Ungrouped {
     Column(ColId),
     Outer(ColId),
+    /// In a direct argument of the aggregate of this number.
+    Direct(ColId, usize),
 }
 
 /// Every node in `n`, those in arrays and subscripts too, which `nodes` leaves out.
@@ -57,6 +59,15 @@ fn is_star(c: &ColumnRef) -> bool {
         c.fields.last().and_then(|f| f.node.as_ref()),
         Some(pg_query::NodeEnum::AStar(_))
     )
+}
+
+/// The direct arguments that `u` is in, as written.
+fn direct_of<'a>(u: &Ungrouped, directs: &'a [(usize, Vec<Node>)]) -> Option<Vec<&'a Node>> {
+    let Ungrouped::Direct(_, i) = u else {
+        return None;
+    };
+    let (_, args) = directs.iter().find(|(of, _)| of == i)?;
+    Some(args.iter().collect())
 }
 
 impl Binder<'_> {
@@ -115,25 +126,39 @@ impl Binder<'_> {
             let id = self.new_col("", "?column?");
             group_cols.push((id, e));
         }
-        let agg_cols: Vec<(ColId, crate::ir::AggCall)> = aggs
+        let mut agg_cols: Vec<(ColId, crate::ir::AggCall)> = aggs
             .into_iter()
             .map(|a| (self.new_col("", a.name), a))
             .collect();
         // check_ungrouped_columns walks the select list, then the targets ORDER BY added,
         // then HAVING: an error is placed at the column's reference in that part.
+        let directs = std::mem::take(&mut self.scope().directs);
         for t in targets.iter_mut() {
             t.expr = self
                 .regroup(&t.expr, &group_cols, &agg_cols, &produced)
-                .map_err(|u| match t.source.and_then(|i| raw.target_list.get(i)) {
-                    Some(n) => self.ungrouped(u, &[n]),
-                    None => self.ungrouped(u, &raw.sort_clause.iter().collect::<Vec<_>>()),
+                .map_err(|u| match direct_of(&u, &directs) {
+                    Some(raw) => self.ungrouped(u, &raw),
+                    None => match t.source.and_then(|i| raw.target_list.get(i)) {
+                        Some(n) => self.ungrouped(u, &[n]),
+                        None => self.ungrouped(u, &raw.sort_clause.iter().collect::<Vec<_>>()),
+                    },
                 })?;
         }
         if let Some(h) = having.as_mut() {
             let raw_having: Vec<&Node> = raw.having_clause.as_deref().into_iter().collect();
             *h = self
                 .regroup(h, &group_cols, &agg_cols, &produced)
-                .map_err(|u| self.ungrouped(u, &raw_having))?;
+                .map_err(|u| {
+                    let direct = direct_of(&u, &directs);
+                    self.ungrouped(u, &direct.unwrap_or(raw_having))
+                })?;
+        }
+        for i in 0..agg_cols.len() {
+            for k in 0..agg_cols[i].1.direct.len() {
+                let e = &agg_cols[i].1.direct[k];
+                let e = self.regroup(e, &group_cols, &agg_cols, &produced);
+                agg_cols[i].1.direct[k] = e.map_err(|u| self.ungrouped(u, &[]))?;
+            }
         }
         let mut keys: Vec<&mut Expr> = group_cols.iter_mut().map(|(_, e)| e).collect();
         let input = self.expand_sets(input, &mut keys);
@@ -160,10 +185,17 @@ impl Binder<'_> {
             });
         }
         match e {
-            Expr::Agg { index, ty } => Ok(Expr::Col {
-                id: aggs[*index].0,
-                ty: *ty,
-            }),
+            Expr::Agg { index, ty } => {
+                let (id, call) = &aggs[*index];
+                for d in &call.direct {
+                    self.regroup(d, groups, aggs, produced)
+                        .map_err(|u| match u {
+                            Ungrouped::Column(id) => Ungrouped::Direct(id, *index),
+                            u => u,
+                        })?;
+                }
+                Ok(Expr::Col { id: *id, ty: *ty })
+            }
             Expr::Col { id, .. } if produced.contains(id) => Err(Ungrouped::Column(*id)),
             Expr::Subquery {
                 correlated: true,
@@ -201,11 +233,11 @@ impl Binder<'_> {
     /// Postgres's grouping error for `u`, at the leftmost reference to its column in `raw`.
     fn ungrouped(&self, u: Ungrouped, raw: &[&Node]) -> SqlError {
         let id = match u {
-            Ungrouped::Column(id) | Ungrouped::Outer(id) => id,
+            Ungrouped::Column(id) | Ungrouped::Outer(id) | Ungrouped::Direct(id, _) => id,
         };
         let (rel, col) = self.names.get(id);
         let message = match u {
-            Ungrouped::Column(_) => format!(
+            Ungrouped::Column(_) | Ungrouped::Direct(..) => format!(
                 "column \"{rel}.{col}\" must appear in the GROUP BY clause or be used in an aggregate function"
             ),
             Ungrouped::Outer(_) => {
@@ -215,7 +247,7 @@ impl Binder<'_> {
         // A column of this query is not one a subquery reads under the same name: references
         // inside sublinks are skipped, unless the error is about a subquery's outer reference.
         let nested: Vec<i32> = match u {
-            Ungrouped::Column(_) => raw
+            Ungrouped::Column(_) | Ungrouped::Direct(..) => raw
                 .iter()
                 .flat_map(|n| within(n))
                 .filter_map(|n| match n {
@@ -250,7 +282,13 @@ impl Binder<'_> {
             .or_else(|| find(false))
             .filter(|_| !self.merged.contains(&id))
             .unwrap_or(-1);
-        self.err_at(SqlState::GROUPING_ERROR, message, at)
+        let e = self.err_at(SqlState::GROUPING_ERROR, message, at);
+        match u {
+            Ungrouped::Direct(..) => e.with_detail(
+                "Direct arguments of an ordered-set aggregate must use only grouped columns.",
+            ),
+            _ => e,
+        }
     }
 }
 /// Inside a correlated subquery of an aggregated query, outer references to grouped
@@ -310,9 +348,8 @@ fn remap_rel(r: &mut Rel, groups: &[(ColId, Expr)]) {
         } => {
             g.iter_mut().for_each(|(_, e)| remap_outer(e, groups));
             for (_, a) in aggs.iter_mut() {
-                for x in a.exprs_mut() {
-                    remap_outer(x, groups);
-                }
+                a.exprs_mut().for_each(|x| remap_outer(x, groups));
+                a.direct.iter_mut().for_each(|x| remap_outer(x, groups));
             }
             remap_rel(input, groups);
         }

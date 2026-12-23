@@ -1389,6 +1389,170 @@ SELECT CAST(erfc(CAST('NaN'::text AS double precision)) AS text)	NaN
 SELECT CAST(erfc(CAST('Infinity'::text AS double precision)) AS text)	0
 SELECT CAST(erfc(CAST('-Infinity'::text AS double precision)) AS text)	2
 SELECT CAST(erfc(NULL::double precision) AS text)	\\N
+SELECT CAST(pg_size_pretty(CAST('0'::text AS bigint)) AS text)	0 bytes
+SELECT CAST(pg_size_pretty(CAST('1'::text AS bigint)) AS text)	1 bytes
+SELECT CAST(pg_size_pretty(CAST('5'::text AS bigint)) AS text)	5 bytes
+SELECT CAST(pg_size_pretty(CAST('7'::text AS bigint)) AS text)	7 bytes
+SELECT CAST(pg_size_pretty(CAST('-6'::text AS bigint)) AS text)	-6 bytes
+SELECT CAST(pg_size_pretty(CAST('33'::text AS bigint)) AS text)	33 bytes
+SELECT CAST(pg_size_pretty(CAST('4294967296'::text AS bigint)) AS text)	4096 MB
+SELECT CAST(pg_size_pretty(CAST('9223372036854775807'::text AS bigint)) AS text)	8192 PB
+SELECT CAST(pg_size_pretty(CAST('-9223372036854775808'::text AS bigint)) AS text)	-8192 PB
+SELECT CAST(pg_size_pretty(NULL::bigint) AS text)	\\N
+SELECT CAST(pg_size_pretty(CAST('0'::text AS numeric)) AS text)	0 bytes
+SELECT CAST(pg_size_pretty(CAST('0.00'::text AS numeric)) AS text)	0.00 bytes
+SELECT CAST(pg_size_pretty(CAST('1'::text AS numeric)) AS text)	1 bytes
+SELECT CAST(pg_size_pretty(CAST('-1'::text AS numeric)) AS text)	-1 bytes
+SELECT CAST(pg_size_pretty(CAST('2.5'::text AS numeric)) AS text)	2.5 bytes
+SELECT CAST(pg_size_pretty(CAST('-2.5'::text AS numeric)) AS text)	-2.5 bytes
+SELECT CAST(pg_size_pretty(CAST('0.5'::text AS numeric)) AS text)	0.5 bytes
+SELECT CAST(pg_size_pretty(CAST('-0.05'::text AS numeric)) AS text)	-0.05 bytes
+SELECT CAST(pg_size_pretty(CAST('12.3400'::text AS numeric)) AS text)	12.3400 bytes
+SELECT CAST(pg_size_pretty(CAST('1234.5678'::text AS numeric)) AS text)	1234.5678 bytes
+SELECT CAST(pg_size_pretty(CAST('-99.995'::text AS numeric)) AS text)	-99.995 bytes
+SELECT CAST(pg_size_pretty(CAST('100'::text AS numeric)) AS text)	100 bytes
+SELECT CAST(pg_size_pretty(CAST('7'::text AS numeric)) AS text)	7 bytes
+SELECT CAST(pg_size_pretty(CAST('NaN'::text AS numeric)) AS text)	NaN PB
+SELECT CAST(pg_size_pretty(CAST('Infinity'::text AS numeric)) AS text)	Infinity PB
+SELECT CAST(pg_size_pretty(CAST('-Infinity'::text AS numeric)) AS text)	-Infinity PB
+SELECT CAST(pg_size_pretty(NULL::numeric) AS text)	\\N
+SELECT CAST(pg_size_bytes(CAST('1'::text AS text)) AS text)	1
+SELECT CAST(pg_size_bytes(CAST(' 12 kB '::text AS text)) AS text)	12288
+SELECT CAST(pg_size_bytes(CAST('-1.5MB'::text AS text)) AS text)	-1572864
+SELECT CAST(pg_size_bytes(CAST('+.5 gb'::text AS text)) AS text)	536870912
+SELECT CAST(pg_size_bytes(CAST('2.TB'::text AS text)) AS text)	2199023255552
+SELECT CAST(pg_size_bytes(CAST('1e3'::text AS text)) AS text)	1000
+SELECT CAST(pg_size_bytes(CAST('1e 3 B'::text AS text)) AS text)	ERROR 22P02 invalid input syntax for type numeric: "1e 3"
+SELECT CAST(pg_size_bytes(CAST('1E'::text AS text)) AS text)	ERROR 22023 invalid size: "1E"
+SELECT CAST(pg_size_bytes(CAST('3e-1kb'::text AS text)) AS text)	307
+SELECT CAST(pg_size_bytes(CAST('8191PB'::text AS text)) AS text)	9222246136947933184
+SELECT CAST(pg_size_bytes(CAST('8192PB'::text AS text)) AS text)	ERROR 22003 bigint out of range
+SELECT CAST(pg_size_bytes(CAST('1 kBs'::text AS text)) AS text)	ERROR 22023 invalid size: "1 kBs"
+SELECT CAST(pg_size_bytes(CAST('x'::text AS text)) AS text)	ERROR 22023 invalid size: "x"
+SELECT CAST(pg_size_bytes(CAST(''::text AS text)) AS text)	ERROR 22023 invalid size: ""
+SELECT CAST(pg_size_bytes(CAST('.'::text AS text)) AS text)	ERROR 22023 invalid size: "."
+SELECT CAST(pg_size_bytes(CAST('- 1'::text AS text)) AS text)	ERROR 22023 invalid size: "- 1"
+SELECT CAST(pg_size_bytes(CAST('1 é'::text AS text)) AS text)	ERROR 22023 invalid size: "1 é"
+SELECT CAST(pg_size_bytes(CAST('0.5 bytes'::text AS text)) AS text)	1
+SELECT CAST(pg_size_bytes(CAST('\t7\n'::text AS text)) AS text)	7
+SELECT CAST(pg_size_bytes(CAST('1e200000'::text AS text)) AS text)	ERROR 22003 value overflows numeric format
+SELECT CAST(pg_size_bytes(NULL::text) AS text)	\\N
+SELECT CAST("normalize"(CAST('nfc'::text AS text), CAST('nfc'::text AS text)) AS text)	nfc
+SELECT CAST("normalize"(CAST('NFD'::text AS text), CAST('nfc'::text AS text)) AS text)	NFD
+SELECT CAST("normalize"(CAST('NFKc'::text AS text), CAST('nfc'::text AS text)) AS text)	NFKc
+SELECT CAST("normalize"(CAST('NFKD'::text AS text), CAST('nfc'::text AS text)) AS text)	NFKD
+SELECT CAST("normalize"(CAST(''::text AS text), CAST('nfc'::text AS text)) AS text)	
+SELECT CAST("normalize"(CAST('é'::text AS text), CAST('nfc'::text AS text)) AS text)	é
+SELECT CAST("normalize"(CAST('ﬁé'::text AS text), CAST('nfc'::text AS text)) AS text)	ﬁé
+SELECT CAST("normalize"(CAST('nfc'::text AS text), CAST('NFD'::text AS text)) AS text)	nfc
+SELECT CAST("normalize"(CAST('NFD'::text AS text), CAST('NFD'::text AS text)) AS text)	NFD
+SELECT CAST("normalize"(CAST('NFKc'::text AS text), CAST('NFD'::text AS text)) AS text)	NFKc
+SELECT CAST("normalize"(CAST('NFKD'::text AS text), CAST('NFD'::text AS text)) AS text)	NFKD
+SELECT CAST("normalize"(CAST(''::text AS text), CAST('NFD'::text AS text)) AS text)	
+SELECT CAST("normalize"(CAST('é'::text AS text), CAST('NFD'::text AS text)) AS text)	é
+SELECT CAST("normalize"(CAST('ﬁé'::text AS text), CAST('NFD'::text AS text)) AS text)	ﬁé
+SELECT CAST("normalize"(CAST('nfc'::text AS text), CAST('NFKc'::text AS text)) AS text)	nfc
+SELECT CAST("normalize"(CAST('NFD'::text AS text), CAST('NFKc'::text AS text)) AS text)	NFD
+SELECT CAST("normalize"(CAST('NFKc'::text AS text), CAST('NFKc'::text AS text)) AS text)	NFKc
+SELECT CAST("normalize"(CAST('NFKD'::text AS text), CAST('NFKc'::text AS text)) AS text)	NFKD
+SELECT CAST("normalize"(CAST(''::text AS text), CAST('NFKc'::text AS text)) AS text)	
+SELECT CAST("normalize"(CAST('é'::text AS text), CAST('NFKc'::text AS text)) AS text)	é
+SELECT CAST("normalize"(CAST('ﬁé'::text AS text), CAST('NFKc'::text AS text)) AS text)	fié
+SELECT CAST("normalize"(CAST('nfc'::text AS text), CAST('NFKD'::text AS text)) AS text)	nfc
+SELECT CAST("normalize"(CAST('NFD'::text AS text), CAST('NFKD'::text AS text)) AS text)	NFD
+SELECT CAST("normalize"(CAST('NFKc'::text AS text), CAST('NFKD'::text AS text)) AS text)	NFKc
+SELECT CAST("normalize"(CAST('NFKD'::text AS text), CAST('NFKD'::text AS text)) AS text)	NFKD
+SELECT CAST("normalize"(CAST(''::text AS text), CAST('NFKD'::text AS text)) AS text)	
+SELECT CAST("normalize"(CAST('é'::text AS text), CAST('NFKD'::text AS text)) AS text)	é
+SELECT CAST("normalize"(CAST('ﬁé'::text AS text), CAST('NFKD'::text AS text)) AS text)	fié
+SELECT CAST("normalize"(CAST('nfc'::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST("normalize"(CAST('NFD'::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST("normalize"(CAST('NFKc'::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST("normalize"(CAST('NFKD'::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST("normalize"(CAST(''::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST("normalize"(CAST('é'::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST("normalize"(CAST('ﬁé'::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST("normalize"(CAST('nfc'::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST("normalize"(CAST('NFD'::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST("normalize"(CAST('NFKc'::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST("normalize"(CAST('NFKD'::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST("normalize"(CAST(''::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST("normalize"(CAST('é'::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST("normalize"(CAST('ﬁé'::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST("normalize"(CAST('nfc'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST("normalize"(CAST('NFD'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST("normalize"(CAST('NFKc'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST("normalize"(CAST('NFKD'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST("normalize"(CAST(''::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST("normalize"(CAST('é'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST("normalize"(CAST('ﬁé'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST("normalize"(NULL::text, CAST('nfc'::text AS text)) AS text)	\\N
+SELECT CAST("normalize"(CAST('nfc'::text AS text), NULL::text) AS text)	\\N
+SELECT CAST(is_normalized(CAST('nfc'::text AS text), CAST('nfc'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('NFD'::text AS text), CAST('nfc'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('NFKc'::text AS text), CAST('nfc'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('NFKD'::text AS text), CAST('nfc'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST(''::text AS text), CAST('nfc'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('é'::text AS text), CAST('nfc'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('ﬁé'::text AS text), CAST('nfc'::text AS text)) AS text)	false
+SELECT CAST(is_normalized(CAST('nfc'::text AS text), CAST('NFD'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('NFD'::text AS text), CAST('NFD'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('NFKc'::text AS text), CAST('NFD'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('NFKD'::text AS text), CAST('NFD'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST(''::text AS text), CAST('NFD'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('é'::text AS text), CAST('NFD'::text AS text)) AS text)	false
+SELECT CAST(is_normalized(CAST('ﬁé'::text AS text), CAST('NFD'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('nfc'::text AS text), CAST('NFKc'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('NFD'::text AS text), CAST('NFKc'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('NFKc'::text AS text), CAST('NFKc'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('NFKD'::text AS text), CAST('NFKc'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST(''::text AS text), CAST('NFKc'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('é'::text AS text), CAST('NFKc'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('ﬁé'::text AS text), CAST('NFKc'::text AS text)) AS text)	false
+SELECT CAST(is_normalized(CAST('nfc'::text AS text), CAST('NFKD'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('NFD'::text AS text), CAST('NFKD'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('NFKc'::text AS text), CAST('NFKD'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('NFKD'::text AS text), CAST('NFKD'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST(''::text AS text), CAST('NFKD'::text AS text)) AS text)	true
+SELECT CAST(is_normalized(CAST('é'::text AS text), CAST('NFKD'::text AS text)) AS text)	false
+SELECT CAST(is_normalized(CAST('ﬁé'::text AS text), CAST('NFKD'::text AS text)) AS text)	false
+SELECT CAST(is_normalized(CAST('nfc'::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST(is_normalized(CAST('NFD'::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST(is_normalized(CAST('NFKc'::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST(is_normalized(CAST('NFKD'::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST(is_normalized(CAST(''::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST(is_normalized(CAST('é'::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST(is_normalized(CAST('ﬁé'::text AS text), CAST(''::text AS text)) AS text)	ERROR 22023 invalid normalization form: 
+SELECT CAST(is_normalized(CAST('nfc'::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST(is_normalized(CAST('NFD'::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST(is_normalized(CAST('NFKc'::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST(is_normalized(CAST('NFKD'::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST(is_normalized(CAST(''::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST(is_normalized(CAST('é'::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST(is_normalized(CAST('ﬁé'::text AS text), CAST('é'::text AS text)) AS text)	ERROR 22023 invalid normalization form: é
+SELECT CAST(is_normalized(CAST('nfc'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST(is_normalized(CAST('NFD'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST(is_normalized(CAST('NFKc'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST(is_normalized(CAST('NFKD'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST(is_normalized(CAST(''::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST(is_normalized(CAST('é'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST(is_normalized(CAST('ﬁé'::text AS text), CAST('ﬁé'::text AS text)) AS text)	ERROR 22023 invalid normalization form: ﬁé
+SELECT CAST(is_normalized(NULL::text, CAST('nfc'::text AS text)) AS text)	\\N
+SELECT CAST(is_normalized(CAST('nfc'::text AS text), NULL::text) AS text)	\\N
+SELECT CAST(unicode_version() AS text)	15.1
+SELECT CAST(unicode_assigned(CAST(''::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('abc'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('Hello wORLD-x9'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('  two  '::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('ab'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('é'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('aéüb'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('aaaa'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('a'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('日本語'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('it''s \\ "q"'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(CAST('b'::text AS text)) AS text)	true
+SELECT CAST(unicode_assigned(NULL::text) AS text)	\\N
 SELECT CAST(abs(CAST('0'::text AS smallint)) AS text)	0
 SELECT CAST(abs(CAST('1'::text AS smallint)) AS text)	1
 SELECT CAST(abs(CAST('-7'::text AS smallint)) AS text)	7

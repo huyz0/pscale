@@ -2,7 +2,7 @@
 //! on Postgres and on the executor.
 
 use crate::arrays::{ArrayOp, Bounds, Test};
-use crate::expr::{BinaryOp, Expr, UnaryOp};
+use crate::expr::{AggFunc, BinaryOp, Expr, UnaryOp};
 use crate::scalar::{Style, ops};
 use crate::types::{Datum, Field, SqlType};
 
@@ -73,7 +73,7 @@ pub fn expr(e: &Expr, schema: &[Field], params: &[Datum]) -> String {
             // Quoted, a name with a grammar of its own is a plain call.
             let name = match func.name() {
                 n @ ("extract" | "overlaps" | "overlay" | "position" | "substring" | "time"
-                | "timestamp" | "interval" | "numeric") => {
+                | "timestamp" | "interval" | "numeric" | "normalize") => {
                     format!("\"{n}\"")
                 }
                 n => n.into(),
@@ -113,6 +113,10 @@ pub fn expr(e: &Expr, schema: &[Field], params: &[Datum]) -> String {
             )
         }
         Expr::Coalesce(args) => format!("COALESCE({})", list(args)),
+        Expr::Extreme { greatest, args } => {
+            let name = if *greatest { "GREATEST" } else { "LEAST" };
+            format!("{name}({})", list(args))
+        }
         Expr::NullIf { left, right } => format!("NULLIF({}, {})", r(left), r(right)),
     }
 }
@@ -201,8 +205,9 @@ pub fn table(name: &str, schema: &[Field], rows: &[Vec<Datum>]) -> String {
     s
 }
 
-/// An aggregate as SQL: `sum("i") FILTER (WHERE "b")`.
-pub fn agg(a: &crate::expr::AggExpr, schema: &[Field]) -> String {
+/// An aggregate as SQL: `sum("i") FILTER (WHERE "b")`. The columns of its direct arguments are
+/// `group_by`'s.
+pub fn agg(a: &crate::expr::AggExpr, schema: &[Field], group_by: &[Expr]) -> String {
     let name = a.func.name();
     let keys: Vec<String> = a
         .order
@@ -231,8 +236,19 @@ pub fn agg(a: &crate::expr::AggExpr, schema: &[Field]) -> String {
                 .collect::<String>()
         ),
     };
+    let call = match a.func {
+        AggFunc::Ordered(_) => {
+            let direct = a.direct.iter().map(|e| match e {
+                Expr::Column(i) => expr(&group_by[*i], schema, &[]),
+                e => expr(e, schema, &[]),
+            });
+            let direct = direct.collect::<Vec<_>>().join(", ");
+            format!("{name}({direct}) WITHIN GROUP ({})", order.trim_start())
+        }
+        _ => format!("{name}({arg})"),
+    };
     match &a.filter {
-        None => format!("{name}({arg})"),
-        Some(f) => format!("{name}({arg}) FILTER (WHERE {})", expr(f, schema, &[])),
+        None => call,
+        Some(f) => format!("{call} FILTER (WHERE {})", expr(f, schema, &[])),
     }
 }

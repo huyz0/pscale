@@ -3,13 +3,13 @@
 //! literals become typed values. What the executor cannot express is refused with `0A000`.
 
 use pscale_exec::arrays::ArrayFunc;
-use pscale_exec::expr::{AggFunc, BinaryOp, Expr as X, Func, UnaryOp};
+use pscale_exec::expr::{AggFunc, BinaryOp, Expr as X, Func, Ordered, UnaryOp};
 use pscale_exec::plan::SortKey as XSort;
 use pscale_exec::types::{Datum, SqlType as XType, TypeKind};
 
 use super::operator::{binary_op, function_of, op_row, unsupported_func, unsupported_op};
-use crate::error::{SqlError, SqlResult};
-use crate::ir::{BoolTest, CastKind, ColId, Expr, SortKey, Value};
+use crate::error::{SqlError, SqlResult, SqlState};
+use crate::ir::{AggCall, BoolTest, CastKind, ColId, Expr, SortKey, Value};
 use crate::pgcat::{OpRow, pg};
 use crate::types::{self, Oid, SqlType};
 
@@ -145,6 +145,22 @@ impl Lowerer<'_> {
                     .transpose()?,
             },
             Expr::Coalesce { args, .. } => X::Coalesce(self.list(args)?),
+            Expr::Extreme { greatest, args, ty } => {
+                let one = types::element_type(ty.oid).unwrap_or(ty.oid);
+                if !types::is_comparable(one) {
+                    // Postgres looks for it once it has folded constants, so that it does not
+                    // miss one in a branch that is never taken; it has no place to show.
+                    let of = types::type_name(ty.oid);
+                    return Err(SqlError::new(
+                        SqlState::UNDEFINED_FUNCTION,
+                        format!("could not identify a comparison function for type {of}"),
+                    ));
+                }
+                X::Extreme {
+                    greatest: *greatest,
+                    args: self.list(args)?,
+                }
+            }
             Expr::NullIf { eq, args, .. } => self.null_if(*eq, args)?,
             Expr::InList { arg, list, op, all } => {
                 let row = op_row(*op)?;
@@ -319,16 +335,26 @@ impl Lowerer<'_> {
 }
 
 /// The executor's aggregate for a `pg_proc` aggregate.
-/// The assignment coercion of `a` to `to`. For a length-limited string type Postgres raises
-/// `22001` when the value is longer than the limit unless the excess is all spaces, which
-/// assignment drops; the executor's cast only truncates, so a constant is checked here and any
-/// other value is refused until the executor has an assignment cast.
-pub(crate) fn agg_func(name: &str, star: bool) -> SqlResult<AggFunc> {
-    if star {
+pub(crate) fn agg_func(a: &AggCall) -> SqlResult<AggFunc> {
+    if a.arg.is_none() {
         return Ok(AggFunc::CountStar);
     }
-    AggFunc::named(name)
-        .ok_or_else(|| SqlError::unsupported(&format!("aggregate {name} in the executor")))
+    Ok(match AggFunc::named(a.name) {
+        // `percentile_cont` and `percentile_disc` have two forms each.
+        Some(AggFunc::Ordered(f)) if a.direct.iter().any(|e| takes_each(f, e)) => {
+            AggFunc::Ordered(f.each())
+        }
+        Some(f) => f,
+        None => {
+            let what = format!("aggregate {} in the executor", a.name);
+            return Err(SqlError::unsupported(&what));
+        }
+    })
+}
+
+/// Whether `e`, the direct argument of `f`, is an array of what `f` takes.
+fn takes_each(f: Ordered, e: &Expr) -> bool {
+    !f.is_rank() && types::element_type(e.ty().oid).is_some()
 }
 
 /// The string of `e`, if `e` is an interval literal of a type with fields or a precision.

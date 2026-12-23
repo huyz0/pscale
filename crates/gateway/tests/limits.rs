@@ -27,7 +27,7 @@ fn thousand(c: &mut Client, more: &str) {
 const ENDLESS: &str = "from t w, t x, t y, t z";
 
 /// Queries that never end, one for each place the executor can be in.
-fn endless() -> [(&'static str, String); 5] {
+fn endless() -> [(&'static str, String); 6] {
     [
         (
             "scan and join",
@@ -45,6 +45,7 @@ fn endless() -> [(&'static str, String); 5] {
             "subquery",
             format!("select a from t where a = (select max(w.a) {ENDLESS})"),
         ),
+        ("sleep", "select pg_sleep('infinity')".to_string()),
         (
             "write",
             format!("insert into s select w.a {ENDLESS} where w.b + z.b < 0"),
@@ -437,4 +438,26 @@ fn connections_past_the_cap_are_refused_until_one_ends() {
         Client::login(&server.addr, &[("database", "o")]).is_ok()
     });
     assert!(again, "the place stays taken");
+}
+
+/// What a client sets counts as it is kept: a search path as it was written, and the names of
+/// settings whose values are gone.
+#[test]
+fn settings_past_a_megabyte_are_refused() {
+    let server = start(Settings::default());
+    let mut c = login(&server);
+    let path = "set_config('search_path', 'a' || repeat(' ', 2000000), false)";
+    let end = c.query(&format!("select {path}")).join("\n");
+    assert!(end.contains("| C 53200 |"), "{end:.200}");
+    let set = |n: u32| {
+        let name = format!("'app.n{n}' || repeat('n', 300000)");
+        format!("begin; select set_config({name}, 'x', true) is null; commit")
+    };
+    for n in 0..3 {
+        assert!(c.query(&set(n)).contains(&"done COMMIT".into()), "{n}");
+    }
+    let end = c.query(&set(3)).join("\n");
+    assert!(end.contains("| C 53200 |"), "{end:.200}");
+    c.query("rollback");
+    assert_eq!(c.query("select 1")[1], "row 1");
 }

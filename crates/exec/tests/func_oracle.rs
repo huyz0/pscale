@@ -72,7 +72,8 @@ fn functions_match_recorded_postgres() {
     let mut out = Vec::new();
     // `parts_oracle`, `format_oracle`, `regex_oracle` and `json_access_oracle` have the others,
     // and a session's functions answer differently each time.
-    let session = |f: &Func| f.is_volatile() || f.name() == "statement_timestamp";
+    let asks = ["statement_timestamp", "version", "current_setting"];
+    let session = |f: &Func| f.is_volatile() || asks.contains(&f.name());
     let here = |f: &Func| !session(f) && (f.is_strict() || f.name() == "quote_nullable");
     let whole = ["jsonb_pretty", "jsonb_contains", "jsonb_contained"];
     let elsewhere = |f: &Func| {
