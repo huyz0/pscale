@@ -125,7 +125,9 @@ pub fn start_at(
                 store.tick().unwrap();
             }
         });
-        rt.shutdown_background();
+        // Waits for the runtime's threads: glibc may crash where one is
+        // detached just as it ends (its bug 19951).
+        rt.shutdown_timeout(Duration::from_secs(10));
     });
     Running { addr, stop }
 }
