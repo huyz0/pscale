@@ -8,6 +8,7 @@ use pscale_sql::plan::Program;
 use pscale_store::Txn;
 use pscale_txn::{LockMode, View};
 
+use crate::ahead::{self, Ahead};
 use crate::error::Result;
 use crate::portal::Plan;
 use crate::run::Text;
@@ -18,30 +19,52 @@ pub(crate) struct Seen {
     pub(crate) txn: Arc<Txn>,
     pub(crate) view: View,
     pub(crate) catalog: Arc<Snapshot>,
+    /// The row it begins with, if that was read already.
+    pub(crate) ahead: Option<Ahead>,
 }
 
 impl Session {
     /// What a statement that begins now sees.
     pub(crate) async fn see(&mut self) -> Result<Seen> {
-        self.look(None).await
+        self.look(None, None).await
     }
 
     /// Locks table `lock` in its group for a write of its rows if there is one, then starts a
-    /// statement.
-    async fn look(&mut self, lock: Option<(u32, u64)>) -> Result<Seen> {
+    /// statement. If the lock is on its way to another group, the row under `row` there is asked for
+    /// too.
+    async fn look(&mut self, lock: Option<(u32, u64)>, row: Option<Vec<u8>>) -> Result<Seen> {
         self.keep_last()?;
         let (db, limits) = (&self.db.data, self.gucs.get().limits);
         let (elsewhere, here) = match lock {
             Some((_, group)) if group != db.home() => (lock, None),
             _ => (None, lock),
         };
+        let mut ahead = None;
         if let Some(table) = elsewhere {
             let txn = self.block.txn(db, limits)?;
-            let lock = Box::pin(db.lock_table(&txn, table, LockMode::Share));
-            self.stop.unless(pin!(lock)).await?;
+            if let Some(key) = row {
+                // What it sees is chosen before the lock is there: that does unless the lock had to be
+                // waited for or the table was defined anew, which its answer says.
+                let sight = self.stop.unless(pin!(db.start(&txn, None))).await?;
+                let of = (sight.view, &key[..]);
+                let both = Box::pin(db.lock_table_and_read(&txn, table, LockMode::Share, of));
+                let read = self.stop.unless(pin!(both)).await?;
+                if let Some(row) = read {
+                    ahead = Some((sight, Ahead { key, row }));
+                }
+            } else {
+                let lock = Box::pin(db.lock_table(&txn, table, LockMode::Share));
+                self.stop.unless(pin!(lock)).await?;
+            }
         }
         let lock = here.map(|(id, _)| (id, LockMode::Share));
-        let (txn, sight) = self.block.txn_with(db, limits, lock)?;
+        let (txn, sight, ahead) = match ahead {
+            Some((sight, row)) => (self.block.txn(db, limits)?, Some(sight), Some(row)),
+            None => {
+                let (txn, sight) = self.block.txn_with(db, limits, lock)?;
+                (txn, sight, None)
+            }
+        };
         let sight = match sight {
             Some(s) => s,
             None => self.stop.unless(pin!(db.start(&txn, lock))).await?,
@@ -56,30 +79,44 @@ impl Session {
             }
         };
         let view = sight.view;
-        Ok(Seen { txn, view, catalog })
+        Ok(Seen {
+            txn,
+            view,
+            catalog,
+            ahead,
+        })
     }
 
     /// [`see`](Self::see) for a prepared write, with its table locked first: what it locks is known
     /// before the catalog is read, and need not be read twice. `None` for anything else, and where
     /// Postgres looks first: with one snapshot for the transaction, or if it may not write.
     pub(crate) async fn lock_and_see(&mut self, text: Text<'_>) -> Result<Option<(Seen, u64)>> {
-        let Text::Prepared(p, _) = text else {
+        let Text::Prepared(p, params) = text else {
             return Ok(None);
         };
         let bind = &self.gucs.get().bind;
         let written = |p: &Plan| match p.prepared.program() {
-            Ok((Program::Write(w), _)) if p.prepared.is_planned_under(bind) => Some(w.table.id),
+            Ok((program @ Program::Write(w), literals)) if p.prepared.is_planned_under(bind) => {
+                // One that this transaction made may have no group known here.
+                let group = self.db.data.known_group(w.table.id as u32)?;
+                let elsewhere = group != self.db.data.home();
+                let row = elsewhere.then(|| {
+                    let param = |n: usize| params.iter().chain(literals).nth(n.checked_sub(1)?);
+                    let param = |n| param(n).cloned();
+                    ahead::key_of(self.db.data.id(), ahead::root(program), param)
+                });
+                let row = row.flatten().filter(|(table, _)| *table == w.table.id);
+                Some((w.table.id, group, row.map(|(_, key)| key)))
+            }
             _ => None,
         };
-        let id = written(&p.lock().unwrap_or_else(PoisonError::into_inner));
-        // One that this transaction made may have no group known here.
-        let group = |id: &u64| self.db.data.known_group(*id as u32);
-        let Some((id, group)) = id.and_then(|id| Some((id, group(&id)?))) else {
+        let written = written(&p.lock().unwrap_or_else(PoisonError::into_inner));
+        let Some((id, group, row)) = written else {
             return Ok(None);
         };
         if self.block.one_snapshot() || self.block.modes().read_only {
             return Ok(None);
         }
-        Ok(Some((self.look(Some((id as u32, group))).await?, id)))
+        Ok(Some((self.look(Some((id as u32, group)), row).await?, id)))
     }
 }

@@ -181,3 +181,87 @@ fn rows_on_their_way_from_another_node_are_the_statements_to_pay_for() {
     ));
     assert_eq!(first[1], "row 0", "{first:?}");
 }
+
+/// Prepares `sqls` as `s0`, `s1` and so on.
+fn prepare(c: &mut Client, sqls: &[&str]) {
+    for (i, sql) in sqls.iter().enumerate() {
+        c.send(b'P', format!("s{i}\0{sql}\0\0\0").as_bytes());
+        c.send(b'S', b"");
+        assert!(c.until_ready()[0].starts_with("parse"));
+    }
+}
+
+/// Asks for statement `s{i}` with the one parameter `value`.
+fn ask(c: &mut Client, i: usize, value: i32) {
+    let value = value.to_string();
+    let mut b = format!("\0s{i}\0\0\0\0\u{1}").into_bytes();
+    b.extend_from_slice(&(value.len() as u32).to_be_bytes());
+    b.extend_from_slice(value.as_bytes());
+    b.extend_from_slice(&[0, 0]);
+    c.send(b'B', &b);
+    c.send(b'E', &[0; 5]);
+    c.send(b'S', b"");
+}
+
+fn run(c: &mut Client, i: usize, value: i32) -> Vec<String> {
+    ask(c, i, value);
+    answer(c)
+}
+
+/// What came between the end of `Bind` and that of `Sync`.
+fn answer(c: &mut Client) -> Vec<String> {
+    let mut all = c.until_ready();
+    all.pop();
+    all.split_off(1)
+}
+
+/// A prepared statement that begins with one row by its key asks for it early: it must see what it
+/// would see after its table's lock.
+#[test]
+fn a_prepared_statement_of_one_row_sees_what_was_there_once_its_table_was_locked() {
+    let nodes = Nodes::spread("tables-prepared");
+    let leads = nodes.leader_of(1);
+    let mut c = nodes.client_of(leads, "o");
+    done(
+        &mut c,
+        "create table t (a int primary key, b int, n int) with (pscale.group = 2)",
+    );
+    done(&mut c, "create index i on t (b)");
+    done(&mut c, "insert into t values (1, 1, 0)");
+    let mut w = nodes.client_of(leads, "o");
+    let add = "update t set n = n + 1 where a = $1 and b = 5";
+    let see = "select b, n from t where a = $1";
+    prepare(&mut w, &[add, see, "delete from t where a = $1"]);
+    assert_eq!(run(&mut w, 0, 1), ["done UPDATE 0"]);
+
+    // The one before it in the queue for the table waits for a commit, and changes nothing.
+    done(&mut c, "begin");
+    done(&mut c, "update t set b = 5 where a = 1");
+    let mut d = nodes.client_of(leads, "o");
+    d.send(b'Q', b"create index if not exists i on t (b)\0");
+    assert!(!d.answers(Duration::from_millis(300)));
+    ask(&mut w, 0, 1);
+    assert!(!w.answers(Duration::from_millis(300)));
+    done(&mut c, "commit");
+    let made = d.until_ready();
+    assert!(made.iter().any(|l| l.starts_with("done")), "{made:?}");
+    assert_eq!(answer(&mut w), ["done UPDATE 1"]);
+
+    // Its own writes, and one undone.
+    done(&mut w, "begin");
+    assert_eq!(run(&mut w, 0, 1), ["done UPDATE 1"]);
+    done(&mut w, "savepoint s");
+    assert_eq!(run(&mut w, 0, 1), ["done UPDATE 1"]);
+    assert_eq!(run(&mut w, 1, 1), ["row 5 | 3", "done SELECT 1"]);
+    done(&mut w, "rollback to s");
+    assert_eq!(run(&mut w, 1, 1), ["row 5 | 2", "done SELECT 1"]);
+    done(&mut w, "commit");
+
+    // The table is another by now.
+    done(&mut c, "create index j on t (n)");
+    assert_eq!(run(&mut w, 0, 1), ["done UPDATE 1"]);
+    let by = c.query("select a from t where n = 3");
+    assert_eq!(by[1], "row 1", "{by:?}");
+    assert_eq!(run(&mut w, 2, 1), ["done DELETE 1"]);
+    assert_eq!(run(&mut w, 1, 1), ["done SELECT 0"]);
+}

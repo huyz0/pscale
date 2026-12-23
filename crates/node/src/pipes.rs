@@ -74,6 +74,10 @@ impl Pipe for Line {
     fn recv(&self) -> Later<'_, Option<Bytes>> {
         Box::pin(async { self.channel.recv(MAX).await.ok().flatten() })
     }
+
+    fn leave_later(&self) {
+        self.channel.leave_later();
+    }
 }
 
 #[cfg(test)]

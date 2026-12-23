@@ -7,7 +7,7 @@ use super::{BoxedOp, Context, Cut, KeyEnd, Known, OUT_ROWS, Operator, Part, RowC
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::expr::Expr;
-use crate::plan::{IndexRef, KeyBound, TableRef};
+use crate::plan::{IndexRef, KeyBound, PhysicalPlan, TableRef};
 use crate::row::{Decoder, Late};
 use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Schema};
@@ -67,6 +67,31 @@ fn key_values(exprs: &[Expr], env: &Env<'_>) -> Result<Option<Vec<Datum>>> {
         .map(|e| eval_row(e, &[], env))
         .collect::<Result<Vec<_>>>()?;
     Ok((!values.iter().any(Datum::is_null)).then_some(values))
+}
+
+/// The one row that `plan` reads if it reads no other, by its table and primary key: the key is of
+/// constants and of parameters, which `param` knows by their numbers from 1.
+pub fn sole_row(
+    mut plan: &PhysicalPlan,
+    param: impl Fn(usize) -> Option<Datum>,
+) -> Option<(&TableRef, Vec<Datum>)> {
+    loop {
+        match plan {
+            PhysicalPlan::Filter { input, .. } | PhysicalPlan::Project { input, .. } => {
+                plan = input;
+            }
+            PhysicalPlan::PkGet { table, key, .. } => {
+                let value = |e: &Expr| match e {
+                    Expr::Literal { value, .. } => Some(value.clone()),
+                    Expr::Param { index, .. } => param(*index as usize),
+                    _ => None,
+                };
+                let key = key.iter().map(|e| value(e).filter(|v| !v.is_null()));
+                return Some((table, key.collect::<Option<_>>()?));
+            }
+            _ => return None,
+        }
+    }
 }
 
 /// One end's values: `Ok(None)` if it is unbounded, `Err` for a null.

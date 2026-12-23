@@ -5,7 +5,7 @@
 use pscale_raft::NodeId;
 use pscale_txlog::GroupId;
 use pscale_txn::wire::Wire;
-use pscale_txn::{Message, Place, Probe, TxnError, TxnId};
+use pscale_txn::{Message, Place, Probe, Say, TxnError, TxnId};
 
 use crate::StoreError;
 use crate::group::State;
@@ -36,6 +36,10 @@ impl Said {
                 Place::Txn(_) => None,
             },
         }
+    }
+
+    fn is_ack(&self) -> bool {
+        matches!(self, Said::Commit(m) if m.say == Say::Ack)
     }
 
     /// Writes it over `out`.
@@ -72,6 +76,8 @@ impl Member {
         for (leader, s) in said {
             s.encode(&mut bytes);
             match (leader, s.group()) {
+                // Until it comes the deciding group only remembers the outcome.
+                (Some(n), _) if s.is_ack() => self.peers.send_later(*n, &bytes),
                 (Some(n), _) => self.peers.send(*n, &bytes),
                 (None, Some(g)) => self.peers.tell(g, &bytes),
                 (None, None) => self.peers.tell_all(&bytes),

@@ -9,7 +9,7 @@ use pscale_txn::{RowOps, SPREAD};
 
 use super::hosted::Hosted;
 use super::remote::Pipe;
-use super::said::{Head, Message, Op, Opening, PART, Point, Rows, ScanOf, Tell};
+use super::said::{Head, Message, Op, Opening, PART, Point, Rows, ScanOf, Tell, put_some};
 use crate::store::Store;
 use crate::{Chunk, Ended, StoreError};
 
@@ -197,6 +197,14 @@ impl Served {
                 chunk.put(out);
             }
             Op::LockObject(key, mode) => part.lock_object(key, mode).await?,
+            Op::LockNewest(key, mode, row) => {
+                let (newest, read) = part.lock_newest((key, mode), now, row).await?;
+                newest.put(out);
+                read.is_some().put(out);
+                if let Some(row) = read {
+                    put_some(row.as_deref(), out);
+                }
+            }
             Op::LockCurrent(view, key, mode) => part.lock_current(view, key, mode).await?.put(out),
             Op::Insert(key, value) => part.insert_unique(now, key, value).await?.put(out),
             Op::Write(key, value) => part.write(now, key, value)?,
@@ -230,5 +238,5 @@ impl Served {
 
 fn put_row(v: Option<&[u8]>, out: &mut Vec<u8>) {
     out.clear();
-    super::said::put_some(v, out);
+    put_some(v, out);
 }

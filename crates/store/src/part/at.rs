@@ -2,6 +2,8 @@
 
 use std::ops::Bound;
 
+use pscale_clock::Timestamp;
+use pscale_txn::wire::Wire;
 use pscale_txn::{Current, Insert, LockMode, RowOp, RowOps, TxnError, View, fits};
 
 use super::said::{Op, Point, Rows, ScanOf, take_some};
@@ -133,6 +135,36 @@ impl At<'_> {
                 Part::Here(p) => p.lock_object(key, mode).await,
                 Part::There(p) => p.ask(now, Op::LockObject(key, mode)).await,
             }
+        };
+        self.txn.fails(r.await)
+    }
+
+    /// [`Txn::lock_newest`]. The part may be asked for the row under a key too, at a `view` taken
+    /// before the lock is there: none comes back if the statement needs a new view.
+    pub async fn lock_newest(
+        &self,
+        (key, mode): (&[u8], LockMode),
+        row: Option<(View, &[u8])>,
+    ) -> Result<(Timestamp, Option<Option<Vec<u8>>>), StoreError> {
+        let Some((a, part)) = &self.part else {
+            return Ok((self.txn.lock_newest(key, mode).await?, None));
+        };
+        let now = a.state().now;
+        let row = row.map(|(view, k)| (Point::from(view), k));
+        let r = async {
+            let p = match part {
+                Part::Here(p) => return p.lock_newest((key, mode), now, row).await,
+                Part::There(p) => p,
+            };
+            let said = p.send(now, Op::LockNewest(key, mode, row)).answer().await?;
+            let mut b = &said[..];
+            let gone = StoreError::Txn(TxnError::NoSuchTxn);
+            let newest = Timestamp::take(&mut b).ok_or(gone)?;
+            let read = match bool::take(&mut b).ok_or(gone)? {
+                true => Some(row_of(b)?.map(<[u8]>::to_vec)),
+                false => None,
+            };
+            Ok((newest, read))
         };
         self.txn.fails(r.await)
     }

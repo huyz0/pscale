@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, SqlState};
 use pscale_sql::{Catalog, SqlError};
-use pscale_store::{Limits, Sight, Start, Store, Txn};
-use pscale_txn::{BeginOptions, Isolation, LockMode, SPREAD};
+use pscale_store::{Limits, Sight, Start, Store, StoreError, Txn};
+use pscale_txn::{BeginOptions, Isolation, LockMode, SPREAD, TxnError, View};
 
 use crate::Error;
 use crate::snapshot::Snapshot;
@@ -187,12 +187,58 @@ impl Database {
         mode: LockMode,
     ) -> Result<(), Error> {
         let key = TABLES.key(self.id, &[id_datum(id)])?;
-        txn.at(group).await?.lock_object(&key, mode).await?;
+        if group == self.home() {
+            txn.lock_object(&key, mode).await?;
+            return Ok(());
+        }
+        self.lock_elsewhere(txn, group, (&key, mode), None).await?;
+        Ok(())
+    }
+
+    /// [`Database::lock_table`] of one in another group for a statement that has a `view` already,
+    /// and what is under `row` there: both are asked for at once. None if that view does not do now
+    /// that the lock is there; the statement takes another then.
+    pub async fn lock_table_and_read(
+        &self,
+        txn: &Txn,
+        (id, group): (u32, u64),
+        mode: LockMode,
+        (view, row): (View, &[u8]),
+    ) -> Result<Option<Option<Vec<u8>>>, Error> {
+        let key = TABLES.key(self.id, &[id_datum(id)])?;
+        let row = Some((view, row));
+        self.lock_elsewhere(txn, group, (&key, mode), row).await
+    }
+
+    async fn lock_elsewhere(
+        &self,
+        txn: &Txn,
+        group: u64,
+        lock: (&[u8], LockMode),
+        row: Option<(View, &[u8])>,
+    ) -> Result<Option<Option<Vec<u8>>>, Error> {
+        // Who had the lock may have changed the catalog, and its commit may be shown there and not
+        // here yet: it is before the next view of this group is taken, however wrong the clocks are.
+        let at = txn.at(group).await?;
+        let (defined, read) = at.lock_newest(lock, row).await?;
+        // It never is if this node leads the catalog's group no more and has not noticed: a commit in
+        // the table's group alone would not find that out.
+        if txn.newest_version(&self.version_key).await? < defined {
+            return Err(StoreError::Txn(TxnError::SerializationFailure).into());
+        }
+        Ok(read)
+    }
+
+    /// Marks a table that lies in another group as defined anew by `txn`, beside its lock there: who
+    /// locks it next learns at what time, and needs a catalog as new. Goes with [`Database::bump`],
+    /// which gives the catalog that time.
+    pub(crate) async fn fence(&self, txn: &Txn, (id, group): (u32, u64)) -> Result<(), Error> {
         if group != self.home() {
-            // Who had the lock may have changed the catalog, and its commit may be shown there and
-            // not here yet: it is before the next view of this group is taken, however wrong the
-            // clocks are.
-            txn.wait_for_newest(&self.version_key).await?;
+            let key = TABLES.key(self.id, &[id_datum(id)])?;
+            // The part is told of the last view, and refuses one that is too old there. A definition
+            // that took none may have waited long for its lock.
+            txn.view()?;
+            txn.at(group).await?.write(&key, Some(&[])).await?;
         }
         Ok(())
     }

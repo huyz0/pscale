@@ -3114,6 +3114,32 @@ session run, and how do a database's tables come to lie in several groups?
   only for tables that are elsewhere: catalogs written before need no new format, and databases that are not
   spread read nothing more. Partitions, when they come, are tables placed this way.
   A group keeps its share of a database in one bucket.
+- **The table's group fences its writers** (M4.13b). A write to a table elsewhere commits in the table's group alone,
+  so a node that led the anchor and does not know that it is over, its clock standing still beyond what the read
+  lease allows for, would write rows by an old catalog, and nothing would refuse the commit: a row missing from an
+  index `[test]`. So a definition also writes the key of the table's lock, in the table's group, and commits there at the
+  catalog's own new timestamp. Whoever locks the table gets that timestamp with the lock, in the same message, and
+  is refused with `40001` where the anchor's newest catalog is older. An index made or a table dropped takes a prepare in
+  the table's group even if it has no rows; a write takes one look at a key more, beside the lock, which goes to
+  the files' filters once the bucket has files (to be measured in M4.14).
+- **A row by primary key comes with its table's lock.** A prepared write at READ COMMITTED that begins with one row
+  by its key, in another group, takes its view first and asks for the lock and the row in one message. The view does
+  only if the lock was granted at once and the table was not defined anew after it. Otherwise the statement takes a
+  new one under the lock, as Postgres does: a commit that the lock was waited for must be seen `[test]`. One
+  difference is left: a lock that was let go of while the request was on its way counts as granted at once, so what its
+  holder committed may be missed. It takes a definition that locks the table and changes nothing (`CREATE INDEX IF
+  NOT EXISTS`), since any other shows as newer than the view; and the statement had begun before that commit, so what
+  it answers is what READ COMMITTED promises, though Postgres would have waited. A read of one
+  row by its key waits for it before the executor starts, which does not wait without blocking a thread.
+- **What nobody waits for is not sent by itself:** the `Ack` of an outcome, and that a session left a part it
+  committed. It goes with the next message to that node, or at the next tick (10 ms).
+- **What a transfer costs** (M4.14, provisional: one shared cloud host): two groups of one voter on two nodes, against
+  two Postgres 17.12 servers that a client commits with `PREPARE TRANSACTION` at each, CPU of all server processes.
+  It was 1.3 times Postgres's with 8 clients and is 1.18 times with the two rules above; with one client 1.5 to 1.8.
+  What is left is 13% log writes (four a transfer, as Postgres's), 19% the runtime's scheduler and about 60 µs for each
+  of the five messages between the nodes. Next, if it must be less: a write whose row is locked already needs no
+  answer of its own; the deciding group could log its writes with the outcome, one append less, but the client then
+  waits for one append more, which is why OQ-65 does not.
 - **Whoever reads the newest catalog waits for a prepared writer of it.** With a table's lock in one group and its
   catalog rows in another, the lock can be free while the rows are still in doubt: a writer would miss an index
   just built, and a new leader's id counter a table just created. The version row has no lock at all, so a

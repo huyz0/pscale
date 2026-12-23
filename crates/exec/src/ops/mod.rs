@@ -44,7 +44,7 @@ pub use expand::Expand;
 pub use join::Join;
 pub use limit::Limit;
 pub use query::{Ready, Run, Settings, run_query};
-pub use scan::{Access, Scan};
+pub use scan::{Access, Scan, sole_row};
 pub use sort::Sort;
 pub use source::{KeyEnd, RowCursor, TableSource};
 

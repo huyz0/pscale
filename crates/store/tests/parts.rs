@@ -8,6 +8,7 @@ mod common;
 mod spanning;
 
 use std::ops::Bound::{Excluded, Included};
+use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use cluster::World;
@@ -76,20 +77,30 @@ fn a_transaction_commits_in_every_group_it_wrote() {
                 }
             };
             w.until(own).await;
-            let before = w.net.lock().unwrap().across;
+            let sent = |w: &World| {
+                let n = w.net.lock().unwrap();
+                (n.across, n.late, n.pipes.left_later.load(Relaxed))
+            };
+            let before = sent(&w);
             assert_eq!(w.until(t.commit()).await, Ok(Ended::Committed));
             let now = seen(&mut w, leaders[0], 3).await;
             for g in 1..=3u64 {
                 assert_eq!(now[g as usize - 1] == Some(v.clone()), groups.contains(&g));
             }
             w.run(Duration::from_millis(400));
-            // Prepare, yes, commit and acknowledged, for each but the one that decides.
-            let said = w.net.lock().unwrap().across - before;
+            // Prepare, yes, commit and acknowledged, for each but the one that decides. Nobody
+            // waits for the last.
+            let (said, late, left) = sent(&w);
+            let others = (groups.len() as u64).saturating_sub(1);
             assert_eq!(
-                said,
-                4 * (groups.len() as u64).saturating_sub(1),
+                (said - before.0, late - before.1),
+                (4 * others, others),
                 "{groups:?}"
             );
+            // It looked at both groups elsewhere, and nobody waits for it to leave them once it
+            // committed in one.
+            let elsewhere = groups.iter().any(|g| *g != 1);
+            assert_eq!(left - before.2, if elsewhere { 2 } else { 0 }, "{groups:?}");
         }
     });
 }

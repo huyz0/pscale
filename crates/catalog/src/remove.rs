@@ -89,6 +89,7 @@ impl Database {
         }
         if table.group != self.home() {
             txn.write(&PLACES.key(db, &[id_datum(id)])?, None)?;
+            self.fence(txn, (id, table.group)).await?;
         }
         for n in (0..).take(table.def.columns.len()) {
             txn.write(&COLUMNS.key(db, &[id_datum(id), Datum::Int4(n)])?, None)?;

@@ -248,6 +248,9 @@ impl Store {
         let gone: Vec<_> = gone.filter(|gone| !gone.is_empty()).collect();
         drop(g);
         drop(gone);
+        if let Some(m) = &self.all.member {
+            m.peers.push();
+        }
         Ok(())
     }
 

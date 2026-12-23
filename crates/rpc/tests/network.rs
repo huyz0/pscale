@@ -38,6 +38,66 @@ fn messages_and_channels_go_both_ways() {
     });
 }
 
+/// Keeps what it hears, a channel's end too.
+#[derive(Clone, Default)]
+struct Hears(Arc<Mutex<Vec<Bytes>>>);
+
+impl Handler for Hears {
+    fn message(&self, _: NodeId, m: Bytes) {
+        self.0.lock().unwrap().push(m);
+    }
+
+    fn channel(&self, _: NodeId, c: Channel) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        let hears = self.clone();
+        Box::pin(async move {
+            c.gone().await;
+            hears.0.lock().unwrap().push("gone".into());
+        })
+    }
+}
+
+#[test]
+fn what_nobody_waits_for_comes_with_the_next_message_or_a_push() {
+    run(async {
+        let pipes = Pipes::default();
+        let hears = Hears::default();
+        let _b = start(
+            2,
+            &pipes,
+            &[1],
+            Settings::default(),
+            Arc::new(hears.clone()),
+        );
+        let a = start(
+            1,
+            &pipes,
+            &[2],
+            Settings::default(),
+            Arc::new(Echo::default()),
+        );
+        while !a.is_connected(2) {
+            ms(1).await;
+        }
+        ms(10).await;
+        let heard = || std::mem::take(&mut *hears.0.lock().unwrap());
+        let c = a.open(2).unwrap();
+        c.leave_later();
+        ms(10).await;
+        drop(c);
+        assert!(a.message_later(2, b"late"));
+        ms(100).await;
+        assert!(heard().is_empty());
+        a.push();
+        ms(10).await;
+        let mut both = heard();
+        both.sort();
+        assert_eq!(both, ["gone", "late"]);
+        assert!(a.message_later(2, b"late") && a.message(2, b"next"));
+        ms(10).await;
+        assert_eq!(heard(), ["late", "next"]);
+    });
+}
+
 #[test]
 fn a_thousand_channels_do_not_mix() {
     run(async {

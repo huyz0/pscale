@@ -2,6 +2,7 @@
 //! written, and for each channel what came in and how much may still go out.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bytes::Bytes;
@@ -115,10 +116,13 @@ pub(crate) struct Conn {
     pub write: Notify,
     /// What waited has been written.
     pub room: Arc<Notify>,
+    /// Set when a frame waits for the next one or for [`Conn::push`], on any connection of the node.
+    late: Arc<AtomicBool>,
 }
 
 impl Conn {
-    pub fn new(bounds: Bounds, peer: Peer) -> Arc<Self> {
+    /// `late` is set when a [`Conn::push`] is due.
+    pub fn new(bounds: Bounds, peer: Peer, late: Arc<AtomicBool>) -> Arc<Self> {
         Arc::new(Self {
             inner: Mutex::default(),
             bounds,
@@ -126,7 +130,24 @@ impl Conn {
             stop: Notify::new(),
             write: Notify::new(),
             room: Arc::default(),
+            late,
         })
+    }
+
+    /// Something was queued: it goes out now, or along with what does next.
+    fn queued(&self, later: bool) {
+        if later {
+            self.late.store(true, Ordering::Release);
+        } else {
+            self.write.notify_one();
+        }
+    }
+
+    /// Sends what waits for something to go along with.
+    pub fn push(&self) {
+        if !self.lock().out.is_empty() {
+            self.write.notify_one();
+        }
     }
 
     /// Nothing under the lock can leave it half changed: it only moves bytes.
@@ -135,8 +156,8 @@ impl Conn {
     }
 
     /// Queues a message outside any channel; false if the connection is gone or what waits is over
-    /// the bound. One alone may be over it.
-    pub fn message(&self, msg: &[u8]) -> bool {
+    /// the bound. One alone may be over it. One for `later` does not wake the driver.
+    pub fn message(&self, msg: &[u8], later: bool) -> bool {
         let mut g = self.lock();
         let waits = g.out.len() + g.writing;
         if g.lost || msg.len() > self.bounds.message {
@@ -147,7 +168,7 @@ impl Conn {
         }
         put_message(&mut g.out, Kind::MessagePart, Kind::Message, 0, msg);
         drop(g);
-        self.write.notify_one();
+        self.queued(later);
         true
     }
 
@@ -393,8 +414,9 @@ impl Conn {
         }
     }
 
-    /// This side lets go of the channel, and says so if the peer may still count on it.
-    pub fn close(&self, id: u32) {
+    /// This side lets go of the channel, and says so if the peer may still count on it, perhaps only
+    /// `later`.
+    pub fn close(&self, id: u32, later: bool) {
         let mut g = self.lock();
         let g = &mut *g;
         let Some(mut c) = g.channels.remove(&id) else {
@@ -405,7 +427,7 @@ impl Conn {
         c.news.notify_waiters();
         if !g.lost && !c.reset && !(c.ended && c.finished) {
             put(&mut g.out, Kind::Reset, id, &[]);
-            self.write.notify_one();
+            self.queued(later);
         }
     }
 }

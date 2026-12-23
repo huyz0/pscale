@@ -43,7 +43,7 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
   rules of OQ-57, and every index then has exactly its table's rows. In a script the clock of the table's
   group is wrong by more than its bound, so the lock is let go there before the catalog's group shows
   the index: a writer that had waited for the lock, at READ COMMITTED or REPEATABLE READ, waits for the
-  index too. A crash at every step leaves the catalog and the group in agreement.
+  index too. A node that led the catalog's group and does not know better writes nothing by its old catalog. A crash at every step leaves the catalog and the group in agreement.
 - AC-50: an anchor group's new leader with a `CREATE TABLE` in doubt gives its id to nobody else.
 - AC-51: a transaction that wrote and locked in one group commits with one record, whatever it read
   elsewhere. One in k groups takes one round of prepares; a test counts the messages.
@@ -57,8 +57,10 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
   while the last is worked on, and both count against `query_memory`.
 - AC-55: a connection lost inside a transaction gives `40001`, during its `COMMIT` `08007`, and no lock is
   left after `participant_timeout`.
-- AC-56: a two-group transfer costs at most the CPU of Postgres 17's `postgres_fdw` with `PREPARE
-  TRANSACTION` on both servers. The goal is half.
+- AC-56: a transfer between tables of two groups on two nodes costs at most the CPU of one between two
+  Postgres 17 servers that a client commits with `PREPARE TRANSACTION` and `COMMIT PREPARED` at each
+  (`postgres_fdw` cannot prepare; its one-phase commit is measured beside it). One voter a group, as no Postgres
+  there has a replica. The goal is half.
 - AC-57: mutation testing over the new code: every survivor is killed or explained in `VERIFIED.md`.
 
 ## Test plan
@@ -94,4 +96,5 @@ No object-store request is added: each group folds its own bucket as today.
 - M4.11: the spread bit, the floor, newest reads that wait (AC-50, AC-52, AC-53).
 - M4.12: a transaction with parts on other nodes (AC-45, AC-47, AC-48, AC-51, AC-54, AC-55).
 - M4.13: tables in groups, in SQL (AC-46, AC-49).
+- M4.13b: the table's group fences writers with an old catalog (AC-49).
 - M4.14: measurements, mutation testing, `VERIFIED.md` (AC-56, AC-57).

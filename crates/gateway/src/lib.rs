@@ -5,6 +5,7 @@
 //! view sees, a query is read a batch at a time as the client takes its rows, and a write takes
 //! its table's lock, then its rows' locks, and keeps every index entry with its row.
 
+mod ahead;
 mod arrays;
 mod bits;
 mod block;
