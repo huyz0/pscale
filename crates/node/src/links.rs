@@ -10,12 +10,14 @@ use bytes::Bytes;
 use pscale_gateway::Gateway;
 use pscale_relay::{KINDS, MAX_FIRST, Relay};
 use pscale_rpc::{Channel, Handler, Network, Refusal, Settings, Tls};
-use pscale_store::{Peers, Store};
+use pscale_store::{Later, PART, Peers, Pipe, Store};
+use pscale_txlog::GroupId;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc::{Receiver, Sender, channel};
 use tokio::task::JoinSet;
 
 use crate::guide::{Guide, Ways};
+use crate::pipes::Line;
 use crate::said::Said;
 
 /// Messages to itself that may wait; more are lost, as they would be on a full link.
@@ -28,19 +30,25 @@ const REST: Duration = Duration::from_millis(100);
 /// The store's way out.
 pub(crate) struct Links {
     node: u64,
+    /// The other nodes.
+    peers: Vec<u64>,
     own: Sender<Bytes>,
     /// Not held: the network holds the store, and the store this.
     network: OnceLock<Weak<Network>>,
+    /// Nor is it, which holds this.
+    guide: OnceLock<Weak<Guide>>,
 }
 
 impl Links {
-    /// The links of `node`, and what it sends itself.
-    pub(crate) fn new(node: u64) -> (Arc<Links>, Receiver<Bytes>) {
+    /// The links of `node` to its `peers`, and what it sends itself.
+    pub(crate) fn new(node: u64, peers: Vec<u64>) -> (Arc<Links>, Receiver<Bytes>) {
         let (own, inbox) = channel(OWN);
         let links = Links {
             node,
+            peers,
             own,
             network: OnceLock::new(),
+            guide: OnceLock::new(),
         };
         (Arc::new(links), inbox)
     }
@@ -63,6 +71,39 @@ impl Peers for Links {
         } else if let Some(n) = self.network.get().and_then(Weak::upgrade) {
             n.message(to, message);
         }
+    }
+
+    fn tell(&self, group: GroupId, message: &[u8]) {
+        let Some(guide) = self.guide.get().and_then(Weak::upgrade) else {
+            return;
+        };
+        match guide.known(group) {
+            Some(n) => self.send(n, message),
+            None => guide
+                .voters(group)
+                .iter()
+                .for_each(|n| self.send(*n, message)),
+        }
+    }
+
+    fn tell_all(&self, message: &[u8]) {
+        self.peers.iter().for_each(|n| self.send(*n, message));
+    }
+
+    fn open(&self, to: Option<u64>, group: GroupId) -> Later<'_, Option<Box<dyn Pipe>>> {
+        Box::pin(async move {
+            let to = match to {
+                Some(n) => n,
+                None => {
+                    let guide = self.guide.get()?.upgrade()?;
+                    match guide.known(group) {
+                        Some(n) => n,
+                        None => guide.serving(group).await?,
+                    }
+                }
+            };
+            Some(Box::new(Line::new(Links::open(self, to)?)) as Box<dyn Pipe>)
+        })
     }
 }
 
@@ -89,12 +130,14 @@ impl Handler for Inbox {
     }
 
     fn channel(&self, _: u64, c: Channel) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-        let to = Arc::clone(&self.clients);
+        let (to, store) = (Arc::clone(&self.clients), self.store.clone());
         Box::pin(async move {
             let Ok(Some(first)) = c.recv(MAX_FIRST).await else {
                 return;
             };
-            if first.first().is_some_and(|b| *b >= KINDS) {
+            if first.first() == Some(&PART) {
+                store.serve_part(first, Line::new(c)).await;
+            } else if first.first().is_some_and(|b| *b >= KINDS) {
                 let databases = to.gateway.databases();
                 to.guide.answer(databases, c, first).await;
             } else {
@@ -110,11 +153,12 @@ pub(crate) fn connect(
     (links, mut own): (&Links, Receiver<Bytes>),
     store: Store,
     clients: Arc<Clients>,
-    peers: Vec<u64>,
     listener: TcpListener,
     tls: Tls,
     cluster: [u8; 32],
 ) -> (Arc<Network>, JoinSet<()>) {
+    let peers = links.peers.clone();
+    let _ = links.guide.set(Arc::downgrade(&clients.guide));
     let inbox = Arc::new(Inbox {
         store: store.clone(),
         said: Mutex::default(),

@@ -86,13 +86,18 @@ impl Guide {
     }
 
     /// Who serves `group`, as far as is known here.
-    fn known(&self, group: GroupId) -> Option<u64> {
+    pub(crate) fn known(&self, group: GroupId) -> Option<u64> {
         let way = self.groups.get(&group)?;
         match &way.here {
             None => Some(way.serving.load(Relaxed)).filter(|n| *n != 0),
             Some(store) if store.serves() => Some(self.links.node()),
             Some(store) => self.leader(store),
         }
+    }
+
+    /// The nodes that have a voter of `group`.
+    pub(crate) fn voters(&self, group: GroupId) -> &[u64] {
+        self.groups.get(&group).map_or(&[], |w| &w.voters)
     }
 
     /// Who else leads `store`'s group. This node may lead it without serving it: it waits for its term's

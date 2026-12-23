@@ -12,10 +12,12 @@ use pscale_txlog::wire::{self, NotABatch};
 use pscale_txlog::{Batch, ConfigClient, ConfigError, ConfigRequest, GroupId, Node};
 use tokio::sync::Notify;
 
+use crate::carry::{ACROSS, Said};
 use crate::disk::StagedDisk;
 use crate::group::{Group, Hosts, State};
 use crate::keys::Keys;
 use crate::locked::Locked;
+use crate::part::{Later, Pipe};
 use crate::store::{GroupSettings, Settings, Store};
 
 /// A tick of the log's clock.
@@ -29,6 +31,18 @@ pub trait Peers: Send + Sync {
     /// Sends `message` to `to`, which may be this node itself, or drops it: whoever needs an answer
     /// asks again. Never waits, and never calls the store back on the same thread.
     fn send(&self, to: NodeId, message: &[u8]);
+
+    /// The same to the node that serves `group`, which this node has no voter of, or to all of its
+    /// voters if that is not known.
+    fn tell(&self, group: GroupId, message: &[u8]);
+
+    /// The same to every other node.
+    fn tell_all(&self, message: &[u8]);
+
+    /// A pipe to the node `to`, or if that is not given to the one that serves `group`, which this
+    /// node has no voter of; its other end is for [`Store::serve_part`]. None if it is not known or
+    /// not reached.
+    fn open(&self, to: Option<NodeId>, group: GroupId) -> Later<'_, Option<Box<dyn Pipe>>>;
 }
 
 /// This node among the others of its cluster.
@@ -45,7 +59,7 @@ pub struct Cluster {
 pub(crate) struct Member {
     pub(crate) node: NodeId,
     pub(crate) uptime: Box<dyn Clock + Send + Sync>,
-    peers: Arc<dyn Peers>,
+    pub(crate) peers: Arc<dyn Peers>,
     /// The groups' first voters, for the config records nobody has written yet.
     voters: Vec<(GroupId, Vec<NodeId>)>,
     /// The config store was asked for something.
@@ -107,6 +121,11 @@ impl Store {
         Self::of(disk, keys, clock, settings, groups, Some(member))
     }
 
+    /// Which group this is.
+    pub fn group_id(&self) -> GroupId {
+        self.all.ids[self.at]
+    }
+
     /// The group `id` of this node.
     pub fn group(&self, id: GroupId) -> Option<Store> {
         let at = self.lock().groups.iter().position(|g| g.id == id)?;
@@ -165,6 +184,11 @@ impl Store {
         let Some(member) = &self.all.member else {
             return Ok(());
         };
+        if let Some((&ACROSS, said)) = message.split_first() {
+            let said = Said::decode(said).ok_or(NotABatch)?;
+            self.hear(member, &said);
+            return Ok(());
+        }
         let batch = wire::decode(from, member.node, message)?;
         let mut g = self.lock();
         if g.stopped {
@@ -177,6 +201,19 @@ impl Store {
         Ok(())
     }
 
+    /// Takes a word of another group's leader.
+    fn hear(&self, member: &Member, said: &Said) {
+        let mut g = self.lock();
+        if g.stopped {
+            return;
+        }
+        self.all.clock.tell_all(&mut g.groups);
+        member.catch_up(&mut g);
+        g.hear(said);
+        g.carry();
+        self.write(g);
+    }
+
     /// A call on the node, whose writes go to the disk before it returns unless another thread is
     /// writing: that one takes them along.
     fn call(&self, mut g: Locked<'_>, f: impl FnOnce(&mut Node<StagedDisk, Keys>, &mut Hosts<'_>)) {
@@ -184,7 +221,12 @@ impl Store {
             return;
         }
         g.call(f);
-        if g.io.sync && !g.flushing {
+        self.write(g);
+    }
+
+    fn write(&self, g: Locked<'_>) {
+        // What a transaction of another group logs here no session waits to write.
+        if (g.io.sync || g.node.has_open_window()) && !g.flushing {
             drop(self.flush(g, None));
         }
     }

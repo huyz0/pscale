@@ -6,7 +6,8 @@ use pscale_txn::{BeginOptions, Engine, LockMode, Memory, Step, TxnError, TxnId, 
 
 use crate::StoreError;
 use crate::store::Store;
-use crate::txn::{Limits, Txn, Waits};
+use crate::txn::{Limits, Txn};
+use crate::wait::Waits;
 
 /// How a statement begins.
 #[derive(Clone, Copy, Debug)]
@@ -64,13 +65,22 @@ impl Store {
         start: Start<'_>,
     ) -> Result<(Txn, Option<Sight>), StoreError> {
         let (txn, sight) = self.begin_and(opts, limits, |e, id| start.run(e, id))?;
-        Ok((txn, sight?.done()))
+        let sight = sight?.done().map(|s| txn.sees(s));
+        Ok((txn, sight))
     }
 }
 
 impl Txn {
     /// Starts a statement, and answers what it sees.
     pub async fn start(&self, start: Start<'_>) -> Result<Sight, StoreError> {
-        self.wait(Waits::Lock, |e, id| start.run(e, id)).await
+        let sight = self.wait(Waits::Lock, |e, id| start.run(e, id)).await?;
+        Ok(self.sees(sight))
+    }
+
+    fn sees(&self, s: Sight) -> Sight {
+        Sight {
+            view: self.numbered(s.view),
+            ..s
+        }
     }
 }

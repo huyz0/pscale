@@ -36,6 +36,7 @@ crates/node/src/threads.rs  the thread that ticks the store's clock from Instant
 crates/node/src/guide.rs  how fresh an answer of another node is, by Tokio's Instant
 crates/node/src/links.rs  the binary's wiring: the Tokio tasks between the store and its peers
 crates/node/src/said.rs  the binary's messages on standard error, one a while, by Instant
+crates/node/src/pipes.rs  a message to a full channel waits for its turn as a task of the node's runtime
 crates/node/tests/cluster.rs  real nodes over TCP, waited for by Instant
 crates/node/tests/cluster_kill.rs  real processes killed under load, timed by Instant
 crates/node/tests/cluster_sessions.rs  clients on threads while nodes stop

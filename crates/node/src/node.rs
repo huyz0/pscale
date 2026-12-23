@@ -161,7 +161,10 @@ impl Node {
             voters,
             files: o.files.remove(&id),
         });
-        let (links, own) = Links::new(c.node);
+        let (links, own) = {
+            let nodes = c.file.nodes.keys().copied();
+            Links::new(c.node, nodes.filter(|n| *n != c.node).collect())
+        };
         let cluster = Cluster {
             node: c.node,
             uptime: Box::new(Uptime),
@@ -192,7 +195,7 @@ impl Node {
         };
         let nodes: Vec<_> = c.file.nodes.keys().copied().collect();
         let serve = pscale_relay::Settings::default();
-        let relay = Relay::new(c.node, nodes.clone(), Arc::clone(&gateway), ways, serve);
+        let relay = Relay::new(c.node, nodes, Arc::clone(&gateway), ways, serve);
         let others = guide.others();
         let clients = Arc::new(Clients {
             relay,
@@ -203,7 +206,6 @@ impl Node {
             (&links, own),
             store.clone(),
             Arc::clone(&clients),
-            nodes.into_iter().filter(|n| *n != c.node).collect(),
             peers,
             tls,
             proof,

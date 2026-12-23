@@ -10,6 +10,7 @@ use pscale_txlog::{Applied, Batch, ConfigRequest, Dropped, GroupId, Host, Node, 
 use pscale_txn::{RecordError, Replica, ReplicaHost, TxnId};
 
 use crate::StoreError;
+use crate::carry::Said;
 use crate::disk::StagedDisk;
 use crate::keys::Keys;
 use crate::waiter::Waiter;
@@ -156,6 +157,11 @@ impl Group {
             self.file(id, outcome);
         }
         self.settled = settled;
+        for id in self.replica.take_deadlocked() {
+            if let Some(w) = self.sessions.get(&id) {
+                w.pick();
+            }
+        }
         let serving = self.replica.tenure().map(|t| t.fence().term);
         if serving != self.serving {
             // Whoever waits for a lock or a commit asks again, and learns that nobody will come.
@@ -206,6 +212,13 @@ pub(crate) struct State {
     pub(crate) node: Node<StagedDisk, Keys>,
     pub(crate) io: Events,
     pub(crate) groups: Vec<Group>,
+    /// What the groups here have to say to those that other nodes lead.
+    /// Each with that node, if this one has a voter of the group and knows its leader.
+    pub(crate) said: Vec<(Option<NodeId>, Said)>,
+    /// There are other nodes.
+    pub(crate) linked: bool,
+    /// The transactions of spread databases begun by sessions here.
+    pub(crate) named: u64,
     /// The session that began the last transaction.
     pub(crate) session: Option<u64>,
     /// Until when others than that one count as at work.
@@ -223,11 +236,19 @@ pub(crate) struct State {
 }
 
 impl State {
-    pub(crate) fn new(node: Node<StagedDisk, Keys>, groups: Vec<Group>, now: SimTime) -> Self {
+    pub(crate) fn new(
+        node: Node<StagedDisk, Keys>,
+        groups: Vec<Group>,
+        now: SimTime,
+        linked: bool,
+    ) -> Self {
         Self {
             node,
             io: Events::default(),
             groups,
+            said: Vec::new(),
+            linked,
+            named: 0,
             session: None,
             shared_until: SimTime::ZERO,
             ticked: now,
@@ -250,10 +271,12 @@ impl State {
         for at in 0..self.groups.len() {
             self.settle(at);
         }
+        self.carry();
         r
     }
 
-    /// The same by the replica of the group at `at`; the caller then calls [`State::settle`].
+    /// The same by the replica of the group at `at`; the caller then calls [`State::settle`]
+    /// and [`State::carry`].
     pub(crate) fn of<R>(
         &mut self,
         at: usize,
@@ -274,6 +297,7 @@ impl State {
     pub(crate) fn settle(&mut self, at: usize) {
         self.of(at, |r, node, others| {
             r.observe(node);
+            r.pursue(node, others);
             r.purge(node, others);
         });
         let group = &mut self.groups[at];

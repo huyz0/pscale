@@ -15,9 +15,22 @@ pub struct View {
     pub(crate) mark: usize,
     /// Its transaction looks for versions newer than the snapshot, which only memory answers.
     pub(crate) holds: bool,
+    /// Which of its transaction's views it is, for a caller that counts them; 0 from the engine.
+    pub tag: u64,
 }
 
 impl View {
+    /// What a statement of a transaction, `READ ONLY` or not, sees whose snapshot is `ts`: of the
+    /// writes made here, the first `mark`. For one below SERIALIZABLE.
+    pub fn at(ts: Timestamp, mark: usize, read_only: bool) -> View {
+        View {
+            ts,
+            mark,
+            holds: !read_only,
+            tag: 0,
+        }
+    }
+
     /// The snapshot.
     pub fn ts(self) -> Timestamp {
         self.ts
@@ -34,6 +47,7 @@ impl Engine {
             ts,
             mark: txn.writes.len(),
             holds: holds_memory(txn),
+            tag: 0,
         })
     }
 

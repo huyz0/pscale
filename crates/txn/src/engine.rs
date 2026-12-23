@@ -116,6 +116,7 @@ pub use settle::{SPREAD, is_spread};
 pub use view::View;
 pub(crate) use wait::Behind;
 pub use wait::Chain;
+pub use write::fits;
 
 struct Now(SimTime);
 
@@ -370,7 +371,13 @@ impl Engine {
         if let Some(s) = self.active(id)?.snapshot {
             return Ok(s);
         }
-        let s = self.hlc.now(&now);
+        let opts = self.txns[&id].opts;
+        // A serializable one has no other parts, and SSI counts on this group's clock.
+        let across = self.is_bounded() && opts.isolation != Isolation::Serializable;
+        let s = match opts.spread.filter(|_| across) {
+            Some(db) => self.newest_snapshot(id, db),
+            None => self.hlc.now(&now),
+        };
         let txn = &self.txns[&id];
         let (iso, ro) = (txn.opts.isolation, txn.opts.read_only);
         // RC re-takes its snapshot per statement; SSI never tracks it.

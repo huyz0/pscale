@@ -3023,10 +3023,18 @@ session run, and how do a database's tables come to lie in several groups?
 - **The transaction handle spans groups, not the executor.** `Txn` finds the group of a key by its table and
   opens a part there at the first touch: a call on this node's replica, or a request to the node that
   leads the group. The executor, the catalog and the gateway see one transaction. A snapshot is one
-  timestamp for all parts; what the transaction itself wrote is told by a count per part, zero where
-  the part is younger than the view. A savepoint is the handle's; `ROLLBACK TO` one undoes whole each part
-  younger than it. Operations without an answer are sent in order ahead of the next that waits, and the
-  statement ends when all are answered.
+  timestamp for all parts. The transaction's views are numbered; each request carries the newest number, and a part
+  notes how many writes it had before the first one of each number, so it knows which of them any view sees.
+  A savepoint is the handle's: a part is told the open ones when it begins, and `ROLLBACK TO` one
+  undoes whole each part younger than it. What needs no answer (savepoints, views that outlive their statement) is sent
+  in order ahead of the next request. Every write is answered.
+- **`COMMIT` counts the parts that wrote or locked something.** Each answer says whether its part did, so that takes no
+  round of its own unless a `ROLLBACK TO` or a cancel came after the last one. One such part commits with one
+  record wherever it is. Of several the anchor group's decides if it is one of them, or else the lowest numbered, and the
+  session waits at the node that leads it.
+- **The search for a deadlock asks every node** when it asks about a transaction by name, not the session's node which
+  groups it has parts in (OQ-68 leaves this open): a wait must last `deadlock_timeout` first, and a register of transactions by name would cost every
+  one of them. In a cluster of 1,000 nodes that is 1,000 small messages a question: then the register.
 - **Statements that touch another group send it row operations,** scans in chunks. Fragments that run
   there (OQ-27) replace this when distributed queries are built; the seam is the same.
 - **`pscale-rpc`:** TCP with mutual TLS 1.3 by rustls over aws-lc-rs, as OQ-42 allows. A node's certificate names its id

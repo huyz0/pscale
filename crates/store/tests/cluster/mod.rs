@@ -2,16 +2,20 @@
 
 #![allow(dead_code)]
 
+pub mod pipes;
+
 use std::collections::{BTreeMap, BTreeSet};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
+use pipes::Pipes;
 use pscale_raft::NodeId;
 use pscale_sim::{Clock, Entropy, SimTime};
 use pscale_store::{
-    Cluster, FileSettings, GroupSettings, Keys, Peers, Settings, Store, StoreError,
+    Cluster, FileSettings, GroupSettings, Keys, Later, Peers, Pipe, Settings, Store, StoreError,
 };
 use pscale_txlog::GroupId;
 use pscale_txn::Layout;
@@ -43,11 +47,11 @@ impl Clock for Uptime {
 }
 
 /// What a machine takes the time to be.
-struct Wall(Time);
+struct Wall(Time, u64);
 
 impl Clock for Wall {
     fn now(&self) -> SimTime {
-        SimTime::from_nanos(WALL + self.0.0.load(Ordering::Relaxed))
+        SimTime::from_nanos(WALL + self.1 + self.0.0.load(Ordering::Relaxed))
     }
 }
 
@@ -62,6 +66,9 @@ pub struct Net {
     pub loss: f64,
     /// The longest a message takes, in milliseconds.
     pub delay: u64,
+    /// Messages from group to group so far.
+    pub across: u64,
+    pub pipes: Pipes,
 }
 
 impl Net {
@@ -79,6 +86,7 @@ impl Net {
 
 struct Link {
     from: NodeId,
+    nodes: Vec<NodeId>,
     time: Time,
     net: Arc<Mutex<Net>>,
     rng: Mutex<Entropy>,
@@ -88,6 +96,7 @@ impl Peers for Link {
     fn send(&self, to: NodeId, message: &[u8]) {
         let mut n = self.net.lock().unwrap();
         let mut rng = self.rng.lock().unwrap();
+        n.across += u64::from(message[0] == 0xff);
         if rng.chance(n.loss) {
             return;
         }
@@ -95,6 +104,30 @@ impl Peers for Link {
         let at = (self.time.ms() + 1 + rng.below(n.delay + 1), n.sent);
         n.due
             .insert(at, (self.from, to, Bytes::copy_from_slice(message)));
+    }
+
+    fn tell(&self, _: GroupId, message: &[u8]) {
+        // Every node has every group here.
+        self.tell_all(message);
+    }
+
+    fn tell_all(&self, message: &[u8]) {
+        let others = self.nodes.iter().filter(|n| **n != self.from);
+        others.for_each(|n| self.send(*n, message));
+    }
+
+    fn open(&self, to: Option<NodeId>, _: GroupId) -> Later<'_, Option<Box<dyn Pipe>>> {
+        let end = to.map(|to| self.pipe(to));
+        Box::pin(std::future::ready(end))
+    }
+}
+
+impl Link {
+    fn pipe(&self, to: NodeId) -> Box<dyn Pipe> {
+        let mut n = self.net.lock().unwrap();
+        let takes = 1 + self.rng.lock().unwrap().below(n.delay + 1);
+        let end = n.pipes.open(self.from, to, &self.time, takes);
+        Box::new(end)
     }
 }
 
@@ -106,6 +139,10 @@ pub struct Machine {
     /// It is held up until then: it neither ticks nor hears.
     pub held_until: u64,
     lives: u64,
+    /// How far its clock is before the time, in nanoseconds.
+    pub ahead: u64,
+    /// Parts of other nodes' transactions.
+    serves: Vec<Pin<Box<dyn Future<Output = ()>>>>,
 }
 
 pub struct World {
@@ -128,6 +165,8 @@ impl World {
                 store: None,
                 held_until: 0,
                 lives: 0,
+                ahead: 0,
+                serves: Vec::new(),
             };
             (id, m)
         };
@@ -154,6 +193,7 @@ impl World {
     pub fn start(&mut self, id: NodeId) {
         let link = Link {
             from: id,
+            nodes: self.nodes.keys().copied().collect(),
             time: self.time.clone(),
             net: self.net.clone(),
             rng: Mutex::new(self.rng.fork()),
@@ -180,7 +220,7 @@ impl World {
         let s = Store::join(
             m.disk.clone(),
             keys,
-            Wall(self.time.clone()),
+            Wall(self.time.clone(), m.ahead),
             settings,
             groups,
             cluster,
@@ -197,7 +237,9 @@ impl World {
     /// The machine loses power. The caller lets go of the store's transactions first.
     pub fn crash(&mut self, id: NodeId) {
         let m = self.nodes.get_mut(&id).unwrap();
+        m.serves.clear();
         m.store = None;
+        self.net.lock().unwrap().pipes.cut(|n| n == id);
         m.disk.crash(&mut self.rng);
     }
 
@@ -244,6 +286,7 @@ impl World {
                 s.receive(from, bytes).unwrap();
             }
         }
+        self.serve_parts(now);
         for (id, m) in &self.nodes {
             // Not all at the same moment.
             if m.held_until <= now
@@ -255,6 +298,32 @@ impl World {
                     Err(e) => panic!("{e}"),
                 }
             }
+        }
+    }
+
+    /// Lets the nodes go on with the parts of others' transactions.
+    fn serve_parts(&mut self, now: u64) {
+        let new = {
+            let mut n = self.net.lock().unwrap();
+            let alone = std::mem::take(&mut n.alone);
+            n.pipes.cut(|id| alone.contains(&id));
+            n.alone = alone;
+            std::mem::take(&mut n.pipes.new)
+        };
+        for (to, end) in new {
+            let m = self.nodes.get_mut(&to).unwrap();
+            if let Some(s) = m.store.clone() {
+                m.serves.push(Box::pin(async move {
+                    if let Some(first) = end.recv().await {
+                        s.serve_part(first, end).await;
+                    }
+                }));
+            }
+        }
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        for m in self.nodes.values_mut().filter(|m| m.held_until <= now) {
+            m.serves
+                .retain_mut(|f| f.as_mut().poll(&mut cx).is_pending());
         }
     }
 
