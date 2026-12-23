@@ -164,3 +164,18 @@ fn length(b: &[u8], of: &[u8]) -> Result<i32> {
     };
     Ok(n as i32)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_encoding_not_read_is_told_from_one_there_is_not() {
+        let state = |name: &[u8]| Encoding::named(name, "").map(|_| ()).unwrap_err().state;
+        assert_eq!(state(b"EUC_JP"), SqlState::FeatureNotSupported);
+        assert_eq!(state(b"win-1252"), SqlState::FeatureNotSupported);
+        assert_eq!(state(b"euc"), state(b"nope"));
+        assert_ne!(state(b"nope"), SqlState::FeatureNotSupported);
+        assert_eq!(state(b"-"), state(b"nope"));
+    }
+}

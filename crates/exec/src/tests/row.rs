@@ -5,7 +5,7 @@ use crate::batch::Column;
 use crate::error::{ExecError, SqlState};
 use crate::row::{Decoder, decode_into, encode};
 use crate::scalar::json::jsonb_in;
-use crate::testgen::{Rng, random_batch};
+use crate::testgen::{Rng, random_batch, value};
 use crate::types::array::{Dim, build};
 use crate::types::{Datum, Field, Numeric, SqlType, TypeKind};
 
@@ -49,6 +49,23 @@ fn rows_round_trip_through_columns() {
                 assert_eq!(got, want, "seed {seed} col {c} row {i}");
             }
         }
+    }
+}
+
+#[test]
+fn a_value_of_every_kind_is_read_back() {
+    let mut rng = Rng::new(3);
+    for kind in TypeKind::ALL.into_iter().filter(|k| k.array().is_some()) {
+        let schema = [Field::new("a", SqlType::of(kind), true)];
+        let mut cols = columns(&schema);
+        let rows: Vec<Datum> = (0..20).map(|_| value(&mut rng, kind)).collect();
+        for d in &rows {
+            let mut b = Vec::new();
+            encode(std::slice::from_ref(d), &schema, &mut b).unwrap();
+            decode_into(&b, &schema, &[true], &mut cols).unwrap();
+        }
+        let got: Vec<Datum> = (0..rows.len()).map(|i| cols[0].datum(i)).collect();
+        assert_eq!(format!("{got:?}"), format!("{rows:?}"), "{kind:?}");
     }
 }
 
@@ -374,6 +391,7 @@ fn a_damaged_address_is_an_error() {
         net(TypeKind::Cidr, &[2, 10, 0, 0, 0, 8, 0, 0, 0, 1]),
         net(TypeKind::Inet, &[4, 10, 0, 0, 0, 8]),
         net(TypeKind::Inet, &[2, 10, 0, 0]),
+        net(TypeKind::Inet, &[2, 10, 0, 0, 0, 8, 0, 0, 1]),
         net(TypeKind::Inet, &[]),
         Datum::Word(TypeKind::Macaddr, 1 << 48),
         Datum::Word(TypeKind::Macaddr, -1),
@@ -391,7 +409,7 @@ fn a_damaged_address_is_an_error() {
     let one = Dim { len: 1, lower: 1 };
     for (d, whole) in bad
         .iter()
-        .zip([false; 11])
+        .zip([false; 12])
         .chain(good.iter().zip([true; 5]))
     {
         let kind = d.kind().unwrap();

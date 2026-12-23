@@ -1,0 +1,201 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(abbrev(CAST('192.168.1.226/24'::text AS inet)) AS text)	192.168.1.226/24
+SELECT CAST(abbrev(CAST('192.168.1.226/24'::text AS cidr)) AS text)	ERROR 22P02 invalid cidr value: "192.168.1.226/24"
+SELECT CAST(abbrev(CAST('192.168.1/24'::text AS inet)) AS text)	192.168.1.0/24
+SELECT CAST(abbrev(CAST('192.168.1/24'::text AS cidr)) AS text)	192.168.1/24
+SELECT CAST(abbrev(CAST('192.168.1'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "192.168.1"
+SELECT CAST(abbrev(CAST('192.168.1'::text AS cidr)) AS text)	192.168.1/24
+SELECT CAST(abbrev(CAST('192.168'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "192.168"
+SELECT CAST(abbrev(CAST('192.168'::text AS cidr)) AS text)	192.168.0/24
+SELECT CAST(abbrev(CAST('192'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "192"
+SELECT CAST(abbrev(CAST('192'::text AS cidr)) AS text)	192.0.0/24
+SELECT CAST(abbrev(CAST('10'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "10"
+SELECT CAST(abbrev(CAST('10'::text AS cidr)) AS text)	10/8
+SELECT CAST(abbrev(CAST('10.0.0.0/8'::text AS inet)) AS text)	10.0.0.0/8
+SELECT CAST(abbrev(CAST('10.0.0.0/8'::text AS cidr)) AS text)	10/8
+SELECT CAST(abbrev(CAST('10.1.2.3/8'::text AS inet)) AS text)	10.1.2.3/8
+SELECT CAST(abbrev(CAST('10.1.2.3/8'::text AS cidr)) AS text)	ERROR 22P02 invalid cidr value: "10.1.2.3/8"
+SELECT CAST(abbrev(CAST('128.1'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "128.1"
+SELECT CAST(abbrev(CAST('128.1'::text AS cidr)) AS text)	128.1/16
+SELECT CAST(abbrev(CAST('128'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "128"
+SELECT CAST(abbrev(CAST('128'::text AS cidr)) AS text)	128.0/16
+SELECT CAST(abbrev(CAST('224'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "224"
+SELECT CAST(abbrev(CAST('224'::text AS cidr)) AS text)	224/4
+SELECT CAST(abbrev(CAST('224.0'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "224.0"
+SELECT CAST(abbrev(CAST('224.0'::text AS cidr)) AS text)	224.0/16
+SELECT CAST(abbrev(CAST('224.1/4'::text AS inet)) AS text)	224.1.0.0/4
+SELECT CAST(abbrev(CAST('224.1/4'::text AS cidr)) AS text)	ERROR 22P02 invalid cidr value: "224.1/4"
+SELECT CAST(abbrev(CAST('240'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "240"
+SELECT CAST(abbrev(CAST('240'::text AS cidr)) AS text)	240.0.0.0/32
+SELECT CAST(abbrev(CAST('255.255.255.255'::text AS inet)) AS text)	255.255.255.255
+SELECT CAST(abbrev(CAST('255.255.255.255'::text AS cidr)) AS text)	255.255.255.255/32
+SELECT CAST(abbrev(CAST('0.0.0.0/0'::text AS inet)) AS text)	0.0.0.0/0
+SELECT CAST(abbrev(CAST('0.0.0.0/0'::text AS cidr)) AS text)	0/0
+SELECT CAST(abbrev(CAST('0/0'::text AS inet)) AS text)	0.0.0.0/0
+SELECT CAST(abbrev(CAST('0/0'::text AS cidr)) AS text)	0/0
+SELECT CAST(abbrev(CAST('0x0a010203'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "0x0a010203"
+SELECT CAST(abbrev(CAST('0x0a010203'::text AS cidr)) AS text)	10.1.2.3/32
+SELECT CAST(abbrev(CAST('0x0a1/12'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "0x0a1/12"
+SELECT CAST(abbrev(CAST('0x0a1/12'::text AS cidr)) AS text)	10.16/12
+SELECT CAST(abbrev(CAST('0Xffffffff/32'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "0Xffffffff/32"
+SELECT CAST(abbrev(CAST('0Xffffffff/32'::text AS cidr)) AS text)	255.255.255.255/32
+SELECT CAST(abbrev(CAST('0x0a01020304'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "0x0a01020304"
+SELECT CAST(abbrev(CAST('0x0a01020304'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "0x0a01020304"
+SELECT CAST(abbrev(CAST('0x'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "0x"
+SELECT CAST(abbrev(CAST('0x'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "0x"
+SELECT CAST(abbrev(CAST('0xg'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "0xg"
+SELECT CAST(abbrev(CAST('0xg'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "0xg"
+SELECT CAST(abbrev(CAST('1.2.3.4/33'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "1.2.3.4/33"
+SELECT CAST(abbrev(CAST('1.2.3.4/33'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "1.2.3.4/33"
+SELECT CAST(abbrev(CAST('1.2.3.4/032'::text AS inet)) AS text)	1.2.3.4
+SELECT CAST(abbrev(CAST('1.2.3.4/032'::text AS cidr)) AS text)	1.2.3.4/32
+SELECT CAST(abbrev(CAST('1.2.3.4/'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "1.2.3.4/"
+SELECT CAST(abbrev(CAST('1.2.3.4/'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "1.2.3.4/"
+SELECT CAST(abbrev(CAST('1.2.3.4.5'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "1.2.3.4.5"
+SELECT CAST(abbrev(CAST('1.2.3.4.5'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "1.2.3.4.5"
+SELECT CAST(abbrev(CAST('1.2.3.256'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "1.2.3.256"
+SELECT CAST(abbrev(CAST('1.2.3.256'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "1.2.3.256"
+SELECT CAST(abbrev(CAST('1.2.3.'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "1.2.3."
+SELECT CAST(abbrev(CAST('1.2.3.'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "1.2.3."
+SELECT CAST(abbrev(CAST('1..3'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "1..3"
+SELECT CAST(abbrev(CAST('1..3'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "1..3"
+SELECT CAST(abbrev(CAST('001.002.003.004'::text AS inet)) AS text)	1.2.3.4
+SELECT CAST(abbrev(CAST('001.002.003.004'::text AS cidr)) AS text)	1.2.3.4/32
+SELECT CAST(abbrev(CAST('/8'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "/8"
+SELECT CAST(abbrev(CAST('/8'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "/8"
+SELECT CAST(abbrev(CAST(''::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: ""
+SELECT CAST(abbrev(CAST(''::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: ""
+SELECT CAST(abbrev(CAST(' 1.2.3.4'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: " 1.2.3.4"
+SELECT CAST(abbrev(CAST(' 1.2.3.4'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: " 1.2.3.4"
+SELECT CAST(abbrev(CAST('1.2.3.4 '::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "1.2.3.4 "
+SELECT CAST(abbrev(CAST('1.2.3.4 '::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "1.2.3.4 "
+SELECT CAST(abbrev(CAST('::'::text AS inet)) AS text)	::
+SELECT CAST(abbrev(CAST('::'::text AS cidr)) AS text)	::/128
+SELECT CAST(abbrev(CAST('::/0'::text AS inet)) AS text)	::/0
+SELECT CAST(abbrev(CAST('::/0'::text AS cidr)) AS text)	::/0
+SELECT CAST(abbrev(CAST('::1'::text AS inet)) AS text)	::1
+SELECT CAST(abbrev(CAST('::1'::text AS cidr)) AS text)	::1/128
+SELECT CAST(abbrev(CAST('::1/128'::text AS inet)) AS text)	::1
+SELECT CAST(abbrev(CAST('::1/128'::text AS cidr)) AS text)	::1/128
+SELECT CAST(abbrev(CAST('1::'::text AS inet)) AS text)	1::
+SELECT CAST(abbrev(CAST('1::'::text AS cidr)) AS text)	1::/128
+SELECT CAST(abbrev(CAST('::ffff:1.2.3.4'::text AS inet)) AS text)	::ffff:1.2.3.4
+SELECT CAST(abbrev(CAST('::ffff:1.2.3.4'::text AS cidr)) AS text)	::ffff:1.2.3.4/128
+SELECT CAST(abbrev(CAST('::1.2.3.4/120'::text AS inet)) AS text)	::1.2.3.4/120
+SELECT CAST(abbrev(CAST('::1.2.3.4/120'::text AS cidr)) AS text)	ERROR 22P02 invalid cidr value: "::1.2.3.4/120"
+SELECT CAST(abbrev(CAST('::ffff:1.2.3.4/128'::text AS inet)) AS text)	::ffff:1.2.3.4
+SELECT CAST(abbrev(CAST('::ffff:1.2.3.4/128'::text AS cidr)) AS text)	::ffff:1.2.3.4/128
+SELECT CAST(abbrev(CAST('::4.3.2.1/24'::text AS inet)) AS text)	::4.3.2.1/24
+SELECT CAST(abbrev(CAST('::4.3.2.1/24'::text AS cidr)) AS text)	ERROR 22P02 invalid cidr value: "::4.3.2.1/24"
+SELECT CAST(abbrev(CAST('1:2:3:4:5:6:7:8'::text AS inet)) AS text)	1:2:3:4:5:6:7:8
+SELECT CAST(abbrev(CAST('1:2:3:4:5:6:7:8'::text AS cidr)) AS text)	1:2:3:4:5:6:7:8/128
+SELECT CAST(abbrev(CAST('1:2:3:4:5:6:7::'::text AS inet)) AS text)	1:2:3:4:5:6:7:0
+SELECT CAST(abbrev(CAST('1:2:3:4:5:6:7::'::text AS cidr)) AS text)	1:2:3:4:5:6:7::/128
+SELECT CAST(abbrev(CAST('::2:3:4:5:6:7:8'::text AS inet)) AS text)	0:2:3:4:5:6:7:8
+SELECT CAST(abbrev(CAST('::2:3:4:5:6:7:8'::text AS cidr)) AS text)	::2:3:4:5:6:7:8/128
+SELECT CAST(abbrev(CAST('1:0:0:4:0:0:0:8'::text AS inet)) AS text)	1:0:0:4::8
+SELECT CAST(abbrev(CAST('1:0:0:4:0:0:0:8'::text AS cidr)) AS text)	1:0:0:4::8/128
+SELECT CAST(abbrev(CAST('1:0:0:4:0:0:7:8'::text AS inet)) AS text)	1::4:0:0:7:8
+SELECT CAST(abbrev(CAST('1:0:0:4:0:0:7:8'::text AS cidr)) AS text)	1::4:0:0:7:8/128
+SELECT CAST(abbrev(CAST('0:0:0:0:0:0:0:1'::text AS inet)) AS text)	::1
+SELECT CAST(abbrev(CAST('0:0:0:0:0:0:0:1'::text AS cidr)) AS text)	::1/128
+SELECT CAST(abbrev(CAST('10:23::f1/64'::text AS inet)) AS text)	10:23::f1/64
+SELECT CAST(abbrev(CAST('10:23::f1/64'::text AS cidr)) AS text)	ERROR 22P02 invalid cidr value: "10:23::f1/64"
+SELECT CAST(abbrev(CAST('10:23::8000/113'::text AS inet)) AS text)	10:23::8000/113
+SELECT CAST(abbrev(CAST('10:23::8000/113'::text AS cidr)) AS text)	10:23::8000/113
+SELECT CAST(abbrev(CAST('10:23::ffff'::text AS inet)) AS text)	10:23::ffff
+SELECT CAST(abbrev(CAST('10:23::ffff'::text AS cidr)) AS text)	10:23::ffff/128
+SELECT CAST(abbrev(CAST('2001:4f8:3:ba:2e0:81ff:fe22:d1f1'::text AS inet)) AS text)	2001:4f8:3:ba:2e0:81ff:fe22:d1f1
+SELECT CAST(abbrev(CAST('2001:4f8:3:ba:2e0:81ff:fe22:d1f1'::text AS cidr)) AS text)	2001:4f8:3:ba:2e0:81ff:fe22:d1f1/128
+SELECT CAST(abbrev(CAST('2001:4f8:3:ba::/64'::text AS inet)) AS text)	2001:4f8:3:ba::/64
+SELECT CAST(abbrev(CAST('2001:4f8:3:ba::/64'::text AS cidr)) AS text)	2001:4f8:3:ba/64
+SELECT CAST(abbrev(CAST('2001:4f8:3:ba::/129'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "2001:4f8:3:ba::/129"
+SELECT CAST(abbrev(CAST('2001:4f8:3:ba::/129'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "2001:4f8:3:ba::/129"
+SELECT CAST(abbrev(CAST('2001:4f8:3:ba::/064'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "2001:4f8:3:ba::/064"
+SELECT CAST(abbrev(CAST('2001:4f8:3:ba::/064'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "2001:4f8:3:ba::/064"
+SELECT CAST(abbrev(CAST('2001:4f8:3:ba::/'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "2001:4f8:3:ba::/"
+SELECT CAST(abbrev(CAST('2001:4f8:3:ba::/'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "2001:4f8:3:ba::/"
+SELECT CAST(abbrev(CAST('ABCD:EF01:2345:6789:ABCD:EF01:2345:6789/77'::text AS inet)) AS text)	abcd:ef01:2345:6789:abcd:ef01:2345:6789/77
+SELECT CAST(abbrev(CAST('ABCD:EF01:2345:6789:ABCD:EF01:2345:6789/77'::text AS cidr)) AS text)	ERROR 22P02 invalid cidr value: "ABCD:EF01:2345:6789:ABCD:EF01:2345:6789/77"
+SELECT CAST(abbrev(CAST('1:2:3:4:5:6:7:8:9'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "1:2:3:4:5:6:7:8:9"
+SELECT CAST(abbrev(CAST('1:2:3:4:5:6:7:8:9'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "1:2:3:4:5:6:7:8:9"
+SELECT CAST(abbrev(CAST('1:2:3'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "1:2:3"
+SELECT CAST(abbrev(CAST('1:2:3'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "1:2:3"
+SELECT CAST(abbrev(CAST('1::2::3'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "1::2::3"
+SELECT CAST(abbrev(CAST('1::2::3'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "1::2::3"
+SELECT CAST(abbrev(CAST('12345::'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "12345::"
+SELECT CAST(abbrev(CAST('12345::'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "12345::"
+SELECT CAST(abbrev(CAST(':1'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: ":1"
+SELECT CAST(abbrev(CAST(':1'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: ":1"
+SELECT CAST(abbrev(CAST('1:'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "1:"
+SELECT CAST(abbrev(CAST('1:'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "1:"
+SELECT CAST(abbrev(CAST(':::'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: ":::"
+SELECT CAST(abbrev(CAST(':::'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: ":::"
+SELECT CAST(abbrev(CAST('1:2:3:4:5:6:1.2.3.4'::text AS inet)) AS text)	1:2:3:4:5:6:102:304
+SELECT CAST(abbrev(CAST('1:2:3:4:5:6:1.2.3.4'::text AS cidr)) AS text)	1:2:3:4:5:6:102:304/128
+SELECT CAST(abbrev(CAST('1:2:3:4:5:6:7:1.2.3.4'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "1:2:3:4:5:6:7:1.2.3.4"
+SELECT CAST(abbrev(CAST('1:2:3:4:5:6:7:1.2.3.4'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "1:2:3:4:5:6:7:1.2.3.4"
+SELECT CAST(abbrev(CAST('::1.2.3'::text AS inet)) AS text)	::1.2.3.0
+SELECT CAST(abbrev(CAST('::1.2.3'::text AS cidr)) AS text)	::1.2.3.0/128
+SELECT CAST(abbrev(CAST('::1.2.3.04'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "::1.2.3.04"
+SELECT CAST(abbrev(CAST('::1.2.3.04'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "::1.2.3.04"
+SELECT CAST(abbrev(CAST('::1..3.4'::text AS inet)) AS text)	::1.0.3.4
+SELECT CAST(abbrev(CAST('::1..3.4'::text AS cidr)) AS text)	::1.0.3.4/128
+SELECT CAST(abbrev(CAST('::1.2.3.4.5'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "::1.2.3.4.5"
+SELECT CAST(abbrev(CAST('::1.2.3.4.5'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "::1.2.3.4.5"
+SELECT CAST(abbrev(CAST('::g'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "::g"
+SELECT CAST(abbrev(CAST('::g'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "::g"
+SELECT CAST(abbrev(CAST('fe80::1%eth0'::text AS inet)) AS text)	ERROR 22P02 invalid input syntax for type inet: "fe80::1%eth0"
+SELECT CAST(abbrev(CAST('fe80::1%eth0'::text AS cidr)) AS text)	ERROR 22P02 invalid input syntax for type cidr: "fe80::1%eth0"
+SELECT CAST(abbrev(CAST('::5'::text AS inet)) AS text)	::5
+SELECT CAST(abbrev(CAST('::5'::text AS cidr)) AS text)	::5/128
+SELECT CAST(abbrev(CAST('::0.5.0.1'::text AS inet)) AS text)	::0.5.0.1
+SELECT CAST(abbrev(CAST('::0.5.0.1'::text AS cidr)) AS text)	::0.5.0.1/128
+SELECT CAST(abbrev(CAST('::500/120'::text AS inet)) AS text)	::500/120
+SELECT CAST(abbrev(CAST('::500/120'::text AS cidr)) AS text)	:.5/120
+SELECT CAST(abbrev(CAST('::500'::text AS inet)) AS text)	::500
+SELECT CAST(abbrev(CAST('::500'::text AS cidr)) AS text)	:.5.0/128
+SELECT CAST(abbrev(CAST('::501'::text AS inet)) AS text)	::501
+SELECT CAST(abbrev(CAST('::501'::text AS cidr)) AS text)	::501/128
+SELECT CAST(abbrev(CAST('::500:0/112'::text AS inet)) AS text)	::5.0.0.0/112
+SELECT CAST(abbrev(CAST('::500:0/112'::text AS cidr)) AS text)	::5.0/112
+SELECT CAST(abbrev(CAST('1::5'::text AS inet)) AS text)	1::5
+SELECT CAST(abbrev(CAST('1::5'::text AS cidr)) AS text)	1::5/128
+SELECT CAST(abbrev(CAST('1::500'::text AS inet)) AS text)	1::500
+SELECT CAST(abbrev(CAST('1::500'::text AS cidr)) AS text)	1::500/128
+SELECT CAST(abbrev(CAST('1::1'::text AS inet)) AS text)	1::1
+SELECT CAST(abbrev(CAST('1::1'::text AS cidr)) AS text)	1::1/128
+SELECT CAST(abbrev(CAST('::/0'::text AS inet)) AS text)	::/0
+SELECT CAST(abbrev(CAST('::/0'::text AS cidr)) AS text)	::/0
+SELECT CAST(abbrev(CAST('::/8'::text AS inet)) AS text)	::/8
+SELECT CAST(abbrev(CAST('::/8'::text AS cidr)) AS text)	::/8
+SELECT CAST(abbrev(CAST('::/16'::text AS inet)) AS text)	::/16
+SELECT CAST(abbrev(CAST('::/16'::text AS cidr)) AS text)	::/16
+SELECT CAST(abbrev(CAST('::/24'::text AS inet)) AS text)	::/24
+SELECT CAST(abbrev(CAST('::/24'::text AS cidr)) AS text)	::/24
+SELECT CAST(abbrev(CAST('::/32'::text AS inet)) AS text)	::/32
+SELECT CAST(abbrev(CAST('::/32'::text AS cidr)) AS text)	::/32
+SELECT CAST(abbrev(CAST('::/40'::text AS inet)) AS text)	::/40
+SELECT CAST(abbrev(CAST('::/40'::text AS cidr)) AS text)	::/40
+SELECT CAST(abbrev(CAST('::/48'::text AS inet)) AS text)	::/48
+SELECT CAST(abbrev(CAST('::/48'::text AS cidr)) AS text)	::/48
+SELECT CAST(abbrev(CAST('::/56'::text AS inet)) AS text)	::/56
+SELECT CAST(abbrev(CAST('::/56'::text AS cidr)) AS text)	::/56
+SELECT CAST(abbrev(CAST('::/64'::text AS inet)) AS text)	::/64
+SELECT CAST(abbrev(CAST('::/64'::text AS cidr)) AS text)	::/64
+SELECT CAST(abbrev(CAST('::/72'::text AS inet)) AS text)	::/72
+SELECT CAST(abbrev(CAST('::/72'::text AS cidr)) AS text)	::/72
+SELECT CAST(abbrev(CAST('::/80'::text AS inet)) AS text)	::/80
+SELECT CAST(abbrev(CAST('::/80'::text AS cidr)) AS text)	::/80
+SELECT CAST(abbrev(CAST('::/88'::text AS inet)) AS text)	::/88
+SELECT CAST(abbrev(CAST('::/88'::text AS cidr)) AS text)	::/88
+SELECT CAST(abbrev(CAST('::/96'::text AS inet)) AS text)	::/96
+SELECT CAST(abbrev(CAST('::/96'::text AS cidr)) AS text)	::/96
+SELECT CAST(abbrev(CAST('::/104'::text AS inet)) AS text)	::/104
+SELECT CAST(abbrev(CAST('::/104'::text AS cidr)) AS text)	::/104
+SELECT CAST(abbrev(CAST('::/112'::text AS inet)) AS text)	::/112
+SELECT CAST(abbrev(CAST('::/112'::text AS cidr)) AS text)	::/112
+SELECT CAST(abbrev(CAST('::/120'::text AS inet)) AS text)	::/120
+SELECT CAST(abbrev(CAST('::/120'::text AS cidr)) AS text)	::/120
+SELECT CAST(abbrev(CAST('::/128'::text AS inet)) AS text)	::
+SELECT CAST(abbrev(CAST('::/128'::text AS cidr)) AS text)	::/128

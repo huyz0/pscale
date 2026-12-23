@@ -290,6 +290,8 @@ SELECT CAST(CAST(CAST('NaN'::text AS numeric) AS money) AS text)	ERROR 0A000 can
 SELECT CAST(CAST(CAST('Infinity'::text AS numeric) AS money) AS text)	ERROR 0A000 cannot convert infinity to bigint
 SELECT CAST(CAST(CAST('-Infinity'::text AS numeric) AS money) AS text)	ERROR 0A000 cannot convert infinity to bigint
 SELECT CAST(CAST(CAST('0.00000000000000000001'::text AS numeric) AS money) AS text)	$0.00
+SELECT CAST(CAST(CAST('0.12345678901234567890123456789012345678'::text AS numeric) AS money) AS text)	$0.12
+SELECT CAST(CAST(CAST('1.2345678901234567890123456789012345678'::text AS numeric) AS money) AS text)	$1.23
 SELECT CAST(CAST('0'::integer AS money) AS text)	$0.00
 SELECT CAST(CAST('1'::integer AS money) AS text)	$1.00
 SELECT CAST(CAST('-1'::integer AS money) AS text)	-$1.00

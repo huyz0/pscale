@@ -104,6 +104,10 @@ const TEXTS: &[&str] = &[
     "878.10",
     "1234567890",
     "123451234512345.12",
+    // Past 64 bits by their last digit.
+    "184467440737095516.15",
+    "184467440737095516.16",
+    "184467440737095516.25",
 ];
 
 /// Cents that are printed or spelled with each kind of number.
@@ -212,6 +216,8 @@ fn casts_and_arithmetic_are_as_recorded() {
         "Infinity",
         "-Infinity",
         "0.00000000000000000001",
+        "0.12345678901234567890123456789012345678",
+        "1.2345678901234567890123456789012345678",
     ] {
         cases.push(typed(s, TypeKind::Numeric).cast(money));
     }
