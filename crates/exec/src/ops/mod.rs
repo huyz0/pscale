@@ -90,6 +90,10 @@ pub trait Operator {
 
     /// Goes on with the rows of `part`, once `next` has returned false.
     fn feed(&mut self, _part: Part) {}
+
+    /// Says, before the first batch, that no more than the first `rows` rows will be asked for
+    /// (Postgres's `ExecSetTupleBound`): a sort then keeps no others.
+    fn bound(&mut self, _rows: u64) {}
 }
 
 /// An operator tree ready to run.
@@ -359,55 +363,15 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             Box::new(agg.with_helpers(shared))
         }
         PhysicalPlan::Sort { input, keys } => {
-            Box::new(Sort::new(whole(0, input)?, keys.clone(), None, budget))
+            Box::new(Sort::new(whole(0, input)?, keys.clone(), budget))
         }
         PhysicalPlan::Limit {
             input,
             limit,
             offset,
-        } => {
-            // LIMIT over ORDER BY keeps only the first rows while sorting
-            // (Postgres's bounded sort) when the counts are constants.
-            if let PhysicalPlan::Sort {
-                input: sorted,
-                keys,
-            } = &**input
-                && let (Some(l), Some(o)) =
-                    (const_count(limit.as_ref()), const_count(offset.as_ref()))
-                && let Some(l) = l
-            {
-                let sort = Sort::new(
-                    with.whole(sorted, &node.children[0].children[0])?,
-                    keys.clone(),
-                    Some(l.saturating_add(o.unwrap_or(0))),
-                    budget,
-                );
-                return Ok(Box::new(Limit::new(
-                    Box::new(sort),
-                    limit.clone(),
-                    offset.clone(),
-                )));
-            }
-            Box::new(Limit::new(whole(0, input)?, limit.clone(), offset.clone()))
-        }
+        } => Box::new(Limit::new(whole(0, input)?, limit.clone(), offset.clone())),
         _ => unreachable!("checked above"),
     })
-}
-
-/// A LIMIT or OFFSET that is a non-negative integer constant: `Some(None)`
-/// when absent or null (no limit), `None` when it needs evaluating.
-fn const_count(e: Option<&Expr>) -> Option<Option<u64>> {
-    match e {
-        None => Some(None),
-        Some(Expr::Literal {
-            value: Datum::Null, ..
-        }) => Some(None),
-        Some(Expr::Literal {
-            value: Datum::Int8(n),
-            ..
-        }) if *n >= 0 => Some(Some(*n as u64)),
-        _ => None,
-    }
 }
 
 /// Runs `op` to the end and returns every live row, for tests and the

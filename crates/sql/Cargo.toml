@@ -36,5 +36,9 @@ bench = false
 name = "plan"
 harness = false
 
+[[bench]]
+name = "shapes"
+harness = false
+
 [lints]
 workspace = true

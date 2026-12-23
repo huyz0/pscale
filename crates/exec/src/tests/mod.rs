@@ -9,6 +9,7 @@ mod expand;
 mod expr;
 mod join;
 mod join_gate;
+mod late;
 mod numeric;
 mod ops;
 mod plan;

@@ -1,49 +1,49 @@
 //! Where the fixed-width columns that a row value starts with are, by which of them are null.
 
-use super::Step;
+use super::block::Walk;
 
 /// The fixed-width columns a row value starts with: at most 8, so their
 /// nulls are one bitmap byte, and each of the 256 bytes has its offsets.
 #[derive(Debug, Default)]
 pub(super) struct Prefix {
+    /// Whether it was made, of however few columns.
+    pub(super) made: bool,
     /// How many columns.
     pub(super) cols: usize,
-    /// `(column, step)` of each wanted one.
-    pub(super) wanted: Vec<(usize, Step)>,
+    /// How many of them are wanted.
+    pub(super) found: usize,
     /// For each null byte (the prefix's bits), each wanted column's
-    /// offset, then the prefix's length: `wanted.len() + 1` entries.
+    /// offset, `u32::MAX` where it is null, then the prefix's length: `found + 1` entries.
     pub(super) offsets: Vec<u32>,
 }
 
 impl Prefix {
-    pub(super) fn new(steps: &[Step]) -> Prefix {
-        let widths: Vec<usize> = steps.iter().take(8).map_while(|&s| s.width()).collect();
+    pub(super) fn new(walks: &[Walk]) -> Prefix {
+        let fixed = walks.iter().take(8).take_while(|w| w.width > 0);
+        let fixed: Vec<Walk> = fixed.copied().collect();
         let mut prefix = Prefix {
-            cols: widths.len(),
-            ..Prefix::default()
+            made: true,
+            cols: fixed.len(),
+            found: fixed.iter().filter(|w| w.is_wanted()).count(),
+            offsets: Vec::new(),
         };
-        if widths.is_empty() {
+        if fixed.is_empty() {
             return prefix;
         }
-        for (i, &step) in steps.iter().enumerate().take(prefix.cols) {
-            if !matches!(step, Step::Skip(_)) {
-                prefix.wanted.push((i, step));
-            }
-        }
-        let per = prefix.wanted.len() + 1;
-        prefix.offsets.reserve_exact(256 * per);
-        for mask in 0..256usize {
+        let masks = 1usize << fixed.len();
+        prefix.offsets.reserve_exact(masks * (prefix.found + 1));
+        for mask in 0..masks {
             let mut at = 0;
-            let mut wanted = prefix.wanted.iter().map(|&(i, _)| i).peekable();
-            for (i, &w) in widths.iter().enumerate() {
-                if wanted.next_if_eq(&i).is_some() {
-                    prefix.offsets.push(at as u32);
+            for (i, w) in fixed.iter().enumerate() {
+                let null = mask >> i & 1 == 1;
+                if w.is_wanted() {
+                    prefix.offsets.push(if null { u32::MAX } else { at });
                 }
-                if mask >> i & 1 == 0 {
-                    at += w;
+                if !null {
+                    at += w.width;
                 }
             }
-            prefix.offsets.push(at as u32);
+            prefix.offsets.push(at);
         }
         prefix
     }

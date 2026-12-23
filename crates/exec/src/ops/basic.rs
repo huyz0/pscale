@@ -349,6 +349,10 @@ impl Operator for Project {
         &self.schema
     }
 
+    fn bound(&mut self, rows: u64) {
+        self.input.bound(rows);
+    }
+
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         if let Some(e) = self.pending.take() {
             return Err(e);

@@ -13,9 +13,28 @@ use crate::row::{decode_into, encode};
 use crate::scalar::ops::cmp;
 use crate::types::Datum;
 
+/// Encoded rows one after the other, as a block of a file has them.
+#[derive(Clone, Default)]
+struct Rows {
+    data: Vec<u8>,
+    ends: Vec<usize>,
+}
+
+impl Rows {
+    fn push(&mut self, row: &[u8]) {
+        self.data.extend_from_slice(row);
+        self.ends.push(self.data.len());
+    }
+
+    fn get(&self, i: usize) -> Option<&[u8]> {
+        let from = i.checked_sub(1).map_or(0, |i| self.ends[i]);
+        self.ends.get(i).map(|&to| &self.data[from..to])
+    }
+}
+
 /// Tables of encoded rows.
 pub struct MemSource {
-    tables: BTreeMap<u64, Arc<Vec<Vec<u8>>>>,
+    tables: BTreeMap<u64, Arc<Rows>>,
     part: usize,
 }
 
@@ -40,9 +59,9 @@ impl MemSource {
         self
     }
 
-    fn cursor(&self, rows: Arc<Vec<Vec<u8>>>) -> Box<dyn RowCursor + Send> {
+    fn cursor(&self, rows: Arc<Rows>) -> Box<dyn RowCursor + Send> {
         Box::new(Cursor {
-            end: rows.len(),
+            end: rows.ends.len(),
             rows,
             at: 0,
             part: self.part,
@@ -52,15 +71,16 @@ impl MemSource {
     /// Adds `rows` to `table`, encoded under its columns.
     pub fn insert(&mut self, table: &TableRef, rows: &[Vec<Datum>]) -> Result<()> {
         let t = Arc::make_mut(self.tables.entry(table.id).or_default());
+        let mut row = Vec::new();
         for r in rows {
-            let mut v = Vec::new();
-            encode(r, &table.columns, &mut v)?;
-            t.push(v);
+            row.clear();
+            encode(r, &table.columns, &mut row)?;
+            t.push(&row);
         }
         Ok(())
     }
 
-    fn rows(&self, table: &TableRef) -> Result<&Arc<Vec<Vec<u8>>>> {
+    fn rows(&self, table: &TableRef) -> Result<&Arc<Rows>> {
         self.tables.get(&table.id).ok_or_else(|| {
             ExecError::new(
                 crate::error::SqlState::UndefinedTable,
@@ -76,9 +96,10 @@ impl MemSource {
         table: &TableRef,
         columns: &[usize],
         keep: impl Fn(&[Datum]) -> bool,
-    ) -> Result<Vec<Vec<u8>>> {
-        let mut out: Vec<(Vec<Datum>, Vec<u8>)> = Vec::new();
-        for bytes in self.rows(table)?.iter() {
+    ) -> Result<Rows> {
+        let rows = self.rows(table)?;
+        let mut out: Vec<(Vec<Datum>, &[u8])> = Vec::new();
+        for bytes in (0..).map_while(|i| rows.get(i)) {
             let mut cols = table
                 .columns
                 .iter()
@@ -88,11 +109,13 @@ impl MemSource {
             let row = Batch::new(cols, 1).row(0);
             let key: Vec<Datum> = columns.iter().map(|&c| row[c].clone()).collect();
             if keep(&key) {
-                out.push((key, bytes.clone()));
+                out.push((key, bytes));
             }
         }
         out.sort_by(|(a, _), (b, _)| compare(a, b));
-        Ok(out.into_iter().map(|(_, r)| r).collect())
+        let mut found = Rows::default();
+        out.iter().for_each(|(_, r)| found.push(r));
+        Ok(found)
     }
 }
 
@@ -110,7 +133,7 @@ fn compare(a: &[Datum], b: &[Datum]) -> Ordering {
 }
 
 struct Cursor {
-    rows: Arc<Vec<Vec<u8>>>,
+    rows: Arc<Rows>,
     at: usize,
     end: usize,
     part: usize,
@@ -118,7 +141,7 @@ struct Cursor {
 
 impl RowCursor for Cursor {
     fn next_row(&mut self) -> Result<Option<&[u8]>> {
-        let r = self.rows[..self.end].get(self.at).map(Vec::as_slice);
+        let r = self.rows.get(self.at).filter(|_| self.at < self.end);
         self.at += 1;
         Ok(r)
     }
@@ -148,10 +171,11 @@ impl TableSource for MemSource {
     fn get(&self, table: &TableRef, key: &[Datum], row: &mut Vec<u8>) -> Result<bool> {
         let same = |k: &[Datum]| compare(k, key).is_eq();
         let found = self.select(table, &table.primary_key, same)?;
-        let Some(r) = found.into_iter().next() else {
+        let Some(r) = found.get(0) else {
             return Ok(false);
         };
-        *row = r;
+        row.clear();
+        row.extend_from_slice(r);
         Ok(true)
     }
 

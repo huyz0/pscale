@@ -21,6 +21,25 @@ fn out_of_range(kind: TypeKind, s: &str) -> ExecError {
     )
 }
 
+/// The value of up to 18 digits behind at most a `-`, as most integers are written.
+#[inline]
+pub(crate) fn plain_int(b: &[u8]) -> Option<i64> {
+    let (negative, digits) = match b {
+        [b'-', rest @ ..] => (true, rest),
+        _ => (false, b),
+    };
+    if digits.is_empty() || digits.len() > 18 {
+        return None;
+    }
+    let (mut v, mut other) = (0i64, false);
+    for c in digits {
+        let d = c.wrapping_sub(b'0');
+        other |= d > 9;
+        v = v * 10 + i64::from(d);
+    }
+    (!other).then_some(if negative { -v } else { v })
+}
+
 /// `int2in`, `int4in`, `int8in` (`pg_strtoint*_safe`): whitespace around,
 /// a sign, decimal or `0x`/`0o`/`0b` digits, single `_` between digits.
 pub fn parse_int(s: &str, kind: TypeKind) -> Result<i64> {
@@ -29,6 +48,9 @@ pub fn parse_int(s: &str, kind: TypeKind) -> Result<i64> {
         TypeKind::Int4 => (i64::from(i32::MIN), i64::from(i32::MAX)),
         _ => (i64::MIN, i64::MAX),
     };
+    if let Some(v) = plain_int(s.as_bytes()).filter(|v| (min..=max).contains(v)) {
+        return Ok(v);
+    }
     // A port of `pg_strtoint*_safe` (numutils.c): digits are accumulated
     // before trailing characters are looked at, so "79752.1" as smallint
     // is out of range, not a syntax error, as in Postgres.
@@ -108,9 +130,12 @@ pub fn parse_bool(s: &str) -> Result<bool> {
 
 /// The same without whitespace (Postgres's `parse_bool`).
 pub(crate) fn bool_word(s: &str) -> Option<bool> {
-    let t = s.to_ascii_lowercase();
-    let prefix_of = |word: &str, min: usize| t.len() >= min && word.starts_with(t.as_str());
-    match t.as_bytes().first() {
+    let t = s.as_bytes();
+    let prefix_of = |word: &str, min: usize| {
+        let word = word.as_bytes().get(..t.len());
+        t.len() >= min && word.is_some_and(|w| w.eq_ignore_ascii_case(t))
+    };
+    match t.first().map(u8::to_ascii_lowercase) {
         Some(b't') if prefix_of("true", 1) => Some(true),
         Some(b'f') if prefix_of("false", 1) => Some(false),
         Some(b'y') if prefix_of("yes", 1) => Some(true),
@@ -129,7 +154,7 @@ pub fn format_bool(v: bool) -> &'static str {
 }
 
 /// The two digits of each number below 100.
-const PAIRS: [[u8; 2]; 100] = {
+pub(crate) const PAIRS: [[u8; 2]; 100] = {
     let mut t = [[0; 2]; 100];
     let mut i = 0;
     while i < 100 {

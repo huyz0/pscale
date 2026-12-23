@@ -21,11 +21,12 @@ mod int;
 mod json;
 pub(crate) mod jsonpath;
 pub(crate) mod kernel;
+mod md5;
 mod money;
 mod name;
 mod net;
 pub(crate) mod numeric;
-mod out;
+pub(crate) mod out;
 mod overlaps;
 mod parts;
 pub(crate) mod regex;
@@ -123,6 +124,7 @@ static TABLES: &[&[Entry]] = &[
     string::TABLE,
     bytea::TABLE,
     hash::TABLE,
+    md5::TABLE,
     any::TABLE,
     dates::TABLE,
     zoned::TABLE,

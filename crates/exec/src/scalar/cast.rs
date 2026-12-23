@@ -4,7 +4,9 @@
 use super::bits::Bits;
 use super::eval::Env;
 use super::net::Net;
-use super::ops::{float_overflow, float_underflow, int_out_of_range, int_value, make_int, to_text};
+use super::ops::{
+    float_overflow, float_underflow, int_fits, int_out_of_range, int_value, make_int, to_text,
+};
 use super::{
     array, bits, bytes, datetime, interval_in, json,
     jsonpath::{jsonpath_in, jsonpath_out},
@@ -171,35 +173,9 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
             })
         }
         (_, TypeKind::Int2 | TypeKind::Int4 | TypeKind::Int8) => match d {
-            Datum::Float4(_) | Datum::Float8(_) => {
-                let x = match d {
-                    Datum::Float4(x) => f64::from(*x),
-                    Datum::Float8(x) => *x,
-                    _ => unreachable!("a float"),
-                };
-                let r = x.round_ties_even();
-                // `FLOAT8_FITS_IN_INT64`: [MIN, -MIN), which also refuses NaN.
-                let fits = match k {
-                    TypeKind::Int2 => (-32768.0..32768.0).contains(&r),
-                    TypeKind::Int4 => (-2_147_483_648.0..2_147_483_648.0).contains(&r),
-                    _ => (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&r),
-                };
-                if !fits {
-                    return Err(int_out_of_range(k));
-                }
-                make_int(k, r as i64)?
-            }
-            Datum::Numeric(n) => {
-                let name = match k {
-                    TypeKind::Int2 => "smallint",
-                    TypeKind::Int4 => "integer",
-                    _ => "bigint",
-                };
-                make_int(
-                    k,
-                    numeric::to_i64(*n, name)?.ok_or_else(|| int_out_of_range(k))?,
-                )?
-            }
+            Datum::Float4(x) => make_int(k, float_to_int((*x).into(), k)?)?,
+            Datum::Float8(x) => make_int(k, float_to_int(*x, k)?)?,
+            Datum::Numeric(n) => make_int(k, numeric_to_int(*n, k)?)?,
             Datum::Bool(b) => make_int(k, i64::from(*b))?,
             _ => make_int(
                 k,
@@ -247,6 +223,35 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         _ => return Err(ExecError::unsupported(format!("cast of {d:?} to {to}"))),
     };
     Ok(out)
+}
+
+/// A float rounded to the integer type `k`, to even from half way.
+#[inline]
+pub(crate) fn float_to_int(x: f64, k: TypeKind) -> Result<i64> {
+    let r = x.round_ties_even();
+    // `FLOAT8_FITS_IN_INT64`: [MIN, -MIN), which also refuses NaN.
+    let fits = match k {
+        TypeKind::Int2 => (-32768.0..32768.0).contains(&r),
+        TypeKind::Int4 => (-2_147_483_648.0..2_147_483_648.0).contains(&r),
+        _ => (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&r),
+    };
+    match fits {
+        true => Ok(r as i64),
+        false => Err(int_out_of_range(k)),
+    }
+}
+
+/// A `numeric` rounded to the integer type `k`, away from zero from half way.
+#[inline]
+pub(crate) fn numeric_to_int(n: Numeric, k: TypeKind) -> Result<i64> {
+    let name = match k {
+        TypeKind::Int2 => "smallint",
+        TypeKind::Int4 => "integer",
+        _ => "bigint",
+    };
+    numeric::to_i64(n, name)?
+        .filter(|v| int_fits(k, *v))
+        .ok_or_else(|| int_out_of_range(k))
 }
 
 /// `numeric_float8`: [`numeric::to_f64`], and `22003` for a value too near zero for a double.

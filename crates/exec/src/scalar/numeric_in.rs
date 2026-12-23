@@ -49,9 +49,40 @@ fn non_decimal(body: &str) -> Option<Option<Result<i128>>> {
     }
 }
 
+/// The value of up to 18 digits with at most a `-` in front and a point between them, as most
+/// numbers are written.
+#[inline]
+pub(crate) fn plain(b: &[u8]) -> Option<Numeric> {
+    let (negative, digits) = match b {
+        [b'-', rest @ ..] => (true, rest),
+        _ => (false, b),
+    };
+    if digits.len() > 19 {
+        return None;
+    }
+    let (mut v, mut count, mut point) = (0i64, 0, None);
+    for &c in digits {
+        match c {
+            b'0'..=b'9' if count < 18 => {
+                v = v * 10 + i64::from(c - b'0');
+                count += 1;
+            }
+            b'.' if point.is_none() => point = Some(count),
+            _ => return None,
+        }
+    }
+    (count > 0).then(|| Numeric {
+        mantissa: i128::from(if negative { -v } else { v }),
+        scale: point.map_or(0, |p| count - p),
+    })
+}
+
 /// Parses `numeric_in`'s decimal syntax: optional sign, digits with an
 /// optional point, an optional exponent, surrounding whitespace.
 pub fn parse(s: &str) -> Result<Numeric> {
+    if let Some(n) = plain(s.as_bytes()) {
+        return Ok(n);
+    }
     let bad = || {
         ExecError::new(
             SqlState::InvalidTextRepresentation,

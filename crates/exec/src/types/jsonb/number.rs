@@ -15,6 +15,7 @@ use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::numeric;
 use crate::scalar::text::push_int;
 use crate::types::Numeric;
+use crate::types::numeric::NUMERIC_LEN;
 use crate::types::packed::le;
 
 /// `NUMERIC_DSCALE_MAX`: digits after the point.
@@ -157,8 +158,9 @@ pub(super) fn packed(n: Numeric, to: &mut [u8; 18]) -> &[u8] {
 }
 
 /// Whether `b` is a number as this module writes one with this tag.
+#[inline]
 pub(super) fn is_whole(tag: Tag, b: &[u8]) -> bool {
-    let short = |b: &[u8]| b.len() <= 16 && int(b) != i128::MIN;
+    let short = |b: &[u8]| b.len() < 16 || b.len() == 16 && int(b) != i128::MIN;
     match tag {
         Tag::Int => short(b),
         Tag::Decimal => b
@@ -320,24 +322,13 @@ impl<'a> Number<'a> {
             {
                 push_int(out, v);
             }
-            Number::Small(n)
-                if n.scale <= 18
-                    && let Ok(v) = i64::try_from(n.mantissa.unsigned_abs()) =>
-            {
-                let one = 10i64.pow(n.scale.into());
-                if n.mantissa < 0 {
-                    out.push(b'-');
+            Number::Small(n) => match n.text(&mut [0; NUMERIC_LEN]) {
+                Some(text) => out.extend_from_slice(text.as_bytes()),
+                None => {
+                    use std::io::Write;
+                    let _ = write!(out, "{n}");
                 }
-                push_int(out, v / one);
-                // The digit in front of the others, which keeps their zeros, becomes the point.
-                let point = out.len();
-                push_int(out, v % one + one);
-                out[point] = b'.';
-            }
-            Number::Small(n) => {
-                use std::io::Write;
-                let _ = write!(out, "{n}");
-            }
+            },
             Number::Big(b) => b.print(out),
         }
     }

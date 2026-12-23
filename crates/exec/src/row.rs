@@ -14,6 +14,8 @@
 //! Decoding appends straight into column buffers: no value is built on the
 //! heap per row, and a short or malformed value is `XX001`, never a panic.
 
+mod block;
+mod late;
 mod step;
 
 use self::step::{Step, fixed};
@@ -28,7 +30,8 @@ use crate::types::{Datum, Field, TypeKind};
 
 mod prefix;
 
-use prefix::Prefix;
+pub use block::Block;
+pub use late::Late;
 
 /// Appends the encoding of `row` (one value per field of `schema`); on an
 /// error `out` is left as it was.
@@ -119,6 +122,36 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// Fails if `v`, a value read by `step`, is none of its kind.
+fn valid_bytes(step: Step, v: &[u8]) -> Result<()> {
+    let (whole, what) = match step {
+        // ASCII, checked a word at a time inline, is UTF-8.
+        Step::Bytes => (
+            v.is_ascii() || std::str::from_utf8(v).is_ok(),
+            "a string that is not UTF-8",
+        ),
+        Step::Bytea => (true, ""),
+        Step::Jsonb => (JsonbRef::checked(v).is_some(), "a malformed jsonb document"),
+        Step::Packed(kind @ (TypeKind::Bit | TypeKind::Varbit)) if Bits::checked(v).is_none() => {
+            return Err(corrupt(format!("a malformed {}", kind.name())));
+        }
+        Step::Packed(TypeKind::Bit | TypeKind::Varbit) => (true, ""),
+        Step::Packed(kind) => {
+            if Net::checked(v, kind).is_none() {
+                return Err(corrupt(format!("a malformed {}", kind.name())));
+            }
+            (true, "")
+        }
+        Step::Array(element) => (ArrayRef::checked(v, element).is_some(), "a malformed array"),
+        _ => (false, "a column of another type"),
+    };
+    if whole {
+        Ok(())
+    } else {
+        Err(corrupt(what.into()))
+    }
+}
+
 #[cold]
 fn truncated() -> ExecError {
     corrupt("truncated".into())
@@ -133,15 +166,7 @@ pub struct Decoder {
     steps: Vec<Step>,
     /// `(column, row)` of each null appended since the last `finish`.
     nulls: Vec<(u32, u32)>,
-    /// The leading fixed-width columns (at most 8, before the first
-    /// string), read at offsets looked up by their null bitmap byte rather
-    /// than found by walking the row. Empty until a batch has a number of rows.
-    prefix: Prefix,
 }
-
-/// How many rows of a batch are read one column after the other before [`Prefix`] is made, which
-/// costs about as much as they do.
-const FEW_ROWS: usize = 64;
 
 impl Decoder {
     /// A decoder for `schema`'s rows that appends the `wanted` columns.
@@ -154,7 +179,6 @@ impl Decoder {
         Ok(Decoder {
             steps,
             nulls: Vec::new(),
-            prefix: Prefix::default(),
         })
     }
 
@@ -164,42 +188,13 @@ impl Decoder {
         self.nulls.clear();
     }
 
-    /// Decodes up to `max` rows from `cursor` into `cols`; returns how many,
-    /// and whether the cursor is at its end. On an error the batch is
-    /// abandoned, as with `row`.
-    pub fn rows(
-        &mut self,
-        cursor: &mut dyn crate::ops::RowCursor,
-        cols: &mut [Column],
-        max: usize,
-    ) -> Result<(usize, bool)> {
-        let base = self.base(cols);
-        for n in 0..max {
-            self.plan_from(n);
-            match cursor.next_row()? {
-                Some(row) => self.decode(row, cols, base + n as u32)?,
-                None => return Ok((n, true)),
-            }
-        }
-        Ok((max, false))
-    }
-
     /// Decodes one row value and appends it to `cols` (the table's
     /// columns in order; only the wanted ones are touched). On an error
     /// the columns may hold part of the row: the batch is abandoned.
     /// `finish` must run before the columns are read.
     pub fn row(&mut self, bytes: &[u8], cols: &mut [Column]) -> Result<()> {
         let at = self.base(cols);
-        self.plan_from(at as usize);
         self.decode(bytes, cols, at)
-    }
-
-    /// Makes the offsets once a batch has a number of rows.
-    #[inline(always)]
-    fn plan_from(&mut self, rows: usize) {
-        if rows == FEW_ROWS && self.prefix.offsets.is_empty() {
-            self.prefix = Prefix::new(&self.steps);
-        }
     }
 
     /// The row number the next row decodes to: every wanted column holds
@@ -221,25 +216,8 @@ impl Decoder {
             )));
         }
         let nulls = r.take(n.div_ceil(8))?;
-        let mut start = 0;
-        if self.prefix.cols > 0 {
-            let mask = usize::from(nulls[0]) & ((1 << self.prefix.cols) - 1);
-            let per = self.prefix.wanted.len() + 1;
-            let offsets = &self.prefix.offsets[mask * per..(mask + 1) * per];
-            let body = r.take(offsets[per - 1] as usize)?;
-            for (&(i, step), &off) in self.prefix.wanted.iter().zip(offsets) {
-                let c = &mut cols[i];
-                if mask >> i & 1 == 1 {
-                    self.nulls.push((i as u32, at));
-                    push_default(&mut c.values)?;
-                } else {
-                    fixed(step, &body[off as usize..], &mut c.values)?;
-                }
-            }
-            start = self.prefix.cols;
-        }
         let cols = &mut cols[..n];
-        for i in start..n {
+        for i in 0..n {
             let (step, c) = (self.steps[i], &mut cols[i]);
             if nulls[i / 8] >> (i % 8) & 1 == 1 {
                 if !matches!(step, Step::Skip(_) | Step::SkipVar) {
@@ -256,49 +234,10 @@ impl Decoder {
                     let len = r.len()?;
                     r.take(len)?;
                 }
-                (Step::Bytes, Values::Bytes { offsets, data }) => {
+                (_, Values::Bytes { offsets, data }) => {
                     let len = r.len()?;
                     let v = r.take(len)?;
-                    // ASCII, checked a word at a time inline, is UTF-8.
-                    if !v.is_ascii() && std::str::from_utf8(v).is_err() {
-                        return Err(corrupt("a string that is not UTF-8".into()));
-                    }
-                    data.extend_from_slice(v);
-                    offsets.push(offset(data.len())?);
-                }
-                (Step::Bytea, Values::Bytes { offsets, data }) => {
-                    let len = r.len()?;
-                    data.extend_from_slice(r.take(len)?);
-                    offsets.push(offset(data.len())?);
-                }
-                (Step::Jsonb, Values::Bytes { offsets, data }) => {
-                    let len = r.len()?;
-                    let v = r.take(len)?;
-                    if JsonbRef::checked(v).is_none() {
-                        return Err(corrupt("a malformed jsonb document".into()));
-                    }
-                    data.extend_from_slice(v);
-                    offsets.push(offset(data.len())?);
-                }
-                (Step::Packed(kind), Values::Bytes { offsets, data }) => {
-                    let len = r.len()?;
-                    let v = r.take(len)?;
-                    let whole = match kind {
-                        TypeKind::Bit | TypeKind::Varbit => Bits::checked(v).is_some(),
-                        _ => Net::checked(v, kind).is_some(),
-                    };
-                    if !whole {
-                        return Err(corrupt(format!("a malformed {}", kind.name())));
-                    }
-                    data.extend_from_slice(v);
-                    offsets.push(offset(data.len())?);
-                }
-                (Step::Array(element), Values::Bytes { offsets, data }) => {
-                    let len = r.len()?;
-                    let v = r.take(len)?;
-                    if ArrayRef::checked(v, element).is_none() {
-                        return Err(corrupt("a malformed array".into()));
-                    }
+                    valid_bytes(step, v)?;
                     data.extend_from_slice(v);
                     offsets.push(offset(data.len())?);
                 }

@@ -25,7 +25,7 @@ fn like_kernel_equals_match_text() {
         }
         all
     };
-    let texts = words(b"ab", 4);
+    let texts = words(b"abA", 4);
     let datums: Vec<Datum> = texts
         .iter()
         .map(|t| Datum::Text(String::from_utf8(t.clone()).unwrap().into()))
@@ -33,10 +33,12 @@ fn like_kernel_equals_match_text() {
     let col = Column::from_datums(SqlType::TEXT, &datums).unwrap();
     let batch = Batch::new(vec![col], datums.len());
     let env = Env::default();
-    for p in words(b"ab%_\\", 4) {
+    for p in words(b"aB%_\\", 4) {
         let pat = String::from_utf8(p.clone()).unwrap();
         for (op, ci, neg) in [
             (BinaryOp::Like, false, false),
+            (BinaryOp::NotLike, false, true),
+            (BinaryOp::ILike, true, false),
             (BinaryOp::NotILike, true, true),
         ] {
             let e = Expr::Column(0).binary(op, Expr::lit(Datum::Text(pat.clone().into())));
@@ -44,6 +46,18 @@ fn like_kernel_equals_match_text() {
                 .iter()
                 .map(|t| crate::scalar::ops::like(t, &p, ci).map(|m| m != neg))
                 .collect();
+            // Of a third of the rows it is asked of each alone.
+            let third: Vec<u32> = (0..batch.len as u32).step_by(3).collect();
+            if let (Ok(w), Ok(Val::Col(c))) = (&want, eval(&e, &batch, Sel::Some(&third), &env)) {
+                for i in third.iter().map(|&i| i as usize) {
+                    assert_eq!(
+                        c.datum(i),
+                        Datum::Bool(w[i]),
+                        "{:?} {op:?} {pat:?}",
+                        texts[i]
+                    );
+                }
+            }
             let got = eval(&e, &batch, Sel::All(batch.len), &env);
             match (want, got) {
                 (Ok(w), Ok(Val::Col(c))) => {

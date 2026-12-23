@@ -58,21 +58,51 @@ pub fn float4_out(v: f32, buf: &mut [u8; FLOAT_LEN]) -> &[u8] {
 /// `digits` significant digits (at least one), zeros at the end dropped.
 /// `real` prints the same way from its value as a double.
 pub fn rounded_out(v: f64, digits: usize, buf: &mut [u8; FLOAT_LEN]) -> &[u8] {
-    use std::fmt::Write;
     if !v.is_finite() || v == 0.0 {
         return special(v);
     }
     let digits = digits.clamp(1, 17);
+    layout(v < 0.0, significant(v.abs(), digits), digits as i32, buf)
+}
+
+/// A finite `v` rounded to `digits` significant digits, at least one and at most 17: an integer
+/// that no zero ends, but 0, and the power of ten it is to be multiplied by.
+pub fn rounded(v: f64, digits: usize) -> (i64, i32) {
+    if v == 0.0 || !v.is_finite() {
+        return (0, 0);
+    }
+    let d = significant(v.abs(), digits.clamp(1, 17));
+    let n = d.digits as i64;
+    (if v < 0.0 { -n } else { n }, d.exp)
+}
+
+/// `v`, finite and above 0, rounded to `digits` digits.
+fn significant(v: f64, digits: usize) -> Decimal {
+    use std::fmt::Write;
+    // Any 15 digits survive the way to a double and back, but near 0, so the only ones that read
+    // as `v` are what it rounds to. For a `real` it is 6.
+    if digits == 15 && v >= 1e-290 {
+        let shortest = shortest_f64(v);
+        if shortest.digits < 10u64.pow(15) {
+            return shortest;
+        }
+    } else if digits == 6 && v >= 1e-30 && f64::from(v as f32) == v {
+        let shortest = shortest_f32(v as f32);
+        if shortest.digits < 10u64.pow(6) {
+            return shortest;
+        }
+    }
     // Rust's `{:.Ne}` rounds the exact value: "1.2345e-7".
+    let buf = &mut [0; FLOAT_LEN];
     let mut e = Text { buf, len: 0 };
-    let _ = write!(e, "{:.*e}", digits - 1, v.abs());
+    let _ = write!(e, "{:.*e}", digits - 1, v);
     let text = std::str::from_utf8(e.done()).unwrap_or("0");
     let (mantissa, exp) = text.split_once('e').unwrap_or((text, "0"));
     let all = mantissa.bytes().filter(u8::is_ascii_digit);
     let n = all.fold(0u64, |n, b| n * 10 + u64::from(b - b'0'));
     let mut d = ryu::strip(n);
     d.exp += exp.parse::<i32>().unwrap_or(0) - (digits as i32 - 1);
-    layout(v < 0.0, d, digits as i32, buf)
+    d
 }
 
 fn special(v: f64) -> &'static [u8] {
@@ -212,6 +242,46 @@ mod tests {
         ];
         for (v, want) in cases {
             assert_eq!(f(v), want, "{v:e}");
+        }
+    }
+
+    /// Against the digits that Rust's exact formatting rounds to.
+    #[test]
+    fn rounds_to_the_digits_of_the_exact_value() {
+        let exact = |v: f64, digits: usize| {
+            let text = format!("{:.*e}", digits - 1, v.abs());
+            let (m, e) = text.split_once('e').unwrap();
+            let d = ryu::strip(m.replace('.', "").parse().unwrap());
+            let exp = d.exp + e.parse::<i32>().unwrap() - (digits as i32 - 1);
+            let n = d.digits as i64;
+            (if v < 0.0 { -n } else { n }, exp)
+        };
+        let mut x = 0x9E37_79B9_7F4A_7C15u64;
+        for i in 0..200_000 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let v = match i % 5 {
+                0 => f64::from_bits(x),
+                1 => f64::from(f32::from_bits(x as u32)),
+                2 => (x % 1_000_000_007) as f64 / 100.0,
+                3 => -((x % 100_003) as f64) / 97.0,
+                _ => f64::from((x % 1_000_003) as f32 / 8.0),
+            };
+            if !v.is_finite() || v == 0.0 {
+                continue;
+            }
+            for digits in [1, 5, 6, 7, 14, 15, 16, 17] {
+                assert_eq!(rounded(v, digits), exact(v, digits), "{v:e} to {digits}");
+            }
+        }
+        for v in [5e-324, f64::MAX, f64::MIN_POSITIVE, 1e-45, 1e-290, 9.995e-5] {
+            for digits in [6, 15, 17] {
+                assert_eq!(rounded(v, digits), exact(v, digits), "{v:e} to {digits}");
+            }
+        }
+        for v in [0.0, -0.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(rounded(v, 15), (0, 0));
         }
     }
 

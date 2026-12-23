@@ -7,6 +7,46 @@ use crate::scalar::bits::Bits;
 use crate::types::{Datum, TimeTz, TypeKind, array, bpchar_trim, jsonb, packed};
 
 impl Column {
+    /// Drops all rows but those at `rows`, ascending, in place.
+    pub fn keep(&mut self, rows: &[u32]) {
+        fn pack<T: Copy>(v: &mut Vec<T>, rows: &[u32]) {
+            for (to, &from) in rows.iter().enumerate() {
+                v[to] = v[from as usize];
+            }
+            v.truncate(rows.len());
+        }
+        match &mut self.values {
+            Values::Bool(v) => pack(v, rows),
+            Values::I16(v) => pack(v, rows),
+            Values::I32(v) => pack(v, rows),
+            Values::I64(v) => pack(v, rows),
+            Values::F32(v) => pack(v, rows),
+            Values::F64(v) => pack(v, rows),
+            Values::U128(v) => pack(v, rows),
+            Values::Interval(v) => pack(v, rows),
+            Values::Numeric(v) => pack(v, rows),
+            Values::Bytes { offsets, data } => {
+                let mut end = 0;
+                for (to, &from) in rows.iter().enumerate() {
+                    // Not overwritten yet: `to` is at most `from`.
+                    let (a, b) = (offsets[from as usize], offsets[from as usize + 1]);
+                    data.copy_within(a as usize..b as usize, end);
+                    offsets[to] = end as u32;
+                    end += (b - a) as usize;
+                }
+                offsets[rows.len()] = end as u32;
+                offsets.truncate(rows.len() + 1);
+                data.truncate(end);
+            }
+        }
+        if let Some(bits) = &mut self.validity {
+            for (to, &from) in rows.iter().enumerate() {
+                bits.set(to, bits.get(from as usize));
+            }
+            bits.truncate(rows.len());
+        }
+    }
+
     /// Row `i` of a byte column as comparisons, hashes and sorts see it:
     /// a `char(n)` without its trailing blanks.
     #[inline]

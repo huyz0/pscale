@@ -12,7 +12,8 @@ use crate::expr::Expr;
 use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, SqlType};
 
-/// Evaluates `e` on each selected row; other rows get null.
+/// Evaluates `e` on each selected row, of which there is one; other rows get null. What reads no
+/// column and is the same each time is evaluated once.
 pub(super) fn per_row<'b>(
     e: &Expr,
     ty: SqlType,
@@ -20,6 +21,11 @@ pub(super) fn per_row<'b>(
     sel: Sel<'_>,
     env: &Env<'_>,
 ) -> Result<Val<'b>> {
+    let mut by_row = e.is_volatile();
+    e.visit(&mut |x| by_row |= matches!(x, Expr::Column(_)));
+    if !by_row && !sel.is_empty() {
+        return Ok(Val::Const(eval_row(e, &[], env)?, ty));
+    }
     let mut out = [Column::with_capacity(ty, batch.len)?];
     fill(&[e], &mut out, batch, sel, env)?;
     let [out] = out;

@@ -1,6 +1,7 @@
 //! Rewrites: outer joins kept or reduced by the filters above them, and filters moved through
 //! the nodes between them and their inputs (AC-41).
 
+use pscale_exec::expr::Expr as X;
 use pscale_exec::plan::{JoinKind, PhysicalPlan as P};
 
 use super::PlanSettings;
@@ -276,4 +277,54 @@ fn an_uncorrelated_exists_is_an_init_value_and_a_correlated_one_a_join() {
         ),
         "{sql}"
     );
+}
+
+/// Any equality of a value of each side is a key, whatever its types and whichever side is
+/// written first; the rest of the condition is tested on the pairs.
+#[test]
+fn a_join_hashes_on_expressions_of_one_side_each() {
+    let keys = |sql: &str| match join_of(&body(sql, PlanSettings::default())).0 {
+        P::HashJoin { keys, residual, .. } => (keys.clone(), residual.is_some()),
+        p => panic!("{sql}: {p:?}"),
+    };
+    for (on, count, rest) in [
+        ("a = x::int8", 1, false),
+        ("x::int8 = a", 1, false),
+        ("b + 1 = x * 2 and c = y", 2, false),
+        ("lower(y) = lower(c) and b < x", 1, true),
+        ("a = x and a + x = 4", 1, true),
+        ("a = x and b = random(1, x)", 1, true),
+    ] {
+        let sql = format!("select t.b, u.y from t join u on {on}");
+        let (keys, residual) = keys(&sql);
+        assert_eq!((keys.len(), residual), (count, rest), "{sql}: {keys:?}");
+        // Each key reads the columns of its own side.
+        for (l, r) in &keys {
+            for (e, width) in [(l, 3), (r, 2)] {
+                e.visit(&mut |x| {
+                    assert!(!matches!(x, X::Column(c) if *c >= width), "{sql}: {e:?}")
+                });
+            }
+        }
+    }
+    // A varchar has the bytes of the text it is compared as: no key is computed.
+    let (keys, _) = keys("select 1 from u join s on y = v");
+    assert!(
+        matches!(keys[..], [(X::Column(_), X::Column(_))]),
+        "{keys:?}"
+    );
+    // No side of these is of one input, or is the same each time.
+    for on in [
+        "a + x = 4",
+        "a = random(1, 9) + x",
+        "a < x",
+        "a = x or b = x",
+    ] {
+        let sql = format!("select 1 from t join u on {on}");
+        let p = body(&sql, PlanSettings::default());
+        assert!(
+            matches!(join_of(&p).0, P::NestedLoopJoin { .. }),
+            "{sql}: {p:?}"
+        );
+    }
 }

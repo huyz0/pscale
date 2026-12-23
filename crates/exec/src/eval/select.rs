@@ -1,24 +1,48 @@
 //! Selection kernels: a predicate that is a fixed-width column compared
-//! with a constant, or an `AND` of such, narrows the selection directly,
+//! with a value that is one for the batch, or an `AND` of such, narrows the selection directly,
 //! with no boolean column in between. A row is kept only where its value
 //! is valid and the compare is true, which is what a filter keeps for
 //! `false` and null alike. These compares cannot raise, so the order the
 //! conjuncts run in changes nothing.
 
+use std::borrow::Cow;
+
 use crate::batch::{Batch, Bitmap, Sel, Values};
 use crate::expr::{BinaryOp, Expr};
+use crate::scalar::eval::{Env, eval_row, param};
 use crate::types::Datum;
 
 /// One `column op constant` the kernels take.
-#[derive(Clone, Copy)]
 struct Test<'e> {
     col: usize,
     op: BinaryOp,
-    value: &'e Datum,
+    value: Cow<'e, Datum>,
+}
+
+/// The value of `e` if it is one for every row and can be had without raising: what raises is
+/// left to the general path, which knows whether a row asks for it.
+pub(super) fn value<'e>(e: &'e Expr, env: &Env<'e>) -> Option<Cow<'e, Datum>> {
+    match e {
+        Expr::Column(_) => None,
+        Expr::Literal { value, .. } => Some(Cow::Borrowed(value)),
+        Expr::Param { index, .. } => param(env, *index).ok().map(Cow::Borrowed),
+        Expr::InitRef { index, .. } if env.init.ready(*index) => {
+            env.init.get(*index).ok().map(Cow::Owned)
+        }
+        Expr::Cast { arg, .. } if !matches!(value(arg, env)?.as_ref(), Datum::Null) => {
+            eval_row(e, &[], env).ok().map(Cow::Owned)
+        }
+        _ => None,
+    }
 }
 
 /// The predicate as compares the kernels take, or `None`.
-fn tests<'e>(e: &'e Expr, batch: &Batch, out: &mut [Option<Test<'e>>; 8]) -> Option<usize> {
+fn tests<'e>(
+    e: &'e Expr,
+    batch: &Batch,
+    env: &Env<'e>,
+    out: &mut [Option<Test<'e>>; 8],
+) -> Option<usize> {
     let one = |e: &'e Expr| -> Option<Test<'e>> {
         let Expr::Binary { op, left, right } = e else {
             return None;
@@ -30,11 +54,11 @@ fn tests<'e>(e: &'e Expr, batch: &Batch, out: &mut [Option<Test<'e>>; 8]) -> Opt
             return None;
         }
         let (col, value, op) = match (&**left, &**right) {
-            (Expr::Column(i), Expr::Literal { value, .. }) => (*i, value, *op),
-            (Expr::Literal { value, .. }, Expr::Column(i)) => (*i, value, flip(*op)),
+            (Expr::Column(i), e) => (*i, value(e, env)?, *op),
+            (e, Expr::Column(i)) => (*i, value(e, env)?, flip(*op)),
             _ => return None,
         };
-        let fits = match (&batch.columns[col].values, value) {
+        let fits = match (&batch.columns[col].values, value.as_ref()) {
             (Values::I16(_), Datum::Int2(_))
             | (Values::I32(_), Datum::Int4(_) | Datum::Date(_))
             | (Values::I64(_), Datum::Int8(_) | Datum::Oid(_) | Datum::Word(..))
@@ -72,9 +96,15 @@ fn flip(op: BinaryOp) -> BinaryOp {
 
 /// Fills `out` with the rows of `sel` where `e` is true, if `e` is a shape
 /// these kernels take; returns false, touching nothing, otherwise.
-pub(super) fn try_select(e: &Expr, batch: &Batch, sel: Sel<'_>, out: &mut Vec<u32>) -> bool {
-    let mut slots = [None; 8];
-    let Some(n) = tests(e, batch, &mut slots) else {
+pub(super) fn try_select(
+    e: &Expr,
+    batch: &Batch,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+    out: &mut Vec<u32>,
+) -> bool {
+    let mut slots = [const { None }; 8];
+    let Some(n) = tests(e, batch, env, &mut slots) else {
         return false;
     };
     out.clear();
@@ -111,7 +141,7 @@ fn run(
     first: Option<Sel<'_>>,
     out: &mut Vec<u32>,
 ) {
-    match (values, t.value) {
+    match (values, t.value.as_ref()) {
         (Values::I16(v), Datum::Int2(x)) => ints(t.op, v, *x, valid, first, out),
         (Values::I32(v), Datum::Int4(x) | Datum::Date(x)) => ints(t.op, v, *x, valid, first, out),
         (

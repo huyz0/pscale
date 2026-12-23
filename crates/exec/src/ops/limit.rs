@@ -71,7 +71,11 @@ impl Operator for Limit {
                 SqlState::InvalidRowCountInResultOffsetClause,
                 "OFFSET",
             )?;
-            self.counts = Some((o.unwrap_or(0), l.unwrap_or(u64::MAX)));
+            let o = o.unwrap_or(0);
+            if let Some(l) = l {
+                self.input.bound(o.saturating_add(l));
+            }
+            self.counts = Some((o, l.unwrap_or(u64::MAX)));
         }
         let Some((skip, left)) = self.counts.as_mut() else {
             unreachable!("set above")

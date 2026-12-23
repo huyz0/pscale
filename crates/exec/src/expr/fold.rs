@@ -7,7 +7,7 @@
 
 use std::cell::RefCell;
 
-use super::in_list::in_list;
+use super::in_list::{any_of_few, in_list};
 use super::{BinaryOp, Expr, Func, UnaryOp};
 use crate::error::{Result, SqlState};
 use crate::memory::{MemoryBudget, Reservation};
@@ -151,7 +151,10 @@ impl Expr {
                 call(*func, args, ty, folding)?
             }
             Expr::Array { op, args, ty } => {
-                let args = args.iter().map(f).collect::<Result<Vec<_>>>()?;
+                let mut args = args.iter().map(f).collect::<Result<Vec<_>>>()?;
+                if let Some(e) = any_of_few(op, &mut args, input)? {
+                    return Ok(e);
+                }
                 let (strict, stable) = (op.is_strict(), op.is_stable());
                 let op = op.clone();
                 let e = Expr::Array { op, args, ty: *ty };

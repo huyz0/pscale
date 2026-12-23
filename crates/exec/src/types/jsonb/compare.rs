@@ -71,7 +71,30 @@ pub(crate) fn compare(a: &[u8], b: &[u8]) -> Ordering {
 /// `jsonb_eq`.
 #[inline]
 pub(crate) fn equal(a: &[u8], b: &[u8]) -> bool {
-    a == b || compare(a, b).is_eq()
+    a == b || alike(JsonbRef::of(a), JsonbRef::of(b))
+}
+
+/// Whether documents of other bytes are equal, which only the scale of a number in them can make
+/// them: all but the numbers has to be the same. It calls itself as deep as they nest, as
+/// [`within`] does.
+fn alike(a: JsonbRef<'_>, b: JsonbRef<'_>) -> bool {
+    if a.shape != b.shape || a.len != b.len {
+        return false;
+    }
+    if a.shape == Shape::Object {
+        let keys = a.start(a.len);
+        if a.ends[..4 * a.len] != b.ends[..4 * b.len] || a.data[..keys] != b.data[..keys] {
+            return false;
+        }
+    }
+    (0..a.len).all(|i| {
+        let (x, y) = (a.value(i), b.value(i));
+        match (x.container(), y.container()) {
+            (Some(p), Some(q)) => x.bytes == y.bytes || alike(p, q),
+            (None, None) => same(x, y),
+            _ => false,
+        }
+    })
 }
 
 /// A hash that equal documents share: `mix` folds in a word, `bytes` hashes

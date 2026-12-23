@@ -7,6 +7,7 @@ use std::cmp::Ordering;
 use super::ops::{key_cmp, run, show, table};
 use crate::expr::{BinaryOp, Expr};
 use crate::memory::MemoryBudget;
+use crate::ops::{Context, build, collect};
 use crate::plan::{PhysicalPlan, SortKey};
 use crate::scalar::eval::{Env, eval_row};
 use crate::testgen::Rng;
@@ -123,11 +124,12 @@ fn ties_nulls_and_cut_off_equal_a_stable_reference_sort() {
     }
 }
 
-/// A constant `LIMIT` over `ORDER BY` keeps only the first rows while
+/// A `LIMIT` over `ORDER BY` keeps only the first rows while
 /// sorting (Postgres's bounded sort), so a top-N fits a budget the whole
-/// sort does not, with an absent, null or constant `OFFSET`.
+/// sort does not, with an absent, null or constant `OFFSET`, or with counts that are parameters,
+/// and where a projection is between the two.
 #[test]
-fn a_constant_limit_bounds_the_sort_under_a_budget() {
+fn a_limit_bounds_the_sort_under_a_budget() {
     let t = table(vec![Field::new("x", SqlType::INT8, false)]);
     let n = 100_000i64;
     let rows: Vec<Vec<Datum>> = (0..n).map(|i| vec![Datum::Int8(i * 7919 % n)]).collect();
@@ -167,4 +169,34 @@ fn a_constant_limit_bounds_the_sort_under_a_budget() {
             .collect();
         assert_eq!(got, want, "skip {skip}");
     }
+    let param = |index| {
+        Some(Expr::Param {
+            index,
+            ty: SqlType::INT8,
+        })
+    };
+    let top = PhysicalPlan::Limit {
+        input: Box::new(PhysicalPlan::Project {
+            input: Box::new(sort),
+            exprs: vec![(
+                Expr::col(0).binary(BinaryOp::Add, lit(Datum::Int8(1))),
+                "y".into(),
+            )],
+        }),
+        limit: param(1),
+        offset: param(2),
+    };
+    let params = [Datum::Int8(2), Datum::Int8(4)];
+    let budget = small();
+    let cx = Context {
+        env: Env {
+            params: &params,
+            ..Env::default()
+        },
+        source: &src,
+        interrupt: None,
+    };
+    let mut op = build(&top, &budget).unwrap();
+    let got = collect(op.as_mut(), &cx).unwrap();
+    assert_eq!(got, [[Datum::Int8(n - 4)], [Datum::Int8(n - 5)]]);
 }

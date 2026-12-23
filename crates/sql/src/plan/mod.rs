@@ -6,6 +6,7 @@ mod finish;
 #[cfg(test)]
 mod functions_tests;
 pub(crate) mod generic;
+mod hashkeys;
 mod joinorder;
 pub(crate) mod lower;
 mod lower_array;

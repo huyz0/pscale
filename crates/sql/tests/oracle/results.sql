@@ -1004,6 +1004,38 @@ select a, x, k from t join u on a = x join s on x = k
 --# rows
 select a, x, k from t join u on a = x left join s on a = k
 --# rows
+select a, k from t join s on h = k
+--# rows
+select a, x from t left join u on h + 1 = x::int8 * 101
+--# rows
+select a, k, v from t join s on c = v or c = v || 'pple'
+--# rows
+select a, k, v from t left join s on left(c, 1) = v
+--# rows
+select a, x, y from t join u on upper(left(c, 1)) = upper(right(y, 1))
+--# rows
+select a, x from t join u on b / 10 = x and d > 0
+--# rows
+select a, x from t join u on a + x = 4
+--# rows
+select t1.a, t2.a from t t1 join t t2 on t1.e = t2.d::float8
+--# rows
+select t1.a, t2.a from t t1 join t t2 on t1.d = t2.e::numeric(10, 2) where t2.a in (1, 6, 9)
+--# rows
+select a from t where h in (select z * 10 from u)
+--# rows
+select a from t where not exists (select 1 from u where x::int8 = h or x * 100 = h)
+--# rows
+select a from t where exists (select 1 from u where x * 100 = h)
+--# rows
+select a, x from t join u on coalesce(b, -1) = coalesce(x, -1)
+--# rows
+select a, x from t join u on 10 / x = a
+--# rows
+select a, x from t join u on a / (x - x) = z
+--# rows
+select t.a, t2.a, x from t join t t2 on t.a = t2.a join u on t.a + t2.a = x * 2
+--# rows
 select a, x, k from t left join u on a = x left join s on x = k
 --# rows
 select a, x, k from t join u on a = x join s on k = a where y like 's%'

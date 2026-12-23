@@ -18,8 +18,8 @@ use crate::scalar::eval::Env;
 use crate::scalar::jsonpath::{self, Path};
 use crate::scalar::net::Net;
 use crate::scalar::{
-    bytes, datetime, format_interval, interval, interval_in, json, mac, money, name, ops, text,
-    time, timestamptz,
+    bytes, datetime, format_interval, interval, interval_in, json, mac, money, name, numeric, ops,
+    text, time, timestamptz,
 };
 use crate::types::array::ArrayRef;
 use crate::types::jsonb::{Builder, JsonbRef};
@@ -58,10 +58,16 @@ pub(super) fn related<'b>(
     }
 }
 
+/// Whether [`from_text`] reads `kind`.
+pub(super) fn reads_in(kind: TypeKind) -> bool {
+    kind.is_integer() || kind == TypeKind::Oid || reads(kind)
+}
+
 /// Whether [`from_text`] reads `kind` and [`to_text`] writes it.
 pub(super) fn reads(kind: TypeKind) -> bool {
     use TypeKind::{Bytea, Date, Float4, Float8, Interval, Time, TimeTz, Timestamp, TimestampTz};
     matches!(kind, Bytea | Float4 | Float8 | TypeKind::Uuid)
+        || matches!(kind, TypeKind::Bool | TypeKind::Numeric)
         || matches!(
             kind,
             TypeKind::Inet
@@ -160,6 +166,23 @@ pub(super) fn from_text(
         })?),
         TypeKind::Float4 => Values::F32(read(c, n, sel, |b| text::parse_float4(&utf8(b)))?),
         TypeKind::Float8 => Values::F64(read(c, n, sel, |b| text::parse_float8(&utf8(b)))?),
+        TypeKind::Int2 => Values::I16(read(c, n, sel, |b| Ok(int_in(b, to.kind)? as i16))?),
+        TypeKind::Int4 => Values::I32(read(c, n, sel, |b| Ok(int_in(b, to.kind)? as i32))?),
+        TypeKind::Int8 => Values::I64(read(c, n, sel, |b| int_in(b, to.kind))?),
+        TypeKind::Oid => Values::I64(read(c, n, sel, |b| Ok(bytes::parse_oid(&utf8(b))?.into()))?),
+        TypeKind::Bool => {
+            Values::Bool(read(c, n, sel, |b| Ok(text::parse_bool(&utf8(b))?.into()))?)
+        }
+        TypeKind::Numeric => {
+            let sized = to.precision_scale();
+            Values::Numeric(read(c, n, sel, |b| {
+                let v = match numeric::plain(b) {
+                    Some(v) => v,
+                    None => numeric::parse(&utf8(b))?,
+                };
+                sized.map_or(Ok(v), |(p, s)| numeric::apply_typmod(v, p, s))
+            })?)
+        }
         TypeKind::Uuid => Values::U128(read(c, n, sel, |b| {
             bytes::parse_uuid(&utf8(b)).map(u128::from_be_bytes)
         })?),
@@ -195,6 +218,15 @@ fn round(t: i64, precision: Option<i32>) -> Result<i64> {
     match precision {
         Some(p) => datetime::round_timestamp(t, p),
         None => Ok(t),
+    }
+}
+
+/// An integer of the type `k`.
+#[inline]
+fn int_in(b: &[u8], k: TypeKind) -> Result<i64> {
+    match text::plain_int(b) {
+        Some(v) if ops::int_fits(k, v) => Ok(v),
+        _ => text::parse_int(&utf8(b), k),
     }
 }
 
@@ -397,6 +429,10 @@ pub(super) fn to_text(
         }),
         (Values::F32(v), _) => write(c, n, 14, |i, out| text::format_float4(v[i], digits, out)),
         (Values::F64(v), _) => write(c, n, 22, |i, out| text::format_float8(v[i], digits, out)),
+        (Values::Numeric(v), _) => write(c, n, 12, |i, out| v[i].push_to(out)),
+        (Values::Bool(v), _) => write(c, n, 5, |i, out| {
+            out.push_str(if v[i] != 0 { "true" } else { "false" });
+        }),
         (Values::U128(v), _) => write(c, n, 36, |i, out| {
             bytes::format_uuid(v[i].to_be_bytes(), out);
         }),
