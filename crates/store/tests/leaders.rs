@@ -407,7 +407,7 @@ fn what_is_no_message_of_the_log_is_refused() {
     w.start_all();
     let s = w.store(1, 1);
     assert!(s.receive(2, Bytes::from_static(b"\x09")).is_err());
-    assert!(s.receive(2, Bytes::from_static(b"\x01")).is_ok());
+    assert!(s.receive(2, Bytes::from_static(b"\x02")).is_ok());
     assert!(s.group(9).is_none());
     // A server of one node hears nobody.
     let one = common::open(&common::Disk::default());

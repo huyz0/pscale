@@ -27,6 +27,8 @@ impl Raft {
                         // any adoption stand; it gets its report again.
                         Some((r, _)) if r == m.from => {}
                         Some((_, true)) if binding => return,
+                        // Released from it: its recovery is over, and this message late.
+                        None => return,
                         _ => self.promised_to = Some((m.from, false)),
                     }
                 } else {
@@ -62,8 +64,7 @@ impl Raft {
                         self.adopt(epoch, recoverer, last_index);
                         continue;
                     }
-                    // What was purged here every voter of then holds, as far as this one knew: if the
-                    // target does not, it says so.
+                    // A target that lacks what was purged here begins its log where this one does.
                     let prev = held.max(self.log.first() - 1).min(last_index);
                     let Some(prev_term) = self.log.term(prev) else {
                         continue;
@@ -78,6 +79,7 @@ impl Raft {
                             entries,
                             last_index,
                             recoverer,
+                            base: (prev + 1 == self.log.first()).then(|| self.base()),
                         },
                     );
                 }
@@ -89,10 +91,14 @@ impl Raft {
                 entries,
                 last_index,
                 recoverer,
+                base,
             } => {
                 if !self.bound_to(epoch, recoverer, binding) {
                     self.refuse_adoption(epoch, recoverer);
                     return;
+                }
+                if let Some(base) = base.filter(|b| b.index == prev_index) {
+                    self.begin_at(base);
                 }
                 if self.log.term(prev_index) != Some(prev_term) {
                     self.send(recoverer, Body::AdoptFailed { epoch });
@@ -136,6 +142,49 @@ impl Raft {
             }
             _ => {}
         }
+    }
+
+    /// Whether a recovery has this voter's promise: it is out of its group until it is installed in
+    /// the next epoch or released.
+    pub(super) fn is_bound(&self) -> bool {
+        self.promised > self.epoch && self.promised_to.is_some()
+    }
+
+    /// Answers a message of the group while a recovery has this voter's promise. Its leader is told,
+    /// and may end the recovery; a release ends the promise.
+    pub(super) fn refuse(&mut self, m: &Message) {
+        match m.body {
+            Body::Append { .. } | Body::Reset { .. } if m.epoch == self.epoch => {
+                let epoch = self.promised;
+                self.send(m.from, Body::Refused { epoch });
+            }
+            // The epoch stays promised, to nobody: a late message of that recovery binds no more.
+            Body::Release { through } if m.epoch == self.epoch && self.promised <= through => {
+                self.promised_to = None;
+                self.hs_dirty = true;
+                self.election_elapsed = 0;
+            }
+            _ => {}
+        }
+    }
+
+    /// `from` cannot follow this leader: it promised `epoch`. The record is written again, which
+    /// makes the CAS of every recovery that claimed before fail; then the voter is free.
+    pub(super) fn release(&mut self, from: NodeId, epoch: Epoch) {
+        if epoch <= self.released {
+            let through = self.released;
+            self.send(from, Body::Release { through });
+        } else if self.now >= self.release_after && self.can_change() {
+            let same = self.membership.clone();
+            self.out_cas = Some(self.record_for(&same));
+            self.conf_step = Some((ConfStep::Release(epoch), same));
+        }
+    }
+
+    /// Whether the config record is about to be written only to end the recoveries that claimed
+    /// before: its version must then be read after they were heard of.
+    pub fn releasing(&self) -> bool {
+        matches!(self.conf_step, Some((ConfStep::Release(_), _)))
     }
 
     /// Whether the group works as far as this voter knows. Then it needs no recovery: a node cut

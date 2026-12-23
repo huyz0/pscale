@@ -51,4 +51,16 @@ impl Engine {
         self.moves.clear();
         unknown
     }
+
+    /// Forgets everything applied, once stepped down: the log begins anew, and the files have what came
+    /// before it. The clock and the ids go on.
+    pub(crate) fn restart(&mut self) {
+        self.txns.clear();
+        self.keys.clear();
+        self.buffered = 0;
+        self.committing.clear();
+        self.doubt = super::prepared::Doubt::default();
+        self.settle.waiting.clear();
+        self.data.restart();
+    }
 }

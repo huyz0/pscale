@@ -80,7 +80,8 @@ impl Group {
     /// term: then a rival's write is a reason to be refused.
     pub(super) fn write_record(&mut self, group: GroupId, record: ConfigRecord) -> ConfigRequest {
         let term = self.raft.term();
-        if self.record.version.is_some() && self.record.seen == term {
+        let known = self.record.version.is_some() && self.record.seen == term;
+        if known && !self.raft.releasing() {
             return self.leaders_cas(group, record);
         }
         self.record.waits = Some((term, record, 0));
@@ -134,7 +135,7 @@ impl<D: LogDisk, C: Ciphers> Node<D, C> {
                 && term == g.raft.term()
             {
                 if over {
-                    g.raft.cas_done(term, false);
+                    g.raft.superseded(term);
                 } else {
                     host.config(g.leaders_cas(group, write));
                 }

@@ -24,8 +24,7 @@ decision OQ-58.
 - `pscale-txn`: `Engine` reads return a value or the view to ask; `Replica` logs and applies
   `Freeze`, `Installed` and `Compact` records, gates serving on the manifest, reports the oldest
   open snapshot and the purge point; keys over 8 KiB and values over 1 MiB fail with `54000`.
-- Not here: rebuilding a follower behind the purge point (so node replacement after a purge),
-  folding around a revoked database, txlog segments on the object store,
+- Not here: rebuilding a follower behind the purge point (done since: M4 several nodes, AC-43), folding around a revoked database, txlog segments on the object store,
   folds held on NVMe during an outage, bucket handover, PITR and branch horizons, 2PC.
 
 ## Acceptance criteria
@@ -129,7 +128,7 @@ lock is held for no work that grows with the size of a fold.
 
 A frozen part dropped early, or a horizon set high, loses rows silently: the model, the simulator
 and planted failures. A long snapshot pins memory: bounded by the cap and `53200`. A lagging
-follower pins the log until it can be rebuilt from the object store.
+follower pins the log up to `txlog.retained_bytes`, then begins anew (M4 several nodes, AC-43).
 
 ## Tasks
 

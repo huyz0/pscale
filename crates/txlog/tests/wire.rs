@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use proptest::collection::{btree_set, vec};
+use proptest::option;
 use proptest::prelude::*;
-use pscale_raft::{Body, Entry, EntryKind, Membership, Message};
+use pscale_raft::{Base, Body, Entry, EntryKind, Membership, Message};
 use pscale_txlog::wire::{NotABatch, decode, encode};
 use pscale_txlog::{Batch, Envelope};
 
@@ -33,6 +34,17 @@ fn entries(prev: u64) -> impl Strategy<Value = Vec<Entry>> {
             data,
         };
         all.into_iter().enumerate().map(entry).collect()
+    })
+}
+
+fn base() -> impl Strategy<Value = Base> {
+    let n = any::<u64>;
+    let voted = membership().prop_filter("a voter", |m| !m.voters.is_empty());
+    (0..u64::MAX, n(), voted, n()).prop_map(|(index, term, membership, conf_index)| Base {
+        index,
+        term,
+        membership,
+        conf_index,
     })
 }
 
@@ -90,16 +102,20 @@ fn body() -> impl Strategy<Value = Body> {
             prev.prop_flat_map(|p| (Just(p), entries(p))),
             n(),
             n(),
-            n()
+            n(),
+            option::of(base())
         )
             .prop_map(
-                |(epoch, (prev_index, entries), prev_term, last_index, recoverer)| Body::Adopt {
-                    epoch,
-                    prev_index,
-                    prev_term,
-                    entries,
-                    last_index,
-                    recoverer
+                |(epoch, (prev_index, entries), prev_term, last_index, recoverer, base)| {
+                    Body::Adopt {
+                        epoch,
+                        prev_index,
+                        prev_term,
+                        entries,
+                        last_index,
+                        recoverer,
+                        base,
+                    }
                 }
             ),
         (n(), n()).prop_map(|(epoch, last_index)| Body::Adopted { epoch, last_index }),
@@ -112,6 +128,9 @@ fn body() -> impl Strategy<Value = Body> {
         }),
         n().prop_map(|epoch| Body::Installed { epoch }),
         n().prop_map(|epoch| Body::Ask { epoch }),
+        n().prop_map(|epoch| Body::Refused { epoch }),
+        n().prop_map(|through| Body::Release { through }),
+        (base(), n()).prop_map(|(base, ctx)| Body::Reset { base, ctx }),
         n().prop_map(|epoch| Body::Willing { epoch }),
     ];
     prop_oneof![asks, recovers]
@@ -174,7 +193,7 @@ proptest! {
 #[test]
 fn a_count_beyond_the_bytes_there_are_is_refused() {
     let head = |kind: u8, fields: usize| {
-        let mut b = vec![1];
+        let mut b = vec![2];
         b.extend([0; 24]);
         b.push(kind);
         b.extend(vec![0; 8 * fields]);
@@ -206,8 +225,8 @@ fn a_count_beyond_the_bytes_there_are_is_refused() {
 #[test]
 fn another_format_is_refused() {
     assert_eq!(decode(3, 5, Bytes::new()), Err(NotABatch));
-    assert_eq!(decode(3, 5, Bytes::from_static(&[2])), Err(NotABatch));
-    assert_eq!(decode(3, 5, Bytes::from_static(&[1])), Ok(Batch::new()));
+    assert_eq!(decode(3, 5, Bytes::from_static(&[1])), Err(NotABatch));
+    assert_eq!(decode(3, 5, Bytes::from_static(&[2])), Ok(Batch::new()));
     assert!(NotABatch.to_string().contains("known format"));
 }
 
@@ -240,4 +259,33 @@ fn entries_share_the_bytes_they_came_in() {
         panic!("not an append");
     };
     assert!(sent.as_ptr_range().contains(&entries[0].data.as_ptr()));
+}
+
+/// A log cannot begin at the last index there is, nor in a group without voters or with too many.
+#[test]
+fn a_base_no_log_can_begin_at_is_refused() {
+    let read = |index, voters: u64, outgoing: u64| {
+        let base = Base {
+            index,
+            term: 1,
+            membership: Membership {
+                outgoing: (0..outgoing).collect(),
+                ..Membership::new(0..voters)
+            },
+            conf_index: 0,
+        };
+        let msg = Message {
+            from: 3,
+            to: 5,
+            term: 1,
+            epoch: 0,
+            body: Body::Reset { base, ctx: 0 },
+        };
+        let mut b = Vec::new();
+        encode(&vec![Envelope { group: 1, msg }], &mut b);
+        decode(3, 5, b.into()).is_ok()
+    };
+    assert!(read(u64::MAX - 1, 16, 16) && read(0, 1, 0));
+    assert!(!read(u64::MAX, 3, 0) && !read(7, 0, 3));
+    assert!(!read(7, 17, 0) && !read(7, 3, 17));
 }

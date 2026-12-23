@@ -141,6 +141,25 @@ pub(super) struct Bucket {
 }
 
 impl Bucket {
+    fn new(id: u64, start: [u8; 8], stored: bool) -> Self {
+        Self {
+            id,
+            start,
+            parts: Parts::new(),
+            below: if stored {
+                Below::Unknown
+            } else {
+                Below::Known(None)
+            },
+            ledger: Ledger::new(),
+            since: SimTime::ZERO,
+            parked: None,
+            dropped: Timestamp::ZERO,
+            met: false,
+            horizon: Timestamp::ZERO,
+        }
+    }
+
     /// The frozen parts this node may fold: those without a skipped commit, since a fold that
     /// lacks one loses it for good. An earlier leader that had the key may have frozen one.
     pub(super) fn whole(&self) -> &[Arc<Frozen>] {
@@ -225,23 +244,7 @@ pub(super) struct Data {
 
 impl Data {
     pub(super) fn new(layout: &Layout, stored: bool) -> Self {
-        let below = if stored {
-            Below::Unknown
-        } else {
-            Below::Known(None)
-        };
-        let bucket = |(&first, &id): (&u64, &u64)| Bucket {
-            id,
-            start: first.to_be_bytes(),
-            parts: Parts::new(),
-            below: below.clone(),
-            ledger: Ledger::new(),
-            since: SimTime::ZERO,
-            parked: None,
-            dropped: Timestamp::ZERO,
-            met: false,
-            horizon: Timestamp::ZERO,
-        };
+        let bucket = |(&first, &id): (&u64, &u64)| Bucket::new(id, first.to_be_bytes(), stored);
         Self {
             list: layout.0.iter().map(bucket).collect(),
             bytes: 0,
@@ -251,6 +254,16 @@ impl Data {
             log_index: 0,
             installed_at: 0,
         }
+    }
+
+    /// Forgets all that was applied. Whoever reads a frozen part still may.
+    pub(super) fn restart(&mut self) {
+        for b in &mut self.list {
+            self.gone.extend_from_slice(b.parts.frozen());
+            *b = Bucket::new(b.id, b.start, self.stored);
+        }
+        (self.bytes, self.log_from) = (0, None);
+        (self.log_index, self.installed_at) = (0, 0);
     }
 
     fn index(&self, key: &[u8]) -> usize {

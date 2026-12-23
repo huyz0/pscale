@@ -82,6 +82,10 @@ pub trait Host {
     fn entry(&mut self, group: GroupId, term: Term, index: Index) {
         let _ = (group, term, index);
     }
+    /// The group's log begins anew at a later entry: this node was away for so long that the others
+    /// dropped what it lacks. What was applied here is void; the object store has all that came
+    /// before, and what follows is told as after a restart.
+    fn reset(&mut self, group: GroupId);
     /// A committed record, in log order per group.
     fn apply(&mut self, a: Applied<'_>);
     /// A window was proposed as entry (`term`, `index`); its records are acknowledged once
@@ -102,14 +106,15 @@ pub trait Host {
     fn change_refused(&mut self, group: GroupId, why: ProposeError);
 }
 
-/// Why a window's records will never commit.
+/// Why a window is over without its place in the log becoming known to have committed here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dropped {
     /// Raft refused it: not the leader, a transfer, a full log.
     Propose(ProposeError),
     /// A key was revoked before the window closed.
     Seal(SealError),
-    /// Proposed, then replaced by a later leader's entry at its index: nothing of it commits.
+    /// Proposed, then replaced by a later leader's entry at its index: nothing of it commits. Or the
+    /// log began anew ([`Host::reset`]), and what it held may have committed.
     Overwritten,
 }
 
@@ -120,6 +125,9 @@ pub struct Settings {
     pub raft: Config,
     /// A window closes at this many bytes of records (`txlog.window_bytes`, 256 KiB).
     pub window_bytes: usize,
+    /// The most bytes of the log that are kept for a member that lacks them, once the object store
+    /// has them (`txlog.retained_bytes`, 64 MiB): the log is in memory.
+    pub retained_bytes: usize,
     /// Ticks without a leader before this node starts a recovery.
     pub recover_after_ticks: u64,
     /// The recoverer's gather window, in ticks.
@@ -139,6 +147,7 @@ impl Settings {
         Self {
             raft: Config::new(0, 0),
             window_bytes: 256 << 10,
+            retained_bytes: 64 << 20,
             recover_after_ticks: 1000,
             gather_ticks: 20,
             retry_ticks: 30,

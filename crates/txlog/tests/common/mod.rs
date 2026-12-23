@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod app;
+pub mod calls;
 pub mod cluster;
 pub mod invariants;
 pub mod keys;

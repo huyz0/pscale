@@ -165,6 +165,18 @@ impl RaftLog {
         self.handed = self.last();
     }
 
+    /// Bytes of the entries in `lo..=hi`, as they count against the log's bounds.
+    pub(crate) fn bytes(&self, lo: Index, hi: Index) -> usize {
+        let skip = lo.saturating_sub(self.first) as usize;
+        let n = (hi + 1).saturating_sub(lo.max(self.first)) as usize;
+        self.entries
+            .iter()
+            .skip(skip)
+            .take(n)
+            .map(Entry::size)
+            .sum()
+    }
+
     /// Drops entries up to `i`, keeping the term at `i`.
     pub(crate) fn purge(&mut self, i: Index) {
         while self.first <= i && !self.entries.is_empty() {

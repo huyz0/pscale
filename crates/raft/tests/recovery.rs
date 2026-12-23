@@ -194,6 +194,7 @@ fn racing_recoverers_cannot_both_install_and_a_loser_cannot_adopt_late() {
                 entries: Vec::new(),
                 last_index: 0,
                 recoverer: 101,
+                base: None,
             },
         });
         c.flush_ready();
@@ -272,7 +273,7 @@ fn proposals_past_the_uncommitted_bound_back_off() {
 }
 
 #[test]
-fn a_follower_behind_the_purge_point_is_reported_never_served() {
+fn a_follower_behind_the_purge_point_is_reported_and_begins_anew() {
     let mut c = Cluster::with_cfg(3, 19, Faults::none(), common::no_check_quorum);
     let l = c.elect();
     let f = (1..=3).find(|&n| n != l).unwrap();
@@ -282,7 +283,7 @@ fn a_follower_behind_the_purge_point_is_reported_never_served() {
     }
     c.quiesce();
     let commit = c.raft(l).commit();
-    c.raft_mut(l).purge(commit);
+    c.purge(l);
     assert_eq!(c.raft(l).first_index(), commit + 1);
     c.restart(f);
     let mut behind = false;
@@ -297,10 +298,19 @@ fn a_follower_behind_the_purge_point_is_reported_never_served() {
         c.quiesce();
     }
     assert!(behind, "the lagging follower is reported");
-    assert!(
-        c.raft(f).last_index() < commit,
-        "it was never sent what the leader lacks"
+    let (leader, follower) = (c.raft(l), c.raft(f));
+    assert_eq!(follower.last_index(), leader.last_index());
+    assert_eq!(
+        follower.first_index(),
+        commit + 1,
+        "it lacks what the leader lacks"
     );
+    assert_eq!(leader.matched(f), Some(leader.last_index()));
+    // Its own copy counts from then on, and is there after a crash.
+    c.crash(f);
+    c.restart(f);
+    assert_eq!(c.raft(f).first_index(), commit + 1);
+    assert_eq!(c.raft(f).commit(), commit);
 }
 
 #[test]
@@ -378,6 +388,7 @@ fn without_the_binding_a_racing_recoverer_rewrites_an_adopted_survivor() {
             entries: Vec::new(),
             last_index: 0,
             recoverer: 101,
+            base: None,
         },
     );
     assert!(

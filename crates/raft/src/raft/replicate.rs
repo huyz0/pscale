@@ -26,10 +26,21 @@ impl Raft {
         }
         // Rule 3: a promise refuses every older epoch. A message of another epoch is from a
         // configuration this voter is not in.
-        if self.rules().promise_fences && m.epoch < self.promised {
+        if m.epoch < self.epoch {
+            return;
+        }
+        if self.rules().promise_fences && m.epoch < self.promised && self.is_bound() {
+            self.refuse(&m);
             return;
         }
         if m.epoch != self.epoch {
+            return;
+        }
+        if let Body::Refused { epoch } = m.body {
+            // Of whatever term: a bound voter takes no term from its group either.
+            if self.role == Role::Leader {
+                self.release(m.from, epoch);
+            }
             return;
         }
         if !self.check_term(&m) {
@@ -89,6 +100,14 @@ impl Raft {
                 self.election_elapsed = 0;
                 self.handle_append(m.from, prev_index, prev_term, &entries, commit, ctx);
             }
+            Body::Reset { base, ctx } => {
+                if self.role != Role::Follower {
+                    self.become_follower(self.term, Some(m.from));
+                }
+                self.leader = Some(m.from);
+                self.election_elapsed = 0;
+                self.handle_reset(m.from, base, ctx);
+            }
             Body::AppendResp { reject, index, ctx } => {
                 if self.role == Role::Leader {
                     self.handle_append_resp(m.from, reject, index, ctx);
@@ -114,12 +133,15 @@ impl Raft {
                 Body::PreVoteResp { granted: true } => return true,
                 _ => {}
             }
-            let leader = matches!(m.body, Body::Append { .. }).then_some(m.from);
+            let leads = matches!(m.body, Body::Append { .. } | Body::Reset { .. });
+            let leader = leads.then_some(m.from);
             self.become_follower(m.term, leader);
             true
         } else if m.term < self.term {
             match m.body {
-                Body::Append { ctx, .. } if self.cfg.check_quorum || self.cfg.pre_vote => {
+                Body::Append { ctx, .. } | Body::Reset { ctx, .. }
+                    if self.cfg.check_quorum || self.cfg.pre_vote =>
+                {
                     // Tell a deposed leader of the newer term.
                     self.send(
                         m.from,
@@ -285,7 +307,7 @@ impl Raft {
         }
         let next = pr.next;
         if next < self.log.first() {
-            self.out_behind.insert(to);
+            self.send_reset(to);
             return;
         }
         let has = next <= self.log.last();
@@ -366,7 +388,7 @@ impl Raft {
             // holds, rather than at 0, which a purged log no longer does.
             let prev_index = if pr.probing { pr.next - 1 } else { pr.matched };
             let Some(prev_term) = self.log.term(prev_index) else {
-                self.out_behind.insert(p);
+                self.send_reset(p);
                 continue;
             };
             if pr.probing {
@@ -436,61 +458,6 @@ impl Raft {
                 let m = m.clone();
                 self.apply_conf(i, m);
             }
-        }
-    }
-
-    pub(super) fn apply_conf(&mut self, index: Index, m: Membership) {
-        self.membership = m;
-        self.conf_index = index;
-        self.hs_dirty = true;
-        if self.role != Role::Leader {
-            return;
-        }
-        let next = self.log.last() + 1;
-        let nodes = self.membership.nodes();
-        self.progress.retain(|n, _| nodes.contains(n));
-        for n in nodes {
-            if n != self.cfg.id {
-                self.progress
-                    .entry(n)
-                    .or_insert_with(|| Progress::new(next));
-            }
-        }
-        if let Some((t, _, _)) = self.transfer
-            && !self.membership.is_voter(t)
-        {
-            self.transfer = None;
-        }
-        if self.membership.is_joint() {
-            self.leave_joint();
-        } else if !self.membership.is_voter(self.cfg.id) {
-            self.become_follower(self.term, None);
-        }
-    }
-
-    /// Starts leaving joint: the record names the new set first (OQ-50). Any leader of a
-    /// joint configuration with no config entry in flight does this, so a refused CAS or a
-    /// leader lost in the joint window never leaves the group joint.
-    pub(super) fn leave_joint(&mut self) {
-        let target = Membership {
-            voters: self.membership.voters.clone(),
-            outgoing: BTreeSet::new(),
-            learners: self.membership.learners.clone(),
-        };
-        self.out_cas = Some(self.record_for(&target));
-        self.conf_step = Some((ConfStep::Leave, target));
-    }
-
-    pub(super) fn record_for(&self, m: &Membership) -> ConfigRecord {
-        ConfigRecord {
-            epoch: self.epoch,
-            // Of the recoveries only the record knows: whoever writes this one keeps its claim.
-            claimed: 0,
-            seq: 0,
-            voters: m.voters.clone(),
-            outgoing: m.outgoing.clone(),
-            learners: m.learners.clone(),
-            term: self.term,
         }
     }
 }

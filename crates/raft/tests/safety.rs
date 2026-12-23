@@ -37,6 +37,19 @@ fn three_voters_stay_safe_across_seeds() {
 }
 
 #[test]
+fn logs_that_lose_their_first_entries_stay_safe_across_seeds() {
+    let (mut acked, mut resets) = (0, 0);
+    for seed in 0..SEEDS {
+        let mut c = Cluster::new(3, seed, Faults::purging());
+        c.run(3_000);
+        c.settle();
+        (acked, resets) = (acked + c.acked.len(), resets + c.resets);
+    }
+    assert!(acked > SEEDS as usize * 20, "the runs commit: {acked}");
+    assert!(resets > SEEDS as usize / 10, "nodes begin anew: {resets}");
+}
+
+#[test]
 fn six_voters_stay_safe_across_seeds() {
     let (acked, _) = sweep(6, 0..SEEDS, 3_000);
     assert!(acked > SEEDS as usize * 20, "the runs commit: {acked}");

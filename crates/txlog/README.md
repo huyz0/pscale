@@ -17,6 +17,8 @@ sans-I/O `Node` driven by a `Host` (send, sync, apply, the config store).
 - **Recovery:** a voter that sees no leader for `recover_after_ticks` reads the config record
   and, if it is a voter there, drives a `Recoverer` (AZ safety §2, OQ-50).
 - **Purge:** `Node::purge` drops entries the object store holds from Raft and the log store.
+  `purge_below` waits for a member that lacks some, up to `Settings::retained_bytes` of log it has not got; one
+  further behind begins anew at the purge point, and `Host::reset` has its caller rebuild the group's state.
 
 Not here: the network transport and the config store client (the `Host`), folding entries to
 the object store, and the MVCC engine on top (`pscale-txn`).
