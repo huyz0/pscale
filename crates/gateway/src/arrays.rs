@@ -10,7 +10,7 @@ use pscale_sql::types::type_name;
 use crate::error::{Result, fail};
 use crate::nets;
 use crate::params::{Of, binary};
-use crate::rows::{JSONB_VERSION, numeric_send};
+use crate::rows::{JSONB_VERSION, JSONPATH_VERSION, numeric_send};
 
 /// `array_send` of an array whose elements are declared `element`; `printer` writes those that
 /// are sent as a text far longer than they are.
@@ -35,9 +35,13 @@ pub(crate) fn send(
             continue;
         }
         match a.item(i) {
-            Some(b) if element == TypeKind::Jsonb => {
+            Some(b) if matches!(element, TypeKind::Jsonb | TypeKind::JsonPath) => {
                 let end = &mut Vec::new();
-                printer.documents([b].into_iter(), &[JSONB_VERSION], (end, out))?;
+                let version = match element {
+                    TypeKind::Jsonb => JSONB_VERSION,
+                    _ => JSONPATH_VERSION,
+                };
+                printer.documents(element, [b].into_iter(), &[version], (end, out))?;
             }
             Some(b)
                 if matches!(element, TypeKind::Bytea | TypeKind::Json) || element.is_string() =>

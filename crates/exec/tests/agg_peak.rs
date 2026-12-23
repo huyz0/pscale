@@ -9,16 +9,17 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use pscale_exec::arrays::{ArrayFunc, ArrayOp};
 use pscale_exec::error::SqlState;
 use pscale_exec::expr::{AggExpr, AggFunc, Expr};
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{Context, build, collect};
 use pscale_exec::plan::TableRef;
 use pscale_exec::plan::{JoinKind, PhysicalPlan, SortKey};
-use pscale_exec::scalar::eval::Env;
+use pscale_exec::scalar::eval::{Env, eval_row};
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::testgen::suite;
-use pscale_exec::types::{Datum, Field, SqlType};
+use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 
 /// Counts live heap bytes and their peak.
 struct Peak;
@@ -111,23 +112,14 @@ fn a_group_table_never_takes_memory_past_its_budget() {
     }
 }
 
-/// Aggregates that keep every row to sort it: what they keep, its order and
-/// what they make of it are charged first, whether the query has the room
-/// or not.
-#[test]
-fn gathered_rows_never_take_memory_past_the_budget() {
+/// `SELECT <aggs> FROM t`, of columns `id` and `s` of 300,000 rows, within budgets of these MiB:
+/// which of them it fits in, and what it holds is charged first in all.
+fn fits(aggs: Vec<AggExpr>, budgets: &[usize]) -> Vec<bool> {
     let _one = SERIAL
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let t = suite::table();
     let src = suite::source(&t, 300_000);
-    // SELECT array_agg(id ORDER BY s DESC), string_agg(s, s ORDER BY id) FROM t.
-    let (id, s) = (Expr::Column(0), Expr::Column(1));
-    let mut ids = AggExpr::new(AggFunc::ArrayAgg, Some(id.clone()));
-    ids.order = vec![SortKey::desc(s.clone())];
-    let mut strings = AggExpr::new(AggFunc::StringAgg, Some(s.clone()));
-    strings.second = Some(s);
-    strings.order = vec![SortKey::asc(id)];
     let plan = PhysicalPlan::HashAggregate {
         input: Box::new(PhysicalPlan::SeqScan {
             table: t.clone(),
@@ -135,10 +127,10 @@ fn gathered_rows_never_take_memory_past_the_budget() {
             filter: None,
         }),
         group_by: vec![],
-        aggs: vec![(ids, "ids".into()), (strings, "strings".into())],
+        aggs: aggs.into_iter().map(|a| (a, "a".into())).collect(),
     };
     let mut fits = Vec::new();
-    for mib in [1, 4, 12, 24, 32, 48, 128] {
+    for mib in budgets {
         let limit = mib << 20;
         let budget = MemoryBudget::new(limit);
         let cx = Context {
@@ -150,17 +142,114 @@ fn gathered_rows_never_take_memory_past_the_budget() {
         SETTLED.store(base, Ordering::Relaxed);
         let r = build(&plan, &budget).and_then(|mut op| collect(op.as_mut(), &cx));
         let held = SETTLED.load(Ordering::Relaxed) - base;
-        if let Err(e) = &r {
-            assert_eq!(e.state, SqlState::OutOfMemory);
-        }
+        // `collect` copies the result, and is not the query.
+        let copied = match &r {
+            Ok(rows) => rows
+                .iter()
+                .flatten()
+                .filter_map(Datum::bytes)
+                .map(<[u8]>::len)
+                .sum(),
+            Err(e) => {
+                assert_eq!(e.state, SqlState::OutOfMemory);
+                0
+            }
+        };
         fits.push(r.is_ok());
         assert!(
-            held <= limit + SLACK,
+            held <= limit + copied + SLACK,
             "budget {mib} MiB: the query held {held} bytes"
         );
         assert_eq!(budget.used(), 0);
     }
+    fits
+}
+
+/// Aggregates that keep every row to sort it: what they keep, its order and
+/// what they make of it are charged first, whether the query has the room
+/// or not.
+#[test]
+fn gathered_rows_never_take_memory_past_the_budget() {
+    // SELECT array_agg(id ORDER BY s DESC), string_agg(s, s ORDER BY id) FROM t.
+    let (id, s) = (Expr::Column(0), Expr::Column(1));
+    let mut ids = AggExpr::new(AggFunc::ArrayAgg, Some(id.clone()));
+    ids.order = vec![SortKey::desc(s.clone())];
+    let mut strings = AggExpr::new(AggFunc::StringAgg, Some(s.clone()));
+    strings.second = Some(s);
+    strings.order = vec![SortKey::asc(id)];
+    let fits = fits(vec![ids, strings], &[1, 4, 12, 24, 32, 48, 128]);
     assert!(!fits[2] && fits[6], "{fits:?}");
+}
+
+/// The same of those that make a document: what a `jsonb` notes of each value,
+/// and the keys that are to be there once.
+#[test]
+fn documents_never_take_memory_past_the_budget() {
+    for (name, object) in [
+        ("json_agg", false),
+        ("jsonb_agg", false),
+        ("json_object_agg_unique", true),
+        ("jsonb_object_agg", true),
+    ] {
+        let mut a = AggExpr::new(AggFunc::named(name).unwrap(), Some(Expr::Column(1)));
+        if object {
+            a.second = a.arg.replace(Expr::Column(0));
+        }
+        let fits = fits(vec![a], &[1, 4, 8, 12, 24, 48, 128]);
+        assert!(!fits[1] && fits[6], "{name}: {fits:?}");
+    }
+}
+
+/// One long `bytea` as text in a document: twice its length, and not once more on its way.
+#[test]
+fn a_long_value_never_takes_memory_past_the_budget() {
+    let _one = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    const LEN: usize = 8 << 20;
+    let long = Expr::lit(Datum::Bytea(vec![b'a'; LEN].into()));
+    // json_build_array, jsonb_build_array, json_build_object, jsonb_build_object
+    for (oid, json, key) in [
+        (3198, TypeKind::Json, false),
+        (3271, TypeKind::Jsonb, false),
+        (3200, TypeKind::Json, true),
+        (3273, TypeKind::Jsonb, true),
+    ] {
+        let one = Expr::lit(Datum::Int4(1));
+        let args = if key {
+            vec![long.clone(), one]
+        } else {
+            vec![long.clone()]
+        };
+        let e = Expr::Array {
+            op: ArrayOp::Call(ArrayFunc::by_oid(oid).unwrap()),
+            args,
+            ty: SqlType::of(json),
+        };
+        let mut fits = Vec::new();
+        for limit in [LEN, 5 * LEN, 16 * LEN] {
+            let budget = MemoryBudget::new(limit);
+            let env = Env {
+                budget: Some(&budget),
+                ..Env::default()
+            };
+            let base = LIVE.load(Ordering::Relaxed);
+            SETTLED.store(base, Ordering::Relaxed);
+            let r = eval_row(&e, &[], &env);
+            let held = SETTLED.load(Ordering::Relaxed) - base;
+            // The result is copied out of its buffer.
+            let copied = r.as_ref().map_or(0, |d| d.bytes().map_or(0, <[u8]>::len));
+            fits.push(r.is_ok());
+            if let Err(e) = r {
+                assert_eq!(e.state, SqlState::OutOfMemory, "{oid} in {limit}");
+            }
+            assert!(
+                held <= limit + copied + SLACK,
+                "{oid} in {limit}: held {held} bytes"
+            );
+        }
+        assert_eq!(fits, [false, json == TypeKind::Json, true], "{oid}");
+    }
 }
 
 /// `SELECT id, max(s) FROM t GROUP BY id` over 20,000 rows of 1 KB strings:

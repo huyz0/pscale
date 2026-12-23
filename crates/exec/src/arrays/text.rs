@@ -6,6 +6,7 @@ use super::call::{Arg, Cx, Sink, array};
 use crate::error::Result;
 use crate::func::{format_array, regex};
 use crate::scalar::array::item_text;
+use crate::scalar::bytes::bytea_parts;
 use crate::scalar::patterns::{Matches, matching};
 use crate::types::TypeKind;
 use crate::types::array::{ArrayRef, ArrayWriter, Dim};
@@ -31,6 +32,10 @@ pub(super) fn join(cx: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Res
         match (item, null) {
             (None, null) => out.out.put(null.unwrap_or_default())?,
             (Some(b), _) if a.element().is_string() => out.out.put(b)?,
+            (Some(b), _) if a.element() == TypeKind::Bytea => {
+                let to = &mut *out.out;
+                bytea_parts(b, cx.env.style.bytea, out.text, |t| to.put(t.as_bytes()))?;
+            }
             (Some(b), _) => {
                 out.text.clear();
                 item_text(a.element(), b, cx.env.style, cx.env.budget, out.text)?;

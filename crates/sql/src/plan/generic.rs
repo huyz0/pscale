@@ -215,7 +215,7 @@ fn weight(q: &mut Query) -> usize {
         // A literal's heap, in expression-sized units.
         if let X::Literal { value, .. } = e {
             let heap = match value {
-                Datum::Text(s) | Datum::Json(s) => s.len(),
+                Datum::Text(s) | Datum::Json(s) | Datum::JsonPath(s) => s.len(),
                 Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b) => b.len(),
                 _ => 0,
             };

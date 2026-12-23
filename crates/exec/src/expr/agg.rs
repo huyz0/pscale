@@ -48,6 +48,30 @@ pub enum AggFunc {
     StringAgg,
     /// A function of the pairs `(y, x)` in which neither is null.
     Regr(Regr),
+    /// `json_agg(x)`, `json_object_agg(key, value)` and their kin.
+    Json(JsonAgg),
+}
+
+/// Which of the aggregates that make a `json` or a `jsonb` one is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct JsonAgg {
+    /// It makes a `jsonb`.
+    pub binary: bool,
+    /// It makes an object of keys and values, not an array.
+    pub object: bool,
+    /// Null values are left out.
+    pub strict: bool,
+    /// A key that is there twice is an error.
+    pub unique: bool,
+}
+
+const fn json(binary: bool, object: bool, strict: bool, unique: bool) -> AggFunc {
+    AggFunc::Json(JsonAgg {
+        binary,
+        object,
+        strict,
+        unique,
+    })
 }
 
 /// A regression function: `f(y, x)`.
@@ -132,6 +156,24 @@ const NAMES: &[(&str, AggFunc)] = &[
     ("corr", AggFunc::Regr(Regr::Corr)),
     ("covar_pop", AggFunc::Regr(Regr::CovarPop)),
     ("covar_samp", AggFunc::Regr(Regr::CovarSamp)),
+    ("json_agg", json(false, false, false, false)),
+    ("json_agg_strict", json(false, false, true, false)),
+    ("json_object_agg", json(false, true, false, false)),
+    ("json_object_agg_strict", json(false, true, true, false)),
+    ("json_object_agg_unique", json(false, true, false, true)),
+    (
+        "json_object_agg_unique_strict",
+        json(false, true, true, true),
+    ),
+    ("jsonb_agg", json(true, false, false, false)),
+    ("jsonb_agg_strict", json(true, false, true, false)),
+    ("jsonb_object_agg", json(true, true, false, false)),
+    ("jsonb_object_agg_strict", json(true, true, true, false)),
+    ("jsonb_object_agg_unique", json(true, true, false, true)),
+    (
+        "jsonb_object_agg_unique_strict",
+        json(true, true, true, true),
+    ),
 ];
 
 impl AggFunc {
@@ -222,7 +264,12 @@ impl AggExpr {
         for k in &self.order {
             k.expr.ty(input)?;
         }
-        if second.is_some() != matches!(self.func, AggFunc::Regr(_) | AggFunc::StringAgg) {
+        let two = match self.func {
+            AggFunc::Regr(_) | AggFunc::StringAgg => true,
+            AggFunc::Json(j) => j.object,
+            _ => false,
+        };
+        if second.is_some() != two {
             return Err(mismatch(format!("{:?} takes other arguments", self.func)));
         }
         use TypeKind::{Bool, Float4, Float8, Int2, Int4, Int8, Numeric};
@@ -246,6 +293,10 @@ impl AggExpr {
             (AggFunc::AnyValue, k) => Some(SqlType::of(k)),
             (AggFunc::ArrayAgg, k @ TypeKind::Array(_)) => Some(SqlType::of(k)),
             (AggFunc::ArrayAgg, k) => k.array().map(SqlType::of),
+            (AggFunc::Json(j), _) => Some(match j.binary {
+                true => SqlType::JSONB,
+                false => SqlType::JSON,
+            }),
             (AggFunc::StringAgg, k) => match (is_text(k), k, second.map(|t| t.kind)) {
                 (true, _, Some(d)) if is_text(d) => Some(SqlType::TEXT),
                 (_, TypeKind::Bytea, Some(TypeKind::Bytea)) => Some(SqlType::of(k)),

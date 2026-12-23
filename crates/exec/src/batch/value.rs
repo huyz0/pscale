@@ -94,6 +94,9 @@ impl Column {
             (Values::Bytes { .. }, TypeKind::Json) => {
                 Datum::Json(String::from_utf8_lossy(self.values.bytes(i)).into())
             }
+            (Values::Bytes { .. }, TypeKind::JsonPath) => {
+                Datum::JsonPath(String::from_utf8_lossy(self.values.bytes(i)).into())
+            }
             (Values::Bytes { .. }, TypeKind::Bpchar) => {
                 Datum::Bpchar(String::from_utf8_lossy(self.values.bytes(i)).into())
             }

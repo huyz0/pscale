@@ -10,7 +10,7 @@ mod in_list;
 mod typing;
 
 pub use crate::func::Func;
-pub use agg::{AggExpr, AggFunc, Regr};
+pub use agg::{AggExpr, AggFunc, JsonAgg, Regr};
 pub use fold::Folding;
 pub(crate) use typing::binary_type;
 pub use typing::can_cast;

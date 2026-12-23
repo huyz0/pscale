@@ -15,7 +15,7 @@ use crate::memory::Reservation;
 const MOST: usize = 32;
 
 /// Memory that reading a pattern takes for each byte of it, about.
-const READING: usize = 64;
+pub(super) const READING: usize = 64;
 
 /// How often [`Patterns::brief`] lets all searches ask whether to go on.
 /// Between two questions one may read its whole text, or go over its whole

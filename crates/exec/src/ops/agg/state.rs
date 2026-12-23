@@ -123,7 +123,7 @@ impl State {
                 AggFunc::BitAnd | AggFunc::BitOr | AggFunc::BitXor,
                 Some(T::Int2 | T::Int4 | T::Int8),
             ) => State::Bits(func, Vec::new()),
-            (AggFunc::ArrayAgg | AggFunc::StringAgg, Some(_)) => State::None,
+            (AggFunc::ArrayAgg | AggFunc::StringAgg | AggFunc::Json(_), Some(_)) => State::None,
             (_, Some(k)) => {
                 State::Spread(Spread::new(func, k).ok_or_else(|| unsupported(func, arg))?)
             }

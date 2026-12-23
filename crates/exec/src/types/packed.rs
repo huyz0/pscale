@@ -57,7 +57,7 @@ pub(crate) fn pack(d: &Datum, out: &mut Vec<u8>) {
         Datum::Float8(x) => out.extend_from_slice(&x.to_le_bytes()),
         Datum::Uuid(x) => out.extend_from_slice(x),
         Datum::Numeric(x) => pack_numeric(*x, out),
-        Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s) => {
+        Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s) | Datum::JsonPath(s) => {
             out.extend_from_slice(s.as_bytes());
         }
         Datum::Bytea(b) | Datum::Array(b) | Datum::Jsonb(b) | Datum::Packed(_, b) => {
@@ -134,6 +134,7 @@ pub(crate) fn unpack(kind: TypeKind, b: &[u8]) -> Datum {
         TypeKind::Bpchar => Datum::Bpchar(text()),
         TypeKind::Array(_) => Datum::Array(b.into()),
         TypeKind::Json => Datum::Json(text()),
+        TypeKind::JsonPath => Datum::JsonPath(text()),
         TypeKind::Jsonb => Datum::Jsonb(b.into()),
         TypeKind::Text | TypeKind::Varchar | TypeKind::Void => Datum::Text(text()),
     }

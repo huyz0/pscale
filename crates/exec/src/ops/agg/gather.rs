@@ -7,6 +7,7 @@
 
 use std::cmp::Ordering;
 
+use super::jsons::Jsons;
 use super::state::{State, mismatch};
 use crate::batch::{Column, Sel, Values};
 use crate::bitmap::Bitmap;
@@ -17,6 +18,7 @@ use crate::func::kernel::{Out, write_rows};
 use crate::memory::MemoryBudget;
 use crate::ops::order::{Key, compare_at, sort_rows};
 use crate::plan::SortKey;
+use crate::scalar::eval::Env;
 use crate::types::array::{self, ArrayRef, ArrayWriter, Dim, MAX_DIMS};
 use crate::types::{Datum, SqlType, TypeKind, packed};
 
@@ -51,7 +53,7 @@ pub(super) struct Gathered {
 pub(super) fn gathers(a: &AggExpr, kind: Option<TypeKind>) -> bool {
     let floats = matches!(kind, Some(TypeKind::Float4 | TypeKind::Float8));
     match a.func {
-        AggFunc::ArrayAgg | AggFunc::StringAgg => true,
+        AggFunc::ArrayAgg | AggFunc::StringAgg | AggFunc::Json(_) => true,
         _ if !a.order.is_empty() => true,
         AggFunc::Count | AggFunc::Min | AggFunc::Max => false,
         AggFunc::AnyValue => a.distinct,
@@ -266,11 +268,12 @@ impl Gathered {
         from: usize,
         to: usize,
         ty: SqlType,
+        env: &Env<'_>,
         budget: &MemoryBudget,
     ) -> Result<Option<Column>> {
-        let strings = match self.func {
-            AggFunc::ArrayAgg => false,
-            AggFunc::StringAgg => true,
+        let mut jsons = match self.func {
+            AggFunc::ArrayAgg | AggFunc::StringAgg => None,
+            AggFunc::Json(what) => Some(Jsons::new(what, env.style, budget)),
             _ => return Ok(None),
         };
         let mut validity: Option<Bitmap> = None;
@@ -279,9 +282,14 @@ impl Gathered {
         let (offsets, out) = write_rows(n, Sel::All(n), Some(budget), |i, out| {
             let g = from + i;
             let rows = &self.order[self.starts[g] as usize..self.starts[g + 1] as usize];
-            let some = match strings {
-                true => self.string(rows, out)?,
-                false => self.array(rows, &mut writer, out)?,
+            let some = match (&mut jsons, self.func) {
+                (Some(_), _) if rows.is_empty() => false,
+                (Some(jsons), _) => {
+                    jsons.write(&self.columns, rows, out)?;
+                    true
+                }
+                (None, AggFunc::StringAgg) => self.string(rows, out)?,
+                (None, _) => self.array(rows, &mut writer, out)?,
             };
             if !some {
                 let all = validity.get_or_insert_with(|| Bitmap::all_set(n));
@@ -473,7 +481,10 @@ mod tests {
         assert!(!all.keeps_once(1, &comma));
         all.seal(2, free).unwrap();
         let budget = MemoryBudget::new(1 << 20);
-        let c = all.finish(0, 2, SqlType::TEXT, &budget).unwrap().unwrap();
+        let c = all
+            .finish(0, 2, SqlType::TEXT, &Env::default(), &budget)
+            .unwrap()
+            .unwrap();
         let got: Vec<Datum> = (0..2).map(|i| c.datum(i)).collect();
         assert_eq!(got, ["a,c+e", "b-d"].map(|t| Datum::Text(t.into())));
     }

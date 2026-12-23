@@ -15,6 +15,7 @@ pub use json::json;
 use crate::batch::{Batch, Column};
 use crate::expr::{BinaryOp, Expr, Func, UnaryOp};
 use crate::scalar::json::jsonb_in;
+use crate::scalar::jsonpath::jsonpath_in;
 use crate::scalar::net::Net;
 use crate::types::{Datum, Field, Interval, Numeric, Schema, SqlType, TimeTz, TypeKind};
 
@@ -249,9 +250,21 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
         }),
         TypeKind::Json => Datum::Json(json(rng).into()),
         TypeKind::Jsonb => jsonb_in(&json(rng), None).expect("JSON"),
+        TypeKind::JsonPath => jsonpath_in(rng.pick(&JSONPATHS), None).expect("a path"),
         _ => unreachable!("no generator for {kind:?}"),
     }
 }
+
+/// Paths, the last of which is not kept as it is printed.
+const JSONPATHS: [&str; 7] = [
+    "$",
+    "strict $.a[*] ? (@ > 1 && @ < 1.50)",
+    "lax $.\"a b\".**{1 to last}.size()",
+    "$.a like_regex \"^A\" flag \"iq\"",
+    "-$x + (1).type()",
+    "$[0, 2 to last]",
+    "$[(1 + 2).abs()]",
+];
 
 fn time_of_day(rng: &mut Rng, edge: bool) -> i64 {
     if edge {

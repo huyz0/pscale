@@ -4,7 +4,6 @@
 use pscale_exec::ExecError;
 use pscale_exec::arrays::ArrayOp;
 use pscale_exec::expr::Expr;
-use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::{Env, eval_row};
 use pscale_exec::scalar::ops::to_text;
 use pscale_exec::testgen::{Rng, json};
@@ -35,11 +34,16 @@ pub fn text(s: &str) -> Expr {
 
 /// What an expression gives here, written as `GOT` does.
 pub fn got(e: &Expr) -> String {
+    got_in(e, &Env::default())
+}
+
+/// The same in a session.
+pub fn got_in(e: &Expr, env: &Env<'_>) -> String {
     let show = |d: Datum| match d {
         Datum::Null => "null".into(),
         d => {
             let mut s = String::from("=");
-            to_text(&d, &Style::default(), &mut s);
+            to_text(&d, env.style, &mut s);
             s
         }
     };
@@ -47,7 +51,7 @@ pub fn got(e: &Expr) -> String {
         let detail = e.detail.as_deref().unwrap_or_default();
         format!("{}|{}|{detail}", e.state.code(), e.message)
     };
-    eval_row(e, &[], &Env::default()).map_or_else(refused, show)
+    eval_row(e, &[], env).map_or_else(refused, show)
 }
 
 /// A document that mostly has parts to be found.

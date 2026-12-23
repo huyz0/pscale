@@ -2692,6 +2692,25 @@ a spread database's commits; or a branch's death with its leader raises `40001` 
   over their 6 and 12 bytes without the bytes that align them, and so compares garbage from the second value on.
 - **`type(value)` is a cast where Postgres makes it one:** the name is a type's, no function takes just that
   argument, and it is a literal or its cast needs no function. `cidr('10.0.0.0/8')` is, `inet(1)` is `42883`.
+- **A document is built from values, not from their text:** `to_jsonb`, `jsonb_build_object` and
+  `jsonb_agg` note where each value lies and write the document once, each byte once; `json_agg` writes
+  text as it goes. The aggregates keep their rows as columns, as `array_agg` does, and make a group's
+  document when all of it is there, reading ahead 32 rows at a time. Dates and times are ISO 8601
+  whatever `DateStyle` says, and floats follow `extra_float_digits`, as in Postgres.
+- **A `jsonb` with subscripts is read as `#>` reads it,** by the same function over an array of the
+  subscripts as texts, so constant ones are made into a path once. An assignment walks the path twice:
+  first to refuse what Postgres refuses and to count the nulls that fill an array up to the new element,
+  so that they are paid for before they are written, then to copy what stays.
+- **A `jsonpath` is kept as the text that Postgres prints of it,** checked when it is read, so printing one
+  copies it and a query reads it once for all rows that have the same. Where that text means another path
+  than was given, as `$[(1 + 2).abs()]` printed without its parentheses does, a blank and the text as given are kept
+  instead and printed by reading them: Postgres's binary form has no such trouble with itself, but its dumps do.
+  Paths nest at most 3,000 deep, of parentheses, filters and operations (`54001`); Postgres's parser gives
+  up near 5,000 brackets.
+- **Not built yet:** what takes a row (`row_to_json`, `json_populate_record`) waits for composite values,
+  and the SQL/JSON constructors and predicates (`JSON_OBJECT(...)`, `JSON_ARRAY`, `JSON_SCALAR`, `IS
+  JSON`) are `0A000`: they are syntax over the functions that are here, new in Postgres 16 and 17, and
+  little used by programs that also run on older servers.
 - **The constants folded for one statement take at most 1 MiB together;** past it a call stays in the
   plan and runs with the query, under the query's budget. Values kept while a call's other arguments
   are computed count against that budget, and a string is counted before it is written.

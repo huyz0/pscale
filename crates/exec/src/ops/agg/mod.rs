@@ -12,6 +12,7 @@ mod distinct;
 #[cfg(test)]
 mod distinct_tests;
 mod gather;
+mod jsons;
 mod pick;
 mod reserve;
 mod single;
@@ -326,7 +327,7 @@ impl Operator for HashAggregate {
         for (i, s) in self.states.iter().enumerate() {
             let ty = self.schema[n_keys + i].ty;
             let all = self.gathered[i].as_ref();
-            let whole = all.map(|g| g.finish(self.at, to, ty, &self.budget));
+            let whole = all.map(|g| g.finish(self.at, to, ty, &cx.env, &self.budget));
             columns.push(match whole.transpose()?.flatten() {
                 Some(c) => c,
                 None => s.finish(self.at, to, ty)?,

@@ -6,11 +6,14 @@ use pg_query::protobuf::{AArrayExpr, AExpr, AIndices, AIndirection, Node};
 use super::{Binder, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{AggCall, ArrayForm, Bounds, Expr, Rel, SubqueryKind, Value};
-use crate::resolve::{self, Ctx};
+use crate::resolve::{self, Ctx, can_coerce};
 use crate::types::{
-    self, BOOL, INT4, JSONB, Oid, SqlType, UNKNOWN, element_type, is_polymorphic, is_supported,
-    type_name,
+    self, BOOL, INT4, JSONB, Oid, SqlType, TEXT, UNKNOWN, element_type, is_polymorphic,
+    is_supported, type_name,
 };
+
+/// `jsonb_extract_path`, which is `#>` too.
+const JSONB_EXTRACT_PATH: Oid = 3217;
 
 /// `MAXDIM`.
 const MAX_DIMS: usize = 6;
@@ -140,9 +143,6 @@ impl Binder<'_> {
 
     /// The type of the elements that subscripts of an `array` name.
     pub(super) fn element_of(&self, array: SqlType, loc: i32) -> SqlResult<Oid> {
-        if array.oid == JSONB {
-            return Err(SqlError::unsupported("a subscript of jsonb"));
-        }
         element_type(array.oid).ok_or_else(|| {
             self.err_at(
                 SqlState::DATATYPE_MISMATCH,
@@ -158,6 +158,15 @@ impl Binder<'_> {
     /// `transformContainerSubscripts` of an array.
     fn subscripted(&mut self, value: Expr, of: &[&AIndices], loc: i32) -> SqlResult<Expr> {
         let array = value.ty();
+        if array.oid == JSONB {
+            let path = self.json_path(of)?.0;
+            let args = vec![value, path];
+            return Ok(Expr::Func {
+                oid: JSONB_EXTRACT_PATH,
+                args,
+                ty: array,
+            });
+        }
         let element = self.element_of(array, loc)?;
         let mut args = vec![value];
         let (form, oid) = match self.subscripts(of, &mut args)? {
@@ -217,6 +226,48 @@ impl Binder<'_> {
             ));
         }
         Ok(is_slice.then_some(bounds))
+    }
+
+    /// `jsonb_subscript_transform`: the subscripts of a `jsonb` as an array of texts, and whether
+    /// the first is a number.
+    pub(super) fn json_path(&mut self, of: &[&AIndices]) -> SqlResult<(Expr, bool)> {
+        if of.iter().any(|i| i.is_slice) {
+            let first = of[0].uidx.as_ref().or(of[0].lidx.as_ref());
+            let message = "jsonb subscript does not support slices";
+            // exprLocation knows no place for a subscript itself.
+            let at = first.map_or(-1, |n| match inner(n) {
+                Some(N::AIndirection(_)) => -1,
+                _ => location(n),
+            });
+            return Err(self.err_at(SqlState::DATATYPE_MISMATCH, message, at));
+        }
+        let text = SqlType::new(TEXT);
+        let mut numbered = false;
+        let mut path = Vec::with_capacity(of.len());
+        for (i, n) in of.iter().filter_map(|i| i.uidx.as_deref()).enumerate() {
+            let e = self.expr(n)?;
+            let from = e.ty().oid;
+            let number = from != UNKNOWN && can_coerce(&[from], &[INT4], Ctx::Implicit);
+            if !(number || can_coerce(&[from], &[TEXT], Ctx::Implicit)) {
+                let message = format!("subscript type {} is not supported", type_name(from));
+                let hint = "jsonb subscript must be coercible to either integer or text.";
+                let e = self.err_at(SqlState::DATATYPE_MISMATCH, message, location(n));
+                return Err(e.with_hint(hint));
+            }
+            numbered |= number && i == 0;
+            let e = match number {
+                true => self.coerce_implicit(e, SqlType::new(INT4), location(n))?,
+                false => e,
+            };
+            let e = self.coerce(e, text, Ctx::Explicit, location(n))?;
+            path.push(e.ok_or_else(|| SqlError::internal("a subscript is no text"))?);
+        }
+        let path = Expr::Array {
+            form: ArrayForm::Build { nested: false },
+            args: path,
+            ty: SqlType::new(types::array_type_or_error(TEXT)?),
+        };
+        Ok((path, numbered))
     }
 
     /// `make_scalar_array_op` of `x op ANY (a)` and `x op ALL (a)`.

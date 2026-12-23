@@ -125,6 +125,8 @@ kinds! {
     Json "json" 114 199 -1;
     /// `jsonb`.
     Jsonb "jsonb" 3802 3807 -1;
+    /// `jsonpath`.
+    JsonPath "jsonpath" 4072 4073 -1;
     /// `oid`.
     Oid "oid" 26 1028 4;
     /// `inet`.
@@ -141,9 +143,10 @@ kinds! {
 
 impl TypeKind {
     /// Whether values of this kind can be compared: `json`, a text whose
-    /// spelling is kept, has no equality.
+    /// spelling is kept, and `jsonpath` have no equality.
     pub fn is_comparable(self) -> bool {
-        self.element().unwrap_or(self) != TypeKind::Json
+        let kind = self.element().unwrap_or(self);
+        !matches!(kind, TypeKind::Json | TypeKind::JsonPath)
     }
 
     /// `42883` for what compares values of a kind that has no comparison, or

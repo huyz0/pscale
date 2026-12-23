@@ -18,6 +18,9 @@ pub enum DateOutput {
     Sql,
     /// `German`: `08.01.1999 04:05:06`.
     German,
+    /// XML Schema's, `1999-01-08T04:05:06+00:00`, which no setting names: how
+    /// JSON has them.
+    Xsd,
 }
 
 /// The `DateStyle` setting: output style and the field order input reads.
@@ -88,7 +91,7 @@ fn push_md(out: &mut String, style: DateStyle, m: u32, d: u32, sep: char) {
 /// `EncodeDateOnly`'s date part, without ` BC`.
 fn push_date(out: &mut String, style: DateStyle, y: i64, m: u32, d: u32) {
     match style.output {
-        DateOutput::Iso => {
+        DateOutput::Iso | DateOutput::Xsd => {
             push_year(out, y);
             out.push('-');
             push2(out, m);
@@ -177,15 +180,16 @@ pub(super) fn push_clock(us: i64, out: &mut String) {
     out.push_str(year);
 }
 
-/// `EncodeTimezone`: `+hh[:mm[:ss]]`, for so many seconds east of UTC.
-pub(super) fn push_offset(out: &mut String, east: i32) {
+/// `EncodeTimezone`: `+hh[:mm[:ss]]`, for so many seconds east of UTC, the
+/// minutes always `with_minutes`.
+pub(super) fn push_offset(out: &mut String, east: i32, with_minutes: bool) {
     let secs = east.unsigned_abs();
     out.push(if east < 0 { '-' } else { '+' });
     match secs / 3600 {
         hours @ ..100 => push2(out, hours),
         hours => push_number(out, u64::from(hours)),
     }
-    if !secs.is_multiple_of(3600) {
+    if with_minutes || !secs.is_multiple_of(3600) {
         out.push(':');
         push2(out, secs / 60 % 60);
         if !secs.is_multiple_of(60) {
@@ -233,7 +237,11 @@ pub(super) fn format_local(
         push_year(out, y);
     } else {
         push_date(out, style, y, m, d);
-        out.push(' ');
+        out.push(if style.output == DateOutput::Xsd {
+            'T'
+        } else {
+            ' '
+        });
         time(out);
     }
     zone(out);

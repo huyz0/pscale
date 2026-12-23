@@ -494,9 +494,18 @@
 3144	macaddr_not	829	829	f	i	t	0	f		
 3145	macaddr_and	829,829	829	f	i	t	0	f		
 3146	macaddr_or	829,829	829	f	i	t	0	f		
+3153	array_to_json	2277	114	f	s	t	0	f		
+3154	array_to_json	2277,16	114	f	s	t	0	f		
 3167	array_remove	5078,5077	5078	f	i	f	0	f		
 3168	array_replace	5078,5077,5077	5078	f	i	f	0	f		
+3175	json_agg	2283	114	a	s	f	0	f		
+3176	to_json	2283	114	f	s	t	0	f		
 3179	cardinality	2277	23	f	i	t	0	f		
+3197	json_object_agg	2276,2276	114	a	s	f	0	f	key,value	
+3198	json_build_array	2276	114	f	s	f	2276	f		
+3199	json_build_array		114	f	s	f	0	f		
+3200	json_build_object	2276	114	f	s	f	2276	f		
+3201	json_build_object		114	f	s	f	0	f		
 3202	json_object	1009	114	f	i	t	0	f		
 3203	json_object	1009,1009	114	f	i	t	0	f		
 3205	json_to_recordset	114	2249	f	s	f	0	t		
@@ -515,6 +524,12 @@
 3262	jsonb_strip_nulls	3802	3802	f	i	t	0	f		
 3263	jsonb_object	1009	3802	f	i	t	0	f		
 3264	jsonb_object	1009,1009	3802	f	i	t	0	f		
+3267	jsonb_agg	2283	3802	a	s	f	0	f		
+3270	jsonb_object_agg	2276,2276	3802	a	i	f	0	f	key,value	
+3271	jsonb_build_array	2276	3802	f	s	f	2276	f		
+3272	jsonb_build_array		3802	f	s	f	0	f		
+3273	jsonb_build_object	2276	3802	f	s	f	2276	f		
+3274	jsonb_build_object		3802	f	s	f	0	f		
 3277	array_position	5078,5077	23	f	i	f	0	f		
 3278	array_position	5078,5077,23	23	f	i	f	0	f		
 3279	array_positions	5078,5077	1007	f	i	f	0	f		
@@ -578,6 +593,7 @@
 3783	pg_logical_slot_get_binary_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
 3784	pg_logical_slot_peek_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
 3785	pg_logical_slot_peek_binary_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
+3787	to_jsonb	2283	3802	f	s	t	0	f		
 3819	pg_get_multixact_members	28	2249	f	v	t	0	t	multixid	
 3846	make_date	23,23,23	1082	f	i	t	0	f	year,month,day	
 3847	make_time	23,23,701	1083	f	i	t	0	f	hour,min,sec	
@@ -703,6 +719,14 @@
 6272	pg_ls_replslotdir	25	2249	f	v	t	0	t	slot_name	
 6273	date_subtract	1184,1186,25	1184	f	i	t	0	f		
 6274	generate_series	1184,1184,1186,25	1184	f	i	t	0	t		
+6276	json_agg_strict	2283	114	a	s	f	0	f		
+6280	json_object_agg_strict	2276,2276	114	a	s	f	0	f	key,value	
+6281	json_object_agg_unique	2276,2276	114	a	s	f	0	f	key,value	
+6282	json_object_agg_unique_strict	2276,2276	114	a	s	f	0	f	key,value	
+6284	jsonb_agg_strict	2283	3802	a	s	f	0	f		
+6288	jsonb_object_agg_strict	2276,2276	3802	a	i	f	0	f	key,value	
+6289	jsonb_object_agg_unique	2276,2276	3802	a	i	f	0	f	key,value	
+6290	jsonb_object_agg_unique_strict	2276,2276	3802	a	i	f	0	f	key,value	
 6291	any_value	2283	2283	a	i	f	0	f		
 6318	pg_get_wait_events		2249	f	v	t	0	t		
 6321	pg_available_wal_summaries		2249	f	v	t	0	t		

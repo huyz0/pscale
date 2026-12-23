@@ -285,13 +285,99 @@ fn documents_change_as_in_postgres() {
         let more: Vec<_> = path.iter().map(|_| step(&mut rng)).collect();
         objects(&path, &more, &mut asked);
     }
+    check("json_change", GOT, &asked);
+}
+
+/// `SET j[a][b] = v` for the subscripts `p`, the first a number if `n`.
+const SET_JSON: &str = "\
+CREATE FUNCTION pg_temp.set_json(j jsonb, n boolean, p text[], v jsonb) RETURNS jsonb \
+LANGUAGE plpgsql AS $f$ BEGIN \
+CASE WHEN n AND cardinality(p) = 1 THEN j[p[1]::int] := v; \
+WHEN n AND cardinality(p) = 2 THEN j[p[1]::int][p[2]] := v; \
+WHEN n THEN j[p[1]::int][p[2]][p[3]] := v; \
+WHEN cardinality(p) = 1 THEN j[p[1]] := v; \
+WHEN cardinality(p) = 2 THEN j[p[1]][p[2]] := v; \
+WHEN cardinality(p) = 3 THEN j[p[1]][p[2]][p[3]] := v; \
+ELSE j[p[1]][p[2]][p[3]][p[4]] := v; END CASE; RETURN j; END $f$;";
+
+/// Assigns `new` to a part of `doc`.
+fn assigned(doc: Option<&str>, path: &[Option<&str>], new: Option<&str>, asked: &mut Asked) {
+    let jsonb = |doc: Option<&str>| match doc {
+        Some(d) => literal(d, SqlType::JSONB).expect("a jsonb"),
+        None => ("NULL::jsonb".into(), Expr::null(SqlType::JSONB)),
+    };
+    let ((j, value), (v, new)) = (jsonb(doc), jsonb(new));
+    let (list, path_value) = texts(path);
+    let number = |p: Option<&str>| p.is_none_or(|p| p.parse::<i32>().is_ok());
+    for numbered in [false, true] {
+        if numbered && !(number(path[0]) && path.len() < 4) {
+            continue;
+        }
+        let e = Expr::Array {
+            op: ArrayOp::SetJson { numbered },
+            args: vec![value.clone(), path_value.clone(), new.clone()],
+            ty: SqlType::JSONB,
+        };
+        asked.push((format!("pg_temp.set_json({j}, {numbered}, {list}, {v})"), e));
+    }
+}
+
+#[test]
+fn parts_are_assigned_to_as_in_postgres() {
+    let mut rng = Rng::new(733);
+    let mut asked = Vec::new();
+    let paths = [
+        &[Some("a")][..],
+        &[Some("0")],
+        &[Some("3")],
+        &[Some("-1")],
+        &[Some("-9")],
+        &[None],
+        &[Some("a"), None],
+        &[Some("a"), Some("a"), Some("2"), Some("c")],
+        &[Some("b"), Some("5"), Some("-3"), Some("x")],
+        &[Some("2"), Some("1"), Some("1")],
+        &[Some("zz"), Some("2"), Some("k"), Some("0")],
+    ];
+    for doc in DOCS {
+        for (path, new) in paths.iter().zip(DOCS.iter().cycle()) {
+            assigned(Some(doc), path, Some(new), &mut asked);
+        }
+    }
+    for path in paths {
+        assigned(None, path, Some("[1]"), &mut asked);
+        assigned(None, path, None, &mut asked);
+        assigned(Some("{\"a\": [1]}"), path, None, &mut asked);
+    }
+    for _ in 0..rounds(400) {
+        let (doc, new) = (document(&mut rng), document(&mut rng));
+        let mut step = || match rng.below(12) {
+            0 => None,
+            1..5 => Some(rng.pick(&STEPS[..7])),
+            5 => Some(rng.pick(&["9", " 1", "1 ", "x", "", "20", "99999999999"])),
+            _ => Some(rng.pick(&["a", "b", "", "c"])),
+        };
+        let steps = [step(), step(), step(), step()];
+        let len = 1 + rng.below(4) as usize;
+        assigned(Some(&doc), &steps[..len], Some(&new), &mut asked);
+    }
+    check("json_assign", &format!("{GOT}{SET_JSON}"), &asked);
+}
+
+fn rounds(recorded: usize) -> usize {
+    let asked = std::env::var("PSCALE_ROUNDS").ok();
+    asked.and_then(|n| n.parse().ok()).unwrap_or(recorded)
+}
+
+/// Compares what is here with what Postgres answered.
+fn check(name: &str, setup: &str, asked: &Asked) {
     let ours: Vec<String> = asked.iter().map(|(_, e)| got(e)).collect();
-    whole(&asked);
+    whole(asked);
     let queries: Vec<String> = asked
         .iter()
         .map(|(sql, _)| format!("SELECT pg_temp.got({})", quote(sql)))
         .collect();
-    recorded::check_answers("json_change", GOT, &queries, &ours);
+    recorded::check_answers(name, setup, &queries, &ours);
 }
 
 /// Every `jsonb` made is one that may be stored, and the same as its text

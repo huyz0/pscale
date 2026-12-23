@@ -27,6 +27,7 @@ mod interval_in;
 mod interval_iso;
 mod interval_out;
 pub(crate) mod json;
+pub(crate) mod jsonpath;
 pub mod like;
 pub mod mac;
 pub mod net;

@@ -290,6 +290,7 @@ pub fn output(d: &Datum, style: &Style, out: &mut String) {
         Datum::Numeric(x) => write!(out, "{x}").unwrap_or(()),
         Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s) => out.push_str(s),
         Datum::Jsonb(b) => super::json::output(b, LONGEST, out),
+        Datum::JsonPath(s) => super::jsonpath::output(s, LONGEST, out),
         Datum::Bytea(b) => bytes::format_bytea(b, style.bytea, out),
         Datum::Uuid(u) => bytes::format_uuid(*u, out),
         Datum::Oid(x) => write!(out, "{x}").unwrap_or(()),

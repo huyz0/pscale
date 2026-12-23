@@ -57,6 +57,8 @@ impl SqlType {
     pub const JSON: SqlType = SqlType::of(TypeKind::Json);
     /// `jsonb`.
     pub const JSONB: SqlType = SqlType::of(TypeKind::Jsonb);
+    /// `jsonpath`.
+    pub const JSONPATH: SqlType = SqlType::of(TypeKind::JsonPath);
     /// `date`.
     pub const DATE: SqlType = SqlType::of(TypeKind::Date);
     /// `timestamp without time zone`.

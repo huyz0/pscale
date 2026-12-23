@@ -72,7 +72,7 @@ pub fn format_time(t: i64, out: &mut String) {
 /// `timetz_out`.
 pub fn format_timetz(t: TimeTz, out: &mut String) {
     format_time(t.micros, out);
-    push_offset(out, t.zone.wrapping_neg());
+    push_offset(out, t.zone.wrapping_neg(), false);
 }
 
 /// `t` moved into a day.

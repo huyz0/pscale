@@ -51,6 +51,27 @@ pub fn format_bytea(b: &[u8], style: ByteaOutput, out: &mut String) {
     }
 }
 
+/// `byteaout` a part at a time, for text that is long: each is in `text` when `put` has it.
+pub(crate) fn bytea_parts(
+    b: &[u8],
+    style: ByteaOutput,
+    text: &mut String,
+    mut put: impl FnMut(&str) -> Result<()>,
+) -> Result<()> {
+    if style == ByteaOutput::Hex {
+        put("\\x")?;
+    }
+    for part in b.chunks(1 << 10) {
+        text.clear();
+        match style {
+            ByteaOutput::Hex => push_hex(part, text),
+            ByteaOutput::Escape => format_bytea(part, style, text),
+        }
+        put(text)?;
+    }
+    Ok(())
+}
+
 /// Each byte's value as a hexadecimal digit, or [`NO_DIGIT`].
 const DIGITS: [u8; 256] = {
     let mut t = [NO_DIGIT; 256];
@@ -236,5 +257,27 @@ pub fn parse_oid(s: &str) -> Result<u32> {
         Ok(low)
     } else {
         Err(range())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_in_parts_is_the_whole() {
+        let b: Vec<u8> = (0..5_000).map(|i| (i * 7 % 256) as u8).collect();
+        for style in [ByteaOutput::Hex, ByteaOutput::Escape] {
+            for b in [&b[..], &b[..1024], &b[..1025], &[]] {
+                let (mut whole, mut parts) = (String::new(), String::new());
+                format_bytea(b, style, &mut whole);
+                let put = |t: &str| {
+                    parts.push_str(t);
+                    Ok(())
+                };
+                bytea_parts(b, style, &mut String::new(), put).unwrap();
+                assert_eq!(parts, whole);
+            }
+        }
     }
 }

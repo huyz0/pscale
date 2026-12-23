@@ -108,6 +108,7 @@ jsonb_int|jn::int4|jn
 jsonb_get|jb -> '\''active'\''|jb
 jsonb_get_text|jb ->> '\''name'\''|jb
 jsonb_path_text|jb #>> '\''{address,geo,1}'\''|jb
+jsonb_subscript|jb['\''address'\'']['\''geo'\''][1]|jb
 jsonb_exists|jb ? '\''note'\''|jb
 json_get|js -> '\''active'\''|js
 json_get_text|js ->> '\''name'\''|js
@@ -143,7 +144,15 @@ inet_masklen|set_masklen(a, 16)|a
 inet_lt|a < inet '\''10.1.0.0/16'\''|a
 mac_out|m::text|m
 mac_in|mt::macaddr|mt
-mac_trunc|trunc(m)|m'
+mac_trunc|trunc(m)|m
+json_build_object|json_build_object('\''id'\'', jn::int4, '\''name'\'', iat, '\''active'\'', true, '\''tags'\'', ta)|ta
+jsonb_build_object|jsonb_build_object('\''id'\'', jn::int4, '\''name'\'', iat, '\''active'\'', true, '\''tags'\'', ta)|ta
+json_build_array|json_build_array(jn::int4, iat, true, ta)|ta
+jsonb_build_array|jsonb_build_array(jn::int4, iat, true, ta)|ta
+to_json|to_json(ta)|ta
+to_jsonb|to_jsonb(ta)|ta
+jsonpath_in|pt::jsonpath|pt
+jsonpath_out|pp::text|pp'
 calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 
 {
@@ -156,14 +165,16 @@ calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
     to_char((i * 7919 % 100003) / 100.0, 'FM99,999.00') as nt, to_char(s at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') as zt, (s at time zone 'UTC')::text as st, v::text as vt,
     ia, ia::text as iat, array[format('name_%s', n), 'x', format('name_%s', n)] as ta,
     jt, jt::jsonb as jb, jt::json as js, n::text::jsonb as jn,
-    at::inet as a, at, a6t::inet as a6, a6t, mt::macaddr as m, mt::macaddr::text as mt
+    at::inet as a, at, a6t::inet as a6, a6t, mt::macaddr as m, mt::macaddr::text as mt,
+    pt, pt::jsonpath as pp
     from generate_series(0, $((rows - 1))::int8) i,
     lateral (select i * 7919 % 100003 as n) n,
     lateral (select timestamp '2000-01-01' + n * 7654.321987 * interval '1 second' as s,
       make_interval(months => (n % 30)::int, days => (n % 40)::int, secs => n * 1.234567) as v) x,
     lateral (select array[n, n % 7, n % 1000, 5]::int4[] as ia) y,
     lateral (select format('{\"id\": %s, \"name\": \"name_%s\", \"price\": %s.%s, \"active\": true, \"tags\": [\"red\", \"tag_%s\", \"x\"], \"address\": {\"city\": \"Springfield\", \"zip\": \"%s\", \"geo\": [12.5, %s]}, \"note\": null}',
-      n, n, n / 100, lpad((n % 100)::text, 2, '0'), n % 7, n, n % 180) as jt) j,
+      n, n, n / 100, lpad((n % 100)::text, 2, '0'), n % 7, n, n % 180) as jt,
+      format('\$.items[*] ? (@.id == %s && @.name starts with \"name\").price', n) as pt) j,
     lateral (select format('10.%s.%s.%s/24', n >> 16, n >> 8 & 255, n & 255) as at,
       format('2001:db8:%s::%s', to_hex(n % 65536), to_hex(n / 7)) as a6t,
       lpad(to_hex(n * 2654435761 % (1::int8 << 48)), 12, '0') as mt) k;

@@ -2475,3 +2475,93 @@ select '08002b0102030405'::macaddr8::macaddr
 select '10.0.0.1'::inet + 9223372036854775807
 --# rows
 select '10.0.0.1'::inet = '08:00:2b:01:02:03'::macaddr
+--# rows
+select json_agg(i order by i, t), json_agg(t order by i, t), json_agg(n order by i, t), json_agg(j order by i, t) from (values (1, 'a', 1.5, '[1]'::jsonb), (2, null, null, null), (3, 'c"', 'NaN'::numeric, '{"k": null}'), (3, 'a', 0, 'null')) v(i, t, n, j)
+--# rows
+select jsonb_agg(i order by i, t), jsonb_agg(t order by i, t), jsonb_agg(n order by i, t), jsonb_agg(j order by i, t) from (values (1, 'a', 1.5, '[1]'::jsonb), (2, null, null, null), (3, 'c"', 'NaN'::numeric, '{"k": null}'), (3, 'a', 0, 'null')) v(i, t, n, j)
+--# rows
+select json_agg_strict(t order by i, t), jsonb_agg_strict(t order by i, t), jsonb_agg_strict(j order by i, t) from (values (1, 'a', 1.5, '[1]'::jsonb), (2, null, null, null), (3, 'c"', 'NaN'::numeric, '{"k": null}'), (3, 'a', 0, 'null')) v(i, t, n, j)
+--# rows
+select json_object_agg(i, t order by i, t), jsonb_object_agg(i, t order by i, t), json_object_agg(coalesce(t, 'x'), j order by i, t) from (values (1, 'a', 1.5, '[1]'::jsonb), (2, null, null, null), (3, 'c"', 'NaN'::numeric, '{"k": null}'), (3, 'a', 0, 'null')) v(i, t, n, j)
+--# rows
+select json_object_agg_strict(i, t order by i, t), jsonb_object_agg_strict(i, j order by i, t), jsonb_object_agg_strict(i, t order by i, t desc) from (values (1, 'a', 1.5, '[1]'::jsonb), (2, null, null, null), (3, 'c"', 'NaN'::numeric, '{"k": null}'), (3, 'a', 0, 'null')) v(i, t, n, j)
+--# rows
+select json_object_agg(t, i order by i) from (values (1, 'a', 1.5, '[1]'::jsonb), (2, null, null, null), (3, 'c"', 'NaN'::numeric, '{"k": null}'), (3, 'a', 0, 'null')) v(i, t, n, j)
+--# rows
+select jsonb_object_agg(t, i order by i) from (values (1, 'a', 1.5, '[1]'::jsonb), (2, null, null, null), (3, 'c"', 'NaN'::numeric, '{"k": null}'), (3, 'a', 0, 'null')) v(i, t, n, j)
+--# rows
+select json_object_agg_unique(i, t order by i, t) from (values (1, 'a', 1.5, '[1]'::jsonb), (2, null, null, null), (3, 'c"', 'NaN'::numeric, '{"k": null}'), (3, 'a', 0, 'null')) v(i, t, n, j)
+--# rows
+select jsonb_object_agg_unique(i, t order by i, t) from (values (1, 'a', 1.5, '[1]'::jsonb), (2, null, null, null), (3, 'c"', 'NaN'::numeric, '{"k": null}'), (3, 'a', 0, 'null')) v(i, t, n, j)
+--# rows
+select json_object_agg_unique(i, t order by i, t), json_object_agg_unique_strict(i, t order by i, t), jsonb_object_agg_unique(i, j order by i, t), jsonb_object_agg_unique_strict(i, j order by i, t) from (values (1, 'a', 1.5, '[1]'::jsonb), (2, null, null, null), (3, 'c"', 'NaN'::numeric, '{"k": null}'), (3, 'a', 0, 'null')) v(i, t, n, j) where i < 3 or t = 'a'
+--# rows
+select json_object_agg_unique_strict(x, y) from (values ('a', null), ('b', 1), ('a', 2)) v(x, y)
+--# rows
+select jsonb_object_agg_unique_strict(x, y) from (values ('a', null), ('b', 1), ('a', 2)) v(x, y)
+--# rows
+select json_object_agg_strict(x, y), jsonb_object_agg_strict(x, y) from (values (null, null::int)) v(x, y)
+--# rows
+select json_object_agg(array[x], 1) from (values (1)) v(x)
+--# rows
+select jsonb_object_agg(x, 1) from (values ('1'::jsonb)) v(x)
+--# rows
+select json_agg(x order by x), jsonb_agg(x order by x), json_agg_strict(x order by x) from (values (array[1, 2]), (null), (array[3]), ('{}')) v(x)
+--# rows
+select json_agg(x), jsonb_agg(x), json_object_agg(x, x), jsonb_object_agg(x, x), json_agg_strict(x) from (values (1)) v(x) where false
+--# rows
+select json_agg_strict(x), jsonb_agg_strict(x), json_object_agg_strict(1, x), jsonb_object_agg_strict(1, x) from (values (null::int)) v(x)
+--# rows
+select i, json_agg(t order by t) filter (where t is not null), jsonb_object_agg(i, n order by t) from (values (1, 'a', 1.5, '[1]'::jsonb), (2, null, null, null), (3, 'c"', 'NaN'::numeric, '{"k": null}'), (3, 'a', 0, 'null')) v(i, t, n, j) group by i order by i
+--# rows
+select json_agg(distinct x order by x desc), jsonb_agg(distinct x) from (values (1), (2), (1), (null)) v(x)
+--# rows
+select json_object_agg(d, d), jsonb_object_agg(b, d), json_object_agg(b, u) from (values (date '2020-01-02', true, 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid)) v(d, b, u)
+--# rows
+select to_json(x), to_jsonb(x), json_build_object('x', x, x, 'x'), jsonb_build_array(x, x + 1) from (values (1), (2), (null)) v(x) where x is not null
+--# rows
+select json_build_object('a', x) from (values (null::text), ('b')) v(x)
+--# rows
+select json_build_object(x, 1) from (values (null::text)) v(x)
+--# rows
+select jsonb_build_object('b', 1, x, 1) from (values (null::text)) v(x)
+--# rows
+select json_build_object('a')
+--# rows
+select jsonb_build_object('a', 1, 'b')
+--# rows
+select jsonb_build_object('{1}'::int[], 1)
+--# rows
+select json_build_array(variadic null::text[]), jsonb_build_object(variadic null::int[]), json_build_object(variadic '{}'::text[]), jsonb_build_object(variadic '{{a,b},{c,d}}'::text[])
+--# rows
+select array_to_json(x), array_to_json(x, true), to_jsonb(x) from (values (array[[1, 2], [3, 4]]), ('{}'), (null), ('{5,null}')) v(x)
+--# rows
+select jsonb_build_object('a', jsonb_build_object('b', json_agg(x)), 'c', count(*)) from (values (1), (2)) v(x)
+--# rows
+select i, j['a'], j['a']['b'][-1], j['a']['b']['1'], j['a']['b'][7], j[1], j[1][0], j[0]['a'] from (values (1, '{"a": {"b": [1, null, "x"]}, "k": "v", "1": 2}'::jsonb), (2, '[{"a": 7}, [3, 4]]'), (3, null), (4, '5'), (5, 'null'), (0, '{}')) v(i, j) order by i
+--# rows
+select i, j[i], j[i::text], j[i][i - 1], j[null], j['a'][null::int], j[''] from (values (1, '{"a": {"b": [1, null, "x"]}, "k": "v", "1": 2}'::jsonb), (2, '[{"a": 7}, [3, 4]]'), (3, null), (4, '5'), (5, 'null'), (0, '{}')) v(i, j) order by i
+--# rows
+select i from (values (1, '{"a": {"b": [1, null, "x"]}, "k": "v", "1": 2}'::jsonb), (2, '[{"a": 7}, [3, 4]]'), (3, null), (4, '5'), (5, 'null'), (0, '{}')) v(i, j) where j['a']['b'][0] = '1' or j[1][1] = '4' order by i
+--# rows
+select j['k'], count(*) from (values (1, '{"a": {"b": [1, null, "x"]}, "k": "v", "1": 2}'::jsonb), (2, '[{"a": 7}, [3, 4]]'), (3, null), (4, '5'), (5, 'null'), (0, '{}')) v(i, j) group by j['k'] order by 2
+--# rows
+select ('{"a": 1}'::jsonb)['a'], ('[1]'::jsonb)[-1], ('[1]'::jsonb)[-2], ('[1]'::jsonb)['99999999999'], ('"s"'::jsonb)[0]
+--# rows
+select '$.a[*]?(@>1)'::jsonpath, 'strict $'::jsonpath::text, ('$."b c"'::text)::jsonpath, null::jsonpath, '$.type()'::jsonpath::varchar(5)
+--# rows
+select x::jsonpath from (values ('$ . a'), (null), ('1+ 2'), ('lax $')) v(x)
+--# rows
+select x::jsonpath from (values ('$'), ('$.')) v(x)
+--# rows
+select array['$ .a'::jsonpath, null, '1 + 1'], '{$.a,"$ ? (@ == \"b, c\")"}'::jsonpath[]
+--# rows
+select to_json('$ . a'::jsonpath), jsonb_build_array('$ . a'::jsonpath, 1), json_build_object('$ . b'::jsonpath, 2), to_jsonb(array['$ .a'::jsonpath])
+--# rows
+select 'p' || '$ .a'::jsonpath, format('%s', '$ .a'::jsonpath), concat('$ .a'::jsonpath, 1), string_agg(x::text, ',') from (values ('$ .b'::jsonpath)) v(x)
+--# rows
+select count(x), array_agg(x) from (values ('$ .b'::jsonpath), (null), ('$')) v(x)
+--# rows
+select to_json('10.0.0.1'::inet), to_jsonb('10.0.0.0/8'::cidr), jsonb_build_object('::1'::inet, '08:00:2b:01:02:03'::macaddr), array_to_json(array['08:00:2b:01:02:03:04:05'::macaddr8])
+--# rows
+select jsonb_agg(i order by i), json_object_agg(i, m order by i) from (values ('10.1.2.3/8'::inet, '08:00:2b:01:02:03'::macaddr), ('::1', null)) v(i, m)

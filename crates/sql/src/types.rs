@@ -60,6 +60,8 @@ pub const MACADDR8: Oid = 774;
 pub const MACADDR: Oid = 829;
 /// `inet`.
 pub const INET: Oid = 869;
+/// `jsonpath`.
+pub const JSONPATH: Oid = 4072;
 /// `void`, what a function without a result returns.
 pub const VOID: Oid = 2278;
 /// The pseudo-type `any` (`count(any)`).
@@ -133,6 +135,7 @@ pub fn is_supported(oid: Oid) -> bool {
             | INET
             | MACADDR
             | MACADDR8
+            | JSONPATH
             | FLOAT4
             | FLOAT8
             | UNKNOWN
@@ -159,7 +162,7 @@ pub fn element_type(oid: Oid) -> Option<Oid> {
 
 /// Whether values of a supported type that is no array have an equality and an order.
 pub fn is_comparable(oid: Oid) -> bool {
-    !matches!(oid, VOID | JSON)
+    !matches!(oid, VOID | JSON | JSONPATH)
 }
 
 /// The type of arrays of a supported type.

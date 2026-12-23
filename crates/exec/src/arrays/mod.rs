@@ -13,7 +13,9 @@ mod change;
 mod find;
 mod funcs;
 mod json;
+mod make;
 mod slice;
+mod table;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -48,6 +50,13 @@ pub enum ArrayOp {
     /// the subscripts as in the two above, then the element or the array
     /// that is assigned; gives the array changed.
     Set(Option<Box<[Bounds]>>),
+    /// `SET j[a][b] = x`: a `jsonb`, the subscripts as an array of texts, and
+    /// the `jsonb` that is assigned; gives the first changed.
+    SetJson {
+        /// Whether the first subscript is a number, so that a null is taken
+        /// for an array and not for an object.
+        numbered: bool,
+    },
     /// `x op ANY (a)` or, if `all`, `x op ALL (a)`.
     Any {
         /// The operator.
@@ -104,6 +113,13 @@ impl ArrayOp {
                 Test::Func(f) => f.takes(&[value.kind, element.kind]).then(|| f.ret().kind),
             };
         }
+        if let ArrayOp::SetJson { .. } = self {
+            let kinds = args.iter().map(|t| Some(plain(t.kind)));
+            let json = Some(TypeKind::Jsonb);
+            return kinds
+                .eq([json, text::TEXTS, json])
+                .then_some(TypeKind::Jsonb);
+        }
         let (array, mut bounds) = args.split_first()?;
         let element = array.element()?;
         if let ArrayOp::Set(slice) = self {
@@ -133,7 +149,10 @@ impl ArrayOp {
     /// Whether a null argument makes its result null.
     pub fn is_strict(&self) -> bool {
         match self {
-            ArrayOp::Build { .. } | ArrayOp::Set(_) | ArrayOp::Any { .. } => false,
+            ArrayOp::Build { .. }
+            | ArrayOp::Set(_)
+            | ArrayOp::SetJson { .. }
+            | ArrayOp::Any { .. } => false,
             ArrayOp::Element | ArrayOp::Slice(_) => true,
             ArrayOp::Call(f) => f.is_strict(),
         }
@@ -143,7 +162,7 @@ impl ArrayOp {
     pub fn may_be_null(&self) -> bool {
         !matches!(
             self,
-            ArrayOp::Build { .. } | ArrayOp::Slice(_) | ArrayOp::Set(_)
+            ArrayOp::Build { .. } | ArrayOp::Slice(_) | ArrayOp::Set(_) | ArrayOp::SetJson { .. }
         )
     }
 
@@ -210,6 +229,7 @@ impl ArrayOp {
             ArrayOp::Element => slice::element(args, out),
             ArrayOp::Slice(bounds) => slice::slice(bounds, args, out),
             ArrayOp::Set(bounds) => assign::set(bounds.as_deref(), args, out),
+            ArrayOp::SetJson { numbered } => json::set_part(*numbered, args, out),
             ArrayOp::Any { test, all } => any::test(cx, test, *all, args, out),
             ArrayOp::Call(f) => f.run(cx, args, out),
         }

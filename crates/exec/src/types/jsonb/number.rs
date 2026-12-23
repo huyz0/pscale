@@ -167,8 +167,9 @@ pub(super) fn is_whole(tag: Tag, b: &[u8]) -> bool {
     }
 }
 
+/// `22003`
 #[cold]
-fn overflow() -> ExecError {
+pub(crate) fn overflow() -> ExecError {
     ExecError::new(
         SqlState::NumericValueOutOfRange,
         "value overflows numeric format",
