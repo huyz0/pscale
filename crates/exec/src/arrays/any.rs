@@ -278,7 +278,7 @@ fn near<T: Copy + Default + Into<i64>>(v: &[T], items: &[T]) -> Vec<T> {
 }
 
 /// A hash of which the top bits are spread.
-fn hash(b: &[u8]) -> u64 {
+pub(crate) fn hash(b: &[u8]) -> u64 {
     let mut chunks = b.chunks_exact(8);
     let mut h = b.len() as u64;
     let mut add = |w: u64| h = (h.rotate_left(5) ^ w).wrapping_mul(0x9E37_79B9_7F4A_7C15);

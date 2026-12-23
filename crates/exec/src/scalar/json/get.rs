@@ -172,6 +172,23 @@ impl<'a> Scan<'a> {
         }
     }
 
+    /// Goes to the container's next member; false at its end.
+    #[inline]
+    pub(crate) fn member(&mut self) -> bool {
+        self.blanks();
+        if self.peek() == Some(b',') {
+            self.at += 1;
+            self.blanks();
+        }
+        !matches!(self.peek(), None | Some(b']' | b'}'))
+    }
+
+    /// Goes past the array's next element, and gives its text.
+    #[inline]
+    pub(crate) fn element(&mut self) -> Option<&'a [u8]> {
+        self.member().then(|| self.value())
+    }
+
     /// Goes past the key that begins here, and gives it in its quotes with whether it has
     /// escapes. The value is next.
     #[inline]

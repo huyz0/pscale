@@ -270,6 +270,39 @@ fn rounded(d: Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
     }
 }
 
+/// The type's input function given the type's modifier, as for a value that
+/// goes to a column: one too long is refused, not cut, and the fields of an
+/// `interval` say what a number without a unit counts. A cast of a text
+/// reads it first and applies the modifier then, as [`parse`] does.
+pub(crate) fn input(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
+    let one = to.element().unwrap_or(to);
+    let bits = one.max_bits().is_some();
+    if !bits && (one.kind != TypeKind::Interval || one.typmod < 0) {
+        if !to.has_length() {
+            return parse(s, to, env);
+        }
+        return assign_cast(&parse(s, SqlType::of(to.kind), env)?, to, env);
+    }
+    if one != to {
+        let mut out = Vec::new();
+        array::Input::new(one, env)
+            .typed()
+            .read(s.as_bytes(), &mut out)?;
+        return Ok(Datum::Array(out.into()));
+    }
+    if !bits {
+        let v = interval_in(s.as_bytes(), to.typmod, env.style)?;
+        return Ok(Datum::Interval(v));
+    }
+    let fits = |s: &str| lengthened(parse(s, SqlType::of(to.kind), env)?, to, false, env);
+    let read = fits(s);
+    if read.is_err() {
+        // Postgres counts the digits before it looks at them.
+        fits(&"0".repeat(bits::count(s)))?;
+    }
+    read
+}
+
 /// The type's input function on text.
 pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
     let b = s.as_bytes();

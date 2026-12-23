@@ -152,7 +152,7 @@ impl Expand {
             let cols = &mut out.columns[s.cols.clone()];
             let args = Args { columns, row };
             let mut failed = None;
-            let n = (s.rows).fill(args, &s.paths, cols, room, &cx.env, &mut failed)?;
+            let n = (s.rows).fill(args, &mut s.paths, cols, room, &cx.env, &mut failed)?;
             if let Gen::Done = s.rows {
                 s.paths.release();
             }

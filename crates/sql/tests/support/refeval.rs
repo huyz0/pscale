@@ -44,6 +44,8 @@ mod agg;
 pub use agg::NOW;
 #[path = "refeval_dml.rs"]
 mod dml;
+#[path = "refeval_records.rs"]
+mod records;
 #[path = "refeval_sets.rs"]
 mod sets;
 

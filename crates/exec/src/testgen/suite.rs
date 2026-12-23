@@ -123,6 +123,9 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                     func,
                     args,
                     cols: match func.columns() {
+                        [] if matches!(func, SetFunc::Records(_)) => ["k", "g"]
+                            .map(|n| Field::new(n, SqlType::INT4, true))
+                            .into(),
                         [] => vec![Field::new("x", ty, true)],
                         own => own.iter().map(|(n, t)| Field::new(*n, *t, true)).collect(),
                     },
@@ -137,6 +140,18 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
                 (AggExpr::new(agg, Some(Expr::Column(0))), "sum".into()),
             ],
         }
+    };
+    let text = |s: &str| Expr::lit(Datum::Text(s.into()));
+    // An object of k and g, by the function `oid`; and their names.
+    let object = |oid, ty| Expr::Array {
+        op: ArrayOp::Call(ArrayFunc::by_oid(oid).expect("it builds an object")),
+        args: vec![text("k"), Expr::Column(0), text("g"), Expr::Column(1)],
+        ty,
+    };
+    let names = || Expr::Array {
+        op: ArrayOp::Build { nested: false },
+        args: vec![text("k"), text("g")],
+        ty: SqlType::of(TypeKind::Text.array().expect("text[]")),
     };
     let by_v = vec![SortKey::asc(Expr::Column(1)), SortKey::asc(Expr::Column(0))];
     // An anti join on g with a residual over v, the left side's ids below
@@ -274,18 +289,24 @@ pub fn queries(t: &TableRef) -> Vec<(&'static str, PhysicalPlan)> {
         }),
         // SELECT count(*), count(x) FROM t, json_each_text(json_build_object('k', k, 'g', g)) x(x)
         ("json_each", {
-            let object = Expr::Array {
-                op: ArrayOp::Call(ArrayFunc::by_oid(3200).expect("json_build_object")),
-                args: vec![
-                    Expr::lit(Datum::Text("k".into())),
-                    Expr::Column(0),
-                    Expr::lit(Datum::Text("g".into())),
-                    Expr::Column(1),
-                ],
-                ty: SqlType::JSON,
-            };
             let each = SetFunc::by_oid(3959).expect("json_each_text");
-            summed(scan(vec![1, 2], None), each, vec![object])
+            summed(
+                scan(vec![1, 2], None),
+                each,
+                vec![object(3200, SqlType::JSON)],
+            )
+        }),
+        // SELECT count(*), sum(x.k) FROM t, json_to_record(json_build_object('k', k, 'g', g)) x(k int, g int)
+        ("json_record", {
+            let record = SetFunc::by_oid(3204).expect("json_to_record");
+            let args = vec![object(3200, SqlType::JSON), names()];
+            summed(scan(vec![1, 2], None), record, args)
+        }),
+        // SELECT count(*), sum(x.k) FROM t, jsonb_to_record(jsonb_build_object('k', k, 'g', g)) x(k int, g int)
+        ("jsonb_record", {
+            let record = SetFunc::by_oid(3490).expect("jsonb_to_record");
+            let args = vec![object(3273, SqlType::JSONB), names()];
+            summed(scan(vec![1, 2], None), record, args)
         }),
         // SELECT count(*), count(x) FROM t, jsonb_array_elements(jsonb_build_array(k, g)) x
         ("jsonb_elements", {

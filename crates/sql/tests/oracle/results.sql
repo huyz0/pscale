@@ -3121,3 +3121,69 @@ select w from jsonb_array_elements('[[1], [2]]') v full join jsonb_array_element
 select w from jsonb_array_elements('[[1], [2]]') v right join jsonb_array_elements(v) w on true
 --# rows
 select w from (jsonb_array_elements('[[1]]') v cross join (select '[1]'::jsonb as v) z) full join jsonb_array_elements(v) w on true
+--# rows
+select * from json_to_record('{"a": 1, "b": "x", "c": [1, "2", null], "d": {"e": [1.50]}}') as x(a int, b text, c int[], d json, f date)
+--# rows
+select * from jsonb_to_record('{"a": 1, "b": "x", "c": [1, "2", null], "d": {"e": [1.50]}}') as x(a int, b text, c int[], d json, f date)
+--# rows
+select * from json_to_recordset('[{"a": 1, "b": "x"}, {"b": "y\n", "a": "2"}, {}, {"a": null, "a": 3, "B": 1}]') as x(a int, b text)
+--# rows
+select * from jsonb_to_recordset('[{"a": 1, "b": "x"}, {"b": "y\n", "a": "2"}, {}, {"a": null, "a": 3, "B": 1}]') as x(a int, "B" text)
+--# rows
+select * from json_to_record(null) as x(a int, b text)
+--# rows
+select * from jsonb_to_recordset(null) as x(a int, b text)
+--# rows
+select count(*) from jsonb_to_record(null) as x(a int)
+--# rows
+select * from rows from (json_to_recordset('[{"a": 1}, {"a": 2}]') as (a int), jsonb_to_record('{"b": true}') as (b bool), generate_series(1, 3)) with ordinality as x(p, q)
+--# rows
+select t.a, x.c from t, lateral json_to_record(json_build_object('c', t.a, 'd', t.b)) as x(c numeric(5,1), d text) order by 1, 2
+--# rows
+select t.a, x.c from t left join lateral json_to_recordset(json_build_array(json_build_object('c', t.a))) as x(c int) on x.c < 3 order by 1, 2
+--# rows
+select x.b, count(*), sum(x.a) from jsonb_to_recordset('[{"a": 1, "b": "p"}, {"a": 2, "b": "q"}, {"a": 3, "b": "p"}]') x(a int, b text) group by x.b order by x.b
+--# rows
+select (select sum(a) from json_to_recordset('[{"a": 1}, {"a": 2}]') as x(a int))
+--# rows
+select * from json_to_record('{"a": [[1, 2], [3, 4]], "b": "{5,6}", "c": ["x", "yz"]}') as x(a int[], b int[], c varchar(2)[])
+--# rows
+select * from json_to_record('{"a": "{\"k\": 1}", "b": "{\"k\": 1}"}') as x(a json, b jsonb)
+--# rows
+select * from json_to_record('[1]') as x(a int)
+--# rows
+select * from jsonb_to_record('1') as x(a int)
+--# rows
+select * from json_to_recordset('{}') as x(a int)
+--# rows
+select * from json_to_recordset('1') as x(a int)
+--# rows
+select * from jsonb_to_recordset('{}') as x(a int)
+--# rows
+select * from json_to_recordset('[{}, 1]') as x(a int)
+--# rows
+select * from jsonb_to_recordset('[{}, [1]]') as x(a int)
+--# rows
+select * from json_to_record('{"a": 5}') as x(a int[])
+--# rows
+select * from json_to_record('{"a": [[1], 5]}') as x(a int[])
+--# rows
+select * from json_to_record('{"a": [[1], [2, 3]]}') as x(a int[])
+--# rows
+select * from json_to_record('{"a": "abc"}') as x(a varchar(2))
+--# rows
+select * from json_to_record('{"a": "abc"}') as x(a int)
+--# rows
+select * from json_to_record('{"a": 99.99}') as x(a numeric(3,1))
+--# rows
+select * from json_to_record('{"a": 9999}') as x(a numeric(3,1))
+--# rows
+select x.a from (values (1, '{"a": 1, "b": "x"}'::json), (2, '{"a": 2, "b": 3}'), (3, '{"b": "y", "a": "q"}')) r(i, d), json_to_record(d) x(a int, b text)
+--# rows
+select * from json_to_record('{"c11": 11, "u11": 0, "c10": 10, "u10": 0, "c9": 9, "u9": 0, "c8": 8, "u8": 0, "c7": 7, "u7": 0, "c6": 6, "u6": 0, "c5": 5, "u5": 0, "c4": 4, "u4": 0, "c3": 3, "u3": 0, "c2": 2, "u2": 0, "c1": 1, "u1": 0, "c0": 0, "u0": 0}') x(c0 int, c1 int, c2 int, c3 int, c4 int, c5 int, c6 int, c7 int, c8 int, c9 int, c10 int, c11 int)
+--# rows
+select * from jsonb_to_record('{"c5": 5, "u5": 0, "c3": 3, "u3": 0, "c9": 9, "u9": 0, "c1": 1, "u1": 0, "c0": 0, "u0": 0, "c11": 11, "u11": 0, "c2": 2, "u2": 0, "c4": 4, "u4": 0, "c10": 10, "u10": 0, "c6": 6, "u6": 0, "c8": 8, "u8": 0, "c7": 7, "u7": 0}') x(c0 int, c1 int, c2 int, c3 int, c4 int, c5 int, c6 int, c7 int, c8 int, c9 int, c10 int, c11 int)
+--# rows
+select * from json_to_record('{"c5": 5, "u5": 0, "c3": 3, "u3": 0, "c9": 9, "u9": 0, "c1": 1, "u1": 0, "c0": 0, "u0": 0, "c11": 11, "u11": 0, "c2": 2, "u2": 0, "c4": 4, "u4": 0, "c10": 10, "u10": 0, "c6": 6, "u6": 0, "c8": 8, "u8": 0, "c7": 7, "u7": 0}') x(c0 int, c1 int, c2 int, c3 int, c4 int, c5 int, c6 int, c7 int, c8 int, c9 int, c10 int, c11 int)
+--# rows
+select count(*), sum(a), max(b) from json_to_recordset((select ('[' || string_agg('{"b": "' || g || '", "a": ' || g || '}', ',') || ']')::json from generate_series(1, 3000) g)) x(a int, b varchar(4))
