@@ -8,7 +8,7 @@ use std::task::{Context, Poll, Waker};
 
 use pscale_catalog::{Snapshot, key};
 use pscale_exec::interrupt::Reason;
-use pscale_exec::memory::{MemoryBudget, Reservation};
+use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{KeyEnd, RowCursor, TableSource};
 use pscale_exec::plan::{IndexRef, TableRef};
 use pscale_exec::types::Datum;
@@ -66,9 +66,11 @@ pub(crate) struct Reader {
     /// A row at that view that is here already.
     pub(crate) ahead: Option<Arc<Ahead>>,
     pub(crate) db: u64,
-    /// Where its tables are, and what pays for rows on their way from another node; none if all
+    /// Where its tables are; none if all
     /// are in the transaction's own group.
-    pub(crate) places: Option<(Arc<Snapshot>, MemoryBudget)>,
+    pub(crate) places: Option<Arc<Snapshot>>,
+    /// What pays for the rows it holds.
+    pub(crate) budget: MemoryBudget,
     /// What [`CHANGED_ROW`] or [`WRITTEN_ROWS`] stands for.
     pub(crate) rows: Arc<Written>,
 }
@@ -76,7 +78,7 @@ pub(crate) struct Reader {
 impl Reader {
     /// The group of `table`, unless all are in the transaction's own.
     fn group_of(&self, table: &TableRef) -> Result<Option<u64>> {
-        let Some((c, _)) = &self.places else {
+        let Some(c) = &self.places else {
             return Ok(None);
         };
         let table = u32::try_from(table.id).ok().and_then(|id| c.by_id(id));
@@ -93,18 +95,15 @@ impl Reader {
     }
 
     fn chunks(&self, table: &TableRef, range: key::KeyRange, rest: Option<Keys>) -> Result<Chunks> {
+        // Rows on their way from another node, if any may be.
+        let held = self.places.as_ref().map(|_| self.budget.reservation());
         Ok(Chunks::new(
             self.rows_of(table)?,
             self.view,
             range,
-            self.held(),
+            held,
             rest,
         ))
-    }
-
-    /// What pays for rows on their way from another node, if any may be.
-    fn held(&self) -> Option<Reservation> {
-        (self.places.as_ref()).map(|(_, budget)| budget.reservation())
     }
 
     fn prefix(&self, table: &TableRef, index: u64) -> Vec<u8> {
@@ -155,14 +154,14 @@ impl TableSource for Reader {
             false => keys.next().map(key::all),
         };
         let Some(first) = first else {
-            let found = Found::new(self.rows_of(table)?, self.view, self.held());
+            let found = Found::new(self.rows_of(table)?, self.view, self.budget.reservation());
             return Ok(Box::new(Gets::new(keys, found)));
         };
         let chunks = self.chunks(table, first, Some(keys))?;
         if index.id == 0 {
             return Ok(Box::new(Rows(chunks)));
         }
-        Ok(Box::new(Indexed::new(chunks)))
+        Ok(Box::new(Indexed::new(chunks, self.budget.reservation())))
     }
 
     fn range(
@@ -178,7 +177,7 @@ impl TableSource for Reader {
         if index.id == 0 {
             return Ok(Box::new(Rows(chunks)));
         }
-        Ok(Box::new(Indexed::new(chunks)))
+        Ok(Box::new(Indexed::new(chunks, self.budget.reservation())))
     }
 }
 

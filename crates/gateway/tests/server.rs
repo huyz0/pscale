@@ -174,9 +174,12 @@ fn a_suspended_portal_holds_no_page_of_the_cache() {
     let (store, cell) = server::over_cell(settings);
     let server = server::start_on(store, Settings::default());
     let mut c = login(&server, "o").unwrap();
-    c.query("create table t (a int primary key, b text)");
+    c.query("create table t (a int primary key, b text, c int)");
+    c.query("create index on t (c)");
     let long = "x".repeat(200);
-    let rows: Vec<String> = (0..3_000).map(|i| format!("({i},'{i}{long}')")).collect();
+    let rows: Vec<String> = (0..3_000)
+        .map(|i| format!("({i},'{i}{long}',{i})"))
+        .collect();
     c.query(&format!("insert into t values {}", rows.join(",")));
     let cache = &cell.caches[0];
     let until = Instant::now() + Duration::from_secs(20);
@@ -184,9 +187,18 @@ fn a_suspended_portal_holds_no_page_of_the_cache() {
         assert!(Instant::now() < until, "no file was written");
         std::thread::sleep(Duration::from_millis(5));
     }
-    for sql in [
-        "select a, b from t",
-        "select x.a, y.b from t x join t y on x.a = y.a where x.a >= 0 limit 2900",
+    let some: Vec<String> = (0..2_900).map(|i| i.to_string()).collect();
+    for (sql, n) in [
+        ("select a, b from t", 3_000),
+        (
+            "select x.a, y.b from t x join t y on x.a = y.a where x.a >= 0 limit 2900",
+            2_900,
+        ),
+        ("select a, b from t order by c limit 2900", 2_900),
+        (
+            &format!("select a, b from t where a in ({})", some.join(",")),
+            2_900,
+        ),
     ] {
         c.query("begin");
         c.send(b'P', &[b"\0", sql.as_bytes(), b"\0\0\0"].concat());
@@ -218,13 +230,55 @@ fn a_suspended_portal_holds_no_page_of_the_cache() {
             .chain(&rest)
             .filter(|l| l.starts_with("row "))
             .collect();
-        let n = if sql.contains("limit") { 2_900 } else { 3_000 };
         assert_eq!(got.len(), n, "{sql}");
         assert!(
             (0..n).all(|i| *got[i] == format!("row {i} | {i}{long}")),
             "{sql}"
         );
         c.query("commit");
+    }
+}
+
+/// AC-269: how many rows are read for one that is wanted, told by what the cache has after it: each
+/// row lies in a block of its own.
+#[test]
+fn an_index_scan_reads_few_rows_that_nobody_wants() {
+    let mut settings = pscale_store::Settings::default();
+    settings.txn.fold_bytes = 64 << 10;
+    let (store, cell) = server::over_cell(settings);
+    let server = server::start_on(store, Settings::default());
+    let mut c = login(&server, "o").unwrap();
+    c.query("create table t (a int primary key, b text, c int)");
+    c.query("create index on t (c)");
+    let long = "x".repeat(40_000);
+    for i in 0..100 {
+        c.query(&format!(
+            "insert into t values ({i},'{long}',{})",
+            i * 37 % 100
+        ));
+    }
+    // The last rows may be in memory only.
+    c.query("create table u (a int primary key, b text)");
+    c.query(&format!("insert into u values (1,'{long}{long}{long}')"));
+    let cache = &cell.caches[0];
+    let until = Instant::now() + Duration::from_secs(20);
+    let mut blocks = |sql: &str, rows: usize| {
+        (0..100_000).for_each(|db| _ = cache.revoke(db));
+        let before = cache.stats().page_bytes;
+        let got = c.query(sql);
+        let got = got.iter().filter(|l| l.starts_with("row ")).count();
+        assert_eq!(got, rows, "{sql}");
+        cache.stats().page_bytes.saturating_sub(before) / 40_000
+    };
+    let all = "select length(b) from t order by c";
+    while blocks(all, 100) < 100 {
+        assert!(Instant::now() < until, "{} blocks", blocks(all, 100));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // Some room for the scan of the index, and for the parts of a file that tell where rows are.
+    for limit in [1, 3, 6] {
+        let n = blocks(&format!("{all} limit {limit}"), limit);
+        assert!((limit..limit + 4).contains(&(n as usize)), "{limit}: {n}");
     }
 }
 

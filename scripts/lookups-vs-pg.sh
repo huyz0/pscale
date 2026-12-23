@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Index scans and joins by key through the server, against Postgres 17 on this machine: the CPU
+# time and the wall time of a query, one session, everything warm, the best of some rounds that
+# take turns.
+#
+#   scripts/lookups-vs-pg.sh [rounds] [name=binary ..]
+#   PSCALE_ROWS=memory scripts/lookups-vs-pg.sh        without an object store: no files
+#
+# With no binary it builds this tree's as shipped (some six minutes on four cores); two of them, of
+# before and after a change, are compared in one run. A million rows of 100 bytes lie in files of
+# scripts/gcs-emulator.py, but for the last few megabytes. By hand, not a gate: numbers of a shared
+# machine are provisional.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+rounds="${1:-3}"
+shift || true
+if (($# == 0)); then
+  cargo build -q --profile dist -p pscale-node
+  set -- pscale=./target/dist/pscale
+fi
+bin="$(scripts/pg17.sh 2>/dev/null)"
+
+tmp="$(mktemp -d /var/tmp/pscale-lookups.XXXXXX)"
+chmod 755 "$tmp"
+pids=()
+stop() {
+  kill "${pids[@]}" 2>/dev/null || true
+  sleep 1
+  rm -rf "$tmp"
+}
+trap stop EXIT
+
+declare -A pid port
+names=(postgres)
+as=(env)
+mkdir "$tmp/postgres"
+if [[ "$(id -u)" == 0 ]]; then
+  as=(setpriv --reuid=nobody --regid="$(id -g nobody)" --clear-groups)
+  chown nobody "$tmp/postgres"
+fi
+"${as[@]}" "$bin/initdb" -D "$tmp/postgres" -U postgres -A trust --locale=C.UTF-8 -E UTF8 >/dev/null
+"${as[@]}" "$bin/postgres" -D "$tmp/postgres" -p 6500 -k '' -c shared_buffers=1GB -c jit=off \
+  -c max_parallel_workers_per_gather=0 >"$tmp/postgres.log" 2>&1 &
+pid[postgres]=$! port[postgres]=6500
+pids+=($!)
+
+if [[ "${PSCALE_ROWS:-files}" == files ]]; then
+  python3 scripts/gcs-emulator.py --port 14499 "${@%%=*}" >/dev/null 2>&1 &
+  pids+=($!)
+  export STORAGE_EMULATOR_HOST=http://127.0.0.1:14499 NO_PROXY=127.0.0.1,localhost
+  sleep 1
+fi
+next=6501
+for server in "$@"; do
+  name="${server%%=*}" files=()
+  [[ "${PSCALE_ROWS:-files}" != files ]] || files=(--store "gs://$name" --data-memory 128)
+  PSCALE_PASSWORD=secret "${server#*=}" --data "$tmp/$name" --listen "127.0.0.1:$next" \
+    --cache-memory 1024 "${files[@]}" >"$tmp/$name.log" 2>&1 &
+  pid[$name]=$! port[$name]=$next
+  pids+=($!)
+  names+=("$name")
+  next=$((next + 1))
+done
+sleep 4
+
+q() {
+  PGPASSWORD=secret psql -h 127.0.0.1 -p "${port[$1]}" -U postgres -X -q -At -v ON_ERROR_STOP=1 "${@:2}"
+}
+# Memory may be full until files are written.
+retry() {
+  local n
+  for n in $(seq 60); do
+    ! q "$@" 2>"$tmp/refused" || return 0
+    sleep 1
+  done
+  cat "$tmp/refused" >&2
+  return 1
+}
+for n in "${names[@]}"; do
+  q "$n" -c "create table big (id int primary key, c int, pad text)" -c "create table small (k int)"
+  for i in $(seq 0 9); do
+    retry "$n" -c "insert into big select g, (g::bigint * 7919 % 1000000)::int, repeat('x', 80)
+      from generate_series($((i * 100000)), $((i * 100000 + 99999))) g"
+  done
+  retry "$n" -c "create index on big (c)"
+  retry "$n" -c "insert into small select (g::bigint * 611953 % 1000000)::int from generate_series(1, 1000) g"
+done
+q postgres -c "vacuum analyze"
+sleep 12
+
+# A name, how often it runs, and the query: X is a random key, L a hundred of them.
+queries=(
+  "join_pk 300 select sum(length(pad)) from small s join big b on b.id = s.k"
+  "join_index 300 select sum(length(pad)) from small s join big b on b.c = s.k"
+  "index_range 300 select sum(length(pad)) from big where c between X and X + 1999"
+  "index_limit 3000 select id, pad from big where c >= X order by c limit 100"
+  "index_one 3000 select id, pad from big where c >= X order by c limit 1"
+  "in_100 3000 select sum(length(pad)) from big where id in (L)"
+)
+for query in "${queries[@]}"; do
+  read -r name count sql <<<"$query"
+  awk -v n="$count" -v sql="$sql" 'BEGIN {
+    srand(5); print "\\o /dev/null"
+    for (i = 0; i < n; i++) {
+      s = sql; gsub(/X/, int(rand() * 990000), s)
+      if (s ~ /\(L\)/) {
+        l = int(rand() * 1000000)
+        for (k = 1; k < 100; k++) l = l "," int(rand() * 1000000)
+        sub(/\(L\)/, "(" l ")", s)
+      }
+      print s ";"
+    }
+  }' >"$tmp/$name.sql"
+done
+
+# Nanoseconds of CPU: of the process, its ended threads too, or of the last backend, which tells its
+# own before it ends.
+spent() { awk '{ print ($14 + $15) * 10000000 }' "/proc/$1/stat"; }
+cat >"$tmp/backend.sql" <<EOF
+\\o
+\\set cpu \`cut -d' ' -f1 /proc/\$(pgrep -n -P ${pid[postgres]} -f 127.0.0.1)/schedstat\`
+\\echo :cpu
+EOF
+for _ in $(seq "$rounds"); do
+  for query in "${queries[@]}"; do
+    read -r name count _ <<<"$query"
+    for n in "${names[@]}"; do
+      from="$(date +%s%N)"
+      if [[ "$n" == postgres ]]; then
+        cpu="$(q "$n" -f "$tmp/$name.sql" -f "$tmp/backend.sql" | tail -1)"
+      else
+        before="$(spent "${pid[$n]}")"
+        q "$n" -f "$tmp/$name.sql"
+        cpu=$(($(spent "${pid[$n]}") - before))
+      fi
+      echo "$name $n $((cpu / count / 1000)) $((($(date +%s%N) - from) / count / 1000))"
+    done
+  done
+done | sort | awk '
+  { k = $1 " " $2; if (!(k in cpu)) { cpu[k] = $3; wall[k] = $4 } }
+  $3 < cpu[k] { cpu[k] = $3 }
+  $4 < wall[k] { wall[k] = $4 }
+  END { for (k in cpu) { split(k, n, " "); printf "%-12s %-10s cpu_us %6d wall_us %6d\n", n[1], n[2], cpu[k], wall[k] } }
+' | sort

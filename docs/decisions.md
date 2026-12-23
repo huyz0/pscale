@@ -3573,7 +3573,7 @@ lookups. Should they overlap, and at which layer?
   and holds 2.5 MiB of blocks of one file, 8 MiB of all, and gives 2 MiB of rows, or one block and one row if they are longer: it
   answers for the first of its keys, and the caller asks again for the others.
 - **Batches grow:** 8 keys, 32, then 64, as a cursor does not know when its reader stops. If a `LIMIT` says how many rows it wants, that is the
-  first batch. Long rows make it smaller.
+  first batch. Long rows make it smaller. What a batch holds, with the pages its rows lie in, is reserved from the statement's memory.
 - **What is at hand is settled first,** the newest file before the others. Then the keys that need a read ask all files
   that may have them at once, as one cold lookup does. So a cold key costs the others no request, and a cold batch keeps to three rounds.
 - **Another node gets the keys in one message** and answers with the rows in one, so its reads are together too.
@@ -3582,7 +3582,8 @@ lookups. Should they overlap, and at which layer?
 - **No switch.** No measured shape of row got slower.
 
 **Evidence** (`[code]`, provisional): 1.4 to 2.5 times as fast as one by one over six shapes of row, 2.6 to 5.3 times Postgres's nested loop
-over its primary key; 60 cold keys took 3 GETs, and 23 or 68 one by one ([numbers](milestones/M2/speed/numbers.md)).
+over its primary key; 60 cold keys took 3 GETs, and 23 or 68 one by one.
+Through the server a range of an index took 0.54 of its CPU time before, a join by primary key 0.69; rows in memory cost the same as before ([numbers](milestones/M2/speed/numbers.md)).
 
 **Not chosen**
 - *Coroutines, one lookup each, resumed in turn:* the same overlap, but with a future's state for each key and a switch at each
@@ -3591,5 +3592,7 @@ over its primary key; 60 cold keys took 3 GETs, and 23 or 68 one by one ([number
 - *Sorting the keys of an index scan:* neighbours would share blocks, but rows must come in the index's order. A bitmap scan, as
   Postgres has, is the planner's to choose.
 
-**Reopen if:** lookups in a secondary index, each still a scan of its own, are the largest part of joins; or an executor that takes batches of rows
+**Open:** a join to a secondary index is at half of Postgres's speed, as each key is still a scan of the index of its own.
+
+**Reopen if:** an executor that takes batches of rows
 could use more than 64 at once.

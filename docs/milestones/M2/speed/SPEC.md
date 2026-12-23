@@ -62,7 +62,7 @@ else here has a measured downside, so nothing else has a switch.
   that have a bound in bytes, on another node too. A key that needs a read makes no other key ask more files.
 - AC-269: A join by key and a scan of an index look their rows up together and give them in the order they had. The first
   batch is 8 keys, or the rows that a `LIMIT` wants, and one of long rows is smaller. A suspended portal holds no page of theirs.
-  Per row, both cost less than before.
+  Per row, both cost less than before where rows lie in files, and no more where all are in memory.
 
 ## Performance budget
 
@@ -94,5 +94,5 @@ request tests of bucket and store over the changed scans, allocation counts, the
 
 ## Out of scope
 
-- Looking up many keys of a secondary index together: each is still a scan of its own.
+- Looking up many keys of a secondary index together: each is still a scan of its own, slower than Postgres's.
 - Settings of block size or codec by table.

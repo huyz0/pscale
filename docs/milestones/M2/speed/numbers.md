@@ -58,6 +58,23 @@ minimum of four rounds. `keys` are sorted, as a join asks for them; `index` are 
 
 The Postgres numbers are those of the table above, measured on another day.
 
+Through the server, `scripts/lookups-vs-pg.sh 3 before=.. after=..`: a million rows of 100 bytes, CPU time of a query in
+microseconds, best of three. Before is the server without batches.
+
+| Query | Postgres | Before | Now | Now against Postgres |
+|---|---|---|---|---|
+| 1,000 keys joined to the primary key | 2,253 | 1,800 | 1,233 | 1.8x |
+| 1,000 keys joined to an index | 2,241 | 5,333 | 4,566 | 0.5x |
+| 2,000 rows of an index range | 3,172 | 3,333 | 1,800 | 1.8x |
+| the first 100 rows of an index range | 175 | 223 | 143 | 1.2x |
+| the first row | 58 | 40 | 40 | 1.5x |
+| `IN` with 100 primary keys | 419 | 220 | 143 | 2.9x |
+
+- A join to an index that is not the primary key is slower than Postgres's: each key is a scan of the index of its
+  own, and only the rows are looked up together. The keys of an index need the same batches; that is the next step.
+- With all rows in memory (`PSCALE_ROWS=memory`) the times are those of before, within 5%: the memtable is a tree
+  that is walked key by key.
+
 ## Reads of a bucket
 
 `crates/bucket/benches/shapes.rs`, nanoseconds a row, minimum of two or three rounds.

@@ -169,7 +169,7 @@ impl Chunk {
     }
 
     /// Bytes of its rows, wherever they lie, and of those not taken yet.
-    pub(crate) fn bytes(&self) -> usize {
+    pub fn bytes(&self) -> usize {
         self.data.len() + self.lent
     }
 

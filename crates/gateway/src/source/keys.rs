@@ -2,6 +2,7 @@
 
 use pscale_catalog::entry::row_of_entry;
 use pscale_catalog::key;
+use pscale_exec::memory::Reservation;
 use pscale_exec::ops::RowCursor;
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
@@ -118,8 +119,8 @@ pub(super) struct Indexed {
 }
 
 impl Indexed {
-    pub(super) fn new(entries: Chunks) -> Self {
-        let found = Found::new(entries.rows.clone(), entries.view, entries.another());
+    pub(super) fn new(entries: Chunks, held: Reservation) -> Self {
+        let found = Found::new(entries.rows.clone(), entries.view, held);
         Indexed {
             entries,
             keys: Vec::new(),
@@ -187,7 +188,7 @@ impl RowCursor for Indexed {
         let parts = self.entries.split()?;
         Ok(parts
             .into_iter()
-            .map(|c| Box::new(Indexed::new(c)) as Cursor)
+            .map(|c| Box::new(Indexed::new(c, self.found.another())) as Cursor)
             .collect())
     }
 }

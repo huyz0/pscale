@@ -3,7 +3,7 @@
 use pscale_bucket::Found;
 use pscale_txn::{Base, Engine, Memory, Step, TxnId, View};
 
-use crate::chunk::Row;
+use crate::chunk::{CHUNK_BYTES, Row};
 use crate::merge::is_known;
 use crate::txn::Txn;
 use crate::wait::Waits;
@@ -28,11 +28,13 @@ struct Held {
 
 impl Held {
     /// Looks at the keys in memory with `read`, which answers `None` for one that has to wait.
-    /// Stops early at one that needs other files than those before it, and once the rows are many.
+    /// Stops early at one that needs other files than those before it, and once the rows are many
+    /// bytes: a scan's chunk of them if others are `waiting` for the lock.
     fn look<E>(
         &mut self,
         keys: &[&[u8]],
         chunk: &mut Chunk,
+        waiting: impl Fn() -> bool,
         mut read: impl FnMut(&[u8], &mut dyn FnMut(&[u8]) -> Row) -> Result<Memory<Option<Row>>, E>,
     ) -> Result<Memory<()>, E> {
         chunk.restart();
@@ -53,7 +55,8 @@ impl Held {
                 }
             };
             self.rows.push(row);
-            if chunk.bytes() >= ANSWER_BYTES {
+            let bytes = chunk.bytes();
+            if bytes >= ANSWER_BYTES || bytes >= CHUNK_BYTES && waiting() {
                 break;
             }
         }
@@ -83,8 +86,9 @@ impl Txn {
             return Ok(1);
         }
         let mut held = Held::default();
+        let waiting = || self.store.is_asked();
         let shared = self.beside(|e, id| {
-            let looked = held.look(keys, chunk, |key, row| {
+            let looked = held.look(keys, chunk, waiting, |key, row| {
                 let v = e.shared_read(id, view, key).ok_or(())?;
                 Ok::<_, ()>(v.map(|v| v.map(row)))
             });
@@ -92,7 +96,7 @@ impl Txn {
         });
         if shared.is_none() {
             let look = |e: &mut Engine, id: TxnId| {
-                let looked = held.look(keys, chunk, |key, row| {
+                let looked = held.look(keys, chunk, waiting, |key, row| {
                     match e.read_at(id, view, key).map_err(Err)? {
                         Step::Done(v) => Ok(v.map(|v| v.map(row))),
                         Step::Wait(n) => Err(Ok(n)),
