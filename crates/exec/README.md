@@ -28,11 +28,12 @@ The vectorized executor (OQ-53): what a planned query runs on.
   compared with the row call by `func/tests.rs` and with Postgres by `tests/func_oracle.rs`.
 - `sets`: the functions that give rows (`generate_series`, `unnest`, ..), each filling columns some rows at
   a time; `ops::expand` runs them for each row of its input, several in step.
-- `row`: the row value a table stores (null bitmap, then little-endian values) and its decoder,
-  which appends only the wanted columns to a batch with no per-row allocation.
+- `row`: the row value a table stores (null bitmap, then little-endian values) and what reads it (OQ-73): `Block`
+  takes a batch of rows and reads them a column at a time, `Late` reads the columns of a filter first and the others
+  of the rows it keeps, `Decoder` reads one row.
 - `ops`: pull operators, each filling the caller's batch and reusing its buffers: `VALUES`, scan
-  (every row, an index's range or one primary key; decode, filter, project), filter, project, sort (a first key of eight bytes, or its first eight, stable; top-N with a
-  cut-off when a constant `LIMIT` sits on it), `LIMIT`/`OFFSET` and `HashAggregate` (keys hashed a
+  (every row, an index's range or one primary key; decode, filter, project), filter, project, sort (a first key of eight bytes, or its first eight, stable; top-N under a `LIMIT`,
+  with a cut-off that the scan below is told, `ops::cut`), hash and nested loop joins (`NOT IN` is a kind of its own), `LIMIT`/`OFFSET` and `HashAggregate` (keys hashed a
   column at a time into an open-addressing group table, aggregate states in per-group vectors
   updated a batch at a time; `array_agg`, `string_agg` and any with an `ORDER BY` keep their rows as
   columns, sort them once and deal them to the groups; those `WITHIN GROUP` select or count in each
@@ -70,6 +71,9 @@ Benchmarks: `cargo bench -p pscale-exec --bench kernels` (time per row, allocati
 scan, filter and project pipeline). `scripts/exec-vs-pg.sh` times the same queries on Postgres 17.
 `--bench funcs` times functions, `--bench patterns` those of regular
 expressions, and `scripts/exec-funcs-vs-pg.sh` the same calls on Postgres 17.
+
+`cargo bench -p pscale-sql --bench shapes` runs some 180 statements over many shapes of data;
+`scripts/shapes-vs-pg.sh` compares them with Postgres 17.
 
 A query keeps the last 32 regular expressions it met (`src/scalar/patterns.rs`), on its memory budget.
 
