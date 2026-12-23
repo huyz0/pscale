@@ -53,6 +53,7 @@ fn run(init: Vec<InitValue>, root: PhysicalPlan, params: &[Datum]) -> (Run, Sess
         session: None,
         budget: s.budget.clone(),
         interrupt: Some(Arc::clone(&s.interrupt)),
+        helpers: None,
     };
     let r = Run::new(
         Arc::new(Ready::new(Query { init, root })),
@@ -222,6 +223,7 @@ fn an_interrupt_stops_an_operator_that_is_still_reading() {
             session: None,
             budget: MemoryBudget::new(1 << 30),
             interrupt: Some(Arc::clone(&interrupt)),
+            helpers: None,
         };
         let source = Cancels {
             interrupt,
@@ -298,6 +300,7 @@ fn a_ready_plan_runs_again_and_again() {
         session: None,
         budget: MemoryBudget::new(1 << 20),
         interrupt: None,
+        helpers: None,
     };
     let query = |root| {
         let init = vec![];
@@ -346,6 +349,7 @@ fn a_batch_too_large_for_the_budget_is_split() {
             session: None,
             budget: budget.clone(),
             interrupt: None,
+            helpers: None,
         };
         let q = Arc::new(Ready::new(Query { init: vec![], root }));
         let mut r = Run::new(q, settings, Arc::new(MemSource::new())).unwrap();

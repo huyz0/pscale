@@ -14,15 +14,39 @@ use crate::scalar::ops::cmp;
 use crate::types::Datum;
 
 /// Tables of encoded rows.
-#[derive(Default)]
 pub struct MemSource {
     tables: BTreeMap<u64, Arc<Vec<Vec<u8>>>>,
+    part: usize,
+}
+
+impl Default for MemSource {
+    fn default() -> MemSource {
+        MemSource {
+            tables: BTreeMap::new(),
+            part: 16 << 10,
+        }
+    }
 }
 
 impl MemSource {
     /// No tables.
     pub fn new() -> MemSource {
         MemSource::default()
+    }
+
+    /// Scans are cut into parts of `rows` rows.
+    pub fn with_parts(mut self, rows: usize) -> MemSource {
+        self.part = rows;
+        self
+    }
+
+    fn cursor(&self, rows: Arc<Vec<Vec<u8>>>) -> Box<dyn RowCursor + Send> {
+        Box::new(Cursor {
+            end: rows.len(),
+            rows,
+            at: 0,
+            part: self.part,
+        })
     }
 
     /// Adds `rows` to `table`, encoded under its columns.
@@ -88,20 +112,37 @@ fn compare(a: &[Datum], b: &[Datum]) -> Ordering {
 struct Cursor {
     rows: Arc<Vec<Vec<u8>>>,
     at: usize,
+    end: usize,
+    part: usize,
 }
 
 impl RowCursor for Cursor {
     fn next_row(&mut self) -> Result<Option<&[u8]>> {
-        let r = self.rows.get(self.at).map(Vec::as_slice);
+        let r = self.rows[..self.end].get(self.at).map(Vec::as_slice);
         self.at += 1;
         Ok(r)
+    }
+
+    fn split(&mut self) -> Result<Vec<Box<dyn RowCursor + Send>>> {
+        let end = self.end;
+        self.end = self.at.min(end);
+        let starts = (self.end..end).step_by(self.part);
+        let part = |at: usize| {
+            Box::new(Cursor {
+                rows: Arc::clone(&self.rows),
+                at,
+                end: end.min(at + self.part),
+                part: self.part,
+            }) as Box<dyn RowCursor + Send>
+        };
+        Ok(starts.map(part).collect())
     }
 }
 
 impl TableSource for MemSource {
     fn scan(&self, table: &TableRef) -> Result<Box<dyn RowCursor + Send>> {
         let rows = Arc::clone(self.rows(table)?);
-        Ok(Box::new(Cursor { rows, at: 0 }))
+        Ok(self.cursor(rows))
     }
 
     fn get(&self, table: &TableRef, key: &[Datum], row: &mut Vec<u8>) -> Result<bool> {
@@ -132,6 +173,6 @@ impl TableSource for MemSource {
             inside(k, lo, Ordering::Greater) && inside(k, hi, Ordering::Less)
         })?;
         let rows = Arc::new(rows);
-        Ok(Box::new(Cursor { rows, at: 0 }))
+        Ok(self.cursor(rows))
     }
 }

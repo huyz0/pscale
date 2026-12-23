@@ -23,6 +23,8 @@ pub struct Chunk {
     at: At,
     /// The scan goes on over memory and files together.
     pub(crate) merge: Option<Box<Merge>>,
+    /// The scan is sure to go to its end.
+    pub(crate) whole: bool,
 }
 
 /// Where the scan stands.
@@ -39,6 +41,26 @@ impl Chunk {
     /// An empty chunk, at the start of a scan.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The same for a scan sure to go to its end, a part of a larger one: it reads files in
+    /// their largest pieces from the start.
+    pub fn whole() -> Self {
+        Self {
+            whole: true,
+            ..Self::default()
+        }
+    }
+
+    /// The last key of a scan with rows after these ([`Chunk::more`]).
+    pub fn last(&self) -> Option<&[u8]> {
+        self.after()
+    }
+
+    /// Ends the scan with the rows held: what follows is read by others.
+    pub fn end(&mut self) {
+        self.at = At::End;
+        self.merge = None;
     }
 
     /// Rows held.
@@ -119,10 +141,15 @@ impl Chunk {
 /// What a scan calls per row.
 type Visit<'a> = &'a mut dyn FnMut(&[u8], &[u8]) -> ControlFlow<()>;
 
-/// Fills `chunk` from `scan`, which starts at the bound it is given.
+/// Rows between two looks at whether others wait: some microseconds.
+const LOOK_ROWS: usize = 32;
+
+/// Fills `chunk` from `scan`, which starts at the bound it is given; a few rows are enough once
+/// others are `waiting`.
 pub(crate) fn fill<E>(
     chunk: &mut Chunk,
     start: Bound<&[u8]>,
+    waiting: impl Fn() -> bool,
     scan: impl FnOnce(Bound<&[u8]>, Visit<'_>) -> Result<Step<Memory<()>>, E>,
 ) -> Result<Step<Memory<()>>, E> {
     chunk.clear();
@@ -134,7 +161,8 @@ pub(crate) fn fill<E>(
     let from = after.as_deref().map_or(start, Bound::Excluded);
     let mut full = false;
     let step = scan(from, &mut |k, v| {
-        if chunk.push(k, v) {
+        let more = chunk.push(k, v);
+        if more && !(chunk.len().is_multiple_of(LOOK_ROWS) && waiting()) {
             ControlFlow::Continue(())
         } else {
             full = true;

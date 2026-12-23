@@ -22,9 +22,10 @@ pub(crate) struct Merge {
 }
 
 impl Merge {
-    pub(crate) fn new(range: KeyRange, view: View) -> Self {
+    pub(crate) fn new(range: KeyRange, view: View, whole: bool) -> Self {
+        let scan = MergeScan::new(range, view.ts());
         Self {
-            scan: MergeScan::new(range, view.ts()),
+            scan: if whole { scan.whole() } else { scan },
             taken: false,
             files: None,
             replaced: Replaced::default(),
@@ -116,8 +117,7 @@ impl Txn {
                     files: None,
                     ..
                 }) => {
-                    let loaded = self.store.load(bucket).await;
-                    self.checked(loaded)?;
+                    self.store.load(bucket).await?;
                 }
                 answer => return Ok(answer),
             }
@@ -129,15 +129,7 @@ impl Txn {
         let files = base.files.as_ref().expect("asked until they are known");
         let bucket = self.store.files().of(base.bucket);
         let got = bucket.get(files, key, base.ts).await;
-        self.checked(got.map_err(|e| StoreError::from(&e)))
-    }
-
-    /// Fails the statement if a file failed it: the engine knows nothing of that.
-    fn checked<T>(&self, r: Result<T, StoreError>) -> Result<T, StoreError> {
-        if r.is_err() {
-            let _ = self.fail_statement();
-        }
-        r
+        got.map_err(|e| StoreError::from(&e))
     }
 
     /// The next rows of a scan whose range has files; `noted` for SSI to know of them.
@@ -153,7 +145,7 @@ impl Txn {
         let from = from.as_deref().map_or(start, Bound::Excluded);
         // Out of the chunk while it runs: a scan given up halfway goes on after the last chunk.
         let m = chunk.merge.take();
-        let mut m = m.unwrap_or_else(|| Box::new(Merge::new(range(from, end), view)));
+        let mut m = m.unwrap_or_else(|| Box::new(Merge::new(range(from, end), view, chunk.whole)));
         let full = self.fill_from(&mut m, view, chunk).await?;
         if noted {
             let end = match full {
@@ -207,7 +199,7 @@ impl Txn {
                 };
                 let files = m.files.clone().filter(|_| is_gone(&e));
                 let failed = StoreError::from(&FoldError::Sst(e));
-                let files = self.checked(files.ok_or(failed))?;
+                let files = files.ok_or(failed)?;
                 // The leader may show newer files by now: only if not is it for others to say.
                 m.scan.retake();
                 self.ask(Waits::Commit, |e, id| m.take(e, id, view)).await?;
@@ -216,7 +208,7 @@ impl Txn {
                 }
                 let bucket = self.store.files().of(files.manifest().bucket);
                 let new = bucket.replace(&files, m.scan.ts(), &mut m.replaced).await;
-                self.checked(new.map_err(|e| StoreError::from(&e)))?;
+                new.map_err(|e| StoreError::from(&e))?;
                 m.scan.retake();
                 m.taken = false;
                 break;

@@ -6,11 +6,14 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use std::{io, thread};
 
+use pscale_exec::ops::Pool;
 use pscale_gateway::Deadlines;
 use pscale_store::{Store, StoreError};
+use pscale_wire::{Watch, watched};
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, watch};
 
+use crate::cores;
 use crate::said::Said;
 
 /// A log tick, which is also how exact a `statement_timeout` is.
@@ -54,14 +57,17 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 pub(crate) fn tick(
     store: Store,
     deadlines: Arc<Deadlines>,
+    pool: Arc<Pool>,
     state: Arc<State>,
 ) -> io::Result<JoinHandle<()>> {
     let body = move || {
         let _watched = Watched(Arc::clone(&state));
         let start = Instant::now();
+        let elsewhere = cores::online().saturating_sub(pool.cores());
         while !state.stop.load(Ordering::Relaxed) {
             thread::sleep(TICK);
             deadlines.tick(start.elapsed());
+            pool.observe(cores::running(), elsewhere);
             if let Err(e) = store.tick()
                 && e == StoreError::Stopped
             {
@@ -75,9 +81,34 @@ pub(crate) fn tick(
         .spawn(body)
 }
 
+/// Tells `pool` which threads run sessions.
+pub(crate) fn watch(pool: &Arc<Pool>) -> Arc<Watch> {
+    let pool = Arc::clone(pool);
+    Arc::new(move |begins| if begins { pool.enter() } else { pool.leave() })
+}
+
+/// A thread that helps long queries while cores are idle, with the stack a session has.
+pub(crate) fn help(pool: Arc<Pool>, rt: Handle, state: Arc<State>) -> io::Result<JoinHandle<()>> {
+    let body = move || {
+        let _watched = Watched(state);
+        let _runtime = rt.enter();
+        cores::only_idle();
+        pool.run();
+    };
+    thread::Builder::new()
+        .name("pscale-help".into())
+        .stack_size(pscale_sql::STACK_BYTES)
+        .spawn(body)
+}
+
 /// A thread of its own writes files out and merges them: that takes a core for seconds, which no
 /// session is to wait for.
-pub(crate) fn maintain(store: Store, rt: Handle, state: Arc<State>) -> io::Result<JoinHandle<()>> {
+pub(crate) fn maintain(
+    store: Store,
+    rt: Handle,
+    state: Arc<State>,
+    watch: Arc<Watch>,
+) -> io::Result<JoinHandle<()>> {
     let body = move || {
         let _watched = Watched(Arc::clone(&state));
         let mut said = Said::default();
@@ -90,12 +121,12 @@ pub(crate) fn maintain(store: Store, rt: Handle, state: Arc<State>) -> io::Resul
             // Given up when the node stops: a merge may take minutes, and the next process does
             // it again.
             let mut halt = state.halt.subscribe();
-            let round = rt.block_on(async {
+            let round = rt.block_on(watched(&*watch, async {
                 tokio::select! {
                     r = store.maintain() => r,
                     _ = halt.wait_for(|h| *h) => Ok(()),
                 }
-            });
+            }));
             // A round that fails is tried again.
             if let Err(e) = round {
                 said.say(&format!("the object store: {e}"));
@@ -125,7 +156,10 @@ mod tests {
             settings.log.store.file_bytes = 64 << 10;
             let store = common::open_with(&disk, settings);
             let state = Arc::new(State::default());
-            let ticks = tick(store.clone(), Arc::default(), Arc::clone(&state)).unwrap();
+            let ticks = {
+                let pool = Arc::new(Pool::new(1, |wait| wait()));
+                tick(store.clone(), Arc::default(), pool, Arc::clone(&state)).unwrap()
+            };
             disk.0.lock().unwrap().full = true;
             let t = common::begin(&store, pscale_txn::Isolation::ReadCommitted);
             t.write(&common::key("a"), Some(&[0; 100_000])).unwrap();

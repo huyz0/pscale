@@ -9,6 +9,12 @@
 #   scripts/server-vs-pg.sh                     every workload
 #   scripts/server-vs-pg.sh select_pk 8         one workload, one number of clients
 #   PSCALE_CORES=separate scripts/server-vs-pg.sh select_pk 8
+#   scripts/server-vs-pg.sh mixed               one query on several cores (OQ-70)
+#
+# `mixed` runs a long query, with helpers and without, alone and among short statements: the
+# client has the last core and the servers the others, runs take turns, and each line is the
+# median of seven, or of 21 at full speed, where throughput varies most. It exits 1 if helpers
+# take over 5% of the short statements' throughput (the median of the pairs' ratios), or leave them a higher 99th percentile than Postgres's workers do.
 #
 # The client runs on the server's cores unless PSCALE_CORES=separate gives each half of them,
 # as when the application is on another machine. Transactions per second depend on it: on
@@ -27,10 +33,16 @@ load="$(cargo bench -q -p pscale-node --bench load --no-run --message-format jso
 [[ -x "$load" ]] || { echo "server-vs-pg.sh: no load client was built" >&2; exit 2; }
 
 server=() client=()
+cores="$(nproc)"
+[[ "${1:-}" != mixed ]] || PSCALE_CORES=mixed
 case "${PSCALE_CORES:-shared}" in
+mixed)
+  ((cores >= 3)) || { echo "server-vs-pg.sh: mixed needs three cores" >&2; exit 2; }
+  server=(taskset -c "0-$((cores - 2))")
+  client=(taskset -c "$((cores - 1))")
+  ;;
 shared) ;;
 separate)
-  cores="$(nproc)"
   ((cores >= 2)) || { echo "server-vs-pg.sh: separate cores need two" >&2; exit 2; }
   server=(taskset -c "0-$((cores / 2 - 1))")
   client=(taskset -c "$((cores / 2))-$((cores - 1))")
@@ -72,6 +84,49 @@ for _ in $(seq 100); do
 done
 "$load" 127.0.0.1:6432 "$pgpid" setup
 "$load" 127.0.0.1:6433 "$pscale" setup
+
+# <server> <workload> <clients> <each per second, 0 as fast as they can> <scans>: two lines,
+# without helpers and with one for each further core.
+mixed() {
+  local address=127.0.0.1:6433 pid="$pscale" helpers
+  [[ "$1" != postgres ]] || address=127.0.0.1:6432 pid="$pgpid"
+  : >"$tmp/0"
+  : >"$tmp/$((cores - 2))"
+  local runs=7
+  [[ "$4" != 0 || "$3" == 0 ]] || runs=21
+  for _ in $(seq "$runs"); do
+    for helpers in 0 $((cores - 2)); do
+      "${client[@]}" "$load" "$address" "$pid" mixed "$2" "$3" "$4" "$5" "$helpers" 2 >>"$tmp/$helpers"
+    done
+  done
+  for helpers in 0 $((cores - 2)); do
+    printf '%-9s %-10s %7s %6s %5s %7s' "$1" "$2" "$3" "$4" "$5" "$helpers"
+    for column in 2 3 4 5 6 7; do
+      printf ' %8s' "$(cut -d' ' -f"$column" "$tmp/$helpers" | sort -g | sed -n "$((runs / 2 + 1))p")"
+    done
+    printf '\n'
+  done | tee -a "$tmp/mixed"
+  [[ "$1" != pscale || "$3" == 0 ]] || paste -d' ' "$tmp/0" "$tmp/$((cores - 2))" |
+    awk '{ print $9 / $2 }' | sort -g | sed -n "$((runs / 2 + 1))p" >>"$tmp/ratios"
+}
+if [[ "${1:-}" == mixed ]]; then
+  printf '%-9s %-10s %7s %6s %5s %7s %8s %8s %8s %8s %8s %8s\n' \
+    server short clients each/s scans helpers tps p50_us p99_us p999_us scans/s cores
+  for s in pscale postgres; do
+    mixed "$s" select_pk 0 1 1
+    mixed "$s" select_pk 8 0 1
+    mixed "$s" select_pk 4 1000 1
+    mixed "$s" select_pk 4 250 1
+    mixed "$s" tpcb_like 4 100 1
+  done
+  echo "throughput of short statements with helpers, of that without: $(paste -sd' ' "$tmp/ratios")"
+  awk 'NF == 1 { slow += $1 < 0.95; next }
+    $3 == 0 { next }
+    $1 == "pscale" && $6 > 0 { p99[$2 $3 $4] = $9 }
+    $1 == "postgres" && $6 > 0 { slow += p99[$2 $3 $4] > $9 }
+    END { exit slow > 0 }' "$tmp/ratios" "$tmp/mixed"
+  exit
+fi
 
 # Workload and transactions, enough for a second or so of either server's CPU time.
 sizes=("select_pk 40000" "select_range 10000" "tpcb_like 4000" "insert_one 16000" "agg_scan 8"

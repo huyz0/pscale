@@ -1826,11 +1826,13 @@ name = "pscale-node"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "libc",
  "pscale-blob",
  "pscale-bucket",
  "pscale-cache",
  "pscale-catalog",
  "pscale-crypto",
+ "pscale-exec",
  "pscale-fold",
  "pscale-gateway",
  "pscale-logstore",

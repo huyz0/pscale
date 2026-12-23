@@ -19,5 +19,6 @@ catalog's key layout: the executor part runs it once the SQL part defines it.
 | [sql](sql/SPEC.md) | SQL parser, binder, planner and plan cache (OQ-52) | `pscale-sql` |
 | [exec](exec/SPEC.md) | Vectorized executor (OQ-53) | `pscale-exec` |
 | [server](server/SPEC.md) | First working single-node server (OQ-57) | `pscale-store`, `pscale-catalog`, `pscale-gateway`, `pscale-node` |
+| [parallel](parallel/SPEC.md) | One query on several cores (OQ-70) | `pscale-exec`, `pscale-store`, `pscale-gateway`, `pscale-node` |
 | [types](types/SPEC.md) | Built-in types and functions (OQ-66) | `pscale-exec`, `pscale-sql`, `pscale-catalog`, `pscale-gateway` |
 | [writes](writes/SPEC.md) | Cheaper inserts, updates and deletes (OQ-71) | `pscale-txn`, `pscale-store`, `pscale-gateway`, `pscale-bucket` |

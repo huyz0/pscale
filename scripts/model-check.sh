@@ -215,6 +215,14 @@ mutant CatalogDdl CatalogDdl.cfg SnapshotReads HideLater FALSE
 mutant CatalogDdl CatalogDdl.cfg NameOnce UniqueName FALSE
 mutant CatalogDdl CatalogDdl.cfg CachedIsCommitted VersionIsTs FALSE
 
+# One query's parts on several threads (OQ-70): the reader and two helpers,
+# four parts of two batches, two kept ahead; and that the query ends.
+tlc HelperJob model/HelperJob.cfg ok HelperJob
+mutant HelperJob HelperJob.cfg Bounded OnlyNext FALSE
+mutant HelperJob HelperJob.cfg Quiet Dismiss FALSE
+derive HelperJob.cfg "$work/told.cfg" TellOnLeave FALSE
+tlc HelperJob "$work/told.cfg" violated:property HelperJob-TellOnLeave=FALSE
+
 # Raft inside one configuration: five terms, two entries, two values, no
 # loss; long enough for an old-term entry to be overwritten.
 tlc MC_TxlogRecovery model/TxlogRaft.cfg ok TxlogRaft

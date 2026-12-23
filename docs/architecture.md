@@ -113,7 +113,7 @@ node runs all of them.
 │ txlog runtime (pinned, 1–2 cores): Raft I/O, ticks, leases, pscale-logstore on its own NVMe │
 │   namespace and io_uring queue                                                              │
 │ I/O runtime (Tokio): client sockets, S3, gossip, RPC; TLS handshakes on a bounded pool       │
-│ executor pool (pinned, morsels ≤ 1 ms; scans on a lower-priority queue, ≤ 25% of cores)       │
+│ statements on the I/O runtime's threads; helpers on idle cores for long ones (OQ-70)          │
 │ fold and compaction pool (capped by cores and NVMe bandwidth, token bucket)                  │
 ├──────────────────────────────────────────────────────────────────────────────────────────────┤
 │ GATEWAY      wire protocol (pgprox-proto), TLS, auth (SCRAM, JWT), session state, classify,   │
@@ -499,11 +499,11 @@ Detail in [test strategy](design/test-strategy.md). In short:
 | Reads in the client's AZ | zone replica memtable; ReadIndex(t) batched per group per ms; RC/RR reads of a read-write transaction too | p99 ≤ 2–4 ms (NFR-L2) |
 | Cold reads | directory entry carries the manifest and catalog-snapshot keys; ranged GETs; hedging capped | 3 rounds, ≤ 100 / 300 ms (NFR-L3), budget in §5.2 |
 | Hedging | at p95, token bucket ≤ 5% of GETs; off when the S3 503 rate > 1% or the GET queue is long | no retry amplification |
-| Scans | morsel executor on a lower-priority queue (≤ 25% of cores); coalesced 1–4 MiB ranges; zone maps | scan bytes metered per database |
+| Scans | parts of a scan on every idle core, given back within a batch (OQ-70); coalesced 1–4 MiB ranges; zone maps | scan bytes metered per database |
 | Many connections | a connection is a task; statement text interned per database; idle TLS buffers shrunk; shared TLS resumption keys per cell | ≥ 100k per node (NFR-S3) |
 | Per-group throughput | parallel apply by bucket; one `pscale-logstore` pipeline per node | ≥ 100k single-row commits/s per group (est., M3 measures) |
 | Large databases | buckets spread over groups; colocation; scatter-gather pushdown | ≥ 0.8× per group (NFR-S6) |
-| Tail latency in a shared process | morsels ≤ 1 ms; separate runtimes for txlog, I/O, execution and compaction; budgets | victim p99 ≤ 2× (NFR-T1) |
+| Tail latency in a shared process | a helper leaves after a batch (≤ 1 ms); separate threads for txlog, compaction and helpers; budgets | victim p99 ≤ 2× (NFR-T1) |
 
 ### 9.1 Regression
 

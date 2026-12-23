@@ -378,7 +378,10 @@ fn others_go_on_while_a_key_range_is_scanned() {
         c.query(&format!("insert into t values {}", rows.join(",")));
     }
     let mut other = login(&server);
-    c.send(b'Q', b"select * from t where id > 0 and n = -1\0");
+    c.send(
+        b'Q',
+        b"select * from t where id > 0 and n::text || id::text || n::text || id::text = 'x'\0",
+    );
     let mut turns = 0;
     while !c.answers(Duration::from_millis(1)) {
         assert_eq!(other.query("select 7")[1], "row 7");

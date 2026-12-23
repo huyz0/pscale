@@ -18,12 +18,15 @@
 #[cfg(test)]
 extern crate self as pscale_store;
 
+mod bell;
 mod chunk;
+mod cut;
 mod disk;
 mod error;
 mod files;
 mod group;
 mod keys;
+mod lock;
 mod locked;
 mod member;
 mod merge;
@@ -37,6 +40,7 @@ mod txn;
 mod waiter;
 
 pub use chunk::Chunk;
+pub use cut::{MAX_PARTS, PART_KEYS};
 pub use error::StoreError;
 pub use files::FileSettings;
 

@@ -3,6 +3,12 @@
 //!
 //!   load <address> <pid> setup | setup-small
 //!   load <address> <pid> <workload> <transactions> <clients>
+//!   load <address> <pid> mixed <workload> <clients> <per second> <scans> <helpers> <seconds>
+//!
+//! `mixed` is short statements among long ones: `clients` run the workload, each `per second`
+//! times or, with 0, one after another, while `scans` clients run `agg_scan` with up to
+//! `helpers` helpers. It prints the workload's transactions per second, their median, 99th and
+//! 99.9th percentile in microseconds, the scans per second and the server's CPU time in cores.
 //!
 //! The workloads are pgbench's with `-M prepared`, message for message: `Bind`, `Describe`,
 //! `Execute` and `Sync` a statement.
@@ -252,6 +258,102 @@ fn ticks(pid: u32) -> u64 {
     all.iter().sum()
 }
 
+/// Prepares the statements of workload `name`.
+fn parse(c: &mut Client, name: &str) {
+    let (_, sqls) = WORKLOADS.iter().find(|w| w.0 == name).expect("a workload");
+    for (i, sql) in sqls.iter().enumerate() {
+        c.send(b'P', format!("s{i}\0{sql}\0\0\0").as_bytes());
+        c.send(b'S', b"");
+        let end = c.until_ready();
+        assert!(end[0].starts_with("parse"), "{end:?}");
+    }
+}
+
+/// Short statements among long ones.
+struct Mixed<'a> {
+    name: &'a str,
+    clients: u64,
+    rate: f64,
+    scans: u64,
+    helpers: &'a str,
+    time: Duration,
+}
+
+impl Mixed<'_> {
+    /// When one client sent each statement, or was to, and had its answer.
+    fn short(&self, address: &str, who: u64, start: Instant) -> Vec<Duration> {
+        let mut c = login(address);
+        parse(&mut c, self.name);
+        let mut took = Vec::new();
+        for k in 0.. {
+            let mut at = Instant::now();
+            if self.rate > 0.0 {
+                // A late answer delays none of the next, whose time counts from when it was due.
+                let turn = (k as f64 + who as f64 / self.clients as f64) / self.rate;
+                let due = start + Duration::from_secs_f64(turn);
+                std::thread::sleep(due.saturating_duration_since(at));
+                at = due;
+            }
+            if at >= start + self.time {
+                break;
+            }
+            work(&mut c, self.name, 1, who * 1_000_003 + k);
+            took.push(at.elapsed());
+        }
+        took
+    }
+
+    fn long(&self, address: &str, start: Instant) -> u64 {
+        let mut c = login(address);
+        let most = self.helpers;
+        run(
+            &mut c,
+            &format!("set max_parallel_workers_per_gather = {most}"),
+        );
+        parse(&mut c, "agg_scan");
+        let mut n = 0;
+        while start.elapsed() < self.time {
+            work(&mut c, "agg_scan", 1, 0);
+            n += 1;
+        }
+        n
+    }
+
+    fn run(&self, address: &str, pid: u32) -> String {
+        let (cpu, start) = (ticks(pid), Instant::now());
+        let (mut took, scans) = std::thread::scope(|s| {
+            let short: Vec<_> = (0..self.clients)
+                .map(|who| s.spawn(move || self.short(address, who, start)))
+                .collect();
+            let long: Vec<_> = (0..self.scans)
+                .map(|_| s.spawn(|| self.long(address, start)))
+                .collect();
+            let took: Vec<_> = short
+                .into_iter()
+                .flat_map(|t| t.join().expect("runs"))
+                .collect();
+            let scans: u64 = long.into_iter().map(|t| t.join().expect("runs")).sum();
+            (took, scans)
+        });
+        let (wall, cpu) = (start.elapsed().as_secs_f64(), ticks(pid) - cpu);
+        took.sort_unstable();
+        let at = |part: f64| {
+            let i = (took.len() as f64 * part) as usize;
+            took.get(i).map_or(0, Duration::as_micros)
+        };
+        format!(
+            "{} {:.0} {} {} {} {:.2} {:.2}",
+            self.name,
+            took.len() as f64 / wall,
+            at(0.5),
+            at(0.99),
+            at(0.999),
+            scans as f64 / wall,
+            cpu as f64 / 100.0 / wall
+        )
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args()
         .skip(1)
@@ -262,19 +364,34 @@ fn main() {
     match args[..] {
         [address, _, "setup"] => setup(&mut login(address), true),
         [address, _, "setup-small"] => setup(&mut login(address), false),
+        [
+            address,
+            pid,
+            "mixed",
+            name,
+            clients,
+            rate,
+            scans,
+            helpers,
+            seconds,
+        ] => {
+            let mixed = Mixed {
+                name,
+                clients: clients.parse().expect("clients"),
+                rate: rate.parse().expect("a rate"),
+                scans: scans.parse().expect("scans"),
+                helpers,
+                time: Duration::from_secs_f64(seconds.parse().expect("seconds")),
+            };
+            let _ = writeln!(out, "{}", mixed.run(address, pid.parse().expect("a pid")));
+        }
         [address, pid, name, count, clients] => {
             let pid: u32 = pid.parse().expect("a pid");
             let (count, n): (u64, u64) = (count.parse().expect("n"), clients.parse().expect("n"));
-            let (_, sqls) = WORKLOADS.iter().find(|w| w.0 == name).expect("a workload");
             let fresh = prepare(&mut login(address), name, count / n, n);
             let mut all: Vec<Client> = (0..n).map(|_| login(address)).collect();
             for (who, c) in (0..).zip(&mut all) {
-                for (i, sql) in sqls.iter().enumerate() {
-                    c.send(b'P', format!("s{i}\0{sql}\0\0\0").as_bytes());
-                    c.send(b'S', b"");
-                    let end = c.until_ready();
-                    assert!(end[0].starts_with("parse"), "{end:?}");
-                }
+                parse(c, name);
                 if !fresh {
                     work(c, name, (count / 20).min(500), who);
                 }

@@ -59,6 +59,9 @@ pub enum Ended {
 /// A future that waits may be dropped (a cancel, `statement_timeout`): the transaction leaves the
 /// queue it was in, and the caller fails the statement with [`Txn::fail_statement`].
 ///
+/// A read that a file failed leaves the transaction as it was, too: a part of a scan may read what
+/// nobody comes to ask for. The caller that has a use for it fails the statement.
+///
 /// Keys begin with their database's 8-byte id; a write of a shorter one panics.
 pub struct Txn {
     pub(crate) store: Store,
@@ -200,7 +203,8 @@ impl Txn {
     ) -> Result<(), StoreError> {
         if chunk.merge.is_none() {
             let all = self.beside(|e, id| {
-                fill(chunk, start, |from, visit| {
+                let waiting = || self.store.is_asked();
+                fill(chunk, start, waiting, |from, visit| {
                     e.shared_scan(id, view, from, end, visit)
                         .map(Step::Done)
                         .ok_or(())
@@ -212,9 +216,12 @@ impl Txn {
             }
             if all.is_none() {
                 let all = self.ask(Waits::Commit, |e, id| {
-                    fill(chunk, start, |from, visit| {
-                        e.scan_at(id, view, from, end, visit)
-                    })
+                    fill(
+                        chunk,
+                        start,
+                        || false,
+                        |from, visit| e.scan_at(id, view, from, end, visit),
+                    )
                 });
                 if all.await?.has().is_some() {
                     return Ok(());
@@ -235,9 +242,12 @@ impl Txn {
     ) -> Result<(), StoreError> {
         if chunk.merge.is_none() {
             let all = self.ask(Waits::Commit, |e, id| {
-                fill(chunk, start, |from, visit| {
-                    e.scan_latest(id, from, end, visit).map(Step::Done)
-                })
+                fill(
+                    chunk,
+                    start,
+                    || false,
+                    |from, visit| e.scan_latest(id, from, end, visit).map(Step::Done),
+                )
             });
             if all.await?.has().is_some() {
                 return Ok(());
@@ -393,12 +403,7 @@ impl Txn {
             return Ok(v);
         }
         if waits == Waits::Commit {
-            loop {
-                self.waiter.woken().await;
-                if let Some(v) = attempt()? {
-                    return Ok(v);
-                }
-            }
+            return self.waiter.until(attempt).await;
         }
         // However the wait ends, no queue keeps an entry of it.
         let _leave = Leave(self);

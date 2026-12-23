@@ -9,7 +9,8 @@ use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
-use super::{BoxedOp, Context, Node, TableSource, build, build_node, check};
+use super::crew::{Helpers, Shared};
+use super::{BoxedOp, Context, Node, TableSource, build, build_shared, check};
 use crate::batch::Batch;
 use crate::error::{ExecError, Result, SqlState};
 use crate::interrupt::Interrupt;
@@ -47,6 +48,7 @@ struct Lazy<'q> {
     source: &'q dyn TableSource,
     interrupt: Option<&'q Interrupt>,
     budget: &'q MemoryBudget,
+    shared: Option<&'q Arc<Shared>>,
 }
 
 impl Lazy<'_> {
@@ -81,7 +83,7 @@ impl Lazy<'_> {
         match &self.init[index] {
             InitValue::Expr(e) => eval_row(e, &[], &cx.env),
             InitValue::Subquery(p) => {
-                let mut op = build(p, self.budget)?;
+                let mut op = build_shared(p, &check(p)?, self.budget, self.shared)?;
                 let mut b = Batch::empty();
                 let mut value = None;
                 while op.next(&cx, &mut b)? {
@@ -186,6 +188,8 @@ pub struct Settings {
     pub budget: MemoryBudget,
     /// The session's request to stop.
     pub interrupt: Option<Arc<Interrupt>>,
+    /// The threads that may help it when cores are idle.
+    pub helpers: Option<Helpers>,
 }
 
 /// A query being read a batch at a time. It owns everything it needs, so
@@ -197,6 +201,7 @@ pub struct Run {
     source: Arc<dyn TableSource + Send + Sync>,
     kept: Values,
     op: BoxedOp,
+    shared: Option<Arc<Shared>>,
     started: bool,
 }
 
@@ -205,6 +210,7 @@ fn lazy<'q>(
     kept: &'q Values,
     s: &'q Settings,
     source: &'q dyn TableSource,
+    shared: Option<&'q Arc<Shared>>,
 ) -> Lazy<'q> {
     Lazy {
         init: &query.init,
@@ -221,6 +227,7 @@ fn lazy<'q>(
         source,
         interrupt: s.interrupt.as_deref(),
         budget: &s.budget,
+        shared,
     }
 }
 
@@ -232,9 +239,13 @@ impl Run {
         settings: Settings,
         source: Arc<dyn TableSource + Send + Sync>,
     ) -> Result<Run> {
+        let helpers = settings.helpers.clone().filter(|h| h.most > 0);
+        let shared = helpers.map(|h| Arc::new(Shared::new(h, &settings, &source, &query)));
+        let node = query.checked()?;
         Ok(Run {
             kept: Values::new(&query, &settings.budget, settings.interrupt.clone()),
-            op: build_node(&query.root, query.checked()?, &settings.budget)?,
+            op: build_shared(&query.root, node, &settings.budget, shared.as_ref())?,
+            shared,
             query,
             settings,
             source,
@@ -253,7 +264,9 @@ impl Run {
         if std::mem::replace(&mut self.started, true) {
             return Ok(());
         }
-        lazy(&self.query, &self.kept, &self.settings, &*self.source).start()
+        let source = &*self.source;
+        let shared = self.shared.as_ref();
+        lazy(&self.query, &self.kept, &self.settings, source, shared).start()
     }
 
     /// Fills `out` with the next batch and returns true, or returns false
@@ -261,7 +274,9 @@ impl Run {
     /// only dropped.
     pub fn next(&mut self, out: &mut Batch) -> Result<bool> {
         self.start()?;
-        let lazy = lazy(&self.query, &self.kept, &self.settings, &*self.source);
+        let source = &*self.source;
+        let shared = self.shared.as_ref();
+        let lazy = lazy(&self.query, &self.kept, &self.settings, source, shared);
         self.op.next(&lazy.context(), out)
     }
 }
@@ -286,6 +301,7 @@ pub fn run_query(
         source,
         interrupt: None,
         budget,
+        shared: None,
     };
     lazy.start()?;
     let mut op = build(&q.root, budget)?;

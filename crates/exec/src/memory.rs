@@ -9,9 +9,9 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use crate::error::{ExecError, Result, SqlState};
 
-/// One query's budget, shared by its operators (one thread at a time
-/// runs a query's operator tree, but not always the same one, so the count
-/// is an atomic that nobody contends for).
+/// One query's budget, shared by its operators, on all the threads that run
+/// them. They change it a few times a batch at most, so the count is one
+/// atomic.
 #[derive(Clone, Debug)]
 pub struct MemoryBudget {
     inner: Arc<Inner>,
@@ -65,14 +65,13 @@ impl Reservation {
     /// reservation as it was.
     pub fn grow(&mut self, n: usize) -> Result<()> {
         let inner = &self.budget.inner;
-        let used = inner.used.load(Relaxed);
-        match used.checked_add(n).filter(|&u| u <= inner.limit) {
-            Some(u) => {
-                inner.used.store(u, Relaxed);
+        let fits = |used: usize| used.checked_add(n).filter(|&u| u <= inner.limit);
+        match inner.used.fetch_update(Relaxed, Relaxed, fits) {
+            Ok(_) => {
                 self.bytes += n;
                 Ok(())
             }
-            None => Err(ExecError::new(
+            Err(_) => Err(ExecError::new(
                 SqlState::OutOfMemory,
                 format!(
                     "out of memory: the query's budget of {} bytes is used up",

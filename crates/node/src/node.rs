@@ -1,19 +1,20 @@
 //! Starting a node and running it.
 
 use std::collections::BTreeMap;
-use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
 use std::time::Duration;
+use std::{io, thread};
 
+use pscale_exec::ops::{Helpers, Pool};
 use pscale_gateway::{DIRECTORY, Databases, Gateway};
 use pscale_relay::{MAX_NODES, Relay};
 use pscale_rpc::{Network, Tls};
-use pscale_store::{Cluster, GroupSettings, Keys, Store};
+use pscale_store::{Cluster, GroupSettings, Keys, Store, blocking};
 use pscale_txlog::{ConfigClient, GroupId};
-use pscale_wire::Server;
+use pscale_wire::{Server, watched};
 use tokio::net::TcpListener;
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::task::JoinSet;
@@ -24,7 +25,7 @@ use crate::keys::random;
 use crate::links::{self, Clients, Links};
 use crate::opened::{Opened, Secrets, proof};
 use crate::said::Said;
-use crate::threads::{State, lock, maintain, tick};
+use crate::threads::{State, help, lock, maintain, tick, watch};
 use crate::{Config, Error, Membership};
 
 /// Between two looks whether this node leads.
@@ -69,6 +70,8 @@ pub struct Node {
     address: SocketAddr,
     threads: Vec<JoinHandle<()>>,
     state: Arc<State>,
+    /// The threads that help long queries, and who else has a core.
+    pool: Arc<Pool>,
     /// The groups it has a voter of.
     groups: BTreeMap<GroupId, Store>,
     _network: Option<Arc<Network>>,
@@ -77,13 +80,21 @@ pub struct Node {
 
 impl Node {
     /// Opens the data, listens and serves, on the runtime this is called on.
-    pub async fn start(config: Config) -> Result<Node, Error> {
+    pub async fn start(mut config: Config) -> Result<Node, Error> {
+        let cores = match config.threads {
+            Some(n) => n,
+            None => thread::available_parallelism()?.get(),
+        };
+        let pool = Arc::new(Pool::new(cores, |wait| blocking(wait)));
+        let most = cores.saturating_sub(1);
+        config.sql.helpers = Some(Helpers::new(Arc::clone(&pool) as _, most));
         // Refused before anything is written.
         let listener = TcpListener::bind(&config.listen).await?;
         let mut node = Node {
             address: listener.local_addr()?,
             threads: Vec::new(),
             state: Arc::default(),
+            pool: Arc::clone(&pool),
             groups: BTreeMap::new(),
             _network: None,
             _tasks: JoinSet::new(),
@@ -91,6 +102,14 @@ impl Node {
         match config.cluster.clone() {
             None => node.alone(config, listener).await?,
             Some(c) => node.among(config, listener, c).await?,
+        }
+        for _ in 0..most {
+            let helper = help(
+                Arc::clone(&pool),
+                Handle::current(),
+                Arc::clone(&node.state),
+            )?;
+            node.threads.push(helper);
         }
         Ok(node)
     }
@@ -117,7 +136,8 @@ impl Node {
         }
         let made = gateway.databases().ensure_here(&config.database).await;
         made.map_err(Error::Catalog)?;
-        tokio::spawn(Server::new(gateway).run(listener));
+        let server = Server::new(gateway).with_watch(watch(&self.pool));
+        tokio::spawn(server.run(listener));
         Ok(())
     }
 
@@ -198,6 +218,7 @@ impl Node {
             relay,
             gateway: Arc::clone(&gateway),
             guide: Arc::clone(&guide),
+            watch: watch(&self.pool),
         });
         let (network, tasks) = links::connect(
             (&links, own),
@@ -235,7 +256,7 @@ impl Node {
             async move {
                 stream.set_nodelay(true)?;
                 let (from, to) = stream.into_split();
-                clients.relay.serve(from, to).await
+                watched(&*clients.watch, clients.relay.serve(from, to)).await
             }
         }));
         Ok(())
@@ -243,14 +264,16 @@ impl Node {
 
     /// Starts the clock.
     fn run(&mut self, store: Store, gateway: &Gateway) -> io::Result<()> {
-        let ticker = tick(store, gateway.deadlines(), Arc::clone(&self.state))?;
+        let pool = Arc::clone(&self.pool);
+        let ticker = tick(store, gateway.deadlines(), pool, Arc::clone(&self.state))?;
         self.threads.push(ticker);
         Ok(())
     }
 
     /// Starts the work on `store`'s files.
     fn keep_files(&mut self, store: Store) -> io::Result<()> {
-        let keeper = maintain(store, Handle::current(), Arc::clone(&self.state))?;
+        let watch = watch(&self.pool);
+        let keeper = maintain(store, Handle::current(), Arc::clone(&self.state), watch)?;
         self.threads.push(keeper);
         Ok(())
     }
@@ -260,6 +283,11 @@ impl Node {
     pub fn serves(&self) -> Vec<GroupId> {
         let now = self.groups.iter().filter(|(_, s)| s.serves());
         now.map(|(id, _)| *id).collect()
+    }
+
+    /// Threads that run sessions now, whichever node their clients reached.
+    pub fn at_work(&self) -> usize {
+        self.pool.sessions()
     }
 
     /// Where it listens for clients.
@@ -284,6 +312,7 @@ impl Drop for Node {
     fn drop(&mut self) {
         self.state.stop.store(true, Ordering::Relaxed);
         self.state.halt.send_replace(true);
+        self.pool.close();
         for t in self.threads.drain(..) {
             let _ = t.join();
         }

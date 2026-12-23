@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::basic::{filter_or_defer, place, reset};
-use super::{Context, KeyEnd, OUT_ROWS, Operator, RowCursor};
+use super::{BoxedOp, Context, KeyEnd, Known, OUT_ROWS, Operator, Part, RowCursor};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::expr::Expr;
@@ -99,6 +99,8 @@ pub struct Scan {
     sel: Vec<u32>,
     /// An error held back until more rows are asked for.
     pending: Option<ExecError>,
+    /// It has its rows from [`Operator::feed`] only.
+    copy: bool,
 }
 
 impl Scan {
@@ -133,6 +135,7 @@ impl Scan {
             cols: Vec::new(),
             sel: Vec::new(),
             pending: None,
+            copy: false,
         }
     }
 }
@@ -167,6 +170,11 @@ impl Scan {
                 }
             }
         };
+        self.plan(capacity)
+    }
+
+    /// Plans the decoding of `capacity` rows at a time.
+    fn plan(&mut self, capacity: usize) -> Result<()> {
         self.cols = self
             .table
             .columns
@@ -189,7 +197,11 @@ impl Operator for Scan {
         }
         cx.check()?;
         if self.decoder.is_none() {
-            self.open(cx)?;
+            if self.copy {
+                self.plan(OUT_ROWS)?;
+            } else {
+                self.open(cx)?;
+            }
         }
         let Some(decoder) = self.decoder.as_mut() else {
             unreachable!("opened above")
@@ -244,5 +256,37 @@ impl Operator for Scan {
             out.sel = None;
         }
         Ok(true)
+    }
+
+    fn fork(&self, known: &Known) -> Option<BoxedOp> {
+        let parts = self.copy || matches!(self.rows, Rows::Cursor(_));
+        let fine = parts && self.filter.iter().all(|f| known.allows(f));
+        fine.then(|| {
+            Box::new(Scan {
+                table: Arc::clone(&self.table),
+                projection: self.projection.clone(),
+                filter: self.filter.clone(),
+                schema: Arc::clone(&self.schema),
+                wanted: self.wanted.clone(),
+                access: Access::All,
+                rows: Rows::None,
+                decoder: None,
+                cols: Vec::new(),
+                sel: Vec::new(),
+                pending: None,
+                copy: true,
+            }) as BoxedOp
+        })
+    }
+
+    fn split(&mut self) -> Result<Vec<Part>> {
+        match &mut self.rows {
+            Rows::Cursor(c) => c.split(),
+            _ => Ok(Vec::new()),
+        }
+    }
+
+    fn feed(&mut self, part: Part) {
+        self.rows = Rows::Cursor(part);
     }
 }

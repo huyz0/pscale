@@ -22,12 +22,15 @@ use crate::written::Written;
 /// Runs a store operation from the executor, which does not wait: almost always the operation
 /// need not either, and otherwise the thread does, while the runtime moves its other tasks away.
 fn settle<T>(work: impl Future<Output = std::result::Result<T, StoreError>>) -> Result<T> {
+    wait(work).map_err(store_error)
+}
+
+fn wait<T>(work: impl Future<Output = T>) -> T {
     let mut work = pin!(work);
-    let r = match work.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+    match work.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(r) => r,
         Poll::Pending => tokio::task::block_in_place(|| Handle::current().block_on(work)),
-    };
-    r.map_err(store_error)
+    }
 }
 
 fn store_error(e: StoreError) -> ExecError {
@@ -103,11 +106,7 @@ impl TableSource for Reader {
         if index.id == 0 {
             return Ok(Box::new(Rows(chunks)));
         }
-        Ok(Box::new(Indexed {
-            entries: chunks,
-            key: Vec::new(),
-            row: Vec::new(),
-        }))
+        Ok(Box::new(Indexed::new(chunks)))
     }
 }
 
@@ -140,7 +139,42 @@ impl Chunks {
         self.next += 1;
         Ok(Some(self.next - 1))
     }
+
+    /// Ends the scan with the chunk held and gives the rest of it in parts, each a scan of its
+    /// own; none if it is short.
+    fn split(&mut self) -> Vec<Chunks> {
+        let Some(last) = self.chunk.last().map(<[u8]>::to_vec) else {
+            return Vec::new();
+        };
+        let hi = self.hi.as_ref().map(Vec::as_slice);
+        let cuts = blocking(|| wait(self.txn.cuts(Bound::Excluded(&last), hi)));
+        if cuts.is_empty() {
+            return Vec::new();
+        }
+        self.chunk.end();
+        let mut lo = last;
+        let ends = cuts.into_iter().map(Bound::Included);
+        ends.chain([self.hi.clone()])
+            .map(|hi| {
+                let next = match &hi {
+                    Bound::Included(end) | Bound::Excluded(end) => end.clone(),
+                    Bound::Unbounded => Vec::new(),
+                };
+                Chunks {
+                    txn: Arc::clone(&self.txn),
+                    view: self.view,
+                    lo: Bound::Excluded(std::mem::replace(&mut lo, next)),
+                    hi,
+                    chunk: Chunk::whole(),
+                    next: 0,
+                    begun: false,
+                }
+            })
+            .collect()
+    }
 }
+
+type Cursor = Box<dyn RowCursor + Send>;
 
 /// Every row of a table, or a range of its primary key.
 struct Rows(Chunks);
@@ -149,6 +183,14 @@ impl RowCursor for Rows {
     fn next_row(&mut self) -> Result<Option<&[u8]>> {
         Ok(self.0.advance()?.map(|i| self.0.chunk.row(i).1))
     }
+
+    fn split(&mut self) -> Result<Vec<Cursor>> {
+        let parts = self.0.split();
+        Ok(parts
+            .into_iter()
+            .map(|c| Box::new(Rows(c)) as Cursor)
+            .collect())
+    }
 }
 
 /// The rows that a range of index entries stands for.
@@ -156,6 +198,16 @@ struct Indexed {
     entries: Chunks,
     key: Vec<u8>,
     row: Vec<u8>,
+}
+
+impl Indexed {
+    fn new(entries: Chunks) -> Self {
+        Indexed {
+            entries,
+            key: Vec::new(),
+            row: Vec::new(),
+        }
+    }
 }
 
 impl RowCursor for Indexed {
@@ -179,6 +231,14 @@ impl RowCursor for Indexed {
             return Err(corrupt("an index entry without its row"));
         }
         Ok(Some(&self.row))
+    }
+
+    fn split(&mut self) -> Result<Vec<Cursor>> {
+        let parts = self.entries.split();
+        Ok(parts
+            .into_iter()
+            .map(|c| Box::new(Indexed::new(c)) as Cursor)
+            .collect())
     }
 }
 

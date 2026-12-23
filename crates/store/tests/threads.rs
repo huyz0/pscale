@@ -380,3 +380,40 @@ fn sessions_on_other_threads_see_whole_transfers_beside_the_folds() {
     });
     assert!(cell.served()[1] > 20, "too few folds");
 }
+
+/// A query's threads read through one transaction: a commit that several wait for wakes each.
+#[test]
+fn every_thread_of_a_reader_hears_of_the_commit() {
+    let disk = Disk::default();
+    let s = open(&disk);
+    threads(async {
+        for round in 0..5 {
+            let r = Arc::new(begin(&s, ReadCommitted));
+            let w = begin(&s, ReadCommitted);
+            for k in 0..8 {
+                w.write(&key(&format!("{k}")), Some(&[round])).unwrap();
+            }
+            disk.0.lock().unwrap().sync_takes = Duration::from_millis(100);
+            let writes = tokio::spawn(async move { w.commit().await });
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            let view = r.view().unwrap();
+            let readers: Vec<_> = (0..8)
+                .map(|k| {
+                    let r = Arc::clone(&r);
+                    tokio::spawn(async move {
+                        let k = key(&format!("{k}"));
+                        r.read(view, &k, |v| v.map(<[u8]>::to_vec)).await
+                    })
+                })
+                .collect();
+            for t in readers {
+                let read = tokio::time::timeout(Duration::from_secs(20), t);
+                assert_eq!(
+                    read.await.expect("it is woken").unwrap(),
+                    Ok(Some(vec![round]))
+                );
+            }
+            assert_eq!(writes.await.unwrap(), Ok(Ended::Committed));
+        }
+    });
+}

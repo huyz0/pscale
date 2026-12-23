@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pscale_catalog::Snapshot;
 use pscale_exec::batch::Batch;
 use pscale_exec::memory::{MemoryBudget, Reservation};
-use pscale_exec::ops::{Ready, Run, Settings};
+use pscale_exec::ops::{Helpers, Ready, Run, Settings};
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
@@ -65,6 +65,8 @@ pub(crate) struct Statement {
     params: Arc<[Datum]>,
     now: i64,
     calls: Arc<Calls>,
+    /// `max_parallel_workers_per_gather`.
+    helpers: usize,
     /// What its queries and the rows it keeps may take together.
     pub(crate) budget: MemoryBudget,
 }
@@ -79,6 +81,10 @@ impl Statement {
             session: Some(Arc::clone(&self.calls)),
             budget: self.budget.clone(),
             interrupt: Some(Arc::clone(&self.stop.interrupt)),
+            helpers: self.node.settings.helpers.as_ref().map(|h| Helpers {
+                most: h.most.min(self.helpers),
+                ..h.clone()
+            }),
         };
         let source = Reader {
             txn: Arc::clone(&self.txn),
@@ -377,6 +383,7 @@ impl Session {
             params,
             now: self.block.now(),
             calls: Arc::clone(&self.calls),
+            helpers: self.gucs.get().helpers,
             budget: MemoryBudget::new(self.node.settings.query_memory),
         }
     }

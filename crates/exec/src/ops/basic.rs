@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::prefix::{Stop, first_failure};
-use super::{BoxedOp, Context, OUT_ROWS, Operator};
+use super::{BoxedOp, Context, Known, OUT_ROWS, Operator, Part};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::eval::{Val, eval, per_row, qual};
@@ -226,6 +226,28 @@ impl Operator for Filter {
         self.sel = out.sel.replace(s).unwrap_or_default();
         Ok(true)
     }
+
+    fn fork(&self, known: &Known) -> Option<BoxedOp> {
+        if self.open != Some(true) || !self.predicate.iter().all(|p| known.allows(p)) {
+            return None;
+        }
+        Some(Box::new(Filter {
+            input: self.input.fork(known)?,
+            predicate: self.predicate.clone(),
+            gate: Vec::new(),
+            open: self.open,
+            sel: Vec::new(),
+            pending: None,
+        }))
+    }
+
+    fn split(&mut self) -> Result<Vec<Part>> {
+        self.input.split()
+    }
+
+    fn feed(&mut self, part: Part) {
+        self.input.feed(part);
+    }
 }
 
 /// The select list: one column per expression over the input's columns.
@@ -403,6 +425,23 @@ impl Operator for Project {
         out.len = n;
         std::mem::swap(&mut out.sel, &mut self.batch.sel);
         Ok(true)
+    }
+
+    fn fork(&self, known: &Known) -> Option<BoxedOp> {
+        if !self.exprs.iter().all(|e| known.allows(e)) {
+            return None;
+        }
+        let input = self.input.fork(known)?;
+        let schema = Arc::clone(&self.schema);
+        Some(Box::new(Project::new(input, self.exprs.clone(), schema)))
+    }
+
+    fn split(&mut self) -> Result<Vec<Part>> {
+        self.input.split()
+    }
+
+    fn feed(&mut self, part: Part) {
+        self.input.feed(part);
     }
 }
 

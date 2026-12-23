@@ -16,6 +16,11 @@ impl GroupTable {
         self.hashes.len()
     }
 
+    /// The hash of group `g`'s key.
+    pub(super) fn hash(&self, g: usize) -> u64 {
+        self.hashes[g]
+    }
+
     /// Bytes held: slots and hashes.
     pub(super) fn bytes(&self) -> usize {
         self.slots.capacity() * 4 + self.hashes.capacity() * 8

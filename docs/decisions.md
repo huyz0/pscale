@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -81,6 +81,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-67 | A warm point read finds its row through **head tables**: the few key bytes behind a shared prefix, side by side as integers, for the entries of a data block and the fences of an index partition. The file says only their shape; a decode makes them in the page. A row is handed on in the page it lies in, not copied |
 | OQ-68 | **Deadlocks across groups:** the leader where a wait has lasted `deadlock_timeout` asks group by group whom those in its way wait for; once that leads back it asks all of them again, and only if each is still in the same wait is it the victim, with `40P01` |
 | OQ-69 | **A server of several nodes:** a session runs at the leader of its database's anchor group and any other node relays it; the transaction handle has a part in each group it touches, local or over `pscale-rpc` (mutual TLS over TCP); a spread database is marked in its id, and each table lives whole in one group, the anchor's unless said otherwise |
+| OQ-70 | **One query on several cores:** it starts on its own thread; after about a millisecond, and only while cores are idle, its scan is cut into parts that **helper threads** take, one for each core but one, in the lowest scheduling class; a helper gives its core back after any batch, and cores are kept for short statements while those come and go. The answer is that of one thread |
 | OQ-71 | **What a written row costs:** everything open transactions do to a key is in one hash table, looked up once a row; a transaction's writes are a plain list, put in key order only if it scans; rows reach the engine many at a time |
 | OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time through lucene-rust's pager, once failures, revocation and announced reads are right there |
 
@@ -1725,8 +1726,7 @@ benchmarks, profiles and optimisation before calling it done.
 **Decision**
 - **Pull-based, one batch per call.** Each operator's `next()` returns a batch of up to 2,048 rows
   with an optional selection vector of `u32` row indices. Filters narrow the selection instead of
-  copying; a pipeline breaker (aggregate, sort, join build) compacts. Morsel parallelism across
-  cores comes later and needs no change to the operators: a morsel is a scan range.
+  copying; a pipeline breaker (aggregate, sort, join build) compacts. Several cores: OQ-70.
 - **Arrow-shaped columns.** Fixed-width values in one buffer, a validity bitmap (bit set = valid),
   variable-length values as `n + 1` `u32` offsets plus bytes. The wire track encodes `DataRow`
   from the same buffers, and a later columnar replica can share the layout.
@@ -1982,8 +1982,8 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   scan past its first chunk, a query that took long last time (OQ-71), a flush and a wait inside the
   executor tell the runtime to move its other tasks to another thread (`block_in_place`). A small flush of the only session that
   began a transaction in the last second does not, nor one after a quick one (OQ-71): the move cost about 65 µs of CPU, more than a
-  sync on this machine's disk (`nobarrier`), and nobody else has work (provisional). The separate executor pool of architecture §4
-  comes with morsel scheduling.
+  sync on this machine's disk (`nobarrier`), and nobody else has work (provisional). Helpers for long
+  queries: OQ-70.
 - **Portals:** an executing query owns what it reads (plan, parameters, source) and its **view**: the
   snapshot timestamp and the length of the transaction's write log when the statement began (what
   Postgres's command id does). Every read of the run names that view, so a portal resumed after other
@@ -3092,6 +3092,71 @@ session run, and how do a database's tables come to lie in several groups?
 **Reopen if:** relaying costs more CPU than PgBouncer does for the same work (AC-41); or statements that
 touch another group's rows are over 10% of a workload before fragments are built; or the one lock of a node
 that leads two busy groups costs over 10% of its throughput.
+
+### OQ-70: one query on several cores
+
+**Asked by Huy (2026-12-22):** whether one query should run over several cores: fast on an idle node, but what when it
+is busy? Chosen by Huy: build it, and show no meaningful loss under load before merging.
+
+**Decision**
+- **A query starts alone.** It reads twelve batches (24,576 rows, about a millisecond) by itself, and asks for help only once
+  cores were idle after each of four batches in a row. A short statement never pays: not a wake-up, not a lock.
+- **Then the rest of its scan is cut into parts** of about 16,384 rows: memory at every 1,024th key it ever
+  took in, files where a scan's largest read (128 blocks) ends, so that parts make the GETs of one scan. Of the files
+  only the run that holds most of the range is asked, and only the first eight partitions of its index (or one a file) block by
+  block: the rest are cut where a partition ends, which needs no GET. Each newer file on top is read again by each part, so with some of them there are
+  fewer parts. A run of 16 files or more is cut where they begin, with no GET.
+- **A file read that fails** fails the statement that waits for it. One made ahead for a part nobody asks for any more
+  fails nothing.
+- **Threads take workers, not parts.** A worker is a copy of the operators with what it has computed. After any batch
+  its thread may leave: the worker is put down in the middle of its part, and the next thread goes on with the lowest one. So a
+  core is given back within a batch, and no query depends on a helper: its own thread works too, on all there is.
+- **The answer is one thread's.** Rows are handed out in the scan's order, with at most 8 MiB kept ahead. Aggregates are
+  computed in parts only where parts add up exactly; float sums, `array_agg`, `DISTINCT` and the like take the rows
+  in order. Groups come in the order of their first row. So helpers may come and go without any effect that a
+  client can see, which Postgres does not promise.
+- **Who has a core.** One pool a node, one thread for each core but one. Sessions (threads that run a connection), the
+  thread that writes files out and helpers together are at most the cores. A portal that
+  is put down holds none. Two rules keep short statements fast:
+  - *While they come and go* (eight or more times a connection ran in the last 160 ms), the cores that
+    sessions used on average over 640 ms, and one more, are not idle. A core that is free for 50 µs between two
+    statements is not worth filling.
+  - *Helpers are in the kernel's lowest class* (`SCHED_IDLE`): a session that wakes takes the core at once. As equals, it
+    waits for the helper's time slice.
+  - What other processes run is looked at a hundred times a second (`/proc/loadavg`), and what they take for
+    40 ms is not idle. It also keeps a helper from being stopped for long with the store's lock in its hand.
+- **All idle cores, for whoever asks.** The cap of 25% for scans that architecture §4 had is dropped: on four cores it is
+  one, which is no parallelism, and helpers that give way within a batch need none. Queries share helpers evenly.
+- **`max_parallel_workers_per_gather`** is the setting, by session: the most helpers of one operator. Its default is 1024 (as many as
+  are idle), not Postgres's 2, whose workers are started for a query and stay until it ends. 0 turns helpers off.
+- **A reader lets a writer in.** Scans share the store's lock; one that sees someone wait for it alone ends its
+  chunk after at most 32 rows. This helps short statements beside any scan, with helpers or without.
+
+**Evidence** (four virtual cores, the client on one of them; provisional)
+- See [VERIFIED](milestones/M3/parallel/VERIFIED.md), AC-237 and AC-238, for the tables `[measured]`.
+- Helpers as equals of sessions: the 99th percentile of key lookups beside one scan went from 0.6 ms to 3 ms with one helper, and
+  to 10 ms with one on every core. In the lowest class, with a core kept free, it stays below 1 ms. Postgres's
+  workers: 3.9 ms `[measured]`.
+- Without the rule about average use, eight clients at full speed lost 12% of their throughput to helpers that
+  found a core idle for a moment, and the scan gained 2%; with the average taken over 160 ms still 4%. Over 640 ms
+  neither changes: 40 pairs of runs, a mean of +0.9% ± 1.5% `[measured]`.
+- In the lowest class without a look at other processes, beside three that never sleep: a helper stopped
+  with the store's lock held up lookups for up to 0.6 s. With it: no difference `[measured]`.
+- `model/HelperJob.tla` and `crates/exec/tests/helpers.rs`: no interleaving changes the answer or leaves a query waiting `[code]`.
+- Leis et al., *Morsel-Driven Parallelism* (SIGMOD 2014): small parts and threads that change queries between them keep
+  the degree of parallelism elastic `[paper]`.
+
+**Not chosen**
+- *Workers planned before the query starts,* as Postgres does: the node may be busy a moment later, and the planner has no
+  statistics to tell a long query.
+- *A pool that runs every statement,* pinned (architecture §4's first text): each short one would change threads
+  twice, 25 to 40 µs each here (OQ-57), more than a key lookup takes.
+- *A cap on cores for scans:* wastes an idle node and does not protect a busy one, where the scan's own thread is one more.
+- *Aggregating in parts always, floats too,* as Postgres does: sums would change from run to run with the load.
+
+**Reopen if:** `server-vs-pg.sh mixed` shows more than 5% throughput lost to helpers on a real host; or nodes have
+more than about 64 cores, where one lock for a job and one thread that hands out rows may not do; or a
+database's share of the cores is metered (OQ-4), which helpers must then count against.
 
 ### OQ-71: what a written row costs
 

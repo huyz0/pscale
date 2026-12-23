@@ -1,0 +1,228 @@
+//! Which plans have helpers, and which go on alone.
+
+mod common;
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+
+use common::crew::{Simulated, eager, query_answer};
+use pscale_exec::expr::{AggExpr, AggFunc, BinaryOp, Expr};
+use pscale_exec::ops::{Crew, Help, Helpers};
+use pscale_exec::plan::{InitValue, JoinKind, PhysicalPlan, Query, TableRef};
+use pscale_exec::testgen::source::MemSource;
+use pscale_exec::types::{Datum, Field, SqlType};
+
+const ROWS: i32 = 30_000;
+
+/// Idle cores, and how often a query asked for them; nobody comes.
+#[derive(Default)]
+struct Asked(AtomicUsize);
+
+impl Crew for Asked {
+    fn idle(&self) -> usize {
+        3
+    }
+
+    fn call(&self, _: &Arc<dyn Help>, _: usize) {
+        self.0.fetch_add(1, SeqCst);
+    }
+
+    fn dismiss(&self, _: &Arc<dyn Help>) {}
+}
+
+/// `t(i int, g int)`, `i` counting its rows, and `u` with a few of them.
+fn tables(rows_of_t: i32) -> (Arc<MemSource>, TableRef, TableRef) {
+    let named = |id, name: &str| TableRef {
+        id,
+        name: name.into(),
+        columns: ["i", "g"]
+            .map(|c| Field::new(c, SqlType::INT4, true))
+            .into(),
+        primary_key: vec![],
+    };
+    let (t, u) = (named(1, "t"), named(2, "u"));
+    let rows = |n: i32, step: i32| -> Vec<Vec<Datum>> {
+        let row = |i| vec![Datum::Int4(i * step), Datum::Int4(i % 10)];
+        (0..n).map(row).collect()
+    };
+    let mut src = MemSource::new().with_parts(1_000);
+    src.insert(&t, &rows(rows_of_t, 1)).unwrap();
+    src.insert(&u, &rows(20, 1_400)).unwrap();
+    (Arc::new(src), t, u)
+}
+
+fn scan(table: &TableRef) -> Box<PhysicalPlan> {
+    Box::new(PhysicalPlan::SeqScan {
+        table: table.clone(),
+        projection: vec![0, 1],
+        filter: None,
+    })
+}
+
+fn less(column: usize, than: i32) -> Expr {
+    Expr::Column(column).binary(BinaryOp::Lt, Expr::lit(Datum::Int4(than)))
+}
+
+fn plans(t: &TableRef, u: &TableRef) -> Vec<(String, PhysicalPlan)> {
+    use PhysicalPlan as P;
+    let filter = P::Filter {
+        input: scan(t),
+        predicate: less(1, 4),
+    };
+    let project = P::Project {
+        input: Box::new(filter.clone()),
+        exprs: vec![(Expr::Column(1), "g".into()), (Expr::Column(0), "i".into())],
+    };
+    let total = AggExpr::new(AggFunc::Sum, Some(Expr::Column(0)));
+    let groups = |keys| P::HashAggregate {
+        input: Box::new(project.clone()),
+        group_by: keys,
+        aggs: vec![(total.clone(), "s".into())],
+    };
+    let mut all = vec![
+        ("scan".to_string(), *scan(t)),
+        ("groups".into(), groups(vec![(Expr::Column(0), "g".into())])),
+        ("one group".into(), groups(vec![])),
+    ];
+    for kind in [
+        JoinKind::Inner,
+        JoinKind::Left,
+        JoinKind::Semi,
+        JoinKind::Anti,
+    ] {
+        let hash = P::HashJoin {
+            left: Box::new(filter.clone()),
+            right: scan(u),
+            kind,
+            keys: vec![(Expr::Column(0), Expr::Column(0))],
+            residual: None,
+        };
+        let nested = P::NestedLoopJoin {
+            left: Box::new(filter.clone()),
+            right: scan(u),
+            kind,
+            predicate: Some(Expr::Column(0).binary(BinaryOp::Eq, Expr::Column(2))),
+        };
+        all.push((format!("{kind:?} hash join"), hash));
+        all.push((format!("{kind:?} nested loop"), nested));
+    }
+    all.push(("filter".into(), filter));
+    all.push(("project".into(), project));
+    all
+}
+
+/// The turns helpers take of `q`, whose rows are those it gives alone, in any order.
+fn turns(name: &str, q: &Query, src: &Arc<MemSource>) -> usize {
+    let mut alone = query_answer(q.clone(), src, None, 1 << 30);
+    assert_eq!(alone.1, None, "{name}");
+    alone.0.sort();
+    let turns = (0..4).map(|seed| {
+        let crew = Simulated::new(seed);
+        let mut got = query_answer(q.clone(), src, Some(eager(Arc::clone(&crew) as _)), 1 << 30);
+        got.0.sort();
+        assert!(
+            alone == got,
+            "{name}: {} rows, not {}",
+            got.0.len(),
+            alone.0.len()
+        );
+        crew.helped.load(SeqCst)
+    });
+    turns.sum()
+}
+
+#[test]
+fn operators_over_a_scan_have_helpers() {
+    let (src, t, u) = tables(ROWS);
+    for (name, root) in plans(&t, &u) {
+        let q = Query { init: vec![], root };
+        assert!(turns(&name, &q, &src) > 4, "{name}");
+    }
+}
+
+/// An init value is computed by the query's thread, when a row first asks for it: until then
+/// nobody helps, and then helpers read it.
+#[test]
+fn a_value_not_computed_yet_is_waited_for() {
+    let (src, t, u) = tables(ROWS);
+    let of = |plan| Box::new(plan);
+    let three = of(PhysicalPlan::Values {
+        schema: vec![Field::new("n", SqlType::INT4, false)],
+        rows: vec![vec![Expr::lit(Datum::Int4(3))]],
+    });
+    let late = |from: i32| {
+        let value = Expr::InitRef {
+            index: 0,
+            ty: SqlType::INT4,
+        };
+        let is = Expr::Column(1).binary(BinaryOp::Eq, value);
+        Expr::Or(vec![less(0, from), is])
+    };
+    let shapes = |from| {
+        let predicate = late(from);
+        let filter = PhysicalPlan::Filter {
+            input: scan(&t),
+            predicate: predicate.clone(),
+        };
+        let project = PhysicalPlan::Project {
+            input: scan(&t),
+            exprs: vec![(predicate.clone(), "x".into())],
+        };
+        let scanned = PhysicalPlan::SeqScan {
+            table: t.clone(),
+            projection: vec![0],
+            filter: Some(predicate.clone()),
+        };
+        let join = PhysicalPlan::HashJoin {
+            left: scan(&t),
+            right: scan(&u),
+            kind: JoinKind::Inner,
+            keys: vec![(Expr::Column(1), Expr::Column(1))],
+            residual: Some(predicate.clone()),
+        };
+        let count = AggExpr::new(AggFunc::Count, Some(predicate.clone()));
+        let args = PhysicalPlan::HashAggregate {
+            input: scan(&t),
+            group_by: vec![],
+            aggs: vec![(count, "n".into())],
+        };
+        let keys = PhysicalPlan::HashAggregate {
+            input: scan(&t),
+            group_by: vec![(predicate, "k".into())],
+            aggs: vec![],
+        };
+        [filter, project, scanned, join, args, keys].map(of)
+    };
+    for (from, helped) in [(0, true), (ROWS, false), (ROWS - 3_000, false)] {
+        for (i, root) in shapes(from).into_iter().enumerate() {
+            let q = Query {
+                init: vec![InitValue::Subquery(three.clone())],
+                root: *root,
+            };
+            let n = turns(&format!("shape {i} from {from}"), &q, &src);
+            assert_eq!(n > 0, helped, "shape {i} from {from}: {n}");
+        }
+    }
+}
+
+/// With the settings a node has.
+#[test]
+fn a_short_query_asks_nobody() {
+    for (rows, asks) in [(1, false), (24_000, false), (100_000, true)] {
+        let (src, t, _) = tables(rows);
+        let sum = AggExpr::new(AggFunc::Sum, Some(Expr::Column(0)));
+        let total = PhysicalPlan::HashAggregate {
+            input: scan(&t),
+            group_by: vec![],
+            aggs: vec![(sum, "s".into())],
+        };
+        for root in [*scan(&t), total] {
+            let q = Query { init: vec![], root };
+            let crew = Arc::<Asked>::default();
+            let helpers = Helpers::new(Arc::clone(&crew) as _, 3);
+            let got = query_answer(q, &src, Some(helpers), 1 << 30);
+            assert_eq!(got.1, None);
+            assert_eq!(crew.0.load(SeqCst) > 0, asks, "{rows} rows");
+        }
+    }
+}

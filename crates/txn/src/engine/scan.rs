@@ -12,7 +12,7 @@ use super::{Engine, Memory, View};
 use crate::{Step, TxnError, TxnId};
 
 /// The bounds of `r`.
-fn bounds(r: &KeyRange) -> (Bound<&[u8]>, Bound<&[u8]>) {
+pub(super) fn bounds(r: &KeyRange) -> (Bound<&[u8]>, Bound<&[u8]>) {
     let end = r.end.as_deref().map_or(Bound::Unbounded, Bound::Excluded);
     (Bound::Included(&r.start), end)
 }
