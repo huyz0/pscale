@@ -108,7 +108,14 @@ proptest! {
             prop_assert_eq!(latest, at(&model, k, u64::MAX));
             let after = model.iter().filter(|(mk, t, ..)| *mk == k && *t > s).map(|v| v.1).min();
             prop_assert_eq!(parts.first_after(&[k], ts(s)).map(Timestamp::as_u64), after);
+            let gone = model.iter().filter(|(mk, t, v, _)| *mk == k && *t >= s && v.is_none());
+            let first = parts.first_delete_from(&[k], ts(s));
+            prop_assert_eq!(first.map(Timestamp::as_u64), gone.map(|v| v.1).min());
         }
+        // `s` as the index of a freeze: a commit is left if none between it and `s` cut it off.
+        let cut = |from: u64| (from..=s).any(|i| matches!(ops.get(i as usize - 1), Some(Op::Freeze)));
+        let left = model.iter().filter(|(.., i)| !cut(*i)).map(|v| v.1).min();
+        prop_assert_eq!(parts.oldest_after(s).map(Timestamp::as_u64), left);
         let want: Vec<_> = (0..8u8)
             .filter(|k| inside(*k, &lo, &hi))
             .filter_map(|k| Some((k, at(&model, k, s), at(&model, k, u64::MAX)?.0)))

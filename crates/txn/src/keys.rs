@@ -377,6 +377,42 @@ mod tests {
         }
     }
 
+    /// Among so many keys some have the same 32 bits of hash; each is still found as itself.
+    #[test]
+    fn keys_of_one_hash_are_told_apart() {
+        let mut keys = Keys::new(7);
+        let mut rng = Entropy::new(7);
+        let mut by_hash: Vec<(u32, [u8; 16])> = (0..300_000)
+            .map(|_| [rng.next_u64(), rng.next_u64()].map(u64::to_be_bytes))
+            .map(|k| k.concat().try_into().unwrap())
+            .map(|k: [u8; 16]| (keys.hash(&k), k))
+            .collect();
+        by_hash.sort_unstable();
+        let twins = by_hash.windows(2).filter(|w| w[0].0 == w[1].0);
+        let twins: Vec<_> = twins.map(|w| (w[0].1, w[1].1)).collect();
+        assert!(!twins.is_empty());
+        for (a, b) in twins {
+            let one = keys.enter(&a);
+            keys[one].write(1, 0);
+            assert_eq!(keys.find(&b), None);
+            let other = keys.enter(&b);
+            keys[other].write(1, 0);
+            assert_eq!((keys.find(&a), keys.find(&b)), (Some(one), Some(other)));
+            assert_ne!(one, other);
+        }
+    }
+
+    /// The table takes a place from the low bits and a tag from the top seven.
+    #[test]
+    fn neighbouring_hashes_have_places_and_tags_of_their_own() {
+        let mut tags = [0; 128];
+        for hash in 0..12_800u32 {
+            assert_eq!(spread(hash) as u32, hash);
+            tags[(spread(hash) >> 57) as usize] += 1;
+        }
+        assert!(tags.iter().all(|n| (50..200).contains(n)), "{tags:?}");
+    }
+
     #[test]
     fn an_emptied_table_gives_its_memory_back() {
         let mut keys = Keys::new(1);
