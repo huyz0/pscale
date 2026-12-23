@@ -8,22 +8,32 @@ mod functions_tests;
 pub(crate) mod generic;
 mod hashkeys;
 mod joinorder;
+mod keyed;
 pub(crate) mod lower;
 mod lower_array;
 mod operator;
+mod order;
 mod paths;
+mod probes;
 pub mod program;
 mod prune;
 mod pushdown;
 mod quals;
 #[cfg(test)]
 mod rows_tests;
+mod scans;
 mod slot;
 mod subquery;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_keyed;
+#[cfg(test)]
+mod tests_order;
+#[cfg(test)]
 mod tests_paths;
+#[cfg(test)]
+mod tests_probes;
 #[cfg(test)]
 mod tests_rewrite;
 

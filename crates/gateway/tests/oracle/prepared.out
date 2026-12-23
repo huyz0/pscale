@@ -1,0 +1,226 @@
+> create table t (a int primary key, b text)
+done CREATE TABLE
+ready I
+> insert into t values (1, 'one'), (2, 'two')
+done INSERT 0 2
+ready I
+> \parse s select * from t where a = $1
+> \describe s s
+> \bind - s ['1']
+> \execute - 0
+> \close s s
+> \sync
+parsed
+parameters 23
+columns a:23:4:-1:0 b:25:-1:-1:0
+bound
+row 1 | one
+done SELECT 1
+closed statement or portal
+ready I
+> @B \parse s select * from t where a = $1
+> @B \describe s s
+> @B \bind - s ['1']
+> @B \execute - 0
+> @B \close s s
+> @B \sync
+parsed
+parameters 23
+columns a:23:4:-1:0 b:25:-1:-1:0
+bound
+row 1 | one
+done SELECT 1
+closed statement or portal
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B drop table t
+done DROP TABLE
+ready T
+> @B create table t (a int primary key, b text, c int default 7)
+done CREATE TABLE
+ready T
+> @B insert into t values (1, 'mine')
+done INSERT 0 1
+ready T
+> @B \parse s select * from t where a = $1
+> @B \describe s s
+> @B \bind - s ['1']
+> @B \execute - 0
+> @B \close s s
+> @B \sync
+parsed
+parameters 23
+columns a:23:4:-1:0 b:25:-1:-1:0 c:23:4:-1:0
+bound
+row 1 | mine | 7
+done SELECT 1
+closed statement or portal
+ready T
+> @B rollback
+done ROLLBACK
+ready I
+> \parse s select * from t where a = $1
+> \describe s s
+> \bind - s ['1']
+> \execute - 0
+> \close s s
+> \sync
+parsed
+parameters 23
+columns a:23:4:-1:0 b:25:-1:-1:0
+bound
+row 1 | one
+done SELECT 1
+closed statement or portal
+ready I
+> @B \parse s select * from t where a = $1
+> @B \describe s s
+> @B \bind - s ['1']
+> @B \execute - 0
+> @B \close s s
+> @B \sync
+parsed
+parameters 23
+columns a:23:4:-1:0 b:25:-1:-1:0
+bound
+row 1 | one
+done SELECT 1
+closed statement or portal
+ready I
+> begin
+done BEGIN
+ready T
+> drop table t
+done DROP TABLE
+ready T
+> create table t (a int primary key, x numeric, y date)
+done CREATE TABLE
+ready T
+> insert into t values (1, 1.50, '2024-02-29')
+done INSERT 0 1
+ready T
+> \parse s select * from t where a = $1
+> \describe s s
+> \bind - s ['1']
+> \execute - 0
+> \close s s
+> \sync
+parsed
+parameters 23
+columns a:23:4:-1:0 x:1700:-1:-1:0 y:1082:4:-1:0
+bound
+row 1 | 1.50 | 2024-02-29
+done SELECT 1
+closed statement or portal
+ready T
+> commit
+done COMMIT
+ready I
+> @B \parse s select * from t where a = $1
+> @B \describe s s
+> @B \bind - s ['1']
+> @B \execute - 0
+> @B \close s s
+> @B \sync
+parsed
+parameters 23
+columns a:23:4:-1:0 x:1700:-1:-1:0 y:1082:4:-1:0
+bound
+row 1 | 1.50 | 2024-02-29
+done SELECT 1
+closed statement or portal
+ready I
+> \parse s select * from t where a = $1
+> \describe s s
+> \bind - s ['1']
+> \execute - 0
+> \close s s
+> \sync
+parsed
+parameters 23
+columns a:23:4:-1:0 x:1700:-1:-1:0 y:1082:4:-1:0
+bound
+row 1 | 1.50 | 2024-02-29
+done SELECT 1
+closed statement or portal
+ready I
+> \parse d select '2024-02-01'::text::date, 'a\b' as b, y from t where a = $1
+> \bind - d ['1']
+> \execute - 0
+> \close s d
+> \sync
+parsed
+bound
+row 2024-02-01 | a\b | 2024-02-29
+done SELECT 1
+closed statement or portal
+ready I
+> @B set datestyle = 'sql, dmy'
+done SET
+parameter DateStyle=SQL, DMY
+ready I
+> @B \parse d select '2024-02-01'::text::date, 'a\b' as b, y from t where a = $1
+> @B \bind - d ['1']
+> @B \execute - 0
+> @B \close s d
+> @B \sync
+parsed
+bound
+row 01/02/2024 | a\b | 29/02/2024
+done SELECT 1
+closed statement or portal
+ready I
+> \parse n select $1 + 1
+> \describe s n
+> \close s n
+> \sync
+parsed
+parameters 23
+columns ?column?:23:4:-1:0
+closed statement or portal
+ready I
+> @B \parse n select $1 + 1
+> @B \describe s n
+> @B \close s n
+> @B \sync
+parsed
+parameters 23
+columns ?column?:23:4:-1:0
+closed statement or portal
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B select 1 / 0
+error | S ERROR | C 22012 | M division by zero
+ready E
+> @B \parse s select * from t where a = $1
+> @B \describe s s
+> @B \bind - s ['1']
+> @B \execute - 0
+> @B \close s s
+> @B \sync
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> @B \parse s select * from t where a = $1
+> @B \describe s s
+> @B \bind - s ['1']
+> @B \execute - 0
+> @B \close s s
+> @B \sync
+parsed
+parameters 23
+columns a:23:4:-1:0 x:1700:-1:-1:0 y:1082:4:-1:0
+bound
+row 1 | 1.50 | 29/02/2024
+done SELECT 1
+closed statement or portal
+ready I
+> drop table t
+done DROP TABLE
+ready I

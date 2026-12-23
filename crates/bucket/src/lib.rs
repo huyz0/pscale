@@ -11,6 +11,7 @@ mod memtable;
 mod merge;
 mod parts;
 pub mod store;
+mod tail;
 mod view;
 
 pub use cursor::{At, Cursor, READ_BLOCKS, SCAN_BYTES};

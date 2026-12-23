@@ -1,0 +1,270 @@
+permutation s1n s2i s1c s2s
+step s1n: UPDATE sk SET n = n + 10 WHERE id = 2;
+answer s1n
+  done UPDATE 1
+  ready T
+step s2i: UPDATE sk SET n = n + 1 WHERE id IN (2, 3);
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2i
+  done UPDATE 2
+  ready I
+step s2s: SELECT * FROM sk ORDER BY id;
+answer s2s
+  columns id:23:4:-1:0 a:23:4:-1:0 v:1043:-1:13:0 n:23:4:-1:0
+  row 1 | 10 | x | 0
+  row 2 | 20 | y | 11
+  row 3 | 30 | z | 1
+  row 4 | 40 | w | 0
+  done SELECT 4
+  ready I
+permutation s1n s2a s1c s2s
+step s1n: UPDATE sk SET n = n + 10 WHERE id = 2;
+answer s1n
+  done UPDATE 1
+  ready T
+step s2a: UPDATE sk SET n = n + 1 WHERE a IN (20, 30);
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2a
+  done UPDATE 2
+  ready I
+step s2s: SELECT * FROM sk ORDER BY id;
+answer s2s
+  columns id:23:4:-1:0 a:23:4:-1:0 v:1043:-1:13:0 n:23:4:-1:0
+  row 1 | 10 | x | 0
+  row 2 | 20 | y | 11
+  row 3 | 30 | z | 1
+  row 4 | 40 | w | 0
+  done SELECT 4
+  ready I
+permutation s1n s2v s1c s2s
+step s1n: UPDATE sk SET n = n + 10 WHERE id = 2;
+answer s1n
+  done UPDATE 1
+  ready T
+step s2v: UPDATE sk SET n = n + 1 WHERE v = ANY (ARRAY['y','z']::varchar[]);
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2v
+  done UPDATE 2
+  ready I
+step s2s: SELECT * FROM sk ORDER BY id;
+answer s2s
+  columns id:23:4:-1:0 a:23:4:-1:0 v:1043:-1:13:0 n:23:4:-1:0
+  row 1 | 10 | x | 0
+  row 2 | 20 | y | 11
+  row 3 | 30 | z | 1
+  row 4 | 40 | w | 0
+  done SELECT 4
+  ready I
+permutation s1a s2i s1c s2s
+step s1a: UPDATE sk SET a = 99, v = 'q' WHERE id = 2;
+answer s1a
+  done UPDATE 1
+  ready T
+step s2i: UPDATE sk SET n = n + 1 WHERE id IN (2, 3);
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2i
+  done UPDATE 2
+  ready I
+step s2s: SELECT * FROM sk ORDER BY id;
+answer s2s
+  columns id:23:4:-1:0 a:23:4:-1:0 v:1043:-1:13:0 n:23:4:-1:0
+  row 1 | 10 | x | 0
+  row 2 | 99 | q | 1
+  row 3 | 30 | z | 1
+  row 4 | 40 | w | 0
+  done SELECT 4
+  ready I
+permutation s1a s2a s1c s2s
+step s1a: UPDATE sk SET a = 99, v = 'q' WHERE id = 2;
+answer s1a
+  done UPDATE 1
+  ready T
+step s2a: UPDATE sk SET n = n + 1 WHERE a IN (20, 30);
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2a
+  done UPDATE 1
+  ready I
+step s2s: SELECT * FROM sk ORDER BY id;
+answer s2s
+  columns id:23:4:-1:0 a:23:4:-1:0 v:1043:-1:13:0 n:23:4:-1:0
+  row 1 | 10 | x | 0
+  row 2 | 99 | q | 0
+  row 3 | 30 | z | 1
+  row 4 | 40 | w | 0
+  done SELECT 4
+  ready I
+permutation s1a s2v s1c s2s
+step s1a: UPDATE sk SET a = 99, v = 'q' WHERE id = 2;
+answer s1a
+  done UPDATE 1
+  ready T
+step s2v: UPDATE sk SET n = n + 1 WHERE v = ANY (ARRAY['y','z']::varchar[]);
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2v
+  done UPDATE 1
+  ready I
+step s2s: SELECT * FROM sk ORDER BY id;
+answer s2s
+  columns id:23:4:-1:0 a:23:4:-1:0 v:1043:-1:13:0 n:23:4:-1:0
+  row 1 | 10 | x | 0
+  row 2 | 99 | q | 0
+  row 3 | 30 | z | 1
+  row 4 | 40 | w | 0
+  done SELECT 4
+  ready I
+permutation s1a s2o s1c s2s
+step s1a: UPDATE sk SET a = 99, v = 'q' WHERE id = 2;
+answer s1a
+  done UPDATE 1
+  ready T
+step s2o: DELETE FROM sk WHERE a = 20 OR a = 30;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2o
+  done DELETE 1
+  ready I
+step s2s: SELECT * FROM sk ORDER BY id;
+answer s2s
+  columns id:23:4:-1:0 a:23:4:-1:0 v:1043:-1:13:0 n:23:4:-1:0
+  row 1 | 10 | x | 0
+  row 2 | 99 | q | 0
+  row 4 | 40 | w | 0
+  done SELECT 3
+  ready I
+permutation s1b s2a s1c s2s
+step s1b: UPDATE sk SET a = 30, v = 'z' WHERE id = 2;
+answer s1b
+  done UPDATE 1
+  ready T
+step s2a: UPDATE sk SET n = n + 1 WHERE a IN (20, 30);
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2a
+  done UPDATE 2
+  ready I
+step s2s: SELECT * FROM sk ORDER BY id;
+answer s2s
+  columns id:23:4:-1:0 a:23:4:-1:0 v:1043:-1:13:0 n:23:4:-1:0
+  row 1 | 10 | x | 0
+  row 2 | 30 | z | 1
+  row 3 | 30 | z | 1
+  row 4 | 40 | w | 0
+  done SELECT 4
+  ready I
+permutation s1b s2v s1c s2s
+step s1b: UPDATE sk SET a = 30, v = 'z' WHERE id = 2;
+answer s1b
+  done UPDATE 1
+  ready T
+step s2v: UPDATE sk SET n = n + 1 WHERE v = ANY (ARRAY['y','z']::varchar[]);
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2v
+  done UPDATE 2
+  ready I
+step s2s: SELECT * FROM sk ORDER BY id;
+answer s2s
+  columns id:23:4:-1:0 a:23:4:-1:0 v:1043:-1:13:0 n:23:4:-1:0
+  row 1 | 10 | x | 0
+  row 2 | 30 | z | 1
+  row 3 | 30 | z | 1
+  row 4 | 40 | w | 0
+  done SELECT 4
+  ready I
+permutation s1b s2o s1c s2s
+step s1b: UPDATE sk SET a = 30, v = 'z' WHERE id = 2;
+answer s1b
+  done UPDATE 1
+  ready T
+step s2o: DELETE FROM sk WHERE a = 20 OR a = 30;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2o
+  done DELETE 2
+  ready I
+step s2s: SELECT * FROM sk ORDER BY id;
+answer s2s
+  columns id:23:4:-1:0 a:23:4:-1:0 v:1043:-1:13:0 n:23:4:-1:0
+  row 1 | 10 | x | 0
+  row 4 | 40 | w | 0
+  done SELECT 2
+  ready I
+permutation s1d s2i s1c s2s
+step s1d: DELETE FROM sk WHERE id = 2;
+answer s1d
+  done DELETE 1
+  ready T
+step s2i: UPDATE sk SET n = n + 1 WHERE id IN (2, 3);
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2i
+  done UPDATE 1
+  ready I
+step s2s: SELECT * FROM sk ORDER BY id;
+answer s2s
+  columns id:23:4:-1:0 a:23:4:-1:0 v:1043:-1:13:0 n:23:4:-1:0
+  row 1 | 10 | x | 0
+  row 3 | 30 | z | 1
+  row 4 | 40 | w | 0
+  done SELECT 3
+  ready I
+permutation s1d s2o s1c s2s
+step s1d: DELETE FROM sk WHERE id = 2;
+answer s1d
+  done DELETE 1
+  ready T
+step s2o: DELETE FROM sk WHERE a = 20 OR a = 30;
+waits
+step s1c: COMMIT;
+answer s1c
+  done COMMIT
+  ready I
+answer s2o
+  done DELETE 1
+  ready I
+step s2s: SELECT * FROM sk ORDER BY id;
+answer s2s
+  columns id:23:4:-1:0 a:23:4:-1:0 v:1043:-1:13:0 n:23:4:-1:0
+  row 1 | 10 | x | 0
+  row 4 | 40 | w | 0
+  done SELECT 2
+  ready I

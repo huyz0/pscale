@@ -10,17 +10,20 @@
 //! PSCALE_LONG names, with up to `helpers` helpers. It prints the workload's transactions per second, their median, 99th and
 //! 99.9th percentile in microseconds, the scans per second and the server's CPU time in cores.
 //!
-//! The workloads are pgbench's with `-M prepared`, message for message: `Bind`, `Describe`,
-//! `Execute` and `Sync` a statement.
+//! The first workloads are pgbench's with `-M prepared`, message for message: `Bind`, `Describe`,
+//! `Execute` and `Sync` a statement. Those of `load_shapes` send theirs in other ways.
 
 #[path = "../../gateway/tests/support/client.rs"]
 mod client;
+#[path = "load_shapes/mod.rs"]
+mod shapes;
 mod support;
 
 use std::io::Write;
 use std::time::{Duration, Instant};
 
 use client::Client;
+use shapes::{SHAPES, Shape};
 use support::{execute, run, ticks};
 
 const ACCOUNTS: u64 = 100_000;
@@ -100,6 +103,43 @@ const WORKLOADS: [(&str, &[&str]); 14] = [
     ),
 ];
 
+/// A workload.
+#[derive(Clone, Copy)]
+enum Load {
+    /// Its name and its prepared statements.
+    Prepared(&'static str, &'static [&'static str]),
+    Shape(&'static Shape),
+}
+
+impl Load {
+    fn find(name: &str) -> Option<Load> {
+        let prepared = WORKLOADS.iter().find(|w| w.0 == name);
+        let shape = SHAPES.iter().find(|s| s.name == name);
+        prepared
+            .map(|(name, sqls)| Load::Prepared(name, sqls))
+            .or(shape.map(Load::Shape))
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Load::Prepared(name, _) => name,
+            Load::Shape(s) => s.name,
+        }
+    }
+
+    /// Prepares its statements.
+    fn begin(self, c: &mut Client) {
+        match self {
+            Load::Shape(s) => s.prepare(c),
+            Load::Prepared(_, sqls) => support::parse(c, sqls),
+        }
+    }
+}
+
+fn login(address: &str) -> Client {
+    support::login(address, "postgres")
+}
+
 /// The tables; the one for `agg_scan` is filled only if `big`.
 fn setup(c: &mut Client, big: bool) {
     for t in [
@@ -145,7 +185,14 @@ fn setup(c: &mut Client, big: bool) {
 
 /// Empties the table that `name` inserts into, or fills the one it deletes from with `count` rows
 /// or ranges for each of `n` clients; false if it needs neither, so that it may run beforehand.
-fn prepare(c: &mut Client, name: &str, count: u64, n: u64) -> bool {
+fn prepare(c: &mut Client, load: Load, count: u64, n: u64) -> bool {
+    let name = match load {
+        Load::Prepared(name, _) => name,
+        Load::Shape(s) => {
+            s.setup().iter().for_each(|sql| run(c, sql));
+            return !s.setup().is_empty();
+        }
+    };
     match name {
         "insert_one" | "insert_100" => run(c, "delete from one"),
         "insert_indexed" => run(c, "delete from indexed"),
@@ -173,7 +220,7 @@ fn prepare(c: &mut Client, name: &str, count: u64, n: u64) -> bool {
 }
 
 /// One client's transactions; `who` tells its keys from the others'.
-fn work(c: &mut Client, name: &str, count: u64, who: u64) {
+fn work(c: &mut Client, load: Load, count: u64, who: u64) {
     let mut x = who.wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     let mut random = move |n: u64| {
         x ^= x << 13;
@@ -182,7 +229,15 @@ fn work(c: &mut Client, name: &str, count: u64, who: u64) {
         x % n
     };
     for k in 0..count {
-        let aid = (random(ACCOUNTS - 100) + 1).to_string();
+        let aid = random(ACCOUNTS - 100) + 1;
+        let name = match load {
+            Load::Prepared(name, _) => name,
+            Load::Shape(s) => {
+                s.run(c, aid, who * 10_000_000 + k * 100);
+                continue;
+            }
+        };
+        let aid = aid.to_string();
         match name {
             "tpcb_like" => {
                 let delta = (random(10_000) as i64 - 5_000).to_string();
@@ -212,19 +267,9 @@ fn work(c: &mut Client, name: &str, count: u64, who: u64) {
     }
 }
 
-/// Prepares the statements of workload `name`.
-fn parse(c: &mut Client, name: &str) {
-    let (_, sqls) = WORKLOADS.iter().find(|w| w.0 == name).expect("a workload");
-    support::parse(c, sqls);
-}
-
-fn login(address: &str) -> Client {
-    support::login(address, "postgres")
-}
-
 /// Short statements among long ones.
 struct Mixed<'a> {
-    name: &'a str,
+    load: Load,
     clients: u64,
     rate: f64,
     scans: u64,
@@ -236,7 +281,7 @@ impl Mixed<'_> {
     /// When one client sent each statement, or was to, and had its answer.
     fn short(&self, address: &str, who: u64, start: Instant) -> Vec<Duration> {
         let mut c = login(address);
-        parse(&mut c, self.name);
+        self.load.begin(&mut c);
         let mut took = Vec::new();
         for k in 0.. {
             let mut at = Instant::now();
@@ -250,7 +295,7 @@ impl Mixed<'_> {
             if at >= start + self.time {
                 break;
             }
-            work(&mut c, self.name, 1, who * 1_000_003 + k);
+            work(&mut c, self.load, 1, who * 1_000_003 + k);
             took.push(at.elapsed());
         }
         took
@@ -266,8 +311,8 @@ impl Mixed<'_> {
         // A sort of all rows in memory, by either server.
         run(&mut c, "set work_mem = '256MB'");
         let long = std::env::var("PSCALE_LONG");
-        let long = long.as_deref().unwrap_or("agg_scan");
-        parse(&mut c, long);
+        let long = Load::find(long.as_deref().unwrap_or("agg_scan")).expect("a workload");
+        long.begin(&mut c);
         let mut n = 0;
         while start.elapsed() < self.time {
             work(&mut c, long, 1, 0);
@@ -300,7 +345,7 @@ impl Mixed<'_> {
         };
         format!(
             "{} {:.0} {} {} {} {:.2} {:.2}",
-            self.name,
+            self.load.name(),
             took.len() as f64 / wall,
             at(0.5),
             at(0.99),
@@ -333,7 +378,7 @@ fn main() {
             seconds,
         ] => {
             let mixed = Mixed {
-                name,
+                load: Load::find(name).expect("a workload"),
                 clients: clients.parse().expect("clients"),
                 rate: rate.parse().expect("a rate"),
                 scans: scans.parse().expect("scans"),
@@ -345,12 +390,13 @@ fn main() {
         [address, pid, name, count, clients] => {
             let pid: u32 = pid.parse().expect("a pid");
             let (count, n): (u64, u64) = (count.parse().expect("n"), clients.parse().expect("n"));
-            let fresh = prepare(&mut login(address), name, count / n, n);
+            let load = Load::find(name).expect("a workload");
+            let fresh = prepare(&mut login(address), load, count / n, n);
             let mut all: Vec<Client> = (0..n).map(|_| login(address)).collect();
             for (who, c) in (0..).zip(&mut all) {
-                parse(c, name);
+                load.begin(c);
                 if !fresh {
-                    work(c, name, (count / 20).min(500), who);
+                    work(c, load, (count / 20).min(500), who);
                 }
             }
             // pscale treats a session as the only one at work a second after the last other one.
@@ -358,7 +404,7 @@ fn main() {
             let (cpu, start) = (ticks(pid), Instant::now());
             std::thread::scope(|s| {
                 for (who, c) in (0..).zip(&mut all) {
-                    s.spawn(move || work(c, name, count / n, who + 100));
+                    s.spawn(move || work(c, load, count / n, who + 100));
                 }
             });
             let (wall, cpu) = (start.elapsed(), ticks(pid) - cpu);

@@ -111,6 +111,26 @@ impl At<'_> {
         }
     }
 
+    /// [`Txn::tail`].
+    pub async fn tail(
+        &self,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+        keys: usize,
+    ) -> Result<Option<Vec<u8>>, StoreError> {
+        let Some((a, part)) = &self.part else {
+            return self.txn.tail(start, end, keys).await;
+        };
+        let now = a.state().now;
+        let r = async {
+            match part {
+                Part::Here(p) => p.tail(start, end, keys).await,
+                Part::There(p) => p.ask(now, Op::Tail(start, end, keys)).await,
+            }
+        };
+        self.txn.fails(r.await)
+    }
+
     /// [`Txn::scan_latest`].
     pub async fn scan_latest(
         &self,

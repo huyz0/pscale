@@ -186,9 +186,11 @@ fn order_scan(e: &mut Option<X>) {
 /// Orders the conjuncts of every scan filter, filter and join predicate in `p`.
 pub(crate) fn order_quals(p: &mut P) {
     match p {
-        P::SeqScan { filter, .. } | P::IndexScan { filter, .. } | P::PkGet { filter, .. } => {
-            order_scan(filter)
-        }
+        P::SeqScan { filter, .. }
+        | P::IndexScan { filter, .. }
+        | P::IndexProbe { filter, .. }
+        | P::PkGet { filter, .. } => order_scan(filter),
+        P::Keyed { input, .. } => order_quals(input),
         P::Filter { input, predicate } => {
             order(predicate);
             order_quals(input);
@@ -375,7 +377,10 @@ mod tests {
     /// Every qual position in `p`: scan filters, filters and join predicates.
     fn quals<'p>(p: &'p P, out: &mut Vec<&'p X>) {
         match p {
-            P::SeqScan { filter, .. } | P::IndexScan { filter, .. } | P::PkGet { filter, .. } => {
+            P::SeqScan { filter, .. }
+            | P::IndexScan { filter, .. }
+            | P::IndexProbe { filter, .. }
+            | P::PkGet { filter, .. } => {
                 out.extend(filter.iter());
             }
             P::Filter { input, predicate } => {
@@ -398,7 +403,8 @@ mod tests {
                 quals(left, out);
                 quals(right, out);
             }
-            P::Project { input, .. }
+            P::Keyed { input, .. }
+            | P::Project { input, .. }
             | P::Expand { input, .. }
             | P::HashAggregate { input, .. }
             | P::Sort { input, .. }

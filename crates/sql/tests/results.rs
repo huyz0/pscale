@@ -174,6 +174,7 @@ fn result_oracle() {
 fn source(p: &PhysicalPlan, tables: &Tables, into: &mut MemSource, seen: &mut Vec<u64>) {
     if let PhysicalPlan::SeqScan { table, .. }
     | PhysicalPlan::IndexScan { table, .. }
+    | PhysicalPlan::IndexProbe { table, .. }
     | PhysicalPlan::PkGet { table, .. } = p
         && !seen.contains(&table.id)
     {

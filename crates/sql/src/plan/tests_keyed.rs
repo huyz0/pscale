@@ -1,0 +1,69 @@
+//! The tables that a join may read by key, and by which index.
+
+use pscale_exec::plan::PhysicalPlan as P;
+
+use super::PlanSettings;
+use super::tests::body;
+
+/// Each index a join in `sql`'s plan may read a table by, with a `*` if that finds one row a key.
+fn marked(sql: &str, settings: PlanSettings) -> Vec<String> {
+    fn go(p: &P, into: &mut Vec<String>) {
+        if let P::Keyed { index, one, .. } = p {
+            into.push(index.name.clone() + if *one { "*" } else { "" });
+        }
+        p.children().into_iter().for_each(|c| go(c, into));
+    }
+    let mut all = Vec::new();
+    go(&body(sql, settings), &mut all);
+    all.sort();
+    all
+}
+
+#[test]
+fn a_join_marks_the_tables_with_an_index_on_its_columns() {
+    let t = "t_pkey*";
+    for (sql, want) in [
+        ("select u.y from u join t on t.a = u.x", vec![t]),
+        ("select u.y from u join t on t.b = u.x", vec!["t_b"]),
+        // Of a unique index one column alone.
+        ("select u.y from u join k on k.p = u.x", vec!["k_pkey"]),
+        // No index begins with the column.
+        ("select u.y from u join t on t.c = u.y", vec![]),
+        // Rows without a match are wanted of the left side.
+        ("select u.y from t left join u on t.a = u.x", vec![]),
+        ("select u.y from u left join t on t.a = u.x", vec![t]),
+        (
+            "select u.y from u where exists (select 1 from t where t.a = u.x)",
+            vec![t],
+        ),
+        (
+            "select u.y from u where not exists (select 1 from t where t.a = u.x)",
+            vec![t],
+        ),
+        // Whether the right side has a null matters.
+        (
+            "select u.y from u where u.x not in (select t.a from t)",
+            vec![],
+        ),
+        // Each row of a side makes a volatile call.
+        (
+            "select u.y from u join (select a, random() as r from t) t on t.a = u.x",
+            vec![],
+        ),
+        // Not equal columns, or not columns.
+        ("select u.y from u join t on t.a > u.x", vec![]),
+        ("select u.y from u join t on t.a + 1 = u.x", vec![]),
+        // Read by a key of its own already.
+        (
+            "select u.y from u join t on t.b = u.x where t.a = 3",
+            vec![],
+        ),
+    ] {
+        assert_eq!(marked(sql, PlanSettings::default()), want, "{sql}");
+    }
+    let none = PlanSettings {
+        indexscan: false,
+        ..PlanSettings::default()
+    };
+    assert!(marked("select u.y from u join t on t.a = u.x", none).is_empty());
+}

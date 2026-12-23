@@ -51,6 +51,9 @@ pub struct Config {
     pub database: String,
     /// Threads that run statements; one per core if not given.
     pub threads: Option<usize>,
+    /// Busy sessions that get a thread of their own at most: two for each of its cores if none is
+    /// given.
+    pub own_threads: Option<usize>,
     /// What all rows in memory may take, in bytes.
     pub data_memory: usize,
     /// Where rows go that are no longer in memory; without one all of them stay there.
@@ -88,6 +91,7 @@ impl Default for Config {
             password: String::new(),
             database: "postgres".into(),
             threads: None,
+            own_threads: None,
             data_memory: 1 << 30,
             objects: None,
             cache: Close::default(),

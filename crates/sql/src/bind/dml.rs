@@ -183,50 +183,56 @@ impl Binder<'_> {
                     _ => Clause::Values,
                 };
                 let mut out = Vec::with_capacity(sel.values_lists.len());
+                let mut width = None;
+                // As Postgres does it, a row at a time: its expressions, their number against the
+                // first row's and the columns', then their types.
                 for l in &sel.values_lists {
                     let Some(N::List(items)) = inner(l) else {
                         continue;
                     };
-                    if items.items.len() > columns.len() {
+                    let items = &items.items;
+                    let mut bound = Vec::with_capacity(items.len());
+                    for i in items {
+                        bound.push(match inner(i) {
+                            Some(N::SetToDefault(_)) => None,
+                            _ => Some(self.expr(i)?),
+                        });
+                    }
+                    if *width.get_or_insert(items.len()) != items.len() {
+                        return Err(self.err_at(
+                            SqlState::SYNTAX_ERROR,
+                            "VALUES lists must all be the same length",
+                            items.first().map_or(-1, location),
+                        ));
+                    }
+                    if items.len() > columns.len() {
                         return Err(self.err_at(
                             SqlState::SYNTAX_ERROR,
                             "INSERT has more expressions than target columns",
-                            location(&items.items[columns.len()]),
+                            location(&items[columns.len()]),
                         ));
                     }
-                    if explicit && items.items.len() < columns.len() {
+                    if explicit && items.len() < columns.len() {
                         return Err(self.err_at(
                             SqlState::SYNTAX_ERROR,
                             "INSERT has more target columns than expressions",
-                            columns[items.items.len()].at,
+                            columns[items.len()].at,
                         ));
                     }
-                    let mut row = Vec::with_capacity(items.items.len());
-                    for (i, to) in items.items.iter().zip(&columns) {
-                        if matches!(inner(i), Some(N::SetToDefault(_))) {
-                            self.default_of_part(*to)?;
-                            row.push(None);
-                        } else {
-                            row.push(Some((self.expr(i)?, location(i))));
-                        }
+                    let mut row = Vec::with_capacity(items.len());
+                    for ((e, i), to) in bound.into_iter().zip(items).zip(&columns) {
+                        row.push(match e {
+                            Some(e) => Some(self.inserted(&table, *to, e, location(i))?),
+                            None => {
+                                self.default_of_part(*to)?;
+                                None
+                            }
+                        });
                     }
                     out.push(row);
                 }
                 self.clause = Clause::Other;
-                // Postgres binds every row before coercing, so a later bad name wins over an
-                // earlier type error only if it comes first in the text; coerce now.
-                let mut coerced = Vec::with_capacity(out.len());
-                for row in out {
-                    let mut r = Vec::with_capacity(row.len());
-                    for (k, v) in row.into_iter().enumerate() {
-                        r.push(match v {
-                            None => None,
-                            Some((e, loc)) => Some(self.inserted(&table, columns[k], e, loc)?),
-                        });
-                    }
-                    coerced.push(r);
-                }
-                rows = Some(coerced);
+                rows = Some(out);
             }
             Some(N::SelectStmt(sel)) => {
                 self.scopes.push(super::Scope::default());

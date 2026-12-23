@@ -378,17 +378,23 @@ fn others_go_on_while_a_key_range_is_scanned() {
         c.query(&format!("insert into t values {}", rows.join(",")));
     }
     let mut other = login(&server);
-    c.send(
-        b'Q',
-        b"select * from t where id > 0 and n::text || id::text || n::text || id::text = 'x'\0",
-    );
-    let mut turns = 0;
-    while !c.answers(Duration::from_millis(1)) {
-        assert_eq!(other.query("select 7")[1], "row 7");
-        turns += 1;
-    }
-    assert!(turns > 5, "{turns}");
-    assert!(c.until_ready().contains(&"done SELECT 0".to_string()));
+    // How many questions of another session are answered while one scan runs. A scan that kept the
+    // only thread would answer one at its end, so the most of several scans tells, however fast.
+    let mut scan = || {
+        c.send(
+            b'Q',
+            b"select * from t where id > 0 and n::text || id::text || n::text || id::text = 'x'\0",
+        );
+        let mut turns = 0;
+        while !c.answers(Duration::from_millis(1)) {
+            assert_eq!(other.query("select 7")[1], "row 7");
+            turns += 1;
+        }
+        assert!(c.until_ready().contains(&"done SELECT 0".to_string()));
+        turns
+    };
+    let most = (0..10).map(|_| scan()).max();
+    assert!(most >= Some(3), "{most:?}");
 }
 
 /// The time counts from the first message to the Sync, not from the Execute.

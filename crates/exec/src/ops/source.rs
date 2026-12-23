@@ -1,6 +1,6 @@
 //! What the storage layer gives an executor: rows of tables.
 
-use crate::error::Result;
+use crate::error::{ExecError, Result};
 use crate::plan::{IndexRef, TableRef};
 use crate::types::Datum;
 
@@ -12,6 +12,14 @@ pub trait RowCursor {
     /// Lets go of what others may need while no row is asked for, maybe for long: a suspended
     /// portal's. It goes on after the last row it gave.
     fn rest(&mut self) {}
+
+    /// Gives the rows from the last to the first; asked before the first row.
+    fn turn(&mut self) -> Result<()> {
+        Err(ExecError::unsupported("a scan backwards"))
+    }
+
+    /// The reader will likely stop after `rows` rows; asked before the first.
+    fn expect(&mut self, _rows: usize) {}
 
     /// Whether [`RowCursor::rows`] gives many rows at once from where they lie; asked before each
     /// batch.
@@ -62,7 +70,8 @@ pub trait TableSource {
 
     /// A cursor over the rows of `table` between `lo` and `hi` of `index`,
     /// in the index's order. A row with a null in one of the columns an end
-    /// gives a value for is in no range, as `NULL < x` is not true.
+    /// gives a value for is in no range, as `NULL < x` is not true. The last
+    /// value of an exclusive `hi` may be null: the rows before the nulls.
     fn range(
         &self,
         table: &TableRef,
@@ -70,4 +79,17 @@ pub trait TableSource {
         lo: Option<KeyEnd<'_>>,
         hi: Option<KeyEnd<'_>>,
     ) -> Result<Box<dyn RowCursor + Send>>;
+
+    /// A cursor over the rows of `table` whose first columns of `index` equal
+    /// one of `keys` (no value null, all of one length), each row once and in
+    /// the index's order, whatever the order and the repeats of `keys`.
+    fn probe(
+        &self,
+        table: &TableRef,
+        index: &IndexRef,
+        keys: &[Vec<Datum>],
+    ) -> Result<Box<dyn RowCursor + Send>> {
+        let _ = (table, index, keys);
+        Err(ExecError::unsupported("a scan by several keys"))
+    }
 }

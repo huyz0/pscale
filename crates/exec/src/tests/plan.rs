@@ -21,7 +21,7 @@ pub(super) fn t() -> TableRef {
     }
 }
 
-fn scan() -> PhysicalPlan {
+pub(super) fn scan() -> PhysicalPlan {
     PhysicalPlan::SeqScan {
         table: t(),
         projection: vec![0, 1, 2, 3, 4, 5],
@@ -165,6 +165,8 @@ fn index_scans_and_pk_gets_check_their_keys() {
             Expr::lit(Datum::Int4(2)),
             Expr::lit(Datum::Text("x".into())),
         ]),
+        not_null: false,
+        backward: false,
         projection: vec![0],
         filter: None,
     };
@@ -174,6 +176,8 @@ fn index_scans_and_pk_gets_check_their_keys() {
         index: index.clone(),
         lo: bound(vec![Expr::lit(Datum::Text("x".into()))]),
         hi: None,
+        not_null: false,
+        backward: false,
         projection: vec![0],
         filter: None,
     };
@@ -183,6 +187,8 @@ fn index_scans_and_pk_gets_check_their_keys() {
         index,
         lo: None,
         hi: bound(vec![Expr::lit(Datum::Int4(1)); 3]),
+        not_null: false,
+        backward: false,
         projection: vec![0],
         filter: None,
     };
@@ -431,70 +437,4 @@ fn coalesce_keeps_a_typmod_only_when_all_agree() {
     assert_eq!(differ.ty(&cols).unwrap().typmod, -1);
     let with_null = Expr::Coalesce(vec![Expr::col(0), Expr::null(SqlType::TEXT)]);
     assert_eq!(with_null.ty(&cols).unwrap(), SqlType::varchar(5));
-}
-
-#[test]
-fn init_values_are_typed_and_referenced_in_order() {
-    use crate::plan::{InitValue, Query};
-    let one_col = PhysicalPlan::SeqScan {
-        table: t(),
-        projection: vec![1],
-        filter: None,
-    };
-    let filter_on = |index, ty| PhysicalPlan::Filter {
-        input: Box::new(scan()),
-        predicate: Expr::col(1).binary(BinaryOp::Eq, Expr::InitRef { index, ty }),
-    };
-    let q = Query {
-        init: vec![
-            InitValue::Subquery(Box::new(one_col.clone())),
-            InitValue::Expr(
-                Expr::InitRef {
-                    index: 0,
-                    ty: SqlType::INT4,
-                }
-                .binary(
-                    BinaryOp::Div,
-                    Expr::Param {
-                        index: 1,
-                        ty: SqlType::INT4,
-                    },
-                ),
-            ),
-        ],
-        root: filter_on(1, SqlType::INT4),
-    };
-    assert_eq!(q.schema().unwrap().len(), 6);
-    let forward = Query {
-        init: vec![InitValue::Expr(Expr::InitRef {
-            index: 0,
-            ty: SqlType::INT4,
-        })],
-        root: scan(),
-    };
-    assert_eq!(
-        forward.schema().unwrap_err().state,
-        SqlState::DatatypeMismatch
-    );
-    let wrong_ty = Query {
-        init: vec![InitValue::Subquery(Box::new(one_col))],
-        root: filter_on(0, SqlType::INT8),
-    };
-    assert_eq!(
-        wrong_ty.schema().unwrap_err().state,
-        SqlState::DatatypeMismatch
-    );
-    let two_cols = Query {
-        init: vec![InitValue::Subquery(Box::new(scan()))],
-        root: scan(),
-    };
-    assert_eq!(two_cols.schema().unwrap_err().state, SqlState::SyntaxError);
-    let reads_column = Query {
-        init: vec![InitValue::Expr(Expr::col(0))],
-        root: scan(),
-    };
-    assert_eq!(
-        reads_column.schema().unwrap_err().state,
-        SqlState::UndefinedColumn
-    );
 }

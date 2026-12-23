@@ -26,5 +26,5 @@ fn a_table_replaced_by_one_commit_is_never_missing_or_empty() {
 
 #[test]
 fn of_those_who_create_one_name_one_does() {
-    ddl::of_those_who_create_one_name_one_does(start);
+    ddl::of_those_who_create_one_name_one_does(&[], start);
 }

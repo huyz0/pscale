@@ -75,7 +75,11 @@ impl Session for ConstSession {
 
     fn error_sent(&mut self) {}
 
-    async fn query(&mut self, _sql: &str) -> Result<bool, PgError> {
+    /// The text `wait` is answered after a wait, as for a commit.
+    async fn query(&mut self, sql: &str) -> Result<bool, PgError> {
+        if sql == "wait" {
+            tokio::task::yield_now().await;
+        }
         Ok(false)
     }
 

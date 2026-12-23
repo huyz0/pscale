@@ -1,0 +1,768 @@
+> create table t (id int primary key, a int, b text, c int not null)
+done CREATE TABLE
+ready I
+> insert into t select g, (g * 7) % 50, 'v' || (g % 9), g % 4 from (select x.n * 100 + y.n * 10 + z.n as g from (values (0),(1),(2)) x(n), (values (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) y(n), (values (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) z(n)) s
+done INSERT 0 300
+ready I
+> insert into t values (1000, null, null, 0), (1001, null, 'v1', 1), (1002, 3, null, 2)
+done INSERT 0 3
+ready I
+> select id, a from t order by id limit 3
+columns id:23:4:-1:0 a:23:4:-1:0
+row 0 | 0
+row 1 | 7
+row 2 | 14
+done SELECT 3
+ready I
+> select id, a from t order by id desc limit 3
+columns id:23:4:-1:0 a:23:4:-1:0
+row 1002 | 3
+row 1001 | null
+row 1000 | null
+done SELECT 3
+ready I
+> select id, a from t order by id limit 5 offset 298
+columns id:23:4:-1:0 a:23:4:-1:0
+row 298 | 36
+row 299 | 43
+row 1000 | null
+row 1001 | null
+row 1002 | 3
+done SELECT 5
+ready I
+> select id, a from t order by id desc limit 5 offset 298
+columns id:23:4:-1:0 a:23:4:-1:0
+row 4 | 28
+row 3 | 21
+row 2 | 14
+row 1 | 7
+row 0 | 0
+done SELECT 5
+ready I
+> select id, a from t order by id limit 0
+columns id:23:4:-1:0 a:23:4:-1:0
+done SELECT 0
+ready I
+> select id, a from t order by id desc limit null offset 300
+columns id:23:4:-1:0 a:23:4:-1:0
+row 2 | 14
+row 1 | 7
+row 0 | 0
+done SELECT 3
+ready I
+> select id from t where id > 5 and id <= 12 order by id desc
+columns id:23:4:-1:0
+row 12
+row 11
+row 10
+row 9
+row 8
+row 7
+row 6
+done SELECT 7
+ready I
+> select id from t where id > 5 order by id desc limit 2
+columns id:23:4:-1:0
+row 1002
+row 1001
+done SELECT 2
+ready I
+> select id from t where id < 7 order by id desc limit 2
+columns id:23:4:-1:0
+row 6
+row 5
+done SELECT 2
+ready I
+> select id from t where id < 7 order by id desc
+columns id:23:4:-1:0
+row 6
+row 5
+row 4
+row 3
+row 2
+row 1
+row 0
+done SELECT 7
+ready I
+> select id from t where a = 3 order by id desc limit 4
+columns id:23:4:-1:0
+row 1002
+row 279
+row 229
+row 179
+done SELECT 4
+ready I
+> select id from t where id in (5, 3, 9, 1002) order by id desc
+columns id:23:4:-1:0
+row 1002
+row 9
+row 5
+row 3
+done SELECT 4
+ready I
+> select id from t where id in (5, 3, 9, 1002) order by id desc limit 2
+columns id:23:4:-1:0
+row 1002
+row 9
+done SELECT 2
+ready I
+> select min(id), max(a) from t
+columns min:23:4:-1:0 max:23:4:-1:0
+row 0 | 49
+done SELECT 1
+ready I
+> select min(id) from t
+columns min:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> select max(id) from t
+columns max:23:4:-1:0
+row 1002
+done SELECT 1
+ready I
+> select max(id) + 1 as next from t where id < 200
+columns next:23:4:-1:0
+row 200
+done SELECT 1
+ready I
+> select min(a) from t
+columns min:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> select max(a) from t
+columns max:23:4:-1:0
+row 49
+done SELECT 1
+ready I
+> select max(b) from t
+columns max:25:-1:-1:0
+row v8
+done SELECT 1
+ready I
+> select max(id) from t where id < 0
+columns max:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> select min(id) from t where b = 'v3'
+columns min:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> create index t_a on t(a)
+done CREATE INDEX
+ready I
+> create index t_c_a on t(c, a)
+done CREATE INDEX
+ready I
+> create index t_b on t(b)
+done CREATE INDEX
+ready I
+> create unique index t_u on t(a, id)
+done CREATE INDEX
+ready I
+> select a, id from t order by a, id limit 4
+columns a:23:4:-1:0 id:23:4:-1:0
+row 0 | 0
+row 0 | 50
+row 0 | 100
+row 0 | 150
+done SELECT 4
+ready I
+> select a, id from t order by a desc, id desc limit 4
+columns a:23:4:-1:0 id:23:4:-1:0
+row null | 1001
+row null | 1000
+row 49 | 257
+row 49 | 207
+done SELECT 4
+ready I
+> select a, id from t order by a desc nulls last, id desc limit 4
+columns a:23:4:-1:0 id:23:4:-1:0
+row 49 | 257
+row 49 | 207
+row 49 | 157
+row 49 | 107
+done SELECT 4
+ready I
+> select a, id from t order by a nulls first, id limit 4
+columns a:23:4:-1:0 id:23:4:-1:0
+row null | 1000
+row null | 1001
+row 0 | 0
+row 0 | 50
+done SELECT 4
+ready I
+> select a, id from t order by a desc, id limit 4
+columns a:23:4:-1:0 id:23:4:-1:0
+row null | 1000
+row null | 1001
+row 49 | 7
+row 49 | 57
+done SELECT 4
+ready I
+> select a, id from t where a is not null order by a desc, id desc limit 4
+columns a:23:4:-1:0 id:23:4:-1:0
+row 49 | 257
+row 49 | 207
+row 49 | 157
+row 49 | 107
+done SELECT 4
+ready I
+> select a, id from t where a > 45 order by a desc, id desc limit 9
+columns a:23:4:-1:0 id:23:4:-1:0
+row 49 | 257
+row 49 | 207
+row 49 | 157
+row 49 | 107
+row 49 | 57
+row 49 | 7
+row 48 | 264
+row 48 | 214
+row 48 | 164
+done SELECT 9
+ready I
+> select a from t where a >= 45 order by a limit 9
+columns a:23:4:-1:0
+row 45
+row 45
+row 45
+row 45
+row 45
+row 45
+row 46
+row 46
+row 46
+done SELECT 9
+ready I
+> select a from t order by a desc limit 3 offset 2
+columns a:23:4:-1:0
+row 49
+row 49
+row 49
+done SELECT 3
+ready I
+> select c, a, id from t where c = 2 order by a desc, id desc limit 5
+columns c:23:4:-1:0 a:23:4:-1:0 id:23:4:-1:0
+row 2 | 48 | 214
+row 2 | 48 | 114
+row 2 | 48 | 14
+row 2 | 46 | 278
+row 2 | 46 | 178
+done SELECT 5
+ready I
+> select c, a, id from t where c = 2 order by c, a, id limit 5
+columns c:23:4:-1:0 a:23:4:-1:0 id:23:4:-1:0
+row 2 | 0 | 50
+row 2 | 0 | 150
+row 2 | 0 | 250
+row 2 | 2 | 86
+row 2 | 2 | 186
+done SELECT 5
+ready I
+> select c, a, id from t where c = 1 and a is not null order by a desc, id desc limit 5
+columns c:23:4:-1:0 a:23:4:-1:0 id:23:4:-1:0
+row 1 | 49 | 257
+row 1 | 49 | 157
+row 1 | 49 | 57
+row 1 | 47 | 221
+row 1 | 47 | 121
+done SELECT 5
+ready I
+> select c, a from t order by c desc, a desc limit 4
+columns c:23:4:-1:0 a:23:4:-1:0
+row 3 | 49
+row 3 | 49
+row 3 | 49
+row 3 | 47
+done SELECT 4
+ready I
+> select c, a, id from t where c in (3, 1) order by c desc, a desc, id desc limit 80 offset 70
+columns c:23:4:-1:0 a:23:4:-1:0 id:23:4:-1:0
+row 3 | 3 | 179
+row 3 | 3 | 79
+row 3 | 1 | 243
+row 3 | 1 | 143
+row 3 | 1 | 43
+row 1 | null | 1001
+row 1 | 49 | 257
+row 1 | 49 | 157
+row 1 | 49 | 57
+row 1 | 47 | 221
+row 1 | 47 | 121
+row 1 | 47 | 21
+row 1 | 45 | 285
+row 1 | 45 | 185
+row 1 | 45 | 85
+row 1 | 43 | 249
+row 1 | 43 | 149
+row 1 | 43 | 49
+row 1 | 41 | 213
+row 1 | 41 | 113
+row 1 | 41 | 13
+row 1 | 39 | 277
+row 1 | 39 | 177
+row 1 | 39 | 77
+row 1 | 37 | 241
+row 1 | 37 | 141
+row 1 | 37 | 41
+row 1 | 35 | 205
+row 1 | 35 | 105
+row 1 | 35 | 5
+row 1 | 33 | 269
+row 1 | 33 | 169
+row 1 | 33 | 69
+row 1 | 31 | 233
+row 1 | 31 | 133
+row 1 | 31 | 33
+row 1 | 29 | 297
+row 1 | 29 | 197
+row 1 | 29 | 97
+row 1 | 27 | 261
+row 1 | 27 | 161
+row 1 | 27 | 61
+row 1 | 25 | 225
+row 1 | 25 | 125
+row 1 | 25 | 25
+row 1 | 23 | 289
+row 1 | 23 | 189
+row 1 | 23 | 89
+row 1 | 21 | 253
+row 1 | 21 | 153
+row 1 | 21 | 53
+row 1 | 19 | 217
+row 1 | 19 | 117
+row 1 | 19 | 17
+row 1 | 17 | 281
+row 1 | 17 | 181
+row 1 | 17 | 81
+row 1 | 15 | 245
+row 1 | 15 | 145
+row 1 | 15 | 45
+row 1 | 13 | 209
+row 1 | 13 | 109
+row 1 | 13 | 9
+row 1 | 11 | 273
+row 1 | 11 | 173
+row 1 | 11 | 73
+row 1 | 9 | 237
+row 1 | 9 | 137
+row 1 | 9 | 37
+row 1 | 7 | 201
+row 1 | 7 | 101
+row 1 | 7 | 1
+row 1 | 5 | 265
+row 1 | 5 | 165
+row 1 | 5 | 65
+row 1 | 3 | 229
+row 1 | 3 | 129
+row 1 | 3 | 29
+row 1 | 1 | 293
+row 1 | 1 | 193
+done SELECT 80
+ready I
+> select b, id from t order by b, id limit 40 offset 30
+columns b:25:-1:-1:0 id:23:4:-1:0
+row v0 | 270
+row v0 | 279
+row v0 | 288
+row v0 | 297
+row v1 | 1
+row v1 | 10
+row v1 | 19
+row v1 | 28
+row v1 | 37
+row v1 | 46
+row v1 | 55
+row v1 | 64
+row v1 | 73
+row v1 | 82
+row v1 | 91
+row v1 | 100
+row v1 | 109
+row v1 | 118
+row v1 | 127
+row v1 | 136
+row v1 | 145
+row v1 | 154
+row v1 | 163
+row v1 | 172
+row v1 | 181
+row v1 | 190
+row v1 | 199
+row v1 | 208
+row v1 | 217
+row v1 | 226
+row v1 | 235
+row v1 | 244
+row v1 | 253
+row v1 | 262
+row v1 | 271
+row v1 | 280
+row v1 | 289
+row v1 | 298
+row v1 | 1001
+row v2 | 2
+done SELECT 40
+ready I
+> select b, id from t order by b desc, id desc limit 5
+columns b:25:-1:-1:0 id:23:4:-1:0
+row null | 1002
+row null | 1000
+row v8 | 296
+row v8 | 287
+row v8 | 278
+done SELECT 5
+ready I
+> select b from t where b > 'v2' and b < 'v5' order by b desc limit 40
+columns b:25:-1:-1:0
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v4
+row v3
+row v3
+row v3
+row v3
+row v3
+row v3
+row v3
+done SELECT 40
+ready I
+> select min(a) from t
+columns min:23:4:-1:0
+row 0
+done SELECT 1
+ready I
+> select max(a) from t
+columns max:23:4:-1:0
+row 49
+done SELECT 1
+ready I
+> select max(a) from t where a < 20
+columns max:23:4:-1:0
+row 19
+done SELECT 1
+ready I
+> select max(a) from t where c = 2
+columns max:23:4:-1:0
+row 48
+done SELECT 1
+ready I
+> select min(a) from t where c = 3 and a > 4
+columns min:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> select max(b), count(*) from t
+columns max:25:-1:-1:0 count:20:8:-1:0
+row v8 | 303
+done SELECT 1
+ready I
+> select max(b) from t
+columns max:25:-1:-1:0
+row v8
+done SELECT 1
+ready I
+> select max(a) from t where a is null
+columns max:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> select min(a) filter (where c = 1) from t
+columns min:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> select max(a) from t where id < 50
+columns max:23:4:-1:0
+row 49
+done SELECT 1
+ready I
+> select max(id) from t where a = 3
+columns max:23:4:-1:0
+row 1002
+done SELECT 1
+ready I
+> select a + 1 as x, id from t order by a, id limit 2
+columns x:23:4:-1:0 id:23:4:-1:0
+row 1 | 0
+row 1 | 50
+done SELECT 2
+ready I
+> select -a as x from t where a is not null order by x limit 2
+columns x:23:4:-1:0
+row -49
+row -49
+done SELECT 2
+ready I
+> select * from (select id, a from t order by id desc limit 5) s where a > 10 order by id
+columns id:23:4:-1:0 a:23:4:-1:0
+row 298 | 36
+row 299 | 43
+done SELECT 2
+ready I
+> select id from t where id = 5 order by id desc
+columns id:23:4:-1:0
+row 5
+done SELECT 1
+ready I
+> select id, a from t where a = 7 order by a, id desc limit 3
+columns id:23:4:-1:0 a:23:4:-1:0
+row 251 | 7
+row 201 | 7
+row 151 | 7
+done SELECT 3
+ready I
+> delete from t where id > 250
+done DELETE 52
+ready I
+> select id from t order by id desc limit 3
+columns id:23:4:-1:0
+row 250
+row 249
+row 248
+done SELECT 3
+ready I
+> select max(id) from t
+columns max:23:4:-1:0
+row 250
+done SELECT 1
+ready I
+> select a, id from t order by a desc, id desc limit 3
+columns a:23:4:-1:0 id:23:4:-1:0
+row 49 | 207
+row 49 | 157
+row 49 | 107
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (900, 1, 'x', 1), (800, 2, 'y', 1), (850, 60, 'z', 1)
+done INSERT 0 3
+ready T
+> select id from t order by id desc limit 5
+columns id:23:4:-1:0
+row 900
+row 850
+row 800
+row 250
+row 249
+done SELECT 5
+ready T
+> select max(id), min(a) from t
+columns max:23:4:-1:0 min:23:4:-1:0
+row 900 | 0
+done SELECT 1
+ready T
+> select max(id) from t
+columns max:23:4:-1:0
+row 900
+done SELECT 1
+ready T
+> select max(a) from t
+columns max:23:4:-1:0
+row 60
+done SELECT 1
+ready T
+> delete from t where id in (900, 850, 249)
+done DELETE 3
+ready T
+> select id from t order by id desc limit 4
+columns id:23:4:-1:0
+row 800
+row 250
+row 248
+row 247
+done SELECT 4
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> insert into t select id + 2000, a + 100, b, c from t where id < 40
+done INSERT 0 40
+ready T
+> select id, a from t order by id desc limit 3
+columns id:23:4:-1:0 a:23:4:-1:0
+row 2039 | 123
+row 2038 | 116
+row 2037 | 109
+done SELECT 3
+ready T
+> select id, a from t order by a desc, id desc limit 3
+columns id:23:4:-1:0 a:23:4:-1:0
+row 2007 | 149
+row 2014 | 148
+row 2021 | 147
+done SELECT 3
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> select id, a from t order by id desc limit 3
+columns id:23:4:-1:0 a:23:4:-1:0
+row 800 | 2
+row 250 | 0
+row 248 | 36
+done SELECT 3
+ready T
+> select id, a from t order by a desc, id desc limit 3
+columns id:23:4:-1:0 a:23:4:-1:0
+row 207 | 49
+row 157 | 49
+row 107 | 49
+done SELECT 3
+ready T
+> commit
+done COMMIT
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select max(id) from t
+columns max:23:4:-1:0
+row 800
+done SELECT 1
+ready T
+> insert into t values (901, 1, 'x', 1)
+done INSERT 0 1
+ready T
+> select max(id) from t
+columns max:23:4:-1:0
+row 901
+done SELECT 1
+ready T
+> select id from t order by id desc limit 3
+columns id:23:4:-1:0
+row 901
+row 800
+row 250
+done SELECT 3
+ready T
+> commit
+done COMMIT
+ready I
+> update t set a = null where id in (select id from t order by id desc limit 2)
+done UPDATE 2
+ready I
+> select id, a from t order by id desc limit 3
+columns id:23:4:-1:0 a:23:4:-1:0
+row 901 | null
+row 800 | null
+row 250 | 0
+done SELECT 3
+ready I
+> \parse last select id, a from t where id < $1 order by id desc limit $2 offset $3
+> \bind - last ['100' '3' '0']
+> \execute - 0
+> \bind - last ['100' null '95']
+> \execute - 0
+> \bind - last ['7' '100' null]
+> \execute - 0
+> \bind - last [null '3' '0']
+> \execute - 0
+> \sync
+parsed
+bound
+row 99 | 43
+row 98 | 36
+row 97 | 29
+done SELECT 3
+bound
+row 4 | 28
+row 3 | 21
+row 2 | 14
+row 1 | 7
+row 0 | 0
+done SELECT 5
+bound
+row 6 | 42
+row 5 | 35
+row 4 | 28
+row 3 | 21
+row 2 | 14
+row 1 | 7
+row 0 | 0
+done SELECT 7
+bound
+done SELECT 0
+ready I
+> \bind - last ['5' '-1' '0']
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 2201W | M LIMIT must not be negative
+ready I
+> create table w (k text primary key, v text)
+done CREATE TABLE
+ready I
+> insert into w select repeat('k', 1 + g.n * 40) || g.n, repeat('v', g.n * 5000) from (values (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15),(16),(17),(18),(19)) g(n)
+done INSERT 0 20
+ready I
+> select length(k), length(v) from w order by k desc
+columns length:23:4:-1:0 length:23:4:-1:0
+row 763 | 95000
+row 723 | 90000
+row 683 | 85000
+row 643 | 80000
+row 603 | 75000
+row 563 | 70000
+row 523 | 65000
+row 483 | 60000
+row 443 | 55000
+row 403 | 50000
+row 362 | 45000
+row 322 | 40000
+row 282 | 35000
+row 242 | 30000
+row 202 | 25000
+row 162 | 20000
+row 122 | 15000
+row 82 | 10000
+row 42 | 5000
+row 2 | 0
+done SELECT 20
+ready I
+> select length(k), length(v) from w order by k desc limit 2
+columns length:23:4:-1:0 length:23:4:-1:0
+row 763 | 95000
+row 723 | 90000
+done SELECT 2
+ready I
+> select length(max(k)) from w
+columns length:23:4:-1:0
+row 763
+done SELECT 1
+ready I

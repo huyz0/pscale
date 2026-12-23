@@ -1,18 +1,18 @@
 //! One client's session: the wire's messages as statements in transactions (`postgres.c`).
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
-use pscale_sql::cache::{CacheKey, Prepared};
+use pscale_sql::cache::{CacheKey, PlanCache, Prepared};
 use pscale_sql::parse::{RawStmt, parse};
 use pscale_sql::types::SqlType;
 use pscale_sql::utility::{Utility, text_of, utility};
-use pscale_sql::{SqlError, SqlState};
+use pscale_sql::{Catalog, SqlError, SqlState};
 use pscale_wire::startup::Startup;
 use pscale_wire::{CancelFlag, Format, Output, Params, PgError, Progress, Severity, StatementDesc};
 
@@ -26,7 +26,7 @@ use crate::options::split_options;
 use crate::params;
 use crate::portal::{Bound, Kind, Part, Plan, Portal, Run, Simple, Statement, is_plain};
 use crate::rows::{Sender, fields};
-use crate::run::{Last, Text, planning};
+use crate::run::{Last, Text, follow, planning};
 use crate::service::{Open, Place, Shared, Tenure};
 use crate::stop::{Deadline, Stop};
 
@@ -307,6 +307,10 @@ impl Session {
     }
 
     async fn prepare(&mut self, sql: &str, types: &[u32]) -> Result<(Statement, StatementDesc)> {
+        let types: Vec<SqlType> = types.iter().map(|t| SqlType::new(*t)).collect();
+        if let Some(st) = self.prepare_again(sql, &types).await? {
+            return Ok(st);
+        }
         let strings = self.gucs.get().bind.standard_conforming_strings;
         let all = planning(sql, || parse(sql, strings))?;
         let raw = match all.as_slice() {
@@ -325,7 +329,7 @@ impl Session {
                 self.block.check_failed()?;
             }
             let desc = StatementDesc {
-                params: types.to_vec(),
+                params: types.iter().map(|t| t.oid).collect(),
                 fields: command::fields(&u),
             };
             let held = self.hold(512 + 4 * sql.len())?;
@@ -334,12 +338,60 @@ impl Session {
         self.block.check_failed()?;
         self.enter()?;
         let seen = self.see().await?;
+        let version = seen.catalog.version();
+        let shared = !self.block.catalog.is_private();
+        if shared && version != self.key.catalog_version {
+            // This session's first statement, or the first after a change of the catalog.
+            self.key.catalog_version = version;
+            let found = self.plans().prepared(&self.key, sql, &types);
+            if let Some(found) = found {
+                let p = found.prepare(&self.env())?;
+                return self.planned(p);
+            }
+        }
         let d = self.gucs.get();
-        let types: Vec<SqlType> = types.iter().map(|t| SqlType::new(*t)).collect();
         let env = self.env();
         let p = planning(sql, || {
             Prepared::new(&*seen.catalog, &d.bind, &d.plan, sql, &types, &env)
         })?;
+        if shared {
+            follow(&mut self.key, d);
+            self.key.catalog_version = version;
+            self.plans().keep_prepared(&self.key, &p);
+        }
+        self.planned(p)
+    }
+
+    fn plans(&self) -> MutexGuard<'_, PlanCache> {
+        self.db.plans.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The statement `sql` if a session has prepared it before and nothing it depends on has
+    /// changed.
+    async fn prepare_again(
+        &mut self,
+        sql: &str,
+        types: &[SqlType],
+    ) -> Result<Option<(Statement, StatementDesc)>> {
+        if self.block.catalog.is_private() {
+            return Ok(None);
+        }
+        follow(&mut self.key, self.gucs.get());
+        // The version that this session's last statement saw: likely the one there still is.
+        let Some(found) = self.plans().prepared(&self.key, sql, types) else {
+            return Ok(None);
+        };
+        self.block.check_failed()?;
+        self.enter()?;
+        let seen = self.see().await?;
+        if seen.catalog.version() != self.key.catalog_version {
+            return Ok(None);
+        }
+        let p = found.prepare(&self.env())?;
+        self.planned(p).map(Some)
+    }
+
+    fn planned(&self, p: Prepared) -> Result<(Statement, StatementDesc)> {
         let desc = describe(&p);
         let plan = Plan {
             held: Arc::new(self.hold(p.bytes())?),

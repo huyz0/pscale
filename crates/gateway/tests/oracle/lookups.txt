@@ -1,0 +1,60 @@
+# Joins of a few rows to a larger table that has an index on the join's columns, which is then read
+# by key: every kind of join, both ways round, by several types and by the beginning of a key.
+create table large (id int primary key, a int, t varchar(20), n numeric, f float8, x bigint, y bigint)
+insert into large select g, g % 400, 'v' || g, g / 2.0, g, g % 30, g from generate_series(1, 1000) g
+insert into large values (2000, null, null, null, 'nan', null, null), (2001, 1, 'V1', 1.50, '-0', 3, 3)
+create index large_a on large(a)
+create index large_t on large(t)
+create index large_n on large(n)
+create index large_f on large(f)
+create index large_xy on large(x, y)
+create table few (k int, t varchar(20), n numeric, f float8, x bigint, y bigint)
+insert into few values (1, 'v1', 1.5, 0, 3, 33), (2, 'V1', 1.500, 'nan', 3, 63), (1, null, 0.50, 7, null, 3), (null, 'w', 77.25, 1, 4, 5), (5000, 'v7', null, null, 3, 3)
+select f.k, l.id from few f join large l on l.id = f.k order by 1, 2
+select l.id, l.y from large l, few f where l.id = f.k order by 1, 2
+select f.k, l.id, l.x from few f left join large l on l.id = f.k order by 1, 2
+select l.id, f.k from large l left join few f on l.id = f.k where l.id < 4 order by 1, 2
+select f.k from few f where exists (select 1 from large l where l.id = f.k) order by 1
+select f.k from few f where not exists (select 1 from large l where l.id = f.k) order by 1
+select l.id from large l where exists (select 1 from few f where l.id = f.k) order by 1
+select l.id from large l where l.id in (select k from few) order by 1
+select count(*) from large l where not exists (select 1 from few f where l.id = f.k)
+select f.k, l.id from few f join large l on l.a = f.k order by 1, 2
+select f.t, l.id from few f join large l on l.t = f.t order by 1, 2
+select f.n, l.n, l.id from few f join large l on l.n = f.n order by 1, 3
+select f.f, l.f, l.id from few f join large l on l.f = f.f order by 1, 3
+select f.x, l.id, l.y from few f join large l on l.x = f.x and l.y < 100 order by 1, 2
+select f.x, f.y, l.id from few f join large l on l.x = f.x and l.y = f.y order by 1, 2, 3
+select f.x, f.y, l.id from few f join large l on l.y = f.y and f.x = l.x order by 1, 2, 3
+select f.k, l.id from few f join large l on l.id = f.k and l.a + f.x > 3 order by 1, 2
+select f.k, l.id from few f join large l on l.id = f.k where l.t like 'v%' and f.k > 1 order by 1, 2
+select a.id, b.id, c.id from large a join large b on b.id = a.a join large c on c.id = b.x where a.id in (401, 402, 35) order by 1
+select f.k, m.id, m.b from few f join (select id, a + 1 as b, x from large) m on m.id = f.k order by 1, 2
+select f.k, m.a, m.c from few f join (select a, count(*) as c from large group by a) m on m.a = f.k order by 1, 2
+select f.k, l.id from few f join large l on l.id = f.k order by 1, 2 limit 1
+select f.k, l.id from (select k from few where k > 9000) f join large l on l.id = f.k
+select count(*) from large l join large m on m.id = l.a
+update large set a = 7 where id in (select k from few)
+select id, a from large where a = 7 order by id limit 5
+delete from large where id > 500 and exists (select 1 from few f where f.k = large.a)
+delete from few where not exists (select 1 from large l where l.id = few.k) returning k, t
+select count(*) from large
+begin
+insert into large values (5000, 5000, 'own', 1, 1, 1, 1)
+delete from large where id = 2
+select f.k, l.id, l.t from few f left join large l on l.id = f.k order by 1, 2
+select l.id, f.k from large l join few f on f.k = l.a order by 1, 2
+rollback
+select f.k, l.id, l.t from few f left join large l on l.id = f.k order by 1, 2
+drop table large, few
+# A side that calls a volatile function is computed whole.
+create table few (k int)
+insert into few values (7), (900)
+create table many (id int primary key)
+insert into many select g from generate_series(0, 999) g
+select set_config('app.n', '0', false)
+select f.k, m.s from few f join (select id, set_config('app.n', (current_setting('app.n')::int + 1)::text, false) as s from many) m on m.id = f.k order by 1
+select current_setting('app.n')
+select max(id) from (select id, set_config('app.n', (current_setting('app.n')::int + 1)::text, false) as s from many) m
+select current_setting('app.n')
+drop table few, many

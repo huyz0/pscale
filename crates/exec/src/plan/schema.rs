@@ -1,9 +1,11 @@
 //! Output schemas of plan nodes, type-checking their expressions.
 
-use super::{InitValue, JoinKind, PhysicalPlan, Query, TableRef};
+use super::{JoinKind, KeyPart, PhysicalPlan, TableRef};
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::Expr;
 use crate::types::{Datum, Field, Schema, SqlType, TypeKind};
+
+mod init;
 
 impl PhysicalPlan {
     /// The output columns, type-checking every expression on the way: the
@@ -36,6 +38,12 @@ impl PhysicalPlan {
                 filter,
                 ..
             }
+            | PhysicalPlan::IndexProbe {
+                table,
+                projection,
+                filter,
+                ..
+            }
             | PhysicalPlan::PkGet {
                 table,
                 projection,
@@ -48,6 +56,10 @@ impl PhysicalPlan {
                 self.check_keys(table)?;
                 project(&table.columns, projection)
             }
+            PhysicalPlan::Keyed { input, .. } => match **input {
+                PhysicalPlan::SeqScan { .. } => input.schema(),
+                _ => Err(mismatch("rows by key of no table's scan".to_owned())),
+            },
             PhysicalPlan::Filter { input, predicate } => {
                 let s = input.schema()?;
                 check_fits(predicate, &s, SqlType::BOOL)?;
@@ -216,6 +228,23 @@ impl PhysicalPlan {
                 }
                 Ok(())
             }
+            PhysicalPlan::IndexProbe { index, key, .. } => {
+                if key.is_empty() || key.len() > index.columns.len() {
+                    return Err(mismatch(format!(
+                        "a key of {} parts for {} columns",
+                        key.len(),
+                        index.columns.len()
+                    )));
+                }
+                for (part, &c) in key.iter().zip(&index.columns) {
+                    let ty = column(&table.columns, c)?.ty;
+                    match part {
+                        KeyPart::Array(e) => check_elements(e, ty)?,
+                        _ => part.exprs().iter().try_for_each(|e| check_key(e, ty))?,
+                    }
+                }
+                Ok(())
+            }
             PhysicalPlan::PkGet { key, .. } => {
                 if key.len() != table.primary_key.len() {
                     return Err(mismatch(format!(
@@ -245,7 +274,11 @@ impl PhysicalPlan {
                 .flat_map(|b| &b.values)
                 .chain(filter)
                 .collect(),
+            PhysicalPlan::IndexProbe { key, filter, .. } => {
+                key.iter().flat_map(KeyPart::exprs).chain(filter).collect()
+            }
             PhysicalPlan::PkGet { key, filter, .. } => key.iter().chain(filter).collect(),
+            PhysicalPlan::Keyed { .. } => vec![],
             PhysicalPlan::Filter { predicate, .. } => vec![predicate],
             PhysicalPlan::Project { exprs, .. } => named_exprs(exprs),
             PhysicalPlan::Expand { sets, on, .. } => {
@@ -287,8 +320,10 @@ impl PhysicalPlan {
             PhysicalPlan::Values { .. }
             | PhysicalPlan::SeqScan { .. }
             | PhysicalPlan::IndexScan { .. }
+            | PhysicalPlan::IndexProbe { .. }
             | PhysicalPlan::PkGet { .. } => vec![],
-            PhysicalPlan::Filter { input, .. }
+            PhysicalPlan::Keyed { input, .. }
+            | PhysicalPlan::Filter { input, .. }
             | PhysicalPlan::Project { input, .. }
             | PhysicalPlan::Expand { input, .. }
             | PhysicalPlan::HashAggregate { input, .. }
@@ -355,6 +390,18 @@ fn check_key(e: &Expr, ty: SqlType) -> Result<()> {
     }
 }
 
+/// `e` is an array of what can be compared with a key of type `ty`.
+fn check_elements(e: &Expr, ty: SqlType) -> Result<()> {
+    let array = e.ty(&[])?;
+    let fits = array.kind.element().is_some_and(|k| {
+        (k, ty.kind) == (TypeKind::Inet, TypeKind::Cidr) || same_values(SqlType::of(k), ty)
+    });
+    if fits {
+        return Ok(());
+    }
+    Err(mismatch(format!("no element of {array} is a key of {ty}")))
+}
+
 /// Two types whose values can be stored or compared as each other: the same
 /// kind, or two string kinds.
 fn same_values(a: SqlType, b: SqlType) -> bool {
@@ -398,64 +445,6 @@ fn returning_schema(columns: &[Field], returning: &[(Expr, String)]) -> Result<S
         .iter()
         .map(|(e, name)| field(e, name, columns))
         .collect()
-}
-
-impl Query {
-    /// The root's output columns, after type-checking every init value: a
-    /// subquery yields one column, an init expression reads no column, and
-    /// an `InitRef` (in an init value's plan too) names an earlier init value
-    /// of its type.
-    pub fn schema(&self) -> Result<Schema> {
-        let mut types = Vec::with_capacity(self.init.len());
-        for v in &self.init {
-            let ty = match v {
-                InitValue::Expr(e) => {
-                    check_init_refs(e, &types)?;
-                    e.ty(&[])?
-                }
-                InitValue::Subquery(p) => {
-                    check_plan_init_refs(p, &types)?;
-                    let s = p.schema()?;
-                    if s.len() != 1 {
-                        return Err(ExecError::new(
-                            SqlState::SyntaxError,
-                            "subquery must return only one column",
-                        ));
-                    }
-                    s[0].ty
-                }
-            };
-            types.push(ty);
-        }
-        check_plan_init_refs(&self.root, &types)?;
-        self.root.schema()
-    }
-}
-
-fn check_init_refs(e: &Expr, types: &[SqlType]) -> Result<()> {
-    let mut bad = None;
-    e.visit(&mut |x| {
-        if let Expr::InitRef { index, ty } = x
-            && types.get(*index).is_none_or(|t| !same_values(*t, *ty))
-        {
-            bad.get_or_insert(*index);
-        }
-    });
-    match bad {
-        None => Ok(()),
-        Some(i) => Err(mismatch(format!(
-            "init value {i} is not an earlier init value of that type"
-        ))),
-    }
-}
-
-fn check_plan_init_refs(p: &PhysicalPlan, types: &[SqlType]) -> Result<()> {
-    for e in p.exprs() {
-        check_init_refs(e, types)?;
-    }
-    p.children()
-        .into_iter()
-        .try_for_each(|c| check_plan_init_refs(c, types))
 }
 
 fn named_exprs(v: &[(Expr, String)]) -> Vec<&Expr> {

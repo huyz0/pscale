@@ -104,6 +104,7 @@ mod settle;
 mod shared;
 mod snapshot;
 mod storage;
+mod tail;
 mod view;
 mod wait;
 mod write;

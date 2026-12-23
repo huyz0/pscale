@@ -1,0 +1,318 @@
+> create table large (id int primary key, a int, t varchar(20), n numeric, f float8, x bigint, y bigint)
+done CREATE TABLE
+ready I
+> insert into large select g, g % 400, 'v' || g, g / 2.0, g, g % 30, g from generate_series(1, 1000) g
+done INSERT 0 1000
+ready I
+> insert into large values (2000, null, null, null, 'nan', null, null), (2001, 1, 'V1', 1.50, '-0', 3, 3)
+done INSERT 0 2
+ready I
+> create index large_a on large(a)
+done CREATE INDEX
+ready I
+> create index large_t on large(t)
+done CREATE INDEX
+ready I
+> create index large_n on large(n)
+done CREATE INDEX
+ready I
+> create index large_f on large(f)
+done CREATE INDEX
+ready I
+> create index large_xy on large(x, y)
+done CREATE INDEX
+ready I
+> create table few (k int, t varchar(20), n numeric, f float8, x bigint, y bigint)
+done CREATE TABLE
+ready I
+> insert into few values (1, 'v1', 1.5, 0, 3, 33), (2, 'V1', 1.500, 'nan', 3, 63), (1, null, 0.50, 7, null, 3), (null, 'w', 77.25, 1, 4, 5), (5000, 'v7', null, null, 3, 3)
+done INSERT 0 5
+ready I
+> select f.k, l.id from few f join large l on l.id = f.k order by 1, 2
+columns k:23:4:-1:0 id:23:4:-1:0
+row 1 | 1
+row 1 | 1
+row 2 | 2
+done SELECT 3
+ready I
+> select l.id, l.y from large l, few f where l.id = f.k order by 1, 2
+columns id:23:4:-1:0 y:20:8:-1:0
+row 1 | 1
+row 1 | 1
+row 2 | 2
+done SELECT 3
+ready I
+> select f.k, l.id, l.x from few f left join large l on l.id = f.k order by 1, 2
+columns k:23:4:-1:0 id:23:4:-1:0 x:20:8:-1:0
+row 1 | 1 | 1
+row 1 | 1 | 1
+row 2 | 2 | 2
+row 5000 | null | null
+row null | null | null
+done SELECT 5
+ready I
+> select l.id, f.k from large l left join few f on l.id = f.k where l.id < 4 order by 1, 2
+columns id:23:4:-1:0 k:23:4:-1:0
+row 1 | 1
+row 1 | 1
+row 2 | 2
+row 3 | null
+done SELECT 4
+ready I
+> select f.k from few f where exists (select 1 from large l where l.id = f.k) order by 1
+columns k:23:4:-1:0
+row 1
+row 1
+row 2
+done SELECT 3
+ready I
+> select f.k from few f where not exists (select 1 from large l where l.id = f.k) order by 1
+columns k:23:4:-1:0
+row 5000
+row null
+done SELECT 2
+ready I
+> select l.id from large l where exists (select 1 from few f where l.id = f.k) order by 1
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select l.id from large l where l.id in (select k from few) order by 1
+columns id:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select count(*) from large l where not exists (select 1 from few f where l.id = f.k)
+columns count:20:8:-1:0
+row 1000
+done SELECT 1
+ready I
+> select f.k, l.id from few f join large l on l.a = f.k order by 1, 2
+columns k:23:4:-1:0 id:23:4:-1:0
+row 1 | 1
+row 1 | 1
+row 1 | 401
+row 1 | 401
+row 1 | 801
+row 1 | 801
+row 1 | 2001
+row 1 | 2001
+row 2 | 2
+row 2 | 402
+row 2 | 802
+done SELECT 11
+ready I
+> select f.t, l.id from few f join large l on l.t = f.t order by 1, 2
+columns t:1043:-1:24:0 id:23:4:-1:0
+row V1 | 2001
+row v1 | 1
+row v7 | 7
+done SELECT 3
+ready I
+> select f.n, l.n, l.id from few f join large l on l.n = f.n order by 1, 3
+columns n:1700:-1:-1:0 n:1700:-1:-1:0 id:23:4:-1:0
+row 0.50 | 0.50000000000000000000 | 1
+row 1.5 | 1.5000000000000000 | 3
+row 1.500 | 1.5000000000000000 | 3
+row 1.5 | 1.50 | 2001
+row 1.500 | 1.50 | 2001
+done SELECT 5
+ready I
+> select f.f, l.f, l.id from few f join large l on l.f = f.f order by 1, 3
+columns f:701:8:-1:0 f:701:8:-1:0 id:23:4:-1:0
+row 0 | -0 | 2001
+row 1 | 1 | 1
+row 7 | 7 | 7
+row NaN | NaN | 2000
+done SELECT 4
+ready I
+> select f.x, l.id, l.y from few f join large l on l.x = f.x and l.y < 100 order by 1, 2
+columns x:20:8:-1:0 id:23:4:-1:0 y:20:8:-1:0
+row 3 | 3 | 3
+row 3 | 3 | 3
+row 3 | 3 | 3
+row 3 | 33 | 33
+row 3 | 33 | 33
+row 3 | 33 | 33
+row 3 | 63 | 63
+row 3 | 63 | 63
+row 3 | 63 | 63
+row 3 | 93 | 93
+row 3 | 93 | 93
+row 3 | 93 | 93
+row 3 | 2001 | 3
+row 3 | 2001 | 3
+row 3 | 2001 | 3
+row 4 | 4 | 4
+row 4 | 34 | 34
+row 4 | 64 | 64
+row 4 | 94 | 94
+done SELECT 19
+ready I
+> select f.x, f.y, l.id from few f join large l on l.x = f.x and l.y = f.y order by 1, 2, 3
+columns x:20:8:-1:0 y:20:8:-1:0 id:23:4:-1:0
+row 3 | 3 | 3
+row 3 | 3 | 2001
+row 3 | 33 | 33
+row 3 | 63 | 63
+done SELECT 4
+ready I
+> select f.x, f.y, l.id from few f join large l on l.y = f.y and f.x = l.x order by 1, 2, 3
+columns x:20:8:-1:0 y:20:8:-1:0 id:23:4:-1:0
+row 3 | 3 | 3
+row 3 | 3 | 2001
+row 3 | 33 | 33
+row 3 | 63 | 63
+done SELECT 4
+ready I
+> select f.k, l.id from few f join large l on l.id = f.k and l.a + f.x > 3 order by 1, 2
+columns k:23:4:-1:0 id:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> select f.k, l.id from few f join large l on l.id = f.k where l.t like 'v%' and f.k > 1 order by 1, 2
+columns k:23:4:-1:0 id:23:4:-1:0
+row 2 | 2
+done SELECT 1
+ready I
+> select a.id, b.id, c.id from large a join large b on b.id = a.a join large c on c.id = b.x where a.id in (401, 402, 35) order by 1
+columns id:23:4:-1:0 id:23:4:-1:0 id:23:4:-1:0
+row 35 | 35 | 5
+row 401 | 1 | 1
+row 402 | 2 | 2
+done SELECT 3
+ready I
+> select f.k, m.id, m.b from few f join (select id, a + 1 as b, x from large) m on m.id = f.k order by 1, 2
+columns k:23:4:-1:0 id:23:4:-1:0 b:23:4:-1:0
+row 1 | 1 | 2
+row 1 | 1 | 2
+row 2 | 2 | 3
+done SELECT 3
+ready I
+> select f.k, m.a, m.c from few f join (select a, count(*) as c from large group by a) m on m.a = f.k order by 1, 2
+columns k:23:4:-1:0 a:23:4:-1:0 c:20:8:-1:0
+row 1 | 1 | 4
+row 1 | 1 | 4
+row 2 | 2 | 3
+done SELECT 3
+ready I
+> select f.k, l.id from few f join large l on l.id = f.k order by 1, 2 limit 1
+columns k:23:4:-1:0 id:23:4:-1:0
+row 1 | 1
+done SELECT 1
+ready I
+> select f.k, l.id from (select k from few where k > 9000) f join large l on l.id = f.k
+columns k:23:4:-1:0 id:23:4:-1:0
+done SELECT 0
+ready I
+> select count(*) from large l join large m on m.id = l.a
+columns count:20:8:-1:0
+row 999
+done SELECT 1
+ready I
+> update large set a = 7 where id in (select k from few)
+done UPDATE 2
+ready I
+> select id, a from large where a = 7 order by id limit 5
+columns id:23:4:-1:0 a:23:4:-1:0
+row 1 | 7
+row 2 | 7
+row 7 | 7
+row 407 | 7
+row 807 | 7
+done SELECT 5
+ready I
+> delete from large where id > 500 and exists (select 1 from few f where f.k = large.a)
+done DELETE 3
+ready I
+> delete from few where not exists (select 1 from large l where l.id = few.k) returning k, t
+columns k:23:4:-1:0 t:1043:-1:24:0
+row null | w
+row 5000 | v7
+done DELETE 2
+ready I
+> select count(*) from large
+columns count:20:8:-1:0
+row 999
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into large values (5000, 5000, 'own', 1, 1, 1, 1)
+done INSERT 0 1
+ready T
+> delete from large where id = 2
+done DELETE 1
+ready T
+> select f.k, l.id, l.t from few f left join large l on l.id = f.k order by 1, 2
+columns k:23:4:-1:0 id:23:4:-1:0 t:1043:-1:24:0
+row 1 | 1 | v1
+row 1 | 1 | v1
+row 2 | null | null
+done SELECT 3
+ready T
+> select l.id, f.k from large l join few f on f.k = l.a order by 1, 2
+columns id:23:4:-1:0 k:23:4:-1:0
+row 401 | 1
+row 401 | 1
+row 402 | 2
+done SELECT 3
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select f.k, l.id, l.t from few f left join large l on l.id = f.k order by 1, 2
+columns k:23:4:-1:0 id:23:4:-1:0 t:1043:-1:24:0
+row 1 | 1 | v1
+row 1 | 1 | v1
+row 2 | 2 | v2
+done SELECT 3
+ready I
+> drop table large, few
+done DROP TABLE
+ready I
+> create table few (k int)
+done CREATE TABLE
+ready I
+> insert into few values (7), (900)
+done INSERT 0 2
+ready I
+> create table many (id int primary key)
+done CREATE TABLE
+ready I
+> insert into many select g from generate_series(0, 999) g
+done INSERT 0 1000
+ready I
+> select set_config('app.n', '0', false)
+columns set_config:25:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> select f.k, m.s from few f join (select id, set_config('app.n', (current_setting('app.n')::int + 1)::text, false) as s from many) m on m.id = f.k order by 1
+columns k:23:4:-1:0 s:25:-1:-1:0
+row 7 | 8
+row 900 | 901
+done SELECT 2
+ready I
+> select current_setting('app.n')
+columns current_setting:25:-1:-1:0
+row 1000
+done SELECT 1
+ready I
+> select max(id) from (select id, set_config('app.n', (current_setting('app.n')::int + 1)::text, false) as s from many) m
+columns max:23:4:-1:0
+row 999
+done SELECT 1
+ready I
+> select current_setting('app.n')
+columns current_setting:25:-1:-1:0
+row 2000
+done SELECT 1
+ready I
+> drop table few, many
+done DROP TABLE
+ready I

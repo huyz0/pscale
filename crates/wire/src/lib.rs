@@ -23,6 +23,7 @@ mod portable;
 pub mod read;
 pub mod rows;
 pub mod scram;
+mod seat;
 pub mod startup;
 mod statements;
 #[cfg(feature = "testkit")]

@@ -1,0 +1,113 @@
+# Rows in the order of a key: ORDER BY with and without LIMIT, both ways, by the primary key and
+# by other indexes, and the first and last values of a column.
+create table t (id int primary key, a int, b text, c int not null)
+insert into t select g, (g * 7) % 50, 'v' || (g % 9), g % 4 from (select x.n * 100 + y.n * 10 + z.n as g from (values (0),(1),(2)) x(n), (values (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) y(n), (values (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) z(n)) s
+insert into t values (1000, null, null, 0), (1001, null, 'v1', 1), (1002, 3, null, 2)
+select id, a from t order by id limit 3
+select id, a from t order by id desc limit 3
+select id, a from t order by id limit 5 offset 298
+select id, a from t order by id desc limit 5 offset 298
+select id, a from t order by id limit 0
+select id, a from t order by id desc limit null offset 300
+select id from t where id > 5 and id <= 12 order by id desc
+select id from t where id > 5 order by id desc limit 2
+select id from t where id < 7 order by id desc limit 2
+select id from t where id < 7 order by id desc
+select id from t where a = 3 order by id desc limit 4
+select id from t where id in (5, 3, 9, 1002) order by id desc
+select id from t where id in (5, 3, 9, 1002) order by id desc limit 2
+select min(id), max(a) from t
+select min(id) from t
+select max(id) from t
+select max(id) + 1 as next from t where id < 200
+select min(a) from t
+select max(a) from t
+select max(b) from t
+select max(id) from t where id < 0
+select min(id) from t where b = 'v3'
+create index t_a on t(a)
+create index t_c_a on t(c, a)
+create index t_b on t(b)
+create unique index t_u on t(a, id)
+select a, id from t order by a, id limit 4
+select a, id from t order by a desc, id desc limit 4
+select a, id from t order by a desc nulls last, id desc limit 4
+select a, id from t order by a nulls first, id limit 4
+select a, id from t order by a desc, id limit 4
+select a, id from t where a is not null order by a desc, id desc limit 4
+select a, id from t where a > 45 order by a desc, id desc limit 9
+select a from t where a >= 45 order by a limit 9
+select a from t order by a desc limit 3 offset 2
+select c, a, id from t where c = 2 order by a desc, id desc limit 5
+select c, a, id from t where c = 2 order by c, a, id limit 5
+select c, a, id from t where c = 1 and a is not null order by a desc, id desc limit 5
+select c, a from t order by c desc, a desc limit 4
+select c, a, id from t where c in (3, 1) order by c desc, a desc, id desc limit 80 offset 70
+select b, id from t order by b, id limit 40 offset 30
+select b, id from t order by b desc, id desc limit 5
+select b from t where b > 'v2' and b < 'v5' order by b desc limit 40
+select min(a) from t
+select max(a) from t
+select max(a) from t where a < 20
+select max(a) from t where c = 2
+select min(a) from t where c = 3 and a > 4
+select max(b), count(*) from t
+select max(b) from t
+select max(a) from t where a is null
+select min(a) filter (where c = 1) from t
+select max(a) from t where id < 50
+select max(id) from t where a = 3
+select a + 1 as x, id from t order by a, id limit 2
+select -a as x from t where a is not null order by x limit 2
+select * from (select id, a from t order by id desc limit 5) s where a > 10 order by id
+select id from t where id = 5 order by id desc
+select id, a from t where a = 7 order by a, id desc limit 3
+# Rows that are deleted, changed and written by the transaction itself.
+delete from t where id > 250
+select id from t order by id desc limit 3
+select max(id) from t
+select a, id from t order by a desc, id desc limit 3
+begin
+insert into t values (900, 1, 'x', 1), (800, 2, 'y', 1), (850, 60, 'z', 1)
+select id from t order by id desc limit 5
+select max(id), min(a) from t
+select max(id) from t
+select max(a) from t
+delete from t where id in (900, 850, 249)
+select id from t order by id desc limit 4
+savepoint s
+insert into t select id + 2000, a + 100, b, c from t where id < 40
+select id, a from t order by id desc limit 3
+select id, a from t order by a desc, id desc limit 3
+rollback to s
+select id, a from t order by id desc limit 3
+select id, a from t order by a desc, id desc limit 3
+commit
+begin isolation level serializable
+select max(id) from t
+insert into t values (901, 1, 'x', 1)
+select max(id) from t
+select id from t order by id desc limit 3
+commit
+update t set a = null where id in (select id from t order by id desc limit 2)
+select id, a from t order by id desc limit 3
+# Parameters, and a limit that is one.
+\parse last select id, a from t where id < $1 order by id desc limit $2 offset $3
+\bind - last ['100' '3' '0']
+\execute - 0
+\bind - last ['100' null '95']
+\execute - 0
+\bind - last ['7' '100' null]
+\execute - 0
+\bind - last [null '3' '0']
+\execute - 0
+\sync
+\bind - last ['5' '-1' '0']
+\execute - 0
+\sync
+# Long keys and values.
+create table w (k text primary key, v text)
+insert into w select repeat('k', 1 + g.n * 40) || g.n, repeat('v', g.n * 5000) from (values (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15),(16),(17),(18),(19)) g(n)
+select length(k), length(v) from w order by k desc
+select length(k), length(v) from w order by k desc limit 2
+select length(max(k)) from w

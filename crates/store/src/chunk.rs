@@ -51,6 +51,8 @@ pub struct Chunk {
     at: At,
     /// The scan goes on over memory and files together.
     pub(crate) merge: Option<Box<Merge>>,
+    /// The rows it takes at most, if few are expected to be read; 0 for no such bound.
+    few: usize,
     /// The scan is sure to go to its end.
     pub(crate) whole: bool,
     /// The scan goes on on another node, by its number there, and the next chunk is on its way.
@@ -82,6 +84,20 @@ impl Chunk {
         Self {
             whole: true,
             ..Self::default()
+        }
+    }
+
+    /// The scan will likely stop after `rows` rows: its first chunk holds no more, and the next
+    /// ones four times as many each.
+    pub fn expect(&mut self, rows: usize) {
+        self.few = if rows < CHUNK_ROWS { rows.max(1) } else { 0 };
+    }
+
+    /// Rows it takes at most.
+    pub(crate) fn most(&self) -> usize {
+        match self.few {
+            0 => CHUNK_ROWS,
+            few => few,
         }
     }
 
@@ -314,12 +330,13 @@ impl Chunk {
     #[inline]
     fn take(&mut self, row: Row) -> bool {
         self.rows.push(row);
-        self.bytes() < CHUNK_BYTES && self.rows.len() < CHUNK_ROWS
+        self.bytes() < CHUNK_BYTES && self.rows.len() < self.most()
     }
 
     /// Ends a fill: `full` if it stopped before the range's end.
     pub(crate) fn finish(&mut self, full: bool) {
         self.at = if full { At::Middle } else { At::End };
+        self.expect(self.most().saturating_mul(4));
         if !full {
             self.merge = None;
         }

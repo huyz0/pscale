@@ -13,19 +13,13 @@ use std::time::Duration;
 
 use pscale_crypto::SecureRandom;
 use pscale_crypto::module::ModuleRandom;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::budget::MemoryBudget;
-use crate::conn::{Config, Connection, DEFAULT_MAX_MESSAGE, Flow, IDLE_BUFFER, Transport};
+use crate::conn::{Config, Connection, DEFAULT_MAX_MESSAGE, Flow, IDLE_BUFFER};
 use crate::engine::{CancelFlag, Service};
-use crate::out::Out;
-
-impl Transport for TcpStream {
-    async fn send(&mut self, out: &mut Out) -> io::Result<()> {
-        self.write_all(out.bytes()).await
-    }
-}
+use crate::seat::{Seats, Stream, seat};
 
 /// How long the listener waits after a failed accept.
 pub const ACCEPT_BACKOFF: Duration = Duration::from_millis(50);
@@ -46,20 +40,17 @@ pub async fn listen<F>(mut listener: TcpListener, serve: impl Fn(TcpStream) -> F
 where
     F: Future<Output = io::Result<()>> + Send + 'static,
 {
-    each(&mut listener, serve).await;
+    // A connection's I/O error ends that connection only.
+    each(&mut listener, |stream| drop(tokio::spawn(serve(stream)))).await;
 }
 
 /// A failed accept (out of descriptors, a connection reset before it was
 /// taken) ends nothing: the loop waits [`ACCEPT_BACKOFF`] and goes on, as
 /// the postmaster does.
-async fn each<F>(listener: &mut impl Accept, serve: impl Fn(TcpStream) -> F)
-where
-    F: Future<Output = io::Result<()>> + Send + 'static,
-{
+async fn each(listener: &mut impl Accept, serve: impl Fn(TcpStream)) {
     loop {
         match listener.accept().await {
-            // A connection's I/O error ends that connection only.
-            Ok(stream) => drop(tokio::spawn(serve(stream))),
+            Ok(stream) => serve(stream),
             Err(_) => tokio::time::sleep(ACCEPT_BACKOFF).await,
         }
     }
@@ -111,6 +102,7 @@ pub struct Server<S: Service> {
     max_message_bytes: usize,
     budget: Arc<MemoryBudget>,
     watch: Arc<Watch>,
+    seats: Arc<Seats>,
 }
 
 /// The default node budget for messages beyond the idle buffer: 1 GiB (OQ-51).
@@ -128,6 +120,7 @@ impl<S: Service> Clone for Server<S> {
             max_message_bytes: self.max_message_bytes,
             budget: Arc::clone(&self.budget),
             watch: Arc::clone(&self.watch),
+            seats: Arc::clone(&self.seats),
         }
     }
 }
@@ -156,6 +149,7 @@ impl<S: Service> Server<S> {
             max_message_bytes,
             budget: Arc::new(MemoryBudget::new(DEFAULT_MESSAGE_BUDGET)),
             watch: Arc::new(|_| ()),
+            seats: Arc::new(Seats::new(0, 0)),
         }
     }
 
@@ -175,6 +169,19 @@ impl<S: Service> Server<S> {
         self
     }
 
+    /// The same server, of whose busy connections as many as `most` have a
+    /// thread of their own, with `stack` bytes for its stack.
+    #[must_use]
+    pub fn with_own_threads(mut self, most: usize, stack: usize) -> Self {
+        self.seats = Arc::new(Seats::new(most, stack));
+        self
+    }
+
+    /// The connections that have a thread of their own now.
+    pub fn own_threads(&self) -> usize {
+        self.seats.taken()
+    }
+
     /// Sessions that have a process id and have not ended.
     pub fn sessions(&self) -> usize {
         self.cancels
@@ -189,16 +196,21 @@ impl<S: Service> Server<S> {
     }
 
     async fn accept_loop(&self, listener: &mut impl Accept) {
-        let serve = |stream| {
+        let serve = |stream: TcpStream| {
             let server = self.clone();
-            async move { watched(&*server.watch, server.serve(stream)).await }
+            let (seats, watch) = (Arc::clone(&self.seats), Arc::clone(&self.watch));
+            // A connection's I/O error ends that connection only.
+            if stream.set_nodelay(true).is_ok() {
+                seat(stream, seats, watch, |stream| async move {
+                    let _ = watched(&*server.watch, server.serve(stream)).await;
+                });
+            }
         };
         each(listener, serve).await;
     }
 
     /// Runs one connection to its end.
-    pub async fn serve(&self, mut stream: TcpStream) -> io::Result<()> {
-        stream.set_nodelay(true)?;
+    async fn serve(&self, mut stream: Stream) -> io::Result<()> {
         let mut rng = ModuleRandom::new();
         let mut key = [0u8; 4];
         rng.fill(&mut key)
@@ -228,7 +240,7 @@ impl<S: Service> Server<S> {
     async fn drive(
         &self,
         conn: &mut Connection<S>,
-        stream: &mut TcpStream,
+        stream: &mut Stream,
         rng: &mut ModuleRandom,
     ) -> io::Result<()> {
         loop {
@@ -290,7 +302,7 @@ mod tests {
             };
             let mut client = TcpStream::connect(addr).await.unwrap();
             // An SSLRequest gets its one-byte 'N' once the connection is accepted.
-            AsyncWriteExt::write_all(&mut client, &[0, 0, 0, 8, 4, 0xd2, 0x16, 0x2f])
+            tokio::io::AsyncWriteExt::write_all(&mut client, &[0, 0, 0, 8, 4, 0xd2, 0x16, 0x2f])
                 .await
                 .unwrap();
             let mut byte = [0u8; 1];

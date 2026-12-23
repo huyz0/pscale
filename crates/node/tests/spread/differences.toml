@@ -105,3 +105,68 @@ done SELECT 12
 ready I
 '''
 why = '''follows from the refusal of SERIALIZABLE before it'''
+
+[[difference]]
+file = '''orders'''
+line = '''select max(id) from t'''
+step = 84
+ours = '''
+columns max:23:4:-1:0
+error | S ERROR | C 0A000 | M SERIALIZABLE is not supported for a transaction over several groups
+ready E
+'''
+why = '''no SERIALIZABLE over several groups yet'''
+
+[[difference]]
+file = '''orders'''
+line = '''insert into t values (901, 1, 'x', 1)'''
+step = 85
+ours = '''
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+'''
+why = '''follows from the refusal of SERIALIZABLE before it'''
+
+[[difference]]
+file = '''orders'''
+line = '''select max(id) from t'''
+step = 86
+ours = '''
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+'''
+why = '''follows from the refusal of SERIALIZABLE before it'''
+
+[[difference]]
+file = '''orders'''
+line = '''select id from t order by id desc limit 3'''
+step = 87
+ours = '''
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+'''
+why = '''follows from the refusal of SERIALIZABLE before it'''
+
+[[difference]]
+file = '''orders'''
+line = '''commit'''
+step = 88
+ours = '''
+done ROLLBACK
+ready I
+'''
+why = '''follows from the refusal of SERIALIZABLE before it'''
+
+[[difference]]
+file = '''orders'''
+line = '''select id, a from t order by id desc limit 3'''
+step = 90
+ours = '''
+columns id:23:4:-1:0 a:23:4:-1:0
+row 800 | null
+row 250 | null
+row 248 | 36
+done SELECT 3
+ready I
+'''
+why = '''the refused transaction inserted no row'''

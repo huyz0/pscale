@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Ready;
-use pscale_exec::plan::{InitValue, PhysicalPlan as P, Query};
+use pscale_exec::plan::{InitValue, KeyPart, PhysicalPlan as P, Query};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::{Datum, Field};
 
@@ -248,7 +248,10 @@ fn weight(q: &mut Query) -> usize {
 /// another with the checked plan.
 fn columns(p: &P) -> usize {
     let own = match p {
-        P::SeqScan { table, .. } | P::IndexScan { table, .. } | P::PkGet { table, .. } => {
+        P::SeqScan { table, .. }
+        | P::IndexScan { table, .. }
+        | P::IndexProbe { table, .. }
+        | P::PkGet { table, .. } => {
             let field = |f: &Field| std::mem::size_of::<Field>() + f.name.len();
             table.columns.iter().map(field).sum()
         }
@@ -334,10 +337,17 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             }
             opt(filter, f);
         }
+        P::IndexProbe { key, filter, .. } => {
+            key.iter_mut()
+                .flat_map(KeyPart::exprs_mut)
+                .for_each(&mut *f);
+            opt(filter, f);
+        }
         P::PkGet { key, filter, .. } => {
             key.iter_mut().for_each(&mut *f);
             opt(filter, f);
         }
+        P::Keyed { input, .. } => each_expr(input, f),
         P::Filter { input, predicate } => {
             f(predicate);
             each_expr(input, f);

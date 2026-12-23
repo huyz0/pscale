@@ -22,3 +22,4 @@ catalog's key layout: the executor part runs it once the SQL part defines it.
 | [parallel](parallel/SPEC.md) | One query on several cores (OQ-70) | `pscale-exec`, `pscale-store`, `pscale-gateway`, `pscale-node` |
 | [types](types/SPEC.md) | Built-in types and functions (OQ-66) | `pscale-exec`, `pscale-sql`, `pscale-catalog`, `pscale-gateway` |
 | [writes](writes/SPEC.md) | Cheaper inserts, updates and deletes (OQ-71) | `pscale-txn`, `pscale-store`, `pscale-gateway`, `pscale-bucket` |
+| [paths](paths/SPEC.md) | The ways to a few rows, shared plans, threads of busy sessions (OQ-74) | `pscale-exec`, `pscale-sql`, `pscale-gateway`, `pscale-wire`, `pscale-store`, `pscale-bucket` |

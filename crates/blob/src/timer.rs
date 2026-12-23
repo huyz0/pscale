@@ -144,29 +144,41 @@ impl Wake for Flag {
     }
 }
 
+/// How long, in milliseconds of real time, [`block_on`] waits for another thread.
+const PATIENCE: u32 = 3_000;
+
 /// Drive `fut` to completion on virtual time: poll it, and whenever it is blocked with nothing
 /// woken, jump time to the earliest sleeper.
 ///
+/// `fut` may wait for what another thread is at, such as a read that both want: where nobody
+/// sleeps, that thread gets some seconds of real time.
+///
 /// # Panics
 ///
-/// When `fut` is blocked, nothing has woken it and nobody sleeps: a deadlock that real time
+/// When `fut` stays blocked, nothing has woken it and nobody sleeps: a deadlock that real time
 /// would hang on.
 pub fn block_on<F: Future>(time: &VirtualTime, fut: F) -> F::Output {
     let flag = Arc::new(Flag(AtomicBool::new(true)));
     let waker = Waker::from(flag.clone());
     let mut cx = Context::from_waker(&waker);
     let mut fut = std::pin::pin!(fut);
+    let mut waited = 0;
     loop {
         if flag.0.swap(false, Ordering::AcqRel) {
+            waited = 0;
             if let Poll::Ready(out) = fut.as_mut().poll(&mut cx) {
                 return out;
             }
             continue;
         }
-        assert!(
-            time.jump(),
-            "block_on: the future is blocked and nothing sleeps"
-        );
+        if !time.jump() {
+            assert!(
+                waited < PATIENCE,
+                "block_on: the future is blocked and nothing sleeps"
+            );
+            waited += 1;
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 }
 

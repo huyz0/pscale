@@ -220,6 +220,7 @@ impl Served {
                 let (done, r) = part.run_rows((now, view), ops, 0).await;
                 (done, r.err()).put(out);
             }
+            Op::Tail(start, end, keys) => part.tail(start, end, keys).await?.put(out),
             Op::Holds => part.holds()?.put(out),
             Op::Commit(others) => {
                 let ended: Ended = part.commit(others.into_owned()).await?;

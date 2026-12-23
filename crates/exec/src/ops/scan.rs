@@ -1,16 +1,22 @@
 //! The table scans: every row, an index's range, or one primary key.
 
+mod keys;
+
 use std::sync::Arc;
 
 use super::basic::{filter_or_defer, place, reset};
-use super::{BoxedOp, Context, Cut, KeyEnd, Known, OUT_ROWS, Operator, Part, RowCursor};
+use super::{
+    BoxedOp, Context, Cut, KeyEnd, Known, OUT_ROWS, Operator, Part, RowCursor, Wanted, WantedKeys,
+};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::expr::Expr;
-use crate::plan::{IndexRef, KeyBound, PhysicalPlan, TableRef};
+use crate::memory::{MemoryBudget, Reservation};
+use crate::plan::{IndexRef, KeyBound, KeyPart, TableRef};
 use crate::row::{Decoder, Gathered, Late};
-use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Schema};
+pub use keys::sole_row;
+use keys::{all_keys, before_nulls, end_values, key_end, key_values};
 
 /// Which rows of its table a scan reads.
 #[derive(Clone, Debug)]
@@ -26,6 +32,19 @@ pub enum Access {
         lo: Option<KeyBound>,
         /// The high end, or unbounded.
         hi: Option<KeyBound>,
+        /// Without the nulls of the column after those the ends have values for.
+        not_null: bool,
+        /// From the last row to the first.
+        backward: bool,
+    },
+    /// Those whose first index columns equal one of several keys.
+    Probe {
+        /// The index.
+        index: IndexRef,
+        /// What each of those columns is to equal.
+        key: Vec<KeyPart>,
+        /// From the last row to the first.
+        backward: bool,
     },
     /// The one with this primary key; a null value is a key no row has.
     Key(Vec<Expr>),
@@ -60,58 +79,6 @@ enum Reader {
     One(Decoder),
 }
 
-/// The values of a key prefix, `None` if one is null.
-fn key_values(exprs: &[Expr], env: &Env<'_>) -> Result<Option<Vec<Datum>>> {
-    let values = exprs
-        .iter()
-        .map(|e| eval_row(e, &[], env))
-        .collect::<Result<Vec<_>>>()?;
-    Ok((!values.iter().any(Datum::is_null)).then_some(values))
-}
-
-/// The one row that `plan` reads if it reads no other, by its table and primary key: the key is of
-/// constants and of parameters, which `param` knows by their numbers from 1.
-pub fn sole_row(
-    mut plan: &PhysicalPlan,
-    param: impl Fn(usize) -> Option<Datum>,
-) -> Option<(&TableRef, Vec<Datum>)> {
-    loop {
-        match plan {
-            PhysicalPlan::Filter { input, .. } | PhysicalPlan::Project { input, .. } => {
-                plan = input;
-            }
-            PhysicalPlan::PkGet { table, key, .. } => {
-                let value = |e: &Expr| match e {
-                    Expr::Literal { value, .. } => Some(value.clone()),
-                    Expr::Param { index, .. } => param(*index as usize),
-                    _ => None,
-                };
-                let key = key.iter().map(|e| value(e).filter(|v| !v.is_null()));
-                return Some((table, key.collect::<Option<_>>()?));
-            }
-            _ => return None,
-        }
-    }
-}
-
-/// One end's values: `Ok(None)` if it is unbounded, `Err` for a null.
-type End = std::result::Result<Option<Vec<Datum>>, ()>;
-
-fn end_values(end: Option<&KeyBound>, env: &Env<'_>) -> Result<End> {
-    Ok(match end {
-        None => Ok(None),
-        Some(b) => key_values(&b.values, env)?.map(Some).ok_or(()),
-    })
-}
-
-fn key_end<'a>(values: &'a Option<Vec<Datum>>, bound: &Option<KeyBound>) -> Option<KeyEnd<'a>> {
-    let (values, bound) = (values.as_deref()?, bound.as_ref()?);
-    Some(KeyEnd {
-        values,
-        inclusive: bound.inclusive,
-    })
-}
-
 /// A scan of a table's rows, all or those an index finds, with an optional
 /// filter, decoding only the columns the filter and the projection read.
 pub struct Scan {
@@ -138,6 +105,13 @@ pub struct Scan {
     cut: Option<Cut>,
     /// An error held back until more rows are asked for.
     pending: Option<ExecError>,
+    /// What the keys it looks up take.
+    held: Option<Reservation>,
+    /// How rows are found by keys, and which are asked for.
+    index: Option<IndexRef>,
+    keys: Option<(Arc<WantedKeys>, Vec<usize>)>,
+    /// The rows of its next batch at most: few first if few are expected.
+    most: usize,
     /// It has its rows from [`Operator::feed`] only.
     copy: bool,
 }
@@ -180,30 +154,107 @@ impl Scan {
             sel: Vec::new(),
             cut: None,
             pending: None,
+            held: None,
+            index: None,
+            keys: None,
+            most: OUT_ROWS,
             copy: false,
         }
     }
 }
 
+/// Keys that are looked up whatever the table's size: that costs less than to look at it.
+const SURE: usize = 8;
+
+/// Rows that are scanned in less time than one is found by its key.
+const SCANNED: usize = 8;
+
 impl Scan {
+    /// The same, a scan of the whole table, for which `index` finds rows by their keys.
+    pub fn keyed(mut self, index: Option<&IndexRef>) -> Scan {
+        self.index = index.cloned();
+        self
+    }
+
+    /// Which of the output columns the index's first ones are, as places in `columns`.
+    fn parts(&self, columns: &[Option<usize>]) -> Vec<usize> {
+        let index = self.index.iter().flat_map(|i| &i.columns);
+        let place = |c: &usize| {
+            let is = |o: &Option<usize>| o.is_some_and(|o| self.projection.get(o) == Some(c));
+            columns.iter().position(is)
+        };
+        index.map_while(place).collect()
+    }
+
+    /// The rows with the keys asked for, or all of a table that has few.
+    fn asked(&self, cx: &Context<'_>) -> Result<Rows> {
+        let (Some(index), Some((keys, parts))) = (&self.index, &self.keys) else {
+            return self.begun(cx.source.scan(&self.table)?, false);
+        };
+        let keys = &keys.rows;
+        if keys.is_empty() {
+            return Ok(Rows::None);
+        }
+        if keys.len() > SURE {
+            let few = SCANNED * keys.len();
+            let mut all = cx.source.scan(&self.table)?;
+            all.expect(few);
+            for _ in 0..few {
+                if all.next_row()?.is_none() {
+                    return self.begun(cx.source.scan(&self.table)?, false);
+                }
+            }
+        }
+        let key = |k: &Vec<Datum>| parts.iter().map(|&p| k[p].clone()).collect();
+        let keys: Vec<Vec<Datum>> = keys.iter().map(key).collect();
+        Ok(Rows::Cursor(cx.source.probe(&self.table, index, &keys)?))
+    }
+
     /// Finds the rows and plans their decoding.
     fn open(&mut self, cx: &Context<'_>) -> Result<()> {
-        let mut capacity = OUT_ROWS;
+        let mut capacity = self.most;
         self.rows = match &self.access {
-            Access::All => Rows::Cursor(cx.source.scan(&self.table)?),
-            Access::Range { index, lo, hi } => {
+            Access::All => self.asked(cx)?,
+            Access::Range {
+                index,
+                lo,
+                hi,
+                not_null,
+                backward,
+            } => {
                 let (l, h) = (
                     end_values(lo.as_ref(), &cx.env)?,
                     end_values(hi.as_ref(), &cx.env)?,
                 );
                 match (l, h) {
-                    (Ok(l), Ok(h)) => Rows::Cursor(cx.source.range(
-                        &self.table,
-                        index,
-                        key_end(&l, lo),
-                        key_end(&h, hi),
-                    )?),
+                    (Ok(l), Ok(h)) => {
+                        let (l, h) = (key_end(&l, lo), key_end(&h, hi));
+                        let nulls = not_null.then(|| before_nulls(l, h)).flatten();
+                        let nulls = nulls.as_deref().map(|values| KeyEnd {
+                            values,
+                            inclusive: false,
+                        });
+                        let rows = cx.source.range(&self.table, index, l, nulls.or(h))?;
+                        self.begun(rows, *backward)?
+                    }
                     _ => Rows::None,
+                }
+            }
+            Access::Probe {
+                index,
+                key,
+                backward,
+            } => {
+                let mut room = cx.env.budget.map(MemoryBudget::reservation);
+                let keys = all_keys(key, &cx.env, room.as_mut())?;
+                self.held = room;
+                if keys.is_empty() {
+                    Rows::None
+                } else {
+                    if index.unique && key.len() == index.columns.len() {
+                        capacity = keys.len().min(self.most);
+                    }
+                    self.begun(cx.source.probe(&self.table, index, &keys)?, *backward)?
                 }
             }
             Access::Key(key) => {
@@ -216,6 +267,17 @@ impl Scan {
             }
         };
         self.plan(capacity)
+    }
+
+    /// The rows of `cursor`, which gave none yet.
+    fn begun(&self, mut cursor: Box<dyn RowCursor + Send>, backward: bool) -> Result<Rows> {
+        if backward {
+            cursor.turn()?;
+        }
+        if self.most < OUT_ROWS {
+            cursor.expect(self.most);
+        }
+        Ok(Rows::Cursor(cursor))
     }
 
     /// Plans the decoding of `capacity` rows at a time.
@@ -272,7 +334,10 @@ impl Operator for Scan {
                 let Rows::Cursor(c) = &mut self.rows else {
                     return Ok(false);
                 };
-                self.gathered.fill(c.as_mut(), OUT_ROWS, &mut rows)?;
+                self.gathered.fill(c.as_mut(), self.most, &mut rows)?;
+                if rows.len() == self.most {
+                    self.most = (self.most * 4).min(OUT_ROWS);
+                }
                 if rows.is_empty() {
                     self.rows = Rows::None;
                     return Ok(false);
@@ -355,6 +420,26 @@ impl Operator for Scan {
         }
     }
 
+    fn finds(&self, columns: &[Option<usize>]) -> bool {
+        // Each row makes such a call, whether it is wanted or not.
+        !self.filter.as_ref().is_some_and(Expr::is_volatile) && !self.parts(columns).is_empty()
+    }
+
+    fn only(&mut self, keys: &Wanted) -> Result<()> {
+        let parts = self.parts(&keys.columns);
+        self.keys = Some((Arc::clone(&keys.keys), parts));
+        self.rows = Rows::None;
+        self.reader = None;
+        self.pending = None;
+        Ok(())
+    }
+
+    fn expect(&mut self, rows: usize) {
+        // Of a filtered scan nobody knows how many rows it takes.
+        let passing = if self.filter.is_some() { 4 } else { 1 };
+        self.most = rows.saturating_mul(passing).clamp(1, OUT_ROWS);
+    }
+
     fn fork(&self, known: &Known) -> Option<BoxedOp> {
         let parts = self.copy || matches!(self.rows, Rows::Cursor(_));
         let fine = parts && self.filter.iter().all(|f| known.allows(f));
@@ -375,6 +460,10 @@ impl Operator for Scan {
                 sel: Vec::new(),
                 cut: self.cut.clone(),
                 pending: None,
+                held: None,
+                index: None,
+                keys: None,
+                most: OUT_ROWS,
                 copy: true,
             }) as BoxedOp
         })
