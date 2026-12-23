@@ -1,20 +1,22 @@
 //! One session's open transaction.
 
 use std::ops::Bound;
-use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use pscale_clock::Timestamp;
-use pscale_txn::{Current, Engine, Insert, Known, LockMode, Memory, Step, TxnError, TxnId, View};
+use pscale_txn::{
+    Branch, Current, Engine, Insert, Known, LockMode, Memory, Step, TxnError, TxnId, View,
+};
 use tokio::runtime::{Handle, RuntimeFlavor};
-use tokio::time::sleep;
 
 use crate::chunk::fill;
 use crate::merge::is_known;
+use crate::part::{Across, Tell};
 use crate::pin::Pin;
 use crate::store::{Committing, Store};
+use crate::wait::Waits;
 use crate::waiter::Waiter;
 use crate::{Chunk, StoreError};
 
@@ -22,7 +24,7 @@ use crate::{Chunk, StoreError};
 /// [`BeginOptions::deadlock_timeout`](pscale_txn::BeginOptions), which the store does not read.
 /// Neither applies to a read that waits for a commit on its way to the disk: Postgres's reads
 /// take no lock, and that wait ends with the flush.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// `deadlock_timeout`: a wait this long looks for a cycle.
     pub deadlock: Duration,
@@ -66,11 +68,13 @@ pub enum Ended {
 pub struct Txn {
     pub(crate) store: Store,
     id: TxnId,
-    waiter: Arc<Waiter>,
+    pub(crate) waiter: Arc<Waiter>,
     limits: Mutex<Limits>,
     /// SSI tracks its reads, so each needs the store alone.
     tracked: bool,
     open: AtomicBool,
+    /// Its parts in other groups, if its database is spread.
+    pub(crate) across: Option<Arc<Across>>,
     /// The store has nothing of it left.
     forgotten: AtomicBool,
 }
@@ -98,6 +102,7 @@ impl Txn {
             waiter,
             limits: Mutex::new(limits),
             tracked,
+            across: None,
             open: AtomicBool::new(true),
             forgotten: AtomicBool::new(false),
         }
@@ -119,9 +124,17 @@ impl Txn {
     /// Changes how long its waits last.
     pub fn set_limits(&self, limits: Limits) {
         *self.limits.lock().unwrap_or_else(PoisonError::into_inner) = limits;
+        self.tell(Tell::Limits(limits));
     }
 
-    fn limits(&self) -> Limits {
+    /// Something for the parts in other groups.
+    fn tell(&self, what: Tell) {
+        if let Some(a) = &self.across {
+            a.tell(what);
+        }
+    }
+
+    pub(crate) fn limits(&self) -> Limits {
         *self.limits.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -132,14 +145,22 @@ impl Txn {
 
     /// What the statement sees.
     pub fn view(&self) -> Result<View, StoreError> {
-        self.now(Engine::view)
+        Ok(self.numbered(self.now(Engine::view)?))
+    }
+
+    /// `view` with its number, for the parts in other groups.
+    pub(crate) fn numbered(&self, mut view: View) -> View {
+        if let Some(a) = &self.across {
+            a.saw(&mut view);
+        }
+        view
     }
 
     /// Keeps `view` readable after its statement, until dropped. A `ROLLBACK TO` a savepoint
     /// older than the view ends its use: later writes would take the place of those undone.
     pub fn pin(&self, view: View) -> Result<Pin, StoreError> {
         self.store.with(|e| e.pin(view))?;
-        Ok(Pin::new(self.store.clone(), view))
+        Ok(Pin::new(self.store.clone(), view, self.across.clone()))
     }
 
     /// The row under `key` as `view` sees it, given to `f`, `None` if there is none.
@@ -277,6 +298,12 @@ impl Txn {
         self.version(seen, key).await
     }
 
+    /// Waits until the newest version of `key` is one that everybody sees.
+    pub async fn wait_for_newest(&self, key: &[u8]) -> Result<(), StoreError> {
+        let shown = self.wait(Waits::Commit, |e, id| e.wait_for_newest(id, key));
+        shown.await
+    }
+
     /// The commit timestamp of the newest version of `key`.
     pub async fn newest_version(&self, key: &[u8]) -> Result<Timestamp, StoreError> {
         let newest = self.ask(Waits::Commit, |e, id| {
@@ -345,33 +372,85 @@ impl Txn {
 
     /// `SAVEPOINT`: returns its handle.
     pub fn savepoint(&self) -> Result<u32, StoreError> {
-        self.now(Engine::savepoint)
+        let s = self.now(Engine::savepoint)?;
+        self.tell(Tell::Savepoint(s));
+        Ok(s)
     }
 
     /// `ROLLBACK TO SAVEPOINT`.
     pub fn rollback_to(&self, savepoint: u32) -> Result<(), StoreError> {
-        self.now(|e, id| e.rollback_to(id, savepoint))
+        self.now(|e, id| e.rollback_to(id, savepoint))?;
+        self.tell(Tell::RollbackTo(savepoint));
+        Ok(())
     }
 
     /// `RELEASE SAVEPOINT`.
     pub fn release(&self, savepoint: u32) -> Result<(), StoreError> {
-        self.now(|e, id| e.release(id, savepoint))
+        self.now(|e, id| e.release(id, savepoint))?;
+        self.tell(Tell::Release(savepoint));
+        Ok(())
     }
 
     /// Fails the transaction as an error in a statement does ([`Engine::fail_statement`]).
     pub fn fail_statement(&self) -> Result<(), StoreError> {
-        let id = self.id;
-        self.store.with(|e| e.fail_statement(id))
+        self.tell(Tell::Fail);
+        self.store.with(|e| e.fail_statement(self.id))
     }
 
     /// `COMMIT`: once this returns, the transaction's writes survive a crash. A failed
     /// transaction rolls back instead, and says so. Whatever is asked of it afterwards fails.
     pub async fn commit(&self) -> Result<Ended, StoreError> {
+        if let Some(a) = &self.across {
+            let ended = self.commit_parts(a).await;
+            a.end();
+            if let Some(r) = ended {
+                self.rollback();
+                return r;
+            }
+            self.wait_out_doubt().await?;
+        }
         // The engine ends it now, whatever the answer.
-        if !self.open.swap(false, Ordering::Relaxed) {
+        if !self.closes() {
             return Err(StoreError::Txn(TxnError::NoSuchTxn));
         }
-        let mut now = self.store.commit(self.id, &self.waiter)?;
+        self.commit_here(None).await
+    }
+
+    /// Two may change the catalog's version row at once; the later commit waits for the outcome of
+    /// the earlier, if that is not known yet.
+    pub(crate) async fn wait_out_doubt(&self) -> Result<(), StoreError> {
+        self.wait(Waits::Commit, |e, id| Ok(e.wait_out_doubt(id)))
+            .await
+    }
+
+    pub(crate) fn is_open(&self) -> bool {
+        self.open.load(Ordering::Relaxed)
+    }
+
+    /// Takes what is left to end; false if that was done before.
+    pub(crate) fn closes(&self) -> bool {
+        self.open.swap(false, Ordering::Relaxed)
+    }
+
+    /// [`Txn::commit`] with `others`, the parts of other groups in the database.
+    pub(crate) async fn commit_with(
+        &self,
+        db: u64,
+        others: Vec<Branch>,
+    ) -> Result<Ended, StoreError> {
+        if !self.closes() {
+            return Err(StoreError::Txn(TxnError::NoSuchTxn));
+        }
+        self.commit_here(Some((db, others)).filter(|(_, o)| !o.is_empty()))
+            .await
+    }
+
+    /// `COMMIT` of what was open here a moment ago.
+    pub(crate) async fn commit_here(
+        &self,
+        others: Option<(u64, Vec<Branch>)>,
+    ) -> Result<Ended, StoreError> {
+        let mut now = self.store.commit(self.id, &self.waiter, others)?;
         loop {
             match now {
                 Committing::Done(r) => {
@@ -386,7 +465,10 @@ impl Txn {
 
     /// `ROLLBACK`. Whatever is asked of it afterwards fails.
     pub fn rollback(&self) {
-        if self.open.swap(false, Ordering::Relaxed) {
+        if let Some(a) = &self.across {
+            a.end();
+        }
+        if self.closes() {
             self.store.end(self.id, true);
             self.forgotten.store(true, Ordering::Relaxed);
         }
@@ -398,76 +480,6 @@ impl Txn {
         f: impl FnOnce(&mut Engine, TxnId) -> Result<R, TxnError>,
     ) -> Result<R, StoreError> {
         Ok(self.store.with(|e| f(e, self.id))??)
-    }
-
-    /// Retries `op` until it is done, waiting between tries for whoever blocks it.
-    pub(crate) async fn wait<T>(
-        &self,
-        waits: Waits,
-        mut op: impl FnMut(&mut Engine, TxnId) -> Result<Step<T>, TxnError>,
-    ) -> Result<T, StoreError> {
-        let mut attempt = || Ok::<_, StoreError>(self.now(&mut op)?.done());
-        if let Some(v) = attempt()? {
-            return Ok(v);
-        }
-        if waits == Waits::Commit {
-            return self.waiter.until(attempt).await;
-        }
-        // However the wait ends, no queue keeps an entry of it.
-        let _leave = Leave(self);
-        let limits = self.limits();
-        let waiting = async {
-            let mut check = pin!(sleep(limits.deadlock));
-            let mut checked = false;
-            loop {
-                tokio::select! {
-                    biased;
-                    () = &mut check, if !checked => {
-                        self.now(Engine::check_deadlock)?;
-                        checked = true;
-                        continue;
-                    }
-                    () = self.waiter.woken() => {}
-                }
-                if let Some(v) = attempt()? {
-                    return Ok(v);
-                }
-                // Still blocked, maybe by another holder: a new wait, with a check of its own.
-                // A check still due stays due, however often others wake this one.
-                if checked {
-                    check.set(sleep(limits.deadlock));
-                    checked = false;
-                }
-            }
-        };
-        let Some(limit) = limits.lock else {
-            return waiting.await;
-        };
-        tokio::select! {
-            r = waiting => r,
-            () = sleep(limit) => {
-                self.fail_statement()?;
-                Err(StoreError::LockTimeout)
-            }
-        }
-    }
-}
-
-/// What an operation may wait for.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Waits {
-    /// A commit whose record is on its way to the disk.
-    Commit,
-    /// A lock, under [`Limits`].
-    Lock,
-}
-
-/// Takes the transaction out of the queue it waits in, when dropped.
-struct Leave<'a>(&'a Txn);
-
-impl Drop for Leave<'_> {
-    fn drop(&mut self) {
-        self.0.store.release(|e| e.cancel_wait(self.0.id));
     }
 }
 

@@ -18,7 +18,9 @@
 #[cfg(test)]
 extern crate self as pscale_store;
 
+mod begin;
 mod bell;
+mod carry;
 mod chunk;
 mod cut;
 mod disk;
@@ -30,6 +32,7 @@ mod lock;
 mod locked;
 mod member;
 mod merge;
+mod part;
 mod pin;
 mod rows;
 mod sight;
@@ -38,6 +41,7 @@ mod store;
 mod tests;
 mod time;
 mod txn;
+mod wait;
 mod waiter;
 
 pub use chunk::Chunk;
@@ -47,6 +51,7 @@ pub use files::FileSettings;
 
 pub use keys::{BoxedAead, Keys};
 pub use member::{Cluster, Peers};
+pub use part::{At, Later, PART, Pipe};
 pub use pin::Pin;
 pub use sight::{Sight, Start};
 pub use store::{GroupSettings, Settings, Store};

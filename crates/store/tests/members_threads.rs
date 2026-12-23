@@ -12,7 +12,8 @@ use bytes::Bytes;
 use common::{Disk, Seeded, begin_with, key};
 use pscale_raft::NodeId;
 use pscale_sim::{Clock, Entropy, SimTime};
-use pscale_store::{Cluster, GroupSettings, Keys, Limits, Peers, Settings, Store};
+use pscale_store::{Cluster, GroupSettings, Keys, Later, Limits, Peers, Pipe, Settings, Store};
+use pscale_txlog::GroupId;
 use pscale_txn::Isolation::ReadCommitted;
 
 #[derive(Clone, Copy)]
@@ -37,6 +38,11 @@ impl Peers for Links {
         if let Some(all) = self.to.get() {
             let _ = all[&(self.from, to)].send(Bytes::copy_from_slice(message));
         }
+    }
+    fn tell(&self, _: GroupId, _: &[u8]) {}
+    fn tell_all(&self, _: &[u8]) {}
+    fn open(&self, _: Option<NodeId>, _: GroupId) -> Later<'_, Option<Box<dyn Pipe>>> {
+        Box::pin(std::future::ready(None))
     }
 }
 

@@ -11,5 +11,7 @@
 - A read asks memory and takes the files in one engine call (`Txn::ask`), or a part dropped between
   is missed.
 - A session is woken by its own `Notify`, whose permit makes an early wake safe: no broadcast.
+- A part that did not hear a `ROLLBACK TO` would commit what it undid: `Remote::holds` is unknown until it
+  answers later.
 - Every wait must end if the store stops: `State::stop` wakes all, and the retry fails. A panic under
   the lock or in a flush stops it too (`Store::lock`).

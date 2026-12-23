@@ -1,0 +1,107 @@
+# Steps that answer otherwise than Postgres 17 once tables lie in several groups, beside those of
+# the gateway's `tests/oracle/differences.toml`.
+
+[[difference]]
+file = '''constraints'''
+line = '''select count(*) from t where k = 9'''
+step = 40
+ours = '''
+columns count:20:8:-1:0
+error | S ERROR | C 0A000 | M SERIALIZABLE is not supported for a transaction over several groups
+ready E
+'''
+why = '''no SERIALIZABLE over several groups yet'''
+
+[[difference]]
+file = '''constraints'''
+line = '''insert into t values (9, 91)'''
+step = 42
+ours = '''
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+'''
+why = '''follows from the refusal of SERIALIZABLE before it'''
+
+[[difference]]
+file = '''constraints'''
+line = '''select count(*) from t where k = 100'''
+step = 46
+ours = '''
+columns count:20:8:-1:0
+error | S ERROR | C 0A000 | M SERIALIZABLE is not supported for a transaction over several groups
+ready E
+'''
+why = '''no SERIALIZABLE over several groups yet'''
+
+[[difference]]
+file = '''constraints'''
+line = '''@B select count(*) from t where k = 100'''
+step = 47
+ours = '''
+columns count:20:8:-1:0
+error | S ERROR | C 0A000 | M SERIALIZABLE is not supported for a transaction over several groups
+ready E
+'''
+why = '''no SERIALIZABLE over several groups yet'''
+
+[[difference]]
+file = '''constraints'''
+line = '''insert into t values (100, 100)'''
+step = 48
+ours = '''
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+'''
+why = '''follows from the refusal of SERIALIZABLE before it'''
+
+[[difference]]
+file = '''constraints'''
+line = '''@B & insert into t values (100, 101)'''
+step = 49
+ours = '''
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+'''
+why = '''follows from the refusal of SERIALIZABLE before it'''
+
+[[difference]]
+file = '''constraints'''
+line = '''commit'''
+step = 50
+ours = '''
+done ROLLBACK
+ready I
+'''
+why = '''follows from the refusal of SERIALIZABLE before it'''
+
+[[difference]]
+file = '''constraints'''
+line = '''@B ?'''
+step = 51
+ours = '''
+no answer
+'''
+why = '''follows from the refusal of SERIALIZABLE before it'''
+
+[[difference]]
+file = '''constraints'''
+line = '''select k, u from t order by k'''
+step = 81
+ours = '''
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 10
+row 2 | 20
+row 3 | null
+row 4 | null
+row 5 | 51
+row 8 | 80
+row 9 | 90
+row 12 | 120
+row 14 | 131
+row 15 | 130
+row 17 | 170
+row 19 | 180
+done SELECT 12
+ready I
+'''
+why = '''follows from the refusal of SERIALIZABLE before it'''

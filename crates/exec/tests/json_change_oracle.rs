@@ -236,7 +236,7 @@ const DOCS: [&str; 14] = [
     "[{\"a\":null},{\"b\":{\"c\":null}},{\"a\":null,\"a\":1,\"d\":null}]",
 ];
 
-const PATHS: [&[Option<&str>]; 12] = [
+const PATHS: [&[Option<&str>]; 16] = [
     &[],
     &[Some("a")],
     &[None],
@@ -249,6 +249,10 @@ const PATHS: [&[Option<&str>]; 12] = [
     &[Some("b"), Some("x")],
     &[Some("b"), Some("0"), None],
     &[Some("1"), Some("1"), Some("1"), Some("0")],
+    &[Some("c")],
+    &[Some("bb")],
+    &[Some("ccc")],
+    &[Some("b"), Some("1"), Some("1")],
 ];
 
 #[test]
@@ -362,6 +366,103 @@ fn parts_are_assigned_to_as_in_postgres() {
         assigned(Some(&doc), &steps[..len], Some(&new), &mut asked);
     }
     check("json_assign", &format!("{GOT}{SET_JSON}"), &asked);
+}
+
+/// Nulls up to a place far behind an array's end are counted before they are made.
+#[test]
+fn places_far_away_are_refused() {
+    for path in [["99999999", "0"], ["0", "99999999"]] {
+        let mut asked = Vec::new();
+        assigned(Some("[[1]]"), &path.map(Some), Some("2"), &mut asked);
+        for (sql, e) in &asked {
+            let done = got(e);
+            assert!(done.starts_with("54000|"), "{sql}: {}", &done[..40]);
+        }
+    }
+}
+
+/// Numbers about the ends of what the integers and 38 digits hold.
+const NUMBERS: [&str; 28] = [
+    "0",
+    "5000000000.0000000000000000000000000000000000000000",
+    "-7000.0000000000000000000000000000000000000000000",
+    "0.0012345678901234567890123456789012345678901234567",
+    "-0.0000500000000000000000000000000000000000000000000",
+    "-0.0",
+    "0.5",
+    "-0.5",
+    "2.5",
+    "32767.4",
+    "32767.5",
+    "2147483647.49",
+    "-2147483648.5",
+    "9223372036854775807",
+    "9223372036854775807.4",
+    "9223372036854775807.5",
+    "-9223372036854775808.4",
+    "-9223372036854775809",
+    "1e20",
+    "1e-40",
+    "0.4999999999999999999999999999999999999999999999",
+    "0.5000000000000000000000000000000000000000000001",
+    "-0.5000000000000000000000000000000000000000000001",
+    "12.500000000000000000000000000000000000000000000",
+    "-1234.49999999999999999999999999999999999999999999",
+    "9223372036854775806.500000000000000000000000000001",
+    "99999999999999999999.0000000000000000000000000001",
+    "100000000000000000000000000000000000000000000000",
+];
+
+/// What documents are printed as, are called, and are as numbers.
+#[test]
+fn documents_are_shown_as_in_postgres() {
+    let mut rng = Rng::new(3306);
+    let mut docs: Vec<String> = DOCS.iter().map(|d| (*d).into()).collect();
+    docs.extend(["true", " false", "\"\"", "-1", "\n null", " [[[]], {}]"].map(Into::into));
+    docs.extend((0..30).map(|_| document(&mut rng)));
+    docs.extend(NUMBERS.map(Into::into));
+    let mut asked = Vec::new();
+    // A key that is there twice before the last step of a path.
+    for path in [["a", "0"], ["a", "1"], ["a", "-1"], ["a", "2"]] {
+        let docs = [
+            "{\"a\":[1,5],\"a\":[2]}",
+            "{\"a\":[1],\"b\":0,\"a\":[2,3]}",
+            "{\"a\":{\"0\":1,\"0\":2},\"a\":7}",
+        ];
+        for doc in docs {
+            let (j, value) = literal(doc, SqlType::JSON).expect("a json");
+            let (list, array) = texts(&path.map(Some));
+            let args = vec![value, array];
+            asked.push((
+                format!("{j} #> {list}"),
+                of_array(3951, args, SqlType::JSON),
+            ));
+        }
+    }
+    for doc in &docs {
+        if let Some((j, value)) = literal(doc, SqlType::JSON) {
+            asked.push((format!("json_typeof({j})"), func(3968, vec![value])));
+        }
+        if let Some((j, value)) = literal(doc, SqlType::JSONB) {
+            asked.push((
+                format!("jsonb_typeof({j})"),
+                func(3210, vec![value.clone()]),
+            ));
+            asked.push((format!("jsonb_pretty({j})"), func(3306, vec![value])));
+        }
+    }
+    for number in NUMBERS {
+        let (j, value) = literal(number, SqlType::JSONB).expect("a number");
+        for (name, ty) in [
+            ("int2", SqlType::INT2),
+            ("int4", SqlType::INT4),
+            ("int8", SqlType::INT8),
+            ("float8", SqlType::FLOAT8),
+        ] {
+            asked.push((format!("({j})::{name}"), value.clone().cast(ty)));
+        }
+    }
+    check("json_shown", GOT, &asked);
 }
 
 fn rounds(recorded: usize) -> usize {

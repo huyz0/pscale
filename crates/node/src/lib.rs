@@ -14,6 +14,7 @@ mod keys;
 mod links;
 mod node;
 mod opened;
+mod pipes;
 mod said;
 mod threads;
 

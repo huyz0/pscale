@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use pscale_catalog::Database;
+use pscale_catalog::{Database, Groups};
 use pscale_crypto::SecureRandom;
 use pscale_exec::ops::Helpers;
 use pscale_exec::scalar::session::Session as Calls;
@@ -34,6 +34,9 @@ pub struct Settings {
     pub max_connections: usize,
     /// The threads that help long queries with idle cores.
     pub helpers: Option<Helpers>,
+    /// Whether the tables of a spread database that name no group go to all groups in turn, and not
+    /// to the database's own.
+    pub tables_in_turn: bool,
 }
 
 impl Default for Settings {
@@ -44,6 +47,7 @@ impl Default for Settings {
             session_memory: 64 << 20,
             max_connections: 100,
             helpers: None,
+            tables_in_turn: false,
         }
     }
 }
@@ -147,11 +151,11 @@ impl Tenure {
         self.next_row.fetch_add(1, Relaxed)
     }
 
-    /// Database `id`, its plans kept in `budget` bytes. One that is open costs a look in memory.
+    /// Database `id`, one of `node`'s. One that is open costs a look in memory.
     async fn open(
         &self,
         id: u64,
-        budget: usize,
+        node: &Shared,
     ) -> std::result::Result<Arc<Open>, pscale_catalog::Error> {
         let opened = || {
             let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
@@ -164,9 +168,14 @@ impl Tenure {
         if let Some(open) = opened() {
             return Ok(open);
         }
+        let groups = Groups {
+            all: node.databases.groups().to_vec(),
+            in_turn: node.settings.tables_in_turn,
+        };
+        let data = Database::open_among(self.store.clone(), id, groups).await?;
         let new = Arc::new(Open {
-            data: Arc::new(Database::open(self.store.clone(), id).await?),
-            plans: Mutex::new(PlanCache::new(budget)),
+            data: Arc::new(data),
+            plans: Mutex::new(PlanCache::new(node.settings.plan_cache)),
         });
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.insert(id, Arc::clone(&new));
@@ -295,7 +304,7 @@ impl Gateway {
         let group = self.groups.get(&home.group).ok_or(StoreError::NotServing)?;
         let elsewhere = |e| elsewhere(&group.store, e);
         let tenure = self.tenure(group).map_err(|e| elsewhere(e.into()))?;
-        let open = tenure.open(home.id, self.shared.settings.plan_cache).await;
+        let open = tenure.open(home.id, &self.shared).await;
         let db = open.map_err(elsewhere)?;
         Session::new(place, tenure, db, startup, cancel)
     }

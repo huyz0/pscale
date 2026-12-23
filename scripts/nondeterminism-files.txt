@@ -24,10 +24,10 @@ crates/exec/benches/ops.rs  benchmarks a query with helper threads
 crates/exec/benches/draws.rs  benchmarks random UUIDs and the clock from the production sources, ModuleRandom and SystemTime
 crates/catalog/tests/define.rs  one session defines tables on another thread while a second reads the newest catalog in parts; only real threads interleave them there
 crates/gateway/tests/support/server.rs  runs the service behind the production listener on a Tokio runtime in its own thread, with a thread that ticks its clock, so blocking clients can talk to it over TCP
-crates/gateway/tests/isolation.rs  several permutations run at once, each against a server or Postgres of its own, on threads that block on their sockets
-crates/gateway/tests/regress.rs  each regression file runs on a thread whose blocking client talks to the server
+crates/gateway/tests/support/specs.rs  several permutations run at once, each against a server or Postgres of its own, on threads that block on their sockets
+crates/gateway/tests/support/regress.rs  each regression file runs on a thread whose blocking client talks to the server
 crates/gateway/tests/support/oracle.rs  each script of sessions runs on a thread whose blocking clients talk to a server of its own
-crates/gateway/tests/ddl.rs  concurrent clients on real threads define tables among writers, as in workload.rs
+crates/gateway/tests/support/ddl.rs  concurrent clients on real threads define tables among writers, as in workload.rs
 crates/gateway/tests/workload.rs  concurrent clients on real threads: the interleavings of sessions over the shared store exist only there
 crates/gateway/tests/server.rs  gives up on writes that a full memory refuses once they were tried for some seconds
 crates/gateway/tests/limits.rs  times how long a cancel takes to end a running query and waits for connections to close
@@ -38,9 +38,11 @@ crates/node/src/threads.rs  the thread that ticks the store's clock from Instant
 crates/node/src/guide.rs  how fresh an answer of another node is, by Tokio's Instant
 crates/node/src/links.rs  the binary's wiring: the Tokio tasks between the store and its peers
 crates/node/src/said.rs  the binary's messages on standard error, one a while, by Instant
+crates/node/src/pipes.rs  a message to a full channel waits for its turn as a task of the node's runtime
 crates/node/tests/cluster.rs  real nodes over TCP, waited for by Instant
 crates/node/tests/cluster_kill.rs  real processes killed under load, timed by Instant
 crates/node/tests/cluster_sessions.rs  clients on threads while nodes stop
+crates/node/tests/cluster_tables.rs  clients on threads that wait for each other's locks
 crates/node/tests/cluster_groups.rs  clients on threads while nodes stop
 crates/node/tests/support/nodes.rs  real nodes, waited for by Instant
 crates/relay/src/front.rs  a client's cancel key from the module's DRBG (ModuleRandom), and waiting for a node by Tokio's Instant, which tests pause

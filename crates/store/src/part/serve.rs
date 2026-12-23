@@ -1,0 +1,234 @@
+//! Serves a part of a transaction whose session is on another node.
+
+use std::collections::VecDeque;
+use std::pin::pin;
+
+use bytes::Bytes;
+use pscale_txn::wire::Wire;
+use pscale_txn::{RowOps, SPREAD};
+
+use super::hosted::Hosted;
+use super::remote::Pipe;
+use super::said::{Head, Message, Op, Opening, PART, Point, Rows, ScanOf, Tell};
+use crate::store::Store;
+use crate::{Chunk, Ended, StoreError};
+
+/// The most messages that wait while an operation runs: a session asks for a few at once, and tells
+/// of what its next one is to find.
+const WAITING: usize = 4_096;
+/// And their bytes: twice the longest message.
+const WAITING_BYTES: usize = 8 << 20;
+
+impl Store {
+    /// Serves the part that `first` opens, the first message of `pipe`, until the other end is gone;
+    /// then it is rolled back, unless its `COMMIT` was asked for. Another first message ends it at
+    /// once.
+    pub async fn serve_part(&self, first: Bytes, pipe: impl Pipe) {
+        let opening = first.strip_prefix(&[PART]).and_then(Opening::read);
+        let Some(how) = opening.filter(|o| o.db & SPREAD != 0) else {
+            return;
+        };
+        let of = (how.db, how.group);
+        let store = self.group(how.group).ok_or(StoreError::NotServing);
+        let part = store.and_then(|s| Hosted::open(&s, how));
+        let mut head = Head {
+            n: 0,
+            holds: Some(false),
+            failed: None,
+        };
+        let part = match part {
+            Ok(part) => {
+                pipe.send(answer(&head, |out| part.branch().put(out)));
+                part
+            }
+            Err(e) => {
+                head.failed = Some(e);
+                pipe.send(answer(&head, |_| {}));
+                // Until the session has heard.
+                while pipe.recv().await.is_some() {}
+                return;
+            }
+        };
+        let mut served = Served {
+            part,
+            holds: Some(false),
+            scan: (0, Chunk::new()),
+        };
+        let mut waiting = VecDeque::new();
+        loop {
+            let next = match waiting.pop_front() {
+                Some(m) => Some(m),
+                None => pipe.recv().await,
+            };
+            let Some(m) = next else {
+                return;
+            };
+            match Message::decode(&m) {
+                Some(Message::Tell(t)) => served.tell(t),
+                // What no session says would harm the other transactions here.
+                Some(Message::Ask(_, _, op)) if !op.is_of(of) => return,
+                Some(Message::Ask(n, now, op)) => {
+                    let mut body = Vec::new();
+                    let Some(done) = served
+                        .unless_cancelled(n, (now, op), &mut body, &pipe, &mut waiting)
+                        .await
+                    else {
+                        return;
+                    };
+                    let Some(r) = done else {
+                        continue;
+                    };
+                    let head = Head {
+                        n,
+                        holds: served.holds,
+                        failed: r.err(),
+                    };
+                    pipe.send(answer(&head, |out| out.extend_from_slice(&body)));
+                }
+                None => return,
+            }
+        }
+    }
+}
+
+fn answer(head: &Head, body: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
+    let mut out = Vec::new();
+    head.put(&mut out);
+    body(&mut out);
+    out
+}
+
+/// The part, and what is kept of it between operations.
+struct Served {
+    part: Hosted,
+    /// Whether it wrote or locked anything, if that is known.
+    holds: Option<bool>,
+    /// The scan that went on last, by the session's number, and its last chunk.
+    scan: (u64, Chunk),
+}
+
+impl Served {
+    fn tell(&mut self, t: Tell) {
+        if matches!(t, Tell::RollbackTo(_) | Tell::Fail) {
+            self.holds = None;
+        }
+        // The next operation finds a transaction that cannot do what it is told.
+        let _ = self.part.tell(t);
+    }
+
+    /// Runs operation `n` while it listens for its cancel: none inside if that came, none at all if
+    /// the other end is gone.
+    async fn unless_cancelled(
+        &mut self,
+        n: u64,
+        (now, op): (Point, Op<'_>),
+        body: &mut Vec<u8>,
+        pipe: &impl Pipe,
+        waiting: &mut VecDeque<Bytes>,
+    ) -> Option<Option<Result<(), StoreError>>> {
+        let mut run = pin!(self.run(now, op, body));
+        loop {
+            tokio::select! {
+                biased;
+                r = &mut run => return Some(Some(r)),
+                m = pipe.recv() => {
+                    let m = m?;
+                    match Message::decode(&m) {
+                        Some(Message::Tell(Tell::Cancel(c))) if c == n => return Some(None),
+                        Some(Message::Tell(Tell::Cancel(c))) => {
+                            // One that has not begun.
+                            waiting.retain(|w: &Bytes| {
+                                !matches!(Message::decode(w), Some(Message::Ask(n, ..)) if n == c)
+                            });
+                        }
+                        Some(_) if waiting.len() < WAITING
+                            && m.len() + waiting.iter().map(Bytes::len).sum::<usize>()
+                                <= WAITING_BYTES =>
+                        {
+                            waiting.push_back(m);
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+        }
+    }
+
+    async fn run(&mut self, now: Point, op: Op<'_>, out: &mut Vec<u8>) -> Result<(), StoreError> {
+        let known = self.holds.filter(|h| *h);
+        let changes = !matches!(
+            op,
+            Op::Read(..) | Op::Latest(_) | Op::Wrote(_) | Op::Scan(_)
+        );
+        if changes {
+            // Until it is done nobody knows.
+            self.holds = known;
+        }
+        let r = self.operate(now, op, out).await;
+        if changes && self.holds.is_none() && r.is_ok() {
+            self.holds = self.part.holds().ok();
+        } else if r.is_err() {
+            self.holds = None;
+        }
+        r
+    }
+
+    async fn operate(
+        &mut self,
+        now: Point,
+        op: Op<'_>,
+        out: &mut Vec<u8>,
+    ) -> Result<(), StoreError> {
+        let part = &self.part;
+        // The others look at no snapshot, and may come before the statement has one.
+        if matches!(op, Op::Read(..) | Op::LockCurrent(..) | Op::Insert(..))
+            || matches!(op, Op::Write(..) | Op::Rows(..))
+            || matches!(&op, Op::Scan(s) if s.view.is_some())
+        {
+            part.follow(now).await?;
+        }
+        match op {
+            Op::Read(view, key) => part.read(view, key, |v| put_row(v, out)).await?,
+            Op::Latest(key) => part.read_latest(key, |v| put_row(v, out)).await?,
+            Op::Wrote(key) => part.wrote(key)?.put(out),
+            Op::Scan(s) => {
+                let chunk = Self::resumed(&mut self.scan, &s);
+                part.scan(s.view, (s.start, s.end), chunk).await?;
+                chunk.put(out);
+            }
+            Op::LockObject(key, mode) => part.lock_object(key, mode).await?,
+            Op::LockCurrent(view, key, mode) => part.lock_current(view, key, mode).await?.put(out),
+            Op::Insert(key, value) => part.insert_unique(now, key, value).await?.put(out),
+            Op::Write(key, value) => part.write(now, key, value)?,
+            Op::Moved(old, new) => part.note_move(old, new)?,
+            Op::Rows(view, rows) => {
+                let ops: &RowOps = match &rows {
+                    Rows::Of(ops, _) => ops,
+                    Rows::Sent(ops) => ops,
+                };
+                let (done, r) = part.run_rows((now, view), ops, 0).await;
+                (done, r.err()).put(out);
+            }
+            Op::Holds => part.holds()?.put(out),
+            Op::Commit(others) => {
+                let ended: Ended = part.commit(others.into_owned()).await?;
+                ended.put(out);
+            }
+        }
+        Ok(())
+    }
+
+    /// The chunk to go on with: the last one if it is of this scan, else a new one that begins
+    /// after the last key the session had.
+    fn resumed<'c>(last: &'c mut (u64, Chunk), s: &ScanOf<'_>) -> &'c mut Chunk {
+        if last.0 != s.scan || last.1.after() != s.after {
+            *last = (s.scan, s.after.map_or_else(Chunk::new, Chunk::resumed));
+        }
+        &mut last.1
+    }
+}
+
+fn put_row(v: Option<&[u8]>, out: &mut Vec<u8>) {
+    out.clear();
+    super::said::put_some(v, out);
+}

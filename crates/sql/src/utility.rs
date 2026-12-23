@@ -7,6 +7,7 @@
 mod default;
 mod define;
 mod index;
+mod storage;
 
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{
@@ -269,6 +270,14 @@ fn boolean(n: &Node) -> Option<bool> {
     }
 }
 
+/// An option's value if it can be a group's number.
+fn group_number(d: &DefElem) -> Option<u64> {
+    match d.arg.as_deref().and_then(inner)? {
+        N::Integer(i) => u64::try_from(i.ival).ok().filter(|n| *n > 0),
+        _ => None,
+    }
+}
+
 /// `CREATE DATABASE` and its options.
 fn create_database(c: &CreatedbStmt) -> SqlResult<Utility> {
     let twice = || {
@@ -285,12 +294,8 @@ fn create_database(c: &CreatedbStmt) -> SqlResult<Utility> {
             "anchor" if anchor.is_some() => return twice(),
             "spread" if spread.is_some() => return twice(),
             "anchor" => {
-                let n = d.arg.as_deref().and_then(inner).and_then(|n| match n {
-                    N::Integer(i) => u64::try_from(i.ival).ok().filter(|n| *n > 0),
-                    _ => None,
-                });
                 let e = "anchor must be the number of a group";
-                anchor = Some(n.ok_or_else(|| bad(e))?);
+                anchor = Some(group_number(d).ok_or_else(|| bad(e))?);
             }
             "spread" => {
                 let e = "spread requires a Boolean value";

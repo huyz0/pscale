@@ -199,15 +199,24 @@ fn a_key_without_a_lock_has_one_writer_in_doubt() {
         b.e.write_derived(t, b"version", Some(b"x")).unwrap();
     }
     let p = b.prepare(t, 9);
+    // Who asks before its commit may wait for the outcome instead.
+    let asks = b.begin(RC);
+    assert_eq!(b.e.wait_out_doubt(asks), Step::Done(()));
+    b.e.write_derived(asks, b"version", Some(b"z")).unwrap();
+    assert_eq!(b.e.wait_out_doubt(asks), Step::Wait(t));
     assert_eq!(
         b.e.commit(u, &mut Log::default()),
         Err(TxnError::SerializationFailure)
     );
     let refused = b.e.prepare(v, parts(v, &[]), |_| panic!("not logged"));
     assert_eq!(refused, Err(TxnError::SerializationFailure));
-    assert_eq!(b.e.open(), 1);
+    assert_eq!(b.e.open(), 2);
     b.put(b"other", b"1");
+    b.e.take_woken();
     b.e.resolve(outcome(t, 9, Some(p.ts)), 10).unwrap();
+    assert!(b.e.take_woken().contains(&asks));
+    assert_eq!(b.e.wait_out_doubt(asks), Step::Done(()));
+    b.commit(asks);
     let w = b.begin(RC);
     b.e.write_derived(w, b"version", Some(b"y")).unwrap();
     b.commit(w);

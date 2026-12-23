@@ -16,7 +16,7 @@ use oracle::{dir, scripts};
 #[test]
 fn sessions_answer_as_postgres_does() {
     // All at once: they mostly wait for sleeps and locks.
-    oracle::all_answer_as_recorded(64, || {
+    oracle::all_answer_as_recorded(64, None, || {
         let server = server::start(pscale_gateway::Settings::default());
         (server.addr.clone(), server)
     });

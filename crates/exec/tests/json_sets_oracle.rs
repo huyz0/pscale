@@ -156,6 +156,87 @@ fn members_are_the_recorded_rows() {
     recorded::check_answers("json_sets", "", &queries, &ours);
 }
 
+/// What `jsonb_path_query` gives for each of these rows, each with its place.
+fn found(rows: &[(String, &str)]) -> Result<String> {
+    let func = SetFunc::by_oid(4006).expect("jsonb_path_query");
+    let field = |name, ty| Field::new(name, ty, true);
+    let values = rows.iter().zip(1i64..).map(|((doc, path), n)| {
+        let (doc, path) = (text(doc).cast(SqlType::JSONB), text(path));
+        vec![Expr::lit(Datum::Int8(n)), doc, path.cast(SqlType::JSONPATH)]
+    });
+    let vars = text("{}").cast(SqlType::JSONB);
+    let query = Query {
+        init: Vec::new(),
+        root: PhysicalPlan::Expand {
+            input: Box::new(PhysicalPlan::Values {
+                schema: vec![
+                    field("n", SqlType::INT8),
+                    field("d", SqlType::JSONB),
+                    field("p", SqlType::JSONPATH),
+                ],
+                rows: values.collect(),
+            }),
+            carry: vec![0],
+            sets: vec![SetCall {
+                func,
+                args: vec![
+                    Expr::Column(1),
+                    Expr::Column(2),
+                    vars,
+                    Expr::lit(Datum::Bool(true)),
+                ],
+                cols: vec![field("v", SqlType::JSONB)],
+            }],
+            ordinality: None,
+            outer: false,
+            on: None,
+        },
+    };
+    let budget = MemoryBudget::new(64 << 20);
+    let env = Env::default();
+    let mut out = Vec::new();
+    for row in run_query(&query, &budget, env, &MemSource::default())? {
+        let shown = |i: usize| {
+            let shown = Expr::Column(i).cast(SqlType::TEXT);
+            Ok(match eval_row(&shown, &row, &env)? {
+                Datum::Text(t) => t.to_string(),
+                _ => "null".into(),
+            })
+        };
+        out.push(format!("{}={}", shown(0)?, shown(1)?));
+    }
+    Ok(out.join(" "))
+}
+
+/// The paths of a column are each row's own, and what they find is given
+/// batch by batch.
+#[test]
+fn paths_of_a_column_give_the_recorded_rows() {
+    let many: Vec<String> = (0..2_500).map(|i| (i % 7).to_string()).collect();
+    let rows = [
+        ("[1, -2]".to_owned(), "$[*].abs()"),
+        ("[3, 4, \"a\"]".into(), "$[*].abs()"),
+        ("[1, -2]".into(), "$[*].type()"),
+        ("{\"a\": [5, 6]}".into(), "$.a[*]"),
+        ("[1, -2]".into(), "$[*].abs()"),
+        ("[\"2024-02-03\", \"2023-01-02\"]".into(), "$[*].datetime()"),
+        ("[]".into(), "$[*]"),
+        (format!("[{}]", many.join(",")), "$[*]"),
+        ("[9]".into(), "$[*]"),
+    ];
+    let values = rows.iter().zip(1..).map(|((doc, path), n)| {
+        let (doc, path) = (quote(doc), quote(path));
+        format!("({n}, {doc}::jsonb, {path}::jsonpath)")
+    });
+    let query = format!(
+        "SELECT string_agg(n || '=' || v::text, ' ' ORDER BY n, o) FROM (VALUES {}) t(n, d, p), \
+         jsonb_path_query(d, p, '{{}}', true) WITH ORDINALITY f(v, o)",
+        values.collect::<Vec<_>>().join(", ")
+    );
+    let ours = found(&rows).expect("rows");
+    recorded::check_answers("jsonpath_sets", "", &[query], &[ours]);
+}
+
 /// The same for other documents, `PSCALE_FUZZ_SEEDS` of them, against a
 /// Postgres that runs.
 #[test]

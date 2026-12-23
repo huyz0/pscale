@@ -1,5 +1,6 @@
 //! The commands that are not planned: transactions, settings and definitions (`utility.c`).
 
+use std::pin::pin;
 use std::time::Duration;
 
 use pscale_catalog::Notice;
@@ -144,8 +145,9 @@ impl Session {
                 let d = self.gucs.get();
                 let reads = (&d.style, Some(self.block.now()));
                 let path = &d.bind.search_path;
-                let made = self.db.data.create_table(&txn, c, path, reads);
-                let notice = self.stop.unless(made).await?;
+                // A definition is rare, and its future would make every session larger.
+                let made = Box::pin(self.db.data.create_table(&txn, c, path, reads));
+                let notice = self.stop.unless(pin!(made)).await?;
                 self.block.catalog.changed();
                 self.tell(notice, notices);
             }
@@ -154,8 +156,8 @@ impl Session {
                 let txn = self.define()?;
                 let d = self.gucs.get();
                 let path = &d.bind.search_path;
-                let made = self.db.data.create_index(&txn, c, path, &d.style);
-                let notice = self.stop.unless(made).await?;
+                let made = Box::pin(self.db.data.create_index(&txn, c, path, &d.style));
+                let notice = self.stop.unless(pin!(made)).await?;
                 self.block.catalog.changed();
                 self.tell(notice, notices);
             }
@@ -164,8 +166,8 @@ impl Session {
                 let txn = self.define()?;
                 let path = &self.gucs.get().bind.search_path;
                 let mut all = Vec::new();
-                let dropped = self.db.data.drop_table(&txn, d, path, &mut all);
-                let done = self.stop.unless(dropped).await;
+                let dropped = Box::pin(self.db.data.drop_table(&txn, d, path, &mut all));
+                let done = self.stop.unless(pin!(dropped)).await;
                 self.tell(all, notices);
                 done?;
                 self.block.catalog.changed();
@@ -194,7 +196,7 @@ impl Session {
                 let r = self.node.databases.seek().await;
                 Ok::<_, PgError>(r)
             };
-            let made = match self.stop.unless(sought).await? {
+            let made = match self.stop.unless(pin!(sought)).await? {
                 // Not under `unless`: what another node was asked for may be done.
                 Ok(()) => self.node.databases.create(name, wanted).await,
                 e => e,
@@ -212,7 +214,7 @@ impl Session {
                 tokio::time::sleep(DIRECTORY_LOOK).await;
                 Ok::<(), PgError>(())
             };
-            self.stop.unless(pause).await?;
+            self.stop.unless(pin!(pause)).await?;
         }
     }
 

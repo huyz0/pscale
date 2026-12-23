@@ -104,6 +104,7 @@ impl Engine {
         View {
             ts: Timestamp::MAX,
             mark: usize::MAX,
+            tag: 0,
             holds: false,
         }
     }

@@ -1,8 +1,9 @@
 //! Planning a statement on the catalog its view sees, and running it.
 
+use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use pscale_catalog::Snapshot;
+use pscale_catalog::{Snapshot, Table};
 use pscale_exec::batch::Batch;
 use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::{Helpers, Ready, Run, Settings};
@@ -22,6 +23,7 @@ use crate::error::{Result, fail};
 use crate::pace::Pace;
 use crate::portal::Plan;
 use crate::rows::{Sender, fields};
+use crate::see::Seen;
 use crate::service::{Shared, Tenure};
 use crate::session::Session;
 use crate::source::Reader;
@@ -35,13 +37,6 @@ pub(crate) enum Text<'a> {
     Simple(&'a str),
     /// A prepared one with its parameters.
     Prepared(&'a Mutex<Plan>, &'a Arc<[Datum]>),
-}
-
-/// What a statement reads: its transaction, its view and the catalog there.
-pub(crate) struct Seen {
-    txn: Arc<Txn>,
-    view: View,
-    pub(crate) catalog: Arc<Snapshot>,
 }
 
 struct Planned {
@@ -61,6 +56,8 @@ pub(crate) struct Statement {
     pub(crate) txn: Arc<Txn>,
     pub(crate) view: View,
     pub(crate) db: u64,
+    /// Where its tables are, if they may lie in several groups.
+    places: Option<Arc<Snapshot>>,
     pub(crate) style: Style,
     params: Arc<[Datum]>,
     now: i64,
@@ -88,8 +85,10 @@ impl Statement {
         };
         let source = Reader {
             txn: Arc::clone(&self.txn),
+            stop: Arc::clone(&self.stop),
             view: self.view,
             db: self.db,
+            places: (self.places.as_ref()).map(|c| (Arc::clone(c), self.budget.clone())),
             rows: Arc::new(rows),
         };
         Ok(Run::new(Arc::clone(query), settings, Arc::new(source))?)
@@ -238,7 +237,7 @@ fn names(kind: &WriteKind) -> (&'static str, &'static str) {
 impl Session {
     /// The session's transaction in the store.
     pub(crate) fn txn(&mut self) -> Result<Arc<Txn>> {
-        self.block.txn(self.db.data.store(), self.gucs.get().limits)
+        self.block.txn(&self.db.data, self.gucs.get().limits)
     }
 
     /// Lets the rows of an earlier statement be read on after a new one begins.
@@ -262,49 +261,6 @@ impl Session {
             txn.statement()?;
         }
         Ok(())
-    }
-
-    /// What a statement that begins now sees.
-    pub(crate) async fn see(&mut self) -> Result<Seen> {
-        self.look(None).await
-    }
-
-    /// Locks table `lock` for a write of its rows if there is one, then starts a statement.
-    async fn look(&mut self, lock: Option<u64>) -> Result<Seen> {
-        self.keep_last()?;
-        let lock = lock.map(|id| (id as u32, LockMode::Share));
-        let (db, limits) = (&self.db.data, self.gucs.get().limits);
-        let (txn, sight) = self.block.txn_with(db, limits, lock)?;
-        let sight = match sight {
-            Some(s) => s,
-            None => self.stop.unless(db.start(&txn, lock)).await?,
-        };
-        let one = self.block.one_snapshot();
-        let catalog = self.block.catalog.at(db, &txn, sight, one).await?;
-        let view = sight.view;
-        Ok(Seen { txn, view, catalog })
-    }
-
-    /// [`see`](Self::see) for a prepared write, with its table locked first: what it locks is known
-    /// before the catalog is read, and need not be read twice. `None` for anything else, and where
-    /// Postgres looks first: with one snapshot for the transaction, or if it may not write.
-    async fn lock_and_see(&mut self, text: Text<'_>) -> Result<Option<(Seen, u64)>> {
-        let Text::Prepared(p, _) = text else {
-            return Ok(None);
-        };
-        let bind = &self.gucs.get().bind;
-        let written = |p: &Plan| match p.prepared.program() {
-            Ok((Program::Write(w), _)) if p.prepared.is_planned_under(bind) => Some(w.table.id),
-            _ => None,
-        };
-        let id = written(&p.lock().unwrap_or_else(PoisonError::into_inner));
-        let Some(id) = id else {
-            return Ok(None);
-        };
-        if self.block.one_snapshot() || self.block.modes().read_only {
-            return Ok(None);
-        }
-        Ok(Some((self.look(Some(id)).await?, id)))
     }
 
     fn plan(&mut self, text: Text<'_>, catalog: &Snapshot) -> Result<Planned> {
@@ -379,6 +335,7 @@ impl Session {
             txn: Arc::clone(&seen.txn),
             view: seen.view,
             db: self.db.data.id(),
+            places: { self.db.data.is_spread() }.then(|| Arc::clone(&seen.catalog)),
             style: self.gucs.get().style.clone(),
             params,
             now: self.block.now(),
@@ -403,11 +360,10 @@ impl Session {
             let (what, _) = names(&w.kind);
             self.check_writable(what)?;
             let id = w.table.id;
-            let lock = self
-                .db
-                .data
-                .lock_table(&seen.txn, id as u32, LockMode::Share);
-            self.stop.unless(lock).await?;
+            let table = table_of(&seen.catalog, id)?;
+            let table = (id as u32, table.group);
+            let lock = self.db.data.lock_table(&seen.txn, table, LockMode::Share);
+            self.stop.unless(pin!(lock)).await?;
             locked = Some(id);
             let again = self.see().await?;
             if again.catalog.version() != seen.catalog.version() {
@@ -420,7 +376,8 @@ impl Session {
         let (query, tag, rows) = match &planned.program {
             Program::Read(q) => (Some(Arc::clone(q)), Tag::Sent, None),
             Program::Write(w) => {
-                let wrote = write(&st, w, &seen.catalog, &mut self.list).await;
+                // In its own room: a write's is eight times a read's, and every statement would carry it.
+                let wrote = Box::pin(write(&st, w, &seen.catalog, &mut self.list)).await;
                 self.list.finish();
                 let (count, written) = wrote?;
                 let count = w.returning.is_none().then_some(count);
@@ -475,9 +432,12 @@ async fn write(
     catalog: &Snapshot,
     list: &mut dml::List,
 ) -> Result<(u64, Option<Written>)> {
-    let table = u32::try_from(w.table.id)
-        .ok()
-        .and_then(|id| catalog.by_id(id));
-    let table = table.ok_or_else(|| SqlError::internal("a write to a table not in the catalog"))?;
-    dml::write(st, w, table, list).await
+    dml::write(st, w, table_of(catalog, w.table.id)?, list).await
+}
+
+/// The table `id` of a write.
+fn table_of(catalog: &Snapshot, id: u64) -> Result<&Table> {
+    let table = u32::try_from(id).ok().and_then(|id| catalog.by_id(id));
+    let e = "a write to a table not in the catalog";
+    Ok(table.ok_or_else(|| SqlError::internal(e))?)
 }

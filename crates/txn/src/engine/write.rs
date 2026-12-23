@@ -7,6 +7,11 @@ pub(super) const LOCK_OVERHEAD: usize = 48;
 const MAX_KEY: usize = 8 << 10;
 const MAX_VALUE: usize = 1 << 20;
 
+/// Whether a row is of a size that a write takes; else it fails with [`TxnError::RowTooLarge`].
+pub fn fits(key: &[u8], value: Option<&[u8]>) -> bool {
+    key.len() <= MAX_KEY && value.is_none_or(|v| v.len() <= MAX_VALUE)
+}
+
 use super::Engine;
 use crate::keys::KeyId;
 use crate::txn::State;
@@ -133,7 +138,7 @@ impl Engine {
         key: &[u8],
         value: Option<&[u8]>,
     ) -> Result<(), TxnError> {
-        if key.len() > MAX_KEY || value.is_some_and(|v| v.len() > MAX_VALUE) {
+        if !fits(key, value) {
             return Err(self.fail(id, TxnError::RowTooLarge));
         }
         Ok(())

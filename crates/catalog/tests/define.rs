@@ -239,7 +239,7 @@ fn an_index_is_built_from_what_committed_not_from_the_snapshot() {
         assert!(c.version() > newest, "no commit has such a version");
         let mut new = Session::new(&db, RepeatableRead);
         assert_eq!(new.catalog().await.by_id(t).unwrap().def.indexes.len(), 1);
-        let rows = through(&new, t, index).await;
+        let rows = through(&new, t, index, 1).await;
         let own = through_key(&db, t, &[2, 1]);
         assert_eq!(rows, own);
     });

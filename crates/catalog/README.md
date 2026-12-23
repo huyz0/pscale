@@ -9,6 +9,8 @@ What a database's tables are and where their rows live (decision OQ-57).
   view and cached by version; `CREATE TABLE`, `CREATE INDEX` and `DROP TABLE` as writes of the
   transaction that runs them. `TxnCatalog` is the catalog as one transaction sees it, its own
   uncommitted definitions included.
+- A table of a spread database may lie in another group than the catalog (decision OQ-69): its rows, its
+  indexes and its lock are there, reached through `Txn::at`.
 - `Directory`: the server's databases by name, each with its id and the group it is in. It lies in
   group 1.
 
@@ -21,7 +23,8 @@ transaction, bounded by `max_write_bytes`.
 A default is stored as text that reads the same in every session: a date or time in it is read
 once, by the session that defines it.
 
-Tests: `tests/define.rs` runs definitions in concurrent sessions over a store;
+Tests: `tests/define.rs` runs definitions in concurrent sessions over a store; `tests/spread.rs` loses a node
+at each step of a definition's commit over two groups;
 `tests/ddl_oracle.rs` compares the answer of each statement in `tests/oracle/ddl.sql` with
 Postgres 17's (recorded with `scripts/pg-oracle.py record`); `tests/defaults.rs` stored defaults;
 `tests/key_order.rs` against the order Postgres 17 gives random and edge values of every

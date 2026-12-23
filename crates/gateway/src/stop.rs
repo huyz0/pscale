@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
-use std::pin::pin;
+use std::pin::{Pin, pin};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::Poll;
@@ -38,19 +38,30 @@ impl Stop {
     }
 
     /// `work`, unless a stop is asked for while it waits. What need not wait is not disturbed.
+    /// The caller pins it: given by value it would take its room twice in every future above.
     pub(crate) async fn unless<T, E: Into<Failure>>(
         &self,
-        work: impl Future<Output = std::result::Result<T, E>>,
+        work: Pin<&mut impl Future<Output = std::result::Result<T, E>>>,
     ) -> Result<T> {
-        let mut work = pin!(work);
+        match self.or_stopped(work).await {
+            Ok(r) => r.map_err(Into::into),
+            Err(reason) => Err(error(reason)),
+        }
+    }
+
+    /// The same, and why it stopped.
+    pub(crate) async fn or_stopped<T>(
+        &self,
+        mut work: Pin<&mut impl Future<Output = T>>,
+    ) -> std::result::Result<T, Reason> {
         let mut asked = pin!(self.asked.notified());
         poll_fn(|cx| {
             if let Poll::Ready(r) = work.as_mut().poll(cx) {
-                return Poll::Ready(r.map_err(Into::into));
+                return Poll::Ready(Ok(r));
             }
             loop {
                 if let Some(r) = self.interrupt.get() {
-                    return Poll::Ready(Err(error(r)));
+                    return Poll::Ready(Err(r));
                 }
                 // A permit left from an earlier statement wakes this one for nothing.
                 match asked.as_mut().poll(cx) {
@@ -129,7 +140,45 @@ impl Drop for Deadline {
 
 #[cfg(test)]
 mod tests {
+    use std::future::pending;
+    use std::task::{Context, Wake};
+
     use super::*;
+
+    #[derive(Default)]
+    struct Woken(AtomicU64);
+
+    impl Wake for Woken {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Relaxed);
+        }
+    }
+
+    /// The helpers of a query wait beside its own thread: one request stops all, each when the one
+    /// before it has gone.
+    #[test]
+    fn everyone_who_waits_is_stopped() {
+        let stop = Stop::default();
+        let mut waits: Vec<_> = (0..3)
+            .map(|_| {
+                let work = Box::pin(pending::<()>());
+                let wait = Box::pin(async { stop.or_stopped({ work }.as_mut()).await });
+                (wait, Arc::<Woken>::default())
+            })
+            .collect();
+        for (wait, woken) in &mut waits {
+            let waker = Arc::clone(woken).into();
+            let r = wait.as_mut().poll(&mut Context::from_waker(&waker));
+            assert!(r.is_pending());
+        }
+        stop.ask(Reason::Cancel);
+        while !waits.is_empty() {
+            let next = waits.iter().position(|(_, w)| w.0.load(Relaxed) > 0);
+            let (mut wait, woken) = waits.remove(next.expect("someone is woken"));
+            let r = wait.as_mut().poll(&mut Context::from_waker(&woken.into()));
+            assert_eq!(r, Poll::Ready(Err(Reason::Cancel)));
+        }
+    }
 
     #[test]
     fn a_deadline_is_over_when_its_time_came_not_before() {

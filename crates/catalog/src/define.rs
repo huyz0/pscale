@@ -4,12 +4,9 @@
 //! second creator waits for the first; the table's row is its lock; and the version row's commit
 //! makes the new catalog version.
 
-use std::ops::ControlFlow;
 use std::sync::Arc;
 
-use pscale_exec::batch::Column;
 use pscale_exec::plan::TableRef;
-use pscale_exec::row::Decoder;
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::ops::output;
 use pscale_exec::types::Datum;
@@ -21,13 +18,13 @@ use pscale_sql::{ColumnDef, IndexDef, SqlError, SqlState};
 use pscale_store::Txn;
 use pscale_txn::{Insert, LockMode};
 
-use crate::entry::{index_entry, row_key};
 use crate::names::candidate;
 use crate::snapshot::{Snapshot, Table};
 use crate::stored::{
-    At, COLUMNS, Cursor, INDEXES, RELATIONS, TABLES, corrupt, each_latest, id_datum, ordinals, text,
+    At, COLUMNS, Cursor, INDEXES, PLACES, RELATIONS, TABLES, corrupt, id_datum, number, ordinals,
+    text,
 };
-use crate::{Database, Error, Violation};
+use crate::{Database, Error};
 
 /// What a definition tells the client besides its success.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +41,8 @@ pub(crate) struct Relation {
     pub id: u32,
     /// Whether it is a table, not an index.
     pub is_table: bool,
+    /// The group that the table is in; the anchor for an index.
+    pub group: u64,
 }
 
 pub(crate) fn error(code: SqlState, message: String) -> Error {
@@ -156,10 +155,15 @@ impl Database {
                     c.text()?;
                 }
                 let id = c.id()?;
+                let is_table = c.id()? == id;
                 return Ok(Some(Relation {
                     schema: schema.clone(),
                     id,
-                    is_table: c.id()? == id,
+                    is_table,
+                    group: match is_table {
+                        true => self.group_of(txn, id).await?,
+                        false => self.home(),
+                    },
                 }));
             }
         }
@@ -182,7 +186,7 @@ impl Database {
             if !found.is_table {
                 return Ok(Some(found));
             }
-            self.lock_table(txn, found.id, mode).await?;
+            self.lock_table(txn, (found.id, found.group), mode).await?;
             if self
                 .find(txn, name, path)
                 .await?
@@ -258,6 +262,10 @@ impl Database {
             return Err(exists(name));
         }
         new.settle(style, now)?;
+        let group = self.place(id, new.group)?;
+        if group != self.home() {
+            PLACES.put(txn, db, &[id_datum(id), number(group)?])?;
+        }
         let given: Vec<Arc<str>> = new.columns.iter().map(|c| Arc::clone(&c.name)).collect();
         let named = |k: &KeyDef| -> Vec<&str> { k.columns.iter().map(|c| &*given[*c]).collect() };
         let mut columns = new.columns;
@@ -340,7 +348,7 @@ impl Database {
 
     /// Table `id` as the newest catalog and this transaction have it.
     pub(crate) async fn table(&self, txn: &Txn, id: u32) -> Result<Table, Error> {
-        let one = Snapshot::load(txn, self.id(), At::Latest, Some(id), 0).await?;
+        let one = Snapshot::load(txn, self, At::Latest, Some(id), 0).await?;
         one.into_table(id).ok_or_else(corrupt)
     }
 
@@ -418,62 +426,6 @@ impl Database {
         self.put_index(txn, found.id, &index, false)?;
         self.bump(txn)?;
         Ok(None)
-    }
-
-    /// Writes an entry for every row of `table`, whose lock keeps writers out.
-    async fn build(
-        &self,
-        txn: &Txn,
-        table: &Table,
-        index: &IndexDef,
-        style: &Style,
-    ) -> Result<(), Error> {
-        let rows = &table.rows;
-        let mut wanted = vec![false; rows.columns.len()];
-        for c in index.columns.iter().chain(&rows.primary_key) {
-            wanted[*c] = true;
-        }
-        let mut decoder = Decoder::new(&rows.columns, &wanted)?;
-        let mut columns: Vec<Column> = rows
-            .columns
-            .iter()
-            .map(|f| Column::with_capacity(f.ty, 1))
-            .collect::<Result<_, _>>()?;
-        let mut row = vec![Datum::Null; rows.columns.len()];
-        let (mut own, mut key, mut value) = (Vec::new(), Vec::new(), Vec::new());
-        each_latest(txn, self.id(), table.def.id, |_, v| {
-            for c in &mut columns {
-                c.values.clear();
-                c.validity = None;
-            }
-            decoder.row(v, &mut columns)?;
-            decoder.finish(&mut columns);
-            for (i, _) in wanted.iter().enumerate().filter(|(_, w)| **w) {
-                row[i] = columns[i].datum(0);
-            }
-            row_key(&mut own, self.id(), rows, &row)?;
-            let alone = index_entry(&mut key, &mut value, self.id(), rows, index, &row, &own)?;
-            // Nobody else writes under a new index's id.
-            if alone && txn.wrote(&key)? {
-                return Err(Error::Violation(Box::new(Violation {
-                    error: SqlError::new(
-                        SqlState::UNIQUE_VIOLATION,
-                        format!("could not create unique index \"{}\"", index.name),
-                    )
-                    .with_detail(format!(
-                        "{} is duplicated.",
-                        key_text(rows, &index.columns, &row, style)
-                    )),
-                    schema: table.def.schema.clone(),
-                    table: table.def.name.clone(),
-                    column: None,
-                    constraint: Some(index.name.clone()),
-                })));
-            }
-            txn.write(&key, Some(&value))?;
-            Ok(ControlFlow::Continue(()))
-        })
-        .await
     }
 }
 

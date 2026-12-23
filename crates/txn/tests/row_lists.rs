@@ -28,6 +28,10 @@ fn one_by_one(h: &mut H, t: TxnId, view: View, ops: &RowOps) -> (Left, Vec<usize
             RowOp::Object(k, m) => h.e.lock_object(t, k, m).map(|s| s == Step::Done(())),
             RowOp::Insert(k, v) => Ok(h.e.insert_unique(t, k, v, None)).map(|r| r == INSERTED),
             RowOp::Put(k, v) => h.e.write_derived(t, k, Some(v)).map(|()| true),
+            RowOp::Fresh(k, v) => match h.e.read_latest(t).map(|r| r.own(k)) {
+                Ok(false) => h.e.write_derived(t, k, Some(v)).map(|()| true),
+                r => r.map(|_| false),
+            },
             RowOp::Delete(k) => h.e.write_derived(t, k, None).map(|()| true),
             RowOp::Moved(a, b) => h.e.note_move(t, a, b).map(|()| true),
         };
@@ -68,12 +72,13 @@ fn a_list_of_operations_does_what_each_alone_does() {
             let to = [b'0' + rng.below(8) as u8];
             let value = i.to_string();
             let mode = if rng.chance(0.5) { NoKeyUpdate } else { Update };
-            ops.push(match rng.below(7) {
+            ops.push(match rng.below(8) {
                 0 | 1 => RowOp::Insert(&key, value.as_bytes()),
                 2 => RowOp::Lock(&key, mode),
                 3 => RowOp::Put(&key, value.as_bytes()),
                 4 => RowOp::Delete(&key),
-                5 => RowOp::Moved(&key, &to),
+                5 => RowOp::Fresh(&key, value.as_bytes()),
+                6 => RowOp::Moved(&key, &to),
                 _ => RowOp::Object(&key, mode),
             });
         }

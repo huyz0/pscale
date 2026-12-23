@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
 use pscale_catalog::entry::row_of_entry;
-use pscale_catalog::key;
+use pscale_catalog::{Snapshot, key};
+use pscale_exec::interrupt::Reason;
+use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::{KeyEnd, RowCursor, TableSource};
 use pscale_exec::plan::{IndexRef, TableRef};
 use pscale_exec::types::Datum;
@@ -17,20 +19,27 @@ use pscale_store::{Chunk, StoreError, Txn, blocking};
 use pscale_txn::View;
 use tokio::runtime::Handle;
 
+use crate::stop::Stop;
 use crate::written::Written;
 
 /// Runs a store operation from the executor, which does not wait: almost always the operation
 /// need not either, and otherwise the thread does, while the runtime moves its other tasks away.
-fn settle<T>(work: impl Future<Output = std::result::Result<T, StoreError>>) -> Result<T> {
-    wait(work).map_err(store_error)
-}
-
-fn wait<T>(work: impl Future<Output = T>) -> T {
+/// A wait for a commit in another group lasts as long as that group is without a leader, so the
+/// statement can be stopped in it.
+fn settle<T>(
+    stop: &Stop,
+    work: impl Future<Output = std::result::Result<T, StoreError>>,
+) -> Result<T> {
     let mut work = pin!(work);
-    match work.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+    let r = match work.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(r) => r,
-        Poll::Pending => tokio::task::block_in_place(|| Handle::current().block_on(work)),
-    }
+        Poll::Pending => {
+            let work = stop.or_stopped(work);
+            let r = tokio::task::block_in_place(|| Handle::current().block_on(work));
+            r.map_err(Reason::error)?
+        }
+    };
+    r.map_err(store_error)
 }
 
 fn store_error(e: StoreError) -> ExecError {
@@ -44,23 +53,44 @@ fn corrupt(what: &str) -> ExecError {
 /// A statement's tables.
 pub(crate) struct Reader {
     pub(crate) txn: Arc<Txn>,
+    pub(crate) stop: Arc<Stop>,
     pub(crate) view: View,
     pub(crate) db: u64,
+    /// Where its tables are, and what pays for rows on their way from another node; none if all
+    /// are in the transaction's own group.
+    pub(crate) places: Option<(Arc<Snapshot>, MemoryBudget)>,
     /// What [`CHANGED_ROW`] or [`WRITTEN_ROWS`] stands for.
     pub(crate) rows: Arc<Written>,
 }
 
 impl Reader {
-    fn chunks(&self, (lo, hi): key::KeyRange) -> Chunks {
-        Chunks {
+    fn rows_of(&self, table: &TableRef) -> Result<InGroup> {
+        let group = match &self.places {
+            None => None,
+            Some((c, _)) => {
+                let table = u32::try_from(table.id).ok().and_then(|id| c.by_id(id));
+                let table = table.ok_or_else(|| corrupt("a table that the catalog lacks"))?;
+                Some(table.group)
+            }
+        };
+        Ok(InGroup {
             txn: Arc::clone(&self.txn),
+            stop: Arc::clone(&self.stop),
+            group,
+        })
+    }
+
+    fn chunks(&self, table: &TableRef, (lo, hi): key::KeyRange) -> Result<Chunks> {
+        Ok(Chunks {
+            rows: self.rows_of(table)?,
             view: self.view,
             lo,
             hi,
             chunk: Chunk::new(),
             next: 0,
             begun: false,
-        }
+            held: (self.places.as_ref()).map(|(_, budget)| budget.reservation()),
+        })
     }
 
     fn prefix(&self, table: &TableRef, index: u64) -> Vec<u8> {
@@ -78,7 +108,7 @@ impl TableSource for Reader {
             return Ok(Box::new(Kept { rows, next: 0 }));
         }
         Ok(Box::new(Rows(
-            self.chunks(key::all(&self.prefix(table, 0))),
+            self.chunks(table, key::all(&self.prefix(table, 0)))?,
         )))
     }
 
@@ -87,11 +117,7 @@ impl TableSource for Reader {
         if !key::find(&mut k, values)? {
             return Ok(false);
         }
-        settle(self.txn.read(self.view, &k, |found| {
-            row.clear();
-            row.extend_from_slice(found.unwrap_or_default());
-            found.is_some()
-        }))
+        self.rows_of(table)?.read(self.view, &k, row)
     }
 
     fn range(
@@ -101,7 +127,8 @@ impl TableSource for Reader {
         lo: Option<KeyEnd<'_>>,
         hi: Option<KeyEnd<'_>>,
     ) -> Result<Box<dyn RowCursor + Send>> {
-        let chunks = self.chunks(key::range(&self.prefix(table, index.id), lo, hi)?);
+        let range = key::range(&self.prefix(table, index.id), lo, hi)?;
+        let chunks = self.chunks(table, range)?;
         // The rows themselves are the primary key's index.
         if index.id == 0 {
             return Ok(Box::new(Rows(chunks)));
@@ -110,15 +137,68 @@ impl TableSource for Reader {
     }
 }
 
+/// The rows of one group; `None` for the transaction's own.
+#[derive(Clone)]
+struct InGroup {
+    txn: Arc<Txn>,
+    stop: Arc<Stop>,
+    group: Option<u64>,
+}
+
+impl InGroup {
+    /// Reads the row under `key` into `row`; false if there is none.
+    fn read(&self, view: View, key: &[u8], row: &mut Vec<u8>) -> Result<bool> {
+        let found = |found: Option<&[u8]>| {
+            row.clear();
+            row.extend_from_slice(found.unwrap_or_default());
+            found.is_some()
+        };
+        match self.group {
+            None => settle(&self.stop, self.txn.read(view, key, found)),
+            Some(g) => settle(&self.stop, async {
+                self.txn.at(g).await?.read(view, key, found).await
+            }),
+        }
+    }
+
+    /// [`Txn::cuts`]; none for a group that is not the transaction's own.
+    fn cuts(&self, lo: Bound<&[u8]>, hi: Bound<&[u8]>) -> Result<Vec<Vec<u8>>> {
+        settle(&self.stop, async {
+            Ok(match self.group {
+                None => self.txn.cuts(lo, hi).await,
+                Some(g) => self.txn.at(g).await?.cuts(lo, hi).await,
+            })
+        })
+    }
+
+    fn scan(
+        &self,
+        view: View,
+        lo: Bound<&[u8]>,
+        hi: Bound<&[u8]>,
+        chunk: &mut Chunk,
+    ) -> Result<()> {
+        match self.group {
+            None => settle(&self.stop, self.txn.scan(view, lo, hi, chunk)),
+            Some(g) => settle(&self.stop, async {
+                self.txn.at(g).await?.scan(view, lo, hi, chunk).await
+            }),
+        }
+    }
+}
+
 /// A scan of the store, a chunk at a time.
 struct Chunks {
-    txn: Arc<Txn>,
+    rows: InGroup,
     view: View,
     lo: Bound<Vec<u8>>,
     hi: Bound<Vec<u8>>,
     chunk: Chunk,
     next: usize,
     begun: bool,
+    /// What the chunk and the one asked for ahead take of the statement's memory, in a database
+    /// spread over groups. Elsewhere there is one chunk of a fixed size for each table.
+    held: Option<Reservation>,
 }
 
 impl Chunks {
@@ -132,9 +212,17 @@ impl Chunks {
             self.next = 0;
             let (lo, hi) = (self.lo.as_ref(), self.hi.as_ref());
             let (lo, hi) = (lo.map(Vec::as_slice), hi.map(Vec::as_slice));
-            let mut read = || settle(self.txn.scan(self.view, lo, hi, &mut self.chunk));
+            if let Some(held) = &mut self.held
+                && held.bytes() < Chunk::BYTES
+            {
+                held.resize(Chunk::BYTES)?;
+            }
+            let mut read = || self.rows.scan(self.view, lo, hi, &mut self.chunk);
             // A scan past its first chunk is long.
             if first { read() } else { blocking(read) }?;
+            if let Some(held) = &mut self.held {
+                held.resize(self.chunk.held())?;
+            }
         }
         self.next += 1;
         Ok(Some(self.next - 1))
@@ -142,35 +230,37 @@ impl Chunks {
 
     /// Ends the scan with the chunk held and gives the rest of it in parts, each a scan of its
     /// own; none if it is short.
-    fn split(&mut self) -> Vec<Chunks> {
+    fn split(&mut self) -> Result<Vec<Chunks>> {
         let Some(last) = self.chunk.last().map(<[u8]>::to_vec) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         let hi = self.hi.as_ref().map(Vec::as_slice);
-        let cuts = blocking(|| wait(self.txn.cuts(Bound::Excluded(&last), hi)));
+        let cuts = blocking(|| self.rows.cuts(Bound::Excluded(&last), hi))?;
         if cuts.is_empty() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         self.chunk.end();
         let mut lo = last;
         let ends = cuts.into_iter().map(Bound::Included);
-        ends.chain([self.hi.clone()])
+        let parts = ends.chain([self.hi.clone()]);
+        Ok(parts
             .map(|hi| {
                 let next = match &hi {
                     Bound::Included(end) | Bound::Excluded(end) => end.clone(),
                     Bound::Unbounded => Vec::new(),
                 };
                 Chunks {
-                    txn: Arc::clone(&self.txn),
+                    rows: self.rows.clone(),
                     view: self.view,
                     lo: Bound::Excluded(std::mem::replace(&mut lo, next)),
                     hi,
                     chunk: Chunk::whole(),
                     next: 0,
                     begun: false,
+                    held: self.held.as_ref().map(Reservation::another),
                 }
             })
-            .collect()
+            .collect())
     }
 }
 
@@ -185,7 +275,7 @@ impl RowCursor for Rows {
     }
 
     fn split(&mut self) -> Result<Vec<Cursor>> {
-        let parts = self.0.split();
+        let parts = self.0.split()?;
         Ok(parts
             .into_iter()
             .map(|c| Box::new(Rows(c)) as Cursor)
@@ -217,24 +307,15 @@ impl RowCursor for Indexed {
         };
         let (entry, value) = self.entries.chunk.row(i);
         row_of_entry(&mut self.key, entry, value)?;
-        let row = &mut self.row;
-        let found = settle(
-            self.entries
-                .txn
-                .read(self.entries.view, &self.key, |found| {
-                    row.clear();
-                    row.extend_from_slice(found.unwrap_or_default());
-                    found.is_some()
-                }),
-        )?;
-        if !found {
+        let rows = &self.entries.rows;
+        if !rows.read(self.entries.view, &self.key, &mut self.row)? {
             return Err(corrupt("an index entry without its row"));
         }
         Ok(Some(&self.row))
     }
 
     fn split(&mut self) -> Result<Vec<Cursor>> {
-        let parts = self.entries.split();
+        let parts = self.entries.split()?;
         Ok(parts
             .into_iter()
             .map(|c| Box::new(Indexed::new(c)) as Cursor)
@@ -252,5 +333,21 @@ impl RowCursor for Kept {
     fn next_row(&mut self) -> Result<Option<&[u8]>> {
         self.next += 1;
         Ok(self.rows.get(self.next - 1).map(Vec::as_slice))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_read_that_waits_can_be_stopped() {
+        let stop = Arc::<Stop>::default();
+        let read = async {
+            stop.ask(Reason::Timeout);
+            std::future::pending().await
+        };
+        assert_eq!(settle::<()>(&stop, read), Err(Reason::Timeout.error()));
+        assert_eq!(settle(&Stop::default(), async { Ok(1) }), Ok(1));
     }
 }

@@ -3036,10 +3036,18 @@ session run, and how do a database's tables come to lie in several groups?
 - **The transaction handle spans groups, not the executor.** `Txn` finds the group of a key by its table and
   opens a part there at the first touch: a call on this node's replica, or a request to the node that
   leads the group. The executor, the catalog and the gateway see one transaction. A snapshot is one
-  timestamp for all parts; what the transaction itself wrote is told by a count per part, zero where
-  the part is younger than the view. A savepoint is the handle's; `ROLLBACK TO` one undoes whole each part
-  younger than it. Operations without an answer are sent in order ahead of the next that waits, and the
-  statement ends when all are answered.
+  timestamp for all parts. The transaction's views are numbered; each request carries the newest number, and a part
+  notes how many writes it had before the first one of each number, so it knows which of them any view sees.
+  A savepoint is the handle's: a part is told the open ones when it begins, and `ROLLBACK TO` one
+  undoes whole each part younger than it. What needs no answer (savepoints, views that outlive their statement) is sent
+  in order ahead of the next request. Every write is answered.
+- **`COMMIT` counts the parts that wrote or locked something.** Each answer says whether its part did, so that takes no
+  round of its own unless a `ROLLBACK TO` or a cancel came after the last one. One such part commits with one
+  record wherever it is. Of several the anchor group's decides if it is one of them, or else the lowest numbered, and the
+  session waits at the node that leads it.
+- **The search for a deadlock asks every node** when it asks about a transaction by name, not the session's node which
+  groups it has parts in (OQ-68 leaves this open): a wait must last `deadlock_timeout` first, and a register of transactions by name would cost every
+  one of them. In a cluster of 1,000 nodes that is 1,000 small messages a question: then the register.
 - **Statements that touch another group send it row operations,** scans in chunks. Fragments that run
   there (OQ-27) replace this when distributed queries are built; the seam is the same.
 - **`pscale-rpc`:** TCP with mutual TLS 1.3 by rustls over aws-lc-rs, as OQ-42 allows. A node's certificate names its id
@@ -3069,11 +3077,16 @@ session run, and how do a database's tables come to lie in several groups?
   groups always start their clock above what their predecessor may have served. Becoming spread needs a logged switch and waits for automatic spreading (routing §4.1).
 - **A table lives whole in one group:** the anchor's, as OQ-26 has it for tables without partitions, or the one
   named by `CREATE TABLE ... WITH (pscale.group = n)`, refused in a database that is not spread. Its rows, indexes and its lock (OQ-57) lie there;
-  its catalog rows in the anchor group. Partitions, when they come, are tables placed this way.
+  its catalog rows in the anchor group. Which group it is stands in a catalog table of its own, `PLACES`, and
+  only for tables that are elsewhere: catalogs written before need no new format, and databases that are not
+  spread read nothing more. Partitions, when they come, are tables placed this way.
   A group keeps its share of a database in one bucket.
 - **Whoever reads the newest catalog waits for a prepared writer of it.** With a table's lock in one group and its
   catalog rows in another, the lock can be free while the rows are still in doubt: a writer would miss an index
-  just built, and a new leader's id counter a table just created.
+  just built, and a new leader's id counter a table just created. The version row has no lock at all, so a
+  definition's `COMMIT` waits first until nobody in doubt writes it; two that meet in the instant after that
+  wait get `40001` for one of them. A failure instead of the wait made a session's `DROP TABLE` right after its own
+  `CREATE TABLE` fail one time in three.
 - **Leaders move only by failure for now.** Planned moves that abort nothing (OQ-28, FR-X2) come with handover.
 - **The clock's error bound is an option,** `--clock-error`, which the operator vouches for, as CockroachDB's
   `--max-offset` is. `max_offset` itself stands in the cluster file, so all nodes have the same, and a node
@@ -3125,6 +3138,7 @@ is busy? Chosen by Huy: build it, and show no meaningful loss under load before 
   only the run that holds most of the range is asked, and only the first eight partitions of its index (or one a file) block by
   block: the rest are cut where a partition ends, which needs no GET. Each newer file on top is read again by each part, so with some of them there are
   fewer parts. A run of 16 files or more is cut where they begin, with no GET.
+  A table in another group than the transaction's own (OQ-69) is read by one thread, which asks for a chunk ahead.
 - **A file read that fails** fails the statement that waits for it. One made ahead for a part nobody asks for any more
   fails nothing.
 - **Threads take workers, not parts.** A worker is a copy of the operators with what it has computed. After any batch

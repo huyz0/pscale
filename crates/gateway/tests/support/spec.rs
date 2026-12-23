@@ -139,8 +139,16 @@ const WAITS: Duration = Duration::from_millis(150);
 /// The recording being replayed: it says where an answer is due, so that a slow server is
 /// waited for, and one that answers too early is found out.
 struct Due<'a> {
-    lines: Option<std::slice::Iter<'a, String>>,
+    /// The recording of the permutation that runs, which began at line `from` of `out`.
+    lines: Option<&'a [String]>,
+    from: usize,
     out: Vec<String>,
+}
+
+/// Each permutation of a recording: one that answers otherwise says nothing about the next.
+pub fn permutations(lines: &[String]) -> impl Iterator<Item = &[String]> {
+    let all = lines.chunk_by(|_, next| !next.starts_with("permutation"));
+    all.filter(|p| !p.is_empty())
 }
 
 impl Due<'_> {
@@ -153,8 +161,8 @@ impl Due<'_> {
         let Some(lines) = &self.lines else {
             return c.answers(WAITS);
         };
-        // The lines of both are the same so far, or the run is wrong already.
-        let next = lines.as_slice().get(self.out.len());
+        // The lines of both are the same so far, or the permutation is wrong already.
+        let next = lines.get(self.out.len() - self.from);
         let waits = next.is_none_or(|l| *l != format!("answer {step}"));
         c.answers(if waits {
             WAITS / 10
@@ -175,7 +183,8 @@ impl Due<'_> {
 pub fn run(addr: &str, spec: &Spec, theirs: Option<&[String]>) -> Vec<String> {
     let login = || Client::login(addr, &[("database", "o"), ("TimeZone", "UTC")]).unwrap();
     let mut due = Due {
-        lines: theirs.map(<[String]>::iter),
+        lines: None,
+        from: 0,
         out: Vec::new(),
     };
     let mut admin = login();
@@ -186,7 +195,10 @@ pub fn run(addr: &str, spec: &Spec, theirs: Option<&[String]>) -> Vec<String> {
             .filter(bad)
             .for_each(|l| due.say(format!("  {l}")));
     };
+    let mut recorded = theirs.map(permutations);
     for p in &spec.permutations {
+        due.lines = recorded.as_mut().map(|r| r.next().unwrap_or_default());
+        due.from = due.out.len();
         due.say(format!("permutation {}", p.join(" ")));
         for sql in &spec.setup {
             quiet(&mut due, &mut admin, sql);

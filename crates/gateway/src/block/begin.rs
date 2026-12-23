@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use pscale_catalog::Database;
-use pscale_store::{Limits, Sight, Store, Txn};
+use pscale_store::{Limits, Sight, Txn};
 use pscale_txn::{BeginOptions, LockMode};
 
 use super::{Block, isolation};
@@ -11,12 +11,12 @@ use crate::error::Result;
 
 impl Block {
     /// The store's transaction, begun now if no statement needed it yet.
-    pub(crate) fn txn(&mut self, store: &Store, limits: Limits) -> Result<Arc<Txn>> {
+    pub(crate) fn txn(&mut self, db: &Database, limits: Limits) -> Result<Arc<Txn>> {
         if let Some(t) = &self.txn {
             return Ok(Arc::clone(t));
         }
-        let (opts, limits) = self.begins(limits);
-        let txn = Arc::new(store.begin(opts, limits)?);
+        let (opts, limits) = self.begins(db, limits);
+        let txn = Arc::new(db.store().begin(opts, limits)?);
         for s in &mut self.savepoints {
             s.handle = Some(txn.savepoint()?);
         }
@@ -24,10 +24,11 @@ impl Block {
         Ok(txn)
     }
 
-    fn begins(&self, limits: Limits) -> (BeginOptions, Limits) {
+    fn begins(&self, db: &Database, limits: Limits) -> (BeginOptions, Limits) {
         let mut opts = BeginOptions::new(isolation(self.modes.level));
         // RELEASE goes back to the mode from before its savepoint.
         let outer = self.savepoints.iter().all(|s| s.modes.read_only);
+        opts.spread = db.is_spread().then(|| db.id());
         opts.read_only = self.modes.read_only && outer;
         let session = Some(self.session);
         (opts, Limits { session, ..limits })
@@ -42,9 +43,9 @@ impl Block {
         lock: Option<(u32, LockMode)>,
     ) -> Result<(Arc<Txn>, Option<Sight>)> {
         if self.txn.is_some() || !self.savepoints.is_empty() {
-            return Ok((self.txn(db.store(), limits)?, None));
+            return Ok((self.txn(db, limits)?, None));
         }
-        let (opts, limits) = self.begins(limits);
+        let (opts, limits) = self.begins(db, limits);
         let (txn, sight) = db.begin_with(opts, limits, lock)?;
         let txn = Arc::new(txn);
         self.txn = Some(Arc::clone(&txn));

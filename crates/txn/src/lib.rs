@@ -16,6 +16,7 @@ mod record;
 mod replica;
 mod ssi;
 mod txn;
+pub mod wire;
 
 use std::time::Duration;
 
@@ -23,7 +24,7 @@ use pscale_clock::Timestamp;
 
 pub use engine::{
     Base, Chain, Commit, Current, Engine, Insert, Known, LatestReader, Layout, Memory, RowLock,
-    RowOp, RowOps, RowsStop, SPREAD, Settings, Standing, TxnParts, View, is_spread,
+    RowOp, RowOps, RowsStop, SPREAD, Settings, Standing, TxnParts, View, fits, is_spread,
 };
 pub use error::TxnError;
 pub use lock::{LockMode, WaitPolicy};
@@ -56,6 +57,9 @@ pub struct BeginOptions {
     /// The session's `deadlock_timeout`: how long a wait lasts before the
     /// caller asks [`Engine::check_deadlock`].
     pub deadlock_timeout: Duration,
+    /// The database spread over groups that it is of: it may have parts in others, so its snapshots
+    /// are the clock's latest time, which every group takes, not this group's clock, which can be ahead.
+    pub spread: Option<u64>,
 }
 
 impl BeginOptions {
@@ -65,6 +69,7 @@ impl BeginOptions {
             isolation,
             read_only: false,
             deadlock_timeout: Duration::from_secs(1),
+            spread: None,
         }
     }
 }

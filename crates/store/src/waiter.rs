@@ -15,6 +15,8 @@ pub(crate) struct Waiter {
     outcome: OnceLock<Result<(), StoreError>>,
     /// It was asked to write the next flush.
     writes: AtomicBool,
+    /// Its transaction failed to end a deadlock.
+    victim: AtomicBool,
 }
 
 impl Waiter {
@@ -34,6 +36,17 @@ impl Waiter {
 
     pub(crate) fn wake(&self) {
         self.bell.ring();
+    }
+
+    /// Tells it that its transaction failed to end a deadlock over groups.
+    pub(crate) fn pick(&self) {
+        self.victim.store(true, Ordering::Release);
+        self.wake();
+    }
+
+    /// Whether it was told so since it last looked.
+    pub(crate) fn is_victim(&self) -> bool {
+        self.victim.swap(false, Ordering::AcqRel)
     }
 
     /// Asks it to write the next flush.

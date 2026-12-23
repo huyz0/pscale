@@ -49,6 +49,25 @@ impl Engine {
         Ok(Memory::Has(()))
     }
 
+    /// The snapshot of a transaction of the spread database `db` that begins here now: the clock's
+    /// latest time, or what memory and the files can still answer if that is later.
+    pub(super) fn newest_snapshot(&mut self, id: TxnId, db: u64) -> Timestamp {
+        self.reached(db);
+        let looks = !self.txns[&id].opts.read_only;
+        let whole = self.data.of_db(db).iter().map(|b| b.whole_from(looks));
+        let moves = looks.then(|| self.moves.known_from());
+        let now = Timestamp::from_parts(self.now.as_nanos() / 1_000, 0);
+        let ts = whole.chain(moves).fold(now, Timestamp::max);
+        // Later commits here are above it.
+        self.raise_floor(ts);
+        ts
+    }
+
+    /// How many writes `id` has made here, for [`View::at`](crate::View::at).
+    pub fn mark(&mut self, id: TxnId) -> Result<usize, TxnError> {
+        Ok(self.active(id)?.writes.len())
+    }
+
     /// The oldest snapshot `txn.snapshot_keep` keeps things for, seen here or not.
     pub(super) fn kept_from(&self) -> Option<Timestamp> {
         let keep = self.settings.snapshot_keep;

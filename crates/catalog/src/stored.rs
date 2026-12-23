@@ -4,13 +4,13 @@
 //! The columns are a stored format. A change raises [`FORMAT`], which the version row carries;
 //! a database of another format is refused when it is opened.
 
-use std::ops::{Bound, ControlFlow};
+use std::ops::Bound;
 
 use pscale_exec::batch::Column;
 use pscale_exec::row::{self, Decoder};
 use pscale_exec::types::{Datum, Field, SqlType, TypeKind};
 use pscale_exec::{ExecError, SqlState};
-use pscale_store::{Chunk, Txn, blocking};
+use pscale_store::{Chunk, Txn};
 use pscale_txn::View;
 
 use crate::Error;
@@ -109,6 +109,13 @@ pub(crate) const DATABASES: System = System {
 /// The groups of the databases that are not in group 1, beside them.
 pub(crate) const ANCHORS: System = System {
     id: 7,
+    key: 1,
+    columns: &[("id", TypeKind::Int8), ("group", TypeKind::Int8)],
+};
+
+/// The groups of the tables that are not in their database's anchor group, beside [`TABLES`].
+pub(crate) const PLACES: System = System {
+    id: 8,
     key: 1,
     columns: &[("id", TypeKind::Int8), ("group", TypeKind::Int8)],
 };
@@ -240,6 +247,11 @@ pub(crate) fn corrupt() -> Error {
     ExecError::new(SqlState::DataCorrupted, "corrupt catalog row").into()
 }
 
+/// A group's or a database's number as a column value.
+pub(crate) fn number(n: u64) -> Result<Datum, Error> {
+    i64::try_from(n).map(Datum::Int8).map_err(|_| corrupt())
+}
+
 /// An id's column value.
 pub(crate) fn id_datum(id: u32) -> Datum {
     Datum::Int8(i64::from(id))
@@ -318,37 +330,6 @@ impl Cursor {
     }
 }
 
-/// Calls `f` for every row of `table` as the newest commits and the transaction's own writes
-/// leave it: what an index is built from once the table's lock is held.
-pub(crate) async fn each_latest(
-    txn: &Txn,
-    db: u64,
-    table: u32,
-    mut f: impl FnMut(&[u8], &[u8]) -> Result<ControlFlow<()>, Error>,
-) -> Result<(), Error> {
-    let mut prefix = Vec::with_capacity(key::PREFIX);
-    key::begin(&mut prefix, db, table, 0);
-    let (start, end) = key::all(&prefix);
-    let mut chunk = Chunk::new();
-    loop {
-        let (start, end) = (start.as_ref(), end.as_ref());
-        txn.scan_latest(start.map(|v| &**v), end.map(|v| &**v), &mut chunk)
-            .await?;
-        let stopped = blocking(|| {
-            for i in 0..chunk.len() {
-                let (k, v) = chunk.row(i);
-                if f(k, v)?.is_break() {
-                    return Ok::<_, Error>(true);
-                }
-            }
-            Ok(false)
-        })?;
-        if stopped || !chunk.more() {
-            return Ok(());
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -399,6 +380,7 @@ mod tests {
             (&VERSION, &[Datum::Int4(1), Datum::Int4(FORMAT)]),
             (&DATABASES, &[text("d"), id_datum(7)]),
             (&ANCHORS, &[id_datum(7), id_datum(3)]),
+            (&PLACES, &[id_datum(16_384), id_datum(2)]),
         ]
         .iter()
         .map(|(t, r)| {
@@ -422,6 +404,8 @@ mod tests {
                 "00000000000000070000000600000000016400 02000001000000640700000000000000",
                 "00000000000000070000000700000000018000000000000007 0200000700000000000000\
                  0300000000000000",
+                "00000000000000070000000800000000018000000000004000 0200000040000000000000020000\
+                 0000000000",
             ]
         );
     }

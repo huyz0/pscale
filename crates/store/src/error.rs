@@ -5,6 +5,7 @@ use std::fmt;
 use pscale_bucket::ManifestError;
 use pscale_fold::FoldError;
 use pscale_txn::TxnError;
+use pscale_txn::wire::{Wire, put_bytes, take_bytes};
 
 /// Why an operation failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +56,52 @@ impl From<&FoldError> for StoreError {
     }
 }
 
+/// Every [`cause`]: one that another node names is one of these.
+const CAUSES: [&str; 7] = [
+    "its key is not available",
+    "the object store failed",
+    "their contents are damaged",
+    "an object they name is gone",
+    "another node writes them, from a copy of this one's log",
+    "they were replaced on every try",
+    INTERNAL,
+];
+const INTERNAL: &str = "internal error";
+
+impl Wire for StoreError {
+    fn put(&self, out: &mut Vec<u8>) {
+        match self {
+            StoreError::Txn(e) => {
+                out.push(0);
+                e.put(out);
+            }
+            StoreError::LockTimeout => out.push(1),
+            StoreError::NotServing => out.push(2),
+            StoreError::Unknown => out.push(3),
+            StoreError::Files(why) => {
+                out.push(4);
+                put_bytes(why.as_bytes(), out);
+            }
+            StoreError::Stopped => out.push(5),
+        }
+    }
+    fn take(b: &mut &[u8]) -> Option<Self> {
+        Some(match u8::take(b)? {
+            0 => StoreError::Txn(TxnError::take(b)?),
+            1 => StoreError::LockTimeout,
+            2 => StoreError::NotServing,
+            3 => StoreError::Unknown,
+            4 => {
+                let why = take_bytes(b)?;
+                let known = CAUSES.iter().find(|c| c.as_bytes() == why);
+                StoreError::Files(known.copied().unwrap_or(INTERNAL))
+            }
+            5 => StoreError::Stopped,
+            _ => return None,
+        })
+    }
+}
+
 /// What an operator does about it differs: the object store, its contents, a key, or a bug.
 fn cause(e: &FoldError) -> &'static str {
     use pscale_sst::Error as Sst;
@@ -74,7 +121,7 @@ fn cause(e: &FoldError) -> &'static str {
             "another node writes them, from a copy of this one's log"
         }
         FoldError::Contended => "they were replaced on every try",
-        _ => "internal error",
+        _ => INTERNAL,
     }
 }
 
@@ -84,7 +131,7 @@ impl fmt::Display for StoreError {
             StoreError::Txn(TxnError::NoSuchTxn) => {
                 f.write_str("could not serialize access due to a leader change")
             }
-            StoreError::Txn(e) => write!(f, "{e}"),
+            StoreError::Txn(e) => f.write_str(e.message()),
             StoreError::LockTimeout => f.write_str("canceling statement due to lock timeout"),
             StoreError::NotServing => f.write_str("the database system is not accepting queries"),
             StoreError::Unknown => f.write_str("the outcome of the commit is unknown"),
@@ -101,6 +148,25 @@ mod tests {
     use super::*;
     use pscale_blob::BlobError;
     use pscale_sst::Error as Sst;
+
+    fn same(e: StoreError) {
+        let mut b = Vec::new();
+        e.put(&mut b);
+        assert_eq!(StoreError::read(&b), Some(e));
+    }
+
+    #[test]
+    fn errors_reach_another_node() {
+        same(StoreError::Txn(TxnError::Deadlock));
+        same(StoreError::LockTimeout);
+        same(StoreError::NotServing);
+        same(StoreError::Unknown);
+        same(StoreError::Stopped);
+        let mut b = Vec::new();
+        StoreError::Files("unheard of").put(&mut b);
+        assert_eq!(StoreError::read(&b), Some(StoreError::Files(INTERNAL)));
+        assert_eq!(StoreError::read(&[6]), None);
+    }
 
     #[test]
     fn an_error_of_the_files_says_whose_it_is() {
@@ -121,6 +187,7 @@ mod tests {
             let e = StoreError::from(&e);
             assert_eq!(e.sqlstate(), "58030");
             assert!(e.to_string().contains(says), "{e}");
+            same(e);
         }
         let gone = StoreError::from(&FoldError::Stale);
         assert_eq!(gone.sqlstate(), "40001");

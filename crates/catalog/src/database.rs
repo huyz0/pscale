@@ -6,18 +6,29 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, SqlState};
-use pscale_sql::Catalog;
+use pscale_sql::{Catalog, SqlError};
 use pscale_store::{Limits, Sight, Start, Store, Txn};
-use pscale_txn::{BeginOptions, Isolation, LockMode};
+use pscale_txn::{BeginOptions, Isolation, LockMode, SPREAD};
 
 use crate::Error;
 use crate::snapshot::Snapshot;
-use crate::stored::{At, Cursor, FIRST_ID, FORMAT, INDEXES, TABLES, VERSION, id_datum};
+use crate::stored::{At, Cursor, FIRST_ID, FORMAT, INDEXES, PLACES, TABLES, VERSION, id_datum};
 
-/// A database of one group. One value per database and term of the group: it hands out the ids.
+/// The groups that the tables of a database that is spread may lie in.
+#[derive(Clone, Debug, Default)]
+pub struct Groups {
+    /// Their numbers, the anchor's too.
+    pub all: Vec<u64>,
+    /// Whether tables that name none go to all of them in turn, by their ids, and not to the
+    /// anchor's.
+    pub in_turn: bool,
+}
+
+/// A database of one group, its anchor; if it is spread, tables can lie in others. One value per database and term of the group: it hands out the ids.
 pub struct Database {
     id: u64,
     store: Store,
+    groups: Groups,
     /// The next table or index id. An id that a rolled back transaction took is not returned.
     next_id: AtomicU32,
     /// The newest version loaded.
@@ -44,11 +55,17 @@ fn private_version() -> u64 {
 }
 
 impl Database {
-    /// Opens database `id`, reading its catalog.
+    /// Opens database `id` of a server with one group, reading its catalog.
     pub async fn open(store: Store, id: u64) -> Result<Self, Error> {
+        Self::open_among(store, id, Groups::default()).await
+    }
+
+    /// Opens database `id` of a server with `groups`; `store` is its anchor.
+    pub async fn open_among(store: Store, id: u64, groups: Groups) -> Result<Self, Error> {
         let db = Database {
             id,
             store,
+            groups,
             next_id: AtomicU32::new(FIRST_ID),
             cached: Mutex::default(),
             loading: tokio::sync::Mutex::default(),
@@ -90,7 +107,60 @@ impl Database {
         self.id
     }
 
-    /// The store it is in.
+    /// Whether its tables may lie in other groups than its anchor.
+    pub fn is_spread(&self) -> bool {
+        self.id & SPREAD != 0
+    }
+
+    /// Its anchor: the group with its catalog, and with every table that is not elsewhere.
+    pub fn home(&self) -> u64 {
+        self.store.group_id()
+    }
+
+    /// The group for new table `id`, which its definition may have `named`.
+    pub(crate) fn place(&self, id: u32, named: Option<u64>) -> Result<u64, Error> {
+        let bad = |e: String| SqlError::new(pscale_sql::SqlState::INVALID_PARAMETER_VALUE, e);
+        let Groups { all, in_turn } = &self.groups;
+        match named {
+            Some(g) if g == self.home() => Ok(g),
+            Some(_) if !self.is_spread() => {
+                let e = bad("the database is not spread over groups".into());
+                Err(e
+                    .with_hint("CREATE DATABASE ... WITH spread = true makes one that is.")
+                    .into())
+            }
+            Some(g) if !all.contains(&g) => Err(bad(format!("the server has no group {g}")).into()),
+            Some(g) => Ok(g),
+            None if *in_turn && self.is_spread() && !all.is_empty() => {
+                Ok(all[id as usize % all.len()])
+            }
+            None => Ok(self.home()),
+        }
+    }
+
+    /// The group of table `id` as the newest catalog and this transaction have it.
+    pub(crate) async fn group_of(&self, txn: &Txn, id: u32) -> Result<u64, Error> {
+        if !self.is_spread() {
+            return Ok(self.home());
+        }
+        let row = PLACES.latest(txn, self.id, &[id_datum(id)]).await?;
+        row.map_or(Ok(self.home()), |row| {
+            let mut c = Cursor::new(row);
+            c.id()?;
+            c.long()
+        })
+    }
+
+    /// The group of table `id` if the catalog kept here has the table: what is told without
+    /// reading. A table never changes its group, and no other gets its id.
+    pub fn known_group(&self, id: u32) -> Option<u64> {
+        if !self.is_spread() {
+            return Some(self.home());
+        }
+        self.cached().by_id(id).map(|t| t.group)
+    }
+
+    /// The store of its anchor.
     pub fn store(&self) -> &Store {
         &self.store
     }
@@ -109,13 +179,26 @@ impl Database {
     }
 
     /// Takes the lock on table `id` that `mode` asks for: `Share` to write its rows,
-    /// `NoKeyUpdate` to add an index, `Update` to drop it.
-    pub async fn lock_table(&self, txn: &Txn, id: u32, mode: LockMode) -> Result<(), Error> {
+    /// `NoKeyUpdate` to add an index, `Update` to drop it. It lies in the table's `group`.
+    pub async fn lock_table(
+        &self,
+        txn: &Txn,
+        (id, group): (u32, u64),
+        mode: LockMode,
+    ) -> Result<(), Error> {
         let key = TABLES.key(self.id, &[id_datum(id)])?;
-        Ok(txn.lock_object(&key, mode).await?)
+        txn.at(group).await?.lock_object(&key, mode).await?;
+        if group != self.home() {
+            // Who had the lock may have changed the catalog, and its commit may be shown there and
+            // not here yet: it is before the next view of this group is taken, however wrong the
+            // clocks are.
+            txn.wait_for_newest(&self.version_key).await?;
+        }
+        Ok(())
     }
 
-    /// Begins a transaction with its first statement, which locks a table first if it gives one.
+    /// Begins a transaction with its first statement, which locks a table of its anchor group
+    /// first if it gives one.
     /// No [`Sight`] if that lock has to be waited for: [`Database::start`] does.
     pub fn begin_with(
         &self,
@@ -127,8 +210,8 @@ impl Database {
         Ok(self.store.begin_with(opts, limits, self.first(&key))?)
     }
 
-    /// Starts a statement of `txn`, locking a table first if it gives one, and answers what it
-    /// sees.
+    /// Starts a statement of `txn`, locking a table of its anchor group first if it gives
+    /// one, and answers what it sees.
     pub async fn start(&self, txn: &Txn, lock: Option<(u32, LockMode)>) -> Result<Sight, Error> {
         let key = self.lock_key(lock)?;
         Ok(txn.start(self.first(&key)).await?)
@@ -175,7 +258,10 @@ impl Database {
         if cached.version() == version {
             return Ok(cached);
         }
-        let new = Arc::new(Snapshot::load(txn, self.id, At::View(view), None, version).await?);
+        // Reads of a whole catalog are boxed: they are rare, and every statement's future would have
+        // room for one.
+        let new =
+            Arc::new(Box::pin(Snapshot::load(txn, self, At::View(view), None, version)).await?);
         let mut slot = self.cached.lock().unwrap_or_else(PoisonError::into_inner);
         if slot.version() < version {
             *slot = Arc::clone(&new);
@@ -226,6 +312,15 @@ impl TxnCatalog {
         self.changes > 0
     }
 
+    /// What [`at`](Self::at) answers, if that takes no read: nothing was defined since the last
+    /// statement here.
+    pub fn known(&self, db: &Database, sight: Sight, one_snapshot: bool) -> Option<Arc<Snapshot>> {
+        let version = sight
+            .version
+            .filter(|_| !one_snapshot && self.changes == 0)?;
+        Some(db.cached()).filter(|c| c.version() == version.as_u64())
+    }
+
     /// The catalog for a statement of `txn` that sees `sight`. With `one_snapshot`, at
     /// REPEATABLE READ and SERIALIZABLE, names are looked up in the newest catalog, and an
     /// index committed after the snapshot, or made by the transaction itself, is kept up to
@@ -267,11 +362,11 @@ impl TxnCatalog {
                 Ok(newest)
             } else if one_snapshot {
                 let v = private_version();
-                let s = Snapshot::load(txn, db.id, At::Latest, None, v).await;
+                let s = Box::pin(Snapshot::load(txn, db, At::Latest, None, v)).await;
                 s.map(Arc::new)
             } else {
                 let v = private_version();
-                let s = Arc::new(Snapshot::load(txn, db.id, At::View(view), None, v).await?);
+                let s = Arc::new(Box::pin(Snapshot::load(txn, db, At::View(view), None, v)).await?);
                 self.private = Some((basis, Arc::clone(&s)));
                 return Ok(s);
             };

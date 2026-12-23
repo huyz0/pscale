@@ -10,7 +10,8 @@ use super::write::LOCK_OVERHEAD;
 use super::{Engine, Now, row};
 use crate::txn::{State, Txn, WRITE_OVERHEAD};
 use crate::{
-    BeginOptions, Branch, Isolation, MAX_GROUPS, Outcome, Prepare, RecordError, TxnError, TxnId,
+    BeginOptions, Branch, Isolation, MAX_GROUPS, Outcome, Prepare, RecordError, Step, TxnError,
+    TxnId,
 };
 
 /// Transactions whose outcome this group waits for or keeps for others.
@@ -296,13 +297,27 @@ impl Engine {
     /// Whether `id` writes a key that a transaction in doubt writes too: no lock guards the
     /// catalog's version row, and the later outcome could come at the lower timestamp.
     pub(super) fn meets_doubt(&self, id: TxnId) -> bool {
+        self.doubted_by(id).is_some()
+    }
+
+    fn doubted_by(&self, id: TxnId) -> Option<TxnId> {
         if self.doubt.open.is_empty() {
-            return false;
+            return None;
         }
-        self.txns[&id].writes.keys().any(|k| {
+        self.txns.get(&id)?.writes.keys().find_map(|k| {
             let mut others = self.keys[k].writers().iter().map(|w| w.txn);
-            others.any(|w| w != id && self.is_preparing(w))
+            others.find(|w| *w != id && self.is_preparing(*w))
         })
+    }
+
+    /// Waits until nobody in doubt writes what `id` writes: to be asked before its `COMMIT`, which
+    /// fails with [`TxnError::SerializationFailure`] otherwise. Who is in doubt waits for nobody, so
+    /// this ends.
+    pub fn wait_out_doubt(&mut self, id: TxnId) -> Step<()> {
+        match self.doubted_by(id) {
+            Some(w) => self.wait_for_commit(id, w),
+            None => Step::Done(()),
+        }
     }
 
     /// The lowest timestamp a transaction in doubt may commit at.

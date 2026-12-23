@@ -61,6 +61,11 @@ pub struct Reservation {
 }
 
 impl Reservation {
+    /// An empty one against the same budget.
+    pub fn another(&self) -> Reservation {
+        self.budget.reservation()
+    }
+
     /// Reserves `n` more bytes, or fails with `53200` leaving the
     /// reservation as it was.
     pub fn grow(&mut self, n: usize) -> Result<()> {

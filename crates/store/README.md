@@ -56,14 +56,25 @@ group, its transaction engine. A `Store` is one group of it, and a `Txn` one ses
 - **Config records** (`Store::keep_config`): with an object store, a group that lost its quorum is recovered from
   three survivors or more. The first record is written when it is first needed; until then there is no request.
 
-The runtime calls `Store::tick` every 10 ms. A server of one node: `Store::open`. Not here: a
-transaction over several groups.
+- **Transactions over several groups** (`BeginOptions::spread`, `Txn::at`): the session's transaction is the part in
+  its database's home group. The first operation on another group's rows begins a part there: on this node, or behind a
+  `Pipe` to the node that leads it, where `Store::serve_part` runs it (`src/part/`). All read at the home
+  group's snapshot. A part ends with its session or its pipe, unless `COMMIT` has reached it. A lost pipe is
+  `40001`, during the `COMMIT` of the only part that wrote `08007`. What the groups' leaders tell each other to commit and to
+  find deadlocks goes by hand between groups this node leads, else through `Peers` (`src/carry.rs`).
+  A scan of another node's rows asks for the next chunk while the caller works on the last one: two chunks, each 64 KiB and a row at most.
+  At READ COMMITTED a part keeps its last snapshot until the next statement that reads there, so a session idle
+  in a transaction holds back what its groups may forget.
+
+The runtime calls `Store::tick` every 10 ms. A server of one node: `Store::open`.
 
 Tests: `tests/store.rs` (one thread), `tests/threads.rs`, `tests/faults.rs`
 (failing disks, panics, cancelled sessions), `tests/crash.rs` (1,000 seeds of power loss on
 `SimDisk`, commits joining each flush), `tests/files.rs` (histories over files against a model),
 `tests/replaced.rs` (files another leader deleted), `tests/members.rs` (three nodes in virtual time with
-crashes, cut links and stalls; 200 seeds with `--ignored`), `tests/leaders.rs`, `tests/members_threads.rs`.
+crashes, cut links and stalls; 200 seeds with `--ignored`), `tests/leaders.rs`, `tests/members_threads.rs`; for parts in other groups `tests/parts.rs`, `tests/parts_random.rs`
+(random programs over three groups answer as over one) and `tests/parts_bank.rs` (transfers while nodes die, are cut off and
+are held up; 500 seeds with `--ignored`).
 Benchmarks: `benches/store.rs`.
 
 Mutation testing of `group.rs`, `store.rs` and `member.rs` (130 mutants, 2026-12-22): 8 are left. Two forward what

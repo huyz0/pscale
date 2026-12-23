@@ -15,8 +15,9 @@ use pscale_exec::batch::Batch;
 use pscale_exec::row::encode;
 use pscale_exec::types::Datum;
 use pscale_sql::plan::program::{Write, WriteKind};
-use pscale_store::StoreError;
+use pscale_store::{At, StoreError};
 use pscale_txn::{Current, Insert, LockMode, RowOp, RowOps};
+use std::pin::pin;
 
 pub(crate) use list::List;
 use list::Row;
@@ -29,6 +30,8 @@ use crate::written::Written;
 /// The table of a write, and how its rows are keyed.
 struct Target<'a> {
     st: &'a Statement,
+    /// The rows of its group.
+    at: At<'a>,
     table: &'a Table,
     write: &'a Write,
     /// The columns that a primary key or a unique index has.
@@ -62,6 +65,7 @@ pub(crate) async fn write(
     }
     let mut t = Target {
         st,
+        at: st.stop.unless(pin!(st.txn.at(table.group))).await?,
         table,
         write: w,
         keyed,
@@ -255,9 +259,9 @@ impl Target<'_> {
         ops: &RowOps,
         from: usize,
     ) -> Result<(usize, std::result::Result<(), StoreError>)> {
-        let ran = self.st.txn.run_rows(self.st.view, ops, from);
+        let ran = self.at.run_rows(self.st.view, ops, from);
         let ran = async { Ok::<_, Failure>(ran.await) };
-        self.st.stop.unless(ran).await
+        self.st.stop.unless(pin!(ran)).await
     }
 
     /// Asks for `op` alone, one of those of `row`, a row of the source.
@@ -291,8 +295,8 @@ impl Target<'_> {
                 Err(self.key_taken(key, &row))
             }
             (RowOp::Object(key, mode), _) => {
-                let locked = self.st.txn.lock_object(key, mode);
-                self.st.stop.unless(locked).await?;
+                let locked = self.at.lock_object(key, mode);
+                self.st.stop.unless(pin!(locked)).await?;
                 Ok(Alone::Done)
             }
             (op, _) => unreachable!("{op:?} neither waits nor has two answers"),
@@ -361,8 +365,8 @@ impl Target<'_> {
                     }
                 }
                 RowOp::Object(key, mode) => {
-                    let locked = self.st.txn.lock_object(key, mode);
-                    self.st.stop.unless(locked).await?;
+                    let locked = self.at.lock_object(key, mode);
+                    self.st.stop.unless(pin!(locked)).await?;
                 }
                 op => unreachable!("{op:?} is not of a locked row"),
             }
@@ -384,18 +388,18 @@ impl Target<'_> {
     /// Inserts under a key that one row may have; false if another has it.
     async fn claim(&self, key: &[u8], value: &[u8]) -> Result<bool> {
         let insert = async {
-            let r = self.st.txn.insert_unique(key, value).await;
+            let r = self.at.insert_unique(key, value).await;
             r.map_err(Failure::from)
         };
-        Ok(self.st.stop.unless(insert).await? == Insert::Inserted)
+        Ok(self.st.stop.unless(pin!(insert)).await? == Insert::Inserted)
     }
 
     async fn lock(&self, key: &[u8], mode: LockMode) -> Result<Current> {
         let lock = async {
-            let r = self.st.txn.lock_current(self.st.view, key, mode).await;
+            let r = self.at.lock_current(self.st.view, key, mode).await;
             r.map_err(concurrent_update)
         };
-        self.st.stop.unless(lock).await
+        self.st.stop.unless(pin!(lock)).await
     }
 
     /// `HeapDetermineColumnsInfo`: a row lock that lets others refer to the row suffices unless a
@@ -411,11 +415,8 @@ impl Target<'_> {
     /// `EvalPlanQual`: the row as it is now under `key`, if it still passes the statement's
     /// conditions, with the values computed from it.
     async fn recheck(&self, key: &[u8], w: &Write) -> Result<Option<Vec<Datum>>> {
-        let now = self
-            .st
-            .txn
-            .read_latest(key, |r| r.map(<[u8]>::to_vec))
-            .await?;
+        let now = self.at.read_latest(key, |r| r.map(<[u8]>::to_vec));
+        let now = self.st.stop.unless(pin!(now)).await?;
         let (Some(now), Some(query)) = (now, &w.recheck) else {
             return Ok(None);
         };

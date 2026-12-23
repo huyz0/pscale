@@ -77,11 +77,13 @@ Clients also need the same user and password on every node.
   keeps the list of databases: without a leader of it none is created, and a node lets clients in only to databases
   that it has been asked for before.
 - **A spread database** (`CREATE DATABASE d WITH spread = true`) is one whose tables may lie in several groups;
-  whether it is cannot be changed. Its transactions are ordered by the nodes' clocks, so it takes writes only where
+  whether it is cannot be changed. `CREATE TABLE t (...) WITH (pscale.group = 2)` puts a table with its indexes in
+  a group for good; one that names none lies with the catalog, in the database's anchor. A transaction may use
+  tables of several groups, but not at SERIALIZABLE, which is refused with `0A000`. Its transactions are ordered by the nodes' clocks, so it takes writes only where
   `--clock-error` says how wrong the machine's clock may be, in microseconds, and a commit takes twice that
   longer. The cluster file's line `max_offset US` bounds how far clocks may be apart (10,000 without it); a node whose
   error may be over 80% of it does not start. **What `--clock-error` says must be true,** or a transaction may miss
-  one that ended just before it began; none is ever half done. Not built yet: naming a table's group.
+  one that ended just before it began; none is ever half done.
 - `cluster.key` takes the place of `master.key`: what is stored is sealed under it, so losing it loses the
   data. A node whose key or cluster file differs is refused by the others, and both sides say so on standard error, the same reason once in ten minutes.
 - **A group's voters cannot be changed yet, not even with all nodes stopped.** `node` in the data directory says
@@ -104,5 +106,6 @@ Not here yet: TLS for clients, moving a leader without an error, changing the cl
 Tests: `tests/psql.rs` compares psql's output with Postgres's, `tests/kill.rs` kills the binary
 under load and counts what was acknowledged, `tests/node.rs` starts and restarts a node,
 `tests/cluster.rs` three nodes over TCP, `tests/cluster_kill.rs` three processes of which the leader is killed
-again and again under load, `tests/cluster_groups.rs` databases in several groups, `tests/files.rs` one with an object store, in memory or at a real endpoint (`scripts/rustfs.sh`,
+again and again under load, `tests/cluster_groups.rs` databases in several groups, `tests/cluster_spread.rs` the recorded answers of
+Postgres with tables in three groups, `tests/cluster_ddl.rs` and `tests/cluster_tables.rs` definitions and lock waits there, `tests/files.rs` one with an object store, in memory or at a real endpoint (`scripts/rustfs.sh`,
 `scripts/gcs.sh`).

@@ -180,7 +180,12 @@ pub type Commit = Pinned<Result<Ended, StoreError>>;
 
 /// Polls `f` once.
 pub fn poll<T>(f: &mut Pinned<T>) -> Option<T> {
-    match f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+    poll_pinned(f.as_mut())
+}
+
+/// The same for one of any kind.
+pub fn poll_pinned<F: Future + ?Sized>(f: Pin<&mut F>) -> Option<F::Output> {
+    match f.poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(t) => Some(t),
         Poll::Pending => None,
     }

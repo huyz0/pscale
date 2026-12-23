@@ -10,6 +10,7 @@ enum What {
     Object(LockMode),
     Insert,
     Put,
+    Fresh,
     Delete,
     Moved,
 }
@@ -33,6 +34,9 @@ pub enum RowOp<'a> {
     Insert(&'a [u8], &'a [u8]),
     /// [`Engine::write_derived`] of a value.
     Put(&'a [u8], &'a [u8]),
+    /// The same, done if the transaction wrote no value under the key before: an entry of a unique
+    /// index that nobody else knows yet.
+    Fresh(&'a [u8], &'a [u8]),
     /// [`Engine::write_derived`] of a delete.
     Delete(&'a [u8]),
     /// [`Engine::note_move`]: the old key and the new one.
@@ -51,7 +55,7 @@ impl RowOp<'_> {
     pub fn key(&self) -> &[u8] {
         match self {
             RowOp::Lock(k, _) | RowOp::Object(k, _) | RowOp::Delete(k) => k,
-            RowOp::Insert(k, _) | RowOp::Put(k, _) | RowOp::Moved(k, _) => k,
+            RowOp::Insert(k, _) | RowOp::Put(k, _) | RowOp::Moved(k, _) | RowOp::Fresh(k, _) => k,
         }
     }
 }
@@ -64,6 +68,7 @@ impl RowOps {
             RowOp::Object(k, mode) => (What::Object(mode), k, &[][..]),
             RowOp::Insert(k, v) => (What::Insert, k, v),
             RowOp::Put(k, v) => (What::Put, k, v),
+            RowOp::Fresh(k, v) => (What::Fresh, k, v),
             RowOp::Delete(k) => (What::Delete, k, &[][..]),
             RowOp::Moved(old, new) => (What::Moved, old, new),
         };
@@ -92,6 +97,7 @@ impl RowOps {
             What::Object(mode) => RowOp::Object(key, mode),
             What::Insert => RowOp::Insert(key, value),
             What::Put => RowOp::Put(key, value),
+            What::Fresh => RowOp::Fresh(key, value),
             What::Delete => RowOp::Delete(key),
             What::Moved => RowOp::Moved(key, value),
         }
@@ -182,6 +188,13 @@ impl Engine {
             RowOp::Put(key, value) => {
                 self.write_derived(id, key, Some(value))?;
                 true
+            }
+            RowOp::Fresh(key, value) => {
+                let free = !self.read_latest(id)?.own(key);
+                if free {
+                    self.write_derived(id, key, Some(value))?;
+                }
+                free
             }
             RowOp::Delete(key) => {
                 self.write_derived(id, key, None)?;

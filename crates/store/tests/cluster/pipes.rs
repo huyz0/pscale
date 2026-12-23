@@ -1,0 +1,105 @@
+//! Pipes between the nodes for the parts of transactions, in virtual time. They keep order and lose
+//! nothing until they break.
+//!
+//! Nothing wakes who waits for a message: the world's steps ask every future again.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Mutex, Weak};
+use std::task::Poll;
+
+use bytes::Bytes;
+use pscale_raft::NodeId;
+use pscale_store::{Later, Pipe};
+
+use super::Time;
+
+/// The two ends' queues, by who is to read them.
+struct Line {
+    nodes: [NodeId; 2],
+    time: Time,
+    queues: [Mutex<VecDeque<(u64, Bytes)>>; 2],
+    dropped: [AtomicBool; 2],
+    broken: AtomicBool,
+}
+
+/// One end.
+pub struct End {
+    line: Arc<Line>,
+    /// Which of the two reads here.
+    me: usize,
+    /// How long a message takes, in milliseconds.
+    takes: u64,
+}
+
+impl Pipe for End {
+    fn send(&self, message: Vec<u8>) {
+        let due = self.line.time.ms() + self.takes;
+        let mut to = self.line.queues[1 - self.me].lock().unwrap();
+        to.push_back((due, message.into()));
+    }
+
+    fn recv(&self) -> Later<'_, Option<Bytes>> {
+        Box::pin(std::future::poll_fn(|_| {
+            let l = &self.line;
+            if l.broken.load(Relaxed) {
+                return Poll::Ready(None);
+            }
+            let mut mine = l.queues[self.me].lock().unwrap();
+            match mine.front() {
+                Some((due, _)) if *due <= l.time.ms() => Poll::Ready(mine.pop_front().map(|m| m.1)),
+                Some(_) => Poll::Pending,
+                None if l.dropped[1 - self.me].load(Relaxed) => Poll::Ready(None),
+                None => Poll::Pending,
+            }
+        }))
+    }
+}
+
+impl Drop for End {
+    fn drop(&mut self) {
+        self.line.dropped[self.me].store(true, Relaxed);
+    }
+}
+
+/// All of a world's.
+#[derive(Default)]
+pub struct Pipes {
+    lines: Vec<Weak<Line>>,
+    /// Ends that the node at them has not taken yet.
+    pub new: Vec<(NodeId, End)>,
+    /// How many were opened.
+    pub opened: u64,
+}
+
+impl Pipes {
+    /// A pipe from `from` to `to`, whose other end lies in [`Pipes::new`].
+    pub fn open(&mut self, from: NodeId, to: NodeId, time: &Time, takes: u64) -> End {
+        let line = Arc::new(Line {
+            nodes: [from, to],
+            time: time.clone(),
+            queues: Default::default(),
+            dropped: Default::default(),
+            broken: AtomicBool::new(false),
+        });
+        self.lines.retain(|l| l.strong_count() > 0);
+        self.lines.push(Arc::downgrade(&line));
+        self.opened += 1;
+        let end = |me| End {
+            line: Arc::clone(&line),
+            me,
+            takes,
+        };
+        self.new.push((to, end(1)));
+        end(0)
+    }
+
+    /// Breaks those of the nodes that `which` says.
+    pub fn cut(&mut self, which: impl Fn(NodeId) -> bool) {
+        for l in self.lines.iter().filter_map(Weak::upgrade) {
+            if l.nodes.into_iter().any(&which) {
+                l.broken.store(true, Relaxed);
+            }
+        }
+    }
+}

@@ -142,6 +142,12 @@ impl Replica {
         }
     }
 
+    /// The same for all that began here: for a caller that ends each once its session is gone.
+    pub fn keep_all(&mut self) {
+        let now = self.engine.time();
+        self.spread.names.values_mut().for_each(|n| n.0 = now);
+    }
+
     /// Whether the part `b` wrote or locked something that no savepoint took back, so that its group
     /// is to be part of the commit. Asked at `COMMIT`: a `ROLLBACK TO` changes the answer.
     ///
