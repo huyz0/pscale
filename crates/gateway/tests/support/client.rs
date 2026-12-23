@@ -164,7 +164,12 @@ impl Client {
 
     /// Asks the server to cancel what this session runs, and waits until it took the request.
     pub fn cancel(&self) {
-        let mut s = TcpStream::connect(&self.addr).unwrap();
+        self.cancel_at(&self.addr);
+    }
+
+    /// The same through the node at `addr`.
+    pub fn cancel_at(&self, addr: &str) {
+        let mut s = TcpStream::connect(addr).unwrap();
         let mut b = 16u32.to_be_bytes().to_vec();
         b.extend_from_slice(&80_877_102u32.to_be_bytes());
         b.extend_from_slice(&self.key);

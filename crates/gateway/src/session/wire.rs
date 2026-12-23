@@ -1,0 +1,112 @@
+//! The session as the front end drives it.
+
+use pscale_wire::{
+    Block as Resumed, Format, Output, Params, PgError, Progress, StatementDesc, TxStatus,
+};
+
+use super::Session;
+use crate::error::Failure;
+use crate::portal::{Portal, Run, Simple, Statement};
+
+type Answer<T> = std::result::Result<T, PgError>;
+
+impl pscale_wire::Session for Session {
+    type Statement = Statement;
+    type Portal = Portal;
+
+    fn parameter_status(&self, report: &mut dyn FnMut(&str, &str)) {
+        self.gucs.report_all(report);
+    }
+
+    fn changed_parameters(&mut self, report: &mut dyn FnMut(&str, &str)) {
+        self.gucs.report_changes(report);
+    }
+
+    fn tx_status(&self) -> TxStatus {
+        self.block.status()
+    }
+
+    async fn query(&mut self, sql: &str) -> Answer<Portal> {
+        self.calls.begin();
+        Ok(Portal(Run::Simple(Box::new(Simple {
+            rest: self.split(sql)?,
+            sql: sql.into(),
+            rows: None,
+        }))))
+    }
+
+    async fn parse(&mut self, sql: &str, types: &[u32]) -> Answer<(Statement, StatementDesc)> {
+        self.calls.begin();
+        Ok(self.prepare(sql, types).await?)
+    }
+
+    async fn bind(
+        &mut self,
+        statement: &Statement,
+        params: Params<'_>,
+        formats: &[Format],
+    ) -> Answer<Portal> {
+        self.calls.begin();
+        Ok(self.bind_portal(statement, params, formats).await?)
+    }
+
+    async fn next(
+        &mut self,
+        portal: &mut Portal,
+        max: u64,
+        out: &mut Output<'_>,
+    ) -> Answer<Progress> {
+        let r = match &mut portal.0 {
+            Run::Simple(q) => self.next_simple(q, out).await,
+            Run::Bound(p) => self.next_bound(p, max, out).await,
+        };
+        r.map_err(Failure::into)
+    }
+
+    async fn sync(&mut self) -> Answer<()> {
+        Ok(self.end_batch().await?)
+    }
+
+    fn has_portal(&self, portal: &Portal) -> bool {
+        match &portal.0 {
+            Run::Simple(_) => true,
+            Run::Bound(p) => self.block.has(p.mark),
+        }
+    }
+
+    fn dropped_statements(&mut self) -> bool {
+        std::mem::take(&mut self.dropped)
+    }
+
+    fn serves(&self) -> bool {
+        // A transaction ends where it began.
+        !self.block.is_bare(&self.gucs) || self.tenure.store.serves()
+    }
+
+    fn export(&mut self, to: &mut Vec<u8>) -> bool {
+        self.gucs.export(self.block.before(), to)
+    }
+
+    fn modes(&self) -> u8 {
+        self.block.modes().code()
+    }
+
+    fn resume(&mut self, settings: &[u8], block: Resumed, modes: u8) -> Answer<()> {
+        let malformed = |_| PgError::fatal(*b"XX000", "malformed settings from another node");
+        let told_more = matches!(block, Resumed::Lost | Resumed::Failed);
+        self.gucs.import(settings, told_more).map_err(malformed)?;
+        let now = self.calls.statement();
+        self.block.resume(block, modes, &self.gucs, now);
+        Ok(())
+    }
+
+    fn error_sent(&mut self) {
+        self.deadline = None;
+        self.block.error(&mut self.gucs);
+    }
+
+    async fn revalidate(&mut self, statement: &Statement) -> Answer<Option<StatementDesc>> {
+        self.calls.begin();
+        Ok(self.recheck(statement).await?)
+    }
+}

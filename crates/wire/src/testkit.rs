@@ -10,7 +10,7 @@ mod statements;
 mod table;
 
 pub use constant::{ConstService, ConstSession, CountingRandom, now};
-pub use login::{logged_in, logged_in_as, message, messages, startup_message};
+pub use login::{log_in, log_in_to, logged_in, logged_in_as, message, messages, startup_message};
 pub use pipeline::{PipelinePortal, PipelineService, PipelineSession, PipelineStatement};
 pub use statements::{STATEMENTS, Spec};
 use statements::{aborted, field, is_exit, lookup, sleep_fields};

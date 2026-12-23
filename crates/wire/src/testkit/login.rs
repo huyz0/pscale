@@ -83,14 +83,40 @@ pub fn logged_in_as<S: Service>(
         key: 2,
     };
     let mut conn = Connection::new(config, cancel);
-    let out = step(&mut conn, svc, rng, &startup_message(user, "postgres"));
+    now(log_in(user, password, async |input| {
+        step(&mut conn, svc, rng, &input)
+    }));
+    conn
+}
+
+/// Says who the client is through `ask`, which sends its argument and answers what comes back.
+/// Returns the last answer: everything after `AuthenticationSASLContinue`.
+pub async fn log_in(
+    user: &str,
+    password: &str,
+    ask: impl AsyncFnMut(Vec<u8>) -> Vec<u8>,
+) -> Vec<u8> {
+    let out = log_in_to("postgres", user, password, ask).await;
+    let last = messages(&out).last().map(|m| m.0);
+    assert_eq!(last, Some(b'Z'), "{:?}", messages(&out));
+    out
+}
+
+/// [`log_in`] to `database`, which may refuse.
+pub async fn log_in_to(
+    database: &str,
+    user: &str,
+    password: &str,
+    mut ask: impl AsyncFnMut(Vec<u8>) -> Vec<u8>,
+) -> Vec<u8> {
+    let out = ask(startup_message(user, database)).await;
     assert_eq!(messages(&out)[0].0, b'R');
     let first_bare = "n=,r=testkitclientnonce";
     let first = format!("n,,{first_bare}");
     let mut b = b"SCRAM-SHA-256\0".to_vec();
     b.extend_from_slice(&(first.len() as i32).to_be_bytes());
     b.extend_from_slice(first.as_bytes());
-    let out = step(&mut conn, svc, rng, &message(b'p', &b));
+    let out = ask(message(b'p', &b)).await;
     let server_first = std::str::from_utf8(&messages(&out)[0].1[4..])
         .expect("utf-8")
         .to_owned();
@@ -113,20 +139,6 @@ pub fn logged_in_as<S: Service>(
     let auth = format!("{first_bare},{server_first},{without_proof}");
     let sig = hmac_sha256(&sha256(&client_key), auth.as_bytes());
     let proof: Vec<u8> = client_key.iter().zip(sig).map(|(a, b)| a ^ b).collect();
-    let out = step(
-        &mut conn,
-        svc,
-        rng,
-        &message(
-            b'p',
-            format!("{without_proof},p={}", base64_encode(&proof)).as_bytes(),
-        ),
-    );
-    assert_eq!(
-        messages(&out).last().map(|m| m.0),
-        Some(b'Z'),
-        "{:?}",
-        messages(&out)
-    );
-    conn
+    let last = format!("{without_proof},p={}", base64_encode(&proof));
+    ask(message(b'p', last.as_bytes())).await
 }

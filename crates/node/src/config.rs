@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::{fmt, io};
 
 use pscale_store::StoreError;
+use pscale_wire::PgError;
 
 use crate::cluster::ClusterFile;
 use crate::files::{Close, Objects};
@@ -102,7 +103,7 @@ pub enum Error {
     /// The log did not open or replay.
     Log(pscale_logstore::OpenError),
     /// The catalog did not load.
-    Catalog(pscale_catalog::Error),
+    Catalog(PgError),
     /// The store stopped while it ran: a restart replays the log.
     Stopped(StoreError),
 }
@@ -112,7 +113,14 @@ impl fmt::Display for Error {
         match self {
             Error::Io(e) => write!(f, "{e}"),
             Error::Log(e) => write!(f, "the log did not open: {e:?}"),
-            Error::Catalog(e) => write!(f, "the catalog did not load: {e}"),
+            Error::Catalog(e) => {
+                write!(
+                    f,
+                    "the catalog did not load: {}: {}",
+                    e.sqlstate(),
+                    e.message
+                )
+            }
             Error::Stopped(e) => write!(f, "the store stopped: {e}"),
         }
     }

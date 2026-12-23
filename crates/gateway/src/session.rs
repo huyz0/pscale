@@ -14,14 +14,12 @@ use pscale_sql::types::SqlType;
 use pscale_sql::utility::{Utility, text_of, utility};
 use pscale_sql::{SqlError, SqlState};
 use pscale_wire::startup::Startup;
-use pscale_wire::{
-    CancelFlag, Format, Output, Params, PgError, Progress, Severity, StatementDesc, TxStatus,
-};
+use pscale_wire::{CancelFlag, Format, Output, Params, PgError, Progress, Severity, StatementDesc};
 
 use crate::block::Block;
 use crate::command;
 use crate::dml;
-use crate::error::{Failure, Result, fail};
+use crate::error::{Result, fail};
 use crate::guc::Gucs;
 use crate::host::Lent;
 use crate::options::split_options;
@@ -31,6 +29,8 @@ use crate::rows::{Sender, fields};
 use crate::run::{Last, Text, planning};
 use crate::service::{Open, Place, Shared, Tenure};
 use crate::stop::{Deadline, Stop};
+
+mod wire;
 
 /// A client's session.
 pub struct Session {
@@ -256,7 +256,7 @@ impl Session {
     ) -> Result<Progress> {
         let ends = matches!(p.statement.kind(), Kind::Command(u, _) if u.ends_failed_block())
             && !self.block.has_lost(p.mark);
-        if !ends && !matches!(p.statement.kind(), Kind::Empty) {
+        if !ends && !matches!(p.statement.kind(), Kind::Empty(_)) {
             self.block.check_failed()?;
         }
         if out.rows() == 0 {
@@ -269,7 +269,7 @@ impl Session {
                 return fail(b"55000", e);
             }
             let rows = match p.statement.kind() {
-                Kind::Empty => {
+                Kind::Empty(_) => {
                     out.empty();
                     return Ok(Progress::Done);
                 }
@@ -311,7 +311,8 @@ impl Session {
         let all = planning(sql, || parse(sql, strings))?;
         let raw = match all.as_slice() {
             [] => {
-                return Ok((Statement::new(Kind::Empty), StatementDesc::default()));
+                let held = self.hold(512 + sql.len())?;
+                return Ok((Statement::new(Kind::Empty(held)), StatementDesc::default()));
             }
             [one] => one,
             _ => {
@@ -411,86 +412,5 @@ fn describe(p: &Prepared) -> StatementDesc {
     StatementDesc {
         params: p.params().iter().map(|t| t.oid).collect(),
         fields: (!p.columns().is_empty() || p.reads()).then(|| fields(p.columns())),
-    }
-}
-
-type Answer<T> = std::result::Result<T, PgError>;
-
-impl pscale_wire::Session for Session {
-    type Statement = Statement;
-    type Portal = Portal;
-
-    fn parameter_status(&self, report: &mut dyn FnMut(&str, &str)) {
-        self.gucs.report_all(report);
-    }
-
-    fn changed_parameters(&mut self, report: &mut dyn FnMut(&str, &str)) {
-        self.gucs.report_changes(report);
-    }
-
-    fn tx_status(&self) -> TxStatus {
-        self.block.status()
-    }
-
-    async fn query(&mut self, sql: &str) -> Answer<Portal> {
-        self.calls.begin();
-        Ok(Portal(Run::Simple(Box::new(Simple {
-            rest: self.split(sql)?,
-            sql: sql.into(),
-            rows: None,
-        }))))
-    }
-
-    async fn parse(&mut self, sql: &str, types: &[u32]) -> Answer<(Statement, StatementDesc)> {
-        self.calls.begin();
-        Ok(self.prepare(sql, types).await?)
-    }
-
-    async fn bind(
-        &mut self,
-        statement: &Statement,
-        params: Params<'_>,
-        formats: &[Format],
-    ) -> Answer<Portal> {
-        self.calls.begin();
-        Ok(self.bind_portal(statement, params, formats).await?)
-    }
-
-    async fn next(
-        &mut self,
-        portal: &mut Portal,
-        max: u64,
-        out: &mut Output<'_>,
-    ) -> Answer<Progress> {
-        let r = match &mut portal.0 {
-            Run::Simple(q) => self.next_simple(q, out).await,
-            Run::Bound(p) => self.next_bound(p, max, out).await,
-        };
-        r.map_err(Failure::into)
-    }
-
-    async fn sync(&mut self) -> Answer<()> {
-        Ok(self.end_batch().await?)
-    }
-
-    fn has_portal(&self, portal: &Portal) -> bool {
-        match &portal.0 {
-            Run::Simple(_) => true,
-            Run::Bound(p) => self.block.has(p.mark),
-        }
-    }
-
-    fn dropped_statements(&mut self) -> bool {
-        std::mem::take(&mut self.dropped)
-    }
-
-    fn error_sent(&mut self) {
-        self.deadline = None;
-        self.block.error(&mut self.gucs);
-    }
-
-    async fn revalidate(&mut self, statement: &Statement) -> Answer<Option<StatementDesc>> {
-        self.calls.begin();
-        Ok(self.recheck(statement).await?)
     }
 }

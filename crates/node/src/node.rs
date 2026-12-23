@@ -1,5 +1,6 @@
 //! Starting a node and running it.
 
+use std::collections::BTreeMap;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -7,7 +8,8 @@ use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use pscale_gateway::Gateway;
+use pscale_gateway::{DIRECTORY, Databases, Gateway};
+use pscale_relay::{MAX_NODES, Relay};
 use pscale_rpc::{Network, Tls};
 use pscale_store::{Cluster, GroupSettings, Keys, Store};
 use pscale_txlog::{ConfigClient, GroupId};
@@ -17,26 +19,31 @@ use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::task::JoinSet;
 
 use crate::clock::{SystemClock, Uptime};
+use crate::guide::{Directory, Guide, Ways};
 use crate::keys::random;
-use crate::links::{self, Links};
+use crate::links::{self, Clients, Links};
 use crate::opened::{Opened, Secrets, proof};
 use crate::said::Said;
 use crate::threads::{State, lock, maintain, tick};
 use crate::{Config, Error, Membership};
 
-/// Between two looks whether this node leads, so that it can make the first database.
+/// Between two looks whether this node leads.
 const LOOK: Duration = Duration::from_millis(100);
-/// The group that holds the directory of databases.
-const DIRECTORY: GroupId = 1;
 
-/// Makes database `name` once this node leads, or finds that another did.
-async fn make_first(gateway: Arc<Gateway>, store: Store, name: String) {
-    let mut said = Said::default();
+/// Says each time that this node comes to serve the databases of group `id`, `store`. If that is the
+/// directory's, makes database `name` the first time, unless another did.
+async fn when_leading(gateway: Arc<Gateway>, id: GroupId, store: Store, name: String) {
+    let (mut said, mut made, mut served) = (Said::default(), id != DIRECTORY, false);
     loop {
-        if store.serves() {
-            match gateway.ensure_database(&name).await {
-                Ok(()) => return,
-                Err(e) => said.say(&format!("database {name} is not there yet: {e}")),
+        let serves = store.serves();
+        if serves && !served {
+            Said::default().say(&format!("this node serves the databases of group {id} now"));
+        }
+        served = serves;
+        if serves && !made {
+            match gateway.databases().ensure_here(&name).await {
+                Ok(()) => made = true,
+                Err(e) => said.say(&format!("database {name} is not there yet: {}", e.message)),
             }
         }
         tokio::time::sleep(LOOK).await;
@@ -62,6 +69,8 @@ pub struct Node {
     address: SocketAddr,
     threads: Vec<JoinHandle<()>>,
     state: Arc<State>,
+    /// The groups it has a voter of.
+    groups: BTreeMap<GroupId, Store>,
     _network: Option<Arc<Network>>,
     _tasks: JoinSet<()>,
 }
@@ -75,6 +84,7 @@ impl Node {
             address: listener.local_addr()?,
             threads: Vec::new(),
             state: Arc::default(),
+            groups: BTreeMap::new(),
             _network: None,
             _tasks: JoinSet::new(),
         };
@@ -97,20 +107,22 @@ impl Node {
             None => Store::open(o.disk, keys, SystemClock, o.settings),
         };
         let store = store.map_err(Error::Log)?;
-        let gateway = secrets.gateway(store.clone(), config.sql);
+        self.groups = BTreeMap::from([(DIRECTORY, store.clone())]);
+        let databases = Databases::alone(store.clone());
+        let gateway = secrets.gateway(self.groups.clone(), databases, config.sql);
         // Before the first commit: the log's clock moves only with the ticks.
         self.run(store.clone(), &gateway)?;
         if with_files {
             self.keep_files(store)?;
         }
-        let made = gateway.ensure_database(&config.database).await;
+        let made = gateway.databases().ensure_here(&config.database).await;
         made.map_err(Error::Catalog)?;
         tokio::spawn(Server::new(gateway).run(listener));
         Ok(())
     }
 
-    /// Serves as one of several. The nodes elect leaders by themselves; a client is served by the
-    /// one that leads.
+    /// Serves as one of several. The nodes elect leaders by themselves; a client's session runs at
+    /// the one that leads, whichever it is connected to.
     async fn among(
         &mut self,
         config: Config,
@@ -120,12 +132,14 @@ impl Node {
         let bad = |e: String| io::Error::new(io::ErrorKind::InvalidInput, e);
         let place = c.file.nodes.get(&c.node);
         let place = place.ok_or_else(|| bad(format!("the cluster file has no node {}", c.node)))?;
+        if c.file.nodes.len() > MAX_NODES {
+            return Err(bad(format!("a cluster has at most {MAX_NODES} nodes")).into());
+        }
         let mine = c.file.groups.iter().filter(|(_, v)| v.contains(&c.node));
         let mine: Vec<_> = mine.map(|(g, v)| (*g, v.clone())).collect();
         let ids: Vec<GroupId> = mine.iter().map(|(g, _)| *g).collect();
-        if !ids.contains(&DIRECTORY) {
-            let e = format!("node {} must be one of group {DIRECTORY}'s", c.node);
-            return Err(bad(e).into());
+        if ids.is_empty() {
+            return Err(bad(format!("node {} is in no group", c.node)).into());
         }
         let addresses = c.file.nodes.iter().map(|(n, p)| (*n, p.address.clone()));
         let tls: Tls = links::tls(&c.certificates, addresses.collect())?;
@@ -162,12 +176,34 @@ impl Node {
             cluster,
         );
         let store = store.map_err(Error::Log)?;
-        let others = c.file.nodes.keys().copied().filter(|n| *n != c.node);
+        let here = ids.iter().filter_map(|id| Some((*id, store.group(*id)?)));
+        self.groups = here.collect();
+        let guide = Guide::new(links.clone(), &c.file.groups, &self.groups);
+        let databases = Databases::among(
+            self.groups.get(&DIRECTORY).cloned(),
+            c.file.groups.keys().copied().collect(),
+            Directory(Arc::clone(&guide)),
+        );
+        let gateway = secrets.gateway(self.groups.clone(), databases, config.sql);
+        let gateway = Arc::new(gateway);
+        let ways = Ways {
+            guide: Arc::clone(&guide),
+            gateway: Arc::clone(&gateway),
+        };
+        let nodes: Vec<_> = c.file.nodes.keys().copied().collect();
+        let serve = pscale_relay::Settings::default();
+        let relay = Relay::new(c.node, nodes.clone(), Arc::clone(&gateway), ways, serve);
+        let others = guide.others();
+        let clients = Arc::new(Clients {
+            relay,
+            gateway: Arc::clone(&gateway),
+            guide: Arc::clone(&guide),
+        });
         let (network, tasks) = links::connect(
-            &links,
-            own,
+            (&links, own),
             store.clone(),
-            others.collect(),
+            Arc::clone(&clients),
+            nodes.into_iter().filter(|n| *n != c.node).collect(),
             peers,
             tls,
             proof,
@@ -181,16 +217,27 @@ impl Node {
                 store.keep_config(client, failed).await;
             });
         }
-        let group = |id| store.group(id).expect("one of its groups");
-        let gateway = Arc::new(secrets.gateway(group(DIRECTORY), config.sql));
         self.run(store.clone(), &gateway)?;
         if with_files {
-            ids.into_iter()
-                .try_for_each(|id| self.keep_files(group(id)))?;
+            let all: Vec<Store> = self.groups.values().cloned().collect();
+            all.into_iter().try_for_each(|s| self.keep_files(s))?;
         }
-        let first = make_first(Arc::clone(&gateway), group(DIRECTORY), config.database);
-        self._tasks.spawn(first);
-        tokio::spawn(Server::shared(gateway).run(listener));
+        for (id, store) in &self.groups {
+            let (gateway, name) = (Arc::clone(&gateway), config.database.clone());
+            self._tasks
+                .spawn(when_leading(gateway, *id, store.clone(), name));
+        }
+        for id in others {
+            self._tasks.spawn(Arc::clone(&guide).keep_up(id));
+        }
+        tokio::spawn(pscale_wire::listen(listener, move |stream| {
+            let clients = Arc::clone(&clients);
+            async move {
+                stream.set_nodelay(true)?;
+                let (from, to) = stream.into_split();
+                clients.relay.serve(from, to).await
+            }
+        }));
         Ok(())
     }
 
@@ -206,6 +253,13 @@ impl Node {
         let keeper = maintain(store, Handle::current(), Arc::clone(&self.state))?;
         self.threads.push(keeper);
         Ok(())
+    }
+
+    /// The groups whose databases' sessions run here now. Each group has one node that serves it, or
+    /// none for a moment.
+    pub fn serves(&self) -> Vec<GroupId> {
+        let now = self.groups.iter().filter(|(_, s)| s.serves());
+        now.map(|(id, _)| *id).collect()
     }
 
     /// Where it listens for clients.

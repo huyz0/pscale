@@ -67,7 +67,7 @@ const ALONE_AFTER: Duration = Duration::from_secs(1);
 const QUICK: Duration = Duration::from_micros(200);
 
 pub(crate) struct Shared {
-    state: RwLock<State>,
+    pub(crate) state: RwLock<State>,
     disk: SharedDisk,
     pub(crate) clock: Box<dyn Clock + Send + Sync>,
     /// Each group's buckets' files; none for data kept in memory.

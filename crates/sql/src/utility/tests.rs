@@ -162,7 +162,42 @@ fn an_index_and_a_drop() {
     assert!(d.if_exists && d.cascade);
     let names: Vec<_> = d.tables.iter().map(TableName::to_string).collect();
     assert_eq!(names, ["a", "s.b"]);
-    assert_eq!(ok("create database d"), Utility::CreateDatabase("d".into()));
+}
+
+#[test]
+fn a_database_may_name_its_group() {
+    let made = |anchor| Utility::CreateDatabase {
+        name: "d".into(),
+        anchor,
+    };
+    assert_eq!(ok("create database d"), made(None));
+    assert_eq!(ok("create database d with anchor = 7"), made(Some(7)));
+    assert_eq!(ok("create database d anchor 7"), made(Some(7)));
+    for (sql, code, message) in [
+        (
+            "anchor = 0",
+            "22023",
+            "anchor must be the number of a group",
+        ),
+        (
+            "anchor = -1",
+            "22023",
+            "anchor must be the number of a group",
+        ),
+        (
+            "anchor = 'x'",
+            "22023",
+            "anchor must be the number of a group",
+        ),
+        (
+            "anchor = 1 anchor = 1",
+            "42601",
+            "conflicting or redundant options",
+        ),
+    ] {
+        let (c, m, _) = err(&format!("create database d with {sql}"));
+        assert_eq!((&*c, &*m), (code, message), "{sql}");
+    }
 }
 
 #[test]

@@ -30,6 +30,8 @@ have to act and do not (`idle_in_transaction_session_timeout`), client encodings
 Answered otherwise:
 
 - Rows without an `ORDER BY` come in key order, not in the heap's.
+- `random()` after `setseed` begins anew when the session goes on at another node, as does what
+  `now()` says in a block that has only begun.
 - A numeric has at most 38 digits.
 - Constants that fail (`1/0`) fail when the query runs: in a `CASE` branch that a parameter rules
   out Postgres drops them first, and before an `OR true` it raises them.

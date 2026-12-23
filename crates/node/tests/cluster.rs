@@ -5,102 +5,21 @@
 mod client;
 #[path = "support/cluster.rs"]
 mod cluster;
+#[path = "support/nodes.rs"]
+mod nodes;
 #[path = "support/running.rs"]
 #[allow(dead_code)]
 mod running;
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use client::Client;
-use cluster::Files;
+use nodes::Nodes;
 use pscale_blob::{MemStore, TokioTimer};
-use pscale_node::{Args, Close, Config, Error, Node, Objects, runtime};
-use running::directory;
-use tokio::runtime::Runtime;
-
-/// Nodes in this process, each on a runtime of its own.
-struct Nodes {
-    files: Files,
-    up: BTreeMap<u64, (Node, Runtime)>,
-    objects: Option<Objects>,
-}
-
-impl Nodes {
-    fn new(name: &str, n: u64) -> Nodes {
-        Nodes {
-            files: Files::new(directory(name), n),
-            up: BTreeMap::new(),
-            objects: None,
-        }
-    }
-
-    fn config(&self, n: u64) -> Config {
-        let data = format!("--data={}", self.files.data(n).display());
-        let args = [data, "--listen=127.0.0.1:0".into(), "--buffered".into()];
-        let args = args.into_iter().chain(self.files.options(n));
-        let env = |_: &str| Some("secret".into());
-        let read = |file: &str| fs::read_to_string(file);
-        let Args::Run(mut c) = Args::parse(args, env, read).unwrap() else {
-            panic!("help");
-        };
-        if let Some(o) = &self.objects {
-            c.objects = Some(o.clone());
-            c.data_memory = 1 << 20;
-            c.cache = Close {
-                memory: 8 << 20,
-                disk: 0,
-                unlocked: true,
-            };
-        }
-        *c
-    }
-
-    fn try_start(&self, n: u64) -> Result<(Node, Runtime), Error> {
-        let rt = runtime(Some(2)).unwrap();
-        let node = rt.block_on(Node::start(self.config(n)))?;
-        Ok((node, rt))
-    }
-
-    fn start(&mut self, n: u64) {
-        let node = self.try_start(n).unwrap();
-        self.up.insert(n, node);
-    }
-
-    fn stop(&mut self, n: u64) {
-        let (node, rt) = self.up.remove(&n).unwrap();
-        drop(node);
-        rt.shutdown_timeout(Duration::from_secs(5));
-    }
-
-    /// A client of whoever leads, once somebody does, and who that is.
-    fn login(&self) -> (u64, Client) {
-        let start = Instant::now();
-        let mut said = Vec::new();
-        while start.elapsed() < Duration::from_secs(60) {
-            for (n, (node, _)) in &self.up {
-                match Client::login(&node.address().to_string(), &[("database", "postgres")]) {
-                    Ok(c) => return (*n, c),
-                    Err(e) => said.push(e),
-                }
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        panic!("nobody leads: {:?}", said.last());
-    }
-}
-
-impl Drop for Nodes {
-    fn drop(&mut self) {
-        for n in self.up.keys().copied().collect::<Vec<_>>() {
-            self.stop(n);
-        }
-        let _ = fs::remove_dir_all(&self.files.dir);
-    }
-}
+use pscale_node::{Node, Objects, runtime};
 
 fn numbers(c: &mut Client, sql: &str) -> Vec<i64> {
     let answer = c.query(sql);
@@ -119,21 +38,9 @@ fn the_next_leader_serves_what_the_last_acknowledged() {
     c.query("create table no_key (a int)");
     assert_eq!(c.query("insert into t values (1)")[0], "done INSERT 0 1");
     c.query("insert into no_key values (1)");
-    // The others say who serves.
-    let other = nodes.up.keys().find(|n| **n != first).unwrap();
-    let address = nodes.up[other].0.address().to_string();
-    let hint = format!("Node {first} serves the databases.");
-    let start = Instant::now();
-    loop {
-        let e = Client::login(&address, &[("database", "postgres")]);
-        let e = e.err().expect("a node that does not lead");
-        assert!(e.contains("57P03"), "{e}");
-        if e.contains(&hint) {
-            break;
-        }
-        // It has not heard of the leader yet.
-        assert!(start.elapsed() < Duration::from_secs(30), "{e}");
-        std::thread::sleep(Duration::from_millis(20));
+    // Any other passes on what is said to it.
+    for n in nodes.up.keys() {
+        assert_eq!(numbers(&mut nodes.client(*n), "select a from t"), [1]);
     }
     drop(c);
     nodes.stop(first);
@@ -245,7 +152,7 @@ fn a_node_that_cannot_be_one_of_them_does_not_start() {
     assert!(!nodes.files.data(2).join("node").exists());
 
     write(&text.replace("group 1 1 2 3", "group 1 1 3"));
-    assert_eq!(refused(&nodes, 2), "node 2 must be one of group 1's");
+    assert_eq!(refused(&nodes, 2), "node 2 is in no group");
     write(&text.replace("node 2", "node 4").replace("1 2 3", "1 3 4"));
     assert_eq!(refused(&nodes, 2), "the cluster file has no node 2");
     write(&text);

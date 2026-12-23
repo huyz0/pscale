@@ -99,11 +99,18 @@ pub(crate) const VERSION: System = System {
     columns: &[("one", TypeKind::Int4), ("format", TypeKind::Int4)],
 };
 
-/// The group's databases, in the directory's own database.
+/// The server's databases, in the directory's own database.
 pub(crate) const DATABASES: System = System {
     id: 6,
     key: 1,
     columns: &[("name", TypeKind::Text), ("id", TypeKind::Int8)],
+};
+
+/// The groups of the databases that are not in group 1, beside them.
+pub(crate) const ANCHORS: System = System {
+    id: 7,
+    key: 1,
+    columns: &[("id", TypeKind::Int8), ("group", TypeKind::Int8)],
 };
 
 /// Where a scan reads.
@@ -391,6 +398,7 @@ mod tests {
             (&INDEXES, &index),
             (&VERSION, &[Datum::Int4(1), Datum::Int4(FORMAT)]),
             (&DATABASES, &[text("d"), id_datum(7)]),
+            (&ANCHORS, &[id_datum(7), id_datum(3)]),
         ]
         .iter()
         .map(|(t, r)| {
@@ -412,6 +420,8 @@ mod tests {
                  0400000000000000240000000000000010000006901000100000030",
                 "000000000000000700000005000000000180000001 0200000100000001000000",
                 "00000000000000070000000600000000016400 02000001000000640700000000000000",
+                "00000000000000070000000700000000018000000000000007 0200000700000000000000\
+                 0300000000000000",
             ]
         );
     }

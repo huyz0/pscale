@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use pscale_catalog::{Database, Directory};
+use pscale_catalog::Database;
 use pscale_crypto::SecureRandom;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_sim::{Clock, SimTime};
@@ -14,7 +14,8 @@ use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
 use pscale_wire::{CancelFlag, PgError, Service};
 
-use crate::error::{Failure, Result};
+use crate::databases::{DIRECTORY, Databases};
+use crate::error::{Result, elsewhere};
 use crate::host::{Caller, Lent};
 use crate::session::Session;
 use crate::stop::{Deadlines, Stop};
@@ -53,8 +54,11 @@ pub(crate) struct Open {
 /// leader gives out ids and changes catalogs too, so a later term begins anew.
 pub(crate) struct Tenure {
     term: u64,
-    pub(crate) directory: Directory,
+    /// The group in this term alone.
+    pub(crate) store: Store,
     open: Mutex<BTreeMap<u64, Arc<Open>>>,
+    /// Held while a database is read for the first time.
+    opening: tokio::sync::Mutex<()>,
     next_row: AtomicI64,
 }
 
@@ -62,6 +66,7 @@ pub(crate) struct Tenure {
 pub(crate) struct Shared {
     pub(crate) settings: Settings,
     pub(crate) deadlines: Arc<Deadlines>,
+    pub(crate) databases: Databases,
     clock: Box<dyn Clock + Send + Sync>,
     /// Makes a session its source of random bytes.
     random: Randoms,
@@ -138,32 +143,50 @@ impl Tenure {
         self.next_row.fetch_add(1, Relaxed)
     }
 
-    /// `data`, its plans kept in `budget` bytes.
-    fn open(&self, data: Arc<Database>, budget: usize) -> Arc<Open> {
+    /// Database `id`, its plans kept in `budget` bytes. One that is open costs a look in memory.
+    async fn open(
+        &self,
+        id: u64,
+        budget: usize,
+    ) -> std::result::Result<Arc<Open>, pscale_catalog::Error> {
+        let opened = || {
+            let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+            open.get(&id).cloned()
+        };
+        if let Some(open) = opened() {
+            return Ok(open);
+        }
+        let _one = self.opening.lock().await;
+        if let Some(open) = opened() {
+            return Ok(open);
+        }
+        let new = Arc::new(Open {
+            data: Arc::new(Database::open(self.store.clone(), id).await?),
+            plans: Mutex::new(PlanCache::new(budget)),
+        });
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
-        Arc::clone(open.entry(data.id()).or_insert_with(|| {
-            Arc::new(Open {
-                data,
-                plans: Mutex::new(PlanCache::new(budget)),
-            })
-        }))
+        open.insert(id, Arc::clone(&new));
+        Ok(new)
     }
 }
 
-/// The SQL service of one node over one group's databases.
+/// A group of this node.
+struct Group {
+    store: Store,
+    /// The last term served.
+    tenure: Mutex<Option<Arc<Tenure>>>,
+}
+
+/// The SQL service of one node over the databases of its groups.
 pub struct Gateway {
     shared: Arc<Shared>,
-    store: Store,
-    /// The last term served, while its first session waits for it to be read too.
-    tenure: tokio::sync::Mutex<Option<Arc<Tenure>>>,
+    groups: BTreeMap<u64, Group>,
     users: BTreeMap<String, Verifier>,
     secret: [u8; 32],
 }
 
 impl Gateway {
-    /// Serves the databases of `store` to `users`, while this node leads their group. `clock` counts
-    /// from 1970-01-01, and `secret` is a random value that stays the same from start to start.
-    /// `random` makes each session the source of its UUIDs and of what it seeds `random()` with.
+    /// Serves the databases of `store`, the server's only group, to `users`, as [`Self::among`] says.
     pub fn new(
         store: Store,
         clock: impl Clock + Send + Sync + 'static,
@@ -172,18 +195,39 @@ impl Gateway {
         random: Randoms,
         settings: Settings,
     ) -> Self {
+        let groups = BTreeMap::from([(DIRECTORY, store.clone())]);
+        let databases = Databases::alone(store);
+        Self::among(groups, databases, clock, users, secret, random, settings)
+    }
+
+    /// Serves to `users` those of `databases` that are in `groups`, each while this node leads its group. `clock` counts
+    /// from 1970-01-01, and `secret` is a random value that stays the same from start to start.
+    /// `random` makes each session the source of its UUIDs and of what it seeds `random()` with.
+    pub fn among(
+        groups: BTreeMap<u64, Store>,
+        databases: Databases,
+        clock: impl Clock + Send + Sync + 'static,
+        users: BTreeMap<String, Verifier>,
+        secret: [u8; 32],
+        random: Randoms,
+        settings: Settings,
+    ) -> Self {
+        let group = |store| Group {
+            store,
+            tenure: Mutex::default(),
+        };
         Gateway {
             shared: Arc::new(Shared {
                 settings,
                 deadlines: Arc::default(),
+                databases,
                 clock: Box::new(clock),
                 random,
                 sessions: AtomicUsize::new(0),
                 asleep: Arc::default(),
                 opened: AtomicU64::new(0),
             }),
-            store,
-            tenure: tokio::sync::Mutex::default(),
+            groups: groups.into_iter().map(|(g, s)| (g, group(s))).collect(),
             users,
             secret,
         }
@@ -194,67 +238,61 @@ impl Gateway {
         Arc::clone(&self.shared.deadlines)
     }
 
-    /// What was read in this term, read now if this is its first use.
-    async fn tenure(&self) -> std::result::Result<Arc<Tenure>, pscale_catalog::Error> {
-        let refused = || StoreError::NotServing;
-        // Not only under the lock: a client at the wrong node must not wait for a catalog.
-        self.store.in_this_term().ok_or_else(refused)?;
-        let mut last = self.tenure.lock().await;
-        let (term, store) = self.store.in_this_term().ok_or_else(refused)?;
-        if let Some(t) = &*last
-            && t.term == term
-        {
+    /// The server's databases.
+    pub fn databases(&self) -> &Databases {
+        &self.shared.databases
+    }
+
+    /// What this node keeps of `group` in the term it serves it in.
+    fn tenure(&self, group: &Group) -> std::result::Result<Arc<Tenure>, StoreError> {
+        let (term, store) = group.store.in_this_term().ok_or(StoreError::NotServing)?;
+        let mut last = group.tenure.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(t) = last.as_ref().filter(|t| t.term >= term) {
+            // One of a later term if this node has just come to lead again: then `term` is over.
             return Ok(Arc::clone(t));
         }
         let new = Arc::new(Tenure {
             term,
-            directory: Directory::open(store).await?,
+            store,
             open: Mutex::default(),
+            opening: tokio::sync::Mutex::default(),
             next_row: AtomicI64::new(since_epoch(self.shared.clock.now()).max(1)),
         });
         *last = Some(Arc::clone(&new));
         Ok(new)
     }
 
-    /// Creates database `name` unless it exists.
-    pub async fn ensure_database(
+    /// `again` for a session that ran at another node, which refuses no client more.
+    async fn session(
         &self,
-        name: &str,
-    ) -> std::result::Result<(), pscale_catalog::Error> {
-        let directory = &self.tenure().await?.directory;
-        if directory.find(name).await?.is_none() {
-            directory.create(name).await?;
-        }
-        Ok(())
+        startup: &Startup,
+        cancel: CancelFlag,
+        again: bool,
+    ) -> std::result::Result<Session, PgError> {
+        let opened = self.opened(startup, cancel, again).await;
+        opened.map_err(|e| {
+            let mut e = PgError::from(e);
+            e.severity = pscale_wire::Severity::Fatal;
+            e
+        })
     }
 
-    /// Says who leads instead, if it is known.
-    fn elsewhere(&self, e: pscale_catalog::Error) -> Failure {
-        let refused = matches!(e, pscale_catalog::Error::Store(StoreError::NotServing));
-        let mut e = PgError::from(Failure::from(e));
-        if refused
-            && !self.store.leads()
-            && let Some(n) = self.store.leader()
-        {
-            e.hint = Some(format!("Node {n} serves the databases.").into());
-        }
-        e.into()
-    }
-
-    async fn session(&self, startup: &Startup, cancel: CancelFlag) -> Result<Session> {
+    async fn opened(&self, startup: &Startup, cancel: CancelFlag, again: bool) -> Result<Session> {
         // Counted first: two at once cannot both take the last place.
         let taken = self.shared.sessions.fetch_add(1, Relaxed);
         let place = Place(Arc::clone(&self.shared));
-        if taken >= self.shared.settings.max_connections {
+        if taken >= self.shared.settings.max_connections && !again {
             return crate::error::fail(b"53300", "sorry, too many clients already");
         }
-        let tenure = self.tenure().await.map_err(|e| self.elsewhere(e))?;
-        let found = tenure.directory.find(&startup.database).await;
-        let Some(data) = found.map_err(|e| self.elsewhere(e))? else {
+        let Some(home) = self.databases().find(&startup.database).await? else {
             let e = format!("database \"{}\" does not exist", startup.database);
             return crate::error::fail(b"3D000", e);
         };
-        let db = tenure.open(data, self.shared.settings.plan_cache);
+        let group = self.groups.get(&home.group).ok_or(StoreError::NotServing)?;
+        let elsewhere = |e| elsewhere(&group.store, e);
+        let tenure = self.tenure(group).map_err(|e| elsewhere(e.into()))?;
+        let open = tenure.open(home.id, self.shared.settings.plan_cache).await;
+        let db = open.map_err(elsewhere)?;
         Session::new(place, tenure, db, startup, cancel)
     }
 }
@@ -276,11 +314,16 @@ impl Service for Gateway {
         _: u32,
         cancel: CancelFlag,
     ) -> std::result::Result<Session, PgError> {
-        self.session(startup, cancel).await.map_err(|e| {
-            let mut e = PgError::from(e);
-            e.severity = pscale_wire::Severity::Fatal;
-            e
-        })
+        self.session(startup, cancel, false).await
+    }
+
+    async fn reopen(
+        &self,
+        startup: &Startup,
+        _: u32,
+        cancel: CancelFlag,
+    ) -> std::result::Result<Session, PgError> {
+        self.session(startup, cancel, true).await
     }
 }
 

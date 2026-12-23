@@ -1,26 +1,34 @@
-//! The databases of a group.
-
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
+//! The databases of a server: their names, their ids and the groups they are in.
 
 use pscale_exec::types::Datum;
 use pscale_sql::{SqlError, SqlState};
 use pscale_store::{Limits, Store, Txn};
 use pscale_txn::{BeginOptions, Insert, Isolation};
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::Mutex;
 
-use crate::stored::{At, Cursor, DATABASES, text};
-use crate::{Database, Error};
+use crate::Error;
+use crate::stored::{ANCHORS, At, Cursor, DATABASES, corrupt, text};
 
 /// The directory's own database; those of users follow. Database 0 is the storage path's.
 const DIRECTORY: u64 = 1;
 
-/// The databases of a group by name, each opened once.
+/// The group that keeps the directory, and every database that no row says is elsewhere.
+const FIRST: u64 = 1;
+
+/// Where a database is, which never changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Home {
+    /// The database's id, with which all its keys begin.
+    pub id: u64,
+    /// Its anchor: the group whose leader runs its sessions.
+    pub group: u64,
+}
+
+/// The databases by name. One value per term of the group that keeps them: it hands out the ids.
 pub struct Directory {
     store: Store,
-    open: Mutex<BTreeMap<u64, Arc<Database>>>,
-    /// Held while a database is opened or created: rare, and an id must be given once.
-    next: AsyncMutex<u64>,
+    /// The next id. Held while a database is created: rare, and an id must be given once.
+    next: Mutex<u64>,
 }
 
 impl Directory {
@@ -35,41 +43,36 @@ impl Directory {
         drop(txn);
         Ok(Directory {
             store,
-            open: Mutex::default(),
-            next: AsyncMutex::new(next),
+            next: Mutex::new(next),
         })
     }
 
-    /// The database `name`, `None` if there is none. An open one costs one read in memory.
-    pub async fn find(&self, name: &str) -> Result<Option<Arc<Database>>, Error> {
-        let row = DATABASES
-            .latest(&begin(&self.store)?, DIRECTORY, &[text(name)])
-            .await?;
+    /// Where the database `name` is, `None` if there is none. Two reads in memory.
+    pub async fn find(&self, name: &str) -> Result<Option<Home>, Error> {
+        let txn = begin(&self.store)?;
+        let row = DATABASES.latest(&txn, DIRECTORY, &[text(name)]).await?;
         let Some(id) = row.map(id_of).transpose()? else {
             return Ok(None);
         };
-        let opened = || {
-            let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
-            open.get(&id).cloned()
-        };
-        if let Some(db) = opened() {
-            return Ok(Some(db));
-        }
-        let _opening = self.next.lock().await;
-        if let Some(db) = opened() {
-            return Ok(Some(db));
-        }
-        let db = Arc::new(Database::open(self.store.clone(), id).await?);
-        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
-        open.insert(id, Arc::clone(&db));
-        Ok(Some(db))
+        // Written with the name, so it is there if the name is.
+        let row = ANCHORS.latest(&txn, DIRECTORY, &[number(id)?]).await?;
+        let group = row.map_or(Ok(FIRST), |row| {
+            let mut c = Cursor::new(row);
+            c.long()?;
+            c.long()
+        })?;
+        Ok(Some(Home { id, group }))
     }
 
-    /// `CREATE DATABASE`, in a transaction of its own.
-    pub async fn create(&self, name: &str) -> Result<(), Error> {
+    /// `CREATE DATABASE`, in a transaction of its own. `anchor` picks the group by the id.
+    pub async fn create(&self, name: &str, anchor: impl FnOnce(u64) -> u64) -> Result<Home, Error> {
         let mut next = self.next.lock().await;
-        let id = i64::try_from(*next).map_err(|_| crate::stored::corrupt())?;
-        let row = [text(name), Datum::Int8(id)];
+        let id = *next;
+        let home = Home {
+            id,
+            group: anchor(id),
+        };
+        let row = [text(name), number(id)?];
         let (key, value) = (DATABASES.key(DIRECTORY, &row)?, DATABASES.value(&row)?);
         let txn = begin(&self.store)?;
         if txn.insert_unique(&key, &value).await? == Insert::Exists {
@@ -79,16 +82,23 @@ impl Directory {
             )
             .into());
         }
+        if home.group != FIRST {
+            ANCHORS.put(&txn, DIRECTORY, &[number(id)?, number(home.group)?])?;
+        }
         // Whatever the commit's outcome, the id is not given again.
         *next += 1;
         txn.commit().await?;
-        Ok(())
+        Ok(home)
     }
 }
 
 fn begin(store: &Store) -> Result<Txn, Error> {
     let opts = BeginOptions::new(Isolation::ReadCommitted);
     Ok(store.begin(opts, Limits::default())?)
+}
+
+fn number(n: u64) -> Result<Datum, Error> {
+    i64::try_from(n).map(Datum::Int8).map_err(|_| corrupt())
 }
 
 fn id_of(row: Vec<Datum>) -> Result<u64, Error> {

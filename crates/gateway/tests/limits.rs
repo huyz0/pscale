@@ -163,6 +163,20 @@ fn a_session_past_its_memory_refuses_more_statements() {
         c.send(b'S', &[]);
         c.until_ready()
     };
+    // One without a statement is kept too.
+    let blank = |c: &mut Client, i: u32| {
+        c.send(
+            b'P',
+            format!("e{i}\0{}\0\0\0", " ".repeat(100 << 10)).as_bytes(),
+        );
+        c.send(b'S', &[]);
+        c.until_ready()[0].clone()
+    };
+    let end = (0..20)
+        .map(|i| blank(&mut c, i))
+        .find(|e| e.starts_with("error"));
+    assert!(end.expect("nothing is refused").contains("| C 53200 |"));
+    assert_eq!(c.query("deallocate all")[0], "done DEALLOCATE ALL");
     let refused = (0..10_000).find_map(|i| {
         let end = parse(&mut c, &format!("s{i}"));
         end[0].starts_with("error").then_some((i, end))

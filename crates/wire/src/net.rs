@@ -11,16 +11,17 @@ use std::time::Duration;
 
 use pscale_crypto::SecureRandom;
 use pscale_crypto::module::ModuleRandom;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::budget::MemoryBudget;
 use crate::conn::{Config, Connection, DEFAULT_MAX_MESSAGE, Flow, IDLE_BUFFER, Transport};
 use crate::engine::{CancelFlag, Service};
+use crate::out::Out;
 
 impl Transport for TcpStream {
-    async fn write_all(&mut self, buf: &[u8]) -> io::Result<()> {
-        AsyncWriteExt::write_all(self, buf).await
+    async fn send(&mut self, out: &mut Out) -> io::Result<()> {
+        self.write_all(out.bytes()).await
     }
 }
 
@@ -36,6 +37,42 @@ impl Accept for TcpListener {
     async fn accept(&mut self) -> io::Result<TcpStream> {
         TcpListener::accept(self).await.map(|(stream, _)| stream)
     }
+}
+
+/// Serves each connection that `listener` takes, for as long as the task runs, one task each.
+pub async fn listen<F>(mut listener: TcpListener, serve: impl Fn(TcpStream) -> F)
+where
+    F: Future<Output = io::Result<()>> + Send + 'static,
+{
+    each(&mut listener, serve).await;
+}
+
+/// A failed accept (out of descriptors, a connection reset before it was
+/// taken) ends nothing: the loop waits [`ACCEPT_BACKOFF`] and goes on, as
+/// the postmaster does.
+async fn each<F>(listener: &mut impl Accept, serve: impl Fn(TcpStream) -> F)
+where
+    F: Future<Output = io::Result<()>> + Send + 'static,
+{
+    loop {
+        match listener.accept().await {
+            // A connection's I/O error ends that connection only.
+            Ok(stream) => drop(tokio::spawn(serve(stream))),
+            Err(_) => tokio::time::sleep(ACCEPT_BACKOFF).await,
+        }
+    }
+}
+
+/// Reads what there is from `from` to the end of `input`; 0 once nothing more comes.
+pub async fn fill(input: &mut Vec<u8>, from: &mut (impl AsyncRead + Unpin)) -> io::Result<usize> {
+    // Room for the read, grown exactly: half an idle buffer free in an
+    // idle-sized buffer; a large message's buffer, which already holds its
+    // own length, only once full, as growing it again would copy it uncharged.
+    let spare = input.capacity() - input.len();
+    if spare == 0 || (spare < IDLE_BUFFER / 2 && input.capacity() <= IDLE_BUFFER) {
+        input.reserve_exact(IDLE_BUFFER / 2);
+    }
+    from.read_buf(input).await
 }
 
 type Cancels = Arc<Mutex<BTreeMap<u32, (u32, CancelFlag)>>>;
@@ -114,22 +151,12 @@ impl<S: Service> Server<S> {
         self.accept_loop(&mut listener).await;
     }
 
-    /// A failed accept (out of descriptors, a connection reset before it was
-    /// taken) ends nothing: the loop waits [`ACCEPT_BACKOFF`] and goes on, as
-    /// the postmaster does.
     async fn accept_loop(&self, listener: &mut impl Accept) {
-        loop {
-            match listener.accept().await {
-                Ok(stream) => {
-                    let server = self.clone();
-                    tokio::spawn(async move {
-                        // A connection's I/O error ends that connection only.
-                        let _ = server.serve(stream).await;
-                    });
-                }
-                Err(_) => tokio::time::sleep(ACCEPT_BACKOFF).await,
-            }
-        }
+        let serve = |stream| {
+            let server = self.clone();
+            async move { server.serve(stream).await }
+        };
+        each(listener, serve).await;
     }
 
     /// Runs one connection to its end.
@@ -168,21 +195,13 @@ impl<S: Service> Server<S> {
         rng: &mut ModuleRandom,
     ) -> io::Result<()> {
         loop {
-            let input = conn.input();
-            // Room for the read, grown exactly: half an idle buffer free in
-            // an idle-sized buffer; a large message's buffer, which already
-            // holds its own length, only once full, as growing it again
-            // would copy it uncharged.
-            let spare = input.capacity() - input.len();
-            if spare == 0 || (spare < IDLE_BUFFER / 2 && input.capacity() <= IDLE_BUFFER) {
-                input.reserve_exact(IDLE_BUFFER / 2);
-            }
-            if stream.read_buf(input).await? == 0 {
+            if fill(conn.input(), stream).await? == 0 {
                 return Ok(());
             }
             match conn.process(&self.svc, rng, stream).await? {
                 Flow::Continue => {}
-                Flow::Close => return Ok(()),
+                // It is not movable, so it has begun the session itself and keeps it.
+                Flow::Close | Flow::Authenticated | Flow::Moved => return Ok(()),
                 Flow::Cancel { pid, key } => {
                     let cancels = self.cancels.lock().unwrap_or_else(PoisonError::into_inner);
                     if let Some((k, flag)) = cancels.get(&pid)

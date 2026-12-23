@@ -17,16 +17,17 @@ use crate::out::Out;
 use crate::read::Reader;
 use crate::scram::{Exchange, MECHANISM};
 use crate::startup::{self, MAX_STARTUP_BODY, NEWEST_MINOR, Packet, Refusal, Startup};
+use crate::statements::Statements;
 
 /// Where output goes: a socket, or a buffer in tests and benches.
 pub trait Transport: Send {
-    /// Writes every byte of `buf`.
-    fn write_all(&mut self, buf: &[u8]) -> impl Future<Output = io::Result<()>> + Send;
+    /// Sends all that is in `out`, whole messages; the caller clears it then.
+    fn send(&mut self, out: &mut Out) -> impl Future<Output = io::Result<()>> + Send;
 }
 
 impl Transport for Vec<u8> {
-    async fn write_all(&mut self, buf: &[u8]) -> io::Result<()> {
-        self.extend_from_slice(buf);
+    async fn send(&mut self, out: &mut Out) -> io::Result<()> {
+        self.extend_from_slice(out.bytes());
         Ok(())
     }
 }
@@ -38,6 +39,12 @@ pub enum Flow {
     Continue,
     /// Close the connection.
     Close,
+    /// The client is who it says: [`Connection::begin`] its session here, or elsewhere. Only of a
+    /// [`Connection::movable`] one.
+    Authenticated,
+    /// The session's data is served elsewhere now, and nothing is under way: what is in
+    /// [`Connection::input`] has not been handled. Only of a [`Connection::movable`] one.
+    Moved,
     /// Cancel the session with this process id and key, then close.
     Cancel {
         /// The target's process id.
@@ -62,8 +69,6 @@ pub struct Config {
 pub const DEFAULT_MAX_MESSAGE: usize = 64 << 20;
 /// The size buffers return to once idle (AC-11).
 pub const IDLE_BUFFER: usize = 8 << 10;
-/// Output is written to the transport once it holds this much.
-pub(crate) const FLUSH_AT: usize = 32 << 10;
 /// Postgres's bound on one SASL message (`PG_MAX_AUTH_TOKEN_LENGTH`).
 const MAX_AUTH_MESSAGE: usize = 65_535;
 
@@ -80,11 +85,6 @@ pub(crate) enum Phase {
     Closed,
 }
 
-pub(crate) struct Stmt<S: Service> {
-    pub(crate) stmt: <S::Session as Session>::Statement,
-    pub(crate) desc: Arc<StatementDesc>,
-}
-
 pub(crate) struct Slot<S: Service> {
     pub(crate) portal: <S::Session as Session>::Portal,
     pub(crate) desc: Arc<StatementDesc>,
@@ -92,6 +92,8 @@ pub(crate) struct Slot<S: Service> {
     pub(crate) codes: Vec<i16>,
     /// The same codes resolved, an unknown code read as text.
     pub(crate) formats: Vec<Format>,
+    /// It ran to its end: it has no more rows.
+    pub(crate) ran: bool,
     /// The first unknown code, which fails `Execute` as `printtup` does.
     pub(crate) bad_code: Option<i16>,
 }
@@ -105,13 +107,16 @@ pub struct Connection<S: Service> {
     pub(crate) cancel: CancelFlag,
     pub(crate) input: Vec<u8>,
     pub(crate) out: Out,
-    pub(crate) statements: BTreeMap<Box<str>, Stmt<S>>,
-    pub(crate) unnamed_statement: Option<Stmt<S>>,
+    pub(crate) prepared: Statements<S>,
     pub(crate) portals: BTreeMap<Box<str>, Slot<S>>,
     pub(crate) unnamed_portal: Option<Slot<S>>,
     pub(crate) spare: (Vec<i16>, Vec<Format>),
     pub(crate) param_types: Vec<u32>,
     pub(crate) skip_until_sync: bool,
+    /// Whether the session may go on at another node.
+    pub(crate) movable: bool,
+    /// Whether nothing was handled since the last `ReadyForQuery`.
+    pub(crate) at_ready: bool,
     /// The node budget large messages are charged to, if any.
     budget: Option<Arc<MemoryBudget>>,
     /// Bytes this connection holds from `budget`.
@@ -132,13 +137,14 @@ impl<S: Service> Connection<S> {
             cancel,
             input: Vec::with_capacity(IDLE_BUFFER),
             out: Out::with_capacity(IDLE_BUFFER),
-            statements: BTreeMap::new(),
-            unnamed_statement: None,
+            prepared: Statements::new(),
             portals: BTreeMap::new(),
             unnamed_portal: None,
             spare: (Vec::new(), Vec::new()),
             param_types: Vec::new(),
             skip_until_sync: false,
+            movable: false,
+            at_ready: false,
             budget: None,
             charged: 0,
         }
@@ -185,6 +191,8 @@ impl<S: Service> Connection<S> {
 
     /// Appends bytes read from the client.
     pub fn feed(&mut self, bytes: &[u8]) {
+        // What a doubled buffer took too much would be charged to nobody.
+        self.input.reserve_exact(bytes.len());
         self.input.extend_from_slice(bytes);
     }
 
@@ -217,6 +225,7 @@ impl<S: Service> Connection<S> {
             let step = match self.phase {
                 Phase::Startup { .. } => self.startup_packet(svc, rng, &mut pos),
                 Phase::Auth { .. } => self.auth_message(&mut pos),
+                Phase::Ready if self.has_moved(pos) => Step::Stop(Flow::Moved),
                 Phase::Ready => self.ready_message(&mut pos, io).await?,
                 Phase::Closed => Step::Stop(Flow::Close),
             };
@@ -224,12 +233,13 @@ impl<S: Service> Connection<S> {
                 // Replies to a long pipeline go out as they pile up, as
                 // Postgres sends whenever its buffer fills, and at once after
                 // `ReadyForQuery` or an error, which Postgres flushes.
-                Step::More if self.out.urgent() || self.out.len() >= FLUSH_AT => {
-                    io.write_all(self.out.bytes()).await?;
+                Step::More if self.out.urgent() || self.out.is_full() => {
+                    io.send(&mut self.out).await?;
                     self.out.clear();
                 }
                 Step::More => {}
                 Step::Wait => break Flow::Continue,
+                Step::Open if self.movable => break Flow::Authenticated,
                 Step::Open => {
                     if let Some(flow) = self.open(svc).await {
                         break flow;
@@ -252,7 +262,7 @@ impl<S: Service> Connection<S> {
             || !matches!(self.phase, Phase::Ready)
             || !matches!(flow, Flow::Continue);
         if now && !self.out.is_empty() {
-            io.write_all(self.out.bytes()).await?;
+            io.send(&mut self.out).await?;
             self.out.clear();
         }
         if self.input.is_empty() {
@@ -418,25 +428,10 @@ impl<S: Service> Connection<S> {
     }
 
     async fn open(&mut self, svc: &S) -> Option<Flow> {
-        match svc
-            .open(&self.startup, self.config.pid, self.cancel.clone())
-            .await
-        {
-            Ok(session) => {
-                let out = &mut self.out;
-                session.parameter_status(&mut |name, value| out.parameter_status(name, value));
-                self.out.backend_key(self.config.pid, self.config.key);
-                self.out.ready(session.tx_status());
-                self.session = Some(session);
-                self.phase = Phase::Ready;
-                None
-            }
-            Err(e) => {
-                self.out.error(&e);
-                self.phase = Phase::Closed;
-                Some(Flow::Close)
-            }
-        }
+        let e = self.begin(svc, None).await.err()?;
+        self.out.error(&e);
+        self.phase = Phase::Closed;
+        Some(Flow::Close)
     }
 }
 

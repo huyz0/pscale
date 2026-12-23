@@ -1,0 +1,150 @@
+//! Nodes of one server in this process.
+#![allow(dead_code)]
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::time::{Duration, Instant};
+
+use pscale_node::{Args, Close, Config, Error, Node, Objects, runtime};
+use tokio::runtime::Runtime;
+
+use crate::client::Client;
+use crate::cluster::Files;
+use crate::running::directory;
+
+/// Nodes in this process, each on a runtime of its own.
+pub struct Nodes {
+    pub files: Files,
+    pub up: BTreeMap<u64, (Node, Runtime)>,
+    pub objects: Option<Objects>,
+}
+
+impl Nodes {
+    pub fn new(name: &str, n: u64) -> Nodes {
+        Nodes {
+            files: Files::new(directory(name), n),
+            up: BTreeMap::new(),
+            objects: None,
+        }
+    }
+
+    /// `n` that run, with these `groups` in place of the one that all are in.
+    pub fn in_groups(name: &str, n: u64, groups: &str) -> Nodes {
+        let mut nodes = Nodes::new(name, n);
+        let (places, _) = nodes.files.text.split_once("group").unwrap();
+        nodes.files.text = format!("{places}{groups}");
+        fs::write(nodes.files.path("cluster"), &nodes.files.text).unwrap();
+        (1..=n).for_each(|i| nodes.start(i));
+        nodes
+    }
+
+    /// Three that run.
+    pub fn three(name: &str) -> Nodes {
+        let mut nodes = Nodes::new(name, 3);
+        (1..=3).for_each(|n| nodes.start(n));
+        nodes
+    }
+
+    /// A node that is not `n`.
+    pub fn other(&self, n: u64) -> u64 {
+        *self.up.keys().find(|o| **o != n).unwrap()
+    }
+
+    /// Where node `n` listens for clients.
+    pub fn address(&self, n: u64) -> String {
+        self.up[&n].0.address().to_string()
+    }
+
+    pub fn config(&self, n: u64) -> Config {
+        let data = format!("--data={}", self.files.data(n).display());
+        let args = [data, "--listen=127.0.0.1:0".into(), "--buffered".into()];
+        let args = args.into_iter().chain(self.files.options(n));
+        let env = |_: &str| Some("secret".into());
+        let read = |file: &str| fs::read_to_string(file);
+        let Args::Run(mut c) = Args::parse(args, env, read).unwrap() else {
+            panic!("help");
+        };
+        if let Some(o) = &self.objects {
+            c.objects = Some(o.clone());
+            c.data_memory = 1 << 20;
+            c.cache = Close {
+                memory: 8 << 20,
+                disk: 0,
+                unlocked: true,
+            };
+        }
+        *c
+    }
+
+    pub fn try_start(&self, n: u64) -> Result<(Node, Runtime), Error> {
+        let rt = runtime(Some(2)).unwrap();
+        let node = rt.block_on(Node::start(self.config(n)))?;
+        Ok((node, rt))
+    }
+
+    pub fn start(&mut self, n: u64) {
+        let node = self.try_start(n).unwrap();
+        self.up.insert(n, node);
+    }
+
+    pub fn stop(&mut self, n: u64) {
+        let (node, rt) = self.up.remove(&n).unwrap();
+        drop(node);
+        rt.shutdown_timeout(Duration::from_secs(5));
+    }
+
+    /// Who runs the sessions, once somebody does.
+    pub fn leader(&self) -> u64 {
+        self.leader_of(1)
+    }
+
+    /// Who runs those of the databases in `group`, once somebody does.
+    pub fn leader_of(&self, group: u64) -> u64 {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(60) {
+            if let Some((n, _)) = self
+                .up
+                .iter()
+                .find(|(_, (node, _))| node.serves().contains(&group))
+            {
+                return *n;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("nobody leads");
+    }
+
+    /// A client of node `n`.
+    pub fn client(&self, n: u64) -> Client {
+        self.client_of(n, "postgres")
+    }
+
+    /// A client of node `n` in `database`, which is there or soon will be.
+    pub fn client_of(&self, n: u64, database: &str) -> Client {
+        let address = self.address(n);
+        let start = Instant::now();
+        loop {
+            match Client::login(&address, &[("database", database)]) {
+                Ok(c) => return c,
+                // The first leader has not made it yet.
+                Err(e) if e.contains("3D000") => assert!(start.elapsed().as_secs() < 30),
+                Err(e) => panic!("{e}"),
+            }
+        }
+    }
+
+    /// A client of the node that runs the sessions, and which that is.
+    pub fn login(&self) -> (u64, Client) {
+        let n = self.leader();
+        (n, self.client(n))
+    }
+}
+
+impl Drop for Nodes {
+    fn drop(&mut self) {
+        for n in self.up.keys().copied().collect::<Vec<_>>() {
+            self.stop(n);
+        }
+        let _ = fs::remove_dir_all(&self.files.dir);
+    }
+}

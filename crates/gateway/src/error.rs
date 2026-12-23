@@ -4,7 +4,7 @@ use pscale_catalog::Violation;
 use pscale_exec::ExecError;
 use pscale_sql::SqlError;
 use pscale_sql::plan::from_exec;
-use pscale_store::StoreError;
+use pscale_store::{Store, StoreError};
 use pscale_txn::TxnError;
 use pscale_wire::{ErrorObject, PgError};
 
@@ -120,6 +120,19 @@ impl From<StoreError> for Failure {
             _ => PgError::error(code, e.to_string()).into(),
         }
     }
+}
+
+/// `e`, which `store` said. Names who leads its group if this node does not.
+pub(crate) fn elsewhere(store: &Store, e: pscale_catalog::Error) -> Failure {
+    let refused = e == pscale_catalog::Error::Store(StoreError::NotServing);
+    let mut e = Failure::from(e);
+    if refused
+        && !store.leads()
+        && let Some(n) = store.leader()
+    {
+        e.0.hint = Some(format!("Node {n} serves the databases.").into());
+    }
+    e
 }
 
 /// `40001` for a row that a commit after the snapshot changed.

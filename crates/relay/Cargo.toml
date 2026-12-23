@@ -1,0 +1,32 @@
+[package]
+name = "pscale-relay"
+version = "0.1.0"
+description = "Clients connected to any node: sessions run where their data is served, and move when that changes"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes = "1.11"
+pscale-crypto = { path = "../crypto" }
+pscale-rpc = { path = "../rpc" }
+pscale-wire = { path = "../wire" }
+tokio = { version = "1", default-features = false, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+
+[dev-dependencies]
+criterion = { version = "=0.8.2", default-features = false }
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+pscale-crypto = { path = "../crypto", features = ["sim"] }
+pscale-wire = { path = "../wire", features = ["testkit"] }
+tokio = { version = "1", default-features = false, features = ["rt", "test-util"] }
+
+[lib]
+bench = false
+
+[[bench]]
+name = "relay"
+harness = false
+
+[lints]
+workspace = true

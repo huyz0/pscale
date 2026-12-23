@@ -7,6 +7,11 @@
 use crate::engine::{Field, TxStatus};
 use crate::error::PgError;
 
+/// Output is written to the transport once it holds this much.
+const FLUSH_AT: usize = 32 << 10;
+/// And once this many messages are done with, which the client's node counts until it is told.
+const SETTLE_AT: u32 = 4096;
+
 /// The output buffer of one connection.
 #[derive(Default, Debug)]
 pub struct Out {
@@ -14,6 +19,17 @@ pub struct Out {
     /// Set by `ReadyForQuery`, an error or a notice: what Postgres flushes
     /// at once. Other output waits for more, a `Flush` or a full buffer.
     urgent: bool,
+    /// The status in the `ReadyForQuery` that the buffer ends with.
+    ready: Option<TxStatus>,
+    /// Changes of what a movable session takes along, not yet sent ([`Portable::apply`]).
+    ///
+    /// [`Portable::apply`]: crate::Portable::apply
+    pub(crate) state: Vec<u8>,
+    /// The `Query`s, `Sync`s and `FunctionCall`s that are done with, by a `ReadyForQuery` or
+    /// because an error before them made the session skip them.
+    pub(crate) settled: u32,
+    /// Set by the error after which messages are skipped until `Sync`.
+    pub(crate) skipping: bool,
 }
 
 impl Out {
@@ -22,6 +38,10 @@ impl Out {
         Self {
             buf: Vec::with_capacity(capacity),
             urgent: false,
+            ready: None,
+            state: Vec::new(),
+            settled: 0,
+            skipping: false,
         }
     }
 
@@ -45,9 +65,49 @@ impl Out {
         self.urgent
     }
 
+    /// Whether it is to be sent before more is written.
+    pub(crate) fn is_full(&self) -> bool {
+        self.buf.len() + self.state.len() >= FLUSH_AT || self.settled >= SETTLE_AT
+    }
+
+    /// The status in the `ReadyForQuery` that it ends with, if it does: a buffer has no other.
+    pub fn ready_status(&self) -> Option<TxStatus> {
+        self.ready
+    }
+
+    /// What changed of a movable session's [`Portable`](crate::Portable) since the last clear.
+    pub fn state(&self) -> &[u8] {
+        &self.state
+    }
+
+    /// How many of the messages that a `ReadyForQuery` answers were done with since the last clear.
+    pub fn settled(&self) -> u32 {
+        self.settled
+    }
+
+    /// Whether messages are skipped until `Sync` from the last error in it on.
+    pub fn skipping(&self) -> bool {
+        self.skipping
+    }
+
+    /// Writes [`Out::state`] behind the messages, for the same.
+    pub fn append_state(&mut self) {
+        self.buf.extend_from_slice(&self.state);
+    }
+
+    /// Writes what is no message for the client, for a [`Transport`](crate::Transport) that wraps
+    /// what it sends.
+    pub fn append(&mut self, bytes: &[u8]) {
+        self.buf.extend_from_slice(bytes);
+    }
+
     /// Forgets everything written, keeping the allocation.
     pub fn clear(&mut self) {
         self.urgent = false;
+        self.ready = None;
+        self.state.clear();
+        self.settled = 0;
+        self.skipping = false;
         self.buf.clear();
     }
 
@@ -61,6 +121,7 @@ impl Out {
         if self.buf.capacity() > cap {
             self.buf.shrink_to(cap);
         }
+        self.state.shrink_to(cap);
     }
 
     /// The raw buffer, for the row encoder.
@@ -149,6 +210,9 @@ impl Out {
     /// `Z` with the transaction status.
     pub fn ready(&mut self, status: TxStatus) {
         self.urgent = true;
+        self.ready = Some(status);
+        self.settled += 1;
+        self.skipping = false;
         self.buf
             .extend_from_slice(&[b'Z', 0, 0, 0, 5, status as u8]);
     }

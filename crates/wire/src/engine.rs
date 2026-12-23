@@ -227,6 +227,11 @@ impl CancelFlag {
         self.0.set.load(Ordering::Acquire)
     }
 
+    /// Whether `other` is a clone of this one.
+    pub fn is_same(&self, other: &CancelFlag) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     /// Clears the flag before the next command.
     pub fn clear(&self) {
         self.0.set.store(false, Ordering::Release);
@@ -265,6 +270,31 @@ pub trait Service: Send + Sync + 'static {
         pid: u32,
         cancel: CancelFlag,
     ) -> impl Future<Output = Result<Self::Session, PgError>> + Send;
+
+    /// Opens a session that ran at another node, like [`open`](Service::open). The client is
+    /// connected already, so no limit on connections is to refuse it.
+    fn reopen(
+        &self,
+        startup: &Startup,
+        pid: u32,
+        cancel: CancelFlag,
+    ) -> impl Future<Output = Result<Self::Session, PgError>> + Send {
+        self.open(startup, pid, cancel)
+    }
+}
+
+/// The transaction block a session is in when it goes on elsewhere.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Block {
+    /// None.
+    None,
+    /// One that has only begun: nothing was done in it.
+    Begun,
+    /// One whose transaction is lost, which the client has not been told: its next statement fails
+    /// with `40001`, unless it is `ROLLBACK`.
+    Lost,
+    /// A failed one.
+    Failed,
 }
 
 /// One client session's engine.
@@ -331,6 +361,34 @@ pub trait Session: Send {
 
     /// `Sync`: ends the implicit transaction of an extended-query batch.
     fn sync(&mut self) -> impl Future<Output = Result<(), PgError>> + Send;
+
+    /// Whether the session can go on here. False only while its data is served elsewhere, or by
+    /// nobody, and it has no transaction or one in which nothing was done: a block's
+    /// [`modes`](Session::modes) are all there is of it.
+    fn serves(&self) -> bool {
+        true
+    }
+
+    /// Writes the settings to `to` if they changed since the last call; true if it did. In a block
+    /// they are those that its rollback would leave. Asked before each `ReadyForQuery` of a movable
+    /// session.
+    fn export(&mut self, to: &mut Vec<u8>) -> bool {
+        let _ = to;
+        false
+    }
+
+    /// The open block's modes, as [`resume`](Session::resume) reads them. Asked before each
+    /// `ReadyForQuery` in a block of a movable session.
+    fn modes(&self) -> u8 {
+        0
+    }
+
+    /// Goes on as a session that began elsewhere: with the settings it exported last, and in the
+    /// block that `block` says, of `modes`. If that is lost the client may know other settings.
+    fn resume(&mut self, settings: &[u8], block: Block, modes: u8) -> Result<(), PgError> {
+        let _ = (settings, block, modes);
+        Ok(())
+    }
 
     /// The client was just sent an `ERROR`, raised by this session or by the
     /// wire itself (an unknown statement or portal, a parameter count, a bad

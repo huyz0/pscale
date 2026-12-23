@@ -1834,6 +1834,7 @@ dependencies = [
  "pscale-fold",
  "pscale-gateway",
  "pscale-logstore",
+ "pscale-relay",
  "pscale-rpc",
  "pscale-sim",
  "pscale-sql",
@@ -1866,6 +1867,19 @@ dependencies = [
  "memchr",
  "proptest",
  "stats_alloc",
+]
+
+[[package]]
+name = "pscale-relay"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "criterion 0.8.2",
+ "proptest",
+ "pscale-crypto",
+ "pscale-rpc",
+ "pscale-wire",
+ "tokio",
 ]
 
 [[package]]

@@ -54,6 +54,23 @@ impl Nodes {
         self.up.remove(&n);
     }
 
+    /// Who says that it serves the databases: each who did so before was killed since.
+    fn leader(&self) -> u64 {
+        let begun = Instant::now();
+        loop {
+            // Each start begins a new file.
+            let serves = |n: &u64| {
+                let said = fs::read_to_string(self.said(*n)).unwrap();
+                said.contains("serves the databases of group 1 now")
+            };
+            if let Some(n) = self.up.keys().copied().find(serves) {
+                return n;
+            }
+            assert!(begun.elapsed() < Duration::from_secs(60), "nobody leads");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     /// Where node `n` says what it has to say.
     fn said(&self, n: u64) -> std::path::PathBuf {
         self.files.path(&format!("said{n}"))
@@ -67,19 +84,18 @@ impl Drop for Nodes {
     }
 }
 
-/// A client of the leader, once there is one.
-fn login(all: &Addresses) -> (u64, Client) {
+/// A client of any node, once there is a leader.
+fn login(all: &Addresses) -> Client {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(60) {
         let now = all.lock().unwrap().clone();
-        for (n, address) in now {
+        for address in now.values() {
             // It may be killed at any time.
-            if TcpStream::connect(&address).is_ok()
-                && let Ok(Ok(c)) = std::panic::catch_unwind(|| {
-                    Client::login(&address, &[("database", "postgres")])
-                })
+            if TcpStream::connect(address).is_ok()
+                && let Ok(Ok(c)) =
+                    std::panic::catch_unwind(|| Client::login(address, &[("database", "postgres")]))
             {
-                return (n, c);
+                return c;
             }
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -87,11 +103,11 @@ fn login(all: &Addresses) -> (u64, Client) {
     panic!("nobody leads");
 }
 
-/// Writes transactions of two rows, through whoever leads, until told to stop; returns those
+/// Writes transactions of two rows, through any node, until told to stop; returns those
 /// acknowledged and the longest time without one.
 fn write(all: &Addresses, w: u32, stop: &AtomicBool) -> (BTreeSet<u32>, Duration) {
     let (mut done, mut longest) = (BTreeSet::new(), Duration::ZERO);
-    let (_, mut c) = login(all);
+    let mut c = login(all);
     let mut last = Instant::now();
     for i in (w..).step_by(10) {
         if stop.load(Ordering::Relaxed) {
@@ -103,7 +119,7 @@ fn write(all: &Addresses, w: u32, stop: &AtomicBool) -> (BTreeSet<u32>, Duration
             last = Instant::now();
             done.insert(i);
         } else {
-            c = login(all).1;
+            c = login(all);
         }
     }
     (done, longest)
@@ -113,7 +129,7 @@ fn write(all: &Addresses, w: u32, stop: &AtomicBool) -> (BTreeSet<u32>, Duration
 fn what_was_acknowledged_outlives_the_leader_s_process() {
     let mut nodes = Nodes::new("cluster-kill");
     (1..=3).for_each(|n| nodes.start(n));
-    let (mut leader, mut c) = login(&nodes.addresses);
+    let mut c = login(&nodes.addresses);
     let made = c.query("create table t (i int, part int, primary key (i, part))");
     assert_eq!(made[0], "done CREATE TABLE");
     let stop = Arc::<AtomicBool>::default();
@@ -123,15 +139,13 @@ fn what_was_acknowledged_outlives_the_leader_s_process() {
             std::thread::spawn(move || write(&all, w, &stop))
         })
         .collect();
-    let mut led = Vec::new();
-    for _ in 0..4 {
+    // The leader each time.
+    for _ in 0..6 {
         std::thread::sleep(Duration::from_millis(700));
-        nodes.kill(leader);
-        led.push(leader);
-        let killed = leader;
-        leader = login(&nodes.addresses).0;
-        assert_ne!(killed, leader);
-        nodes.start(killed);
+        let n = nodes.leader();
+        nodes.kill(n);
+        drop(login(&nodes.addresses));
+        nodes.start(n);
     }
     std::thread::sleep(Duration::from_millis(700));
     stop.store(true, Ordering::Relaxed);
@@ -144,7 +158,7 @@ fn what_was_acknowledged_outlives_the_leader_s_process() {
     // Everybody goes, and comes back.
     (1..=3).for_each(|n| nodes.kill(n));
     (1..=3).for_each(|n| nodes.start(n));
-    let (_, mut c) = login(&nodes.addresses);
+    let mut c = login(&nodes.addresses);
     let rows = c.query("select i from t");
     let rows = rows.iter().filter_map(|l| l.strip_prefix("row "));
     let mut there = BTreeMap::<u32, u32>::new();
@@ -157,10 +171,7 @@ fn what_was_acknowledged_outlives_the_leader_s_process() {
         .collect();
     assert!(lost.is_empty(), "lost {lost:?}");
     assert!(acknowledged.len() > 100, "only {}", acknowledged.len());
-    assert!(
-        longest < Duration::from_secs(20),
-        "killed {led:?}: {longest:?}"
-    );
+    assert!(longest < Duration::from_secs(20), "{longest:?}");
 }
 
 /// Waits until the file has `what` in it.
@@ -181,7 +192,7 @@ fn a_node_with_another_key_or_file_is_refused_and_both_say_why() {
     let mut nodes = Nodes::new("cluster-key");
     nodes.start(1);
     nodes.start(2);
-    let (_, mut c) = login(&nodes.addresses);
+    let mut c = login(&nodes.addresses);
     c.query("create table t (a int primary key)");
     let (key, file) = (nodes.files.path("key"), nodes.files.path("cluster"));
     let text = fs::read_to_string(&file).unwrap();
@@ -202,7 +213,7 @@ fn a_node_with_another_key_or_file_is_refused_and_both_say_why() {
         hears(&nodes.said(3), &format!("refused by it: {why}"));
         hears(&nodes.said(2), &format!("a peer was refused: {why}"));
         // The two go on without it.
-        let (_, mut c) = login(&nodes.addresses);
+        let mut c = login(&nodes.addresses);
         assert_eq!(c.query("select a from t").last().unwrap(), "ready I");
         nodes.kill(3);
         fs::write(path, was).unwrap();

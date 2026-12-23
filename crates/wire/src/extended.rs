@@ -3,44 +3,16 @@
 //! After an error in an extended-protocol message every message up to `Sync`
 //! is discarded, and each `Sync` gets one `ReadyForQuery`.
 
-use std::collections::BTreeMap;
 use std::io;
 use std::sync::Arc;
 
-use crate::conn::{Connection, FLUSH_AT, Flow, IDLE_BUFFER, Slot, Step, Stmt, Transport};
+use crate::conn::{Connection, Flow, IDLE_BUFFER, Slot, Step, Transport};
 use crate::engine::{Field, Format, Params, Progress, Service, Session, TxStatus};
 use crate::error::{PgError, Severity, code};
-use crate::failure::Failure;
+use crate::failure::{Failure, no_portal, no_statement};
 use crate::frontend::{self, Header, Msg, Target};
+use crate::movable::moved;
 use crate::output::Output;
-
-fn no_statement(name: &str) -> PgError {
-    if name.is_empty() {
-        PgError::error(
-            code::INVALID_STATEMENT_NAME,
-            "unnamed prepared statement does not exist",
-        )
-    } else {
-        PgError::error(
-            code::INVALID_STATEMENT_NAME,
-            format!("prepared statement \"{name}\" does not exist"),
-        )
-    }
-}
-
-/// Forgets the named statements once the session dropped them, whether or not what ran then failed.
-fn forget<S: Service>(session: &mut S::Session, all: &mut BTreeMap<Box<str>, Stmt<S>>) {
-    if session.dropped_statements() {
-        all.clear();
-    }
-}
-
-fn no_portal(name: &str) -> PgError {
-    PgError::error(
-        code::INVALID_CURSOR_NAME,
-        format!("portal \"{name}\" does not exist"),
-    )
-}
 
 impl<S: Service> Connection<S> {
     pub(crate) async fn ready_message<T: Transport>(
@@ -68,7 +40,12 @@ impl<S: Service> Connection<S> {
         // A cancel that arrived before this message was read in full cancels
         // nothing: Postgres drops it at the end of `ReadCommand`.
         self.cancel.clear();
+        // `Flush` and stray copy messages change nothing.
+        self.at_ready &= matches!(tag, b'H' | b'd' | b'c' | b'f');
         if self.skip_until_sync && tag != b'S' && tag != b'X' {
+            if matches!(tag, b'Q' | b'F') {
+                self.out.settled += 1;
+            }
             return Ok(Step::More);
         }
         // The body is moved out of `self.input` for the length of this message only,
@@ -79,7 +56,11 @@ impl<S: Service> Connection<S> {
         let flow = match result {
             Ok(flow) => flow,
             Err(Failure::Io(e)) => return Err(e),
-            Err(Failure::Pg(e)) => {
+            Err(Failure::Pg(mut e)) => {
+                // The session goes on elsewhere, but not what it had begun.
+                if self.movable && e.code == code::CANNOT_CONNECT_NOW {
+                    e = moved();
+                }
                 if e.severity == Severity::Fatal {
                     return Ok(self.fatal(&e));
                 }
@@ -89,6 +70,7 @@ impl<S: Service> Connection<S> {
                 }
                 if frontend::is_extended(tag) {
                     self.skip_until_sync = true;
+                    self.out.skipping = true;
                 } else {
                     let status = self.tx_status();
                     self.ready(status);
@@ -104,7 +86,9 @@ impl<S: Service> Connection<S> {
             let out = &mut self.out;
             session.changed_parameters(&mut |name, value| out.parameter_status(name, value));
         }
+        self.note_ready(status);
         self.out.ready(status);
+        self.at_ready = true;
         if status == TxStatus::Idle {
             // Portals end with their transaction (AtCommit_Portals); statements do not.
             self.portals.clear();
@@ -139,11 +123,7 @@ impl<S: Service> Connection<S> {
             Msg::Describe(target, name) => self.describe(target, name).await?,
             Msg::Execute { portal, max_rows } => self.execute(portal, max_rows, io).await?,
             Msg::Close(Target::Statement, name) => {
-                if name.is_empty() {
-                    self.unnamed_statement = None;
-                } else {
-                    self.statements.remove(name);
-                }
+                self.forget(name);
                 self.out.close_complete();
             }
             Msg::Close(Target::Portal, name) => {
@@ -161,7 +141,7 @@ impl<S: Service> Connection<S> {
                 self.ready(status);
             }
             Msg::Flush => {
-                io.write_all(self.out.bytes()).await?;
+                io.send(&mut self.out).await?;
                 self.out.clear();
             }
             Msg::Terminate => return Ok(Some(Flow::Close)),
@@ -205,14 +185,15 @@ impl<S: Service> Connection<S> {
     async fn query<T: Transport>(&mut self, sql: &str, io: &mut T) -> Result<(), Failure> {
         // A simple query drops the unnamed statement, as `exec_simple_query` does, and one with a
         // statement in it the unnamed portal.
-        self.unnamed_statement = None;
+        self.forget("");
         if !sql.bytes().all(|b| b.is_ascii_whitespace() || b == b';') {
             self.unnamed_portal = None;
         }
         let Self {
             session,
             out,
-            statements,
+            prepared,
+            movable,
             ..
         } = self;
         let session = session.as_mut().unwrap_or_else(|| unreachable!());
@@ -220,10 +201,10 @@ impl<S: Service> Connection<S> {
         loop {
             let mut output = Output::simple(out);
             let progress = session.next(&mut portal, u64::MAX, &mut output).await;
-            forget::<S>(session, statements);
+            prepared.follow(session, movable.then_some(&mut out.state));
             let progress = progress?;
-            if out.len() >= FLUSH_AT {
-                io.write_all(out.bytes()).await?;
+            if out.is_full() {
+                io.send(out).await?;
                 out.clear();
             }
             if progress == Progress::Done {
@@ -237,7 +218,7 @@ impl<S: Service> Connection<S> {
 
     async fn parse(&mut self, name: &str, sql: &str, types: &[u8]) -> Result<(), Failure> {
         if name.is_empty() {
-            self.unnamed_statement = None;
+            self.forget("");
         }
         self.param_types.clear();
         self.param_types.extend(
@@ -248,35 +229,28 @@ impl<S: Service> Connection<S> {
         let Self {
             session,
             param_types,
+            prepared,
+            out,
+            movable,
             ..
         } = self;
         let session = session.as_mut().unwrap_or_else(|| unreachable!());
-        let (stmt, desc) = session.parse(sql, param_types).await?;
-        let stmt = Stmt {
-            stmt,
-            desc: Arc::new(desc),
-        };
-        if name.is_empty() {
-            self.unnamed_statement = Some(stmt);
-        } else if self.statements.contains_key(name) {
+        let made = session.parse(sql, param_types).await?;
+        if prepared.has(name) {
             return Err(PgError::error(
                 code::DUPLICATE_STATEMENT,
                 format!("prepared statement \"{name}\" already exists"),
             )
             .into());
-        } else {
-            self.statements.insert(name.into(), stmt);
         }
+        prepared.add(name, sql, made, movable.then_some(&mut out.state))?;
         self.out.parse_complete();
         Ok(())
     }
 
     async fn bind(&mut self, portal: &str, statement: &str, rest: &[u8]) -> Result<(), Failure> {
-        let stmt = if statement.is_empty() {
-            self.unnamed_statement.as_ref()
-        } else {
-            self.statements.get(statement)
-        };
+        self.recall(statement).await?;
+        let stmt = self.prepared.get(statement);
         let stmt = stmt.ok_or_else(|| no_statement(statement))?;
         let body = frontend::bind_body(rest, portal, statement, stmt.desc.params.len())?;
         let ncols = stmt.desc.fields.as_ref().map_or(0, Vec::len);
@@ -337,16 +311,9 @@ impl<S: Service> Connection<S> {
             values: body.values,
         };
         let Self {
-            session,
-            statements,
-            unnamed_statement,
-            ..
+            session, prepared, ..
         } = self;
-        let stmt = if statement.is_empty() {
-            unnamed_statement.as_ref()
-        } else {
-            statements.get(statement)
-        };
+        let stmt = prepared.get(statement);
         let stmt = &stmt.unwrap_or_else(|| unreachable!()).stmt;
         let session = session.as_mut().unwrap_or_else(|| unreachable!());
         let bound = session.bind(stmt, params, &formats).await?;
@@ -356,6 +323,7 @@ impl<S: Service> Connection<S> {
             codes,
             formats,
             bad_code,
+            ran: false,
         };
         if portal.is_empty() {
             self.unnamed_portal = Some(slot);
@@ -378,11 +346,8 @@ impl<S: Service> Connection<S> {
         // catalog), before any reply; parameters and `NoData` still answer.
         match target {
             Target::Statement => {
-                let stmt = if name.is_empty() {
-                    self.unnamed_statement.as_mut()
-                } else {
-                    self.statements.get_mut(name)
-                };
+                self.recall(name).await?;
+                let stmt = self.prepared.get_mut(name);
                 let stmt = stmt.ok_or_else(|| no_statement(name))?;
                 if stmt.desc.fields.is_some() && failed {
                     return Err(in_failed_block());
@@ -449,7 +414,8 @@ impl<S: Service> Connection<S> {
             out,
             portals,
             unnamed_portal,
-            statements,
+            prepared,
+            movable,
             ..
         } = self;
         let slot = if name.is_empty() {
@@ -472,18 +438,20 @@ impl<S: Service> Connection<S> {
             match session.next(&mut slot.portal, left, &mut output).await {
                 Ok(progress) => {
                     left = left.saturating_sub(output.rows());
-                    if out.len() >= FLUSH_AT {
-                        io.write_all(out.bytes()).await?;
+                    if out.is_full() {
+                        io.send(out).await?;
                         out.clear();
                     }
                     if progress == Progress::Done {
+                        // With as many rows as were asked for, more may follow.
+                        slot.ran = left > 0;
                         break Ok(());
                     }
                 }
                 Err(e) => break Err(e),
             }
         };
-        forget::<S>(session, statements);
+        prepared.follow(session, movable.then_some(&mut out.state));
         if result.is_err() {
             // A failed portal cannot run again.
             if name.is_empty() {

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fs;
 
 use pscale_crypto::sha256;
-use pscale_gateway::Gateway;
+use pscale_gateway::{Databases, Gateway};
 use pscale_logstore::DirDisk;
 use pscale_store::{FileSettings, Store};
 use pscale_txlog::GroupId;
@@ -36,9 +36,15 @@ impl Secrets {
         }
     }
 
-    pub(crate) fn gateway(self, store: Store, settings: pscale_gateway::Settings) -> Gateway {
-        Gateway::new(
-            store,
+    pub(crate) fn gateway(
+        self,
+        groups: BTreeMap<GroupId, Store>,
+        databases: Databases,
+        settings: pscale_gateway::Settings,
+    ) -> Gateway {
+        Gateway::among(
+            groups,
+            databases,
             SystemClock,
             BTreeMap::from([(self.user, self.verifier)]),
             self.secret,

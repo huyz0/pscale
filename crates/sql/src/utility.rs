@@ -123,8 +123,13 @@ pub enum Utility {
     CreateIndex(Box<CreateIndex>),
     /// `DROP TABLE`.
     DropTable(DropTable),
-    /// `CREATE DATABASE name`.
-    CreateDatabase(String),
+    /// `CREATE DATABASE name [WITH anchor = group]`.
+    CreateDatabase {
+        /// Its name.
+        name: String,
+        /// The group its data is to lie in; none if that is left to the server.
+        anchor: Option<u64>,
+    },
 }
 
 impl Utility {
@@ -148,7 +153,7 @@ impl Utility {
             Utility::CreateTable(_) => "CREATE TABLE",
             Utility::CreateIndex(_) => "CREATE INDEX",
             Utility::DropTable(_) => "DROP TABLE",
-            Utility::CreateDatabase(_) => "CREATE DATABASE",
+            Utility::CreateDatabase { .. } => "CREATE DATABASE",
         }
     }
 
@@ -192,12 +197,10 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         N::CreateStmt(c) => Utility::CreateTable(Box::new(define::create_table(c, sql)?)),
         N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),
         N::DropStmt(d) => Utility::DropTable(index::drop_table(d)?),
-        N::CreatedbStmt(c) => {
-            if !c.options.is_empty() {
-                return Err(SqlError::unsupported("CREATE DATABASE with options"));
-            }
-            Utility::CreateDatabase(c.dbname.clone())
-        }
+        N::CreatedbStmt(c) => Utility::CreateDatabase {
+            name: c.dbname.clone(),
+            anchor: anchor(&c.options)?,
+        },
         _ => return Ok(None),
     }))
 }
@@ -253,6 +256,36 @@ fn set_value(n: &Node) -> SqlResult<SetValue> {
         return Ok(SetValue::Text(out));
     }
     constant(n).ok_or_else(|| SqlError::unsupported("this SET value"))
+}
+
+/// The group that the options of a `CREATE DATABASE` name.
+fn anchor(options: &[Node]) -> SqlResult<Option<u64>> {
+    let mut group = None;
+    for n in options {
+        let Some(N::DefElem(d)) = inner(n) else {
+            return Err(SqlError::unsupported("this CREATE DATABASE option"));
+        };
+        if d.defname != "anchor" {
+            return Err(SqlError::unsupported("CREATE DATABASE with options"));
+        }
+        if group.is_some() {
+            return Err(SqlError::new(
+                SqlState::SYNTAX_ERROR,
+                "conflicting or redundant options",
+            ));
+        }
+        let n = d.arg.as_deref().and_then(inner).and_then(|n| match n {
+            N::Integer(i) => u64::try_from(i.ival).ok().filter(|n| *n > 0),
+            _ => None,
+        });
+        group = Some(n.ok_or_else(|| {
+            SqlError::new(
+                SqlState::INVALID_PARAMETER_VALUE,
+                "anchor must be the number of a group",
+            )
+        })?);
+    }
+    Ok(group)
 }
 
 /// The modes of a `BEGIN` or a `SET TRANSACTION`, which the grammar gives as options.

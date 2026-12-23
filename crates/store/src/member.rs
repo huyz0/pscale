@@ -13,7 +13,7 @@ use pscale_txlog::{Batch, ConfigClient, ConfigError, ConfigRequest, GroupId, Nod
 use tokio::sync::Notify;
 
 use crate::disk::StagedDisk;
-use crate::group::{Hosts, State};
+use crate::group::{Group, Hosts, State};
 use crate::keys::Keys;
 use crate::locked::Locked;
 use crate::store::{GroupSettings, Settings, Store};
@@ -143,9 +143,20 @@ impl Store {
         me.is_none() || self.leader() == me
     }
 
-    /// Whether this node serves the group now.
+    /// Whether this node serves the group now, and still in the term that this is for, if it is for
+    /// one.
     pub fn serves(&self) -> bool {
-        self.with(|_| ()).is_ok()
+        let this = |g: &Group| self.term.is_none() || self.term == g.serving;
+        // Nearly always seen beside others who read.
+        if let Ok(s) = self.all.state.read() {
+            let late = self.all.member.as_ref().is_some_and(|m| m.is_late(&s));
+            let g = &s.groups[self.at];
+            if !s.stopped && !late && g.replica.shared().is_some() {
+                return this(g);
+            }
+        }
+        let mut s = self.lock();
+        self.turn(&mut s, |_| ()).is_ok() && this(&s.groups[self.at])
     }
 
     /// A message that node `from` sent with [`Peers::send`], for any group. Writes what follows from

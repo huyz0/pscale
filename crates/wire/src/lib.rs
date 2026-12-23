@@ -15,23 +15,28 @@ mod error;
 mod extended;
 mod failure;
 pub mod frontend;
+mod movable;
 mod net;
 mod out;
 mod output;
+mod portable;
 pub mod read;
 pub mod rows;
 pub mod scram;
 pub mod startup;
+mod statements;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 
 pub use conn::{Config, Connection, DEFAULT_MAX_MESSAGE, Flow, IDLE_BUFFER, Transport};
 pub use engine::{
-    CancelFlag, Field, Format, Param, ParamIter, Params, Progress, Service, Session, StatementDesc,
-    TxStatus,
+    Block, CancelFlag, Field, Format, Param, ParamIter, Params, Progress, Service, Session,
+    StatementDesc, TxStatus,
 };
 pub use error::{ErrorObject, PgError, Severity, code};
-pub use net::{DEFAULT_MESSAGE_BUDGET, Server};
+pub use movable::{Resume, moved};
+pub use net::{DEFAULT_MESSAGE_BUDGET, Server, fill, listen};
 pub use out::Out;
 pub use output::Output;
+pub use portable::{Malformed, Pending, Portable};
 pub use rows::{Batch, Column, Values};

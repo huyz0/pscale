@@ -3,10 +3,12 @@
 //! deadlines need. The `pscale` binary is a thin `main` over [`Node`].
 
 mod args;
+mod asked;
 mod clock;
 mod cluster;
 mod config;
 mod files;
+mod guide;
 mod keys;
 mod links;
 mod node;
