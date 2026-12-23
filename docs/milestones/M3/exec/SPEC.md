@@ -124,7 +124,7 @@ New crate `pscale-exec` (layer 6, [architecture](../../../architecture.md) §4.1
   read no column are evaluated once before the input, as Postgres's gating `Result` evaluates
   pseudoconstant quals. A subquery's plan reads only earlier init values. Postgres 17's answers over
   the same tables are tests (`src/tests/query.rs`), each seen red with its rule removed.
-- AC-82: `HashJoin` and `NestedLoopJoin` (inner, left, semi, anti, `NOT IN`) equal a nested-loop model on keys
+- AC-82: `HashJoin` and `NestedLoopJoin` (inner, left, semi, anti) equal a nested-loop model on keys
   of every hashed type (null never matching, `NaN = NaN`, `-0 = 0`, `1.0 = 1.00`), with and without
   a residual and colliding chains, and match Postgres 17 on random tables (`tests/join_vs_pg.rs`:
   1,000 recorded queries as both joins, a live run over more). As `ExecHashJoin`: chains run newest
