@@ -23,7 +23,7 @@ and a join of ten rows to half a million might build its hash table of the half 
 
 - AC-280: A scan answers with the same rows whether it reads the index's rows or the table: for ranges, equalities, lists of keys, `IS NOT
   NULL` and joins, with nulls, parameters, a filter beside, rows in memory and in files, and the transaction's own writes.
-- AC-281: The table is read where a range has at least 1/32 of its rows and the rows lie over at least an eighth of it. The index is
+- AC-281: The table is read where a range has at least 1/12 of its rows and the rows lie over at least a quarter of it. The index is
   kept for less than 64 rows, without asking for a size; for a `LIMIT` that ends early; where the index's order is needed; and in a
   serializable transaction, whose conflicts would become more.
 - AC-282: `weigh` is within a factor of 2 for ranges of 16,384 keys and more, in memory and in files, whatever other keys were
@@ -43,25 +43,26 @@ and a join of ten rows to half a million might build its hash table of the half 
   catches a condition that is lost with the index.
 - AC-281: a source that counts what is asked of it (`crates/exec/src/tests/broad.rs`), and the unit tests of the choice; they catch a
   scan of a large table for a few rows.
-- AC-282, AC-283: `crates/store/tests/weigh.rs` against real counts, `crates/bucket/tests/weigh.rs` with counted requests; the first
+- AC-282, AC-283: `crates/store/tests/weigh.rs` against real counts, `crates/bucket/tests/count.rs` with counted requests; the first
   catches marks that all fall on one kind of key.
 - AC-284, AC-285: `crates/gateway/tests/sizes.rs` looks at the plans.
-- AC-286: `scripts/broad-vs-pg.sh`.
+- AC-286: `PSCALE_SHAPES=shares scripts/lookups-vs-pg.sh`, rows in files and in memory.
 
 ## Request budget
 
 - A scan by an index of 64 rows or more, once: `weigh` of the table, of the range and of the part of the table its first rows
   lie in, each as AC-283 says; warm, none. In turn a broad one no longer reads blocks one by one.
-- Planning a join: `weigh` of each table, once, and again only when used after its size may have changed.
+- A join as it is planned or run: `weigh` of each table, once for all sessions of the database and for a second; twice as long each time
+  that the size stays, so in the end once in 64 s, and only while joins run.
 - Idle databases: none. No PUT, no LIST.
 
 ## Performance budget
 
 | Path | Benchmark | Target against Postgres 17 |
 |---|---|---|
-| broad index ranges, in memory and in files | `scripts/broad-vs-pg.sh` `s2` to `s100` | ≤ 1.0 of its time, goal 0.5 |
-| joins on such columns | the same, `join_s2` to `join_s10000` | ≤ 1.0 |
-| lookups of a few rows | the same, `s10000`; `load` `select_pk` | at most 3% over before |
+| broad index ranges, in memory and in files | `scripts/lookups-vs-pg.sh` `one_in_2` to `one_in_100` | ≤ 1.0 of its time, goal 0.5 |
+| joins on such columns | the same, `join_2` to `join_10000` | ≤ 1.0 |
+| lookups of a few rows | the same, `one_in_10000`; `load` `select_pk` | at most 3% over before |
 
 ## Risks
 

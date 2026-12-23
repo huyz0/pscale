@@ -3626,14 +3626,16 @@ them. Postgres chooses by statistics that `ANALYZE` samples and autovacuum renew
 - **Storage says about how many keys a range has** (`Txn::weigh`), when it is asked, and nothing is stored. The memtable marks one new key in
   1,021, and the files' index partitions say how many entries each block has. A block index is what a scan needs first anyway.
 - **An index scan chooses while it runs.** It takes 64 index entries before any row. If there are no more, it goes on as
-  before. If there are, it asks for the table's size and counts entries up to 1/32 of that, 2,048 at most, then weighs its range. With more than that, and rows that
-  lie over an eighth of the table or more, it reads the table with the whole condition. Nothing was given out before, so nothing is given twice.
-- **Why 1/32 and an eighth:** a row in a scan costs some 0.022 µs, one looked up 0.5 µs in files and 1.6 µs in memory if its neighbours are
-  far, 0.22 µs if they are near. In cold files rows that lie together are a small part of the bytes, which the spread stands for:
-  it is how much of the table the first entries' rows lie across.
+  before. If there are, it asks for the table's size and counts entries up to 1/12 of that, 2,048 at most, then weighs its range. With more than that, and rows that
+  lie over a quarter of the table or more, it reads the table with the whole condition. Nothing was given out before, so nothing is given twice.
+- **Why 1/12 and a quarter:** by CPU time, all threads together. A row in a scan costs 0.045 µs in files and 0.07 µs in memory, one looked up
+  0.75 µs and 1.1 µs if its neighbours are far, 0.55 µs and 0.27 µs if they are near. A lower bound would win time on a machine with
+  idle cores, as a scan has helpers and lookups have none, and lose it on a busy one.
 - **The planner says where that may be done:** a scan by an index carries the conditions that the index stands for, unless the
   index's order is used. A join by key tests its keys itself.
-- **Joins are ordered by `weigh` of their tables** at planning. A statement of one table has nothing to order and asks nothing.
+- **Joins are ordered by `weigh` of their tables** at planning. A statement of one table has nothing to order and asks nothing. All
+  sessions of a database share the sizes, which hold for a second, and up to 64 while they stay as they are; tables of less than 1,000 rows count as
+  1,000. A plan of a join notes them, and one that is used when a table has four times the rows, or a quarter, is made again.
 - **In doubt, the index:** a serializable transaction, a range over several buckets and files that do not answer have no size.
 
 **Evidence** `[code]`, provisional: 500,000 rows in memory, one client, ms, Postgres and here before: one in two rows by an index 37 and 59, one in ten

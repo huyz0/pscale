@@ -81,6 +81,11 @@ pub trait Catalog {
     fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>>;
     /// Whether `schema` exists.
     fn schema_exists(&self, schema: &str) -> bool;
+    /// About how many rows `table` has now, if that is known. Asked for the tables of a join when it is
+    /// planned and each time its cached plan is used.
+    fn rows(&self, table: &TableDef) -> Option<f64> {
+        table.rows
+    }
 }
 
 /// An in-memory catalog.

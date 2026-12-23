@@ -17,12 +17,12 @@ const FEW_AFAR: usize = 512;
 const LOOK: usize = 2048;
 const LOOK_BYTES: usize = 64 << 10;
 
-/// To find a row by its key costs as much as to pass so many in a scan, about.
-const SCANNED: usize = 32;
+/// To find a row by its key costs as much CPU time as to pass so many in a scan, about.
+const SCANNED: usize = 12;
 
 /// Rows that lie in less than one part in so many of their table cost less by their keys, however
 /// many they are: they share blocks, and only those are read.
-const SPREAD: usize = 8;
+const SPREAD: usize = 4;
 
 /// What is known of a scan by an index before its first row, in rows.
 #[derive(Clone, Copy, Debug)]
@@ -139,7 +139,7 @@ mod tests {
     #[test]
     fn a_scan_is_broad_by_its_rows_and_by_where_they_lie() {
         let scan = |rows, first, among| {
-            let table = 320_000;
+            let table = 120_000;
             Scan {
                 table,
                 rows,
@@ -148,14 +148,14 @@ mod tests {
             }
             .is_broad()
         };
-        // One row in 32 of all the table, and fewer.
-        assert!(scan(10_000, 1_000, 320_000));
-        assert!(!scan(9_999, 1_000, 320_000));
-        // A tenth of the table, whose rows lie together, or each beside another.
-        assert!(!scan(32_000, 1_000, 1_000));
-        assert!(scan(32_000, 1_000, 2_000));
+        // One row in 12 of all the table, and fewer.
+        assert!(scan(10_000, 1_000, 120_000));
+        assert!(!scan(9_999, 1_000, 120_000));
+        // A sixth of the table, whose rows lie together, or each beside another.
+        assert!(!scan(20_000, 1_000, 1_000));
+        assert!(scan(20_000, 1_000, 2_000));
         // Half of it, one after the other; what lies between them is never less than they are.
-        assert!(scan(160_000, 1_000, 1_000));
-        assert!(scan(160_000, 1_000, 0));
+        assert!(scan(60_000, 1_000, 1_000));
+        assert!(scan(60_000, 1_000, 0));
     }
 }

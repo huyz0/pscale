@@ -23,6 +23,7 @@ mod broad;
 mod chunks;
 mod found;
 mod keys;
+pub(crate) mod sizes;
 
 use chunks::Chunks;
 use found::Found;

@@ -52,31 +52,44 @@ impl PlanCache {
         text: &str,
         types: &[SqlType],
     ) -> Option<Arc<Planned>> {
-        let h = prepared_hash(key, text, types);
-        for (_, id) in self.by_text.range((h, 0)..=(h, u64::MAX)) {
-            let e = self.entries.get_mut(id)?;
-            if let Of::Prepared(p) = &e.plan
-                && e.text == text
-                && p.param_types == types
-                && e.key == *key
-            {
-                e.used = true;
-                return Some(Arc::clone(p));
-            }
+        let id = self.id_of(key, text, types)?;
+        let e = self.entries.get_mut(&id)?;
+        e.used = true;
+        match &e.plan {
+            Of::Prepared(p) => Some(Arc::clone(p)),
+            Of::Query(_) => None,
         }
-        None
+    }
+
+    fn id_of(&self, key: &CacheKey, text: &str, types: &[SqlType]) -> Option<u64> {
+        let h = prepared_hash(key, text, types);
+        let mut ids = self
+            .by_text
+            .range((h, 0)..=(h, u64::MAX))
+            .map(|(_, id)| *id);
+        ids.find(|id| {
+            self.entries.get(id).is_some_and(|e| {
+                matches!(&e.plan, Of::Prepared(p) if p.param_types == types)
+                    && e.text == text
+                    && e.key == *key
+            })
+        })
     }
 
     /// Keeps `prepared`, planned under `key`, for the sessions that prepare its text again.
     pub fn keep_prepared(&mut self, key: &CacheKey, prepared: &Prepared) {
         let planned = &prepared.planned;
         // One whose folding fails is planned again, as it fails.
-        if planned.plan.is_err() || prepared.version() != key.catalog_version {
+        if planned.plan.is_err()
+            || planned.plan_settings != key.plan
+            || prepared.version() != key.catalog_version
+        {
             return;
         }
         let (text, types) = (&planned.text, &planned.param_types);
-        if self.find_prepared(key, text, types).is_some() {
-            return;
+        // One that is there was made for tables of other sizes, or by another session just now.
+        if let Some(id) = self.id_of(key, text, types) {
+            self.remove(id);
         }
         self.add(Entry {
             key: key.clone(),

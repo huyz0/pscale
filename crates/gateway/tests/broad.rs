@@ -105,18 +105,18 @@ fn whole(c: &mut Client, rest: &str) -> bool {
 fn check(s: &Running) {
     let mut c = login(s);
     fill(&mut c);
-    // Rows all over the table: from about one in 32 of them on.
-    assert!(whole(&mut c, "a < 10"));
-    assert!(whole(&mut c, "a in (9, 8, 7, 6, 5, 4)"));
+    // Rows all over the table: from about one in 12 of them on.
+    assert!(whole(&mut c, "a < 12"));
+    assert!(whole(&mut c, "a in (12, 11, 10, 9, 8, 7, 6, 5, 4, 3)"));
     assert!(whole(&mut c, "b > 50"));
-    assert!(!whole(&mut c, "a < 2"));
-    // Rows side by side: from about an eighth on.
+    assert!(!whole(&mut c, "a < 3"));
+    // Rows side by side: from about a quarter on.
     assert!(whole(&mut c, "c < 40"));
-    assert!(!whole(&mut c, "c < 5"));
+    assert!(!whole(&mut c, "c < 12"));
     // Few of them are wanted.
-    assert!(!whole(&mut c, "a < 10 limit 900"));
+    assert!(!whole(&mut c, "a < 12 limit 900"));
     rows(&mut c, "begin isolation level serializable");
-    assert!(!whole(&mut c, "a < 10"));
+    assert!(!whole(&mut c, "a < 12"));
     rows(&mut c, "commit");
     same(&mut c, 0..16);
     // Rows of its own, and changes by what a broad scan finds.

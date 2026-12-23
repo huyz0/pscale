@@ -10,7 +10,7 @@ fn catalog() -> MemCatalog {
     c
 }
 
-fn key(c: &MemCatalog) -> CacheKey {
+pub(super) fn key(c: &MemCatalog) -> CacheKey {
     CacheKey {
         database: 1,
         catalog_version: c.version(),
@@ -22,7 +22,7 @@ fn key(c: &MemCatalog) -> CacheKey {
     }
 }
 
-fn env() -> Env<'static> {
+pub(super) fn env() -> Env<'static> {
     Env {
         params: &[],
         init: pscale_exec::scalar::eval::Init::Values(&[]),

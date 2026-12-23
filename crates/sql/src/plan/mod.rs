@@ -22,6 +22,7 @@ mod quals;
 #[cfg(test)]
 mod rows_tests;
 mod scans;
+mod sizes;
 mod slot;
 mod subquery;
 #[cfg(test)]
@@ -43,6 +44,7 @@ use pscale_exec::plan::{PhysicalPlan as P, Query};
 use crate::bind::{Bound, OutputColumn, Statement};
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, Expr, Rel};
+pub(crate) use sizes::{Sizes, tables};
 
 pub use build::table_ref;
 pub use generic::{Generic, plan_generic};
@@ -163,15 +165,16 @@ fn returning(r: &[(OutputColumn, Expr)], row: &[ColId]) -> SqlResult<Vec<(X, Str
 /// The statement's relations rewritten: subquery tests into semi and anti joins.
 /// A relation rewritten for planning: subquery tests into semi and anti joins, filters pushed
 /// down, inner joins reordered.
-fn prepare(rel: Rel, settings: &PlanSettings) -> SqlResult<Rel> {
-    let rel = pushdown::push(subquery::semi_joins(rel)?);
+fn prepare(rel: Rel, (sizes, settings): (&Sizes, &PlanSettings)) -> SqlResult<Rel> {
+    let mut rel = pushdown::push(subquery::semi_joins(rel)?);
+    sizes.note(&mut rel);
     Ok(joinorder::order(rel, settings.join_order.as_deref()))
 }
 
-fn rewrite(stmt: Statement, settings: &PlanSettings) -> SqlResult<Statement> {
+fn rewrite(stmt: Statement, by: (&Sizes, &PlanSettings)) -> SqlResult<Statement> {
     Ok(match stmt {
         Statement::Select { rel, output } => Statement::Select {
-            rel: prepare(rel, settings)?,
+            rel: prepare(rel, by)?,
             output,
         },
         Statement::Insert {
@@ -181,7 +184,7 @@ fn rewrite(stmt: Statement, settings: &PlanSettings) -> SqlResult<Statement> {
             row,
         } => Statement::Insert {
             table,
-            source: prepare(source, settings)?,
+            source: prepare(source, by)?,
             returning,
             row,
         },
@@ -194,7 +197,7 @@ fn rewrite(stmt: Statement, settings: &PlanSettings) -> SqlResult<Statement> {
             row,
         } => Statement::Update {
             table,
-            source: prepare(source, settings)?,
+            source: prepare(source, by)?,
             cols,
             assignments,
             returning,
@@ -207,7 +210,7 @@ fn rewrite(stmt: Statement, settings: &PlanSettings) -> SqlResult<Statement> {
             returning,
         } => Statement::Delete {
             table,
-            source: prepare(source, settings)?,
+            source: prepare(source, by)?,
             cols,
             returning,
         },
@@ -250,7 +253,7 @@ pub fn plan(bound: &Bound) -> SqlResult<Query> {
 
 /// Plans `bound` under `settings`.
 pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
-    plan_statement(bound.stmt.clone(), bound.next_col, settings)
+    plan_statement(bound.stmt.clone(), bound.next_col, (&bound.sizes, settings))
 }
 
 /// The columns read above calls that give rows, or in no such call.
@@ -281,7 +284,7 @@ fn beside_sets(stmt: &Statement, inits: &[Rel]) -> std::collections::BTreeSet<Co
 pub(crate) fn plan_statement(
     mut stmt: Statement,
     next_col: ColId,
-    settings: &PlanSettings,
+    by: (&Sizes, &PlanSettings),
 ) -> SqlResult<Query> {
     let mut inits = Vec::new();
     subquery::hoist(
@@ -291,14 +294,14 @@ pub(crate) fn plan_statement(
             next_col,
         },
     );
-    stmt = rewrite(stmt, settings)?;
+    stmt = rewrite(stmt, by)?;
     let mut b = build::Builder {
         needed: prune::needed(&stmt, &inits),
         beside_sets: beside_sets(&stmt, &inits),
         ..build::Builder::default()
     };
     for r in &inits {
-        let r = pushdown::push(subquery::semi_joins(r.clone())?);
+        let r = prepare(r.clone(), by)?;
         let built = b.rel(&r)?;
         let first = r.output().first().map(|(id, _)| *id);
         let plan = reorder(built, &first.into_iter().collect::<Vec<_>>())?;
@@ -390,12 +393,12 @@ pub(crate) fn plan_statement(
                 schema: Vec::new(),
                 rows: Vec::new(),
             };
-            **p = paths::choose(std::mem::replace(p, empty), &b.indexes, settings);
+            **p = paths::choose(std::mem::replace(p, empty), &b.indexes, by.1);
             quals::order_quals(p);
         }
     }
     finish::finish(&mut root, &folding)?;
-    let mut root = paths::choose(root, &b.indexes, settings);
+    let mut root = paths::choose(root, &b.indexes, by.1);
     quals::order_quals(&mut root);
     Ok(Query { init, root })
 }

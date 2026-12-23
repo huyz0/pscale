@@ -54,7 +54,7 @@ pub fn plan_generic(mut bound: Bound, settings: &PlanSettings) -> SqlResult<Gene
     for_each_expr(&mut bound.stmt, &mut |e| {
         slot_to_param(e, first, &mut slots, &mut by_loc)
     });
-    let mut query = super::plan_statement(bound.stmt, bound.next_col, settings)?;
+    let mut query = super::plan_statement(bound.stmt, bound.next_col, (&bound.sizes, settings))?;
     hoist(&mut query, first);
     let mut bytes = weight(&mut query);
     let query = Arc::new(Ready::new(query));

@@ -19,7 +19,7 @@ use crate::bind::Settings;
 use crate::catalog::Catalog;
 use crate::error::SqlResult;
 use crate::ir::Value;
-use crate::plan::{Generic, PlanSettings, plan_generic};
+use crate::plan::{Generic, PlanSettings, Sizes, plan_generic};
 use crate::{Bound, OutputColumn, bind_simple};
 use scan::{Class, Role, Scan, Template};
 
@@ -77,6 +77,8 @@ pub struct Cached {
     pub generic: Generic,
     /// The result columns.
     pub columns: Vec<OutputColumn>,
+    /// What the order of its joins was chosen by.
+    sizes: Sizes,
 }
 
 /// A lookup's answer: the statement's plan and its slot values, converted for this execution.
@@ -274,6 +276,7 @@ impl PlanCache {
         let template = scanned.and_then(|s| normalise(text, s, &plan));
         let bytes = template.as_ref().map_or(0, Template::bytes)
             + plan.generic.bytes
+            + plan.sizes.bytes()
             + plan
                 .generic
                 .slots
@@ -338,14 +341,26 @@ impl PlanCache {
                 e.used = false;
                 continue;
             }
-            let e = self.entries.remove(&id).expect("listed");
-            self.held -= e.bytes;
-            self.by_text.remove(&(e.text_hash, id));
-            if let Some(h) = e.template_hash {
-                self.by_template.remove(&(h, id));
-            }
-            return;
+            return self.remove(id);
         }
+    }
+
+    fn remove(&mut self, id: u64) {
+        let Some(e) = self.entries.remove(&id) else {
+            return;
+        };
+        self.held -= e.bytes;
+        self.by_text.remove(&(e.text_hash, id));
+        if let Some(h) = e.template_hash {
+            self.by_template.remove(&(h, id));
+        }
+    }
+
+    /// Drops the entry of `plan`, which is made again.
+    fn forget(&mut self, plan: &Arc<Cached>) {
+        let is = |e: &Entry| matches!(&e.plan, Of::Query(p) if Arc::ptr_eq(p, plan));
+        let found = self.entries.iter().find(|(_, e)| is(e)).map(|(id, _)| *id);
+        found.into_iter().for_each(|id| self.remove(id));
     }
 }
 
@@ -384,6 +399,13 @@ fn plan_in(
             None => cache.misses += 1,
         }
     });
+    // The catalog may have to ask others for its tables' sizes: not while the cache is locked.
+    if let Some((plan, _)) = &hit
+        && plan.sizes.have_changed(catalog)
+    {
+        with(&mut |cache| cache.forget(plan));
+        hit = None;
+    }
     if let Some((plan, slots)) = hit {
         let params = match slots {
             None => convert(&plan, env, text)?,
@@ -402,7 +424,8 @@ fn plan_in(
         };
         return Ok(Hit { plan, params });
     }
-    let bound = bind_simple(catalog, settings, text)?;
+    let mut bound = bind_simple(catalog, settings, text)?;
+    bound.measure(catalog);
     let plan = prepare(bound, &key.plan)?;
     let params = convert(&plan, env, text)?;
     with(&mut |cache| cache.insert(key, hashes, text, scanned, Arc::clone(&plan)));
@@ -428,8 +451,13 @@ fn value_bytes(v: &Value) -> usize {
 /// The plan for `bound`, generic over its slots.
 fn prepare(bound: Bound, settings: &PlanSettings) -> SqlResult<Arc<Cached>> {
     let columns = bound.columns().into_iter().cloned().collect();
+    let sizes = bound.sizes.clone();
     let generic = plan_generic(bound, settings)?;
-    Ok(Arc::new(Cached { generic, columns }))
+    Ok(Arc::new(Cached {
+        generic,
+        columns,
+        sizes,
+    }))
 }
 
 /// The plan's slot values, as its `text` read them, converted under `env`.
@@ -458,5 +486,7 @@ fn normalise(text: &str, scan: &Scan, plan: &Cached) -> Option<Template> {
     Some(template)
 }
 
+#[cfg(test)]
+mod sizes_tests;
 #[cfg(test)]
 mod tests;
