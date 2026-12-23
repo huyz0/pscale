@@ -163,3 +163,23 @@ set timezone = '1e1'
 show timezone
 set timezone = 'UTC'
 drop table v, d, kt
+select '12:00 PST DST'::timetz
+select '12:00 PDT DST'::timetz
+select md5(string_agg(to_char(d, 'IYYY-IW-ID IDDD WW W CC Q DDD J'), ',' order by d)) from (select date '1999-01-01' + g d from generate_series(0, 12000) g) v
+select md5(string_agg(extract(week from d) || '-' || extract(isoyear from d) || '-' || extract(isodow from d) || date_trunc('week', d::timestamp), ',' order by d)) from (select date '0010-01-01 BC' + g d from generate_series(0, 8000) g) v
+select md5(string_agg(to_date(to_char(d, 'IYYY-IW-ID'), 'IYYY-IW-ID')::text, ',' order by d)) from (select date '1999-01-01' + g d from generate_series(0, 12000) g) v
+select z, md5(string_agg(extract(epoch from timezone(z, timestamp '2024-03-09' + g * interval '10 min'))::text, ',' order by g)), md5(string_agg(timezone(z, timestamptz '2024-10-25 00:00+00' + g * interval '10 min')::text, ',' order by g)) from (values ('America/New_York'), ('Europe/Dublin'), ('Australia/Lord_Howe'), ('Africa/Casablanca'), ('Asia/Tehran'), ('MSK'), ('EST5EDT'), ('Pacific/Apia'), ('Antarctica/Troll'), ('FOO0BAR,J1/0,J1/1'), ('FOO5BAR,M3.2.0/2,M11.1.0/2'), ('XXX-3YYY-5,M3.5.0/-1,M10.5.0/25')) z(z), generate_series(0, 2000) g group by z order by z
+select z, md5(string_agg(extract(epoch from timezone(z, timestamp '1880-01-01' + g * interval '9 days 07:31'))::text, ',' order by g)), md5(string_agg(timezone(z, timestamptz '1880-01-01 00:00+00' + g * interval '9 days 07:31')::text, ',' order by g)) from (values ('America/New_York'), ('Europe/Dublin'), ('Australia/Lord_Howe'), ('Africa/Casablanca'), ('Asia/Tehran'), ('Pacific/Apia'), ('Europe/Moscow'), ('America/Sao_Paulo'), ('FOO5BAR,M3.2.0/2,M11.1.0/2'), ('XXX-3YYY-5,M10.5.0/25,M3.5.0/-1'), ('AAA5BBB,0/0,J365/25'), ('AAA5BBB,J1/0,J365/0')) z(z), generate_series(0, 12000) g group by z order by z
+select string_agg(extract(epoch from timezone(z, t + g * interval '30 min'))::text || ' ' || timezone(z, (t + g * interval '30 min') at time zone 'UTC'), ',' order by z, t, g) from unnest(array['MSK', 'EEST', 'YEKT', 'IRKT']) z, unnest(array[timestamp '2011-03-26 12:00', '2014-10-25 12:00', '1988-01-01', '1991-03-30 12:00']) t, generate_series(0, 60) g
+select timezone('IRKT', timestamptz '2014-10-25 19:00+00'), timezone('IRKT', timestamptz '2014-10-25 15:30+00'), timezone('IRKT', timestamptz '2014-10-26 19:00+00')
+select timezone('AAA5BBB,0/0,J365/26', timestamp '2024-01-01 12:00') at time zone 'UTC', timezone('AAA5BBB,0/0,J365/25', timestamp '2024-01-01 12:00') at time zone 'UTC', timezone('AAA5BBB,0/0,J365/24:59:59', timestamp '2024-01-01 12:00') at time zone 'UTC'
+select to_char(interval '-10 years', 'Y YY YYY YYYY Y,YYY'), to_char(interval '-100 years', 'YY YYY'), to_char(interval '-1001 years', 'Y YY YYY'), to_char(interval '10 years', 'Y YY')
+select to_date('2024 abcd', 'FXYYYYMMDD')
+select to_date('2024 abcd', 'YYYYMMDD')
+select to_date('202401cd', 'FXYYYYMMDD')
+select to_date('2024a1cd', 'FXYYYYMMDD')
+select "interval"(interval '1 day 1.5 s', 0)
+select "interval"(interval '1 day 1.5 s', 65535)
+select "interval"(interval '1 day 1.5 s', -5), "interval"(interval 'infinity', 0)
+select timestamp 'x' from generate_series(1, 0)
+select date_trunc('day', now(), 'Nowhere'), timestamp '2024-01-01x'

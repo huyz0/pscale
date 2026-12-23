@@ -8,8 +8,10 @@ use super::*;
 use crate::batch::{Batch, Column, Sel};
 use crate::eval::eval;
 use crate::expr::Expr;
+use crate::scalar::Style;
 use crate::scalar::eval::eval_row;
 use crate::scalar::session::{Host, Session};
+use crate::scalar::tz::Zone;
 use crate::testgen::call;
 use crate::types::SqlType;
 
@@ -187,6 +189,31 @@ fn a_batch_reads_settings() {
 }
 
 #[test]
+fn a_setting_is_set_to_what_is_asked() {
+    let s = session_at(|| NOW).with_host(Box::new(Fake::default()));
+    let t = |v: &str| Datum::Text(v.into());
+    let set = |args: [Datum; 3]| {
+        let kinds = [TypeKind::Text, TypeKind::Text, TypeKind::Bool];
+        let e = call(
+            "set_config",
+            &kinds,
+            vec![Expr::Column(0), Expr::Column(1), Expr::Column(2)],
+        );
+        eval_row(&e, &args, &env(&s))
+    };
+    let (yes, no) = (Datum::Bool(true), Datum::Bool(false));
+    let now = set([t("a.b"), t("c"), yes.clone()]);
+    assert_eq!(now, Ok(t("a.b=Some(\"c\") true")));
+    assert_eq!(set([t("a"), Datum::Null, no]), Ok(t("a=None false")));
+    assert_eq!(
+        set([t("a"), t(""), Datum::Null]),
+        Ok(t("a=Some(\"\") false"))
+    );
+    let e = set([Datum::Null, t("c"), yes]).unwrap_err();
+    assert_eq!(e.state, SqlState::NullValueNotAllowed);
+}
+
+#[test]
 fn a_server_is_asked_and_there_must_be_one() {
     let alone = session_at(|| NOW);
     let s = session_at(|| NOW).with_host(Box::new(Fake::default()));
@@ -244,4 +271,83 @@ fn the_ends_of_time_are_endlessly_far() {
 fn all_random_bytes_are_in_a_uuid() {
     let id = stamped(0, &[1, 2, 3, 4, 5, 6, 7, 8]);
     assert_eq!(id as u64, 2 << 62 | 0x0102_0304_0506_0708 >> 2);
+}
+
+#[test]
+fn the_clock_and_the_dice_answer_as_in_postgres() {
+    let s = session_at(|| NOW);
+    let ask = |name: &str, kinds: &[TypeKind], args: Vec<Expr>| {
+        eval_row(&call(name, kinds, args), &[], &env(&s))
+    };
+    let float = |v| vec![Expr::lit(Datum::Float8(v))];
+    let random = || ask("random", &[], vec![]).unwrap();
+    assert_eq!(
+        ask("setseed", &[TypeKind::Float8], float(-0.5)),
+        Ok(Datum::Text("".into()))
+    );
+    assert_eq!(random(), Datum::Float8(0.600_558_219_829_580_5));
+    assert_ne!(random(), Datum::Float8(0.600_558_219_829_580_5));
+    for (seed, shown) in [(-1.5, "-1.5"), (f64::NAN, "NaN")] {
+        let e = ask("setseed", &[TypeKind::Float8], float(seed)).unwrap_err();
+        let message = format!("setseed parameter {shown} is out of allowed range [-1,1]");
+        assert_eq!(e.message, message);
+    }
+    let now = ask("timeofday", &[], vec![]).unwrap();
+    assert_eq!(
+        now,
+        Datum::Text("Thu Feb 29 00:00:00.123456 2024 GMT".into())
+    );
+    let (mut ones, mut zeros) = (0, u128::MAX);
+    for _ in 0..200 {
+        let Ok(Datum::Uuid(id)) = ask("gen_random_uuid", &[], vec![]) else {
+            panic!("not a uuid");
+        };
+        let id = u128::from_be_bytes(id);
+        (ones, zeros) = (ones | id, zeros & id);
+    }
+    // Every bit is drawn but those of the version, 4, and of the variant, 10.
+    let fixed = 0xF << 76 | 0b11 << 62;
+    assert_eq!(ones, !fixed | 4 << 76 | 0b10 << 62);
+    assert_eq!(zeros, 4 << 76 | 0b10 << 62);
+}
+
+/// Every byte of the seed counts: sessions whose seeds differ in one draw other numbers.
+#[test]
+fn every_byte_of_a_seed_counts() {
+    struct Given([u8; 16]);
+    impl pscale_crypto::SecureRandom for Given {
+        fn fill(&mut self, out: &mut [u8]) -> Result<(), pscale_crypto::CryptoError> {
+            out.copy_from_slice(&self.0);
+            Ok(())
+        }
+    }
+    let first = |seed| {
+        let s = Session::new(Box::new(|| NOW), Box::new(Given(seed)));
+        s.draw(|p| Ok((p.next(), p.next()))).unwrap()
+    };
+    let seed: [u8; 16] = std::array::from_fn(|i| i as u8 + 1);
+    let mut seen = vec![first(seed)];
+    for i in 0..16 {
+        let mut other = seed;
+        other[i] ^= 0x40;
+        let n = first(other);
+        assert!(!seen.contains(&n), "byte {i}");
+        seen.push(n);
+    }
+}
+
+#[test]
+fn the_time_of_day_is_that_of_the_sessions_zone() {
+    let s = session_at(|| NOW);
+    let style = Style {
+        zone: Zone::named(b"America/New_York").unwrap(),
+        ..Style::DEFAULT
+    };
+    let env = Env {
+        style: &style,
+        ..env(&s)
+    };
+    let now = eval_row(&call("timeofday", &[], vec![]), &[], &env).unwrap();
+    let there = "Wed Feb 28 19:00:00.123456 2024 EST";
+    assert_eq!(now, Datum::Text(there.into()));
 }

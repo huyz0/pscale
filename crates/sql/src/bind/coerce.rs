@@ -2,10 +2,12 @@
 //! Postgres's parser does, with the same failures.
 
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{CastKind, Expr};
+use crate::ir::{CastKind, Expr, Value};
 use crate::pgcat::pg;
 use crate::resolve::{Ctx, Path, coercion_path};
-use crate::types::{BIT, BOOL, INT4, INT8, SqlType, UNKNOWN, element_type, type_name};
+use crate::types::{
+    BIT, BOOL, FLOAT4, FLOAT8, INT4, INT8, NUMERIC, SqlType, UNKNOWN, element_type, type_name,
+};
 
 use super::Binder;
 
@@ -34,6 +36,20 @@ impl Binder<'_> {
                     ty: base,
                     kind: CastKind::Io,
                 },
+            }
+        } else if let Expr::Const {
+            value: value @ Value::Numeric(_),
+            ty,
+            slot,
+        } = &e
+            && (ty.oid, ty.typmod) == (NUMERIC, -1)
+            && matches!(target.oid, FLOAT4 | FLOAT8)
+        {
+            // The digits are read as the float: a `numeric` between need not hold them.
+            Expr::Const {
+                value: value.clone(),
+                ty: base,
+                slot: *slot,
             }
         } else {
             let Some(path) = coercion_path(source.oid, target.oid, ctx) else {

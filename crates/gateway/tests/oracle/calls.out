@@ -596,3 +596,57 @@ columns ?column?:23:4:-1:0
 row 1
 done SELECT 1
 ready I
+> select percentile_cont(1.23456789012) within group (order by x) from (values (1::float8)) v(x)
+columns percentile_cont:701:8:-1:0
+error | S ERROR | C 22003 | M percentile value 1.23457 is not between 0 and 1
+ready I
+> select percentile_disc(array[0.5, -1234567.891]::float8[]) within group (order by x) from (values (1::float8)) v(x)
+columns percentile_disc:1022:-1:-1:0
+error | S ERROR | C 22003 | M percentile value -1.23457e+06 is not between 0 and 1
+ready I
+> select any_value(x::json), any_value(x::jsonpath), any_value(array[x::json]) from (values (1, '1'), (1, '2'), (2, null), (2, '3'), (2, '4')) v(g, x) group by g order by g
+columns any_value:114:-1:-1:0 any_value:4072:-1:-1:0 any_value:199:-1:-1:0
+row 1 | 1 | {1}
+row 3 | 3 | {NULL}
+done SELECT 2
+ready I
+> select any_value(x::jsonb), any_value(array[x::jsonb]) from (values (1, '1'), (1, '2'), (2, null), (2, '{"b": 3, "a": 1}'), (2, '4')) v(g, x) group by g order by g
+columns any_value:3802:-1:-1:0 any_value:3807:-1:-1:0
+row 1 | {1}
+row {"a": 1, "b": 3} | {NULL}
+done SELECT 2
+ready I
+> select any_value(distinct x::jsonb) from (values ('1'), ('1')) v(x)
+columns any_value:3802:-1:-1:0
+row 1
+done SELECT 1
+ready I
+> select any_value(distinct x::json) from (values ('1'), ('1')) v(x)
+error | S ERROR | C 42883 | M could not identify an equality operator for type json | P 27
+ready I
+> select any_value(null::json), any_value(null::jsonb), any_value(null::jsonpath)
+columns any_value:114:-1:-1:0 any_value:3802:-1:-1:0 any_value:4072:-1:-1:0
+row null | null | null
+done SELECT 1
+ready I
+> select date_part(repeat('é', 40), timestamp '2024-01-01')
+error | S ERROR | C 22023 | M unit "ééééééééééééééééééééééééééééééé" not recognized for type timestamp without time zone
+ready I
+> select date_part('a' || repeat('é', 40), timestamp '2024-01-01')
+error | S ERROR | C 22023 | M unit "aééééééééééééééééééééééééééééééé" not recognized for type timestamp without time zone
+ready I
+> select extract(epoch from interval '1' year), date_trunc(repeat('ж', 60), interval '1 day')
+error | S ERROR | C 22023 | M unit "жжжжжжжжжжжжжжжжжжжжжжжжжжжжжжж" not recognized for type interval
+ready I
+> select lpad('x', 300000000, 'x')
+error | S ERROR | C 54000 | M requested length too large
+ready I
+> select rpad('é', 268435455, 'x')
+error | S ERROR | C 54000 | M requested length too large
+ready I
+> select array_fill(true, array[134217728])
+error | S ERROR | C 54000 | M array size exceeds the maximum allowed (134217727)
+ready I
+> select array_fill(true, array[2, 67108864])
+error | S ERROR | C 54000 | M array size exceeds the maximum allowed (134217727)
+ready I

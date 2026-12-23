@@ -215,7 +215,7 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         (_, TypeKind::Float8) => Datum::Float8(match d {
             Datum::Float4(x) => f64::from(*x),
             Datum::Float8(x) => *x,
-            Datum::Numeric(n) => numeric::to_f64(*n),
+            Datum::Numeric(n) => to_float8(*n)?,
             _ => int_value(d).unwrap_or_else(|| panic!("cast of {d:?} to {to}")) as f64,
         }),
         (_, TypeKind::Numeric) => {
@@ -247,6 +247,15 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         _ => return Err(ExecError::unsupported(format!("cast of {d:?} to {to}"))),
     };
     Ok(out)
+}
+
+/// `numeric_float8`: [`numeric::to_f64`], and `22003` for a value too near zero for a double.
+pub(crate) fn to_float8(n: Numeric) -> Result<f64> {
+    let v = numeric::to_f64(n);
+    if v == 0.0 && n.mantissa != 0 {
+        return text::parse_float8(&n.to_string());
+    }
+    Ok(v)
 }
 
 /// `dtof`: the nearest `real`, `22003` when a finite value overflows or a

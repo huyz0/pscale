@@ -88,3 +88,59 @@ pub(super) fn abbrevs(
     *at += n;
     Ok(n)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// All rows of `fill`, a few at a time.
+    fn rows(
+        fill: impl Fn(&mut usize, &mut [Column], usize, &Env<'_>) -> Result<usize>,
+        types: &[(&str, SqlType)],
+        now: i64,
+    ) -> Vec<Vec<Datum>> {
+        let env = Env {
+            now: Some(now),
+            ..Env::default()
+        };
+        let column = |(_, ty): &(&str, SqlType)| Column::with_capacity(*ty, 8).unwrap();
+        let mut out: Vec<Column> = types.iter().map(column).collect();
+        let mut at = 0;
+        for _ in 0..1000 {
+            let before = at;
+            let n = fill(&mut at, &mut out, 7, &env).unwrap();
+            assert_eq!(at, before + n);
+            if n == 0 {
+                break;
+            }
+        }
+        (0..at)
+            .map(|i| out.iter().map(|c| c.datum(i)).collect())
+            .collect()
+    }
+
+    /// Each is given once, as its clocks stand at the time asked about.
+    #[test]
+    fn zones_are_as_their_clocks_stand() {
+        // 2024-02-29 and half a year later.
+        const WINTER: i64 = 762_480_000_123_456;
+        const SUMMER: i64 = WINTER + 183 * 86_400_000_000;
+        for (now, hours, dst, abbrev) in [(WINTER, -5, false, "EST"), (SUMMER, -4, true, "EDT")] {
+            let names = rows(names, &NAMES, now);
+            let text = |s: &str| Datum::Text(s.into());
+            let is = |r: &&Vec<Datum>| r[0] == text("America/New_York");
+            let found: Vec<_> = names.iter().filter(is).collect();
+            let row = vec![
+                text("America/New_York"),
+                text(abbrev),
+                offset(hours * 3600),
+                Datum::Bool(dst),
+            ];
+            assert_eq!(found, [&row]);
+            assert_eq!(names.len(), Zone::names().count());
+            let abbrevs = rows(abbrevs, &ABBREVS, now);
+            assert_eq!(abbrevs.len(), zone_abbrevs(unix_seconds(now)).count());
+        }
+        assert!(names(&mut 0, &mut [], 1, &Env::default()).is_err());
+    }
+}

@@ -436,6 +436,24 @@ pub(super) fn widen(e: X, from: SqlType, kind: TypeKind) -> SqlResult<X> {
     })
 }
 
+/// The digits of a `numeric` literal as a float, which its value rounded once is. `None` for what
+/// a `numeric` must read first: another spelling, a zero's sign, and what a float cannot hold.
+fn float(s: &str, kind: TypeKind) -> Option<Datum> {
+    let plain = s.contains('_').then(|| s.replace('_', ""));
+    let s = plain.as_deref().unwrap_or(s);
+    match kind {
+        TypeKind::Float8 => {
+            let v: f64 = s.parse().ok()?;
+            (v.is_finite() && v != 0.0).then_some(Datum::Float8(v))
+        }
+        TypeKind::Float4 => {
+            let v: f32 = s.parse().ok()?;
+            (v.is_finite() && v != 0.0).then_some(Datum::Float4(v))
+        }
+        _ => None,
+    }
+}
+
 /// A bound literal as the executor's: a string of a non-text type is cast from text, so
 /// its conversion error is raised when the plan is folded.
 pub(crate) fn literal(value: &Value, t: SqlType) -> SqlResult<X> {
@@ -461,6 +479,10 @@ pub(crate) fn literal(value: &Value, t: SqlType) -> SqlResult<X> {
                 Some(value) => X::Literal { value, ty: xt },
                 None => text(&i.to_string()).cast(xt),
             }
+        }
+        Value::Numeric(s) if let Some(value) = float(s, xt.kind) => X::Literal { value, ty: xt },
+        Value::Numeric(s) if matches!(xt.kind, TypeKind::Float4 | TypeKind::Float8) => {
+            text(s).cast(XType::of(TypeKind::Numeric)).cast(xt)
         }
         Value::Numeric(s) | Value::Str(s) => {
             if matches!(xt.kind, TypeKind::Text) && xt.typmod < 0 {
