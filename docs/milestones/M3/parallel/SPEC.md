@@ -27,7 +27,7 @@ run on the query's thread and on any idle core of its node. Decision OQ-70 has t
   are sorted, their order is cut into ranges of about as many, and these are merged from all chunks (`ops::ranges`). A row's
   number is its last key, so a range ends anywhere: no step takes more than five chunks' rows, however many share a key.
   The query's thread chooses the cuts alone: past 256 chunks (4 million rows) that grows with their square.
-- **Join builds:** a right side of 131,072 rows or more, or half as many beside idle cores, is put into its hash slots in
+- **Join builds:** a right side of 131,072 rows or more, or half as many beside idle cores, is put (with helpers on) into its hash slots in
   such steps: chunks of rows are hashed and dealt to parts of the slots, then each part places its rows (`join::slots`).
   There are at most 256 parts, so past 4 million rows a part outgrows the cache, and rows of one hash are one part's.
   Reading that side stays with the query's thread, and with the helpers of its scan.

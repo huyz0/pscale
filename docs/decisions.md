@@ -3232,8 +3232,9 @@ is busy? Chosen by Huy: build it, and show no meaningful loss under load before 
   their order merged from all chunks. The row's number is the last key, so a range ends anywhere and no step is long, also
   where all rows share a first key. The order is one thread's, ties included. It holds no lock of the store.
 - **A join's right side is put into its slots in steps, too:** rows are dealt by hash to parts of the slots that fit a core's
-  cache, then each part is filled. From 131,072 rows on that is faster for one thread as well, and done wherever the budget has room.
-  On a busy node it gains nothing ([measurements](milestones/M3/parallel/measurements.md)).
+  cache, then each part is filled. From 131,072 rows on that is faster for one thread as well, so it is done
+  without an idle core, too, where the budget has room; with helpers off, slots are filled the old way. On a busy node the
+  long join loses 2 to 4% by it and short statements nothing ([measurements](milestones/M3/parallel/measurements.md)).
 - **A reader lets a writer in.** Scans share the store's lock; one that sees someone wait for it alone ends its
   chunk after at most 32 rows. This helps short statements beside any scan, with helpers or without.
 

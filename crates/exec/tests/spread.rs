@@ -30,6 +30,21 @@ impl Crew for Asked {
     fn dismiss(&self, _: &Arc<dyn Help>) {}
 }
 
+/// No idle core.
+struct Busy;
+
+impl Crew for Busy {
+    fn idle(&self) -> usize {
+        0
+    }
+
+    fn call(&self, _: &Arc<dyn Help>, _: usize) {
+        panic!("nobody can come");
+    }
+
+    fn dismiss(&self, _: &Arc<dyn Help>) {}
+}
+
 /// `t(i int, g int)`, `i` counting its rows, and `u` with a few of them.
 fn tables(rows_of_t: i32) -> (Arc<MemSource>, TableRef, TableRef) {
     let named = |id, name: &str| TableRef {
@@ -322,8 +337,8 @@ fn a_long_build_has_helpers_of_its_own() {
         };
         let alone = query_answer(q.clone(), &src, None, 1 << 30);
         assert!(alone.1.is_none() && alone.0.len() >= 50);
-        // Nobody may help: the same way, by one thread.
-        let nobody = Helpers::new(Arc::<Asked>::default() as _, 0);
+        // No core is idle: the same way, by one thread.
+        let nobody = Helpers::new(Arc::new(Busy) as _, 3);
         assert!(query_answer(q.clone(), &src, Some(nobody), 1 << 30) == alone);
         for (budget, has) in budgets {
             let turns = (0..6).map(|seed| {

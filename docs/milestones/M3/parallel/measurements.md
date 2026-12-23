@@ -74,7 +74,8 @@ The slots of a right side by one thread, scattered `int8` keys, milliseconds (me
 | 1,000,000 | 33.7 | 20.9 |
 | 3,000,000 | 129 | 66 |
 
-Joins of a table of a million rows with itself through `psql`, medians of twelve in milliseconds; "main" is the server before:
+Joins of a table of a million rows with itself through `psql`, medians of twelve in milliseconds; "main" is the server before.
+"Alone" is with helpers off, where the code is the same and differences are noise:
 
 | Join on | main, alone | alone | main, 3 helpers | 3 helpers |
 |---|---|---|---|---|
