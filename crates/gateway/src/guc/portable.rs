@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{Derived, Gucs, Values, find};
+use super::{Derived, Gucs, Saved, Values, find};
 
 /// Bytes that [`Gucs::export`] did not write.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -23,23 +23,24 @@ fn take<'a>(from: &mut &'a [u8]) -> Result<&'a str, Malformed> {
 
 impl Gucs {
     /// Writes what differs from what the session began with, if that has changed since the last
-    /// call. To be called outside a transaction, which could undo a change.
-    pub(crate) fn export(&mut self, to: &mut Vec<u8>) -> bool {
+    /// call. In a transaction, which may undo a change, those `before` it.
+    pub(crate) fn export(&mut self, before: Option<&Saved>, to: &mut Vec<u8>) -> bool {
         let last = self.exported.as_ref().unwrap_or(&self.base);
-        if Arc::ptr_eq(last, &self.now) {
+        let now = before.map_or(&self.now, |b| &b.now);
+        if Arc::ptr_eq(last, now) {
             return false;
         }
-        for (i, text) in self.now.text.iter().enumerate() {
+        for (i, text) in now.text.iter().enumerate() {
             if *text != self.base.text[i] {
                 put(to, super::SETTINGS[i].name);
                 put(to, text);
             }
         }
-        for (name, value) in &self.now.custom {
+        for (name, value) in &now.custom {
             put(to, name);
             put(to, value);
         }
-        self.exported = Some(Arc::clone(&self.now));
+        self.exported = Some(Arc::clone(now));
         true
     }
 
@@ -89,13 +90,13 @@ mod tests {
     #[test]
     fn settings_go_along_and_are_reset_to_what_they_began_with() {
         let (mut a, mut out) = (began(), Vec::new());
-        assert!(!a.export(&mut out));
+        assert!(!a.export(None, &mut out));
         set(&mut a, "application_name", &["new"]);
         set(&mut a, "search_path", &["x y", "$user"]);
         set(&mut a, "statement_timeout", &["7s"]);
         set(&mut a, "my.own", &["é"]);
-        assert!(a.export(&mut out));
-        assert!(!a.export(&mut out));
+        assert!(a.export(None, &mut out));
+        assert!(!a.export(None, &mut out));
         let mut b = began();
         b.import(&out, false).unwrap();
         assert_eq!(all(&b), all(&a));
@@ -104,11 +105,11 @@ mod tests {
         assert_eq!(b.get().bind.search_path, ["x y", "ann"]);
         // The client knows them, and the node that holds it.
         b.report_changes(&mut |name, _| panic!("{name} told twice"));
-        assert!(!b.export(&mut out));
+        assert!(!b.export(None, &mut out));
         b.reset_all();
         assert_eq!(b.show("application_name").unwrap().1, "psql");
         out.clear();
-        assert!(b.export(&mut out));
+        assert!(b.export(None, &mut out));
         assert_eq!(out, b"");
     }
 
@@ -131,7 +132,7 @@ mod tests {
     fn a_part_of_them_is_refused() {
         let (mut a, mut out) = (began(), Vec::new());
         set(&mut a, "statement_timeout", &["7s"]);
-        a.export(&mut out);
+        a.export(None, &mut out);
         for n in 1..out.len() {
             assert_eq!(began().import(&out[..n], false), Err(Malformed), "{n}");
         }

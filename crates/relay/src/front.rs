@@ -1,7 +1,7 @@
 //! The side that holds the client.
 
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -317,7 +317,6 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             channel,
             track: Mutex::new(Track::resumed(c.skip)),
             stop: Notify::new(),
-            ended: AtomicBool::new(false),
             idle: AtomicBool::new(c.status == TxStatus::Idle),
         };
         let database = c.startup.database.clone();
@@ -340,7 +339,6 @@ impl<S: Service, N: Nodes> Relay<S, N> {
                 c.input = rest;
                 c.stopped();
             }
-            End::Lost if link.ended.load(Relaxed) => return Ok((Next::Over, true)),
             End::Lost => {
                 let mut out = Out::default();
                 let told = match c.status {

@@ -369,8 +369,9 @@ pub trait Session: Send {
         true
     }
 
-    /// Writes the settings to `to` if they changed since the last call and no transaction is open
-    /// that may undo them; true if it did. Asked before each `ReadyForQuery` of a movable session.
+    /// Writes the settings to `to` if they changed since the last call; true if it did. In a block
+    /// they are those that its rollback would leave. Asked before each `ReadyForQuery` of a movable
+    /// session.
     fn export(&mut self, to: &mut Vec<u8>) -> bool {
         let _ = to;
         false
@@ -383,8 +384,7 @@ pub trait Session: Send {
     }
 
     /// Goes on as a session that began elsewhere: with the settings it exported last, and in the
-    /// block that `block` says, whose modes were `modes`. The client was told of the settings, and
-    /// if the block is lost perhaps of others.
+    /// block that `block` says, of `modes`. If that is lost the client may know other settings.
     fn resume(&mut self, settings: &[u8], block: Block, modes: u8) -> Result<(), PgError> {
         let _ = (settings, block, modes);
         Ok(())

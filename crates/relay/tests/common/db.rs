@@ -154,7 +154,7 @@ impl Work {
             }
             "mode" => tag = format!("MODE {}", self.mode),
             "commit" | "rollback" => {
-                self.block = Block::None;
+                (self.block, self.single) = (Block::None, false);
                 self.set(TxStatus::Idle);
             }
             "set" => {

@@ -339,8 +339,15 @@ fn a_block_moves_after_it_was_told_and_without_portals() {
     let lead = |serves| db.facts().serves = serves;
     let extended = |sql| [parse("", sql), bind(""), execute()].concat();
     let mut c = begun(&db, None);
-    // Its portal is still there.
+    // A portal that ran is nothing to keep, as drivers leave it that begin like this.
     run(&db, &mut c, &[extended("begin"), sync()].concat());
+    lead(false);
+    assert_eq!(run(&db, &mut c, &query("x")).0, Flow::Moved);
+    // One that did not is still there.
+    lead(true);
+    let mut c = begun(&db, None);
+    run(&db, &mut c, &query("begin"));
+    run(&db, &mut c, &[parse("", "x"), bind(""), sync()].concat());
     lead(false);
     assert_eq!(run(&db, &mut c, &query("x")).0, Flow::Continue);
     let (flow, to) = run(&db, &mut c, &query("x"));
@@ -355,6 +362,14 @@ fn a_block_moves_after_it_was_told_and_without_portals() {
     );
     lead(false);
     assert_eq!(run(&db, &mut c, &extended("x")).0, Flow::Continue);
+    // Nor of its end.
+    lead(true);
+    let mut c = begun(&db, None);
+    run(&db, &mut c, &query("begin"));
+    run(&db, &mut c, &extended("commit"));
+    lead(false);
+    assert_eq!(run(&db, &mut c, &sync()).0, Flow::Continue);
+    assert_eq!(run(&db, &mut c, &sync()).0, Flow::Moved);
     // Here it has, with the block's modes.
     lead(true);
     let mut c = begun(&db, None);

@@ -92,6 +92,8 @@ pub(crate) struct Slot<S: Service> {
     pub(crate) codes: Vec<i16>,
     /// The same codes resolved, an unknown code read as text.
     pub(crate) formats: Vec<Format>,
+    /// It ran to its end.
+    pub(crate) ran: bool,
     /// The first unknown code, which fails `Execute` as `printtup` does.
     pub(crate) bad_code: Option<i16>,
 }

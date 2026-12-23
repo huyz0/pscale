@@ -242,6 +242,12 @@ fn a_movable_session_loses_its_transaction_and_hands_over_the_rest() {
             "begin isolation level serializable read only",
         )
         .await;
+        let mut kept = begun(&mut w, &g, None).await;
+        let (mut kept_along, sets) = (Portable::default(), "begin; set my.own = 1");
+        for sql in [sets, "commit and chain", "set my.own = 2"] {
+            let noted = said(&mut w, &g, &mut kept, sql).await.1;
+            kept_along.apply(&noted).unwrap();
+        }
         let mut chained = begun(&mut w, &g, None).await;
         let begin = "begin isolation level repeatable read read only; select a from t";
         query(&mut w, &g, &mut chained, begin).await.unwrap();
@@ -274,6 +280,18 @@ fn a_movable_session_loses_its_transaction_and_hands_over_the_rest() {
                 assert_eq!(r.unwrap(), [value], "{block:?}");
             }
         }
+        // What was committed goes along though the session was never idle since; no more does.
+        for (block, first) in [(Block::Begun, "select 1"), (Block::Lost, "rollback")] {
+            let resume = Resume {
+                portable: kept_along.clone(),
+                block,
+                skip: false,
+            };
+            let mut c = begun(&mut w, &next, Some(resume)).await;
+            query(&mut w, &next, &mut c, first).await.expect(first);
+            let r = query(&mut w, &next, &mut c, "show my.own").await;
+            assert_eq!(r.unwrap(), ["1"], "{block:?}");
+        }
         for (mut c, then) in open {
             let e = query(&mut w, &g, &mut c, then).await;
             let e = e.expect_err(then);
@@ -295,6 +313,7 @@ fn a_movable_session_loses_its_transaction_and_hands_over_the_rest() {
             (Block::Lost, "commit", Some("40001")),
             (Block::Lost, "rollback to s", Some("40001")),
             (Block::Failed, "select 1", Some("25P02")),
+            (Block::Failed, "rollback to s", Some("40001")),
             (Block::Failed, "commit", None),
         ] {
             let resume = Resume {

@@ -58,6 +58,11 @@ pub struct Cluster {
 impl Cluster {
     /// Nodes 1, 2 and 3; `leader` serves the database.
     pub async fn new(leader: NodeId) -> Self {
+        Self::with(leader, Settings::default().message_budget).await
+    }
+
+    /// The same; each has `message_budget` bytes for large messages.
+    pub async fn with(leader: NodeId, message_budget: usize) -> Self {
         let (world, pipes) = (World::default(), Pipes::default());
         world.lead(leader);
         let (mut relays, mut networks) = (Vec::new(), Vec::new());
@@ -74,7 +79,7 @@ impl Cluster {
             };
             let settings = Settings {
                 wait: Duration::from_secs(5),
-                ..Settings::default()
+                message_budget,
             };
             let relay = Relay::new(node, vec![3, 1, 2], Arc::new(db), ways, settings);
             let relay = Arc::new(relay);

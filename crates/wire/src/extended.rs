@@ -322,6 +322,7 @@ impl<S: Service> Connection<S> {
             codes,
             formats,
             bad_code,
+            ran: false,
         };
         if portal.is_empty() {
             self.unnamed_portal = Some(slot);
@@ -441,6 +442,7 @@ impl<S: Service> Connection<S> {
                         out.clear();
                     }
                     if progress == Progress::Done {
+                        slot.ran = true;
                         break Ok(());
                     }
                 }

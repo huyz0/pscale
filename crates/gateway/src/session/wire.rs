@@ -84,7 +84,7 @@ impl pscale_wire::Session for Session {
     }
 
     fn export(&mut self, to: &mut Vec<u8>) -> bool {
-        self.block.is_idle() && self.gucs.export(to)
+        self.gucs.export(self.block.before(), to)
     }
 
     fn modes(&self) -> u8 {

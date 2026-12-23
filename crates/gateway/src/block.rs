@@ -10,13 +10,14 @@ use pscale_exec::memory::Reservation;
 use pscale_sql::utility::{Level, Mode};
 use pscale_store::{Ended, Txn};
 use pscale_txn::Isolation;
-use pscale_wire::{Block as Resumed, PgError, Severity, TxStatus, moved};
+use pscale_wire::{PgError, Severity, TxStatus, moved};
 
 use crate::error::{Result, fail};
 use crate::guc::{Gucs, Saved};
 
 mod begin;
 mod modes;
+mod moved;
 
 use modes::isolation;
 pub(crate) use modes::{Modes, level_name};
@@ -69,8 +70,10 @@ pub(crate) struct Block {
     /// The transaction's first count, and the ranges that `ROLLBACK TO` undid.
     first: u64,
     undone: Vec<(u64, u64)>,
-    /// Its transaction was lost with the node that ran it, and the client has not been told.
+    /// Its transaction was lost with the node that ran it.
     gone: bool,
+    /// And the client has not been told.
+    untold: bool,
     /// The range whose portals a failed block has forgotten.
     lost: (u64, u64),
 }
@@ -104,28 +107,9 @@ impl Block {
             first: 0,
             undone: Vec::new(),
             gone: false,
+            untold: false,
             lost: (0, 0),
         }
-    }
-
-    /// Goes on at `now` in the block of a session that ran elsewhere, whose transaction, if there
-    /// was one, is lost.
-    pub(crate) fn resume(&mut self, block: Resumed, modes: u8, gucs: &Gucs, now: i64) {
-        let state = match block {
-            Resumed::None => return,
-            Resumed::Begun | Resumed::Lost => State::Block,
-            Resumed::Failed => State::Failed,
-        };
-        self.start(state, Modes::read(modes), gucs, now);
-        self.gone = block == Resumed::Lost;
-    }
-
-    /// Fails if the client is still to hear that its transaction is lost.
-    fn check_gone(&self) -> Result<()> {
-        if !self.gone {
-            return Ok(());
-        }
-        Err(moved().into())
     }
 
     pub(crate) fn status(&self) -> TxStatus {
@@ -133,22 +117,6 @@ impl Block {
             State::Idle | State::Single | State::Implicit => TxStatus::Idle,
             State::Block => TxStatus::InBlock,
             State::Failed => TxStatus::Failed,
-        }
-    }
-
-    pub(crate) fn is_idle(&self) -> bool {
-        self.state == State::Idle
-    }
-
-    /// Whether its modes are all there is of it: no transaction, or a block that has only begun.
-    pub(crate) fn is_bare(&self, gucs: &Gucs) -> bool {
-        let unchanged = || self.before.as_ref().is_some_and(|b| gucs.is_at(b));
-        match self.state {
-            State::Idle => true,
-            State::Block => {
-                self.txn.is_none() && !self.gone && self.savepoints.is_empty() && unchanged()
-            }
-            State::Single | State::Implicit | State::Failed => false,
         }
     }
 
@@ -183,7 +151,7 @@ impl Block {
 
     /// Refuses a statement in a failed block.
     pub(crate) fn check_failed(&self) -> Result<()> {
-        self.check_gone()?;
+        self.check_told()?;
         if self.state != State::Failed {
             return Ok(());
         }
@@ -302,7 +270,8 @@ impl Block {
 
     /// Ends the transaction, its settings kept or undone.
     fn leave(&mut self, gucs: &mut Gucs, kept: bool) {
-        (self.state, self.gone) = (State::Idle, false);
+        self.state = State::Idle;
+        (self.gone, self.untold) = (false, false);
         self.txn = None;
         self.catalog = TxnCatalog::default();
         self.savepoints.clear();
@@ -361,7 +330,7 @@ impl Block {
             }
             return Ok((commit, Some(no_transaction())));
         }
-        if commit && self.gone {
+        if commit && self.untold {
             self.roll_back(gucs);
             return Err(moved().into());
         }
@@ -428,7 +397,10 @@ impl Block {
 
     pub(crate) fn rollback_to(&mut self, name: &str, gucs: &mut Gucs) -> Result<()> {
         self.in_block("ROLLBACK TO SAVEPOINT")?;
-        self.check_gone()?;
+        if self.gone {
+            // The savepoint is, too, and trying again may help.
+            return Err(moved().into());
+        }
         let i = self.find(name)?;
         if let (Some(t), Some(h)) = (&self.txn, self.savepoints[i].handle) {
             t.rollback_to(h)?;
@@ -460,7 +432,7 @@ impl Block {
             State::Single | State::Implicit => self.roll_back(gucs),
             State::Failed => {}
             State::Block => {
-                (self.state, self.gone) = (State::Failed, false);
+                (self.state, self.untold) = (State::Failed, false);
                 let from = self.savepoints.last().map_or(self.first, |s| s.mark + 1);
                 self.lost = (from, self.clock);
                 if let Some(t) = &self.txn {

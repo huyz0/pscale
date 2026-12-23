@@ -65,10 +65,10 @@ impl<S: Service> Connection<S> {
                 session.resume(&r.portable.settings, r.block, r.portable.modes)?;
                 self.prepared.recall(r.portable.statements);
                 self.skip_until_sync = r.skip;
-                self.at_ready = true;
             }
         }
         self.session = Some(session);
+        self.at_ready = true;
         self.phase = Phase::Ready;
         Ok(())
     }
@@ -92,11 +92,13 @@ impl<S: Service> Connection<S> {
         self.movable
             && !self.skip_until_sync
             && pos < self.input.len()
+            // The client's node knows of settings and of a block what the last `ReadyForQuery` told.
+            && self.at_ready
             && self.session.as_ref().is_some_and(|s| !s.serves())
-            // A block that has only begun goes along, but the client's node knows of no more than
-            // the last `ReadyForQuery` told, nor of portals.
-            && (self.tx_status() == TxStatus::Idle
-                || self.at_ready && self.portals.is_empty() && self.unnamed_portal.is_none())
+            // A portal does not go along with a block that has only begun, but one that ran is no
+            // more use: drivers leave that of their `BEGIN`.
+            && self.portals.is_empty()
+            && self.unnamed_portal.as_ref().is_none_or(|p| p.ran)
     }
 
     /// Forgets statement `name`.
@@ -119,9 +121,9 @@ impl<S: Service> Connection<S> {
             && self.movable
         {
             let to = &mut self.out.state;
-            if status == TxStatus::Idle {
-                Portable::note_settings(to, |to| session.export(to));
-            } else {
+            // Also in a block: the one before it, to which it was chained, may have changed them.
+            Portable::note_settings(to, |to| session.export(to));
+            if status != TxStatus::Idle {
                 Portable::note_modes(to, session.modes());
             }
         }
