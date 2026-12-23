@@ -1,4 +1,4 @@
-//! Reading segments back: each whole, into locked memory.
+//! Reading segments back into locked memory: each whole, or its head.
 
 use futures_util::stream::{self, StreamExt};
 use pscale_blob::{BlobError, Priority};
@@ -11,6 +11,7 @@ use std::task::Poll;
 use crate::directory::PackDirectory;
 use crate::memory::{Kept, Room};
 use crate::pack::{BLOCK, Block, OVERHEAD, Opener, Placed};
+use crate::paged::Pages;
 use crate::{Error, Keyring, Result};
 
 /// The most bytes one GET asks for, and one entry on NVMe holds.
@@ -20,7 +21,7 @@ pub const READ: usize = 8 << 20;
 pub const READS: usize = 16;
 
 /// What an error of the cache is to whoever reads for `db`.
-fn read_error(db: u64, e: BlobError) -> Error {
+pub(crate) fn read_error(db: u64, e: BlobError) -> Error {
     match e {
         BlobError::Revoked => Error::Revoked(db),
         e => Error::Read(Box::new(e)),
@@ -89,13 +90,18 @@ struct Read {
 }
 
 impl Read {
-    /// Those of the segment at `at`.
-    fn of(segment: usize, at: &Placed, cache: &Cache) -> Vec<Read> {
+    /// Those of the segment at `at`, or of its head.
+    fn of(segment: usize, at: &Placed, cache: &Cache, only_head: bool) -> Vec<Read> {
         let object = cache
             .object(at.pack.key(), None, CacheClass::Data)
             .with_priority(Priority::Foreground);
         let blocks: Vec<Block> = at.region.blocks().collect();
-        let reads = blocks.chunks(READ / (BLOCK + OVERHEAD)).map(|blocks| {
+        // A read has a short block only at its end.
+        let (head, paged) = blocks.split_at(at.region.head());
+        let paged = if only_head { &[] } else { paged };
+        let parts = [head, paged].into_iter();
+        let reads = parts.flat_map(|part| part.chunks(READ / (BLOCK + OVERHEAD)));
+        let reads = reads.map(|blocks| {
             let len = blocks.iter().map(|b| b.len).sum();
             let verify = Arc::new(move |raw: &[u8]| intact(raw, len));
             Read {
@@ -121,21 +127,54 @@ pub async fn open(
     room: &Room,
     segments: &[Placed],
 ) -> Result<Vec<PackDirectory>> {
+    open_as(cache, keys, room, None, segments).await
+}
+
+/// As [`open`], but of a segment that has pages its head only: searches fetch the rest into
+/// `pages`.
+pub async fn open_paged(
+    cache: &Cache,
+    keys: &dyn Keyring,
+    pages: &Pages,
+    segments: &[Placed],
+) -> Result<Vec<PackDirectory>> {
+    open_as(cache, keys, pages.room(), Some(pages), segments).await
+}
+
+async fn open_as(
+    cache: &Cache,
+    keys: &dyn Keyring,
+    room: &Room,
+    pages: Option<&Pages>,
+    segments: &[Placed],
+) -> Result<Vec<PackDirectory>> {
     let db = room.db();
     let failed = |e| read_error(db, e);
+    let pages_of = |at: &Placed| pages.filter(|_| at.region.paged > 0);
     let mut spans = Vec::with_capacity(segments.len());
     let mut openers = Vec::with_capacity(segments.len());
+    let mut heads = Vec::with_capacity(segments.len());
     let mut reads = Vec::new();
     for (i, at) in segments.iter().enumerate() {
         at.region.check()?;
         let opener = Opener::new(at.pack, db, at.key_version, keys)?;
         openers.push(opener);
-        let len = usize::try_from(at.region.len);
+        let only_head = pages_of(at).is_some();
+        let len = if only_head {
+            // A block more than it has: see `Pages::directory`.
+            ((at.region.head() + 1) * BLOCK) as u64
+        } else {
+            at.region.plain()
+        };
+        let len = usize::try_from(len);
         let len = len.map_err(|_| Error::TooLarge("a search segment"))?;
         spans.push(room.span(len).map_err(failed)?);
-        reads.extend(Read::of(i, at, cache));
+        // What of a head stays, once more: it is copied into its pages.
+        let stays = if only_head { len } else { 0 };
+        heads.push(room.memory().hold(stays).map_err(failed)?);
+        reads.extend(Read::of(i, at, cache, only_head));
     }
-    let sealed: u64 = segments.iter().map(|at| at.region.stored()).sum();
+    let sealed: u64 = reads.iter().map(|read| u64::from(read.len)).sum();
     let under_way = usize::try_from(sealed).map_or(READ * READS, |n| n.min(READ * READS));
     let _under_way = room.memory().hold(under_way).map_err(failed)?;
 
@@ -171,11 +210,21 @@ pub async fn open(
     }
 
     let mut opened = Vec::with_capacity(segments.len());
-    for (span, at) in opening.spans.into_iter().zip(segments) {
-        let files = at.region.files(span.as_ref())?;
-        opened.push(PackDirectory::read_only(room.clone(), span, files));
+    let Opening { spans, openers, .. } = opening;
+    let of = spans.into_iter().zip(openers).zip(heads);
+    for (((span, opener), held), at) in of.zip(segments) {
+        let contents = at
+            .region
+            .contents(&span.as_ref()[..at.region.len as usize])?;
+        opened.push(match pages_of(at) {
+            Some(pages) => pages.directory(cache, opener, at, span.as_ref(), contents, held)?,
+            None => PackDirectory::read_only(room.clone(), span, contents.files),
+        });
     }
     // What was decrypted before a revocation is not handed out after it.
     room.check().map_err(failed)?;
+    if let Some(pages) = pages {
+        pages.check().map_err(|e| Error::Read(Box::new(e)))?;
+    }
     Ok(opened)
 }

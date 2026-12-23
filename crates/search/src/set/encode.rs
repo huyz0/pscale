@@ -6,7 +6,7 @@
 //!            ‖ indexes: n ‖ index*, ascending ‖ mac: 32 bytes
 //! index   := db ‖ id ‖ build ‖ definition ‖ built_from ‖ horizon ‖ reached: varints ‖ flags: u8
 //!            ‖ start? ‖ end?: bounds ‖ segments: n ‖ segment*
-//! segment := pack: its number above ‖ key_version ‖ offset ‖ len ‖ table ‖ heap: varints
+//! segment := pack: its number above ‖ key_version ‖ offset ‖ len ‖ table ‖ paged ‖ heap: varints
 //! ```
 
 use std::collections::BTreeSet;
@@ -20,7 +20,7 @@ use super::{Index, IndexSet, MAX_SEGMENTS, Segment, State};
 use crate::pack::{PackRef, Placed, Region};
 
 const MAGIC: &[u8; 4] = b"PSIX";
-const FORMAT: u8 = 2;
+const FORMAT: u8 = 3;
 const MAC: usize = 32;
 /// The most bytes a set encodes to: a part of a manifest that every reader takes whole.
 pub const MAX_BYTES: usize = 8 << 20;
@@ -87,6 +87,7 @@ impl IndexSet {
                     s.at.region.offset,
                     s.at.region.len,
                     u64::from(s.at.region.table),
+                    s.at.region.paged,
                     s.heap,
                 ] {
                     put_varint(&mut out, v);
@@ -201,6 +202,7 @@ fn index(c: &mut Cursor<'_>, packs: &[PackRef], used: &mut BTreeSet<usize>) -> R
             offset: c.varint()?,
             len: c.varint()?,
             table: u32_of(c)?,
+            paged: c.varint()?,
         };
         region.check()?;
         segments.push(Segment {

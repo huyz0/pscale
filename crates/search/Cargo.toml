@@ -10,23 +10,25 @@ publish.workspace = true
 [dependencies]
 bytes = "1.11"
 futures-util = { version = "0.3", default-features = false, features = ["std", "alloc"] }
-lucene-codecs = { git = "https://github.com/huyz0/lucene-rust", rev = "7fef3c64de9ddd91fe091c3b4a86221c6cdf6a0e" }
-lucene-index = { git = "https://github.com/huyz0/lucene-rust", rev = "7fef3c64de9ddd91fe091c3b4a86221c6cdf6a0e" }
-lucene-mvcc = { git = "https://github.com/huyz0/lucene-rust", rev = "7fef3c64de9ddd91fe091c3b4a86221c6cdf6a0e" }
-lucene-store = { git = "https://github.com/huyz0/lucene-rust", rev = "7fef3c64de9ddd91fe091c3b4a86221c6cdf6a0e" }
+lucene-codecs = { git = "https://github.com/huyz0/lucene-rust", rev = "755d31573c75de4b79f4d5340770b948d9a31d63" }
+lucene-index = { git = "https://github.com/huyz0/lucene-rust", rev = "755d31573c75de4b79f4d5340770b948d9a31d63" }
+lucene-mvcc = { git = "https://github.com/huyz0/lucene-rust", rev = "755d31573c75de4b79f4d5340770b948d9a31d63" }
+lucene-store = { git = "https://github.com/huyz0/lucene-rust", rev = "755d31573c75de4b79f4d5340770b948d9a31d63" }
 pscale-blob = { path = "../blob" }
 pscale-cache = { path = "../cache" }
 pscale-crypto = { path = "../crypto" }
+pscale-pager = { path = "../pager" }
 pscale-sst = { path = "../sst" }
 thiserror = "2"
 
 [dev-dependencies]
 criterion = { version = "0.7", default-features = false }
-lucene-search = { git = "https://github.com/huyz0/lucene-rust", rev = "7fef3c64de9ddd91fe091c3b4a86221c6cdf6a0e" }
+lucene-search = { git = "https://github.com/huyz0/lucene-rust", rev = "755d31573c75de4b79f4d5340770b948d9a31d63" }
 proptest = "1.7"
 pscale-crypto = { path = "../crypto", features = ["sim"] }
 pscale-sim = { path = "../sim" }
 tikv-jemallocator = "0.6"
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "time"] }
 
 [[bench]]
 name = "pack"

@@ -5,14 +5,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use lucene_mvcc::Change;
+use lucene_mvcc::{Change, KeyRange};
 use pscale_blob::{Op, Timer, block_on};
 use pscale_search::index::Build;
 use pscale_search::{
     Definition, IndexError, IndexSet, Memory, PackRef, PackWriter, Refused, Room, SearchIndex,
 };
 
-use crate::rows::{Row, change, definition};
+use crate::rows::{Row, change, definition, key};
 use crate::world::{Changes, INDEXES, World};
 
 const KEY: (u64, u64) = INDEXES[0];
@@ -252,6 +252,7 @@ fn a_revoke_ends_everything() {
         assert_eq!(a.index.state(), Err(Refused::Revoked));
         assert_eq!(why(a.rows()), Refused::Revoked);
         assert_eq!(why(a.commit(0..1)), Refused::Revoked);
+        assert_eq!(why(a.index.maintain()), Refused::Revoked);
         assert_eq!(a.memory.used(), 0);
 
         let Alone { index, w, .. } = a;
@@ -356,6 +357,45 @@ fn a_build_has_a_limit() {
         Some(IndexError::Refused(Refused::Invalid))
     ));
     assert_eq!(a.index.state(), Err(Refused::Invalid));
+}
+
+/// What a build has added waits in memory that is held, and a segment is of its range alone.
+#[test]
+fn a_build_counts_what_waits() {
+    let mut a = Alone::new(&definition(), 64 << 20);
+    let (from, to) = (key(10), Some(key(20)));
+    let range = Some(KeyRange { from, to });
+    let before = a.memory.used();
+    let mut build = Build::new(&a.room(), &definition(), range).unwrap();
+    let nothing = (a.memory.used() - before, build.buffered_bytes());
+    let mut rows = |of: std::ops::Range<u64>| {
+        let row = |n| change(&(n, Some(Row::random(&mut a.w.rng))));
+        of.map(row).collect::<Vec<_>>()
+    };
+    build.add(1, rows(0..10)).unwrap();
+    assert_eq!(build.buffered_bytes(), nothing.1);
+    build.add(2, rows(5..25)).unwrap();
+    let ten = build.buffered_bytes();
+    build.add(3, rows(20..40)).unwrap();
+    assert_eq!(build.buffered_bytes(), ten);
+    assert!(ten > nothing.1 + 10 * 100, "{ten} bytes");
+    assert!(a.memory.used() - before >= nothing.0 + ten - nothing.1);
+
+    let mut pack = PackWriter::new(PackRef::new(7, 1, 1, 99), &*a.w.keys, vec![]);
+    let segment = build.write(&mut pack).unwrap().unwrap();
+    // Beside what its files take, which alignment makes seem a little more.
+    let files = (128 << 10) + segment.at.region.len / 8;
+    assert!(
+        segment.heap >= files + 10 * 60,
+        "{} and {files}",
+        segment.heap
+    );
+    assert!(build.write(&mut pack).unwrap().is_none());
+    let after = (a.memory.used() - before, build.buffered_bytes());
+    assert_eq!(after, nothing);
+    // The range is still the same.
+    build.add(4, rows(0..10)).unwrap();
+    assert_eq!(build.buffered_bytes(), nothing.1);
 }
 
 /// AC-15: a panic stays in the call. A search or a merge leaves the index as it was; a seal that did

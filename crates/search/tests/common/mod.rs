@@ -31,10 +31,10 @@ pub fn borrowed(files: &Files) -> Vec<(&str, &[u8])> {
     files.iter().map(|(n, b)| (&**n, &**b)).collect()
 }
 
-/// The files of the segment of `db` at `at`, from its pack's `object`.
-pub fn read(object: &[u8], db: u64, at: &Placed, keys: &dyn Keyring) -> Result<Files> {
+/// The plaintext of the segment of `db` at `at`, from its pack's `object`.
+pub fn plain(object: &[u8], db: u64, at: &Placed, keys: &dyn Keyring) -> Result<Vec<u8>> {
     let opener = Opener::new(at.pack, db, at.key_version, keys)?;
-    let mut plain = vec![0; at.region.len as usize];
+    let mut plain = vec![0; at.region.plain() as usize];
     for b in at.region.blocks() {
         let range = b.offset as usize..b.offset as usize + b.len as usize;
         let short = pscale_search::Error::Corrupt("the object ends early");
@@ -45,7 +45,13 @@ pub fn read(object: &[u8], db: u64, at: &Placed, keys: &dyn Keyring) -> Result<F
         let dst = &mut plain[b.at as usize..][..b.plain()];
         opener.open(&b, &mut raw, dst)?;
     }
-    let files = at.region.files(&plain)?;
+    Ok(plain)
+}
+
+/// The files of the segment of `db` at `at`, from its pack's `object`.
+pub fn read(object: &[u8], db: u64, at: &Placed, keys: &dyn Keyring) -> Result<Files> {
+    let plain = plain(object, db, at, keys)?;
+    let files = at.region.contents(&plain[..at.region.len as usize])?.files;
     let own = files.into_iter().map(|(n, r)| (n, plain[r].to_vec()));
     Ok(own.collect())
 }

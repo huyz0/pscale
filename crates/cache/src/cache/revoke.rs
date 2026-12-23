@@ -51,6 +51,13 @@ impl Cache {
     pub fn pages_locked(&self) -> bool {
         self.0.pages.locked()
     }
+
+    /// Whether what holds a database's plaintext in memory of its own beside the managed pages must
+    /// lock it too. Where it need not, it had better not: the kernel counts all of it at once
+    /// towards what the process may lock.
+    pub fn must_lock(&self) -> bool {
+        self.0.pages.must_lock()
+    }
 }
 
 impl Drop for super::Inner {

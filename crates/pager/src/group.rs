@@ -303,6 +303,12 @@ impl Group {
         drop(state.unwrap_or_else(PoisonError::into_inner));
     }
 
+    /// Fails once the group was closed, or closed itself because the kernel failed it. Then pinned pages
+    /// are zeros too, so whoever reads those without a [`Watch`] asks this afterwards.
+    pub fn check(&self) -> Result<(), PageError> {
+        self.0.lock().closed.clone().map_or(Ok(()), Err)
+    }
+
     /// What it holds now.
     pub fn usage(&self) -> Usage {
         self.0.lock().usage
@@ -329,6 +335,11 @@ impl Space {
     #[allow(unsafe_code)]
     pub unsafe fn bytes(&self) -> &[u8] {
         self.region.bytes()
+    }
+
+    /// As [`Group::check`], of its group.
+    pub fn check(&self) -> Result<(), PageError> {
+        self.group.check()
     }
 
     /// Fetches those of `pages` that are missing, together, as far as there is room. Returns at once.
@@ -393,7 +404,7 @@ impl Watch {
             return Err(why.clone());
         }
         // Also if its spaces are gone since.
-        self.group.0.lock().closed.clone().map_or(Ok(()), Err)
+        self.group.check()
     }
 }
 

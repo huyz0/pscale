@@ -72,7 +72,7 @@ pub type Bounds = (Option<Bound>, Option<Bound>);
 
 /// Bytes that a segment with a pack of its own, and an index but for its bounds and segments,
 /// encode to at most.
-const SEGMENT_BYTES: usize = 60;
+const SEGMENT_BYTES: usize = 64;
 const INDEX_BYTES: usize = 80;
 /// What a set without indexes encodes to at most.
 const SET_BYTES: usize = 100;

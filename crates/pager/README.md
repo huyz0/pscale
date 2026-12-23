@@ -9,6 +9,6 @@ reads the segments of an index so: a search then takes the memory of what it use
 - `Source`, `Fill`: where pages come from. The crate knows nothing of packs, caches or keys.
 - `Watch`: one search over some spaces. A page that could not be had is answered with zeros, and `check` says so.
 
-Linux only; elsewhere, or where a container forbids `userfaultfd`, files are read whole.
+Linux only: elsewhere, or where a container forbids `userfaultfd`, `Pager::get` fails and files are read whole.
 
 Spec: [M10 paged reads](../../docs/milestones/M10/paged/SPEC.md). Benchmarks: `cargo bench -p pscale-pager`.

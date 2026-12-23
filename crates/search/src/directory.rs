@@ -13,8 +13,9 @@ use lucene_store::{
     Directory, FsIndexOutput, Input, Lock, LockFactory, OutputSink, SingleInstanceLockFactory,
 };
 use pscale_blob::BlobError;
+use pscale_pager::Space;
 
-use crate::memory::{Kept, Room};
+use crate::memory::{Held, Kept, Room};
 use crate::pack::{PackWriter, Placed};
 use crate::{Error, Result};
 
@@ -23,16 +24,36 @@ use crate::{Error, Result};
 const PIECE_MIN: usize = 8 << 10;
 const PIECE_MAX: usize = 8 << 20;
 
+/// Where files lie.
+enum Body {
+    /// All of them are in memory.
+    Whole(Kept),
+    /// Some are read a page at a time.
+    Paged {
+        space: Space,
+        /// The memory of what stays.
+        _head: Held,
+    },
+}
+
 /// A finished file.
 #[derive(Clone)]
 struct File {
-    span: Arc<Kept>,
+    body: Arc<Body>,
     at: Range<usize>,
 }
 
 impl File {
     fn bytes(&self) -> &[u8] {
-        &(*self.span).as_ref()[self.at.clone()]
+        let all = match &*self.body {
+            Body::Whole(span) => span.as_ref(),
+            // SAFETY: what is read may turn to zeros, so lucene-rust checks what it finds in a file where it
+            // uses it, and a reader asks at its end whether it was there: a search its watch, and what reads
+            // the head alone, which stays until the pages are closed, `Pages::check`.
+            #[allow(unsafe_code)]
+            Body::Paged { space, .. } => unsafe { space.bytes() },
+        };
+        &all[self.at.clone()]
     }
 }
 
@@ -61,6 +82,8 @@ fn lock(files: &Files) -> MutexGuard<'_, BTreeMap<String, Option<File>>> {
 pub struct PackDirectory {
     room: Room,
     files: Files,
+    /// Of one that was read from a pack.
+    body: Option<Arc<Body>>,
     writable: bool,
     temp: AtomicU64,
     locks: SingleInstanceLockFactory,
@@ -69,24 +92,43 @@ pub struct PackDirectory {
 impl PackDirectory {
     /// An empty one to write to, for `room`'s database.
     pub fn create(room: Room) -> Self {
-        Self::with(room, BTreeMap::new(), true)
+        Self::with(room, None, Vec::new())
     }
 
     /// The segment whose plaintext is `span`, with its files in `files`.
     pub(crate) fn read_only(room: Room, span: Kept, files: Vec<(String, Range<usize>)>) -> Self {
-        let span = Arc::new(span);
-        let file = |(name, at)| {
-            let span = Arc::clone(&span);
-            (name, Some(File { span, at }))
-        };
-        Self::with(room, files.into_iter().map(file).collect(), false)
+        Self::with(room, Some(Body::Whole(span)), files)
     }
 
-    fn with(room: Room, files: BTreeMap<String, Option<File>>, writable: bool) -> Self {
+    /// The segment that `space` has, whose head takes `head`.
+    pub(crate) fn paged(
+        room: Room,
+        space: Space,
+        head: Held,
+        files: Vec<(String, Range<usize>)>,
+    ) -> Self {
+        Self::with(room, Some(Body::Paged { space, _head: head }), files)
+    }
+
+    /// Its pages, if it has any.
+    pub(crate) fn space(&self) -> Option<&Space> {
+        match self.body.as_deref()? {
+            Body::Whole(_) => None,
+            Body::Paged { space, .. } => Some(space),
+        }
+    }
+
+    fn with(room: Room, body: Option<Body>, files: Vec<(String, Range<usize>)>) -> Self {
+        let body = body.map(Arc::new);
+        let file = |(name, at)| {
+            let file = body.clone().map(|body| File { body, at });
+            (name, file)
+        };
         PackDirectory {
             room,
-            files: Arc::new(Mutex::new(files)),
-            writable,
+            files: Arc::new(Mutex::new(files.into_iter().map(file).collect())),
+            writable: body.is_none(),
+            body,
             temp: AtomicU64::new(0),
             locks: SingleInstanceLockFactory::new(),
         }
@@ -107,6 +149,10 @@ impl PackDirectory {
     pub fn seal_into(&self, pack: &mut PackWriter<'_>) -> Result<Placed> {
         let db = self.room.db();
         self.room.check().map_err(|_| Error::Revoked(db))?;
+        if self.space().is_some() {
+            // It came from a pack, and reading it here might read zeros.
+            return Err(Error::Internal("a search segment is written again"));
+        }
         let files = lock(&self.files).clone();
         let mut of: Vec<(&str, &[u8])> = Vec::with_capacity(files.len());
         for (name, file) in &files {
@@ -118,7 +164,9 @@ impl PackDirectory {
     }
 
     fn check(&self) -> io::Result<()> {
-        self.room.check().map_err(told)
+        self.room.check().map_err(told)?;
+        let closed = self.space().map_or(Ok(()), Space::check);
+        closed.map_err(io::Error::other)
     }
 
     fn check_writable(&self) -> io::Result<()> {
@@ -303,10 +351,10 @@ impl OutputSink for Writing {
         let span = self.join().map_err(told)?;
         self.room.check().map_err(told)?;
         let at = 0..self.len;
-        let span = Arc::new(span);
+        let body = Arc::new(Body::Whole(span));
         // A file deleted meanwhile stays deleted.
         if let Some(file) = lock(&self.files).get_mut(&self.name) {
-            *file = Some(File { span, at });
+            *file = Some(File { body, at });
         }
         Ok(())
     }

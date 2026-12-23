@@ -3,26 +3,36 @@
 //!
 //! ```text
 //! pack    := region*
-//! region  := the segment's bytes, cut in blocks of BLOCK, each sealed as an SST's section is
-//! segment := file*, each from a multiple of ALIGN, then the table
-//! table   := (name: bytes, offset: varint, len: varint)*
+//! region  := head paged?, each cut in blocks of BLOCK, which are sealed as an SST's sections are
+//! head    := file*, each from a multiple of ALIGN, then copies of blocks of `paged`, then the table
+//! paged   := file*, each from a multiple of ALIGN
+//! table   := copies? (name: bytes, offset: varint, len: varint)*
+//! copies  := n: varint, the number in `paged` of each: varint*
 //! ```
+//!
+//! An open index has the head in memory. A small segment is all head. Of a large one the files that
+//! a search reads only parts of follow it, and the table has them at their offset there plus one; it
+//! has `copies` only then. The copies are of the blocks at both ends of each such file, which opening it reads.
 //!
 //! Nothing in a pack is in clear and nothing in it says where a region is: the bucket's
 //! [`IndexSet`](crate::IndexSet) does. Blocks are not compressed, as Lucene's files are already,
 //! so a block's place follows from its number.
 
-use std::ops::Range;
+mod region;
+
 use std::sync::Arc;
 
 use bytes::Bytes;
 use pscale_blob::{Blob, BlobError, ObjectKey, Priority};
 use pscale_crypto::Sha256;
-use pscale_sst::codec::{Codec, Cursor, Scratch, put_bytes, put_varint};
+use pscale_sst::codec::{Codec, Scratch};
 use pscale_sst::crypt::{
     Cipher, Payload, Place, SEALED_TRAILER, SectionKind, open_checked_in_place, seal_section,
 };
 use pscale_sst::{Error, Keyring, Result};
+
+use region::Layout;
+pub use region::{Block, Contents, Region};
 
 /// Plaintext bytes in every block of a region but its last.
 pub const BLOCK: usize = 64 << 10;
@@ -68,98 +78,6 @@ impl PackRef {
         let PackRef { bucket, id } = self;
         ObjectKey::new(&format!("{:02x}/search/{bucket}/{id:032x}", id >> 120))
             .expect("a valid key")
-    }
-}
-
-/// Where a segment lies in its pack.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Region {
-    /// The object's offset of its first block.
-    pub offset: u64,
-    /// Its plaintext bytes.
-    pub len: u64,
-    /// How many of them, at the end, are the table of its files.
-    pub table: u32,
-}
-
-/// One sealed block of a region.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Block {
-    /// Its offset in the object.
-    pub offset: u64,
-    /// Its stored bytes.
-    pub len: u32,
-    /// Where its plaintext starts in the segment.
-    pub at: u64,
-}
-
-impl Block {
-    /// Bytes of its plaintext.
-    pub fn plain(&self) -> usize {
-        self.len as usize - OVERHEAD
-    }
-}
-
-impl Region {
-    /// Refuses a region no writer makes, so that nothing below overflows.
-    pub fn check(&self) -> Result<()> {
-        let ok = self.offset < MAX_PACK
-            && self.len <= MAX_PACK
-            && self.table > 0
-            && u64::from(self.table) <= self.len;
-        if ok {
-            Ok(())
-        } else {
-            Err(Error::Corrupt("search region"))
-        }
-    }
-
-    /// Its sealed bytes.
-    pub fn stored(&self) -> u64 {
-        self.len + self.len.div_ceil(BLOCK as u64) * OVERHEAD as u64
-    }
-
-    /// Its blocks, in order.
-    pub fn blocks(&self) -> impl ExactSizeIterator<Item = Block> + use<> {
-        let Region { offset, len, .. } = *self;
-        let n = len.div_ceil(BLOCK as u64) as usize;
-        (0..n).map(move |i| {
-            let at = (i * BLOCK) as u64;
-            let plain = (len - at).min(BLOCK as u64);
-            Block {
-                offset: offset + at + (i * OVERHEAD) as u64,
-                len: plain as u32 + OVERHEAD as u32,
-                at,
-            }
-        })
-    }
-
-    /// The files of the segment whose plaintext is `plain`: names in order, and where each lies.
-    pub fn files(&self, plain: &[u8]) -> Result<Vec<(String, Range<usize>)>> {
-        let body = plain.len().checked_sub(self.table as usize);
-        let (Some(body), true) = (body, plain.len() as u64 == self.len) else {
-            return Err(Error::Corrupt("search segment of another length"));
-        };
-        let mut c = Cursor::new(&plain[body..]);
-        let mut files: Vec<(String, Range<usize>)> = Vec::new();
-        let mut end = 0;
-        while !c.is_empty() {
-            let name = std::str::from_utf8(c.bytes(MAX_NAME)?)
-                .map_err(|_| Error::Corrupt("search file name"))?;
-            let (at, len) = (c.len(body)?, c.len(body)?);
-            let ordered = files.last().is_none_or(|(last, _)| last.as_str() < name);
-            // As the writer lays them out, so none overlaps another; one that ends in the table
-            // leaves the next, or the end below, no right place.
-            if !ordered || at != aligned(end) || files.len() == MAX_FILES {
-                return Err(Error::Corrupt("search file table"));
-            }
-            end = at + len;
-            files.push((name.to_owned(), at..end));
-        }
-        if aligned(end) != body {
-            return Err(Error::Corrupt("search file table"));
-        }
-        Ok(files)
     }
 }
 
@@ -267,6 +185,7 @@ pub struct PackWriter<'k> {
     name: PackRef,
     keys: &'k dyn Keyring,
     out: Vec<u8>,
+    whole_max: u64,
     scratch: Scratch,
     /// The last database, its key version and cipher: a fold's indexes come by database.
     last: Option<(u64, u32, Arc<dyn Cipher>)>,
@@ -281,9 +200,17 @@ impl<'k> PackWriter<'k> {
             name,
             keys,
             out: buffer,
+            whole_max: u64::MAX,
             scratch: Scratch::default(),
             last: None,
         }
+    }
+
+    /// Has segments of more than `bytes` read a page at a time. Without this, none is.
+    #[must_use]
+    pub fn with_whole_max(mut self, bytes: u64) -> Self {
+        self.whole_max = bytes;
+        self
     }
 
     /// The most bytes that [`PackWriter::add`] grows the pack by for a segment of these files,
@@ -291,12 +218,12 @@ impl<'k> PackWriter<'k> {
     pub fn estimate<'f>(files: impl IntoIterator<Item = (&'f str, u64)>) -> u64 {
         let len = files.into_iter().fold(0u64, |n, (name, len)| {
             // In the table: the name's length and the file's place, of ten bytes at most each.
-            let entry = name.len() as u64 + 30;
+            let entry = name.len() as u64 + 30 + region::copies(name, len);
             let len = len.checked_next_multiple_of(ALIGN as u64);
             n.saturating_add(len.unwrap_or(u64::MAX))
                 .saturating_add(entry)
         });
-        len.saturating_add((len / BLOCK as u64 + 1) * OVERHEAD as u64)
+        len.saturating_add((len / BLOCK as u64 + 2) * OVERHEAD as u64)
     }
 
     /// Bytes written so far.
@@ -312,10 +239,8 @@ impl<'k> PackWriter<'k> {
     /// Adds a segment of `db`: its files by name, in ascending order. On an error, as revoked if
     /// the database's key is, the pack is as it was.
     pub fn add(&mut self, db: u64, files: &[(&str, &[u8])]) -> Result<Placed> {
-        let mut table = Vec::new();
-        let mut end = 0usize;
         let mut last: Option<&str> = None;
-        for &(name, bytes) in files {
+        for &(name, _) in files {
             if name.len() > MAX_NAME {
                 return Err(Error::TooLarge("a search file's name"));
             }
@@ -323,11 +248,6 @@ impl<'k> PackWriter<'k> {
                 return Err(Error::OutOfOrder);
             }
             last = Some(name);
-            put_bytes(&mut table, name.as_bytes());
-            let at = aligned(end);
-            put_varint(&mut table, at as u64);
-            put_varint(&mut table, bytes.len() as u64);
-            end = at + bytes.len();
         }
         if files.is_empty() {
             return Err(Error::Internal("a search segment without files"));
@@ -335,19 +255,16 @@ impl<'k> PackWriter<'k> {
         if files.len() > MAX_FILES {
             return Err(Error::TooLarge("the files of a search segment"));
         }
-        let body = aligned(end);
-        let region = Region {
-            offset: self.out.len() as u64,
-            len: (body + table.len()) as u64,
-            table: table.len() as u32,
-        };
+        let bytes: u64 = files.iter().map(|(_, bytes)| bytes.len() as u64).sum();
+        let layout = Layout::new(self.out.len() as u64, files, bytes > self.whole_max);
+        let region = layout.region;
         if region.offset + region.stored() > MAX_PACK {
             return Err(Error::TooLarge("a search pack"));
         }
         let (key_version, cipher) = self.cipher(db)?;
         let start = self.out.len();
         self.out.reserve(region.stored() as usize);
-        let sealed = self.seal(&region, files, &table, db, key_version, &*cipher);
+        let sealed = self.seal(&layout, db, key_version, &*cipher);
         if let Err(e) = sealed {
             self.out.truncate(start);
             return Err(e);
@@ -373,23 +290,16 @@ impl<'k> PackWriter<'k> {
 
     fn seal(
         &mut self,
-        region: &Region,
-        files: &[(&str, &[u8])],
-        table: &[u8],
+        layout: &Layout<'_>,
         db: u64,
         key_version: u32,
         cipher: &dyn Cipher,
     ) -> Result<()> {
-        const PAD: [u8; ALIGN] = [0; ALIGN];
-        // Every run of bytes in the segment's order; padding brings each file to its place.
-        let mut runs = files
-            .iter()
-            .flat_map(|(_, b)| [*b, &PAD[..aligned(b.len()) - b.len()]])
-            .chain([table]);
+        let mut runs = layout.runs();
         let mut run: &[u8] = &[];
         // Holds a block that spans runs; one inside a file is sealed from the file.
         let mut gathered = Gathered(Vec::with_capacity(BLOCK));
-        for block in region.blocks() {
+        for block in layout.region.blocks() {
             let mut want = block.plain();
             gathered.0.clear();
             let payload = loop {

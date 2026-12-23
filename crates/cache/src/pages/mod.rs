@@ -199,6 +199,11 @@ impl Pages {
         self.0.arena.locked()
     }
 
+    /// Whether pages must be locked in RAM.
+    pub fn must_lock(&self) -> bool {
+        self.0.lock == PageLock::Required
+    }
+
     /// Bytes of managed pages in use: the arena's runs and the mappings of their own.
     pub fn used_bytes(&self) -> usize {
         self.0.arena.used() as usize * PAGE + self.overflow().0 as usize

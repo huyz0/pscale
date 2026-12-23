@@ -5,6 +5,7 @@
 //!   indexes, each segment sealed under its database's key.
 //! - [`directory`] and [`open`]: a segment's files in locked memory, read from a pack or
 //!   being written.
+//! - [`paged`]: the pages of large segments, which searches read as they need them.
 //! - [`memory`]: a database's budget for all of that.
 //! - [`index`]: one bucket's part of an index, open: it takes commits, answers searches, and
 //!   writes and merges segments.
@@ -16,11 +17,13 @@ pub mod index;
 pub mod memory;
 pub mod open;
 pub mod pack;
+pub mod paged;
 pub mod set;
 
 pub use directory::PackDirectory;
 pub use index::{Definition, IndexError, Refused, SearchIndex};
 pub use memory::{Memory, Room};
 pub use pack::{Pack, PackRef, PackWriter, Region};
+pub use paged::{Limits, Pages, Tasks};
 pub use pscale_sst::{Error, Keyring, Result};
 pub use set::{Index, IndexSet, Seal, Segment, State};
