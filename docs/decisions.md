@@ -1483,10 +1483,19 @@ five calls the design left open. Serves NFR-A3, NFR-A2, OQ-12 and OQ-35.
   taken then would remove entries the voter has acknowledged since. One GET and one PUT for each dead claim that
   a leader hears of. Reopened by: a store whose CAS does not see a write that leaves the content the same (each
   record carries a nonce, so none does).
-- **Known and left:** a voter that promised, and adopted, for a recovery that won, but never got its `Install`
-  because the recoverer went down first, stays in the old epoch: it ignores the new leader, whose messages are of an
-  epoch it is not in. The group works without it, and the next recovery takes it back in. The new leader should
-  install it; it needs its own rule for the membership at that point (M4.8c).
+- **A voter whose recovery won without its hearing so is taken in by the new leader** (M4.8c, AC-43). It promised and
+  adopted, and the recoverer went down before its `Install` came: it stayed in the old epoch, ignored the new leader,
+  and the group had one voter less until the next recovery. Now it answers an append of exactly the epoch it adopted for
+  with that epoch: a leader of it is proof that the recovery won. The leader answers with the membership in effect and the index that it
+  is of. It waits for nothing first, neither its own commit nor the end of a change of the membership: with another voter
+  lost, that may need this one (both found in review). For the log this is the late `Install` that `RecoveryClaims` has
+  already `[model]`: the voter holds the log that every survivor adopted, and took nothing since. The model has no terms, no
+  election after an install and no change of the membership; for those it is argued: the term is the leader's and the vote is
+  given to it, and a voter whose membership is ahead of its log is as one that began at a purge point. One that only promised is not taken in:
+  its log may hold entries that the new epoch does not know of. No request to the object store.
+  Left: a voter that is out of the new leader's reach all the while, and promises a later recovery that comes to
+  nothing before it hears that leader. It no longer knows that it adopted for the epoch of its group, so it stays out until the next
+  recovery. So do those that a leader who alone got the install leaves by going down before it told them. Reopened by: seeing it happen; the voter would then have to keep the epoch it adopted for.
 - **Promises are bound:** a promise names its recoverer and the record version it read. The
   model makes adopt and CAS one atomic step, so it cannot see a losing recoverer's late `adopt`
   overwrite a survivor the winner already installed, after the new leader committed on it. So a

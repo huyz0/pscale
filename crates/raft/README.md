@@ -20,6 +20,7 @@ Raft for one txlog group, as a sans-I/O state machine: one `Raft` per voter, dri
   record to the survivors with a higher term and installs it. A promise fences the old epoch,
   stops a promised leader and binds the voter to one recoverer; a later claimed epoch outranks it, and a leader
   whose voter is left bound by a recovery that came to nothing frees it with a CAS of the record (`Refused`, `Release`).
+  One that adopted for a recovery that won, and never got its install, is taken in by the new leader (`Refused`, `Admit`).
 - **Behind the purge point:** a leader that no longer has what a member lacks sends `Reset`, where its own log begins; the
   member drops its log and begins there (`Ready::reset`: its caller rebuilds what it keeps from the log).
 

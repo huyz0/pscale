@@ -168,6 +168,48 @@ impl Raft {
         }
     }
 
+    /// `from` adopted for the recovery that installed this epoch and never heard that it won: its
+    /// leader tells it, whatever it waits for itself, as it may be this voter. A configuration is in
+    /// effect from its commit on, or from the install, whose log this voter holds.
+    pub(super) fn admit(&mut self, from: NodeId) {
+        if self.role == Role::Leader && self.membership.nodes().contains(&from) {
+            let (membership, conf_index) = (self.membership.clone(), self.conf_index);
+            let body = Body::Admit {
+                membership,
+                conf_index,
+            };
+            self.send(from, body);
+        }
+    }
+
+    /// A message of a later epoch, from its leader: this voter belongs to it if it adopted for the
+    /// recovery that installed it. As the install would have done, with what the group is now.
+    pub(super) fn join_epoch(&mut self, m: Message) {
+        let adopted = matches!(self.promised_to, Some((_, true)));
+        if m.epoch != self.promised || !adopted {
+            return;
+        }
+        match m.body {
+            Body::Append { .. } | Body::Reset { .. } => {
+                self.send(m.from, Body::Refused { epoch: m.epoch });
+            }
+            Body::Admit {
+                membership,
+                conf_index,
+            } => {
+                self.epoch = m.epoch;
+                self.promised_to = None;
+                if m.term > self.term {
+                    (self.term, self.vote) = (m.term, Some(m.from));
+                }
+                (self.membership, self.conf_index) = (membership, conf_index);
+                self.hs_dirty = true;
+                self.become_follower(self.term, Some(m.from));
+            }
+            _ => {}
+        }
+    }
+
     /// `from` cannot follow this leader: it promised `epoch`. The record is written again, which
     /// makes the CAS of every recovery that claimed before fail; then the voter is free.
     pub(super) fn release(&mut self, from: NodeId, epoch: Epoch) {

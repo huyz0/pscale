@@ -130,6 +130,10 @@ fn body() -> impl Strategy<Value = Body> {
         n().prop_map(|epoch| Body::Ask { epoch }),
         n().prop_map(|epoch| Body::Refused { epoch }),
         n().prop_map(|through| Body::Release { through }),
+        base().prop_map(|b| Body::Admit {
+            membership: b.membership,
+            conf_index: b.conf_index
+        }),
         (base(), n()).prop_map(|(base, ctx)| Body::Reset { base, ctx }),
         n().prop_map(|epoch| Body::Willing { epoch }),
     ];
@@ -264,7 +268,19 @@ fn entries_share_the_bytes_they_came_in() {
 /// A log cannot begin at the last index there is, nor in a group without voters or with too many.
 #[test]
 fn a_base_no_log_can_begin_at_is_refused() {
-    let read = |index, voters: u64, outgoing: u64| {
+    let read = |body| {
+        let msg = Message {
+            from: 3,
+            to: 5,
+            term: 1,
+            epoch: 0,
+            body,
+        };
+        let mut b = Vec::new();
+        encode(&vec![Envelope { group: 1, msg }], &mut b);
+        decode(3, 5, b.into()).is_ok()
+    };
+    let reset = |index, voters: u64, outgoing: u64| {
         let base = Base {
             index,
             term: 1,
@@ -274,18 +290,17 @@ fn a_base_no_log_can_begin_at_is_refused() {
             },
             conf_index: 0,
         };
-        let msg = Message {
-            from: 3,
-            to: 5,
-            term: 1,
-            epoch: 0,
-            body: Body::Reset { base, ctx: 0 },
+        // The same membership is refused where a voter is told what it is of.
+        let admit = Body::Admit {
+            membership: base.membership.clone(),
+            conf_index: 0,
         };
-        let mut b = Vec::new();
-        encode(&vec![Envelope { group: 1, msg }], &mut b);
-        decode(3, 5, b.into()).is_ok()
+        (read(Body::Reset { base, ctx: 0 }), read(admit))
     };
-    assert!(read(u64::MAX - 1, 16, 16) && read(0, 1, 0));
-    assert!(!read(u64::MAX, 3, 0) && !read(7, 0, 3));
-    assert!(!read(7, 17, 0) && !read(7, 3, 17));
+    let (both, neither) = ((true, true), (false, false));
+    assert_eq!([reset(u64::MAX - 1, 16, 16), reset(0, 1, 0)], [both; 2]);
+    assert_eq!(reset(u64::MAX, 3, 0), (false, true));
+    for (voters, outgoing) in [(0, 3), (17, 0), (3, 17)] {
+        assert_eq!(reset(7, voters, outgoing), neither);
+    }
 }

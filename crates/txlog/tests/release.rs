@@ -10,7 +10,7 @@ use std::time::Duration;
 use common::cluster::{GROUP, Shared, TxNode, check_end, world};
 use common::invariants::advance;
 use common::matrix::{leader, settings, tokyo};
-use pscale_raft::Raft;
+use pscale_raft::{Raft, RecoveryPhase};
 use pscale_sim::{Config, Entropy, NodeId, World};
 
 fn raft(w: &World<TxNode>, n: NodeId) -> &Raft {
@@ -126,4 +126,54 @@ fn a_release_races_the_recovery_it_ends() {
         released += usize::from(c.record.epoch == 0 && c.puts > c.recoverer_puts);
     }
     assert!(installed >= 5 && released >= 5, "{installed} {released}");
+}
+
+/// A recovery wins, and its node restarts while one survivor has not heard of it. The leader of the new
+/// epoch takes in whoever was left out, without another recovery.
+#[test]
+fn a_voter_that_the_recovery_did_not_reach_joins_the_group() {
+    let mut joined = 0;
+    for seed in 200..220 {
+        let mut config = Config::new(seed);
+        (config.loss, config.duplicate) = (0.01, 0.01);
+        let every = Duration::from_millis(80);
+        let (mut w, shared) = world(tokyo(), config, settings(), 250, every);
+        run_for(&mut w, &shared, 2_000);
+        let l = leader(&w).expect("a leader");
+        let left: Vec<NodeId> = (0..6).filter(|&n| n != l).skip(2).collect();
+        let lost: Vec<NodeId> = (0..6).filter(|n| !left.contains(n)).collect();
+        lost.iter().for_each(|&n| w.crash(n));
+        let installs = |w: &World<TxNode>, n: NodeId| {
+            let r = w.node(n).node.as_ref().unwrap().recoverer(GROUP);
+            r.is_some_and(|r| r.phase() == RecoveryPhase::Installing)
+        };
+        let deadline = w.now() + Duration::from_secs(20);
+        let by = loop {
+            if let Some(&n) = left.iter().find(|n| installs(&w, **n)) {
+                break n;
+            }
+            assert!(w.now() < deadline, "seed {seed}: no recovery");
+            run_for(&mut w, &shared, 1);
+        };
+        // The other hears from the recoverer once it is no more.
+        let out = left.iter().copied().find(|&n| n != by).unwrap();
+        w.cut(by, out);
+        run_for(&mut w, &shared, 100);
+        w.crash(by);
+        run_for(&mut w, &shared, 100);
+        let late = raft(&w, out).epoch() == 0;
+        w.heal();
+        w.restart(by, |a, r| a.reboot(r));
+        run_for(&mut w, &shared, 10_000);
+        let c = shared.config.borrow().record.clone();
+        check_end(&w, &shared);
+        for &n in &left {
+            assert_eq!(raft(&w, n).epoch(), c.epoch, "seed {seed}: node {n}");
+        }
+        // The recoverer reached nobody else either if it took another recovery.
+        joined += usize::from(late && c.epoch == 1);
+        let l = leader(&w).expect("a leader");
+        assert_eq!(raft(&w, out).membership(), raft(&w, l).membership());
+    }
+    assert!(joined >= 19, "{joined}");
 }

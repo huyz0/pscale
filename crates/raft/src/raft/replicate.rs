@@ -25,8 +25,11 @@ impl Raft {
             _ => {}
         }
         // Rule 3: a promise refuses every older epoch. A message of another epoch is from a
-        // configuration this voter is not in.
+        // configuration this voter is not in, unless it should be.
         if m.epoch < self.epoch {
+            if m.body == (Body::Refused { epoch: self.epoch }) {
+                self.admit(m.from);
+            }
             return;
         }
         if self.rules().promise_fences && m.epoch < self.promised && self.is_bound() {
@@ -34,6 +37,7 @@ impl Raft {
             return;
         }
         if m.epoch != self.epoch {
+            self.join_epoch(m);
             return;
         }
         if let Body::Refused { epoch } = m.body {
