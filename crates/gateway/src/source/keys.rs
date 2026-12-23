@@ -7,6 +7,7 @@ use pscale_exec::ops::RowCursor;
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
 
+use super::beside::Beside;
 use super::chunks::Chunks;
 use super::found::Found;
 use super::{Cursor, corrupt};
@@ -115,27 +116,51 @@ impl RowCursor for Gets {
     }
 }
 
+/// The most entries taken before their rows are read, and about the bytes of those rows' keys.
+const RUN: usize = 2_048;
+const RUN_BYTES: usize = 64 << 10;
+
 /// The rows that a range of index entries stands for.
 pub(super) struct Indexed {
     pub(super) entries: Chunks,
     /// The keys of the rows that the next entries stand for, and where each ends.
     pub(super) keys: Vec<u8>,
     pub(super) ends: Vec<usize>,
-    /// How many of them were looked up.
+    /// How many entries are taken first.
+    first: usize,
+    /// How many of the keys were looked up or scanned.
     looked: usize,
+    /// The keys up to here are looked up.
+    alone: usize,
     /// The last of them.
     pub(super) one: Vec<u8>,
     found: Found,
+    /// Those after them are scanned.
+    pub(super) beside: Beside,
+}
+
+/// Key `i` of those that end at `ends`.
+pub(super) fn key_at<'k>(keys: &'k [u8], ends: &[usize], i: usize) -> &'k [u8] {
+    &keys[i.checked_sub(1).map_or(0, |i| ends[i])..ends[i]]
+}
+
+/// Where the rows that come next are.
+enum Next {
+    Found(usize),
+    Beside(usize),
 }
 
 impl Indexed {
     pub(super) fn new(entries: Chunks, held: Reservation) -> Self {
         let found = Found::new(entries.rows.clone(), entries.view, held);
         Indexed {
+            first: found.most(),
+            beside: Beside::new(&entries),
             entries,
             keys: Vec::new(),
             ends: Vec::new(),
             looked: 0,
+            alone: 0,
             one: Vec::new(),
             found,
         }
@@ -150,44 +175,108 @@ impl Indexed {
             };
             let (entry, value) = self.entries.chunk.row(i);
             row_of_entry(&mut self.one, entry, value)?;
+            if self.ends.is_empty() {
+                // The others are about as long.
+                self.ends.reserve(most);
+                self.keys.reserve(bytes.min(most * self.one.len()));
+            }
             self.keys.extend_from_slice(&self.one);
             self.ends.push(self.keys.len());
         }
         Ok(true)
     }
+
+    /// Takes the next entries, more each time; false if there are none.
+    fn go_on(&mut self) -> Result<bool> {
+        let most = after(self.ends.len(), self.first);
+        self.keys.clear();
+        self.ends.clear();
+        self.looked = 0;
+        self.alone = 0;
+        self.beside.to = 0;
+        self.gather(most, RUN_BYTES)?;
+        Ok(!self.ends.is_empty())
+    }
+
+    /// Goes on to the next row.
+    fn step(&mut self) -> Result<Option<Next>> {
+        loop {
+            if let Some(i) = self.found.advance() {
+                return Ok(Some(Next::Found(i)));
+            }
+            if self.looked < self.alone {
+                let keys = (self.looked..self.alone).map(|i| key_at(&self.keys, &self.ends, i));
+                let (looked, rows) = self.found.read(keys)?;
+                self.looked += looked;
+                if rows < looked {
+                    return Err(lost());
+                }
+            } else if self.looked < self.beside.to {
+                let i = self
+                    .beside
+                    .find(key_at(&self.keys, &self.ends, self.looked))?;
+                self.looked += 1;
+                return Ok(Some(Next::Beside(i)));
+            } else if self.looked < self.ends.len() || self.go_on()? {
+                self.alone = self.beside.plan(&self.keys, &self.ends, self.looked)?;
+            } else {
+                return Ok(None);
+            }
+        }
+    }
+}
+
+/// How many entries to take after `taken`.
+fn after(taken: usize, first: usize) -> usize {
+    match taken {
+        0 => first,
+        n => (4 * n).min(RUN),
+    }
+}
+
+pub(super) fn lost() -> ExecError {
+    corrupt("an index entry without its row")
 }
 
 impl RowCursor for Indexed {
     fn next_row(&mut self) -> Result<Option<&[u8]>> {
-        if let Some(i) = self.found.advance() {
-            return Ok(Some(self.found.row(i)));
-        }
-        if self.looked == self.ends.len() {
-            self.keys.clear();
-            self.ends.clear();
-            self.looked = 0;
-            self.gather(self.found.most(), usize::MAX)?;
-            if self.ends.is_empty() {
-                return Ok(None);
-            }
-        }
-        let (keys, ends) = (&self.keys, &self.ends);
-        let key = |i: usize| &keys[i.checked_sub(1).map_or(0, |i| ends[i])..ends[i]];
-        let (looked, rows) = self.found.read((self.looked..ends.len()).map(key))?;
-        self.looked += looked;
-        if rows < looked {
-            return Err(corrupt("an index entry without its row"));
-        }
-        Ok(self.found.advance().map(|i| self.found.row(i)))
+        Ok(match self.step()? {
+            Some(Next::Found(i)) => Some(self.found.row(i)),
+            Some(Next::Beside(i)) => Some(self.beside.row(i)),
+            None => None,
+        })
     }
 
     fn rest(&mut self) {
         self.entries.pause();
         self.found.rest();
+        self.beside.rest();
     }
 
     fn is_broad(&mut self) -> Result<bool> {
         self.finds_many()
+    }
+
+    /// While rows are scanned: those looked up are few at a time.
+    fn lends(&self) -> bool {
+        self.beside.lends()
+    }
+
+    fn rows<'a>(&'a mut self, max: usize, rows: &mut Vec<&'a [u8]>) -> Result<()> {
+        if max == 0 {
+            return Ok(());
+        }
+        match self.step()? {
+            Some(Next::Found(i)) => self.found.lend(i, max, rows),
+            Some(Next::Beside(i)) => {
+                let (keys, ends) = (&self.keys, &self.ends);
+                let to = self.beside.to.min(self.looked + max - 1);
+                let next = (self.looked..to).map(|i| key_at(keys, ends, i));
+                self.looked += self.beside.lend(i, next, rows)?;
+            }
+            None => {}
+        }
+        Ok(())
     }
 
     fn turn(&mut self) -> Result<()> {
@@ -198,6 +287,7 @@ impl RowCursor for Indexed {
     fn expect(&mut self, rows: usize) {
         self.entries.expect(rows);
         self.found.expect(rows);
+        self.first = rows.clamp(1, RUN);
     }
 
     fn split(&mut self) -> Result<Vec<Cursor>> {
@@ -206,5 +296,24 @@ impl RowCursor for Indexed {
             .into_iter()
             .map(|c| Box::new(Indexed::new(c, self.found.another())) as Cursor)
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::after;
+
+    #[test]
+    fn entries_are_taken_more_and_more_at_a_time() {
+        let mut given = 0;
+        let mut all = Vec::new();
+        for _ in 0..6 {
+            let next = after(all.last().copied().unwrap_or(0), 8);
+            assert!(next <= 8 || next <= 4 * given);
+            given += next;
+            all.push(next);
+        }
+        assert_eq!(all, [8, 32, 128, 512, 2_048, 2_048]);
+        assert_eq!((after(0, 100), after(100, 100)), (100, 400));
     }
 }

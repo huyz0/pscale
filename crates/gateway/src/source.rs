@@ -19,6 +19,7 @@ use pscale_txn::View;
 use tokio::runtime::Handle;
 
 use crate::ahead::Ahead;
+mod beside;
 mod broad;
 mod chunks;
 mod found;
@@ -341,7 +342,10 @@ impl RowCursor for Kept {
 }
 
 #[cfg(test)]
-mod tests {
+mod tests;
+
+#[cfg(test)]
+mod waits {
     use super::*;
 
     #[tokio::test(flavor = "multi_thread")]

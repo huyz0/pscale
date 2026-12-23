@@ -6,7 +6,8 @@ use pscale_catalog::key;
 use pscale_exec::Result;
 use pscale_store::Weight;
 
-use super::keys::{Gets, Indexed};
+use super::beside::is_rising;
+use super::keys::{Gets, Indexed, key_at};
 use super::{InGroup, slice};
 
 /// A scan of fewer rows is not worth a question. On another node each question is a message.
@@ -59,10 +60,10 @@ impl InGroup {
         Ok(weight.map(|w: Weight| w.keys + w.own))
     }
 
-    /// How many rows lie from `first` to `last`, about.
-    fn among(&self, first: &[u8], last: &[u8]) -> Result<Option<usize>> {
+    /// How many rows lie from `first` to `last`, about, the transaction's own among them.
+    pub(super) fn among(&self, first: &[u8], last: &[u8]) -> Result<Option<usize>> {
         let weight = self.weigh(Bound::Included(first), Bound::Included(last))?;
-        Ok(weight.map(|w| w.keys))
+        Ok(weight.map(|w| w.keys + w.own))
     }
 }
 
@@ -112,13 +113,14 @@ impl Indexed {
         let Some(found) = self.entries.weigh(first)?.map(|n| n.max(first)) else {
             return Ok(false);
         };
-        let ends = self.ends.iter();
-        let mut at = 0;
-        let keys = ends.map(|end| &self.keys[std::mem::replace(&mut at, *end)..*end]);
+        let keys = (0..first).map(|i| key_at(&self.keys, &self.ends, i));
         let (low, high) = keys.fold((&self.one[..], &self.one[..]), |(low, high), k| {
             (low.min(k), high.max(k))
         });
         let among = rows.among(low, high)?;
+        if is_rising(&self.keys, &self.ends) {
+            self.beside.know(first, among);
+        }
         Ok(among.is_some_and(|among| {
             let rows = found;
             Scan {
