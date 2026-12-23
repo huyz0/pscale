@@ -10,6 +10,7 @@
 #   scripts/server-vs-pg.sh select_pk 8         one workload, one number of clients
 #   PSCALE_CORES=separate scripts/server-vs-pg.sh select_pk 8
 #   scripts/server-vs-pg.sh mixed               one query on several cores (OQ-70)
+#   PSCALE_LONG=big_sort scripts/server-vs-pg.sh mixed    the same with a sort as the long query
 #
 # `mixed` runs a long query, with helpers and without, alone and among short statements: the
 # client has the last core and the servers the others, runs take turns, and each line is the

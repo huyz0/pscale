@@ -6,8 +6,8 @@
 //!   load <address> <pid> mixed <workload> <clients> <per second> <scans> <helpers> <seconds>
 //!
 //! `mixed` is short statements among long ones: `clients` run the workload, each `per second`
-//! times or, with 0, one after another, while `scans` clients run `agg_scan` with up to
-//! `helpers` helpers. It prints the workload's transactions per second, their median, 99th and
+//! times or, with 0, one after another, while `scans` clients run `agg_scan`, or what
+//! PSCALE_LONG names, with up to `helpers` helpers. It prints the workload's transactions per second, their median, 99th and
 //! 99.9th percentile in microseconds, the scans per second and the server's CPU time in cores.
 //!
 //! The workloads are pgbench's with `-M prepared`, message for message: `Bind`, `Describe`,
@@ -24,7 +24,7 @@ use client::Client;
 const ACCOUNTS: u64 = 100_000;
 const BIG: u64 = 1_000_000;
 
-const WORKLOADS: [(&str, &[&str]); 12] = [
+const WORKLOADS: [(&str, &[&str]); 13] = [
     (
         "select_pk",
         &["select abalance from accounts where aid = $1"],
@@ -87,6 +87,10 @@ const WORKLOADS: [(&str, &[&str]); 12] = [
     (
         "agg_scan",
         &["select b, count(*), sum(v) from big group by b"],
+    ),
+    (
+        "big_sort",
+        &["select v, id from big order by v desc, id offset 999990"],
     ),
 ];
 
@@ -231,7 +235,7 @@ fn work(c: &mut Client, name: &str, count: u64, who: u64) {
             "delete_pk" => execute(c, 0, &[(who * 10_000_000 + k).to_string()]),
             "delete_100" => execute(c, 0, &[(who * 10_000_000 + k * 100).to_string()]),
             "copy_10k" => (0..5).for_each(|i| execute(c, i, &[])),
-            "agg_scan" => execute(c, 0, &[]),
+            "agg_scan" | "big_sort" => execute(c, 0, &[]),
             _ => execute(c, 0, &[aid]),
         }
     }
@@ -310,10 +314,14 @@ impl Mixed<'_> {
             &mut c,
             &format!("set max_parallel_workers_per_gather = {most}"),
         );
-        parse(&mut c, "agg_scan");
+        // A sort of all rows in memory, by either server.
+        run(&mut c, "set work_mem = '256MB'");
+        let long = std::env::var("PSCALE_LONG");
+        let long = long.as_deref().unwrap_or("agg_scan");
+        parse(&mut c, long);
         let mut n = 0;
         while start.elapsed() < self.time {
-            work(&mut c, "agg_scan", 1, 0);
+            work(&mut c, long, 1, 0);
             n += 1;
         }
         n

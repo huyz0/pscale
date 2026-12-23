@@ -23,7 +23,9 @@ run on the query's thread and on any idle core of its node. Decision OQ-70 has t
   each core but one, in the lowest scheduling class.
 - **`pscale-gateway`**: `max_parallel_workers_per_gather` bounds the helpers of one operator: default 1024, as
   many as there are idle cores (Postgres: 2); 0 turns them off.
-- Not here: sorts, join builds and `DISTINCT` in several threads (the next change), a query over several
+- **Sorts** of 65,536 rows or more that keep every row: `Steps`, work anyone may take in any order; chunks of 16,384 rows
+  are sorted by the first key's `u64` (numerics in one unit), then ranges of keys are merged from all chunks (`ops::ranges`).
+- Not here: join builds and `DISTINCT` in several threads, a query over several
   nodes (M4), `EXPLAIN`'s workers (FR-Q7), a limit on what one database may take of the idle cores (OQ-4's buckets).
 
 ## Acceptance criteria
@@ -54,6 +56,9 @@ run on the query's thread and on any idle core of its node. Decision OQ-70 has t
   99th percentile with helpers is below Postgres's with its workers. Beside other processes that take every core,
   helpers cost nothing.
 - AC-239: `max_parallel_workers_per_gather` bounds the helpers and 0 turns them off; a server of one core has none.
+- AC-241: a sort that helpers join gives the order that one thread gives, ties included, for every type, one key and two,
+  nulls first and last. It is taken alone where the budget has no room for what helpers need. A million rows sort at least
+  1.7× as fast on four cores as on one, and with helpers off no slower than before. Beside big sorts, short statements keep their throughput within 5%.
 - AC-240: ≥ 95% line coverage of the crates changed; a mutation sweep of the new modules with each survivor killed or judged.
 
 ## Test plan
@@ -65,6 +70,7 @@ run on the query's thread and on any idle core of its node. Decision OQ-70 has t
 | 234, 235 | `helpers.rs`, `parallel.rs`, `crates/node/tests/node.rs` | groups of all workers are charged late, a helper outlives its query |
 | 236 | `scripts/model-check.sh` | a rule is dropped |
 | 237, 238 | `cargo bench -p pscale-exec --bench ops -- helpers`, `scripts/server-vs-pg.sh mixed` | a helper keeps a core that a session wants |
+| 241 | `ops/ranges_tests.rs`, `crew/steps/tests.rs`, `tests/spread.rs`, `ops -- helpers/sort_1m` | a range ends inside a key, a step is taken twice |
 | 239 | `parallel.rs`, `pool.rs` | the setting is ignored |
 
 ## Request budget

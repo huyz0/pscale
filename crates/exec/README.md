@@ -32,7 +32,7 @@ The vectorized executor (OQ-53): what a planned query runs on.
   takes a batch of rows and reads them a column at a time, `Late` reads the columns of a filter first and the others
   of the rows it keeps, `Decoder` reads one row.
 - `ops`: pull operators, each filling the caller's batch and reusing its buffers: `VALUES`, scan
-  (every row, an index's range or one primary key; decode, filter, project), filter, project, sort (a first key of eight bytes, or its first eight, stable; top-N under a `LIMIT`,
+  (every row, an index's range or one primary key; decode, filter, project), filter, project, sort (a first key of eight bytes, or its first eight, stable; a long one in steps that helpers take; top-N under a `LIMIT`,
   with a cut-off that the scan below is told, `ops::cut`), hash and nested loop joins (`NOT IN` is a kind of its own), `LIMIT`/`OFFSET` and `HashAggregate` (keys hashed a
   column at a time into an open-addressing group table, aggregate states in per-group vectors
   updated a batch at a time; `array_agg`, `string_agg` and any with an `ORDER BY` keep their rows as
