@@ -66,9 +66,9 @@ pub(super) fn keys(v: &[Numeric], rows: &[u32], flip: u64, out: &mut Vec<(u64, u
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(in crate::ops) struct Sizes {
     /// The most digits after the point.
-    scale: u16,
+    pub(super) scale: u16,
     /// The most digits before it, less than none for a small fraction; `None` if all are zero.
-    digits: Option<i32>,
+    pub(super) digits: Option<i32>,
 }
 
 impl Sizes {

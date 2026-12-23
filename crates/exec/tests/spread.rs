@@ -273,6 +273,11 @@ fn a_long_sort_has_helpers_of_its_own() {
         assert!(helped(1 << 30) > 0);
         if !scanned {
             assert_eq!(helped(3 << 20), 0);
+            // An idle core is asked, and does no harm if it does not come.
+            let crew = Arc::<Asked>::default();
+            let helpers = Helpers::new(Arc::clone(&crew) as _, 3);
+            assert!(query_answer(q.clone(), &src, Some(helpers), 1 << 30) == alone);
+            assert!(crew.0.load(SeqCst) > 0);
             // One that keeps the first rows only is taken alone, however many these are.
             let q = Query {
                 init: vec![],

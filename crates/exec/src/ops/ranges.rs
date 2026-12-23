@@ -20,8 +20,10 @@ use crate::plan::SortKey;
 pub(super) const CHUNK: usize = 16 << 10;
 /// The fewest chunks worth it.
 const LEAST: usize = 4;
-/// How many rows of a chunk are looked at to cut the ranges.
+/// How many rows of a chunk are looked at to cut the ranges, at least.
 const SAMPLES: usize = 64;
+/// Rows that may come to a range unseen, in chunks.
+const MOST: usize = 4;
 
 /// The most bytes a row takes while it is sorted: its pair in a chunk, in a
 /// range and in what merging that takes besides, and its number in the range
@@ -167,10 +169,16 @@ struct Runs {
 }
 
 impl Runs {
-    /// `chunks` cut into ranges of about `each` rows.
+    /// `chunks` cut into ranges of about `each` rows, and at most `1 + MOST`
+    /// times as many.
     fn cut(chunks: Vec<Vec<Pair>>, ties: usize, keys: &[Key<'_>], each: usize) -> Runs {
-        let step = (each / SAMPLES).max(1);
-        let some = chunks.iter().flat_map(|c| c.iter().step_by(step));
+        // Between two rows looked at, each chunk has less than a step that is not:
+        // of many chunks, more are looked at. They start at different places, as
+        // chunks that look alike would have their ends in the same ones.
+        let n = chunks.len().max(1);
+        let step = (each / SAMPLES).min(MOST * each / n).max(1);
+        let some = chunks.iter().enumerate();
+        let some = some.flat_map(|(i, c)| c.iter().skip(i * step / n).step_by(step));
         let mut some: Vec<Pair> = some.copied().collect();
         some.sort_unstable_by(|&a, &b| compare(&keys[ties..], a, b));
         let ends = some.into_iter().step_by(each / step).skip(1).collect();

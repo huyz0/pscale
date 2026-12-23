@@ -15,8 +15,8 @@ Postgres 17.12 built there, the client on a core of its own; times are that mach
 - AC-237: `cargo bench -p pscale-exec --bench ops -- helpers`, a million rows, the median: see the table below; `a_short_query_asks_nobody` (crates/exec/tests/spread.rs) runs 24,000 rows with the node's settings beside idle cores, and was seen to fail when eight batches were enough.
 - AC-238: `scripts/server-vs-pg.sh mixed`, exit 0 on 2026-12-22 and, after the review's changes, twice on 2026-12-23: the table below is the last. Against three processes that take every core, 99th percentile of key lookups with helpers 7.3 ms, without 7.4 ms. Forty pairs of runs of eight clients at full speed beside a scan: +0.9% ± 1.5% throughput with helpers.
 - AC-239: `the_setting_bounds_the_helpers` (parallel.rs), `a_node_has_a_helper_for_each_further_core_until_it_ends` (node.rs), `half_a_core_counts_as_one` (src/ops/crew/pool.rs), and `operators_over_a_scan_have_helpers`, `a_value_not_computed_yet_is_waited_for` (spread.rs) for which queries have them.
-- AC-241: `ranges_put_together_are_the_whole_sort`, `numerics_have_one_unit_in_all_chunks` (seen to fail with a unit for each chunk), `many_rows_of_one_key_stay_together`, `ranges_have_about_as_many_rows_as_chunks` (crates/exec/src/ops/ranges_tests.rs) against the sort of one thread, the last with one value and three in all rows; `a_long_sort_has_helpers_of_its_own` (spread.rs), which also takes it alone within a small budget; the tests in src/ops/crew/steps/tests.rs (each step once, a stop, a panic). Times and the measurement beside short statements are below.
-- AC-240: `scripts/gate.sh`, 97.6% line coverage of the crates changed and those that use them; `cargo mutants --in-diff` over all that this part adds or changes, 744 mutants in exec, bucket, sst, store, txn, gateway, node and wire. The gaps it showed have tests (among them that two workers' groups are added up at all, that a thread stands back, that a helper's long search ends with its query); [mutants.md](mutants.md) lists the rest with reasons.
+- AC-241: `ranges_put_together_are_the_whole_sort`, `numerics_have_one_unit_in_all_chunks` (seen to fail with a unit for each chunk), `many_rows_of_one_key_stay_together`, `ranges_have_about_as_many_rows_as_chunks` (crates/exec/src/ops/ranges_tests.rs) against the sort of one thread, the last with one value and three in all rows; `ranges_are_as_short_in_a_very_long_sort`, seen to fail with 6.6 chunks in a range of 600 chunks sampled alike; `a_long_sort_has_helpers_of_its_own` (spread.rs), which also takes it alone within a small budget; the tests in src/ops/crew/steps/tests.rs (each step once, a stop, a panic). Times and the measurement beside short statements are below.
+- AC-240: `scripts/gate.sh`, 97.6% line coverage of the crates changed and those that use them; `cargo mutants --in-diff` over all that this part adds or changes, 744 mutants in exec, bucket, sst, store, txn, gateway, node and wire, and 146 for sorts and the cut that lets others in. The gaps it showed have tests (among them that two workers' groups are added up at all, that a thread stands back, that a helper's long search ends with its query); [mutants.md](mutants.md) lists the rest with reasons.
 
 ## Measurements
 
@@ -31,8 +31,9 @@ One query over a million rows with 0 and 3 helpers (`ops -- helpers`, millisecon
 | hash join | 345 | 99 | 3.5 |
 | sort | 85.1 | 41.0 | 2.1 |
 
-A million rows sorted through `psql`, medians in milliseconds; "main" is the server before sorts had helpers. Where
-"alone" and "main" differ, ten more runs in alternating order did not repeat it (0.94 to 1.06), and the code is the same.
+A million rows sorted through `psql`, medians in milliseconds; "main" is the server before sorts had helpers. For the
+three where "alone" is above "main", ten more runs in alternating order did not repeat it (`text` 1.06, five values
+0.94, `numeric` 1.02), and the sort of one thread is the same code.
 
 | `order by` | main, alone | alone | 3 helpers |
 |---|---|---|---|

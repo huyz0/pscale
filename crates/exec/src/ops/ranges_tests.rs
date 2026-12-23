@@ -172,3 +172,45 @@ fn ranges_have_about_as_many_rows_as_chunks() {
         }
     }
 }
+
+/// Nor however many chunks there are, also where all look alike.
+#[test]
+fn ranges_are_as_short_in_a_very_long_sort() {
+    let (chunks, each) = (600, 1_024usize);
+    let mut rng = Rng::new(4);
+    for kind in 0..3 {
+        let all = (0..chunks).map(|c| {
+            let mut c = Vec::from_iter((0..each).map(|i| {
+                let key = match kind {
+                    0 => rng.below(1 << 40),
+                    1 => i as u64,
+                    _ => (i % 100) as u64,
+                };
+                (key, (c * each + i) as u32)
+            }));
+            c.sort_unstable();
+            c
+        });
+        let runs = Runs::cut(all.collect(), 0, &[], each);
+        let sizes = (0..runs.len()).map(|i| runs.merge(i, &[]).len());
+        let largest = sizes.max().unwrap();
+        assert!(largest < 2 * each, "{kind}: {largest}");
+    }
+}
+
+#[test]
+fn a_sort_is_long_from_four_chunks() {
+    let rows = |len, keys: &[SortKey]| Rows {
+        columns: vec![],
+        keys: keys.into(),
+        key_at: Arc::new([]),
+        len,
+        chunk: CHUNK,
+    };
+    let keys = [SortKey::asc(Expr::Column(0))];
+    assert!(rows(65_536, &keys).is_long());
+    assert!(!rows(65_535, &keys).is_long());
+    assert!(!rows(65_536, &[]).is_long());
+    // Three pairs of 16 bytes, and two numbers.
+    assert_eq!(BYTES_PER_ROW, 56);
+}

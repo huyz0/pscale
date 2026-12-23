@@ -22,6 +22,9 @@ tells it from the original; totals are in [VERIFIED.md](VERIFIED.md). Entries na
 | `Task::ready` by true; `Job::wait`: conditions of the wait | The query's thread looks again instead of waiting: time, not the answer. |
 | `Job::swap_lowest` by nothing; `fail`: `part < *p` by `<=`; `lay_down`: `p < until` by `<=` | Which worker goes on; a part fails once; a part past the last wanted is put away at the next look. |
 | `Pool::observe`: `looks += 1` by `-=`, `Pool::pick`: `helping < most` by `<=`, `Pool::call`: how many are woken | The average is over a power of two and wraps; the bound is held once more where helpers begin; a helper woken for nothing sleeps again. |
+| `sort_ties`: `run.len() > 1` by `>=`; `Runs::cut`: `each / SAMPLES` by `%` | One row is sorted; every row is looked at: time, not the answer. |
+| `Sort::sort_helped`: `idle() > 0` by `>= 0`; the arithmetic of what the order takes (2) | Without an idle core the query's thread takes all steps; the reservation ends with the query. |
+| `Sort::next`: `kept > 0` by `>= 0`; `Taken::step`: the last `<` by `<=` | Nothing is sorted; one more look for a step finds none. |
 
 ## pscale-bucket, pscale-sst, pscale-store
 

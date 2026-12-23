@@ -25,7 +25,7 @@ run on the query's thread and on any idle core of its node. Decision OQ-70 has t
   many as there are idle cores (Postgres: 2); 0 turns them off.
 - **Sorts** of 65,536 rows or more that keep every row: `Steps`, work anyone may take in any order; chunks of 16,384 rows
   are sorted, their order is cut into ranges of about as many, and these are merged from all chunks (`ops::ranges`). A row's
-  number is its last key, so a range ends anywhere: no step is long, however many rows share a key.
+  number is its last key, so a range ends anywhere: no step takes more than five chunks' rows, however many share a key.
 - Not here: join builds and `DISTINCT` in several threads, a query over several
   nodes (M4), `EXPLAIN`'s workers (FR-Q7), a limit on what one database may take of the idle cores (OQ-4's buckets).
 
@@ -58,7 +58,7 @@ run on the query's thread and on any idle core of its node. Decision OQ-70 has t
   helpers cost nothing.
 - AC-239: `max_parallel_workers_per_gather` bounds the helpers and 0 turns them off; a server of one core has none.
 - AC-241: a sort that helpers join gives the order that one thread gives, ties included, for every type, one key and two,
-  nulls first and last. No step takes many more rows than a chunk has. It is taken alone where the budget has no room for what helpers need. A million rows sort at least
+  nulls first and last. No step takes more than five times the rows of a chunk. It is taken alone where the budget has no room for what helpers need. A million rows sort at least
   1.7× as fast on four cores as on one, and with helpers off no slower than before. Beside big sorts, short statements keep their throughput within 5%.
 - AC-240: ≥ 95% line coverage of the crates changed; a mutation sweep of the new modules with each survivor killed or judged.
 
