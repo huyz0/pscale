@@ -1,0 +1,468 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(setseed(CAST('0.25'::text AS double precision)) AS text)	
+SELECT CAST(random() AS text)	0.19726358498438978
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.5654115664354349
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.5919952563034845
+SELECT CAST(random() AS text)	0.0714127616067779
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.47736977106979217
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.575547603521318
+SELECT CAST(random() AS text)	0.4525520994678287
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.2529920616972185
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.655698137458808
+SELECT CAST(random() AS text)	0.7674493554333535
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	0.22675604032442445
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.6585311777525695
+SELECT CAST(random() AS text)	0.32364730100395356
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.5590551031406726
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.552104334683208
+SELECT CAST(random() AS text)	0.5991238857820569
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.6099214856410974
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.4133572816719413
+SELECT CAST(setseed(CAST('-0.5'::text AS double precision)) AS text)	
+SELECT CAST(random() AS text)	0.6005582198295805
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-1.6897897290450024
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.474356314075433
+SELECT CAST(random() AS text)	0.7971724494687271
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.7823465023366415
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.6461077916996
+SELECT CAST(random() AS text)	0.2197261616889714
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.6522511068438935
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-4.017745275883511
+SELECT CAST(random() AS text)	0.9655002270899082
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.3008263779904182
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.093444350644697
+SELECT CAST(random() AS text)	0.6221774458741975
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	0.6490391921898278
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.47763281650042
+SELECT CAST(random() AS text)	0.29363586133395847
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.2533817285728109
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.43741127070278
+SELECT CAST(setseed(CAST('0'::text AS double precision)) AS text)	
+SELECT CAST(random() AS text)	0.8702553105818676
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	0.9192851066335249
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.6904489838293904
+SELECT CAST(random() AS text)	0.4550637955842858
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.6686855221019982
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-2.6911886526438673
+SELECT CAST(random() AS text)	0.4462423510241209
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.5545170212824199
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.136161769453786
+SELECT CAST(random() AS text)	0.11512200374486925
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-1.6083183816381246
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.30570986208277
+SELECT CAST(random() AS text)	0.7812281088033084
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-1.0897189670040803
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.668361811774627
+SELECT CAST(random() AS text)	0.7388701243330253
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	0.4670957486138289
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.63276344288609
+SELECT CAST(setseed(CAST('1'::text AS double precision)) AS text)	
+SELECT CAST(random() AS text)	0.3978842227698167
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-1.0718449159612309
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.416775779875098
+SELECT CAST(random() AS text)	0.5270835458663503
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	0.3165038840356145
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.1777946982196394
+SELECT CAST(random() AS text)	0.27469666454170616
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	1.7849185858161516
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.8599484120518572
+SELECT CAST(random() AS text)	0.22702832723223043
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	1.4307429818914417
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.3984076576683604
+SELECT CAST(random() AS text)	0.2889932774368422
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	0.30423799493794984
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.9130446392163423
+SELECT CAST(random() AS text)	0.6155224327973599
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.40744725622419503
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.2642467781385855
+SELECT CAST(setseed(CAST('-1'::text AS double precision)) AS text)	
+SELECT CAST(random() AS text)	0.725656831544149
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.35902660892224186
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.3288662425100006
+SELECT CAST(random() AS text)	0.9342430755363136
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-1.4891629083705362
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.3101560629550053
+SELECT CAST(random() AS text)	0.45343585952257603
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	0.5445763108620648
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.7241099067623957
+SELECT CAST(random() AS text)	0.6744273199576689
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	0.23296753266440276
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.660782182754107
+SELECT CAST(random() AS text)	0.7344248811709015
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	-0.26661454953840796
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.250718564091001
+SELECT CAST(random() AS text)	0.4872072727763883
+SELECT CAST(random_normal(CAST('0'::text AS double precision), CAST('1'::text AS double precision)) AS text)	0.21206851124841639
+SELECT CAST(random_normal(CAST('-3.5'::text AS double precision), CAST('0.25'::text AS double precision)) AS text)	-3.292605753210059
+SELECT CAST(random(CAST('-3'::text AS integer), CAST('3'::text AS integer)) AS text)	-1
+SELECT CAST(random(CAST('-3'::text AS integer), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(random(CAST('-3'::text AS integer), CAST('3'::text AS integer)) AS text)	-1
+SELECT CAST(random(CAST('-3'::text AS integer), CAST('3'::text AS integer)) AS text)	-2
+SELECT CAST(random(CAST('-3'::text AS integer), CAST('3'::text AS integer)) AS text)	1
+SELECT CAST(random(CAST('-3'::text AS integer), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(random(CAST('-3'::text AS integer), CAST('3'::text AS integer)) AS text)	0
+SELECT CAST(random(CAST('-3'::text AS integer), CAST('3'::text AS integer)) AS text)	-2
+SELECT CAST(random(CAST('-3'::text AS integer), CAST('3'::text AS integer)) AS text)	2
+SELECT CAST(random(CAST('-3'::text AS integer), CAST('3'::text AS integer)) AS text)	2
+SELECT CAST(random(CAST('-3'::text AS integer), CAST('3'::text AS integer)) AS text)	-1
+SELECT CAST(random(CAST('-3'::text AS integer), CAST('3'::text AS integer)) AS text)	-1
+SELECT CAST(random(CAST('7'::text AS integer), CAST('7'::text AS integer)) AS text)	7
+SELECT CAST(random(CAST('7'::text AS integer), CAST('7'::text AS integer)) AS text)	7
+SELECT CAST(random(CAST('7'::text AS integer), CAST('7'::text AS integer)) AS text)	7
+SELECT CAST(random(CAST('7'::text AS integer), CAST('7'::text AS integer)) AS text)	7
+SELECT CAST(random(CAST('7'::text AS integer), CAST('7'::text AS integer)) AS text)	7
+SELECT CAST(random(CAST('7'::text AS integer), CAST('7'::text AS integer)) AS text)	7
+SELECT CAST(random(CAST('7'::text AS integer), CAST('7'::text AS integer)) AS text)	7
+SELECT CAST(random(CAST('7'::text AS integer), CAST('7'::text AS integer)) AS text)	7
+SELECT CAST(random(CAST('7'::text AS integer), CAST('7'::text AS integer)) AS text)	7
+SELECT CAST(random(CAST('7'::text AS integer), CAST('7'::text AS integer)) AS text)	7
+SELECT CAST(random(CAST('7'::text AS integer), CAST('7'::text AS integer)) AS text)	7
+SELECT CAST(random(CAST('7'::text AS integer), CAST('7'::text AS integer)) AS text)	7
+SELECT CAST(random(CAST('3'::text AS integer), CAST('-3'::text AS integer)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('3'::text AS integer), CAST('-3'::text AS integer)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('3'::text AS integer), CAST('-3'::text AS integer)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('3'::text AS integer), CAST('-3'::text AS integer)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('3'::text AS integer), CAST('-3'::text AS integer)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('3'::text AS integer), CAST('-3'::text AS integer)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('3'::text AS integer), CAST('-3'::text AS integer)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('3'::text AS integer), CAST('-3'::text AS integer)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('3'::text AS integer), CAST('-3'::text AS integer)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('3'::text AS integer), CAST('-3'::text AS integer)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('3'::text AS integer), CAST('-3'::text AS integer)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('3'::text AS integer), CAST('-3'::text AS integer)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('-2147483648'::text AS integer), CAST('2147483647'::text AS integer)) AS text)	492787234
+SELECT CAST(random(CAST('-2147483648'::text AS integer), CAST('2147483647'::text AS integer)) AS text)	1637524541
+SELECT CAST(random(CAST('-2147483648'::text AS integer), CAST('2147483647'::text AS integer)) AS text)	-59352376
+SELECT CAST(random(CAST('-2147483648'::text AS integer), CAST('2147483647'::text AS integer)) AS text)	1285577794
+SELECT CAST(random(CAST('-2147483648'::text AS integer), CAST('2147483647'::text AS integer)) AS text)	-1979869965
+SELECT CAST(random(CAST('-2147483648'::text AS integer), CAST('2147483647'::text AS integer)) AS text)	-581590567
+SELECT CAST(random(CAST('-2147483648'::text AS integer), CAST('2147483647'::text AS integer)) AS text)	-381234852
+SELECT CAST(random(CAST('-2147483648'::text AS integer), CAST('2147483647'::text AS integer)) AS text)	-2092824506
+SELECT CAST(random(CAST('-2147483648'::text AS integer), CAST('2147483647'::text AS integer)) AS text)	1370121179
+SELECT CAST(random(CAST('-2147483648'::text AS integer), CAST('2147483647'::text AS integer)) AS text)	1987065729
+SELECT CAST(random(CAST('-2147483648'::text AS integer), CAST('2147483647'::text AS integer)) AS text)	-410491100
+SELECT CAST(random(CAST('-2147483648'::text AS integer), CAST('2147483647'::text AS integer)) AS text)	-997095360
+SELECT CAST(random(CAST('0'::text AS bigint), CAST('1'::text AS bigint)) AS text)	1
+SELECT CAST(random(CAST('0'::text AS bigint), CAST('1'::text AS bigint)) AS text)	0
+SELECT CAST(random(CAST('0'::text AS bigint), CAST('1'::text AS bigint)) AS text)	1
+SELECT CAST(random(CAST('0'::text AS bigint), CAST('1'::text AS bigint)) AS text)	0
+SELECT CAST(random(CAST('0'::text AS bigint), CAST('1'::text AS bigint)) AS text)	0
+SELECT CAST(random(CAST('0'::text AS bigint), CAST('1'::text AS bigint)) AS text)	1
+SELECT CAST(random(CAST('0'::text AS bigint), CAST('1'::text AS bigint)) AS text)	0
+SELECT CAST(random(CAST('0'::text AS bigint), CAST('1'::text AS bigint)) AS text)	0
+SELECT CAST(random(CAST('0'::text AS bigint), CAST('1'::text AS bigint)) AS text)	1
+SELECT CAST(random(CAST('0'::text AS bigint), CAST('1'::text AS bigint)) AS text)	1
+SELECT CAST(random(CAST('0'::text AS bigint), CAST('1'::text AS bigint)) AS text)	0
+SELECT CAST(random(CAST('0'::text AS bigint), CAST('1'::text AS bigint)) AS text)	0
+SELECT CAST(random(CAST('-9223372036854775808'::text AS bigint), CAST('9223372036854775807'::text AS bigint)) AS text)	-1655722643143580508
+SELECT CAST(random(CAST('-9223372036854775808'::text AS bigint), CAST('9223372036854775807'::text AS bigint)) AS text)	-8005121440177968601
+SELECT CAST(random(CAST('-9223372036854775808'::text AS bigint), CAST('9223372036854775807'::text AS bigint)) AS text)	-5033232142070817100
+SELECT CAST(random(CAST('-9223372036854775808'::text AS bigint), CAST('9223372036854775807'::text AS bigint)) AS text)	-966325437484420283
+SELECT CAST(random(CAST('-9223372036854775808'::text AS bigint), CAST('9223372036854775807'::text AS bigint)) AS text)	-620010085979518102
+SELECT CAST(random(CAST('-9223372036854775808'::text AS bigint), CAST('9223372036854775807'::text AS bigint)) AS text)	4883745431469786559
+SELECT CAST(random(CAST('-9223372036854775808'::text AS bigint), CAST('9223372036854775807'::text AS bigint)) AS text)	-3306443016352309241
+SELECT CAST(random(CAST('-9223372036854775808'::text AS bigint), CAST('9223372036854775807'::text AS bigint)) AS text)	-8339246477454123076
+SELECT CAST(random(CAST('-9223372036854775808'::text AS bigint), CAST('9223372036854775807'::text AS bigint)) AS text)	-6889207588591745206
+SELECT CAST(random(CAST('-9223372036854775808'::text AS bigint), CAST('9223372036854775807'::text AS bigint)) AS text)	-446504501590833303
+SELECT CAST(random(CAST('-9223372036854775808'::text AS bigint), CAST('9223372036854775807'::text AS bigint)) AS text)	-442178263251271780
+SELECT CAST(random(CAST('-9223372036854775808'::text AS bigint), CAST('9223372036854775807'::text AS bigint)) AS text)	-2661418741472239057
+SELECT CAST(random(CAST('1'::text AS bigint), CAST('0'::text AS bigint)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1'::text AS bigint), CAST('0'::text AS bigint)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1'::text AS bigint), CAST('0'::text AS bigint)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1'::text AS bigint), CAST('0'::text AS bigint)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1'::text AS bigint), CAST('0'::text AS bigint)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1'::text AS bigint), CAST('0'::text AS bigint)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1'::text AS bigint), CAST('0'::text AS bigint)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1'::text AS bigint), CAST('0'::text AS bigint)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1'::text AS bigint), CAST('0'::text AS bigint)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1'::text AS bigint), CAST('0'::text AS bigint)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1'::text AS bigint), CAST('0'::text AS bigint)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1'::text AS bigint), CAST('0'::text AS bigint)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('1.00'::text AS numeric)) AS text)	1.00
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('1.00'::text AS numeric)) AS text)	1.00
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('1.00'::text AS numeric)) AS text)	1.00
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('1.00'::text AS numeric)) AS text)	1.00
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('1.00'::text AS numeric)) AS text)	1.00
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('1.00'::text AS numeric)) AS text)	1.00
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('1.00'::text AS numeric)) AS text)	1.00
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('1.00'::text AS numeric)) AS text)	1.00
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('1.00'::text AS numeric)) AS text)	1.00
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('1.00'::text AS numeric)) AS text)	1.00
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('1.00'::text AS numeric)) AS text)	1.00
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('1.00'::text AS numeric)) AS text)	1.00
+SELECT CAST(random(CAST('1.01'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1.01'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1.01'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1.01'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1.01'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1.01'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1.01'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1.01'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1.01'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1.01'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1.01'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('1.01'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound must be less than or equal to upper bound
+SELECT CAST(random(CAST('NaN'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be NaN
+SELECT CAST(random(CAST('NaN'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be NaN
+SELECT CAST(random(CAST('NaN'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be NaN
+SELECT CAST(random(CAST('NaN'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be NaN
+SELECT CAST(random(CAST('NaN'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be NaN
+SELECT CAST(random(CAST('NaN'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be NaN
+SELECT CAST(random(CAST('NaN'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be NaN
+SELECT CAST(random(CAST('NaN'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be NaN
+SELECT CAST(random(CAST('NaN'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be NaN
+SELECT CAST(random(CAST('NaN'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be NaN
+SELECT CAST(random(CAST('NaN'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be NaN
+SELECT CAST(random(CAST('NaN'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be NaN
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('NaN'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be NaN
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('NaN'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be NaN
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('NaN'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be NaN
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('NaN'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be NaN
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('NaN'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be NaN
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('NaN'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be NaN
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('NaN'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be NaN
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('NaN'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be NaN
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('NaN'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be NaN
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('NaN'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be NaN
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('NaN'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be NaN
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('NaN'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be NaN
+SELECT CAST(random(CAST('-Infinity'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be infinity
+SELECT CAST(random(CAST('-Infinity'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be infinity
+SELECT CAST(random(CAST('-Infinity'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be infinity
+SELECT CAST(random(CAST('-Infinity'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be infinity
+SELECT CAST(random(CAST('-Infinity'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be infinity
+SELECT CAST(random(CAST('-Infinity'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be infinity
+SELECT CAST(random(CAST('-Infinity'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be infinity
+SELECT CAST(random(CAST('-Infinity'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be infinity
+SELECT CAST(random(CAST('-Infinity'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be infinity
+SELECT CAST(random(CAST('-Infinity'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be infinity
+SELECT CAST(random(CAST('-Infinity'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be infinity
+SELECT CAST(random(CAST('-Infinity'::text AS numeric), CAST('1'::text AS numeric)) AS text)	ERROR 22023 lower bound cannot be infinity
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('Infinity'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be infinity
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('Infinity'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be infinity
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('Infinity'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be infinity
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('Infinity'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be infinity
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('Infinity'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be infinity
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('Infinity'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be infinity
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('Infinity'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be infinity
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('Infinity'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be infinity
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('Infinity'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be infinity
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('Infinity'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be infinity
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('Infinity'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be infinity
+SELECT CAST(random(CAST('1'::text AS numeric), CAST('Infinity'::text AS numeric)) AS text)	ERROR 22023 upper bound cannot be infinity
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999998'::text AS numeric)) AS text)	9803712501652434
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999998'::text AS numeric)) AS text)	4800214272027000
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999998'::text AS numeric)) AS text)	3400420124638751
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999998'::text AS numeric)) AS text)	7881261185165539
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999998'::text AS numeric)) AS text)	6021184848292644
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999998'::text AS numeric)) AS text)	2490231456307440
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999998'::text AS numeric)) AS text)	3474124284997632
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999998'::text AS numeric)) AS text)	3878285717633168
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999998'::text AS numeric)) AS text)	58013409753887
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999998'::text AS numeric)) AS text)	1035833973773448
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999998'::text AS numeric)) AS text)	3280574266501226
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999998'::text AS numeric)) AS text)	1869360955416831
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999999'::text AS numeric)) AS text)	575769207888541
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999999'::text AS numeric)) AS text)	7168440193531876
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999999'::text AS numeric)) AS text)	7042248393769650
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999999'::text AS numeric)) AS text)	4925897109757750
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999999'::text AS numeric)) AS text)	3232563404888693
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999999'::text AS numeric)) AS text)	2537430938304148
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999999'::text AS numeric)) AS text)	375944075715919
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999999'::text AS numeric)) AS text)	1032725994386858
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999999'::text AS numeric)) AS text)	2005995807635817
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999999'::text AS numeric)) AS text)	6741150031559053
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999999'::text AS numeric)) AS text)	6706106470356703
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('9999999999999999'::text AS numeric)) AS text)	4362025355002934
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('10000000000000000'::text AS numeric)) AS text)	3863986729517437
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('10000000000000000'::text AS numeric)) AS text)	6144276305593406
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('10000000000000000'::text AS numeric)) AS text)	4211657148325367
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('10000000000000000'::text AS numeric)) AS text)	2052667786506805
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('10000000000000000'::text AS numeric)) AS text)	7695425966651656
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('10000000000000000'::text AS numeric)) AS text)	5552854263193371
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('10000000000000000'::text AS numeric)) AS text)	9792452741136664
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('10000000000000000'::text AS numeric)) AS text)	3784285481627119
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('10000000000000000'::text AS numeric)) AS text)	3899736734393695
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('10000000000000000'::text AS numeric)) AS text)	5175101802051028
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('10000000000000000'::text AS numeric)) AS text)	6967182540861853
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('10000000000000000'::text AS numeric)) AS text)	3637707662465787
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('99999999999999.8'::text AS numeric)) AS text)	74884425207306.0
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('99999999999999.8'::text AS numeric)) AS text)	63353824683226.0
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('99999999999999.8'::text AS numeric)) AS text)	28315063458116.7
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('99999999999999.8'::text AS numeric)) AS text)	97731222366415.7
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('99999999999999.8'::text AS numeric)) AS text)	64464244950253.2
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('99999999999999.8'::text AS numeric)) AS text)	68589442380398.3
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('99999999999999.8'::text AS numeric)) AS text)	71025541577651.5
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('99999999999999.8'::text AS numeric)) AS text)	47988116086800.9
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('99999999999999.8'::text AS numeric)) AS text)	1245858644946.4
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('99999999999999.8'::text AS numeric)) AS text)	16139574830593.9
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('99999999999999.8'::text AS numeric)) AS text)	21820891101614.4
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('99999999999999.8'::text AS numeric)) AS text)	97442552036917.0
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('999999999999.9'::text AS numeric)) AS text)	61299849109.1
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('999999999999.9'::text AS numeric)) AS text)	859009858011.3
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('999999999999.9'::text AS numeric)) AS text)	818687006412.9
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('999999999999.9'::text AS numeric)) AS text)	984605644492.9
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('999999999999.9'::text AS numeric)) AS text)	539652269512.1
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('999999999999.9'::text AS numeric)) AS text)	296907146309.0
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('999999999999.9'::text AS numeric)) AS text)	46050569968.1
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('999999999999.9'::text AS numeric)) AS text)	865167505353.8
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('999999999999.9'::text AS numeric)) AS text)	467127518430.1
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('999999999999.9'::text AS numeric)) AS text)	711565487915.3
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('999999999999.9'::text AS numeric)) AS text)	780522636258.9
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('999999999999.9'::text AS numeric)) AS text)	66085621721.7
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0'::text AS numeric)) AS text)	520721911350.7
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0'::text AS numeric)) AS text)	160502532818.2
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0'::text AS numeric)) AS text)	834523877194.5
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0'::text AS numeric)) AS text)	176762933754.6
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0'::text AS numeric)) AS text)	60202168037.9
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0'::text AS numeric)) AS text)	639784309938.8
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0'::text AS numeric)) AS text)	631863911472.3
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0'::text AS numeric)) AS text)	99041401262.1
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0'::text AS numeric)) AS text)	64238113675.1
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0'::text AS numeric)) AS text)	678352389044.3
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0'::text AS numeric)) AS text)	916552735314.1
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0'::text AS numeric)) AS text)	769828846128.0
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.01'::text AS numeric)) AS text)	867088666618.88
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.01'::text AS numeric)) AS text)	617178258599.36
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.01'::text AS numeric)) AS text)	208167623858.95
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.01'::text AS numeric)) AS text)	472995144694.63
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.01'::text AS numeric)) AS text)	750626842381.66
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.01'::text AS numeric)) AS text)	403550632308.54
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.01'::text AS numeric)) AS text)	868553624749.99
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.01'::text AS numeric)) AS text)	856018887852.75
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.01'::text AS numeric)) AS text)	387431789584.06
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.01'::text AS numeric)) AS text)	54830902919.77
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.01'::text AS numeric)) AS text)	744518334195.64
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.01'::text AS numeric)) AS text)	355514747002.43
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.001'::text AS numeric)) AS text)	226694307806.777
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.001'::text AS numeric)) AS text)	833874784552.863
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.001'::text AS numeric)) AS text)	153633946853.058
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.001'::text AS numeric)) AS text)	58292151723.662
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.001'::text AS numeric)) AS text)	245306950111.756
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.001'::text AS numeric)) AS text)	335874998822.212
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.001'::text AS numeric)) AS text)	783987256022.700
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.001'::text AS numeric)) AS text)	379033563962.398
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.001'::text AS numeric)) AS text)	887340431620.862
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.001'::text AS numeric)) AS text)	106041293332.204
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.001'::text AS numeric)) AS text)	221645200577.325
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.001'::text AS numeric)) AS text)	320182680788.564
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0001'::text AS numeric)) AS text)	898112182747.2079
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0001'::text AS numeric)) AS text)	428124833647.2932
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0001'::text AS numeric)) AS text)	739682061781.1510
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0001'::text AS numeric)) AS text)	903056195710.5774
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0001'::text AS numeric)) AS text)	763234553896.1989
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0001'::text AS numeric)) AS text)	888504297220.6065
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0001'::text AS numeric)) AS text)	905677034290.2226
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0001'::text AS numeric)) AS text)	41560357375.7323
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0001'::text AS numeric)) AS text)	527256395788.1167
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0001'::text AS numeric)) AS text)	519498571302.8332
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0001'::text AS numeric)) AS text)	6876446425.2284
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000.0001'::text AS numeric)) AS text)	339897390761.2195
+SELECT CAST(random(CAST('-0.3'::text AS numeric), CAST('0.4'::text AS numeric)) AS text)	-0.3
+SELECT CAST(random(CAST('-0.3'::text AS numeric), CAST('0.4'::text AS numeric)) AS text)	0.0
+SELECT CAST(random(CAST('-0.3'::text AS numeric), CAST('0.4'::text AS numeric)) AS text)	-0.1
+SELECT CAST(random(CAST('-0.3'::text AS numeric), CAST('0.4'::text AS numeric)) AS text)	0.3
+SELECT CAST(random(CAST('-0.3'::text AS numeric), CAST('0.4'::text AS numeric)) AS text)	0.4
+SELECT CAST(random(CAST('-0.3'::text AS numeric), CAST('0.4'::text AS numeric)) AS text)	0.0
+SELECT CAST(random(CAST('-0.3'::text AS numeric), CAST('0.4'::text AS numeric)) AS text)	0.0
+SELECT CAST(random(CAST('-0.3'::text AS numeric), CAST('0.4'::text AS numeric)) AS text)	0.3
+SELECT CAST(random(CAST('-0.3'::text AS numeric), CAST('0.4'::text AS numeric)) AS text)	0.0
+SELECT CAST(random(CAST('-0.3'::text AS numeric), CAST('0.4'::text AS numeric)) AS text)	-0.2
+SELECT CAST(random(CAST('-0.3'::text AS numeric), CAST('0.4'::text AS numeric)) AS text)	-0.1
+SELECT CAST(random(CAST('-0.3'::text AS numeric), CAST('0.4'::text AS numeric)) AS text)	-0.1
+SELECT CAST(random(CAST('-12.345'::text AS numeric), CAST('98765432109876543210.12'::text AS numeric)) AS text)	29610351781775524171.802
+SELECT CAST(random(CAST('-12.345'::text AS numeric), CAST('98765432109876543210.12'::text AS numeric)) AS text)	22366551831686105135.607
+SELECT CAST(random(CAST('-12.345'::text AS numeric), CAST('98765432109876543210.12'::text AS numeric)) AS text)	76376188116289075279.528
+SELECT CAST(random(CAST('-12.345'::text AS numeric), CAST('98765432109876543210.12'::text AS numeric)) AS text)	26757989056699436711.437
+SELECT CAST(random(CAST('-12.345'::text AS numeric), CAST('98765432109876543210.12'::text AS numeric)) AS text)	57210907426577316232.654
+SELECT CAST(random(CAST('-12.345'::text AS numeric), CAST('98765432109876543210.12'::text AS numeric)) AS text)	41709799650589499040.704
+SELECT CAST(random(CAST('-12.345'::text AS numeric), CAST('98765432109876543210.12'::text AS numeric)) AS text)	39422441033232260281.086
+SELECT CAST(random(CAST('-12.345'::text AS numeric), CAST('98765432109876543210.12'::text AS numeric)) AS text)	44243572349527432388.749
+SELECT CAST(random(CAST('-12.345'::text AS numeric), CAST('98765432109876543210.12'::text AS numeric)) AS text)	33737677053234467751.897
+SELECT CAST(random(CAST('-12.345'::text AS numeric), CAST('98765432109876543210.12'::text AS numeric)) AS text)	68775528531293187545.408
+SELECT CAST(random(CAST('-12.345'::text AS numeric), CAST('98765432109876543210.12'::text AS numeric)) AS text)	56975950724685246960.468
+SELECT CAST(random(CAST('-12.345'::text AS numeric), CAST('98765432109876543210.12'::text AS numeric)) AS text)	94776529369137232675.203
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000000000000000'::text AS numeric)) AS text)	62239725232624301310862
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000000000000000'::text AS numeric)) AS text)	417644106518568605452387
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000000000000000'::text AS numeric)) AS text)	909433970895572891154169
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000000000000000'::text AS numeric)) AS text)	299079738132333695892752
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000000000000000'::text AS numeric)) AS text)	455679507350232047354772
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000000000000000'::text AS numeric)) AS text)	250129504035810688875096
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000000000000000'::text AS numeric)) AS text)	986712167987810512947271
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000000000000000'::text AS numeric)) AS text)	140497296783996995526443
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000000000000000'::text AS numeric)) AS text)	894009634369978270078298
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000000000000000'::text AS numeric)) AS text)	597050636227926728007944
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000000000000000'::text AS numeric)) AS text)	393301346182084463936131
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('1000000000000000000000000'::text AS numeric)) AS text)	732645890881440785036683
+SELECT CAST(random(CAST('5'::text AS numeric), CAST('10000000000000000000000000000.00005'::text AS numeric)) AS text)	7060831356733453920948146927.76042
+SELECT CAST(random(CAST('5'::text AS numeric), CAST('10000000000000000000000000000.00005'::text AS numeric)) AS text)	8458792886511964989815034260.78068
+SELECT CAST(random(CAST('5'::text AS numeric), CAST('10000000000000000000000000000.00005'::text AS numeric)) AS text)	5748625836028777903276729224.85507
+SELECT CAST(random(CAST('5'::text AS numeric), CAST('10000000000000000000000000000.00005'::text AS numeric)) AS text)	4141696412033980445925485060.33417
+SELECT CAST(random(CAST('5'::text AS numeric), CAST('10000000000000000000000000000.00005'::text AS numeric)) AS text)	6612235787659162067623418613.93484
+SELECT CAST(random(CAST('5'::text AS numeric), CAST('10000000000000000000000000000.00005'::text AS numeric)) AS text)	7017149457423342820550847923.06677
+SELECT CAST(random(CAST('5'::text AS numeric), CAST('10000000000000000000000000000.00005'::text AS numeric)) AS text)	7114275355537834704375735100.25867
+SELECT CAST(random(CAST('5'::text AS numeric), CAST('10000000000000000000000000000.00005'::text AS numeric)) AS text)	4845961859621260414958663415.54940
+SELECT CAST(random(CAST('5'::text AS numeric), CAST('10000000000000000000000000000.00005'::text AS numeric)) AS text)	6474814417025516518684029935.50340
+SELECT CAST(random(CAST('5'::text AS numeric), CAST('10000000000000000000000000000.00005'::text AS numeric)) AS text)	7884071595596899130756388194.55651
+SELECT CAST(random(CAST('5'::text AS numeric), CAST('10000000000000000000000000000.00005'::text AS numeric)) AS text)	4648925615700305073556571776.64194
+SELECT CAST(random(CAST('5'::text AS numeric), CAST('10000000000000000000000000000.00005'::text AS numeric)) AS text)	901258043674151090034143172.20685
+SELECT CAST(random(CAST('-1234567890123456789012.345678'::text AS numeric), CAST('0.1'::text AS numeric)) AS text)	-1055373311676141456269.306807
+SELECT CAST(random(CAST('-1234567890123456789012.345678'::text AS numeric), CAST('0.1'::text AS numeric)) AS text)	-450627069778959879890.712982
+SELECT CAST(random(CAST('-1234567890123456789012.345678'::text AS numeric), CAST('0.1'::text AS numeric)) AS text)	-918115084685100239771.116824
+SELECT CAST(random(CAST('-1234567890123456789012.345678'::text AS numeric), CAST('0.1'::text AS numeric)) AS text)	-393056576638249740180.169587
+SELECT CAST(random(CAST('-1234567890123456789012.345678'::text AS numeric), CAST('0.1'::text AS numeric)) AS text)	-610304746302622370018.805418
+SELECT CAST(random(CAST('-1234567890123456789012.345678'::text AS numeric), CAST('0.1'::text AS numeric)) AS text)	-975485383365399353548.026648
+SELECT CAST(random(CAST('-1234567890123456789012.345678'::text AS numeric), CAST('0.1'::text AS numeric)) AS text)	-200185189561149383532.024228
+SELECT CAST(random(CAST('-1234567890123456789012.345678'::text AS numeric), CAST('0.1'::text AS numeric)) AS text)	-673496969675266985922.099933
+SELECT CAST(random(CAST('-1234567890123456789012.345678'::text AS numeric), CAST('0.1'::text AS numeric)) AS text)	-314846949165516985720.466076
+SELECT CAST(random(CAST('-1234567890123456789012.345678'::text AS numeric), CAST('0.1'::text AS numeric)) AS text)	-979745703858055945508.340130
+SELECT CAST(random(CAST('-1234567890123456789012.345678'::text AS numeric), CAST('0.1'::text AS numeric)) AS text)	-566645858719860243900.024063
+SELECT CAST(random(CAST('-1234567890123456789012.345678'::text AS numeric), CAST('0.1'::text AS numeric)) AS text)	-1000213859423303637776.024866
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('12345678901234567890123456789012345678'::text AS numeric)) AS text)	11614862442130244440600757415409325549
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('12345678901234567890123456789012345678'::text AS numeric)) AS text)	7074694631871498640619260967111308994
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('12345678901234567890123456789012345678'::text AS numeric)) AS text)	815486097203472286939153424510418075
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('12345678901234567890123456789012345678'::text AS numeric)) AS text)	2250896215493179906135508865049037474
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('12345678901234567890123456789012345678'::text AS numeric)) AS text)	11409900506140893725624851694096895534
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('12345678901234567890123456789012345678'::text AS numeric)) AS text)	511645714606678175403306080752026925
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('12345678901234567890123456789012345678'::text AS numeric)) AS text)	8317494494034082170754128847117551213
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('12345678901234567890123456789012345678'::text AS numeric)) AS text)	9496828207990680838259044698584586769
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('12345678901234567890123456789012345678'::text AS numeric)) AS text)	1403516375148996921899939603208312888
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('12345678901234567890123456789012345678'::text AS numeric)) AS text)	3730070351660291856764494747366987575
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('12345678901234567890123456789012345678'::text AS numeric)) AS text)	1765490136683323824543159164688306776
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('12345678901234567890123456789012345678'::text AS numeric)) AS text)	5842130493346630080642964424002745374
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('123456789012345678901234567890.12345'::text AS numeric)) AS text)	118193306259659854687666101870.77320
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('123456789012345678901234567890.12345'::text AS numeric)) AS text)	29230264645175535729851950796.26788
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('123456789012345678901234567890.12345'::text AS numeric)) AS text)	32694818176679762232692326168.63496
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('123456789012345678901234567890.12345'::text AS numeric)) AS text)	9775577734952877059323666213.13625
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('123456789012345678901234567890.12345'::text AS numeric)) AS text)	41372941507207269401734005393.77526
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('123456789012345678901234567890.12345'::text AS numeric)) AS text)	72012227807732522613323483616.82689
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('123456789012345678901234567890.12345'::text AS numeric)) AS text)	107819082347718249400189609217.13918
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('123456789012345678901234567890.12345'::text AS numeric)) AS text)	2347841780572384860003984688.14918
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('123456789012345678901234567890.12345'::text AS numeric)) AS text)	90345730016256827982582497703.86067
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('123456789012345678901234567890.12345'::text AS numeric)) AS text)	39792533884452682539037171456.83650
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('123456789012345678901234567890.12345'::text AS numeric)) AS text)	66414963261305610194211163926.10429
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('123456789012345678901234567890.12345'::text AS numeric)) AS text)	26625348932674301604641073349.32215
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.12345678901234567890123456789012345678'::text AS numeric)) AS text)	0.03291509648212519042284937270452617938
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.12345678901234567890123456789012345678'::text AS numeric)) AS text)	0.04845691847588224199043065543842482952
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.12345678901234567890123456789012345678'::text AS numeric)) AS text)	0.00233529900518240671488070032639231853
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.12345678901234567890123456789012345678'::text AS numeric)) AS text)	0.08371017728882121696981856658031990775
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.12345678901234567890123456789012345678'::text AS numeric)) AS text)	0.09991313565745820918912129736044528024
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.12345678901234567890123456789012345678'::text AS numeric)) AS text)	0.04380209961866186712814112046428433156
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.12345678901234567890123456789012345678'::text AS numeric)) AS text)	0.03930338302833851845414231093030143246
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.12345678901234567890123456789012345678'::text AS numeric)) AS text)	0.01053657685499190357960262805109686840
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.12345678901234567890123456789012345678'::text AS numeric)) AS text)	0.10131630999937931400354791503903346187
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.12345678901234567890123456789012345678'::text AS numeric)) AS text)	0.00774772940218371494283333925787672179
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.12345678901234567890123456789012345678'::text AS numeric)) AS text)	0.03816620687131780889837356121906525964
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.12345678901234567890123456789012345678'::text AS numeric)) AS text)	0.00096129057580631896127571272907343283
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.0000000000000000000000000000000000017'::text AS numeric)) AS text)	0.0000000000000000000000000000000000000
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.0000000000000000000000000000000000017'::text AS numeric)) AS text)	0.0000000000000000000000000000000000014
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.0000000000000000000000000000000000017'::text AS numeric)) AS text)	0.0000000000000000000000000000000000002
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.0000000000000000000000000000000000017'::text AS numeric)) AS text)	0.0000000000000000000000000000000000008
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.0000000000000000000000000000000000017'::text AS numeric)) AS text)	0.0000000000000000000000000000000000015
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.0000000000000000000000000000000000017'::text AS numeric)) AS text)	0.0000000000000000000000000000000000004
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.0000000000000000000000000000000000017'::text AS numeric)) AS text)	0.0000000000000000000000000000000000010
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.0000000000000000000000000000000000017'::text AS numeric)) AS text)	0.0000000000000000000000000000000000000
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.0000000000000000000000000000000000017'::text AS numeric)) AS text)	0.0000000000000000000000000000000000003
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.0000000000000000000000000000000000017'::text AS numeric)) AS text)	0.0000000000000000000000000000000000008
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.0000000000000000000000000000000000017'::text AS numeric)) AS text)	0.0000000000000000000000000000000000000
+SELECT CAST(random(CAST('0'::text AS numeric), CAST('0.0000000000000000000000000000000000017'::text AS numeric)) AS text)	0.0000000000000000000000000000000000006

@@ -14,7 +14,6 @@ create_index:599	the schema on its search path was refused
 guc:137	plpgsql is never loaded in Postgres at that point, and its prefix free
 guc:157	SET SESSION AUTHORIZATION was refused
 guc:158	Postgres reports the user again though it did not change
-interval:333	a numeric literal of more digits than numeric has here (OQ-53): another message
 json:36	the hint names the limit that is, not the one max_stack_depth was set to
 json:37	the hint names the limit that is, not the one max_stack_depth was set to
 json:454	there is no text search yet (tsquery)
@@ -54,9 +53,7 @@ numeric:651	a numeric has at most 38 digits (OQ-53)
 numeric:652	a numeric has at most 38 digits (OQ-53)
 numeric:653	a numeric has at most 38 digits (OQ-53)
 numeric:680	a numeric has at most 38 digits (OQ-53)
-numeric:681	a numeric has at most 38 digits (OQ-53)
 numeric:682	a numeric has at most 38 digits (OQ-53)
-numeric:683	a numeric has at most 38 digits (OQ-53)
 numeric:831	a numeric has at most 38 digits (OQ-53)
 numeric:832	a numeric has at most 38 digits (OQ-53)
 numeric:833	a numeric has at most 38 digits (OQ-53)

@@ -1,0 +1,14 @@
+# Series of numbers through logarithms, powers, variances and the error function.
+select power(-1.0001::numeric, 100000), power(-1.0001::numeric, 100001), power(-1.5::numeric, 50), power(-1.5::numeric, 51)
+select g, round(erf(g / 40.0::float8)::numeric, 11), round(erfc(g / 40.0::float8)::numeric, 11), round(erf(-g / 40.0::float8)::numeric, 11), round(erfc(-g / 40.0::float8)::numeric, 11) from generate_series(0, 300) g order by g
+select g, asinh(x), asinh(-x), acosh(x + 1), acosh(1 / x + 1), atanh(1 / (x + 1)), atanh(-1 / (x + 1)) from (select g, exp(g / 7.0::float8 - 25) x from generate_series(0, 400) g) v order by g
+select g, power(x, y), power(x, -y), ln(x), exp(y), log(x) from (select g, (g * g * 7 + 1)::numeric / 13 x, (g - 20)::numeric / 9 y from generate_series(1, 60) g) v order by g
+select g, power(x, 2.5), power(x, 3), power(x, -3), ln(x), sqrt(x), exp(-x) from (select g, power(10::numeric, g - 3) * 1.01 x from generate_series(0, 6) g) v order by g
+select power(0::numeric, 0), power(0::numeric, 2.5), power(1::numeric, -7.5), power(-2::numeric, 3), power(-2::numeric, 2), power(-2::numeric, -3), power(0.5::numeric, 200), power(1.0000001::numeric, 100000), power(-1::numeric, 0), power(10::numeric, 0), power(0.1::numeric, 0)
+select power(0::numeric, -1)
+select power(-2::numeric, 0.5)
+select exp(-6000::numeric), exp(-5999::numeric), exp(-20000::numeric), exp(0::numeric), ln(1::numeric), log(10, 1::numeric), log(0.5, 8::numeric), log(8, 0.5::numeric)
+select s, var_pop(x), var_samp(x), stddev_pop(x), stddev_samp(x) from (select s, (g * (s * 79 + 13))::numeric / 10 x from generate_series(1, 30) s, generate_series(1, 5) g) v group by s order by s
+select s, var_pop(x), var_samp(x), stddev_pop(x), stddev_samp(x) from (select s, g * (array[1, 10, 100, 1000, 10000])[s % 5 + 1] * (s * 37 + 1) * 0.125 x from generate_series(1, 30) s, generate_series(1, 4) g) v group by s order by s
+select s, var_pop(x), var_samp(x), stddev_pop(x), variance(x::int4), stddev(x::int8) from (select s, (g * g * s * s * s) x from generate_series(1, 60) s, generate_series(1, 6) g) v group by s order by s
+select sum(x), count(*), min(x), max(x) from generate_series(1.1, 700.7, 0.3) x

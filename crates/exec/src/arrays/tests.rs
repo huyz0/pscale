@@ -483,3 +483,15 @@ fn an_element_goes_in_front_where_the_subscripts_end() {
 fn an_expression_stays_within_a_cache_line() {
     assert_eq!(size_of::<Expr>(), 64);
 }
+
+/// What prints elements depends on the session's settings, so no plan keeps its answer.
+#[test]
+fn a_function_that_prints_elements_is_stable() {
+    let stable = ArrayFunc::all().filter(|f| f.is_stable() && !f.is_volatile());
+    let mut names: Vec<_> = stable.map(ArrayFunc::name).collect();
+    names.sort_unstable();
+    names.dedup();
+    let all = "array_to_json array_to_string concat concat_ws format json_build_array \
+               json_build_object jsonb_build_array jsonb_build_object to_json to_jsonb";
+    assert_eq!(names.join(" "), all);
+}

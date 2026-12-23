@@ -20,7 +20,7 @@ insert	44	180
 int2	69	0
 int4	97	0
 int8	162	0
-interval	418	14
+interval	419	14
 join	246	203
 json	231	134
 jsonb	692	262
@@ -31,7 +31,7 @@ macaddr	30	0
 macaddr8	66	0
 money	109	0
 name	39	0
-numeric	414	513
+numeric	416	513
 oid	27	0
 random	38	5
 regex	95	0

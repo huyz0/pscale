@@ -73,7 +73,7 @@ pub fn expr(e: &Expr, schema: &[Field], params: &[Datum]) -> String {
             // Quoted, a name with a grammar of its own is a plain call.
             let name = match func.name() {
                 n @ ("extract" | "overlaps" | "overlay" | "position" | "substring" | "time"
-                | "timestamp" | "interval" | "numeric" | "normalize" | "bit") => {
+                | "timestamp" | "interval" | "numeric" | "normalize" | "bit" | "char") => {
                     format!("\"{n}\"")
                 }
                 n => n.into(),

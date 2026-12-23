@@ -238,7 +238,9 @@ calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
       format('2001:db8:%s::%s', to_hex(n % 65536), to_hex(n / 7)) as a6t,
       lpad(to_hex(n * 2654435761 % (1::int8 << 48)), 12, '0') as mt) k;
   analyze fb; set jit = off; set max_parallel_workers_per_gather = 0;"
-  while IFS='|' read -r name call column; do
+  while read -r line; do
+    # A call may hold a `|`, a name and a column never.
+    name=${line%%|*} column=${line##*|} call=${line#*|} call=${call%|*}
     for e in "$column" "$call"; do
       # The best of three.
       for _ in 1 2 3; do echo "\\echo $name"; echo "explain (analyze, timing off, summary on) select $e from fb;"; done

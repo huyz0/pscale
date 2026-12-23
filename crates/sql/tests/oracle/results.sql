@@ -3187,3 +3187,791 @@ select * from jsonb_to_record('{"c5": 5, "u5": 0, "c3": 3, "u3": 0, "c9": 9, "u9
 select * from json_to_record('{"c5": 5, "u5": 0, "c3": 3, "u3": 0, "c9": 9, "u9": 0, "c1": 1, "u1": 0, "c0": 0, "u0": 0, "c11": 11, "u11": 0, "c2": 2, "u2": 0, "c4": 4, "u4": 0, "c10": 10, "u10": 0, "c6": 6, "u6": 0, "c8": 8, "u8": 0, "c7": 7, "u7": 0}') x(c0 int, c1 int, c2 int, c3 int, c4 int, c5 int, c6 int, c7 int, c8 int, c9 int, c10 int, c11 int)
 --# rows
 select count(*), sum(a), max(b) from json_to_recordset((select ('[' || string_agg('{"b": "' || g || '", "a": ' || g || '}', ',') || ']')::json from generate_series(1, 3000) g)) x(a int, b varchar(4))
+--# rows
+select d, extract(doy from d), extract(century from d), extract(millennium from d), extract(decade from d), date_trunc('century', d), date_trunc('millennium', d), date_trunc('decade', d), date_trunc('quarter', d) from (values ('2000-03-01'::timestamp), ('1900-03-01'), ('2100-12-31'), ('2024-12-31'), ('0001-03-01'), ('0001-03-01 BC'), ('0101-03-01 BC'), ('0100-12-31 BC'), ('1001-01-01 BC'), ('1000-06-01 BC'), ('0005-03-01 BC'), ('2001-01-01'), ('2000-12-31')) v(d) order by d
+--# rows
+select date_trunc(repeat('é', 40), now())
+--# rows
+select date_trunc(repeat('x', 63) || 'é', now())
+--# rows
+select extract('é' from interval '1 day')
+--# rows
+select date_part(repeat('ab', 40), date '2024-01-01')
+--# rows
+select date_part('year' || repeat('é', 30) || 'x', time '01:00')
+--# rows
+select v, justify_interval(v), justify_days(v), justify_hours(v) from (values ('2147483640 days 240:00'::interval), ('-2147483640 days -240:00'), ('1 mon -1:00'), ('-1 mon 1:00'), ('1 mon'), ('-1 mon'), ('1 mon -30 days'), ('-1 mon 30 days'), ('1 mon -29 days'), ('-2 mons 31 days -1:00'), ('0 days 25:00'), ('30 days -24:00'), ('-30 days 24:00'), ('1 mon -1 day -24:00'), ('29 days 24:00'), ('-29 days -24:00'), ('infinity')) v(v)
+--# rows
+select justify_interval('2147483647 days 24:00'), justify_interval('2147483647 mons 29 days 24:00')
+--# rows
+select interval '1' year, interval '1' month, interval '1' day, interval '1' hour, interval '1' minute, interval '1' second, interval '1-2' year to month, interval '3 4' day to hour, interval '3 4:05' day to minute, interval '1 2:03:04.5678' day to second(2), interval '1:02' hour to minute, interval '1:02' minute to second, interval '1:02:03' hour to second, interval '12:34' minute to second(0)
+--# rows
+select interval '5' day to hour, interval '5' day to second, interval '5' hour to second, interval '5' minute to second, interval '5' year to month, interval '5' hour to minute, interval '5' day to minute
+--# rows
+select x::interval(0), x::interval(1), x::interval(3), x::interval(6), x::interval year, x::interval month, x::interval day, x::interval hour, x::interval minute, x::interval year to month, x::interval day to hour, x::interval hour to minute from (values ('1 year 2 mons 3 days 04:05:06.500500'::interval), ('-1 year -2 mons -3 days -04:05:06.500500'), ('-0.5 s'), ('0.5 s'), ('1.0005 s'), ('-1.0005 s'), ('59.9999995 s'), ('infinity')) v(x)
+--# rows
+select x * 0, x * -1, x / 3, x * 0.1, x / -0.7, x * 1.5 from (values ('1 mon'::interval), ('1 day'), ('-1 mon 1 day -1 s'), ('31 days 23:59:59.999999'), ('0.000001 s'), ('100 years')) v(x)
+--# rows
+select interval 'infinity' * -2, interval '-infinity' / -3, interval '1 day' * 'infinity', interval '-1 day' * 'infinity', interval '-1 day' * '-infinity', interval '1 day' / 'infinity'
+--# rows
+select interval '0' * 'infinity'
+--# rows
+select interval '1 mon -30 days' * 'infinity'
+--# rows
+select interval 'infinity' * 0
+--# rows
+select interval '2147483647 mons' * 1.1
+--# rows
+select interval '2147483647 days' / 0.9
+--# rows
+select interval '2562047788:00:54.775807' * 2
+--# rows
+select t < z, t = z, t > z, z < t, d < z, d = z, z >= d from (values ('4714-11-24 00:00 BC'::timestamp, '4714-11-24 00:00+00 BC'::timestamptz, '4714-11-24 BC'::date), ('294276-12-31 23:59:59.999999', 'infinity', '5874897-12-31'), ('-infinity', '-infinity', '-infinity'), ('infinity', '294276-12-31 23:59:59.999999+00', 'infinity'), ('2000-01-01', '2000-01-01 00:00+00', '1999-12-31')) v(t, z, d)
+--# rows
+select (a, b) overlaps (c, d), (a, b - a) overlaps (c, d), (a, b) overlaps (d, c) from (values ('2024-01-01'::timestamp, '2024-01-02'::timestamp, '2024-01-02'::timestamp, '2024-01-03'::timestamp), ('2024-01-01', '2024-01-01', '2024-01-01', '2024-01-01'), ('2024-01-02', '2024-01-01', '2024-01-01', '2024-01-01'), ('2024-01-01', null, '2024-01-01', '2024-01-05'), (null, '2024-01-03', '2024-01-01', '2024-01-05'), ('2024-01-03', '2024-01-04', null, '2024-01-03')) v(a, b, c, d)
+--# rows
+select age(a, b), age(b, a) from (values ('2024-03-31'::timestamp, '2024-02-29'::timestamp), ('2024-03-01', '2024-02-01'), ('2024-03-01 00:00:00.1', '2023-12-31 23:59:59.9'), ('2023-01-01', '2024-02-29 12:00'), ('2024-05-31', '2024-05-31'), ('infinity', '2024-05-31'), ('2024-05-31', '-infinity')) v(a, b)
+--# rows
+select age('infinity'::timestamp, 'infinity'::timestamp)
+--# rows
+select to_timestamp(x), make_timestamp(2024, 2, 29, 23, 59, 59.9999995), make_time(23, 59, 60), make_interval(secs => x) from (values (0::float8), (-1.5), (1e9 + 0.0000005), (1234567890.123456)) v(x)
+--# rows
+select to_timestamp('nan')
+--# rows
+select to_timestamp(9224318016000)
+--# rows
+select to_timestamp('infinity'), to_timestamp('-infinity')
+--# rows
+select to_timestamp(-210866803200), to_timestamp(9224318015999)
+--# rows
+select make_date(2023, 2, 29)
+--# rows
+select make_date(y, m, d) from (values (2024, 2, 29), (-1, 1, 31), (2100, 2, 28), (-5, 2, 29), (2024, 4, 30)) v(y, m, d)
+--# rows
+select make_date(0, 1, 1)
+--# rows
+select make_date(2024, 4, 31)
+--# rows
+select 'J2451545 04:05'::timestamp, '2024-01-01 T040506'::timestamp, '2024-01-01 t 040506'::timestamp, 'J2451545.25'::timestamp, 'J 2451545'::timestamp, '2024.060'::date, '040506 2024-01-02'::timestamp, '2024-01-02 0405'::timestamp, '20240102 040506'::timestamp, '20240102T040506.789'::timestamp, '2024-01-02 04:05 BC'::timestamp
+--# rows
+select '04:05:06 on'::time, '040506'::time, '0405'::time, '040506.789+08'::timetz, '040506-08'::timetz, '2024-01-02 040506-08'::timetz, 'T040506'::time, 't 0405'::time, '12:00 am'::time, '12:00 pm'::time, '1:00 pm'::time
+--# rows
+select '13:00 pm'::time
+--# rows
+select 'j 12 04:05'::time
+--# rows
+select 'julian'::timestamp
+--# rows
+select 't 04:05'::time
+--# rows
+select 'J2451545.x'::timestamp
+--# rows
+select 'J-1'::timestamp
+--# rows
+select '2024-01-02 J5 04:05'::timestamp
+--# rows
+select '1.5 04:05'::time
+--# rows
+select '123.5 04:05'::time
+--# rows
+select '2024-01-02 h 04 m 05'::timestamp
+--# rows
+select width_bucket(x, -1.7e308, 1.7e308, 4), width_bucket(x, 1.7e308, -1.7e308, 7), width_bucket(x, 0::float8, 10, 5), width_bucket(x, 10::float8, 0, 5), width_bucket(x, 1::float8, 1 + 3e-16, 10) from (values (0::float8), (-1.7e308), (1.7e308), (1e308), (-9e307), (5), (9.999999999999999), (10), (-0.1), (3.3), ('infinity'), ('-infinity')) v(x)
+--# rows
+select width_bucket(0::float8, 0, 1, 2147483647), width_bucket(0.999999999999::float8, 0, 1, 2147483647)
+--# rows
+select width_bucket(1::float8, 0, 1, 2147483647)
+--# rows
+select sind(x), cosd(x), tand(x), cotd(x) from (values (0::float8), (-0.0), (15), (30), (45), (60), (75), (90), (135), (180), (225), (270), (315), (359), (-45), (-135), (-200), (720), (1e-3)) v(x)
+--# rows
+select n, pg_size_pretty(n), pg_size_pretty(n::numeric), pg_size_pretty(-n), pg_size_pretty(-n::numeric) from (values (0::int8), (1), (10239), (10240), (10241), (10751), (10752), (10485247), (10485248), (10485760), (10736893951), (10736893952), (10994579406847), (10994579406848), (11258449312612351), (11258449312612352), (9223372036854775807)) v(n)
+--# rows
+select pg_size_pretty(-9223372036854775808), pg_size_pretty(0.5), pg_size_pretty(-0.5), pg_size_pretty(10239.9), pg_size_pretty(-10240), pg_size_pretty(12345678901234567890123::numeric)
+--# rows
+select lcm(a, b), gcd(a, b), lcm(a::numeric, b::numeric), gcd(a::numeric, b::numeric), lcm(a::int8, b::int8) from (values (0, 5), (5, 0), (0, 0), (12, -18), (-4, 6), (7, 7), (1.5, 0.35), (0.0, 2.50)) v(a, b) where a = trunc(a)
+--# rows
+select encode(repeat('abcdefgh', n)::bytea, 'base64'), decode(encode(repeat('abcdefgh', n)::bytea, 'base64'), 'base64') = repeat('abcdefgh', n)::bytea, encode(repeat('ü\\', n)::bytea, 'escape'), encode(repeat('xy', n)::bytea, 'hex') from generate_series(0, 21) g(n)
+--# rows
+select decode(e'YWJj\nZG Vm\tZw\r==', 'base64'), decode('6 1 62' || e'\t63\n', 'hex'), decode('a\\b\101', 'escape')
+--# rows
+select set_bit('\xf00f'::bytea, n, b), get_bit('\xf00f'::bytea, n), set_byte('\x0102'::bytea, (n % 2)::int, 300 + b), get_byte('\x01ff'::bytea, (n % 2)::int) from generate_series(0::int8, 15) g(n), (values (0), (1)) v(b)
+--# rows
+select position(b in a), strpos(a, b), replace(a, b, 'XX'), split_part(a, b, 1), split_part(a, b, 2), split_part(a, b, -1), split_part(a, b, -2), split_part(a, b, -9) from (values ('abcabc', 'bc'), ('abcabc', 'c'), ('abcabc', 'abcabcd'), ('abcabc', ''), ('', 'a'), ('', ''), ('aaaa', 'aa'), ('éaé', 'é'), ('ab', 'ab')) v(a, b) where b <> '' or true
+--# rows
+select btrim(a, b), ltrim(a, b), rtrim(a, b), translate(a, b, 'xyz'), translate(a, b, ''), lpad(a, 12, b), rpad(a, 12, b), lpad(a, 3, b), rpad(a, 3, b), lpad(a, 7, b), rpad(a, 0, b), lpad(a, -1, b) from (values ('abcabc', 'ab'), ('ééaé', 'é'), ('ééaé', 'éa'), ('abc', ''), ('', 'ab'), ('  x ', ' '), ('日本語', '日語'), ('aéa', 'a'), ('日本語', 'é')) v(a, b)
+--# rows
+select chr(n), ascii(chr(n)) from (values (1), (127), (128), (2047), (2048), (65535), (65536), (1114111)) v(n)
+--# rows
+select chr(1114112)
+--# rows
+select chr(-1)
+--# rows
+select chr(55296)
+--# rows
+select format('%s|%I|%L|%10s|%-10s|%3$s', a, b, c), format('%L %L %L %s', n, n::int8, n::int2, n), format('%s %L', array[a, b], array[n]), format('%s', a::char(6)) from (values ('x y', 'x y', 'it''s', 1), ('', 'tab', null, -5), ('é', 'Ü', 'a\b', 0)) v(a, b, c, n)
+--# rows
+select format('%1$s %s %s', variadic array['a'::char(3), 'b', null]), format('%2$L %1$I', variadic array[1, 2]), format('%s %s', variadic '{t,f}'::bool[]), format('%s,%s', variadic '{"{1,2}"}'::text[] || 'z'::text)
+--# rows
+select concat(n, n::int8, n::int2, n::numeric, t, t::char(4), b), concat_ws(',', n, n::int8, t::char(4), b, null, d), concat_ws(t, n, b) from (values (1, 'ab', true, '2024-01-02'::date), (-2147483648, null, false, null), (null, '', null, '0001-01-01 BC')) v(n, t, b, d)
+--# rows
+select array_agg(i order by k), array_agg(i::int2 order by k), array_agg(i::int8 order by k), array_agg(i::float4 / 4 order by k), array_agg(i::float8 / 3 order by k), array_agg(i::numeric / 4 order by k), array_agg(i > 1 order by k), array_agg(i::oid order by k), array_agg(i::text order by k), array_agg('2024-01-01'::date + i order by k), array_agg(make_interval(days => i) order by k) from (values (1, 3), (2, 1), (3, 2)) v(k, i)
+--# rows
+select array_agg(i order by k), array_agg(i::int2 order by k), array_agg(i::int8 order by k), array_agg(i::float8 / 3 order by k), array_agg(i::text order by k), array_agg(i::oid order by k) from (values (1, 3), (2, null), (3, 2)) v(k, i)
+--# rows
+select g, array_agg(a order by k) from (values (1, 1, array[1, 2]), (1, 2, array[3, 4]), (2, 3, '[5:6]={7,8}'), (2, 4, '[5:6]={9,null}'), (3, 5, array[[1], [2]]), (3, 6, array[[3], [4]])) v(g, k, a) group by g order by g
+--# rows
+select array_agg(a) from (values (array[1, 2]), (array[3])) v(a)
+--# rows
+select array_agg(a) from (values (array[1, 2]), ('[0:1]={3,4}')) v(a)
+--# rows
+select array_agg(a) from (values ('{}'::int[])) v(a)
+--# rows
+select array_agg(a) from (values ('{1}'::int[]), ('{}')) v(a)
+--# rows
+select array_agg(a) from (values ('{1}'::int[]), (null)) v(a)
+--# rows
+select array_agg(a) from (values ('{{{{{{1}}}}}}'::int[])) v(a)
+--# rows
+select g, string_agg(x, ','), string_agg(x, d order by k), string_agg(x, d order by k desc), string_agg(distinct x, ',' order by x), string_agg(x, null order by k), string_agg(x::bytea, '\x00' order by k), count(*) from (values (1, 1, 'a', '-'), (1, 2, null, '+'), (1, 3, 'b', '*'), (1, 4, 'a', null), (2, 5, null, '?'), (3, 6, '', '!'), (3, 7, 'é', '')) v(g, k, x, d) group by g order by g
+--# rows
+select string_agg(x, d order by k) from (select k, 'x' || k, case when k < 3000 then ',' else ';' end from generate_series(1, 4000) g(k) where k % 500 = 0) v(k, x, d)
+--# rows
+select length(string_agg(k::text, ',')), length(string_agg(k::text, ',' order by k desc)), array_length(array_agg(k), 1), (array_agg(k order by k desc))[1:3], (array_agg(k::text order by k))[1199:] from generate_series(1, 1200) g(k)
+--# rows
+select any_value(x), min(x), max(x), min(x::char(3)), max(x::bytea), min(a), max(a), min(array[x]), max(array[x, null]) from (values ('b', array[2, 1]), ('b', array[2, 1]), (null, null)) v(x, a)
+--# rows
+select min(x), max(x), min(y), max(y), min(x::bytea), max(x::bytea) from (values ('b', '{2,1}'::int[]), ('a', '{1,5}'), ('bb', '{2}'), ('', '{}'), (null, null), ('é', '{2,1,0}')) v(x, y)
+--# rows
+select regr_r2(y, x), regr_slope(y, x), regr_intercept(y, x), corr(y, x), covar_pop(y, x), covar_samp(y, x), regr_sxx(y, x), regr_syy(y, x), regr_sxy(y, x), regr_avgx(y, x), regr_avgy(y, x), regr_count(y, x) from (values (1::float8, 1::float8), (1, 2), (1, 3)) v(y, x)
+--# rows
+select regr_r2(y, x), regr_slope(y, x), regr_intercept(y, x), corr(y, x), covar_pop(y, x), covar_samp(y, x) from (values (1::float8, 1::float8), (2, 1), (3, 1)) v(y, x)
+--# rows
+select regr_r2(y, x), corr(y, x), covar_samp(y, x), regr_count(y, x), regr_sxx(y, x) from (values (1::float8, 1::float8), (null, 1), (3, null)) v(y, x)
+--# rows
+select regr_sxx(y, x), regr_syy(y, x), corr(y, x) from (values (1::float8, 'infinity'::float8), (2, 1)) v(y, x)
+--# rows
+select regr_sxx(y, x), regr_syy(y, x), regr_sxy(y, x) from (values ('infinity'::float8, 1::float8), (2, 1)) v(y, x)
+--# rows
+select stddev(x), variance(x), stddev_pop(x), var_pop(x), stddev(x::float8), var_pop(x::float4), stddev(x::int), var_samp(x::int8) from (values (1::numeric), (1), (1)) v(x)
+--# rows
+select stddev(x), variance(x), stddev_pop(x), var_pop(x) from (values (1::numeric), (1.0000000000000000001), (0.99999)) v(x)
+--# rows
+select stddev(x), variance(x), stddev_pop(x), var_pop(x) from (values ('nan'::numeric), (1)) v(x)
+--# rows
+select stddev(x), variance(x), stddev_pop(x), var_pop(x) from (values ('infinity'::numeric), (1), (2)) v(x)
+--# rows
+select stddev(x), variance(x), stddev_pop(x), var_pop(x) from (values (100000000::int8), (100000001), (9000000000)) v(x)
+--# rows
+select percentile_cont(p) within group (order by x), percentile_disc(p) within group (order by x) from (values (1::float8), (2), (4), (null), (8)) v(x), (values (0::float8), (0.25), (0.3), (0.5), (0.75), (1), (null)) q(p) group by p order by p
+--# rows
+select percentile_cont(array[0, 0.1, null, 0.999, 1]) within group (order by x), percentile_disc(array[[0, 0.1], [0.5, 1]]) within group (order by x), mode() within group (order by x), rank(3::float8) within group (order by x), dense_rank(4::float8) within group (order by x), percent_rank(9::float8) within group (order by x), cume_dist(4::float8) within group (order by x) from (values (1::float8), (2), (4), (4), (null), (8)) v(x)
+--# rows
+select mode() within group (order by x), mode() within group (order by x desc), mode() within group (order by x::text), mode() within group (order by x::char(2)) from (values (3), (1), (3), (1), (2), (null), (null), (null)) v(x)
+--# rows
+select mode() within group (order by i), percentile_disc(0.5) within group (order by i), percentile_cont(0.5) within group (order by i) from (values ('1 mon'::interval), ('30 days'), ('720:00'), ('1 day'), ('24:00')) v(i)
+--# rows ordered
+select * from generate_series(1, 5), generate_series(5, 1, -2) x(y) order by 1, 2
+--# rows
+select * from generate_series(2147483645, 2147483647)
+--# rows
+select * from generate_series(-2147483646, -2147483648, -1)
+--# rows
+select * from generate_series(9223372036854775806, 9223372036854775807)
+--# rows
+select * from generate_series(5, 1)
+--# rows
+select * from generate_series(1.5, 4.0, 0.75)
+--# rows
+select * from generate_series(4.0, 1.25, -0.5)
+--# rows
+select * from generate_series(1::numeric, 3)
+--# rows
+select * from generate_series(3::numeric, 1)
+--# rows
+select * from generate_series(1::numeric, 3, 0)
+--# rows
+select * from generate_series(1::numeric, 'nan', 1)
+--# rows
+select * from generate_series(1::numeric, 3, 'infinity')
+--# rows
+select * from generate_series(1::numeric, 3, null)
+--# rows
+select * from generate_series('2024-01-31'::timestamp, '2024-05-31', '1 mon')
+--# rows
+select * from generate_series('2024-03-31'::timestamp, '2023-11-30', '-1 mon')
+--# rows
+select * from generate_series('2024-03-09 12:00'::timestamptz, '2024-03-12 12:00', '1 day', 'America/New_York')
+--# rows
+select * from generate_series('2024-03-09 12:00'::timestamptz, '2024-03-10 12:00', '12:00')
+--# rows
+select * from generate_series('2024-03-12'::timestamptz, '2024-03-09', '-1 day -1:00', 'Europe/London')
+--# rows
+select * from generate_series('2024-01-01'::timestamp, '2024-01-02', '0')
+--# rows
+select * from generate_series('2024-01-01'::timestamp, '2024-01-02', '1 mon -30 days')
+--# rows
+select * from generate_series('2024-01-01'::timestamp, '2024-01-02', 'infinity')
+--# rows
+select * from generate_series('2024-01-01'::timestamptz, '2024-01-02', '-infinity')
+--# rows
+select count(*) from generate_series('294276-12-30'::timestamp, '294276-12-31', '1 day')
+--# rows
+select * from generate_series('2024-01-01'::date, '2024-01-03'::date, '1 day'::interval) d
+--# rows
+select * from unnest(array[1, 2], array['a', 'b', 'c'], '{}'::int[], null::text[]) with ordinality u(a, b, c, d, n)
+--# rows
+select * from unnest('[2:3][-1:0]={{1,2},{3,null}}'::int[]) with ordinality
+--# rows
+select g, u from (values (1, array[1, 2]), (2, '{}'), (3, null), (4, array[5])) v(g, a), lateral unnest(a) u
+--# rows
+select g, u from (values (1, array[1, 2]), (2, '{}'), (3, null), (4, array[5])) v(g, a) left join lateral unnest(a) u on true
+--# rows
+select unnest(array[1, 2, 3]), unnest(array['a', 'b']), generate_series(1, 0), 7
+--# rows
+select unnest('{1,2}'::oid[]), unnest('{a,null}'::varchar[]), unnest('{1.5,2}'::float4[]), unnest('{t,f,null}'::bool[])
+--# rows
+select generate_subscripts(a, 1), generate_subscripts(a, 2) from (values ('[3:5][2:3]={{1,2},{3,4},{5,6}}'::int[])) v(a)
+--# rows
+select generate_subscripts(a, 1, true) from (values ('[3:5]={1,2,3}'::int[])) v(a)
+--# rows
+select generate_subscripts('{1,2}'::int[], n), n from (values (0), (1), (2), (-1), (null)) v(n)
+--# rows
+select name, utc_offset, is_dst from pg_timezone_names() where name in ('UTC', 'Asia/Kolkata', 'Asia/Tokyo', 'Etc/GMT+5') order by name
+--# rows
+select abbrev, utc_offset, is_dst from pg_timezone_abbrevs() where abbrev in ('UTC', 'EST', 'EDT', 'IST', 'NZDT', 'Z') order by abbrev
+--# rows
+select count(*) > 150, count(distinct abbrev) = count(*) from pg_timezone_abbrevs()
+--# rows
+select count(*) > 400, count(distinct name) = count(*) from pg_timezone_names()
+--# rows
+select string_to_table(a, b), string_to_table(a, b, 'x') from (values ('a,x,,b', ','), ('axb', null), ('', ','), ('abc', '')) v(a, b)
+--# rows
+select x, x = any(array[1, 2, null]), x <> all(array[1, 2, null]), x = any(array[1, 2]), x <> all(array[1, 2]), x = any('{}'), x <> all('{}'::int[]), x > any(array[1, 2, null]), x < all(array[1, 2, null]), x >= all(array[0, 1]) from (values (0), (1), (3), (null)) v(x)
+--# rows
+select x::int2 = any(a::int2[]), x::int8 = any(a::int8[]), x::text = any(a::text[]), x::float8 = any(a::float8[]), x::numeric = any(a::numeric[]), x::oid = any(a::oid[]), x::text::char(3) = any(a::text[]::char(3)[]) from (values (0, '{0,1}'::int[]), (1, '{0,null}'), (3, '{3}'), (null, '{1}'), (4, null)) v(x, a)
+--# rows
+select k from generate_series(-3, 60) g(k) where k = any('{0,-3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,1000000,-2147483648,2147483647}'::int[]) order by k
+--# rows
+select k from generate_series(-3, 60) g(k) where k <> all('{0,-3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,1000000,-2147483648,2147483647,1,2,3,4,6,8,10,12,14,16}'::int[]) and k % 2 = 0 order by k
+--# rows
+select k from generate_series(1, 2000) g(k) where k % 97 = 0 and (k * 7)::int8 = any('{679,2716,4753,6790,8827,10864,12901,1,2,3,4,5,6,8,9,10,11}'::int8[]) order by k
+--# rows
+select k::text from generate_series(1, 40) g(k) where k::text = any(string_to_array('1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,xyz,', ',')) order by 1
+--# rows
+select x in (1, 2, null), x not in (1, 2), x in (1, y), x in (x, 5), x not in (y, y + 1), x in (1.5, 2) from (values (1, 1), (2, 9), (null, 1), (5, 5)) v(x, y)
+--# rows
+select 1 in (x, y), 5 in (1, 2, 5), x in (1::int8, 2), 'a' in ('a', 'b'), x::text in ('1', '9') from (values (1, 1), (2, 9)) v(x, y)
+--# rows
+select 1 = any(array[[1, 2], [3, 4]]), 5 = any('[0:1]={5,6}'::int[]), 'a' like any(array['b', 'a%']), 'a' like all(array['a', 'a%', null]), 3 = any(null::int[]), 'ab' ~~* any('{A_}')
+--# rows
+select a[1], a[0], a[3], a[1:2], a[2:], a[:1], a[2:1], a[-5:9], a[:], a[null], a[1:null] from (values ('{1,2,3}'::int[]), ('[0:2]={7,8,9}'), ('{}'), (null), ('{null,5}')) v(a)
+--# rows
+select a[1][2], a[1], a[1:1], a[1:2][2:2], a[2:][:1], a[1:][1:1], a[3:3][1:2], a[1][2:2] from (values ('{{1,2},{3,4}}'::int[]), ('{{5,null},{6,7},{8,9}}')) v(a)
+--# rows
+select ('{a,b,"c d",null}'::text[])[2:3], ('{a,b,null}'::text[])[3], ('{1.5,2.25}'::numeric[])[2:2], ('{t,f}'::bool[])[1:1], ('{1,2,3}'::int8[])[2:3], ('{{1,2},{3,4}}'::int8[])[2:2][1:1]
+--# rows
+select array_fill(7, array[3]), array_fill(7, array[2, 2], array[0, -1]), array_fill(null::int, array[2]), array_fill('x'::text, array[2]), array_fill(1, '{}'), array_fill(1, array[2, 0])
+--# rows
+select array_fill(1, array[134217727, 3])
+--# rows
+select array_fill(1, array[2147483647, 2])
+--# rows
+select array_fill(1, array[2], array[2147483647])
+--# rows
+select array_fill(1, array[[1]])
+--# rows
+select array_fill(1, array[1, 2], array[1])
+--# rows
+select array_fill(1, array[-1])
+--# rows
+select a || b, a || 9, 9 || a, array_cat(b, a), array_append(b, null), array_prepend(null, b) from (values ('{1,2}'::int[], '{3}'::int[]), ('{}', '{4}'), ('{5}', '{}'), ('[5:6]={1,2}', '[0:0]={3}'), (null, '{1}'), ('{null}', null)) v(a, b)
+--# rows
+select '{{1,2}}'::int[] || '{3,4}'::int[], '{3,4}'::int[] || '{{1,2}}'::int[], '{{1,2}}'::int[] || '{{5,6},{7,8}}'::int[]
+--# rows
+select '{{1,2}}'::int[] || '{3}'::int[]
+--# rows
+select '{{{1}}}'::int[] || '{3}'::int[]
+--# rows
+select '[2147483647:2147483647]={1}'::int[] || 2
+--# rows
+select 2 || '[-2147483648:-2147483648]={1}'::int[]
+--# rows
+select array_append('{{1}}'::int[], 2)
+--# rows
+select array_remove(a, 2), array_replace(a, 2, 5), array_replace(a, null, 0), array_remove(a, null), array_position(a, 2), array_position(a, 2, 3), array_position(a, null), array_positions(a, 2), array_positions(a, null) from (values ('{1,2,3,2}'::int[]), ('[5:7]={2,null,2}'), ('{}'), (null)) v(a)
+--# rows
+select array_replace('{{1,2},{2,1}}'::int[], 2, null), array_remove('{a,b,a}'::text[], 'a'), array_position('{a,b}'::text[], 'b'), array_position('{1.0,2.50}'::numeric[], 2.5), array_position('{nan,1}'::float8[], 'nan'), array_position('{t,f}'::bool[], false), array_position('{1,2}'::int8[], 2::int8), array_position('{1,2}'::int2[], 2::int2)
+--# rows
+select array_remove('{{1}}'::int[], 1)
+--# rows
+select array_position('{{1}}'::int[], 1)
+--# rows
+select array_position('{1}'::int[], 1, null)
+--# rows
+select a @> b, a <@ b, a && b, a = b, a < b, a > b, a <= b from (values ('{1,2,3}'::int[], '{2,1,1}'::int[]), ('{}', '{}'), ('{1}', '{}'), ('{1,null}', '{null}'), ('{{1,2}}', '{1,2}'), ('{1,2}', '[0:1]={1,2}'), ('{1,2}', '{1,2,3}'), ('{nan}'::float4[]::int[], '{1}')) v(a, b) where a is not null
+--# rows
+select '{1.5,nan}'::float4[] @> '{nan}', '{1.5,nan}'::float8[] @> '{nan}', '{-0}'::float8[] @> '{0}', '{-0}'::float4[] && '{0}', '{1.50}'::numeric[] <@ '{1.5}', '{a,b}'::text[] && '{b,c}', '{abc }'::char(5)[] @> '{abc}'
+--# rows
+select array_to_string(a, ','), array_to_string(a, ',', '*'), array_to_string(a, null), array_to_string(a, ',', null), array_dims(a), array_ndims(a), array_length(a, 1), array_length(a, 2), array_lower(a, 1), array_upper(a, 1), cardinality(a), a::text from (values ('{1,null,3}'::int[]), ('{}'), ('[-1:0][2:3]={{1,2},{3,null}}'), (null)) v(a)
+--# rows
+select array_to_string('{\\x01,\\xff}'::bytea[], ' '), array_to_string('{"a b",null,""}'::text[], '-', '?'), array_to_string('{ab ,c}'::char(3)[], '|'), array_to_string('{1.50,2}'::numeric[], ' ')
+--# rows
+select string_to_array(a, b), string_to_array(a, b, 'x'), string_to_array(a, b, '') from (values ('a,x,,b', ','), ('axb', null), ('', ','), ('abc', ''), ('a--b---c', '--'), (null, ','), ('éxé', 'x')) v(a, b)
+--# rows
+select trim_array(a, n) from (values ('{1,2,3}'::int[], 1), ('{1,2,3}', 0), ('{1,2,3}', 3), ('[5:7]={1,2,3}', 2), ('{{1,2},{3,4}}', 1)) v(a, n)
+--# rows
+select trim_array('{1,2,3}'::int[], 4)
+--# rows
+select trim_array('{1,2,3}'::int[], -1)
+--# rows
+select array_sample('{1,2,3}'::int[], 4)
+--# rows
+select width_bucket(x, array[1, 3, 5]::float8[]), width_bucket(x::int, array[1, 3, 5]), width_bucket(x::numeric, '{}'::numeric[]), width_bucket(x::int8, array[2]::int8[]), width_bucket(x::text, array['1', '3']) from (values (0::float8), (1), (2), (3), (5), (6)) v(x)
+--# rows
+select width_bucket(1, array[1, null])
+--# rows
+select width_bucket(1, array[[1]])
+--# rows
+select array[x, x + 1], array[[x], [x]], array[array[x, 1], array[2, x]], array[x::text, null], array[]::int[], array['{}'::int[], '{}'::int[]] from (values (1), (null)) v(x)
+--# rows
+select array[a, b] from (values ('{1}'::int[], '{2}'::int[]), ('[2:2]={1}', '[2:2]={2}'), (null, null)) v(a, b)
+--# rows
+select array[a, b] from (values ('{1}'::int[], '{2,3}'::int[])) v(a, b)
+--# rows
+select '{1,2'::int[]
+--# rows
+select '{1,,2}'::int[]
+--# rows
+select '{1}}'::int[]
+--# rows
+select '[1:2]={1}'::int[]
+--# rows
+select '[2:1]={}'::int[]
+--# rows
+select '{{1,2},{3}}'::int[]
+--# rows
+select '{{1},2}'::int[]
+--# rows
+select '{"a}'::text[]
+--# rows
+select '{a"b"}'::text[]
+--# rows
+select '{ a b , "c" , null, "null", NULL, \{ }'::text[], '  { { 1 } , { 2 } }  '::int[], '[ 1 : 1 ]={5}'::int[], '[-3]={1}'::int[], '[2]={1,2}'::int[]
+--# rows
+select '{{{{{{{1}}}}}}}'::int[]
+--# rows
+select '{1.5,2.5}'::numeric[]::int[], '{1,2}'::int[]::text[], '{1,x}'::text[]::int[]
+--# rows
+select '{1.5,2.5}'::numeric[]::int[], '{1,2}'::int[]::text[], '{abcdef,g}'::varchar(3)[], '{abc}'::char(5)[]::text[], '{abcdef}'::text[]::varchar(2)[], '{1.255}'::numeric(5,2)[], '{t}'::bool[]::text[], '{2024-01-01}'::date[]::timestamp[]
+--# rows
+select '{1,2147483648}'::int8[]::int[]
+--# rows
+select '{abcdef}'::varchar(3)[] = '{abc}'
+--# rows
+select regr_syy(y, x) from (values (1.7e308::float8, 1::float8), ('-1.7e308'::float8, 1::float8)) v(y, x)
+--# rows
+select regr_sxx(y, x) from (values (1::float8, 1.7e308::float8), (1::float8, '-1.7e308'::float8)) v(y, x)
+--# rows
+select regr_sxy(y, x) from (values (1e200::float8, 1e200::float8), ('-1e200'::float8, '-1e200'::float8)) v(y, x)
+--# rows
+select 1.7e308::float8, -1e200::float8, 1e-300::float8, 3e38::float4, -0.0::float8, 1_000.5::float8, 0x1ffffffffffffffff::float8, 1.5::float4, x < 1e300, x * 1e100 from (values (2::float8), (1e301)) v(x)
+--# rows
+select 1e-400::float8
+--# rows
+select to_timestamp((-1 - n)::float8) from (values (210866803200)) v(n)
+--# rows
+select 1e-60::float4
+--# rows
+select 123456789012345678901234567890123456789012.5::float8, 0.1234567890123456789012345678901234567890123::float4
+--# rows
+select '1e-400'::jsonb::float8
+--# rows
+select '1e-308'::jsonb::float8, '0e-400'::jsonb::float8, ('1e-30'::jsonb)::float8
+--# rows
+select n, md5(repeat('a', n)), md5(repeat('a', n)::bytea) from generate_series(50, 70) g(n)
+--# rows
+select chr(1114111) = U&'\+10FFFF', ascii(chr(1114111)), unistr('\+10FFFF') = chr(1114111), unistr('\U0010FFFF') = chr(1114111), chr(1), ascii(chr(55295)), ascii(chr(57344))
+--# rows
+select percentile_cont(1.23456789012345678::float8) within group (order by x) from (values (1::float8)) v(x)
+--# rows
+select percentile_disc(array[0.5, -1234567.891]::float8[]) within group (order by x) from (values (1::float8)) v(x)
+--# rows
+select 'J2451187'::date, 'J2451187'::timestamp, 'J2451187.5'::timestamp, 'J2451187.25 '::timestamptz, 'julian2451187'::date
+--# rows
+select 'J-1'::date
+--# rows
+select 'J2451187.2a'::timestamp
+--# rows
+select 'J2451187.123456789'::timestamp, 'J0'::date, 'J0.999999'::timestamp
+--# rows
+select extract(doy from d), extract(doy from d::timestamp), extract(doy from d::timestamptz) from (values ('2000-12-31'::date), ('1900-12-31'), ('2004-03-01'), ('2100-03-01'), ('2400-03-01'), ('0001-12-31 BC'), ('2001-12-31')) v(d)
+--# rows
+select date_trunc(repeat('é', 40), timestamp '2024-01-01')
+--# rows
+select date_trunc('x' || repeat('é', 40), timestamp '2024-01-01')
+--# rows
+select extract(epoch from date_trunc(repeat('a', 62) || 'é', timestamp '2024-01-01'))
+--# rows
+select '0x1.00000000000008001p0'::float8, '0x1.0000000000000800p0'::float8, '0x1.0000000000001800p0'::float8, '0x100000000000008001'::float8, '0x100000000000008000'::float8, '0x0.0000000000001p-1022'::float8, '0x0.00000000000018p-1022'::float8, '0x0.000000000000080001p-1022'::float8
+--# rows
+select '0x1.0000010001p0'::float4, '0x1.000001p0'::float4, '0x1.000003p0'::float4, '0x0.000002p-126'::float4, '0x0.000003p-126'::float4
+--# rows
+select '0x0.000001p-126'::float4
+--# rows
+select timestamp '2024-07-01' at time zone 'EST5EDT,M3.2.0,M11.1.0', timestamp '2024-01-01' at time zone 'EST5EDT,M3.2.0,M11.1.0'
+--# rows
+select timestamp '2024-07-01' at time zone 'EST5EDT;M3.2.0,M11.1.0'
+--# rows
+select to_char(x, '9EEEE'), to_char(x, '9.EEEE'), to_char(x, '9.9EEEE'), to_char(x::float8, '9EEEE'), to_char(x::float8, '9.999EEEE'), to_char(x::float4, '9EEEE') from (values (0::numeric), (1), (9.99), (12345.678), (-0.00012), (0.5), (15), (25)) v(x)
+--# rows
+select to_char(d, 'RM rm FMRM MM FMMM J FMJ DDD FMDDD W WW IW Q CC') from (values ('0001-01-05 BC'::timestamp), ('0001-12-05 BC'), ('2024-12-30'), ('2000-02-29'), ('4714-11-24 BC')) v(d)
+--# rows
+select to_char(i, 'RM rm MM HH24 HH12 YYYY') from (values ('1 mon'::interval), ('-1 mon'), ('13 mons'), ('0'), ('-12 mons'), ('-13 mons -25:00')) v(i)
+--# rows
+select to_char(i, 'HH24:MI:SS.US HH12 AM SSSS MS') from (values ('-01:02:03.456'::interval), ('25:02:03.4'), ('-00:00:00.000001'), ('12:00'), ('-12:30')) v(i)
+--# rows
+select to_timestamp('44BC', 'YYYYBC'), to_date('1 4 1902', 'Q MM YYYY'), to_date('3 4 21 01', 'W MM CC YY'), to_date('2458872', 'J'), to_date('44-02-01 BC','YYYY-MM-DD BC'), to_date('-44-02-01','YYYY-MM-DD'), to_date('-44-02-01 BC','YYYY-MM-DD BC'), to_date('2001 100', 'YYYY DDD')
+--# rows
+select to_date('21', 'CC'), to_date('-5', 'CC'), to_date('-5 01', 'CC YY'), to_date('20 0', 'CC YY'), to_date('5 BC', 'CC BC'), to_date('00', 'YY'), to_date('99', 'YY'), to_date('70', 'YY'), to_date('69', 'YY'), to_date('995', 'YYY'), to_date('1,995', 'Y,YYY'), to_date('5', 'Y')
+--# rows
+select to_number('12,454.8-', '99G999D9S'), to_number('-12,454.8', 'S99G999D9'), to_number('<564646.654564>', '999999.999999PR'), to_number('0.00001-', '9.999999S'), to_number('1st', '9th'), to_number('34th.5', '99th.9'), to_number('+ 1', '9 9'), to_number('$1,2 3', 'L9,9 9')
+--# rows
+select to_char(x, '99PR'), to_char(x, '09PR'), to_char(x, 'FM99.99PR'), to_char(x, '9S'), to_char(x, '9 9S'), to_char(x, 'S99'), to_char(x, 'MI99'), to_char(x, '99MI'), to_char(x, 'SG99'), to_char(x, '99SG'), to_char(x, 'PL99'), to_char(x, '0009'), to_char(x, '9990.9'), to_char(x, 'FM9990.90') from (values (-5), (0), (5), (42), (-123)) v(x)
+--# rows
+select x, justify_interval(x), justify_days(x), justify_hours(x) from (values ('2147483647 days 23:00'::interval), ('-2147483640 days -23:00'), ('35 days -1 hour'), ('-35 days 1 hour'), ('0 days 720:00'), ('1 mon -30 days -24:00'), ('1 mon -1 hour'), ('-1 mon 1 hour'), ('-1 mon 30 days'), ('-1 mon 31 days'), ('2147483647 mons -1 day')) v(x)
+--# rows
+select justify_interval('2147483647 mons 30 days'::interval)
+--# rows
+select justify_interval('2147483647 days 24:00'::interval), justify_interval('-2147483648 days -24:00'::interval)
+--# rows
+select width_bucket(x::float8, '-1.7e308'::float8, '1.7e308'::float8, 4), width_bucket(x::float8, '1.7e308'::float8, '-1.7e308'::float8, 7) from (values ('0'), ('-1.7e308'), ('1.7e308'), ('1e308'), ('-9e307'), ('5'), ('-1.2e308'), ('1.6e308')) v(x)
+--# rows
+select to_number('.-01', '9.99S')
+--# rows
+select to_number(' - 1', 'S 9')
+--# rows
+select 'J2451187.5'::time, 'J2451187 04:05'::time, 'T040506.789+08'::time, 'J2451187.25 +08'::timetz, 'J2451187 T040506.789-08'::timetz, 'T0405'::time, 'J0.999999'::time
+--# rows
+select 'J2451187.2x'::time
+--# rows
+select 'J2451187.2.3'::time
+--# rows
+select 'J-5'::time
+--# rows
+select 'J2451187.123456 am'::time, '12:30 am'::time, '12:30 pm'::time, '1:30 pm'::time
+--# rows
+select '040506.789-08'::timetz, '040506-08'::timetz, '2001-12-27 040506-08'::timetz, '04:05:06 PST'::timetz, '2001-07-27 04:05:06 America/New_York'::timetz, '04:05 zulu'::timetz, 'allballs'::timetz, '0405'::timetz, '040506'::time
+--# rows
+select '04.05'::time
+--# rows
+select '1.5 04:05'::time
+--# rows
+select '99.5.06'::time
+--# rows
+select '04:05:06 BC'::time
+--# rows
+select '2001-07-27 BC 04:05:06 America/New_York'::timetz, '2001-07-27 AD 04:05:06 America/New_York'::timetz
+--# rows
+select 'T T 04:05'::time
+--# rows
+select 'J J2451187'::time
+--# rows
+select '04:05 dst'::timetz
+--# rows
+select '2001-07-27 04:05 est dst'::timetz, '2001-07-27 04:05 est'::timetz, '2001-07-27 04:05 edt'::timetz
+--# rows
+select t = z, t < z, t > z, z > t from (values ('294276-12-31 23:59:59.999999'::timestamp, 'infinity'::timestamptz), ('4714-11-24 00:00:00 BC', '-infinity'), ('294276-12-31 23:59:59', '294276-12-31 23:59:59+00'), ('4714-11-24 00:00:00 BC', '4714-11-24 00:00:00+00 BC')) v(t, z)
+--# rows
+select t at time zone 'MSK', t at time zone 'MSD', t at time zone 'EST', t at time zone 'EDT', t at time zone 'IRT', t at time zone 'VET', t at time zone 'NOVT' from (values ('1850-01-01 00:00+00'::timestamptz), ('1935-06-01 12:00+00'), ('1991-07-01 00:00+00'), ('2010-12-01 00:00+00'), ('2012-07-01 00:00+00'), ('2024-07-01 00:00+00')) v(t)
+--# rows
+select t at time zone 'MSK', t at time zone 'MSD', t at time zone 'EST', t at time zone 'EDT', t at time zone 'IRT', t at time zone 'VET', t at time zone 'NOVT' from (values ('1850-01-01 00:00'::timestamp), ('1935-06-01 12:00'), ('1991-07-01 00:00'), ('2010-12-01 00:00'), ('2011-03-27 02:30'), ('2014-10-26 01:30'), ('2024-07-01 00:00')) v(t)
+--# rows
+select '1.5. day'::interval
+--# rows
+select '1. 2:03'::interval
+--# rows
+select '1. day'::interval, '.5 day'::interval, '-0.5 mon'::interval, '1.25 years'::interval, '-1.75 weeks'::interval, '1 day ago'::interval, '-1 day 2:03 ago'::interval
+--# rows
+select to_date('2024-02-30', 'YYYY-MM-DD')
+--# rows
+select to_date('2024 366', 'YYYY DDD'), to_date('2024-W01-1', 'IYYY-"W"IW-ID'), to_date('2024 371', 'IYYY IDDD'), to_date('2024 5 2', 'YYYY WW D'), to_date('2024 3 2', 'YYYY MM W'), to_date('2024 Q3', 'YYYY "Q"Q'), to_date('2024 IV 05', 'YYYY RM DD'), to_date('2024 7', 'YYYY D')
+--# rows
+select to_date('2023 366', 'YYYY DDD')
+--# rows
+select to_date('2024 372', 'IYYY IDDD')
+--# rows
+select to_date('20,24-1- 5', 'YY,YY-MM-DD')
+--# rows
+select to_date('2,024 12', 'Y,YYY MM'), to_date('2, 024 12', 'Y,YYY MM')
+--# rows
+select to_timestamp('2024-01-01 1', 'YYYY-MM-DD MS'), to_timestamp('2024-01-01 12', 'YYYY-MM-DD MS'), to_timestamp('2024-01-01 1', 'YYYY-MM-DD US'), to_timestamp('2024-01-01 123456', 'YYYY-MM-DD US'), to_timestamp('2024-01-01 .5', 'YYYY-MM-DD .FF1'), to_timestamp('2024-01-01 12 am', 'YYYY-MM-DD HH am'), to_timestamp('86399', 'SSSS'), to_timestamp('2024 0', 'YYYY SSSSS')
+--# rows
+select to_timestamp('86400', 'SSSS')
+--# rows
+select to_timestamp('2024-01-01 13 pm', 'YYYY-MM-DD HH pm')
+--# rows
+select ceil(x), floor(x), trunc(x), round(x), trunc(x, 2), round(x, 30), x::int from (values (0.0), (1e-38), (-1e-38), (0.5)) v(x)
+--# rows
+select ceil(x), floor(x), trunc(x), trunc(x, 2) from (select a * b from (values (1e-30::numeric, 1e-30::numeric), (-1e-30, 1e-30), (0, 1e-30)) v(a, b)) v(x)
+--# rows
+select round(x) from (select a * b from (values (1e-30::numeric, 1e-30::numeric), (-1e-30, 1e-30), (0, 1e-30)) v(a, b)) v(x)
+--# rows
+select trunc('nan'::numeric, 2), trunc('infinity'::numeric, -2), round('-infinity'::numeric, 40), trunc('nan'::numeric, -5)
+--# rows
+select 'infinity'::interval + 'infinity'::interval, '-infinity'::interval + '-infinity'::interval, 'infinity'::interval - '-infinity'::interval
+--# rows
+select 'infinity'::interval - 'infinity'::interval
+--# rows
+select x::float8::int2 from (values (32767.4), (-32768.4)) v(x)
+--# rows
+select 32767.5::float8::int2
+--# rows
+select 2147483647.5::float8::int4
+--# rows
+select generate_series('2024-01-01'::timestamptz, '2024-01-01 02:00', '1 hour', 'EST'), generate_series('2024-01-01'::timestamptz, '2024-01-03', '1 day', '<+05>-5')
+--# rows
+select g from generate_series('2024-03-09 12:00'::timestamptz, '2024-03-12', '1 day', 'America/New_York') g
+--# rows
+select g from generate_series('2024-03-09 12:00'::timestamptz, '2024-03-12', '1 day 2 hours', 'EST') g
+--# rows
+select g from generate_series('2024-01-31'::timestamp, '2024-06-01', '1 mon') g
+--# rows
+select g from generate_series('2024-01-31'::timestamp, '2023-06-01', '-1 mon') g
+--# rows
+select count(*) from generate_series('2024-01-01'::timestamp, '2024-06-01', '1 hour')
+--# rows
+select count(*), min(g), max(g) from generate_series('2024-06-01'::timestamp, '2023-01-01', '-1 hour') g
+--# rows
+select g from generate_series('2024-01-01'::timestamp, 'infinity', '1000 years') g
+--# rows
+select count(*), sum(g) from generate_series(1::numeric, 5000, 1) g
+--# rows
+select count(*), sum(g), min(g) from generate_series(5000::numeric, 1, -1.5) g
+--# rows
+select string_agg(i::text, ',') from generate_series(1, 300) g(i)
+--# rows
+select string_agg(repeat('x', i), '--' order by i desc) from generate_series(1, 60) g(i)
+--# rows
+select array_agg(i::int2), array_agg(i::float4), array_agg(i::float8), array_agg(i::oid), array_agg(i) from generate_series(1, 5) g(i)
+--# rows
+select g from generate_series('2024-01-31 20:00+00'::timestamptz, '2024-06-30 20:00+00', '1 mon', 'EST') g
+--# rows
+select g from generate_series('2024-01-31 20:00+00'::timestamptz, '2024-06-30 20:00+00', '1 mon', '<+07>-7') g
+--# rows
+select '2024-07-01 12:00+00'::timestamptz at time zone 'EST5EDT;M3.2.0,M11.1.0', '2024-01-01 12:00+00'::timestamptz at time zone 'EST5EDT;M3.2.0,M11.1.0'
+--# rows
+select '2024-07-01 12:00+00'::timestamptz at time zone 'EST5EDTM3.2.0,M11.1.0'
+--# rows
+select '2024-07-01 12:00+00'::timestamptz at time zone 'EST5EDT4M3.2.0,M11.1.0'
+--# rows
+select to_date('2, 024', 'Y,YYY'), to_date('2,  024', 'Y,YYY'), to_date('12,024 05', 'Y,YYY MM')
+--# rows
+select to_date(' /2024', '/YYYY'), to_date('  2024', ' YYYY'), to_date('2024  /05', 'YYYY/MM'), to_date('   2024-  05', '-YYYY-MM')
+--# rows
+select to_number('12.34-', '99.99S'), to_number('1.5-', '9.9S'), to_number('1.5-', 'S9.9'), to_number('12.3-', 'S99.99'), to_number('1-', 'S9')
+--# rows
+select to_number('1th 3', '9TH 9'), to_number('1.5th3', '9.9TH9'), to_number('1.5 3', '9.9TH9')
+--# rows
+select var_pop(x), var_samp(x), stddev_pop(x), stddev_samp(x), avg(x) from (values (123456789012345678::numeric), (923456789012345678), (-523456789012345678), (7)) v(x)
+--# rows
+select var_pop(x), stddev_samp(x) from (values (1234567890123456789::int8), (-9123456789012345678), (77)) v(x)
+--# rows
+select var_pop(x), stddev_samp(x) from (values (12345678901234567.1::numeric), (-91234567890123456.7), (77.5)) v(x)
+--# rows
+select var_samp(x), stddev_pop(x) from (values (1234567890.123456789::numeric), (-9123456789.0123456), (77.5)) v(x)
+--# rows
+select count(*) from (select distinct a from (values (array[1.0, null]), (array[1.00, null]), (array[1.0, 2]), (array[null, 1.0])) v(a)) w
+--# rows
+select a, count(*) from (values (array[0::float8, 1]), (array['-0'::float8, 1]), (array['nan'::float8]), (array['nan'::float8])) v(a) group by a order by a
+--# rows
+select v.a, w.b from (values (array[1.0, 2.50])) v(a) join (values (array[1.00, 2.5]), (array[1, 2])) w(b) on v.a = w.b
+--# rows
+select covar_pop(y, x), regr_sxy(y, x), regr_sxx(y, x), corr(y, x) from (values (1::float8, 'infinity'::float8), (2, 1), (3, 5)) v(y, x)
+--# rows
+select covar_pop(y, x), regr_sxy(y, x), regr_syy(y, x), corr(y, x) from (values (2::float8, 1::float8), ('-infinity', 7), (3, 5)) v(y, x)
+--# rows
+select exp(0.69314718055994530941::numeric), exp(1.38629436111989061883::numeric), exp(2.07944154167983592825::numeric), exp(6.93147180559945309417::numeric), exp(-0.69314718055994530942::numeric)
+--# rows
+select percentile_cont(1.23456789012) within group (order by x) from (values (1::float8)) v(x)
+--# rows
+select percentile_cont(array[0.25, 0.5, 0.9]) within group (order by x), percentile_disc(0.5) within group (order by x) from (values ('1 day'::interval), ('2 days 03:00'), ('1 mon'), ('-5 days')) v(x)
+--# rows
+select to_char(1.5::float4, '99V99'), to_char(12::float4, 'RN'), to_char(12.5::float4, '99.9'), to_char(0.05::float4, '9V999')
+--# rows
+select x, exp(x) from (values (0.142299159703896252::numeric), (0.835446340263841562::numeric), (2.221740701383732180::numeric), (0.38915923763542205059::numeric), (1.08230641819536736001::numeric), (2.46860077931525797884::numeric), (0.189732212938528336946774::numeric), (0.882879393498473646364006::numeric), (2.269173754618364265198471::numeric), (0.237165266173160421183468505286::numeric), (0.930312446733105730600700626744::numeric), (2.316606807852996349435164869661::numeric)) v(x)
+--# rows
+select var_samp(x), var_pop(x) from (values (123456.1234567890123::numeric), (912345.6789012345678), (5.5)) v(x)
+--# rows
+select var_samp(x), stddev_pop(x) from (values (123456789.1234567891::numeric), (912345678.9012345678), (5.5)) v(x)
+--# rows
+select 0.1::real::float8, 0.1::float8::real, 16777217.0::real::float8, 0.1::real::float8::real, 1.25::numeric(3,1)::float8, 1.25::numeric(3,1)::real, 1e39::float8::real::text
+--# rows
+select 0.1::real::float8, 0.1::float8::real, 16777217.0::real::float8, 0.1::real::float8::real, 1.25::numeric(3,1)::float8, 1.25::numeric(3,1)::real
+--# rows
+select covar_pop(y, x), regr_sxy(y, x), regr_sxx(y, x), regr_syy(y, x) from (values (1::float8, 2::float8), (3, 'infinity'), (5, 4)) v(y, x)
+--# rows
+select covar_pop(y, x), regr_sxy(y, x), regr_sxx(y, x), regr_syy(y, x) from (values (2::float8, 1::float8), ('-infinity', 3), (4, 5)) v(y, x)
+--# rows
+select covar_pop(y, x) from (values (1e200::float8, 1e200::float8), (-1e200, 3e200)) v(y, x)
+--# rows
+select x::float8 from (values ('0x1p-1074'), ('0x1.8p-1074'), ('0x1.8p-1073'), ('0x1.000001p-1060'), ('0x1.fffffffffffffp-1023'), ('0x1.fffffffffffff8p-1'), ('0x1.fffffffffffff7p-1'), ('0x.8p-1073')) v(x)
+--# rows
+select x::float4 from (values ('0x1p-149'), ('0x1.8p-149'), ('0x1.8p-148'), ('0x1.000001p-140'), ('0x1.fffffep-127'), ('0x1.ffffffp-1'), ('0x1.fffffe8p-1')) v(x)
+--# rows
+select '0x1p-1075'::float8
+--# rows
+select a[2:3][1:2][2:2], a[1:1][2:2][1:2], a[2][:1][:1], a[:][2:][2:] from (values (array[[[1, 2], [3, 4]], [[5, 6], [7, 8]], [[9, 10], [11, 12]]])) v(a)
+--# rows
+select a[2:2][1:3][2:2][1:2], a[1:2][2:3][1:1][2:2] from (select array_agg(b) from (select array_agg(c) from (select g / 6 k, g / 2 j, array[array[g, 0], array[g, 1]] c from generate_series(0, 11) g) x group by k order by k) y(b)) z(a)
+--# rows
+select justify_interval('-1 mon'::interval), justify_interval('1 mon'::interval), justify_interval('-1 mon 30 days'::interval), justify_interval('1 mon -1 day'::interval)
+--# rows
+select date_trunc('hour', timestamptz '2024-11-03 05:30+00', 'America/New_York'), date_trunc('minute', timestamptz '2024-11-03 05:30:20+00', 'America/New_York'), date_trunc('day', timestamptz '2024-11-03 06:30+00', 'America/New_York')
+--# rows
+select '+-5'::float8
+--# rows
+select '--5'::float8
+--# rows
+select '-+5'::float4
+--# rows
+select asinh(1.7e308::float8), acosh(1.7e308::float8), asinh(-1.7e308::float8), atanh(1e-300::float8)
+--# rows
+select erf(2e-323::float8), erf(-2e-323::float8), erf(5e-324::float8), erfc(5e-324::float8), erf(1e-17::float8), erf(1.4e-17::float8), erf(1.3877787807814457e-17::float8)
+--# rows
+select ceil(1e-40::numeric), floor(-1e-40::numeric), ceil(-1e-40::numeric), floor(1e-40::numeric), ceil(0::numeric), floor(0.00::numeric)
+--# rows
+select round('NaN'::numeric, 65530), trunc('NaN'::numeric, 65530), round('Infinity'::numeric, 65530), trunc('-Infinity'::numeric, -65530)
+--# rows
+select timezone('FOO0BAR,J1/0,J1/1', timestamptz '2024-06-01 12:00+00'), timezone('FOO0BAR,J1/0,J1/1', timestamp '2024-01-01 12:00'), timezone('FOO0BAR,J1/0,J1/1', timestamptz '2024-01-01 00:30+00')
+--# rows
+select timezone('MSK', timestamp '2014-10-25 20:00'), timezone('MSK', timestamp '2014-10-25 23:30'), timezone('MSK', timestamp '2014-10-26 05:00'), timezone('MSK', timestamp '2011-03-27 01:00'), timezone('MSK', timestamp '2011-03-26 20:00')
+--# rows
+select date_part(repeat('é', 40), timestamp '2024-01-01')
+--# rows
+select date_part('a' || repeat('é', 40), timestamp '2024-01-01')
+--# rows
+select array_agg(gcd(x, y) order by lcm(x, y)) from (values (2.0, 3.0), (4.0, 4.0)) v(x, y)
+--# rows
+select 1_000_000_000_000_000_000_000_000_000_000_000_000_000_000::float8, 1_000.5::float4
+--# rows
+select 1e-400::float8
+--# rows
+select array['{}'::int[], array[1]]
+--# rows
+select array['{}'::int[], '{}'::int[]], array_cat('{}'::int[], array[1]), array_cat(array[1], '{}'), array_cat('{}'::int[], '{}'), array_cat('[2:3]={1,2}'::int[], '[5:5]={3}')
+--# rows
+select g, erf(x)::numeric, erfc(x)::numeric, erf(-x)::numeric, erfc(-x)::numeric from (values (1, 1.25::float8), (2, 0.84375), (3, 2.857142857142857), (4, 0.25), (5, 28), (6, 6), (7, 0.24999999999999997), (8, 0.8437499999999999), (9, 27.999999999999996), (10, 5.999999999999999), (11, 0), (12, 1e-300)) v(g, x) order by g
+--# rows
+select x, asinh(x)::numeric, acosh(x)::numeric, atanh(1 / x)::numeric from (values (2::float8), (268435456), (268435455.99999997), (268435456.00000006), (2.0000000000000004), (1.9999999999999998), (4), (3.9999999999999996)) v(x) order by x
+--# rows
+select asinh(3.725290298461914e-09::float8), asinh(3.7252902984619136e-09::float8), atanh(3.725290298461914e-09::float8), atanh(0.5::float8), atanh(-0.5::float8), atanh(0.49999999999999994::float8), asinh('-0'::float8), atanh('-0'::float8)
+--# rows
+select array[timestamp '2020-01-01 00:00:00.6', timestamp '2020-01-01 00:00:00.45']::timestamp(0)[], array[time '10:00:00.67']::time(1)[], array[interval '1.67 s']::interval(0)[], array[1.67, 2.5]::numeric(3)[]
+--# rows
+select interval 'infinity' * 0
+--# rows
+select interval '-infinity' * -0.0::float8
+--# rows
+select interval 'infinity' / 0
+--# rows
+select interval 'infinity' * -1, interval '-infinity' * -2.5, interval 'infinity' / -3, interval '-infinity' / 3, interval '1 mon' * 0, interval '1 mon -3 days' / -7
+--# rows
+select justify_interval(x), justify_days(x), justify_hours(x), x from (values ('0 mon 40 days -25:00'::interval), ('-1 mon 1 day'), ('1 mon -30 days'), ('-1 mon 0 days 24:00'), ('1 day -24:00'), ('-1 day 24:00'), ('1 day -00:00:01'), ('30 days -1 mon'), ('-1 mon 0 day 00:00:01'), ('1 mon 0 day -00:00:01'), ('-30 days'), ('-24:00')) v(x)
+--# rows
+select interval '1.', interval '.5', interval '1. day', interval '.5 day', interval '-.5', interval '1.5.5'
+--# rows
+select interval '1.5', interval '-0.5 mon', interval '0.1 year', interval '1.23456789 s', interval '-1.9999999 s'
+--# rows
+select to_date('0000-01-01', 'YYYY-MM-DD')
+--# rows
+select to_date('0', 'Y'), to_date('00', 'YY'), to_date('000', 'YYY'), to_date('1', 'Y'), to_date('99', 'YY'), to_date('70', 'YY'), to_date('69', 'YY')
+--# rows
+select to_date('20 00', 'CC YY'), to_date('20 01', 'CC YY'), to_date('-1 00', 'CC YY'), to_date('-1 05', 'CC YY'), to_date('21', 'CC'), to_date('-2', 'CC'), to_date('00 05', 'CC YY')
+--# rows
+select to_date('-1', 'YYYY'), to_date('0001 BC', 'YYYY BC'), to_date('-1 BC', 'YYYY BC'), to_date('44-02-01 BC', 'YYYY-MM-DD BC')
+--# rows
+select to_char(x, 'RM|rm|MM|FMMM|YYYY|FMYYYY|CC|Q|IYYY|DD|DDD|HH|HH12|HH24|AM|SSSS') from (values (interval '0'), ('1 mon'), ('-1 mon'), ('12 mons'), ('-12 mons'), ('13 mons'), ('-13 mons'), ('1 year -1 mon'), ('-25:00'), ('12:00'), ('-12:00')) v(x)
+--# rows
+select to_date('1,000', 'Y,YYY'), to_date('0,001', 'Y,YYY')
+--# rows
+select to_date(',100', 'Y,YYY')
+--# rows
+select to_date('1000', 'Y,YYY')
+--# rows
+select to_date('99999999999', 'YYYY')
+--# rows
+select to_date('2147483648', 'YYYY')
+--# rows
+select to_timestamp('2147483648', 'SSSS')
+--# rows
+select to_timestamp('4294967297', 'MS'), to_timestamp('5', 'US'), to_timestamp('.5', '.US'), to_timestamp('123456789', 'US')
+--# rows
+select to_date('20240229', 'YYYYMMDD'), to_date('120240229', 'YYYYMMDD'), to_date('2024229', 'YYYYMMDD'), to_date('202402', 'YYYYMMDD'), to_date('2024 7', 'IYYY IW'), to_date('2024-01-8', 'IYYY-IW-ID')
+--# rows
+select date_trunc(u, timestamptz '2024-11-03 05:47:33.123456+00', 'America/New_York') from unnest(array['microsecond', 'millisecond', 'second', 'minute', 'hour', 'day', 'week', 'month', 'quarter', 'year', 'decade', 'century', 'millennium']) u
+--# rows
+select u, date_trunc(u, timestamptz '2024-11-03 06:47:33.123456+00', 'Australia/Lord_Howe') from unnest(array['microsecond', 'millisecond', 'second', 'minute', 'hour', 'day', 'month', 'quarter', 'year', 'decade', 'century', 'millennium']) u
+--# rows
+select u, date_trunc(u, timestamp '0044-03-15 12:34:56 BC') from unnest(array['microsecond', 'millisecond', 'second', 'minute', 'hour', 'day', 'month', 'quarter', 'year', 'decade', 'century', 'millennium']) u
+--# rows
+select u, date_trunc(u, interval '-1234 years 5 mons -40 days -12:34:56.789') from unnest(array['microsecond', 'millisecond', 'second', 'minute', 'hour', 'day', 'month', 'quarter', 'year', 'decade', 'century', 'millennium']) u
+--# rows
+select g, pg_size_pretty(x), pg_size_pretty(-x), pg_size_pretty(x - 1), pg_size_pretty(1 - x) from (select g, 10240::bigint << g x from generate_series(0, 48) g) v order by g
+--# rows
+select g, pg_size_pretty(x), pg_size_pretty(x - 1), pg_size_pretty(-x) from (select g, (20479::bigint << (10 * g)) / 2 + 1 x from generate_series(0, 4) g) v order by g
+--# rows
+select ln(0::numeric)
+--# rows
+select ln(-1::numeric)
+--# rows
+select log(2, 0::numeric)
+--# rows
+select log(1::numeric, 5)
+--# rows
+select array_agg(distinct x order by x), array_agg(distinct x), count(distinct x), string_agg(distinct x::text, ',') from (values (0::float8), ('-0'), ('NaN'), ('NaN'), (1)) v(x)
+--# rows
+select array_agg(array_length(a, 1) order by array_upper(a, 1)), array_agg(array_lower(a, 1) order by array_upper(a, 1) desc), array_agg(cardinality(a) order by array_ndims(a), a) from (values ('[5:6]={1,2}'::int[]), ('{1,2,3}'), ('[-3:-3]={9}')) v(a)
+--# rows
+select a[5] is null, a[1] is null, a[1:0] is null, count(a[5]) over_none, count(a[1]) from (values (array[1, 2])) v(a) group by a
+--# rows
+select a, a = any (array[1, null, 3]), a in (1, 2.5, 3), a in (1, null), 1 in (a, a + 1), a not in (4, 5) from generate_series(1, 4) a order by a
+--# rows
+select to_char(x, '9.99EEEE'), to_char(x, 'FM999999999999999990.099999'), to_char(x, '9999999999999999999'), to_char(x, '0.9'), to_char(x, 'S9.9'), to_char(x, '9.9MI') from (values (1e15::float8), (999999999999999), (1e14), (999999999999999.9), (-1e15), (0), (0.05), (-0.04), (9.95)) v(x)
+--# rows
+select to_char(x, '9.99EEEE'), to_char(x, '99999999.999'), to_char(x, '99V99'), to_char(x, 'RN'), to_char(x, 'FMRN') from (values (1234567::float4), (999999), (0.5), (-0.5), (12.34), (3999), (4000)) v(x)
+--# rows
+select to_char(x, '9.99EEEE'), to_char(x, 'FM99999999.99999'), to_char(x, 'S0009.9'), to_char(x, '9G999D9'), to_char(x, '99PR'), to_char(x, 'SG99') from (values (0::numeric), (0.05), (-0.05), (9.95), (-9.995), (1000), (0.0001)) v(x)
+--# rows
+select btrim(repeat('x', n) || 'abc' || repeat('y', n), left('xyzuvwpqrstmnokjihg', n)), translate(repeat('abcdefghijklmnopqrs', 2), left('abcdefghijklmnopqrs', n), left('ABCDEFGHIJKLMNOPQRS', n - 1)), ltrim('ééabc', left('éàüöabxyzcd', n)), translate('éàüöabx', left('éàüöabxyzcd', n), 'eauo') from generate_series(1, 19) n order by n
+--# rows
+select to_char(now() at time zone 'UTC', 'TZ'), to_char(timestamptz '2024-01-01 00:00+00' at time zone 'UTC', 'OF|TZH|TZM|tz')
+--# rows
+select x::char(5) || '|', x::varchar(3)::char(5) = x::char(9), format('%s|%L|%I', x::char(4), x::char(4), x::char(4)) from (values ('ab '), ('ab'), ('')) v(x)
+--# rows
+select mode() within group (order by x), percentile_disc(array[0, 0.25, 0.5, 1]) within group (order by x), percentile_cont(array[0, 0.1, 0.25, 0.5, 0.9, 1]) within group (order by x) from generate_series(1, 11) x
+--# rows
+select make_interval(secs => -0.0), make_interval(days => 0), make_timestamp(-1, 1, 1, 0, 0, 0), make_date(-44, 3, 15), make_time(23, 59, 59.9999999)
+--# rows
+select make_date(0, 1, 1)
+--# rows
+select split_part('a,b,c', ',', -1), split_part('a,b,c', ',', -4), split_part('a,b,c', ',', 1), split_part('a,b,c', ',', 4), left('abc', 0), right('abc', 0), left('abc', -3), right('abc', -3), left('abc', -4)
+--# rows
+select split_part('a,b', ',', 0)
+--# rows
+select age(timestamp '2024-03-31', timestamp '2024-02-29'), age(timestamp '2024-02-29', timestamp '2024-03-31'), age(timestamp '2024-01-01', timestamp '2024-01-01'), age(timestamp '2024-01-01 00:00:01', timestamp '2024-01-01'), age(date '2020-02-29', date '2019-12-31')
+--# rows
+select (timestamp '2024-01-01', timestamp '2024-01-01') overlaps (timestamp '2024-01-01', timestamp '2024-01-02'), (timestamp '2024-01-03', timestamp '2024-01-01') overlaps (timestamp '2024-01-02', timestamp '2024-01-02'), (timestamp '2024-01-01', timestamp '2024-01-02') overlaps (timestamp '2024-01-02', timestamp '2024-01-03')
+--# rows
+select g, generate_series(1, g % 4), generate_series(1, 3) from generate_series(1, 9) g order by 1, 2, 3
+--# rows
+select x from generate_series(5.5, 1.0, -1.5) x
+--# rows
+select x from generate_series(timestamptz '2024-03-09 12:00+00', timestamptz '2024-03-12 12:00+00', '12:00', 'America/New_York') x
+--# rows
+select x from generate_series(timestamptz '2024-11-04 12:00+00', timestamptz '2024-11-01 12:00+00', '-1 day', 'America/New_York') x
+--# rows
+select interval '1.', interval '.5', interval '1. day', interval '.5 day'
+--# rows
+select to_timestamp('5', 'US'), to_timestamp('.5', '.US'), to_timestamp('123456', 'US'), to_timestamp('12', 'MS')
+--# rows
+select to_date('20240229', 'YYYYMMDD'), to_date('2024229', 'YYYYMMDD'), to_date('202402', 'YYYYMMDD'), to_date('2024 7', 'IYYY IW')

@@ -1,4 +1,5 @@
 use super::Zone;
+use super::state::State;
 
 /// What Postgres 17.12 answers to `SET TIME ZONE '<spec>'` (`pg_tzset`),
 /// recorded live: date input splits a field at `,` so these rules never
@@ -150,4 +151,122 @@ fn a_time_is_found_in_its_step() {
             }
         }
     }
+}
+
+/// A block of a compiled zone file: its header with the counts of `ut`, `std` and `leap`
+/// entries, then transitions of `wide` bytes, types and abbreviations.
+fn block(
+    wide: usize,
+    [ut, std, leap]: [usize; 3],
+    ats: &[(i64, u8)],
+    kinds: &[(i32, bool, u8)],
+    chars: &[u8],
+) -> Vec<u8> {
+    let mut b = b"TZif2".to_vec();
+    b.resize(20, 0);
+    for n in [ut, std, leap, ats.len(), kinds.len(), chars.len()] {
+        b.extend((n as u32).to_be_bytes());
+    }
+    for (at, _) in ats {
+        b.extend(&at.to_be_bytes()[8 - wide..]);
+    }
+    b.extend(ats.iter().map(|a| a.1));
+    for (offset, dst, name) in kinds {
+        b.extend(offset.to_be_bytes());
+        b.extend([u8::from(*dst), *name]);
+    }
+    b.extend(chars);
+    b.resize(b.len() + leap * (wide + 4) + std + ut, 9);
+    b
+}
+
+const KINDS: [(i32, bool, u8); 3] = [(600, false, 0), (3600, false, 4), (7200, true, 8)];
+const CHARS: &[u8] = b"LMT\0ONE\0TWO\0";
+
+/// What the file of `ats` and `kinds` says, after a first block of `counts`.
+fn read(first: [usize; 3], second: [usize; 3], ats: &[(i64, u8)], rule: &[u8]) -> Option<State> {
+    let mut file = block(4, first, ats, &KINDS, CHARS);
+    file.extend(block(8, second, ats, &KINDS, CHARS));
+    file.extend(rule);
+    super::tzif::read(&file)
+}
+
+#[test]
+fn the_parts_of_a_zone_file_are_found_whatever_is_between() {
+    let ats = [(1000, 1), (2000, 2), (3000, 1)];
+    let rule = b"\nONE-1TWO,M3.5.0,M10.5.0/3\n";
+    let plain = read([0; 3], [0; 3], &ats, rule).unwrap();
+    assert_eq!(&plain.ats[..3], &[1000, 2000, 3000]);
+    assert_eq!(plain.at(999).offset, 600);
+    assert_eq!((plain.at(1000).offset, plain.at(1000).dst), (3600, false));
+    assert_eq!((plain.at(2500).offset, plain.at(2500).dst), (7200, true));
+    assert_eq!(plain.abbreviation(plain.at(2500)), "TWO");
+    // The rule goes on where the table ends: 2024-07-01 and 2024-12-01.
+    assert_eq!(plain.at(1_719_792_000).offset, 7200);
+    assert_eq!(plain.at(1_733_011_200).offset, 3600);
+    for first in [[3, 0, 0], [0, 3, 0], [0, 0, 2], [3, 3, 5]] {
+        for second in [[0, 0, 0], [3, 0, 0], [0, 3, 0], [3, 3, 0]] {
+            let s = read(first, second, &ats, rule).unwrap();
+            assert_eq!((&s.ats, &s.types), (&plain.ats, &plain.types));
+            assert_eq!((&s.kinds, &s.chars), (&plain.kinds, &plain.chars));
+        }
+    }
+    // Leap seconds are not counted.
+    assert!(read([0; 3], [0, 0, 1], &ats, rule).is_none());
+    // A transition to a type that is not there, and a file cut short.
+    assert!(read([0; 3], [0; 3], &[(1000, 3)], b"").is_none());
+    let file = block(4, [0; 3], &ats, &KINDS, CHARS);
+    assert!(super::tzif::read(&file).is_none());
+    assert!(super::tzif::read(b"TZix").is_none());
+}
+
+#[test]
+fn a_time_before_the_first_change_has_the_type_the_table_does_not_give() {
+    let first = |ats: &[(i64, u8)]| read([0; 3], [0; 3], ats, b"").unwrap().first;
+    assert_eq!(first(&[(1000, 1), (2000, 2)]), 0);
+    // Type 0 is in the table and no daylight time comes first: the first standard type.
+    assert_eq!(first(&[(1000, 1), (2000, 0)]), 0);
+    // Daylight time comes first: the standard type nearest below it.
+    assert_eq!(first(&[(1000, 2), (2000, 0)]), 1);
+}
+
+/// A `timestamp` whose time in UTC is past the range compares beside the infinity, not as it.
+#[test]
+fn a_time_past_the_range_is_not_infinite() {
+    use crate::scalar::timestamptz::comparable;
+    const DAY: i64 = 86_400_000_000;
+    let first = -211_813_488_000_000_000; // 4714-11-24 BC
+    let past = 9_223_371_331_200_000_000; // 294277-01-01
+    let (east, west) = (
+        Zone::fixed(-15 * 3600).unwrap(),
+        Zone::fixed(15 * 3600).unwrap(),
+    );
+    assert_eq!(comparable(first, &east), i64::MIN + 1);
+    assert_eq!(comparable(first, &west), first + DAY / 24 * 15);
+    assert_eq!(comparable(past - 1, &west), i64::MAX - 1);
+    assert_eq!(comparable(past - 1, &east), past - 1 - DAY / 24 * 15);
+    for end in [i64::MIN, i64::MAX] {
+        assert_eq!(comparable(end, &east), end);
+    }
+}
+
+/// A `time` takes the offset its zone has at that time today, also where the clocks change today.
+#[test]
+fn a_time_of_day_takes_the_offset_of_today() {
+    use crate::scalar::datetime::Clock;
+    use crate::scalar::time::time_to_timetz;
+    const HOUR: i64 = 3_600_000_000;
+    let zone = Zone::named(b"America/New_York").unwrap();
+    // 2024-03-10 03:00 UTC is the evening of the 9th there; the clocks change on the 10th.
+    let evening = 763_354_800_000_000;
+    let at = |now: i64, hour: i64| {
+        let clock = Clock {
+            zone: &zone,
+            now: Some(now),
+        };
+        time_to_timetz(hour * HOUR, clock).unwrap().zone / 3600
+    };
+    assert_eq!((at(evening, 1), at(evening, 23)), (5, 5));
+    let morning = evening + 9 * HOUR;
+    assert_eq!((at(morning, 1), at(morning, 13)), (5, 4));
 }

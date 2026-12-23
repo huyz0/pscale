@@ -65,8 +65,7 @@ table! {
         Ok(u8::from(jsonb::contains(b, a)))
     };
     2580 "float8" (j: Jsonb) -> Float8 = match number(j, "double precision") {
-        // A smaller one may be none that a double holds.
-        Ok(Number::Small(n)) if n.scale < 300 => Ok(numeric::to_f64(n)),
+        Ok(Number::Small(n)) => ops::to_float8(n),
         Ok(n) => text::parse_float8(&printed(n)),
         Err(e) => Err(e),
     };

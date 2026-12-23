@@ -128,3 +128,17 @@ select pg_sleep('infinity')
 select count(*) from generate_series(1, 1000) where pg_sleep(0.01) is not null
 set statement_timeout = 0
 select 1
+select percentile_cont(1.23456789012) within group (order by x) from (values (1::float8)) v(x)
+select percentile_disc(array[0.5, -1234567.891]::float8[]) within group (order by x) from (values (1::float8)) v(x)
+select any_value(x::json), any_value(x::jsonpath), any_value(array[x::json]) from (values (1, '1'), (1, '2'), (2, null), (2, '3'), (2, '4')) v(g, x) group by g order by g
+select any_value(x::jsonb), any_value(array[x::jsonb]) from (values (1, '1'), (1, '2'), (2, null), (2, '{"b": 3, "a": 1}'), (2, '4')) v(g, x) group by g order by g
+select any_value(distinct x::jsonb) from (values ('1'), ('1')) v(x)
+select any_value(distinct x::json) from (values ('1'), ('1')) v(x)
+select any_value(null::json), any_value(null::jsonb), any_value(null::jsonpath)
+select date_part(repeat('é', 40), timestamp '2024-01-01')
+select date_part('a' || repeat('é', 40), timestamp '2024-01-01')
+select extract(epoch from interval '1' year), date_trunc(repeat('ж', 60), interval '1 day')
+select lpad('x', 300000000, 'x')
+select rpad('é', 268435455, 'x')
+select array_fill(true, array[134217728])
+select array_fill(true, array[2, 67108864])

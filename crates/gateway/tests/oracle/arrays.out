@@ -139,9 +139,19 @@ row 5 | 5
 row 9 | 9
 done SELECT 4
 ready I
+> select array_to_string(array[make_date(2024, 2, 29), null], ',', '-'), array_to_string(array[make_date(2024, 2, 29)], ','), array[make_date(2024, 2, 29)]::text
+columns array_to_string:25:-1:-1:0 array_to_string:25:-1:-1:0 array:25:-1:-1:0
+row 2024-02-29,- | 2024-02-29 | {2024-02-29}
+done SELECT 1
+ready I
 > set datestyle = 'sql, dmy'
 done SET
 parameter DateStyle=SQL, DMY
+ready I
+> select array_to_string(array[make_date(2024, 2, 29), null], ',', '-'), array_to_string(array[make_date(2024, 2, 29)], ','), array[make_date(2024, 2, 29)]::text
+columns array_to_string:25:-1:-1:0 array_to_string:25:-1:-1:0 array:25:-1:-1:0
+row 29/02/2024,- | 29/02/2024 | {29/02/2024}
+done SELECT 1
 ready I
 > select d, ts, d::text, array['2024-02-29'::date]::text[] from a where id = 1
 columns d:1182:-1:-1:0 ts:1115:-1:-1:0 d:25:-1:-1:0 array:1009:-1:-1:0
