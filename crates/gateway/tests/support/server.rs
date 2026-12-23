@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 #[path = "../../../store/tests/common/files.rs"]
-mod cell;
+pub mod cell;
 #[path = "../../../store/tests/common/mod.rs"]
 pub mod common;
 
@@ -76,6 +76,16 @@ pub fn start_on(store: Store, settings: Settings) -> Running {
 
 /// With `workers` runtime threads.
 pub fn start_with(store: Store, settings: Settings, workers: usize) -> Running {
+    start_at(store, settings, workers, Since(Instant::now()))
+}
+
+/// With the time that `clock` tells.
+pub fn start_at(
+    store: Store,
+    settings: Settings,
+    workers: usize,
+    clock: impl Clock + Send + Sync + 'static,
+) -> Running {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     listener.set_nonblocking(true).unwrap();
@@ -92,14 +102,7 @@ pub fn start_with(store: Store, settings: Settings, workers: usize) -> Running {
         rt.block_on(async {
             let verifier = Verifier::from_password("secret", b"0123456789abcdef", 4096);
             let users = BTreeMap::from([("postgres".to_string(), verifier)]);
-            let g = Gateway::open(
-                store.clone(),
-                Since(start),
-                users,
-                [7; 32],
-                random,
-                settings,
-            );
+            let g = Gateway::open(store.clone(), clock, users, [7; 32], random, settings);
             let g = g.await.unwrap();
             g.ensure_database("o").await.unwrap();
             let deadlines = g.deadlines();

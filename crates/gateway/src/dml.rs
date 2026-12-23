@@ -1,203 +1,366 @@
 //! `INSERT`, `UPDATE` and `DELETE`: the rows a write's source yields, locked, checked against the
 //! table's constraints and written with their index entries (`nodeModifyTable.c`).
+//!
+//! What the rows of a batch ask of the store goes there as one list, as if nobody else touched
+//! them. The store stops at the first operation that must wait or has another answer; that one is
+//! finished alone, and the list goes on behind it, so the effects and the errors come row by row.
 
+mod list;
+mod refused;
+
+use pscale_catalog::Table;
 use pscale_catalog::entry::{index_entry, row_key};
-use pscale_catalog::{Table, Violation, key_text};
+use pscale_catalog::key::PREFIX;
 use pscale_exec::batch::Batch;
 use pscale_exec::row::encode;
-use pscale_exec::scalar::array;
-use pscale_exec::scalar::ops::output;
 use pscale_exec::types::Datum;
-use pscale_exec::types::array::ArrayRef;
 use pscale_sql::plan::program::{Write, WriteKind};
-use pscale_sql::{SqlError, SqlState};
-use pscale_txn::{Current, Insert, LockMode};
+use pscale_store::StoreError;
+use pscale_txn::{Current, Insert, LockMode, RowOp, RowOps};
+
+pub(crate) use list::List;
+use list::Row;
 
 use crate::error::{Failure, Result, concurrent_update};
-use crate::run::{Statement, Written, is_long, step};
+use crate::pace::Pace;
+use crate::run::Statement;
+use crate::written::Written;
 
 /// The table of a write, and how its rows are keyed.
 struct Target<'a> {
     st: &'a Statement,
     table: &'a Table,
+    write: &'a Write,
     /// The columns that a primary key or a unique index has.
     keyed: Vec<usize>,
     /// The rows written, encoded, when `RETURNING` reads them.
     written: Option<Written>,
 }
 
-/// Runs `w`; returns how many rows it wrote and, for `RETURNING`, those rows.
+/// How an operation that the store left alone ended.
+enum Alone {
+    /// Done as it would have been in the list.
+    Done,
+    /// The whole row is done, and whether it was written.
+    Row(bool),
+}
+
+/// Runs `w` with the room of `list`; returns how many rows it wrote and, for `RETURNING`, those
+/// rows.
 pub(crate) async fn write(
     st: &Statement,
     w: &Write,
     table: &Table,
+    list: &mut List,
 ) -> Result<(u64, Option<Written>)> {
-    let mut keyed = table.rows.primary_key.clone();
-    for i in table.indexes.iter().filter(|i| i.unique) {
-        keyed.extend(&i.columns);
+    let mut keyed = Vec::new();
+    if let WriteKind::Update(_) = w.kind {
+        keyed.extend(&table.rows.primary_key);
+        for i in table.indexes.iter().filter(|i| i.unique) {
+            keyed.extend(&i.columns);
+        }
     }
     let mut t = Target {
         st,
         table,
+        write: w,
         keyed,
         written: w.returning.is_some().then(|| Written::new(st)),
     };
     let mut run = st.run(&w.source, Written::new(st))?;
     let (mut batch, mut count) = (Batch::empty(), 0);
-    let long = is_long(&w.source);
-    while step(&mut run, &mut batch, long)? {
+    let mut pace = Pace::new(&w.source, &st.node);
+    while pace.step(&mut run, &mut batch)? {
         for i in 0..batch.rows() {
-            let row = batch.row(i);
-            let done = match &w.kind {
-                WriteKind::Insert => t.insert(row).await?,
-                WriteKind::Update(columns) => t.update(row, columns, w).await?,
-                WriteKind::Delete => t.delete(row, w).await?,
-            };
-            count += u64::from(done);
+            let failed = t.add(list, i, batch.row(i));
+            if failed || list.is_full() {
+                count += t.run(list, &batch).await?;
+            }
         }
+        // Before the source goes on, which may fail.
+        count += t.run(list, &batch).await?;
     }
     Ok((count, t.written))
 }
 
 impl Target<'_> {
-    async fn insert(&mut self, mut row: Vec<Datum>) -> Result<bool> {
-        if self.table.has_row_id() {
-            self.put_row_id(&mut row);
-        }
-        self.check_nulls(&row)?;
-        let mut value = Vec::new();
-        encode(&row, &self.table.rows.columns, &mut value)?;
-        let mut key = self.key(&row)?;
-        while !self.claim(&key, &value).await? {
-            if !self.table.has_row_id() {
-                return Err(self.primary_key_taken(&row));
+    /// Adds the operations of row `at` of a batch to `list`; true if it fails after them.
+    fn add(&self, list: &mut List, at: usize, mut row: Vec<Datum>) -> bool {
+        let from = list.ops.len();
+        let added = match &self.write.kind {
+            WriteKind::Insert => {
+                if self.table.has_row_id() {
+                    self.put_row_id(&mut row);
+                }
+                self.insert(list, &row)
             }
-            // An id from before a restart with the clock set back: the next one.
-            self.put_row_id(&mut row);
-            value.clear();
-            encode(&row, &self.table.rows.columns, &mut value)?;
-            key = self.key(&row)?;
-        }
-        self.index(None, Some((&row, &key))).await?;
-        self.keep(value)?;
-        Ok(true)
+            WriteKind::Update(columns) => {
+                let (old, new) = split(row, self.table.rows.columns.len(), columns);
+                self.key(&old, &mut list.key).and_then(|()| {
+                    let mode = self.mode(&old, &new);
+                    list.ops.push(RowOp::Lock(&list.key, mode));
+                    self.update(list, &old, &new, mode)
+                })
+            }
+            WriteKind::Delete => self.key(&row, &mut list.key).and_then(|()| {
+                list.ops.push(RowOp::Lock(&list.key, LockMode::Update));
+                self.delete(list, &row)
+            }),
+        };
+        let (kept, failure) = match added {
+            Ok(()) => (self.written.is_some().then(|| list.value.clone()), None),
+            Err(e) => (None, Some(e)),
+        };
+        let failed = failure.is_some();
+        list.push(Row {
+            at,
+            ops: from..list.ops.len(),
+            failure,
+            kept,
+        });
+        failed
     }
 
-    async fn update(&mut self, row: Vec<Datum>, columns: &[usize], w: &Write) -> Result<bool> {
-        let width = self.table.rows.columns.len();
-        let (mut old, mut new) = split(row, width, columns);
-        let mode = self.mode(&old, &new);
-        let mut key = self.key(&old)?;
-        match self.lock(&key, mode).await? {
-            Current::Same => {}
-            Current::Deleted | Current::SelfModified => return Ok(false),
-            Current::Changed(now) => {
-                let Some(row) = self.recheck(&now, w).await? else {
-                    return Ok(false);
-                };
-                (old, new) = split(row, width, columns);
-                key = now.into();
-                if mode != LockMode::Update && self.mode(&old, &new) == LockMode::Update {
-                    let locked = self.st.txn.lock_object(&key, LockMode::Update);
-                    self.st.stop.unless(locked).await?;
-                }
-            }
-        }
-        self.check_nulls(&new)?;
-        let mut value = Vec::new();
-        encode(&new, &self.table.rows.columns, &mut value)?;
-        let to = self.key(&new)?;
+    /// Inserts `row`, which has its row id.
+    fn insert(&self, list: &mut List, row: &[Datum]) -> Result<()> {
+        self.check_nulls(row)?;
+        self.value(row, &mut list.value)?;
+        self.key(row, &mut list.to)?;
+        list.ops.push(RowOp::Insert(&list.to, &list.value));
+        self.index(list, None, Some(row))
+    }
+
+    /// Makes `old`, locked in `mode` under `list.key`, `new`.
+    fn update(&self, list: &mut List, old: &[Datum], new: &[Datum], mode: LockMode) -> Result<()> {
+        self.check_nulls(new)?;
+        self.value(new, &mut list.value)?;
+        self.key(new, &mut list.to)?;
+        let (key, to) = (&list.key[..], &list.to[..]);
         if to == key {
-            self.st.txn.write(&key, Some(&value))?;
-            if self.mode(&old, &new) == LockMode::Update {
-                self.st.txn.note_move(&key, &key)?;
+            list.ops.push(RowOp::Put(key, &list.value));
+            if mode == LockMode::Update {
+                list.ops.push(RowOp::Moved(key, key));
             }
         } else {
-            if !self.claim(&to, &value).await? {
-                return Err(self.primary_key_taken(&new));
-            }
-            self.st.txn.write(&key, None)?;
-            self.st.txn.note_move(&key, &to)?;
+            list.ops.push(RowOp::Insert(to, &list.value));
+            list.ops.push(RowOp::Delete(key));
+            list.ops.push(RowOp::Moved(key, to));
         }
-        self.index(Some((&old, &key)), Some((&new, &to))).await?;
-        self.keep(value)?;
-        Ok(true)
+        self.index(list, Some(old), Some(new))
     }
 
-    async fn delete(&mut self, mut row: Vec<Datum>, w: &Write) -> Result<bool> {
-        let mut key = self.key(&row)?;
-        match self.lock(&key, LockMode::Update).await? {
-            Current::Same => {}
-            Current::Deleted | Current::SelfModified => return Ok(false),
-            Current::Changed(now) => {
-                let Some(new) = self.recheck(&now, w).await? else {
-                    return Ok(false);
-                };
-                (row, key) = (new, now.into());
-            }
-        }
-        self.st.txn.write(&key, None)?;
-        self.index(Some((&row, &key)), None).await?;
+    /// Deletes `row`, locked under `list.key`.
+    fn delete(&self, list: &mut List, row: &[Datum]) -> Result<()> {
+        list.ops.push(RowOp::Delete(&list.key));
+        self.index(list, Some(row), None)?;
         if self.written.is_some() {
-            let mut value = Vec::new();
-            encode(&row, &self.table.rows.columns, &mut value)?;
-            self.keep(value)?;
+            self.value(row, &mut list.value)?;
         }
-        Ok(true)
+        Ok(())
     }
 
-    /// Writes the entries of `new` and removes those of `old`, each a row and its key.
-    async fn index(
-        &self,
-        old: Option<(&[Datum], &[u8])>,
-        new: Option<(&[Datum], &[u8])>,
-    ) -> Result<()> {
+    /// Writes the entries of `new`, whose key is `list.to`, and removes those of `old`, whose key
+    /// is `list.key`.
+    fn index(&self, list: &mut List, old: Option<&[Datum]>, new: Option<&[Datum]>) -> Result<()> {
         let (db, rows) = (self.st.db, &self.table.rows);
-        let (mut from, mut from_value) = (Vec::new(), Vec::new());
-        let (mut to, mut to_value) = (Vec::new(), Vec::new());
+        let List { ops, key, to, .. } = list;
+        let [(from_entry, from_value), (to_entry, to_value)] = &mut list.entries;
         for i in &self.table.indexes {
-            let entry = |k: &mut Vec<u8>, v: &mut Vec<u8>, r: Option<(&[Datum], &[u8])>| {
-                r.map(|(row, key)| index_entry(k, v, db, rows, i, row, key))
-                    .transpose()
-            };
-            let had = entry(&mut from, &mut from_value, old)?;
-            let has = entry(&mut to, &mut to_value, new)?;
-            let same = had.is_some() && has.is_some() && from == to;
+            let had = old
+                .map(|row| index_entry(from_entry, from_value, db, rows, i, row, key))
+                .transpose()?;
+            let has = new
+                .map(|row| index_entry(to_entry, to_value, db, rows, i, row, to))
+                .transpose()?;
+            let same = had.is_some() && has.is_some() && from_entry == to_entry;
             if same && from_value == to_value {
                 continue;
             }
-            if let (Some(alone), Some((row, _))) = (has, new) {
+            if let Some(alone) = has {
                 if alone && same {
                     // The row's key changed under it: whoever inserts the same key waits.
-                    self.lock_entry(&to).await?;
+                    ops.push(RowOp::Object(to_entry, LockMode::Update));
                 }
-                if !alone || same {
-                    self.st.txn.write(&to, Some(&to_value))?;
-                } else if !self.claim(&to, &to_value).await? {
-                    return Err(self.taken(&i.name, &i.columns, row));
-                }
+                ops.push(match alone && !same {
+                    true => RowOp::Insert(to_entry, to_value),
+                    false => RowOp::Put(to_entry, to_value),
+                });
             }
             if let (Some(alone), false) = (had, same) {
                 if alone {
                     // Whoever inserts the same key waits for this row's fate.
-                    self.lock_entry(&from).await?;
+                    ops.push(RowOp::Object(from_entry, LockMode::Update));
                 }
-                self.st.txn.write(&from, None)?;
+                ops.push(RowOp::Delete(from_entry));
             }
         }
         Ok(())
     }
 
-    /// Locks a unique index's entry, before it is written other than by [`Self::claim`].
-    async fn lock_entry(&self, entry: &[u8]) -> Result<()> {
-        let locked = self.st.txn.lock_object(entry, LockMode::Update);
-        self.st.stop.unless(locked).await
+    /// Runs `list`, whose rows are of `batch`, and empties it; returns how many rows it wrote.
+    async fn run(&mut self, list: &mut List, batch: &Batch) -> Result<u64> {
+        let (mut from, mut count) = (0, 0);
+        let List { ops, rows, .. } = &mut *list;
+        let mut rows = rows.drain(..).peekable();
+        loop {
+            let (done, r) = self.ask(ops, from).await?;
+            while let Some(row) = rows.next_if(|r| r.ops.end <= done) {
+                count += 1;
+                if let Some(e) = row.failure {
+                    return Err(e);
+                }
+                self.keep(row.kept)?;
+            }
+            let Some(row) = rows.peek() else {
+                break;
+            };
+            r.map_err(|e| failed(ops, done, e))?;
+            from = match self.alone(ops.get(done), batch.row(row.at)).await? {
+                Alone::Done => done + 1,
+                Alone::Row(written) => {
+                    count += u64::from(written);
+                    let end = row.ops.end;
+                    rows.next();
+                    end
+                }
+            };
+        }
+        drop(rows);
+        list.clear();
+        Ok(count)
     }
 
-    fn key(&self, row: &[Datum]) -> Result<Vec<u8>> {
-        let mut key = Vec::new();
-        row_key(&mut key, self.st.db, &self.table.rows, row)?;
-        Ok(key)
+    /// Runs `ops` from `from` on as far as they go at once ([`pscale_store::Txn::run_rows`]), which
+    /// may read files.
+    async fn ask(
+        &self,
+        ops: &RowOps,
+        from: usize,
+    ) -> Result<(usize, std::result::Result<(), StoreError>)> {
+        let ran = self.st.txn.run_rows(self.st.view, ops, from);
+        let ran = async { Ok::<_, Failure>(ran.await) };
+        self.st.stop.unless(ran).await
+    }
+
+    /// Asks for `op` alone, one of those of `row`, a row of the source.
+    async fn alone(&mut self, op: RowOp<'_>, row: Vec<Datum>) -> Result<Alone> {
+        match (op, &self.write.kind) {
+            (RowOp::Lock(key, mode), kind) => match self.lock(key, mode).await? {
+                Current::Same => Ok(Alone::Done),
+                Current::Deleted | Current::SelfModified => Ok(Alone::Row(false)),
+                Current::Changed(now) => {
+                    let Some(row) = self.recheck(&now, self.write).await? else {
+                        return Ok(Alone::Row(false));
+                    };
+                    self.changed(&now, mode, row, kind).await?;
+                    Ok(Alone::Row(true))
+                }
+            },
+            (RowOp::Insert(key, value), kind) => {
+                if self.claim(key, value).await? {
+                    return Ok(Alone::Done);
+                }
+                if self.table.has_row_id() && is_row(key) {
+                    self.with_next_id(row).await?;
+                    return Ok(Alone::Row(true));
+                }
+                let row = match kind {
+                    WriteKind::Update(columns) => {
+                        split(row, self.table.rows.columns.len(), columns).1
+                    }
+                    _ => row,
+                };
+                Err(self.key_taken(key, &row))
+            }
+            (RowOp::Object(key, mode), _) => {
+                let locked = self.st.txn.lock_object(key, mode);
+                self.st.stop.unless(locked).await?;
+                Ok(Alone::Done)
+            }
+            (op, _) => unreachable!("{op:?} neither waits nor has two answers"),
+        }
+    }
+
+    /// Writes a row that changed since the statement's view: `row` is the source's for what it is
+    /// `now`, under that key, locked in `mode`.
+    async fn changed(
+        &mut self,
+        now: &[u8],
+        mode: LockMode,
+        row: Vec<Datum>,
+        kind: &WriteKind,
+    ) -> Result<()> {
+        let mut list = List::default();
+        list.key.extend_from_slice(now);
+        let (row, added) = match kind {
+            WriteKind::Update(columns) => {
+                let (old, new) = split(row, self.table.rows.columns.len(), columns);
+                let needs = self.mode(&old, &new);
+                if mode != LockMode::Update && needs == LockMode::Update {
+                    list.ops.push(RowOp::Object(now, LockMode::Update));
+                }
+                let added = self.update(&mut list, &old, &new, needs);
+                (new, added)
+            }
+            _ => {
+                let added = self.delete(&mut list, &row);
+                (row, added)
+            }
+        };
+        self.run_one(&list, 0, &row).await?;
+        added?;
+        self.keep(self.written.is_some().then_some(list.value))
+    }
+
+    /// Inserts `row` under a row id that no row has: an id from before a restart with the clock
+    /// set back is passed over.
+    async fn with_next_id(&mut self, mut row: Vec<Datum>) -> Result<()> {
+        let mut list = List::default();
+        loop {
+            list.clear();
+            self.put_row_id(&mut row);
+            let added = self.insert(&mut list, &row);
+            if list.ops.is_empty() || self.claim(&list.to, &list.value).await? {
+                self.run_one(&list, 1, &row).await?;
+                added?;
+                return self.keep(self.written.is_some().then_some(list.value));
+            }
+        }
+    }
+
+    /// Runs `list`, which is of one row, from the operation at `from` on; `row` is what it writes.
+    async fn run_one(&self, list: &List, mut from: usize, row: &[Datum]) -> Result<()> {
+        loop {
+            let (done, r) = self.ask(&list.ops, from).await?;
+            r.map_err(|e| failed(&list.ops, done, e))?;
+            if done >= list.ops.len() {
+                return Ok(());
+            }
+            match list.ops.get(done) {
+                RowOp::Insert(key, value) => {
+                    if !self.claim(key, value).await? {
+                        return Err(self.key_taken(key, row));
+                    }
+                }
+                RowOp::Object(key, mode) => {
+                    let locked = self.st.txn.lock_object(key, mode);
+                    self.st.stop.unless(locked).await?;
+                }
+                op => unreachable!("{op:?} is not of a locked row"),
+            }
+            from = done + 1;
+        }
+    }
+
+    /// Writes the key of `row` over `out`.
+    fn key(&self, row: &[Datum], out: &mut Vec<u8>) -> Result<()> {
+        Ok(row_key(out, self.st.db, &self.table.rows, row)?)
+    }
+
+    /// Writes `row` as it is stored over `out`.
+    fn value(&self, row: &[Datum], out: &mut Vec<u8>) -> Result<()> {
+        out.clear();
+        Ok(encode(row, &self.table.rows.columns, out)?)
     }
 
     /// Inserts under a key that one row may have; false if another has it.
@@ -242,7 +405,8 @@ impl Target<'_> {
         changed.push(now)?;
         let mut run = self.st.run(query, changed)?;
         let mut batch = Batch::empty();
-        while step(&mut run, &mut batch, is_long(query))? {
+        let mut pace = Pace::new(query, &self.st.node);
+        while pace.step(&mut run, &mut batch)? {
             // The first, if a join gives several: which one is not defined.
             if batch.rows() > 0 {
                 return Ok(Some(batch.row(0)));
@@ -257,94 +421,31 @@ impl Target<'_> {
         }
     }
 
-    fn keep(&mut self, value: Vec<u8>) -> Result<()> {
-        match &mut self.written {
-            Some(all) => all.push(value),
-            None => Ok(()),
+    /// Keeps a row it wrote for `RETURNING`.
+    fn keep(&mut self, value: Option<Vec<u8>>) -> Result<()> {
+        match (&mut self.written, value) {
+            (Some(all), Some(value)) => all.push(value),
+            _ => Ok(()),
         }
     }
+}
 
-    fn violation(
-        &self,
-        error: SqlError,
-        column: Option<&str>,
-        constraint: Option<&str>,
-    ) -> Failure {
-        Violation {
-            error,
-            schema: self.table.def.schema.clone(),
-            table: self.table.def.name.clone(),
-            column: column.map(Into::into),
-            constraint: constraint.map(Into::into),
-        }
-        .into()
-    }
+/// Whether `key` is a row's, not an index entry's.
+fn is_row(key: &[u8]) -> bool {
+    index_of(key) == 0
+}
 
-    fn primary_key_taken(&self, row: &[Datum]) -> Failure {
-        let name = self.table.primary_key_name.as_deref().unwrap_or_default();
-        self.taken(name, &self.table.rows.primary_key, row)
-    }
+/// The id of the index that `key` is of, 0 for the table's rows.
+fn index_of(key: &[u8]) -> u32 {
+    let id = key[..PREFIX].last_chunk().expect("a key has a prefix");
+    u32::from_be_bytes(*id)
+}
 
-    /// `_bt_check_unique`.
-    fn taken(&self, name: &str, columns: &[usize], row: &[Datum]) -> Failure {
-        let key = key_text(&self.table.rows, columns, row, &self.st.style);
-        let e = SqlError::new(
-            SqlState::UNIQUE_VIOLATION,
-            format!("duplicate key value violates unique constraint \"{name}\""),
-        )
-        .with_detail(format!("{key} already exists."));
-        self.violation(e, None, Some(name))
-    }
-
-    /// `ExecConstraints`.
-    fn check_nulls(&self, row: &[Datum]) -> Result<()> {
-        let columns = &self.table.def.columns;
-        let bad = columns
-            .iter()
-            .zip(row)
-            .find(|(c, v)| c.not_null && v.is_null());
-        let Some((c, _)) = bad else {
-            return Ok(());
-        };
-        let e = SqlError::new(
-            SqlState::NOT_NULL_VIOLATION,
-            format!(
-                "null value in column \"{}\" of relation \"{}\" violates not-null constraint",
-                c.name, self.table.def.name
-            ),
-        )
-        .with_detail(format!("Failing row contains {}.", self.shown(row)));
-        Err(self.violation(e, Some(&c.name), None))
-    }
-
-    /// `ExecBuildSlotValueDescription`: each value cut to 64 bytes.
-    fn shown(&self, row: &[Datum]) -> String {
-        let mut out = String::from("(");
-        for (c, v) in self.table.def.columns.iter().zip(row) {
-            if c.is_hidden() {
-                continue;
-            }
-            if out.len() > 1 {
-                out.push_str(", ");
-            }
-            let mut one = String::new();
-            match v {
-                Datum::Null => one.push_str("null"),
-                Datum::Array(b) => {
-                    ArrayRef::new(b)
-                        .iter()
-                        .for_each(|a| array::output(a, &self.st.style, 64, &mut one));
-                }
-                v => output(v, &self.st.style, &mut one),
-            }
-            if one.len() > 64 {
-                one.truncate(one.floor_char_boundary(64));
-                one.push_str("...");
-            }
-            out.push_str(&one);
-        }
-        out.push(')');
-        out
+/// Why the operation at `at` failed: a row that changed after the snapshot has words of its own.
+fn failed(ops: &RowOps, at: usize, e: StoreError) -> Failure {
+    match at < ops.len() && matches!(ops.get(at), RowOp::Lock(..)) {
+        true => concurrent_update(e),
+        false => e.into(),
     }
 }
 

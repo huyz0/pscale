@@ -94,6 +94,7 @@ mod object;
 mod prepared;
 mod read;
 mod row;
+mod rows;
 mod scan;
 mod settle;
 mod shared;
@@ -107,6 +108,7 @@ pub use data::{Base, Known, Layout, Memory};
 pub use prepared::{Parts as TxnParts, Standing};
 pub use read::LatestReader;
 pub use row::{Current, Insert};
+pub use rows::{RowOp, RowOps, RowsStop};
 pub use view::View;
 pub(crate) use wait::Behind;
 pub use wait::Chain;
@@ -259,15 +261,20 @@ impl Engine {
         if self.is_spread(key) {
             self.settle.note(ts);
         }
-        match self.apply(key, ts, value) {
+        match self.apply(Box::from(key), ts, value.map(Box::from)) {
             Err(ApplyError::OutOfOrder { ts, newest }) if ts == newest => Ok(()),
             r => r,
         }
     }
 
     /// One committed write.
-    fn apply(&mut self, key: &[u8], ts: Timestamp, value: Option<&[u8]>) -> Result<(), ApplyError> {
-        let bucket = self.data.of_mut(key);
+    fn apply(
+        &mut self,
+        key: Box<[u8]>,
+        ts: Timestamp,
+        value: Option<Box<[u8]>>,
+    ) -> Result<(), ApplyError> {
+        let bucket = self.data.of_mut(&key);
         if bucket.parts.active().versions() == 0 {
             bucket.since = self.now;
         }

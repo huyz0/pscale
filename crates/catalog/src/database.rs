@@ -115,6 +115,12 @@ impl Database {
         Ok(txn.lock_object(&key, mode).await?)
     }
 
+    /// Locks the table `id`, then starts a statement of `txn`, and answers what it sees.
+    pub async fn lock_then_view(&self, txn: &Txn, id: u32, mode: LockMode) -> Result<View, Error> {
+        let key = TABLES.key(self.id, &[id_datum(id)])?;
+        Ok(txn.lock_then_view(&key, mode).await?)
+    }
+
     fn cached(&self) -> Arc<Snapshot> {
         Arc::clone(&self.cached.lock().unwrap_or_else(PoisonError::into_inner))
     }

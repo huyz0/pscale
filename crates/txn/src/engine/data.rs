@@ -296,14 +296,14 @@ impl Data {
 
     pub(super) fn apply(
         &mut self,
-        key: &[u8],
+        key: Box<[u8]>,
         ts: Timestamp,
-        value: Option<&[u8]>,
+        value: Option<Box<[u8]>>,
     ) -> Result<(), ApplyError> {
         let index = self.log_index;
-        let b = self.of_mut(key);
+        let b = self.of_mut(&key);
         let before = b.parts.bytes();
-        b.parts.apply(key, ts, value)?;
+        b.parts.apply_owned(key, ts, value)?;
         // One transaction may write to several databases, and so to several buckets.
         b.ledger.commit(index);
         let grown = b.parts.bytes() - before;

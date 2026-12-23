@@ -15,6 +15,7 @@ pscale-cache = { path = "../cache" }
 pscale-clock = { path = "../clock" }
 pscale-crypto = { path = "../crypto" }
 pscale-sst = { path = "../sst" }
+smallvec = "1.15"
 
 [dev-dependencies]
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }

@@ -80,13 +80,23 @@ impl Parts {
         ts: Timestamp,
         value: Option<&[u8]>,
     ) -> Result<(), ApplyError> {
+        self.apply_owned(Box::from(key), ts, value.map(Box::from))
+    }
+
+    /// The same for a key and a value that nobody else needs.
+    pub fn apply_owned(
+        &mut self,
+        key: Box<[u8]>,
+        ts: Timestamp,
+        value: Option<Box<[u8]>>,
+    ) -> Result<(), ApplyError> {
         if ts <= self.cut
-            && let Some(newest) = self.latest(key).map(|v| v.ts)
+            && let Some(newest) = self.latest(&key).map(|v| v.ts)
             && ts <= newest
         {
             return Err(ApplyError::OutOfOrder { ts, newest });
         }
-        self.active.apply(key, ts, value)
+        self.active.apply_owned(key, ts, value)
     }
 
     /// The freeze logged at `index`: the active part, exactly the commits of earlier entries,

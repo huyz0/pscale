@@ -1,0 +1,201 @@
+//! Many row operations in one call: what a statement that writes several rows asks of the
+//! engine, up to the first operation that cannot be done at once.
+
+use super::{Base, Current, Engine, Insert, Known, Memory, View};
+use crate::{LockMode, Step, TxnError, TxnId};
+
+#[derive(Clone, Copy, Debug)]
+enum What {
+    Lock(LockMode),
+    Object(LockMode),
+    Insert,
+    Put,
+    Delete,
+    Moved,
+}
+
+/// One operation: its key, and its value or the row's new key behind it.
+#[derive(Clone, Copy, Debug)]
+struct Op {
+    what: What,
+    key: usize,
+    value: usize,
+}
+
+/// One operation of a [`RowOps`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowOp<'a> {
+    /// [`Engine::lock_current`], done if the row is as the view saw it.
+    Lock(&'a [u8], LockMode),
+    /// [`Engine::lock_object`].
+    Object(&'a [u8], LockMode),
+    /// [`Engine::insert_unique`], done if the key was free.
+    Insert(&'a [u8], &'a [u8]),
+    /// [`Engine::write_derived`] of a value.
+    Put(&'a [u8], &'a [u8]),
+    /// [`Engine::write_derived`] of a delete.
+    Delete(&'a [u8]),
+    /// [`Engine::note_move`]: the old key and the new one.
+    Moved(&'a [u8], &'a [u8]),
+}
+
+/// Operations on rows, in order, in two allocations however many they are.
+#[derive(Debug, Default)]
+pub struct RowOps {
+    bytes: Vec<u8>,
+    ops: Vec<Op>,
+}
+
+impl RowOp<'_> {
+    /// Its key.
+    pub fn key(&self) -> &[u8] {
+        match self {
+            RowOp::Lock(k, _) | RowOp::Object(k, _) | RowOp::Delete(k) => k,
+            RowOp::Insert(k, _) | RowOp::Put(k, _) | RowOp::Moved(k, _) => k,
+        }
+    }
+}
+
+impl RowOps {
+    /// Adds one.
+    pub fn push(&mut self, op: RowOp<'_>) {
+        let (what, key, value) = match op {
+            RowOp::Lock(k, mode) => (What::Lock(mode), k, &[][..]),
+            RowOp::Object(k, mode) => (What::Object(mode), k, &[][..]),
+            RowOp::Insert(k, v) => (What::Insert, k, v),
+            RowOp::Put(k, v) => (What::Put, k, v),
+            RowOp::Delete(k) => (What::Delete, k, &[][..]),
+            RowOp::Moved(old, new) => (What::Moved, old, new),
+        };
+        let at = self.bytes.len();
+        self.bytes.extend_from_slice(key);
+        self.bytes.extend_from_slice(value);
+        self.ops.push(Op {
+            what,
+            key: at,
+            value: at + key.len(),
+        });
+    }
+
+    /// The operation at `i`.
+    ///
+    /// # Panics
+    ///
+    /// If there are not so many.
+    #[inline]
+    pub fn get(&self, i: usize) -> RowOp<'_> {
+        let op = self.ops[i];
+        let end = self.ops.get(i + 1).map_or(self.bytes.len(), |o| o.key);
+        let (key, value) = (&self.bytes[op.key..op.value], &self.bytes[op.value..end]);
+        match op.what {
+            What::Lock(mode) => RowOp::Lock(key, mode),
+            What::Object(mode) => RowOp::Object(key, mode),
+            What::Insert => RowOp::Insert(key, value),
+            What::Put => RowOp::Put(key, value),
+            What::Delete => RowOp::Delete(key),
+            What::Moved => RowOp::Moved(key, value),
+        }
+    }
+
+    /// How many there are.
+    pub fn len(&self) -> usize {
+        self.ops.len()
+    }
+
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        self.ops.is_empty()
+    }
+
+    /// Bytes of their keys and values.
+    pub fn bytes(&self) -> usize {
+        self.bytes.len()
+    }
+
+    /// Bytes of its two allocations.
+    pub fn capacity(&self) -> usize {
+        self.bytes.capacity() + self.ops.capacity() * size_of::<Op>()
+    }
+
+    /// Forgets all, and keeps the room.
+    pub fn clear(&mut self) {
+        self.bytes.clear();
+        self.ops.clear();
+    }
+}
+
+/// Why [`Engine::run_rows`] did not go on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RowsStop {
+    /// Everything asked for is done.
+    Done,
+    /// The next operation must wait, or has another answer than the usual one: nothing of it is
+    /// done, but its place in a queue is kept. The caller asks for it alone.
+    Alone,
+    /// The files know whether the key of the next operation, an insert, is live. The caller reads
+    /// them and calls again with what they said.
+    Below(Base),
+    /// The next operation failed the transaction, or its innermost savepoint.
+    Failed(TxnError),
+}
+
+impl Engine {
+    /// Runs the operations of `ops` from `from` to `to` in order, as one call for each would, until
+    /// one cannot be done at once. Returns how many of `ops` are done, those before `from` among
+    /// them, and why it stopped. `known` is what the files said of the operation at `from`.
+    pub fn run_rows(
+        &mut self,
+        id: TxnId,
+        view: View,
+        ops: &RowOps,
+        (from, to): (usize, usize),
+        known: Option<&Known>,
+    ) -> (usize, RowsStop) {
+        for i in from..to {
+            let known = known.filter(|_| i == from);
+            match self.run_row(id, view, ops.get(i), known) {
+                Ok(RowsStop::Done) => {}
+                Ok(stop) => return (i, stop),
+                Err(e) => return (i, RowsStop::Failed(e)),
+            }
+        }
+        (to, RowsStop::Done)
+    }
+
+    fn run_row(
+        &mut self,
+        id: TxnId,
+        view: View,
+        op: RowOp<'_>,
+        known: Option<&Known>,
+    ) -> Result<RowsStop, TxnError> {
+        let done = match op {
+            RowOp::Lock(key, mode) => {
+                let now = self.lock_current(id, view, key, mode)?;
+                now == Step::Done(Current::Same)
+            }
+            RowOp::Object(key, mode) => self.lock_object(id, key, mode)? == Step::Done(()),
+            RowOp::Insert(key, value) => match self.insert_unique(id, key, value, known)? {
+                Step::Done(Memory::Below(base)) => return Ok(RowsStop::Below(base)),
+                now => now == Step::Done(Memory::Has(Insert::Inserted)),
+            },
+            RowOp::Put(key, value) => {
+                self.write_derived(id, key, Some(value))?;
+                true
+            }
+            RowOp::Delete(key) => {
+                self.write_derived(id, key, None)?;
+                true
+            }
+            RowOp::Moved(old, new) => {
+                self.note_move(id, old, new)?;
+                true
+            }
+        };
+        Ok(if done {
+            RowsStop::Done
+        } else {
+            RowsStop::Alone
+        })
+    }
+}

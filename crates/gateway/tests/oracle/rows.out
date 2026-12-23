@@ -1,0 +1,1295 @@
+> create table n (i int primary key)
+done CREATE TABLE
+ready I
+> insert into n values (1), (2), (3), (4), (5)
+done INSERT 0 5
+ready I
+> create table t (k int primary key, u int, v int, n text not null default 'd')
+done CREATE TABLE
+ready I
+> create unique index t_u on t (u)
+done CREATE INDEX
+ready I
+> create index t_v on t (v)
+done CREATE INDEX
+ready I
+> insert into t values (10, 100, 1), (20, 200, 1), (30, 300, 2), (40, 400, 2), (50, 500, 3)
+done INSERT 0 5
+ready I
+> insert into t select case when i = 1 then 30 else i end, i, i from n
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(30) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t select i, case when i = 1 then 300 else i end, i from n
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(300) already exists. | s public | t t | n t_u
+ready I
+> insert into t select i, i, i, case when i = 1 then null else 'x' end from n
+error | S ERROR | C 23502 | M null value in column "n" of relation "t" violates not-null constraint | D Failing row contains (1, 1, 1, null). | s public | t t | c n
+ready I
+> insert into t select case when i = 3 then 30 else i end, i, i from n
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(30) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t select i, case when i = 3 then 300 else i end, i from n
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(300) already exists. | s public | t t | n t_u
+ready I
+> insert into t select i, i, i, case when i = 3 then null else 'x' end from n
+error | S ERROR | C 23502 | M null value in column "n" of relation "t" violates not-null constraint | D Failing row contains (3, 3, 3, null). | s public | t t | c n
+ready I
+> insert into t select case when i = 5 then 30 else i end, i, i from n
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(30) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t select i, case when i = 5 then 300 else i end, i from n
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(300) already exists. | s public | t t | n t_u
+ready I
+> insert into t select i, i, i, case when i = 5 then null else 'x' end from n
+error | S ERROR | C 23502 | M null value in column "n" of relation "t" violates not-null constraint | D Failing row contains (5, 5, 5, null). | s public | t t | c n
+ready I
+> insert into t select i / 2, i, i from n
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t select i, i / 2, i from n
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(1) already exists. | s public | t t | n t_u
+ready I
+> insert into t values (1, 1, 1, ''), (2, 300, 1, ''), (3, 3, 1, null), (10, 4, 1, '')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(300) already exists. | s public | t t | n t_u
+ready I
+> insert into t values (1, 1, 1, ''), (3, 3, 1, null), (2, 300, 1, ''), (10, 4, 1, '')
+error | S ERROR | C 23502 | M null value in column "n" of relation "t" violates not-null constraint | D Failing row contains (3, 3, 1, null). | s public | t t | c n
+ready I
+> insert into t values (1, 1, 1, ''), (10, 300, 1, null), (2, 300, 1, '')
+error | S ERROR | C 23502 | M null value in column "n" of relation "t" violates not-null constraint | D Failing row contains (10, 300, 1, null). | s public | t t | c n
+ready I
+> insert into t values (1, 1, 1, ''), (10, 300, 1, ''), (2, 300, 1, null)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(10) already exists. | s public | t t | n t_pkey
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0 n:25:-1:-1:0
+row 10 | 100 | 1 | d
+row 20 | 200 | 1 | d
+row 30 | 300 | 2 | d
+row 40 | 400 | 2 | d
+row 50 | 500 | 3 | d
+done SELECT 5
+ready I
+> select count(*) from t where v = 1
+columns count:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> update t set v = v + 1 returning k, v
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 2
+row 20 | 2
+row 30 | 3
+row 40 | 3
+row 50 | 4
+done UPDATE 5
+ready I
+> update t set u = u + 100
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(200) already exists. | s public | t t | n t_u
+ready I
+> update t set u = u + 1000 returning *
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0 n:25:-1:-1:0
+row 10 | 1100 | 2 | d
+row 20 | 1200 | 2 | d
+row 30 | 1300 | 3 | d
+row 40 | 1400 | 3 | d
+row 50 | 1500 | 4 | d
+done UPDATE 5
+ready I
+> update t set k = k + 1 where k > 10 returning k
+columns k:23:4:-1:0
+row 21
+row 31
+row 41
+row 51
+done UPDATE 4
+ready I
+> update t set k = case when k = 31 then 10 else k end
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(10) already exists. | s public | t t | n t_pkey
+ready I
+> update t set k = k + 10 where k <> 10
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(31) already exists. | s public | t t | n t_pkey
+ready I
+> update t set n = case when k = 31 then null else 'y' end
+error | S ERROR | C 23502 | M null value in column "n" of relation "t" violates not-null constraint | D Failing row contains (31, 1300, 3, null). | s public | t t | c n
+ready I
+> update t set k = 41, n = null where k = 31
+error | S ERROR | C 23502 | M null value in column "n" of relation "t" violates not-null constraint | D Failing row contains (41, 1300, 3, null). | s public | t t | c n
+ready I
+> update t set u = null, v = null where k > 30 returning *
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0 n:25:-1:-1:0
+row 31 | null | null | d
+row 41 | null | null | d
+row 51 | null | null | d
+done UPDATE 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0 n:25:-1:-1:0
+row 10 | 1100 | 2 | d
+row 21 | 1200 | 2 | d
+row 31 | null | null | d
+row 41 | null | null | d
+row 51 | null | null | d
+done SELECT 5
+ready I
+> select k from t where v = 2 order by k
+columns k:23:4:-1:0
+row 10
+row 21
+done SELECT 2
+ready I
+> select k from t where u = 1300
+columns k:23:4:-1:0
+done SELECT 0
+ready I
+> select k from t where v is null order by k
+columns k:23:4:-1:0
+row 31
+row 41
+row 51
+done SELECT 3
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = v + 100 where k = 10
+done UPDATE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 5
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 103
+row 21 | 3
+row 31 | null
+row 41 | null
+row 51 | null
+done SELECT 5
+ready I
+> begin
+done BEGIN
+ready T
+> update t set k = k + 1 where k = 10
+done UPDATE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 5
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 11 | 104
+row 21 | 4
+row 31 | null
+row 41 | null
+row 51 | null
+done SELECT 5
+ready I
+> begin
+done BEGIN
+ready T
+> update t set k = k - 1 where k = 11
+done UPDATE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 5
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 105
+row 21 | 5
+row 31 | null
+row 41 | null
+row 51 | null
+done SELECT 5
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where k = 10
+done DELETE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done UPDATE 5
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 106
+row 21 | 6
+row 31 | null
+row 41 | null
+row 51 | null
+done SELECT 5
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = -1 where k = 10
+done UPDATE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 4
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | -1
+row 21 | 7
+row 31 | null
+row 41 | null
+row 51 | null
+done SELECT 5
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where k = 10
+done DELETE 1
+ready T
+> @B & delete from t where k > 0
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DELETE 4
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0 n:25:-1:-1:0
+done SELECT 0
+ready I
+> delete from t
+done DELETE 0
+ready I
+> insert into t values (10, 100, 1), (31, 200, 1), (41, 300, 2), (51, 400, 2)
+done INSERT 0 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = v + 100 where k = 31
+done UPDATE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 4
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 2
+row 31 | 102
+row 41 | 3
+row 51 | 3
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set k = k + 1 where k = 31
+done UPDATE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 4
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 3
+row 32 | 103
+row 41 | 4
+row 51 | 4
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set k = k - 1 where k = 32
+done UPDATE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 4
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 4
+row 31 | 104
+row 41 | 5
+row 51 | 5
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where k = 31
+done DELETE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done UPDATE 4
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 5
+row 31 | 105
+row 41 | 6
+row 51 | 6
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = -1 where k = 31
+done UPDATE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 3
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 6
+row 31 | -1
+row 41 | 7
+row 51 | 7
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where k = 31
+done DELETE 1
+ready T
+> @B & delete from t where k > 0
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DELETE 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0 n:25:-1:-1:0
+done SELECT 0
+ready I
+> delete from t
+done DELETE 0
+ready I
+> insert into t values (10, 100, 1), (31, 200, 1), (41, 300, 2), (51, 400, 2)
+done INSERT 0 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = v + 100 where k = 51
+done UPDATE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 4
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 2
+row 31 | 2
+row 41 | 3
+row 51 | 103
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set k = k + 1 where k = 51
+done UPDATE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 4
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 3
+row 31 | 3
+row 41 | 4
+row 52 | 104
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set k = k - 1 where k = 52
+done UPDATE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 4
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 4
+row 31 | 4
+row 41 | 5
+row 51 | 105
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where k = 51
+done DELETE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+done UPDATE 4
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 5
+row 31 | 5
+row 41 | 6
+row 51 | 106
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> update t set v = -1 where k = 51
+done UPDATE 1
+ready T
+> @B & update t set v = v + 1 where k > 0 and v is distinct from -1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 3
+ready I
+> select k, v from t order by k
+columns k:23:4:-1:0 v:23:4:-1:0
+row 10 | 6
+row 31 | 6
+row 41 | 7
+row 51 | -1
+done SELECT 4
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where k = 51
+done DELETE 1
+ready T
+> @B & delete from t where k > 0
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DELETE 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0 n:25:-1:-1:0
+done SELECT 0
+ready I
+> delete from t
+done DELETE 0
+ready I
+> insert into t values (10, 100, 1), (31, 200, 1), (41, 300, 2), (51, 400, 2)
+done INSERT 0 4
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (1, 7, 7)
+done INSERT 0 1
+ready T
+> @B & insert into t select i, i, i from n returning k, u
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> select k, u from t where k < 10 order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 7
+done SELECT 1
+ready I
+> delete from t where k < 10
+done DELETE 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (7, 1, 7)
+done INSERT 0 1
+ready T
+> @B & insert into t select i, i, i from n returning k, u
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(1) already exists. | s public | t t | n t_u
+ready I
+> select k, u from t where k < 10 order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 7 | 1
+done SELECT 1
+ready I
+> delete from t where k < 10
+done DELETE 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (1, 7, 7)
+done INSERT 0 1
+ready T
+> @B & insert into t select i, i, i from n returning k, u
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done INSERT 0 5
+ready I
+> select k, u from t where k < 10 order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done SELECT 5
+ready I
+> delete from t where k < 10
+done DELETE 5
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (7, 1, 7)
+done INSERT 0 1
+ready T
+> @B & insert into t select i, i, i from n returning k, u
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done INSERT 0 5
+ready I
+> select k, u from t where k < 10 order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done SELECT 5
+ready I
+> delete from t where k < 10
+done DELETE 5
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (3, 7, 7)
+done INSERT 0 1
+ready T
+> @B & insert into t select i, i, i from n returning k, u
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(3) already exists. | s public | t t | n t_pkey
+ready I
+> select k, u from t where k < 10 order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 3 | 7
+done SELECT 1
+ready I
+> delete from t where k < 10
+done DELETE 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (7, 3, 7)
+done INSERT 0 1
+ready T
+> @B & insert into t select i, i, i from n returning k, u
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(3) already exists. | s public | t t | n t_u
+ready I
+> select k, u from t where k < 10 order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 7 | 3
+done SELECT 1
+ready I
+> delete from t where k < 10
+done DELETE 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (3, 7, 7)
+done INSERT 0 1
+ready T
+> @B & insert into t select i, i, i from n returning k, u
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done INSERT 0 5
+ready I
+> select k, u from t where k < 10 order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done SELECT 5
+ready I
+> delete from t where k < 10
+done DELETE 5
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (7, 3, 7)
+done INSERT 0 1
+ready T
+> @B & insert into t select i, i, i from n returning k, u
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done INSERT 0 5
+ready I
+> select k, u from t where k < 10 order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done SELECT 5
+ready I
+> delete from t where k < 10
+done DELETE 5
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (5, 7, 7)
+done INSERT 0 1
+ready T
+> @B & insert into t select i, i, i from n returning k, u
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(5) already exists. | s public | t t | n t_pkey
+ready I
+> select k, u from t where k < 10 order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 5 | 7
+done SELECT 1
+ready I
+> delete from t where k < 10
+done DELETE 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (7, 5, 7)
+done INSERT 0 1
+ready T
+> @B & insert into t select i, i, i from n returning k, u
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(5) already exists. | s public | t t | n t_u
+ready I
+> select k, u from t where k < 10 order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 7 | 5
+done SELECT 1
+ready I
+> delete from t where k < 10
+done DELETE 1
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (5, 7, 7)
+done INSERT 0 1
+ready T
+> @B & insert into t select i, i, i from n returning k, u
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done INSERT 0 5
+ready I
+> select k, u from t where k < 10 order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done SELECT 5
+ready I
+> delete from t where k < 10
+done DELETE 5
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (7, 5, 7)
+done INSERT 0 1
+ready T
+> @B & insert into t select i, i, i from n returning k, u
+waits
+> rollback
+done ROLLBACK
+ready I
+> @B ?
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done INSERT 0 5
+ready I
+> select k, u from t where k < 10 order by k
+columns k:23:4:-1:0 u:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 4 | 4
+row 5 | 5
+done SELECT 5
+ready I
+> delete from t where k < 10
+done DELETE 5
+ready I
+> begin
+done BEGIN
+ready T
+> update t set u = 201 where k = 31
+done UPDATE 1
+ready T
+> @B & insert into t values (1, 1, 1), (2, 200, 2), (3, 201, 3)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(201) already exists. | s public | t t | n t_u
+ready I
+> begin
+done BEGIN
+ready T
+> update t set u = 202 where k = 31
+done UPDATE 1
+ready T
+> @B & insert into t values (1, 1, 1), (2, 201, 2), (3, 3, 3)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done INSERT 0 3
+ready I
+> select * from t order by k
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0 n:25:-1:-1:0
+row 1 | 1 | 1 | d
+row 2 | 201 | 2 | d
+row 3 | 3 | 3 | d
+row 10 | 100 | 1 | d
+row 31 | 202 | 1 | d
+row 41 | 300 | 2 | d
+row 51 | 400 | 2 | d
+done SELECT 7
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B update t set v = v + 1 where k = 2
+done UPDATE 1
+ready I
+> update t set v = 0
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B update t set v = v + 1 where k = 2
+done UPDATE 1
+ready I
+> delete from t
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B update t set v = v + 1 where k = 31
+done UPDATE 1
+ready I
+> update t set v = 0
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B update t set v = v + 1 where k = 31
+done UPDATE 1
+ready I
+> delete from t
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B update t set v = v + 1 where k = 51
+done UPDATE 1
+ready I
+> update t set v = 0
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B update t set v = v + 1 where k = 51
+done UPDATE 1
+ready I
+> delete from t
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B update t set v = v + 1 where k = 2
+done UPDATE 1
+ready I
+> update t set v = 0
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B update t set v = v + 1 where k = 2
+done UPDATE 1
+ready I
+> delete from t
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B update t set v = v + 1 where k = 31
+done UPDATE 1
+ready I
+> update t set v = 0
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B update t set v = v + 1 where k = 31
+done UPDATE 1
+ready I
+> delete from t
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B update t set v = v + 1 where k = 51
+done UPDATE 1
+ready I
+> update t set v = 0
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> select count(*) from t
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready T
+> @B update t set v = v + 1 where k = 51
+done UPDATE 1
+ready I
+> delete from t
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t select i + 60, i + 60, i from n
+done INSERT 0 5
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> update t set v = 60 where k > 60
+done UPDATE 5
+ready T
+> delete from t where k > 63
+done DELETE 2
+ready T
+> insert into t values (64, 64, 0), (61, 0, 0)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (k)=(61) already exists. | s public | t t | n t_pkey
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> insert into t select i + 70, i + 70, i from n
+done INSERT 0 5
+ready T
+> insert into t values (81, 81, 0), (82, 81, 0)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_u" | D Key (u)=(81) already exists. | s public | t t | n t_u
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> select k, u, v from t where k > 60 order by k
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0
+row 61 | 61 | 1
+row 62 | 62 | 2
+row 63 | 63 | 3
+row 64 | 64 | 4
+row 65 | 65 | 5
+done SELECT 5
+ready T
+> commit
+done COMMIT
+ready I
+> select k, u, v from t where k > 60 order by k
+columns k:23:4:-1:0 u:23:4:-1:0 v:23:4:-1:0
+row 61 | 61 | 1
+row 62 | 62 | 2
+row 63 | 63 | 3
+row 64 | 64 | 4
+row 65 | 65 | 5
+done SELECT 5
+ready I
+> create table l (k int primary key, u int, v int)
+done CREATE TABLE
+ready I
+> create unique index l_u on l (u)
+done CREATE INDEX
+ready I
+> insert into l select a.i * 125 + b.i * 25 + c.i * 5 + d.i, a.i * 125 + b.i * 25 + c.i * 5 + d.i, 0 from n a, n b, n c, n d
+done INSERT 0 625
+ready I
+> select count(*), min(k), max(k) from l
+columns count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+row 625 | 156 | 780
+done SELECT 1
+ready I
+> update l set u = u + 1000
+done UPDATE 625
+ready I
+> update l set u = case when k = 700 then 1500 else u + 1000 end
+done UPDATE 625
+ready I
+> update l set k = k + 1000, v = 1
+done UPDATE 625
+ready I
+> begin
+done BEGIN
+ready T
+> update l set v = 5 where k = 1600
+done UPDATE 1
+ready T
+> @B & update l set v = v + 1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 625
+ready I
+> select v, count(*), sum(k), sum(u) from l group by v order by v
+columns v:23:4:-1:0 count:20:8:-1:0 sum:20:8:-1:0 sum:20:8:-1:0
+row 2 | 624 | 915900 | 1538700
+row 6 | 1 | 1600 | 2600
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> delete from l where k = 1700
+done DELETE 1
+ready T
+> @B & delete from l
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DELETE 624
+ready I
+> select count(*) from l
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> create table h (a int, b int not null)
+done CREATE TABLE
+ready I
+> create unique index h_a on h (a)
+done CREATE INDEX
+ready I
+> insert into h select i, i from n
+done INSERT 0 5
+ready I
+> insert into h values (6, 6), (7, null), (1, 1)
+error | S ERROR | C 23502 | M null value in column "b" of relation "h" violates not-null constraint | D Failing row contains (7, null). | s public | t h | c b
+ready I
+> insert into h values (6, 6), (1, 1), (7, null)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "h_a" | D Key (a)=(1) already exists. | s public | t h | n h_a
+ready I
+> update h set b = b + 1 returning *
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 2
+row 2 | 3
+row 3 | 4
+row 4 | 5
+row 5 | 6
+done UPDATE 5
+ready I
+> update h set a = a + 10, b = b + 10 returning *
+columns a:23:4:-1:0 b:23:4:-1:0
+row 11 | 12
+row 12 | 13
+row 13 | 14
+row 14 | 15
+row 15 | 16
+done UPDATE 5
+ready I
+> begin
+done BEGIN
+ready T
+> update h set b = 0 where a = 13
+done UPDATE 1
+ready T
+> @B & delete from h where b > 0 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns a:23:4:-1:0 b:23:4:-1:0
+row 11 | 12
+row 12 | 13
+row 14 | 15
+row 15 | 16
+done DELETE 4
+ready I
+> select * from h
+columns a:23:4:-1:0 b:23:4:-1:0
+row 13 | 0
+done SELECT 1
+ready I

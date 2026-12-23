@@ -11,7 +11,7 @@
 mod client;
 
 use std::io::Write;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use client::Client;
 
@@ -279,6 +279,8 @@ fn main() {
                     work(c, name, (count / 20).min(500), who);
                 }
             }
+            // pscale treats a session as the only one at work a second after the last other one.
+            std::thread::sleep(Duration::from_millis(1_100));
             let (cpu, start) = (ticks(pid), Instant::now());
             std::thread::scope(|s| {
                 for (who, c) in (0..).zip(&mut all) {

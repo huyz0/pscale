@@ -19,6 +19,8 @@ statements of 100 rows up to 2.5×. This part changes how the work is done, neve
   list of operations under one hold of the store's lock. The first that must wait, or whose answer
   is not the usual one, is finished alone, as today, and the rest go on after it.
 - **The applied record moves** into the memtable where nobody else needs it.
+- **A cheaper start:** a prepared write takes its table lock and its view in one step, and a query that took
+  under 200 µs last time does not hand its thread over first.
 - Not here: the format of the log, the row or the index; the order of a statement's effects and
   errors, which stays Postgres's row by row; the store's groups (OQ-65).
 
@@ -76,4 +78,5 @@ answer), so 2× is out of reach there: with no work of its own pscale would be a
 
 - M3.40: the key table and the list of writes (AC-220 to AC-222).
 - M3.41: many rows in one step (AC-223).
-- M3.42: cheaper statement start, commit and apply; the comparison (AC-224).
+- M3.42: cheaper statement start, commit and apply.
+- M3.43: deletes and sessions side by side; the comparison (AC-224).

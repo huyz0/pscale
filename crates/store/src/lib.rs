@@ -27,6 +27,7 @@ mod keys;
 mod member;
 mod merge;
 mod pin;
+mod rows;
 mod store;
 #[cfg(test)]
 mod tests;

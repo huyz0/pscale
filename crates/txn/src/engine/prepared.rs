@@ -236,14 +236,10 @@ impl Engine {
         self.logged(index);
         let waits = self.note_commit(p.first_key(), ts);
         let moves = p.moves.into_iter().map(|(old, new)| (0, old, new));
-        self.land(&p.writes, moves.collect(), ts)
-            .map_err(RecordError::OutOfOrder)?;
-        if waits {
-            self.hold_back(id, txn.touched, txn.charged, p.writes, ts, false);
-        } else {
-            self.let_go(id, &txn.touched, &p.writes, ts);
-        }
-        Ok(())
+        self.record_moves(moves.collect(), ts);
+        let held = (txn.touched, txn.charged);
+        self.land(id, held, p.writes, ts, waits.then_some(false))
+            .map_err(RecordError::OutOfOrder)
     }
 
     /// Forgets the name of `txn`, which is no longer open.

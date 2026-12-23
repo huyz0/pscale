@@ -1,0 +1,37 @@
+//! What a write hands on to its `RETURNING`.
+
+use std::ops::Deref;
+
+use pscale_exec::memory::Reservation;
+
+use crate::error::Result;
+use crate::run::Statement;
+
+/// The rows a write keeps for its `RETURNING`, encoded and charged to the statement.
+pub(crate) struct Written {
+    rows: Vec<Vec<u8>>,
+    held: Reservation,
+}
+
+impl Written {
+    pub(crate) fn new(st: &Statement) -> Self {
+        Written {
+            rows: Vec::new(),
+            held: st.budget.reservation(),
+        }
+    }
+
+    pub(crate) fn push(&mut self, row: Vec<u8>) -> Result<()> {
+        self.held.grow(size_of::<Vec<u8>>() + row.capacity())?;
+        self.rows.push(row);
+        Ok(())
+    }
+}
+
+impl Deref for Written {
+    type Target = [Vec<u8>];
+
+    fn deref(&self) -> &Self::Target {
+        &self.rows
+    }
+}

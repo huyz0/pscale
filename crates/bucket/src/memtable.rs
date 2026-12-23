@@ -5,6 +5,7 @@ use std::fmt;
 use std::ops::Bound;
 
 use pscale_clock::Timestamp;
+use smallvec::{SmallVec, smallvec};
 
 /// Bytes charged per version on top of its key and value: the chain slot
 /// and the map node, roughly. Used for the memory budget, not exactness.
@@ -15,6 +16,9 @@ struct Version {
     ts: Timestamp,
     value: Option<Box<[u8]>>,
 }
+
+/// A key's versions, oldest first; one nearly always, which needs no allocation.
+type Chain = SmallVec<[Version; 1]>;
 
 /// One version as a reader sees it: its commit timestamp and its value, or
 /// `None` for a delete.
@@ -72,7 +76,7 @@ impl std::error::Error for ApplyError {}
 /// The memtable: committed versions in key order, oldest first per key.
 #[derive(Debug, Default)]
 pub struct Memtable {
-    keys: BTreeMap<Box<[u8]>, Vec<Version>>,
+    keys: BTreeMap<Box<[u8]>, Chain>,
     bytes: usize,
     versions: usize,
     newest: Timestamp,
@@ -120,25 +124,36 @@ impl Memtable {
         ts: Timestamp,
         value: Option<&[u8]>,
     ) -> Result<(), ApplyError> {
+        self.apply_owned(Box::from(key), ts, value.map(Box::from))
+    }
+
+    /// The same for a key and a value that nobody else needs.
+    pub fn apply_owned(
+        &mut self,
+        key: Box<[u8]>,
+        ts: Timestamp,
+        value: Option<Box<[u8]>>,
+    ) -> Result<(), ApplyError> {
         if ts == Timestamp::MAX {
             return Err(ApplyError::ReservedTimestamp);
         }
-        let version = Version {
-            ts,
-            value: value.map(Box::from),
-        };
-        let size = VERSION_OVERHEAD + value.map_or(0, <[u8]>::len);
-        if let Some(chain) = self.keys.get_mut(key) {
-            let newest = chain.last().map_or(Timestamp::ZERO, |v| v.ts);
-            if ts <= newest {
-                return Err(ApplyError::OutOfOrder { ts, newest });
+        let version = Version { ts, value };
+        let mut size = VERSION_OVERHEAD + version.value.as_ref().map_or(0, |v| v.len());
+        match self.keys.entry(key) {
+            btree_map::Entry::Occupied(mut chain) => {
+                let chain = chain.get_mut();
+                let newest = chain.last().map_or(Timestamp::ZERO, |v| v.ts);
+                if ts <= newest {
+                    return Err(ApplyError::OutOfOrder { ts, newest });
+                }
+                chain.push(version);
             }
-            chain.push(version);
-            self.bytes += size;
-        } else {
-            self.keys.insert(Box::from(key), vec![version]);
-            self.bytes += size + key.len();
+            btree_map::Entry::Vacant(place) => {
+                size += place.key().len();
+                place.insert(smallvec![version]);
+            }
         }
+        self.bytes += size;
         self.versions += 1;
         self.newest = self.newest.max(ts);
         self.oldest = Some(self.oldest.map_or(ts, |t| t.min(ts)));
@@ -211,7 +226,7 @@ impl Memtable {
     }
 }
 
-type Chains<'a> = btree_map::Range<'a, Box<[u8]>, Vec<Version>>;
+type Chains<'a> = btree_map::Range<'a, Box<[u8]>, Chain>;
 
 /// The entries of a key range at a timestamp ([`Memtable::scan_versions`]).
 #[derive(Debug)]

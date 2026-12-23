@@ -44,11 +44,50 @@ fn done(c: &mut Client, sql: &str) {
 /// Whether `sql` was done, rather than refused with one of `codes`.
 fn tried(c: &mut Client, sql: &str, codes: &[&str]) -> bool {
     let answer = c.query(sql);
-    let Some(e) = error(&answer) else {
+    is_done(&answer, sql, codes)
+}
+
+fn is_done(answer: &[String], sql: &str, codes: &[&str]) -> bool {
+    let Some(e) = error(answer) else {
         return true;
     };
     assert!(codes.iter().any(|code| e.contains(code)), "{sql}: {e}");
     false
+}
+
+/// Writes that each writer prepares once, so that their plans are older than the indexes.
+const PREPARED: [&str; 4] = [
+    "insert into t select $1::int, $2::int, $3::int where not exists (select 1 from t where k = $1::int)",
+    "insert into t values ($1::int, $2::int, $3::int)",
+    "update t set a = $2::int, b = $3::int where k = $1::int",
+    "delete from t where k = $1::int and a <> $2::int and b <> $3::int",
+];
+
+fn prepare(c: &mut Client) {
+    for (n, sql) in PREPARED.iter().enumerate() {
+        c.send(b'P', format!("w{n}\0{sql}\0\0\0").as_bytes());
+        c.send(b'S', b"");
+        assert_eq!(error(&c.until_ready()), None, "{sql}");
+    }
+}
+
+/// Whether a random write was done, half of them prepared ones.
+fn wrote_one(c: &mut Client, rng: &mut Entropy) -> bool {
+    if rng.below(2) == 0 {
+        return tried(c, &write(rng), &RETRY);
+    }
+    let n = rng.below(PREPARED.len() as u64);
+    let mut bind = format!("\0w{n}\0\0\0\0\u{3}").into_bytes();
+    for v in [rng.below(KEYS), rng.below(5), rng.below(5)] {
+        let v = v.to_string();
+        bind.extend((v.len() as u32).to_be_bytes());
+        bind.extend(v.as_bytes());
+    }
+    bind.extend([0, 0]);
+    c.send(b'B', &bind);
+    c.send(b'E', &[0; 5]);
+    c.send(b'S', b"");
+    is_done(&c.until_ready(), PREPARED[n as usize], &RETRY)
 }
 
 fn write(rng: &mut Entropy) -> String {
@@ -70,9 +109,10 @@ fn write(rng: &mut Entropy) -> String {
 fn writer(mut c: Client, seed: u64, stop: &AtomicBool, wrote: &AtomicU64) {
     let mut rng = Entropy::new(seed);
     done(&mut c, "set deadlock_timeout = '5ms'");
+    prepare(&mut c);
     while !stop.load(SeqCst) {
         if rng.below(3) == 0 {
-            if tried(&mut c, &write(&mut rng), &RETRY) {
+            if wrote_one(&mut c, &mut rng) {
                 wrote.fetch_add(1, SeqCst);
             }
             continue;
@@ -82,7 +122,7 @@ fn writer(mut c: Client, seed: u64, stop: &AtomicBool, wrote: &AtomicU64) {
         // An older snapshot than the index that may come before the first write.
         done(&mut c, "select count(*) from t");
         let n = 1 + rng.below(3);
-        let good = (0..n).all(|_| tried(&mut c, &write(&mut rng), &RETRY));
+        let good = (0..n).all(|_| wrote_one(&mut c, &mut rng));
         let commit = good && rng.below(5) > 0;
         if tried(&mut c, if commit { "commit" } else { "rollback" }, &RETRY) && commit {
             wrote.fetch_add(1, SeqCst);
