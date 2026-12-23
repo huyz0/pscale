@@ -15,10 +15,15 @@
 //! error may go unraised here (a recorded difference, AC-82). An empty
 //! right side ends a hash inner or semi join after that first left batch,
 //! its keys unevaluated; a nested loop reads every left row, as
-//! `ExecNestLoop`. A left row whose key or residual raises waits for the
+//! `ExecNestLoop`. Where only the left side finds rows by the join's keys the
+//! right is read first (`few.rs`), and an error in it is raised even if the
+//! left is empty, as where Postgres's plan builds first. A left row whose key or residual raises waits for the
 //! rows before it to be handed out, as in the other operators.
 
 mod build;
+mod decide;
+mod few;
+mod pairs;
 mod probe;
 mod seek;
 mod slots;
@@ -26,13 +31,13 @@ mod slots;
 use std::sync::Arc;
 
 use self::build::Build;
-use super::basic::{filter_or_defer, reset};
+use self::few::Ahead;
 use super::crew::Shared;
 use super::prefix::first_failure;
-use super::{BoxedOp, Context, Known, OUT_ROWS, Operator, Part, hash};
+use super::{BoxedOp, Context, Known, Operator, Part, Wanted, hash};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
-use crate::eval::{eval, qual};
+use crate::eval::eval;
 use crate::expr::Expr;
 use crate::memory::MemoryBudget;
 use crate::plan::JoinKind;
@@ -58,6 +63,8 @@ pub struct Join {
     /// The left batch being probed and its state.
     probe: Batch,
     probing: bool,
+    /// What was read of the left side after it.
+    ahead: Option<Ahead>,
     /// Whether the probe batch gave any batch out.
     gave: bool,
     rows: Vec<u32>,
@@ -141,6 +148,7 @@ impl Join {
             budget: budget.clone(),
             probe: Batch::empty(),
             probing: false,
+            ahead: None,
             gave: false,
             rows: Vec::new(),
             pkeys: Vec::new(),
@@ -228,6 +236,18 @@ impl Join {
         self.pkeys[k].of(&self.probe)
     }
 
+    /// Whether no row of the right side means that there is none.
+    fn is_over(&self) -> bool {
+        let needs = matches!(self.kind, JoinKind::Inner | JoinKind::Semi);
+        self.build.rows == 0 && !self.right_keys.is_empty() && needs
+    }
+
+    /// These output columns, without those of the right side.
+    fn of_left(&self, columns: &[Option<usize>]) -> Vec<Option<usize>> {
+        let left = self.left.schema().len();
+        columns.iter().map(|c| c.filter(|c| *c < left)).collect()
+    }
+
     /// Makes `out` a batch of no rows, once the right side is read.
     fn nothing(&mut self, out: &mut Batch) -> Result<()> {
         if self.kind.narrows() {
@@ -238,96 +258,6 @@ impl Join {
         self.pl.clear();
         self.pr.clear();
         self.pairs(out)
-    }
-
-    /// The pairs in `pl`/`pr` as `out`'s rows, left columns then right,
-    /// refilling `out`'s columns in place.
-    fn pairs(&mut self, out: &mut Batch) -> Result<()> {
-        let srcs = self.probe.columns.iter().chain(&self.build.cols);
-        let fits = out.columns.len() == self.probe.columns.len() + self.build.cols.len()
-            && out
-                .columns
-                .iter()
-                .zip(srcs.clone())
-                .all(|(o, c)| o.ty == c.ty);
-        if !fits {
-            out.columns = srcs
-                .clone()
-                .map(|c| Column::with_capacity(c.ty, OUT_ROWS))
-                .collect::<Result<_>>()?;
-        }
-        let w = self.probe.columns.len();
-        for (n, (o, c)) in out.columns.iter_mut().zip(srcs).enumerate() {
-            reset(o);
-            let at = if n < w { &self.pl } else { &self.pr };
-            o.extend_from(c, Sel::Some(at))?;
-        }
-        out.len = self.pl.len();
-        // A selection's buffer is kept for the residual's next one.
-        if let Some(s) = out.sel.take()
-            && self.sel.capacity() == 0
-        {
-            self.sel = s;
-        }
-        Ok(())
-    }
-
-    /// Tests the residual on `out`'s rows, marks the kept pairs' left rows
-    /// and leaves the kept rows as `out`'s selection.
-    fn keep(&mut self, out: &mut Batch, cx: &Context<'_>) -> Result<()> {
-        if let Some(f) = &self.residual {
-            filter_or_defer(
-                f,
-                out,
-                out.live(),
-                &cx.env,
-                &mut self.sel,
-                &mut self.pending,
-            )?;
-            for &i in &self.sel {
-                self.matched[self.pl[i as usize] as usize] = true;
-            }
-            let s = std::mem::take(&mut self.sel);
-            self.sel = out.sel.replace(s).unwrap_or_default();
-        } else {
-            for &l in &self.pl {
-                self.matched[l as usize] = true;
-            }
-        }
-        Ok(())
-    }
-}
-
-impl Join {
-    /// Marks the left rows of the pairs in `b` that the residual keeps
-    /// (semi, anti). If the residual raises, the pairs are retried one at
-    /// a time in order, each row's skipped once it has a kept pair, so the
-    /// error is raised only where Postgres, stopping a row at its first
-    /// kept pair, would reach it.
-    /// Returns the failing left row's position in `rows` and its error.
-    fn decide(&mut self, b: &Batch, cx: &Context<'_>) -> Option<(usize, ExecError)> {
-        // Without one, no pair was made: a row's first match decided it.
-        let f = self.residual.as_ref()?;
-        if qual(f, b, b.live(), &cx.env, &mut self.sel).is_ok() {
-            for &j in &self.sel {
-                self.matched[self.pl[j as usize] as usize] = true;
-            }
-            return None;
-        }
-        for j in 0..self.pl.len() {
-            let l = self.pl[j] as usize;
-            if self.matched[l] {
-                continue;
-            }
-            if let Err(e) = qual(f, b, Sel::Some(&[j as u32]), &cx.env, &mut self.sel) {
-                // `rows` is in order and holds `l`.
-                return Some((self.rows.partition_point(|&r| (r as usize) < l), e));
-            }
-            if !self.sel.is_empty() {
-                self.matched[l] = true;
-            }
-        }
-        None
     }
 }
 
@@ -378,7 +308,19 @@ impl Operator for Join {
             if !self.probing {
                 // The last batch's keys are read no more; they may be large.
                 self.pkeys.clear();
-                if !self.left.next(cx, &mut self.probe)? {
+                if self.right.is_some() && self.right_first(cx)? && self.is_over() {
+                    return Ok(false);
+                }
+                let more = match self.ahead.take() {
+                    Some(Ahead::Batch(b)) => {
+                        self.probe = b;
+                        true
+                    }
+                    Some(Ahead::Error(e)) => return Err(e),
+                    Some(Ahead::End) => false,
+                    None => self.left.next(cx, &mut self.probe)?,
+                };
+                if !more {
                     return Ok(false);
                 }
                 if self.probe.rows() == 0 {
@@ -388,15 +330,18 @@ impl Operator for Join {
                     self.nothing(out)?;
                     return Ok(true);
                 }
-                if let Some(right) = self.right.take() {
+                let mut over = false;
+                if let Some(mut right) = self.right.take() {
+                    self.ask_right(&mut right, cx)?;
                     self.build(right, cx)?;
+                    over = self.ask_left(cx)?;
                 }
                 // ExecHashJoin's shortcut; ExecNestLoop reads every outer row.
-                if self.build.rows == 0
-                    && !self.right_keys.is_empty()
-                    && matches!(self.kind, JoinKind::Inner | JoinKind::Semi)
-                {
+                if self.is_over() {
                     return Ok(false);
+                }
+                if over {
+                    continue;
                 }
                 if self.build.rows == 0 && self.kind == JoinKind::NotIn && !self.build.null {
                     // Nothing to compare with: the keys are not computed.
@@ -461,6 +406,20 @@ impl Operator for Join {
                 }
             }
         }
+    }
+
+    fn finds(&self, columns: &[Option<usize>]) -> bool {
+        self.left.finds(&self.of_left(columns))
+    }
+
+    fn only(&mut self, keys: &Wanted) -> Result<()> {
+        self.probing = false;
+        self.pkeys.clear();
+        (self.pending, self.held, self.ahead) = (None, None, None);
+        self.left.only(&Wanted {
+            columns: self.of_left(&keys.columns),
+            keys: Arc::clone(&keys.keys),
+        })
     }
 
     fn fork(&self, known: &Known) -> Option<BoxedOp> {

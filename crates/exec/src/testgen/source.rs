@@ -150,6 +150,15 @@ impl RowCursor for Cursor {
         Ok(r)
     }
 
+    fn turn(&mut self) -> Result<()> {
+        let mut back = Rows::default();
+        let rows = (0..self.rows.ends.len()).rev();
+        rows.filter_map(|i| self.rows.get(i))
+            .for_each(|r| back.push(r));
+        self.rows = Arc::new(back);
+        Ok(())
+    }
+
     fn lends(&self) -> bool {
         true
     }
@@ -205,6 +214,18 @@ impl TableSource for MemSource {
         row.clear();
         row.extend_from_slice(r);
         Ok(true)
+    }
+
+    fn probe(
+        &self,
+        table: &TableRef,
+        index: &IndexRef,
+        keys: &[Vec<Datum>],
+    ) -> Result<Box<dyn RowCursor + Send>> {
+        let rows = self.select(table, &index.columns, |k| {
+            keys.iter().any(|key| compare(&k[..key.len()], key).is_eq())
+        })?;
+        Ok(self.cursor(Arc::new(rows)))
     }
 
     fn range(

@@ -18,7 +18,7 @@ tokio = { version = "1", default-features = false, features = ["time"] }
 
 [dev-dependencies]
 divan = "0.1"
-tokio = { version = "1", default-features = false, features = ["rt", "time", "test-util", "net"] }
+tokio = { version = "1", default-features = false, features = ["rt", "sync", "time", "test-util", "net"] }
 
 [[bench]]
 name = "blob"

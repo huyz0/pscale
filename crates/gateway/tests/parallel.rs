@@ -122,6 +122,7 @@ const QUERIES: &[&str] = &[
     "select a, b, c from t where b = 77",
     "select a from t where a > 5000 and b < 3",
     "select s.v, count(*) from t join s on t.b = s.k group by s.v",
+    "select s.v, count(*) from t join s on t.b + 0 = s.k group by s.v",
     "select t.a, s.v from t left join s on t.b = s.k where t.b < 4",
     "select count(*) from t where b between 10 and 900",
     "select a, d from t order by d desc, a limit 20",
@@ -154,7 +155,7 @@ fn helpers_change_no_answer() {
     let server = server::start(crewed.settings());
     let mut c = login(&server);
     fill(&mut c);
-    // All but the two that read few rows.
+    // All but the three that read few rows.
     compare(&server, &crewed, 8);
 
     // A transaction sees its own rows, and only those of before beside them.

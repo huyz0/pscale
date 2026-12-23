@@ -2,18 +2,21 @@
 //! `create_index_paths` and `hash_inner_and_outer` would offer them: a scan whose filter fixes
 //! the whole primary key by equality reads one row by key; one whose filter fixes a prefix of an
 //! index's columns by equality, optionally followed by a range on the next column, reads that
-//! index range; a join whose condition equates a value of each side hashes the inner side
-//! (`super::hashkeys`).
-//! The conjuncts used as keys or bounds leave the filter; the rest keep their order.
+//! index range, or the ranges of several values of one such column; a join whose condition equates
+//! a value of each side hashes the inner side (`super::hashkeys`). The conjuncts used as keys or
+//! bounds leave the filter; the rest keep their order.
 
 use std::collections::BTreeMap;
 
 use pscale_exec::expr::{BinaryOp, Expr as X};
-use pscale_exec::plan::{IndexRef, KeyBound, PhysicalPlan as P};
+use pscale_exec::plan::{IndexRef, PhysicalPlan as P};
 use pscale_exec::types::{Field, TypeKind};
 
 use super::PlanSettings;
 use super::hashkeys::hashed;
+use super::keyed::keyed;
+use super::order::ordered;
+use super::scans::scan_path;
 
 /// The indexes of each table, the primary key's first, the plan scans, by table id.
 pub(crate) type Indexes = BTreeMap<u64, Vec<IndexRef>>;
@@ -36,7 +39,7 @@ pub(super) fn and(mut v: Vec<X>) -> Option<X> {
 }
 
 /// Whether `e` is one value for the whole scan.
-fn fixed(e: &X) -> bool {
+pub(super) fn fixed(e: &X) -> bool {
     let mut any = e.is_volatile();
     e.visit(&mut |x| any |= matches!(x, X::Column(_)));
     !any
@@ -77,7 +80,7 @@ pub(super) fn column(e: &X, cols: &[Field]) -> Option<usize> {
 
 /// `column op value`, where the value is the same for every row and has the column's type, so it can be
 /// an index key: the column's ordinal, the operator as seen from the column, and the value.
-fn key_test<'e>(e: &'e X, cols: &[Field]) -> Option<(usize, BinaryOp, &'e X)> {
+pub(super) fn key_test<'e>(e: &'e X, cols: &[Field]) -> Option<(usize, BinaryOp, &'e X)> {
     let X::Binary { op, left, right } = e else {
         return None;
     };
@@ -89,122 +92,6 @@ fn key_test<'e>(e: &'e X, cols: &[Field]) -> Option<(usize, BinaryOp, &'e X)> {
     let key = key.ty(cols).ok()?;
     let same = v.ty(cols).is_ok_and(|t| t.same_kind(key));
     same.then_some((c, op, v))
-}
-
-/// An index choice: its rank, the index, and the conjuncts giving its equalities, low and high
-/// ends.
-type Choice<'i> = (
-    (bool, usize, bool, usize),
-    &'i IndexRef,
-    Vec<usize>,
-    Option<usize>,
-    Option<usize>,
-);
-
-/// The best path for a scan of `table` filtered by `filter`, or the scan unchanged.
-fn scan_path(p: P, indexes: &Indexes) -> P {
-    let P::SeqScan {
-        table,
-        projection,
-        filter: Some(filter),
-    } = p
-    else {
-        return p;
-    };
-    let parts = conjuncts(filter);
-    let tests: Vec<Option<(usize, BinaryOp, &X)>> =
-        parts.iter().map(|e| key_test(e, &table.columns)).collect();
-    let eq_on = |c: usize| {
-        tests
-            .iter()
-            .position(|t| matches!(t, Some((tc, BinaryOp::Eq, _)) if *tc == c))
-    };
-    // The whole primary key by equality: one row by key.
-    let pk: Option<Vec<usize>> = (!table.primary_key.is_empty())
-        .then(|| table.primary_key.iter().map(|&c| eq_on(c)).collect())
-        .flatten();
-    let value = |i: usize| tests[i].map(|(_, _, v)| v.clone());
-    if let Some(used) = pk {
-        let key = used.iter().filter_map(|&i| value(i)).collect();
-        return P::PkGet {
-            table,
-            key,
-            projection,
-            filter: and(keep(parts, &used)),
-        };
-    }
-    // The index whose leading columns the filter bounds most: equalities, then one range.
-    let key = table.primary_key.iter().copied();
-    let by_key: Vec<usize> = key.take_while(|&c| eq_on(c).is_some()).collect();
-    let mut best: Option<Choice<'_>> = None;
-    for index in indexes.get(&table.id).into_iter().flatten() {
-        let mut eqs = Vec::new();
-        for &c in &index.columns {
-            match eq_on(c) {
-                Some(i) => eqs.push(i),
-                None => break,
-            }
-        }
-        let next = index.columns.get(eqs.len());
-        let range = |ops: &[BinaryOp]| {
-            next.and_then(|&c| {
-                tests
-                    .iter()
-                    .position(|t| matches!(t, Some((tc, op, _)) if *tc == c && ops.contains(op)))
-            })
-        };
-        let lo = range(&[BinaryOp::Gt, BinaryOp::Ge]);
-        let hi = range(&[BinaryOp::Lt, BinaryOp::Le]);
-        // One row at most comes first, then the equalities, which narrow more than any range.
-        // Of as many equalities, those with a column besides the primary key's come first: the
-        // key's leading column is often the tenant, which keeps most rows. Else the primary key's
-        // index wins a tie, as its entries are the rows. More equalities on the key win over
-        // fewer elsewhere, as nothing here counts rows.
-        let one = index.unique && eqs.len() == index.columns.len();
-        let ends = usize::from(lo.is_some()) + usize::from(hi.is_some());
-        let other = index.columns[..eqs.len()]
-            .iter()
-            .any(|c| !by_key.contains(c));
-        let rank = (one, eqs.len(), other, ends);
-        if (eqs.len(), ends) != (0, 0) && best.as_ref().is_none_or(|b| rank > b.0) {
-            best = Some((rank, index, eqs, lo, hi));
-        }
-    }
-    let Some((_, index, eqs, lo, hi)) = best else {
-        return P::SeqScan {
-            table,
-            projection,
-            filter: and(parts),
-        };
-    };
-    let prefix: Vec<X> = eqs.iter().filter_map(|&i| value(i)).collect();
-    let end = |at: Option<usize>, strict: BinaryOp| match at {
-        Some(i) => {
-            let mut values = prefix.clone();
-            values.extend(value(i));
-            Some(KeyBound {
-                values,
-                inclusive: tests[i].is_some_and(|(_, op, _)| op != strict),
-            })
-        }
-        None if prefix.is_empty() => None,
-        None => Some(KeyBound {
-            values: prefix.clone(),
-            inclusive: true,
-        }),
-    };
-    let lo_b = end(lo, BinaryOp::Gt);
-    let hi_b = end(hi, BinaryOp::Lt);
-    let used: Vec<usize> = eqs.iter().copied().chain(lo).chain(hi).collect();
-    let index = index.clone();
-    P::IndexScan {
-        table,
-        index,
-        lo: lo_b,
-        hi: hi_b,
-        projection,
-        filter: and(keep(parts, &used)),
-    }
 }
 
 /// The conjuncts not in `used`, in order.
@@ -219,16 +106,22 @@ pub(super) fn keep(parts: Vec<X>, used: &[usize]) -> Vec<X> {
 
 /// Chooses access paths and join methods throughout `p`, inputs first.
 pub(crate) fn choose(p: P, indexes: &Indexes, settings: &PlanSettings) -> P {
+    let indexed = settings.indexscan || !settings.seqscan;
+    if indexed && let Some(p) = ordered(&p, indexes) {
+        return p;
+    }
     let p = map_children(p, &mut |c| choose(c, indexes, settings));
     // An index path is the only alternative to a scan here, so only turning index scans off
     // while sequential scans stay on removes it; turning both off leaves the index path.
-    let p = if settings.indexscan || !settings.seqscan {
-        scan_path(p, indexes)
-    } else {
-        p
+    let p = match indexed {
+        true => scan_path(p, indexes, None).0,
+        false => p,
     };
     if settings.hashjoin || !settings.nestloop {
-        hashed(p)
+        match hashed(p) {
+            p if indexed => keyed(p, indexes),
+            p => p,
+        }
     } else {
         p
     }

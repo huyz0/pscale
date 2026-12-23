@@ -85,6 +85,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-71 | **What a written row costs:** everything open transactions do to a key is in one hash table, looked up once a row; a transaction's writes are a plain list, put in key order only if it scans; rows reach the engine many at a time |
 | OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time, through a pager of pscale's own |
 | OQ-73 | **How far a row is read:** rows are read where the store holds them, up to the last wanted column and a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
+| OQ-74 | **The ways to a few rows:** an index is read for several keys at once, in its order from either end, and by a join that finds one side small while it runs; prepared plans are shared by a database's sessions; a busy session waits in a thread of its own while such sessions are at most two for each core |
 
 ## Detail
 
@@ -2100,7 +2101,7 @@ a statement run, and how is the catalog stored and kept consistent with concurre
   With cores of its own the server is ahead of Postgres at 2 to 64 clients, at 0.61x to 0.81x of its
   CPU, and level with one (AC-107). A loop per core pinned to where a connection's packets first came gets back
   about 40% of the gap at 8 clients on shared cores and a quarter at 4, so placement is not all of
-  it: the rest is not explained. It loses up to 37% on separate cores, where the loops' loads
+  it: the rest is explained in OQ-74. It loses up to 37% on separate cores, where the loops' loads
   differ and nobody steals. The loop per core that is not pinned gains 10 to 18% at 4 and 8 clients
   on shared cores, 2 to 8% there on separate ones, and loses 4 to 5% at 2, 16 and 64. Not taken yet:
   it cannot share out sessions of unequal weight, which is what the pinned one lost by, and that
@@ -2123,9 +2124,8 @@ a statement run, and how is the catalog stored and kept consistent with concurre
 - *A sequence for row ids:* a hot key per table.
 
 **Reopen if:** the lock shows above 10% of CPU; 8-client throughput falls below Postgres's with the
-client on cores of its own; on shared cores it is below now for key lookups at 4 to 16 clients,
-mostly from placement, accepted until a loop per core that can give work away is measured with
-sessions of unequal weight; a slow client holds a thread; a sync on the
+client on cores of its own; on shared cores it is below for key lookups with more
+than two busy sessions a core, mostly from placement (with fewer each has a thread of its own, OQ-74); a slow client holds a thread; a sync on the
 deployment's disk takes more than 200 µs at p99, which a session that begins during one waits (then
 always move); or the storage path cannot complete a read outside it.
 
@@ -3427,7 +3427,8 @@ databases that use search.
   (`scripts/shapes-vs-pg.sh`). Its source lends 64 KiB of rows at a time, as the store does.
 - **Rows are read where they are** (`RowCursor::rows`). A cursor lends slices of a batch of rows that stay until it is asked again;
   how much it pins for that is its own to bound (the store: 16 pages, 64 KiB of rows). A cursor that merges, or looks a row up for each
-  index entry, has one row at a time (`RowCursor::lends`); up to 256 KiB of those are copied next to each other.
+  index entry, has one row at a time (`RowCursor::lends`); up to 256 KiB of those are copied next to each other. So are the rows of several keys (OQ-74), which
+  may have a chunk each. A scan that goes backwards lends its chunk's rows from the last to the first.
 - **A scan of rows in memory asks for them ahead** (`pscale-bucket`, `ScanVersions`), 16 keys further on, once it is longer than four, and
   a scan with no writes of its own visits them in one loop (`Engine::merge`) instead of handing each through four
   iterators. Each row of the memtable is two allocations, so a scan had waited for memory at every one. It asks for the
@@ -3486,3 +3487,73 @@ databases that use search.
 
 **Reopen if:** filters on narrow rows in memory, or 40-column rows under a selective filter, matter more than now: they are the shapes
   left under Postgres, and what they need is a memtable whose rows lie together (its keys and values are allocations of their own).
+
+### OQ-74: the ways to a few rows
+
+**Question.** Measured with 35 more shapes of statement, the server took 20 to 1,100 times Postgres's CPU for many
+that need a few rows only, and was slower for key lookups on shared cores (OQ-57). There are no statistics to
+choose plans by. Which ways to the rows does it need, who chooses them, and when?
+
+**Decision**
+- **Several keys at once** (`IndexProbe`): `IN`, `= ANY` and `OR` over a column become a list of keys, with single values of the
+  columns before and after it. The keys are sorted and each is read once, so the rows come in the index's order.
+- **An index's order replaces a sort** where only the first 10,000 rows are read at most, or the range is read by that index anyway;
+  `min` and `max` are its first value. An index that a condition narrows by another equality or a range with two
+  ends comes before one that only has the order, of which all entries might be read for a few rows; a range with one end does
+  not, as Postgres without statistics takes it to keep a third of them. Rows not needed are not read ahead: a scan is told how many its `LIMIT` takes.
+- **Backwards is forwards in parts.** The memtable, the files and a transaction's writes only go forward. A scan from the
+  last row asks where about the last rows begin (`tail`), reads from there forward and hands the chunk out from its
+  end; the next part ends where that one began. A part has some 1,024 keys, the first about as many as are asked for.
+- **A join chooses while it runs.** The planner marks a hash join's side that has an index on the join's columns. If the
+  other side ends within 2,048 rows and a megabyte of keys, its keys go down to that scan, which reads 8 rows of its table for each key first: if
+  the table ends there, that was cheaper; if not, it looks the keys up. A side that calls a volatile function for its rows is
+  read whole, as in Postgres. So a wrong guess costs a few rows, and no statistics are needed.
+- **Prepared plans are in the database's cache,** by text, parameter types and settings, apart from those of simple queries,
+  whose literals are pinned otherwise. An unnamed statement that a driver parses each time is then a lookup.
+- **A template holds up to 16,384 literals,** so a 100-row `INSERT` text is planned once.
+- **A busy session has a thread of its own** (`pscale-wire`'s `seat.rs`): after 8 messages, each within 10 ms of the last answer,
+  and 64 since it last waited for anything but its next message, its connection moves to a new thread that waits in the socket's read, and back after 100 ms without one, or once the client
+  does not take an answer for 10 ms. That only while at most
+  `--own-threads` sessions are busy, two for each core by default: with more, all go back to the shared threads.
+  0 turns it off.
+
+**Evidence** (4 shared cores, one client on the same machine, CPU per transaction as a part of Postgres 17's, provisional) `[code]`
+- Before and after, the build as shipped: twenty keys in a text 1,220 and 0.52; `= ANY` of three 422 and 0.83; `OR` of two 482 and 0.83; the ten
+  newest by key 239 and 1.05, by an index 350 and 1.12; `max` of a key 224 and 1.12; a join of 100 rows by a foreign key 35 and 1.00; `EXISTS`
+  over 100 rows 25 and 1.05; an unnamed key lookup 1.04 and 0.60; an unnamed insert 2.60 and 0.69; 100 rows inserted by a text 1.75 and 0.48.
+- What is left of `max` is probably the question where the last rows begin, asked before they are read; not profiled.
+- Threads of their own, `select_pk`, rate against Postgres's, without and with, medians of five or six short runs that took turns:
+
+  | clients | the same 4 cores | 2 cores of their own |
+  |---|---|---|
+  | 2 | not measured | 0.93, 0.96 |
+  | 4 | 0.33, 0.79 | 0.99, 0.97 |
+  | 8 | 0.47, 0.90 | 1.18, 1.16 |
+  | 16 | 0.63, 0.60 | not measured |
+
+  The first column is the build as shipped, each round after 16 clients; the second an earlier build of the change, before the starter below.
+  1,000 rows to each of 8 clients: 0.47 and 0.64. The host's noise is some 20%.
+  In the client's place the kernel wakes the waiting thread on the client's core; a shared thread is woken from
+  the one that watches the sockets, mostly on another core. That was most of OQ-57's gap.
+- Each is a new thread, started by one that does nothing else. Started by a shared thread, or one of the runtime's idle ones
+  used again, they lost the gain for some 10 seconds after 16 clients had been served: 4 clients did 49,000 to 83,000 lookups a second,
+  with the starter 104,000 to 116,000 but for one run of 69,000. The kernel then spreads them over the cores, with twice the time in the
+  kernel. The likely reason is its count of a thread's changing partners (`wake_wide`), which a new thread would take over from who started it.
+- A session that waits for a commit gains nothing: with threads of their own 8 inserting clients had 0.76 of
+  Postgres's rate and 0.93 without, probably as the shared threads wake many at once. So one that waited for other than its client
+  within its last 64 messages has none, and the two are even, 0.92 and 0.92.
+- Without the bound 16 clients on the same cores did 1.6 times as much, but 8 on two cores of their own 13% less.
+- A fixed number of such threads that stay while more sessions are busy cost 8 clients on separate cores 14% of their
+  rate: the two kinds compete for the cores. So they are for all busy sessions or for none.
+
+**Not chosen**
+- *Statistics first:* they are needed for join orders of large tables, but a table's first rows and a side's real size say enough here, and
+  are never stale.
+- *A nested loop operator:* a hash join given the keys is one lookup for each distinct key and keeps the join's semantics in one place.
+- *Cursors that go backwards in every layer:* four formats to change, and a merge of versions that runs the wrong way.
+- *A thread for every session:* 10,000 idle ones would cost their stacks, and with 16 busy ones and more it gains nothing.
+- *A loop per core* (OQ-57's open idea): it got back a quarter to 40% of the gap, this nearly all.
+
+**Reopen if:** a join by an index with few distinct keys shows as slower than a scan (a key may find any number of rows, and only
+the number of keys is bounded; then statistics, or a bound on the rows); a shared machine runs more than two busy sessions
+a core, where a higher `--own-threads` wins on lookups; a cluster's sessions, which stay on shared threads now, are measured on shared cores.

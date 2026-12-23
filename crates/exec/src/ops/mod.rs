@@ -17,11 +17,13 @@ mod join;
 mod limit;
 mod order;
 mod prefix;
+mod project;
 mod query;
 mod ranges;
 mod scan;
 mod sort;
 mod source;
+mod wanted;
 
 use std::sync::Arc;
 
@@ -32,21 +34,23 @@ use crate::error::{ExecError, Result};
 use crate::expr::Expr;
 use crate::interrupt::Interrupt;
 use crate::memory::MemoryBudget;
-use crate::plan::{JoinKind, PhysicalPlan, SetCall, TableRef};
+use crate::plan::{IndexRef, JoinKind, PhysicalPlan, SetCall, TableRef};
 use crate::scalar::eval::Env;
 use crate::types::{Datum, Field, Schema};
 
 pub use agg::HashAggregate;
-pub use basic::{Filter, Project, ValuesOp};
+pub use basic::{Filter, ValuesOp};
 pub use crew::{Crew, Help, Helpers, Known, Part, Pool};
 pub use cut::Cut;
 pub use expand::Expand;
 pub use join::Join;
 pub use limit::Limit;
+pub use project::Project;
 pub use query::{Ready, Run, Settings, run_query};
 pub use scan::{Access, Scan, sole_row};
 pub use sort::Sort;
 pub use source::{KeyEnd, RowCursor, TableSource};
+pub use wanted::{Wanted, WantedKeys};
 
 /// What every operator reads while running: parameters, init values, the
 /// table source and whether to stop.
@@ -79,6 +83,23 @@ pub trait Operator {
 
     /// Has the cursors below it rest ([`RowCursor::rest`]) until the next batch is asked for.
     fn rest(&mut self);
+
+    /// The reader will likely stop after `rows` rows; asked before the first
+    /// batch. An operator that gives a row for each of its input passes it on.
+    fn expect(&mut self, _rows: usize) {}
+
+    /// Whether [`Operator::only`] would find rows by their keys: an index of
+    /// the table below begins with some of these output columns.
+    fn finds(&self, _columns: &[Option<usize>]) -> bool {
+        false
+    }
+
+    /// Starts over, whatever batches it gave, and gives the rows with one of
+    /// `keys`, in any order and maybe others too. Only if it
+    /// [`finds`](Operator::finds) them.
+    fn only(&mut self, _keys: &Wanted) -> Result<()> {
+        Ok(())
+    }
 
     /// A copy to run over other parts of the scan that drives this operator,
     /// at the same time on another thread; none if its rows depend on more
@@ -160,7 +181,9 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
         PhysicalPlan::Values { .. }
         | PhysicalPlan::SeqScan { .. }
         | PhysicalPlan::IndexScan { .. }
+        | PhysicalPlan::IndexProbe { .. }
         | PhysicalPlan::PkGet { .. }
+        | PhysicalPlan::Keyed { .. }
         | PhysicalPlan::Filter { .. }
         | PhysicalPlan::Project { .. }
         | PhysicalPlan::Expand { .. }
@@ -179,6 +202,7 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
     let table = match plan {
         PhysicalPlan::SeqScan { table, .. }
         | PhysicalPlan::IndexScan { table, .. }
+        | PhysicalPlan::IndexProbe { table, .. }
         | PhysicalPlan::PkGet { table, .. } => Some(table),
         _ => None,
     };
@@ -254,19 +278,28 @@ fn expand(
 }
 
 /// A scan. A pushed-down qual over no column gates it, as a join's does.
-fn scan(node: &Node, access: Access, projection: &[usize], filter: &Option<Expr>) -> BoxedOp {
+fn scan(
+    node: &Node,
+    access: Access,
+    projection: &[usize],
+    filter: &Option<Expr>,
+    index: Option<&IndexRef>,
+) -> BoxedOp {
     let table = node.table.clone().expect("a scan's node has its table");
     let (gate, filter) = match filter.clone().map(gate::split) {
         Some((gate, rows)) => (gate, rows),
         None => (Vec::new(), None),
     };
-    let scan = Box::new(Scan::new(
-        table,
-        access,
-        projection.to_vec(),
-        filter,
-        Arc::clone(&node.schema),
-    ));
+    let scan = Box::new(
+        Scan::new(
+            table,
+            access,
+            projection.to_vec(),
+            filter,
+            Arc::clone(&node.schema),
+        )
+        .keyed(index),
+    );
     if gate.is_empty() {
         scan
     } else {
@@ -284,11 +317,25 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
         PhysicalPlan::Values { rows, .. } => Box::new(ValuesOp::new(schema, rows.clone())),
         PhysicalPlan::SeqScan {
             projection, filter, ..
-        } => scan(node, Access::All, projection, filter),
+        } => scan(node, Access::All, projection, filter, None),
+        PhysicalPlan::Keyed { input, index, .. } => match &**input {
+            PhysicalPlan::SeqScan {
+                projection, filter, ..
+            } => scan(
+                &node.children[0],
+                Access::All,
+                projection,
+                filter,
+                Some(index),
+            ),
+            _ => unreachable!("checked above"),
+        },
         PhysicalPlan::IndexScan {
             index,
             lo,
             hi,
+            not_null,
+            backward,
             projection,
             filter,
             ..
@@ -297,15 +344,32 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
                 index: index.clone(),
                 lo: lo.clone(),
                 hi: hi.clone(),
+                not_null: *not_null,
+                backward: *backward,
             };
-            scan(node, access, projection, filter)
+            scan(node, access, projection, filter, None)
+        }
+        PhysicalPlan::IndexProbe {
+            index,
+            key,
+            backward,
+            projection,
+            filter,
+            ..
+        } => {
+            let access = Access::Probe {
+                index: index.clone(),
+                key: key.clone(),
+                backward: *backward,
+            };
+            scan(node, access, projection, filter, None)
         }
         PhysicalPlan::PkGet {
             key,
             projection,
             filter,
             ..
-        } => scan(node, Access::Key(key.clone()), projection, filter),
+        } => scan(node, Access::Key(key.clone()), projection, filter, None),
         PhysicalPlan::HashJoin {
             left,
             right,

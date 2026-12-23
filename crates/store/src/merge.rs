@@ -181,6 +181,7 @@ impl Txn {
                 if m.scan.rest().is_none() {
                     return Ok(false);
                 }
+                m.scan.set_chunk_rows(chunk.most());
                 if self.beside(|e, id| m.take_shared(e, id, view)).is_none() {
                     self.ask(Waits::Commit, |e, id| m.take(e, id, view)).await?;
                 }

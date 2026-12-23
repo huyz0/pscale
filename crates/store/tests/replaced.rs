@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use cell::Cell;
 use common::{begin, key, run};
-use pscale_blob::{Op, Priority};
+use pscale_blob::{Faults, Op, Priority};
 use pscale_bucket::store::sst_key;
 use pscale_bucket::{Fence, Manifests};
 use pscale_clock::Timestamp;
@@ -155,6 +155,30 @@ fn a_point_read_goes_on_in_the_files_that_replaced_its_own() {
         let t = begin(&s, Isolation::ReadCommitted);
         let v = t.read_latest(&row(ROWS / 4), |v| v.map(|v| v[0])).await;
         assert_eq!(v, Ok(Some(2)));
+    });
+}
+
+/// Where the last keys begin is asked before a scan from there: a file it cannot read is not taken
+/// for one without keys, which would have the whole range read.
+#[test]
+fn a_tail_is_found_in_the_files_that_replaced_its_own_or_fails() {
+    run(async {
+        let mut c = cell();
+        let (_s, [_old, new]) = two_generations(&mut c).await;
+        let (from, to) = (key(""), key("~"));
+        let tail = || new.tail(Included(&from), Excluded(&to), 100);
+        c.objects.set_faults(Faults {
+            server_error: 1.0,
+            ..Faults::NONE
+        });
+        assert!(tail().await.is_err());
+        c.objects.set_faults(Faults::NONE);
+        usurp(&mut c).await;
+        let at = tail()
+            .await
+            .unwrap()
+            .expect("there are more keys than that");
+        assert!(at > row(ROWS / 2) && at < row(ROWS - 50), "{at:?}");
     });
 }
 

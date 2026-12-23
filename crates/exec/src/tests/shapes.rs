@@ -62,6 +62,8 @@ fn every_node_lists_its_expressions_and_inputs() {
                     values: vec![int(9)],
                     inclusive: false,
                 }),
+                not_null: false,
+                backward: false,
                 projection: vec![0],
                 filter: None,
             },

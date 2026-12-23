@@ -1,4 +1,5 @@
-//! What the messages of a part carry.
+//! What the messages of a part carry, and which operations it takes: those of its own database,
+//! and commits that name each group once.
 
 use super::*;
 use pscale_txn::SPREAD;
@@ -48,6 +49,8 @@ fn an_operation_is_of_its_part_s_database() {
             is_of(&scan(Bound::Included(a), e, None)),
             is_of(&scan(i, Bound::Excluded(a), None)),
             is_of(&scan(i, e, Some(a))),
+            is_of(&Op::Tail(Bound::Included(a), e, 1))
+                && is_of(&Op::Tail(i, Bound::Excluded(a), 1)),
         ];
         for op in [
             RowOp::Lock(a, mode),

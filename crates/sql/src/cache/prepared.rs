@@ -56,44 +56,52 @@ fn tables(bound: &Bound) -> Vec<Arc<TableDef>> {
     out
 }
 
-/// A statement prepared under one catalog version.
+/// What is the same for every session that prepares a text for parameters of the same types.
 #[derive(Debug)]
-pub struct Prepared {
-    text: String,
-    param_types: Vec<SqlType>,
+pub(super) struct Planned {
+    pub(super) text: String,
+    pub(super) param_types: Vec<SqlType>,
     search_path: Vec<String>,
     plan_settings: PlanSettings,
-    version: u64,
     columns: Vec<OutputColumn>,
     params: Vec<SqlType>,
     tables: Vec<Arc<TableDef>>,
     /// It is a `SELECT`.
     reads: bool,
-    plan: SqlResult<Plan>,
+    /// The plan, or an error that waits for its first use.
+    pub(super) plan: SqlResult<Generic>,
 }
 
+impl Planned {
+    /// A rough size in bytes.
+    pub(super) fn bytes(&self) -> usize {
+        let columns = self.columns.iter();
+        let names: usize = columns.map(|c| 2 * (size_of_val(c) + c.name.len())).sum();
+        size_of::<Self>()
+            + names
+            + self.text.len()
+            + size_of_val(&self.param_types[..])
+            + size_of_val(&self.params[..])
+            + size_of_val(&self.tables[..])
+            + path_bytes(&self.search_path)
+            + self.plan.as_ref().map_or(0, |p| p.bytes)
+    }
+}
+
+/// A statement prepared under one catalog version.
 #[derive(Debug)]
-struct Plan {
-    generic: Generic,
+pub struct Prepared {
+    pub(super) planned: Arc<Planned>,
+    version: u64,
     /// The literals' values.
     values: Vec<Datum>,
 }
 
-/// Plans `bound`, the statement `text`; the inner error is one that waits for the plan's first
-/// use.
-fn plan(
-    bound: Bound,
-    settings: &PlanSettings,
-    text: &str,
-    env: &Env<'_>,
-) -> SqlResult<SqlResult<Plan>> {
+fn plan(bound: Bound, settings: &PlanSettings) -> SqlResult<SqlResult<Generic>> {
     match plan_generic(bound, settings) {
         Err(e) if e.code.as_str().starts_with("22") => Ok(Err(e)),
         Err(e) => Err(e),
-        Ok(generic) => {
-            let values = generic.values(env, text)?;
-            Ok(Ok(Plan { generic, values }))
-        }
+        Ok(generic) => Ok(Ok(generic)),
     }
 }
 
@@ -109,28 +117,41 @@ impl Prepared {
         env: &Env<'_>,
     ) -> SqlResult<Prepared> {
         let bound = bind_sql(catalog, settings, text, param_types)?;
-        Ok(Prepared {
+        let planned = Planned {
             reads: matches!(bound.stmt, Statement::Select { .. }),
             text: text.to_string(),
             param_types: param_types.to_vec(),
             search_path: settings.search_path.clone(),
             plan_settings: plan_settings.clone(),
-            version: catalog.version(),
             columns: bound.columns().into_iter().cloned().collect(),
             params: bound.params.clone(),
             tables: tables(&bound),
-            plan: plan(bound, plan_settings, text, env)?,
+            plan: plan(bound, plan_settings)?,
+        };
+        Self::of(Arc::new(planned), catalog.version(), env)
+    }
+
+    /// The statement `planned` under catalog version `version`, its literals read under `env`.
+    pub(super) fn of(planned: Arc<Planned>, version: u64, env: &Env<'_>) -> SqlResult<Prepared> {
+        let values = match &planned.plan {
+            Ok(p) => p.values(env, &planned.text)?,
+            Err(_) => Vec::new(),
+        };
+        Ok(Prepared {
+            planned,
+            version,
+            values,
         })
     }
 
     /// The result columns, as `Describe` reports them.
     pub fn columns(&self) -> &[OutputColumn] {
-        &self.columns
+        &self.planned.columns
     }
 
     /// The parameter types, declared or inferred.
     pub fn params(&self) -> &[SqlType] {
-        &self.params
+        &self.planned.params
     }
 
     /// The catalog version the plan was built under.
@@ -140,7 +161,7 @@ impl Prepared {
 
     /// Its text.
     pub fn text(&self) -> &str {
-        &self.text
+        &self.planned.text
     }
 
     /// Whether nothing at all changed since it was planned.
@@ -150,7 +171,7 @@ impl Prepared {
 
     /// Whether its names were looked up as `settings` says: if not, it may be about other tables.
     pub fn is_planned_under(&self, settings: &Settings) -> bool {
-        settings.search_path == self.search_path
+        settings.search_path == self.planned.search_path
     }
 
     /// Makes sure that the plan is one for `catalog`'s current version, as
@@ -178,8 +199,8 @@ impl Prepared {
         env: &Env<'_>,
     ) -> SqlResult<Option<Prepared>> {
         let standing = self.stands(catalog, settings)
-            || (settings.search_path == self.search_path
-                && self.tables.iter().all(|t| {
+            || (settings.search_path == self.planned.search_path
+                && self.planned.tables.iter().all(|t| {
                     catalog
                         .table(&t.schema, &t.name)
                         .is_some_and(|now| *now == **t)
@@ -190,20 +211,21 @@ impl Prepared {
         let new = Self::new(
             catalog,
             settings,
-            &self.plan_settings,
-            &self.text,
-            &self.param_types,
+            &self.planned.plan_settings,
+            &self.planned.text,
+            &self.planned.param_types,
             env,
         )?;
         // equalRowTypes: names, types and modifiers.
         let row = |c: &OutputColumn, d: &OutputColumn| {
             c.name == d.name && (c.ty.oid, c.ty.typmod) == (d.ty.oid, d.ty.typmod)
         };
-        let same = new.columns.len() == self.columns.len()
+        let same = new.planned.columns.len() == self.planned.columns.len()
             && new
+                .planned
                 .columns
                 .iter()
-                .zip(&self.columns)
+                .zip(&self.planned.columns)
                 .all(|(c, d)| row(c, d));
         if !same {
             return Err(SqlError::new(
@@ -221,27 +243,21 @@ impl Prepared {
 
     /// Whether it is a `SELECT`: it only reads.
     pub fn reads(&self) -> bool {
-        self.reads
+        self.planned.reads
     }
 
     /// The plan as its runner wants it, and what follows the statement's own parameters.
     pub fn program(&self) -> SqlResult<(&Program, &[Datum])> {
-        match &self.plan {
-            Ok(p) => Ok((&p.generic.program, &p.values)),
+        match &self.planned.plan {
+            Ok(p) => Ok((&p.program, &self.values)),
             Err(e) => Err(e.clone()),
         }
     }
 
     /// A rough size in bytes, for a session's budget.
     pub fn bytes(&self) -> usize {
-        let columns = self.columns.iter();
-        let names: usize = columns.map(|c| 2 * (size_of_val(c) + c.name.len())).sum();
-        // The text is held twice: the values of its literals are copies.
-        size_of::<Self>()
-            + names
-            + 2 * self.text.len()
-            + path_bytes(&self.search_path)
-            + self.plan.as_ref().map_or(0, |p| p.generic.bytes)
+        // The values of the text's literals are copies.
+        size_of::<Self>() + self.planned.bytes() + self.planned.text.len()
     }
 }
 
@@ -415,9 +431,9 @@ mod tests {
         )
         .expect("prepares");
         p.revalidate(&c, &s2, &Env::default()).expect("replans");
-        assert_eq!(p.tables[0].schema, "s2");
+        assert_eq!(p.planned.tables[0].schema, "s2");
         p.revalidate(&c, &public, &Env::default()).expect("replans");
-        assert_eq!(p.tables[0].schema, "public");
+        assert_eq!(p.planned.tables[0].schema, "public");
         // Under the same path again, the plan stands.
         let kept = plan_ptr(&mut p, &c).expect("plans");
         assert_eq!(plan_ptr(&mut p, &c), Ok(kept));

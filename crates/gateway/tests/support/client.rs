@@ -137,6 +137,31 @@ impl Client {
         Some((tag, body))
     }
 
+    /// Reads up to the next `ReadyForQuery` at little cost for each message; an error ends the
+    /// program.
+    pub fn skip_to_ready(&mut self) {
+        let mut at = 0;
+        loop {
+            while self.buf.len() - at >= 5 {
+                let end = at + 1 + i32_at(&self.buf, at + 1) as usize;
+                if self.buf.len() < end {
+                    break;
+                }
+                let tag = self.buf[at];
+                assert!(tag != b'E', "{}", text(&self.buf[at + 5..end]));
+                at = end;
+                if tag == b'Z' {
+                    self.buf.drain(..at);
+                    return;
+                }
+            }
+            self.buf.drain(..at);
+            at = 0;
+            let n = self.buf.len() + 1;
+            assert!(self.fill(n, Duration::from_secs(20)), "no answer");
+        }
+    }
+
     /// The messages up to the next `ReadyForQuery`, one a line; `closed` if there is none.
     pub fn until_ready(&mut self) -> Vec<String> {
         let mut lines = Vec::new();

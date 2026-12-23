@@ -4,9 +4,10 @@
 
 use std::sync::Arc;
 
-use pscale_exec::expr::{BinaryOp, Expr as X};
+use pscale_exec::arrays::{ArrayOp, Test};
+use pscale_exec::expr::{BinaryOp, Expr as X, UnaryOp};
 use pscale_exec::ops::Ready;
-use pscale_exec::plan::{KeyBound, PhysicalPlan as P, Query, TableRef};
+use pscale_exec::plan::{KeyBound, KeyPart, PhysicalPlan as P, Query, TableRef};
 use pscale_exec::types::{SqlType, TypeKind};
 
 use crate::error::{SqlError, SqlResult};
@@ -97,6 +98,7 @@ impl Program {
                 projection: match target(&mut source.clone(), table.id)? {
                     P::SeqScan { projection, .. }
                     | P::IndexScan { projection, .. }
+                    | P::IndexProbe { projection, .. }
                     | P::PkGet { projection, .. } => std::mem::take(projection),
                     _ => Vec::new(),
                 },
@@ -136,8 +138,14 @@ fn with_values(source: &P, width: usize, assignments: &[(usize, X)]) -> P {
 
 /// The scan of the table written: every node above it passes its rows through on the left.
 fn target(p: &mut P, table: u64) -> SqlResult<&mut P> {
+    if let P::Keyed { input, .. } = p {
+        *p = (**input).clone();
+    }
     match p {
-        P::SeqScan { table: t, .. } | P::IndexScan { table: t, .. } | P::PkGet { table: t, .. }
+        P::SeqScan { table: t, .. }
+        | P::IndexScan { table: t, .. }
+        | P::IndexProbe { table: t, .. }
+        | P::PkGet { table: t, .. }
             if t.id == table =>
         {
             Ok(p)
@@ -160,6 +168,36 @@ fn key_column(table: &TableRef, c: usize, key: &X) -> X {
     }
 }
 
+/// The test that column `c` equals what `part` says.
+fn equals(table: &TableRef, c: usize, part: &KeyPart) -> X {
+    match part {
+        KeyPart::One(v) => key_column(table, c, v).binary(BinaryOp::Eq, v.clone()),
+        KeyPart::List(vs) => X::InList {
+            arg: Box::new(vs.first().map_or(X::Column(c), |v| key_column(table, c, v))),
+            list: vs.clone(),
+            negated: false,
+        },
+        KeyPart::Array(a) => X::Array {
+            op: ArrayOp::Any {
+                test: Test::Op(BinaryOp::Eq),
+                all: false,
+            },
+            args: vec![array_column(table, c, a), a.clone()],
+            ty: SqlType::of(TypeKind::Bool),
+        },
+    }
+}
+
+/// The column `c` as what the elements of `array` are compared with.
+fn array_column(table: &TableRef, c: usize, array: &X) -> X {
+    let element = array.ty(&[]).ok().and_then(|t| t.kind.element());
+    let of = table.columns.get(c).map(|f| f.ty.kind);
+    match element {
+        Some(k) if Some(k) != of => X::Column(c).cast(SqlType::of(k)),
+        _ => X::Column(c),
+    }
+}
+
 /// Everything a scan tests of its rows: its filter and what its key or range fixes.
 fn test_of(scan: &P) -> Option<X> {
     let mut all = Vec::new();
@@ -173,16 +211,32 @@ fn test_of(scan: &P) -> Option<X> {
             }
             filter
         }
+        P::IndexProbe {
+            table,
+            index,
+            key,
+            filter,
+            ..
+        } => {
+            for (c, part) in index.columns.iter().zip(key) {
+                all.push(equals(table, *c, part));
+            }
+            filter
+        }
         P::IndexScan {
             table,
             index,
             lo,
             hi,
+            not_null,
             filter,
             ..
         } => {
             let depth = |b: &Option<KeyBound>| b.as_ref().map_or(0, |b| b.values.len());
             let last = depth(lo).max(depth(hi)).saturating_sub(1);
+            if let Some(c) = index.columns.get(depth(hi)).filter(|_| *not_null) {
+                all.push(X::Column(*c).unary(UnaryOp::IsNotNull));
+            }
             for (bound, exact, open) in [
                 (lo, BinaryOp::Ge, BinaryOp::Gt),
                 (hi, BinaryOp::Le, BinaryOp::Lt),

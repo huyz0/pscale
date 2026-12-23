@@ -1,0 +1,100 @@
+# Two sessions prepare one text: each has the plan of the catalog and the settings it sees.
+create table t (a int primary key, b text)
+insert into t values (1, 'one'), (2, 'two')
+\parse s select * from t where a = $1
+\describe s s
+\bind - s ['1']
+\execute - 0
+\close s s
+\sync
+@B \parse s select * from t where a = $1
+@B \describe s s
+@B \bind - s ['1']
+@B \execute - 0
+@B \close s s
+@B \sync
+@B begin
+@B drop table t
+@B create table t (a int primary key, b text, c int default 7)
+@B insert into t values (1, 'mine')
+@B \parse s select * from t where a = $1
+@B \describe s s
+@B \bind - s ['1']
+@B \execute - 0
+@B \close s s
+@B \sync
+@B rollback
+\parse s select * from t where a = $1
+\describe s s
+\bind - s ['1']
+\execute - 0
+\close s s
+\sync
+@B \parse s select * from t where a = $1
+@B \describe s s
+@B \bind - s ['1']
+@B \execute - 0
+@B \close s s
+@B \sync
+# A table of the same name and other columns.
+begin
+drop table t
+create table t (a int primary key, x numeric, y date)
+insert into t values (1, 1.50, '2024-02-29')
+\parse s select * from t where a = $1
+\describe s s
+\bind - s ['1']
+\execute - 0
+\close s s
+\sync
+commit
+@B \parse s select * from t where a = $1
+@B \describe s s
+@B \bind - s ['1']
+@B \execute - 0
+@B \close s s
+@B \sync
+\parse s select * from t where a = $1
+\describe s s
+\bind - s ['1']
+\execute - 0
+\close s s
+\sync
+# What literals mean depends on the settings.
+\parse d select '2024-02-01'::text::date, 'a\b' as b, y from t where a = $1
+\bind - d ['1']
+\execute - 0
+\close s d
+\sync
+@B set datestyle = 'sql, dmy'
+@B \parse d select '2024-02-01'::text::date, 'a\b' as b, y from t where a = $1
+@B \bind - d ['1']
+@B \execute - 0
+@B \close s d
+@B \sync
+# The types given are part of it.
+\parse n select $1 + 1
+\describe s n
+\close s n
+\sync
+@B \parse n select $1 + 1
+@B \describe s n
+@B \close s n
+@B \sync
+# In a failed block nothing is prepared, known or not.
+@B begin
+@B select 1 / 0
+@B \parse s select * from t where a = $1
+@B \describe s s
+@B \bind - s ['1']
+@B \execute - 0
+@B \close s s
+@B \sync
+@B rollback
+@B \parse s select * from t where a = $1
+@B \describe s s
+@B \bind - s ['1']
+@B \execute - 0
+@B \close s s
+@B \sync
+drop table t

@@ -1,5 +1,7 @@
 //! One open transaction: its snapshot, buffered writes and savepoints.
 
+mod tail;
+
 use std::collections::BTreeMap;
 use std::ops::Bound;
 
@@ -472,6 +474,11 @@ mod tests {
                     });
                     let got: Vec<_> = o.w.range(from, to, mark).collect();
                     assert_eq!(got, want.collect::<Vec<_>>(), "seed {seed}");
+                    let keys = r.below(4) as usize + 1;
+                    let end = o.w.tail(from, to, keys).map(<[u8]>::to_vec);
+                    let all: Vec<_> = o.w.range(from, to, usize::MAX).map(|w| w.0).collect();
+                    let want = all.len().checked_sub(keys).map(|at| all[at].to_vec());
+                    assert_eq!(end, want, "seed {seed}");
                     rose += usize::from(o.w.order.is_none() && !got.is_empty());
                     fell += usize::from(o.w.order.is_some() && !got.is_empty());
                 }

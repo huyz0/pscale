@@ -7,8 +7,13 @@
 //! parser reads otherwise (the `5` of `-5`, whose constant starts at the minus) is pinned by the
 //! entry, not trusted, so a scanner mistake costs a miss, never a wrong plan.
 
+use std::sync::Arc;
+
 /// The most literals one statement is normalised over.
-pub(crate) const MAX_LITERALS: usize = 64;
+pub(crate) const MAX_LITERALS: usize = 16_384;
+
+/// Those of a statement that is not long, which take no allocation.
+const FEW: usize = 64;
 
 /// A literal's value class: part of the key, since the binder types each class differently.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -33,14 +38,36 @@ pub(crate) struct Lit {
 
 /// A scanned statement: its literals and the hash of its normalised text.
 pub(crate) struct Scan {
-    pub lits: [Lit; MAX_LITERALS],
+    few: [Lit; FEW],
+    /// All of them, if they are more than few: many rows to insert, a long list.
+    many: Vec<Lit>,
     pub len: usize,
     pub hash: u64,
 }
 
 impl Scan {
     pub(crate) fn lits(&self) -> &[Lit] {
-        &self.lits[..self.len]
+        match self.len {
+            0..=FEW => &self.few[..self.len],
+            _ => &self.many,
+        }
+    }
+
+    /// Adds `l`; false if there are too many.
+    fn push(&mut self, l: Lit) -> bool {
+        match self.len {
+            0..FEW => self.few[self.len] = l,
+            MAX_LITERALS => return false,
+            _ => {
+                if self.len == FEW {
+                    self.many.clear();
+                    self.many.extend_from_slice(&self.few);
+                }
+                self.many.push(l);
+            }
+        }
+        self.len += 1;
+        true
     }
 }
 
@@ -84,11 +111,12 @@ const IDENT: [bool; 256] = {
 impl Scan {
     /// No literals yet.
     pub(crate) const EMPTY: Scan = Scan {
-        lits: [Lit {
+        few: [Lit {
             start: 0,
             end: 0,
             class: Class::Str,
-        }; MAX_LITERALS],
+        }; FEW],
+        many: Vec::new(),
         len: 0,
         hash: FNV_OFFSET,
     };
@@ -119,17 +147,13 @@ fn scan_hash(text: &str, out: &mut Scan) -> Option<u64> {
     let mut h = FNV_OFFSET;
     let mut i = 0;
     let push = |out: &mut Scan, h: &mut u64, start: usize, end: usize, class: Class| {
-        if out.len == MAX_LITERALS {
-            return false;
-        }
-        out.lits[out.len] = Lit {
+        let added = out.push(Lit {
             start: start as u32,
             end: end as u32,
             class,
-        };
-        out.len += 1;
+        });
         *h = mix(mix(*h, 0), class as u8 + 1);
-        true
+        added
     };
     if u32::try_from(s.len()).is_err() {
         return None;
@@ -292,8 +316,8 @@ pub(crate) fn matches(text: &str, scan: &Scan, own: &str, template: &Template) -
 /// What a literal of a template-tier entry is: the slot it supplies, or pinned to its text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
-    /// Supplies the plan's slot of this index.
-    Slot(u32),
+    /// Supplies a slot of the plan.
+    Slot,
     /// Must read as the entry's text does.
     Pinned,
 }
@@ -303,6 +327,8 @@ pub(crate) enum Role {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Template {
     pub lits: Vec<(Lit, Role)>,
+    /// The literal that supplies each slot.
+    pub slots: Arc<[u32]>,
 }
 
 impl Template {
@@ -310,12 +336,14 @@ impl Template {
     pub(crate) fn new(scan: &Scan) -> Template {
         Template {
             lits: scan.lits().iter().map(|&l| (l, Role::Pinned)).collect(),
+            slots: Arc::default(),
         }
     }
 
     /// Bytes held, for the cache's bound.
     pub(crate) fn bytes(&self) -> usize {
         self.lits.capacity() * std::mem::size_of::<(Lit, Role)>()
+            + std::mem::size_of_val(&*self.slots)
     }
 }
 

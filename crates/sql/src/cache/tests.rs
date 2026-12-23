@@ -66,6 +66,30 @@ fn exact_then_normalised_then_pinned() {
 }
 
 #[test]
+fn many_rows_to_insert_share_a_plan() {
+    let c = catalog();
+    let k = key(&c);
+    let mut cache = PlanCache::new(1 << 20);
+    let insert = |from: usize, n: usize| {
+        let row = |i| format!("({i}, 7, 'r{i}')");
+        let rows: Vec<String> = (from..from + n).map(row).collect();
+        format!("insert into t (a, b, c) values {}", rows.join(", "))
+    };
+    let first = run(&mut cache, &c, &k, &insert(0, 100));
+    let second = run(&mut cache, &c, &k, &insert(1_000, 100));
+    assert!(Arc::ptr_eq(&first.plan, &second.plan));
+    assert_eq!(cache.stats(), (1, 1));
+    assert_eq!(second.params.len(), 300);
+    for (i, row) in second.params.chunks(3).enumerate() {
+        let n = 1_000 + i as i32;
+        let text = Datum::Text(format!("r{n}").into());
+        assert_eq!(row, [Datum::Int4(n), Datum::Int4(7), text]);
+    }
+    run(&mut cache, &c, &k, &insert(0, 99));
+    assert_eq!(cache.stats(), (1, 2));
+}
+
+#[test]
 fn no_lookup_crosses_a_key() {
     let c = catalog();
     let k = key(&c);
@@ -383,15 +407,16 @@ fn an_entry_counts_each_part_it_holds() {
     let text = "select b, c from t where a = 5 and c = 'xy'";
     run(&mut cache, &c, &k, text);
     let e = cache.entries.values().next().expect("one entry");
-    let slots: usize = e
-        .plan
+    let Of::Query(plan) = &e.plan else {
+        panic!("a simple query's");
+    };
+    let slots: usize = plan
         .generic
         .slots
         .iter()
         .map(|s| value_bytes(&s.value))
         .sum();
-    let columns: usize = e
-        .plan
+    let columns: usize = plan
         .columns
         .iter()
         .map(|c| std::mem::size_of_val(c) + c.name.len())
@@ -402,7 +427,7 @@ fn an_entry_counts_each_part_it_holds() {
     let expected = text.len()
         + std::mem::size_of::<Entry>()
         + template
-        + e.plan.generic.bytes
+        + plan.generic.bytes
         + slots
         + columns
         + path_bytes(&k.search_path)

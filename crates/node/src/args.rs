@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::node::MOST_OWN;
 use crate::{Certificates, Close, ClusterFile, Config, Membership, Objects};
 
 /// What `--help` prints.
@@ -17,7 +18,10 @@ Usage: pscale --data DIR [options]
   --password-file FILE    its password; without it, the variable PSCALE_PASSWORD
   --database NAME         a database made if missing (default: the user's name)
   --max-connections N     clients served at once (default 100)
-  --threads N             threads that run statements (default: one per core)
+  --threads N             threads that all sessions share (default: one per core)
+  --own-threads N         while no more than N sessions are busy, each has a thread of its own
+                          beside those: 512 at most (default: two per core; 0: never). Not for
+                          sessions of a node that serves with others
   --query-memory MB       what one query may keep in memory (default 256)
   --data-memory MB        what all rows in memory may take (default 1024)
   --store URL             keep rows in an object store, s3://BUCKET or gs://BUCKET, and only the
@@ -159,6 +163,13 @@ impl Args {
                 "--database" => database = Some(value()?),
                 "--max-connections" => c.sql.max_connections = number(&name, &value()?)?,
                 "--threads" => c.threads = Some(number(&name, &value()?)?),
+                "--own-threads" => {
+                    let v = value()?;
+                    let n = v.parse().ok().filter(|n| *n <= MOST_OWN).ok_or_else(|| {
+                        format!("{name} needs a number up to {MOST_OWN}, not \"{v}\"")
+                    })?;
+                    c.own_threads = Some(n);
+                }
                 "--query-memory" => c.sql.query_memory = megabytes(&name, &value()?)?,
                 "--data-memory" => c.data_memory = megabytes(&name, &value()?)?,
                 "--clock-error" => {
@@ -234,7 +245,7 @@ mod tests {
             (&*c.user, &*c.database, &*c.password),
             ("postgres", "postgres", "p")
         );
-        assert!(c.direct && c.threads.is_none());
+        assert!(c.direct && c.threads.is_none() && c.own_threads.is_none());
         let c = config(&[
             "--data=/d",
             "--listen=0.0.0.0:1",
@@ -245,6 +256,7 @@ mod tests {
             "--max-connections",
             "7",
             "--threads=2",
+            "--own-threads=0",
             "--query-memory=3",
             "--data-memory=4",
             "--buffered",
@@ -262,7 +274,7 @@ mod tests {
             (&*c.password, c.threads, c.direct),
             ("secret", Some(2), false)
         );
-        assert_eq!(c.sql.max_connections, 7);
+        assert_eq!((c.sql.max_connections, c.own_threads), (7, Some(0)));
         assert_eq!((c.sql.query_memory, c.data_memory), (3 << 20, 4 << 20));
         assert_eq!(c.clock_error, Some(Duration::from_micros(200)));
         let close = &c.cache;
@@ -326,6 +338,12 @@ mod tests {
             (&["--data=/d"], Some(""), "a password is needed"),
             (&["--data"], Some("p"), "--data needs a value"),
             (&["--threads=0"], Some("p"), "--threads needs a number"),
+            (
+                &["--own-threads=x"],
+                Some("p"),
+                "--own-threads needs a number",
+            ),
+            (&["--own-threads=513"], Some("p"), "a number up to 512"),
             (
                 &["--query-memory=99999999999999999"],
                 Some("p"),

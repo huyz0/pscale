@@ -47,6 +47,35 @@ pub struct KeyBound {
     pub inclusive: bool,
 }
 
+/// What one column of an index is to equal in a scan by several keys.
+#[derive(Clone, Debug, PartialEq)]
+pub enum KeyPart {
+    /// This value.
+    One(Expr),
+    /// Any of these.
+    List(Vec<Expr>),
+    /// Any element of this array.
+    Array(Expr),
+}
+
+impl KeyPart {
+    /// The expressions it reads.
+    pub fn exprs(&self) -> &[Expr] {
+        match self {
+            KeyPart::One(e) | KeyPart::Array(e) => std::slice::from_ref(e),
+            KeyPart::List(es) => es,
+        }
+    }
+
+    /// The same, to be changed.
+    pub fn exprs_mut(&mut self) -> &mut [Expr] {
+        match self {
+            KeyPart::One(e) | KeyPart::Array(e) => std::slice::from_mut(e),
+            KeyPart::List(es) => es,
+        }
+    }
+}
+
 /// A join's kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum JoinKind {
@@ -133,7 +162,7 @@ pub enum PhysicalPlan {
         /// Rows kept, over the table's columns.
         filter: Option<Expr>,
     },
-    /// The rows of an index range.
+    /// The rows of an index range, in the index's order.
     IndexScan {
         /// The table.
         table: TableRef,
@@ -143,6 +172,28 @@ pub enum PhysicalPlan {
         lo: Option<KeyBound>,
         /// The high end, or unbounded.
         hi: Option<KeyBound>,
+        /// Leaves out the nulls of the first column that no end has a value
+        /// for.
+        not_null: bool,
+        /// From the last row to the first.
+        backward: bool,
+        /// The columns produced, by ordinal in the table.
+        projection: Vec<usize>,
+        /// Rows kept, over the table's columns.
+        filter: Option<Expr>,
+    },
+    /// The rows whose first index columns equal one of several keys, each row
+    /// once, in the index's order.
+    IndexProbe {
+        /// The table.
+        table: TableRef,
+        /// The index.
+        index: IndexRef,
+        /// What a prefix of the index's columns is to equal. The keys are
+        /// all combinations; a null equals nothing.
+        key: Vec<KeyPart>,
+        /// From the last row to the first.
+        backward: bool,
         /// The columns produced, by ordinal in the table.
         projection: Vec<usize>,
         /// Rows kept, over the table's columns.
@@ -158,6 +209,16 @@ pub enum PhysicalPlan {
         projection: Vec<usize>,
         /// Kept only if true, over the table's columns.
         filter: Option<Expr>,
+    },
+    /// The rows of a scan of a whole table; or, once the join above knows that
+    /// it wants a few keys, only those with them, found by an index.
+    Keyed {
+        /// The scan, a [`PhysicalPlan::SeqScan`].
+        input: Box<PhysicalPlan>,
+        /// The index.
+        index: IndexRef,
+        /// It finds one row at most by each of the join's keys.
+        one: bool,
     },
     /// Rows where the predicate is true.
     Filter {
