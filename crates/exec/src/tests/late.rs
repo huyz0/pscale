@@ -1,6 +1,8 @@
 //! Rows walked for a filter first and for the other columns once it kept them ([`Late`]) are
 //! those that a [`Block`] of every column gives.
 
+use std::cell::Cell;
+
 use super::row::Encoded;
 use crate::batch::Column;
 use crate::ops::RowCursor;
@@ -13,16 +15,18 @@ fn columns(schema: &[Field]) -> Vec<Column> {
     schema.iter().map(one).collect()
 }
 
-/// Rows that lie in memory, lent up to `.1` at once.
-struct Lending(Vec<Vec<u8>>, usize, usize);
+/// Rows that lie in memory, lent up to `.1` at once, but for every third batch.
+struct Lending(Vec<Vec<u8>>, usize, usize, Cell<usize>);
 
 impl RowCursor for Lending {
     fn next_row(&mut self) -> crate::error::Result<Option<&[u8]>> {
-        unreachable!("it lends")
+        self.2 += 1;
+        Ok(self.0.get(self.2 - 1).map(Vec::as_slice))
     }
 
     fn lends(&self) -> bool {
-        true
+        self.3.set(self.3.get() + 1);
+        !self.3.get().is_multiple_of(3)
     }
 
     fn rows<'a>(&'a mut self, max: usize, rows: &mut Vec<&'a [u8]>) -> crate::error::Result<()> {
@@ -74,7 +78,12 @@ fn the_rows_a_filter_keeps_are_whole() {
         let lie: Vec<&[u8]> = rows.iter().map(Vec::as_slice).collect();
         let mut cursor: Box<dyn RowCursor> = match rng.chance(2) {
             true => Box::new(Encoded(rows.clone(), 0)),
-            false => Box::new(Lending(rows.clone(), 1 + rng.below(99) as usize, 0)),
+            false => Box::new(Lending(
+                rows.clone(),
+                1 + rng.below(99) as usize,
+                0,
+                Cell::new(0),
+            )),
         };
         let mut gathered = Gathered::default();
         let mut block = Block::new(&schema, &wanted);

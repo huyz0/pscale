@@ -136,6 +136,11 @@ impl Chunk {
         self.at == At::Middle
     }
 
+    /// Whether the scan was broken off early, as others waited: a few rows, with more after them.
+    pub fn is_short(&self) -> bool {
+        self.more() && self.len() < CHUNK_ROWS / 4 && self.bytes() < CHUNK_BYTES / 4
+    }
+
     /// Bytes it keeps: its rows with the whole pages some lie in, and the rows on their way here
     /// from another node.
     pub fn held(&self) -> usize {

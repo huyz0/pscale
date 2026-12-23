@@ -81,6 +81,21 @@ fn bench(c: &mut Criterion) {
     g.bench_function("scan_visibility_per_row", |b| b.iter(&mut scan));
     g.finish();
 
+    // Counters: few keys, each with every version since the last fold.
+    let mut hot = Memtable::new();
+    for v in 1..=10_000 {
+        for i in 0..10 {
+            hot.apply(&key(i), Timestamp::from_parts(v, 0), Some(&[1; 100]))
+                .unwrap();
+        }
+    }
+    c.bench_function("memtable/scan_10_hot_keys", |b| {
+        b.iter(|| {
+            let all = hot.scan(Unbounded, Unbounded, Timestamp::from_parts(10_000, 0));
+            black_box(all.map(|(_, v)| v.len()).sum::<usize>())
+        })
+    });
+
     // 100 rows of one commit: neighbours, spread out, and new ones behind the last.
     let mut g = c.benchmark_group("memtable/commit_100_rows");
     for (name, from, step) in [

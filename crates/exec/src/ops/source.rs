@@ -13,7 +13,8 @@ pub trait RowCursor {
     /// portal's. It goes on after the last row it gave.
     fn rest(&mut self) {}
 
-    /// Whether [`RowCursor::rows`] gives many rows at once from where they lie.
+    /// Whether [`RowCursor::rows`] gives many rows at once from where they lie; asked before each
+    /// batch.
     fn lends(&self) -> bool {
         false
     }

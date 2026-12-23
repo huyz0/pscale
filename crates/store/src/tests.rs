@@ -40,6 +40,24 @@ fn a_chunk_is_full_at_its_last_row_or_byte() {
     assert!(!c.push(b"k", &vec![0; CHUNK_BYTES - 1]));
 }
 
+/// Few rows with more after them: others waited. Not so a short scan's, or a few large rows.
+#[test]
+fn a_chunk_broken_off_early_is_short() {
+    let filled = |rows: usize, bytes: usize, more: bool| {
+        let mut c = Chunk::new();
+        (0..rows).for_each(|_| {
+            c.push(b"k", &vec![0; bytes - 1]);
+        });
+        c.finish(more);
+        c.is_short()
+    };
+    assert!(filled(32, 100, true));
+    assert!(!filled(32, 100, false));
+    assert!(!filled(CHUNK_ROWS / 4, 1, true) && filled(CHUNK_ROWS / 4 - 1, 1, true));
+    assert!(!filled(4, CHUNK_BYTES / 16, true) && filled(4, CHUNK_BYTES / 16 - 1, true));
+    assert!(!Chunk::new().is_short());
+}
+
 /// Long values stay in their pages until the scan rests; short ones and keys are copied at once.
 #[test]
 fn a_chunk_lends_long_values_and_lets_go_of_them() {

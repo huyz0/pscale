@@ -296,8 +296,10 @@ impl RowCursor for Rows {
         Ok(self.0.advance()?.map(|i| self.0.chunk.row(i).1))
     }
 
+    /// Not while others wait for the store: its chunks are a few rows then, and a batch is made
+    /// of several.
     fn lends(&self) -> bool {
-        true
+        !self.0.chunk.is_short()
     }
 
     fn rows<'a>(&'a mut self, max: usize, rows: &mut Vec<&'a [u8]>) -> Result<()> {

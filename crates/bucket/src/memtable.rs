@@ -358,12 +358,12 @@ impl<'a> Iterator for ScanVersions<'a> {
     fn next(&mut self) -> Option<Entry<'a>> {
         let (key, chain) = self.range.next()?;
         if let Some(ahead) = &mut self.ahead {
-            ahead.next().into_iter().for_each(|(k, c)| ask(k, c));
+            ahead.next().into_iter().for_each(ask_newest);
         } else {
             self.given += 1;
             if self.given == SHORT_SCAN {
                 let ahead = self.ahead.insert(self.range.clone());
-                ahead.take(AHEAD).for_each(|(k, c)| ask(k, c));
+                ahead.take(AHEAD).for_each(ask_newest);
             }
         }
         Some(Entry {
@@ -377,10 +377,20 @@ impl<'a> Iterator for ScanVersions<'a> {
 /// Asks for the memory of a key and its versions' values.
 fn ask(key: &[u8], chain: &Chain) {
     prefetch(key.first());
-    for value in chain.iter().filter_map(|v| v.value.as_deref()) {
-        for line in value.chunks(64).take(LINES) {
-            prefetch(line.first());
-        }
+    chain.iter().for_each(ask_value);
+}
+
+/// Asks for a key and its newest value, the one a scan nearly always reads: a key may have
+/// thousands of others.
+fn ask_newest((key, chain): (&Box<[u8]>, &Chain)) {
+    prefetch(key.first());
+    chain.last().into_iter().for_each(ask_value);
+}
+
+fn ask_value(version: &Version) {
+    let value = version.value.as_deref().unwrap_or_default();
+    for line in value.chunks(64).take(LINES) {
+        prefetch(line.first());
     }
 }
 
