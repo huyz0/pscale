@@ -43,10 +43,12 @@ impl Locked<'_> {
     fn post(&mut self, member: &Member) {
         let out = std::mem::take(&mut self.io.out);
         let said = std::mem::take(&mut self.said);
+        let asked = std::mem::take(&mut self.asked);
         let asks = !self.io.asks.is_empty();
         self.state = None;
         member.send(&out);
         member.tell(&said);
+        asked.iter().for_each(|(part, m)| part.vote(*m));
         if asks {
             member.asked.notify_one();
         }

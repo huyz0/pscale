@@ -6,11 +6,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use pscale_clock::Timestamp;
-use pscale_txn::{
-    Branch, Current, Engine, Insert, Known, LockMode, Memory, Step, TxnError, TxnId, View,
-};
+use pscale_txn::{Current, Engine, Insert, Known, LockMode, Memory, Step, TxnError, TxnId, View};
 use tokio::runtime::{Handle, RuntimeFlavor};
 
+use crate::carry::Others;
 use crate::chunk::fill;
 use crate::merge::is_known;
 use crate::part::{Across, Tell};
@@ -420,24 +419,15 @@ impl Txn {
         self.open.swap(false, Ordering::Relaxed)
     }
 
-    /// [`Txn::commit`] with `others`, the parts of other groups in the database.
-    pub(crate) async fn commit_with(
-        &self,
-        db: u64,
-        others: Vec<(Branch, u64)>,
-    ) -> Result<Ended, StoreError> {
-        self.commit_here(Some((db, others)).filter(|(_, o)| !o.is_empty()))
-            .await
-    }
-
-    /// `COMMIT` here. The engine ends the transaction, whatever the answer.
+    /// `COMMIT` here, with the parts of other groups if there are any. The engine ends the
+    /// transaction, whatever the answer.
     ///
     /// Two may change the catalog's version row at once; the later commit waits for the outcome of the
     /// earlier, if that is not known yet. Another may be in doubt by the time that one is not, so whether
     /// to wait is asked in the same hold of the lock that commits.
     pub(crate) async fn commit_here(
         &self,
-        mut others: Option<(u64, Vec<(Branch, u64)>)>,
+        mut others: Option<Others>,
     ) -> Result<Ended, StoreError> {
         if !self.is_open() {
             return Err(StoreError::Txn(TxnError::NoSuchTxn));

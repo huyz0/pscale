@@ -13,6 +13,7 @@ use crate::StoreError;
 use crate::carry::Said;
 use crate::disk::StagedDisk;
 use crate::keys::Keys;
+use crate::part::Remote;
 use crate::waiter::Waiter;
 
 /// What the node asked of its runtime. A sole voter sends nothing and asks for no config record.
@@ -221,6 +222,8 @@ pub(crate) struct State {
     /// What the groups here have to say to those that other nodes lead.
     /// Each with that node, if this one has a voter of the group and knows its leader.
     pub(crate) said: Vec<(Option<NodeId>, Said)>,
+    /// Questions to prepare that go to a part along with its last write.
+    pub(crate) asked: Vec<(Arc<Remote>, pscale_txn::Message)>,
     /// There are other nodes.
     pub(crate) linked: bool,
     /// The transactions of spread databases begun by sessions here.
@@ -253,6 +256,7 @@ impl State {
             io: Events::default(),
             groups,
             said: Vec::new(),
+            asked: Vec::new(),
             linked,
             named: 0,
             session: None,

@@ -5,11 +5,11 @@ use std::pin::pin;
 
 use bytes::Bytes;
 use pscale_txn::wire::Wire;
-use pscale_txn::{SPREAD, TxnError};
+use pscale_txn::{SPREAD, Say, TxnError};
 
 use super::hosted::Hosted;
 use super::remote::Pipe;
-use super::said::{Head, Message, Op, Opening, PART, Point, Rows, ScanOf, Tell, put_some};
+use super::said::{Head, Message, Op, Opening, PART, Point, Rows, ScanOf, Tell, apart, put_some};
 use crate::store::Store;
 use crate::{Chunk, Ended, StoreError};
 
@@ -63,12 +63,16 @@ impl Store {
         };
         let mut waiting = VecDeque::new();
         loop {
-            let next = match waiting.pop_front() {
-                Some(m) => Some(m),
-                None => pipe.recv().await,
-            };
-            let Some(m) = next else {
-                return;
+            let m = match waiting.pop_front() {
+                Some(m) => m,
+                None => {
+                    let Some(m) = pipe.recv().await else {
+                        return;
+                    };
+                    let (m, next) = apart(m);
+                    waiting.extend(next);
+                    m
+                }
             };
             match Message::decode(&m) {
                 Some(Message::Tell(t)) => served.tell(t),
@@ -76,6 +80,13 @@ impl Store {
                 Some(Message::Ask(_, _, op)) if !op.is_of(of) => return,
                 Some(Message::Post(_, _, rows)) if !rows.are_of(of.0) => return,
                 Some(Message::Post(now, view, rows)) => served.posted((now, view), &rows).await,
+                Some(Message::Vote(m)) => {
+                    let asks = matches!(m.say, Say::Prepare(_));
+                    if m.to != served.part.branch() || !asks {
+                        return;
+                    }
+                    served.part.hear(m);
+                }
                 Some(Message::Ask(n, now, op)) => {
                     let mut body = Vec::new();
                     let Some(done) = served
@@ -173,7 +184,8 @@ impl Served {
                 biased;
                 r = &mut run => return Some(Some(r)),
                 m = pipe.recv() => {
-                    let m = m?;
+                    let (m, next) = apart(m?);
+                    let len = m.len() + next.as_ref().map_or(0, Bytes::len);
                     match Message::decode(&m) {
                         Some(Message::Tell(Tell::Cancel(c))) if c == n => return Some(None),
                         Some(Message::Tell(Tell::Cancel(c))) => {
@@ -183,10 +195,11 @@ impl Served {
                             });
                         }
                         Some(_) if waiting.len() < WAITING
-                            && m.len() + waiting.iter().map(Bytes::len).sum::<usize>()
+                            && len + waiting.iter().map(Bytes::len).sum::<usize>()
                                 <= WAITING_BYTES =>
                         {
                             waiting.push_back(m);
+                            waiting.extend(next);
                         }
                         _ => return None,
                     }
@@ -300,7 +313,7 @@ fn put_row(v: Option<&[u8]>, out: &mut Vec<u8>) {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use pscale_txn::{Isolation, TxnName, View};
+    use pscale_txn::{Branch, Isolation, TxnName, View};
 
     use super::*;
     use crate::part::{Later, Opening};
@@ -320,15 +333,10 @@ mod tests {
         }
     }
 
-    /// How many answers a part of `db` gives to the reads of `keys`, its opening's among them.
-    fn answers(db: u64, keys: &[&[u8]]) -> usize {
-        let settings = Settings {
-            clock_error: Some(std::time::Duration::from_millis(1)),
-            ..Settings::default()
-        };
-        let store = common::open_with(&common::Disk::default(), settings);
-        let how = Opening {
-            group: store.group_id(),
+    /// The part of `db` in the store's group.
+    fn opening(group: pscale_txlog::GroupId, db: u64) -> Opening {
+        Opening {
+            group,
             name: TxnName {
                 node: 1,
                 start: 1,
@@ -340,21 +348,34 @@ mod tests {
             limits: Limits::default(),
             saves: vec![],
             pins: vec![],
+        }
+    }
+
+    fn read(n: usize, key: &[u8]) -> Bytes {
+        let now = Point::from(View::at(Default::default(), 0, false));
+        Message::Ask(n as u64, now, Op::Latest(key)).encode().into()
+    }
+
+    /// How many answers a part of `db` gives to the reads of `keys`, its opening's among them.
+    fn answers(db: u64, keys: &[&[u8]]) -> usize {
+        let asked = keys.iter().enumerate();
+        heard(db, asked.map(|(n, k)| read(n + 1, k)).collect()).len()
+    }
+
+    /// What it answers when it hears `said`.
+    fn heard(db: u64, said: VecDeque<Bytes>) -> Vec<Vec<u8>> {
+        let settings = Settings {
+            clock_error: Some(std::time::Duration::from_millis(1)),
+            ..Settings::default()
         };
+        let store = common::open_with(&common::Disk::default(), settings);
+        let how = opening(store.group_id(), db);
         let mut first = vec![PART];
         how.put(&mut first);
-        let now = Point::from(View::at(Default::default(), 0, false));
-        let ask = |(n, key): (usize, &&[u8])| {
-            Message::Ask(n as u64 + 1, now, Op::Latest(key))
-                .encode()
-                .into()
-        };
-        let asked = keys.iter().enumerate().map(ask).collect();
         let answers = Arc::<Mutex<Vec<_>>>::default();
-        let pipe = Says(Mutex::new(asked), Arc::clone(&answers));
+        let pipe = Says(Mutex::new(said), Arc::clone(&answers));
         common::run(store.serve_part(first.into(), pipe));
-        let answers = answers.lock().unwrap();
-        answers.len()
+        std::mem::take(&mut *answers.lock().unwrap())
     }
 
     #[test]
@@ -365,5 +386,27 @@ mod tests {
         assert_eq!(answers(SPREAD | 9, &[&ours, &theirs, &ours]), 2);
         // One that lies in one group has no parts.
         assert_eq!(answers(9, &[&of(9)]), 0);
+    }
+
+    #[test]
+    fn a_part_is_asked_to_prepare_only_by_its_own_name() {
+        let db = SPREAD | 9;
+        let key = [&db.to_be_bytes()[..], b"a"].concat();
+        let opened = heard(db, VecDeque::new());
+        let mut b = &opened[0][..];
+        let branch = Head::take(&mut b).and_then(|_| Branch::take(&mut b));
+        let to = branch.unwrap();
+        let mut other = to;
+        other.term += 1;
+        for (to, say, answers) in [
+            (to, Say::Prepare(0), 2),
+            (other, Say::Prepare(0), 1),
+            (to, Say::Abort, 1),
+        ] {
+            let from = Branch { group: 77, ..to };
+            let vote = Message::Vote(pscale_txn::Message { to, from, db, say });
+            let said = [vote.encode().into(), read(1, &key)];
+            assert_eq!(heard(db, said.into()).len(), answers, "{say:?}");
+        }
     }
 }

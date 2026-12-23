@@ -211,6 +211,13 @@ impl Store {
         Ok(())
     }
 
+    /// The same that came another way.
+    pub(crate) fn heard(&self, m: pscale_txn::Message) {
+        if let Some(member) = &self.all.member {
+            self.hear(member, &Said::Commit(m));
+        }
+    }
+
     /// Takes a word of another group's leader.
     fn hear(&self, member: &Member, said: &Said) {
         let mut g = self.lock();

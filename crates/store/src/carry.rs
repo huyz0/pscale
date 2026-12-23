@@ -2,14 +2,17 @@
 //! their search for deadlocks (OQ-68): at once between two that this node leads, else by the nodes'
 //! links.
 
+use std::sync::Arc;
+
 use pscale_raft::NodeId;
 use pscale_txlog::GroupId;
 use pscale_txn::wire::Wire;
-use pscale_txn::{Message, Place, Probe, Say, TxnError, TxnId};
+use pscale_txn::{Branch, Message, Place, Probe, Say, TxnError, TxnId};
 
 use crate::StoreError;
 use crate::group::State;
 use crate::member::Member;
+use crate::part::Remote;
 use crate::store::Store;
 
 /// The first byte of a message to other groups; one of the log begins with its format, a small
@@ -131,6 +134,30 @@ impl State {
             self.settle(at);
         }
         heard
+    }
+}
+
+/// The parts of a transaction in other groups than the one that decides.
+#[derive(Debug)]
+pub(crate) struct Others {
+    pub db: u64,
+    /// Their names, and how many writes were posted to each.
+    pub parts: Vec<(Branch, u64)>,
+    /// Those whose last write did not go yet.
+    pub held: Vec<Arc<Remote>>,
+}
+
+impl State {
+    /// The question to `part` whether it prepares, if there is one to go, takes the part's last write
+    /// along. Else that write is of no more use: the transaction is over.
+    pub(crate) fn ask_along(&mut self, part: Arc<Remote>) {
+        let to = part.branch().map(|(b, _)| b);
+        let is_it = |said: &Said| matches!(said, Said::Commit(m) if Some(m.to) == to && matches!(m.say, Say::Prepare(_)));
+        if let Some(at) = self.said.iter().position(|(_, s)| is_it(s))
+            && let (_, Said::Commit(m)) = self.said.remove(at)
+        {
+            self.asked.push((part, m));
+        }
     }
 }
 

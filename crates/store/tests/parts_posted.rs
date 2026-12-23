@@ -7,6 +7,9 @@ mod cluster;
 mod common;
 mod spanning;
 
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::Duration;
+
 use cluster::World;
 use common::run;
 use pscale_raft::NodeId;
@@ -87,7 +90,7 @@ fn a_write_of_a_locked_row_is_not_waited_for() {
             let old = w.until(at.read(view, &k, |r| r == Some(&v[..]))).await;
             assert!(!old.unwrap());
             assert_eq!(w.until(read(&t, &k)).await, Ok(Some(v.to_vec())));
-            // One that the commit may overtake.
+            // One that goes with the commit.
             let view = t.view().unwrap();
             assert!(w.until(look(&at, view, &k, Some(MODE))).await.is_some());
             let last = [&v[..], b"!"].concat();
@@ -97,6 +100,176 @@ fn a_write_of_a_locked_row_is_not_waited_for() {
             );
             assert_eq!(w.until(t.commit()).await, Ok(Ended::Committed));
             assert_eq!(seen(&mut w, leaders[0], &k).await, Some(last));
+        }
+    });
+}
+
+/// The last write goes with what is said next: the question to prepare, or the commit if no other group
+/// wrote.
+#[test]
+fn a_last_write_goes_with_the_commit() {
+    run(async {
+        let (mut w, leaders) = apart(3);
+        let k = key(2, "k");
+        put(&mut w, leaders[0], &k, b"0").await;
+        let sent = |w: &World| {
+            let n = w.net.lock().unwrap();
+            (n.pipes.sent.load(Relaxed), n.across)
+        };
+        // One way, and back if the other group ends the transaction itself; yes, commit and
+        // acknowledged otherwise.
+        for (home, costs, v) in [(true, (1, 3), b"1"), (false, (2, 0), b"2")] {
+            let t = begin(&w, leaders[0], ReadCommitted);
+            if home {
+                let h = t.at(1).await.unwrap();
+                w.until(h.write(&key(1, "h"), Some(v))).await.unwrap();
+            }
+            let at = w.until(t.at(2)).await.unwrap();
+            let view = t.view().unwrap();
+            w.until(look(&at, view, &k, Some(MODE))).await;
+            let before = sent(&w);
+            assert_eq!(writes(&mut w, &at, view, &update(&k, v)).await, (2, false));
+            assert_eq!(sent(&w), before);
+            assert_eq!(w.until(t.commit()).await, Ok(Ended::Committed));
+            w.run(Duration::from_millis(400));
+            let now = sent(&w);
+            assert_eq!((now.0 - before.0, now.1 - before.1), costs);
+            assert_eq!(seen(&mut w, leaders[0], &k).await, Some(v.to_vec()));
+        }
+        // A larger one need not be kept here.
+        let t = begin(&w, leaders[0], ReadCommitted);
+        let at = w.until(t.at(2)).await.unwrap();
+        let view = t.view().unwrap();
+        w.until(look(&at, view, &k, Some(MODE))).await;
+        let before = sent(&w).0;
+        let large = update(&k, &[7; 5 << 10]);
+        assert_eq!(writes(&mut w, &at, view, &large).await, (2, false));
+        assert_eq!(sent(&w).0, before + 1);
+        // One that is not to be is not sent at all.
+        let view = t.view().unwrap();
+        w.until(look(&at, view, &k, Some(MODE))).await;
+        assert_eq!(
+            writes(&mut w, &at, view, &update(&k, b"3")).await,
+            (2, false)
+        );
+        t.rollback();
+        w.run(Duration::from_millis(20));
+        assert_eq!(seen(&mut w, leaders[0], &k).await, Some(b"2".to_vec()));
+    });
+}
+
+/// Every part has its own, whichever group ends the transaction.
+#[test]
+fn each_part_s_last_write_goes_with_its_commit() {
+    run(async {
+        let (mut w, leaders) = apart(3);
+        let rows = [key(2, "k"), key(3, "k")];
+        for (home, held, v) in [(true, 2, b"1"), (true, 1, b"2"), (false, 2, b"3")] {
+            for g in [2, 3] {
+                let k = rows[g as usize - 2].clone();
+                let t = begin(&w, leaders[0], ReadCommitted);
+                let put = async {
+                    t.view().unwrap();
+                    t.at(g).await.unwrap().write(&k, Some(b"0")).await.unwrap();
+                    t.commit().await
+                };
+                assert_eq!(w.until(put).await, Ok(Ended::Committed));
+            }
+            let t = begin(&w, leaders[0], ReadCommitted);
+            if home {
+                let h = t.at(1).await.unwrap();
+                w.until(h.write(&key(1, "h"), Some(v))).await.unwrap();
+            }
+            for (g, k) in [(2, &rows[0]), (3, &rows[1])] {
+                let at = w.until(t.at(g)).await.unwrap();
+                let (view, table) = (t.view().unwrap(), key(g, "a table"));
+                let row = Some((view, &k[..], Some(MODE)));
+                let look = at.lock_newest((&table, LockMode::Share), row);
+                assert!(w.until(look).await.unwrap().1.is_some());
+                if g + held > 3 {
+                    assert_eq!(writes(&mut w, &at, view, &update(k, v)).await, (2, false));
+                } else {
+                    // One that is waited for: nothing goes with this part's question.
+                    w.until(at.write(k, Some(v))).await.unwrap();
+                }
+            }
+            let (sent, since) = (w.net.lock().unwrap().pipes.sent.load(Relaxed), w.time.ms());
+            assert_eq!(w.until(t.commit()).await, Ok(Ended::Committed));
+            // Nothing had to be asked again.
+            assert!(w.time.ms() - since < 400, "{}", w.time.ms() - since);
+            if home {
+                assert_eq!(w.net.lock().unwrap().pipes.sent.load(Relaxed), sent + held);
+            }
+            let t = begin(&w, leaders[0], ReadCommitted);
+            for (g, k) in [(2, &rows[0]), (3, &rows[1])] {
+                let at = w.until(t.at(g)).await.unwrap();
+                let view = t.view().unwrap();
+                let row = w.until(at.read(view, k, |v| v.map(<[u8]>::to_vec))).await;
+                assert_eq!(row, Ok(Some(v.to_vec())), "{home} {held} {g}");
+            }
+        }
+    });
+}
+
+/// What comes in one message while the part waits for a lock is done after that, all of it.
+#[test]
+fn a_write_and_a_read_may_come_while_the_part_waits() {
+    run(async {
+        let (mut w, leaders) = apart(3);
+        let (k, lock) = (key(2, "k"), key(2, "lock"));
+        put(&mut w, leaders[0], &k, b"0").await;
+        let holder = begin(&w, leaders[0], ReadCommitted);
+        let held = async {
+            let at = holder.at(2).await?;
+            at.lock_object(&lock, LockMode::Update).await
+        };
+        w.until(held).await.unwrap();
+        let t = begin(&w, leaders[0], ReadCommitted);
+        let at = w.until(t.at(2)).await.unwrap();
+        let view = t.view().unwrap();
+        w.until(look(&at, view, &k, Some(MODE))).await;
+        let later = async |ms| {
+            for _ in 0..ms {
+                tokio::task::yield_now().await;
+            }
+        };
+        let writes = async {
+            later(50).await;
+            assert_eq!(at.run_rows(view, &update(&k, b"1"), 0).await, (2, Ok(())));
+            read(&t, &k).await
+        };
+        let ends = async {
+            later(200).await;
+            holder.commit().await
+        };
+        let all = async { tokio::join!(at.lock_object(&lock, LockMode::Update), writes, ends) };
+        let (locked, row, ended) = w.until(all).await;
+        assert_eq!((locked, ended), (Ok(()), Ok(Ended::Committed)));
+        assert_eq!(row, Ok(Some(b"1".to_vec())));
+    });
+}
+
+/// A write too large to go with the question may come after it: the part waits for it.
+#[test]
+fn a_question_may_overtake_a_write() {
+    run(async {
+        let (mut w, leaders) = apart(3);
+        let k = key(2, "k");
+        put(&mut w, leaders[0], &k, b"0").await;
+        for n in 0..10 {
+            let t = begin(&w, leaders[0], ReadCommitted);
+            let h = t.at(1).await.unwrap();
+            w.until(h.write(&key(1, "h"), Some(&[n]))).await.unwrap();
+            let at = w.until(t.at(2)).await.unwrap();
+            let view = t.view().unwrap();
+            w.until(look(&at, view, &k, Some(MODE))).await;
+            // From now on the pipes are slower than the links.
+            w.net.lock().unwrap().pipes.slower.store(100, Relaxed);
+            let large = update(&k, &[n; 5 << 10]);
+            assert_eq!(writes(&mut w, &at, view, &large).await, (2, false));
+            assert_eq!(w.until(t.commit()).await, Ok(Ended::Committed));
+            w.net.lock().unwrap().pipes.slower.store(0, Relaxed);
+            assert_eq!(seen(&mut w, leaders[0], &k).await, Some(vec![n; 5 << 10]));
         }
     });
 }

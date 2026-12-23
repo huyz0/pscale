@@ -2,7 +2,7 @@
 //! and commits that name each group once.
 
 use super::*;
-use pscale_txn::SPREAD;
+use pscale_txn::{RowOp, RowOps, SPREAD};
 
 const DB: u64 = SPREAD | 9;
 
@@ -115,4 +115,27 @@ fn a_commit_names_other_groups_once_each() {
     let most: Vec<u64> = (3..2 + MAX_GROUPS as u64).collect();
     assert!(commit(&most));
     assert!(!commit(&[&most[..], &[1]].concat()));
+}
+
+#[test]
+fn two_messages_travel_as_one() {
+    let (tell, cancel) = (
+        Message::Tell(Tell::Fail).encode(),
+        Message::Tell(Tell::Cancel(7)).encode(),
+    );
+    let (first, second) = apart(both(&tell, &cancel).into());
+    assert_eq!(
+        (&first[..], second.as_deref()),
+        (&tell[..], Some(&cancel[..]))
+    );
+    // One alone, and what says that more is coming than there is.
+    assert_eq!(apart(tell.clone().into()), (tell.clone().into(), None));
+    let mut short = both(&tell, b"");
+    assert_eq!(
+        apart(short.clone().into()),
+        (tell.into(), Some(Bytes::new()))
+    );
+    short.pop();
+    assert!(Message::decode(&apart(short.into()).0).is_none());
+    assert!(Message::decode(&apart(vec![BOTH, 0].into()).0).is_none());
 }
