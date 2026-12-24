@@ -12,7 +12,7 @@ use pscale_clock::Timestamp;
 use crate::{CommitRecord, Engine};
 
 pub(crate) use prepare::is_marked;
-pub use prepare::{Branch, MAX_GROUPS, MovedRow, Outcome, Prepare};
+pub use prepare::{Branch, MAX_GROUPS, MovedRow, Outcome, Prepare, Serial};
 
 const DELETE: u32 = u32::MAX;
 

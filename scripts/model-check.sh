@@ -200,6 +200,16 @@ mutant GroupDeadlock GroupDeadlock.cfg OneVictim Grants FALSE
 derive GroupDeadlockEnds.cfg "$work/ends.cfg" Yields FALSE
 tlc GroupDeadlock "$work/ends.cfg" violated:property GroupDeadlock-Yields=FALSE
 
+# SERIALIZABLE in a spread database (OQ-79): two transactions and a lost leader,
+# and three transactions.
+tlc SerialPrepare model/SerialPrepare.cfg ok SerialPrepare
+tlc SerialPrepare model/SerialPrepareThree.cfg ok SerialPrepareThree
+for rule in ReadersWait Validates InDoubt Holds AsksReaders LogsReads; do
+  mutant SerialPrepare SerialPrepare.cfg Serial "$rule" FALSE
+done
+mutant SerialPrepare SerialPrepare.cfg OneCommits OlderWaits FALSE
+mutant SerialPrepare SerialPrepare.cfg NoneStuck YoungerFails FALSE
+
 # The plan cache and prepared statements against concurrent DDL (OQ-52): two
 # sessions, two tables, three DDL commits.
 tlc PlanCache model/PlanCache.cfg ok PlanCache

@@ -384,7 +384,7 @@ before shuffle joins paid off, and pscale's columnar replica is already a later 
 |---|---|---|---|
 | read-only, not serializable | the anchor group's zone replica in the client's AZ | each group's zone replica in that AZ, so rows never cross AZs and leaders stay free for writes | chosen once by the root: its clock's latest time, never an HLC, so it is above every commit already acknowledged or seen (the commit wait guarantees that, OQ-65); registered with every group by ReadIndex(t) (zone-replicas.md §4.2) |
 | inside a read-write transaction | the coordinator (§4.3) | the leaders, which hold the transaction's intents and locks | the transaction's own |
-| serializable, read-only included | the coordinator | the leaders, which hold the timestamp caches serializable needs (OQ-22) | the transaction's own |
+| serializable, read-only included | the coordinator | the leaders, which remember what a serializable transaction read (OQ-79) | the transaction's own |
 
 **Large cold scans** mostly read SST blocks, which any node can fetch from S3. A later option
 lets the root split one bucket's scan by SST key range across several nodes in the AZ, at a

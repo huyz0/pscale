@@ -100,6 +100,7 @@ mod read;
 mod row;
 mod rows;
 mod scan;
+mod serial;
 mod settle;
 mod shared;
 mod snapshot;
@@ -115,6 +116,7 @@ pub use prepared::{Parts as TxnParts, Standing};
 pub use read::LatestReader;
 pub use row::{Current, Insert};
 pub use rows::{RowOp, RowOps, RowsStop};
+pub use serial::Stake;
 pub use settle::{SPREAD, is_spread};
 pub use shared::Count;
 pub use view::View;
@@ -210,7 +212,8 @@ impl Engine {
         self.now
     }
 
-    pub(crate) fn participant_timeout(&self) -> std::time::Duration {
+    /// [`Settings::participant_timeout`].
+    pub fn participant_timeout(&self) -> std::time::Duration {
         self.settings.participant_timeout
     }
 
@@ -223,13 +226,6 @@ impl Engine {
     pub(crate) fn is_active(&self, id: TxnId) -> bool {
         let txn = self.txns.get(&id);
         txn.is_some_and(|t| matches!(t.state, State::Active))
-    }
-
-    /// Whether `id` is open, has not failed, and wrote and locked nothing.
-    pub(crate) fn holds_nothing(&self, id: TxnId) -> bool {
-        let txn = self.txns.get(&id);
-        txn.filter(|t| matches!(t.state, State::Active))
-            .is_some_and(|t| t.touched.is_empty())
     }
 
     /// How many keys open transactions lock, wait for or write, for tests and metrics.
@@ -376,18 +372,15 @@ impl Engine {
             return Ok(s);
         }
         let opts = self.txns[&id].opts;
-        // A serializable one has no other parts, and SSI counts on this group's clock.
-        let across = self.is_bounded() && opts.isolation != Isolation::Serializable;
+        let across = self.is_bounded();
         let s = match opts.spread.filter(|_| across) {
             Some(db) => self.newest_snapshot(id, db),
             None => self.hlc.now(&now),
         };
-        let txn = &self.txns[&id];
-        let (iso, ro) = (txn.opts.isolation, txn.opts.read_only);
         // RC re-takes its snapshot per statement; SSI never tracks it.
-        if iso == Isolation::Serializable
+        if self.is_ssi(id)
             && !self.ssi.is_tracked(id)
-            && self.ssi.register(id, s, ro).is_err()
+            && self.ssi.register(id, s, opts.read_only).is_err()
         {
             return Err(self.fail(id, TxnError::OutOfPredicateLocks));
         }
@@ -395,10 +388,10 @@ impl Engine {
         Ok(s)
     }
 
-    fn is_serializable(&self, id: TxnId) -> bool {
-        self.txns
-            .get(&id)
-            .is_some_and(|t| t.opts.isolation == Isolation::Serializable)
+    /// Whether SSI tracks `id`. In a spread database [`Engine::remembers`] is for that level.
+    fn is_ssi(&self, id: TxnId) -> bool {
+        let opts = self.txns.get(&id).map(|t| &t.opts);
+        opts.is_some_and(|o| o.isolation == Isolation::Serializable && o.spread.is_none())
     }
 
     /// Marks `id` failed and returns `err`. With no savepoint the whole
@@ -421,6 +414,7 @@ impl Engine {
             let txn = self.txns.get_mut(&id).expect("failed above");
             txn.writes = WriteSet::default();
             txn.moves.clear();
+            txn.reads = None;
             txn.lock_bytes = 0;
             self.recharge(id);
             self.ssi.abort(id);

@@ -57,7 +57,10 @@ impl Engine {
             if let Some(w) = self.committing_below(self.writers(key), ts) {
                 return Ok(self.wait_for_commit(id, w));
             }
-            if self.is_serializable(id) {
+            if self.remembers(id) {
+                self.remember(id, |r| r.point(key))?;
+            }
+            if self.is_ssi(id) {
                 if self.ssi.read_point(id, key).is_err() {
                     return Err(self.fail(id, TxnError::OutOfPredicateLocks));
                 }

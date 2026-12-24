@@ -1,5 +1,7 @@
 //! Committed versions, one chain per key, read at a timestamp.
 
+mod changes;
+
 use std::collections::{BTreeMap, BTreeSet, btree_map};
 use std::ops::{Bound, ControlFlow};
 
@@ -251,25 +253,6 @@ impl Memtable {
     /// The newest version of `key`, whatever its timestamp.
     pub fn latest(&self, key: &[u8]) -> Option<VersionRef<'_>> {
         self.keys.get(key)?.last().map(version_ref)
-    }
-
-    /// The timestamp of the oldest version of `key` newer than `ts`: the
-    /// first change a reader at `ts` did not see.
-    pub fn first_after(&self, key: &[u8], ts: Timestamp) -> Option<Timestamp> {
-        if self.newest <= ts {
-            return None;
-        }
-        let chain = self.keys.get(key)?;
-        let i = chain.partition_point(|v| v.ts <= ts);
-        chain.get(i).map(|v| v.ts)
-    }
-
-    /// The timestamp of the oldest delete of `key` at `ts` or later.
-    pub fn first_delete_from(&self, key: &[u8], ts: Timestamp) -> Option<Timestamp> {
-        let chain = self.keys.get(key)?;
-        let i = chain.partition_point(|v| v.ts < ts);
-        let gone = chain[i..].iter().find(|v| v.value.is_none())?;
-        Some(gone.ts)
     }
 
     /// Every key in `[start, end)` that has a version, with the one visible at `ts`.

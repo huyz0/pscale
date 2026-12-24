@@ -23,7 +23,7 @@ leader in another AZ.
 
 | Voter | Per AZ | Holds | Can lead |
 |---|---|---|---|
-| **Leader** | 1, in one AZ | log, memtable, lock table, intents, SSI state, timestamp cache | yes |
+| **Leader** | 1, in one AZ | log, memtable, lock table, intents, SSI state, what serializable transactions read | yes |
 | **Zone replica** | 1 in each of the other two AZs; in the leader's AZ the leader plays this role | log, a **memtable applied from the log**, and a warm block cache | yes, and fastest to take over |
 | **Log-only voter** | the remaining voter in each AZ | log only | yes, after replaying its tail into a memtable (seconds, since the tail is short) |
 
@@ -111,8 +111,7 @@ A read at timestamp *t* on a replica is safe only if the leader can never later 
 below *t* on those keys. So every replica read goes through the leader's timestamp authority:
 
 - **ReadIndex(t).** The replica sends the read timestamp it wants. Before returning its commit
-  index, the leader updates its HLC to at least *t*, and raises the timestamp-cache floor of the
-  group's buckets to *t*. Any later commit then gets a higher timestamp ([ACID](acid.md) §4.1).
+  index, the leader moves its clock to at least *t*. Any later commit then gets a higher timestamp ([ACID](acid.md) §4.1).
 - **Where *t* comes from.**
   - For a single-group database, the leader's HLC at the time of the request, returned with the
     index.

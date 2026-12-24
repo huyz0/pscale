@@ -46,6 +46,7 @@ impl Replica {
             self.spread.adopted = true;
             self.spread.looked = None;
         }
+        self.ask_held(node, host);
         let now = self.engine.time();
         let looks = (self.spread.looked).is_none_or(|at| now.since(at) >= LOOK);
         let mut which = std::mem::take(&mut self.spread.stirred);
@@ -293,5 +294,6 @@ impl Replica {
         self.spread.names.retain(|_, (_, ids)| !ids.is_empty());
         self.spread.named.retain(|id, _| engine.is_open(*id));
         self.spread.arrived.retain(|b, _| engine.is_open(b.id));
+        self.spread.held.retain(|b, _| engine.is_open(b.id));
     }
 }

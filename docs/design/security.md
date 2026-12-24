@@ -201,7 +201,7 @@ bound: (sst_id, offset) already names one place, and an index or filter partitio
 - **Cluster-global names:** Postgres has namespaces that are not key-prefixed. Each is scoped:
   backend PIDs and `pg_terminate_backend`/`pg_cancel_backend`, `pg_stat_activity`, `pg_locks`,
   `pg_stat_statements`, advisory-lock keys, LISTEN channel names, `PREPARE TRANSACTION` GIDs,
-  sequence caches, timestamp caches and OID-keyed catalog caches. In the SQL, executor and
+  sequence caches, what serializable transactions read and OID-keyed catalog caches. In the SQL, executor and
   transaction crates every in-memory map is keyed by `DbScoped<K>`; a check refuses a map keyed
   by a bare OID or integer there, and these names are NFR-T3 fuzz targets.
 - **Plans and RLS:** the plan cache key includes the current role, `row_security` and whether RLS

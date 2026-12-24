@@ -31,24 +31,21 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use nodes::Nodes;
 
-/// The one thing that several groups cannot do yet: OQ-65.
-const REFUSED: specs::Refused = specs::Refused {
-    says: "SERIALIZABLE is not supported for a transaction over several groups",
+/// At SERIALIZABLE a transaction over several groups learns at `COMMIT` that it cannot go on, and which
+/// of two that is may be the other (OQ-79): some order of those that committed gives what they saw.
+const OTHERWISE: specs::Excused = specs::Excused {
     by: &[
-        ("predicate-lock-hot-tuple", 1),
-        ("project-manager", 20),
-        ("read-only-anomaly-2", 1),
-        ("read-write-unique", 1),
-        ("read-write-unique-2", 1),
+        ("project-manager", 6),
+        ("read-only-anomaly-2", 2),
         ("read-write-unique-4", 2),
-        ("receipt-report", 210),
-        ("referential-integrity", 35),
-        ("simple-write-skew", 4),
-        ("temporal-range-integrity", 20),
-        ("total-cash", 13),
-        ("two-ids", 90),
+        ("receipt-report", 66),
+        ("referential-integrity", 13),
+        ("temporal-range-integrity", 6),
+        ("total-cash", 6),
+        ("two-ids", 14),
         ("update-conflict-out", 2),
     ],
+    check: spec::orders::some_order_gives,
 };
 
 /// A server of its own, and one of its nodes.
@@ -67,11 +64,38 @@ fn sessions_answer_as_postgres_does() {
 
 #[test]
 fn the_specs_answer_as_postgres_does() {
-    specs::all_answer_as_recorded(Some(&REFUSED), start);
+    specs::all_answer_as_recorded(Some(&OTHERWISE), start);
 }
 
 #[test]
 fn the_files_answer_as_postgres_does() {
-    // Two of its statements are refused so.
-    files::all_answer_as_recorded(&[("transactions", "371\t32")], start);
+    files::all_answer_as_recorded(&[], start);
+}
+
+/// Under a lower level both of a write skew commit, and no order gives that.
+#[test]
+fn an_answer_of_no_order_is_found() {
+    let text = std::fs::read_to_string(specs::dir().join("specs/simple-write-skew.spec")).unwrap();
+    let lower = text.replace("SERIALIZABLE;", "REPEATABLE READ;");
+    assert_ne!(lower, text);
+    let (addr, _nodes) = start();
+    let some_order = |text: &str, n| {
+        let spec = spec::Spec::parse(text);
+        let (ours, left) = spec::run_and(&addr, &spec, None, spec::orders::left);
+        let lines = spec::permutations(&ours).nth(n).unwrap();
+        let ran = spec::orders::Ran {
+            which: n,
+            lines,
+            rows: &left[n],
+        };
+        spec::orders::some_order_gives(&addr, &spec, &ran)
+    };
+    // One after the other, and at the same time.
+    assert_eq!(some_order(&lower, 0), Ok(()));
+    assert!(
+        some_order(&lower, 1)
+            .unwrap_err()
+            .starts_with("no order gives")
+    );
+    assert_eq!(some_order(&text, 1), Ok(()));
 }

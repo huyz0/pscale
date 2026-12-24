@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use pscale_sim::{Clock, SimTime};
 use pscale_txlog::GroupId;
-use pscale_txn::{BeginOptions, Branch, Engine, Isolation, TxnError, TxnId, TxnName};
+use pscale_txn::{BeginOptions, Branch, Engine, Isolation, Stake, TxnError, TxnId, TxnName};
 use tokio::time::sleep;
 
 use crate::StoreError;
@@ -99,7 +99,9 @@ impl Store {
         first: impl FnOnce(&mut Engine, TxnId) -> R,
     ) -> Result<(Begun, R), StoreError> {
         let waiter = Arc::<Waiter>::default();
-        let tracked = opts.isolation == Isolation::Serializable;
+        // A READ ONLY one of a spread database is as if at its snapshot.
+        let free = opts.spread.is_some() && opts.read_only;
+        let tracked = opts.isolation == Isolation::Serializable && !free;
         let mut g = self.lock();
         self.keep_time(&mut g);
         if self.term.is_some() && self.term != g.groups[self.at].serving {
@@ -137,10 +139,10 @@ impl Store {
     }
 
     /// Whether the part `branch` here wrote or locked anything.
-    pub(crate) fn takes_part(&self, branch: &Branch) -> Result<bool, StoreError> {
+    pub(crate) fn takes_part(&self, branch: &Branch) -> Result<Stake, StoreError> {
         let mut g = self.lock();
         self.turn(&mut g, |_| ())?;
-        let r: Result<bool, TxnError> = g.groups[self.at].replica.takes_part(branch);
+        let r: Result<Stake, TxnError> = g.groups[self.at].replica.takes_part(branch);
         Ok(r?)
     }
 

@@ -10,9 +10,9 @@ use std::task::Poll;
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 use pscale_txn::{
-    BeginOptions, Branch, Current, Engine, Insert, LockMode, RowOp, RowOps, Step, TxnError,
+    BeginOptions, Branch, Current, Engine, Insert, LockMode, RowOp, RowOps, Stake, Step, TxnError,
+    View,
 };
-use pscale_txn::{Isolation, View};
 
 use super::said::{Opening, Point, Sought, Tell};
 use crate::carry::Others;
@@ -66,9 +66,6 @@ impl Seen {
 
 impl Hosted {
     pub(crate) fn open(store: &Store, how: Opening) -> Result<Self, StoreError> {
-        if how.isolation == Isolation::Serializable {
-            return Err(TxnError::SerializableAcrossGroups.into());
-        }
         let opts = BeginOptions {
             read_only: how.read_only,
             spread: Some(how.db),
@@ -362,8 +359,8 @@ impl Hosted {
         Ok(())
     }
 
-    /// Whether it wrote or locked anything ([`pscale_txn::Replica::takes_part`]).
-    pub(crate) fn holds(&self) -> Result<bool, StoreError> {
+    /// What it has to be committed ([`pscale_txn::Replica::takes_part`]).
+    pub(crate) fn holds(&self) -> Result<Stake, StoreError> {
         self.txn.store.takes_part(&self.branch)
     }
 

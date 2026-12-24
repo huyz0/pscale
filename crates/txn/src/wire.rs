@@ -7,7 +7,7 @@ use pscale_clock::Timestamp;
 
 use crate::{
     Branch, Chain, Current, Insert, Isolation, LockMode, Message, Place, Probe, Say, Seek, Seeker,
-    TxnError, TxnName, Way,
+    Stake, TxnError, TxnName, Way,
 };
 
 /// The most a list is given room for before any of it was read.
@@ -106,6 +106,24 @@ macro_rules! wire_enum {
             }
         }
     )*};
+}
+
+impl Wire for Stake {
+    fn put(&self, out: &mut Vec<u8>) {
+        out.push(match self {
+            Stake::Nothing => 0,
+            Stake::Writes => 1,
+            Stake::Reads => 2,
+        });
+    }
+    fn take(b: &mut &[u8]) -> Option<Self> {
+        Some(match u8::take(b)? {
+            0 => Stake::Nothing,
+            1 => Stake::Writes,
+            2 => Stake::Reads,
+            _ => return None,
+        })
+    }
 }
 
 impl Wire for bool {

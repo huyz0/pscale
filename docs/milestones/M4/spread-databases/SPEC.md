@@ -24,7 +24,7 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
   catalog names the group of each table that is not in the anchor's.
 - **`pscale-node`:** the clock's error bound is an option; `max_offset` is in the cluster file.
 - Not here: pushdown to other groups (one round trip a row or chunk); partitioned and reference tables;
-  moving a table; SERIALIZABLE across groups, still `0A000`; making an existing database spread; the
+  moving a table; SERIALIZABLE across groups ([its own part](../serializable/SPEC.md)); making an existing database spread; the
   server's own second try of a READ COMMITTED statement whose snapshot was too old for a group it first
   reached (FR-X2), which the client hears of as `40001`.
 
@@ -34,7 +34,7 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
   from a client of any node, over 500 seeds of killed nodes, partitions and lost messages: the
   bank's sum never changes and the dependency checker finds nothing beyond the level's.
 - AC-46: the gateway's oracle files and the ported regress and isolation files pass with every second
-  table in another group, but for rows listed with a reason (SERIALIZABLE, `0A000`).
+  table in another group, but for rows listed with a reason (SERIALIZABLE: see AC-66).
 - AC-47: a part opened after a savepoint is undone whole by `ROLLBACK TO` it; a portal opened before a
   part sees none of the transaction's later writes there. Random programs of savepoints, portals and writes over
   three groups answer as over one.
@@ -47,7 +47,7 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
   index too. A node that led the catalog's group and does not know better writes nothing by its old catalog. A crash at every step leaves the catalog and the group in agreement.
 - AC-50: an anchor group's new leader with a `CREATE TABLE` in doubt gives its id to nobody else.
 - AC-51: a transaction that wrote and locked in one group commits with one record, whatever it read
-  elsewhere. One in k groups takes one round of prepares; a test counts the messages.
+  elsewhere (at SERIALIZABLE see AC-62). One in k groups takes one round of prepares; a test counts the messages.
 - AC-52: a spread database without a clock bound refuses writes with `58000` and names the option. One
   that is not spread needs none and waits for nothing. A new leader that has seen no key of a
   spread database commits above every snapshot its predecessor served, with both clocks wrong by the most

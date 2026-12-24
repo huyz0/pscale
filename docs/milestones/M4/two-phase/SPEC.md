@@ -26,7 +26,7 @@ none. Decision OQ-65 has the protocol and its reasons; [ACID](../../../design/ac
   until every other group has logged it.
 - **Deadlocks across groups:** the leader where a wait lasted searches along the waits (OQ-68).
 - Not here: the network, routing statements to groups, SQL over a spread database (the next part);
-  SERIALIZABLE across groups, refused until its part; splitting, session advisory locks, reference tables.
+  SERIALIZABLE across groups, refused until its part ([serializable](../serializable/SPEC.md)); splitting, session advisory locks, reference tables.
 
 ## Acceptance criteria
 
@@ -76,8 +76,8 @@ none. Decision OQ-65 has the protocol and its reasons; [ACID](../../../design/ac
 - AC-11: with a clock error bound, a commit of a spread database is neither acknowledged nor
   visible until the clock's earliest time passes its timestamp; a new leader waits for what it replays
   too. Without a bound the replica refuses to prepare. A database inside one group waits for nothing.
-- AC-12: a SERIALIZABLE transaction that reaches a second group fails with `0A000`; it is never run
-  at a lower level.
+- AC-12: a SERIALIZABLE transaction is never run at a lower level. Until
+  [its part](../serializable/SPEC.md) one that reaches a second group fails with `0A000`.
 - AC-13: bounds: a prepare fails with `53200` when memory is full and with `54000` past 64
   groups; prepared data counts against `max_memory_bytes`; an outcome is never refused for either.
   An outcome the log pushes back is submitted again.

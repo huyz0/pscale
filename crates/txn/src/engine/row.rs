@@ -118,7 +118,8 @@ impl Engine {
     /// `INSERT` of a row or a unique index entry: waits for an uncommitted write of `key`, not
     /// for a transaction that only locked it, then answers from the newest version at every
     /// isolation level, as Postgres's unique check does. At SERIALIZABLE a dangerous structure
-    /// fails with `40001` before the duplicate is reported.
+    /// fails with `40001` before the duplicate is reported; in a spread database so does any
+    /// change of the key after the snapshot.
     ///
     /// [`Memory::Below`]: nothing was done, and the newest version is in the files, if there is
     /// one. The caller reads them and calls again with what they said, `known`, which counts
@@ -131,6 +132,10 @@ impl Engine {
         known: Option<&Known>,
     ) -> Result<Step<Memory<Insert>>, TxnError> {
         self.writable(id)?;
+        let remembers = match self.remembers(id) {
+            true => Some(self.snapshot(id)?),
+            false => None,
+        };
         let look = self.keys.look(key);
         let slot = look.id.map(|at| &self.keys[at]);
         let contended = slot.is_some_and(|s| s.writers().iter().any(|w| w.txn != id));
@@ -149,10 +154,18 @@ impl Engine {
                 },
             },
         };
+        let looks = remembers.filter(|_| !contended && own.is_none());
+        // Taken or free, that is to be so since its snapshot. Memory has every later version.
+        if looks.is_some_and(|ts| self.data.first_after(key, ts).is_some()) {
+            return Err(self.fail(id, TxnError::SerializationFailure));
+        }
         if live && !contended {
-            if self.is_serializable(id) {
+            if self.is_ssi(id) {
                 self.snapshot(id)?;
                 self.conflict_in(id, key)?;
+            }
+            if looks.is_some() {
+                self.remember(id, |r| r.point(key))?;
             }
             self.cancel_wait(id);
             return Ok(Step::Done(Memory::Has(Insert::Exists)));

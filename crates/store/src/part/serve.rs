@@ -5,7 +5,7 @@ use std::pin::pin;
 
 use bytes::Bytes;
 use pscale_txn::wire::Wire;
-use pscale_txn::{SPREAD, Say, TxnError};
+use pscale_txn::{Isolation, SPREAD, Say, Stake, TxnError};
 
 use super::hosted::Hosted;
 use super::remote::Pipe;
@@ -29,6 +29,7 @@ impl Store {
             return;
         };
         let of = (how.db, how.group);
+        let remembers = how.isolation == Isolation::Serializable && !how.read_only;
         let part = match self.group(how.group) {
             Some(s) => {
                 s.settles().await;
@@ -38,7 +39,7 @@ impl Store {
         };
         let mut head = Head {
             n: 0,
-            holds: Some(false),
+            holds: Some(Stake::Nothing),
             failed: None,
         };
         let part = match part {
@@ -56,7 +57,8 @@ impl Store {
         };
         let mut served = Served {
             part,
-            holds: Some(false),
+            holds: Some(Stake::Nothing),
+            remembers,
             scan: (0, Chunk::new()),
             posts: 0,
             failed: None,
@@ -124,8 +126,10 @@ fn answer(head: &Head, body: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
 /// The part, and what is kept of it between operations.
 struct Served {
     part: Hosted,
-    /// Whether it wrote or locked anything, if that is known.
-    holds: Option<bool>,
+    /// What it has to be committed, if that is known.
+    holds: Option<Stake>,
+    /// Its reads count too.
+    remembers: bool,
     /// The scan that went on last, by the session's number, and its last chunk.
     scan: (u64, Chunk),
     /// How many writes came that nobody waits for.
@@ -209,11 +213,12 @@ impl Served {
     }
 
     async fn run(&mut self, now: Point, op: Op<'_>, out: &mut Vec<u8>) -> Result<(), StoreError> {
-        let known = self.holds.filter(|h| *h);
-        let changes = !matches!(
+        let known = self.holds.filter(|h| *h == Stake::Writes);
+        let reads = matches!(
             op,
             Op::Read(..) | Op::Reads(..) | Op::Few(..) | Op::Latest(_) | Op::Wrote(_) | Op::Scan(_)
         );
+        let changes = !reads || self.remembers;
         if changes {
             // Until it is done nobody knows.
             self.holds = known;

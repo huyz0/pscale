@@ -38,8 +38,8 @@ impl Engine {
         value: Option<&[u8]>,
     ) -> Result<(), TxnError> {
         self.writable(id)?;
-        if self.is_serializable(id) {
-            // SSI tracks a transaction from its snapshot.
+        if self.is_ssi(id) || self.remembers(id) {
+            // SSI tracks a transaction from its snapshot, and its age is in its prepare.
             self.snapshot(id)?;
         }
         self.check_size(id, key, value)?;

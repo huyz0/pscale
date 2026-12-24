@@ -201,14 +201,14 @@ fn a_key_without_a_lock_has_one_writer_in_doubt() {
     let p = b.prepare(t, 9);
     // Who asks before its commit may wait for the outcome instead.
     let asks = b.begin(RC);
-    assert_eq!(b.e.wait_out_doubt(asks), Step::Done(()));
+    assert_eq!(b.e.wait_out_doubt(asks, false), Step::Done(()));
     b.e.write_derived(asks, b"version", Some(b"z")).unwrap();
-    assert_eq!(b.e.wait_out_doubt(asks), Step::Wait(t));
+    assert_eq!(b.e.wait_out_doubt(asks, false), Step::Wait(t));
     // One that failed has nothing to wait for.
     let fails = b.begin(RC);
     b.e.write_derived(fails, b"version", Some(b"z")).unwrap();
     b.e.fail_statement(fails);
-    assert!(b.e.meets_doubt(asks) && !b.e.meets_doubt(fails));
+    assert!(b.e.meets_doubt(asks, false) && !b.e.meets_doubt(fails, false));
     b.e.rollback(fails).unwrap();
     assert_eq!(
         b.e.commit(u, &mut Log::default()),
@@ -221,7 +221,7 @@ fn a_key_without_a_lock_has_one_writer_in_doubt() {
     b.e.take_woken();
     b.e.resolve(outcome(t, 9, Some(p.ts)), 10).unwrap();
     assert!(b.e.take_woken().contains(&asks));
-    assert_eq!(b.e.wait_out_doubt(asks), Step::Done(()));
+    assert_eq!(b.e.wait_out_doubt(asks, false), Step::Done(()));
     b.commit(asks);
     let w = b.begin(RC);
     b.e.write_derived(w, b"version", Some(b"y")).unwrap();

@@ -161,7 +161,7 @@ impl Engine {
         let prev = slot.write(id, txn.writes.next());
         txn.writes.put(at, prev, key, value);
         self.charge(id)?;
-        if self.is_serializable(id) {
+        if self.is_ssi(id) {
             self.ssi.note_write(id);
             self.conflict_in(id, key)?;
         }
@@ -208,6 +208,7 @@ impl Engine {
     /// than the savepoint, waking their waiters. Postgres does this when the
     /// subtransaction aborts, which is at the error, not at `ROLLBACK TO`.
     pub(super) fn drop_after(&mut self, id: TxnId, pos: usize) {
+        let remembers = self.remembers(id);
         let Some(txn) = self.txns.get_mut(&id) else {
             return;
         };
@@ -222,6 +223,12 @@ impl Engine {
             slot.locks.release(id, Some(depth), &mut self.woken);
             if held && !slot.locks.holds(id) {
                 txn.lock_bytes -= LOCK_OVERHEAD + slot.key().len();
+                let wrote = slot.write_of(id);
+                if remembers && wrote.is_some_and(|at| txn.writes.get_at(at, len).is_none()) {
+                    // An `INSERT` told that nobody had it, which its write no longer keeps so. Who
+                    // writes past the snapshot (`write_derived`) takes no lock and was told nothing.
+                    txn.reads.get_or_insert_default().point(slot.key());
+                }
             }
         }
         txn.writes.truncate(len, |key, prev| match prev {

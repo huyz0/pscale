@@ -109,8 +109,8 @@ it; the commit stands, and the index is marked invalid and rebuilt.
   rows that could appear anywhere, so it locks the whole index, as Postgres does for index types
   without predicate locks `[mem]`: a write conflicts if it would insert into the index in Postgres, so
   a HOT update does not. Rows fetched are locked by key, as in any read. In a spread database a search
-  enters the timestamp cache for the same terms, ranges or whole index, and its refresh fails if a
-  write there changed them.
+  remembers the same terms, ranges or whole index, and its commit is refused if a write there changed
+  them since its snapshot (OQ-79).
 - **Statistics.** BM25 counts exactly the visible documents of the buffer. A sealed segment counts
   the dead versions it still holds, and after a split the other child's rows, so scores drift until a merge, as Lucene's do. A segment is due
   for a merge once 20% of it is dead. The set of matching rows is exact always.

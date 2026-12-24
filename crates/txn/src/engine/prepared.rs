@@ -10,8 +10,8 @@ use super::write::LOCK_OVERHEAD;
 use super::{Engine, Now, row};
 use crate::txn::{State, Txn, WRITE_OVERHEAD};
 use crate::{
-    BeginOptions, Branch, Isolation, MAX_GROUPS, Outcome, Prepare, RecordError, Step, TxnError,
-    TxnId,
+    BeginOptions, Branch, Isolation, MAX_GROUPS, Outcome, Prepare, Reads, RecordError, Serial,
+    Step, TxnError, TxnId,
 };
 
 /// Transactions whose outcome this group waits for or keeps for others.
@@ -83,7 +83,7 @@ impl Engine {
     ) -> Result<Option<Timestamp>, TxnError> {
         let refused = if parts.others.len() >= MAX_GROUPS {
             Some(TxnError::TooManyGroups)
-        } else if self.is_serializable(id) {
+        } else if self.is_ssi(id) {
             Some(TxnError::SerializableAcrossGroups)
         } else {
             self.is_far_ahead().then_some(TxnError::ClockTooFar)
@@ -93,14 +93,19 @@ impl Engine {
             self.rollback(id)?;
             return Err(err);
         }
-        if !self.may_commit(id)? {
+        if !self.may_commit(id, true)? {
             return Ok(None);
         }
         let ts = self.hlc.now(&Now(self.now));
         let writes = self.take_writes(id);
         let txn = self.txns.get_mut(&id).expect("active");
         // It reads nothing more: its snapshot holds back no version.
-        txn.snapshot = None;
+        let snapshot = txn.snapshot.take();
+        let serializable = txn.opts.isolation == Isolation::Serializable;
+        let serial = serializable.then(|| Serial {
+            snapshot: snapshot.unwrap_or(ts),
+            reads: txn.reads.take().map_or_else(Reads::default, |r| *r),
+        });
         let moves = std::mem::take(&mut txn.moves);
         let locks = txn.touched.iter().filter_map(|k| {
             let slot = &self.keys[*k];
@@ -116,6 +121,7 @@ impl Engine {
             writes,
             locks,
             moves: moves.into_iter().map(|(_, old, new)| (old, new)).collect(),
+            serial,
         });
         append(&record);
         self.doubt.open.insert(record.branch, id);
@@ -157,7 +163,8 @@ impl Engine {
             .moves
             .iter()
             .map(|(old, new)| row::move_bytes(old, new.as_deref()));
-        txn.charged = writes.chain(locks).chain(moves).sum();
+        let reads = p.serial.iter().map(|s| s.reads.memory());
+        txn.charged = writes.chain(locks).chain(moves).chain(reads).sum();
         txn.state = State::Prepared(Box::new(p), index);
         self.reinstate(id, txn);
     }
@@ -294,29 +301,44 @@ impl Engine {
         decided.map_or(Standing::None, |o| Standing::Decided(o.commit_ts))
     }
 
-    /// Whether `id` writes a key that a transaction in doubt writes too: no lock guards the
-    /// catalog's version row, and the later outcome could come at the lower timestamp. Its `COMMIT`
-    /// fails with [`TxnError::SerializationFailure`] while that is so.
-    pub fn meets_doubt(&self, id: TxnId) -> bool {
-        self.doubted_by(id).is_some()
+    /// Whether `id` must wait before it commits. It writes a key that a transaction in doubt writes too: no
+    /// lock guards the catalog's version row, and the later outcome could come at the lower timestamp.
+    /// Or it is SERIALIZABLE in a spread database, and an outcome not known yet matters to it (decision
+    /// OQ-79), if it wrote here or commits with others, `part` of a transaction. Its `COMMIT` fails with
+    /// [`TxnError::SerializationFailure`] while that is so.
+    pub fn meets_doubt(&self, id: TxnId, part: bool) -> bool {
+        self.waits_for(id, part).is_some()
     }
 
-    fn doubted_by(&self, id: TxnId) -> Option<TxnId> {
+    fn waits_for(&self, id: TxnId, part: bool) -> Option<TxnId> {
+        if !self.is_active(id) {
+            // One that failed is rolled back, whoever writes what it wrote.
+            return None;
+        }
+        let read = || {
+            let wrote = part || self.txns.get(&id).is_some_and(|t| !t.writes.is_empty());
+            let first = self.in_the_way(id).next().filter(|_| wrote)?;
+            (!self.is_behind(id)).then_some(first)
+        };
+        self.doubted_by(id).or_else(read)
+    }
+
+    pub(super) fn doubted_by(&self, id: TxnId) -> Option<TxnId> {
         if self.doubt.open.is_empty() {
             return None;
         }
-        // One that failed is rolled back, whoever writes what it wrote.
-        let txn = self.txns.get(&id).filter(|_| self.is_active(id))?;
+        let txn = self.txns.get(&id)?;
         txn.writes.keys().find_map(|k| {
             let mut others = self.keys[k].writers().iter().map(|w| w.txn);
             others.find(|w| *w != id && self.is_preparing(*w))
         })
     }
 
-    /// Waits until nobody in doubt writes what `id` writes ([`Engine::meets_doubt`]). Another may be by
-    /// the time `id` commits, so ask again then. Who is in doubt waits for nobody, so this ends.
-    pub fn wait_out_doubt(&mut self, id: TxnId) -> Step<()> {
-        match self.doubted_by(id) {
+    /// Waits until nobody in doubt writes what `id` writes ([`Engine::meets_doubt`]), and at SERIALIZABLE
+    /// until nobody's outcome matters to what it read. Another's may by the time `id` commits, so ask again
+    /// then. `id` is prepared nowhere yet, so nobody in doubt waits for it.
+    pub fn wait_out_doubt(&mut self, id: TxnId, part: bool) -> Step<()> {
+        match self.waits_for(id, part) {
             Some(w) => self.wait_for_commit(id, w),
             None => Step::Done(()),
         }
@@ -423,10 +445,10 @@ mod tests {
         assert_eq!((e.log_needed_from(), e.needs_after(1, 30)), (35, u64::MAX));
     }
 
-    /// AC-5: one with locks only holds the log until its outcome, though no fold is to come.
+    /// AC-5, AC-63: one with locks or reads only holds the log until its outcome, though no fold is to come.
     #[test]
-    fn locks_alone_let_the_log_go_with_their_outcome() {
-        for commit in [false, true] {
+    fn locks_or_reads_alone_let_the_log_go_with_their_outcome() {
+        for (commit, locks) in [(false, true), (true, true), (false, false), (true, false)] {
             let mut e = Engine::with_files(Settings::default(), Timestamp::ZERO, &Layout::one(1));
             e.data.installed_at = 20;
             let branch = Branch {
@@ -434,14 +456,19 @@ mod tests {
                 term: 1,
                 id: 7,
             };
+            let lock = (Box::from(&b"k"[..]), crate::LockMode::Share);
+            let mut reads = Reads::default();
+            reads.point(b"k");
+            let snapshot = Timestamp::ZERO;
             let p = Prepare {
                 branch,
                 decider: branch,
                 others: vec![],
                 ts: Timestamp::from_u64(1 << 30),
                 writes: vec![],
-                locks: vec![(Box::from(&b"k"[..]), crate::LockMode::Share)],
+                locks: Vec::from_iter(locks.then_some(lock)),
                 moves: vec![],
+                serial: (!locks).then_some(Serial { snapshot, reads }),
             };
             e.replay_prepare(p.clone(), 9);
             assert_eq!((e.log_needed_from(), e.needs_after(1, 20)), (9, 9));

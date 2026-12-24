@@ -169,7 +169,7 @@ impl Engine {
         Ok(Memory::Has(files))
     }
 
-    /// Notes that `id` read `[start, end)` as `view` sees it, for SSI: to be called for the
+    /// Notes that `id` read `[start, end)` as `view` sees it, at SERIALIZABLE: to be called for the
     /// chunks of a scan, with what its statement got to, before the statement's result counts.
     /// Writes since the chunk was taken are found here, since memory keeps them.
     pub fn note_scan(
@@ -184,7 +184,7 @@ impl Engine {
     }
 
     /// SSI for a scan of a range by `id`: a SIREAD lock on it, and an edge to every concurrent
-    /// writer of a version it does not see.
+    /// writer of a version it does not see. In a spread database the range is remembered.
     fn note_range(
         &mut self,
         id: TxnId,
@@ -192,7 +192,10 @@ impl Engine {
         start: Bound<&[u8]>,
         end: Bound<&[u8]>,
     ) -> Result<(), TxnError> {
-        if !self.is_serializable(id) {
+        if self.remembers(id) {
+            return self.remember(id, |r| r.range(start, end));
+        }
+        if !self.is_ssi(id) {
             return Ok(());
         }
         if self.ssi.read_range(id, start, end).is_err() {

@@ -18,7 +18,7 @@ use pscale_txlog::{Ciphers, Host, Node};
 
 use super::message::{Message, Say, TxnName};
 use super::{Replica, db_of};
-use crate::{BeginOptions, Branch, Commit, Outcome, Standing, TxnError, TxnId, TxnParts};
+use crate::{BeginOptions, Branch, Commit, Outcome, Stake, Standing, TxnError, TxnId, TxnParts};
 
 /// A transaction this group decides, until its outcome is in the log.
 #[derive(Debug)]
@@ -74,6 +74,9 @@ pub(super) struct Spread {
     named: BTreeMap<TxnId, TxnName>,
     /// Writes that came to parts here and nobody waited for.
     arrived: BTreeMap<Branch, arrived::Arrived>,
+    /// Questions to parts that have to wait for another transaction's outcome before they prepare
+    /// ([`crate::Engine::waits_as`]), and for whose.
+    held: BTreeMap<Branch, (Message, TxnId)>,
     chase: chase::Chase,
     out: Vec<Message>,
     /// It has taken over what an earlier leader left.
@@ -161,25 +164,25 @@ impl Replica {
     }
 
     /// Whether the part `b` wrote or locked something that no savepoint took back, so that its group
-    /// is to be part of the commit. Asked at `COMMIT`: a `ROLLBACK TO` changes the answer.
+    /// is to be part of the commit, or read something that makes it one if any other wrote. Asked at
+    /// `COMMIT`: a `ROLLBACK TO` changes the answer.
     ///
     /// # Errors
     ///
     /// The part failed, or ended with its leader or because nobody named it: what it wrote is gone,
     /// so the whole transaction is to be rolled back.
-    pub fn takes_part(&self, b: &Branch) -> Result<bool, TxnError> {
+    pub fn takes_part(&self, b: &Branch) -> Result<Stake, TxnError> {
         match self.open_part(b) {
             None => Err(TxnError::SerializationFailure),
             Some(id) if !self.engine.is_active(id) => Err(TxnError::InFailedTransaction),
-            Some(id) => Ok(!self.engine.holds_nothing(id)),
+            Some(id) => Ok(self.engine.stake(id)),
         }
     }
 
-    /// `COMMIT` of `id` with its parts in the groups of `others`, all that [`Replica::takes_part`]
-    /// says yes to, each with the number of writes that were sent there and not waited for: it
-    /// prepares once they are done ([`Replica::arrived`]). This group, the first of them, decides.
-    /// True: the answer comes like that of
-    /// [`Replica::commit`], by [`Replica::take_acked`], [`Replica::take_failed`] or
+    /// `COMMIT` of `id` with its parts in the groups of `others`, all with a [`Stake`], each with the
+    /// number of writes that were sent there and not waited for: it prepares once they are done
+    /// ([`Replica::arrived`]). This group, the first of them, decides. True: the answer comes like that
+    /// of [`Replica::commit`], by [`Replica::take_acked`], [`Replica::take_failed`] or
     /// [`Replica::take_unknown`]. False: the transaction had failed, and is rolled back like the
     /// other parts, as after any error but [`TxnError::NoSuchTxn`]: that says nothing of a commit
     /// asked for before.
@@ -255,7 +258,7 @@ impl Replica {
     }
 
     /// [`Replica::prepare`] on a node whose clock is good enough, of a part that has something to
-    /// prepare: one that only read is no part, since a later leader could not vouch for it. Nor has
+    /// prepare: one that only read is no part below SERIALIZABLE. Nor has
     /// a database that is not spread any: its commits are shown without a wait.
     fn prepare_part<D: LogDisk, C: Ciphers, H: Host>(
         &mut self,
@@ -265,9 +268,10 @@ impl Replica {
         node: &mut Node<D, C>,
         host: &mut H,
     ) -> Result<bool, TxnError> {
+        let nothing = self.engine.is_active(id) && self.engine.stake(id) == Stake::Nothing;
         let refused = if !self.engine.is_bounded() {
             TxnError::ClockUnbounded
-        } else if !crate::is_spread(db) || self.engine.holds_nothing(id) {
+        } else if !crate::is_spread(db) || nothing {
             TxnError::NoSuchTxn
         } else {
             return self.prepare(id, parts, node, host);
@@ -408,6 +412,7 @@ impl Replica {
                     let _ = self.engine.rollback(id);
                     failed
                 }
+                Some(id) if m.say != Say::Status && self.waits(id, &m) => None,
                 Some(id) if m.say != Say::Status => {
                     let parts = TxnParts {
                         branch: b,
