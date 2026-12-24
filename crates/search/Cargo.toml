@@ -38,6 +38,11 @@ tikv-jemallocator = "0.6"
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "time"] }
 
 [[bench]]
+name = "live"
+path = "benches/live/main.rs"
+harness = false
+
+[[bench]]
 name = "pack"
 harness = false
 

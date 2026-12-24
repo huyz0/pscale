@@ -7,8 +7,8 @@ use std::time::Duration;
 use pscale_search::{IndexError, Refused, State};
 
 use crate::built;
-use crate::common::run;
-use crate::world::{BAD, BUCKET, LENIENT, OTHERS, PANIC, World, index, paged, row_key, settings};
+use crate::common::{key, run};
+use crate::world::{BAD, BUCKET, OTHERS, PANIC, World, index, paged, row_key, settings};
 
 /// AC-55: folds go on without packs. An index that is open serves all the while, and gives the set what
 /// it lacks as soon as the store takes it; one that is not is built anew.
@@ -58,6 +58,35 @@ fn refused_packs_are_made_up_for() {
     });
 }
 
+/// An index that lacks commits is not whole again by a fold that has nothing for it.
+#[test]
+fn a_fold_of_other_rows_makes_no_index_whole() {
+    run(async {
+        let mut w = built(settings()).await;
+        w.refuses.store(true, Ordering::Relaxed);
+        w.write(60, 200, true).await;
+        for _ in 0..3 {
+            w.cell.clock.jump(Duration::from_secs(20));
+            let _ = w.store.maintain().await;
+        }
+        let before = w.set().await.unwrap();
+        assert!(before.get(index(1)).unwrap().behind);
+        w.restart();
+        for _ in 0..20 {
+            w.put(&key("z"), Some(&[7; 200])).await;
+        }
+        let _ = w.store.maintain().await;
+        assert!(w.set().await.unwrap().position() > before.position());
+        assert!(w.check(1).await.is_err());
+        w.refuses.store(false, Ordering::Relaxed);
+        for _ in 0..4 {
+            w.cell.clock.jump(Duration::from_secs(4000));
+            w.maintain().await;
+        }
+        w.check(1).await.unwrap();
+    });
+}
+
 /// AC-51: an index that nobody reads for long lets go of what waits for it, and is opened again.
 #[test]
 fn a_full_tap_is_no_loss() {
@@ -97,6 +126,8 @@ fn an_idle_index_is_closed() {
             w.maintain().await;
             assert_eq!(w.service.open(), open);
         }
+        // Nor is it what wakes the database from now on.
+        assert_eq!(w.service.indexes(BUCKET).next(), None);
         w.check(1).await.unwrap();
     });
 }
@@ -238,32 +269,6 @@ fn a_panic_at_a_row_is_no_wrong_answer() {
 }
 
 /// A table of many times the memory is indexed: a turn of the build ends while there is room to write
-/// what it has.
-#[test]
-fn a_build_makes_do_with_the_memory_there_is() {
-    run(async {
-        let few = pscale_search::service::Settings {
-            memory: 6 << 20,
-            build: 256 << 20,
-            ..settings()
-        };
-        let mut w = World::with(5, few);
-        for _ in 0..30 {
-            w.write(300, 6_000, true).await;
-        }
-        w.maintain().await;
-        w.wants(&BTreeMap::from([(1, 1)]));
-        w.settle().await;
-        let set = w.set().await.unwrap();
-        let index = set.get(index(1)).unwrap();
-        assert!(
-            index.state == State::Ready && index.segments.len() > 1,
-            "{index:?}"
-        );
-        w.check(1).await.unwrap();
-    });
-}
-
 /// Looking after open indexes that takes longer than until it is due again keeps nothing else waiting.
 #[test]
 fn slow_upkeep_leaves_time_for_other_work() {
@@ -281,41 +286,6 @@ fn slow_upkeep_leaves_time_for_other_work() {
         assert_eq!(set.get(index(2)).unwrap().state, State::Ready);
         w.check(1).await.unwrap();
         w.check(2).await.unwrap();
-    });
-}
-
-/// An index that lacks more folds in the set than one can take is built anew, and others do not wait for it.
-#[test]
-fn an_index_too_far_behind_is_built_anew() {
-    run(async {
-        let mut w = built(settings()).await;
-        let before = w.set().await.unwrap().get(index(1)).unwrap().build;
-        w.refuses.store(true, Ordering::Relaxed);
-        for round in 0..90 {
-            w.write(60, 200, true).await;
-            w.cell.clock.jump(Duration::from_secs(1));
-            let _ = w.store.maintain().await;
-            match w.check(1).await {
-                Ok(()) => {}
-                Err(IndexError::Refused(Refused::Behind | Refused::Building)) => {
-                    assert!(round > 30, "{round}");
-                }
-                Err(e) => panic!("{e}"),
-            }
-        }
-        w.refuses.store(false, Ordering::Relaxed);
-        w.wants(&BTreeMap::from([(1, 1), (2, 1)]));
-        for _ in 0..6 {
-            w.cell.clock.jump(Duration::from_secs(4000));
-            w.maintain().await;
-        }
-        let set = w.set().await.unwrap();
-        for id in [1, 2] {
-            let now = set.get(index(id)).unwrap();
-            assert!(now.state == State::Ready && !now.behind, "{id}: {now:?}");
-            w.check(id).await.unwrap();
-        }
-        assert_ne!(set.get(index(1)).unwrap().build, before);
     });
 }
 
@@ -400,24 +370,5 @@ fn a_failed_merge_wakes_no_idle_database() {
         assert_eq!(w.lost.load(Ordering::Relaxed), lost);
         assert_eq!(w.cell.served(), served);
         assert_eq!(w.service.indexes(BUCKET).next(), None);
-    });
-}
-
-/// What failed for one definition of an index is tried at once for the next.
-#[test]
-fn a_corrected_definition_does_not_wait() {
-    run(async {
-        let mut w = World::new(9);
-        w.write(50, 200, true).await;
-        w.put(&row_key(OTHERS), Some(BAD)).await;
-        w.wants(&BTreeMap::from([(1, 1)]));
-        for _ in 0..12 {
-            w.cell.clock.jump(Duration::from_secs(2000));
-            w.maintain().await;
-        }
-        assert!(w.check(1).await.is_err());
-        w.wants(&BTreeMap::from([(1, LENIENT)]));
-        w.settle().await;
-        w.check(1).await.unwrap();
     });
 }

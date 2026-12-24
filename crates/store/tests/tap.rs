@@ -15,6 +15,7 @@ use pscale_sim::Entropy;
 use pscale_sst::KeyRange;
 use pscale_store::Store;
 use pscale_txn::Isolation::ReadCommitted;
+use pscale_txn::Layout;
 
 type Rows = BTreeMap<String, String>;
 
@@ -80,6 +81,10 @@ fn a_tap_and_the_files_have_every_row_through_folds_and_restarts() {
         run(async {
             let mut rng = Entropy::new(seed);
             let mut cell = Cell::default();
+            if seed % 2 == 1 {
+                // In a bucket that is not the node's first.
+                cell.layout = Layout::new([(0, 1), (DB, 7)]);
+            }
             let mut s = cell.open(small());
             let mut seen = BTreeMap::new();
             let (mut mirror, mut tap) = anew(&s, &seen).await;

@@ -189,6 +189,7 @@ async fn history(seed: u64) -> Tally {
 
 /// A quarter of the histories: the quarters run side by side. `SEEDS` says how many there are, `FROM` the
 /// first.
+#[expect(clippy::print_stderr, reason = "a run tells what it found")]
 fn histories(quarter: u64) {
     let env = |name, or| std::env::var(name).map_or(or, |s| s.parse().unwrap());
     let (from, seeds) = (env("FROM", 0), env("SEEDS", 80));

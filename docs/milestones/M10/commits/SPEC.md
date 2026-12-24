@@ -89,7 +89,7 @@ A pack is deleted once, with the SSTs. LIST is never used.
 
 ## Risks
 
-- *Leader changes are slow with large memory:* the first search after one indexes up to `storage.fold_bytes`. AC-62 measures it. Followers with open
+- *Leader changes are slow with large memory:* the first search after one indexes up to `storage.fold_bytes`. AC-62 measures it: about 14 µs of CPU for a row of 50 words, 2.8 s for 64 MiB. Followers with open
   indexes are the remedy, once zone replicas exist.
 - *A rebuild reads the whole table* where a fold's file would do. How often seals fail decides (OQ-78).
 - *A build of more than about 8 GB of rows in one bucket fails:* an index has at most 64 segments, and each turn writes one of at most 256 MiB of rows, or what a quarter of the

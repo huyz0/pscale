@@ -102,8 +102,9 @@ mod tests {
             .collect();
         sizes.reverse();
         assert_eq!(of(&sizes, 3, ALL * 4, ALL * 64), None);
-        sizes.push(1);
-        assert!(of(&sizes, 3, ALL * 4, ALL * 64).is_some());
+        sizes.push(0);
+        let some = sizes.len() - 3..sizes.len();
+        assert_eq!(of(&sizes, 3, ALL * 4, ALL * 64), Some(some));
     }
 
     #[test]

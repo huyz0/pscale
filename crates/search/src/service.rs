@@ -357,4 +357,23 @@ mod tests {
         assert!((0..100).all(|b| parts.of.contains_key(&b)));
         drop(used);
     }
+
+    /// The indexes of a database share one budget, whatever other databases open and close.
+    #[test]
+    fn a_database_has_one_budget() {
+        let mac = Arc::new(MacKey::from_slice(&[1; 32]));
+        let keys = Arc::new(Nothing);
+        let (tasks, none) = (Arc::new(Nothing), Arc::new(Nothing));
+        let settings = Settings {
+            pages: None,
+            ..Settings::default()
+        };
+        let service = Service::new(cache(), keys, mac, tasks, none, settings);
+        let first = service.node.files(1).unwrap();
+        for db in 2..100 {
+            drop(service.node.files(db).unwrap());
+            assert!(lock(&service.node.databases).len() <= 2);
+            assert!(Arc::ptr_eq(&first, &service.node.files(1).unwrap()));
+        }
+    }
 }

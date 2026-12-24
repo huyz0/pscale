@@ -1,5 +1,6 @@
 //! The service over a real store: what an index finds is what a transaction sees.
 
+mod builds;
 #[path = "../../../store/tests/common/files.rs"]
 #[allow(dead_code)]
 mod cell;
@@ -165,6 +166,11 @@ fn an_index_without_commits_takes_part_in_no_fold() {
     run(async {
         let mut w = built(settings()).await;
         w.restart();
+        // Nor is the index opened for one.
+        let all = 1 << 40;
+        w.lost.store(all, Ordering::Relaxed);
+        w.fold_others().await;
+        assert_eq!(w.lost.swap(0, Ordering::Relaxed), all);
         w.check(1).await.unwrap();
         for _ in 0..3 {
             let before = w.set().await.unwrap();
