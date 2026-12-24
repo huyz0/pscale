@@ -1,0 +1,475 @@
+> create table shop (id int primary key, name varchar(20) not null default 'none', price numeric(10,2) default 1.5, tags text[], at timestamptz(3) default now(), code char(3), unique (name, code))
+done CREATE TABLE
+ready I
+> create table "Odd Name" ("Key 1" bigint, "Key 2" text, primary key ("Key 1", "Key 2"))
+done CREATE TABLE
+ready I
+> create table bare (a int, b "char", c name, d uuid, e jsonb)
+done CREATE TABLE
+ready I
+> create index shop_price on shop (price, id)
+done CREATE INDEX
+ready I
+> create unique index bare_d on bare (d)
+done CREATE INDEX
+ready I
+> select relname, relnamespace, relowner, relam, relkind, relnatts, relhasindex, relchecks, relpersistence, relispopulated, relreplident, relispartition, relisshared, relrowsecurity, reltuples, relpages, reltablespace from pg_class where relname in ('shop', 'Odd Name', 'bare', 'shop_pkey', 'shop_name_code_key', 'shop_price', 'bare_d', 'Odd Name_pkey') order by relname
+columns relname:19:64:-1:0 relnamespace:26:4:-1:0 relowner:26:4:-1:0 relam:26:4:-1:0 relkind:18:1:-1:0 relnatts:21:2:-1:0 relhasindex:16:1:-1:0 relchecks:21:2:-1:0 relpersistence:18:1:-1:0 relispopulated:16:1:-1:0 relreplident:18:1:-1:0 relispartition:16:1:-1:0 relisshared:16:1:-1:0 relrowsecurity:16:1:-1:0 reltuples:700:4:-1:0 relpages:23:4:-1:0 reltablespace:26:4:-1:0
+row Odd Name | 2200 | 10 | 2 | r | 2 | t | 0 | p | t | d | f | f | f | -1 | 0 | 0
+row Odd Name_pkey | 2200 | 10 | 403 | i | 2 | f | 0 | p | t | n | f | f | f | 0 | 1 | 0
+row bare | 2200 | 10 | 2 | r | 5 | t | 0 | p | t | d | f | f | f | -1 | 0 | 0
+row bare_d | 2200 | 10 | 403 | i | 1 | f | 0 | p | t | n | f | f | f | 0 | 1 | 0
+row shop | 2200 | 10 | 2 | r | 6 | t | 0 | p | t | d | f | f | f | -1 | 0 | 0
+row shop_name_code_key | 2200 | 10 | 403 | i | 2 | f | 0 | p | t | n | f | f | f | 0 | 1 | 0
+row shop_pkey | 2200 | 10 | 403 | i | 1 | f | 0 | p | t | n | f | f | f | 0 | 1 | 0
+row shop_price | 2200 | 10 | 403 | i | 2 | f | 0 | p | t | n | f | f | f | 0 | 1 | 0
+done SELECT 8
+ready I
+> select oid = 'shop'::regclass, relname from pg_class where oid = 'shop'::regclass
+columns ?column?:16:1:-1:0 relname:19:64:-1:0
+row t | shop
+done SELECT 1
+ready I
+> select c.relname, a.attname, a.atttypid::regtype, a.attlen, a.attnum, a.atttypmod, a.attndims, a.attbyval, a.attalign, a.attstorage, a.attcompression, a.attnotnull, a.atthasdef, a.atthasmissing, a.attidentity, a.attgenerated, a.attisdropped, a.attislocal, a.attinhcount, a.attcollation from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relname in ('shop', 'Odd Name', 'bare') and attnum > 0 order by 1, 5
+columns relname:19:64:-1:0 attname:19:64:-1:0 atttypid:2206:4:-1:0 attlen:21:2:-1:0 attnum:21:2:-1:0 atttypmod:23:4:-1:0 attndims:21:2:-1:0 attbyval:16:1:-1:0 attalign:18:1:-1:0 attstorage:18:1:-1:0 attcompression:18:1:-1:0 attnotnull:16:1:-1:0 atthasdef:16:1:-1:0 atthasmissing:16:1:-1:0 attidentity:18:1:-1:0 attgenerated:18:1:-1:0 attisdropped:16:1:-1:0 attislocal:16:1:-1:0 attinhcount:21:2:-1:0 attcollation:26:4:-1:0
+row Odd Name | Key 1 | bigint | 8 | 1 | -1 | 0 | t | d | p |  | t | f | f |  |  | f | t | 0 | 0
+row Odd Name | Key 2 | text | -1 | 2 | -1 | 0 | f | i | x |  | t | f | f |  |  | f | t | 0 | 100
+row bare | a | integer | 4 | 1 | -1 | 0 | t | i | p |  | f | f | f |  |  | f | t | 0 | 0
+row bare | b | "char" | 1 | 2 | -1 | 0 | t | c | p |  | f | f | f |  |  | f | t | 0 | 0
+row bare | c | name | 64 | 3 | -1 | 0 | f | c | p |  | f | f | f |  |  | f | t | 0 | 950
+row bare | d | uuid | 16 | 4 | -1 | 0 | f | c | p |  | f | f | f |  |  | f | t | 0 | 0
+row bare | e | jsonb | -1 | 5 | -1 | 0 | f | i | x |  | f | f | f |  |  | f | t | 0 | 0
+row shop | id | integer | 4 | 1 | -1 | 0 | t | i | p |  | t | f | f |  |  | f | t | 0 | 0
+row shop | name | character varying | -1 | 2 | 24 | 0 | f | i | x |  | t | t | f |  |  | f | t | 0 | 100
+row shop | price | numeric | -1 | 3 | 655366 | 0 | f | i | m |  | f | t | f |  |  | f | t | 0 | 0
+row shop | tags | text[] | -1 | 4 | -1 | 1 | f | i | x |  | f | f | f |  |  | f | t | 0 | 100
+row shop | at | timestamp with time zone | 8 | 5 | 3 | 0 | t | d | p |  | f | t | f |  |  | f | t | 0 | 0
+row shop | code | character | -1 | 6 | 7 | 0 | f | i | x |  | f | f | f |  |  | f | t | 0 | 100
+done SELECT 13
+ready I
+> select c.relname, a.attname, a.atttypid::regtype, a.attnum, a.atttypmod, a.attnotnull, a.atthasdef from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relkind = 'i' and c.oid >= 16384 and c.relnamespace = 2200 order by 1, 4
+columns relname:19:64:-1:0 attname:19:64:-1:0 atttypid:2206:4:-1:0 attnum:21:2:-1:0 atttypmod:23:4:-1:0 attnotnull:16:1:-1:0 atthasdef:16:1:-1:0
+row Odd Name_pkey | Key 1 | bigint | 1 | -1 | f | f
+row Odd Name_pkey | Key 2 | text | 2 | -1 | f | f
+row bare_d | d | uuid | 1 | -1 | f | f
+row shop_name_code_key | name | character varying | 1 | 24 | f | f
+row shop_name_code_key | code | character | 2 | 7 | f | f
+row shop_pkey | id | integer | 1 | -1 | f | f
+row shop_price | price | numeric | 1 | 655366 | f | f
+row shop_price | id | integer | 2 | -1 | f | f
+done SELECT 8
+ready I
+> create index bare_names on bare (c, a)
+done CREATE INDEX
+ready I
+> create table lists (n name[], b bit(4), i int[] primary key)
+done CREATE TABLE
+ready I
+> select c.relname, a.attname, a.atttypid, a.attlen, a.attnum, a.attcacheoff, a.atttypmod, a.attndims, a.attbyval, a.attalign, a.attstorage, a.attcompression, a.attnotnull, a.atthasdef, a.atthasmissing, a.attidentity, a.attgenerated, a.attisdropped, a.attislocal, a.attinhcount, a.attcollation, a.attstattarget, a.attacl, a.attfdwoptions, a.attmissingval is null from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relname in ('bare', 'bare_names', 'lists', 'lists_pkey') order by 1, 5
+columns relname:19:64:-1:0 attname:19:64:-1:0 atttypid:26:4:-1:0 attlen:21:2:-1:0 attnum:21:2:-1:0 attcacheoff:23:4:-1:0 atttypmod:23:4:-1:0 attndims:21:2:-1:0 attbyval:16:1:-1:0 attalign:18:1:-1:0 attstorage:18:1:-1:0 attcompression:18:1:-1:0 attnotnull:16:1:-1:0 atthasdef:16:1:-1:0 atthasmissing:16:1:-1:0 attidentity:18:1:-1:0 attgenerated:18:1:-1:0 attisdropped:16:1:-1:0 attislocal:16:1:-1:0 attinhcount:21:2:-1:0 attcollation:26:4:-1:0 attstattarget:21:2:-1:0 attacl:1034:-1:-1:0 attfdwoptions:1009:-1:-1:0 ?column?:16:1:-1:0
+row bare | tableoid | 26 | 4 | -6 | -1 | -1 | 0 | t | i | p |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row bare | cmax | 29 | 4 | -5 | -1 | -1 | 0 | t | i | p |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row bare | xmax | 28 | 4 | -4 | -1 | -1 | 0 | t | i | p |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row bare | cmin | 29 | 4 | -3 | -1 | -1 | 0 | t | i | p |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row bare | xmin | 28 | 4 | -2 | -1 | -1 | 0 | t | i | p |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row bare | ctid | 27 | 6 | -1 | -1 | -1 | 0 | f | s | p |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row bare | a | 23 | 4 | 1 | -1 | -1 | 0 | t | i | p |  | f | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row bare | b | 18 | 1 | 2 | -1 | -1 | 0 | t | c | p |  | f | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row bare | c | 19 | 64 | 3 | -1 | -1 | 0 | f | c | p |  | f | f | f |  |  | f | t | 0 | 950 | null | null | null | t
+row bare | d | 2950 | 16 | 4 | -1 | -1 | 0 | f | c | p |  | f | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row bare | e | 3802 | -1 | 5 | -1 | -1 | 0 | f | i | x |  | f | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row bare_names | c | 2275 | -2 | 1 | -1 | -1 | 0 | f | c | p |  | f | f | f |  |  | f | t | 0 | 950 | null | null | null | t
+row bare_names | a | 23 | 4 | 2 | -1 | -1 | 0 | t | i | p |  | f | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row lists | tableoid | 26 | 4 | -6 | -1 | -1 | 0 | t | i | p |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row lists | cmax | 29 | 4 | -5 | -1 | -1 | 0 | t | i | p |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row lists | xmax | 28 | 4 | -4 | -1 | -1 | 0 | t | i | p |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row lists | cmin | 29 | 4 | -3 | -1 | -1 | 0 | t | i | p |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row lists | xmin | 28 | 4 | -2 | -1 | -1 | 0 | t | i | p |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row lists | ctid | 27 | 6 | -1 | -1 | -1 | 0 | f | s | p |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row lists | n | 1003 | -1 | 1 | -1 | -1 | 1 | f | i | x |  | f | f | f |  |  | f | t | 0 | 950 | null | null | null | t
+row lists | b | 1560 | -1 | 2 | -1 | 4 | 0 | f | i | x |  | f | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row lists | i | 1007 | -1 | 3 | -1 | -1 | 1 | f | i | x |  | t | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+row lists_pkey | i | 1007 | -1 | 1 | -1 | -1 | 1 | f | i | x |  | f | f | f |  |  | f | t | 0 | 0 | null | null | null | t
+done SELECT 23
+ready I
+> select indexrelid::regclass, indrelid::regclass, indnatts, indnkeyatts, indisunique, indnullsnotdistinct, indisprimary, indisexclusion, indimmediate, indisclustered, indisvalid, indcheckxmin, indisready, indislive, indisreplident, indkey, indcollation, indclass, indoption, indexprs, indpred from pg_index join pg_class t on t.oid = indrelid where t.oid >= 16384 and t.relkind = 'r' order by indexrelid::regclass::text
+columns indexrelid:2205:4:-1:0 indrelid:2205:4:-1:0 indnatts:21:2:-1:0 indnkeyatts:21:2:-1:0 indisunique:16:1:-1:0 indnullsnotdistinct:16:1:-1:0 indisprimary:16:1:-1:0 indisexclusion:16:1:-1:0 indimmediate:16:1:-1:0 indisclustered:16:1:-1:0 indisvalid:16:1:-1:0 indcheckxmin:16:1:-1:0 indisready:16:1:-1:0 indislive:16:1:-1:0 indisreplident:16:1:-1:0 indkey:22:-1:-1:0 indcollation:30:-1:-1:0 indclass:30:-1:-1:0 indoption:22:-1:-1:0 indexprs:194:-1:-1:0 indpred:194:-1:-1:0
+row "Odd Name_pkey" | "Odd Name" | 2 | 2 | t | f | t | f | t | f | t | f | t | t | f | 1 2 | 0 100 | 3124 3126 | 0 0 | null | null
+row bare_d | bare | 1 | 1 | t | f | f | f | t | f | t | f | t | t | f | 4 | 0 | 10065 | 0 | null | null
+row bare_names | bare | 2 | 2 | f | f | f | f | t | f | t | f | t | t | f | 3 1 | 950 0 | 10028 1978 | 0 0 | null | null
+row lists_pkey | lists | 1 | 1 | t | f | t | f | t | f | t | f | t | t | f | 3 | 0 | 10000 | 0 | null | null
+row shop_name_code_key | shop | 2 | 2 | t | f | f | f | t | f | t | f | t | t | f | 2 6 | 100 100 | 3126 10004 | 0 0 | null | null
+row shop_pkey | shop | 1 | 1 | t | f | t | f | t | f | t | f | t | t | f | 1 | 0 | 1978 | 0 | null | null
+row shop_price | shop | 2 | 2 | f | f | f | f | t | f | t | f | t | t | f | 3 1 | 0 0 | 3125 1978 | 0 0 | null | null
+done SELECT 7
+ready I
+> select conname, connamespace, contype, condeferrable, condeferred, convalidated, conrelid::regclass, contypid, conindid::regclass, conparentid, confrelid, confupdtype, confdeltype, confmatchtype, conislocal, coninhcount, connoinherit, conkey, confkey from pg_constraint where conrelid >= 16384 order by conname
+columns conname:19:64:-1:0 connamespace:26:4:-1:0 contype:18:1:-1:0 condeferrable:16:1:-1:0 condeferred:16:1:-1:0 convalidated:16:1:-1:0 conrelid:2205:4:-1:0 contypid:26:4:-1:0 conindid:2205:4:-1:0 conparentid:26:4:-1:0 confrelid:26:4:-1:0 confupdtype:18:1:-1:0 confdeltype:18:1:-1:0 confmatchtype:18:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0 connoinherit:16:1:-1:0 conkey:1005:-1:-1:0 confkey:1005:-1:-1:0
+row Odd Name_pkey | 2200 | p | f | f | t | "Odd Name" | 0 | "Odd Name_pkey" | 0 | 0 |   |   |   | t | 0 | t | {1,2} | null
+row lists_pkey | 2200 | p | f | f | t | lists | 0 | lists_pkey | 0 | 0 |   |   |   | t | 0 | t | {3} | null
+row shop_name_code_key | 2200 | u | f | f | t | shop | 0 | shop_name_code_key | 0 | 0 |   |   |   | t | 0 | t | {2,6} | null
+row shop_pkey | 2200 | p | f | f | t | shop | 0 | shop_pkey | 0 | 0 |   |   |   | t | 0 | t | {1} | null
+done SELECT 4
+ready I
+> select adrelid::regclass, adnum from pg_attrdef order by adnum
+columns adrelid:2205:4:-1:0 adnum:21:2:-1:0
+row shop | 2
+row shop | 3
+row shop | 5
+done SELECT 3
+ready I
+> select datname, datdba, encoding, datlocprovider, datistemplate, datallowconn, dathasloginevt, datconnlimit, dattablespace, datcollate, datctype, datlocale, daticurules, datacl from pg_database where datname = current_database()
+columns datname:19:64:-1:0 datdba:26:4:-1:0 encoding:23:4:-1:0 datlocprovider:18:1:-1:0 datistemplate:16:1:-1:0 datallowconn:16:1:-1:0 dathasloginevt:16:1:-1:0 datconnlimit:23:4:-1:0 dattablespace:26:4:-1:0 datcollate:25:-1:-1:0 datctype:25:-1:-1:0 datlocale:25:-1:-1:0 daticurules:25:-1:-1:0 datacl:1034:-1:-1:0
+row o | 10 | 6 | c | f | t | f | -1 | 1663 | C | C | null | null | null
+done SELECT 1
+ready I
+> select rolname, rolsuper, rolinherit, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication, rolbypassrls, rolconnlimit, rolvaliduntil from pg_authid where oid = 10
+columns rolname:19:64:-1:0 rolsuper:16:1:-1:0 rolinherit:16:1:-1:0 rolcreaterole:16:1:-1:0 rolcreatedb:16:1:-1:0 rolcanlogin:16:1:-1:0 rolreplication:16:1:-1:0 rolbypassrls:16:1:-1:0 rolconnlimit:23:4:-1:0 rolvaliduntil:1184:8:-1:0
+row postgres | t | t | t | t | t | t | t | -1 | null
+done SELECT 1
+ready I
+> select oid, nspname, nspowner from pg_namespace order by oid
+columns oid:26:4:-1:0 nspname:19:64:-1:0 nspowner:26:4:-1:0
+row 11 | pg_catalog | 10
+row 99 | pg_toast | 10
+row 2200 | public | 6171
+row 12411 | information_schema | 10
+done SELECT 4
+ready I
+> select count(*), md5(string_agg(concat_ws('|', oid, relname, relnamespace, relowner, relam, relkind, relnatts, relhasindex, relhasrules, relisshared), ',' order by oid)) from pg_class where oid < 9000 or oid between 9200 and 16383
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 415 | 38580ce8dfe4a4e6614972ac241c16ab
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', attrelid, attname, atttypid, attlen, attnum, atttypmod, attbyval, attalign, attstorage, attnotnull, attcollation), ',' order by attrelid, attnum)) from pg_attribute where attrelid < 16384
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 3126 | 41aa7c42922b3211c4e107119c78bb14
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', oid, typname, typnamespace, typlen, typbyval, typtype, typcategory, typispreferred, typdelim, typrelid, typsubscript, typelem, typarray, typinput, typoutput, typreceive, typsend, typmodin, typmodout, typalign, typstorage, typnotnull, typbasetype, typtypmod, typcollation), ',' order by oid)) from pg_type where oid < 9000 or oid between 9200 and 16383
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 617 | 539c2eaecce65a7a2b74c094ab673780
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', oid, proname, pronamespace, prolang, procost, prorows, provariadic, prosupport, prokind, proisstrict, proretset, provolatile, pronargs, pronargdefaults, prorettype, proargtypes, proallargtypes, proargmodes, proargnames, prosrc), ',' order by oid)) from pg_proc where oid < 16384
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 3331 | 58634976d6a0d547d0629a91c44ad099
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', oid, oprname, oprkind, oprcanmerge, oprcanhash, oprleft, oprright, oprresult, oprcom, oprnegate, oprcode, oprrest, oprjoin), ',' order by oid)) from pg_operator where oid < 16384
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 799 | 5875d5de28ce50d7722a6d11dd849b06
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', objoid, classoid, objsubid, description), ',' order by objoid, classoid, objsubid)) from pg_description where classoid <> 3079
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 4433 | 4a91005ff918f3c421565a19b862a22c
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', indexrelid, indrelid, indisunique, indisprimary, indkey, indcollation, indclass, indoption), ',' order by indexrelid)) from pg_index where indexrelid < 16384
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 164 | 7ff8d50b77973bf001b1a3943c403f16
+done SELECT 1
+ready I
+> select amname, amhandler, amtype from pg_am where oid < 9000 order by oid
+columns amname:19:64:-1:0 amhandler:24:4:-1:0 amtype:18:1:-1:0
+row heap | heap_tableam_handler | t
+row btree | bthandler | i
+row hash | hashhandler | i
+row gist | gisthandler | i
+row gin | ginhandler | i
+row brin | brinhandler | i
+row spgist | spghandler | i
+done SELECT 7
+ready I
+> select castsource::regtype, casttarget::regtype, castfunc, castcontext, castmethod from pg_cast where castsource = 23 order by 2
+columns castsource:2206:4:-1:0 casttarget:2206:4:-1:0 castfunc:26:4:-1:0 castcontext:18:1:-1:0 castmethod:18:1:-1:0
+row integer | boolean | 2557 | e | f
+row integer | "char" | 78 | e | f
+row integer | bigint | 481 | i | f
+row integer | smallint | 314 | a | f
+row integer | regproc | 0 | i | b
+row integer | oid | 0 | i | b
+row integer | real | 318 | i | f
+row integer | double precision | 316 | i | f
+row integer | money | 3811 | a | f
+row integer | bit | 1683 | e | f
+row integer | numeric | 1740 | i | f
+row integer | regprocedure | 0 | i | b
+row integer | regoper | 0 | i | b
+row integer | regoperator | 0 | i | b
+row integer | regclass | 0 | i | b
+row integer | regtype | 0 | i | b
+row integer | regconfig | 0 | i | b
+row integer | regdictionary | 0 | i | b
+row integer | regnamespace | 0 | i | b
+row integer | regrole | 0 | i | b
+row integer | regcollation | 0 | i | b
+done SELECT 21
+ready I
+> select t.typname, e.typname from pg_type t join pg_type e on e.oid = t.typelem where t.typname in ('_int4', '_text', 'name', 'point') order by 1
+columns typname:19:64:-1:0 typname:19:64:-1:0
+row _int4 | int4
+row _text | text
+row name | char
+row point | float8
+done SELECT 4
+ready I
+> select count(*) from pg_inherits
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select c.relname, count(*) from pg_class c join pg_attribute a on a.attrelid = c.oid where c.relname like 'pg_ts%' and c.relkind = 'r' and attnum > 0 group by 1 order by 1
+columns relname:19:64:-1:0 count:20:8:-1:0
+row pg_ts_config | 5
+row pg_ts_config_map | 4
+row pg_ts_dict | 6
+row pg_ts_parser | 8
+row pg_ts_template | 5
+done SELECT 5
+ready I
+> select relname from pg_class where oid in (1259, 1255, 1, 1247) order by oid desc
+columns relname:19:64:-1:0
+row pg_class
+row pg_proc
+row pg_type
+done SELECT 3
+ready I
+> select relname from pg_class where oid between 1247 and 1259 and relkind = 'r' order by oid
+columns relname:19:64:-1:0
+row pg_type
+row pg_attribute
+row pg_proc
+row pg_class
+done SELECT 4
+ready I
+> select attname from pg_attribute where attrelid = 1259 and attnum = 2
+columns attname:19:64:-1:0
+row relname
+done SELECT 1
+ready I
+> select attname from pg_attribute where attrelid = 'shop'::regclass and attnum between 2 and 4 order by attnum desc
+columns attname:19:64:-1:0
+row tags
+row price
+row name
+done SELECT 3
+ready I
+> select c.oid, a.attname from (values (1259::oid), (2::oid), (1247::oid)) c(oid) join pg_attribute a on a.attrelid = c.oid and a.attnum = 1 order by 1
+columns oid:26:4:-1:0 attname:19:64:-1:0
+row 1247 | oid
+row 1259 | oid
+done SELECT 2
+ready I
+> select tableoid::regclass, relname from pg_class where relname = 'pg_type'
+columns tableoid:2205:4:-1:0 relname:19:64:-1:0
+row pg_class | pg_type
+done SELECT 1
+ready I
+> select c.tableoid, a.tableoid, a.attname from pg_class c left join pg_attribute a on a.attrelid = c.oid and a.attname = 'nothing' where c.relname = 'shop'
+columns tableoid:26:4:-1:0 tableoid:26:4:-1:0 attname:19:64:-1:0
+row 1259 | null | null
+done SELECT 1
+ready I
+> select tableoid::regclass, id from shop
+columns tableoid:2205:4:-1:0 id:23:4:-1:0
+done SELECT 0
+ready I
+> select tableoid from pg_class c join pg_type t on t.oid = c.reltype
+error | S ERROR | C 42703 | M column "tableoid" does not exist | D There are columns named "tableoid", but they are in tables that cannot be referenced from this part of the query. | H Try using a table-qualified name. | P 8
+ready I
+> select shop.tableoid = 'shop'::regclass from shop
+columns ?column?:16:1:-1:0
+done SELECT 0
+ready I
+> select tableoid from (select 1) x
+error | S ERROR | C 42703 | M column "tableoid" does not exist | P 8
+ready I
+> select t.nope from pg_type t
+error | S ERROR | C 42703 | M column t.nope does not exist | P 8
+ready I
+> select relnam from pg_class
+error | S ERROR | C 42703 | M column "relnam" does not exist | H Perhaps you meant to reference the column "pg_class.relname" or the column "pg_class.relam". | P 8
+ready I
+> select rolname, rolsuper, rolconnlimit, rolpassword from pg_roles where oid = 10
+columns rolname:19:64:-1:0 rolsuper:16:1:-1:0 rolconnlimit:23:4:-1:0 rolpassword:25:-1:-1:0
+row postgres | t | -1 | ********
+done SELECT 1
+ready I
+> select usename, usesysid, usecreatedb, usesuper, passwd from pg_user
+columns usename:19:64:-1:0 usesysid:26:4:-1:0 usecreatedb:16:1:-1:0 usesuper:16:1:-1:0 passwd:25:-1:-1:0
+row postgres | 10 | t | t | ********
+done SELECT 1
+ready I
+> select schemaname, tablename, tableowner, tablespace, hasindexes, hasrules, hastriggers, rowsecurity from pg_tables where schemaname = 'public' order by 2
+columns schemaname:19:64:-1:0 tablename:19:64:-1:0 tableowner:19:64:-1:0 tablespace:19:64:-1:0 hasindexes:16:1:-1:0 hasrules:16:1:-1:0 hastriggers:16:1:-1:0 rowsecurity:16:1:-1:0
+row public | Odd Name | postgres | null | t | f | f | f
+row public | bare | postgres | null | t | f | f | f
+row public | lists | postgres | null | t | f | f | f
+row public | shop | postgres | null | t | f | f | f
+done SELECT 4
+ready I
+> select schemaname, tablename, indexname, tablespace, indexdef from pg_indexes where schemaname = 'public' order by 3
+columns schemaname:19:64:-1:0 tablename:19:64:-1:0 indexname:19:64:-1:0 tablespace:19:64:-1:0 indexdef:25:-1:-1:0
+row public | Odd Name | Odd Name_pkey | null | CREATE UNIQUE INDEX "Odd Name_pkey" ON public."Odd Name" USING btree ("Key 1", "Key 2")
+row public | bare | bare_d | null | CREATE UNIQUE INDEX bare_d ON public.bare USING btree (d)
+row public | bare | bare_names | null | CREATE INDEX bare_names ON public.bare USING btree (c, a)
+row public | lists | lists_pkey | null | CREATE UNIQUE INDEX lists_pkey ON public.lists USING btree (i)
+row public | shop | shop_name_code_key | null | CREATE UNIQUE INDEX shop_name_code_key ON public.shop USING btree (name, code)
+row public | shop | shop_pkey | null | CREATE UNIQUE INDEX shop_pkey ON public.shop USING btree (id)
+row public | shop | shop_price | null | CREATE INDEX shop_price ON public.shop USING btree (price, id)
+done SELECT 7
+ready I
+> select t.tablename from pg_catalog.pg_tables as t(s) where s = 'public' and t.tablename > 'r'
+columns tablename:19:64:-1:0
+row shop
+done SELECT 1
+ready I
+> select pg_tables.tablename from pg_tables where pg_catalog.pg_tables.tablename = 'pg_type'
+columns tablename:19:64:-1:0
+row pg_type
+done SELECT 1
+ready I
+> select x.tablename from pg_tables x where pg_tables.tablename = 'pg_type'
+error | S ERROR | C 42P01 | M invalid reference to FROM-clause entry for table "pg_tables" | H Perhaps you meant to reference the table alias "x". | P 43
+ready I
+> select nope from pg_tables
+error | S ERROR | C 42703 | M column "nope" does not exist | P 8
+ready I
+> select count(*) > 60 from pg_views
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select count(*) from pg_matviews
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select a.tablename, b.indexname from pg_tables a left join pg_indexes b on b.tablename = a.tablename where a.tablename in ('bare', 'Odd Name') order by 1
+columns tablename:19:64:-1:0 indexname:19:64:-1:0
+row Odd Name | Odd Name_pkey
+row bare | bare_d
+row bare | bare_names
+done SELECT 3
+ready I
+> set search_path = public, pg_catalog
+done SET
+ready I
+> create table pg_class (a int)
+done CREATE TABLE
+ready I
+> select count(*) from pg_class
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> select count(*) > 400 from pg_catalog.pg_class
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> drop table pg_type
+error | S ERROR | C 42501 | M permission denied: "pg_type" is a system catalog
+ready I
+> create index x on pg_type (typname)
+error | S ERROR | C 42501 | M permission denied: "pg_type" is a system catalog
+ready I
+> set search_path = public
+done SET
+ready I
+> select count(*) > 400 from pg_class
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select count(*) from public.pg_class
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> drop table public.pg_class
+done DROP TABLE
+ready I
+> set search_path = ''
+done SET
+ready I
+> select count(*) > 400 from pg_class
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> reset search_path
+done RESET
+ready I
+> select count(*) from public.pg_type
+error | S ERROR | C 42P01 | M relation "public.pg_type" does not exist | P 22
+ready I
+> begin
+done BEGIN
+ready T
+> create table within (a int)
+done CREATE TABLE
+ready T
+> select relname from pg_class where relname = 'within'
+columns relname:19:64:-1:0
+row within
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select relname from pg_class where relname = 'within'
+columns relname:19:64:-1:0
+done SELECT 0
+ready I
+> drop table bare
+done DROP TABLE
+ready I
+> select count(*) from pg_attribute a left join pg_class c on c.oid = a.attrelid where c.oid is null
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> drop table pg_class
+error | S ERROR | C 42501 | M permission denied: "pg_class" is a system catalog
+ready I
+> drop table if exists pg_catalog.pg_type, shop
+error | S ERROR | C 42501 | M permission denied: "pg_type" is a system catalog
+ready I
+> drop table pg_tables
+error | S ERROR | C 42809 | M "pg_tables" is not a table | H Use DROP VIEW to remove a view.
+ready I
+> create index x on pg_class (relname)
+error | S ERROR | C 42501 | M permission denied: "pg_class" is a system catalog
+ready I
+> create index x on pg_catalog.pg_class (relname)
+error | S ERROR | C 42501 | M permission denied: "pg_class" is a system catalog
+ready I
+> drop index pg_class_oid_index
+error | S ERROR | C 42501 | M permission denied: "pg_class_oid_index" is a system catalog
+ready I
+> drop index pg_class
+error | S ERROR | C 42809 | M "pg_class" is not an index | H Use DROP TABLE to remove a table.
+ready I
+> create table pg_catalog.x (a int)
+error | S ERROR | C 42501 | M permission denied to create "pg_catalog.x" | D System catalog modifications are currently disallowed.
+ready I
+> create table pg_mine (a int)
+done CREATE TABLE
+ready I
+> drop table pg_mine
+done DROP TABLE
+ready I
+> insert into pg_tables values (1)
+error | S ERROR | C 55000 | M cannot insert into view "pg_tables" | D Views that do not select from a single table or view are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> select k, acldefault(k::"char", 10) from unnest('{r,d,c,f}'::text[]) k
+columns k:25:-1:-1:0 acldefault:1034:-1:-1:0
+row r | {postgres=arwdDxtm/postgres}
+row d | {=Tc/postgres,postgres=CTc/postgres}
+row c | {}
+row f | {=X/postgres,postgres=X/postgres}
+done SELECT 4
+ready I

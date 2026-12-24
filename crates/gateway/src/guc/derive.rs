@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use pscale_exec::scalar::regs::Named;
 use pscale_exec::scalar::{ByteaOutput, IntervalStyle, Style, datetime::DateStyle, tz::Zone};
+use pscale_sql::cache::CacheKey;
 use pscale_sql::plan::PlanSettings;
 use pscale_sql::utility::Level;
 use pscale_syscat::{Directory, Path};
@@ -146,5 +147,16 @@ fn date_style(text: &str) -> DateStyle {
             "DMY" => DateOrder::Dmy,
             _ => DateOrder::Mdy,
         },
+    }
+}
+
+/// Makes `key`, but for its catalog version, what `settings` say.
+pub(crate) fn follow(key: &mut CacheKey, settings: &Derived) {
+    if key.search_path != settings.bind.search_path {
+        key.search_path.clone_from(&settings.bind.search_path);
+    }
+    key.standard_conforming_strings = settings.bind.standard_conforming_strings;
+    if key.plan != settings.plan {
+        key.plan = settings.plan.clone();
     }
 }

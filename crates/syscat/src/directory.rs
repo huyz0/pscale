@@ -57,6 +57,14 @@ impl Directory {
         *seen = None;
     }
 
+    /// The catalog that the statement which runs sees.
+    pub(crate) fn seen(&self) -> Option<Arc<Snapshot>> {
+        self.seen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     /// The first relation `name` in `schemas`.
     pub(crate) fn relation(&self, schemas: &[u32], name: &str) -> Option<u32> {
         let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);

@@ -9,6 +9,23 @@ Postgres's system catalogs without a table behind them (decision OQ-90).
   when the first is asked for.
 - `Path`: a `Directory` under a `search_path`, which reads and writes `regclass`, `regtype`, `regproc` and
   the like as Postgres's `regproc.c` does.
+- `Reader`: the system tables of one statement, read by a scan, a range of keys or a list of them. A row of
+  the recorded ones is stored already; a row of the database's own objects is made when it is read, and a
+  lookup by the number of an object makes that object's rows alone.
+- `view()`: the text of a system view, which the binder puts where the view's name stands.
 
-Tests: `crates/gateway/tests/oracle/regs.txt` compares names in both directions with Postgres 17's.
-Benchmark: `benches/names.rs`.
+What the rows of a user's objects have otherwise than Postgres 17's, beside their numbers:
+
+- `pg_class.reltype`, `reltoastrelid`, `relfrozenxid` and `relminmxid` are 0, and `pg_type` has no row type
+  and no array of one: the server has no composite types and keeps long values where the row is.
+- `pg_constraint.oid` is the number of the constraint's index, but for a `CHECK`, which has its own; and `pg_attrdef.oid` holds for one statement:
+  the catalog keeps no number of it.
+- `pg_attrdef.adbin` and `pg_constraint.conbin` name the expression (`{DEFAULT table column}`, `{CHECK table number}`) where Postgres has its
+  tree. `pg_get_expr` prints it from the catalog.
+- `pg_depend` has no rows of them: what depends on a table goes with it.
+- `pg_attribute.attmissingval` is `text`, always null.
+
+Tests: `tests/reader.rs` reads the same rows in every way there is. In `crates/gateway/tests/oracle/`,
+`catalogs.txt`, `shown.txt` and `describe.txt` compare rows, and the functions over them, with Postgres 17's, and
+`regs.txt` names in both directions.
+Benchmarks: `benches/names.rs`, `benches/tables.rs`.

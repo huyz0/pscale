@@ -17,7 +17,7 @@ use pscale_sql::utility::SetValue;
 use pscale_sql::{SqlError, SqlState};
 use pscale_syscat::Directory;
 
-pub(crate) use derive::{Derived, Look, level};
+pub(crate) use derive::{Derived, Look, follow, level};
 use table::{Kind, REPORTED, SETTINGS, Setting};
 pub(crate) use value::boolean;
 
@@ -189,6 +189,11 @@ impl Gucs {
             told_more: false,
             exported: None,
         }
+    }
+
+    /// What the session calls the objects of its catalog.
+    pub(crate) fn directory(&self) -> Arc<Directory> {
+        Arc::clone(&self.directory)
     }
 
     pub(crate) fn user(&self) -> &str {

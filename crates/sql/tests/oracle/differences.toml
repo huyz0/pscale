@@ -11,8 +11,8 @@ feature = "ALL (subquery)"
 reason = "bound and type-checked, then refused; the planner gains it with anti-join lowering in M3.32"
 
 [[refused]]
-feature = "COLLATE"
-reason = "one collation (C) in v1 storage; checked for a collatable type, then refused"
+feature = "two collations in one statement"
+reason = "an error in one operation, and which are in one is not looked at"
 masks = ["42P21"]
 
 [[refused]]
@@ -55,6 +55,10 @@ masks = ["0A000", "42601:cycle ", "42601:search ", "42601:with a SEARCH", "42701
 [[refused]]
 feature = "function pg_typeof"
 reason = "regtype is outside the M3 types"
+
+[[refused]]
+feature = "function pg_collation_for"
+reason = "the binder keeps no collation of an expression: every one it accepts orders by bytes"
 
 [[refused]]
 feature = "row constructors"
@@ -134,10 +138,6 @@ reason = "an internal support function; never callable in pscale"
 [[refused]]
 feature = "function boolor_statefunc"
 reason = "an internal support function; never callable in pscale"
-
-[[refused]]
-feature = "function pg_get_viewdef"
-reason = "a system administration function; outside pscale's SQL surface"
 
 [[refused]]
 feature = "function pg_input_error_info"

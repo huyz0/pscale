@@ -20,13 +20,13 @@ use crate::block::Block;
 use crate::command;
 use crate::dml;
 use crate::error::{Result, fail};
-use crate::guc::Gucs;
+use crate::guc::{Gucs, follow};
 use crate::host::Lent;
 use crate::options::split_options;
 use crate::params;
 use crate::portal::{Bound, Kind, Part, Plan, Portal, Run, Simple, Statement, is_plain};
 use crate::rows::{Sender, fields};
-use crate::run::{Last, Text, follow, planning};
+use crate::run::{Last, Text, planning};
 use crate::service::{Open, Place, Shared, Tenure};
 use crate::stop::{Deadline, Stop};
 

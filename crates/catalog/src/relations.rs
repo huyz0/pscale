@@ -2,9 +2,9 @@
 //! definition is found by.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
-use crate::snapshot::Snapshot;
+use crate::snapshot::{Snapshot, Table};
 
 /// A schema and a name in it.
 type Place<'a> = (&'a str, &'a str);
@@ -47,6 +47,12 @@ impl Snapshot {
     pub fn relation(&self, schema: &str, name: &str) -> Option<u32> {
         let table = self.find(schema, name).map(|t| t.def.id);
         table.or_else(|| self.indexes().ids.get(schema)?.get(name).copied())
+    }
+
+    /// The table `id`, or the one that the index or key `id` is of.
+    pub fn table_of(&self, id: u32) -> Option<&Arc<Table>> {
+        let own = self.by_id(id);
+        own.or_else(|| self.by_id(self.indexes().names.get(&id)?.0))
     }
 
     /// The schema and the name of the table, index or key `id`.

@@ -1,7 +1,6 @@
 //! Errors for a name that does not resolve: `errorMissingRTE` and `errorMissingColumn`, with
 //! Postgres's hints, its fuzzy column match included.
 
-use super::expr::SYSTEM_COLUMNS;
 use super::{Binder, Item};
 use crate::error::{SqlError, SqlState};
 
@@ -104,7 +103,7 @@ impl Binder<'_> {
             let penalty = rel.map_or(0, |r| {
                 levenshtein(r, name(item)).min(MAX_FUZZY_DISTANCE + 1)
             });
-            let mut exact = false;
+            let mut exact = self.is_system_column(item, col);
             for c in &item.cols {
                 exact |= *c.name == *col;
                 f.update(penalty, item, &c.name, col);
@@ -258,14 +257,6 @@ impl Binder<'_> {
                     .any(|i| i.rel_visible && i.name.as_deref() == Some(col));
                 if is_rel {
                     return SqlError::unsupported("whole-row references");
-                }
-                let has_table = self
-                    .scopes
-                    .iter()
-                    .flat_map(|s| &s.items)
-                    .any(|i| i.table.is_some());
-                if has_table && SYSTEM_COLUMNS.contains(&col) {
-                    return self.system_column(col, loc);
                 }
                 self.missing_column(None, col, loc)
             }

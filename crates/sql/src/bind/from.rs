@@ -1,9 +1,10 @@
 //! `transformFromClause`: tables, joins and subqueries in `FROM`, and the names they bring.
 
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{JoinExpr, JoinType, Node, RangeSubselect, RangeVar};
+use pg_query::protobuf::{Alias, JoinExpr, JoinType, Node, RangeSubselect, RangeVar};
 
-use super::{Binder, Clause, Item, ScopeCol, inner, string};
+use super::relation::Relation;
+use super::{Binder, Clause, Item, OutputColumn, ScopeCol, inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, JoinKind, Rel};
 
@@ -55,11 +56,25 @@ impl Binder<'_> {
     }
 
     pub(crate) fn range_var(&mut self, r: &RangeVar) -> SqlResult<(Rel, Vec<Item>)> {
-        let table = self.table(&r.schemaname, &r.relname, r.location)?;
+        let relation = self.relation(&r.schemaname, &r.relname, r.location)?;
         let alias = r
             .alias
             .as_ref()
             .map_or(r.relname.clone(), |a| a.aliasname.clone());
+        let table = match relation {
+            Relation::Table(table) => table,
+            Relation::View(view) => {
+                let (rel, output) = self.view(&view)?;
+                let named = Some(alias);
+                let (rel, mut items) = self.derived(rel, &output, r.alias.as_ref(), named)?;
+                for item in &mut items {
+                    item.table = Some(view.name.clone());
+                    item.schema = r.alias.is_none().then(|| view.schema.clone());
+                    item.table_schema = Some(view.schema.clone());
+                }
+                return Ok((rel, items));
+            }
+        };
         let shown = table.columns.iter().filter(|c| !c.is_hidden());
         let names = self.alias_names(
             shown.map(|c| c.name.clone()).collect(),
@@ -106,9 +121,20 @@ impl Binder<'_> {
         self.clause = saved;
         let (rel, output) = bound?;
         let alias = s.alias.as_ref().map(|a| a.aliasname.clone());
+        self.derived(rel, &output, s.alias.as_ref(), alias)
+    }
+
+    /// The item that a subquery or a view is, which is reached as `alias`.
+    fn derived(
+        &mut self,
+        rel: Rel,
+        output: &[OutputColumn],
+        columns: Option<&Alias>,
+        alias: Option<String>,
+    ) -> SqlResult<(Rel, Vec<Item>)> {
         let names = self.alias_names(
             output.iter().map(|c| c.name.as_str().into()).collect(),
-            s.alias.as_ref(),
+            columns,
             "table",
         )?;
         let rel_name = alias
@@ -116,7 +142,7 @@ impl Binder<'_> {
             .unwrap_or_else(|| "unnamed_subquery".to_string());
         let cols = names
             .into_iter()
-            .zip(&output)
+            .zip(output)
             .map(|(name, c)| {
                 self.names.set(c.id, &rel_name, &name);
                 ScopeCol {

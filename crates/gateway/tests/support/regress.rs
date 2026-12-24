@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use crate::client::Client;
-use crate::names::{targets, words};
+use crate::names::{named_in_texts, targets, words};
 use crate::split::split;
 
 pub fn dir() -> PathBuf {
@@ -191,7 +191,9 @@ struct Trail {
 impl Trail {
     /// Whether `sql` depends on what was refused before it, given both answers.
     fn depends(&self, sql: &str) -> bool {
-        self.apart || words(sql).iter().any(|w| self.names.contains(w))
+        let mut named = words(sql);
+        named.extend(named_in_texts(sql));
+        self.apart || named.iter().any(|w| self.names.contains(w))
     }
 
     fn follow(&mut self, sql: &str, ours: &[String], theirs: &[String], differs: bool) {

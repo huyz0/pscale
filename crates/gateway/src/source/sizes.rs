@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use pscale_catalog::Snapshot;
-use pscale_sql::{Catalog, TableDef};
+use pscale_sql::{Catalog, TableDef, ViewDef};
 use pscale_store::{Txn, Weight};
 
 use super::{InGroup, key, slice};
@@ -90,7 +90,18 @@ impl Catalog for Sized<'_> {
     }
 
     fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>> {
-        self.catalog.table(schema, name)
+        let system = match schema {
+            "pg_catalog" | "information_schema" => pscale_syscat::table(schema, name),
+            _ => None,
+        };
+        system.or_else(|| self.catalog.table(schema, name))
+    }
+
+    fn view(&self, schema: &str, name: &str) -> Option<Arc<ViewDef>> {
+        match schema {
+            "pg_catalog" | "information_schema" => pscale_syscat::view(schema, name),
+            _ => None,
+        }
     }
 
     fn schema_exists(&self, schema: &str) -> bool {
@@ -98,6 +109,9 @@ impl Catalog for Sized<'_> {
     }
 
     fn rows(&self, table: &TableDef) -> Option<f64> {
+        if pscale_syscat::is_system(table.id.into()) {
+            return pscale_syscat::rows(table.id, self.catalog);
+        }
         let (known, now) = (self.sizes.get(table.id), Instant::now());
         if let Some(s) = known
             && now.saturating_duration_since(s.at) < s.holds

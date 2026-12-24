@@ -374,6 +374,9 @@ pub fn values(func: Func, kind: TypeKind) -> &'static [&'static str] {
             "é",
             "123456789012345678901234567890123456789012345678901234567890123",
         ],
+        TypeKind::Char if func.name() == "acldefault" => &[
+            "c", "r", "s", "d", "f", "l", "L", "n", "p", "t", "F", "S", "T", "a", " ",
+        ],
         TypeKind::Char => &["", "a", "b", " ", "\\200", "\\377", "\\"],
         TypeKind::Money => &[
             "$0.00",
@@ -407,6 +410,20 @@ pub fn values(func: Func, kind: TypeKind) -> &'static [&'static str] {
             "x1F2e3D4c5B6a7988",
             "x8000000000000001f",
         ],
-        other => unreachable!("no function takes {other:?}"),
+        // 10 has a name, which is the server's to know.
+        TypeKind::Oid => &["0", "1663", "4294967295"],
+        other => unreachable!("{} takes {other:?}", func.name()),
     }
+}
+
+/// Whether a function asks what objects there are, which is the server's to know.
+pub fn asks_catalog(f: Func) -> bool {
+    let name = f.name();
+    let begins = ["to_reg", "pg_get_"];
+    let ends = ["_is_visible", "_description", "_is_publishable"];
+    begins.iter().any(|b| name.starts_with(b))
+        || ends.iter().any(|e| name.ends_with(e))
+        || name == "current_schemas"
+        // Of one that is not there Postgres says which file it missed.
+        || name == "pg_tablespace_location"
 }

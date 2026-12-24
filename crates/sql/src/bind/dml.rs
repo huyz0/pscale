@@ -24,6 +24,11 @@ impl Binder<'_> {
             return Err(SqlError::unsupported("ONLY"));
         }
         let table = self.table(&r.schemaname, &r.relname, r.location)?;
+        if matches!(&*table.schema, "pg_catalog" | "information_schema") {
+            // As for anybody but a superuser, whom Postgres lets write there.
+            let e = format!("permission denied for table {}", table.name);
+            return Err(SqlError::new(SqlState(*b"42501"), e));
+        }
         let alias = r
             .alias
             .as_ref()
@@ -428,6 +433,19 @@ pub(crate) fn strip_slots(e: &mut Expr) {
     }
     for c in e.children_mut() {
         strip_slots(c);
+    }
+}
+
+/// [`strip_slots`], those in subqueries too.
+pub(crate) fn strip_all_slots(e: &mut Expr) {
+    if let Expr::Const { slot, .. } = e {
+        *slot = None;
+    }
+    for c in e.children_mut() {
+        strip_all_slots(c);
+    }
+    if let Expr::Subquery { rel, .. } = e {
+        crate::plan::generic::for_each_rel_expr(rel, &mut strip_all_slots);
     }
 }
 

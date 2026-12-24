@@ -3,6 +3,7 @@
 //! cannot differ. A function without an entry is refused when a query is
 //! planned.
 
+mod acl;
 mod any;
 mod bits;
 mod bytea;
@@ -11,6 +12,7 @@ pub(crate) mod concat;
 mod dates;
 mod draws;
 mod encoding;
+mod encodings;
 mod erf;
 mod escapes;
 mod float;
@@ -136,6 +138,11 @@ static TABLES: &[&[Entry]] = &[
     draws::TABLE,
     host::TABLE,
     objects::TABLE,
+    objects::ASKED,
+    objects::SCHEMAS,
+    objects::FORMAT_TYPE,
+    acl::TABLE,
+    encodings::TABLE,
     encoding::TABLE,
     parts::NOW,
     parts::TABLE,

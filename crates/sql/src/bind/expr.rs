@@ -14,9 +14,6 @@ use crate::plan::from_exec;
 use crate::resolve::Ctx;
 use crate::types::{self, BOOL, INT4, INT8, NUMERIC, SqlType, UNKNOWN, type_name};
 
-/// Postgres's system columns, which every table has and pscale does not expose.
-pub(super) const SYSTEM_COLUMNS: [&str; 6] = ["ctid", "xmin", "xmax", "cmin", "cmax", "tableoid"];
-
 impl Binder<'_> {
     /// Binds an expression.
     pub(crate) fn expr(&mut self, n: &Node) -> SqlResult<Expr> {
@@ -137,18 +134,7 @@ impl Binder<'_> {
             N::AArrayExpr(a) => self.array_expr(a, None),
             N::AIndirection(a) => self.indirection(a),
             N::RowExpr(_) => Err(SqlError::unsupported("row constructors")),
-            N::CollateClause(c) => {
-                let arg = self.expr(c.arg.as_deref().unwrap_or(&Node::default()))?;
-                let ty = arg.ty();
-                if types::category(ty.oid) != b'S' && ty.oid != UNKNOWN {
-                    return Err(self.err_at(
-                        SqlState::DATATYPE_MISMATCH,
-                        format!("collations are not supported by type {}", type_name(ty.oid)),
-                        c.location,
-                    ));
-                }
-                Err(SqlError::unsupported("COLLATE"))
-            }
+            N::CollateClause(c) => self.collate(c),
             N::SetToDefault(d) => Err(self.err_at(
                 SqlState::SYNTAX_ERROR,
                 "DEFAULT is not allowed in this context",
@@ -287,6 +273,7 @@ impl Binder<'_> {
             let scope = &self.scopes[level];
             let mut found: Option<(u32, SqlType)> = None;
             let mut rel_found = false;
+            let mut of_system = Vec::new();
             for item in &scope.items {
                 let reachable = match rel {
                     None => item.cols_visible,
@@ -300,6 +287,9 @@ impl Binder<'_> {
                     continue;
                 }
                 rel_found = true;
+                if self.is_system_column(item, col) {
+                    of_system.push(item.clone());
+                }
                 for c in item.cols.iter().filter(|c| *c.name == *col) {
                     if found.is_some() {
                         let shown = rel.map_or(col.to_string(), |r| format!("{r}.{col}"));
@@ -320,12 +310,22 @@ impl Binder<'_> {
                 }
                 return Ok(Expr::Col { id, ty });
             }
+            match &of_system[..] {
+                [] => {}
+                [item] => {
+                    let e = self.system_column(item, col, loc);
+                    let inner = self.scopes.iter_mut().skip(level + 1);
+                    inner.for_each(|s| s.outer_ref = true);
+                    return e;
+                }
+                _ => {
+                    let e = format!("column reference \"{col}\" is ambiguous");
+                    return Err(self.err_at(SqlState::AMBIGUOUS_COLUMN, e, loc));
+                }
+            }
             if let Some(r) = rel
                 && rel_found
             {
-                if SYSTEM_COLUMNS.contains(&col) {
-                    return Err(self.system_column(col, loc));
-                }
                 return Err(self.missing_column(Some(r), col, loc));
             }
         }

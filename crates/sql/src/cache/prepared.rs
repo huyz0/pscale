@@ -20,7 +20,7 @@ use super::path_bytes;
 use crate::bind::Settings;
 use crate::bind::{Bound, Statement};
 use crate::catalog::Catalog;
-use crate::catalog::TableDef;
+use crate::catalog::{TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::plan::{Generic, PlanSettings, Program, Sizes, plan_generic, tables as read};
 use crate::types::SqlType;
@@ -51,6 +51,7 @@ pub(super) struct Planned {
     columns: Vec<OutputColumn>,
     params: Vec<SqlType>,
     tables: Vec<Arc<TableDef>>,
+    views: Vec<Arc<ViewDef>>,
     /// What the order of its joins was chosen by.
     sizes: Sizes,
     /// It is a `SELECT`.
@@ -70,6 +71,7 @@ impl Planned {
             + size_of_val(&self.param_types[..])
             + size_of_val(&self.params[..])
             + size_of_val(&self.tables[..])
+            + size_of_val(&self.views[..])
             + self.sizes.bytes()
             + path_bytes(&self.search_path)
             + self.plan.as_ref().map_or(0, |p| p.bytes)
@@ -115,6 +117,7 @@ impl Prepared {
             columns: bound.columns().into_iter().cloned().collect(),
             params: bound.params.clone(),
             tables: tables(&bound),
+            views: bound.views.clone(),
             sizes: bound.sizes.clone(),
             plan: plan(bound, plan_settings)?,
         };
@@ -202,6 +205,10 @@ impl Prepared {
                     catalog
                         .table(&t.schema, &t.name)
                         .is_some_and(|now| *now == **t)
+                })
+                && self.planned.views.iter().all(|v| {
+                    let now = catalog.view(&v.schema, &v.name);
+                    now.is_some_and(|now| Arc::ptr_eq(&now, v) || *now == **v)
                 }));
         if standing {
             return Ok(None);

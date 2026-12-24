@@ -16,6 +16,7 @@ use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::plan::program::{CHANGED_ROW, WRITTEN_ROWS};
 use pscale_store::{Chunk, KeyRange, StoreError, Txn, Weight};
+use pscale_syscat::{Directory, is_system};
 use pscale_txn::View;
 use tokio::runtime::Handle;
 
@@ -76,9 +77,12 @@ pub(crate) struct Reader {
     /// A row at that view that is here already.
     pub(crate) ahead: Option<Arc<Ahead>>,
     pub(crate) db: u64,
-    /// Where its tables are; none if all
-    /// are in the transaction's own group.
-    pub(crate) places: Option<Arc<Snapshot>>,
+    /// The catalog there.
+    pub(crate) catalog: Arc<Snapshot>,
+    /// Whether its tables may be in several groups, and not all in the transaction's own.
+    pub(crate) spread: bool,
+    /// What the session calls the objects of that catalog.
+    pub(crate) directory: Arc<Directory>,
     /// What pays for the rows it holds.
     pub(crate) budget: MemoryBudget,
     /// What [`CHANGED_ROW`] or [`WRITTEN_ROWS`] stands for.
@@ -96,10 +100,11 @@ pub(crate) struct Reader {
 impl Reader {
     /// The group of `table`, unless all are in the transaction's own.
     fn group_of(&self, table: &TableRef) -> Result<Option<u64>> {
-        let Some(c) = &self.places else {
+        if !self.spread {
             return Ok(None);
-        };
-        let table = u32::try_from(table.id).ok().and_then(|id| c.by_id(id));
+        }
+        let table = u32::try_from(table.id).ok();
+        let table = table.and_then(|id| self.catalog.by_id(id));
         let table = table.ok_or_else(|| corrupt("a table that the catalog lacks"))?;
         Ok(Some(table.group))
     }
@@ -119,7 +124,7 @@ impl Reader {
         rest: Option<Several>,
     ) -> Result<Chunks> {
         // Rows on their way from another node, if any may be.
-        let held = self.places.as_ref().map(|_| self.budget.reservation());
+        let held = self.spread.then(|| self.budget.reservation());
         Ok(Chunks::new(
             self.rows_of(table)?,
             self.view,
@@ -133,6 +138,16 @@ impl Reader {
     fn indexed(&self, entries: Chunks) -> Cursor {
         let rows = Indexed::new(entries, self.budget.reservation());
         Box::new(rows.coverable(self.covered))
+    }
+
+    /// The reader of `table` if it is a system table.
+    fn system(&self, table: &TableRef) -> Option<pscale_syscat::Reader<'_>> {
+        is_system(table.id).then(|| pscale_syscat::Reader {
+            catalog: &self.catalog,
+            directory: &self.directory,
+            db: self.db,
+            budget: &self.budget,
+        })
     }
 
     fn prefix(&self, table: &TableRef, index: u64) -> Vec<u8> {
@@ -149,6 +164,9 @@ impl TableSource for Reader {
             let rows = Arc::clone(&self.rows);
             return Ok(Box::new(Kept { rows, next: 0 }));
         }
+        if let Some(system) = self.system(table) {
+            return system.scan(table);
+        }
         Ok(Box::new(Rows::of(self.chunks(
             table,
             key::all(&self.prefix(table, 0)),
@@ -157,6 +175,9 @@ impl TableSource for Reader {
     }
 
     fn get(&self, table: &TableRef, values: &[Datum], row: &mut Vec<u8>) -> Result<bool> {
+        if let Some(system) = self.system(table) {
+            return system.get(table, values, row);
+        }
         let mut k = self.prefix(table, 0);
         if !key::find(&mut k, values)? {
             return Ok(false);
@@ -176,6 +197,9 @@ impl TableSource for Reader {
         index: &IndexRef,
         keys: &[Vec<Datum>],
     ) -> Result<Box<dyn RowCursor + Send>> {
+        if let Some(system) = self.system(table) {
+            return system.probe(table, keys);
+        }
         let whole = keys.first().map(Vec::len) == Some(index.columns.len());
         let keys = Keys::new(&self.prefix(table, index.id), keys)?;
         if index.id == 0 && whole || keys.left().len() == 0 {
@@ -197,6 +221,9 @@ impl TableSource for Reader {
         lo: Option<KeyEnd<'_>>,
         hi: Option<KeyEnd<'_>>,
     ) -> Result<Box<dyn RowCursor + Send>> {
+        if let Some(system) = self.system(table) {
+            return system.range(table, lo, hi);
+        }
         let range = key::range(&self.prefix(table, index.id), lo, hi)?;
         let chunks = self.chunks(table, range, None)?;
         // The rows themselves are the primary key's index.

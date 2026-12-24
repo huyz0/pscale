@@ -4223,54 +4223,6 @@ SELECT CAST("substring"(CAST('\\xc2c7408c'::text AS bytea), CAST('-1214018505'::
 SELECT CAST("substring"(CAST('\\x7e5fbb42'::text AS bytea), CAST('553'::text AS integer)) AS text)	\\x
 SELECT CAST("substring"(CAST('\\x33d26558d3'::text AS bytea), CAST('-88970166'::text AS integer)) AS text)	\\x33d26558d3
 SELECT CAST("substring"(CAST('\\x1a307814707942c9'::text AS bytea), CAST('-602'::text AS integer)) AS text)	\\x1a307814707942c9
-SELECT CAST(md5(CAST('\\'::text AS text)) AS text)	28d397e87306b8631f3ed80d858d35f0
-SELECT CAST(md5(CAST(' 日1日1\\'::text AS text)) AS text)	baa846f4a3a56aacc5f3d7eca4280932
-SELECT CAST(md5(CAST('Üé '::text AS text)) AS text)	0d7a25ac3ad363bbe3ba7b03430773c6
-SELECT CAST(md5(CAST('日\\a\\aÜ'::text AS text)) AS text)	82a2715f729318f2269358818f37f27d
-SELECT CAST(md5(CAST(''::text AS text)) AS text)	d41d8cd98f00b204e9800998ecf8427e
-SELECT CAST(md5(CAST('ab'' xx'::text AS text)) AS text)	47664db0878042cfc940dbfb94c154e4
-SELECT CAST(md5(CAST('bÜ , \\'::text AS text)) AS text)	0ea12bdc267e8f6d692a781268a49717
-SELECT CAST(md5(CAST(',\\''a""_'::text AS text)) AS text)	6ba4071da434b0f69cdfcf6159968515
-SELECT CAST(md5(CAST('xéxbabÜ'::text AS text)) AS text)	d86690dba783d3231bde2f24b051f29f
-SELECT CAST(md5(CAST('\\éa😀 '::text AS text)) AS text)	2644180b0df5fa9c26055d45e0a08c12
-SELECT CAST(md5(CAST('x abab\\ _'::text AS text)) AS text)	28652ed9470bcabadbdb64129e6ecf39
-SELECT CAST(md5(CAST('日''x'::text AS text)) AS text)	d6692140160a0a36d8c272742439d495
-SELECT CAST(md5(CAST(''::text AS text)) AS text)	d41d8cd98f00b204e9800998ecf8427e
-SELECT CAST(md5(CAST('Ü_1'::text AS text)) AS text)	9ddd61fa17bdd6bc6dfc92265d94f5f9
-SELECT CAST(md5(CAST('x😀'::text AS text)) AS text)	76876b0056a50de2d2ece1fc22b70f93
-SELECT CAST(md5(CAST(''::text AS text)) AS text)	d41d8cd98f00b204e9800998ecf8427e
-SELECT CAST(md5(CAST('日Üb'::text AS text)) AS text)	da17238b43abb035f46589cacd90e773
-SELECT CAST(md5(CAST('xb'::text AS text)) AS text)	4f59236a872d3d23fe86871831a2adc8
-SELECT CAST(md5(CAST('😀\\ab'::text AS text)) AS text)	22034f804d64b1a1e25e73633280d1ca
-SELECT CAST(md5(CAST('Üé'::text AS text)) AS text)	65d1174f5c5f33cdc0ff484dc945155d
-SELECT CAST(md5(CAST(''::text AS text)) AS text)	d41d8cd98f00b204e9800998ecf8427e
-SELECT CAST(md5(CAST('xb\\'::text AS text)) AS text)	6c7f3a771b60fc2472dd147abf5eba04
-SELECT CAST(md5(CAST('éx1,abÜ'::text AS text)) AS text)	a99b0531cc83b61e5677984c72e10bfd
-SELECT CAST(md5(CAST('a,é_ Ü'::text AS text)) AS text)	070f18131c7e46d1dd4902d418080d19
-SELECT CAST(md5(CAST('\\x'::text AS bytea)) AS text)	d41d8cd98f00b204e9800998ecf8427e
-SELECT CAST(md5(CAST('\\x510e18328a96a51e'::text AS bytea)) AS text)	72998fc2a524781912ac913907b5d812
-SELECT CAST(md5(CAST('\\x43d621'::text AS bytea)) AS text)	05c10c6c34db0e3e0e59ca77e9a79378
-SELECT CAST(md5(CAST('\\xc29e86'::text AS bytea)) AS text)	9fc277485c30f8c9c4b7327e053f8a05
-SELECT CAST(md5(CAST('\\xdfa357eb'::text AS bytea)) AS text)	cf43417136ec9f80b29557e49a913cd4
-SELECT CAST(md5(CAST('\\x72286beb9cbfd8e9'::text AS bytea)) AS text)	690bd9b6da63c0635bfa5483119b3907
-SELECT CAST(md5(CAST('\\x72'::text AS bytea)) AS text)	4b43b0aee35624cd95b910189b3dc231
-SELECT CAST(md5(CAST('\\x87e5d76db15b82b6'::text AS bytea)) AS text)	a93f1e57ddf881ddc4cf4ca2203dfa50
-SELECT CAST(md5(CAST('\\xd8774e'::text AS bytea)) AS text)	7ebcdd838c673b5caf6dd2d818cd1086
-SELECT CAST(md5(CAST('\\xb3'::text AS bytea)) AS text)	ec87210973d57b582945cafc5fd5dd63
-SELECT CAST(md5(CAST('\\x030ab957'::text AS bytea)) AS text)	582af7d152b1551ce76b5ac77cca17d5
-SELECT CAST(md5(CAST('\\x8941206178'::text AS bytea)) AS text)	fb3db6e31614f6edb8cfd9646a61c9be
-SELECT CAST(md5(CAST('\\x9f1a36570148a4dc'::text AS bytea)) AS text)	24217d0bbdba44384da67ed87927403f
-SELECT CAST(md5(CAST('\\x9c6f3101'::text AS bytea)) AS text)	e06b2b617b80b06f7efa6da5d126d2f3
-SELECT CAST(md5(CAST('\\xf9a8edcd39c0'::text AS bytea)) AS text)	a4ddfcff18effcc172a4527da17cf90c
-SELECT CAST(md5(CAST('\\xab7d0c0be22b5bf7'::text AS bytea)) AS text)	adb41c3b7f64c225ea739e81b2ef67b1
-SELECT CAST(md5(CAST('\\x'::text AS bytea)) AS text)	d41d8cd98f00b204e9800998ecf8427e
-SELECT CAST(md5(CAST('\\x58'::text AS bytea)) AS text)	02129bb861061d1a052c592e2dc6b383
-SELECT CAST(md5(CAST('\\x6d0218a97a1b591a'::text AS bytea)) AS text)	6c8191e93a83ad548ce040ae8df22b20
-SELECT CAST(md5(CAST('\\x6532f225f4963c'::text AS bytea)) AS text)	66fa2df1304138598633cce1db9bffb1
-SELECT CAST(md5(CAST('\\xe423a9c0abb6'::text AS bytea)) AS text)	f94e8422973013ad0af793ffb15bb553
-SELECT CAST(md5(CAST('\\x4f032a'::text AS bytea)) AS text)	1f472b5ad975776a5766cc2fc9c5f607
-SELECT CAST(md5(CAST('\\x7596237bf7cbd0'::text AS bytea)) AS text)	f77af14e8c1ce08960ce43a1ff393be7
-SELECT CAST(md5(CAST('\\xb0edef7a6b4c7a'::text AS bytea)) AS text)	20bef263023de5a516438d10e9464e60
 SELECT CAST(sha224(CAST('\\x64ec695fdb'::text AS bytea)) AS text)	\\x3ffe3df7559cd761b1be9960b0e067cff421f724a1ff12ad2f4c4246
 SELECT CAST(sha224(CAST('\\x61f862'::text AS bytea)) AS text)	\\x39c8f16ddec75ffcb5747995be02c078e0b110ec1329f2859e1000ad
 SELECT CAST(sha224(CAST('\\x31cdbc5484'::text AS bytea)) AS text)	\\x648b2a591b95b647a7db4d9d6b874d836abd0574a23614acf98d4ac8
@@ -4367,6 +4319,54 @@ SELECT CAST(sha512(CAST('\\x5868f8771c6d5aa1'::text AS bytea)) AS text)	\\xae704
 SELECT CAST(sha512(CAST('\\x493665'::text AS bytea)) AS text)	\\x21e48991795ae2eb5899dba72960bd25d5fcd65bb2acc1d5cca03999939c9b00c872900dc39613706d4d35761d1dd6b3adbe8f522a4cf235dba2cb54283eb2f6
 SELECT CAST(sha512(CAST('\\x77d97e'::text AS bytea)) AS text)	\\x3651bc36d7b38f29fa040772233e5f1e4f90db5a95147b330e316fa141b8832ebf37d9955e1cede046e08f4ce38a2edd34927aab95a3c116158bf3c5d6ec6716
 SELECT CAST(sha512(CAST('\\x01a92116'::text AS bytea)) AS text)	\\x978dd1158880aa5772a6ad368e469743f315c6c9d0da44395e421651a1a1b1f66aa07866843cca72e0c90e547d24b9cd2f910b69ede52df2648680b5ecb38563
+SELECT CAST(md5(CAST('\\'::text AS text)) AS text)	28d397e87306b8631f3ed80d858d35f0
+SELECT CAST(md5(CAST(' 日1日1\\'::text AS text)) AS text)	baa846f4a3a56aacc5f3d7eca4280932
+SELECT CAST(md5(CAST('Üé '::text AS text)) AS text)	0d7a25ac3ad363bbe3ba7b03430773c6
+SELECT CAST(md5(CAST('日\\a\\aÜ'::text AS text)) AS text)	82a2715f729318f2269358818f37f27d
+SELECT CAST(md5(CAST(''::text AS text)) AS text)	d41d8cd98f00b204e9800998ecf8427e
+SELECT CAST(md5(CAST('ab'' xx'::text AS text)) AS text)	47664db0878042cfc940dbfb94c154e4
+SELECT CAST(md5(CAST('bÜ , \\'::text AS text)) AS text)	0ea12bdc267e8f6d692a781268a49717
+SELECT CAST(md5(CAST(',\\''a""_'::text AS text)) AS text)	6ba4071da434b0f69cdfcf6159968515
+SELECT CAST(md5(CAST('xéxbabÜ'::text AS text)) AS text)	d86690dba783d3231bde2f24b051f29f
+SELECT CAST(md5(CAST('\\éa😀 '::text AS text)) AS text)	2644180b0df5fa9c26055d45e0a08c12
+SELECT CAST(md5(CAST('x abab\\ _'::text AS text)) AS text)	28652ed9470bcabadbdb64129e6ecf39
+SELECT CAST(md5(CAST('日''x'::text AS text)) AS text)	d6692140160a0a36d8c272742439d495
+SELECT CAST(md5(CAST(''::text AS text)) AS text)	d41d8cd98f00b204e9800998ecf8427e
+SELECT CAST(md5(CAST('Ü_1'::text AS text)) AS text)	9ddd61fa17bdd6bc6dfc92265d94f5f9
+SELECT CAST(md5(CAST('x😀'::text AS text)) AS text)	76876b0056a50de2d2ece1fc22b70f93
+SELECT CAST(md5(CAST(''::text AS text)) AS text)	d41d8cd98f00b204e9800998ecf8427e
+SELECT CAST(md5(CAST('日Üb'::text AS text)) AS text)	da17238b43abb035f46589cacd90e773
+SELECT CAST(md5(CAST('xb'::text AS text)) AS text)	4f59236a872d3d23fe86871831a2adc8
+SELECT CAST(md5(CAST('😀\\ab'::text AS text)) AS text)	22034f804d64b1a1e25e73633280d1ca
+SELECT CAST(md5(CAST('Üé'::text AS text)) AS text)	65d1174f5c5f33cdc0ff484dc945155d
+SELECT CAST(md5(CAST(''::text AS text)) AS text)	d41d8cd98f00b204e9800998ecf8427e
+SELECT CAST(md5(CAST('xb\\'::text AS text)) AS text)	6c7f3a771b60fc2472dd147abf5eba04
+SELECT CAST(md5(CAST('éx1,abÜ'::text AS text)) AS text)	a99b0531cc83b61e5677984c72e10bfd
+SELECT CAST(md5(CAST('a,é_ Ü'::text AS text)) AS text)	070f18131c7e46d1dd4902d418080d19
+SELECT CAST(md5(CAST('\\x'::text AS bytea)) AS text)	d41d8cd98f00b204e9800998ecf8427e
+SELECT CAST(md5(CAST('\\x510e18328a96a51e'::text AS bytea)) AS text)	72998fc2a524781912ac913907b5d812
+SELECT CAST(md5(CAST('\\x43d621'::text AS bytea)) AS text)	05c10c6c34db0e3e0e59ca77e9a79378
+SELECT CAST(md5(CAST('\\xc29e86'::text AS bytea)) AS text)	9fc277485c30f8c9c4b7327e053f8a05
+SELECT CAST(md5(CAST('\\xdfa357eb'::text AS bytea)) AS text)	cf43417136ec9f80b29557e49a913cd4
+SELECT CAST(md5(CAST('\\x72286beb9cbfd8e9'::text AS bytea)) AS text)	690bd9b6da63c0635bfa5483119b3907
+SELECT CAST(md5(CAST('\\x72'::text AS bytea)) AS text)	4b43b0aee35624cd95b910189b3dc231
+SELECT CAST(md5(CAST('\\x87e5d76db15b82b6'::text AS bytea)) AS text)	a93f1e57ddf881ddc4cf4ca2203dfa50
+SELECT CAST(md5(CAST('\\xd8774e'::text AS bytea)) AS text)	7ebcdd838c673b5caf6dd2d818cd1086
+SELECT CAST(md5(CAST('\\xb3'::text AS bytea)) AS text)	ec87210973d57b582945cafc5fd5dd63
+SELECT CAST(md5(CAST('\\x030ab957'::text AS bytea)) AS text)	582af7d152b1551ce76b5ac77cca17d5
+SELECT CAST(md5(CAST('\\x8941206178'::text AS bytea)) AS text)	fb3db6e31614f6edb8cfd9646a61c9be
+SELECT CAST(md5(CAST('\\x9f1a36570148a4dc'::text AS bytea)) AS text)	24217d0bbdba44384da67ed87927403f
+SELECT CAST(md5(CAST('\\x9c6f3101'::text AS bytea)) AS text)	e06b2b617b80b06f7efa6da5d126d2f3
+SELECT CAST(md5(CAST('\\xf9a8edcd39c0'::text AS bytea)) AS text)	a4ddfcff18effcc172a4527da17cf90c
+SELECT CAST(md5(CAST('\\xab7d0c0be22b5bf7'::text AS bytea)) AS text)	adb41c3b7f64c225ea739e81b2ef67b1
+SELECT CAST(md5(CAST('\\x'::text AS bytea)) AS text)	d41d8cd98f00b204e9800998ecf8427e
+SELECT CAST(md5(CAST('\\x58'::text AS bytea)) AS text)	02129bb861061d1a052c592e2dc6b383
+SELECT CAST(md5(CAST('\\x6d0218a97a1b591a'::text AS bytea)) AS text)	6c8191e93a83ad548ce040ae8df22b20
+SELECT CAST(md5(CAST('\\x6532f225f4963c'::text AS bytea)) AS text)	66fa2df1304138598633cce1db9bffb1
+SELECT CAST(md5(CAST('\\xe423a9c0abb6'::text AS bytea)) AS text)	f94e8422973013ad0af793ffb15bb553
+SELECT CAST(md5(CAST('\\x4f032a'::text AS bytea)) AS text)	1f472b5ad975776a5766cc2fc9c5f607
+SELECT CAST(md5(CAST('\\x7596237bf7cbd0'::text AS bytea)) AS text)	f77af14e8c1ce08960ce43a1ff393be7
+SELECT CAST(md5(CAST('\\xb0edef7a6b4c7a'::text AS bytea)) AS text)	20bef263023de5a516438d10e9464e60
 SELECT CAST(date_mi(CAST('7186-08-25 09:05:55.1998'::text AS date), CAST('1974-04-02 19:07:05.69370'::text AS date)) AS text)	1903789
 SELECT CAST(date_mi(CAST('2863-06-14 03:55:18'::text AS date), CAST('2018-10-18 16:16:11'::text AS date)) AS text)	308504
 SELECT CAST(date_mi(CAST('1954-03-25 00:52:13 BC'::text AS date), CAST('1957-11-20 14:44:03'::text AS date)) AS text)	-1428338
@@ -6023,6 +6023,78 @@ SELECT CAST(timezone(CAST(''::text AS text), CAST('13:00:00.56126+09:58'::text A
 SELECT CAST(timezone(CAST('MSK'::text AS text), CAST('20:00:00.16-10:08'::text AS time with time zone)) AS text)	09:08:00.16+03
 SELECT CAST(timezone(CAST('UTC'::text AS text), CAST('06:26:39-10:46'::text AS time with time zone)) AS text)	17:12:39+00
 SELECT CAST(timezone(CAST('FOO-5:30'::text AS text), CAST('10:23:47+07:33'::text AS time with time zone)) AS text)	08:20:47+05:30
+SELECT CAST(acldefault(CAST('F'::text AS "char"), CAST('1663'::text AS oid)) AS text)	{1663=U/1663}
+SELECT CAST(acldefault(CAST('T'::text AS "char"), CAST('1663'::text AS oid)) AS text)	{=U/1663,1663=U/1663}
+SELECT CAST(acldefault(CAST('p'::text AS "char"), CAST('1663'::text AS oid)) AS text)	{1663=sA/1663}
+SELECT CAST(acldefault(CAST('L'::text AS "char"), CAST('0'::text AS oid)) AS text)	{=rw/0}
+SELECT CAST(acldefault(CAST('a'::text AS "char"), CAST('0'::text AS oid)) AS text)	ERROR XX000 unrecognized object type abbreviation: a
+SELECT CAST(acldefault(CAST('r'::text AS "char"), CAST('1663'::text AS oid)) AS text)	{1663=arwdDxtm/1663}
+SELECT CAST(acldefault(CAST('c'::text AS "char"), CAST('1663'::text AS oid)) AS text)	{}
+SELECT CAST(acldefault(CAST('n'::text AS "char"), CAST('1663'::text AS oid)) AS text)	{1663=UC/1663}
+SELECT CAST(acldefault(CAST('l'::text AS "char"), CAST('4294967295'::text AS oid)) AS text)	{=U/4294967295,4294967295=U/4294967295}
+SELECT CAST(acldefault(CAST('S'::text AS "char"), CAST('4294967295'::text AS oid)) AS text)	{4294967295=U/4294967295}
+SELECT CAST(acldefault(CAST('l'::text AS "char"), CAST('0'::text AS oid)) AS text)	{=U/0,=U/0}
+SELECT CAST(acldefault(CAST('T'::text AS "char"), CAST('4294967295'::text AS oid)) AS text)	{=U/4294967295,4294967295=U/4294967295}
+SELECT CAST(acldefault(CAST('c'::text AS "char"), CAST('0'::text AS oid)) AS text)	{}
+SELECT CAST(acldefault(CAST('F'::text AS "char"), CAST('4294967295'::text AS oid)) AS text)	{4294967295=U/4294967295}
+SELECT CAST(acldefault(CAST('a'::text AS "char"), CAST('4294967295'::text AS oid)) AS text)	ERROR XX000 unrecognized object type abbreviation: a
+SELECT CAST(acldefault(CAST('l'::text AS "char"), CAST('0'::text AS oid)) AS text)	{=U/0,=U/0}
+SELECT CAST(acldefault(CAST('d'::text AS "char"), CAST('1663'::text AS oid)) AS text)	{=Tc/1663,1663=CTc/1663}
+SELECT CAST(acldefault(CAST('a'::text AS "char"), CAST('1663'::text AS oid)) AS text)	ERROR XX000 unrecognized object type abbreviation: a
+SELECT CAST(acldefault(CAST('F'::text AS "char"), CAST('0'::text AS oid)) AS text)	{=U/0}
+SELECT CAST(acldefault(CAST('c'::text AS "char"), CAST('4294967295'::text AS oid)) AS text)	{}
+SELECT CAST(acldefault(CAST(' '::text AS "char"), CAST('4294967295'::text AS oid)) AS text)	ERROR XX000 unrecognized object type abbreviation:  
+SELECT CAST(acldefault(CAST('l'::text AS "char"), CAST('1663'::text AS oid)) AS text)	{=U/1663,1663=U/1663}
+SELECT CAST(acldefault(CAST('d'::text AS "char"), CAST('4294967295'::text AS oid)) AS text)	{=Tc/4294967295,4294967295=CTc/4294967295}
+SELECT CAST(acldefault(CAST('F'::text AS "char"), CAST('4294967295'::text AS oid)) AS text)	{4294967295=U/4294967295}
+SELECT CAST(pg_encoding_to_char(CAST('-13874'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('2036572'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('46'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('28794'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('-109017'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('198376246'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('-1622841'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('1546211'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('2'::text AS integer)) AS text)	EUC_CN
+SELECT CAST(pg_encoding_to_char(CAST('526208968'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('8111691'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('697'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('-13764846'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('-195576'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('-1'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('79072'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('95'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('-306109673'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('80'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('22131'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('-853497'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('1775'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('115625'::text AS integer)) AS text)	
+SELECT CAST(pg_encoding_to_char(CAST('-60461'::text AS integer)) AS text)	
+SELECT CAST(pg_char_to_encoding(CAST('A b'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('A b'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('A b'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('A b'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('A b'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST(''::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('A b'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST(''::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('a'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('A b'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('123456789012345678901234567890123456789012345678901234567890123'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('é'::text AS name)) AS text)	-1
+SELECT CAST(pg_char_to_encoding(CAST('A b'::text AS name)) AS text)	-1
 SELECT CAST(convert(CAST('\\xd7b73ba0'::text AS bytea), CAST(',  '::text AS text), CAST('B1_日日a'::text AS text)) AS text)	ERROR 22023 invalid source encoding name ",  "
 SELECT CAST(convert(CAST('\\xaf6d0544'::text AS bytea), CAST(' _éB😀ab,'::text AS text), CAST(',bÜbxB'::text AS text)) AS text)	ERROR 22023 invalid source encoding name " _éB😀ab,"
 SELECT CAST(convert(CAST('\\x'::text AS bytea), CAST(' b,x_aé'::text AS text), CAST(' axa_'::text AS text)) AS text)	ERROR 22023 invalid source encoding name " b,x_aé"

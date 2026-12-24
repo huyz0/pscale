@@ -5,6 +5,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use super::Style;
 use super::array::is_space;
 use super::bytes::{first_oid, parse_oid};
 use super::text::int_text;
@@ -20,11 +21,25 @@ pub trait Names: Send + Sync {
     /// The object that `name`, neither `-` nor a number, stands for as a `kind`, or the error
     /// that there is none.
     fn find(&self, kind: TypeKind, name: &str) -> Result<u32>;
+
+    /// The function `oid` of `pg_proc`, which says something of an object, over `args`; what it
+    /// prints of values is in `style`.
+    fn call(&self, oid: u32, args: &[Datum], style: &Style) -> Result<Datum>;
 }
 
 /// A session's names, or none.
 #[derive(Clone, Default)]
 pub struct Named(pub Option<Arc<dyn Names>>);
+
+impl Named {
+    /// The function `oid` of `pg_proc`, which says something of an object, over `args`.
+    pub(crate) fn call(&self, oid: u32, args: &[Datum], style: &Style) -> Result<Datum> {
+        match &self.0 {
+            Some(names) => names.call(oid, args, style),
+            None => Err(ExecError::unsupported("system catalogs without a session")),
+        }
+    }
+}
 
 impl PartialEq for Named {
     fn eq(&self, other: &Named) -> bool {
@@ -177,7 +192,7 @@ fn first_int2(s: &str) -> Result<(i16, &str)> {
 mod tests {
     use super::*;
     use crate::scalar::ops::{cmp, output};
-    use crate::scalar::{Style, cast::parse, eval::Env};
+    use crate::scalar::{Style, cast::parse, eval::Env, eval::eval_row};
     use crate::types::SqlType;
 
     struct Two;
@@ -192,6 +207,9 @@ mod tests {
                 "two" => Ok(2),
                 _ => Err(ExecError::new(SqlState::UndefinedTable, name)),
             }
+        }
+        fn call(&self, oid: u32, args: &[Datum], _: &Style) -> Result<Datum> {
+            Ok(Datum::Text(format!("{oid} of {args:?}").into()))
         }
     }
 
@@ -227,6 +245,56 @@ mod tests {
         }
         assert_eq!(text(class, 2, &Named(None)), "2");
         assert!(names == names.clone() && names != Named(None) && Named(None) == Named(None));
+    }
+
+    #[test]
+    fn functions_that_say_something_of_objects_ask_the_session() {
+        use crate::expr::Expr;
+        use crate::testgen::call;
+        let mut style = Style {
+            names: Named(Some(Arc::new(Two))),
+            ..Style::default()
+        };
+        let ask = |style: &Style, name, kinds: &[TypeKind], args: &[Datum]| {
+            let col = |i| Expr::Column(i);
+            let e = call(name, kinds, (0..args.len()).map(col).collect());
+            let env = Env {
+                style,
+                ..Env::default()
+            };
+            eval_row(&e, args, &env)
+        };
+        let (oid, int4) = (Datum::Oid(5), Datum::Int4(1));
+        let kinds = [TypeKind::Oid, TypeKind::Int4];
+        for (name, n, args, answer) in [
+            (
+                "pg_table_is_visible",
+                1,
+                [&oid, &int4],
+                Some("2079 of [Oid(5)]"),
+            ),
+            (
+                "col_description",
+                2,
+                [&oid, &int4],
+                Some("1216 of [Oid(5), Int4(1)]"),
+            ),
+            ("col_description", 2, [&oid, &Datum::Null], None),
+            (
+                "format_type",
+                2,
+                [&oid, &Datum::Null],
+                Some("1081 of [Oid(5), Null]"),
+            ),
+        ] {
+            let args = args.map(Datum::clone);
+            let got = ask(&style, name, &kinds[..n], &args[..n]).unwrap();
+            let is = answer.map_or(Datum::Null, |a| Datum::Text(a.into()));
+            assert_eq!(got, is, "{name}");
+        }
+        style.names = Named(None);
+        let e = ask(&style, "pg_table_is_visible", &kinds[..1], &[oid]).unwrap_err();
+        assert_eq!(e.state, SqlState::FeatureNotSupported);
     }
 
     #[test]

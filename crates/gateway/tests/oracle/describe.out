@@ -1,0 +1,288 @@
+> create table shop (id int primary key, name varchar(20) not null default 'none', "Two Words" numeric(10,2), unique (name, "Two Words"))
+done CREATE TABLE
+ready I
+> create index "Shop Index" on shop ("Two Words", id)
+done CREATE INDEX
+ready I
+> select count(*), md5(string_agg(concat_ws('|', indexrelid, pg_get_indexdef(indexrelid), pg_get_indexdef(indexrelid, 0, true), pg_get_indexdef(indexrelid, 1, true), pg_get_indexdef(indexrelid, 2, false)), ',' order by indexrelid)) from pg_index where indexrelid < 16384
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 164 | 5805df32718e57e4e15600b307865a96
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', oid, pg_get_constraintdef(oid), pg_get_constraintdef(oid, true)), ',' order by oid)) from pg_constraint where oid < 16384 and contype <> 'c'
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 110 | e5926c836f4d9059174a34527f85c03d
+done SELECT 1
+ready I
+> select conname, pg_get_constraintdef(oid) from pg_constraint where oid < 16384 and contype = 'c' order by 1
+columns conname:19:64:-1:0 pg_get_constraintdef:25:-1:-1:0
+row cardinal_number_domain_check | CHECK ((VALUE >= 0))
+row yes_or_no_check | CHECK (((VALUE)::text = ANY ((ARRAY['YES'::character varying, 'NO'::character varying])::text[])))
+done SELECT 2
+ready I
+> select count(*), md5(string_agg(concat_ws('|', oid, pg_get_function_arguments(oid), pg_get_function_identity_arguments(oid), pg_get_function_result(oid)), ',' order by oid)) from pg_proc where oid < 16384
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 3331 | 045a0d36ee0cf75e72ab2f6c088ca2f3
+done SELECT 1
+ready I
+> select pg_get_function_arguments(3436), pg_get_function_result(3436), pg_get_function_arguments(3464), pg_get_function_arguments(3972), pg_get_function_arguments(3986), pg_get_function_arguments(2160), pg_get_function_result(2084), pg_get_function_arguments(0), pg_get_function_result(null)
+columns pg_get_function_arguments:25:-1:-1:0 pg_get_function_result:25:-1:-1:0 pg_get_function_arguments:25:-1:-1:0 pg_get_function_arguments:25:-1:-1:0 pg_get_function_arguments:25:-1:-1:0 pg_get_function_arguments:25:-1:-1:0 pg_get_function_result:25:-1:-1:0 pg_get_function_arguments:25:-1:-1:0 pg_get_function_result:25:-1:-1:0
+row wait boolean DEFAULT true, wait_seconds integer DEFAULT 60 | boolean | years integer DEFAULT 0, months integer DEFAULT 0, weeks integer DEFAULT 0, days integer DEFAULT 0, hours integer DEFAULT 0, mins integer DEFAULT 0, secs double precision DEFAULT 0.0 | double precision ORDER BY anyelement | VARIADIC "any" ORDER BY VARIADIC "any" | text, text | SETOF record | null | null
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', oid, format_type(oid, null), format_type(oid, -1), format_type(oid, 7)), ',' order by oid)) from pg_type where oid not between 9000 and 9100 and oid not in (1186, 1187) and oid < 16384
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 615 | 2043e22056b1fcc5f972b83adf6a9871
+done SELECT 1
+ready I
+> select format_type(null, 1), format_type(0, 1), format_type(5, 1), format_type(1700, 655366), format_type(1231, 655366), format_type(1186, 327679), format_type(1185, 3), format_type(1042, 5), format_type(1002, 5)
+columns format_type:25:-1:-1:0 format_type:25:-1:-1:0 format_type:25:-1:-1:0 format_type:25:-1:-1:0 format_type:25:-1:-1:0 format_type:25:-1:-1:0 format_type:25:-1:-1:0 format_type:25:-1:-1:0 format_type:25:-1:-1:0
+row null | - | ??? | numeric(10,2) | numeric(10,2)[] | interval year | timestamp(3) with time zone[] | character(1) | "char"(5)[]
+done SELECT 1
+ready I
+> select format_type(a.atttypid, a.atttypmod) from pg_attribute a where a.attrelid = 'shop'::regclass and a.attnum > 0 order by a.attnum
+columns format_type:25:-1:-1:0
+row integer
+row character varying(20)
+row numeric(10,2)
+done SELECT 3
+ready I
+> select count(*) filter (where pg_table_is_visible(oid)) from pg_class where oid < 16384
+columns count:20:8:-1:0
+row 266
+done SELECT 1
+ready I
+> select count(*) filter (where pg_function_is_visible(oid)) from pg_proc where oid < 16384
+columns count:20:8:-1:0
+row 3320
+done SELECT 1
+ready I
+> select count(*) filter (where pg_type_is_visible(oid)) from pg_type where oid not between 9000 and 9100 and oid < 16384
+columns count:20:8:-1:0
+row 469
+done SELECT 1
+ready I
+> select count(*) filter (where pg_operator_is_visible(oid)) from pg_operator where oid < 16384
+columns count:20:8:-1:0
+row 799
+done SELECT 1
+ready I
+> select count(*) filter (where pg_opclass_is_visible(oid)) from pg_opclass where oid not between 9000 and 9200
+columns count:20:8:-1:0
+row 177
+done SELECT 1
+ready I
+> select count(*) filter (where pg_opfamily_is_visible(oid)) from pg_opfamily where oid not between 9000 and 9200
+columns count:20:8:-1:0
+row 146
+done SELECT 1
+ready I
+> select pg_conversion_is_visible(4403), pg_ts_config_is_visible(3748), pg_ts_dict_is_visible(3765), pg_ts_parser_is_visible(3722), pg_ts_template_is_visible(3727), pg_collation_is_visible(100), pg_statistics_obj_is_visible(1)
+columns pg_conversion_is_visible:16:1:-1:0 pg_ts_config_is_visible:16:1:-1:0 pg_ts_dict_is_visible:16:1:-1:0 pg_ts_parser_is_visible:16:1:-1:0 pg_ts_template_is_visible:16:1:-1:0 pg_collation_is_visible:16:1:-1:0 pg_statistics_obj_is_visible:16:1:-1:0
+row t | t | t | t | t | t | null
+done SELECT 1
+ready I
+> select pg_table_is_visible(5), pg_type_is_visible(5), pg_table_is_visible(null), pg_function_is_visible(5), pg_operator_is_visible(5)
+columns pg_table_is_visible:16:1:-1:0 pg_type_is_visible:16:1:-1:0 pg_table_is_visible:16:1:-1:0 pg_function_is_visible:16:1:-1:0 pg_operator_is_visible:16:1:-1:0
+row null | null | null | null | null
+done SELECT 1
+ready I
+> select pg_table_is_visible('shop'::regclass), pg_table_is_visible('shop_pkey'::regclass)
+columns pg_table_is_visible:16:1:-1:0 pg_table_is_visible:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> set search_path = pg_catalog
+done SET
+ready I
+> select pg_table_is_visible('public.shop'::regclass), pg_get_indexdef('public.shop_pkey'::regclass, 0, true)
+columns pg_table_is_visible:16:1:-1:0 pg_get_indexdef:25:-1:-1:0
+row f | CREATE UNIQUE INDEX shop_pkey ON public.shop USING btree (id)
+done SELECT 1
+ready I
+> reset search_path
+done RESET
+ready I
+> select pg_get_indexdef('shop_pkey'::regclass), pg_get_indexdef('"Shop Index"'::regclass), pg_get_indexdef('"Shop Index"'::regclass, 0, true), pg_get_indexdef('"Shop Index"'::regclass, 1, false), pg_get_indexdef('"Shop Index"'::regclass, 3, false), pg_get_indexdef('"Shop Index"'::regclass, -1, false), pg_get_indexdef('shop'::regclass), pg_get_indexdef(5)
+columns pg_get_indexdef:25:-1:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_indexdef:25:-1:-1:0 pg_get_indexdef:25:-1:-1:0
+row CREATE UNIQUE INDEX shop_pkey ON public.shop USING btree (id) | CREATE INDEX "Shop Index" ON public.shop USING btree ("Two Words", id) | CREATE INDEX "Shop Index" ON shop USING btree ("Two Words", id) | "Two Words" |  |  | null | null
+done SELECT 1
+ready I
+> select conname, pg_get_constraintdef(oid), pg_get_constraintdef(oid, true) from pg_constraint where conrelid = 'shop'::regclass order by conname
+columns conname:19:64:-1:0 pg_get_constraintdef:25:-1:-1:0 pg_get_constraintdef:25:-1:-1:0
+row shop_name_Two Words_key | UNIQUE (name, "Two Words") | UNIQUE (name, "Two Words")
+row shop_pkey | PRIMARY KEY (id) | PRIMARY KEY (id)
+done SELECT 2
+ready I
+> select count(*), md5(string_agg(obj_description(oid, 'pg_proc'), ',' order by oid)) from pg_proc where oid < 16384
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 3331 | e50027f9433ac1c5e6f4a134664568d3
+done SELECT 1
+ready I
+> select obj_description(11, 'pg_namespace'), obj_description(11, 'none'), obj_description(5, 'pg_proc'), obj_description(1255), col_description(1255, 1), col_description(1255, 0), obj_description('shop'::regclass, 'pg_class')
+columns obj_description:25:-1:-1:0 obj_description:25:-1:-1:0 obj_description:25:-1:-1:0 obj_description:25:-1:-1:0 col_description:25:-1:-1:0 col_description:25:-1:-1:0 obj_description:25:-1:-1:0
+row system catalog schema | null | null | null | null | null | null
+done SELECT 1
+ready I
+> select pg_get_userbyid(10), pg_get_userbyid(5), pg_get_userbyid(null)
+columns pg_get_userbyid:19:64:-1:0 pg_get_userbyid:19:64:-1:0 pg_get_userbyid:19:64:-1:0
+row postgres | unknown (OID=5) | null
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', oid, pg_get_viewdef(oid), pg_get_viewdef(oid, false), pg_get_viewdef(oid, true), pg_get_viewdef(oid, 0)), ',' order by oid)) from pg_class where relkind = 'v' and oid < 16384
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 143 | 5ef93e91fc604a7d72c7504193a732fe
+done SELECT 1
+ready I
+> select md5(pg_get_viewdef('pg_user')), md5(pg_get_viewdef('pg_user', true)), md5(pg_get_viewdef('pg_user', false))
+columns md5:25:-1:-1:0 md5:25:-1:-1:0 md5:25:-1:-1:0
+row d3195b671edd18fd7992d8307f732028 | d3195b671edd18fd7992d8307f732028 | d3195b671edd18fd7992d8307f732028
+done SELECT 1
+ready I
+> select pg_get_viewdef('pg_user'::regclass, 80)
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354207573656e616d652c2075736573797369642c2075736563726561746564622c2075736573757065722c207573657265706c2c20757365627970617373726c732c0a20202020272a2a2a2a2a2a2a2a273a3a74657874204153207061737377642c2076616c756e74696c2c20757365636f6e6669670a20202046524f4d2070675f736861646f773b
+done SELECT 1
+ready I
+> select pg_get_viewdef('pg_tables'::regclass), pg_get_viewdef('shop'::regclass), pg_get_viewdef(5)
+columns pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0 pg_get_viewdef:25:-1:-1:0
+row \x2053454c454354206e2e6e73706e616d6520415320736368656d616e616d652c0a20202020632e72656c6e616d65204153207461626c656e616d652c0a2020202070675f6765745f757365726279696428632e72656c6f776e657229204153207461626c656f776e65722c0a20202020742e7370636e616d65204153207461626c6573706163652c0a20202020632e72656c686173696e64657820415320686173696e64657865732c0a20202020632e72656c68617372756c65732041532068617372756c65732c0a20202020632e72656c68617374726967676572732041532068617374726967676572732c0a20202020632e72656c726f77736563757269747920415320726f7773656375726974790a20202046524f4d20282870675f636c61737320630a20202020204c454654204a4f494e2070675f6e616d657370616365206e204f4e2028286e2e6f6964203d20632e72656c6e616d6573706163652929290a20202020204c454654204a4f494e2070675f7461626c6573706163652074204f4e202828742e6f6964203d20632e72656c7461626c6573706163652929290a202057484552452028632e72656c6b696e64203d20414e59202841525241595b2772273a3a2263686172222c202770273a3a2263686172225d29293b | null | null
+done SELECT 1
+ready I
+> select pg_relation_is_publishable('pg_class'), pg_relation_is_publishable('shop'), pg_relation_is_publishable('shop_pkey'), pg_relation_is_publishable(5)
+columns pg_relation_is_publishable:16:1:-1:0 pg_relation_is_publishable:16:1:-1:0 pg_relation_is_publishable:16:1:-1:0 pg_relation_is_publishable:16:1:-1:0
+row f | t | f | null
+done SELECT 1
+ready I
+> select pg_get_triggerdef(5), pg_get_partkeydef('shop'::regclass), pg_get_statisticsobjdef_columns(5), pg_get_expr(null, 5)
+columns pg_get_triggerdef:25:-1:-1:0 pg_get_partkeydef:25:-1:-1:0 pg_get_statisticsobjdef_columns:25:-1:-1:0 pg_get_expr:25:-1:-1:0
+row null | null | null | null
+done SELECT 1
+ready I
+> select n, pg_encoding_to_char(n), pg_char_to_encoding(pg_encoding_to_char(n)) from generate_series(-1, 43) n
+columns n:23:4:-1:0 pg_encoding_to_char:19:64:-1:0 pg_char_to_encoding:23:4:-1:0
+row -1 |  | -1
+row 0 | SQL_ASCII | 0
+row 1 | EUC_JP | 1
+row 2 | EUC_CN | 2
+row 3 | EUC_KR | 3
+row 4 | EUC_TW | 4
+row 5 | EUC_JIS_2004 | 5
+row 6 | UTF8 | 6
+row 7 | MULE_INTERNAL | 7
+row 8 | LATIN1 | 8
+row 9 | LATIN2 | 9
+row 10 | LATIN3 | 10
+row 11 | LATIN4 | 11
+row 12 | LATIN5 | 12
+row 13 | LATIN6 | 13
+row 14 | LATIN7 | 14
+row 15 | LATIN8 | 15
+row 16 | LATIN9 | 16
+row 17 | LATIN10 | 17
+row 18 | WIN1256 | 18
+row 19 | WIN1258 | 19
+row 20 | WIN866 | 20
+row 21 | WIN874 | 21
+row 22 | KOI8R | 22
+row 23 | WIN1251 | 23
+row 24 | WIN1252 | 24
+row 25 | ISO_8859_5 | 25
+row 26 | ISO_8859_6 | 26
+row 27 | ISO_8859_7 | 27
+row 28 | ISO_8859_8 | 28
+row 29 | WIN1250 | 29
+row 30 | WIN1253 | 30
+row 31 | WIN1254 | 31
+row 32 | WIN1255 | 32
+row 33 | WIN1257 | 33
+row 34 | KOI8U | 34
+row 35 | SJIS | 35
+row 36 | BIG5 | 36
+row 37 | GBK | 37
+row 38 | UHC | 38
+row 39 | GB18030 | 39
+row 40 | JOHAB | 40
+row 41 | SHIFT_JIS_2004 | 41
+row 42 |  | -1
+row 43 |  | -1
+done SELECT 45
+ready I
+> select n, pg_char_to_encoding(n) from unnest(array['utf-8', 'UNICODE', 'win', '', 'ISO 8859-1', 'x', 'sjis', '--', 'Latin_1', 'tcvn5712']) n
+columns n:25:-1:-1:0 pg_char_to_encoding:23:4:-1:0
+row utf-8 | 6
+row UNICODE | 6
+row win | 23
+row  | -1
+row ISO 8859-1 | 8
+row x | -1
+row sjis | 35
+row -- | -1
+row Latin_1 | 8
+row tcvn5712 | 19
+done SELECT 10
+ready I
+> select current_schemas(true), current_schemas(false)
+columns current_schemas:1003:-1:-1:0 current_schemas:1003:-1:-1:0
+row {pg_catalog,public} | {public}
+done SELECT 1
+ready I
+> set search_path = pg_catalog, public
+done SET
+ready I
+> select current_schemas(true), current_schemas(false)
+columns current_schemas:1003:-1:-1:0 current_schemas:1003:-1:-1:0
+row {pg_catalog,public} | {pg_catalog,public}
+done SELECT 1
+ready I
+> set search_path = 'none'
+done SET
+ready I
+> select current_schemas(true), current_schemas(false)
+columns current_schemas:1003:-1:-1:0 current_schemas:1003:-1:-1:0
+row {pg_catalog} | {}
+done SELECT 1
+ready I
+> reset search_path
+done RESET
+ready I
+> select pg_is_in_recovery(), pg_tablespace_location(1663), pg_tablespace_location(0)
+columns pg_is_in_recovery:16:1:-1:0 pg_tablespace_location:25:-1:-1:0 pg_tablespace_location:25:-1:-1:0
+row f |  | 
+done SELECT 1
+ready I
+> select x from (values ('b'), ('B'), ('a'), ('_')) v(x) order by x collate "C"
+columns x:25:-1:-1:0
+row B
+row _
+row a
+row b
+done SELECT 4
+ready I
+> select x from (values ('b'), ('B'), ('a'), ('_')) v(x) order by x collate pg_catalog."default"
+columns x:25:-1:-1:0
+row B
+row _
+row a
+row b
+done SELECT 4
+ready I
+> select 'a' collate "C" < 'B' collate "C", ('a' || 'b') collate "C", array['b'] collate "C"
+columns ?column?:16:1:-1:0 ?column?:25:-1:-1:0 array:1009:-1:-1:0
+row f | ab | {b}
+done SELECT 1
+ready I
+> select 1 collate "C"
+error | S ERROR | C 42804 | M collations are not supported by type integer | P 10
+ready I
+> select 'a' collate "nope"
+error | S ERROR | C 42704 | M collation "nope" for encoding "UTF8" does not exist | P 12
+ready I
+> select 'a' collate nope.nope
+error | S ERROR | C 3F000 | M schema "nope" does not exist | P 12
+ready I
+> select relname collate "C" as n from pg_class where relname collate "C" = 'shop'
+columns n:19:64:-1:0
+row shop
+done SELECT 1
+ready I

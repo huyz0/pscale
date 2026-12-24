@@ -12,14 +12,23 @@ arrays:299	an array is never made as an oidvector: refused for its type before i
 arrays:300	an array is never made as an int2vector: refused for its type before its bounds
 constraints:75	the table that inherits from it was refused (INHERITS)
 constraints:293	SET SESSION AUTHORIZATION was refused, so the superuser may still create tables
+constraints:200	the partitioned tables were refused
+constraints:213	the partitioned tables were refused
+constraints:222	the partitioned tables were refused
 create_index:287	the index was to come with a constraint that was refused (ALTER TABLE)
+create_index:430	COMMENT ON was refused
+create_index:432	COMMENT ON was refused
+create_index:434	COMMENT ON was refused
 create_index:503	a refused function creates the table
 create_index:544	the REINDEX CONCURRENTLY that was to leave the index was refused
 create_index:597	the schema that search_path names was refused
 create_index:599	the schema on its search path was refused
 guc:137	plpgsql is never loaded in Postgres at that point, and its prefix free
+guc:142	the temporary table was refused
+guc:156	the temporary table was refused
 guc:157	SET SESSION AUTHORIZATION was refused
 guc:158	Postgres reports the user again though it did not change
+guc:169	CREATE SCHEMA was refused
 json:36	the hint names the limit that is, not the one max_stack_depth was set to
 json:37	the hint names the limit that is, not the one max_stack_depth was set to
 json:454	there is no text search yet (tsquery)
@@ -80,21 +89,23 @@ numeric:947	a numeric has at most 38 digits (OQ-53)
 numeric:969	a numeric has at most 38 digits (OQ-53)
 numeric:979	a numeric has at most 38 digits (OQ-53)
 numeric:986	a numeric has at most 38 digits (OQ-53)
-strings:246	LIKE over bytea is not there yet
-strings:247	LIKE over bytea is not there yet
-strings:416	no escape_string_warning
-subselect:84	the view was refused
-timestamptz:378	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
-timestamptz:381	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
-tsrf:65	the operator the file makes was refused (CREATE OPERATOR)
-regex:75	a pattern Postgres finds too complex; the automata here need no such limit
-strings:89	the function is computed in place, so no CONTEXT line names it
-pgvector_vector_type:33	a type modifier that is a string is refused as such, for every type
 pgvector_hnsw_vector:5	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
 pgvector_hnsw_vector:6	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
 pgvector_ivfflat_vector:5	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
 pgvector_ivfflat_vector:6	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
+pgvector_vector_type:33	a type modifier that is a string is refused as such, for every type
+regex:75	a pattern Postgres finds too complex; the automata here need no such limit
 regproc:28	the role was refused (CREATE ROLE)
 regproc:29	the role was refused (CREATE ROLE)
 regproc:32	the role was refused (CREATE ROLE)
 regproc:33	the role was refused (CREATE ROLE)
+strings:89	the function is computed in place, so no CONTEXT line names it
+strings:246	LIKE over bytea is not there yet
+strings:247	LIKE over bytea is not there yet
+strings:416	no escape_string_warning
+subselect:84	the view was refused
+subselect:247	information_schema is not there yet
+timestamptz:378	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
+timestamptz:381	pg_proc calls age immutable though it reads the time zone: Postgres fails when it plans, before the columns
+tsrf:65	the operator the file makes was refused (CREATE OPERATOR)
+uuid:26	one of the indexes was refused (hash)

@@ -93,12 +93,31 @@ pub struct TableDef {
     pub rows: Option<f64>,
 }
 
+/// A view.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ViewDef {
+    /// Its id (`pg_class.oid`).
+    pub id: u32,
+    /// Its schema.
+    pub schema: String,
+    /// Its name.
+    pub name: String,
+    /// The query it stands for, whose result columns are its columns.
+    pub query: String,
+    /// The schemas that the names in the query are looked up in.
+    pub search_path: Vec<String>,
+}
+
 /// The catalog as of one version: everything a plan built under it may rely on.
 pub trait Catalog {
     /// The catalog version; a plan built under one version is never used under another.
     fn version(&self) -> u64;
     /// The table `name` in `schema`.
     fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>>;
+    /// The view `name` in `schema`, where a table and a view never share a name.
+    fn view(&self, _schema: &str, _name: &str) -> Option<Arc<ViewDef>> {
+        None
+    }
     /// Whether `schema` exists.
     fn schema_exists(&self, schema: &str) -> bool;
     /// About how many rows `table` has now, if that is known. Asked for the tables of a join when it is

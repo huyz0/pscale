@@ -1,0 +1,258 @@
+//! What the functions of `pg_proc` say of objects: whether a name finds them (`namespace.c`), their
+//! definitions (`ruleutils.c`), comments and types (`format_type.c`).
+
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+use pscale_exec::error::{ExecError, Result};
+use pscale_exec::scalar::Style;
+use pscale_exec::scalar::regs::Names;
+use pscale_exec::types::array::{self, Dim};
+use pscale_exec::types::{Datum, TypeKind};
+use pscale_sql::types::{self, SqlType};
+
+use crate::files;
+use crate::names::Path;
+use crate::objects::{self, OWNER, Objects, PG_CATALOG};
+use crate::tables::FIRST_OWN;
+use crate::tsv::unescape;
+
+mod exprs;
+mod functions;
+mod indexes;
+
+pub(crate) use exprs::{Tree, inner};
+
+fn text(s: String) -> Datum {
+    Datum::Text(s.into())
+}
+
+/// Column `column` of a recorded table of texts by their objects' numbers.
+fn recorded(
+    (file, column): (&'static str, &'static str),
+    all: &'static OnceLock<Texts>,
+    oid: u32,
+) -> Option<&'static str> {
+    let all = all.get_or_init(|| {
+        let (f, rows) = files::rows(file);
+        let [oid, text] = ["oid", column].map(|c| f.column(c));
+        rows.filter_map(|r| Some((r.number(oid), unescape(r.text(text))?.into())))
+            .collect()
+    });
+    all.get(&oid).map(|s| &**s)
+}
+
+type Texts = BTreeMap<u32, Box<str>>;
+
+/// The comment on an object, or on its column `sub`: `pg_description`. Without the catalog that it
+/// is in, the first of any.
+fn comment(oid: u32, class: Option<u32>, sub: i32) -> Option<&'static str> {
+    static ALL: OnceLock<BTreeMap<(u32, u32, i32), Box<str>>> = OnceLock::new();
+    let all = ALL.get_or_init(|| {
+        let (f, rows) = files::rows("pg_description");
+        let names = ["objoid", "classoid", "objsubid", "description"];
+        let [oid, class, sub, text] = names.map(|c| f.column(c));
+        rows.filter_map(|r| {
+            let at = (r.number(oid), r.number(class), r.number(sub) as i32);
+            Some((at, unescape(r.text(text))?.into()))
+        })
+        .collect()
+    });
+    match class {
+        Some(class) => all.get(&(oid, class, sub)).map(|s| &**s),
+        None => {
+            let mut of = all.range((oid, 0, 0)..=(oid, u32::MAX, i32::MAX));
+            of.find(|(at, _)| at.2 == sub).map(|(_, s)| &**s)
+        }
+    }
+}
+
+/// The query of a view, by `args` as those of `pg_get_viewdef` behind the first.
+fn view(oid: u32, args: &[Datum]) -> Result<Datum> {
+    static PLAIN: OnceLock<Texts> = OnceLock::new();
+    static PRETTY: OnceLock<Texts> = OnceLock::new();
+    let found = match args {
+        // Lines of no more than so many characters; 0 is what `true` gives too.
+        [Datum::Int4(1..)] => return Err(ExecError::unsupported("pg_get_viewdef in wide lines")),
+        [Datum::Int4(0) | Datum::Bool(true)] => recorded(("views", "pretty"), &PRETTY, oid),
+        [Datum::Int4(_)] => return Err(ExecError::unsupported("pg_get_viewdef in one line")),
+        _ => recorded(("views", "definition"), &PLAIN, oid),
+    };
+    Ok(found.map_or(Datum::Null, |s| Datum::Text(s.into())))
+}
+
+/// The system table that is called `name`.
+fn catalog(name: &str) -> Option<u32> {
+    let mut all = objects::relations().named(name);
+    all.find(|o| o.schema == PG_CATALOG).map(|o| o.oid)
+}
+
+impl Path {
+    /// The function `oid` over arguments of which none is null, but for `format_type`'s.
+    pub(crate) fn describe(&self, oid: u32, args: &[Datum], style: &Style) -> Result<Datum> {
+        // The object it is about.
+        let of = match args.first() {
+            Some(Datum::Oid(v)) => *v,
+            Some(Datum::Word(_, v)) => *v as u32,
+            _ => 0,
+        };
+        let sub = match args.get(1) {
+            Some(Datum::Int4(n)) => *n,
+            _ => 0,
+        };
+        let class = || match args.get(1) {
+            Some(Datum::Text(name)) => catalog(name),
+            _ => None,
+        };
+        let pretty = |at: usize| matches!(args.get(at), Some(Datum::Bool(true)));
+        let some = |s: Option<String>| Ok(s.map_or(Datum::Null, text));
+        let copied = |s: Option<&str>| Ok(s.map_or(Datum::Null, |s| Datum::Text(s.into())));
+        let visible = |all: &Objects, by_arguments: bool| {
+            let o = all.get(of);
+            let is = o.map(|o| self.is_visible(all, o, by_arguments));
+            Ok(is.map_or(Datum::Null, Datum::Bool))
+        };
+        match oid {
+            2079 => {
+                let mut found = Datum::Null;
+                let directory = &self.directory;
+                directory.named_relation(of, &self.schemas, |_, _, is| found = Datum::Bool(is));
+                Ok(found)
+            }
+            2080 => visible(objects::types(), false),
+            2081 => visible(objects::functions(), true),
+            2082 => visible(objects::operators(), true),
+            2083 => visible(objects::classes(), true),
+            3829 => visible(objects::families(), true),
+            3815 => visible(objects::collations(), false),
+            2093 => visible(objects::conversions(), false),
+            3758 => visible(objects::configs(), false),
+            3757 => visible(objects::dictionaries(), false),
+            3756 => visible(objects::parsers(), false),
+            3768 => visible(objects::templates(), false),
+            1081 => some(match args {
+                [Datum::Null, ..] => None,
+                [_, Datum::Null] => Some(self.format_type(of, None)),
+                _ => Some(self.format_type(of, Some(sub))),
+            }),
+            1216 => copied(comment(of, catalog("pg_class"), sub).filter(|_| sub != 0)),
+            1348 => copied(comment(of, None, 0)),
+            1215 => copied(class().and_then(|c| comment(of, Some(c), 0))),
+            // No database, role or tablespace has one.
+            1993 => Ok(Datum::Null),
+            1387 | 2508 => some(self.constraint(of, style, pretty(1))?),
+            1716 | 2509 => match args {
+                [Datum::Text(tree), Datum::Oid(of), ..] => {
+                    some(self.expression(tree, *of, style, pretty(2))?)
+                }
+                _ => Ok(Datum::Null),
+            },
+            2162 => some(self.function_arguments(of, true)),
+            2232 => some(self.function_arguments(of, false)),
+            2165 => some(self.function_result(of)),
+            1643 => some(self.index(of, 0, false)),
+            2507 => some(self.index(of, sub, pretty(2))),
+            // Nothing is partitioned, has extended statistics or triggers.
+            3352 | 3408 | 3415 | 6174 | 1662 | 2730 | 3403 => Ok(Datum::Null),
+            1642 => Ok(text(match of {
+                OWNER => self.directory.user.clone(),
+                _ => format!("unknown (OID={of})"),
+            })),
+            1641 | 2506 | 3159 => view(of, args.get(1..).unwrap_or_default()),
+            1640 | 2505 => match args.first() {
+                Some(Datum::Text(name)) => view(self.find(TypeKind::Regclass, name)?, &args[1..]),
+                _ => Ok(Datum::Null),
+            },
+            6121 => {
+                let own = self.directory.seen();
+                let own = own.filter(|c| of >= FIRST_OWN && c.relation_name(of).is_some());
+                Ok(match own {
+                    Some(c) => Datum::Bool(c.by_id(of).is_some()),
+                    None if objects::relations().get(of).is_some() => Datum::Bool(false),
+                    None => Datum::Null,
+                })
+            }
+            1403 => self.current_schemas(matches!(args.first(), Some(Datum::Bool(true)))),
+            _ => Err(ExecError::unsupported(format!("function {oid}"))),
+        }
+    }
+
+    /// `current_schemas`.
+    fn current_schemas(&self, implicit: bool) -> Result<Datum> {
+        let skipped = usize::from(self.implicit && !implicit);
+        let all = self.schemas.iter().skip(skipped);
+        let mut names = all
+            .filter_map(|&s| objects::schemas().get(s))
+            .map(|s| s.name);
+        let len = names.clone().count();
+        let dims = [Dim {
+            len: len as i32,
+            lower: 1,
+        }];
+        let each = |_| {
+            let name = names.next();
+            Ok::<_, ExecError>(name.map_or(Datum::Null, |n| Datum::Text(n.into())))
+        };
+        let dims = if len == 0 { &[][..] } else { &dims[..] };
+        Ok(Datum::Array(array::build(TypeKind::Name, dims, each)?))
+    }
+
+    /// `format_type`, with a modifier or without.
+    fn format_type(&self, oid: u32, typmod: Option<i32>) -> String {
+        let types = objects::types();
+        let mut out = String::new();
+        if oid == 0 {
+            return "-".to_string();
+        }
+        let Some(t) = types.get(oid) else {
+            return "???".to_string();
+        };
+        let (element, _) = t.element_and_array();
+        let plain = if element == 0 { oid } else { element };
+        match (plain, typmod) {
+            // They mean a length of one by the names the standard has for them.
+            (types::BIT, Some(..0)) => out.push_str("\"bit\""),
+            (types::BPCHAR, Some(..0)) => out.push_str("bpchar"),
+            (
+                types::BIT
+                | types::VARBIT
+                | types::BPCHAR
+                | types::VARCHAR
+                | types::NUMERIC
+                | types::TIME
+                | types::TIMETZ
+                | types::TIMESTAMP
+                | types::TIMESTAMPTZ
+                | types::INTERVAL,
+                Some(n @ 0..),
+            ) => out.push_str(&types::type_name_with_typmod(SqlType::with_typmod(
+                plain, n,
+            ))),
+            (_, typmod) => {
+                self.push_type(plain, &mut out);
+                // Those that the grammar has a name of its own for take none.
+                let takes = !matches!(
+                    TypeKind::of_oid(plain),
+                    Some(
+                        TypeKind::Bool
+                            | TypeKind::Int2
+                            | TypeKind::Int4
+                            | TypeKind::Int8
+                            | TypeKind::Float4
+                            | TypeKind::Float8
+                            | TypeKind::Json
+                    )
+                );
+                if let Some(n @ 0..) = typmod
+                    && takes
+                {
+                    out.push_str(&format!("({n})"));
+                }
+            }
+        }
+        if element != 0 {
+            out.push_str("[]");
+        }
+        out
+    }
+}

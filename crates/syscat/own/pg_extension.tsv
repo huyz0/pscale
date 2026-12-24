@@ -1,0 +1,3 @@
+# pscale's own rows beside the recorded ones, written by hand: pgvector's objects, by its 0.8.
+oid	extname	extowner	extnamespace	extrelocatable	extversion	extconfig	extcondition
+9102	vector	10	2200	true	0.8.0	\N	\N

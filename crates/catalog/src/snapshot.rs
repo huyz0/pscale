@@ -53,6 +53,16 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// The catalog of these tables, for tests and benchmarks.
+    pub fn of(version: u64, tables: impl IntoIterator<Item = Table>) -> Snapshot {
+        let mut out = Snapshot {
+            version,
+            ..Snapshot::default()
+        };
+        tables.into_iter().for_each(|t| out.insert(Arc::new(t)));
+        out
+    }
+
     /// Whether it is what one transaction sees and not one of the versions that were committed.
     pub fn is_private(&self) -> bool {
         is_private(self.version)
@@ -97,7 +107,7 @@ impl Snapshot {
     }
 
     /// Its tables, by id.
-    pub fn tables(&self) -> impl Iterator<Item = &Arc<Table>> {
+    pub fn tables(&self) -> impl ExactSizeIterator<Item = &Arc<Table>> {
         self.ids.values()
     }
 
