@@ -160,3 +160,26 @@ fn builds_take_turns() {
         }
     });
 }
+
+/// Rows that are none of the index's take a build its time too: other work comes in between.
+#[test]
+fn a_build_over_rows_of_no_index_takes_turns() {
+    run(async {
+        let mut w = built(settings()).await;
+        let mut turns = [0; 2];
+        for (i, n) in [100u64, 12_000].into_iter().enumerate() {
+            let txn = crate::common::begin(&w.store, pscale_txn::Isolation::ReadCommitted);
+            for n in 0..n {
+                txn.write(&row_key(OTHERS + n), Some(b"")).unwrap();
+            }
+            txn.commit().await.unwrap();
+            w.settle().await;
+            let before = w.asked.load(Ordering::Relaxed);
+            w.wants(&BTreeMap::from([(1, 1), (2 + i as u64, 1)]));
+            w.settle().await;
+            w.check(2 + i as u64).await.unwrap();
+            turns[i] = w.asked.load(Ordering::Relaxed) - before;
+        }
+        assert!(turns[1] > turns[0] + 5, "{turns:?}");
+    });
+}

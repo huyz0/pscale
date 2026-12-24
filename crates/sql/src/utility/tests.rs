@@ -317,6 +317,8 @@ fn what_is_not_supported_says_so() {
     ] {
         assert_eq!(err(sql).0, "0A000", "{sql}");
     }
+    let concurrently = err("drop index concurrently i").1;
+    assert_eq!(concurrently, "DROP INDEX CONCURRENTLY is not supported");
     assert_eq!(one("select 1"), Ok(None));
     assert_eq!(one("vacuum"), Ok(None));
 }

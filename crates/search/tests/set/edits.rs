@@ -378,3 +378,20 @@ fn a_rebuild_is_for_the_same_keys() {
     let index = set.get(A).unwrap();
     assert_eq!((index.start.clone(), index.end.clone()), bounds);
 }
+
+/// An index that is built anew needs only the room that it has, unless what is said of it grew.
+#[test]
+fn a_rebuild_takes_the_room_of_what_was_there() {
+    let long = |n: usize| vec![b'1'; n];
+    let mut set = ready(&[]);
+    // Of two as long as this only one fits.
+    let most = MAX_BYTES / 3;
+    let build = set.create(A, &long(most), 7, 10).unwrap();
+    assert!(set.fits(A, &long(most)) && !set.fits(B, &long(most)));
+    let anew = set.rebuild(A, &long(most), 8, 10).unwrap();
+    assert_ne!(build, anew);
+    assert!(!set.fits(A, &long(2 * most)));
+    refused(&mut set, |s| {
+        s.rebuild(A, &long(2 * most), 9, 10).map(|_| ())
+    });
+}

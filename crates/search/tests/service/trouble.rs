@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use pscale_search::service::Handover;
 use pscale_search::{IndexError, Refused, State};
 
 use crate::built;
@@ -370,5 +371,44 @@ fn a_failed_merge_wakes_no_idle_database() {
         assert_eq!(w.lost.load(Ordering::Relaxed), lost);
         assert_eq!(w.cell.served(), served);
         assert_eq!(w.service.indexes(BUCKET).next(), None);
+    });
+}
+
+/// What goes wrong with an open index is not wrong with the next: that has the rows from the files and
+/// from memory.
+#[test]
+fn an_index_that_fails_once_is_opened_again() {
+    run(async {
+        let mut w = built(settings()).await;
+        w.write(20, 200, true).await;
+        w.versions.fails.store(true, Ordering::Relaxed);
+        w.check(1).await.unwrap();
+        assert!(!w.versions.fails.load(Ordering::Relaxed));
+        // One that was just opened has nothing better to be opened from.
+        w.restart();
+        w.versions.fails.store(true, Ordering::Relaxed);
+        assert!(matches!(w.check(1).await, Err(IndexError::Rows(_))));
+        w.check(1).await.unwrap();
+    });
+}
+
+/// A search in a bucket keeps it known, however many others are asked about.
+#[test]
+fn many_buckets_let_go_of_none_that_is_open() {
+    run(async {
+        let mut w = built(settings()).await;
+        w.search_apart();
+        w.check(1).await.unwrap();
+        assert_eq!(w.service.open(), 1);
+        for bucket in 1_000..1_500 {
+            let nothing = Handover {
+                term: 1,
+                version: 1,
+                indexes: BTreeMap::new(),
+            };
+            w.service.hand_over(bucket, 1, nothing);
+        }
+        assert_eq!(w.service.open(), 1);
+        w.check(1).await.unwrap();
     });
 }

@@ -342,6 +342,25 @@ mod tests {
     }
 
     #[test]
+    fn search_indexes_share_half_as_much_as_blocks_have() {
+        let of = |memory| {
+            let close = Close {
+                memory,
+                disk: 0,
+                unlocked: true,
+            };
+            let s = search(&close);
+            (s.memory, s.pages.unwrap().bytes, s.tap, s.build)
+        };
+        let small = 4 << 20;
+        assert_eq!(of(2 * small), (small, small / 4, small / 4, small / 4));
+        // With much of it each takes no more than it does by itself.
+        let own = pscale_search::service::Settings::default();
+        let pages = own.pages.unwrap().bytes;
+        assert_eq!(of(1 << 40), (own.memory, pages, own.tap, own.build));
+    }
+
+    #[test]
     fn a_directory_goes_with_the_store_it_names() {
         let dir = dir("pinned");
         let rows = connect("s3://rows", &[]).unwrap();

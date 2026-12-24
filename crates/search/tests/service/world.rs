@@ -15,12 +15,13 @@ use pscale_blob::{
 use pscale_bucket::{Frozen, Manifest};
 use pscale_clock::Timestamp;
 use pscale_crypto::MacKey;
-use pscale_fold::Indexes;
 use pscale_fold::indexes::{Job, Sealed, Turn};
+use pscale_fold::{Indexes, Shared};
 use pscale_search::service::{Handover, Meaning, Meanings, Service, Settings};
 use pscale_search::{IndexError, IndexSet, Limits, SearchIndex, Status, Tasks};
 use pscale_sim::Entropy;
 use pscale_sst::KeyRange;
+use pscale_sst::zone::NoZones;
 use pscale_store::{FileSettings, Keys, Store};
 use pscale_txn::Isolation::ReadCommitted;
 use tokio::runtime::{Builder, Runtime};
@@ -76,6 +77,8 @@ fn read(key: &[u8], value: Option<&[u8]>) -> Result<Change, &'static str> {
 /// What a definition says is its version.
 #[derive(Clone, Default)]
 pub struct Versions {
+    /// The next row that an index reads cannot be read.
+    pub fails: Arc<AtomicBool>,
     /// This clock goes on by two seconds each time an index reads a row.
     pub clock: Arc<Mutex<Option<Steps>>>,
 }
@@ -89,13 +92,16 @@ impl Meanings for Versions {
     fn of(&self, key: (u64, u64), about: &[u8]) -> Option<Meaning> {
         assert_eq!(key.0, DB);
         let version = u32::from_be_bytes(*about.first_chunk().unwrap());
-        let clock = Arc::clone(&self.clock);
+        let (clock, fails) = (Arc::clone(&self.clock), Arc::clone(&self.fails));
         (version != UNREAD).then(|| Meaning {
             definition: definition(),
             range: range(),
             read: Arc::new(move |key, value| {
                 if let Some(clock) = &*clock.lock().unwrap() {
                     clock.jump(Duration::from_secs(2));
+                }
+                if fails.swap(false, Ordering::Relaxed) {
+                    return Err("once".into());
                 }
                 let bad = value == Some(BAD) && version == LENIENT;
                 Ok(read(key, value.filter(|_| !bad))?)
@@ -246,18 +252,7 @@ fn start(
     (misread, asked): (bool, &Arc<AtomicU64>),
 ) -> (Store, Service) {
     let mut shared = cell.shared(1);
-    let of = &shared.storage;
-    let service = Service::new(
-        of.cache.clone(),
-        of.keys.clone(),
-        match misread {
-            true => MacKey::from_slice(&[9; 32]).into(),
-            false => shared.mac.clone(),
-        },
-        Arc::new(Fetches),
-        Arc::new(versions.clone()),
-        settings,
-    );
+    let service = serve(&shared, versions, settings, misread);
     let indexes = service.clone();
     let asked = asked.clone();
     shared.indexes = Some(Arc::new(move |bucket| {
@@ -272,6 +267,26 @@ fn start(
     let (disk, clock) = (cell.disk.clone(), cell.clock.clone());
     let store = Store::open_with_files(disk, keys, clock, small(), files).unwrap();
     (store, service)
+}
+
+fn serve(
+    shared: &Shared<NoZones>,
+    versions: &Versions,
+    settings: Settings,
+    misread: bool,
+) -> Service {
+    let of = &shared.storage;
+    Service::new(
+        of.cache.clone(),
+        of.keys.clone(),
+        match misread {
+            true => MacKey::from_slice(&[9; 32]).into(),
+            false => shared.mac.clone(),
+        },
+        Arc::new(Fetches),
+        Arc::new(versions.clone()),
+        settings,
+    )
 }
 
 impl World {
@@ -309,6 +324,12 @@ impl World {
             rows: BTreeMap::new(),
             rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
         }
+    }
+
+    /// From now on searches go through a service that no store holds the buckets of.
+    pub fn search_apart(&mut self) {
+        let shared = self.cell.shared(1);
+        self.service = serve(&shared, &self.versions, self.settings, false);
     }
 
     /// There are to be just these indexes, each at a version.

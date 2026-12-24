@@ -361,3 +361,22 @@ fn a_node_that_does_not_serve_names_the_one_that_does_but_not_itself() {
         assert_eq!(refusal(&w, leader).await, None);
     });
 }
+
+/// What a node keeps for a term is of no use once another leads, nor when it leads itself again; that it
+/// does not serve for a moment changes nothing.
+#[test]
+fn a_term_is_over_when_another_began_and_not_before() {
+    let mut w = World::new(4, 3, 1);
+    w.start_all();
+    w.elect(1);
+    give(&mut w, 1);
+    let (_, first) = w.store(1, 1).in_this_term().unwrap();
+    assert!(!first.is_over());
+    give(&mut w, 2);
+    w.run(Duration::from_secs(5));
+    assert!(first.is_over());
+    let (_, second) = w.store(2, 1).in_this_term().unwrap();
+    assert!(!second.is_over());
+    give(&mut w, 1);
+    assert!(first.is_over());
+}
