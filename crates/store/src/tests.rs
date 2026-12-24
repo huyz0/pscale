@@ -10,6 +10,7 @@ use std::ops::Bound::{Excluded, Included, Unbounded};
 use std::time::Duration;
 
 use bytes::Bytes;
+use pscale_clock::Timestamp;
 use pscale_crypto::Key;
 use pscale_sim::{LogDisk, SimDisk};
 use pscale_sst::KeyRange;
@@ -284,6 +285,44 @@ fn who_need_not_write_the_next_flush_hands_it_on() {
         assert!(matches!(s.outcome(&other), Committing::Done(Ok(_))));
         let done = tokio::time::timeout(Duration::from_secs(10), commit).await;
         assert!(done.expect("it was asked").is_ok());
+    });
+}
+
+/// Only while a flush that should be short is under way does nobody hear when a commit may be shown: its
+/// writer looks then. What waited for the clocks and does no more wakes nobody.
+#[test]
+fn a_long_flush_keeps_no_commit_from_being_shown() {
+    common::run(async {
+        let settings = Settings {
+            clock_error: Some(Duration::from_secs(1)),
+            ..Settings::default()
+        };
+        let disk = common::Disk::default();
+        let s = common::open_with(&disk, settings);
+        let (tell, told) = std::sync::mpsc::channel();
+        let during = s.clone();
+        let hears = move || {
+            let g = &mut *during.lock();
+            g.shows = Some(Timestamp::from_u64(1 << 20));
+            let hears = during.all.note_due(g);
+            assert_eq!(g.shows.take().is_some(), !hears);
+            tell.send(hears).unwrap();
+        };
+        disk.0.lock().unwrap().during_sync = Some(Box::new(hears));
+        for (bytes, quick) in [(1, true), (1, false), (100_000, true), (100_000, false)] {
+            let t = common::begin(&s, ReadCommitted);
+            t.write(&common::key("a"), Some(&vec![0; bytes])).unwrap();
+            s.show();
+            s.lock().quick = quick;
+            t.commit().await.unwrap();
+            let first = told.try_recv().unwrap();
+            assert_eq!(first, bytes > 1 || !quick, "{bytes} {quick}");
+            told.try_iter().for_each(drop);
+        }
+        let g = &mut *s.lock();
+        g.shows = Some(Timestamp::from_u64(1 << 20));
+        g.call(|_, _| ());
+        assert_eq!(g.shows, None);
     });
 }
 

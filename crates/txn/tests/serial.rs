@@ -4,6 +4,8 @@ mod groups;
 mod serials;
 mod three;
 
+use std::ops::Bound::{Excluded, Included};
+
 use groups::*;
 use pscale_txn::{Insert, LockMode, Memory, Say, WaitPolicy};
 use serials::*;
@@ -280,11 +282,11 @@ fn who_remembers_reads_alone() {
     }
 }
 
-/// What a transaction read is charged at once, and what is noted for its `COMMIT` where it read a range.
-/// Below SERIALIZABLE nothing is, and at no level do the locks of one group's SERIALIZABLE track it.
+/// What a transaction read is charged at once. Below SERIALIZABLE nothing is, and at no level do the locks of
+/// one group's SERIALIZABLE track it.
 #[test]
 fn what_was_read_is_charged() {
-    let held = |level: Isolation| {
+    let charged = |level: Isolation| {
         let mut s = Groups::new(1);
         let mut t = Session::at(level, 1, 1);
         assert_eq!(t.read(&mut s, 0, 1), Ok(Some(None)));
@@ -292,18 +294,93 @@ fn what_was_read_is_charged() {
         assert_eq!(e.ssi_tracked(), 0);
         let begun = e.memory_bytes();
         assert_eq!(t.read(&mut s, 0, 3), Ok(Some(None)));
-        let read = s.rep(0).engine().unwrap().memory_bytes();
-        assert_eq!(t.scan(&mut s, 0, 5, 9), Ok(Some(vec![])));
+        s.rep(0).engine().unwrap().memory_bytes() - begun
+    };
+    assert!(charged(SER) > 0);
+    assert_eq!(charged(RR), 0);
+}
+
+/// Writes are noted for the look at `COMMIT` only where a long range was read at SERIALIZABLE, be it in one
+/// piece or many.
+#[test]
+fn writes_are_noted_beside_long_reads_only() {
+    const ROWS: u32 = 50_000;
+    let row = |i: u32| [&DB.to_be_bytes()[..], &i.to_be_bytes()].concat();
+    let noted = |level: Isolation, rows: u32, piece: u32| {
+        let mut s = Groups::new(1);
+        let mut w = Session::at(RC, 1, 1);
+        let id = w.part(&mut s, 0).unwrap().unwrap();
+        for i in 0..ROWS {
+            let e = s.rep(0).engine().unwrap();
+            let done = e.write(id, &row(i), Some(&[1]), false);
+            assert_eq!(done, Ok(Step::Done(())));
+        }
+        w.wrote.push(0);
+        s.until(|s| w.commit(s) && w.end(s).is_some());
+        let mut t = Session::at(level, 2, 1);
+        let id = t.part(&mut s, 0).unwrap().unwrap();
+        for from in (0..rows).step_by(piece as usize) {
+            let e = s.rep(0).engine().unwrap();
+            let view = e.view(id).unwrap();
+            let (from, to) = (row(from), row(from + piece));
+            e.note_scan(id, view, Included(&from), Excluded(&to))
+                .unwrap();
+        }
         t.rollback(&mut s);
-        let mut w = Session::at(RC, 2, 1);
+        let had = s.rep(0).memory().bytes();
+        let mut w = Session::at(RC, 3, 1);
         assert_eq!(w.write(&mut s, 0, 7, Some(1)), Ok(Some(())));
         s.until(|s| w.commit(s) && w.end(s).is_some());
-        (read - begun, s.rep(0).memory().bytes())
+        s.rep(0).memory().bytes() - had
     };
-    let (read, noted) = held(SER);
-    let (none, plain) = held(RR);
-    assert!(read > 0 && none == 0, "{read} {none}");
-    assert!(noted > plain, "{noted} {plain}");
+    let plain = noted(RR, 48_000, 48_000);
+    for (level, rows, piece, is) in [
+        (SER, 48_000, 48_000, true),
+        (SER, 48_000, 5_000, true),
+        (SER, 20_000, 5_000, false),
+        (RR, 48_000, 5_000, false),
+    ] {
+        let held = noted(level, rows, piece);
+        assert_eq!(held > plain, is, "{level:?} {rows} {piece}: {held} {plain}");
+    }
+}
+
+/// One that waits for a younger one's outcome is asked again when that is known and not before: an older one
+/// that prepared meanwhile would be in its way.
+#[test]
+fn who_waits_is_asked_again_when_that_is_over() {
+    let mut s = Groups::new(2);
+    let (mut v, mut p, mut u) = (Session::new(1, 2), Session::new(2, 2), Session::new(3, 2));
+    for (t, k) in [(&mut v, 1), (&mut p, 2), (&mut u, 3)] {
+        if k != 2 {
+            assert_eq!(t.read(&mut s, 1, 9), Ok(Some(None)));
+        }
+        assert_eq!(t.write(&mut s, 0, k, Some(k)), Ok(Some(())));
+        s.step();
+    }
+    assert_eq!(p.write(&mut s, 1, 9, Some(9)), Ok(Some(())));
+    assert!(v.snapshot < p.snapshot && p.snapshot < u.snapshot);
+    let theirs = u.parts[1];
+    let deaf = |_: &mut Groups, m: pscale_txn::Message| match m.say {
+        Say::Commit(_) if Some(m.to) == theirs => vec![],
+        _ => vec![0],
+    };
+    assert!(u.commit(&mut s));
+    while u.end(&s).is_none() {
+        s.step_with(deaf);
+    }
+    assert_eq!(u.end(&s), Some(End::Committed));
+    assert!(p.commit(&mut s));
+    (0..10).for_each(|_| s.step_with(deaf));
+    assert_eq!(p.end(&s), None);
+    assert!(v.commit(&mut s));
+    while v.end(&s).is_none() {
+        s.step_with(deaf);
+    }
+    (0..10).for_each(|_| s.step_with(deaf));
+    assert_eq!((v.end(&s), p.end(&s)), (Some(End::Committed), None));
+    s.until(|s| p.end(s).is_some());
+    assert_eq!(p.end(&s), Some(End::Committed));
 }
 
 /// Of two that write what the other read, asked at the same time, the one with the older snapshot commits.

@@ -241,6 +241,8 @@ pub(crate) struct State {
     pub(crate) flushing: bool,
     /// The last flush was quick.
     pub(crate) quick: bool,
+    /// The flush under way is small and the last one was quick.
+    pub(crate) brief: bool,
     /// The first record that a replica could not apply.
     fault: Option<RecordError>,
     /// The log or the replay failed: nothing is served until a restart.
@@ -268,6 +270,7 @@ impl State {
             ticked: now,
             flushing: false,
             quick: false,
+            brief: false,
             fault: None,
             stopped: false,
         }
@@ -282,9 +285,7 @@ impl State {
             &mut self.node,
             &mut Hosts::all(&mut self.groups, &mut self.io),
         );
-        for at in 0..self.groups.len() {
-            self.settle(at);
-        }
+        self.settle_all();
         self.carry();
         r
     }
@@ -310,6 +311,14 @@ impl State {
     pub(crate) fn note_shows(&mut self, shows: Option<Timestamp>) {
         if shows.is_some() {
             self.shows = self.shows.into_iter().chain(shows).min();
+        }
+    }
+
+    /// Settles every group, and so finds anew what waits for the clocks.
+    pub(crate) fn settle_all(&mut self) {
+        self.shows = None;
+        for at in 0..self.groups.len() {
+            self.settle(at);
         }
     }
 

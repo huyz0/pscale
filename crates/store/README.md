@@ -35,7 +35,8 @@ group, its transaction engine. A `Store` is one group of it, and a `Txn` one ses
 - **Start** replays the log and ticks the sole voter's clock ahead until it serves; no wall time
   passes, but where the newest commits are of a spread database: until every clock is past them.
 - **Clock** (`Settings::clock_error`): how wrong it is at most. Databases spread over groups take writes only
-  with it, and answer a commit once every clock is past it, at the next call or tick.
+  with it, and answer a commit once every clock is past it. The thread that ticks does so between two ticks: it calls `Store::show` when
+  `Store::shown_in` says, and is unparked if that comes sooner (`Store::shown_by`). Without it the next call or tick does.
 - **Failure:** a failed write, sync or replay, or a panic while the lock is held alone, stops the store for
   good (`58030`); commits on their way are `Unknown`, every waiter is woken, and `tick` returns
   the error. The process restarts and replays.
@@ -67,7 +68,7 @@ group, its transaction engine. A `Store` is one group of it, and a `Txn` one ses
   At READ COMMITTED a part keeps its last snapshot until the next statement that reads there, so a session idle
   in a transaction holds back what its groups may forget.
 
-The runtime calls `Store::tick` every 10 ms. A server of one node: `Store::open`.
+The runtime calls `Store::tick` every 10 ms, and `Store::show` between when it is due. A server of one node: `Store::open`.
 
 Tests: `tests/store.rs` (one thread), `tests/threads.rs`, `tests/faults.rs`
 (failing disks, panics, cancelled sessions), `tests/crash.rs` (1,000 seeds of power loss on

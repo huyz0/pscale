@@ -6,6 +6,10 @@ use pscale_clock::Timestamp;
 
 use super::{Memtable, Recent, Slot};
 
+/// A range with more marks than this is long. To note thousands of writes costs those who write as much as a
+/// look through some 40,000 keys costs the reader.
+const LONG: usize = 40;
+
 impl Memtable {
     /// The timestamp of the oldest version of `key` newer than `ts`: the
     /// first change a reader at `ts` did not see.
@@ -25,6 +29,11 @@ impl Memtable {
         let newest = self.newest;
         let recent = (self.recent).get_or_insert_with(|| Box::new(Recent::new(newest)));
         recent.ask(newest);
+    }
+
+    /// Whether the range has so many keys that it is worth to note what is written.
+    pub fn is_long(&self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> bool {
+        self.marks(start, end).nth(LONG - 1).is_some()
     }
 
     /// Whether a key of the range has a version newer than `ts`. It looks at every key, unless no

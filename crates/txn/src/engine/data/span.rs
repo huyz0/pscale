@@ -10,10 +10,11 @@ impl Data {
         &self.list[self.which(start, end)]
     }
 
-    /// Has the buckets that a range meets note what is committed from now on.
+    /// Has the buckets where a range is long note what is committed from now on, for the look at `COMMIT`.
     pub(in crate::engine) fn watch(&mut self, start: Bound<&[u8]>, end: Bound<&[u8]>) {
         let which = self.which(start, end);
-        self.list[which].iter_mut().for_each(|b| b.parts.watch());
+        let long = |b: &&mut Bucket| b.parts.is_long(start, end);
+        (self.list[which].iter_mut().filter(long)).for_each(|b| b.parts.watch());
     }
 
     #[inline]

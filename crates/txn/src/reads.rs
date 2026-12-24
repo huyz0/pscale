@@ -2,6 +2,7 @@
 //! keys that neither overlap nor touch, in key order, a point read among them. Past
 //! [`MAX_READ_BYTES`] neighbours are joined, so it covers more than was read and never less.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Bound;
 
@@ -92,6 +93,26 @@ fn range_bytes(start: &[u8], end: &End) -> usize {
     RANGE_BYTES + start.len() + end
 }
 
+type Range<'a> = (Bound<&'a [u8]>, Bound<&'a [u8]>);
+
+/// The first key of a range that starts so.
+fn first_from(start: Bound<&[u8]>) -> Cow<'_, [u8]> {
+    match start {
+        Bound::Included(k) => k.into(),
+        Bound::Excluded(k) => after(k).into_vec().into(),
+        Bound::Unbounded => Cow::default(),
+    }
+}
+
+fn bounds<'a>(start: &'a [u8], end: &'a End) -> Range<'a> {
+    let to = match end {
+        End::Itself => Bound::Included(start),
+        End::Before(k) => Bound::Excluded(&**k),
+        End::Open => Bound::Unbounded,
+    };
+    (Bound::Included(start), to)
+}
+
 /// See the module.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reads {
@@ -135,15 +156,16 @@ impl Reads {
     }
 
     /// The bounds of each range, in key order.
-    pub fn bounds(&self) -> impl Iterator<Item = (Bound<&[u8]>, Bound<&[u8]>)> {
-        self.ranges.iter().map(|(start, end)| {
-            let to = match end {
-                End::Itself => Bound::Included(&**start),
-                End::Before(k) => Bound::Excluded(&**k),
-                End::Open => Bound::Unbounded,
-            };
-            (Bound::Included(&**start), to)
-        })
+    pub fn bounds(&self) -> impl Iterator<Item = Range<'_>> {
+        self.iter().map(|(start, end)| bounds(start, end))
+    }
+
+    /// The bounds of the range that has the first key from `start` on, if that was read.
+    pub(crate) fn around(&self, start: Bound<&[u8]>) -> Option<Range<'_>> {
+        let key = &*first_from(start);
+        let to = (Bound::Unbounded, Bound::Included(key));
+        let (start, end) = self.ranges.range::<[u8], _>(to).next_back()?;
+        (limit(start, end).is_above(key)).then(|| bounds(start, end))
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&[u8], &End)> {
@@ -162,18 +184,10 @@ impl Reads {
             Bound::Excluded(k) => Limit::Key(k, false),
             Bound::Unbounded => Limit::Open,
         };
-        let past;
-        let start = match start {
-            Bound::Included(k) => k,
-            Bound::Excluded(k) => {
-                past = after(k);
-                &past
-            }
-            Bound::Unbounded => &[],
-        };
+        let start = first_from(start);
         // Else no key is in it.
-        if end.is_above(start) {
-            self.add(start, end);
+        if end.is_above(&start) {
+            self.add(&start, end);
         }
     }
 
@@ -215,7 +229,7 @@ impl Reads {
         }
     }
 
-    /// Joins about as many neighbours as it takes to free half of the bytes, one pair at least, those first whose keys have the most in
+    /// Joins about as many neighbours as it takes to free half of the bytes, one pair at least if more are held, those first whose keys have the most in
     /// common: a table's rows before two tables.
     fn join(&mut self) {
         let all: Vec<(Box<[u8]>, End)> = std::mem::take(&mut self.ranges).into_iter().collect();
@@ -337,6 +351,8 @@ mod tests {
                 check(&r);
                 for (k, read) in all.iter().zip(&read) {
                     assert_eq!(r.covers(k), *read, "seed {seed}: {k:?} in {r:?}");
+                    let around = r.around(Included(k));
+                    assert_eq!(around.is_some(), *read, "seed {seed}: {k:?} in {r:?}");
                     let within = |(s, e)| std::ops::RangeBounds::<[u8]>::contains(&(s, e), &k[..]);
                     assert_eq!(r.bounds().any(within), *read, "seed {seed}: {k:?} in {r:?}");
                 }
@@ -417,12 +433,14 @@ mod tests {
         let most = MAX_READ_BYTES / (RANGE_BYTES + len);
         assert_eq!(most * (RANGE_BYTES + len), MAX_READ_BYTES);
         let mut r = Reads::default();
-        for i in 0..most {
+        for i in 1..=most {
             r.point(&(2 * i as u64).to_be_bytes()[8 - len..]);
         }
         assert_eq!((r.len(), r.bytes), (most, MAX_READ_BYTES));
-        r.point(&(2 * most as u64).to_be_bytes()[8 - len..]);
-        assert!(r.len() < most && r.bytes <= MAX_READ_BYTES / 2);
+        // It ends with half of the room, and joins no more then.
+        r.point(&(2 * (most + 1) as u64).to_be_bytes()[8 - len..]);
+        assert!(r.len() < most);
+        assert_eq!(r.bytes, MAX_READ_BYTES / 2);
 
         // One alone has nobody to be joined with.
         let mut r = Reads::default();

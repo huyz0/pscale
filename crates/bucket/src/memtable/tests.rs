@@ -224,6 +224,11 @@ fn marks_cut_a_range_into_like_numbers_of_keys() {
         assert!((20..=44).contains(&upper.len()), "{}", upper.len());
         assert!(upper.iter().all(|k| **k > half[..]));
         assert_eq!(m.marks(Included(&half[..]), Excluded(&half[..])).count(), 0);
+        let keys: Vec<_> = m.marks(Unbounded, Unbounded).collect();
+        for (n, long) in [(39, false), (40, true)] {
+            let (from, to) = (Included(keys[10]), Excluded(keys[10 + n]));
+            assert_eq!(m.is_long(from, to), long, "{n}");
+        }
     }
 }
 
@@ -283,15 +288,15 @@ fn a_long_range_is_known_to_have_changed() {
     let writes = |from, n| (from..from + n).map(|i| (key(i), Some(Box::from([1]))));
     m.apply_sorted(ts(1), writes(0, 20_000)).unwrap();
     let mut newest = vec![1; 20_000];
-    let mut said = [0; 2];
+    let (mut said, mut written, held) = ([0; 2], 0, m.bytes());
     for t in 2..600 {
         if t == 50 {
             m.watch();
         }
-        let (n, held) = (1 + rng.below(40), m.bytes());
+        let n = 1 + rng.below(40);
         let from = rng.below(20_000 - n);
         m.apply_sorted(ts(t), writes(from, n)).unwrap();
-        assert!(m.bytes() - held <= n as usize * (VERSION_OVERHEAD + 1 + 32));
+        written += n as usize;
         newest[from as usize..(from + n) as usize].fill(t);
         for _ in 0..4 {
             let back = [4, 300][rng.below(2) as usize];
@@ -307,4 +312,7 @@ fn a_long_range_is_known_to_have_changed() {
         }
     }
     assert!(said.iter().all(|n| *n > 300), "{said:?}");
+    // The last 4,096 keys lie beside the versions, 24 bytes each and the key.
+    let noted = m.bytes() - held - written * (VERSION_OVERHEAD + 1);
+    assert_eq!(noted, 4_096 * (24 + 8));
 }

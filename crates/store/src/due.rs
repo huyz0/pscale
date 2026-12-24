@@ -32,10 +32,10 @@ impl Default for Due {
 
 impl Shared {
     /// Notes what `state` found to wait for the clocks. True if the thread is to hear of it, once the lock
-    /// is free: it sleeps longer. While a short flush is under way that waits: who writes it looks again when
-    /// it is done, and to wake a thread for the same costs more than that.
+    /// is free: it sleeps longer. While a flush that should be short is under way that waits: who writes it looks
+    /// again when it is done, and to wake a thread for the same costs more than that.
     pub(crate) fn note_due(&self, state: &mut State) -> bool {
-        if state.flushing && state.quick {
+        if state.flushing && state.brief {
             return false;
         }
         let (Some(ts), Some(error)) = (state.shows.take(), self.clock.error) else {
@@ -78,9 +78,7 @@ impl Store {
         }
         self.keep_time(&mut g);
         self.all.clock.tell_all(&mut g.groups);
-        for at in 0..g.groups.len() {
-            g.settle(at);
-        }
+        g.settle_all();
         g.carry();
         self.write(g);
     }

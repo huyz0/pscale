@@ -429,7 +429,9 @@ impl Store {
             };
             g.flushing = true;
             let start = self.all.clock.now();
-            let stays = flush.is_small() && (g.quick || g.shared_until <= start);
+            let small = flush.is_small();
+            g.brief = small && g.quick;
+            let stays = small && (g.quick || g.shared_until <= start);
             drop(g);
             let broken = Broken(self);
             // Meanwhile this thread serves nobody: a session that comes now waits for one short

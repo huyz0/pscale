@@ -20,7 +20,7 @@ pub(super) struct Recent {
     since: Timestamp,
     keys: VecDeque<Key>,
     bytes: usize,
-    /// The most that `bytes` was.
+    /// The most that it ever held, with places that are free.
     charged: usize,
     /// Keys added since someone asked for it; none if it has stopped.
     unasked: Option<usize>,
@@ -76,15 +76,22 @@ impl Recent {
             (self.keys, self.bytes) = (VecDeque::new(), 0);
             return 0;
         }
-        self.bytes += size(&key);
-        self.keys.push_back((ts, key));
-        while (self.keys.len() > KEYS || self.bytes > BYTES)
-            && let Some((ts, key)) = self.keys.pop_front()
-        {
+        let size_of_it = size(&key);
+        // Room first, so that its place does not grow past what is charged.
+        while self.keys.len() >= KEYS || self.bytes + size_of_it > BYTES {
+            let Some((ts, key)) = self.keys.pop_front() else {
+                // Too long to be held at all.
+                self.since = self.since.max(ts);
+                return 0;
+            };
             self.bytes -= size(&key);
             self.since = self.since.max(ts);
         }
-        let more = self.bytes.saturating_sub(self.charged);
+        self.bytes += size_of_it;
+        self.keys.push_back((ts, key));
+        // Its place grows by doubling.
+        let free = self.keys.capacity() - self.keys.len();
+        let more = (self.bytes + free * size_of::<Key>()).saturating_sub(self.charged);
         self.charged += more;
         more
     }
@@ -124,11 +131,30 @@ mod tests {
                 assert!(gone == 0 || !r.reaches(ts(gone - 1)), "{i}");
                 assert!(r.any(all, ts(i - 1)) && !r.any(all, ts(i)));
             }
-            assert_eq!(charged, most * size(&key(0, len)));
+            assert_eq!(charged, r.keys.capacity() * size_of::<Key>() + most * len);
             let (from, to) = (key(3 * most - 1, len), key(3 * most, len));
             let range = (Bound::Included(&*from), Bound::Excluded(&*to));
             assert!(r.any(range, ts(3 * most - 2)) && !r.any(range, ts(3 * most - 1)));
         }
+    }
+
+    /// It takes no more room than is charged, and says of a key too long for it that it is gone.
+    #[test]
+    fn it_grows_no_further() {
+        let ts = Timestamp::from_u64;
+        let mut r = Recent::new(ts(0));
+        for len in [8, 60, 103] {
+            r = Recent::new(ts(0));
+            let mut charged = 0;
+            for i in 0..2 * KEYS {
+                r.ask(ts(0));
+                charged += r.add(key(i, len), ts(1));
+                let held = r.keys.capacity() * size_of::<Key>() + r.len() * len;
+                assert!(r.keys.capacity() <= KEYS && charged >= held, "{len} {i}");
+            }
+        }
+        assert_eq!(r.add(key(0, BYTES), ts(5)), 0);
+        assert!(r.is_on() && r.len() == 0 && r.reaches(ts(5)) && !r.reaches(ts(4)));
     }
 
     /// One that comes late with an old timestamp takes nothing back that it says of those gone before.

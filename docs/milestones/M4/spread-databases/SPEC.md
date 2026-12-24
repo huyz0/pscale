@@ -68,7 +68,7 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
   waited for where it cannot but succeed. No part is prepared before every write posted to it is done,
   however messages overtake each other. If one fails after all, so do the part's next operation and the
   `COMMIT`, with its reason, and no group commits; a `ROLLBACK TO` a savepoint older than the write mends it.
-- AC-59: a commit is answered and shown once every clock is past it, whatever else the node does: it waits for no tick of the log. One client that updates one row a
+- AC-59: a commit is answered and shown once every clock is past it, whatever else the node does: it waits for no tick of the log, unless a write of the log that should be short is not. One client that updates one row a
   transaction in one group has no commit in a hundred that takes over 5 ms where the clock is right to 0.1 ms.
 
 

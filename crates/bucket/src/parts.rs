@@ -268,6 +268,11 @@ impl Parts {
         self.active.watch();
     }
 
+    /// Whether the range is a long one in what is written to.
+    pub fn is_long(&self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> bool {
+        self.active.is_long(start, end)
+    }
+
     /// Whether a key of the range has a version in memory newer than `ts`.
     pub fn changed(&self, start: Bound<&[u8]>, end: Bound<&[u8]>, ts: Timestamp) -> bool {
         self.newest_first().any(|p| p.changed(start, end, ts))
