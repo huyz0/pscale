@@ -174,7 +174,7 @@ impl Bucket {
     }
 
     /// Where a read at `ts` that found nothing in memory goes on; none if there are no files.
-    fn base(&self, ts: Timestamp) -> Option<Base> {
+    pub(super) fn base(&self, ts: Timestamp) -> Option<Base> {
         let files = match &self.below {
             Below::Known(None) => return None,
             Below::Known(Some(f)) => Some(Arc::clone(f)),

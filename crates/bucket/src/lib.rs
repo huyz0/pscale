@@ -22,7 +22,9 @@ pub use few::FewRows;
 pub use manifest::{
     Fence, Fold, Loaded, Manifest, ManifestError, Manifests, Retired, Search, Written,
 };
-pub use memtable::{ApplyError, Entry, KEYS_PER_MARK, Memtable, ScanVersions, VersionRef, Write};
+pub use memtable::{
+    ApplyError, Entry, KEYS_PER_MARK, Memtable, ScanVersions, TOGETHER, VersionRef, Write,
+};
 pub use merge::{CHUNK_BYTES, CHUNK_PASSED, CHUNK_ROWS, Chunk, MergeScan};
 pub use parts::{Frozen, Marks, Merged, Parts};
 pub use store::{ManifestStore, ObjectManifests, StoreError, Swap};

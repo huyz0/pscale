@@ -218,6 +218,12 @@ impl Bench {
             "absent" => self.get(true),
             "keys" => self.many(true),
             "index" => self.many(false),
+            // As an index gives them of one value: in order, and there for sure.
+            "known" => {
+                self.chunk = Chunk::known();
+                self.many(true);
+                self.chunk = Chunk::new();
+            }
             "range" => {
                 for _ in 0..READS / RANGE {
                     let from = spread(self.next() as u32, self.shape.rows - RANGE);
@@ -243,7 +249,7 @@ fn bench(c: &mut Criterion) {
         let mut g = c.benchmark_group(shape.name);
         let mut b = Bench::new(shape);
         (0..200).for_each(|_| b.run("get"));
-        for what in ["get", "keys", "index", "absent", "range", "scan"] {
+        for what in ["get", "keys", "index", "known", "absent", "range", "scan"] {
             let rows = if what == "scan" { shape.rows } else { READS };
             g.throughput(Throughput::Elements(u64::from(rows)));
             g.bench_function(what, |x| x.iter(|| b.run(what)));

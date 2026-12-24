@@ -9,6 +9,8 @@
 //! entries: u64  plain_len: u32  index: u32  filters: u32  tombstones: u32
 //! ```
 
+pub(crate) mod filters;
+
 use crate::codec::{Cursor, put_bytes, put_varint};
 use crate::entry::{KeyRange, MAX_KEY, RangeTombstone, cmp_entry, cmp_key};
 use crate::error::{Error, Result};
@@ -322,7 +324,7 @@ impl<'a> SectionView<'a> {
 mod tests {
     use super::*;
 
-    fn section() -> DbSection {
+    pub(super) fn section() -> DbSection {
         let h = |o| Handle { offset: o, len: 10 };
         DbSection {
             entries: 7,

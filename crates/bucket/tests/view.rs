@@ -22,8 +22,10 @@ fn together(w: &World, v: &View, s: u64, mix: u64) -> Vec<Option<(u64, Option<Ve
         let of_db: Vec<usize> = n.iter().copied().filter(|i| i / 12 == db).collect();
         for some in of_db.chunks(1 + (mix % 20) as usize) {
             let asked: Vec<&[u8]> = some.iter().map(|i| &keys[*i][..]).collect();
-            let found = w.run(v.get_many(&asked, ts(s))).unwrap();
+            let found = w.run(v.get_many(&asked, ts(s), false)).unwrap();
             assert_eq!(found.len(), some.len());
+            // Said to have rows, which not all have, they get the same answers.
+            assert_eq!(w.run(v.get_many(&asked, ts(s), true)).unwrap(), found);
             for (i, f) in some.iter().zip(found) {
                 got[*i] = f.map(|f| (f.ts.as_u64(), f.value.map(|b| b.to_vec())));
             }

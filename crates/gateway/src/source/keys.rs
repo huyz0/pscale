@@ -152,7 +152,7 @@ enum Next {
 
 impl Indexed {
     pub(super) fn new(entries: Chunks, held: Reservation) -> Self {
-        let found = Found::new(entries.rows.clone(), entries.view, held);
+        let found = Found::known(entries.rows.clone(), entries.view, held);
         Indexed {
             first: found.most(),
             beside: Beside::new(&entries),

@@ -62,6 +62,8 @@ pub struct Chunk {
     keyless: bool,
     /// The scan is sure to go to its end.
     pub(crate) whole: bool,
+    /// The keys looked up all have rows.
+    pub(crate) known: bool,
     /// The scan goes on on another node, by its number there, and the next chunk is on its way.
     pub(crate) ahead: Option<(u64, Asked)>,
 }
@@ -90,6 +92,15 @@ impl Chunk {
     pub fn whole() -> Self {
         Self {
             whole: true,
+            ..Self::default()
+        }
+    }
+
+    /// For lookups of keys that all have rows, such as an index gives. A wrong word makes them slower,
+    /// not wrong.
+    pub fn known() -> Self {
+        Self {
+            known: true,
             ..Self::default()
         }
     }

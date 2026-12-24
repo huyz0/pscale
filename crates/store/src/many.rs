@@ -1,5 +1,7 @@
 //! Reads of many keys at once.
 
+use std::ops::ControlFlow;
+
 use pscale_bucket::Found;
 use pscale_txn::{Base, Engine, Memory, Step, TxnId, View};
 
@@ -12,6 +14,8 @@ use crate::{Chunk, StoreError};
 /// The most keys that [`Txn::read_many`] reads in one call: enough for their waits to overlap,
 /// and as many blocks as a scan's largest read holds.
 pub const LOOKUPS: usize = 64;
+
+const _: () = assert!(LOOKUPS <= pscale_bucket::TOGETHER);
 
 /// The bytes of rows it answers with, but for the last row's: they go to another node in one message.
 const ANSWER_BYTES: usize = 2 << 20;
@@ -27,40 +31,41 @@ struct Held {
 }
 
 impl Held {
-    /// Looks at the keys in memory with `read`, which answers `None` for one that has to wait.
-    /// Stops early at one that needs other files than those before it, and once the rows are many
-    /// bytes: a scan's chunk of them if others are `waiting` for the lock.
-    fn look<E>(
-        &mut self,
-        keys: &[&[u8]],
-        chunk: &mut Chunk,
-        waiting: impl Fn() -> bool,
-        mut read: impl FnMut(&[u8], &mut dyn FnMut(&[u8]) -> Row) -> Result<Memory<Option<Row>>, E>,
-    ) -> Result<Memory<()>, E> {
+    /// Starts again with the first key.
+    fn restart(&mut self, chunk: &mut Chunk) {
         chunk.restart();
         self.rows.clear();
         self.below.clear();
         self.base = None;
-        for (i, key) in keys.iter().enumerate() {
-            let row = match read(key, &mut |v| chunk.copied(key, v))? {
-                Memory::Has(row) => row,
-                m @ Memory::Below(_) if !is_known(&m) => return Ok(m.map(|_| ())),
-                Memory::Below(base) => {
-                    if self.base.as_ref().is_some_and(|b| *b != base) {
-                        break;
-                    }
-                    self.base = Some(base);
-                    self.below.push(i as u32);
-                    None
+    }
+
+    /// Takes what memory says of the next key. Breaks after enough, or at one that needs other files
+    /// than those before it: once the rows are many bytes, a scan's chunk of them if others are
+    /// `waiting` for the lock.
+    fn take(
+        &mut self,
+        key: &[u8],
+        read: Result<Option<&[u8]>, &Base>,
+        chunk: &mut Chunk,
+        waiting: impl Fn() -> bool,
+    ) -> ControlFlow<()> {
+        let row = match read {
+            Ok(v) => v.map(|v| chunk.copied(key, v)),
+            Err(base) => {
+                if self.base.as_ref().is_some_and(|b| b != base) {
+                    return ControlFlow::Break(());
                 }
-            };
-            self.rows.push(row);
-            let bytes = chunk.bytes();
-            if bytes >= ANSWER_BYTES || bytes >= CHUNK_BYTES && waiting() {
-                break;
+                self.base.get_or_insert_with(|| base.clone());
+                self.below.push(self.rows.len() as u32);
+                None
             }
+        };
+        self.rows.push(row);
+        let bytes = chunk.bytes();
+        if bytes >= ANSWER_BYTES || bytes >= CHUNK_BYTES && waiting() {
+            return ControlFlow::Break(());
         }
-        Ok(Memory::Has(()))
+        ControlFlow::Continue(())
     }
 }
 
@@ -88,25 +93,39 @@ impl Txn {
         let mut held = Held::default();
         let waiting = || self.store.is_asked();
         let shared = self.beside(|e, id| {
-            let looked = held.look(keys, chunk, waiting, |key, row| {
-                let v = e.shared_read(id, view, key).ok_or(())?;
-                Ok::<_, ()>(v.map(|v| v.map(row)))
-            });
-            looked.ok().filter(is_known)
+            held.restart(chunk);
+            let mut known = true;
+            let mut left = keys.iter();
+            e.shared_reads(id, view, keys, |read| {
+                known = read.err().is_none_or(|base| base.files.is_some());
+                match left.next().filter(|_| known) {
+                    Some(key) => held.take(key, read, chunk, waiting),
+                    None => ControlFlow::Break(()),
+                }
+            })?;
+            known.then_some(())
         });
         if shared.is_none() {
             let look = |e: &mut Engine, id: TxnId| {
-                let looked = held.look(keys, chunk, waiting, |key, row| {
-                    match e.read_at(id, view, key).map_err(Err)? {
-                        Step::Done(v) => Ok(v.map(|v| v.map(row))),
-                        Step::Wait(n) => Err(Ok(n)),
+                held.restart(chunk);
+                for key in keys {
+                    match e.read_at(id, view, key)? {
+                        Step::Done(read) if !is_known(&read) => {
+                            return Ok(Step::Done(read.map(|_| ())));
+                        }
+                        Step::Done(read) => {
+                            let read = match &read {
+                                Memory::Has(v) => Ok(*v),
+                                Memory::Below(base) => Err(base),
+                            };
+                            if held.take(key, read, chunk, waiting).is_break() {
+                                break;
+                            }
+                        }
+                        Step::Wait(n) => return Ok(Step::Wait(n)),
                     }
-                });
-                match looked {
-                    Ok(m) => Ok(Step::Done(m)),
-                    Err(Ok(n)) => Ok(Step::Wait(n)),
-                    Err(Err(e)) => Err(e),
                 }
+                Ok(Step::Done(Memory::Has(())))
             };
             self.ask(Waits::Commit, look).await?;
         }
@@ -114,7 +133,7 @@ impl Txn {
         let mut found = Vec::new();
         if let Some(base) = base {
             let asked: Vec<&[u8]> = below.iter().map(|i| keys[*i as usize]).collect();
-            found = self.below_many(&base, &asked).await?;
+            found = self.below_many(&base, &asked, chunk.known).await?;
         }
         // The files may have answered fewer.
         let end = below.get(found.len()).map_or(rows.len(), |i| *i as usize);
@@ -137,10 +156,11 @@ impl Txn {
         &self,
         base: &Base,
         keys: &[&[u8]],
+        known: bool,
     ) -> Result<Vec<Option<Found>>, StoreError> {
         let files = base.files.as_ref().expect("asked until they are known");
         let bucket = self.store.files().of(base.bucket);
-        let got = bucket.get_many(files, keys, base.ts).await;
+        let got = bucket.get_many(files, keys, base.ts, known).await;
         got.map_err(|e| StoreError::from(&e))
     }
 }

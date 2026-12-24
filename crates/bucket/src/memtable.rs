@@ -1,17 +1,21 @@
 //! Committed versions, one chain per key, read at a timestamp.
 
-mod changes;
-
-use std::collections::{BTreeMap, BTreeSet, btree_map};
-use std::ops::{Bound, ControlFlow};
+use std::collections::BTreeSet;
+use std::ops::Bound;
 
 use pscale_clock::Timestamp;
 use pscale_sst::block::prefetch;
 use smallvec::{SmallVec, smallvec};
 
-mod refused;
-
 pub use refused::ApplyError;
+pub use scan::ScanVersions;
+pub use tree::TOGETHER;
+use tree::Tree;
+
+mod changes;
+mod refused;
+mod scan;
+mod tree;
 
 /// Bytes charged per version on top of its key and value: the chain slot
 /// and the map node, roughly. Used for the memory budget, not exactness.
@@ -45,8 +49,6 @@ const REST: usize = 32;
 
 /// How many keys further on [`Memtable::iter`] and a scan ask for.
 const AHEAD: usize = 16;
-/// A scan that ends within so many entries asks for none.
-const SHORT_SCAN: usize = 4;
 /// The cache lines of a value it asks for; of a longer one the processor finds the
 /// others itself, once it has waited for some.
 const LINES: usize = 8;
@@ -80,7 +82,7 @@ pub struct Entry<'a> {
 /// The memtable: committed versions in key order, oldest first per key.
 #[derive(Debug, Default)]
 pub struct Memtable {
-    keys: BTreeMap<Box<[u8]>, Chain>,
+    keys: Tree<Chain>,
     bytes: usize,
     versions: usize,
     newest: Timestamp,
@@ -119,11 +121,11 @@ impl Memtable {
     /// Every version in the SST format's order: key ascending, then newest first. Keys and values
     /// lie where their commits left them, so those further on are asked for before they are used.
     pub fn iter(&self) -> impl Iterator<Item = (&[u8], VersionRef<'_>)> {
-        let mut ahead = self.keys.iter();
+        let all = self.keys.range(Bound::Unbounded, Bound::Unbounded);
+        let mut ahead = all.clone();
         ahead.by_ref().take(AHEAD).for_each(|(k, c)| ask(k, c));
         let each = move |_: &(_, _)| ahead.next().into_iter().for_each(|(k, c)| ask(k, c));
-        self.keys
-            .iter()
+        all.map(|(key, chain)| (key, chain))
             .inspect(each)
             .flat_map(|(key, chain)| chain.iter().rev().map(move |v| (&**key, version_ref(v))))
     }
@@ -152,15 +154,18 @@ impl Memtable {
         let version = Version { ts, value };
         let mut size = version.size();
         let marked = (self.keys.len() + 1).is_multiple_of(KEYS_PER_MARK);
-        match self.keys.entry(key) {
-            btree_map::Entry::Occupied(mut chain) => push(chain.get_mut(), version)?,
-            btree_map::Entry::Vacant(place) => {
-                size += place.key().len();
+        match self.keys.find(&key) {
+            Ok(place) => {
+                let chain = self.keys.at_mut(place).map(|(_, chain)| chain);
+                chain.map_or(Ok(()), |chain| push(chain, version))?;
+            }
+            Err(place) => {
+                size += key.len();
                 if marked {
-                    size += VERSION_OVERHEAD + place.key().len();
-                    self.marks.insert(place.key().clone());
+                    size += VERSION_OVERHEAD + key.len();
+                    self.marks.insert(key.clone());
                 }
-                place.insert(smallvec![version]);
+                self.keys.insert(place, key, smallvec![version]);
             }
         }
         self.count(ts, 1, size);
@@ -206,11 +211,12 @@ impl Memtable {
         let Some((first, _)) = &next else {
             return Ok(None);
         };
-        let from = (Bound::Included(&**first), Bound::Unbounded);
-        let mut chains = self.keys.range_mut::<[u8], _>(from);
+        let Ok(mut place) = self.keys.find(first) else {
+            return Ok(next);
+        };
         let (mut n, mut size, mut done) = (0, 0, Ok(()));
         while let Some((key, _)) = &next
-            && let Some((_, chain)) = chains.next().filter(|(k, _)| *k == key)
+            && let Some((_, chain)) = self.keys.at_mut(place).filter(|(k, _)| *k == &**key)
         {
             let value = next.take().and_then(|(_, value)| value);
             let version = Version { ts, value };
@@ -221,6 +227,7 @@ impl Memtable {
             }
             (n, size) = (n + 1, size + bytes);
             next = writes.next();
+            place = self.keys.after(place);
         }
         if n > 0 {
             self.count(ts, n, size);
@@ -251,6 +258,21 @@ impl Memtable {
         visible(self.keys.get(key)?, ts)
     }
 
+    /// [`Memtable::get`] of each of `keys`, up to [`TOGETHER`], in much less time than one by one:
+    /// puts into `seen` those it has.
+    pub fn get_many<'a>(
+        &'a self,
+        keys: &[&[u8]],
+        ts: Timestamp,
+        seen: &mut [Option<VersionRef<'a>>],
+    ) {
+        let mut found = [None; TOGETHER];
+        self.keys.get_many(keys, &mut found, ask_newest);
+        for (seen, chain) in seen.iter_mut().zip(found) {
+            *seen = seen.or_else(|| visible(chain?, ts));
+        }
+    }
+
     /// The newest version of `key`, whatever its timestamp.
     pub fn latest(&self, key: &[u8]) -> Option<VersionRef<'_>> {
         self.keys.get(key)?.last().map(version_ref)
@@ -263,12 +285,7 @@ impl Memtable {
         end: Bound<&[u8]>,
         ts: Timestamp,
     ) -> ScanVersions<'a> {
-        ScanVersions {
-            range: self.range(start, end),
-            next: [None; 2 * AHEAD],
-            given: 0,
-            ts,
-        }
+        ScanVersions::new(self.range(start, end), ts)
     }
 
     /// Every key in the range with all its versions, oldest first.
@@ -304,99 +321,24 @@ impl Memtable {
 
     /// The key with `keys` keys of the range from it on; none if the range has fewer.
     pub fn tail(&self, start: Bound<&[u8]>, end: Bound<&[u8]>, keys: usize) -> Option<&[u8]> {
-        let mut range = self.range(start, end);
-        range.nth_back(keys.saturating_sub(1)).map(|(k, _)| &**k)
+        if is_empty_range(start, end) {
+            return None;
+        }
+        self.keys.nth_back(start, end, keys)
     }
 
-    /// The chains in a key range; an empty or inverted range yields nothing
-    /// (`BTreeMap::range` would panic on it).
+    /// The chains in a key range; an empty or inverted range yields nothing.
     fn range<'a>(&'a self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> Chains<'a> {
         if is_empty_range(start, end) {
-            let none: &[u8] = &[];
-            return self
-                .keys
-                .range::<[u8], _>((Bound::Included(none), Bound::Excluded(none)));
+            return self.keys.none();
         }
-        self.keys.range::<[u8], _>((start, end))
+        self.keys.range(start, end)
     }
 }
 
-type Chains<'a> = btree_map::Range<'a, Box<[u8]>, Chain>;
+type Chains<'a> = tree::Range<'a, Chain>;
 
 type Slot<'a> = <Chains<'a> as Iterator>::Item;
-
-/// The entries of a key range at a timestamp ([`Memtable::scan_versions`]).
-#[derive(Debug)]
-pub struct ScanVersions<'a> {
-    range: Chains<'a>,
-    /// Once it is more than a few entries long, the next ones: their places in the tree are
-    /// asked for as they come in, and what those point to [`AHEAD`] entries before it is given.
-    next: [Option<Slot<'a>>; 2 * AHEAD],
-    given: usize,
-    ts: Timestamp,
-}
-
-impl<'a> ScanVersions<'a> {
-    /// The next key and its versions.
-    #[inline]
-    fn step(&mut self) -> Option<Slot<'a>> {
-        if self.given < SHORT_SCAN {
-            self.given += 1;
-            return self.range.next();
-        }
-        if self.given == SHORT_SCAN {
-            self.look_ahead();
-        }
-        let at = self.given % self.next.len();
-        self.given += 1;
-        if let Some(slot) = self.next[(at + AHEAD) % self.next.len()] {
-            ask_newest(slot);
-        }
-        let new = self.range.next();
-        new.into_iter().for_each(ask_place);
-        std::mem::replace(&mut self.next[at], new)
-    }
-
-    /// Fills `next`, the entry to give first where [`ScanVersions::step`] goes on.
-    #[inline(never)]
-    fn look_ahead(&mut self) {
-        let len = self.next.len();
-        for (i, slot) in self.range.by_ref().take(len).enumerate() {
-            ask_place(slot);
-            self.next[(SHORT_SCAN + i) % len] = Some(slot);
-        }
-        let first = self.next[SHORT_SCAN..].iter().take(AHEAD);
-        first.flatten().for_each(|&slot| ask_newest(slot));
-    }
-
-    /// See [`Merged::visit`](crate::Merged::visit).
-    #[inline]
-    pub(crate) fn visit(
-        &mut self,
-        mut visit: impl FnMut(&'a [u8], Option<&'a [u8]>, bool) -> ControlFlow<()>,
-    ) -> ControlFlow<()> {
-        while let Some((key, chain)) = self.step() {
-            let version = seen(chain, self.ts);
-            let value = version.and_then(|v| v.value.as_deref());
-            visit(key, value, version.is_some())?;
-        }
-        ControlFlow::Continue(())
-    }
-}
-
-impl<'a> Iterator for ScanVersions<'a> {
-    type Item = Entry<'a>;
-
-    #[inline]
-    fn next(&mut self) -> Option<Entry<'a>> {
-        let (key, chain) = self.step()?;
-        Some(Entry {
-            key,
-            visible: visible(chain, self.ts),
-            newest: chain.last().map_or(Timestamp::ZERO, |v| v.ts),
-        })
-    }
-}
 
 /// Asks for the memory of a key and its versions' values.
 fn ask(key: &[u8], chain: &Chain) {

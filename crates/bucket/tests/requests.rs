@@ -93,7 +93,7 @@ fn many_cold_keys_take_the_rounds_of_one() {
         let asked: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
         let v = w.view();
         let (t0, g0) = (elapsed(&w), w.gets());
-        assert_eq!(w.run(v.get_many(&asked, ts(99))).unwrap(), want);
+        assert_eq!(w.run(v.get_many(&asked, ts(99), false)).unwrap(), want);
         let (together, took) = (w.gets() - g0, elapsed(&w) - t0);
         // Three rounds, and the time that so many bytes take.
         let bytes = Duration::from_millis(3 * l0);
@@ -105,8 +105,52 @@ fn many_cold_keys_take_the_rounds_of_one() {
         );
         // Warm: no request, no wait.
         let (t0, g0) = (elapsed(&w), w.gets());
-        assert_eq!(w.run(v.get_many(&asked, ts(99))).unwrap(), want);
+        assert_eq!(w.run(v.get_many(&asked, ts(99), false)).unwrap(), want);
         assert_eq!((elapsed(&w), w.gets()), (t0, g0));
+    }
+}
+
+/// AC-301: of rows known to be there, the oldest files are asked for no filter once the newer ones
+/// have said that they lack them. A newer file that has yet to be read may have them: then the
+/// oldest are asked as ever, and nothing is read for the word that the rows are there.
+#[test]
+fn known_rows_need_no_filter_of_the_oldest_files() {
+    let mut w = large(0);
+    let mut newer = table(1, 6_000, 1_000, 2);
+    (newer.iter_mut().zip(0..)).for_each(|(row, i)| row.0 = key(1, 1, 2 * i + 1));
+    w.file(0, &newer, &KeyRange::all());
+    w.latency(10);
+    let mut newest = w.manifest.clone();
+    newest.set.ssts.retain(|e| e.meta.max_ts == 2);
+    let cost = |from: u32, at_hand: bool, known: bool| {
+        let keys: Vec<_> = (0..60).map(|i| key(1, 1, from + i * 180)).collect();
+        let keys: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+        let cache = w.roomy_cache();
+        let view = |m: &Manifest| View::new(Arc::new(m.clone()), &cache, w.keys.clone());
+        if at_hand {
+            let got = w.run(view(&newest).get_many(&keys, ts(99), false)).unwrap();
+            assert!(got.iter().all(Option::is_none));
+        }
+        let spent = || (w.gets(), w.blob.meter().bytes_read, elapsed(&w));
+        let (v, before) = (view(&w.manifest), spent());
+        let got = w.run(v.get_many(&keys, ts(99), known)).unwrap();
+        assert!(got.iter().all(Option::is_some));
+        let after = spent();
+        // Again: nothing is read, also of a filter that was not asked for.
+        assert_eq!(w.run(v.get_many(&keys, ts(99), known)).unwrap(), got);
+        assert_eq!(spent(), after);
+        let (gets, bytes) = (after.0 - before.0, after.1 - before.1);
+        (got, gets, bytes, after.2 - before.2)
+    };
+    // Rows of the oldest file: one GET less, that of its filters, and a round less.
+    let (asking, knowing) = (cost(0, true, false), cost(0, true, true));
+    assert!(asking.0 == knowing.0);
+    assert_eq!(knowing.1 + 1, asking.1);
+    assert!(knowing.2 < asking.2);
+    assert!(knowing.3 + Duration::from_millis(10) <= asking.3);
+    // Rows of either file while nothing is at hand.
+    for from in [0, 1] {
+        assert!(cost(from, false, false) == cost(from, false, true));
     }
 }
 
@@ -130,7 +174,7 @@ fn keys_at_hand_ask_no_older_file_for_a_cold_one() {
         let one = |k: &Vec<u8>| w.run(v.get(k, ts(99))).unwrap();
         let before = (w.gets(), w.blob.meter().bytes_read);
         let got = match together {
-            true => w.run(v.get_many(&asked, ts(99))).unwrap(),
+            true => w.run(v.get_many(&asked, ts(99), false)).unwrap(),
             false => keys.iter().map(one).collect(),
         };
         let read = w.blob.meter().bytes_read - before.1;
@@ -233,7 +277,9 @@ fn a_file_that_is_gone_is_told_from_other_failures() {
         .unwrap();
     let k = key(1, 1, 0);
     assert!(is_gone(&w.run(v.get(&k, ts(9))).unwrap_err()));
-    assert!(is_gone(&w.run(v.get_many(&[&k], ts(9))).unwrap_err()));
+    assert!(is_gone(
+        &w.run(v.get_many(&[&k], ts(9), false)).unwrap_err()
+    ));
     let mut c = Cursor::new(v, KeyRange::all(), ts(9));
     assert!(is_gone(&w.run(async {
         c.advance().unwrap();
