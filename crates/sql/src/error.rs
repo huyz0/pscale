@@ -27,6 +27,9 @@ states! {
     GROUPING_ERROR = b"42803", "`grouping_error`";
     WINDOWING_ERROR = b"42P20", "`windowing_error`";
     INVALID_COLUMN_REFERENCE = b"42P10", "`invalid_column_reference`";
+    INVALID_CURSOR_NAME = b"34000", "`invalid_cursor_name`";
+    INVALID_CURSOR_DEFINITION = b"42P11", "`invalid_cursor_definition`";
+    INVALID_PSTATEMENT_DEFINITION = b"42P14", "`invalid_prepared_statement_definition`";
     UNDEFINED_PARAMETER = b"42P02", "`undefined_parameter`";
     INDETERMINATE_DATATYPE = b"42P18", "`indeterminate_datatype`";
     DUPLICATE_ALIAS = b"42712", "`duplicate_alias`";

@@ -16,12 +16,13 @@ use pscale_wire::startup::Startup;
 use pscale_wire::{CancelFlag, Format, Output, Params, PgError, Progress, Severity};
 
 use crate::block::Block;
-use crate::command;
 use crate::copy::Started;
+use crate::cursor::Cursors;
 use crate::dml;
 use crate::error::{Result, fail};
 use crate::guc::Gucs;
 use crate::host::Lent;
+use crate::named::Statements;
 use crate::options::split_options;
 use crate::params;
 use crate::planning::planning;
@@ -52,13 +53,27 @@ pub struct Session {
     sender: Sender,
     /// Room for what its writes ask of the store.
     pub(crate) list: dml::List,
-    /// `DISCARD ALL` or `DEALLOCATE ALL` ran.
-    pub(crate) dropped: bool,
+    pub(crate) statements: Statements,
+    pub(crate) cursors: Cursors,
     /// What prepared statements, savepoints and settings of the client's own making may take.
     pub(crate) memory: MemoryBudget,
     /// What reading a literal or a parameter may take, as much as a query.
     reading: MemoryBudget,
+    /// What its queries may take, that of its statement and those of open cursors and portals
+    /// together.
+    pub(crate) queries: MemoryBudget,
     _place: Place,
+}
+
+/// Adds `n` bytes to what the session keeps.
+pub(crate) fn grow(held: &mut Reservation, n: usize) -> Result<()> {
+    if held.grow(n).is_err() {
+        let e = "The session's memory for statements, portals, cursors and savepoints is used up.";
+        return Err(PgError::error(*b"53200", "out of memory")
+            .with_detail(e)
+            .into());
+    }
+    Ok(())
 }
 
 impl Session {
@@ -82,6 +97,7 @@ impl Session {
         }
         let memory = MemoryBudget::new(node.settings.session_memory);
         let reading = MemoryBudget::new(node.settings.query_memory);
+        let queries = MemoryBudget::new(node.settings.query_memory);
         let stop = Arc::<Stop>::default();
         let asked = Arc::clone(&stop);
         cancel.on_cancel(move || asked.ask(Reason::Cancel));
@@ -110,9 +126,11 @@ impl Session {
             deadline: None,
             sender: Sender::default(),
             list: dml::List::default(),
-            dropped: false,
+            statements: Statements::default(),
+            cursors: Cursors::default(),
             memory,
             reading,
+            queries,
         })
     }
 
@@ -151,13 +169,7 @@ impl Session {
     /// Reserves `n` bytes of what the session may keep.
     pub(crate) fn hold(&self, n: usize) -> Result<Reservation> {
         let mut held = self.memory.reservation();
-        if held.grow(n).is_err() {
-            let e = PgError::error(*b"53200", "out of memory").with_detail(format!(
-                "The session's {} bytes for statements, portals and savepoints are used up.",
-                self.memory.limit()
-            ));
-            return Err(e.into());
-        }
+        grow(&mut held, n)?;
         Ok(held)
     }
 
@@ -204,10 +216,11 @@ impl Session {
                 return Ok(Progress::Done);
             };
             let text = &q.sql[part.text.clone()];
-            let command = part.command?;
-            if !command.as_ref().is_some_and(Utility::ends_failed_block) {
+            let command = part.command;
+            if !matches!(&command, Ok(Some(u)) if u.ends_failed_block()) {
                 self.block.check_failed()?;
             }
+            let command = command?;
             self.enter()?;
             if !q.rest.is_empty() || part.text.start > 0 {
                 self.block.share();
@@ -225,7 +238,10 @@ impl Session {
                     let rows = self.command(u, &mut notices).await;
                     self.notify(&notices, out);
                     let rows = rows?;
-                    if let Some(f) = command::fields(u) {
+                    if rows.is_binary() {
+                        out.binary();
+                    }
+                    if let Some(f) = self.fields(u) {
                         out.fields(&f);
                     }
                     rows
@@ -243,7 +259,15 @@ impl Session {
             return Ok(Progress::Done);
         };
         self.lend();
-        let more = rows.send(u64::MAX, &[], &mut self.sender, out)?;
+        let formats: &[Format] = match rows.is_binary() {
+            true => {
+                out.binary();
+                &[Format::Binary]
+            }
+            false => &[],
+        };
+        let to = (&mut self.sender, &mut self.cursors);
+        let more = rows.send(u64::MAX, formats, to, out)?;
         self.take_back();
         if more {
             return Ok(Progress::More);
@@ -298,6 +322,11 @@ impl Session {
                     rows?
                 }
                 Kind::Planned(q) => self.start(Text::Prepared(q, &p.params)).await?,
+                Kind::Declared(d, query) => {
+                    let plan = query.kind().plan();
+                    let given = plan.map(|plan| Text::Prepared(plan, &p.params));
+                    Box::pin(self.declare(d, given)).await?
+                }
             };
             p.rows = Some(rows);
         } else if self.block.outdated {
@@ -309,7 +338,8 @@ impl Session {
         };
         let max = if rows.can_stop() { max } else { u64::MAX };
         self.lend();
-        let more = rows.send(max, &p.formats, &mut self.sender, out)?;
+        let to = (&mut self.sender, &mut self.cursors);
+        let more = rows.send(max, &p.formats, to, out)?;
         self.take_back();
         if more {
             if out.rows() == max {
@@ -352,7 +382,7 @@ impl Session {
             copy: None,
             done: false,
         };
-        if let Kind::Planned(q) = st.kind() {
+        if let Some(q) = st.kind().plan() {
             let named = {
                 let q = q.lock().unwrap_or_else(PoisonError::into_inner);
                 q.prepared.params().iter().any(|t| names_objects(t.oid))
@@ -365,7 +395,7 @@ impl Session {
                 let q = q.lock().unwrap_or_else(PoisonError::into_inner);
                 let env = self.env();
                 bound.params = params::decode(given, q.prepared.params(), &env)?.into();
-                q.prepared.reads()
+                q.prepared.reads() && matches!(st.kind(), Kind::Planned(_))
             };
             // A query sees what is there now, a write what is there when it runs (`PortalStart`).
             if reads {
@@ -379,8 +409,7 @@ impl Session {
     async fn end_batch(&mut self) -> Result<()> {
         self.deadline = None;
         if self.block.ends_itself() {
-            self.block.finish(&self.db.data, &mut self.gucs).await?;
-            return Ok(());
+            return self.finish().await;
         }
         self.rest()
     }

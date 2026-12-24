@@ -79,6 +79,10 @@ fn a_session_outlives_the_node_it_ran_on() {
     parse(&mut idle, "s", "select a from t where a = 2");
     parse(&mut idle, "", "select 5");
     assert_eq!(last(&sync(&mut idle)), "ready I");
+    idle.query("prepare p (int) as select a from t where a = $1");
+    idle.query("prepare q as select 1");
+    idle.query("deallocate q");
+    idle.query("declare h cursor with hold for select a from t");
     let mut block = nodes.client(at);
     for sql in [
         "set lock_timeout = 5",
@@ -126,6 +130,15 @@ fn a_session_outlives_the_node_it_ran_on() {
     execute(&mut idle, "s");
     let answer = sync(&mut idle);
     assert!(answer.contains(&"row 2".into()), "{answer:?}");
+    assert_eq!(idle.query("execute p (2)")[1], "row 2");
+    assert_eq!(idle.query("execute p (1)")[1], "row 1");
+    execute(&mut idle, "s");
+    assert_eq!(last(&sync(&mut idle)), "ready I");
+    assert_eq!(idle.query("execute s")[1], "row 2");
+    assert_eq!(code(&idle.query("prepare p as select 1")), "42P05");
+    assert_eq!(code(&idle.query("execute q")), "26000");
+    // The rows that a cursor held are gone with the node that had them.
+    assert_eq!(code(&idle.query("fetch h")), "34000");
     // In a block: lost as if another transaction had been in its way.
     let answer = block.query("select a from t");
     assert_eq!((code(&answer), last(&answer)), ("40001", "ready E"));

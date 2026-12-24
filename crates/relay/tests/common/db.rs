@@ -7,8 +7,8 @@ use pscale_rpc::NodeId;
 use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
 use pscale_wire::{
-    Block, CancelFlag, Format, Output, Params, PgError, Progress, Service, Session, StatementDesc,
-    TxStatus,
+    Block, CancelFlag, Change, Format, Output, Params, PgError, Progress, Service, Session,
+    StatementDesc, TxStatus,
 };
 
 use super::pipes::ms;
@@ -240,8 +240,8 @@ impl Session for Work {
         })
     }
 
-    fn dropped_statements(&mut self) -> bool {
-        std::mem::take(&mut self.dropped)
+    fn changed_statement(&mut self) -> Option<Change<Self::Statement>> {
+        std::mem::take(&mut self.dropped).then_some(Change::DroppedAll)
     }
 
     async fn sync(&mut self) -> Result<(), PgError> {

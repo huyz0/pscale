@@ -4103,12 +4103,17 @@ clients that cannot list nodes.
 - **`COPY` holds no more than a part:** rows that wait for the store are written at 64 KiB of input, as Postgres does, and the beginning of a line is charged to the statement. A line past 16 MiB is refused.
 - **One `COPY FROM` is one transaction and has its limits** (FR-X7): 256 MiB of writes, which the node still holds in memory. FR-Q4's load of 10 GiB waits for writes that go to NVMe and the log
   in chunks (NFR-S4, M4). Cutting a `COPY` into several transactions by itself was not chosen: what fails would leave a part of the rows, which Postgres never does.
+- **A cursor is a query that waits,** with the snapshot that portals of the protocol pin already. Going back reads rows that were kept in memory, never the plan backwards: no operator here runs so, and Postgres too puts a
+  `Material` over most plans for `SCROLL`. So `SCROLL` comes with v1, not v1.x (FR-Q6). A cursor that says nothing keeps its first 1 MiB, as many programs go back in small results without `SCROLL`, which Postgres mostly allows.
+- **Statements of `PREPARE` are the protocol's statements** under one table of names, as in Postgres, kept as text by the node that holds the client: they outlive the node that ran them.
 
 **Not chosen**
 - *Stored system tables,* as Postgres has: 10 million databases would each hold the same 3 MB, and each definition would write a dozen more rows.
 - *A cache of the made rows by database and version:* a definition's change is rare, but so is a catalog query after the first; the maker is linear in the objects of the database. Reopened by the bound below.
 - *Answering tools by matching the text of their queries:* any new version of a tool breaks it.
 - *`COPY FROM` by way of batches of columns:* the store takes rows, so each value would be written twice.
+- *Cursors in a server's temporary files:* nodes hold no state of a session but memory; a limit that is told of is better than a disk that fills.
+- *Moving a `WITH HOLD` cursor's rows with its session:* megabytes for a case that Postgres does not survive at all.
 - *Files made straight from `COPY`,* past the log and the memtable, as other stores load: rows would show without a commit's order, and a unique key could not be checked against running transactions. For loads of whole
   buckets it stays open.
 

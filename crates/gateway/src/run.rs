@@ -248,7 +248,7 @@ impl Session {
             look: self.gucs.get().look,
             wait: self.node.settings.search_wait,
             covered: self.gucs.get().covered,
-            budget: MemoryBudget::new(self.node.settings.query_memory),
+            budget: self.queries.clone(),
         }
     }
 
@@ -325,6 +325,7 @@ impl Session {
             budget: st.budget.clone(),
             columns: planned.columns,
             copy: None,
+            fetching: None,
             _held: planned.held,
             kept: Some(kept),
         })

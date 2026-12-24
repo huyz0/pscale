@@ -7,9 +7,10 @@ use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::ops::Run;
 use pscale_exec::scalar::Style;
 use pscale_sql::cache::Cached;
-use pscale_wire::{Format, Output};
+use pscale_wire::{Field, Format, Output};
 
 use crate::copy::CopyOut;
+use crate::cursor::{Cursors, Fetching};
 use crate::error::Result;
 use crate::pace::Pace;
 use crate::rows::{Sender, fields};
@@ -43,6 +44,8 @@ pub(crate) struct Rows {
     pub(crate) columns: Option<Arc<Cached>>,
     /// How a `COPY` writes them.
     pub(crate) copy: Option<Box<CopyOut>>,
+    /// They are a cursor's.
+    pub(crate) fetching: Option<Box<Fetching>>,
     /// The plan it runs, even when the statement has another by now.
     pub(crate) _held: Option<Arc<Reservation>>,
     /// Keeps what the statement sees once another begins, until its last row is read.
@@ -64,6 +67,7 @@ impl Rows {
             budget: MemoryBudget::new(usize::MAX),
             columns: None,
             copy: None,
+            fetching: None,
             _held: None,
             kept: None,
         }
@@ -91,6 +95,14 @@ impl Rows {
         self.copy.is_none()
     }
 
+    /// Its columns, for a simple query.
+    pub(crate) fn fields(&self) -> Vec<Field> {
+        self.columns
+            .iter()
+            .flat_map(|c| fields(&c.columns))
+            .collect()
+    }
+
     /// `RowDescription`, for a simple query.
     pub(crate) fn describe(&self, out: &mut Output<'_>) {
         if let Some(c) = &self.columns
@@ -101,14 +113,24 @@ impl Rows {
         }
     }
 
+    /// Whether a simple query gets them in binary.
+    pub(crate) fn is_binary(&self) -> bool {
+        self.fetching.as_ref().is_some_and(|f| f.binary)
+    }
+
     /// Sends the next rows, at most a batch and at most `max`; false once none are left.
     pub(crate) fn send(
         &mut self,
         max: u64,
         formats: &[Format],
-        sender: &mut Sender,
+        (sender, cursors): (&mut Sender, &mut Cursors),
         out: &mut Output<'_>,
     ) -> Result<bool> {
+        if let Some(f) = &mut self.fetching {
+            let sent = cursors.send(f, max, (formats, &self.style), sender, out)?;
+            self.sent += sent;
+            return Ok(sent > 0);
+        }
         while self.at == self.batch.rows() {
             let Some((run, pace)) = &mut self.run else {
                 return Ok(false);

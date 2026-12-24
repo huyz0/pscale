@@ -1,0 +1,295 @@
+# Cursors: where each FETCH and MOVE goes, what ends them, those that are held.
+create table t (id int primary key, a text)
+insert into t select g, 'r' || g from generate_series(1, 3000) g
+declare c cursor for select 1
+fetch c
+close c
+begin
+declare c scroll cursor for select * from t order by id
+fetch c
+fetch 2 c
+fetch forward 3 in c
+fetch prior c
+fetch backward 2 c
+fetch 0 c
+fetch relative 0 c
+fetch absolute 5 c
+fetch absolute -1 c
+fetch next c
+fetch next c
+fetch prior c
+fetch last c
+fetch first c
+fetch relative -2 c
+fetch relative 3 c
+move 10 c
+fetch c
+move backward all c
+fetch c
+move forward all c
+move 0 c
+fetch 0 c
+move backward 5 c
+move 0 c
+fetch backward 3 c
+fetch absolute 0 c
+fetch c
+fetch forward -1 c
+fetch backward -2 c
+move absolute 2500 c
+fetch 2 c
+fetch absolute 1400 c
+fetch backward 3 c
+fetch absolute 4000 c
+fetch backward 1 c
+move absolute -4000 c
+fetch 1 c
+fetch absolute 9223372036854775807 c
+close c
+close c
+rollback
+begin
+declare n no scroll cursor for select * from t order by id limit 5
+move backward all n
+fetch 2 n
+savepoint s
+fetch prior n
+rollback to s
+fetch n
+declare m no scroll cursor for select * from t order by id limit 5
+fetch 3 m
+fetch absolute 4 m
+fetch 5 m
+fetch m
+savepoint s
+declare z cursor for select 5
+fetch m
+rollback to s
+fetch z
+rollback to s
+declare m cursor for select 1
+rollback
+begin
+declare h scroll cursor with hold for select id, a from t order by id
+declare h2 no scroll cursor with hold for select id from t order by id
+declare h3 cursor for select 1
+fetch 3 h
+fetch 5 h2
+commit
+fetch 2 h
+fetch 2 h2
+fetch h3
+fetch absolute 2 h
+fetch last h
+fetch last h2
+fetch prior h2
+fetch h2
+delete from t
+fetch 2 h
+fetch first h
+close all
+fetch h
+declare q cursor with hold for select 7 as x, 'a'::text
+fetch all q
+fetch q
+begin
+declare q3 cursor with hold for select 1/(x-2) from generate_series(1,3) x
+commit
+fetch q3
+fetch q
+begin
+declare q4 cursor with hold for select 1
+rollback
+fetch q4
+discard all
+fetch q
+begin
+declare b binary cursor for select 1::int4, 'abc'::text
+rollback
+begin
+declare d cursor for select nope from t
+rollback
+begin
+insert into t values (1,'x'),(2,'y')
+declare d cursor for select * from t order by id
+insert into t values (3,'z')
+fetch all d
+declare e cursor for insert into t values (1)
+rollback
+begin
+declare d scroll cursor for select 1 where false
+fetch d
+fetch prior d
+fetch d
+move all d
+move backward all d
+move 0 d
+commit
+begin
+declare d no scroll cursor for select 1 where false
+fetch d
+move backward all d
+commit
+# Several statements of one message share a transaction, where a cursor may be declared.
+begin; declare c cursor for select 1; fetch c; commit
+declare c cursor for select 1 as one; fetch c; close c; select 2
+declare c cursor with hold for select 1 as one; select 2
+fetch c; fetch c
+close c
+# A cursor sees what was there when it was declared.
+begin
+rollback
+begin
+declare c scroll cursor for select a from t order by id
+delete from t where id = 1
+fetch 2 c
+savepoint s
+insert into t values (9, 'nine')
+fetch all c
+rollback to s
+fetch first c
+commit
+# In a failed block only what ends it runs.
+begin
+nope
+fetch c
+close c
+declare c scroll no scroll cursor for select 1
+rollback
+declare c scroll no scroll cursor for select 1
+declare c asensitive insensitive cursor for select 1
+begin
+declare c binary insensitive scroll cursor without hold for (select a from (values (1), (null)) v (a))
+fetch all from c
+fetch backward all from c
+move backward all c
+move last from c
+fetch forward all in c
+move next in c
+move prior c
+move first c
+move absolute 2 c
+move relative -1 c
+move relative 0 c
+move backward c
+move forward 0 c
+fetch backward 0 c
+declare e cursor for select 1 / (3 - x) from generate_series(1, 5) x
+savepoint s
+fetch 2 e
+fetch 2 e
+rollback to s
+fetch e
+close e
+declare e cursor for select 1 / (3 - x) from generate_series(1, 5) x
+fetch e
+commit
+# The extended protocol.
+\parse d declare c cursor for select id, a from t where id > $1 and a <> $2 order by id
+\describe s d
+\bind - d ['1' 'x']
+\execute - 0
+\parse f fetch 2 from c
+\describe s f
+\sync
+begin
+\bind - d ['1' 'x']
+\describe p -
+\execute - 0
+\parse g fetch 2 from c
+\describe s g
+\bind - g
+\describe p -
+\execute - 0
+\bind - g [] [1]
+\execute - 0
+\execute - 0
+\describe p c
+\sync
+\bind c g
+\sync
+rollback
+begin
+\bind - d ['1' 'x']
+\execute - 0
+\bind - g
+\execute - 0
+\close p c
+\bind - g
+\execute - 0
+\sync
+rollback
+\parse m move all c
+\describe s m
+\sync
+\parse x declare c cursor for select nope
+\sync
+\parse x declare c cursor for insert into t values (1, 'x')
+\sync
+# Neither SCROLL nor NO SCROLL.
+begin
+declare c cursor for select id from t order by id
+fetch 2 c
+savepoint s
+fetch prior c
+rollback to s
+declare l cursor for select id from t for update
+rollback
+begin
+declare c cursor for select x from generate_series(1, 10) x
+\parse f fetch 5 from c
+\bind g f
+\execute g 2
+\sync
+fetch 2 from c
+\execute g 2
+\sync
+close c
+\execute g 5
+\sync
+\execute g 5
+\sync
+declare c scroll cursor for select x, 'r' || x from generate_series(1, 3000) x
+move 2500 c
+\parse b fetch backward 2400 from c
+\bind h b
+\execute h 3
+\sync
+fetch c
+close c
+declare c scroll cursor for select 'other'
+\execute h 2
+\execute h 2
+\sync
+\parse a fetch all from c
+\bind i a
+\execute i 1
+\execute i 1
+\sync
+fetch prior c
+rollback
+begin
+declare c no scroll cursor for select x from generate_series(1, 3) x
+fetch relative 0 c
+fetch forward 0 c
+move backward 0 c
+fetch backward 0 c
+rollback
+create sequence cursed
+begin
+create table defined (a int)
+declare c cursor for select nextval('cursed'), x from generate_series(1, 5) x
+fetch 2 from c
+insert into defined values (1)
+select currval('cursed')
+fetch 1 from c
+alter sequence cursed restart 100
+fetch 1 from c
+rollback
+begin
+declare c cursor for select nextval('cursed') from generate_series(1, 5)
+fetch 1 from c
+drop sequence cursed
+rollback
+drop sequence cursed
+discard all

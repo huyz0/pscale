@@ -26,7 +26,7 @@ mod quals;
 mod rows_tests;
 mod scans;
 mod sizes;
-mod slot;
+pub(crate) mod slot;
 mod subquery;
 #[cfg(test)]
 mod tests;

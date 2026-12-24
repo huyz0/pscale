@@ -74,7 +74,7 @@ pub(crate) fn literals(e: &mut Expr) -> Vec<Slot> {
 }
 
 /// Makes each slotted literal of `e` a parameter past `first`, one for each place and type.
-pub(super) fn slot_to_param(
+pub(crate) fn slot_to_param(
     e: &mut Expr,
     first: u32,
     slots: &mut Vec<Slot>,

@@ -67,17 +67,16 @@ fn on_off(b: bool) -> &'static str {
 }
 
 /// The columns of what `SHOW` answers.
-pub(crate) fn fields(u: &Utility) -> Option<Vec<Field>> {
-    let Utility::Show(name) = u else { return None };
+fn shown_fields(name: &str) -> Vec<Field> {
     let names: &[&str] = &["name", "setting", "description"];
     if name.eq_ignore_ascii_case("all") {
-        return Some(names.iter().map(|n| field(n, TEXT, -1)).collect());
+        return names.iter().map(|n| field(n, TEXT, -1)).collect();
     }
     let shown = match mode_name(name) {
         Some(_) => name.to_ascii_lowercase(),
         None => Gucs::canonical(name),
     };
-    Some(vec![field(&shown, TEXT, -1)])
+    vec![field(&shown, TEXT, -1)]
 }
 
 fn warn(message: &'static str) -> PgError {
@@ -85,6 +84,16 @@ fn warn(message: &'static str) -> PgError {
 }
 
 impl Session {
+    /// `UtilityTupleDescriptor`: the columns of what `u` answers.
+    pub(crate) fn fields(&self, u: &Utility) -> Option<Vec<Field>> {
+        match u {
+            Utility::Show(name) => Some(shown_fields(name)),
+            Utility::Fetch(f) if !f.moves => self.cursors.fields(&f.name).map(<[_]>::to_vec),
+            Utility::Execute(e) => self.statements.fields(&e.name),
+            _ => None,
+        }
+    }
+
     /// Refuses to change tables, or indexes, that every database has.
     async fn not_built_in(&mut self, names: &[TableName], index: bool) -> Result<()> {
         let is = |path: &[String], n: &TableName, catalog: Option<&Snapshot>| {
@@ -119,14 +128,7 @@ impl Session {
             Utility::Begin { modes, .. } => notices.extend(self.block.begin(modes)?),
             Utility::Commit { chain } | Utility::Rollback { chain } => {
                 let commit = matches!(u, Utility::Commit { .. });
-                let end = self.block.end(
-                    commit,
-                    *chain,
-                    &self.db.data,
-                    &mut self.gucs,
-                    self.calls.statement(),
-                );
-                let (committed, notice) = end.await?;
+                let (committed, notice) = self.end(commit, *chain).await?;
                 if !committed {
                     tag = "ROLLBACK";
                 }
@@ -138,7 +140,10 @@ impl Session {
                 self.block.savepoint(name.clone(), &self.gucs, held)?;
             }
             Utility::Release(name) => self.block.release(name)?,
-            Utility::RollbackTo(name) => self.block.rollback_to(name, &mut self.gucs)?,
+            Utility::RollbackTo(name) => {
+                self.block.rollback_to(name, &mut self.gucs)?;
+                self.drop_cursors(false);
+            }
             Utility::SetTransaction(modes) => {
                 self.needs_block("SET TRANSACTION", notices);
                 self.block.set_modes(modes)?;
@@ -164,9 +169,22 @@ impl Session {
                 self.alone("DISCARD ALL")?;
                 self.gucs.reset_all();
                 self.block.lent.numbers.discard();
-                self.dropped = true;
+                self.cursors.close_all();
+                self.statements.drop_all();
             }
-            Utility::DeallocateAll => self.dropped = true,
+            Utility::DeallocateAll => self.statements.drop_all(),
+            Utility::Deallocate(name) => self.statements.drop_one(name)?,
+            Utility::Prepare(p) => Box::pin(self.prepare_named(p)).await?,
+            Utility::Execute(e) => return Box::pin(self.execute(e)).await,
+            Utility::Declare(d) => return Box::pin(self.declare(d, None)).await,
+            Utility::Fetch(f) => {
+                if self.block.outdated {
+                    // What its query calls finds sequences as they are now.
+                    self.see().await?;
+                }
+                return self.fetch(f);
+            }
+            Utility::Close(name) => self.close(name.as_deref())?,
             Utility::Copy(_) => unreachable!("a COPY is begun apart"),
             Utility::Discard(what) => {
                 if *what == "DISCARD SEQUENCES" {

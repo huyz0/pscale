@@ -36,8 +36,8 @@ pub mod testkit;
 pub use cancel::CancelFlag;
 pub use conn::{Config, Connection, DEFAULT_MAX_MESSAGE, Flow, IDLE_BUFFER, Transport};
 pub use engine::{
-    Block, Field, Format, Param, ParamIter, Params, Progress, Service, Session, StatementDesc,
-    TxStatus,
+    Block, Change, Field, Format, Named, Param, ParamIter, Params, Progress, Service, Session,
+    StatementDesc, TxStatus,
 };
 pub use error::{ErrorObject, PgError, Severity, code};
 pub use movable::{Resume, moved};

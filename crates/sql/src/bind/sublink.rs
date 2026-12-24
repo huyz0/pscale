@@ -15,6 +15,7 @@ impl Binder<'_> {
             Clause::Default => Some("cannot use subquery in DEFAULT expression"),
             Clause::Check => Some("cannot use subquery in check constraint"),
             Clause::CopyWhere => Some("cannot use subquery in COPY FROM WHERE condition"),
+            Clause::Execute => Some("cannot use subquery in EXECUTE parameter"),
             _ => None,
         };
         if let Some(e) = refused {
