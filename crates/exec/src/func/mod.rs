@@ -151,6 +151,7 @@ static TABLES: &[&[Entry]] = &[
     money::TABLE,
     name::TABLE,
     vector::TABLE,
+    vector::COSINE,
 ];
 
 /// Whether a value of kind `given` is passed as `declared` without a cast.

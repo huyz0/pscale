@@ -4,26 +4,24 @@
 //! buffer, so no row allocates. Unselected rows are not read, so they
 //! raise nothing.
 
+mod counted;
+
 use std::borrow::Cow;
+
+use counted::{arrays_in, arrays_out, bits_out, json_in, json_out, vectors_in, vectors_out};
 
 use super::{Val, typed};
 use crate::batch::{Column, Sel, Values, offset};
 use crate::error::Result;
 use crate::expr::Expr;
 use crate::func::Func;
-use crate::func::kernel::write_rows;
-use crate::scalar::array::{Input, Printer};
-use crate::scalar::bits::{self, Bits};
+use crate::scalar::bits;
 use crate::scalar::eval::Env;
-use crate::scalar::jsonpath::{self, Path};
 use crate::scalar::net::Net;
-use crate::scalar::vector::{self, Vector};
 use crate::scalar::{
-    bytes, datetime, format_interval, interval, interval_in, json, mac, money, name, numeric, ops,
-    text, time, timestamptz,
+    bytes, datetime, format_interval, interval, interval_in, mac, money, name, numeric, ops, text,
+    time, timestamptz,
 };
-use crate::types::array::ArrayRef;
-use crate::types::jsonb::{Builder, JsonbRef};
 use crate::types::{Datum, SqlType, TimeTz, TypeKind};
 
 /// Whether they are two types of network addresses with a cast between them,
@@ -192,7 +190,7 @@ pub(super) fn from_text(
         }
         TypeKind::Bytea => read_bytes(c, n, sel, bytes::parse_bytea)?,
         TypeKind::Bit | TypeKind::Varbit => read_bytes(c, n, sel, bits::parse)?,
-        TypeKind::Vector => read_bytes(c, n, sel, vector::read)?,
+        TypeKind::Vector => return vectors_in(c, to, n, sel, env).map(Some),
         TypeKind::Inet | TypeKind::Cidr => read_bytes(c, n, sel, |s, out| {
             Net::parse(s, to.kind).map(|net| net.pack(out))
         })?,
@@ -287,106 +285,8 @@ fn read_bytes(
     Ok(Values::Bytes { offsets, data })
 }
 
-/// Array literals read as the type `to`; `None` if it gives its elements a
-/// length, which are read first and cut then.
-fn arrays_in(
-    c: &Column,
-    to: SqlType,
-    n: usize,
-    sel: Sel<'_>,
-    env: &Env<'_>,
-) -> Result<Option<Val<'static>>> {
-    let Some(element) = to.element().filter(|e| !e.has_length()) else {
-        return Ok(None);
-    };
-    let mut input = Input::new(element, env);
-    let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
-        if !c.is_valid(i) {
-            return Ok(());
-        }
-        let literal = c.values.bytes(i);
-        input.read(literal, out.spare(literal.len())?)
-    })?;
-    Ok(Some(out.column(to, offsets, c.validity.clone())))
-}
-
-/// Arrays written as `text`.
-fn arrays_out(c: &Column, n: usize, sel: Sel<'_>, env: &Env<'_>) -> Result<Val<'static>> {
-    let (mut text, mut printer) = (String::new(), Printer::new(env.budget));
-    let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
-        if !c.is_valid(i) {
-            return Ok(());
-        }
-        text.clear();
-        printer.print(&ArrayRef::of(c.values.bytes(i)), env.style, &mut text)?;
-        out.put(text.as_bytes())
-    })?;
-    Ok(out.column(SqlType::TEXT, offsets, c.validity.clone()))
-}
-
-/// Texts read as `json`, `jsonb` or `jsonpath`.
-fn json_in(c: &Column, to: SqlType, n: usize, sel: Sel<'_>, env: &Env<'_>) -> Result<Val<'static>> {
-    let (mut builder, mut path) = (Builder::new(env.budget), Path::default());
-    let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
-        if !c.is_valid(i) {
-            return Ok(());
-        }
-        let text = c.values.bytes(i);
-        match to.kind {
-            TypeKind::Json => json::check(text)?,
-            TypeKind::JsonPath => return path.accept(text, out),
-            _ => {
-                json::to_jsonb(text, &mut builder)?;
-                return builder.finish(out);
-            }
-        }
-        out.put(text)
-    })?;
-    Ok(out.column(to, offsets, c.validity.clone()))
-}
-
-/// `json`, `jsonb` or `jsonpath` written as `to`.
-fn json_out(
-    c: &Column,
-    to: SqlType,
-    n: usize,
-    sel: Sel<'_>,
-    env: &Env<'_>,
-) -> Result<Val<'static>> {
-    let mut path = Path::default();
-    let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
-        let b = c.values.bytes(i);
-        match c.ty.kind {
-            _ if !c.is_valid(i) => Ok(()),
-            TypeKind::Json => out.put(b),
-            TypeKind::JsonPath => jsonpath::print(b, &mut path, out),
-            _ => json::print(JsonbRef::of(b), false, out),
-        }
-    })?;
-    Ok(out.column(to, offsets, c.validity.clone()))
-}
-
-/// A column of bit strings as text, which is eight times as long as they are.
-fn bits_out(
-    c: &Column,
-    to: SqlType,
-    n: usize,
-    sel: Sel<'_>,
-    env: &Env<'_>,
-) -> Result<Val<'static>> {
-    let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
-        if c.is_valid(i) {
-            let v = Bits::of(c.values.bytes(i));
-            let out = out.spare(v.len())?;
-            v.digits(|part| out.extend_from_slice(part));
-        }
-        Ok(())
-    })?;
-    Ok(out.column(to, offsets, c.validity.clone()))
-}
-
 /// A column written as `text` in the session's output style, every row of
-/// it but those of an array, JSON or bits not in `sel`, which have no value; `None` for
+/// it but those of an array, JSON, bits or a vector not in `sel`, which have no value; `None` for
 /// other casts.
 pub(super) fn to_text(
     c: &Column,
@@ -409,6 +309,9 @@ pub(super) fn to_text(
     }
     if matches!(c.ty.kind, TypeKind::Bit | TypeKind::Varbit) {
         return bits_out(c, to, n, sel, env).map(Some);
+    }
+    if c.ty.kind == TypeKind::Vector {
+        return vectors_out(c, to, n, sel, env).map(Some);
     }
     let style = env.style;
     let digits = style.float_digits;
@@ -445,12 +348,6 @@ pub(super) fn to_text(
         (Values::Bytes { .. }, TypeKind::Inet | TypeKind::Cidr) => write(c, n, 18, |i, out| {
             Net::of(c.values.bytes(i)).write(true, out)
         }),
-        (Values::Bytes { data, .. }, TypeKind::Vector) => {
-            let per_row = 2 + (3 * data.len()).div_ceil(n.max(1));
-            write(c, n, per_row, |i, out| {
-                Vector::of(c.values.bytes(i)).write(out);
-            })
-        }
         (Values::Bytes { data, .. }, TypeKind::Bytea) => {
             let per_row = 2 + (2 * data.len()).div_ceil(n.max(1));
             write(c, n, per_row, |i, out| {

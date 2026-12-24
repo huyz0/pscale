@@ -1,7 +1,9 @@
 //! The functions of pgvector's `vector.c`, under OIDs of pscale's own (OQ-82).
 
-use super::kernel::{Arg, Bool, Float8, Int4, Out, Strings, Text};
-use super::table;
+use std::cell::Cell;
+
+use super::kernel::{Arg, Bool, Float8, Int4, Out, Reader, Strings, Text, fixed};
+use super::{Entry, Run, table};
 use crate::batch::Column;
 use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::numeric;
@@ -67,7 +69,6 @@ table! {
     9015 "vector_to_float4" (a: Vector, _typmod: Int4, _explicit: Bool) -> Float4s |out| = to_array(a, out);
     9016 "l2_distance" (a: Vector, b: Vector) -> Float8 = a.l2(b);
     9017 "inner_product" (a: Vector, b: Vector) -> Float8 = a.inner(b);
-    9018 "cosine_distance" (a: Vector, b: Vector) -> Float8 = a.cosine(b);
     9019 "l1_distance" (a: Vector, b: Vector) -> Float8 = a.l1(b);
     9020 "vector_dims" (a: Vector) -> Int4 = Ok(a.dims() as i32);
     9021 "vector_norm" (a: Vector) -> Float8 = Ok(a.norm());
@@ -88,6 +89,30 @@ table! {
     9036 "vector_negative_inner_product" (a: Vector, b: Vector) -> Float8 = a.inner(b).map(|v| -v);
     9037 "vector_spherical_distance" (a: Vector, b: Vector) -> Float8 = a.spherical(b);
 }
+
+/// By hand, to have what is known of a search's vector once for all rows.
+pub(super) static COSINE: &[Entry] = &[Entry {
+    oid: 9018,
+    name: "cosine_distance",
+    args: &[TypeKind::Vector, TypeKind::Vector],
+    ret: TypeKind::Float8,
+    stable: false,
+    run: Run::Strict(
+        |args, n, sel, _| {
+            let (a, b) = (
+                Reader::<Vector>::new(&args[0]),
+                Reader::<Vector>::new(&args[1]),
+            );
+            let last = Cell::new(None);
+            fixed::<Float8>(args, n, sel, |i| Value::cosines(&last, a.get(i), b.get(i)))
+        },
+        |args, _| {
+            Vector::of(&args[0])
+                .cosine(Vector::of(&args[1]))
+                .map(Datum::Float8)
+        },
+    ),
+}];
 
 /// The buffer, with room for a value as long as `a`.
 #[inline]

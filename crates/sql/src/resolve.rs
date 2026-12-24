@@ -4,7 +4,7 @@
 //! are in Postgres; a resolution that lands on one is refused by the binder.
 
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::pgcat::{OpRow, pg};
+use crate::pgcat::{OpRow, pg, split_schema};
 use crate::types::{ANY, Oid, UNKNOWN, category, element_type, is_polymorphic, row, type_name};
 
 /// How strong a coercion may be (`CoercionContext`).
@@ -333,12 +333,13 @@ pub fn oper(name: &str, left: Option<Oid>, right: Oid) -> SqlResult<&'static OpR
     let pg = pg();
     let kind = if left.is_some() { b'b' } else { b'l' };
     let candidates = || {
+        let (plain, there) = split_schema(name);
         pg.ops_by_name
-            .get(name)
+            .get(plain)
             .into_iter()
             .flatten()
             .map(|&i| &pg.operators[i])
-            .filter(move |o| o.kind == kind)
+            .filter(move |o| o.kind == kind && there(o.oid))
     };
     let lft = |o: &OpRow| if kind == b'b' { Some(o.left) } else { None };
     // binary_oper_exact: an unknown side takes the other side's type.

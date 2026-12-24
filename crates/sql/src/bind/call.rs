@@ -173,10 +173,7 @@ impl Binder<'_> {
         }
         let pg = crate::pgcat::pg();
         if let Some(s) = qualifier(&f.funcname)
-            && match pg.has_public_func(last_name(&f.funcname)) {
-                true => s != "public",
-                false => s != "pg_catalog",
-            }
+            && !pg.has_func(s, last_name(&f.funcname))
         {
             // It is not there: the schema must exist, then the call fails as an unmatched one,
             // named with its argument types.
@@ -195,6 +192,11 @@ impl Binder<'_> {
         // WITHIN GROUP makes them aggregates.
         let window = kinds(b'w');
         if kinds(b'a') && !(window && !f.agg_within_group) {
+            // With its schema, where a function of that name is in each.
+            let name = match qualifier(&f.funcname) {
+                Some(s) if !f.agg_within_group => format!("{s}.{name}"),
+                _ => name,
+            };
             return self.aggregate(f, &name);
         }
         if f.agg_star && !window {

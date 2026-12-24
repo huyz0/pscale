@@ -288,6 +288,98 @@ ready I
 > select '[1,2]'::pg_catalog.vector
 error | S ERROR | C 42704 | M type "pg_catalog.vector" does not exist | P 17
 ready I
+> select public.avg(v), public.sum(v) from t where id < 3
+columns avg:9000:-1:-1:0 sum:9000:-1:-1:0
+row [1.25,0,1.625] | [2.5,0,3.25]
+done SELECT 1
+ready I
+> select pg_catalog.avg(v) from t
+error | S ERROR | C 42883 | M function pg_catalog.avg(vector) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select pg_catalog.sum(v) from t
+error | S ERROR | C 42883 | M function pg_catalog.sum(vector) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select public.sum(id) from t
+error | S ERROR | C 42883 | M function public.sum(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select pg_catalog.sum(id), pg_catalog.count(v) from t
+columns sum:20:8:-1:0 count:20:8:-1:0
+row 45 | 9
+done SELECT 1
+ready I
+> select public.count(v) from t
+error | S ERROR | C 42883 | M function public.count(vector) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select public.sum(v) from t having public.nothing(1)
+error | S ERROR | C 42883 | M function public.nothing(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 36
+ready I
+> select '[1]'::vector operator(public.=) '[1]', '[1]'::vector operator(public.<=) '[0]', '[1]'::vector operator(public.+) '[0]'
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:9000:-1:-1:0
+row t | f | [1]
+done SELECT 1
+ready I
+> select 1 operator(public.=) 1
+error | S ERROR | C 42883 | M operator does not exist: integer public.= integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 10
+ready I
+> select 1 operator(pg_catalog.=) 1
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select '[1]'::vector operator(pg_catalog.<->) '[1]'
+error | S ERROR | C 42883 | M operator does not exist: vector pg_catalog.<-> unknown | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 22
+ready I
+> select '[1]'::vector operator(pg_catalog.=) '[1]'
+error | S ERROR | C 42883 | M operator does not exist: vector pg_catalog.= unknown | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 22
+ready I
+> select '[1]'::vector operator(public.<->) 1
+error | S ERROR | C 42883 | M operator does not exist: vector public.<-> integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 22
+ready I
+> select ('[1' || repeat('0', 400) || 'e-1]')::vector
+error | S ERROR | C 22003 | M "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e-1" is out of range for type vector
+ready I
+> select ('[1' || repeat('0', 400) || 'e-400]')::vector
+columns vector:9000:-1:-1:0
+row [1]
+done SELECT 1
+ready I
+> select ('[0.' || repeat('0', 400) || '1]')::vector, ('[-0.' || repeat('0', 400) || '1e+2]')::vector
+columns vector:9000:-1:-1:0 vector:9000:-1:-1:0
+row [0] | [-0]
+done SELECT 1
+ready I
+> select ('[0.' || repeat('0', 400) || '1e401]')::vector
+columns vector:9000:-1:-1:0
+row [1]
+done SELECT 1
+ready I
+> select ('[0x1' || repeat('0', 400) || 'p-3]')::vector
+error | S ERROR | C 22003 | M "0x10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000p-3" is out of range for type vector
+ready I
+> select ('[0x0.' || repeat('0', 400) || '1p+3]')::vector
+columns vector:9000:-1:-1:0
+row [0]
+done SELECT 1
+ready I
+> select '[1e-99999999999999999999]'::vector
+columns vector:9000:-1:-1:0
+row [0]
+done SELECT 1
+ready I
+> select '[1e99999999999999999999]'::vector
+error | S ERROR | C 22003 | M "1e99999999999999999999" is out of range for type vector | P 8
+ready I
+> select '[0x1p-99999999999999999999]'::vector
+columns vector:9000:-1:-1:0
+row [0]
+done SELECT 1
+ready I
+> select format('%s|%s', v, w), concat(v, w), length(v::text) from t where id < 3 order by id
+columns format:25:-1:-1:0 concat:25:-1:-1:0 length:23:4:-1:0
+row [1,2,3]|[1] | [1,2,3][1] | 7
+row [1.5,-2,0.25]|[1,2] | [1.5,-2,0.25][1,2] | 13
+done SELECT 2
+ready I
 > select pg_catalog.l2_distance('[1]'::vector, '[3]')
 error | S ERROR | C 42883 | M function pg_catalog.l2_distance(vector, unknown) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
 ready I

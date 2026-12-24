@@ -1,8 +1,9 @@
 //! Loops over the elements of one vector or of two, which the compiler makes SIMD of. The bytes
 //! need not be aligned, and both arguments are of one length.
 //!
-//! The sums are of `real`s, as pgvector's are, in 16 or 32 lanes: pgvector's compiler picks others, so the
-//! last bits may differ from its results where a sum is not exact.
+//! The sums are of `real`s, as pgvector's are, in 32 lanes: pgvector's compiler picks others. So the last bits
+//! may differ from its results where a sum is not exact, and where a sum of some elements is past the
+//! largest `real`, one may be infinite and the other NaN.
 
 /// The lanes of a register.
 const WIDTH: usize = 8;
@@ -102,12 +103,10 @@ pub fn inner(a: &[u8], b: &[u8]) -> f32 {
     sum
 }
 
-/// The inner products of `a` and `b`, of `a` with itself and of `b` with itself.
-pub fn products(a: &[u8], b: &[u8]) -> (f32, f32, f32) {
-    let [ab, aa, bb] = sums::<16, 64, 3>(a, b, |[ab, aa, bb], a, b| {
-        [a.mul_add(b, ab), a.mul_add(a, aa), b.mul_add(b, bb)]
-    });
-    (ab, aa, bb)
+/// The inner products of `a` and `b`, and of `a` with itself: as [`inner`] gives them.
+pub fn products(a: &[u8], b: &[u8]) -> (f32, f32) {
+    let [ab, aa] = sums::<32, 128, 2>(a, b, |[ab, aa], a, b| [a.mul_add(b, ab), a.mul_add(a, aa)]);
+    (ab, aa)
 }
 
 /// The sum of the differences.

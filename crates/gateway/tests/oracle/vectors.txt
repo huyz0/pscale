@@ -57,6 +57,29 @@ select array[1,2]::vector(3)
 select '[1,2]'::text::vector, '[1,2]'::vector::varchar(3)
 select '[1,2]'::public.vector, public.l2_distance('[1]'::vector, '[3]'), '[1]' operator(public.<->) '[3]'::vector
 select '[1,2]'::pg_catalog.vector
+select public.avg(v), public.sum(v) from t where id < 3
+select pg_catalog.avg(v) from t
+select pg_catalog.sum(v) from t
+select public.sum(id) from t
+select pg_catalog.sum(id), pg_catalog.count(v) from t
+select public.count(v) from t
+select public.sum(v) from t having public.nothing(1)
+select '[1]'::vector operator(public.=) '[1]', '[1]'::vector operator(public.<=) '[0]', '[1]'::vector operator(public.+) '[0]'
+select 1 operator(public.=) 1
+select 1 operator(pg_catalog.=) 1
+select '[1]'::vector operator(pg_catalog.<->) '[1]'
+select '[1]'::vector operator(pg_catalog.=) '[1]'
+select '[1]'::vector operator(public.<->) 1
+select ('[1' || repeat('0', 400) || 'e-1]')::vector
+select ('[1' || repeat('0', 400) || 'e-400]')::vector
+select ('[0.' || repeat('0', 400) || '1]')::vector, ('[-0.' || repeat('0', 400) || '1e+2]')::vector
+select ('[0.' || repeat('0', 400) || '1e401]')::vector
+select ('[0x1' || repeat('0', 400) || 'p-3]')::vector
+select ('[0x0.' || repeat('0', 400) || '1p+3]')::vector
+select '[1e-99999999999999999999]'::vector
+select '[1e99999999999999999999]'::vector
+select '[0x1p-99999999999999999999]'::vector
+select format('%s|%s', v, w), concat(v, w), length(v::text) from t where id < 3 order by id
 select pg_catalog.l2_distance('[1]'::vector, '[3]')
 select vector('[1,2]')
 select '[1,2]' <-> '[1,2]'

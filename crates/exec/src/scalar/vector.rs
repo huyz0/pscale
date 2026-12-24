@@ -5,7 +5,9 @@
 pub mod dist;
 mod read;
 
+use std::cell::Cell;
 use std::cmp::Ordering;
+use std::convert::Infallible;
 
 use super::float::push_ascii;
 use super::ops::{float_overflow, float_underflow};
@@ -113,10 +115,20 @@ impl<'a> Vector<'a> {
 
     /// `vector_out`.
     pub fn write(self, out: &mut String) {
-        // Some elements at a time into bytes, so that a string takes them, and looks whether they are
-        // UTF-8, once for all of them.
+        let _: std::result::Result<(), Infallible> = self.texts(|text| {
+            push_ascii(out, text);
+            Ok(())
+        });
+    }
+
+    /// `vector_out` in pieces, each ASCII, of many elements, so that who takes them makes room, or looks
+    /// whether they are UTF-8, once for all of them.
+    pub(crate) fn texts<E>(
+        self,
+        mut put: impl FnMut(&[u8]) -> std::result::Result<(), E>,
+    ) -> std::result::Result<(), E> {
         let mut text = [0; 32 * (FLOAT_LEN + 1)];
-        out.push('[');
+        put(b"[")?;
         for (i, some) in self.0.chunks(32 * 4).enumerate() {
             let mut len = 0;
             for v in some.as_chunks::<4>().0 {
@@ -126,9 +138,9 @@ impl<'a> Vector<'a> {
                     len += float4_into(f32::from_le_bytes(*v), buf);
                 }
             }
-            push_ascii(out, &text[usize::from(i == 0)..len]);
+            put(&text[usize::from(i == 0)..len])?;
         }
-        out.push(']');
+        put(b"]")
     }
 
     fn check_same(self, other: Vector<'_>) -> Result<()> {
@@ -159,14 +171,34 @@ impl<'a> Vector<'a> {
     #[inline]
     pub fn cosine(self, other: Vector<'_>) -> Result<f64> {
         self.check_same(other)?;
-        let (ab, aa, bb) = dist::products(self.0, other.0);
+        let bb = dist::inner(other.0, other.0);
+        Ok(self.cosine_to(other, bb))
+    }
+
+    /// [`Vector::cosine`] to one of as many dimensions, whose product with itself is `bb`.
+    #[inline]
+    fn cosine_to(self, other: Vector<'_>, bb: f32) -> f64 {
+        let (ab, aa) = dist::products(self.0, other.0);
         let like = f64::from(ab) / (f64::from(aa) * f64::from(bb)).sqrt();
         // Branches, which are foreseen: `clamp` waits for the root and the quotient.
-        Ok(match like {
+        match like {
             1.0.. => 0.0,
             ..=-1.0 => 2.0,
             _ => 1.0 - like,
-        })
+        }
+    }
+
+    /// [`Vector::cosine`] of one value after another, that of a search to each row's: the product of
+    /// `other` with itself is had once for as long as it is the same.
+    #[inline]
+    pub(crate) fn cosines(last: &Cell<Option<(Vector<'a>, f32)>>, a: Self, b: Self) -> Result<f64> {
+        a.check_same(b)?;
+        let bb = match last.get() {
+            Some((other, bb)) if std::ptr::eq(other.0, b.0) => bb,
+            _ => dist::inner(b.0, b.0),
+        };
+        last.set(Some((b, bb)));
+        Ok(a.cosine_to(b, bb))
     }
 
     /// `l1_distance`, `<+>`.

@@ -104,17 +104,40 @@ pub(crate) struct PgCatalog {
 /// The first OID of the extension `vector`, whose types and functions are in the schema `public`.
 pub(crate) const EXTENSION: Oid = 9000;
 
+/// Whether the function or operator `oid` is in the schema.
+fn is_in(schema: &str, oid: Oid) -> bool {
+    match schema {
+        "pg_catalog" => oid < EXTENSION,
+        "public" => oid >= EXTENSION,
+        _ => false,
+    }
+}
+
+/// A name of a function or an operator without the schema before it, and whether one with this OID is
+/// in that schema, or in any if there is none.
+pub(crate) fn split_schema(name: &str) -> (&str, impl Fn(Oid) -> bool + Copy + use<>) {
+    let of = |schema: &'static str| {
+        let name = name.strip_prefix(schema)?.strip_prefix('.')?;
+        Some((name, Some(schema)))
+    };
+    let split = of("pg_catalog").or_else(|| of("public"));
+    let (name, schema) = split.unwrap_or((name, None));
+    (name, move |oid| schema.is_none_or(|s| is_in(s, oid)))
+}
+
 impl PgCatalog {
-    /// Whether `public.name` is a function of an extension.
-    pub fn has_public_func(&self, name: &str) -> bool {
-        let all = self.procs_by_name.get(name).map_or(&[][..], |all| all);
-        !all.is_empty() && all.iter().all(|&i| self.procs[i].oid >= EXTENSION)
+    /// Whether a function `name` is in the schema.
+    pub fn has_func(&self, schema: &str, name: &str) -> bool {
+        let all = self.procs_by_name.get(name).into_iter().flatten();
+        let known = schema == "pg_catalog" && self.proc_names.contains(name);
+        known || all.into_iter().any(|&i| is_in(schema, self.procs[i].oid))
     }
 
-    /// Whether `public.name` is an operator of an extension.
-    pub fn has_public_operator(&self, name: &str) -> bool {
-        let all = self.ops_by_name.get(name).map_or(&[][..], |all| all);
-        all.iter().any(|&i| self.operators[i].oid >= EXTENSION)
+    /// Whether an operator `name` is in the schema.
+    pub fn has_operator(&self, schema: &str, name: &str) -> bool {
+        let all = self.ops_by_name.get(name).into_iter().flatten();
+        all.into_iter()
+            .any(|&i| is_in(schema, self.operators[i].oid))
     }
 
     /// Whether `public.name` is a type of an extension.

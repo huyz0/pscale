@@ -4,6 +4,8 @@
 mod common;
 
 use common::recorded;
+use pscale_exec::batch::{Batch, Column, Sel};
+use pscale_exec::eval::eval;
 use pscale_exec::expr::{AggExpr, AggFunc, BinaryOp, Expr, Func};
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::run_query;
@@ -404,4 +406,35 @@ fn sums_and_averages_match_recorded_pgvector() {
         }
     }
     recorded::check_answers("vector_aggregates", "", &queries, &here);
+}
+
+/// Vectors and their texts are counted while they are written, not once they are there.
+#[test]
+fn vectors_as_text_are_charged_to_the_budget() {
+    let rows = 64;
+    let elements = vec![-1.234_567_8e-38_f32; 16_000];
+    let bytes: Vec<u8> = elements.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let v = Datum::Packed(TypeKind::Vector, bytes.into());
+    let long = Column::from_datums(SqlType::of(TypeKind::Vector), &vec![v.clone(); rows]).unwrap();
+    let ones = Datum::Text(format!("[1{}]", ",1".repeat(15_999)).into());
+    let texts = Column::from_datums(SqlType::TEXT, &vec![ones; rows]).unwrap();
+    let batch = Batch::new(vec![long, texts], rows);
+    for (column, to, bytes) in [
+        (0, SqlType::TEXT, rows * 240_000),
+        (1, SqlType::of(TypeKind::Vector), rows * 64_000),
+    ] {
+        let cast = Expr::col(column).cast(to);
+        let run = |most| {
+            let budget = MemoryBudget::new(most);
+            let env = Env {
+                budget: Some(&budget),
+                ..Env::default()
+            };
+            let done = eval(&cast, &batch, Sel::All(rows), &env).map(|_| ());
+            assert_eq!(budget.used(), 0);
+            done
+        };
+        assert_eq!(run(bytes / 2).unwrap_err().state.code(), "53200");
+        run(bytes * 4).unwrap();
+    }
 }

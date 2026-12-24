@@ -20,13 +20,16 @@ impl Binder<'_> {
         let r = a.rexpr.as_deref().unwrap_or(&empty);
         match kind {
             AExprKind::AexprOp => {
-                if let Some(s) = qualifier(&a.name)
-                    && s != "pg_catalog"
-                    && !(s == "public" && pg().has_public_operator(&name))
-                {
-                    self.known_schema(s, a.location)?;
-                    return Err(SqlError::unsupported("operators outside pg_catalog"));
-                }
+                let name = match qualifier(&a.name) {
+                    None => name,
+                    Some(s) if s == "pg_catalog" || pg().has_operator(s, &name) => {
+                        format!("{s}.{name}")
+                    }
+                    Some(s) => {
+                        self.known_schema(s, a.location)?;
+                        return Err(SqlError::unsupported("operators outside pg_catalog"));
+                    }
+                };
                 let left = match l {
                     Some(l) => Some(self.expr(l)?),
                     None => None,

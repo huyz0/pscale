@@ -106,12 +106,27 @@ fn element(text: &str) -> Result<Option<(f32, usize)>> {
 
 /// Whether a number that no `real` is near to is too small, not too large.
 fn is_small(word: &str) -> bool {
-    super::super::text::parse_float8(word).is_ok_and(|v| v.abs() < 1.0) || {
-        // Nor is a double: then its exponent says.
-        let hex = word.contains(['x', 'X']);
-        let mark = if hex { ['p', 'P'] } else { ['e', 'E'] };
-        word.split(mark).nth(1).is_some_and(|e| e.starts_with('-'))
-    }
+    let word = word.trim_start_matches(['+', '-']);
+    let hex = word.get(..2).is_some_and(|w| w.eq_ignore_ascii_case("0x"));
+    // How many steps of the exponent a digit is.
+    let (digits, mark, per_digit) = match hex {
+        true => (&word[2..], ['p', 'P'], 4),
+        false => (word, ['e', 'E'], 1),
+    };
+    let (digits, exponent) = digits.split_once(mark).unwrap_or((digits, "0"));
+    // One of so many digits is larger or smaller than any text of digits makes up for.
+    let exponent: i64 = exponent.parse().unwrap_or(match exponent.starts_with('-') {
+        true => i64::MIN / 2,
+        false => i64::MAX / 2,
+    });
+    let (whole, part) = digits.split_once('.').unwrap_or((digits, ""));
+    let first = |s: &str| s.bytes().position(|b| b != b'0').map(|i| i as i64);
+    // Where its first digit is that is not 0: 0 for the last before the point.
+    let place = match first(whole) {
+        Some(i) => whole.len() as i64 - 1 - i,
+        None => -1 - first(part).unwrap_or(0),
+    };
+    place * per_digit + exponent < 0
 }
 
 /// Appends the elements that `text` has, as they are stored.
