@@ -29,6 +29,9 @@ permissions:
 env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: "0"
+  # Two builds of every test fill the runner's disk with it. A panic names its line without.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
   # Which parts of the tree this event can break. Seconds: git and
@@ -128,6 +131,14 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # What the image has for others: some 25 GB, in half a minute.
+      - name: room on the disk
+        if: hashFiles('Cargo.toml') != '' && needs.changes.outputs.rust != 'none'
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /opt/ghc
+          df -h /
+
       - name: gate
         env:
           BASE: ${{ needs.changes.outputs.base }}
@@ -138,6 +149,10 @@ jobs:
           else
             scripts/gate.sh --all
           fi
+
+      - name: disk used
+        if: always()
+        run: df -h /
 
   # The TLA+ models: more than an hour of TLC, so jobs of their own, each with
   # its share of the runs, when model/ or its script changed and every night.
