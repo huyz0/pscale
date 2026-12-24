@@ -1,6 +1,8 @@
 //! What an index over the rows needs of the engine (decision OQ-78): the commits as they are applied,
 //! and to know that a snapshot has all of its own.
 
+use std::ops::ControlFlow;
+
 use pscale_bucket::{Tap, Untapped};
 use pscale_sst::KeyRange;
 
@@ -44,5 +46,24 @@ impl Engine {
         }
         self.note_scan(id, view, start, end)?;
         Ok(Step::Done(()))
+    }
+
+    /// Calls `visit` with what `id` itself wrote to the keys of `range`, as far as `view` sees it, until it
+    /// breaks: each key once, in order, with its value or none if it deleted the row.
+    pub fn own_writes(
+        &mut self,
+        id: TxnId,
+        view: View,
+        range: &KeyRange,
+        mut visit: impl FnMut(&[u8], Option<&[u8]>) -> ControlFlow<()>,
+    ) -> Result<(), TxnError> {
+        let writes = &mut self.active(id)?.writes;
+        writes.put_in_order();
+        let (start, end) = bounds(range);
+        // Whether it breaks is all the same to the caller, who knows.
+        let _ = writes
+            .range(start, end, view.mark)
+            .try_for_each(|(key, value)| visit(key, value));
+        Ok(())
     }
 }

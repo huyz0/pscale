@@ -41,6 +41,30 @@ pub struct IndexRef {
     pub unique: bool,
 }
 
+/// How an index measures how near a value is. The order is that of the distance, the smallest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Measure {
+    /// `l2_distance`, `<->`.
+    L2,
+    /// `vector_negative_inner_product`, `<#>`.
+    InnerProduct,
+    /// `cosine_distance`, `<=>`.
+    Cosine,
+}
+
+/// An index that finds the rows with a column nearest to a value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NearRef {
+    /// The index's id in the catalog.
+    pub id: u64,
+    /// Its name.
+    pub name: String,
+    /// The indexed column, by ordinal in the table.
+    pub column: usize,
+    /// What it orders by.
+    pub measure: Measure,
+}
+
 /// One end of an index range: a key prefix and whether it is included.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyBound {
@@ -287,6 +311,19 @@ pub enum PhysicalPlan {
         input: Box<PhysicalPlan>,
         /// Keys, most significant first.
         keys: Vec<SortKey>,
+    },
+    /// The first rows of a sort by the distance of a column from a value. An index gives some rows that
+    /// are near, the sort is made of those, and of more and more until there are as many as the `Limit`
+    /// above asks for. Where the index does not serve it is the sort of all rows.
+    Nearest {
+        /// The sort: a [`PhysicalPlan::Sort`] by the distance alone, the smallest first and nulls last,
+        /// over one [`PhysicalPlan::SeqScan`] with nothing but filters and projections between, none of
+        /// which calls a volatile function.
+        input: Box<PhysicalPlan>,
+        /// The index.
+        index: NearRef,
+        /// The value, over no columns.
+        query: Expr,
     },
     /// `OFFSET` then `LIMIT`.
     Limit {

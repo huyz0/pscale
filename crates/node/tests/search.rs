@@ -6,79 +6,16 @@ mod client;
 #[path = "support/running.rs"]
 #[allow(dead_code)]
 mod running;
+#[path = "support/searching.rs"]
+#[allow(dead_code)]
+mod searching;
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use client::Client;
 use pscale_blob::{MemStore, Op, TokioTimer};
-use pscale_node::{Close, Config, Node, Objects, runtime};
 use running::directory;
-use tokio::runtime::Runtime;
-
-fn start(data: &Path, store: Option<&MemStore>) -> (Node, Runtime) {
-    let rt = runtime(Some(2)).unwrap();
-    let config = Config {
-        data: data.into(),
-        listen: "127.0.0.1:0".into(),
-        password: "secret".into(),
-        direct: false,
-        data_memory: 16 << 20,
-        objects: store.map(|s| Objects {
-            url: "s3://rows".into(),
-            transport: Arc::new(s.clone()),
-        }),
-        cache: Close {
-            memory: 64 << 20,
-            disk: 0,
-            unlocked: true,
-        },
-        ..Config::default()
-    };
-    let node = rt.block_on(Node::start(config)).unwrap();
-    (node, rt)
-}
-
-fn stop((node, rt): (Node, Runtime)) {
-    drop(node);
-    rt.shutdown_timeout(Duration::from_secs(5));
-}
-
-fn login(of: &(Node, Runtime)) -> Client {
-    Client::login(&of.0.address().to_string(), &[("database", "postgres")]).unwrap()
-}
-
-fn status(c: &mut Client, index: &str) -> String {
-    let sql = format!("select pscale_index_status('{index}')");
-    let answer = c.query(&sql);
-    let of = answer.iter().find(|l| !l.starts_with("columns"));
-    of.unwrap().trim_start_matches("row ").to_string()
-}
-
-/// Waits until `index` is `wanted`.
-fn until(c: &mut Client, index: &str, wanted: &str) {
-    let begun = Instant::now();
-    loop {
-        let now = status(c, index);
-        if now == wanted {
-            return;
-        }
-        assert!(now == "building" || now == "behind", "{index}: {now}");
-        assert!(begun.elapsed() < Duration::from_secs(60), "{index}: {now}");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-}
-
-fn done(c: &mut Client, sql: &str) {
-    let answer = c.query(sql);
-    assert!(
-        answer
-            .iter()
-            .all(|l| l.starts_with("done") || l.starts_with("ready")),
-        "{sql}: {answer:?}"
-    );
-}
+use searching::{done, login, start, status, stop, until};
 
 #[test]
 fn indexes_are_built_after_the_commit_and_go_with_their_tables() {

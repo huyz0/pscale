@@ -1,0 +1,92 @@
+//! What is known of a plan before it runs, so that a plan that runs many times is checked once.
+
+use std::sync::Arc;
+
+use super::append;
+use crate::error::{ExecError, Result};
+use crate::plan::{PhysicalPlan, TableRef};
+use crate::types::Schema;
+
+/// What building a plan's node needs that only its checked plan knows, kept so
+/// that a plan run many times is checked once.
+#[derive(Debug)]
+pub(crate) struct Node {
+    pub(super) schema: Arc<Schema>,
+    /// The table it reads.
+    pub(super) table: Option<Arc<TableRef>>,
+    pub(super) children: Vec<Node>,
+    /// An input that is built anew each time it runs, in place of one in `children`.
+    pub(super) again: Option<Arc<Again>>,
+}
+
+/// A plan with what is known of it, kept to be built several times.
+#[derive(Debug)]
+pub(crate) struct Again {
+    pub(super) plan: PhysicalPlan,
+    pub(super) node: Node,
+}
+
+/// Every node is one the executor runs.
+pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
+    let schema = plan.schema()?;
+    match plan {
+        PhysicalPlan::Values { .. }
+        | PhysicalPlan::SeqScan { .. }
+        | PhysicalPlan::IndexScan { .. }
+        | PhysicalPlan::IndexProbe { .. }
+        | PhysicalPlan::PkGet { .. }
+        | PhysicalPlan::Keyed { .. }
+        | PhysicalPlan::Filter { .. }
+        | PhysicalPlan::Project { .. }
+        | PhysicalPlan::Expand { .. }
+        | PhysicalPlan::Append { .. }
+        | PhysicalPlan::Sort { .. }
+        | PhysicalPlan::Nearest { .. }
+        | PhysicalPlan::HashAggregate { .. }
+        | PhysicalPlan::Limit { .. }
+        | PhysicalPlan::HashJoin { .. }
+        | PhysicalPlan::NestedLoopJoin { .. } => {}
+        other => {
+            return Err(ExecError::unsupported(format!(
+                "plan node {}",
+                node_name(other)
+            )));
+        }
+    }
+    let table = match plan {
+        PhysicalPlan::SeqScan { table, .. }
+        | PhysicalPlan::IndexScan { table, .. }
+        | PhysicalPlan::IndexProbe { table, .. }
+        | PhysicalPlan::PkGet { table, .. } => Some(table),
+        _ => None,
+    };
+    let (children, again) = match plan {
+        PhysicalPlan::Nearest { input, .. } => {
+            let (plan, node) = ((**input).clone(), check(input)?);
+            (Vec::new(), Some(Arc::new(Again { plan, node })))
+        }
+        _ => {
+            let children = plan.children().into_iter().map(check);
+            let children: Vec<Node> = children.collect::<Result<_>>()?;
+            if matches!(plan, PhysicalPlan::Append { .. }) {
+                append::fits(children.iter().map(|c| &c.schema[..]), &schema)?;
+            }
+            (children, None)
+        }
+    };
+    Ok(Node {
+        schema: Arc::new(schema),
+        table: table.cloned().map(Arc::new),
+        children,
+        again,
+    })
+}
+
+fn node_name(p: &PhysicalPlan) -> &'static str {
+    match p {
+        PhysicalPlan::Insert { .. } => "Insert",
+        PhysicalPlan::Update { .. } => "Update",
+        PhysicalPlan::Delete { .. } => "Delete",
+        _ => "node",
+    }
+}

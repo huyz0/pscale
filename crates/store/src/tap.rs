@@ -1,6 +1,6 @@
 //! What an index over the rows takes from the store (decision OQ-78).
 
-use std::ops::Bound;
+use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
 
 use pscale_bucket::{Tap, Untapped, View as Files};
@@ -77,6 +77,18 @@ impl Txn {
     pub async fn read_index(&self, view: View, range: &KeyRange) -> Result<(), StoreError> {
         self.wait(Waits::Commit, |e, id| e.read_index(id, view, range))
             .await
+    }
+
+    /// What the transaction itself wrote to `range`, as [`pscale_txn::Engine::own_writes`] gives it.
+    /// Nobody else gets at the store meanwhile, so `visit` is to break after a while and go on in
+    /// another call.
+    pub fn own_writes(
+        &self,
+        view: View,
+        range: &KeyRange,
+        visit: impl FnMut(&[u8], Option<&[u8]>) -> ControlFlow<()>,
+    ) -> Result<(), StoreError> {
+        self.now(|e, id| e.own_writes(id, view, range, visit))
     }
 }
 

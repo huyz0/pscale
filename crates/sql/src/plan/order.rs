@@ -176,7 +176,7 @@ fn first_rows(limit: &X, offset: &Option<X>) -> Option<X> {
 }
 
 /// Whether a limit leaves a few rows, as far as is known.
-fn is_few(limit: Option<&X>, offset: Option<&X>) -> bool {
+pub(super) fn is_few(limit: Option<&X>, offset: Option<&X>) -> bool {
     let count = |e: Option<&X>, none: i64| match e {
         None => none,
         Some(X::Literal {

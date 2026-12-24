@@ -3,10 +3,12 @@
 
 mod common;
 
+use std::ops::ControlFlow;
+
 use common::{H, LEVELS, VecLog};
 use pscale_sst::KeyRange;
 use pscale_txn::Isolation::{ReadCommitted, Serializable};
-use pscale_txn::{Commit, Step, TxnError};
+use pscale_txn::{Commit, Step, TxnError, TxnId, View};
 
 fn range(from: &[u8], to: &[u8]) -> KeyRange {
     KeyRange {
@@ -58,4 +60,54 @@ fn write_skew_through_an_index_is_refused() {
     let failed = h.try_write(u, b"2", Some(b"21"));
     let ended = failed.and_then(|_| h.try_commit(u).map(|_| ()));
     assert_eq!(ended, Err(TxnError::SerializationFailure));
+}
+
+/// What `id` wrote to `of` as `view` has it, up to `most` keys.
+fn own(h: &mut H, id: TxnId, view: View, of: &KeyRange, most: usize) -> Vec<String> {
+    let mut seen = Vec::new();
+    let text = |b: &[u8]| String::from_utf8(b.to_vec()).unwrap();
+    let visit = |key: &[u8], value: Option<&[u8]>| {
+        seen.push(format!("{}={}", text(key), value.map_or("-".into(), text)));
+        if seen.len() < most {
+            ControlFlow::Continue(())
+        } else {
+            ControlFlow::Break(())
+        }
+    };
+    h.e.own_writes(id, view, of, visit).unwrap();
+    seen
+}
+
+/// Each key once, in order, as the view has it, whatever became of it later and whoever else wrote.
+#[test]
+fn a_transaction_is_given_its_own_writes() {
+    let mut h = H::hermitage();
+    let [t, other] = [(); 2].map(|()| h.begin(ReadCommitted));
+    h.write(other, b"3", b"30");
+    h.write(t, b"5", b"50");
+    h.write(t, b"2", b"20");
+    h.write(t, b"2", b"21");
+    h.write(t, b"9", b"90");
+    let early = h.e.view(t).unwrap();
+    let before = h.e.savepoint(t).unwrap();
+    h.try_write(t, b"2", None).unwrap();
+    h.write(t, b"4", b"40");
+    let late = h.e.view(t).unwrap();
+    let all = range(b"0", b"9");
+    assert_eq!(own(&mut h, t, early, &all, 9), ["2=21", "5=50"]);
+    assert_eq!(own(&mut h, t, late, &all, 9), ["2=-", "4=40", "5=50"]);
+    assert_eq!(own(&mut h, t, late, &all, 2), ["2=-", "4=40"]);
+    assert_eq!(own(&mut h, t, late, &range(b"4\0", b"6"), 9), ["5=50"]);
+    let end = KeyRange {
+        start: b"5".to_vec(),
+        end: None,
+    };
+    assert_eq!(own(&mut h, t, late, &end, 9), ["5=50", "9=90"]);
+    h.e.rollback_to(t, before).unwrap();
+    let now = h.e.view(t).unwrap();
+    assert_eq!(own(&mut h, t, now, &all, 9), ["2=21", "5=50"]);
+    h.commit(t);
+    let gone =
+        h.e.own_writes(t, late, &all, |_, _| ControlFlow::Continue(()));
+    assert!(gone.is_err());
 }

@@ -10,7 +10,7 @@ use pscale_catalog::{Snapshot, key};
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::MemoryBudget;
 use pscale_exec::ops::{KeyEnd, RowCursor, TableSource};
-use pscale_exec::plan::{IndexRef, TableRef};
+use pscale_exec::plan::{IndexRef, NearRef, TableRef};
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::plan::program::{CHANGED_ROW, WRITTEN_ROWS};
@@ -19,11 +19,13 @@ use pscale_txn::View;
 use tokio::runtime::Handle;
 
 use crate::ahead::Ahead;
+use crate::search::Keeper;
 mod beside;
 mod broad;
 mod chunks;
 mod found;
 mod keys;
+mod near;
 mod only;
 mod several;
 pub(crate) mod sizes;
@@ -79,6 +81,10 @@ pub(crate) struct Reader {
     pub(crate) budget: MemoryBudget,
     /// What [`CHANGED_ROW`] or [`WRITTEN_ROWS`] stands for.
     pub(crate) rows: Arc<Written>,
+    /// What has the database's search indexes, if anything does.
+    pub(crate) keeper: Option<Arc<Keeper>>,
+    /// `hnsw.ef_search`.
+    pub(crate) depth: usize,
     /// Whether scans by an index that holds all they read look up no rows.
     pub(crate) covered: bool,
 }
@@ -194,6 +200,20 @@ impl TableSource for Reader {
             return Ok(Box::new(Rows::of(chunks)));
         }
         Ok(self.indexed(chunks))
+    }
+
+    fn nearest(
+        &self,
+        table: &TableRef,
+        index: &NearRef,
+        query: &Datum,
+        rows: usize,
+    ) -> Result<Option<Cursor>> {
+        let Some(keys) = near::nearest(self, table, index, (query, rows))? else {
+            return Ok(None);
+        };
+        let found = Found::new(self.rows_of(table)?, self.view, self.budget.reservation());
+        Ok(Some(Box::new(Gets::new(keys, found))))
     }
 }
 

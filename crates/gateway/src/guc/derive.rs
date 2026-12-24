@@ -34,6 +34,8 @@ pub struct Derived {
     pub helpers: usize,
     /// `enable_indexonlyscan`: an index answers alone what it holds.
     pub covered: bool,
+    /// `hnsw.ef_search`: how many vectors a search looks at closely, at least.
+    pub depth: usize,
     /// `client_min_messages` lets a `NOTICE` through.
     pub notices: bool,
     /// `client_min_messages` lets a `WARNING` through.
@@ -99,6 +101,7 @@ impl Derived {
             deferrable: on("default_transaction_deferrable"),
             helpers: get("max_parallel_workers_per_gather").parse().unwrap_or(0),
             covered: on("enable_indexonlyscan"),
+            depth: get("hnsw.ef_search").parse().unwrap_or(0),
             notices: !matches!(messages, "warning" | "error"),
             warnings: messages != "error",
         }

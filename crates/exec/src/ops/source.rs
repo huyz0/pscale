@@ -1,7 +1,7 @@
 //! What the storage layer gives an executor: rows of tables.
 
 use crate::error::{ExecError, Result};
-use crate::plan::{IndexRef, TableRef};
+use crate::plan::{IndexRef, NearRef, TableRef};
 use crate::types::Datum;
 
 /// A cursor over a table's row values, in key order.
@@ -104,5 +104,19 @@ pub trait TableSource {
     ) -> Result<Box<dyn RowCursor + Send>> {
         let _ = (table, index, keys);
         Err(ExecError::unsupported("a scan by several keys"))
+    }
+
+    /// A cursor over the `rows` rows of `table` that `index` says are nearest to `query` (not null), in
+    /// key order, each once. None if the index does not serve now, has fewer rows, or would find so
+    /// many that to scan the table costs less.
+    fn nearest(
+        &self,
+        table: &TableRef,
+        index: &NearRef,
+        query: &Datum,
+        rows: usize,
+    ) -> Result<Option<Box<dyn RowCursor + Send>>> {
+        let _ = (table, index, query, rows);
+        Ok(None)
     }
 }

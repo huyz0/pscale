@@ -127,6 +127,10 @@ impl PhysicalPlan {
                 }
                 Ok(s)
             }
+            PhysicalPlan::Nearest { input, query, .. } => {
+                query.ty(&[])?;
+                input.schema()
+            }
             PhysicalPlan::Limit {
                 input,
                 limit,
@@ -295,6 +299,7 @@ impl PhysicalPlan {
                 v
             }
             PhysicalPlan::Sort { keys, .. } => keys.iter().map(|k| &k.expr).collect(),
+            PhysicalPlan::Nearest { query, .. } => vec![query],
             PhysicalPlan::Limit { limit, offset, .. } => limit.iter().chain(offset).collect(),
             PhysicalPlan::HashJoin { keys, residual, .. } => keys
                 .iter()
@@ -331,6 +336,7 @@ impl PhysicalPlan {
             | PhysicalPlan::Expand { input, .. }
             | PhysicalPlan::HashAggregate { input, .. }
             | PhysicalPlan::Sort { input, .. }
+            | PhysicalPlan::Nearest { input, .. }
             | PhysicalPlan::Limit { input, .. } => vec![input],
             PhysicalPlan::Append { inputs, .. } => inputs.iter().collect(),
             PhysicalPlan::HashJoin { left, right, .. }

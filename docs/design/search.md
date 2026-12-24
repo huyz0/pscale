@@ -161,8 +161,9 @@ selectivity:
 2. the filter's columns are in the index: fetch the filter's dictionary blocks with the clusters and
    its postings a round later, and apply them to the codes before rescoring. The number of clusters
    is raised by the filter's estimated selectivity; if too few rows still pass, more are read;
-3. otherwise: search, check rows, and continue with twice the depth until `LIMIT` is met; each step
-   adds rounds, so the planner takes it only when most rows pass.
+3. otherwise: search, check rows, and search again for more until `LIMIT` is met: as many as the share
+   that passed calls for, 2 to 16 times as many. Each step adds rounds. Past a quarter of the index's
+   rows it is a scan. Built first (M10.24), and until there are the others the plan for every filter.
 
 No plan returns fewer rows than exist without having scanned to the end.
 

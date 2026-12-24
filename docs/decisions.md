@@ -4012,6 +4012,8 @@ service that keeps search indexes (OQ-78) asks which indexes a bucket is to have
 - **A handover holds for one term,** and in it the higher version wins. When the lead goes to another node and comes back, what this node knew before may be older than what the other did.
 - **What nobody has seen waits.** If the node is lost between the commit and the first round of upkeep, the index is not begun, or a dropped one lives on, until a statement reads that database's catalog
   on the new leader. Queries scan until then, and a dropped index costs what it did.
+- **The index only says which rows to look at.** The plan stays a sort by the exact distance under a `LIMIT`; `Nearest` puts the rows that the index names in place of the whole table's. So order, ties, conditions and what the
+  transaction itself wrote come from the rows, a wrong or old index costs recall and never a wrong row, and where the index does not serve the same sort takes all rows. SSI is told of a read of the whole table, as for a scan.
 - **`CREATE INDEX` returns at once** for these methods, `CONCURRENTLY` or not. `pscale_index_status(name)` says when the index serves; `pg_index` is not there yet.
 
 **Evidence**
@@ -4023,6 +4025,8 @@ service that keeps search indexes (OQ-78) asks which indexes a bucket is to have
 - *An extension's own OIDs in each database:* every type would need the database's catalog to be told from its number, and rows, wire, plans and shared caches use it.
 - *The service reads the catalog's rows with the bucket's:* it would have to know every database in the bucket, and wake for each.
 - *Definitions in the log as records of their own:* a second truth beside the catalog's rows.
+- *Distances and order from the index:* it has 32-bit floats and codes, and two sources of order would have to agree on ties, NaN and null.
+- *An index that streams ever farther rows,* as pgvector's iterative scan: clusters give no order between rounds, so rows would come late or twice.
 - *`CREATE INDEX` that waits for the build,* as Postgres does: a statement of minutes that a lost leader ends, for an index that goes on by itself.
 
 **Reopen if:** Postgres gives out an OID that is used here, or a driver or tool that people use counts on an index that serves once `CREATE INDEX` returns.

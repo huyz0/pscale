@@ -13,6 +13,7 @@ futures-util = { version = "0.3", default-features = false, features = ["std", "
 lucene-codecs = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
 lucene-index = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
 lucene-mvcc = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
+lucene-search = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
 lucene-store = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
 pscale-blob = { path = "../blob" }
 pscale-bucket = { path = "../bucket" }
@@ -26,7 +27,6 @@ thiserror = "2"
 
 [dev-dependencies]
 criterion = { version = "0.7", default-features = false }
-lucene-search = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
 proptest = "1.7"
 pscale-crypto = { path = "../crypto", features = ["sim"] }
 pscale-raft = { path = "../raft" }

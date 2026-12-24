@@ -11,6 +11,7 @@ mod joinorder;
 mod keyed;
 pub(crate) mod lower;
 mod lower_array;
+mod nearest;
 mod operator;
 mod order;
 mod paths;
@@ -29,6 +30,8 @@ mod subquery;
 mod tests;
 #[cfg(test)]
 mod tests_keyed;
+#[cfg(test)]
+mod tests_nearest;
 #[cfg(test)]
 mod tests_order;
 #[cfg(test)]
@@ -387,7 +390,7 @@ pub(crate) fn plan_statement(
         }
     };
     let mut root = root;
-    let mut init = b.init;
+    let (ways, mut init) = ((b.indexes, b.near), b.init);
     let folding = pscale_exec::expr::Folding::default();
     for v in &mut init {
         if let pscale_exec::plan::InitValue::Subquery(p) = v {
@@ -396,12 +399,12 @@ pub(crate) fn plan_statement(
                 schema: Vec::new(),
                 rows: Vec::new(),
             };
-            **p = paths::choose(std::mem::replace(p, empty), &b.indexes, by.1);
+            **p = paths::choose(std::mem::replace(p, empty), &ways, by.1);
             quals::order_quals(p);
         }
     }
     finish::finish(&mut root, &folding)?;
-    let mut root = paths::choose(root, &b.indexes, by.1);
+    let mut root = paths::choose(root, &ways, by.1);
     quals::order_quals(&mut root);
     Ok(Query { init, root })
 }

@@ -29,7 +29,10 @@ derived from the rows: it can be dropped and built again, and a search that cann
   gives the seals of a fold, and the work between folds: building, merging, catching up and dropping.
   What there is to be is handed over (OQ-82), and `Meanings` says how a definition is read.
 
-`vectors` has what SQL's vector indexes are made of. Not here yet: queries that choose to search them.
+- `vectors`: what SQL's vector indexes are made of, and the search for the keys of the nearest rows, a
+  transaction's own writes among them. The gateway looks the rows up and the executor sorts them.
+
+Not here yet: text.
 
 Design: [search](../../docs/design/search.md); spec M10 [storage](../../docs/milestones/M10/storage/SPEC.md),
 [paged reads](../../docs/milestones/M10/paged/SPEC.md) and [commits](../../docs/milestones/M10/commits/SPEC.md).

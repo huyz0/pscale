@@ -15,6 +15,7 @@ use pscale_exec::types::{Field, TypeKind};
 use super::PlanSettings;
 use super::hashkeys::hashed;
 use super::keyed::keyed;
+use super::nearest::{Near, nearest};
 use super::order::{members_first, ordered};
 use super::scans::scan_path;
 
@@ -105,9 +106,10 @@ pub(super) fn keep(parts: Vec<X>, used: &[usize]) -> Vec<X> {
 }
 
 /// Chooses access paths and join methods throughout `p`, inputs first.
-pub(crate) fn choose(p: P, indexes: &Indexes, settings: &PlanSettings) -> P {
+pub(crate) fn choose(p: P, ways: &(Indexes, Near), settings: &PlanSettings) -> P {
+    let (indexes, near) = ways;
     let indexed = settings.indexscan || !settings.seqscan;
-    if indexed && let Some(p) = ordered(&p, indexes) {
+    if indexed && let Some(p) = ordered(&p, indexes).or_else(|| nearest(&p, near)) {
         return p;
     }
     let p = if indexed {
@@ -115,7 +117,7 @@ pub(crate) fn choose(p: P, indexes: &Indexes, settings: &PlanSettings) -> P {
     } else {
         p
     };
-    let p = map_children(p, &mut |c| choose(c, indexes, settings));
+    let p = map_children(p, &mut |c| choose(c, ways, settings));
     // An index path is the only alternative to a scan here, so only turning index scans off
     // while sequential scans stay on removes it; turning both off leaves the index path.
     let p = match indexed {
