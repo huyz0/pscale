@@ -4,6 +4,7 @@ mod alone;
 mod beside;
 #[path = "../common/mod.rs"]
 mod common;
+mod near;
 mod node;
 mod paged;
 mod rows;

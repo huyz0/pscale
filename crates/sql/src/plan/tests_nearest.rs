@@ -2,14 +2,15 @@
 
 use std::sync::Arc;
 
-use pscale_exec::plan::{Measure, PhysicalPlan as P};
+use pscale_exec::expr::Expr as X;
+use pscale_exec::plan::{InitValue, Measure, PhysicalPlan as P};
 
 use super::PlanSettings;
 use crate::catalog::Catalog;
 use crate::search::{Method, Metric, Options, SearchIndex};
 
-/// The index that `sql` uses, what by, and another path to its rows if there is one.
-fn by(sql: &str, settings: &PlanSettings) -> Option<(String, Measure, Option<P>)> {
+/// `sql` over a table with some search indexes.
+fn bound(sql: &str) -> crate::Bound {
     let mut c = crate::MemCatalog::new();
     c.apply_ddl(
         "create table t (id int4 primary key, a int4, v vector(2), w vector(2), u vector(2), b int4, c int4);
@@ -34,8 +35,12 @@ fn by(sql: &str, settings: &PlanSettings) -> Option<(String, Measure, Option<P>)
     .map(index)
     .into();
     c.put(t);
-    let b = crate::bind_sql(&c, &crate::Settings::default(), sql, &[]).expect("binds");
-    let plan = super::plan_with(&b, settings).expect("plans");
+    crate::bind_sql(&c, &crate::Settings::default(), sql, &[]).expect("binds")
+}
+
+/// The index that `sql` uses, what by, and another path to its rows if there is one.
+fn by(sql: &str, settings: &PlanSettings) -> Option<(String, Measure, Option<P>)> {
+    let plan = super::plan_with(&bound(sql), settings).expect("plans");
     plan.root.schema().expect("typed");
     let mut p = &plan.root;
     loop {
@@ -191,4 +196,26 @@ fn index_scans_can_be_turned_off() {
         };
         assert_eq!(by(sql, &settings).is_some(), uses);
     }
+}
+
+/// Values that a plan for any parameters takes out of its expressions go before those it had.
+#[test]
+fn the_vector_of_a_generic_plan_is_that_of_its_subquery() {
+    let sql = "select id + length($1 || $2) from t where a > 1
+        order by v <-> (select v from t where id = 1) limit 5";
+    let b = bound(sql);
+    let plan = super::plan_generic(b, &PlanSettings::default()).expect("plans");
+    let init = &plan.query.init;
+    assert!(init.len() > 1, "{init:?}");
+    let mut p = &plan.query.root;
+    let at = loop {
+        if let P::Nearest { query, .. } = p {
+            break match query {
+                X::InitRef { index, .. } => *index,
+                q => panic!("{q:?}"),
+            };
+        }
+        p = p.children()[0];
+    };
+    assert!(matches!(init[at], InitValue::Subquery(_)), "{at}: {init:?}");
 }

@@ -67,10 +67,9 @@ pub(super) fn nearest(
     let Some(target) = vectors.target(Vector::of(query)) else {
         return Ok(None);
     };
-    let depth = of.depth.max(rows.saturating_mul(2));
-    if rows > MOST || depth > of.depth.max(MOST_BYTES / (4 * usize::from(vectors.dims))) {
+    let Some(depth) = depth(rows, of.depth, usize::from(vectors.dims)) else {
         return Ok(None);
-    }
+    };
     // Before the search nobody knows how long the keys are, only how long they may be.
     let mut held = of.budget.reservation();
     let key = longest(table);
@@ -123,6 +122,14 @@ pub(super) fn nearest(
         // To say why is for `pscale_index_status`.
         Ok(None) | Err(_) => Ok(None),
     }
+}
+
+/// How many vectors of `dims` dimensions a search for `rows` rows is to look at closely, of each segment,
+/// if a session asks for `least`; none if that takes too long.
+fn depth(rows: usize, least: usize, dims: usize) -> Option<usize> {
+    let depth = least.max(rows.saturating_mul(2));
+    let most = least.max(MOST_BYTES / (4 * dims));
+    (rows <= MOST && depth <= most).then_some(depth)
 }
 
 /// How long a row's key in `table` may be.
@@ -191,5 +198,52 @@ impl Own<'_> {
             self.left.start = last;
         }
         Ok(piece)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pscale_exec::types::{Field, SqlType};
+
+    use super::*;
+
+    #[test]
+    fn a_search_is_short() {
+        assert_eq!(depth(10, 40, 2), Some(40));
+        assert_eq!(depth(100, 40, 2), Some(200));
+        assert_eq!(depth(20_000, 40, 2), Some(40_000));
+        assert_eq!(depth(20_001, 40, 2), None);
+        // 64 MiB are 32,768 vectors of 2 KiB.
+        assert_eq!(depth(16_384, 40, 512), Some(32_768));
+        assert_eq!(depth(16_385, 40, 512), None);
+        // What a session asks for it gets.
+        assert_eq!(depth(10, 50_000, 512), Some(50_000));
+        assert_eq!(depth(25_000, 50_000, 2), None);
+    }
+
+    #[test]
+    fn a_key_is_as_long_as_its_columns_may_be() {
+        let table = |kinds: &[TypeKind]| TableRef {
+            id: 1,
+            name: "t".into(),
+            columns: kinds
+                .iter()
+                .map(|&k| Field::new("c", SqlType::of(k), false))
+                .collect(),
+            primary_key: (0..kinds.len()).collect(),
+        };
+        let fixed = [
+            (TypeKind::Int8, 9),
+            (TypeKind::TimestampTz, 9),
+            (TypeKind::Uuid, 17),
+        ];
+        for (kind, takes) in fixed {
+            assert_eq!(longest(&table(&[kind])), key::PREFIX + takes);
+            assert_eq!(
+                longest(&table(&[kind, TypeKind::Date])),
+                key::PREFIX + takes + 9
+            );
+        }
+        assert_eq!(longest(&table(&[TypeKind::Int4, TypeKind::Text])), key::MAX);
     }
 }

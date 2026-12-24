@@ -93,7 +93,6 @@ fn distance(p: &P, by: X, near: &Near) -> Option<(NearRef, X)> {
             let by = over(by, &|i| Some(exprs.get(i)?.0.clone()))?;
             distance(input, by, near)
         }
-        P::Filter { input, .. } => distance(input, by, near),
         P::SeqScan {
             table, projection, ..
         } => {

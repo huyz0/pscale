@@ -132,10 +132,6 @@ impl RowCursor for Gets {
         self.finds_many()
     }
 
-    fn has_more(&mut self, rows: usize) -> Result<bool> {
-        Ok(self.keys.left().len() > rows)
-    }
-
     fn turn(&mut self) -> Result<()> {
         self.keys.turn();
         Ok(())
