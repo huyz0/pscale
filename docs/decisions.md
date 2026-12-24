@@ -2607,9 +2607,7 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   the horizon for `snapshot_keep` (60 s), but let go earlier rather than refuse a commit for memory. A process
   keeps nothing for it before a spread database is first read or written there, so that servers without one do not pay.
 - **Real-time order by commit wait, not read restarts.** Timestamps start from the clock's latest time; a
-  commit is neither answered nor visible until the clock's earliest time passes it. The thread that ticks
-  is told when that is, so no commit waits for a tick, but one that falls due while a small write
-  of the log takes long after a quick one: it waits for that write or the tick. This applies to every
+  commit is neither answered nor visible until the clock's earliest time passes it. This applies to every
   commit of a spread database, one-group ones too, and to what a new leader replays. A spread
   database needs a bounded clock (OQ-61), so uncertainty windows and `commit_wait = off` are not built.
 - **Timestamps grow per key, no longer along a group's log:** an outcome can land below commits
@@ -3895,15 +3893,7 @@ outcome is not known, as its deciding group has no leader, those who write what 
 - *A hold in memory only,* with a promise up to some timestamp that a next leader must respect: no append in groups only read. The commit timestamp
   can be above any such bound after a failover, so a second round would be needed. To be looked at if that append shows.
 
-**Measured** (M4.24, provisional; [VERIFIED.md](milestones/M4/serializable/VERIFIED.md)). The append in groups only read is 14% of a short transaction's latency. A row that 8 clients read all the
-time is updated in 4.5 ms in the median, 30 at p99. Where clients fight for 16 pairs of rows fewer are refused than by Postgres, 0.30 for each commit against 0.36. But 8 clients that read one row
-all the time and write others, while a ninth rewrites that row 40 times a second, are refused 0.07 for each commit, and by Postgres never. That is over the 5% at which this decision was to be looked at again. It stands:
-
-- Each rewrite costs each transaction open just then one more try, some 2 ms. The rate is the rewrites a second times how long a transaction is open, so it is high only for rows that are read by all and rewritten all the time.
-- To let such a reader commit is to order it before the rewrite. That is right only if nobody who comes after the rewrite read what the reader writes, so each group would have to keep what was read after its reader has committed, and
-  pass the conflicts on in the prepares. That is SSI over groups, not chosen above. CockroachDB, which refuses for one conflict as well, tells its clients to try again too `[mem]`.
-
-**Reopen if:** a workload that Postgres's SSI runs with under 1% of `40001` has over 5% here (met by the load above and decided again: another one, or that one with over 0.10 for each commit); or the append in groups that are only read is over a
+**Reopen if:** a workload that Postgres's SSI runs with under 1% of `40001` has over 5% here; or the append in groups that are only read is over a
 fifth of a transaction's latency; or the update of a row that 8 clients read all the time takes over a second at SERIALIZABLE (AC-67).
 
 ### OQ-80: what holds rows in memory, and lookups of rows known to be there
