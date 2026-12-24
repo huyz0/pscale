@@ -23,3 +23,4 @@ for good before the commits part, so it may still change the pack format.
 | [paged reads](paged/SPEC.md) | An open index holds what every call needs, and pages in what searches read (OQ-72) | `pscale-search`, `pscale-cache`, lucene-rust |
 | [commits](commits/SPEC.md) | The store feeds the indexes: commits, folds, builds, leader changes (OQ-78) | `pscale-bucket`, `pscale-fold`, `pscale-txn`, `pscale-store`, `pscale-search` |
 | [vectors](vectors/SPEC.md) | `vector`, pgvector's operators, `CREATE INDEX ... USING hnsw`, nearest rows (OQ-82) | `pscale-exec`, `pscale-sql`, `pscale-catalog`, `pscale-gateway`, `pscale-node`, `pscale-search`, `pscale-fold`, `pscale-store`, lucene-rust |
+| [text](text/SPEC.md) | `tsvector`, `tsquery`, Postgres's parser and dictionaries, `USING gin`, `USING bm25` (OQ-93) | `pscale-text`, `pscale-exec`, `pscale-sql`, `pscale-catalog`, `pscale-gateway`, `pscale-search`, lucene-rust |
