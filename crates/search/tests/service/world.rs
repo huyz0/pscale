@@ -12,6 +12,11 @@ use pscale_blob::{
     Attempt, BlobError, ByteRange, Got, Head, ListPage, MemStore, ObjectKey, PutCondition,
     Transport, Version,
 };
+use pscale_bucket::{Frozen, Manifest};
+use pscale_clock::Timestamp;
+use pscale_crypto::MacKey;
+use pscale_fold::Indexes;
+use pscale_fold::indexes::{Job, Sealed, Turn};
 use pscale_search::service::{Handover, Meaning, Meanings, Service, Settings};
 use pscale_search::{IndexError, IndexSet, Limits, SearchIndex, Status, Tasks};
 use pscale_sim::Entropy;
@@ -198,23 +203,66 @@ pub struct World {
     pub lost: Arc<AtomicU64>,
     /// After so many writes more none ends.
     pub hangs: Arc<AtomicU64>,
+    /// A process begun from now on finds no set that it can read.
+    pub misread: bool,
+    /// How often a bucket was asked for work.
+    pub asked: Arc<AtomicU64>,
     pub rows: Rows,
     pub rng: Rng,
 }
 
-fn start(cell: &mut Cell, versions: &Versions, settings: Settings) -> (Store, Service) {
+/// A bucket's indexes, and how often they were asked for work.
+struct Asked(Arc<dyn Indexes>, Arc<AtomicU64>);
+
+impl Indexes for Asked {
+    fn seal<'a>(
+        &'a self,
+        now: &'a Manifest,
+        part: &'a Arc<Frozen>,
+        name: u128,
+    ) -> BoxFuture<'a, Sealed> {
+        self.0.seal(now, part, name)
+    }
+
+    fn job(&self, turn: Turn<'_>) -> Option<Box<dyn Job>> {
+        self.1.fetch_add(1, Ordering::Relaxed);
+        self.0.job(turn)
+    }
+
+    fn rest(&self) {
+        self.0.rest();
+    }
+
+    fn next(&self) -> Option<Timestamp> {
+        self.0.next()
+    }
+}
+
+/// `misread` as on [`World`].
+fn start(
+    cell: &mut Cell,
+    versions: &Versions,
+    settings: Settings,
+    (misread, asked): (bool, &Arc<AtomicU64>),
+) -> (Store, Service) {
     let mut shared = cell.shared(1);
     let of = &shared.storage;
     let service = Service::new(
         of.cache.clone(),
         of.keys.clone(),
-        shared.mac.clone(),
+        match misread {
+            true => MacKey::from_slice(&[9; 32]).into(),
+            false => shared.mac.clone(),
+        },
         Arc::new(Fetches),
         Arc::new(versions.clone()),
         settings,
     );
     let indexes = service.clone();
-    shared.indexes = Some(Arc::new(move |bucket| indexes.indexes(bucket)));
+    let asked = asked.clone();
+    shared.indexes = Some(Arc::new(move |bucket| {
+        Arc::new(Asked(indexes.indexes(bucket), asked.clone()))
+    }));
     let seed = (shared.random)() as u64;
     let files = FileSettings {
         shared,
@@ -244,7 +292,8 @@ impl World {
             hangs: hangs.clone(),
         }));
         let versions = Versions::default();
-        let (store, service) = start(&mut cell, &versions, settings);
+        let asked = Arc::default();
+        let (store, service) = start(&mut cell, &versions, settings, (false, &asked));
         World {
             cell,
             store,
@@ -255,6 +304,8 @@ impl World {
             refuses,
             lost,
             hangs,
+            misread: false,
+            asked,
             rows: BTreeMap::new(),
             rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
         }
@@ -290,7 +341,8 @@ impl World {
 
     /// The process ends, and another begins.
     pub fn restart(&mut self) {
-        (self.store, self.service) = start(&mut self.cell, &self.versions, self.settings);
+        let of = (self.misread, &self.asked);
+        (self.store, self.service) = start(&mut self.cell, &self.versions, self.settings, of);
     }
 
     /// Commits `n` changes of rows below `most` in one transaction, or rolls them back.
@@ -394,7 +446,7 @@ impl World {
     pub async fn set(&self) -> Option<IndexSet> {
         let files = self.store.files_at(&key("t")).await.unwrap()?;
         let search = files.manifest().search.clone()?;
-        let mac = pscale_crypto::MacKey::from_slice(&[3; 32]);
+        let mac = MacKey::from_slice(&[3; 32]);
         Some(IndexSet::decode(BUCKET, &search.set, &mac).unwrap())
     }
 }

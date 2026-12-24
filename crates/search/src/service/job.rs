@@ -326,7 +326,11 @@ impl Part {
         let rows = turn.rows?;
         let (at, seq) = turn.now.map_or((0, 0), |m| (m.freeze_index, m.seq));
         let set = match turn.now.and_then(|m| m.search.as_ref()) {
-            Some(search) => self.node.decode(self.bucket, search).ok()?,
+            Some(search) => match self.node.decode(self.bucket, search) {
+                Ok(set) => set,
+                // This counts as work that failed, so that later tries come ever later.
+                Err(_) => return Some(task(0, |_| async { None }.boxed())),
+            },
             None => IndexSet::new(self.bucket, at),
         };
         let set = Arc::new(set);

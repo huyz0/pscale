@@ -3984,8 +3984,9 @@ service that keeps search indexes (OQ-78) asks which indexes a bucket is to have
 
 **Decision**
 - **`vector` is a built-in type with fixed OIDs from 9000 on,** the same in every database. `CREATE EXTENSION vector` is accepted and does nothing.
-- **An index's definition is in the set** that the manifest carries: the table, its method, the columns it indexes and the types of all up to the last of them, the operator class and the parameters, with the version that the
-  set has already. Whoever leads a bucket next goes on with its indexes from the manifest alone.
+- **An index's definition is in the set** that the manifest carries: the table, the way to the indexed column in a row, its dimensions and the operator class, with the version that the
+  set has already. Not the method and its parameters, which change nothing in what is built.
+  A set of another format is refused like a damaged one: no server kept one before format 5. The first change of it after a release has to read the format before. Whoever leads a bucket next goes on with its indexes from the manifest alone.
 - **A change is handed over by the node that leads the table.** A definition is a row of the catalog as any other. After a commit that changed the catalog the node reads the new version and hands that database's
   definitions to the service, whether or not the client is still there; so does a session that reads a newer version. Never a transaction's own, uncommitted catalog.
 - **The set is what counts, a handover a wish to change it.** Folds, seals and searches go by the set alone. Only the leader's round of upkeep takes a handover, begins and drops what differs, and forgets it. A database that nobody handed over keeps what the

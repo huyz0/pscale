@@ -5,6 +5,7 @@
 //! catalog, once for each version and term.
 
 mod about;
+mod latest;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -22,6 +23,7 @@ use tokio::sync::oneshot;
 use crate::host::exec_error;
 
 pub use about::Definitions;
+use latest::Latest;
 
 /// The first wait after a catalog could not be read, and the longest, doubling in between.
 const RETRY: Duration = Duration::from_millis(10);
@@ -45,6 +47,7 @@ pub(crate) struct Keeper {
     term: u64,
     /// The last version of the catalog that was handed over.
     handed: AtomicU64,
+    follows: Latest,
 }
 
 impl Keeper {
@@ -57,6 +60,7 @@ impl Keeper {
             bucket,
             term,
             handed: AtomicU64::new(0),
+            follows: Latest::default(),
         }))
     }
 
@@ -110,15 +114,18 @@ impl Keeper {
     }
 
     /// Hands over the catalog that is committed now, however long it takes to read, unless the term
-    /// ends: whoever leads then finds out by itself.
+    /// ends: whoever leads then finds out by itself. One task does so for all commits meanwhile.
     async fn follow(&self) {
-        let mut wait = RETRY;
-        while !self.data.store().is_over() {
-            if let Ok(catalog) = self.data.last_committed().await {
-                return self.hand_over(&catalog);
-            }
-            tokio::time::sleep(wait).await;
-            wait = (2 * wait).min(RETRY_MAX);
+        let (mut worker, mut wait) = (self.follows.ask(), RETRY);
+        while let Some(at_work) = worker.take_if(|_| !self.data.store().is_over()) {
+            worker = if let Ok(catalog) = self.data.last_committed().await {
+                self.hand_over(&catalog);
+                at_work.done()
+            } else {
+                tokio::time::sleep(wait).await;
+                wait = (2 * wait).min(RETRY_MAX);
+                Some(at_work)
+            };
         }
     }
 

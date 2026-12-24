@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use pscale_clock::Timestamp;
 use pscale_search::{IndexError, State, Status};
 
 use crate::built;
@@ -42,6 +43,9 @@ fn only_the_newest_handover_of_the_term_counts() {
             w.hand_over(term + 1, 1, &of(&[]));
             w.settle().await;
             assert_eq!(there(&w).await, [2]);
+            // Which is asked for until then.
+            let next = w.service.indexes(BUCKET).next();
+            assert_eq!(next, Some(Timestamp::ZERO));
             w.check(2).await.unwrap();
         }
     });
@@ -106,6 +110,79 @@ fn the_status_is_what_the_index_is_in() {
         assert_eq!(w.status(1).await, Status::Ready);
         w.restart();
         assert_eq!(w.status(1).await, Status::Behind);
+    });
+}
+
+/// AC-94: what searches are refused for is `behind`, also where a fold brought no seals and the set
+/// says nothing of it yet.
+#[test]
+fn an_index_that_lacks_a_fold_is_behind_before_the_set_says_so() {
+    run(async {
+        let mut w = built(settings()).await;
+        w.refuses.store(true, Ordering::Relaxed);
+        let mut met = false;
+        // The process ends after so many writes, one of which is the fold's.
+        for writes in 0..12 {
+            w.write(60, 200, true).await;
+            // At the third try a fold goes without its pack.
+            for _ in 0..2 {
+                w.cell.clock.jump(Duration::from_secs(20));
+                let _ = w.store.maintain().await;
+            }
+            w.cell.clock.jump(Duration::from_secs(20));
+            w.hangs.store(writes, Ordering::Relaxed);
+            {
+                let store = w.store.clone();
+                let mut work = std::pin::pin!(store.maintain());
+                let _ = futures_util::poll!(&mut work);
+            }
+            w.hangs.store(u64::MAX, Ordering::Relaxed);
+            w.restart();
+            let files = w.store.files_at(&key("t")).await.unwrap().unwrap();
+            let set = w.set().await.unwrap();
+            let lacks = set.position() != files.manifest().freeze_index;
+            let is = set.get(index(1)).unwrap();
+            if lacks && is.state == State::Ready && !is.behind {
+                met = true;
+                assert_eq!(w.status(1).await, Status::Behind);
+            }
+        }
+        assert!(met);
+    });
+}
+
+/// A set that cannot be read is not looked at every second for what was handed over.
+#[test]
+fn a_set_that_cannot_be_read_is_tried_ever_later() {
+    run(async {
+        let mut w = built(settings()).await;
+        w.misread = true;
+        w.restart();
+        w.wants(&BTreeMap::from([(1, 1), (2, 1)]));
+        let before = w.asked.load(Ordering::Relaxed);
+        for _ in 0..60 {
+            w.cell.clock.jump(Duration::from_secs(1));
+            w.maintain().await;
+        }
+        let asked = w.asked.load(Ordering::Relaxed) - before;
+        assert!((2..15).contains(&asked), "{asked}");
+        // Nor by a leader to whom nothing was handed over.
+        w.restart();
+        let before = w.asked.load(Ordering::Relaxed);
+        for _ in 0..60 {
+            w.write(1, 200, true).await;
+            w.cell.clock.jump(Duration::from_secs(1));
+            w.maintain().await;
+        }
+        let asked = w.asked.load(Ordering::Relaxed) - before;
+        assert!((1..15).contains(&asked), "{asked}");
+        // Nor is it written over.
+        assert_eq!(there(&w).await, [1]);
+        w.misread = false;
+        w.restart();
+        w.wants(&BTreeMap::from([(1, 1), (2, 1)]));
+        w.settle().await;
+        assert_eq!(there(&w).await, [1, 2]);
     });
 }
 

@@ -375,3 +375,25 @@ fn long_rows_and_long_histories_are_copied_in_pieces() {
     assert_eq!(copies(1, 3 * COPIED_AT_ONCE as u64 - 2, 8), 3);
     assert_eq!(copies(10, 1, 8), 1);
 }
+
+/// What its holder has yet to apply counts towards the limit until it says that less is left.
+#[test]
+fn what_was_taken_and_not_applied_counts_towards_the_limit() {
+    let ends = |kept: usize, then: Option<usize>| {
+        let mut parts = Parts::new();
+        let mut tap = parts.tap(KeyRange::all(), 0, 1_000).unwrap();
+        assert!(parts.copy(&mut tap));
+        fill(&mut parts, 0..10, 1);
+        let taken = tap.take().unwrap();
+        assert!((10 * 9..1_000).contains(&taken.bytes()), "{taken:?}");
+        tap.keep(kept);
+        if let Some(less) = then {
+            tap.keep(less);
+        }
+        fill(&mut parts, 0..10, 2);
+        tap.ended()
+    };
+    assert_eq!(ends(0, None), None);
+    assert_eq!(ends(1_000, None), Some(Untapped::Full));
+    assert_eq!(ends(1_000, Some(0)), None);
+}

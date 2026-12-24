@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use pscale_fold::Rows;
 
+use super::open::lags;
 use super::part::{Part, Work};
 use super::{Handover, Status};
 use crate::IndexSet;
@@ -18,7 +19,7 @@ pub(super) type Wanted = BTreeMap<IndexKey, Arc<[u8]>>;
 #[derive(Default)]
 pub(super) struct Handed {
     of: BTreeMap<u64, Handover>,
-    /// One came that no round of upkeep has seen.
+    /// One came that no round of upkeep of its term has seen.
     pub(super) new: bool,
     /// Those that the set had no room for when it was last looked at.
     full: BTreeSet<IndexKey>,
@@ -42,7 +43,8 @@ impl Handed {
             let now = set.indexes().range(of(db)).map(|(k, i)| (k.1, &i.about));
             h.term > term || h.term == term && !now.eq(h.indexes.iter().map(|(id, a)| (*id, a)))
         });
-        self.new = false;
+        // One of a term to come is to be looked at as soon as that has begun.
+        self.new = self.of.values().any(|h| h.term > term);
         self.full.clear();
         let now = set.indexes().iter();
         let mut wanted: Wanted = now.map(|(k, i)| (*k, Arc::clone(&i.about))).collect();
@@ -75,10 +77,11 @@ impl Part {
         let search = view.as_ref().and_then(|v| v.manifest().search.as_ref());
         let set = search.map(|s| self.node.decode(self.bucket, s));
         let set = set.transpose()?;
-        let index = set.as_ref().and_then(|s| s.get(key));
-        if let Some(index) = index.filter(|i| i.state == State::Ready) {
+        let index = set.as_ref().and_then(|s| Some((s, s.get(key)?)));
+        if let Some((set, index)) = index.filter(|(_, i)| i.state == State::Ready) {
+            let lags = view.is_some_and(|v| lags(set, index, v.manifest()));
             // One that is open here has what the set lacks.
-            let ready = !index.behind || self.is_live(key).unwrap_or(true);
+            let ready = !lags || self.is_live(key).unwrap_or(true);
             return Ok(if ready { Status::Ready } else { Status::Behind });
         }
         let plans = lock(&self.plans);

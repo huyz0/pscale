@@ -10,6 +10,7 @@ use pscale_fold::Rows;
 use super::part::Part;
 use super::{Meaning, Node, Read, Stop};
 use crate::index::Result;
+use crate::set::Index;
 use crate::set::{IndexKey, State};
 use crate::{Files, IndexError, IndexSet, Refused, SearchIndex};
 
@@ -109,7 +110,7 @@ impl Node {
         let search = manifest.search.as_ref().ok_or(Refused::Building)?;
         let set = self.decode(manifest.bucket, search)?;
         let index = set.get(key).ok_or(Refused::Building)?;
-        let lags = index.behind || set.position() != manifest.freeze_index;
+        let lags = lags(&set, index, manifest);
         match index.state {
             State::Building => Err(Refused::Building.into()),
             State::Invalid => Err(Refused::Invalid.into()),
@@ -120,6 +121,12 @@ impl Node {
             }
         }
     }
+}
+
+/// Whether `index` of the `set` in `manifest` lacks rows that are in files: its own, or a fold that
+/// brought no seals.
+pub(super) fn lags(set: &IndexSet, index: &Index, manifest: &Manifest) -> bool {
+    index.behind || set.position() != manifest.freeze_index
 }
 
 impl Part {
