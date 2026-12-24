@@ -320,6 +320,9 @@ pub enum PhysicalPlan {
         /// over one [`PhysicalPlan::SeqScan`] with nothing but filters and projections between, none of
         /// which calls a volatile function.
         input: Box<PhysicalPlan>,
+        /// The same sort where its conditions allow another way to the rows than to scan them all, by
+        /// other indexes. It is made of these if they are few, and where `index` does not serve.
+        path: Option<Box<PhysicalPlan>>,
         /// The index.
         index: NearRef,
         /// The value, over no columns.

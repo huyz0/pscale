@@ -3,6 +3,7 @@
 
 use std::ops::ControlFlow;
 use std::pin::pin;
+use std::sync::Arc;
 
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::Reservation;
@@ -30,14 +31,24 @@ const PIECE: usize = 1 << 20;
 /// more than to scan all.
 const SHARE: usize = 4;
 
-/// The keys of the `rows` rows of `table` whose column is nearest to `query`. None if the index does not
+/// The most rows that one search finds, as many as pgvector goes through by itself (`hnsw.max_scan_tuples`);
+/// and the most bytes of vectors that it reads of a segment to choose them. Nothing ends a search under
+/// way, so it is to be short.
+const MOST: usize = 20_000;
+const MOST_BYTES: usize = 64 << 20;
+
+/// What the key of a row that is found takes, here and there, and what a candidate does, about.
+const KEY: usize = 160;
+const CANDIDATE: usize = 16;
+
+/// The keys of the `rows` rows of `table` whose column is nearest to `query`, and the memory they take. None if the index does not
 /// serve: whatever its reason, the statement does not fail for it.
 pub(super) fn nearest(
     of: &Reader,
     table: &TableRef,
     index: &NearRef,
     (query, rows): (&Datum, usize),
-) -> Result<Option<Keys>> {
+) -> Result<Option<(Keys, Reservation)>> {
     let Datum::Packed(TypeKind::Vector, query) = query else {
         return Ok(None);
     };
@@ -55,31 +66,40 @@ pub(super) fn nearest(
     let Some(target) = vectors.target(Vector::of(query)) else {
         return Ok(None);
     };
+    let depth = of.depth.max(rows.saturating_mul(2));
+    if rows > MOST || depth > of.depth.max(MOST_BYTES / (4 * usize::from(vectors.dims))) {
+        return Ok(None);
+    }
+    let mut held = of.budget.reservation();
+    if held.grow(rows * KEY + depth * CANDIDATE).is_err() {
+        return Ok(None);
+    }
     let range = about::rows_of(of.db, table.id as u32);
     // Before the index is asked for: it then has all that the view is to see.
     settle(&of.stop, of.txn.read_index(of.view, &range))?;
     let asked = || of.stop.interrupt.get().is_some();
-    let index = block_in_place(|| {
-        let open = pin!(keeper.reader(&range, index.id, &asked));
-        Handle::current().block_on(of.stop.or_stopped(open))
-    });
     let near = Near {
         vector: target,
         rows,
-        depth: of.depth.max(2 * rows),
+        depth,
         share: SHARE,
     };
     let mut own = Own {
         of,
         vectors: &vectors,
-        left: range,
+        left: range.clone(),
         room: OWN,
         held: of.budget.reservation(),
         failed: None,
     };
-    let found = index
-        .map_err(Reason::error)?
-        .and_then(|index| vectors::nearest(&index, of.view.ts().as_u64(), &near, || own.next()));
+    // Both may wait for what tasks of this runtime read.
+    let found = block_in_place(|| {
+        let open = pin!(keeper.reader(&range, index.id, &asked));
+        let index = Handle::current().block_on(of.stop.or_stopped(open));
+        let search =
+            |index: Arc<_>| vectors::nearest(&index, of.view.ts().as_u64(), &near, || own.next());
+        Ok(index.map_err(Reason::error)?.and_then(search))
+    })?;
     if let Some(e) = own.failed {
         return Err(e);
     }
@@ -87,7 +107,10 @@ pub(super) fn nearest(
         return Err(reason.error());
     }
     match found {
-        Ok(Some(keys)) => Keys::whole(keys.iter().map(Vec::as_slice)).map(Some),
+        Ok(Some(keys)) => {
+            let keys = Keys::whole(keys.iter().map(Vec::as_slice))?;
+            Ok(Some((keys, held)))
+        }
         // To say why is for `pscale_index_status`.
         Ok(None) | Err(_) => Ok(None),
     }

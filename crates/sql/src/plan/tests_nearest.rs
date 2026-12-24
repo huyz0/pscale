@@ -2,18 +2,18 @@
 
 use std::sync::Arc;
 
-use pscale_exec::expr::Expr as X;
 use pscale_exec::plan::{Measure, PhysicalPlan as P};
 
 use super::PlanSettings;
 use crate::catalog::Catalog;
 use crate::search::{Method, Metric, Options, SearchIndex};
 
-/// The index that `sql` uses, what by, and the value it is asked for.
-fn by(sql: &str, settings: &PlanSettings) -> Option<(String, Measure, X)> {
+/// The index that `sql` uses, what by, and another path to its rows if there is one.
+fn by(sql: &str, settings: &PlanSettings) -> Option<(String, Measure, Option<P>)> {
     let mut c = crate::MemCatalog::new();
     c.apply_ddl(
-        "create table t (id int4 primary key, a int4, v vector(2), w vector(2), u vector(2))",
+        "create table t (id int4 primary key, a int4, v vector(2), w vector(2), u vector(2), b int4, c int4);
+         create index t_b on t (b); create unique index t_c on t (c)",
     )
     .expect("ddl");
     let mut t = Arc::unwrap_or_clone(c.table("public", "t").expect("made"));
@@ -41,12 +41,22 @@ fn by(sql: &str, settings: &PlanSettings) -> Option<(String, Measure, X)> {
     loop {
         if let P::Nearest {
             input,
+            path,
             index,
             query,
         } = p
         {
             assert!(matches!(**input, P::Sort { .. }), "{sql}: {input:?}");
-            return Some((index.name.clone(), index.measure, query.clone()));
+            assert!(super::paths::fixed(query), "{sql}: {query:?}");
+            let path = path.as_ref().map(|p| {
+                assert!(matches!(**p, P::Sort { .. }), "{sql}: {p:?}");
+                let mut p = &**p;
+                while let Some(&input) = p.children().first() {
+                    p = input;
+                }
+                p.clone()
+            });
+            return Some((index.name.clone(), index.measure, path));
         }
         p = p.children().first()?;
     }
@@ -146,6 +156,24 @@ fn what_an_index_does_not_give_is_sorted() {
     ] {
         assert_eq!(index(sql), None, "{sql}");
     }
+}
+
+/// A row by its key needs no other index; what an index finds by some conditions may be few rows.
+#[test]
+fn another_way_to_the_rows_is_kept() {
+    let path = |cond: &str| {
+        let sql = format!("select id from t where {cond} order by v <-> '[1,2]' limit 5");
+        by(&sql, &PlanSettings::default()).map(|(_, _, path)| path)
+    };
+    assert_eq!(path("id = 5"), None);
+    assert_eq!(path("id = 5 and a > 3"), None);
+    assert_eq!(path("a = 3"), Some(None));
+    for cond in ["b = 3", "c = 3 and a = 4", "id > 3", "b between 1 and 3"] {
+        let p = path(cond).expect("by index");
+        assert!(matches!(p, Some(P::IndexScan { .. })), "{cond}: {p:?}");
+    }
+    let p = path("b in (1, 2)").expect("by index");
+    assert!(matches!(p, Some(P::IndexProbe { .. })), "{p:?}");
 }
 
 #[test]

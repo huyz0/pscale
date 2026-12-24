@@ -92,11 +92,20 @@ fn too_many() -> ExecError {
 pub(super) struct Gets {
     pub(super) keys: Keys,
     pub(super) found: Found,
+    /// What the keys take, where they may be many.
+    _held: Option<Reservation>,
 }
 
 impl Gets {
     pub(super) fn new(keys: Keys, found: Found) -> Self {
-        Gets { keys, found }
+        let _held = None;
+        Gets { keys, found, _held }
+    }
+
+    /// Whose keys are in `held`.
+    pub(super) fn holding(mut self, held: Reservation) -> Self {
+        self._held = Some(held);
+        self
     }
 }
 

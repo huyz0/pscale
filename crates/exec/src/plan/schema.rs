@@ -336,9 +336,11 @@ impl PhysicalPlan {
             | PhysicalPlan::Expand { input, .. }
             | PhysicalPlan::HashAggregate { input, .. }
             | PhysicalPlan::Sort { input, .. }
-            | PhysicalPlan::Nearest { input, .. }
             | PhysicalPlan::Limit { input, .. } => vec![input],
             PhysicalPlan::Append { inputs, .. } => inputs.iter().collect(),
+            PhysicalPlan::Nearest { input, path, .. } => {
+                [input].into_iter().chain(path).map(|p| &**p).collect()
+            }
             PhysicalPlan::HashJoin { left, right, .. }
             | PhysicalPlan::NestedLoopJoin { left, right, .. } => vec![left, right],
             PhysicalPlan::Insert { source, .. }

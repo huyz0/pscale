@@ -14,7 +14,7 @@ use std::sync::Arc;
 use client::Client;
 use pscale_blob::{MemStore, TokioTimer};
 use running::directory;
-use searching::{ask, done, login, start, start_with, stop, until};
+use searching::{ask, config, done, login, start, start_as, start_with, stop, until};
 
 fn store() -> MemStore {
     MemStore::new(Arc::new(TokioTimer::new()), 1)
@@ -130,6 +130,81 @@ fn many_own_rows_are_scanned_with_the_others() {
     pads(&mut c, 6000);
     pads(&mut c, 7000);
     assert!(ask(&mut c, near).unwrap_err().contains("22012"));
+    drop(c);
+    stop(running);
+    std::fs::remove_dir_all(&data).unwrap();
+}
+
+/// A statement that has no memory for a search still has some for a scan.
+#[test]
+fn own_rows_without_memory_for_them_are_scanned_with_the_others() {
+    let data = directory("nearest-memory");
+    let mut of = config(&data, Some(&store()));
+    of.sql.query_memory = 1 << 20;
+    let running = start_as(of);
+    let mut c = login(&running);
+    done(&mut c, "create table t (id int primary key, v vector(2))");
+    fill(&mut c, 0, 1000);
+    done(&mut c, "create index i on t using hnsw (v vector_l2_ops)");
+    until(&mut c, "i", "ready");
+    assert!(by_index(&mut c, 7));
+    done(&mut c, "begin");
+    for from in (0..30_000).step_by(1000) {
+        fill(&mut c, 2000 + from, 3000 + from);
+    }
+    assert!(!by_index(&mut c, 7));
+    drop(c);
+    stop(running);
+    std::fs::remove_dir_all(&data).unwrap();
+}
+
+/// What another index finds is read by that if it is little: only then do two serializable
+/// transactions that read and write different rows not meet.
+#[test]
+fn a_few_rows_that_another_index_finds_are_read_by_it() {
+    let data = directory("nearest-paths");
+    let running = start(&data, Some(&store()));
+    let mut c = login(&running);
+    done(
+        &mut c,
+        "create table t (id int primary key, v vector(2), n int)",
+    );
+    done(
+        &mut c,
+        "insert into t select i, ('[' || i || ',0]')::vector, case when i < 990 then i % 10 else i end from generate_series(0, 14999) i",
+    );
+    done(&mut c, "create index n on t (n)");
+    done(&mut c, "create index i on t using hnsw (v vector_l2_ops)");
+    until(&mut c, "i", "ready");
+    let near =
+        |cond: &str| format!("select id from t where {cond} order by v <-> '[501.2,0]' limit 2");
+    for (cond, right) in [
+        ("n = 3", ["503", "493"]),
+        ("id = 7", ["7", ""]),
+        ("n in (3, 4)", ["503", "504"]),
+        ("n between 1100 and 1200", ["1100", "1101"]),
+        // Many: the nearest of them are asked of the index.
+        ("n < 9000 and 10 / (id - 8000) is not null", ["501", "502"]),
+        ("n > 5000", ["5001", "5002"]),
+    ] {
+        let rows = ask(&mut c, &near(cond)).unwrap();
+        let right: Vec<_> = right.into_iter().filter(|r| !r.is_empty()).collect();
+        assert_eq!(rows, right, "{cond}");
+    }
+    for (cond, meet) in [("n = 3", false), ("id = 7", false), ("n < 9000", true)] {
+        let mut two = [login(&running), login(&running)];
+        for c in &mut two {
+            done(c, "begin isolation level serializable");
+            ask(c, &near(cond)).unwrap();
+        }
+        let mut ended = Vec::new();
+        for (c, id) in two.iter_mut().zip([20_001, 20_002]) {
+            let answer = ask(c, &format!("insert into t values ({id}, '[1,1]', 9999)"));
+            ended.push(answer.and_then(|_| ask(c, "commit")));
+        }
+        assert_eq!(ended.iter().any(Result::is_err), meet, "{cond}: {ended:?}");
+        done(&mut c, "delete from t where id > 20000");
+    }
     drop(c);
     stop(running);
     std::fs::remove_dir_all(&data).unwrap();

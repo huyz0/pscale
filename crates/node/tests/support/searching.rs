@@ -16,34 +16,33 @@ pub fn start(data: &Path, store: Option<&MemStore>) -> (Node, Runtime) {
 
 /// With so much memory for rows: a quarter of it is written to files at a time.
 pub fn start_with(data: &Path, store: Option<&MemStore>, memory: usize) -> (Node, Runtime) {
-    start_cached(data, store, memory, 64 << 20)
+    start_as(Config {
+        data_memory: memory,
+        ..config(data, store)
+    })
 }
 
-/// With so much for blocks of files, half as much for search indexes.
-pub fn start_cached(
-    data: &Path,
-    store: Option<&MemStore>,
-    memory: usize,
-    cache: usize,
-) -> (Node, Runtime) {
-    let rt = runtime(Some(2)).unwrap();
-    let config = Config {
+pub fn config(data: &Path, store: Option<&MemStore>) -> Config {
+    Config {
         data: data.into(),
         listen: "127.0.0.1:0".into(),
         password: "secret".into(),
         direct: false,
-        data_memory: memory,
         objects: store.map(|s| Objects {
             url: "s3://rows".into(),
             transport: Arc::new(s.clone()),
         }),
         cache: Close {
-            memory: cache,
+            memory: 64 << 20,
             disk: 0,
             unlocked: true,
         },
         ..Config::default()
-    };
+    }
+}
+
+pub fn start_as(config: Config) -> (Node, Runtime) {
+    let rt = runtime(Some(2)).unwrap();
     let node = rt.block_on(Node::start(config)).unwrap();
     (node, rt)
 }

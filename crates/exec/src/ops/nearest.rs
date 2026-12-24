@@ -1,10 +1,12 @@
 //! `ORDER BY` a distance under a `LIMIT`, by an index: the same sort, of rows that the index says are
 //! near instead of all. The rows, the conditions on them and their distances are the table's, so all
-//! that the index decides is which rows are looked at.
+//! that the index decides is which rows are looked at. Where other indexes find the rows that meet the
+//! conditions, and these are few, they are all looked at.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::crew::Shared;
 use super::source::{KeyEnd, RowCursor, TableSource};
@@ -17,12 +19,20 @@ use crate::plan::{IndexRef, NearRef, PhysicalPlan, TableRef};
 use crate::scalar::eval::eval_row;
 use crate::types::{Datum, Schema};
 
+type Cursor = Box<dyn RowCursor + Send>;
+
 /// How much larger each round may be than the one before.
 const LEAP: usize = 16;
 
+/// To look up so many rows that the conditions allow, and sort them, takes no longer than a search
+/// and the lookups of what it finds, about.
+const FEW: usize = 1_024;
+
 /// [`PhysicalPlan::Nearest`].
 pub struct Nearest {
+    /// The sort of all rows, and by another path.
     sort: Arc<Again>,
+    path: Option<Arc<Again>>,
     index: NearRef,
     query: Expr,
     budget: MemoryBudget,
@@ -37,13 +47,14 @@ pub struct Nearest {
 
 impl Nearest {
     pub(crate) fn new(
-        sort: Arc<Again>,
+        (sort, path): (Arc<Again>, Option<Arc<Again>>),
         (index, query): (NearRef, Expr),
         budget: &MemoryBudget,
         shared: Option<&Arc<Shared>>,
     ) -> Nearest {
         Nearest {
             sort,
+            path,
             index,
             query,
             budget: budget.clone(),
@@ -55,10 +66,44 @@ impl Nearest {
         }
     }
 
-    fn sort(&self, shared: Option<&Arc<Shared>>) -> Result<BoxedOp> {
-        let mut op = build_shared(&self.sort.plan, &self.sort.node, &self.budget, shared)?;
+    fn sort(&self, of: &Again, shared: Option<&Arc<Shared>>) -> Result<BoxedOp> {
+        let mut op = build_shared(&of.plan, &of.node, &self.budget, shared)?;
         op.bound(self.rows);
         Ok(op)
+    }
+
+    /// The next rows of `op`, kept to be given later; none at its end.
+    fn keep(&mut self, op: &mut BoxedOp, cx: &Context<'_>) -> Result<Option<usize>> {
+        let mut b = Batch::empty();
+        if !op.next(cx, &mut b)? {
+            return Ok(None);
+        }
+        let bytes: usize = b.columns.iter().map(Column::heap_bytes).sum();
+        self.held.grow(bytes)?;
+        let rows = b.rows();
+        self.given.push_back(b);
+        Ok(Some(rows))
+    }
+
+    /// The sort of all rows that the conditions allow, if another index finds them and they are few.
+    fn all(&mut self, cx: &Context<'_>) -> Result<Option<BoxedOp>> {
+        let Some(path) = self.path.clone() else {
+            return Ok(None);
+        };
+        let first = First::new(cx.source);
+        let mut op = self.sort(&path, None)?;
+        let cx = Context {
+            source: &first,
+            ..*cx
+        };
+        // A sort has read all of its input once it gives anything.
+        self.keep(&mut op, &cx)?;
+        if first.had_more.load(Ordering::Relaxed) {
+            self.given.clear();
+            self.held.resize(0)?;
+            return Ok(None);
+        }
+        Ok(Some(op))
     }
 
     /// The sort of enough near rows; none if the index does not find them.
@@ -70,7 +115,8 @@ impl Nearest {
             return Ok(None);
         }
         let query = eval_row(&self.query, &[], &cx.env)?;
-        let table = table(&self.sort.plan);
+        let sort = Arc::clone(&self.sort);
+        let table = table(&sort.plan);
         let Some(table) = table.filter(|_| query != Datum::Null) else {
             return Ok(None);
         };
@@ -89,18 +135,12 @@ impl Nearest {
                 source: &few,
                 ..*cx
             };
-            let mut op = self.sort(None)?;
+            let mut op = self.sort(&sort, None)?;
             let mut count = 0;
-            let mut more = true;
-            while more && count < wanted {
-                let mut b = Batch::empty();
-                more = op.next(&cx, &mut b)?;
-                if more {
-                    count += b.rows();
-                    let bytes: usize = b.columns.iter().map(Column::heap_bytes).sum();
-                    self.held.grow(bytes)?;
-                    self.given.push_back(b);
-                }
+            while count < wanted
+                && let Some(rows) = self.keep(&mut op, &cx)?
+            {
+                count += rows;
             }
             if count >= wanted {
                 return Ok(Some(op));
@@ -135,10 +175,14 @@ impl Operator for Nearest {
 
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         if self.op.is_none() {
-            let near = self.near(cx)?;
-            self.op = Some(match near {
+            let some = match self.all(cx)? {
+                None => self.near(cx)?,
+                all => all,
+            };
+            let every = self.path.as_ref().unwrap_or(&self.sort);
+            self.op = Some(match some {
                 Some(op) => op,
-                None => self.sort(self.shared.as_ref())?,
+                None => self.sort(every, self.shared.as_ref())?,
             });
         }
         if let Some(b) = self.given.pop_front() {
@@ -165,11 +209,11 @@ impl Operator for Nearest {
 /// Tables of which the one that is scanned has a few rows only.
 struct Few<'a> {
     of: &'a dyn TableSource,
-    rows: RefCell<Option<Box<dyn RowCursor + Send>>>,
+    rows: RefCell<Option<Cursor>>,
 }
 
 impl TableSource for Few<'_> {
-    fn scan(&self, _: &TableRef) -> Result<Box<dyn RowCursor + Send>> {
+    fn scan(&self, _: &TableRef) -> Result<Cursor> {
         let rows = self.rows.borrow_mut().take();
         rows.ok_or_else(|| ExecError::unsupported("a second scan of near rows"))
     }
@@ -184,8 +228,86 @@ impl TableSource for Few<'_> {
         index: &IndexRef,
         lo: Option<KeyEnd<'_>>,
         hi: Option<KeyEnd<'_>>,
-    ) -> Result<Box<dyn RowCursor + Send>> {
+    ) -> Result<Cursor> {
         self.of.range(table, index, lo, hi)
+    }
+}
+
+/// Tables whose cursors give the first [`FEW`] rows that an index finds.
+struct First<'a> {
+    of: &'a dyn TableSource,
+    /// Whether one of them had more.
+    had_more: Arc<AtomicBool>,
+}
+
+impl<'a> First<'a> {
+    fn new(of: &'a dyn TableSource) -> Self {
+        let had_more = Arc::default();
+        First { of, had_more }
+    }
+
+    fn some(&self, mut rows: Cursor) -> Cursor {
+        rows.expect(FEW + 1);
+        Box::new(FirstRows {
+            rows,
+            left: FEW,
+            had_more: Arc::clone(&self.had_more),
+        })
+    }
+}
+
+impl TableSource for First<'_> {
+    fn scan(&self, table: &TableRef) -> Result<Cursor> {
+        Ok(self.some(self.of.scan(table)?))
+    }
+
+    fn get(&self, table: &TableRef, key: &[Datum], row: &mut Vec<u8>) -> Result<bool> {
+        self.of.get(table, key, row)
+    }
+
+    fn range(
+        &self,
+        table: &TableRef,
+        index: &IndexRef,
+        lo: Option<KeyEnd<'_>>,
+        hi: Option<KeyEnd<'_>>,
+    ) -> Result<Cursor> {
+        Ok(self.some(self.of.range(table, index, lo, hi)?))
+    }
+
+    fn probe(&self, table: &TableRef, index: &IndexRef, keys: &[Vec<Datum>]) -> Result<Cursor> {
+        Ok(self.some(self.of.probe(table, index, keys)?))
+    }
+}
+
+/// The first rows of a cursor. It is not asked whether the table is better scanned: they are few.
+struct FirstRows {
+    rows: Cursor,
+    left: usize,
+    had_more: Arc<AtomicBool>,
+}
+
+impl RowCursor for FirstRows {
+    fn next_row(&mut self) -> Result<Option<&[u8]>> {
+        let row = self.rows.next_row()?;
+        let Some(left) = self.left.checked_sub(1) else {
+            self.had_more.fetch_or(row.is_some(), Ordering::Relaxed);
+            return Ok(None);
+        };
+        self.left = left;
+        Ok(row)
+    }
+
+    fn rest(&mut self) {
+        self.rows.rest();
+    }
+
+    fn turn(&mut self) -> Result<()> {
+        self.rows.turn()
+    }
+
+    fn covers(&mut self, table: &TableRef, index: &IndexRef, wanted: &[bool]) -> bool {
+        self.rows.covers(table, index, wanted)
     }
 }
 

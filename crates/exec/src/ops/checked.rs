@@ -15,8 +15,8 @@ pub(crate) struct Node {
     /// The table it reads.
     pub(super) table: Option<Arc<TableRef>>,
     pub(super) children: Vec<Node>,
-    /// An input that is built anew each time it runs, in place of one in `children`.
-    pub(super) again: Option<Arc<Again>>,
+    /// Inputs that are built anew each time they run, in place of those in `children`.
+    pub(super) again: Vec<Arc<Again>>,
 }
 
 /// A plan with what is known of it, kept to be built several times.
@@ -61,9 +61,13 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
         _ => None,
     };
     let (children, again) = match plan {
-        PhysicalPlan::Nearest { input, .. } => {
-            let (plan, node) = ((**input).clone(), check(input)?);
-            (Vec::new(), Some(Arc::new(Again { plan, node })))
+        PhysicalPlan::Nearest { .. } => {
+            let again = |p: &PhysicalPlan| {
+                let (plan, node) = (p.clone(), check(p)?);
+                Ok(Arc::new(Again { plan, node }))
+            };
+            let inputs = plan.children().into_iter().map(again);
+            (Vec::new(), inputs.collect::<Result<_>>()?)
         }
         _ => {
             let children = plan.children().into_iter().map(check);
@@ -71,7 +75,7 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
             if matches!(plan, PhysicalPlan::Append { .. }) {
                 append::fits(children.iter().map(|c| &c.schema[..]), &schema)?;
             }
-            (children, None)
+            (children, Vec::new())
         }
     };
     Ok(Node {

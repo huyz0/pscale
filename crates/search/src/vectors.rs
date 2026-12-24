@@ -3,7 +3,7 @@
 use lucene_codecs::field_infos::{FieldInfo, VectorEncoding, VectorSimilarityFunction};
 use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
 pub use lucene_mvcc::Change;
-use lucene_mvcc::{Document, Schema};
+use lucene_mvcc::{Document, Hit, Schema};
 use lucene_search::knn_search::KnnTarget;
 
 use crate::index::{IndexError, Refused, Result};
@@ -13,6 +13,10 @@ use crate::{Definition, SearchIndex};
 const FIELD: &str = "vector";
 /// How many vectors are together in one cluster, about: what a search reads and scores at once.
 const CLUSTER: u32 = 64;
+/// As many as this a search finds in the clusters that a segment was calibrated for.
+const CALIBRATED: usize = 32;
+/// For each row wanted, clusters are read that hold about so many.
+const SPARE: usize = 8;
 
 /// What makes one vector nearer than another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,8 +78,8 @@ pub struct Near {
 
 /// The keys of the rows with the nearest vectors, the nearest first, among those that `index` has at
 /// the commit timestamp `ts` once what `own` gives is laid over them: changes that are not
-/// committed, piece by piece until one is empty, each key once in all. None if the index has fewer rows, or
-/// so few that they are not to be searched ([`Near::share`]). [`SearchIndex::search`] says when it fails,
+/// committed, piece by piece until one is empty, each key once in all. None if it does not find as many, or
+/// the index has so few that they are not to be searched ([`Near::share`]). [`SearchIndex::search`] says when it fails,
 /// and where it may be called; it ends with the error of `own`, if that has one.
 pub fn nearest(
     index: &SearchIndex,
@@ -96,14 +100,22 @@ pub fn nearest(
             return Ok(Ok(None));
         }
         let target = KnnTarget::Float(near.vector.clone());
-        // First the clusters that the segments were calibrated for. Where these have too few rows, all.
-        for clusters in [0, usize::MAX] {
+        let find = |clusters| {
             let depth = near.depth.max(near.rows);
-            let hits = seen.knn(FIELD, &target, near.rows, depth, clusters, None)?;
-            if hits.len() == near.rows {
-                return Ok(Ok(Some(hits.into_iter().map(|h| h.key).collect())));
+            seen.knn(FIELD, &target, near.rows, depth, clusters, None)
+        };
+        // The clusters that a segment was calibrated for hold the nearest few. For more rows, some of
+        // which are farther away than others that these clusters have, also as many as hold several
+        // times the rows wanted: of the two the one that found the nearer rows read more.
+        let mut hits = find(0)?;
+        if near.rows > CALIBRATED || hits.len() < near.rows {
+            let more = find(8 + near.rows * SPARE / CLUSTER as usize)?;
+            let last = |hits: &[Hit]| hits.last().map_or(f32::NEG_INFINITY, |h| h.score);
+            if (more.len(), last(&more)) > (hits.len(), last(&hits)) {
+                hits = more;
             }
         }
-        Ok(Ok(None))
+        let found = hits.len() == near.rows;
+        Ok(Ok(found.then(|| hits.into_iter().map(|h| h.key).collect())))
     })?
 }

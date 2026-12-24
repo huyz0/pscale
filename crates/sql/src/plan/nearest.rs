@@ -31,8 +31,9 @@ pub(super) fn of(table: &TableDef) -> Vec<NearRef> {
     near.collect()
 }
 
-/// `p`, a sort of a table's rows of which a few are read, by an index that finds the first ones.
-pub(super) fn nearest(p: &P, near: &Near) -> Option<P> {
+/// `p`, a sort of a table's rows of which a few are read, by an index that finds the first ones. `path`
+/// gives a plan the paths that other indexes allow. None where one of them finds a single row.
+pub(super) fn nearest(p: &P, near: &Near, path: impl FnOnce(P) -> P) -> Option<P> {
     let P::Limit {
         input,
         limit,
@@ -58,15 +59,27 @@ pub(super) fn nearest(p: &P, near: &Near) -> Option<P> {
         return None;
     }
     let (index, query) = distance(rows, expr.clone(), near)?;
+    let path = path((**input).clone());
+    let path = match leaf(&path) {
+        P::PkGet { .. } => return None,
+        P::SeqScan { .. } => None,
+        _ => Some(Box::new(path)),
+    };
     Some(P::Limit {
         input: Box::new(P::Nearest {
             input: input.clone(),
+            path,
             index,
             query,
         }),
         limit: limit.clone(),
         offset: offset.clone(),
     })
+}
+
+/// What reads the table of a sort.
+fn leaf(p: &P) -> &P {
+    p.children().first().map_or(p, |p| leaf(p))
 }
 
 /// The index that orders the table under `p` by `by`, which is over the rows of `p`, and the value from

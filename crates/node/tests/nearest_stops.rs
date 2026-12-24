@@ -18,9 +18,11 @@ use std::time::{Duration, Instant};
 use client::Client;
 use pscale_blob::{MemStore, TokioTimer};
 use running::directory;
-use searching::{ask, done, login, start_cached, stop, until};
+use searching::{ask, config, done, login, start_as, stop, until};
 
 const NEAR: &str = "select id from t order by v <-> (select v from t where id = 3) limit 3";
+/// So few rows pass that it searches for more and more, and scans at last.
+const RARE: &str = "select id from t where id % 10000 = 9999 order by v <-> (select v from t where id = 3) limit 10";
 const DIMS: usize = 1536;
 
 /// Rows with the numbers `from..to`, of 6 KiB each.
@@ -28,27 +30,29 @@ fn fill(c: &mut Client, from: usize, to: usize) {
     done(
         c,
         &format!(
-            "insert into t select i, (select array_agg((i * j % 101)::real) from generate_series(1, {DIMS}) j)::vector from generate_series({from}, {to} - 1) i"
+            "insert into t select i, ('[' || repeat((i::bigint * 7919 % 1009)::text || ',', 512) || repeat((i::bigint * 104729 % 997)::text || ',', 512) || repeat((i * 31 % 1013)::text || ',', 511) || i || ']')::vector from generate_series({from}, {to} - 1) i"
         ),
     );
 }
 
-/// How long [`NEAR`] takes to say that it was ended after `after`, or nothing if it was done before.
-fn ended(c: &mut Client, after: u64, cancel: bool) -> Option<Duration> {
+/// How long `sql` takes to say that it was ended after `after`, or nothing if it was done before.
+fn ended(c: &mut Client, sql: &str, after: u64, cancel: bool) -> Option<Duration> {
     if !cancel {
         done(c, &format!("set statement_timeout = {after}"));
     }
     let begun = Instant::now();
     let answer = if cancel {
-        c.send(b'Q', format!("{NEAR}\0").as_bytes());
+        c.send(b'Q', format!("{sql}\0").as_bytes());
         std::thread::sleep(Duration::from_millis(after));
         c.cancel();
         let lines = c.until_ready();
         lines.into_iter().find(|l| l.starts_with("error"))
     } else {
-        ask(c, NEAR).err()
+        ask(c, sql).err()
     };
     let took = begun.elapsed();
+    // Of use only in a transaction, which goes on.
+    c.query("rollback to s");
     if !cancel {
         done(c, "set statement_timeout = 0");
     }
@@ -68,7 +72,11 @@ fn time(c: &mut Client) -> Duration {
 fn a_search_ends_soon_when_it_is_to_end() {
     let data = directory("nearest-stops");
     let store = MemStore::new(Arc::new(TokioTimer::new()), 1);
-    let begin = || start_cached(&data, Some(&store), 1 << 30, 2 << 30);
+    let begin = || {
+        let mut c = config(&data, Some(&store));
+        (c.data_memory, c.cache.memory) = (1 << 30, 2 << 30);
+        start_as(c)
+    };
     let mut running = begin();
     let mut c = login(&running);
     done(
@@ -81,6 +89,14 @@ fn a_search_ends_soon_when_it_is_to_end() {
     ask(&mut c, NEAR).unwrap();
     println!("warm: {:?}", time(&mut c));
     let mut worst = Duration::ZERO;
+    let begun = Instant::now();
+    ask(&mut c, RARE).unwrap();
+    println!("few pass: {:?}", begun.elapsed());
+    for after in (1..12).map(|i| i * 20) {
+        let took = ended(&mut c, RARE, after, after % 40 == 0);
+        println!("few pass, after {after} ms: {took:?}");
+        worst = worst.max(took.unwrap_or_default());
+    }
     let mut next = 20_000;
     const COMMIT: usize = (64 << 20) / (4 * DIMS);
     for (what, commits) in [("one commit", 1), ("many commits", 64), ("opening", 0)] {
@@ -96,7 +112,7 @@ fn a_search_ends_soon_when_it_is_to_end() {
                 c = login(&running);
                 ask(&mut c, "select v from t where id = 3").unwrap();
             }
-            let took = ended(&mut c, after, cancel);
+            let took = ended(&mut c, NEAR, after, cancel);
             println!(
                 "{what}, after {after} ms: {took:?}, then {:?}",
                 time(&mut c)
@@ -109,7 +125,7 @@ fn a_search_ends_soon_when_it_is_to_end() {
     fill(&mut c, next, next + (15 << 20) / (4 * DIMS));
     for (after, cancel) in [(5, false), (5, true), (20, false), (60, true), (150, false)] {
         done(&mut c, "savepoint s");
-        let took = ended(&mut c, after, cancel);
+        let took = ended(&mut c, NEAR, after, cancel);
         done(&mut c, "rollback to s");
         println!(
             "own rows, after {after} ms: {took:?}, all {:?}",

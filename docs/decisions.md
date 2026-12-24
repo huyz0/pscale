@@ -4014,6 +4014,7 @@ service that keeps search indexes (OQ-78) asks which indexes a bucket is to have
   on the new leader. Queries scan until then, and a dropped index costs what it did.
 - **The index only says which rows to look at.** The plan stays a sort by the exact distance under a `LIMIT`; `Nearest` puts the rows that the index names in place of the whole table's. So order, ties, conditions and what the
   transaction itself wrote come from the rows, a wrong or old index costs recall and never a wrong row, and where the index does not serve the same sort takes all rows. SSI is told of a read of the whole table, as for a scan.
+- **Few rows by another index come first.** Where a B-tree serves the conditions, its first 1,024 rows are read; if there are no more, their sort is exact and SSI is told of that range alone. So the choice needs no estimate of how many rows pass.
 - **`CREATE INDEX` returns at once** for these methods, `CONCURRENTLY` or not. `pscale_index_status(name)` says when the index serves; `pg_index` is not there yet.
 
 **Evidence**

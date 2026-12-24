@@ -209,11 +209,11 @@ impl TableSource for Reader {
         query: &Datum,
         rows: usize,
     ) -> Result<Option<Cursor>> {
-        let Some(keys) = near::nearest(self, table, index, (query, rows))? else {
+        let Some((keys, held)) = near::nearest(self, table, index, (query, rows))? else {
             return Ok(None);
         };
         let found = Found::new(self.rows_of(table)?, self.view, self.budget.reservation());
-        Ok(Some(Box::new(Gets::new(keys, found))))
+        Ok(Some(Box::new(Gets::new(keys, found).holding(held))))
     }
 }
 

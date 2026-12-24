@@ -7,7 +7,7 @@ use crate::error::Result;
 use crate::expr::{BinaryOp, Expr};
 use crate::memory::MemoryBudget;
 use crate::ops::{Context, KeyEnd, RowCursor, TableSource, build, collect};
-use crate::plan::{IndexRef, Measure, NearRef, PhysicalPlan, SortKey, TableRef};
+use crate::plan::{IndexRef, KeyBound, Measure, NearRef, PhysicalPlan, SortKey, TableRef};
 use crate::scalar::eval::Env;
 use crate::testgen::source::MemSource;
 use crate::types::{Datum, Field, SqlType};
@@ -39,6 +39,7 @@ impl TableSource for Known {
         lo: Option<KeyEnd<'_>>,
         hi: Option<KeyEnd<'_>>,
     ) -> Result<Box<dyn RowCursor + Send>> {
+        self.read.lock().unwrap().push(1);
         self.source.range(table, index, lo, hi)
     }
 
@@ -66,8 +67,18 @@ fn row(i: i64) -> Vec<Datum> {
     vec![Datum::Int8(i), Datum::Int8(i % 10)]
 }
 
-/// `select k from t where v < below order by k limit limit offset 1`, over 5,000 rows, and what it read.
 fn run(known: i64, below: i64, limit: Option<i64>, query: Expr) -> (Vec<i64>, Vec<usize>) {
+    run_by((known, None), below, limit, query)
+}
+
+/// `select k from t where v < below order by k limit limit offset 1`, over 5,000 rows, and what it read. With
+/// `to` there is `and k < to`, for which the table has an index: reading it is 1.
+fn run_by(
+    (known, to): (i64, Option<i64>),
+    below: i64,
+    limit: Option<i64>,
+    query: Expr,
+) -> (Vec<i64>, Vec<usize>) {
     let t = table(vec![
         Field::new("k", SqlType::INT8, true),
         Field::new("v", SqlType::INT8, true),
@@ -82,13 +93,34 @@ fn run(known: i64, below: i64, limit: Option<i64>, query: Expr) -> (Vec<i64>, Ve
         .source
         .insert(&t, &(0..source.rows).map(row).collect::<Vec<_>>())
         .unwrap();
+    let less = |c, than| Expr::col(c).binary(BinaryOp::Lt, Expr::lit(Datum::Int8(than)));
+    let path = to.map(|to| PhysicalPlan::IndexScan {
+        table: t.clone(),
+        index: IndexRef {
+            id: 1,
+            name: "k".into(),
+            columns: vec![0],
+            unique: true,
+        },
+        lo: None,
+        hi: Some(KeyBound {
+            values: vec![Expr::lit(Datum::Int8(to))],
+            inclusive: false,
+        }),
+        not_null: false,
+        backward: false,
+        ordered: false,
+        projection: vec![0],
+        filter: Some(less(1, below)),
+    });
+    let all = [less(1, below)].into_iter().chain(to.map(|to| less(0, to)));
     let scan = PhysicalPlan::SeqScan {
         table: t,
         projection: vec![0],
-        filter: Some(Expr::col(1).binary(BinaryOp::Lt, Expr::lit(Datum::Int8(below)))),
+        filter: Some(Expr::And(all.collect())),
     };
-    let sort = PhysicalPlan::Sort {
-        input: Box::new(scan),
+    let sort = |input| PhysicalPlan::Sort {
+        input: Box::new(input),
         keys: vec![SortKey {
             expr: Expr::col(0),
             descending: false,
@@ -97,7 +129,8 @@ fn run(known: i64, below: i64, limit: Option<i64>, query: Expr) -> (Vec<i64>, Ve
     };
     let plan = PhysicalPlan::Limit {
         input: Box::new(PhysicalPlan::Nearest {
-            input: Box::new(sort),
+            input: Box::new(sort(scan)),
+            path: path.map(|p| Box::new(sort(p))),
             index: NearRef {
                 id: 9,
                 name: "near".into(),
@@ -159,6 +192,27 @@ fn where_the_index_has_too_few_all_rows_are_sorted() {
         (rows, read),
         (vec![], vec![4, 20, 100, 500, 2_500, 12_500, 0])
     );
+}
+
+/// The rows that another index finds are read by it if they are few, or if the first index does not serve.
+#[test]
+fn a_few_rows_that_another_index_finds_are_all_read() {
+    for (known, to, read) in [
+        (5_000, 1_024, vec![1]),
+        // The last of the first four is far.
+        (5_000, 1_025, vec![1, 4, 8]),
+        (0, 1_024, vec![1]),
+        (0, 1_025, vec![1, 4, 1]),
+    ] {
+        let found = run_by((known, Some(to)), 10, Some(3), three());
+        assert_eq!(found, (vec![1, 2, 3], read), "{known}, {to}");
+    }
+    // Only some rows, and in several batches.
+    let (rows, read) = run_by((5_000, Some(1_000)), 1, Some(60), three());
+    assert_eq!((rows.len(), read), (60, vec![1]));
+    let (rows, read) = run_by((0, Some(4_000)), 10, Some(3_000), three());
+    assert!(rows.into_iter().eq(1..=3_000));
+    assert_eq!(read, [1, 3_001, 1]);
 }
 
 #[test]

@@ -109,8 +109,11 @@ pub(super) fn keep(parts: Vec<X>, used: &[usize]) -> Vec<X> {
 pub(crate) fn choose(p: P, ways: &(Indexes, Near), settings: &PlanSettings) -> P {
     let (indexes, near) = ways;
     let indexed = settings.indexscan || !settings.seqscan;
-    if indexed && let Some(p) = ordered(&p, indexes).or_else(|| nearest(&p, near)) {
-        return p;
+    if indexed {
+        let near = || nearest(&p, near, |p| choose(p, ways, settings));
+        if let Some(p) = ordered(&p, indexes).or_else(near) {
+            return p;
+        }
     }
     let p = if indexed {
         members_first(p, indexes)

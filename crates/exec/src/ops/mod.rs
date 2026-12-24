@@ -408,9 +408,10 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             Box::new(sort.with_helpers(with.shared))
         }
         PhysicalPlan::Nearest { index, query, .. } => {
-            let sort = node.again.clone().expect("checked above");
+            let sort = node.again.first().expect("checked above");
+            let sorts = (Arc::clone(sort), node.again.get(1).cloned());
             let of = (index.clone(), query.clone());
-            Box::new(Nearest::new(sort, of, budget, with.shared))
+            Box::new(Nearest::new(sorts, of, budget, with.shared))
         }
         PhysicalPlan::Limit {
             input,
