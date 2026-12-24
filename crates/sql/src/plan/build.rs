@@ -264,6 +264,35 @@ impl Builder {
                         .collect(),
                 }
             }
+            Rel::Window {
+                input,
+                partition,
+                order,
+                frame,
+                calls,
+            } => {
+                let b = self.rel(input)?;
+                let low = Lowerer { layout: &b.layout };
+                let column = |e| match low.expr(e)? {
+                    X::Column(i) => Ok(i),
+                    _ => Err(SqlError::internal("a window partitioned by no column")),
+                };
+                let partition = partition.iter().map(column).collect::<SqlResult<_>>()?;
+                let funcs = calls.iter().map(|(id, c)| Ok((low.window(c)?, name(*id))));
+                let funcs = funcs.collect::<SqlResult<_>>()?;
+                let order = low.sort_keys(order)?;
+                let given = calls.iter().map(|(id, _)| *id);
+                Built {
+                    layout: b.layout.iter().copied().chain(given).collect(),
+                    plan: P::Window {
+                        input: Box::new(b.plan),
+                        partition,
+                        order,
+                        frame: Box::new(super::lower_window::frame(frame)?),
+                        calls: funcs,
+                    },
+                }
+            }
             Rel::Sort { input, keys } => {
                 let b = self.rel(input)?;
                 let low = Lowerer { layout: &b.layout };

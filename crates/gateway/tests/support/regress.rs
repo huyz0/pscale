@@ -38,7 +38,15 @@ pub fn files() -> Vec<(String, String)> {
                 true => format!("pgvector_{name}"),
                 false => name.to_string(),
             };
-            (name, std::fs::read_to_string(&p).unwrap())
+            let text = std::fs::read_to_string(&p).unwrap();
+            // The tables that most of this one reads: nothing in it needs them to be temporary.
+            let text = match name == "window" {
+                true => text
+                    .replace("CREATE TEMPORARY TABLE", "CREATE TABLE")
+                    .replace("create temp table", "create table"),
+                false => text,
+            };
+            (name, text)
         })
         .filter(|(n, _)| n != "test_setup" && only.as_ref().is_none_or(|o| n == o))
         .collect();
@@ -46,9 +54,16 @@ pub fn files() -> Vec<(String, String)> {
     all
 }
 
-/// Whether the rows of `sql` come in an order it asks for.
+/// Whether the rows of `sql` come in an order it asks for, not only those of a subquery or window.
 fn is_ordered(sql: &str) -> bool {
-    words(sql)
+    let mut deep = 0;
+    let outer = sql.chars().filter(|c| {
+        deep += i32::from(*c == '(');
+        let kept = deep == 0;
+        deep -= i32::from(*c == ')');
+        kept
+    });
+    words(&outer.collect::<String>())
         .windows(2)
         .any(|w| w[0] == "order" && w[1] == "by")
 }

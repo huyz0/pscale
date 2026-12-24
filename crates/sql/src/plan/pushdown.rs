@@ -186,6 +186,31 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
             };
             filter(rel, above)
         }
+        // Of partitions, whole ones may go (`subquery_is_pushdown_safe`).
+        Rel::Window {
+            input,
+            partition,
+            order,
+            frame,
+            calls,
+        } => {
+            let key = |id: &ColId| {
+                let mut all = partition.iter();
+                all.any(|k| matches!(k, Expr::Col { id: k, .. } if k == id))
+            };
+            let (below, above) = preds.into_iter().partition(|p| {
+                let read = cols(p);
+                !read.is_empty() && read.iter().all(key) && moves(p)
+            });
+            let rel = Rel::Window {
+                input: Box::new(push_filter(*input, below)),
+                partition,
+                order,
+                frame,
+                calls,
+            };
+            filter(rel, above)
+        }
         Rel::Sort { input, keys } => {
             let (below, above) = preds.into_iter().partition(|p| !p.is_volatile());
             let rel = Rel::Sort {

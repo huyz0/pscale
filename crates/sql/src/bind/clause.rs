@@ -21,6 +21,12 @@ pub(crate) enum Clause {
     UpdateSet,
     InsertTarget,
     Filter,
+    /// `PARTITION BY` of a window, its `ORDER BY`, and the distances of its frame.
+    WindowPartition,
+    WindowOrder,
+    WindowRows,
+    WindowRange,
+    WindowGroups,
     Default,
     /// A `CHECK` constraint.
     Check,
@@ -51,9 +57,17 @@ impl Clause {
             Clause::UpdateSet => "aggregate functions are not allowed in UPDATE",
             Clause::InsertTarget => "aggregate functions are not allowed in INSERT",
             Clause::Filter => "aggregate functions are not allowed in FILTER",
+            Clause::WindowRows => "aggregate functions are not allowed in window ROWS",
+            Clause::WindowRange => "aggregate functions are not allowed in window RANGE",
+            Clause::WindowGroups => "aggregate functions are not allowed in window GROUPS",
             Clause::Default => "aggregate functions are not allowed in DEFAULT expressions",
             Clause::Check => "aggregate functions are not allowed in check constraints",
-            Clause::Select | Clause::Having | Clause::OrderBy | Clause::Other => return None,
+            Clause::Select
+            | Clause::Having
+            | Clause::OrderBy
+            | Clause::WindowPartition
+            | Clause::WindowOrder
+            | Clause::Other => return None,
         })
     }
 
@@ -73,6 +87,11 @@ impl Clause {
             Clause::UpdateSet => "window functions are not allowed in UPDATE",
             Clause::InsertTarget => "window functions are not allowed in INSERT",
             Clause::Filter => "window functions are not allowed in FILTER",
+            Clause::WindowPartition
+            | Clause::WindowOrder
+            | Clause::WindowRows
+            | Clause::WindowRange
+            | Clause::WindowGroups => "window functions are not allowed in window definitions",
             Clause::Default => "window functions are not allowed in DEFAULT expressions",
             Clause::Check => "window functions are not allowed in check constraints",
             Clause::Select | Clause::OrderBy | Clause::Other => return None,
@@ -92,11 +111,14 @@ impl Clause {
             Clause::Returning => "RETURNING",
             Clause::UpdateSet => "UPDATE",
             Clause::Filter => "FILTER",
+            Clause::WindowRows | Clause::WindowRange | Clause::WindowGroups => "window definitions",
             Clause::Default => "DEFAULT expressions",
             Clause::Check => "check constraints",
             Clause::Select
             | Clause::GroupBy
             | Clause::OrderBy
+            | Clause::WindowPartition
+            | Clause::WindowOrder
             | Clause::InsertTarget
             | Clause::SingleValues
             | Clause::FromFunction

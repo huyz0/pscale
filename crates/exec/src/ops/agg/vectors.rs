@@ -37,6 +37,19 @@ impl Sums {
         self.sums.capacity() * size_of::<Vec<f64>>() + self.n.capacity() * 8 + self.heap
     }
 
+    /// Copies the one group of `from` to group `g`, which is empty.
+    pub(super) fn put(&mut self, g: usize, from: &Sums) {
+        self.sums[g].clone_from(&from.sums[0]);
+        self.heap += self.sums[g].capacity() * 8;
+        self.n[g] = from.n[0];
+    }
+
+    /// Empties the one group.
+    pub(super) fn restart(&mut self) {
+        (self.sums[0], self.heap) = (Vec::new(), 0);
+        self.n[0] = 0;
+    }
+
     /// Adds each value of `c` on `rows`, none of them null, to its group.
     pub(super) fn update(
         &mut self,

@@ -16,7 +16,7 @@ use super::PlanSettings;
 use super::hashkeys::hashed;
 use super::keyed::keyed;
 use super::nearest::{Near, nearest};
-use super::order::{members_first, ordered};
+use super::order::{members_first, ordered, sorted_below};
 use super::scans::scan_path;
 
 /// The indexes of each table, the primary key's first, the plan scans, by table id.
@@ -109,6 +109,7 @@ pub(super) fn keep(parts: Vec<X>, used: &[usize]) -> Vec<X> {
 /// Chooses access paths and join methods throughout `p`, inputs first.
 pub(crate) fn choose(p: P, ways: &(Indexes, Near), settings: &PlanSettings) -> P {
     let (indexes, near) = ways;
+    let p = sorted_below(p);
     let indexed = settings.indexscan || !settings.seqscan;
     if indexed {
         let near = || nearest(&p, near, |p| choose(p, ways, settings));
@@ -183,6 +184,19 @@ fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
             input: g(input),
             group_by,
             aggs,
+        },
+        P::Window {
+            input,
+            partition,
+            order,
+            frame,
+            calls,
+        } => P::Window {
+            input: g(input),
+            partition,
+            order,
+            frame,
+            calls,
         },
         P::Sort { input, keys } => P::Sort {
             input: g(input),

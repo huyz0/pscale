@@ -1299,3 +1299,155 @@ select * from ts_parse('default', 'a') as p(a, b, c)
 select nope from ts_debug('a')
 --# error
 select * from unnest('a'::tsquery)
+--# describe
+select row_number() over w from t
+--# describe
+select row_number() over (w) from t
+--# describe
+select row_number() over (w order by a) from t window v as ()
+--# describe
+select 1 from t window w as (order by a), w as (order by b)
+--# describe
+select 1 from t window w as (v), v as (order by b)
+--# describe
+select sum(a) over (w partition by b) from t window w as ()
+--# describe
+select sum(a) over (w order by b) from t window w as (order by a)
+--# describe
+select sum(a) over (w) from t window w as (order by a rows 1 preceding)
+--# describe
+select sum(a) over (w order by b) from t window w as (rows 1 preceding)
+--# describe
+select sum(a) over (w rows 2 preceding) from t window w as (rows 1 preceding)
+--# describe
+select sum(a) over w from t window w as (order by a rows 1 preceding)
+--# describe
+select 1 from t window w as (range 1 preceding)
+--# describe
+select sum(a) over (order by a, b range 1 preceding) from t
+--# describe
+select sum(a) over (order by a, a desc range 1 preceding) from t
+--# describe
+select sum(a) over (range between unbounded preceding and 1 following) from t
+--# describe
+select sum(a) over (groups 1 preceding) from t
+--# describe
+select sum(a) over (groups unbounded preceding) from t
+--# describe
+select sum(a) over (order by c range 1 preceding) from t
+--# describe
+select sum(a) over (order by f range 1 preceding) from t
+--# describe
+select sum(k) over (order by v range 1 preceding) from s
+--# describe
+select sum(a) over (order by a range '1 day'::interval preceding) from t
+--# describe
+select sum(a) over (order by g range 1 preceding) from t
+--# describe
+select sum(a) over (order by h range 1.5 preceding) from t
+--# describe
+select sum(a) over (order by a range 'x' preceding) from t
+--# describe
+select sum(a) over (order by g range 'x' preceding) from t
+--# describe
+select sum(a) over (order by d range 1.5::float8 preceding) from t
+--# describe
+select sum(a) over (order by a rows a preceding) from t
+--# describe
+select sum(a) over (order by a rows between 1 preceding and a + 1 following) from t
+--# describe
+select sum(a) over (order by a range b preceding) from t
+--# describe
+select sum(a) over (order by a groups b preceding) from t
+--# describe
+select sum(a) over (order by a rows 'x' preceding) from t
+--# describe
+select sum(a) over (order by a rows 1.5 preceding) from t
+--# describe
+select sum(a) over (order by a rows true preceding) from t
+--# describe
+select sum(a) over (order by a rows sum(1) preceding) from t
+--# describe
+select sum(a) over (order by a range count(*) preceding) from t
+--# describe
+select sum(a) over (order by a groups max(1) preceding) from t
+--# describe
+select sum(a) over (order by a rows row_number() over () preceding) from t
+--# describe
+select sum(a) over (order by row_number() over ()) from t
+--# describe
+select sum(a) over (partition by rank() over ()) from t
+--# describe
+select sum(a) over (order by a rows generate_series(1, 2) preceding) from t
+--# describe
+select sum(row_number() over ()) from t
+--# describe
+select sum(a) filter (where row_number() over () > 1) from t
+--# describe
+select sum(a) filter (where row_number() over () > 1) over () from t
+--# describe
+select sum(generate_series(1, a)) over () from t
+--# describe
+select row_number() from t
+--# describe
+select row_number() over (order by nope) from t
+--# describe
+select row_number() over (order by 1), row_number() over (order by foo) from (select 1 as x) foo
+--# describe
+select a as z, row_number() over (order by z) from t
+--# describe
+select b, rank() over (order by a) from t group by b
+--# describe
+select b, rank() over (partition by b order by a) from t group by b
+--# describe
+select b, rank() over w from t group by b window w as (partition by c)
+--# describe
+select b, sum(a) filter (where a > 1) over () from t group by b
+--# describe
+select b, rank() over (order by b) from t group by b window w as (order by a)
+--# describe
+select a from t join u on row_number() over () = 1
+--# describe
+select 1 limit row_number() over ()
+--# describe
+insert into t (a) values (row_number() over ())
+--# describe
+update t set b = row_number() over ()
+--# describe
+delete from t where rank() over () = 1
+--# describe
+select a from t group by rank() over ()
+--# describe
+select distinct a from t order by rank() over (order by b)
+--# describe
+select ntile(1.5) over () from t
+--# describe
+select ntile('x') over () from t
+--# describe
+select nth_value(a, 1::int8) over () from t
+--# describe
+select lag(a, 1::int8) over () from t
+--# describe
+select first_value('a') over ()
+--# describe
+select row_number(1) over () from t
+--# describe
+select nope() over () from t
+--# describe
+select nope(a) over (partition by nope) from t
+--# describe
+select lag(a, 1, true) over () from t
+--# describe
+select variance(a order by a) over () from t
+--# describe
+select percentile_cont(0.5) within group (order by e) over () from t
+--# describe
+select count(distinct a) over () from t
+--# describe
+select a from t for update of nope
+--# describe
+select max(a) over (order by j) from (select '{}'::json as j, 1 as a) q
+--# describe
+select max(a) over (partition by j) from (select '{}'::json as j, 1 as a) q
+--# describe
+with recursive r as (select 1 as n union all select sum(n) over () from r) select * from r

@@ -44,6 +44,7 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
         | PhysicalPlan::Sort { .. }
         | PhysicalPlan::Nearest { .. }
         | PhysicalPlan::HashAggregate { .. }
+        | PhysicalPlan::Window { .. }
         | PhysicalPlan::Limit { .. }
         | PhysicalPlan::HashJoin { .. }
         | PhysicalPlan::NestedLoopJoin { .. } => {}

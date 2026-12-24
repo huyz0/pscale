@@ -50,6 +50,8 @@ pub(super) struct Nums {
     /// A value was `NaN` or infinite, so the result is `NaN`.
     nan: bool,
     scale: u16,
+    /// How many of the values have that scale; without them it would be another.
+    widest: i64,
     sum: i128,
     /// The sum of squares: its low 128 bits and the high ones.
     squares: (u128, u128),
@@ -154,6 +156,23 @@ impl Spread {
         Ok(())
     }
 
+    /// Takes back values of the first group, none of them null; false if it cannot: sums of floats
+    /// would round otherwise than those that never had them.
+    pub(super) fn take_back(&mut self, c: &Column, mut rows: impl Iterator<Item = usize>) -> bool {
+        match (self, &c.values) {
+            (Spread::Ints(_, g), Values::I16(v)) => {
+                rows.for_each(|r| g[0].take_back(v[r].into()));
+            }
+            (Spread::Ints(_, g), Values::I32(v)) => {
+                rows.for_each(|r| g[0].take_back(v[r].into()));
+            }
+            (Spread::Ints(_, g), Values::I64(v)) => rows.for_each(|r| g[0].take_back(v[r])),
+            (Spread::Nums(_, g), Values::Numeric(v)) => return rows.all(|r| g[0].take_back(v[r])),
+            _ => return false,
+        }
+        true
+    }
+
     /// The results of groups `from..to`; `flag` is told which are not null.
     pub(super) fn finish(
         &self,
@@ -215,6 +234,17 @@ impl Ints {
         self.high += u64::from(carry);
     }
 
+    /// Takes back a value that was added.
+    #[inline]
+    fn take_back(&mut self, x: i64) {
+        self.n -= 1;
+        self.sum -= i128::from(x);
+        let square = i128::from(x) * i128::from(x);
+        let borrow;
+        (self.low, borrow) = self.low.overflowing_sub(square as u128);
+        self.high -= u64::from(borrow);
+    }
+
     fn result(&self, k: Kind) -> Result<Option<Numeric>> {
         let squares = Wide::from((self.low, u128::from(self.high)));
         let sum = Wide::square(self.sum.unsigned_abs());
@@ -234,22 +264,52 @@ impl Nums {
         }
         if x.scale > self.scale {
             self.rescale(x.scale)?;
+            self.widest = 0;
         }
-        let m = match x.scale == self.scale {
-            true => x.mantissa,
-            false => widen(x, self.scale)?,
-        };
+        self.widest += i64::from(x.scale == self.scale);
+        let (m, square) = self.squared(x)?;
         self.sum = self.sum.checked_add(m).ok_or_else(overflow)?;
-        let size = m.unsigned_abs();
-        let square = match u64::try_from(size) {
-            Ok(s) => (u128::from(s) * u128::from(s), 0),
-            Err(_) => Wide::square(size).to_halves().ok_or_else(overflow)?,
-        };
         let (low, carry) = self.squares.0.overflowing_add(square.0);
         let high = self.squares.1.checked_add(square.1);
         let high = high.and_then(|h| h.checked_add(carry.into()));
         self.squares = (low, high.ok_or_else(overflow)?);
         Ok(())
+    }
+
+    /// `x` at the sums' scale, and its square.
+    #[inline]
+    fn squared(&self, x: Numeric) -> Result<(i128, (u128, u128))> {
+        let m = match x.scale == self.scale {
+            true => x.mantissa,
+            false => widen(x, self.scale)?,
+        };
+        let size = m.unsigned_abs();
+        let square = match u64::try_from(size) {
+            Ok(s) => (u128::from(s) * u128::from(s), 0),
+            Err(_) => Wide::square(size).to_halves().ok_or_else(overflow)?,
+        };
+        Ok((m, square))
+    }
+
+    /// Takes back a value that was added; false if it cannot (`do_numeric_discard`).
+    fn take_back(&mut self, x: Numeric) -> bool {
+        if self.nan {
+            return false;
+        }
+        self.widest -= i64::from(x.scale == self.scale);
+        if self.widest == 0 && self.scale > 0 {
+            return false;
+        }
+        let Ok((m, square)) = self.squared(x) else {
+            return false;
+        };
+        let Some(sum) = self.sum.checked_sub(m) else {
+            return false;
+        };
+        let (low, borrow) = self.squares.0.overflowing_sub(square.0);
+        let high = self.squares.1 - square.1 - u128::from(borrow);
+        (self.n, self.sum, self.squares) = (self.n - 1, sum, (low, high));
+        true
     }
 
     /// Both sums at a larger scale.

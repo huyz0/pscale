@@ -43,6 +43,9 @@ The vectorized executor (OQ-53): what a planned query runs on.
   so a session keeps it as a portal; `run_query` runs one to its end.
 - `ops::common`, `ops::recursion`: the queries of a `WITH` (OQ-92): rows that are computed once, as far as they are
   read, for several readers, and a recursion whose step's operators go from step to step.
+- `ops::window`: window functions over sorted rows, of which it keeps those that a frame still reads: `marks` has
+  where partitions and groups of peers end, `frame` each row's frame, `calls` the functions, `ops::agg::framed`
+  the aggregates over frames that grow or slide.
 - `ops::crew`: one query on several cores (OQ-70): a scan cut into parts, helpers that come and leave after any
   batch, rows gathered in order, and the node's `Pool` of helper threads. `tests/helpers.rs` compares it with
   one thread.

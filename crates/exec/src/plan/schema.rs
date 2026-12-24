@@ -2,10 +2,11 @@
 
 use super::{JoinKind, KeyPart, PhysicalPlan, TableRef};
 use crate::error::{ExecError, Result, SqlState};
-use crate::expr::Expr;
+use crate::expr::{Expr, FrameMode};
 use crate::types::{Datum, Field, Schema, SqlType, TypeKind};
 
 mod init;
+mod parts;
 
 impl PhysicalPlan {
     /// The output columns, type-checking every expression on the way: the
@@ -119,6 +120,37 @@ impl PhysicalPlan {
                 for (a, name) in aggs {
                     a.check_direct(&out[..group_by.len()], &s)?;
                     out.push(Field::new(name.clone(), a.ty(&s)?, a.nullable()));
+                }
+                Ok(out)
+            }
+            PhysicalPlan::Window {
+                input,
+                partition,
+                order,
+                frame,
+                calls,
+            } => {
+                let s = input.schema()?;
+                project(&s, partition)?;
+                let columns = order.iter().all(|k| matches!(k.expr, Expr::Column(_)));
+                if !columns {
+                    return Err(mismatch("a window ordered by no column".to_owned()));
+                }
+                for k in order {
+                    k.expr.ty(&s)?;
+                }
+                for e in frame.exprs() {
+                    match (frame.mode, order.as_slice()) {
+                        (FrameMode::Range, [_]) => drop(e.ty(&[])?),
+                        (FrameMode::Range, _) => {
+                            return Err(mismatch("a distance needs one key".to_owned()));
+                        }
+                        _ => check_fits(e, &[], SqlType::INT8)?,
+                    }
+                }
+                let mut out = s.clone();
+                for (f, name) in calls {
+                    out.push(Field::new(name.clone(), f.ty(&s)?, f.nullable()));
                 }
                 Ok(out)
             }
@@ -275,91 +307,6 @@ impl PhysicalPlan {
             _ => Ok(()),
         }
     }
-
-    /// The expressions the node itself holds, not its inputs'.
-    pub fn exprs(&self) -> Vec<&Expr> {
-        match self {
-            PhysicalPlan::Values { rows, .. } => rows.iter().flatten().collect(),
-            PhysicalPlan::SeqScan { filter, .. } => filter.iter().collect(),
-            PhysicalPlan::IndexScan { lo, hi, filter, .. } => lo
-                .iter()
-                .chain(hi)
-                .flat_map(|b| &b.values)
-                .chain(filter)
-                .collect(),
-            PhysicalPlan::IndexProbe { key, filter, .. } => {
-                key.iter().flat_map(KeyPart::exprs).chain(filter).collect()
-            }
-            PhysicalPlan::PkGet { key, filter, .. } => key.iter().chain(filter).collect(),
-            PhysicalPlan::Keyed { .. }
-            | PhysicalPlan::Append { .. }
-            | PhysicalPlan::Common { .. } => vec![],
-            PhysicalPlan::Filter { predicate, .. } => vec![predicate],
-            PhysicalPlan::Project { exprs, .. } => named_exprs(exprs),
-            PhysicalPlan::Expand { sets, on, .. } => {
-                sets.iter().flat_map(|s| &s.args).chain(on).collect()
-            }
-            PhysicalPlan::HashAggregate { group_by, aggs, .. } => {
-                let mut v = named_exprs(group_by);
-                for (a, _) in aggs {
-                    v.extend(a.exprs().chain(&a.direct));
-                }
-                v
-            }
-            PhysicalPlan::Sort { keys, .. } => keys.iter().map(|k| &k.expr).collect(),
-            PhysicalPlan::Nearest { query, .. } => vec![query],
-            PhysicalPlan::Limit { limit, offset, .. } => limit.iter().chain(offset).collect(),
-            PhysicalPlan::HashJoin { keys, residual, .. } => keys
-                .iter()
-                .flat_map(|(l, r)| [l, r])
-                .chain(residual)
-                .collect(),
-            PhysicalPlan::NestedLoopJoin { predicate, .. } => predicate.iter().collect(),
-            PhysicalPlan::Delete { returning, .. } => named_exprs(returning),
-            PhysicalPlan::Insert {
-                returning, check, ..
-            } => named_exprs(returning).into_iter().chain(check).collect(),
-            PhysicalPlan::Update {
-                assignments,
-                returning,
-                check,
-                ..
-            } => {
-                let mut v: Vec<&Expr> = assignments.iter().map(|(_, e)| e).collect();
-                v.extend(named_exprs(returning));
-                v.extend(check);
-                v
-            }
-        }
-    }
-
-    /// The node's inputs, left to right.
-    pub fn children(&self) -> Vec<&PhysicalPlan> {
-        match self {
-            PhysicalPlan::Values { .. }
-            | PhysicalPlan::Common { .. }
-            | PhysicalPlan::SeqScan { .. }
-            | PhysicalPlan::IndexScan { .. }
-            | PhysicalPlan::IndexProbe { .. }
-            | PhysicalPlan::PkGet { .. } => vec![],
-            PhysicalPlan::Keyed { input, .. }
-            | PhysicalPlan::Filter { input, .. }
-            | PhysicalPlan::Project { input, .. }
-            | PhysicalPlan::Expand { input, .. }
-            | PhysicalPlan::HashAggregate { input, .. }
-            | PhysicalPlan::Sort { input, .. }
-            | PhysicalPlan::Limit { input, .. } => vec![input],
-            PhysicalPlan::Append { inputs, .. } => inputs.iter().collect(),
-            PhysicalPlan::Nearest { input, path, .. } => {
-                [input].into_iter().chain(path).map(|p| &**p).collect()
-            }
-            PhysicalPlan::HashJoin { left, right, .. }
-            | PhysicalPlan::NestedLoopJoin { left, right, .. } => vec![left, right],
-            PhysicalPlan::Insert { source, .. }
-            | PhysicalPlan::Update { source, .. }
-            | PhysicalPlan::Delete { source, .. } => vec![source],
-        }
-    }
 }
 
 /// A write's `check` gives a number over the table's columns.
@@ -474,8 +421,4 @@ fn returning_schema(columns: &[Field], returning: &[(Expr, String)]) -> Result<S
         .iter()
         .map(|(e, name)| field(e, name, columns))
         .collect()
-}
-
-fn named_exprs(v: &[(Expr, String)]) -> Vec<&Expr> {
-    v.iter().map(|(e, _)| e).collect()
 }

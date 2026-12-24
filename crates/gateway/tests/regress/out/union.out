@@ -616,7 +616,7 @@ row Unique
 done EXPLAIN
 ready I
 > 87 select x from (values (row('10'::varbit)::ct1), (row('11'::varbit)::ct1)) _(x) union select x from (values (row('10'::varbit)::ct1), (row('01'::varbit)::ct1)) _(x)
-columns x:22166:-1:-1:0
+columns x:19531:-1:-1:0
 row (01)
 row (10)
 row (11)
@@ -723,13 +723,13 @@ done SELECT 2
 ready I
 > 102 (((SELECT q1 FROM int8_tbl INTERSECT SELECT q2 FROM int8_tbl ORDER BY 1))) UNION ALL SELECT q2 FROM int8_tbl
 columns q1:20:8:-1:0
+row -4567890123456789
 row 123
-row 4567890123456789
+row 123
 row 456
 row 4567890123456789
-row 123
 row 4567890123456789
-row -4567890123456789
+row 4567890123456789
 done SELECT 7
 ready I
 > 103 SELECT q1 FROM int8_tbl UNION ALL SELECT q2 FROM int8_tbl EXCEPT SELECT q1 FROM int8_tbl ORDER BY 1
@@ -740,13 +740,13 @@ done SELECT 2
 ready I
 > 104 SELECT q1 FROM int8_tbl UNION ALL (((SELECT q2 FROM int8_tbl EXCEPT SELECT q1 FROM int8_tbl ORDER BY 1)))
 columns q1:20:8:-1:0
-row 123
-row 123
-row 4567890123456789
-row 4567890123456789
-row 4567890123456789
 row -4567890123456789
+row 123
+row 123
 row 456
+row 4567890123456789
+row 4567890123456789
+row 4567890123456789
 done SELECT 7
 ready I
 > 105 (((SELECT q1 FROM int8_tbl UNION ALL SELECT q2 FROM int8_tbl))) EXCEPT SELECT q1 FROM int8_tbl ORDER BY 1

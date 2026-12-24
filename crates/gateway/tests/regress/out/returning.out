@@ -245,7 +245,7 @@ ready I
 done CREATE VIEW
 ready I
 > 50 UPDATE foo SET f2 = foo_v.f2 FROM foo_v WHERE foo_v.f1 = foo.f1
-columns foo_v:21738:-1:-1:0
+columns foo_v:19050:-1:-1:0
 row (16,zoo2,57,99)
 row (2,more,42,141)
 done UPDATE 2
@@ -260,7 +260,7 @@ ready I
 done CREATE FUNCTION
 ready I
 > 53 UPDATE foo SET f2 = foo_f.f2 FROM foo_f() WHERE foo_f.f1 = foo.f1
-columns foo_f:21715:-1:-1:0
+columns foo_f:19027:-1:-1:0
 row (16,zoo2,57,99)
 row (2,more,42,141)
 done UPDATE 2
@@ -281,7 +281,7 @@ ready I
 done CREATE FUNCTION
 ready I
 > 58 UPDATE foo SET f2 = foo_f.f2 FROM foo_f() WHERE foo_f.f1 = foo.f1
-columns foo_f:21743:-1:-1:0
+columns foo_f:19055:-1:-1:0
 row (16,zoo2,57,99)
 row (2,more,42,141)
 done UPDATE 2

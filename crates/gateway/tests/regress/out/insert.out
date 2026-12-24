@@ -163,7 +163,7 @@ ready I
 done INSERT 0 1
 ready I
 > 44 select * from inserttest
-columns f1:23:4:-1:0 f2:1007:-1:-1:0 f3:20673:-1:-1:0 f4:20672:-1:-1:0
+columns f1:23:4:-1:0 f2:1007:-1:-1:0 f3:17789:-1:-1:0 f4:17788:-1:-1:0
 row null | null | (,"{baz,quux}") | null
 row null | null | (,"{bear,beer}") | null
 row null | null | (,"{foo,bar}") | null
@@ -281,7 +281,7 @@ row null | {7,8}
 done SELECT 4
 ready I
 > 76 select * from inserttestb
-columns f3:20673:-1:-1:0 f4:20690:-1:-1:0
+columns f3:17789:-1:-1:0 f4:17806:-1:-1:0
 row (,"{baz,quux}") | null
 row (,"{bear,beer}") | null
 row (,"{foo,bar}") | null
@@ -1326,7 +1326,7 @@ ready I
 done CREATE TABLE
 ready I
 > 383 insert into returningwrtest values (1) returning returningwrtest
-columns returningwrtest:21177:-1:-1:0
+columns returningwrtest:18293:-1:-1:0
 row (1)
 done INSERT 0 1
 ready I
@@ -1343,7 +1343,7 @@ ready I
 done ALTER TABLE
 ready I
 > 388 insert into returningwrtest values (2, 'foo') returning returningwrtest
-columns returningwrtest:21177:-1:-1:0
+columns returningwrtest:18293:-1:-1:0
 row (2,foo)
 done INSERT 0 1
 ready I

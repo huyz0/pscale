@@ -391,6 +391,17 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             }
             each_expr(input, f);
         }
+        P::Window {
+            input,
+            frame,
+            calls,
+            ..
+        } => {
+            frame.exprs_mut().for_each(&mut *f);
+            let calls = calls.iter_mut();
+            calls.flat_map(|(c, _)| c.exprs_mut()).for_each(&mut *f);
+            each_expr(input, f);
+        }
         P::Sort { input, keys } => {
             keys.iter_mut().for_each(|k| f(&mut k.expr));
             each_expr(input, f);

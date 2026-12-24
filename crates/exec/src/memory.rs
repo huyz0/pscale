@@ -61,6 +61,11 @@ pub struct Reservation {
 }
 
 impl Reservation {
+    /// The budget.
+    pub(crate) fn budget(&self) -> &MemoryBudget {
+        &self.budget
+    }
+
     /// An empty one against the same budget.
     pub fn another(&self) -> Reservation {
         self.budget.reservation()
