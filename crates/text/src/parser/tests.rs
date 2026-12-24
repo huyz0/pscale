@@ -1,5 +1,5 @@
 use super::states::{ITEMS, State};
-use super::{Kind, table};
+use super::{FREE, Kind, Parser, Place, Room, TURNS, Watch, table};
 
 #[test]
 fn kinds_are_numbered_as_in_postgres() {
@@ -41,4 +41,63 @@ fn the_table_has_each_states_first_item() {
             }
         }
     }
+}
+
+/// Allows so many bytes and questions, and keeps the most that was asked for.
+struct Allowed {
+    bytes: usize,
+    questions: usize,
+    held: usize,
+}
+
+impl Watch for &mut Allowed {
+    type Stop = &'static str;
+
+    fn hold(&mut self, bytes: usize) -> Result<(), &'static str> {
+        if bytes > self.bytes {
+            return Err("memory");
+        }
+        self.held = bytes;
+        Ok(())
+    }
+
+    fn go_on(&mut self) -> Result<(), &'static str> {
+        self.questions = self.questions.checked_sub(1).ok_or("time")?;
+        Ok(())
+    }
+}
+
+#[test]
+fn a_token_that_needs_much_is_refused() {
+    let read = |text: &str, bytes, questions| {
+        let mut allowed = Allowed {
+            bytes,
+            questions,
+            held: 0,
+        };
+        let mut parser = Parser::with(text, Room::default(), &mut allowed);
+        let tokens = parser
+            .by_ref()
+            .collect::<Result<Vec<_>, _>>()
+            .map(|t| t.len());
+        assert!(parser.next().is_none());
+        assert!(parser.take_room().0.capacity() * size_of::<Place>() <= FREE);
+        (tokens, allowed.held)
+    };
+    // A place for each hyphen, and one for the word.
+    assert_eq!(read(&"a-".repeat(120), 0, 9), (Ok(241), 0));
+    let text = "a-".repeat(1000);
+    let (tokens, held) = read(&text, usize::MAX, 9);
+    assert_eq!(tokens, Ok(2001));
+    assert!(
+        held >= 1000 * size_of::<Place>() && held <= 2 * 2000 * size_of::<Place>(),
+        "{held}"
+    );
+    assert_eq!(read(&text, held, 9), (Ok(2001), held));
+    assert_eq!(read(&text, held - 1, 9), (Err("memory"), held / 2));
+
+    // One word, a turn for each letter.
+    let word = "a".repeat(3 * TURNS as usize - 9);
+    assert_eq!(read(&word, 0, 2), (Ok(1), 0));
+    assert_eq!(read(&word, 0, 1), (Err("time"), 0));
 }

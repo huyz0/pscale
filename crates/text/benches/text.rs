@@ -4,7 +4,7 @@
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use pscale_text::dictionary::{Configuration, Read, Room};
-use pscale_text::parser::Parser;
+use pscale_text::parser::{Parser, Unwatched};
 use pscale_text::stem::Language;
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 use std::alloc::System;
@@ -20,8 +20,8 @@ const TEXTS: [(&str, &str); 2] = [
 
 fn lexemes(configuration: Configuration, text: &str, room: &mut Room) -> usize {
     let mut bytes = 0;
-    let mut reader = configuration.read(text, room);
-    while let Some((_, read)) = reader.read() {
+    let mut reader = configuration.read(text, room, Unwatched);
+    while let Ok(Some((_, read))) = reader.read() {
         if let Read::Lexeme(lexeme) = black_box(read) {
             bytes += lexeme.len();
         }

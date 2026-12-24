@@ -9,6 +9,8 @@ mod table;
 #[cfg(test)]
 mod tests;
 
+use std::convert::Infallible;
+
 use states::{BINGO, CLEAR, CLRALL, ITEMS, Item, MERGE, POP, PUSH, RERUN, Special, State, Test};
 
 /// The kinds of token, numbered as Postgres does.
@@ -128,7 +130,7 @@ struct Place {
     len: usize,
     state: State,
     /// The item of this state to go on with.
-    from: usize,
+    from: u8,
 }
 
 const START: Place = Place {
@@ -138,9 +140,46 @@ const START: Place = Place {
     from: 0,
 };
 
+/// Whom a [`Parser`] asks whether it may go on. A single token can need memory
+/// and time in proportion to the text, or more, whatever comes of it.
+pub trait Watch {
+    /// Why it may not.
+    type Stop;
+
+    /// Asked before the places it may go back to take so many bytes, in place
+    /// of what they took; the first [`FREE`] are not asked for.
+    fn hold(&mut self, bytes: usize) -> Result<(), Self::Stop>;
+
+    /// Asked every [`TURNS`] turns, which take less than a millisecond.
+    fn go_on(&mut self) -> Result<(), Self::Stop>;
+}
+
+/// Lets a parser take what it needs.
+#[derive(Clone, Copy, Debug)]
+pub struct Unwatched;
+
+impl Watch for Unwatched {
+    type Stop = Infallible;
+
+    fn hold(&mut self, _: usize) -> Result<(), Infallible> {
+        Ok(())
+    }
+
+    fn go_on(&mut self) -> Result<(), Infallible> {
+        Ok(())
+    }
+}
+
+/// The bytes that a parser takes, and a [`Room`] keeps, without asking.
+pub const FREE: usize = MANY * size_of::<Place>();
+const MANY: usize = 256;
+
+/// How often a parser asks whether to go on.
+pub const TURNS: u32 = 1 << 16;
+
 /// The tokens of a text. Its text ends where a character does.
 #[derive(Debug)]
-pub struct Parser<'a> {
+pub struct Parser<'a, W = Unwatched> {
     text: &'a str,
     now: Place,
     /// Where it goes back to if what it tries fails.
@@ -150,16 +189,21 @@ pub struct Parser<'a> {
     ignore: bool,
     want_host: bool,
     deep: usize,
+    /// The turns until it asks.
+    turns: u32,
+    watch: W,
 }
 
 impl<'a> Parser<'a> {
     /// At the begin of `text`.
     pub fn new(text: &'a str) -> Self {
-        Self::with(text, Room::default())
+        Self::with(text, Room::default(), Unwatched)
     }
+}
 
+impl<'a, W: Watch> Parser<'a, W> {
     /// One that needs no memory of its own.
-    pub fn with(text: &'a str, room: Room) -> Self {
+    pub fn with(text: &'a str, room: Room, watch: W) -> Self {
         let mut tried = room.0;
         tried.clear();
         Parser {
@@ -170,18 +214,25 @@ impl<'a> Parser<'a> {
             ignore: false,
             want_host: false,
             deep: 0,
+            turns: TURNS,
+            watch,
         }
     }
 
     /// What the next one may use, taken once this one has done its work.
+    /// What it had to ask for is given back.
     pub fn take_room(&mut self) -> Room {
-        Room(std::mem::take(&mut self.tried))
+        let mut tried = std::mem::take(&mut self.tried);
+        if tried.capacity() > MANY {
+            tried = Vec::new();
+        }
+        Room(tried)
     }
 
     /// Takes the token of a kind that begins here, looked for from `state`.
-    fn takes(&mut self, state: State, kind: Kind) -> bool {
+    fn takes(&mut self, state: State, kind: Kind) -> Result<bool, W::Stop> {
         if self.deep >= DEEPEST {
-            return false;
+            return Ok(false);
         }
         let (now, base, ignore, want_host) = (self.now, self.base, self.ignore, self.want_host);
         self.base = self.tried.len();
@@ -193,13 +244,13 @@ impl<'a> Parser<'a> {
         };
         self.want_host = kind == Kind::Host;
         if !self.want_host {
-            self.tried.push(begin);
+            self.push(begin)?;
         }
         (self.now.len, self.now.state) = (0, state);
         self.ignore = false;
         self.deep += 1;
         let taken = self
-            .token()
+            .token()?
             .filter(|t| t.kind == kind)
             .map_or(0, |t| t.text.len());
         self.tried.truncate(self.base);
@@ -210,7 +261,21 @@ impl<'a> Parser<'a> {
             len: now.len + taken,
             ..now
         };
-        taken > 0
+        Ok(taken > 0)
+    }
+
+    fn push(&mut self, place: Place) -> Result<(), W::Stop> {
+        let (len, capacity) = (self.tried.len(), self.tried.capacity());
+        if len == capacity {
+            let more = (2 * capacity).max(16);
+            if more > MANY {
+                // Those there are move, so for a moment both are held.
+                self.watch.hold((capacity + more) * size_of::<Place>())?;
+            }
+            self.tried.reserve_exact(more - len);
+        }
+        self.tried.push(place);
+        Ok(())
     }
 
     /// The last place, unless it is not this token's.
@@ -223,16 +288,20 @@ impl<'a> Parser<'a> {
     }
 
     /// The first item from the nth that counts for a character.
-    fn item(&mut self, mut n: usize, b: Option<u8>) -> usize {
+    fn item(&mut self, mut n: usize, b: Option<u8>) -> Result<usize, W::Stop> {
         let items = ITEMS[self.now.state as usize];
         loop {
-            let holds = table::holds(items[n].test, b, self.ignore);
-            if holds.unwrap_or_else(|| match items[n].test {
-                Test::Host => self.takes(State::Base, Kind::Host),
-                Test::UrlPath => self.takes(State::URLPathFirst, Kind::UrlPath),
-                _ => std::mem::take(&mut self.want_host),
-            }) {
-                return n;
+            let test = items[n].test;
+            let holds = match table::holds(test, b, self.ignore) {
+                Some(holds) => holds,
+                None => match test {
+                    Test::Host => self.takes(State::Base, Kind::Host)?,
+                    Test::UrlPath => self.takes(State::URLPathFirst, Kind::UrlPath)?,
+                    _ => std::mem::take(&mut self.want_host),
+                },
+            };
+            if holds {
+                return Ok(n);
             }
             n += 1;
         }
@@ -264,13 +333,18 @@ impl<'a> Parser<'a> {
     }
 
     /// The next token.
-    fn token(&mut self) -> Option<Token<'a>> {
+    fn token(&mut self) -> Result<Option<Token<'a>>, W::Stop> {
         if self.now.at >= self.text.len() {
-            return None;
+            return Ok(None);
         }
         let begin = self.now.at;
         self.now.from = 0;
         loop {
+            self.turns -= 1;
+            if self.turns == 0 {
+                self.turns = TURNS;
+                self.watch.go_on()?;
+            }
             let b = self.text.as_bytes().get(self.now.at).copied();
             // How long the character is, before an item takes more than it.
             let step = b.map_or(0, char_len);
@@ -282,9 +356,9 @@ impl<'a> Parser<'a> {
                     self.now.len += step;
                     continue;
                 }
-                self.item(usize::from(go.item), b)
+                self.item(usize::from(go.item), b)?
             } else {
-                self.item(self.now.from, b)
+                self.item(usize::from(self.now.from), b)?
             };
             let item: Item = ITEMS[self.now.state as usize][n];
             self.special(item.special, begin);
@@ -294,19 +368,24 @@ impl<'a> Parser<'a> {
             }
             if item.does & POP != 0 {
                 // Each state that goes back was come to by a `PUSH`.
-                self.now = self.back()?;
+                let Some(before) = self.back() else {
+                    return Ok(None);
+                };
+                self.now = before;
             } else if item.does & PUSH != 0 {
-                self.tried.push(Place {
-                    from: n + 1,
+                self.push(Place {
+                    from: n as u8 + 1,
                     ..self.now
-                });
+                })?;
             } else if item.does & CLEAR != 0 {
                 self.back();
             } else if item.does & CLRALL != 0 {
                 self.tried.truncate(self.base);
             } else if item.does & MERGE != 0 {
                 // The character after is not asked what comes before the `PUSH`, as in Postgres.
-                let before = self.back()?;
+                let Some(before) = self.back() else {
+                    return Ok(None);
+                };
                 (self.now.state, self.now.from) = (before.state, before.from);
             }
             if item.does & (POP | MERGE) == 0 {
@@ -317,10 +396,10 @@ impl<'a> Parser<'a> {
             }
             if let Some(kind) = item.kind {
                 let text = &self.text[begin..begin + len];
-                return Some(Token { kind, text });
+                return Ok(Some(Token { kind, text }));
             }
             if item.does & RERUN == 0 && self.now.at >= self.text.len() {
-                return None;
+                return Ok(None);
             }
             if item.does & (RERUN | POP) == 0 {
                 self.now.at += step;
@@ -344,10 +423,15 @@ fn char_len(b: u8) -> usize {
 #[derive(Debug, Default)]
 pub struct Room(Vec<Place>);
 
-impl<'a> Iterator for Parser<'a> {
-    type Item = Token<'a>;
+impl<'a, W: Watch> Iterator for Parser<'a, W> {
+    type Item = Result<Token<'a>, W::Stop>;
 
-    fn next(&mut self) -> Option<Token<'a>> {
-        self.token()
+    /// After a stop there is no other token.
+    fn next(&mut self) -> Option<Self::Item> {
+        let token = self.token();
+        if token.is_err() {
+            self.now.at = self.text.len();
+        }
+        token.transpose()
     }
 }

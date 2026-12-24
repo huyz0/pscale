@@ -41,7 +41,7 @@ german greek hindi hungarian indonesian irish italian lithuanian nepali norwegia
 portuguese romanian russian serbian spanish swedish tamil turkish yiddish""".split()
 PIECES = [*"abzAEex019 .-_/@:;<>&#!?'\"\\=~+%$", *"""é 日 ा \u0301 \t \n www.a.com http:// <script>
 </script> <style </style &amp; &#x1F; &# <!-- --> <?xml 1.5 -12 +3.4e-5 10.2.3 foo-bar /usr/lib ../ ~/
-a@b.com :80 <br/> <!DOC wow-1a é1- \\x""".split(), "\t", "\n"]
+a@b.com :80 <br/> <!DOC wow-1a é1- \\x""".split(), *"\t\n\r\v\f\b\x01\x7f"]
 
 
 def psql(sql):
@@ -74,6 +74,8 @@ def tokens(count, seed=1):
         return "".join(r.choice(some) for _ in range(r.randint(1, r.choice([3, 6, 12, 30]))))
 
     texts = sorted({text() for _ in range(int(count))})
+    # Addresses in addresses, about as deep as the crate looks and deeper.
+    texts += [part * n + end for part in ("a1@", "e@1") for n in (199, 200, 201, 401) for end in ("", "x.com")]
     answer([[t] for t in texts], ["text"], """text, (select coalesce(string_agg(tokid || ' ' ||
         octet_length(token), ',' order by o), '') from ts_parse('default', text) with ordinality
         p(tokid, token, o))""")

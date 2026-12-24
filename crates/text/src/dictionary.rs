@@ -1,7 +1,7 @@
 //! Dictionaries, which make a word a lexeme or drop it, and configurations,
 //! which choose the dictionary for each kind of token.
 
-use crate::parser::{self, Kind, Parser, Token};
+use crate::parser::{self, Kind, Parser, Token, Watch};
 use crate::stem::Language;
 use std::sync::LazyLock;
 
@@ -170,8 +170,13 @@ impl Configuration {
     }
 
     /// Reads a text. A `room` that is used again saves allocations.
-    pub fn read<'a, 'r>(self, text: &'a str, room: &'r mut Room) -> Reader<'a, 'r> {
-        let parser = Parser::with(text, std::mem::take(&mut room.parser));
+    pub fn read<'a, 'r, W: Watch>(
+        self,
+        text: &'a str,
+        room: &'r mut Room,
+        watch: W,
+    ) -> Reader<'a, 'r, W> {
+        let parser = Parser::with(text, std::mem::take(&mut room.parser), watch);
         Reader {
             configuration: self,
             parser,
@@ -183,32 +188,34 @@ impl Configuration {
 /// The tokens of a text that have a dictionary, and what that makes of them.
 ///
 /// Postgres's parser takes time in the square of the length for some texts,
-/// and so does this one: whoever reads a long one asks between tokens whether
-/// it is still wanted.
+/// and so does this one, and memory in proportion to it for some: `W` is asked
+/// for both, within a token too.
 #[derive(Debug)]
-pub struct Reader<'a, 'r> {
+pub struct Reader<'a, 'r, W: Watch> {
     configuration: Configuration,
-    parser: Parser<'a>,
+    parser: Parser<'a, W>,
     room: &'r mut Room,
 }
 
-impl<'a> Reader<'a, '_> {
+impl<'a, W: Watch> Reader<'a, '_, W> {
     /// The next one.
-    pub fn read(&mut self) -> Option<(Token<'a>, Read<'_>)> {
+    pub fn read(&mut self) -> Result<Option<(Token<'a>, Read<'_>)>, W::Stop> {
         loop {
-            let token = self.parser.next()?;
+            let Some(token) = self.parser.next().transpose()? else {
+                return Ok(None);
+            };
             if token.text.len() > MAX_LEXEME {
-                return Some((token, Read::TooLong));
+                return Ok(Some((token, Read::TooLong)));
             }
             if let Some(dictionary) = self.configuration.dictionary(token.kind) {
                 let lexeme = dictionary.lexeme(token.text, &mut self.room.word);
-                return Some((token, lexeme.map_or(Read::Stop, Read::Lexeme)));
+                return Ok(Some((token, lexeme.map_or(Read::Stop, Read::Lexeme))));
             }
         }
     }
 }
 
-impl Drop for Reader<'_, '_> {
+impl<W: Watch> Drop for Reader<'_, '_, W> {
     fn drop(&mut self) {
         self.room.parser = self.parser.take_room();
     }

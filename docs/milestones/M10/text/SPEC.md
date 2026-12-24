@@ -24,7 +24,7 @@ FR-Q9, FR-I3 (its `tsvector` part), FR-I6, FR-I7, NFR-C4, NFR-L7, NFR-E1, OQ-63,
 ## Acceptance criteria
 
 - AC-100: the parser gives the tokens and kinds of Postgres 17's for recorded texts: each kind, broken ones, every script, and 10,000 random ones made of the bytes its states tell apart.
-- AC-101: each stemmer gives Postgres's lexeme for every word of Snowball's own vocabulary for its language, and each configuration Postgres's for recorded texts, stop words among them.
+- AC-101: each stemmer gives Postgres's lexeme for recorded words that reach each branch a search could reach, and by hand for every word of Snowball's own vocabulary for its language (not all of it may be in this repository); and each configuration Postgres's for recorded texts, stop words among them.
 - AC-102: input, output in both formats, limits, comparisons, casts, functions and operators of the types give what Postgres 17 gives, value or SQLSTATE and message, for recorded answers over valid, invalid, edge and random inputs.
 - AC-103: `tstypes.sql`, `tsearch.sql` and `tsdicts.sql` match through the server but for statements that need something from *Not here*, each listed with its reason.
 - AC-104: `CREATE INDEX ... USING gin | bm25`, `DROP INDEX` and their failures answer as Postgres's do, or `0A000`; what committed is built, followed, handed on and dropped as AC-84 has it for vectors.

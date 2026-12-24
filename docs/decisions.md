@@ -4159,7 +4159,7 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 ### OQ-93: how text search gets into SQL
 
 **Decision**
-- **Postgres's own analysis, in a crate of its own** (`pscale-text`): the default parser ported state by state, the dictionaries `simple` and Snowball's 28, the 29 configurations with their fixed OIDs. The index, `to_tsvector` without an index and `ts_headline` use the same code, so they agree.
+- **Postgres's own analysis, in a crate of its own** (`pscale-text`): the default parser ported state by state, the dictionaries `simple` and Snowball's 28, the 29 built-in configurations, under the OIDs that Postgres 17.12 gives them. The index, `to_tsvector` without an index and `ts_headline` use the same code, so they agree.
 - **The stemmers come out of Snowball's compiler,** at the commit Postgres 17 uses, which writes Rust. Its runtime copies the word at each change; ours changes it in place, so a word costs no allocation.
 - **Two ways to define an index:** `gin` over a `tsvector` column or `to_tsvector('config', column)`, and `bm25` over a text column with `text_config`. General indexes on expressions (FR-I1) are another matter: this form needs only a configuration's name beside the column.
 - **`gin` gives candidates.** Each row is read and checked, as Postgres does after a lossy bitmap, so weights and phrases across odd places need nothing of the index. `bm25` scores in the index.

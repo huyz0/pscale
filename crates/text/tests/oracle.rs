@@ -3,7 +3,7 @@
 //! of the same names and more cases.
 
 use pscale_text::dictionary::{Configuration, Dictionary, Read, Room};
-use pscale_text::parser::Parser;
+use pscale_text::parser::{Parser, Unwatched};
 use pscale_text::stem::Language;
 use std::collections::BTreeMap;
 
@@ -45,7 +45,11 @@ fn text(column: &str) -> String {
                 't' => '\t',
                 'n' => '\n',
                 'r' => '\r',
-                other => other,
+                'b' => '\x08',
+                'f' => '\x0c',
+                'v' => '\x0b',
+                '\\' => '\\',
+                other => panic!("\\{other}"),
             },
             c => c,
         });
@@ -58,7 +62,7 @@ fn tokens() {
     compare("tokens", include_str!("oracle/tokens.tsv"), |case| {
         let tokens = Parser::new(&case[0]);
         let tokens: Vec<_> = tokens
-            .map(|t| format!("{} {}", t.kind as u8, t.text.len()))
+            .map(|Ok(t)| format!("{} {}", t.kind as u8, t.text.len()))
             .collect();
         Some(tokens.join(","))
     });
@@ -90,8 +94,8 @@ fn lexemes() {
         let mut found = BTreeMap::<String, Vec<usize>>::new();
         let configuration = Configuration::named(&case[0]).unwrap();
         let mut room = Room::default();
-        let mut reader = configuration.read(&case[1], &mut room);
-        while let Some((_, read)) = reader.read() {
+        let mut reader = configuration.read(&case[1], &mut room, Unwatched);
+        while let Ok(Some((_, read))) = reader.read() {
             at += usize::from(read != Read::TooLong);
             if let Read::Lexeme(lexeme) = read {
                 found.entry(lexeme.to_owned()).or_default().push(at);
