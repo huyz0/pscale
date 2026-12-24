@@ -1,7 +1,7 @@
 [package]
 name = "pscale-text"
 version = "0.1.0"
-description = "Postgres 17's text search: its parser, its dictionaries and its configurations"
+description = "Postgres 17's full-text search: parser, dictionaries, tsvector, tsquery, ranking"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

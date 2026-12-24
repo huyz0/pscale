@@ -1,11 +1,14 @@
-//! Texts read by a configuration: the share of `to_tsvector` before it sorts.
-//! `PSCALE_TEXT_LOOP=<text>:<n>` reads one of them n times and exits, for an
+//! `to_tsvector` of texts, and queries of a vector.
+//! `PSCALE_TEXT_LOOP=<name>:<n>` does one of them n times and exits, for an
 //! instruction count: `scripts/text-vs-pg.sh` compares that with Postgres's.
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use pscale_text::dictionary::{Configuration, Read, Room};
-use pscale_text::parser::{Parser, Unwatched};
+use pscale_text::dictionary::{Configuration, Room};
+use pscale_text::parser::Unwatched;
+use pscale_text::query::{self, Query};
 use pscale_text::stem::Language;
+use pscale_text::vector::{Vector, build::Builder};
+use pscale_text::{rank, search};
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 use std::alloc::System;
 use std::hint::black_box;
@@ -18,48 +21,90 @@ const TEXTS: [(&str, &str); 2] = [
     ("mixed", include_str!("mixed.txt")),
 ];
 
-fn lexemes(configuration: Configuration, text: &str, room: &mut Room) -> usize {
-    let mut bytes = 0;
-    let mut reader = configuration.read(text, room, Unwatched);
-    while let Ok(Some((_, read))) = reader.read() {
-        if let Read::Lexeme(lexeme) = black_box(read) {
-            bytes += lexeme.len();
-        }
-    }
-    bytes
+/// What people ask of the first text, and what for.
+const QUERIES: [(&str, &str, Ask); 5] = [
+    ("word", "streets", Ask::Find),
+    ("words", WORDS, Ask::Find),
+    ("phrase", "narrow <-> brick <-> houses", Ask::Find),
+    ("rank", WORDS, Ask::Rank),
+    ("covers", WORDS, Ask::RankCovers),
+];
+const WORDS: &str = "streets & harbour & warehouses";
+
+#[derive(Clone, Copy)]
+enum Ask {
+    Find,
+    Rank,
+    RankCovers,
+}
+
+const ENGLISH: Configuration = Configuration::Of(Language::English);
+
+fn read(text: &str, builder: &mut Builder, out: &mut Vec<u8>) {
+    out.clear();
+    let Ok(()) = builder.read(ENGLISH, black_box(text), Unwatched);
+    builder.finish(out).unwrap();
+}
+
+fn ask(what: Ask, vector: &[u8], query: &[u8]) -> f32 {
+    let (vector, query) = black_box((Vector::new(vector), Query::new(query)));
+    let Ok(rank) = match what {
+        Ask::Find => Ok(f32::from(u8::from(search::finds(vector, query)))),
+        Ask::Rank => rank::rank(rank::WEIGHTS, vector, query, 0, Unwatched),
+        Ask::RankCovers => rank::rank_covers(rank::WEIGHTS, vector, query, 0, Unwatched),
+    };
+    rank
+}
+
+fn asked(text: &str) -> Vec<u8> {
+    let mut query = vec![];
+    let room = &mut Room::default();
+    query::read_with(ENGLISH, text, room, Unwatched, &mut query).unwrap();
+    query
+}
+
+fn allocations(run: impl FnOnce()) -> usize {
+    let region = Region::new(ALLOC);
+    run();
+    region.change().allocations
 }
 
 fn texts(c: &mut Criterion) {
-    let english = Configuration::Of(Language::English);
-    let room = &mut Room::default();
+    let (builder, out) = (&mut Builder::default(), &mut vec![]);
+    let mut vector = vec![];
+    read(TEXTS[0].1, builder, &mut vector);
     if let Ok(spec) = std::env::var("PSCALE_TEXT_LOOP") {
         let (name, n) = spec.split_once(':').unwrap();
-        let (_, text) = TEXTS.iter().find(|t| t.0 == name).unwrap();
-        for _ in 0..n.parse().unwrap() {
-            lexemes(english, text, room);
+        let n: usize = n.parse().unwrap();
+        if let Some((_, text)) = TEXTS.iter().find(|t| t.0 == name) {
+            (0..n).for_each(|_| read(text, builder, out));
+        }
+        if let Some((_, query, what)) = QUERIES.iter().find(|q| q.0 == name) {
+            let query = asked(query);
+            (0..n).for_each(|_| assert!(black_box(ask(*what, &vector, &query)) > 0.0));
         }
         return;
     }
+    let mut group = c.benchmark_group("text");
     for (name, text) in TEXTS {
-        lexemes(english, text, room);
-        let region = Region::new(ALLOC);
-        lexemes(english, text, room);
-        assert_eq!(
-            region.change().allocations,
-            0,
-            "a text that is read allocates nothing"
-        );
-
-        let mut group = c.benchmark_group(name);
+        read(text, builder, out);
+        // A text that is read allocates nothing.
+        assert_eq!(allocations(|| read(text, builder, out)), 0);
         group.throughput(Throughput::Bytes(text.len() as u64));
-        group.bench_function("tokens", |b| {
-            b.iter(|| Parser::new(black_box(text)).count())
-        });
-        group.bench_function("lexemes", |b| {
-            b.iter(|| lexemes(english, black_box(text), room))
-        });
-        group.finish();
+        group.bench_function(name, |b| b.iter(|| read(text, builder, out)));
     }
+    group.finish();
+    let mut group = c.benchmark_group("query");
+    for (name, query, what) in QUERIES {
+        let query = asked(query);
+        // Only what the ranking keeps for a query, however long the text.
+        let most = if let Ask::Find = what { 1 } else { 20 };
+        let run = || assert!(black_box(ask(what, &vector, &query)) > 0.0);
+        let needed = allocations(run);
+        assert!(needed <= most, "{name} allocates {needed} times");
+        group.bench_function(name, |b| b.iter(|| ask(what, &vector, &query)));
+    }
+    group.finish();
 }
 
 criterion_group!(benches, texts);

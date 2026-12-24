@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # portable: no
-# Compares reading a text with the configuration `english` with Postgres 17, in instructions per
-# text under callgrind (AC-109 of docs/milestones/M10/text/SPEC.md).
+# Compares text search functions with Postgres 17, in instructions per call under callgrind
+# (AC-109 of docs/milestones/M10/text/SPEC.md).
 #
 # Workload: the two texts of crates/text/benches, of about 1.4 kB of prose and 0.9 kB of logs,
 # markup, code and several languages.
-#   pscale   crates/text/benches/text.rs: tokens, stop words and stems.
-#   Postgres `postgres --single`: the function `parsetext`, which does the same, and all of
-#            `to_tsvector_byid`, which also sorts what it found into a tsvector.
-# pscale is counted as the difference of two runs, so that start-up cancels out.
+#   english, mixed   to_tsvector('english', text); at most half of Postgres's.
+#   word, words, phrase, rank, covers
+#                    a query and the first text's vector: @@ with one word, three words, a phrase;
+#                    ts_rank and ts_rank_cd of the three words; at most Postgres's.
+# pscale is crates/text/benches/text.rs, counted as the difference of two runs, so that start-up
+# cancels out. Postgres is `postgres --single`, the function that SQL calls and what it calls.
 #
-#   scripts/text-vs-pg.sh        exits 1 if pscale needs more than half of parsetext's
+#   scripts/text-vs-pg.sh        exits 1 if one takes more than that
 #
 # Needs valgrind and Postgres 17 at $PG17 (default /opt/pg17, scripts/pg17-build.sh). As
 # root it runs Postgres as the unprivileged user `pgo`.
@@ -51,29 +53,61 @@ for l in sys.stdin:
     if m.get("reason") == "compiler-artifact" and m["target"]["name"] == "text" and m.get("executable"):
         print(m["executable"])')"
 
-ok=0
-for text in english mixed; do
-  python3 - "crates/text/benches/$text.txt" "$N" >"$tmp/run.sql" <<'PY'
+sql() { # name
+  python3 - "$1" "$N" <<'PY'
 import sys
-# In single-user mode a statement ends with its line, and \x0a stands for a line's end.
-text = open(sys.argv[1]).read().replace("\\", "\\\\").replace("'", "''").replace("\n", "\\n")
-print(f"SELECT count(to_tsvector('english', E'{text}' || left(i::text, 0))) FROM generate_series(1, {sys.argv[2]}) i;")
+name, n = sys.argv[1:]
+def text(name):
+    # In single-user mode a statement ends with its line, and \x0a stands for a line's end.
+    text = open(f"crates/text/benches/{name}.txt").read()
+    return text.replace("\\", "\\\\").replace("'", "''").replace("\n", "\\n")
+WORDS = "streets & harbour & warehouses"
+QUERIES = {"word": ("streets", "v @@ q"), "words": (WORDS, "v @@ q"),
+           "phrase": ("narrow <-> brick <-> houses", "v @@ q"),
+           "rank": (WORDS, "ts_rank(v, q)"), "covers": (WORDS, "ts_rank_cd(v, q)")}
+if name in QUERIES:
+    query, call = QUERIES[name]
+    print(f"WITH d AS MATERIALIZED (SELECT to_tsvector('english', E'{text('english')}') v, "
+          f"to_tsquery('english', '{query}') q) SELECT count({call}) FROM d, generate_series(1, {n})")
+else:
+    print(f"SELECT count(to_tsvector('english', E'{text(name)}' || left(i::text, 0))) "
+          f"FROM generate_series(1, {n}) i")
 PY
-  "${run[@]}" "valgrind --tool=callgrind --callgrind-out-file=$tmp/pg.cg \
-    $PG17/bin/postgres --single -D $tmp/data postgres <$tmp/run.sql >/dev/null 2>$tmp/pg.err" ||
-    { cat "$tmp/pg.err" >&2; exit 2; }
-  if grep -q ERROR "$tmp/pg.err"; then grep -m3 ERROR "$tmp/pg.err" >&2; exit 2; fi
-  read -r parse < <(incl "$tmp/pg.cg" parsetext)
-  read -r whole < <(incl "$tmp/pg.cg" to_tsvector_byid)
-  # Criterion starts processes that end first: the last count is the reader's.
+}
+
+compare() { # name, the function in Postgres, how many times ours has to fit into it
+  "${run[@]}" "valgrind --tool=callgrind --callgrind-out-file=$tmp/$1.cg \
+    $PG17/bin/postgres --single -D $tmp/data-$1 postgres <$tmp/$1.sql >/dev/null 2>$tmp/$1.err" ||
+    { cat "$tmp/$1.err" >&2; return 2; }
+  if grep -q ERROR "$tmp/$1.err"; then grep -m3 ERROR "$tmp/$1.err" >&2; return 2; fi
+  local pg ps n
+  pg=$(incl "$tmp/$1.cg" "$2")
+  # Criterion starts processes that end first: the last count is the loop's.
   for n in 100 300; do
-    PSCALE_TEXT_LOOP=$text:$n valgrind --tool=callgrind --callgrind-out-file="$tmp/ps$n.cg" \
-      "$bin" --bench 2>&1 >/dev/null | sed -n 's/.*Collected : //p' | tail -1 >"$tmp/ps$n"
+    PSCALE_TEXT_LOOP=$1:$n valgrind --tool=callgrind --callgrind-out-file="$tmp/$1.$n.cg" \
+      "$bin" --bench 2>&1 >/dev/null | sed -n 's/.*Collected : //p' | tail -1 >"$tmp/$1.$n"
   done
-  [ "$parse" -gt 0 ] || { echo "text-vs-pg.sh: parsetext was not found" >&2; exit 2; }
-  ps=$(( ($(cat "$tmp/ps300") - $(cat "$tmp/ps100")) / 200 ))
-  printf '%-8s postgres 17: %d (to_tsvector %d)  pscale: %d  ratio %s\n' "$text" $(( parse / N )) \
-    $(( whole / N )) "$ps" "$(awk "BEGIN{printf \"%.2f\", $parse / $N / $ps}")"
-  [ $(( ps * 2 )) -le $(( parse / N )) ] || ok=1
+  [ "$pg" -gt 0 ] || { echo "text-vs-pg.sh: $2 was not found" >&2; return 2; }
+  ps=$(( ($(cat "$tmp/$1.300") - $(cat "$tmp/$1.100")) / 200 ))
+  printf '%-8s postgres 17: %d  pscale: %d  ratio %s\n' "$1" $(( pg / N )) "$ps" \
+    "$(awk "BEGIN{printf \"%.2f\", $pg / $N / $ps}")"
+  [ $(( ps * $3 )) -le $(( pg / N )) ]
+}
+
+# Postgres runs one server for each data directory, so that these go side by side.
+names=(english mixed word words phrase rank covers)
+functions=(to_tsvector_byid to_tsvector_byid ts_match_vq ts_match_vq ts_match_vq ts_rank_tt ts_rankcd_tt)
+times=(2 2 1 1 1 1 1)
+jobs=()
+for i in "${!names[@]}"; do
+  sql "${names[i]}" >"$tmp/${names[i]}.sql"
+  "${run[@]}" "cp -r $tmp/data $tmp/data-${names[i]}"
+  compare "${names[i]}" "${functions[i]}" "${times[i]}" &
+  jobs+=($!)
+  [ $(( i % 3 )) -lt 2 ] || wait "${jobs[@]}" || true
 done
-exit $ok
+worst=0
+for job in "${jobs[@]}"; do
+  wait "$job" || { code=$?; [ "$code" -le "$worst" ] || worst=$code; }
+done
+exit $worst

@@ -1,5 +1,16 @@
 //! Postgres 17's text search: how a text is cut into tokens and these become lexemes.
 
 pub mod dictionary;
+mod message;
 pub mod parser;
+mod qsort;
+pub mod query;
+pub mod rank;
+mod refused;
+pub mod search;
+mod stack;
 pub mod stem;
+pub mod vector;
+
+pub use message::Message;
+pub use refused::Refused;
