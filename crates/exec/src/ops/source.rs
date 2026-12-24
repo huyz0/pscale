@@ -27,6 +27,12 @@ pub trait RowCursor {
         Ok(false)
     }
 
+    /// Whether it gives more than `rows` rows, if it can tell without looking them up, else false; asked
+    /// before the first row, of a cursor that is not asked for [`RowCursor::covers`].
+    fn has_more(&mut self, _rows: usize) -> Result<bool> {
+        Ok(false)
+    }
+
     /// Whether it gives its rows without looking them up, by `index` of `table` alone, as the reader reads
     /// no columns but the `wanted` ones, a flag each: all others are null then. Asked before the first
     /// row, of a cursor over what that index finds.

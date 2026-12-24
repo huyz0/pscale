@@ -132,6 +132,10 @@ impl RowCursor for Gets {
         self.finds_many()
     }
 
+    fn has_more(&mut self, rows: usize) -> Result<bool> {
+        Ok(self.keys.left().len() > rows)
+    }
+
     fn turn(&mut self) -> Result<()> {
         self.keys.turn();
         Ok(())
@@ -145,6 +149,8 @@ impl RowCursor for Gets {
 /// The most entries taken before their rows are read, and about the bytes of those rows' keys.
 const RUN: usize = 2_048;
 const RUN_BYTES: usize = 64 << 10;
+/// About the bytes of keys taken to learn whether there are more rows than some.
+const AHEAD_BYTES: usize = 256 << 10;
 
 /// The rows that a range of index entries stands for.
 pub(super) struct Indexed {
@@ -296,6 +302,11 @@ impl RowCursor for Indexed {
 
     fn is_broad(&mut self) -> Result<bool> {
         self.finds_many()
+    }
+
+    fn has_more(&mut self, rows: usize) -> Result<bool> {
+        self.gather(rows + 1, AHEAD_BYTES)?;
+        Ok(self.ends.len() > rows)
     }
 
     fn covers(&mut self, table: &TableRef, index: &IndexRef, wanted: &[bool]) -> bool {

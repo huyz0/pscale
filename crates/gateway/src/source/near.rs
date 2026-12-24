@@ -5,6 +5,7 @@ use std::ops::ControlFlow;
 use std::pin::pin;
 use std::sync::Arc;
 
+use pscale_catalog::key;
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::Reservation;
 use pscale_exec::plan::{Measure, NearRef, TableRef};
@@ -37,8 +38,8 @@ const SHARE: usize = 4;
 const MOST: usize = 20_000;
 const MOST_BYTES: usize = 64 << 20;
 
-/// What the key of a row that is found takes, here and there, and what a candidate does, about.
-const KEY: usize = 160;
+/// What a row that is found takes besides its key, and what a candidate does, about.
+const HIT: usize = 64;
 const CANDIDATE: usize = 16;
 
 /// The keys of the `rows` rows of `table` whose column is nearest to `query`, and the memory they take. None if the index does not
@@ -70,8 +71,10 @@ pub(super) fn nearest(
     if rows > MOST || depth > of.depth.max(MOST_BYTES / (4 * usize::from(vectors.dims))) {
         return Ok(None);
     }
+    // Before the search nobody knows how long the keys are, only how long they may be.
     let mut held = of.budget.reservation();
-    if held.grow(rows * KEY + depth * CANDIDATE).is_err() {
+    let key = longest(table);
+    if held.grow(rows * (HIT + key) + depth * CANDIDATE).is_err() {
         return Ok(None);
     }
     let range = about::rows_of(of.db, table.id as u32);
@@ -108,12 +111,30 @@ pub(super) fn nearest(
     }
     match found {
         Ok(Some(keys)) => {
+            // Twice: as they were found, and one after the other.
+            let bytes: usize = keys.iter().map(Vec::len).sum();
+            if held.resize(rows * HIT + 2 * bytes).is_err() {
+                return Ok(None);
+            }
             let keys = Keys::whole(keys.iter().map(Vec::as_slice))?;
+            held.resize(rows * HIT + bytes)?;
             Ok(Some((keys, held)))
         }
         // To say why is for `pscale_index_status`.
         Ok(None) | Err(_) => Ok(None),
     }
+}
+
+/// How long a row's key in `table` may be.
+fn longest(table: &TableRef) -> usize {
+    let one = |&c: &usize| match table.columns.get(c)?.ty.kind {
+        TypeKind::Int2 | TypeKind::Int4 | TypeKind::Int8 => Some(9),
+        TypeKind::Date | TypeKind::Timestamp | TypeKind::TimestampTz => Some(9),
+        TypeKind::Uuid => Some(17),
+        _ => None,
+    };
+    let columns: Option<usize> = table.primary_key.iter().map(one).sum();
+    columns.map_or(key::MAX, |n| key::PREFIX + n)
 }
 
 /// The transaction's own writes to a table, on their way to a search.

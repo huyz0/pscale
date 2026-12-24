@@ -158,6 +158,38 @@ fn own_rows_without_memory_for_them_are_scanned_with_the_others() {
     std::fs::remove_dir_all(&data).unwrap();
 }
 
+/// Long keys are counted: a search for many of them has no memory where one for a few has.
+#[test]
+fn long_keys_count_against_the_query() {
+    let data = directory("nearest-keys");
+    let mut of = config(&data, Some(&store()));
+    of.cache.memory = 1 << 30;
+    of.sql.query_memory = 4 << 20;
+    let running = start_as(of);
+    let mut c = login(&running);
+    done(
+        &mut c,
+        "create table t (id text primary key, n int, v vector(2))",
+    );
+    done(
+        &mut c,
+        "insert into t select repeat('k', 1000) || i, i, ('[' || i || ',0]')::vector from generate_series(0, 9999) i",
+    );
+    done(&mut c, "create index i on t using hnsw (v vector_l2_ops)");
+    until(&mut c, "i", "ready");
+    let near = |rows: u32| {
+        format!(
+            "select n from t where 10 / (n - 9000) is not null order by v <-> '[7.2,0]' limit {rows}"
+        )
+    };
+    assert_eq!(ask(&mut c, &near(2)).unwrap(), ["7", "8"]);
+    assert_eq!(ask(&mut c, &near(300)).unwrap().len(), 300);
+    assert!(ask(&mut c, &near(1000)).unwrap_err().contains("22012"));
+    drop(c);
+    stop(running);
+    std::fs::remove_dir_all(&data).unwrap();
+}
+
 /// What another index finds is read by that if it is little: only then do two serializable
 /// transactions that read and write different rows not meet.
 #[test]

@@ -92,11 +92,14 @@ fn a_search_ends_soon_when_it_is_to_end() {
     let begun = Instant::now();
     ask(&mut c, RARE).unwrap();
     println!("few pass: {:?}", begun.elapsed());
-    for after in (1..12).map(|i| i * 20) {
-        let took = ended(&mut c, RARE, after, after % 40 == 0);
+    let mut stopped = 0;
+    for after in 1..=24 {
+        let took = ended(&mut c, RARE, after, after % 2 == 0);
+        stopped += u32::from(took.is_some());
         println!("few pass, after {after} ms: {took:?}");
         worst = worst.max(took.unwrap_or_default());
     }
+    assert!(stopped > 0, "each was done before");
     let mut next = 20_000;
     const COMMIT: usize = (64 << 20) / (4 * DIMS);
     for (what, commits) in [("one commit", 1), ("many commits", 64), ("opening", 0)] {

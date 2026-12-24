@@ -24,8 +24,8 @@ type Cursor = Box<dyn RowCursor + Send>;
 /// How much larger each round may be than the one before.
 const LEAP: usize = 16;
 
-/// To look up so many rows that the conditions allow, and sort them, takes no longer than a search
-/// and the lookups of what it finds, about.
+/// So many rows that the conditions allow are looked up and sorted. That takes about as long as a
+/// search and the lookups of what it finds, and is exact.
 const FEW: usize = 1_024;
 
 /// [`PhysicalPlan::Nearest`].
@@ -246,19 +246,24 @@ impl<'a> First<'a> {
         First { of, had_more }
     }
 
-    fn some(&self, mut rows: Cursor) -> Cursor {
+    fn some(&self, mut rows: Cursor) -> Result<Cursor> {
         rows.expect(FEW + 1);
-        Box::new(FirstRows {
+        // Then none of them is of use.
+        let left = match rows.has_more(FEW)? {
+            true => 0,
+            false => FEW,
+        };
+        Ok(Box::new(FirstRows {
             rows,
-            left: FEW,
+            left,
             had_more: Arc::clone(&self.had_more),
-        })
+        }))
     }
 }
 
 impl TableSource for First<'_> {
     fn scan(&self, table: &TableRef) -> Result<Cursor> {
-        Ok(self.some(self.of.scan(table)?))
+        self.some(self.of.scan(table)?)
     }
 
     fn get(&self, table: &TableRef, key: &[Datum], row: &mut Vec<u8>) -> Result<bool> {
@@ -272,15 +277,16 @@ impl TableSource for First<'_> {
         lo: Option<KeyEnd<'_>>,
         hi: Option<KeyEnd<'_>>,
     ) -> Result<Cursor> {
-        Ok(self.some(self.of.range(table, index, lo, hi)?))
+        self.some(self.of.range(table, index, lo, hi)?)
     }
 
     fn probe(&self, table: &TableRef, index: &IndexRef, keys: &[Vec<Datum>]) -> Result<Cursor> {
-        Ok(self.some(self.of.probe(table, index, keys)?))
+        self.some(self.of.probe(table, index, keys)?)
     }
 }
 
-/// The first rows of a cursor. It is not asked whether the table is better scanned: they are few.
+/// The first rows of a cursor. It is not asked whether the table is better scanned, as they are few, nor
+/// whether an index has all of them: no ordered index has vectors.
 struct FirstRows {
     rows: Cursor,
     left: usize,
@@ -304,10 +310,6 @@ impl RowCursor for FirstRows {
 
     fn turn(&mut self) -> Result<()> {
         self.rows.turn()
-    }
-
-    fn covers(&mut self, table: &TableRef, index: &IndexRef, wanted: &[bool]) -> bool {
-        self.rows.covers(table, index, wanted)
     }
 }
 

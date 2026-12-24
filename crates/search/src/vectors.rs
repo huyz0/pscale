@@ -106,10 +106,15 @@ pub fn nearest(
         };
         // The clusters that a segment was calibrated for hold the nearest few. For more rows, some of
         // which are farther away than others that these clusters have, also as many as hold several
-        // times the rows wanted: of the two the one that found the nearer rows read more.
+        // times the rows wanted: of the two the one that found the nearer rows read more. Where many
+        // rows were deleted lately, more again.
         let mut hits = find(0)?;
-        if near.rows > CALIBRATED || hits.len() < near.rows {
-            let more = find(8 + near.rows * SPARE / CLUSTER as usize)?;
+        for spare in [SPARE, 8 * SPARE] {
+            let enough = hits.len() == near.rows;
+            if enough && (near.rows <= CALIBRATED || spare > SPARE) {
+                break;
+            }
+            let more = find(spare + near.rows * spare / CLUSTER as usize)?;
             let last = |hits: &[Hit]| hits.last().map_or(f32::NEG_INFINITY, |h| h.score);
             if (more.len(), last(&more)) > (hits.len(), last(&hits)) {
                 hits = more;

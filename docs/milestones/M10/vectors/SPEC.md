@@ -107,4 +107,4 @@ FR-I4, FR-I7, FR-E3, FR-I6 (the index's way into SQL), NFR-C4, NFR-L7, NFR-E1, O
 - M10.22: `CREATE INDEX ... USING`, `DROP INDEX`, the catalog's method, pgvector's files (AC-81, AC-83).
 - M10.23: definitions in the set and from sessions, the service in the node, catching up in pieces, `pscale_index_status` (AC-84, AC-89, AC-94).
 - M10.24: the plan node, own rows, the fallback (AC-85, AC-87, AC-88, AC-90).
-- M10.25: recall, measurements, mutation testing, `VERIFIED.md` (AC-86, AC-92, AC-93).
+- M10.25: a statement scans, and does not wait, while an index that needs seconds to open does so (AC-62's miss, seen from SQL); `ivfflat.probes`; recall, measurements, mutation testing, `VERIFIED.md` (AC-86, AC-92, AC-93).
