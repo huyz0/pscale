@@ -1697,3 +1697,5 @@ select union select
 select from t union all select from u
 --# describe
 select from t intersect select from u
+--# describe
+select v::varchar, n::numeric from (select 'x'::varchar(5) v, 1::numeric(6, 2) n) s

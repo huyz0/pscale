@@ -7,7 +7,7 @@ use super::dml::strip_slots;
 use super::{Binder, Clause, Scope, Settings, inner, location};
 use crate::catalog::{Catalog, ColumnDef, TableDef};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{BoolTest, CastKind, ColId, Expr, Value};
+use crate::ir::{BoolTest, CastKind, ColId, Expr, Form, Value};
 use crate::pgcat::pg;
 use crate::types::{INT4, Oid, SqlType};
 
@@ -28,7 +28,7 @@ pub(crate) fn bind_check(
 }
 
 /// The expression that `text`, kept in the catalog, is.
-pub(super) fn stored(text: &str, of: &str) -> SqlResult<Node> {
+pub(crate) fn stored(text: &str, of: &str) -> SqlResult<Node> {
     let bad = |e: &str| SqlError::internal(&format!("bad expression of {of}: {e}"));
     let parsed = crate::ffi::parse(&format!("SELECT {text}"), true).map_err(|e| bad(&e.message))?;
     let select = parsed.stmts.first().and_then(|s| s.stmt.as_deref());
@@ -158,6 +158,7 @@ impl Binder<'_> {
             whens,
             otherwise: None,
             ty,
+            form: Form::Plain,
         }))
     }
 }

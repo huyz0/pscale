@@ -6,7 +6,7 @@ use pg_query::protobuf::{CaseExpr, Node};
 
 use super::{Binder, inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::Expr;
+use crate::ir::{Expr, Form};
 use crate::resolve::{self, Ctx};
 use crate::types::{Oid, SqlType, UNKNOWN, type_name};
 
@@ -84,6 +84,10 @@ impl Binder<'_> {
             }
             None => None,
         };
+        let form = match operand {
+            Some(_) => Form::Simple,
+            None => Form::Plain,
+        };
         let operand = match operand {
             Some(op) if op.draws() => Some(once(&mut conds)?),
             _ => None,
@@ -112,6 +116,7 @@ impl Binder<'_> {
             whens: conds.into_iter().zip(coerced).collect(),
             otherwise,
             ty,
+            form,
         })
     }
 
@@ -212,6 +217,7 @@ impl Binder<'_> {
                 arg: Box::new(e),
                 ty,
                 kind: crate::ir::CastKind::Relabel,
+                form: Form::Plain,
             };
         }
         // Messages name a merged column by the input column it reads, as Postgres finds that

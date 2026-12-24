@@ -7,6 +7,7 @@ use pscale_exec::expr::{AggFunc, BinaryOp, Expr as X, Func, Ordered, UnaryOp};
 use pscale_exec::plan::SortKey as XSort;
 use pscale_exec::types::{Datum, SqlType as XType, TypeKind};
 
+use super::interval::{interval_literal, read_interval};
 use super::operator::{binary_op, function_of, op_row, unsupported_func, unsupported_op};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{AggCall, BoolTest, CastKind, ColId, Expr, SortKey, Value};
@@ -72,7 +73,9 @@ impl Lowerer<'_> {
                 index: *n,
                 ty: ty(*t)?,
             },
-            Expr::Cast { arg, ty: t, kind } => {
+            Expr::Cast {
+                arg, ty: t, kind, ..
+            } => {
                 if let Some(text) = interval_literal(e) {
                     return read_interval(self.expr(text)?, *t);
                 }
@@ -88,7 +91,9 @@ impl Lowerer<'_> {
             }
             Expr::Op { oid, args, ty: t } => self.op(*oid, args, *t)?,
             Expr::Array { form, args, ty: t } => self.array(form, args, *t)?,
-            Expr::Func { oid, args, ty: t } => self.func(*oid, args, *t)?,
+            Expr::Func {
+                oid, args, ty: t, ..
+            } => self.func(*oid, args, *t)?,
             Expr::And(args) => X::And(self.list(args)?),
             Expr::Or(args) => X::Or(self.list(args)?),
             Expr::Not(a) => self.expr(a)?.unary(UnaryOp::Not),
@@ -357,37 +362,6 @@ pub(crate) fn agg_func(a: &AggCall) -> SqlResult<AggFunc> {
 /// Whether `e`, the direct argument of `f`, is an array of what `f` takes.
 fn takes_each(f: Ordered, e: &Expr) -> bool {
     !f.is_rank() && types::element_type(e.ty().oid).is_some()
-}
-
-/// The string of `e`, if `e` is an interval literal of a type with fields or a precision.
-pub(crate) fn interval_literal(e: &Expr) -> Option<&Expr> {
-    match e {
-        Expr::Cast { arg, ty: t, .. } if t.oid == types::INTERVAL && t.typmod >= 0 => {
-            match &**arg {
-                Expr::Cast { arg, ty, .. }
-                    if (ty.oid, arg.ty().oid) == (types::INTERVAL, types::UNKNOWN) =>
-                {
-                    Some(arg)
-                }
-                _ => None,
-            }
-        }
-        _ => None,
-    }
-}
-
-/// `text` read as an interval literal of type `t`, whose fields say what a number without a unit
-/// counts.
-pub(crate) fn read_interval(text: X, t: SqlType) -> SqlResult<X> {
-    let typmod = X::Literal {
-        value: Datum::Int4(t.typmod),
-        ty: XType::of(TypeKind::Int4),
-    };
-    let read = X::Func {
-        func: Func::interval_literal(),
-        args: vec![text.cast(XType::TEXT), typmod],
-    };
-    Ok(read.cast(ty(t)?))
 }
 
 /// The kind both operands of an operator are compared in, `left` being the first: the

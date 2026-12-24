@@ -9,7 +9,7 @@ use pscale_exec::scalar::bits;
 
 use super::{Binder, inner, last_name, location, qualifier, string};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{BoolTest, Expr, Value};
+use crate::ir::{BoolTest, Expr, Form, Value};
 use crate::plan::from_exec;
 use crate::resolve::Ctx;
 use crate::types::{self, BOOL, INT4, INT8, NUMERIC, SqlType, UNKNOWN, type_name};
@@ -81,17 +81,8 @@ impl Binder<'_> {
             N::TypeCast(t) => self.type_cast(t),
             N::FuncCall(f) => self.func_call(f),
             N::NullTest(t) => {
-                let arg = self.expr(t.arg.as_deref().unwrap_or(&Node::default()))?;
-                // transformNullTest does not coerce, so an unknown parameter stays undetermined.
-                let arg = if self.leave_untyped(&arg) {
-                    arg
-                } else {
-                    self.resolve_unknown_as_text(arg)
-                };
-                Ok(Expr::IsNull {
-                    arg: Box::new(arg),
-                    negated: t.nulltesttype == NullTestType::IsNotNull as i32,
-                })
+                let negated = t.nulltesttype == NullTestType::IsNotNull as i32;
+                self.null_test(t.arg.as_deref().unwrap_or(&Node::default()), negated)
             }
             N::BooleanTest(t) => {
                 let (test, what) = match BoolTestType::try_from(t.booltesttype) {
@@ -245,6 +236,7 @@ impl Binder<'_> {
                 arg: Box::new(other),
                 ty: SqlType::new(types::TEXT),
                 kind: crate::ir::CastKind::Io,
+                form: Form::Plain,
             },
         }
     }

@@ -5,7 +5,7 @@ use pg_query::protobuf::{AArrayExpr, AExpr, AIndices, AIndirection, Node};
 
 use super::{Binder, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{AggCall, ArrayForm, Bounds, Expr, Rel, SubqueryKind, Value};
+use crate::ir::{AggCall, ArrayForm, Bounds, Expr, Form, Rel, SubqueryKind, Value};
 use crate::resolve::{self, Ctx, can_coerce};
 use crate::types::{
     self, BOOL, INT2VECTOR, INT4, JSONB, OIDVECTOR, Oid, SqlType, TEXT, UNKNOWN, element_type,
@@ -207,6 +207,7 @@ impl Binder<'_> {
                 oid: JSONB_EXTRACT_PATH,
                 args,
                 ty: array,
+                form: Form::Subscript,
             });
         }
         let element = self.element_of(array, loc)?;
@@ -303,8 +304,10 @@ impl Binder<'_> {
                 true => self.coerce_implicit(e, SqlType::new(INT4), location(n))?,
                 false => e,
             };
+            let given = e.ty().oid == TEXT;
             let e = self.coerce(e, text, Ctx::Explicit, location(n))?;
-            path.push(e.ok_or_else(|| SqlError::internal("a subscript is no text"))?);
+            let e = e.ok_or_else(|| SqlError::internal("a subscript is no text"))?;
+            path.push(if given { e } else { e.written(Form::Plain) });
         }
         let path = Expr::Array {
             form: ArrayForm::Build { nested: false },

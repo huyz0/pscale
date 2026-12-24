@@ -7,7 +7,8 @@ use pscale_exec::scalar::eval::{Env, eval_row};
 use pscale_exec::types::{Datum, SqlType as XType};
 
 use super::generic::for_each_rel_expr;
-use super::lower::{from_exec, interval_literal, literal, read_interval, ty};
+use super::interval::{interval_literal, read_interval};
+use super::lower::{from_exec, literal, ty};
 use crate::error::{SqlResult, char_position};
 use crate::ir::{CastKind, Expr, Value};
 use crate::types::{INTERVAL, Oid, SqlType, UNKNOWN};
@@ -87,6 +88,7 @@ pub(super) fn slot_to_param(
             arg,
             ty,
             kind: CastKind::Io,
+            ..
         } if arg.ty().oid == UNKNOWN => (&**arg, *ty),
         e => (e, e.ty()),
     };

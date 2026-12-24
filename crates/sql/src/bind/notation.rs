@@ -6,7 +6,7 @@ use pg_query::protobuf::{Node, SqlValueFunction, SqlValueFunctionOp as Op};
 
 use super::{Binder, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{Expr, Value};
+use crate::ir::{Expr, Form, Value};
 use crate::pgcat::ProcRow;
 use crate::resolve::Ctx;
 use crate::types::{DATE, SqlType, TIME, TIMESTAMP, TIMESTAMPTZ, TIMETZ, UNKNOWN};
@@ -56,18 +56,38 @@ impl Binder<'_> {
     /// `transformSQLValueFunction`: of the time, what the transaction's start is in the session's
     /// zone; of who asks, the function that tells it.
     pub(super) fn value_function(&mut self, f: &SqlValueFunction) -> SqlResult<Expr> {
-        let ty = match Op::try_from(f.op) {
+        let op = Op::try_from(f.op);
+        let word = Form::Keyword(match op {
+            Ok(Op::SvfopCurrentDate) => "CURRENT_DATE",
+            Ok(Op::SvfopCurrentTime | Op::SvfopCurrentTimeN) => "CURRENT_TIME",
+            Ok(Op::SvfopCurrentTimestamp | Op::SvfopCurrentTimestampN) => "CURRENT_TIMESTAMP",
+            Ok(Op::SvfopLocaltime | Op::SvfopLocaltimeN) => "LOCALTIME",
+            Ok(Op::SvfopLocaltimestamp | Op::SvfopLocaltimestampN) => "LOCALTIMESTAMP",
+            Ok(Op::SvfopCurrentRole) => "CURRENT_ROLE",
+            Ok(Op::SvfopCurrentUser) => "CURRENT_USER",
+            Ok(Op::SvfopUser) => "USER",
+            Ok(Op::SvfopSessionUser) => "SESSION_USER",
+            Ok(Op::SvfopCurrentCatalog) => "CURRENT_CATALOG",
+            _ => "CURRENT_SCHEMA",
+        });
+        let ty = match op {
             Ok(Op::SvfopCurrentDate) => DATE,
             Ok(Op::SvfopCurrentTime | Op::SvfopCurrentTimeN) => TIMETZ,
             Ok(Op::SvfopCurrentTimestamp | Op::SvfopCurrentTimestampN) => TIMESTAMPTZ,
             Ok(Op::SvfopLocaltime | Op::SvfopLocaltimeN) => TIME,
             Ok(Op::SvfopLocaltimestamp | Op::SvfopLocaltimestampN) => TIMESTAMP,
             Ok(Op::SvfopCurrentRole | Op::SvfopCurrentUser | Op::SvfopUser) => {
-                return self.nullary("current_user", f.location);
+                return Ok(self.nullary("current_user", f.location)?.written(word));
             }
-            Ok(Op::SvfopSessionUser) => return self.nullary("session_user", f.location),
-            Ok(Op::SvfopCurrentCatalog) => return self.nullary("current_database", f.location),
-            Ok(Op::SvfopCurrentSchema) => return self.nullary("current_schema", f.location),
+            Ok(Op::SvfopSessionUser) => {
+                return Ok(self.nullary("session_user", f.location)?.written(word));
+            }
+            Ok(Op::SvfopCurrentCatalog) => {
+                return Ok(self.nullary("current_database", f.location)?.written(word));
+            }
+            Ok(Op::SvfopCurrentSchema) => {
+                return Ok(self.nullary("current_schema", f.location)?.written(word));
+            }
             _ => return Err(SqlError::unsupported("SQL value functions")),
         };
         let now = self.nullary("now", f.location)?;
@@ -76,7 +96,8 @@ impl Binder<'_> {
             ..SqlType::new(ty)
         };
         let cast = self.coerce(now, target, Ctx::Explicit, f.location)?;
-        cast.ok_or_else(|| SqlError::unsupported("SQL value functions"))
+        cast.map(|e| e.written(word))
+            .ok_or_else(|| SqlError::unsupported("SQL value functions"))
     }
 
     /// A call of a function without arguments.

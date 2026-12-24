@@ -454,6 +454,29 @@ fn a_deep_check_is_read_and_kept() {
             new.settle("public", <&Style>::default(), None, &mut |_, _| "c".into())
                 .expect("settles");
             assert_eq!(new.checks.len(), 1);
+            let table = pscale_sql::TableDef {
+                id: 1,
+                schema: "public".into(),
+                name: "t".into(),
+                columns: new.columns.clone(),
+                primary_key: None,
+                indexes: Vec::new(),
+                searches: Vec::new(),
+                checks: Vec::new(),
+                rows: None,
+            };
+            let check = pscale_sql::CheckDef {
+                id: 2,
+                name: "c".into(),
+                expr: new.checks[0].expr.clone(),
+                no_inherit: false,
+                valid: true,
+            };
+            let shown = |pretty| {
+                pscale_sql::shown_check(&table, &check, <&Style>::default(), pretty)
+                    .expect("writes")
+            };
+            assert!(shown(true).len() > 9_000 && shown(false).len() > 9_000);
         }
     });
 }

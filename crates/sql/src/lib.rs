@@ -14,6 +14,7 @@ mod pgcat;
 pub mod plan;
 pub(crate) mod resolve;
 pub mod search;
+mod show;
 pub mod types;
 pub mod utility;
 
@@ -24,6 +25,7 @@ pub mod ir;
 
 pub use bind::{Bound, OutputColumn, Settings, Statement};
 pub use chain::MAX_CHAIN;
+pub use show::{shown_check, shown_constraint, shown_default};
 
 /// The deepest parse tree decoded, in nested protobuf messages. The grammar's stack bounds
 /// nesting by parentheses (`42601` "memory exhausted") but not a left-associative chain such as

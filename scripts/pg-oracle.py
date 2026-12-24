@@ -24,6 +24,7 @@ is one statement; a leading `--# <mode>` line picks what is recorded:
             PQprepare and PQdescribePrepared, or the error
   rows      the same plus every result row as text (NULL as null), or the error
   error     the error only (code, message, position, detail and hint when set)
+  shown     how pg_get_expr writes the CHECK or DEFAULT of each line back (see `shown`)
   oper      the OID of the operator Postgres resolves for the statement's first output
             expression, read from the rule of a temporary view over it, or the error
 A mode's arguments follow it; `--# describe parse` marks a statement the tests only parse.
@@ -346,6 +347,27 @@ def corpus_hash(secs):
     return h.hexdigest()
 
 
+def shown(pq, body):
+    """How Postgres writes each line's expression back: the body's first line is a table's columns,
+    each other one a CHECK or a column with a DEFAULT. Plain, then pretty; of a CHECK then the
+    constraint, too."""
+    columns, *lines = body.splitlines()
+    out = []
+    for line in lines:
+        pq.must(f"create table shown ({columns}, {'' if line.startswith('check') else 'x '}{line})")
+        if line.startswith("check"):
+            of = "conbin, conrelid, {0}), pg_get_constraintdef(oid, {0})"
+            tail = "from pg_constraint where conrelid = 'shown'::regclass and contype = 'c'"
+        else:
+            of = "adbin, adrelid, {0})"
+            tail = "from pg_attrdef where adrelid = 'shown'::regclass order by adnum desc limit 1"
+        of = ", ".join("pg_get_expr(" + of.format(b) for b in ("false", "true"))
+        # A default of a bare NULL is none.
+        out.append([v for row in pq.must(f"select {of} {tail}") for v in row])
+        pq.must("drop table shown")
+    return out
+
+
 def record(pq, path):
     secs = sections(path)
     pq.must("set client_min_messages = warning")
@@ -361,6 +383,10 @@ def record(pq, path):
         case = {"mode": mode, "sql": body}
         if args:
             case["args"] = args
+        if mode == "shown":
+            case["shown"] = shown(pq, body)
+            cases.append(case)
+            continue
         pq.must("savepoint oracle_case")
         if mode == "oper":
             err, _ = pq.run(f"create temp view pg_oracle_v as {body}")

@@ -7,6 +7,7 @@ mod finish;
 mod functions_tests;
 pub(crate) mod generic;
 mod hashkeys;
+mod interval;
 mod joinorder;
 mod keyed;
 pub(crate) mod lower;
@@ -51,6 +52,7 @@ pub(crate) use sizes::{Sizes, tables};
 
 pub use build::table_ref;
 pub use generic::{Generic, plan_generic};
+pub(crate) use interval::interval_literal;
 pub use lower::from_exec;
 pub use program::Program;
 pub use slot::Slot;
