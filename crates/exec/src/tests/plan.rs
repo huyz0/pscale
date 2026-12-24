@@ -362,6 +362,7 @@ fn writes_check_their_source_and_returning() {
         source: Box::new(scan()),
         returning: vec![(Expr::col(1), "k".into())],
         check: None,
+        joined: None,
     };
     assert_eq!(types_of(&update), [SqlType::INT4]);
     let bad_set = PhysicalPlan::Update {
@@ -370,6 +371,7 @@ fn writes_check_their_source_and_returning() {
         source: Box::new(scan()),
         returning: vec![],
         check: None,
+        joined: None,
     };
     assert_eq!(state(&bad_set), SqlState::DatatypeMismatch);
     let partial = PhysicalPlan::Delete {
@@ -380,12 +382,14 @@ fn writes_check_their_source_and_returning() {
             filter: None,
         }),
         returning: vec![],
+        joined: None,
     };
     assert_eq!(state(&partial), SqlState::DatatypeMismatch);
     let delete = PhysicalPlan::Delete {
         table: t(),
         source: Box::new(scan()),
         returning: vec![],
+        joined: None,
     };
     assert!(delete.schema().unwrap().is_empty());
     assert_eq!(delete.children().len(), 1);

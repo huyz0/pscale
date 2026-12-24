@@ -222,8 +222,10 @@ pub(crate) fn order_quals(p: &mut P) {
             order_quals(input);
             path.iter_mut().for_each(|p| order_quals(p));
         }
-        P::Insert { source, .. } | P::Update { source, .. } | P::Delete { source, .. } => {
-            order_quals(source)
+        P::Insert { source, .. } => order_quals(source),
+        P::Update { source, joined, .. } | P::Delete { source, joined, .. } => {
+            order_quals(source);
+            super::joined::recheck(joined).map(order_quals);
         }
         _ => {}
     }

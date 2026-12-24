@@ -77,6 +77,8 @@ fn returned_rows_past_the_querys_memory_fail_the_write() {
     for sql in [
         "delete from t returning *",
         "update t set b = 1 returning *",
+        // What the rows are joined to counts as well.
+        "update t set b = 1 from t o where o.a = t.a returning t.a, o.c",
     ] {
         let end = c.query(sql);
         assert!(end[0].contains("| C 53200 |"), "{sql}: {:.200}", end[0]);

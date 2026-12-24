@@ -73,14 +73,6 @@ feature = "system columns"
 reason = "ctid, xmin and the rest have no meaning in pscale's storage"
 
 [[refused]]
-feature = "DELETE ... USING"
-reason = "FR-Q3 (v1), after the M3 subset"
-
-[[refused]]
-feature = "UPDATE ... FROM"
-reason = "FR-Q3 (v1), after the M3 subset"
-
-[[refused]]
 feature = "FULL JOIN with USING or NATURAL"
 reason = "the merged column is a COALESCE of both sides; lands with FULL JOIN in the executor"
 

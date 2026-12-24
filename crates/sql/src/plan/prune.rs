@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use super::inits::Init;
+use super::joined::Beside;
 use crate::bind::Statement;
 use crate::ir::{ColId, Expr, Rel, SortKey};
 
@@ -168,8 +169,16 @@ fn by_place(inputs: &[Rel], out: &mut BTreeSet<ColId>) {
 
 /// Every column the statement reads or returns, its init subqueries included; what they compute
 /// for nobody goes.
-pub(crate) fn needed(stmt: &mut Statement, inits: &mut [Init]) -> BTreeSet<ColId> {
+pub(super) fn needed(
+    stmt: &mut Statement,
+    inits: &mut [Init],
+    beside: &mut Option<Beside>,
+) -> BTreeSet<ColId> {
     let mut out = BTreeSet::new();
+    if let Some(b) = beside {
+        out.extend(b.cols.iter().map(|(id, _)| *id));
+        rel(&mut b.recheck, &mut out);
+    }
     let source = match stmt {
         Statement::Select { rel, output } => {
             out.extend(output.iter().map(|c| c.id));

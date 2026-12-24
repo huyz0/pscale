@@ -1,5 +1,6 @@
 //! Output schemas of plan nodes, type-checking their expressions.
 
+use super::joined::{self, Joined};
 use super::{JoinKind, KeyPart, PhysicalPlan, TableRef};
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::{Expr, FrameMode};
@@ -236,22 +237,24 @@ impl PhysicalPlan {
                 source,
                 returning,
                 check,
+                joined,
             } => {
                 check_tests(check.as_ref(), table)?;
                 let s = source.schema()?;
-                check_whole_rows(table, &s)?;
+                let columns = check_whole_rows(table, joined, &s)?;
                 for (c, e) in assignments {
                     check_fits(e, &s, column(&table.columns, *c)?.ty)?;
                 }
-                returning_schema(&table.columns, returning)
+                returning_schema(&columns, returning)
             }
             PhysicalPlan::Delete {
                 table,
                 source,
                 returning,
+                joined,
             } => {
-                check_whole_rows(table, &source.schema()?)?;
-                returning_schema(&table.columns, returning)
+                let columns = check_whole_rows(table, joined, &source.schema()?)?;
+                returning_schema(&columns, returning)
             }
         }
     }
@@ -401,13 +404,22 @@ fn join_schema(l: Schema, r: Schema, kind: JoinKind, cond: Option<&Expr>) -> Res
     })
 }
 
-fn check_whole_rows(table: &TableRef, s: &[Field]) -> Result<()> {
-    let same = s.len() == table.columns.len()
-        && s.iter()
-            .zip(&table.columns)
-            .all(|(a, b)| same_values(a.ty, b.ty));
-    if same {
-        Ok(())
+/// The columns that a write to `table` has at hand, which `s`, its source, must yield.
+fn check_whole_rows(
+    table: &TableRef,
+    joined: &Option<Box<Joined>>,
+    s: &[Field],
+) -> Result<Vec<Field>> {
+    let all = [&table.columns[..], joined::columns(joined)].concat();
+    let same = |s: &[Field]| {
+        s.len() == all.len() && s.iter().zip(&all).all(|(a, b)| same_values(a.ty, b.ty))
+    };
+    let again = match joined {
+        Some(j) => same(&j.recheck.schema()?),
+        None => true,
+    };
+    if same(s) && again {
+        Ok(all)
     } else {
         Err(mismatch(format!(
             "the source of a write to \"{}\" must yield its whole rows",

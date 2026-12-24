@@ -135,7 +135,7 @@ fi
 sizes=("select_pk 40000" "select_range 10000" "tpcb_like 4000" "insert_one 16000" "agg_scan 8"
   "insert_indexed 16000" "insert_100 1500" "update_pk 10000" "update_100 1000" "delete_pk 10000"
   "delete_100 1000" "copy_10k 10" "checked_insert_1 16000" "checked_insert_100 1500" "checked_update_1 10000"
-  "checked_update_100 1000" "serial_insert_1 16000" "serial_insert_100 1500" "serial_insert_1000 200" "nextval 40000")
+  "checked_update_100 1000" "update_from_1000 150" "update_from_again 1000" "serial_insert_1 16000" "serial_insert_100 1500" "serial_insert_1000 200" "nextval 40000")
 slow=0
 printf '%-14s %7s %10s %10s %10s %10s %6s\n' \
   workload clients pg_tps ps_tps pg_us ps_us ratio

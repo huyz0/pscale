@@ -4727,3 +4727,69 @@ select a, max(a::text) over (order by a rows 2 preceding), min(a::text) over (or
 select a, json_agg(a) over (order by a rows 1 preceding), json_object_agg(a, b) over (order by a rows 1 preceding) from t
 --# rows ordered
 select g, bit_or(g::bit(4)) over (order by g rows current row), bit_xor(g::bit(4)) over (order by g rows 1 preceding), bit_and(g::bit(4)) over (partition by g % 2) from generate_series(1,6) g order by g
+--# rows after=t
+update t set b = u.z from u where t.a = u.x and u.y <> 'deux'
+--# rows after=t
+update t set b = u.z, c = u.y || t.c from u where t.a = u.x and u.x = 1 returning t.a, u.y, c, x, z
+--# rows after=t
+update t as q set b = q.b + v.n from (values (1, 100), (3, 300), (99, 1)) v(k, n) where q.a = v.k returning *
+--# rows after=t
+update t set b = u.z from u where t.b = 20 and u.x = 6
+--# rows after=t
+update t set c = 'x' from u where t.b = u.z and u.x in (1, 11) returning a, c
+--# rows after=t
+update t set b = 0 from u
+--# rows after=t
+update t set b = x.b from t x where x.a = t.a + 1 returning t.a, t.b, x.b, x.c
+--# rows after=t
+update t set h = s.k, c = s.v from u left join s on u.x = s.k where t.a = u.x and (u.y is null or u.y in ('one', 'two', 'six')) returning t.a, u.x, s.k, s.v
+--# rows after=t
+update t set b = w.n from (select x, count(*)::int as n from u group by x) w where w.x = t.a and w.n > 1 returning a, w.*
+--# rows after=t
+update t set b = (select max(z) from u) + s.k from s where s.k = t.a returning a, b
+--# rows after=t
+update t set b = 5 from u where t.a = u.x and exists (select from s where s.k = t.a and s.v = 'a') returning a, b, y
+--# rows after=t
+update t set b = 5 from u where t.a = u.x and not exists (select from s where s.k = u.x) returning a, x
+--# rows after=t
+update t set b = g from generate_series(3, 5) g where t.a = g returning a, b, g
+--# rows after=t
+with n as (select x, max(z) as z from u group by x) update t set b = n.z from n where n.x = t.a returning a, b, n.z, (select count(*) from n)
+--# rows after=t
+update t set a = t.a + 100, b = u.z from u where t.a = u.x and u.x in (1, 3, 6) returning t.a, x, z
+--# rows after=t
+update t set b = 1 from u where false returning u.x, t.a
+--# rows after=t
+update t set b = u.x from u, s where t.a = u.x and s.k = u.x and s.k = 1 returning t.a, u.x, s.k
+--# rows after=t
+update t set b = u.x from u join s on s.k = u.x where t.a = u.x and u.y = 'one' returning *
+--# rows after=t
+delete from t using u where t.a = u.x
+--# rows after=t
+delete from t using u where t.a = u.x and u.x < 3 returning t.a, t.c, u.x
+--# rows after=t
+delete from t using u, s where t.a = u.x and s.k = u.x returning t.a, k, v
+--# rows after=t
+delete from t using t x where t.b = x.b and t.a > x.a
+--# rows after=t
+delete from t using u left join s on s.k = u.z where t.a = u.x and s.k is null and u.x <> 2 returning a, x, s.*
+--# rows after=t
+delete from t using u
+--# rows after=t
+delete from t q using (select x from u where z = 10) w where q.a = w.x returning q.a, w.x, q.b + w.x as s
+--# rows after=t
+with n as materialized (select x from u where z = 30) delete from t using n where n.x = t.a returning a, n.x
+--# rows after=t
+delete from t using generate_series(1, 4) g where g = t.a and t.b > (select min(z) from u) returning a, g
+--# rows after=u
+update u set z = t.b from t where t.a = u.x and t.a <> 2
+--# rows after=u
+delete from u using t where t.a = u.x and t.a in (2, 6)
+--# rows after=s
+update s set v = t.c from t where t.a = s.k and t.a < 3 returning k, v, w, t.d
+--# rows after=t
+update t set b = 1/(u.x - 1) from u where t.a = u.x and u.x = 1
+--# rows after=s
+update s set k = null from t where t.a = s.k and t.a = 1
+--# rows after=t
+update t set a = 5 from u where t.a = u.x and u.x = 1

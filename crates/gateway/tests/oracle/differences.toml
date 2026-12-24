@@ -44,15 +44,6 @@ why = '''no escape_string_warning'''
 
 [[difference]]
 file = '''statements'''
-line = '''update t set a=x.a from (values (11,99),(12,98)) x(k,a) where x.k=t.id returning t.id, t.a, x.k'''
-ours = '''
-error | S ERROR | C 0A000 | M UPDATE ... FROM is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
 line = '''delete from t where id in (select id-10 from t where id>10) returning id'''
 ours = '''
 columns id:23:4:-1:0

@@ -31,11 +31,13 @@ fn unsupported_plans_fail_with_0a000_at_build() {
             source: Box::new(ok.clone()),
             returning: vec![],
             check: None,
+            joined: None,
         },
         PhysicalPlan::Delete {
             table: t2.clone(),
             source: Box::new(ok.clone()),
             returning: vec![],
+            joined: None,
         },
     ];
     for (plan, name) in dml.iter().zip(["Insert", "Update", "Delete"]) {

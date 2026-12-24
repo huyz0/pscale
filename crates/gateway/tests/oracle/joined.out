@@ -1,0 +1,462 @@
+> create table t (id int primary key, k int unique, n int check (n < 1000), s text)
+done CREATE TABLE
+ready I
+> create index t_n on t (n)
+done CREATE INDEX
+ready I
+> create table u (t_id int, v int, note varchar(5))
+done CREATE TABLE
+ready I
+> create table h (a int, b text)
+done CREATE TABLE
+ready I
+> insert into t select g, g * 10, g, 's' || g from generate_series(1, 20) g
+done INSERT 0 20
+ready I
+> insert into u select g % 10 + 1, g, 'n' || g from generate_series(1, 20) g
+done INSERT 0 20
+ready I
+> insert into h values (1, 'x'), (1, 'x'), (2, 'y'), (null, null)
+done INSERT 0 4
+ready I
+> update t set n = 500 from u where t.id = u.t_id
+done UPDATE 10
+ready I
+> select id, n from t where n = 500 order by id
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | 500
+row 2 | 500
+row 3 | 500
+row 4 | 500
+row 5 | 500
+row 6 | 500
+row 7 | 500
+row 8 | 500
+row 9 | 500
+row 10 | 500
+done SELECT 10
+ready I
+> update t set n = t.n + 1 from u where t.id = u.t_id and u.v between 11 and 19 returning t.*, u.v, u.note
+columns id:23:4:-1:0 k:23:4:-1:0 n:23:4:-1:0 s:25:-1:-1:0 v:23:4:-1:0 note:1043:-1:9:0
+row 2 | 20 | 501 | s2 | 11 | n11
+row 3 | 30 | 501 | s3 | 12 | n12
+row 4 | 40 | 501 | s4 | 13 | n13
+row 5 | 50 | 501 | s5 | 14 | n14
+row 6 | 60 | 501 | s6 | 15 | n15
+row 7 | 70 | 501 | s7 | 16 | n16
+row 8 | 80 | 501 | s8 | 17 | n17
+row 9 | 90 | 501 | s9 | 18 | n18
+row 10 | 100 | 501 | s10 | 19 | n19
+done UPDATE 9
+ready I
+> delete from u where v > 10
+done DELETE 10
+ready I
+> update t set n = u.v from u where t.id = u.t_id and u.v < 10 returning id, n, note
+columns id:23:4:-1:0 n:23:4:-1:0 note:1043:-1:9:0
+row 2 | 1 | n1
+row 3 | 2 | n2
+row 4 | 3 | n3
+row 5 | 4 | n4
+row 6 | 5 | n5
+row 7 | 6 | n6
+row 8 | 7 | n7
+row 9 | 8 | n8
+row 10 | 9 | n9
+done UPDATE 9
+ready I
+> select id from t where n in (3, 4) order by n
+columns id:23:4:-1:0
+row 4
+row 5
+done SELECT 2
+ready I
+> update t set id = t.id + 100, k = -k from u where t.id = u.t_id and u.v < 3 returning id, k, v
+columns id:23:4:-1:0 k:23:4:-1:0 v:23:4:-1:0
+row 102 | -20 | 1
+row 103 | -30 | 2
+done UPDATE 2
+ready I
+> select id, k from t where id > 20 or k < 0 order by id
+columns id:23:4:-1:0 k:23:4:-1:0
+row 102 | -20
+row 103 | -30
+done SELECT 2
+ready I
+> update t set id = 5 from u where t.id = u.t_id and v = 7
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(5) already exists. | s public | t t | n t_pkey
+ready I
+> update t set k = 40 from u where t.id = u.t_id and v = 7
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_k_key" | D Key (k)=(40) already exists. | s public | t t | n t_k_key
+ready I
+> update t set n = v * 1000 from u where t.id = u.t_id and v = 7
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_n_check" | D Failing row contains (8, 80, 7000, s8). | s public | t t | n t_n_check
+ready I
+> update t set id = null from u where t.id = u.t_id and v = 7
+error | S ERROR | C 23502 | M null value in column "id" of relation "t" violates not-null constraint | D Failing row contains (null, 80, 7, s8). | s public | t t | c id
+ready I
+> update t set s = x.s from t x where x.id = t.id + 1 and t.id < 8 returning t.id, t.s, x.id, x.s
+columns id:23:4:-1:0 s:25:-1:-1:0 id:23:4:-1:0 s:25:-1:-1:0
+row 4 | s5 | 5 | s5
+row 5 | s6 | 6 | s6
+row 6 | s7 | 7 | s7
+row 7 | s8 | 8 | s8
+done UPDATE 4
+ready I
+> update h set b = b || t.id from t where t.id in (5, 6) and h.a = 1 and t.id = 5 returning *
+columns a:23:4:-1:0 b:25:-1:-1:0 id:23:4:-1:0 k:23:4:-1:0 n:23:4:-1:0 s:25:-1:-1:0
+row 1 | x5 | 5 | 50 | 4 | s6
+row 1 | x5 | 5 | 50 | 4 | s6
+done UPDATE 2
+ready I
+> select * from h order by a, b
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x5
+row 1 | x5
+row 2 | y
+row null | null
+done SELECT 4
+ready I
+> delete from h using h x where x.a = h.a and x.b = h.b returning h.a, x.b
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | x5
+row 1 | x5
+row 2 | y
+done DELETE 3
+ready I
+> delete from t using u where t.id = u.t_id and v between 4 and 5 returning t.id, t.s, v, note
+columns id:23:4:-1:0 s:25:-1:-1:0 v:23:4:-1:0 note:1043:-1:9:0
+row 5 | s6 | 4 | n4
+row 6 | s7 | 5 | n5
+done DELETE 2
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 18
+done SELECT 1
+ready I
+> delete from t using generate_series(10, 12) g where g = t.id returning g, n
+columns g:23:4:-1:0 n:23:4:-1:0
+row 10 | 9
+row 11 | 11
+row 12 | 12
+done DELETE 3
+ready I
+> delete from t using u, u w where t.id = u.t_id and w.v = u.v + 1 and u.v = 7 returning t.id, u.v, w.v
+columns id:23:4:-1:0 v:23:4:-1:0 v:23:4:-1:0
+row 8 | 7 | 8
+done DELETE 1
+ready I
+> delete from t
+done DELETE 14
+ready I
+> delete from u
+done DELETE 10
+ready I
+> insert into t select g, g * 10, g, 's' || g from generate_series(1, 9) g
+done INSERT 0 9
+ready I
+> insert into u select g, g, 'n' || g from generate_series(1, 9) g
+done INSERT 0 9
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = n + 100 where id in (2, 5)
+done UPDATE 2
+ready T
+> @B & update t set n = t.n + u.v * 10, s = u.note from u where t.id = u.t_id and t.id < 6 returning t.id, t.n, u.v, note, t.s
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 v:23:4:-1:0 note:1043:-1:9:0 s:25:-1:-1:0
+row 1 | 11 | 1 | n1 | n1
+row 2 | 122 | 2 | n2 | n2
+row 3 | 33 | 3 | n3 | n3
+row 4 | 44 | 4 | n4 | n4
+row 5 | 155 | 5 | n5 | n5
+done UPDATE 5
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 900 where id = 2
+done UPDATE 1
+ready T
+> @B & update t set s = 'low' from u where t.id = u.t_id and t.n < 200 and u.v in (2, 3) returning t.id, t.n, v
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 v:23:4:-1:0
+row 3 | 33 | 3
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set k = -1 where id = 4
+done UPDATE 1
+ready T
+> @B & update t set s = 'join' from u where t.k = u.v * 10 and u.v in (4, 6) returning t.id, k, v
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 k:23:4:-1:0 v:23:4:-1:0
+row 6 | 60 | 6
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update u set v = 50 where t_id = 6
+done UPDATE 1
+ready T
+> update t set n = 1 where id = 6
+done UPDATE 1
+ready T
+> @B & update t set n = t.n + u.v from u where t.id = u.t_id and t_id = 6 returning t.id, n, v
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 v:23:4:-1:0
+row 6 | 7 | 6
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set id = 70 where id = 7
+done UPDATE 1
+ready T
+> delete from t where id = 8
+done DELETE 1
+ready T
+> @B & update t set s = 'moved' from u where t.k = u.t_id * 10 and u.t_id in (7, 8, 9) returning t.id, s, t_id
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 s:25:-1:-1:0 t_id:23:4:-1:0
+row 70 | moved | 7
+row 9 | moved | 9
+done UPDATE 2
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 5 where id in (1, 3)
+done UPDATE 2
+ready T
+> @B & delete from t using u where t.id = u.t_id and t.n = 5 and t.id < 4 returning t.id, n, v
+columns id:23:4:-1:0 n:23:4:-1:0 v:23:4:-1:0
+done DELETE 0
+ready I
+> commit
+done COMMIT
+ready I
+> @B ?
+no answer
+> begin
+done BEGIN
+ready T
+> update t set n = 6 where id in (1, 3)
+done UPDATE 2
+ready T
+> @B & delete from t using u where t.id = u.t_id and t.n < 7 + (select 0) and t.id < 4 returning t.id, n, v, note
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 v:23:4:-1:0 note:1043:-1:9:0
+row 1 | 6 | 1 | n1
+row 3 | 6 | 3 | n3
+done DELETE 2
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 7 where id = 9
+done UPDATE 1
+ready T
+> @B & update t set n = t.n * 1000 from u where t.id = u.t_id and t.id = 9
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_n_check" | D Failing row contains (9, 90, 9000, moved). | s public | t t | n t_n_check
+ready I
+> commit
+done COMMIT
+ready I
+> @B ?
+no answer
+> begin
+done BEGIN
+ready T
+> update t set n = 8 where id = 9
+done UPDATE 1
+ready T
+> @B & with x as materialized (select t_id, v from u where v = 9) update t set n = t.n + x.v from x where x.t_id = t.id and exists (select from u where u.t_id = t.id) returning t.id, n, v, (select count(*) from x)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 v:23:4:-1:0 count:20:8:-1:0
+row 9 | 17 | 9 | 1
+done UPDATE 1
+ready I
+> insert into u values (2, 100, 'n100'), (2, 200, 'n200'), (5, 300, 'n300')
+done INSERT 0 3
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 50 where id = 2
+done UPDATE 1
+ready T
+> @B & update t set n = u.v from u where t.id = u.t_id and t.id in (2, 5) and t.n + 60 > u.v and u.v > 90 returning t.id, n, v
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 n:23:4:-1:0 v:23:4:-1:0
+row 2 | 100 | 100
+done UPDATE 1
+ready I
+> update t set n = n + 1 from u where t.id = u.t_id and u.v in (2, 100, 200) returning t.id, n
+columns id:23:4:-1:0 n:23:4:-1:0
+row 2 | 101
+done UPDATE 1
+ready I
+> delete from u where v >= 100
+done DELETE 3
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 8 where id in (9, 70)
+done UPDATE 2
+ready T
+> @B & update t set n = t.n + 1 from u where t.id = 9 and t.n > 3
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 20 where id in (9, 70)
+done UPDATE 2
+ready T
+> @B & update t set n = t.n + 1 from (select from u) as o where t.id = 9 returning *
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 k:23:4:-1:0 n:23:4:-1:0 s:25:-1:-1:0
+row 9 | 90 | 21 | moved
+done UPDATE 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 30 where id in (9, 70)
+done UPDATE 2
+ready T
+> @B & delete from t using u where t.id in (9, 70) and t.k = u.t_id * 10 and t.n + u.v > 28
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done DELETE 1
+ready I
+> select * from t order by id
+columns id:23:4:-1:0 k:23:4:-1:0 n:23:4:-1:0 s:25:-1:-1:0
+row 2 | 20 | 101 | n2
+row 4 | -1 | 44 | n4
+row 5 | 50 | 155 | n5
+row 6 | 60 | 7 | join
+row 70 | 70 | 30 | moved
+done SELECT 5
+ready I
+> insert into t values (9, 90, 9, 's9')
+done INSERT 0 1
+ready I
+> @B begin isolation level repeatable read
+done BEGIN
+ready T
+> @B select count(*) from t
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready T
+> update t set n = 9 where id = 9
+done UPDATE 1
+ready I
+> @B update t set n = 10 from u where t.id = u.t_id and t.id = 9
+error | S ERROR | C 40001 | M could not serialize access due to concurrent update
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> select * from t order by id
+columns id:23:4:-1:0 k:23:4:-1:0 n:23:4:-1:0 s:25:-1:-1:0
+row 2 | 20 | 101 | n2
+row 4 | -1 | 44 | n4
+row 5 | 50 | 155 | n5
+row 6 | 60 | 7 | join
+row 9 | 90 | 9 | s9
+row 70 | 70 | 30 | moved
+done SELECT 6
+ready I
+> create table many (id int primary key, n int)
+done CREATE TABLE
+ready I
+> insert into many select g, g % 2 from generate_series(1, 3000) g
+done INSERT 0 3000
+ready I
+> begin
+done BEGIN
+ready T
+> update many set n = 1 where id % 10 <> 0
+done UPDATE 2700
+ready T
+> @B & update many set n = 5 from generate_series(1, 3) g where n = 0
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 300
+ready I
+> select n, count(*) from many group by n order by n
+columns n:23:4:-1:0 count:20:8:-1:0
+row 1 | 2700
+row 5 | 300
+done SELECT 2
+ready I
+> drop table many
+done DROP TABLE
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> drop table u
+done DROP TABLE
+ready I
+> drop table h
+done DROP TABLE
+ready I

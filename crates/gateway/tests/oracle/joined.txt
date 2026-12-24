@@ -1,0 +1,131 @@
+# `UPDATE ... FROM` and `DELETE ... USING` through the server: one change a row, keys that change,
+# constraints, and rows that another transaction changes while the statement waits for them.
+create table t (id int primary key, k int unique, n int check (n < 1000), s text)
+create index t_n on t (n)
+create table u (t_id int, v int, note varchar(5))
+create table h (a int, b text)
+insert into t select g, g * 10, g, 's' || g from generate_series(1, 20) g
+insert into u select g % 10 + 1, g, 'n' || g from generate_series(1, 20) g
+insert into h values (1, 'x'), (1, 'x'), (2, 'y'), (null, null)
+update t set n = 500 from u where t.id = u.t_id
+select id, n from t where n = 500 order by id
+update t set n = t.n + 1 from u where t.id = u.t_id and u.v between 11 and 19 returning t.*, u.v, u.note
+delete from u where v > 10
+update t set n = u.v from u where t.id = u.t_id and u.v < 10 returning id, n, note
+select id from t where n in (3, 4) order by n
+update t set id = t.id + 100, k = -k from u where t.id = u.t_id and u.v < 3 returning id, k, v
+select id, k from t where id > 20 or k < 0 order by id
+update t set id = 5 from u where t.id = u.t_id and v = 7
+update t set k = 40 from u where t.id = u.t_id and v = 7
+update t set n = v * 1000 from u where t.id = u.t_id and v = 7
+update t set id = null from u where t.id = u.t_id and v = 7
+update t set s = x.s from t x where x.id = t.id + 1 and t.id < 8 returning t.id, t.s, x.id, x.s
+update h set b = b || t.id from t where t.id in (5, 6) and h.a = 1 and t.id = 5 returning *
+select * from h order by a, b
+delete from h using h x where x.a = h.a and x.b = h.b returning h.a, x.b
+delete from t using u where t.id = u.t_id and v between 4 and 5 returning t.id, t.s, v, note
+select count(*) from t
+delete from t using generate_series(10, 12) g where g = t.id returning g, n
+delete from t using u, u w where t.id = u.t_id and w.v = u.v + 1 and u.v = 7 returning t.id, u.v, w.v
+delete from t
+delete from u
+insert into t select g, g * 10, g, 's' || g from generate_series(1, 9) g
+insert into u select g, g, 'n' || g from generate_series(1, 9) g
+# The row changed, and still passes: the new value is of the row as it is now, and of the row that
+# it was joined to.
+begin
+update t set n = n + 100 where id in (2, 5)
+@B & update t set n = t.n + u.v * 10, s = u.note from u where t.id = u.t_id and t.id < 6 returning t.id, t.n, u.v, note, t.s
+commit
+@B ?
+# It passes no more, by its own column or by the join.
+begin
+update t set n = 900 where id = 2
+@B & update t set s = 'low' from u where t.id = u.t_id and t.n < 200 and u.v in (2, 3) returning t.id, t.n, v
+commit
+@B ?
+begin
+update t set k = -1 where id = 4
+@B & update t set s = 'join' from u where t.k = u.v * 10 and u.v in (4, 6) returning t.id, k, v
+commit
+@B ?
+# The other table's row changes too: the one that the join saw counts.
+begin
+update u set v = 50 where t_id = 6
+update t set n = 1 where id = 6
+@B & update t set n = t.n + u.v from u where t.id = u.t_id and t_id = 6 returning t.id, n, v
+commit
+@B ?
+# Its key changes, and it goes away.
+begin
+update t set id = 70 where id = 7
+delete from t where id = 8
+@B & update t set s = 'moved' from u where t.k = u.t_id * 10 and u.t_id in (7, 8, 9) returning t.id, s, t_id
+commit
+@B ?
+begin
+update t set n = 5 where id in (1, 3)
+@B & delete from t using u where t.id = u.t_id and t.n = 5 and t.id < 4 returning t.id, n, v
+commit
+@B ?
+begin
+update t set n = 6 where id in (1, 3)
+@B & delete from t using u where t.id = u.t_id and t.n < 7 + (select 0) and t.id < 4 returning t.id, n, v, note
+commit
+@B ?
+begin
+update t set n = 7 where id = 9
+@B & update t set n = t.n * 1000 from u where t.id = u.t_id and t.id = 9
+commit
+@B ?
+begin
+update t set n = 8 where id = 9
+@B & with x as materialized (select t_id, v from u where v = 9) update t set n = t.n + x.v from x where x.t_id = t.id and exists (select from u where u.t_id = t.id) returning t.id, n, v, (select count(*) from x)
+commit
+@B ?
+# Two rows match; the one tried first may match no more, and the other does then.
+insert into u values (2, 100, 'n100'), (2, 200, 'n200'), (5, 300, 'n300')
+begin
+update t set n = 50 where id = 2
+@B & update t set n = u.v from u where t.id = u.t_id and t.id in (2, 5) and t.n + 60 > u.v and u.v > 90 returning t.id, n, v
+commit
+@B ?
+update t set n = n + 1 from u where t.id = u.t_id and u.v in (2, 100, 200) returning t.id, n
+delete from u where v >= 100
+# Nothing of the other table is read, or nothing is returned.
+begin
+update t set n = 8 where id in (9, 70)
+@B & update t set n = t.n + 1 from u where t.id = 9 and t.n > 3
+commit
+@B ?
+begin
+update t set n = 20 where id in (9, 70)
+@B & update t set n = t.n + 1 from (select from u) as o where t.id = 9 returning *
+commit
+@B ?
+begin
+update t set n = 30 where id in (9, 70)
+@B & delete from t using u where t.id in (9, 70) and t.k = u.t_id * 10 and t.n + u.v > 28
+commit
+@B ?
+select * from t order by id
+insert into t values (9, 90, 9, 's9')
+@B begin isolation level repeatable read
+@B select count(*) from t
+update t set n = 9 where id = 9
+@B update t set n = 10 from u where t.id = u.t_id and t.id = 9
+@B rollback
+select * from t order by id
+# Thousands of rows change before they are locked, and most pass no more.
+create table many (id int primary key, n int)
+insert into many select g, g % 2 from generate_series(1, 3000) g
+begin
+update many set n = 1 where id % 10 <> 0
+@B & update many set n = 5 from generate_series(1, 3) g where n = 0
+commit
+@B ?
+select n, count(*) from many group by n order by n
+drop table many
+drop table t
+drop table u
+drop table h

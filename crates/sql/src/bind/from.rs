@@ -14,16 +14,22 @@ impl Binder<'_> {
     pub(crate) fn bind_from(&mut self, from: &[Node]) -> SqlResult<Option<Rel>> {
         let mut rel: Option<Rel> = None;
         let mut items: Vec<Item> = Vec::new();
+        // No item reads the table that a statement writes, in no form.
+        self.scope().target = std::mem::take(&mut self.scope().items);
         for n in from {
             // Functions in it read them all the same (`range_function`).
-            self.scope().hidden = items.iter().map(|i| (i.clone(), true)).collect();
+            let scope = self.scope();
+            let written = scope.target.iter().map(|i| (i.clone(), false));
+            scope.hidden = written
+                .chain(items.iter().map(|i| (i.clone(), true)))
+                .collect();
             let bound = self.bind_from_item(n);
             self.scope().hidden.clear();
             let (r, new) = bound?;
             for it in new.iter().filter(|i| i.rel_visible) {
                 let clash = items
                     .iter()
-                    .chain(&self.scope().items)
+                    .chain(&self.scope().target)
                     .any(|o| o.rel_visible && o.name == it.name);
                 if clash {
                     let name = it.name.clone().unwrap_or_default();
@@ -40,7 +46,8 @@ impl Binder<'_> {
                 Some(l) => super::lateral::beside(JoinKind::Inner, l, r, None)?,
             });
         }
-        self.scope().items.extend(items);
+        let written = std::mem::take(&mut self.scope().target);
+        self.scope().items = written.into_iter().chain(items).collect();
         Ok(rel)
     }
 

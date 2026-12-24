@@ -49,6 +49,8 @@ pub(super) struct Row {
     pub(super) failure: Option<Failure>,
     /// What `RETURNING` reads.
     pub(super) kept: Option<Vec<u8>>,
+    /// Its place in [`super::seen::Seen`], if the write is joined.
+    pub(super) seen: Option<u32>,
 }
 
 impl List {
@@ -116,6 +118,7 @@ mod tests {
             ops: 0..1,
             failure: None,
             kept: Some(vec![0; kept]),
+            seen: None,
         }
     }
 

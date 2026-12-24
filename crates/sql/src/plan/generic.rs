@@ -459,18 +459,28 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             each_expr(source, f);
         }
         P::Delete {
-            source, returning, ..
+            source,
+            returning,
+            joined,
+            ..
         } => {
             returning.iter_mut().for_each(|(e, _)| f(e));
             each_expr(source, f);
+            super::joined::recheck(joined)
+                .into_iter()
+                .for_each(|p| each_expr(p, f));
         }
         P::Update {
             source,
             assignments,
             returning,
             check,
+            joined,
             ..
         } => {
+            super::joined::recheck(joined)
+                .into_iter()
+                .for_each(|p| each_expr(p, f));
             assignments.iter_mut().for_each(|(_, e)| f(e));
             returning.iter_mut().for_each(|(e, _)| f(e));
             opt(check, f);

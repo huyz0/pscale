@@ -35,7 +35,7 @@ is a node's `Service`, `Session` one client's.
 
 ## Where it differs from Postgres 17
 
-Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (`UPDATE ... FROM`,
+Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (`ON CONFLICT`,
 `FOR UPDATE`, `EXPLAIN`, `serial`,
 temporary tables and others), `DROP INDEX` of an index that keeps an order, schemas but `public`, two-phase commit, settings that would
 have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8.

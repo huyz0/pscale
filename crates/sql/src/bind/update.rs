@@ -1,26 +1,77 @@
 //! `UPDATE` and `DELETE` (`transformUpdateStmt`, `transformDeleteStmt`).
 
+use std::sync::Arc;
+
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{DeleteStmt, Node, UpdateStmt};
 
 use super::assign::{Target, after};
 use super::{Binder, Clause, Statement, inner, location};
+use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{ColId, Expr, Rel};
+use crate::ir::{ColId, Expr, JoinKind, Rel};
 
 impl Binder<'_> {
+    /// The rows of `table`, beside each those of `from` that `cond` holds for. The planner takes
+    /// this form apart again (`plan::joined`).
+    fn rows_to_write(
+        &mut self,
+        (table, ids): (&Arc<TableDef>, &[ColId]),
+        from: Option<Rel>,
+        cond: Option<&Node>,
+    ) -> SqlResult<Rel> {
+        self.clause = Clause::Where;
+        let pred = match cond {
+            Some(w) => {
+                let e = self.expr(w)?;
+                Some(self.coerce_boolean(e, "WHERE", location(w))?)
+            }
+            None => None,
+        };
+        self.clause = Clause::Other;
+        let mut source = Rel::Scan {
+            table: Arc::clone(table),
+            cols: ids.to_vec(),
+        };
+        if let Some(from) = from {
+            source = Rel::Join {
+                kind: JoinKind::Inner,
+                left: Box::new(source),
+                right: Box::new(from),
+                on: None,
+            };
+        }
+        if let Some(pred) = pred {
+            source = Rel::Filter {
+                input: Box::new(source),
+                pred,
+            };
+        }
+        Ok(source)
+    }
+
     /// `UPDATE`.
     pub(crate) fn update(&mut self, s: &UpdateStmt) -> SqlResult<Statement> {
         self.scopes.push(super::Scope::default());
         self.with_clause(s.with_clause.as_ref())?;
         let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
         self.scope().items = vec![Self::table_item(&table, &ids, &alias, unaliased)];
-        if !s.from_clause.is_empty() {
-            // Bound for its names and errors, then refused once analysis ends.
-            self.bind_from(&s.from_clause)?;
-            self.refuse_later("UPDATE ... FROM");
-        }
+        let from = self.bind_from(&s.from_clause)?;
+        let mut source = self.rows_to_write((&table, &ids), from, s.where_clause.as_deref())?;
+        // RETURNING sees the new row.
+        let row: Vec<ColId> = table
+            .columns
+            .iter()
+            .map(|c| self.new_col(&alias, &c.name.clone()))
+            .collect();
+        let old = std::mem::replace(
+            &mut self.scope().items[0],
+            Self::table_item(&table, &row, &alias, unaliased),
+        );
+        let mut returning = self.returning(&s.returning_list)?;
+        self.scope().items[0] = old;
         let mut assignments: Vec<(usize, Expr)> = Vec::new();
+        // Last of all, as Postgres reports the first of several errors.
         self.clause = Clause::UpdateSet;
         for n in &s.target_list {
             let Some(N::ResTarget(r)) = inner(n) else {
@@ -101,33 +152,6 @@ impl Binder<'_> {
                 None => assignments.push((col, e)),
             }
         }
-        self.clause = Clause::Where;
-        let pred = match s.where_clause.as_deref() {
-            Some(w) => {
-                let e = self.expr(w)?;
-                Some(self.coerce_boolean(e, "WHERE", location(w))?)
-            }
-            None => None,
-        };
-        self.clause = Clause::Other;
-        let mut source = Rel::Scan {
-            table: table.clone(),
-            cols: ids.clone(),
-        };
-        if let Some(p) = pred {
-            source = Rel::Filter {
-                input: Box::new(source),
-                pred: p,
-            };
-        }
-        // RETURNING sees the new row.
-        let row: Vec<ColId> = table
-            .columns
-            .iter()
-            .map(|c| self.new_col(&alias, &c.name.clone()))
-            .collect();
-        self.scope().items[0] = Self::table_item(&table, &row, &alias, unaliased);
-        let mut returning = self.returning(&s.returning_list)?;
         let exprs = assignments.iter_mut().map(|(_, e)| e);
         let exprs = exprs.chain(returning.iter_mut().map(|(_, e)| e)).collect();
         self.with_over(vec![&mut source], exprs);
@@ -150,29 +174,8 @@ impl Binder<'_> {
         self.with_clause(s.with_clause.as_ref())?;
         let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
         self.scope().items = vec![Self::table_item(&table, &ids, &alias, unaliased)];
-        if !s.using_clause.is_empty() {
-            self.bind_from(&s.using_clause)?;
-            self.refuse_later("DELETE ... USING");
-        }
-        self.clause = Clause::Where;
-        let pred = match s.where_clause.as_deref() {
-            Some(w) => {
-                let e = self.expr(w)?;
-                Some(self.coerce_boolean(e, "WHERE", location(w))?)
-            }
-            None => None,
-        };
-        self.clause = Clause::Other;
-        let mut source = Rel::Scan {
-            table: table.clone(),
-            cols: ids.clone(),
-        };
-        if let Some(p) = pred {
-            source = Rel::Filter {
-                input: Box::new(source),
-                pred: p,
-            };
-        }
+        let from = self.bind_from(&s.using_clause)?;
+        let mut source = self.rows_to_write((&table, &ids), from, s.where_clause.as_deref())?;
         let mut returning = self.returning(&s.returning_list)?;
         let exprs = returning.iter_mut().map(|(_, e)| e).collect();
         self.with_over(vec![&mut source], exprs);

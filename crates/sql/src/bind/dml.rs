@@ -368,20 +368,11 @@ impl Binder<'_> {
             };
             let empty = Node::default();
             let val = r.val.as_deref().unwrap_or(&empty);
-            if let Some(N::ColumnRef(c)) = inner(val)
-                && matches!(c.fields.last().and_then(inner), Some(N::AStar(_)))
-            {
-                let items = self.scope().items.clone();
-                for c in items.iter().flat_map(|i| i.cols.iter()) {
-                    let id = self.new_col("", &c.name);
-                    out.push((
-                        OutputColumn {
-                            name: c.name.to_string(),
-                            ty: c.ty,
-                            id,
-                        },
-                        Expr::Col { id: c.id, ty: c.ty },
-                    ));
+            if let Some(all) = self.star(r, 0)? {
+                for t in all {
+                    let (name, ty) = (t.name, t.expr.ty());
+                    let id = self.new_col("", &name);
+                    out.push((OutputColumn { name, ty, id }, t.expr));
                 }
                 continue;
             }

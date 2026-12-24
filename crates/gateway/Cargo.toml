@@ -19,6 +19,8 @@ pscale-sql = { path = "../sql" }
 pscale-store = { path = "../store" }
 pscale-txn = { path = "../txn" }
 pscale-wire = { path = "../wire" }
+foldhash = { version = "0.2", default-features = false }
+hashbrown = { version = "0.17", default-features = false }
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time"] }
 
 [dev-dependencies]
