@@ -2,6 +2,7 @@
 
 mod alone;
 mod beside;
+mod builds;
 #[path = "../common/mod.rs"]
 mod common;
 mod near;

@@ -47,6 +47,10 @@ name = "load"
 harness = false
 
 [[bench]]
+name = "nearest"
+harness = false
+
+[[bench]]
 name = "transfer"
 harness = false
 
