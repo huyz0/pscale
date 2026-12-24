@@ -8,9 +8,9 @@ mod ryu;
 
 use ryu::{Decimal, shortest_f32, shortest_f64};
 
-/// The longest text of a float: a sign, 17 digits, a point and `e-324`,
-/// or `-0.0001` and 16 more digits.
-pub const FLOAT_LEN: usize = 24;
+/// Room for a float's text. The longest has 24 bytes, a sign, 17 digits, a point and `e-324` or
+/// `-0.0001` and 16 more digits; the rest is for copies of one length.
+pub const FLOAT_LEN: usize = 40;
 
 /// Text built in place, for one float.
 struct Text<'a> {
@@ -52,6 +52,17 @@ pub fn float4_out(v: f32, buf: &mut [u8; FLOAT_LEN]) -> &[u8] {
         return special(v.into());
     }
     layout(v < 0.0, shortest_f32(v.abs()), 6, buf)
+}
+
+/// [`float4_out`] from the start of `buf`: the length of the text.
+#[inline]
+pub fn float4_into(v: f32, buf: &mut [u8; FLOAT_LEN]) -> usize {
+    if !v.is_finite() || v == 0.0 {
+        let text = special(v.into());
+        buf[..text.len()].copy_from_slice(text);
+        return text.len();
+    }
+    layout(v < 0.0, shortest_f32(v.abs()), 6, buf).len()
 }
 
 /// `float8out` with `extra_float_digits` of 0 or less, `%.*g`: rounded to
@@ -127,7 +138,7 @@ const PAIRS: [[u8; 2]; 100] = {
 };
 
 /// Writes the digits of `v`, which end at `end`; returns where they start.
-fn write_digits(v: u64, buf: &mut [u8; 24], end: usize) -> usize {
+fn write_digits(v: u64, buf: &mut [u8], end: usize) -> usize {
     let mut at = end;
     let mut pair = |at: &mut usize, p: u32| {
         *at -= 2;
@@ -153,23 +164,32 @@ fn write_digits(v: u64, buf: &mut [u8; 24], end: usize) -> usize {
     at + usize::from(rest < 10)
 }
 
+/// The most digits a float's text has.
+const DIGITS: usize = 17;
+
+/// Copies [`DIGITS`] bytes from `from` on to `to` on: a length that is known takes two moves, and
+/// what comes after the digits is written over or not part of the text.
+fn copy(out: &mut [u8], to: usize, digits: &[u8], from: usize) {
+    out[to..to + DIGITS].copy_from_slice(&digits[from..from + DIGITS]);
+}
+
 /// Writes `d`, in fixed point where its first digit stands for `10^-4`
 /// up to below `10^exponent_from`.
 fn layout(neg: bool, d: Decimal, exponent_from: i32, buf: &mut [u8; FLOAT_LEN]) -> &[u8] {
-    // The digits are written once, at the end of a scratch buffer, then
+    // The digits are written once, before zeros in a scratch buffer, then
     // copied with the point between them.
-    let mut right = [b'0'; 24];
-    let at = write_digits(d.digits, &mut right, 24);
-    let digits = &right[at..];
-    let n = digits.len();
+    const END: usize = 24;
+    let mut right = [b'0'; END + DIGITS];
+    let at = write_digits(d.digits, &mut right, END);
+    let n = END - at;
     let exp = d.exp + n as i32 - 1;
     let start = usize::from(neg);
     buf[0] = b'-';
     let out = &mut buf[start..];
     let len = if !(-4..exponent_from).contains(&exp) {
-        out[0] = digits[0];
+        out[0] = right[at];
         out[1] = b'.';
-        out[2..n + 1].copy_from_slice(&digits[1..]);
+        copy(out, 2, &right, at + 1);
         let e_at = if n > 1 { n + 1 } else { 1 };
         out[e_at] = b'e';
         out[e_at + 1] = if exp < 0 { b'-' } else { b'+' };
@@ -184,18 +204,18 @@ fn layout(neg: bool, d: Decimal, exponent_from: i32, buf: &mut [u8; FLOAT_LEN]) 
     } else if exp < 0 {
         let zeros = (-exp - 1) as usize;
         out[..6].copy_from_slice(b"0.0000");
-        out[2 + zeros..2 + zeros + n].copy_from_slice(digits);
+        copy(out, 2 + zeros, &right, at);
         2 + zeros + n
-    } else if d.exp >= 0 {
-        out[..n].copy_from_slice(digits);
-        out[n..n + d.exp as usize].fill(b'0');
-        n + d.exp as usize
     } else {
-        let point = (exp + 1) as usize;
-        out[..point].copy_from_slice(&digits[..point]);
-        out[point] = b'.';
-        out[point + 1..n + 1].copy_from_slice(&digits[point..]);
-        n + 1
+        copy(out, 0, &right, at);
+        if d.exp >= 0 {
+            n + d.exp as usize
+        } else {
+            let point = (exp + 1) as usize;
+            out[point] = b'.';
+            copy(out, point + 1, &right, at + point);
+            n + 1
+        }
     };
     &buf[..start + len]
 }

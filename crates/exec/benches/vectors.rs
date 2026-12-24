@@ -1,10 +1,11 @@
 //! Functions of pgvector's `vector`, per row of 128, 768 and 1,536 dimensions, against pgvector
-//! (`scripts/exec-vectors-vs-pg.sh`), with the allocations each may make.
+//! (`scripts/exec-vectors-vs-pg.sh`), with the allocations each may make. The rows are few enough to
+//! stay in the cache of a core: it is the functions that are timed, not the memory.
 
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use pscale_exec::batch::{BATCH_ROWS, Batch, Column, Sel};
+use pscale_exec::batch::{Batch, Column, Sel};
 use pscale_exec::eval::eval;
 use pscale_exec::expr::{BinaryOp, Expr, Func};
 use pscale_exec::scalar::eval::Env;
@@ -14,6 +15,9 @@ use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 
 #[global_allocator]
 static GLOBAL: &StatsAlloc<std::alloc::System> = &INSTRUMENTED_SYSTEM;
+
+/// As many as the script has in Postgres.
+const ROWS: usize = 128;
 
 /// Elements in -1..1, of four decimals as the script's.
 fn vector(dims: usize, rng: &mut Rng) -> Vec<f32> {
@@ -25,14 +29,14 @@ fn vector(dims: usize, rng: &mut Rng) -> Vec<f32> {
 fn bench(c: &mut Criterion) {
     const VECTOR: SqlType = SqlType::of(TypeKind::Vector);
     let mut g = c.benchmark_group("vectors");
-    g.throughput(Throughput::Elements(BATCH_ROWS as u64));
+    g.throughput(Throughput::Elements(ROWS as u64));
     for dims in [128, 768, 1_536] {
         let mut rng = Rng::new(dims as u64);
         let datum = |v: &[f32]| {
             let bytes = v.iter().flat_map(|x| x.to_le_bytes());
             Datum::Packed(TypeKind::Vector, bytes.collect())
         };
-        let rows: Vec<Vec<f32>> = (0..BATCH_ROWS).map(|_| vector(dims, &mut rng)).collect();
+        let rows: Vec<Vec<f32>> = (0..ROWS).map(|_| vector(dims, &mut rng)).collect();
         let vectors: Vec<Datum> = rows.iter().map(|v| datum(v)).collect();
         let texts: Vec<Datum> = rows
             .iter()
@@ -42,7 +46,7 @@ fn bench(c: &mut Criterion) {
             Column::from_datums(VECTOR, &vectors).unwrap(),
             Column::from_datums(SqlType::TEXT, &texts).unwrap(),
         ];
-        let b = Batch::new(columns, BATCH_ROWS);
+        let b = Batch::new(columns, ROWS);
         let col = Expr::Column;
         let query = Expr::lit(datum(&vector(dims, &mut rng)));
         let f = |oid: u32, args: Vec<Expr>| {

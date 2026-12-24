@@ -7,8 +7,10 @@ mod read;
 
 use std::cmp::Ordering;
 
+use super::float::push_ascii;
 use super::ops::{float_overflow, float_underflow};
-use super::text::format_float4;
+use pscale_float::{FLOAT_LEN, float4_into};
+
 use crate::error::{ExecError, Result, SqlState};
 use crate::types::{Datum, TypeKind};
 
@@ -111,12 +113,20 @@ impl<'a> Vector<'a> {
 
     /// `vector_out`.
     pub fn write(self, out: &mut String) {
+        // Some elements at a time into bytes, so that a string takes them, and looks whether they are
+        // UTF-8, once for all of them.
+        let mut text = [0; 32 * (FLOAT_LEN + 1)];
         out.push('[');
-        for (i, v) in self.elements().enumerate() {
-            if i > 0 {
-                out.push(',');
+        for (i, some) in self.0.chunks(32 * 4).enumerate() {
+            let mut len = 0;
+            for v in some.as_chunks::<4>().0 {
+                text[len] = b',';
+                len += 1;
+                if let Some(buf) = text[len..].first_chunk_mut() {
+                    len += float4_into(f32::from_le_bytes(*v), buf);
+                }
             }
-            format_float4(v, 1, out);
+            push_ascii(out, &text[usize::from(i == 0)..len]);
         }
         out.push(']');
     }
@@ -151,7 +161,12 @@ impl<'a> Vector<'a> {
         self.check_same(other)?;
         let (ab, aa, bb) = dist::products(self.0, other.0);
         let like = f64::from(ab) / (f64::from(aa) * f64::from(bb)).sqrt();
-        Ok(1.0 - like.clamp(-1.0, 1.0))
+        // Branches, which are foreseen: `clamp` waits for the root and the quotient.
+        Ok(match like {
+            1.0.. => 0.0,
+            ..=-1.0 => 2.0,
+            _ => 1.0 - like,
+        })
     }
 
     /// `l1_distance`, `<+>`.
