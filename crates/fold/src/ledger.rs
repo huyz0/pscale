@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use pscale_bucket::Manifest;
 use pscale_bucket::manifest::ManifestError;
 
-use crate::record::{Installed, sst_id};
+use crate::record::{Installed, pack_id, sst_id};
 
 /// The objects that may have been written for one freeze or compaction record.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,11 +26,21 @@ pub struct Claim {
 }
 
 impl Claim {
-    /// Every id it covers.
+    /// Every SST it covers.
     pub fn ids(&self) -> impl Iterator<Item = u128> + '_ {
+        self.each(sst_id)
+    }
+
+    /// Every pack of search segments it covers, in a bucket with search indexes: as many as SSTs.
+    /// The log does not say which of the two a job wrote.
+    pub fn packs(&self) -> impl Iterator<Item = u128> + '_ {
+        self.each(pack_id)
+    }
+
+    fn each(&self, id: fn(u128, u64, u32) -> u128) -> impl Iterator<Item = u128> + '_ {
         self.terms
             .iter()
-            .flat_map(move |&t| (0..self.outputs).map(move |n| sst_id(self.base, t, n)))
+            .flat_map(move |&t| (0..self.outputs).map(move |n| id(self.base, t, n)))
     }
 }
 

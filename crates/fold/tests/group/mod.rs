@@ -32,9 +32,11 @@ use pscale_sst::zone::NoZones;
 
 mod gate;
 mod node;
+pub mod stand;
 use gate::*;
 pub use node::Node;
 use node::*;
+use stand::Wishes;
 
 pub mod testkit {
     use pscale_sst as sst;
@@ -105,6 +107,7 @@ pub struct Group {
     pub settings: Settings,
     log: Arc<Mutex<Log>>,
     pub history: RefCell<Vec<Row>>,
+    pub(crate) wishes: Arc<Mutex<Wishes>>,
     next_ts: Cell<u64>,
 }
 
@@ -156,6 +159,7 @@ impl Group {
             settings,
             log,
             history: RefCell::default(),
+            wishes: Arc::default(),
             next_ts: Cell::new(0),
         }
     }
@@ -175,6 +179,7 @@ impl Group {
             stopped: AtomicBool::new(false),
             open: AtomicBool::new(false),
             failing: AtomicI64::new(0),
+            no_packs: AtomicBool::new(false),
         });
         let c = ClassLimits {
             peak_per_s: 1e9,
@@ -300,6 +305,7 @@ impl Group {
     pub fn try_folder(&self, n: usize) -> Result<Folder<NoZones>, FoldError> {
         let node = &self.nodes[n];
         let tenure = node.state().tenure.clone().expect("elected");
+        let term = tenure.fence().term;
         Folder::new(
             node.storage.clone(),
             self.manifests(n),
@@ -308,6 +314,13 @@ impl Group {
             NoZones,
             node.held.clone(),
         )
+        .map(|f| {
+            f.with_indexes(Arc::new(stand::Stand {
+                wishes: self.wishes.clone(),
+                term,
+                blob: node.storage.blob.clone(),
+            }))
+        })
     }
 
     /// Commits `rows` on leader `n`, all in one entry, each at a timestamp of its own.
@@ -320,6 +333,7 @@ impl Group {
             })
             .collect();
         self.history.borrow_mut().extend(rows.iter().cloned());
+        self.wishes().rows.extend(rows.iter().cloned());
         {
             let mut log = self.log.lock().unwrap();
             let term = log.term;
@@ -421,6 +435,9 @@ impl Group {
         for e in f.manifest().iter().flat_map(|m| &m.set.ssts) {
             let there = self.store.peek(&sst_key(BUCKET, e.id)).is_some();
             assert!(there, "{:032x} is named and gone", e.id);
+        }
+        if let Some(m) = f.manifest() {
+            self.assert_indexes(m);
         }
     }
 

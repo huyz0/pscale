@@ -74,6 +74,12 @@ pub fn claim_key(bucket: u64) -> ObjectKey {
     ObjectKey::new(&format!("{h:02x}/claim/{bucket}")).expect("a valid key")
 }
 
+/// The object of the pack `id` of `bucket`: segments of its search indexes.
+pub fn pack_key(bucket: u64, id: u128) -> ObjectKey {
+    let key = format!("{:02x}/search/{bucket}/{id:032x}", id >> 120);
+    ObjectKey::new(&key).expect("a valid key")
+}
+
 /// The object of SST `id` of `bucket`. The id is a hash already: its first byte spreads.
 pub fn sst_key(bucket: u64, id: u128) -> ObjectKey {
     ObjectKey::new(&format!("{:02x}/sst/{bucket}/{id:032x}", id >> 120)).expect("a valid key")

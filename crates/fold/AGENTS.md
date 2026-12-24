@@ -11,5 +11,6 @@
 - A `Folder` checks its `Tenure` after every wait: an object may be deleted by a later term.
 - `compact::run` is sans-I/O: inputs come through `pscale_sst::Sections`, outputs go to the caller's writers. No
   clock, thread or randomness anywhere in the crate: ids and times are the host's.
+- Nothing a search index does may fail a fold.
 - Per version the merge and filter allocate nothing once buffers have grown
   (`tests/alloc.rs`).

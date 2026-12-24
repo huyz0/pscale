@@ -93,7 +93,6 @@ pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
     host: &H,
     folder: &mut Folder<Z>,
 ) -> Result<Option<Timestamp>, FoldError> {
-    let bucket = folder.bucket();
     if !folder.loaded() {
         folder.expect(host.work().known);
         let view = folder.load(0).await?;
@@ -101,6 +100,27 @@ pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
     }
     // What an earlier round or leader did or left half-done.
     report(host, folder).await?;
+    loop {
+        fold(host, folder).await?;
+        compact(host, folder).await?;
+        // One at a time: rows that wait to be folded go first.
+        if !index(host, folder).await? {
+            break;
+        }
+    }
+    let w = host.work();
+    folder.expect(w.known.clone());
+    let next = folder.sweep(w.now).await?;
+    let next = [next, folder.retry(w.oldest), folder.next_job()];
+    Ok(next.into_iter().flatten().min())
+}
+
+/// Freezes the bucket's memory if it is due, and folds each frozen part.
+async fn fold<H: Host, Z: ZoneExtractor + Clone>(
+    host: &H,
+    folder: &mut Folder<Z>,
+) -> Result<(), FoldError> {
+    let bucket = folder.bucket();
     if host.due() {
         let base = host.random();
         host.log(folder.tenure(), Record::Freeze { bucket, base })
@@ -123,11 +143,18 @@ pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
         host.show(folder.tenure(), folder.view().cloned());
     }
     // Before compacting, which may fail: the group drops its memory and its log on this.
-    report(host, folder).await?;
+    report(host, folder).await
+}
+
+async fn compact<H: Host, Z: ZoneExtractor + Clone>(
+    host: &H,
+    folder: &mut Folder<Z>,
+) -> Result<(), FoldError> {
+    let bucket = folder.bucket();
     loop {
         let w = host.work();
         let Some(planned) = folder.compaction(w.oldest, w.now) else {
-            break;
+            return Ok(());
         };
         let base = host.random();
         let outputs = planned.outputs;
@@ -144,10 +171,45 @@ pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
         host.show(folder.tenure(), folder.view().cloned());
         report(host, folder).await?;
     }
+}
+
+/// Does the next piece of work on the search indexes. False if there was none, or it came to nothing:
+/// the packs it was to write are settled with the claims.
+async fn index<H: Host, Z: ZoneExtractor + Clone>(
+    host: &H,
+    folder: &mut Folder<Z>,
+) -> Result<bool, FoldError> {
+    let bucket = folder.bucket();
     let w = host.work();
+    let Some((job, outputs)) = folder.job(w.oldest, w.now) else {
+        return Ok(false);
+    };
+    let base = host.random();
+    if outputs > 0 {
+        let record = Record::Compact {
+            bucket,
+            base,
+            outputs,
+        };
+        host.log(folder.tenure(), record).await?;
+    }
+    let Some(done) = folder.work(job, outputs, base, w.now).await else {
+        report(host, folder).await?;
+        return Ok(false);
+    };
+    if done.snapshot {
+        // Says nothing new but the newest timestamp there is.
+        let index = folder.freeze_index();
+        let tenure = folder.tenure();
+        host.installed(tenure, index, Vec::new(), 0).await?;
+    }
+    let w = host.work();
+    let over = over(&w, folder.freeze_index());
     folder.expect(w.known.clone());
-    let next = folder.sweep(w.now).await?;
-    Ok([next, folder.retry(w.oldest)].into_iter().flatten().min())
+    let applied = folder.install(done, &over, w.now).await?;
+    host.show(folder.tenure(), folder.view().cloned());
+    report(host, folder).await?;
+    Ok(applied)
 }
 
 /// Settles the claims whose jobs are over, and tells the group what the files hold, if it does
