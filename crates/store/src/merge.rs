@@ -15,8 +15,8 @@ use crate::txn::Txn;
 use crate::wait::Waits;
 use crate::{Chunk, StoreError};
 
-/// A chunk that is not full after so many reads of the files lets others look before each further one.
-const FILLS: u32 = 8;
+/// A chunk that took so many more reads of the files than it has rows lets others look before each further one.
+const FILLS: usize = 8;
 
 /// Is pending once, and ready at once.
 async fn give_way() {
@@ -200,7 +200,7 @@ impl Txn {
         view: View,
         chunk: &mut Chunk,
     ) -> Result<bool, StoreError> {
-        let mut fills = 0u32;
+        let mut fills = 0;
         loop {
             if !m.taken {
                 if m.scan.rest().is_none() {
@@ -237,7 +237,7 @@ impl Txn {
                         // Rows that are gone may go on for long, and what is in memory is read without a wait:
                         // whoever is to stop this looks at it between two polls.
                         fills += 1;
-                        if fills > FILLS {
+                        if fills > FILLS + chunk.len() {
                             give_way().await;
                         }
                         m.scan.fill().await
