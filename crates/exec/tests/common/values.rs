@@ -420,10 +420,24 @@ pub fn values(func: Func, kind: TypeKind) -> &'static [&'static str] {
 pub fn asks_catalog(f: Func) -> bool {
     let name = f.name();
     let begins = ["to_reg", "pg_get_"];
-    let ends = ["_is_visible", "_description", "_is_publishable"];
+    let ends = [
+        "_is_visible",
+        "_description",
+        "_is_publishable",
+        "_is_updatable",
+        "_privilege",
+    ];
     begins.iter().any(|b| name.starts_with(b))
         || ends.iter().any(|e| name.ends_with(e))
-        || name == "current_schemas"
+        || [
+            "current_schemas",
+            "pg_has_role",
+            "row_security_active",
+            "pg_my_temp_schema",
+            "_pg_index_position",
+            "_pg_interval_type",
+        ]
+        .contains(&name)
         // Of one that is not there Postgres says which file it missed.
         || name == "pg_tablespace_location"
 }

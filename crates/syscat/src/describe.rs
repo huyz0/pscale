@@ -13,8 +13,8 @@ use pscale_sql::types::{self, SqlType};
 
 use crate::files;
 use crate::names::Path;
-use crate::objects::{self, OWNER, Objects, PG_CATALOG};
-use crate::tables::FIRST_OWN;
+use crate::objects::{self, Objects, PG_CATALOG};
+use crate::tables::{self, FIRST_OWN};
 use crate::tsv::unescape;
 
 mod exprs;
@@ -79,6 +79,16 @@ fn view(oid: u32, args: &[Datum]) -> Result<Datum> {
         _ => recorded(("views", "definition"), &PLAIN, oid),
     };
     Ok(found.map_or(Datum::Null, |s| Datum::Text(s.into())))
+}
+
+/// What a statement may do to the system view `oid`, by the bits of its number, and the columns
+/// that it may set.
+fn updatable(oid: u32) -> Option<(i32, &'static str)> {
+    static EVENTS: OnceLock<Texts> = OnceLock::new();
+    static COLUMNS: OnceLock<Texts> = OnceLock::new();
+    let events = recorded(("views", "events"), &EVENTS, oid)?;
+    let columns = recorded(("views", "updatable"), &COLUMNS, oid);
+    Some((events.parse().ok()?, columns.unwrap_or_default()))
 }
 
 /// The system table that is called `name`.
@@ -149,14 +159,15 @@ impl Path {
             },
             2162 => some(self.function_arguments(of, true)),
             2232 => some(self.function_arguments(of, false)),
+            3808 => copied(functions::default_of(of, sub)),
             2165 => some(self.function_result(of)),
             1643 => some(self.index(of, 0, false)),
             2507 => some(self.index(of, sub, pretty(2))),
             // Nothing is partitioned, has extended statistics or triggers.
             3352 | 3408 | 3415 | 6174 | 1662 | 2730 | 3403 => Ok(Datum::Null),
-            1642 => Ok(text(match of {
-                OWNER => self.directory.user.clone(),
-                _ => format!("unknown (OID={of})"),
+            1642 => Ok(text(match self.role_name(of) {
+                Some(name) => name.to_string(),
+                None => format!("unknown (OID={of})"),
             })),
             1641 | 2506 | 3159 => view(of, args.get(1..).unwrap_or_default()),
             1640 | 2505 => match args.first() {
@@ -172,9 +183,55 @@ impl Path {
                     None => Datum::Null,
                 })
             }
+            // What `format_type` says of an interval behind its name.
+            12423 => Ok(match (of, sub) {
+                (types::INTERVAL, 0..) => {
+                    let shown = self.format_type(of, Some(sub));
+                    let fields = shown.split_once(' ');
+                    fields.map_or(Datum::Null, |f| text(f.1.to_uppercase()))
+                }
+                _ => Datum::Null,
+            }),
+            12413 => {
+                let column = match args.get(1) {
+                    Some(Datum::Int2(n)) => *n,
+                    _ => 0,
+                };
+                let at = self.index_position(of, column);
+                Ok(at.map_or(Datum::Null, Datum::Int4))
+            }
+            // An `UPDATE`, an `INSERT` and a `DELETE`, by their numbers' bits.
+            3842 => Ok(Datum::Int4(match updatable(of) {
+                Some((events, _)) => events,
+                None if self.is_table(of) => 4 | 8 | 16,
+                None => 0,
+            })),
+            3843 => {
+                let column = match args.get(1) {
+                    Some(Datum::Int2(n)) => *n,
+                    _ => 0,
+                };
+                Ok(Datum::Bool(match updatable(of) {
+                    Some((_, columns)) => columns.split(' ').any(|c| c.parse() == Ok(column)),
+                    None => column > 0 && self.is_table(of),
+                }))
+            }
             1403 => self.current_schemas(matches!(args.first(), Some(Datum::Bool(true)))),
-            _ => Err(ExecError::unsupported(format!("function {oid}"))),
+            _ => {
+                let other = self.may(oid, args);
+                other.unwrap_or_else(|| Err(ExecError::unsupported(format!("function {oid}"))))
+            }
         }
+    }
+
+    /// Whether `oid` is a table, and no index or view.
+    fn is_table(&self, oid: u32) -> bool {
+        let own = || {
+            self.directory
+                .seen()
+                .is_some_and(|c| c.by_id(oid).is_some())
+        };
+        tables::by_id(oid.into()).is_some() || own()
     }
 
     /// `current_schemas`.

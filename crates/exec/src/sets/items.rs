@@ -7,9 +7,15 @@ use super::{Args, Gen};
 use crate::arrays::push_packed;
 use crate::batch::{Bitmap, Column, Values, offset, push_default};
 use crate::error::Result;
-use crate::types::Datum;
 use crate::types::array::ArrayRef;
 use crate::types::packed::width;
+use crate::types::{Datum, SqlType, TypeKind};
+
+/// The columns of `_pg_expandarray`.
+pub(super) static NUMBERED: [(&str, SqlType); 2] = [
+    ("x", SqlType::of(TypeKind::Int2)),
+    ("n", SqlType::of(TypeKind::Int4)),
+];
 
 /// Marks the values just appended to `out` as valid.
 pub(crate) fn valid(out: &mut Column) {

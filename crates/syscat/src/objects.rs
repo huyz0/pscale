@@ -117,6 +117,8 @@ kinds! {
     parsers "pg_ts_parser" "prsname" "prsnamespace" None;
     /// Text search templates.
     templates "pg_ts_template" "tmplname" "tmplnamespace" None;
+    /// The roles that every database has beside its user.
+    roles "pg_authid" "rolname" "oid" None;
     schemas "pg_namespace" "nspname" "oid" None;
 }
 

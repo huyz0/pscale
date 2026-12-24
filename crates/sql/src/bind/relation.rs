@@ -137,6 +137,8 @@ impl Binder<'_> {
                 ..
             } = &mut **arg
             && let Value::Str(s) = &*value
+            // One of a view that this one reads has its number.
+            && !s.bytes().all(|b| b.is_ascii_digit())
             && let Some(names) = qualified(s)
             && let [.., name] = &names[..]
         {

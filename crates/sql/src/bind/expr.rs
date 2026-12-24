@@ -385,6 +385,25 @@ impl Binder<'_> {
         })
     }
 
+    /// The type of a value of the domain `name` of `information_schema`, which is over `base`.
+    fn domain(
+        &self,
+        t: &pg_query::protobuf::TypeName,
+        name: &str,
+        base: SqlType,
+        mods: &[i32],
+    ) -> SqlResult<SqlType> {
+        let name = format!("information_schema.{name}");
+        if !mods.is_empty() {
+            let e = format!("type modifier is not allowed for type \"{name}\"");
+            return Err(self.err_at(SqlState::SYNTAX_ERROR, e, t.location));
+        }
+        match t.array_bounds.is_empty() {
+            true => Ok(base),
+            false => Err(SqlError::unsupported(&format!("type {name}[]"))),
+        }
+    }
+
     /// `typenameTypeIdAndMod`.
     pub(crate) fn type_name(
         &mut self,
@@ -407,6 +426,11 @@ impl Binder<'_> {
             && s != "pg_catalog"
         {
             self.known_schema(s, t.location)?;
+            if s == "information_schema"
+                && let Some(base) = crate::pgcat::domain(name)
+            {
+                return self.domain(t, name, base, &mods);
+            }
         }
         let named = types::resolve_type_name(qualifier(&t.names), name, &mods, false);
         types::bounded(named, !t.array_bounds.is_empty()).map_err(|mut e| {

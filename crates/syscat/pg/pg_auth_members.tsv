@@ -1,0 +1,5 @@
+# PostgreSQL 17.12, by scripts/pg-syscat.py. Do not edit.
+oid	roleid	member	grantor	admin_option	inherit_option	set_option
+10226	3374	3373	10	false	true	true
+10227	3375	3373	10	false	true	true
+10228	3377	3373	10	false	true	true

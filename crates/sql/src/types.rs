@@ -287,6 +287,11 @@ pub fn resolve_type_name(
         && s != "pg_catalog"
         && !(s == "public" && pg().has_public_type(name))
     {
+        if s == "information_schema" && crate::pgcat::domain(name).is_some() {
+            return Err(SqlError::unsupported(&format!(
+                "a column of type {s}.{name}"
+            )));
+        }
         return Err(if matches!(s, "public" | "information_schema") {
             SqlError::new(
                 SqlState::UNDEFINED_OBJECT,
@@ -309,7 +314,15 @@ pub fn resolve_type_name(
     // quoted `"integer"` names no type, as in Postgres.
     let named = pg().types_by_name.get(name);
     let hidden = schema == Some("pg_catalog") && pg().has_public_type(name);
-    let Some(&oid) = named.filter(|_| !hidden) else {
+    // The only domains, and arrays of them, are those of `information_schema`.
+    let is_domain = |oid: &Oid| {
+        let row = |oid: &Oid| pg().types.get(oid);
+        let element = row(oid).map_or(0, |t| t.elem);
+        [oid, &element]
+            .into_iter()
+            .any(|t| row(t).is_some_and(|t| t.kind == b'd'))
+    };
+    let Some(&oid) = named.filter(|oid| !hidden && !is_domain(oid)) else {
         if crate::pgcat::is_missing_vector(name) && schema.is_none() {
             return Err(SqlError::unsupported(&format!("type {name}")));
         }

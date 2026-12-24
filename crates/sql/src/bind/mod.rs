@@ -208,6 +208,8 @@ pub(crate) struct Binder<'a> {
     pub window_calls: Vec<i32>,
     /// Where each call that gives rows starts, likewise, outside subqueries (`p_last_srf`).
     pub set_calls: Vec<i32>,
+    /// Whether a field is read of what the call that comes next gives.
+    pub reads_field: bool,
     /// Every aggregate call's location, in binding order.
     pub agg_calls: Vec<i32>,
     /// JOIN USING columns coerced to a common type: an error about one has no position, as
@@ -334,6 +336,7 @@ impl<'a> Binder<'a> {
             pending: None,
             window_calls: Vec::new(),
             set_calls: Vec::new(),
+            reads_field: false,
             agg_calls: Vec::new(),
             merged: Vec::new(),
             pinned: std::cell::RefCell::default(),

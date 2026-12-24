@@ -91,7 +91,29 @@ fn location(tablespace: u32) -> Result<Datum, ExecError> {
     }
 }
 
+/// `pg_encoding_max_length`: the bytes of the longest character.
+fn longest(encoding: i32) -> Option<i32> {
+    let (name, _) = ENCODINGS.get(usize::try_from(encoding).ok()?)?;
+    Some(match *name {
+        "EUC_TW" | "UTF8" | "MULE_INTERNAL" | "GB18030" => 4,
+        "EUC_JP" | "EUC_CN" | "EUC_KR" | "EUC_JIS_2004" | "JOHAB" => 3,
+        "SJIS" | "BIG5" | "GBK" | "UHC" | "SHIFT_JIS_2004" => 2,
+        _ => 1,
+    })
+}
+
 pub(super) static TABLE: &[Entry] = &[
+    Entry {
+        oid: 2319,
+        name: "pg_encoding_max_length",
+        args: &[TypeKind::Int4],
+        ret: TypeKind::Int4,
+        stable: false,
+        run: Run::Row(|args, _| {
+            let longest = longest(Int4::of(&args[0]));
+            Ok(longest.map_or(Datum::Null, Datum::Int4))
+        }),
+    },
     Entry {
         oid: 1597,
         name: "pg_encoding_to_char",
@@ -118,6 +140,23 @@ pub(super) static TABLE: &[Entry] = &[
             Datum::Oid(v) => location(v),
             _ => Ok(Datum::Null),
         }),
+    },
+    // There are no temporary tables, and so no schemas for them.
+    Entry {
+        oid: 2854,
+        name: "pg_my_temp_schema",
+        args: &[],
+        ret: TypeKind::Oid,
+        stable: true,
+        run: Run::Row(|_, _| Ok(Datum::Oid(0))),
+    },
+    Entry {
+        oid: 2855,
+        name: "pg_is_other_temp_schema",
+        args: &[TypeKind::Oid],
+        ret: TypeKind::Bool,
+        stable: true,
+        run: Run::Row(|_, _| Ok(Datum::Bool(false))),
     },
     // A node that answers has recovered.
     Entry {

@@ -1,0 +1,843 @@
+> create table shop (id int primary key, name text not null, price numeric default 1)
+done CREATE TABLE
+ready I
+> create index shop_price on shop (price)
+done CREATE INDEX
+ready I
+> select has_table_privilege('shop', 'select'), has_table_privilege('public.shop', 'insert, Update , DELETE'), has_table_privilege('shop'::regclass, 'truncate with grant option')
+columns has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0
+row t | t | t
+done SELECT 1
+ready I
+> select has_table_privilege('shop', 'RULE'), has_table_privilege('shop', 'rule with grant option'), has_table_privilege('shop', 'select, rule')
+columns has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0
+row f | f | t
+done SELECT 1
+ready I
+> select has_table_privilege('public', 'shop', 'select'), has_table_privilege(0, 'shop', 'select'), has_table_privilege(12345, 'shop'::regclass, 'select')
+columns has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0
+row f | f | f
+done SELECT 1
+ready I
+> select has_table_privilege('public', 'pg_class', 'select'), has_table_privilege('public', 'pg_class', 'select with grant option'), has_table_privilege('public', 'pg_authid', 'select'), has_table_privilege('public', 'information_schema.tables', 'select'), has_table_privilege('public', 'pg_settings', 'update'), has_table_privilege('public', 'pg_class', 'insert')
+columns has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0
+row t | f | f | t | t | f
+done SELECT 1
+ready I
+> select has_table_privilege('shop_price', 'select')
+columns has_table_privilege:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select has_table_privilege('shop', 'selec')
+columns has_table_privilege:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: "selec"
+ready I
+> select has_table_privilege('shop', '')
+columns has_table_privilege:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: ""
+ready I
+> select has_table_privilege('shop', ' SELECT , foo')
+columns has_table_privilege:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: "foo"
+ready I
+> select has_table_privilege('shop', 'select  with grant option')
+columns has_table_privilege:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: "select  with grant option"
+ready I
+> select has_table_privilege(99999, 'foo')
+columns has_table_privilege:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: "foo"
+ready I
+> select has_table_privilege(99999, 'select') is null, has_table_privilege(null::oid, 'select') is null, has_table_privilege('shop', null) is null
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | t
+done SELECT 1
+ready I
+> select has_table_privilege('nobody', 'nothing', 'foo')
+columns has_table_privilege:16:1:-1:0
+error | S ERROR | C 42704 | M role "nobody" does not exist
+ready I
+> select has_table_privilege('nothing', 'foo')
+columns has_table_privilege:16:1:-1:0
+error | S ERROR | C 42P01 | M relation "nothing" does not exist
+ready I
+> select has_table_privilege('a.b.c.d', 'foo')
+columns has_table_privilege:16:1:-1:0
+error | S ERROR | C 42601 | M improper relation name (too many dotted names): a.b.c.d
+ready I
+> select has_table_privilege(current_user, oid, 'select') from pg_class where relname in ('shop', 'pg_class') order by 1
+columns has_table_privilege:16:1:-1:0
+row t
+row t
+done SELECT 2
+ready I
+> select has_sequence_privilege('shop', 'select')
+columns has_sequence_privilege:16:1:-1:0
+error | S ERROR | C 42809 | M "shop" is not a sequence
+ready I
+> select has_sequence_privilege('shop', 'foo')
+columns has_sequence_privilege:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: "foo"
+ready I
+> select has_sequence_privilege('shop'::regclass, 'usage')
+columns has_sequence_privilege:16:1:-1:0
+error | S ERROR | C 42809 | M "shop" is not a sequence
+ready I
+> select has_sequence_privilege('shop'::regclass, 'foo')
+columns has_sequence_privilege:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: "foo"
+ready I
+> select has_sequence_privilege(99999, 'usage') is null
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select has_sequence_privilege('nothing', 'usage')
+columns has_sequence_privilege:16:1:-1:0
+error | S ERROR | C 42P01 | M relation "nothing" does not exist
+ready I
+> select has_column_privilege('shop', 'id', 'select'), has_column_privilege('shop', 'ctid', 'select'), has_column_privilege('shop', 3::int2, 'insert, update'), has_column_privilege('shop', (-1)::int2, 'references')
+columns has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0
+row t | t | t | t
+done SELECT 1
+ready I
+> select has_column_privilege('shop', 'nope', 'select')
+columns has_column_privilege:16:1:-1:0
+error | S ERROR | C 42703 | M column "nope" of relation "shop" does not exist
+ready I
+> select has_column_privilege('pg_class', 'nope', 'select')
+columns has_column_privilege:16:1:-1:0
+error | S ERROR | C 42703 | M column "nope" of relation "pg_class" does not exist
+ready I
+> select has_column_privilege('shop', 'id', 'delete')
+columns has_column_privilege:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: "delete"
+ready I
+> select has_column_privilege('shop', 0::int2, 'select') is null, has_column_privilege('shop', 4::int2, 'select') is null, has_column_privilege('shop', (-7)::int2, 'select') is null, has_column_privilege(99999, 'x', 'select') is null, has_column_privilege(99999, 1::int2, 'select') is null, has_column_privilege('pg_class', 400::int2, 'select') is null
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | t | t | t | t
+done SELECT 1
+ready I
+> select has_column_privilege('public', 'shop', 'id', 'select'), has_column_privilege('public', 'pg_class', 'oid', 'select'), has_column_privilege('public', 'pg_subscription', 'subname', 'select'), has_column_privilege('public', 'pg_subscription', 'subconninfo', 'select')
+columns has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0
+row f | t | t | f
+done SELECT 1
+ready I
+> select has_any_column_privilege('shop', 'select'), has_any_column_privilege('public', 'shop', 'select'), has_any_column_privilege('public', 'pg_subscription', 'select'), has_any_column_privilege('public', 'pg_subscription', 'insert'), has_any_column_privilege(99999, 'select') is null
+columns has_any_column_privilege:16:1:-1:0 has_any_column_privilege:16:1:-1:0 has_any_column_privilege:16:1:-1:0 has_any_column_privilege:16:1:-1:0 ?column?:16:1:-1:0
+row t | f | t | f | t
+done SELECT 1
+ready I
+> select has_database_privilege(current_database(), 'create'), has_database_privilege('public', current_database(), 'temp, create'), has_database_privilege('public', current_database(), 'create'), has_database_privilege('public', current_database(), 'connect with grant option')
+columns has_database_privilege:16:1:-1:0 has_database_privilege:16:1:-1:0 has_database_privilege:16:1:-1:0 has_database_privilege:16:1:-1:0
+row t | t | f | f
+done SELECT 1
+ready I
+> select has_database_privilege('nope', 'connect')
+columns has_database_privilege:16:1:-1:0
+error | S ERROR | C 3D000 | M database "nope" does not exist
+ready I
+> select has_database_privilege('nope', 'usage')
+columns has_database_privilege:16:1:-1:0
+error | S ERROR | C 3D000 | M database "nope" does not exist
+ready I
+> select has_function_privilege('now()', 'execute'), has_function_privilege('public', 'now()', 'execute'), has_function_privilege(99999, 'execute'), has_function_privilege('public', 99999, 'execute') is null, has_function_privilege('public', 'pg_ls_dir(text)', 'execute')
+columns has_function_privilege:16:1:-1:0 has_function_privilege:16:1:-1:0 has_function_privilege:16:1:-1:0 ?column?:16:1:-1:0 has_function_privilege:16:1:-1:0
+row t | t | t | t | f
+done SELECT 1
+ready I
+> select has_function_privilege('nope(int)', 'execute')
+columns has_function_privilege:16:1:-1:0
+error | S ERROR | C 42883 | M function "nope(int)" does not exist
+ready I
+> select has_function_privilege('now', 'execute')
+columns has_function_privilege:16:1:-1:0
+error | S ERROR | C 22P02 | M expected a left parenthesis
+ready I
+> select has_function_privilege('1299', 'execute')
+columns has_function_privilege:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select has_language_privilege('sql', 'usage'), has_language_privilege('public', 'sql', 'usage'), has_language_privilege('public', 99999, 'usage') is null
+columns has_language_privilege:16:1:-1:0 has_language_privilege:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | t
+done SELECT 1
+ready I
+> select has_language_privilege('nope', 'usage')
+columns has_language_privilege:16:1:-1:0
+error | S ERROR | C 42704 | M language "nope" does not exist
+ready I
+> select has_schema_privilege('public', 'create, usage'), has_schema_privilege('public', 'public', 'usage'), has_schema_privilege('public', 'public', 'create'), has_schema_privilege('public', 'pg_toast', 'usage'), has_schema_privilege('public', 'pg_catalog', 'usage'), has_schema_privilege(99999, 'usage')
+columns has_schema_privilege:16:1:-1:0 has_schema_privilege:16:1:-1:0 has_schema_privilege:16:1:-1:0 has_schema_privilege:16:1:-1:0 has_schema_privilege:16:1:-1:0 has_schema_privilege:16:1:-1:0
+row t | t | f | f | t | t
+done SELECT 1
+ready I
+> select has_schema_privilege('nope', 'usage')
+columns has_schema_privilege:16:1:-1:0
+error | S ERROR | C 3F000 | M schema "nope" does not exist
+ready I
+> select has_tablespace_privilege('pg_default', 'create'), has_tablespace_privilege('public', 'pg_default', 'create'), has_tablespace_privilege(1, 'create')
+columns has_tablespace_privilege:16:1:-1:0 has_tablespace_privilege:16:1:-1:0 has_tablespace_privilege:16:1:-1:0
+row t | f | t
+done SELECT 1
+ready I
+> select has_tablespace_privilege('nope', 'create')
+columns has_tablespace_privilege:16:1:-1:0
+error | S ERROR | C 42704 | M tablespace "nope" does not exist
+ready I
+> select has_foreign_data_wrapper_privilege('nope', 'usage')
+columns has_foreign_data_wrapper_privilege:16:1:-1:0
+error | S ERROR | C 42704 | M foreign-data wrapper "nope" does not exist
+ready I
+> select has_server_privilege('nope', 'usage')
+columns has_server_privilege:16:1:-1:0
+error | S ERROR | C 42704 | M server "nope" does not exist
+ready I
+> select has_type_privilege('int4', 'usage'), has_type_privilege('public', 'int4', 'usage'), has_type_privilege('int4[]', 'usage'), has_type_privilege(99999, 'usage'), has_type_privilege('public', 99999, 'usage') is null
+columns has_type_privilege:16:1:-1:0 has_type_privilege:16:1:-1:0 has_type_privilege:16:1:-1:0 has_type_privilege:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | t | t | t
+done SELECT 1
+ready I
+> select has_type_privilege('nope', 'usage')
+columns has_type_privilege:16:1:-1:0
+error | S ERROR | C 42704 | M type "nope" does not exist
+ready I
+> select has_type_privilege('int4', 'use')
+columns has_type_privilege:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: "use"
+ready I
+> select has_parameter_privilege('work_mem', 'set'), has_parameter_privilege('public', 'work_mem', 'set'), has_parameter_privilege('nope', 'alter system')
+columns has_parameter_privilege:16:1:-1:0 has_parameter_privilege:16:1:-1:0 has_parameter_privilege:16:1:-1:0
+row t | f | t
+done SELECT 1
+ready I
+> select has_parameter_privilege('work_mem', 'foo')
+columns has_parameter_privilege:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: "foo"
+ready I
+> select pg_has_role(current_user, 'member'), pg_has_role(current_user, 'usage with admin option'), pg_has_role(12345, 'usage'), pg_has_role(current_user, 'set, member with grant option')
+columns pg_has_role:16:1:-1:0 pg_has_role:16:1:-1:0 pg_has_role:16:1:-1:0 pg_has_role:16:1:-1:0
+row t | t | t | t
+done SELECT 1
+ready I
+> select pg_has_role(12345::oid, 12345::oid, 'member'), pg_has_role(12345::oid, 12345::oid, 'member with admin option'), pg_has_role(12345::oid, 10::oid, 'usage')
+columns pg_has_role:16:1:-1:0 pg_has_role:16:1:-1:0 pg_has_role:16:1:-1:0
+row t | f | f
+done SELECT 1
+ready I
+> select pg_has_role('nope', 'member')
+columns pg_has_role:16:1:-1:0
+error | S ERROR | C 42704 | M role "nope" does not exist
+ready I
+> select pg_has_role('public', 'member')
+columns pg_has_role:16:1:-1:0
+error | S ERROR | C 42704 | M role "public" does not exist
+ready I
+> select pg_has_role(current_user, 'foo')
+columns pg_has_role:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: "foo"
+ready I
+> select pg_has_role(current_user, 'foo with admin option')
+columns pg_has_role:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: "foo with admin option"
+ready I
+> select pg_has_role('pg_monitor', 'pg_read_all_stats', 'member'), pg_has_role('pg_monitor', 'pg_read_all_stats', 'usage with grant option'), pg_has_role('pg_read_all_stats', 'pg_monitor', 'usage'), pg_has_role(current_user, 'pg_database_owner', 'set')
+columns pg_has_role:16:1:-1:0 pg_has_role:16:1:-1:0 pg_has_role:16:1:-1:0 pg_has_role:16:1:-1:0
+row t | f | f | t
+done SELECT 1
+ready I
+> select r, has_table_privilege(r, 'shop', 'select'), has_table_privilege(r, 'shop', 'delete'), has_table_privilege(r, 'shop', 'maintain'), has_table_privilege(r, 'pg_authid', 'select'), has_table_privilege(r, 'pg_backend_memory_contexts', 'select'), has_schema_privilege(r, 'pg_toast', 'usage'), has_schema_privilege(r, 'public', 'create'), has_function_privilege(r, 'pg_ls_waldir()', 'execute'), has_any_column_privilege(r, 'shop', 'update'), has_table_privilege(r, 'shop', 'trigger') from unnest('{pg_monitor,pg_read_all_stats,pg_read_all_data,pg_write_all_data,pg_maintain,pg_database_owner}'::name[]) r
+columns r:19:64:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_schema_privilege:16:1:-1:0 has_schema_privilege:16:1:-1:0 has_function_privilege:16:1:-1:0 has_any_column_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0
+row pg_monitor | f | f | f | f | t | f | f | t | f | f
+row pg_read_all_stats | f | f | f | f | t | f | f | f | f | f
+row pg_read_all_data | t | f | f | t | t | t | f | f | f | f
+row pg_write_all_data | f | t | f | f | f | t | f | f | t | f
+row pg_maintain | f | f | t | f | f | f | f | f | f | f
+row pg_database_owner | f | f | f | f | f | f | t | f | f | f
+done SELECT 6
+ready I
+> select row_security_active('shop'), row_security_active('shop'::regclass), row_security_active(99999)
+columns row_security_active:16:1:-1:0 row_security_active:16:1:-1:0 row_security_active:16:1:-1:0
+row f | f | f
+done SELECT 1
+ready I
+> select row_security_active('nope')
+columns row_security_active:16:1:-1:0
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> select i, pg_encoding_max_length(i), pg_encoding_to_char(i) from generate_series(-1, 42) i
+columns i:23:4:-1:0 pg_encoding_max_length:23:4:-1:0 pg_encoding_to_char:19:64:-1:0
+row -1 | null | 
+row 0 | 1 | SQL_ASCII
+row 1 | 3 | EUC_JP
+row 2 | 3 | EUC_CN
+row 3 | 3 | EUC_KR
+row 4 | 4 | EUC_TW
+row 5 | 3 | EUC_JIS_2004
+row 6 | 4 | UTF8
+row 7 | 4 | MULE_INTERNAL
+row 8 | 1 | LATIN1
+row 9 | 1 | LATIN2
+row 10 | 1 | LATIN3
+row 11 | 1 | LATIN4
+row 12 | 1 | LATIN5
+row 13 | 1 | LATIN6
+row 14 | 1 | LATIN7
+row 15 | 1 | LATIN8
+row 16 | 1 | LATIN9
+row 17 | 1 | LATIN10
+row 18 | 1 | WIN1256
+row 19 | 1 | WIN1258
+row 20 | 1 | WIN866
+row 21 | 1 | WIN874
+row 22 | 1 | KOI8R
+row 23 | 1 | WIN1251
+row 24 | 1 | WIN1252
+row 25 | 1 | ISO_8859_5
+row 26 | 1 | ISO_8859_6
+row 27 | 1 | ISO_8859_7
+row 28 | 1 | ISO_8859_8
+row 29 | 1 | WIN1250
+row 30 | 1 | WIN1253
+row 31 | 1 | WIN1254
+row 32 | 1 | WIN1255
+row 33 | 1 | WIN1257
+row 34 | 1 | KOI8U
+row 35 | 2 | SJIS
+row 36 | 2 | BIG5
+row 37 | 2 | GBK
+row 38 | 2 | UHC
+row 39 | 4 | GB18030
+row 40 | 3 | JOHAB
+row 41 | 2 | SHIFT_JIS_2004
+row 42 | null | 
+done SELECT 44
+ready I
+> select (aclexplode(acldefault('r', 10))).*
+columns grantor:26:4:-1:0 grantee:26:4:-1:0 privilege_type:25:-1:-1:0 is_grantable:16:1:-1:0
+row 10 | 10 | INSERT | f
+row 10 | 10 | SELECT | f
+row 10 | 10 | UPDATE | f
+row 10 | 10 | DELETE | f
+row 10 | 10 | TRUNCATE | f
+row 10 | 10 | REFERENCES | f
+row 10 | 10 | TRIGGER | f
+row 10 | 10 | MAINTAIN | f
+done SELECT 8
+ready I
+> select (aclexplode(acldefault('r', 10))).grantee, (aclexplode(acldefault('r', 10))).privilege_type, generate_series(1, 3)
+columns grantee:26:4:-1:0 privilege_type:25:-1:-1:0 generate_series:23:4:-1:0
+row 10 | INSERT | 1
+row 10 | SELECT | 2
+row 10 | UPDATE | 3
+row 10 | DELETE | null
+row 10 | TRUNCATE | null
+row 10 | REFERENCES | null
+row 10 | TRIGGER | null
+row 10 | MAINTAIN | null
+done SELECT 8
+ready I
+> select (aclexplode(acldefault('f', 10))).grantee
+columns grantee:26:4:-1:0
+row 0
+row 10
+done SELECT 2
+ready I
+> select * from aclexplode(acldefault('d', 10)) as a(by, "to", what, gives)
+columns by:26:4:-1:0 to:26:4:-1:0 what:25:-1:-1:0 gives:16:1:-1:0
+row 10 | 0 | TEMPORARY | f
+row 10 | 0 | CONNECT | f
+row 10 | 10 | CREATE | f
+row 10 | 10 | TEMPORARY | f
+row 10 | 10 | CONNECT | f
+done SELECT 5
+ready I
+> select grantee, string_agg(privilege_type, ',') from aclexplode(acldefault('d', 10)) group by grantee order by 1
+columns grantee:26:4:-1:0 string_agg:25:-1:-1:0
+row 0 | TEMPORARY,CONNECT
+row 10 | CREATE,TEMPORARY,CONNECT
+done SELECT 2
+ready I
+> select * from aclexplode(null)
+columns grantor:26:4:-1:0 grantee:26:4:-1:0 privilege_type:25:-1:-1:0 is_grantable:16:1:-1:0
+done SELECT 0
+ready I
+> select k, (aclexplode(acldefault(k::"char", 10))).privilege_type from (values ('r'), ('c'), ('l'), ('n'), ('p'), ('s'), ('L')) v(k)
+columns k:25:-1:-1:0 privilege_type:25:-1:-1:0
+row r | INSERT
+row r | SELECT
+row r | UPDATE
+row r | DELETE
+row r | TRUNCATE
+row r | REFERENCES
+row r | TRIGGER
+row r | MAINTAIN
+row l | USAGE
+row l | USAGE
+row n | USAGE
+row n | CREATE
+row p | SET
+row p | ALTER SYSTEM
+row s | SELECT
+row s | UPDATE
+row s | USAGE
+row L | SELECT
+row L | UPDATE
+done SELECT 19
+ready I
+> select (aclexplode(acldefault('f', 10))).nope
+error | S ERROR | C 42703 | M could not identify column "nope" in record data type | P 9
+ready I
+> select (generate_series(1, 2)).x
+error | S ERROR | C 42809 | M column notation .x applied to type integer, which is not a composite type | P 9
+ready I
+> select (now()).x
+error | S ERROR | C 42809 | M column notation .x applied to type timestamp with time zone, which is not a composite type | P 9
+ready I
+> select ((aclexplode(acldefault('f', 10))).grantor).grantee
+error | S ERROR | C 42809 | M column notation .grantee applied to type oid, which is not a composite type | P 10
+ready I
+> select 1 where (aclexplode(acldefault('f', 10))).grantee = 1
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in WHERE | P 17
+ready I
+> select (aclexplode(acldefault('f', 10))).grantee + 1 as n, count(*) from generate_series(1, 2) group by 1 order by 1
+error | S ERROR | C 42883 | M operator does not exist: oid + integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 50
+ready I
+> select (json_each('{"a": 1, "b": 2}')).key, (json_each('{"a": 1, "b": 2}')).value, (json_each('{"a": 1, "b": 2}')).key || 'x'
+columns key:25:-1:-1:0 value:114:-1:-1:0 ?column?:25:-1:-1:0
+row a | 1 | ax
+row b | 2 | bx
+done SELECT 2
+ready I
+> select upper((json_each_text(d)).key), (json_each_text(d)).value from (values ('{"a": 1, "b": 2}'::json), ('{}'), ('{"c": null}')) v(d)
+columns upper:25:-1:-1:0 value:25:-1:-1:0
+row A | 1
+row B | 2
+row C | null
+done SELECT 3
+ready I
+> select * from pg_options_to_table('{a=1,b,c=,d=e=f,=x}')
+columns option_name:25:-1:-1:0 option_value:25:-1:-1:0
+row a | 1
+row b | null
+row c | 
+row d | e=f
+row  | x
+done SELECT 5
+ready I
+> select (pg_options_to_table('{a=1,b}')).option_name
+columns option_name:25:-1:-1:0
+row a
+row b
+done SELECT 2
+ready I
+> select * from pg_options_to_table('{a=1,NULL}')
+columns option_name:25:-1:-1:0 option_value:25:-1:-1:0
+error | S ERROR | C 22004 | M null array element not allowed in this context
+ready I
+> select 'x'::information_schema.sql_identifier, 5::information_schema.cardinal_number + 1, 'abcdef'::information_schema.character_data, 'YES'::information_schema.yes_or_no, '2024-01-02 03:04:05.678'::information_schema.time_stamp
+columns sql_identifier:19:64:-1:0 ?column?:23:4:-1:0 character_data:1043:-1:-1:0 yes_or_no:1043:-1:7:0 time_stamp:1184:8:2:0
+row x | 6 | abcdef | YES | 2024-01-02 03:04:05.68+00
+done SELECT 1
+ready I
+> select 'x'::information_schema.nope
+error | S ERROR | C 42704 | M type "information_schema.nope" does not exist | P 13
+ready I
+> select 'x'::information_schema.sql_identifier(3)
+error | S ERROR | C 42601 | M type modifier is not allowed for type "information_schema.sql_identifier" | P 13
+ready I
+> select 'x'::nope.sql_identifier
+error | S ERROR | C 3F000 | M schema "nope" does not exist | P 13
+ready I
+> select sql_identifier 'x'
+error | S ERROR | C 42704 | M type "sql_identifier" does not exist | P 8
+ready I
+> select information_schema._pg_foo(1)
+error | S ERROR | C 42883 | M function information_schema._pg_foo(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select information_schema.now()
+error | S ERROR | C 42883 | M function information_schema.now() does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select _pg_char_max_length(1043, 14)
+error | S ERROR | C 42883 | M function _pg_char_max_length(integer, integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select pg_catalog._pg_char_max_length(1043, 14)
+error | S ERROR | C 42883 | M function pg_catalog._pg_char_max_length(integer, integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select t, m, information_schema._pg_char_max_length(t, m), information_schema._pg_char_octet_length(t, m), information_schema._pg_numeric_precision(t, m), information_schema._pg_numeric_precision_radix(t, m), information_schema._pg_numeric_scale(t, m), information_schema._pg_datetime_precision(t, m), case when m <> 14 then information_schema._pg_interval_type(t, m) end from unnest('{16,20,21,23,25,700,701,1042,1043,1082,1083,1114,1184,1186,1266,1560,1562,1700}'::oid[]) t, unnest('{-1,14,458751,327679,470286339,470351871}'::int[]) m order by 1, 2
+columns t:26:4:-1:0 m:23:4:-1:0 _pg_char_max_length:23:4:-1:0 _pg_char_octet_length:23:4:-1:0 _pg_numeric_precision:23:4:-1:0 _pg_numeric_precision_radix:23:4:-1:0 _pg_numeric_scale:23:4:-1:0 _pg_datetime_precision:23:4:-1:0 case:25:-1:-1:0
+row 16 | -1 | null | null | null | null | null | null | null
+row 16 | 14 | null | null | null | null | null | null | null
+row 16 | 327679 | null | null | null | null | null | null | null
+row 16 | 458751 | null | null | null | null | null | null | null
+row 16 | 470286339 | null | null | null | null | null | null | null
+row 16 | 470351871 | null | null | null | null | null | null | null
+row 20 | -1 | null | null | 64 | 2 | 0 | null | null
+row 20 | 14 | null | null | 64 | 2 | 0 | null | null
+row 20 | 327679 | null | null | 64 | 2 | 0 | null | null
+row 20 | 458751 | null | null | 64 | 2 | 0 | null | null
+row 20 | 470286339 | null | null | 64 | 2 | 0 | null | null
+row 20 | 470351871 | null | null | 64 | 2 | 0 | null | null
+row 21 | -1 | null | null | 16 | 2 | 0 | null | null
+row 21 | 14 | null | null | 16 | 2 | 0 | null | null
+row 21 | 327679 | null | null | 16 | 2 | 0 | null | null
+row 21 | 458751 | null | null | 16 | 2 | 0 | null | null
+row 21 | 470286339 | null | null | 16 | 2 | 0 | null | null
+row 21 | 470351871 | null | null | 16 | 2 | 0 | null | null
+row 23 | -1 | null | null | 32 | 2 | 0 | null | null
+row 23 | 14 | null | null | 32 | 2 | 0 | null | null
+row 23 | 327679 | null | null | 32 | 2 | 0 | null | null
+row 23 | 458751 | null | null | 32 | 2 | 0 | null | null
+row 23 | 470286339 | null | null | 32 | 2 | 0 | null | null
+row 23 | 470351871 | null | null | 32 | 2 | 0 | null | null
+row 25 | -1 | null | 1073741824 | null | null | null | null | null
+row 25 | 14 | null | null | null | null | null | null | null
+row 25 | 327679 | null | null | null | null | null | null | null
+row 25 | 458751 | null | null | null | null | null | null | null
+row 25 | 470286339 | null | null | null | null | null | null | null
+row 25 | 470351871 | null | null | null | null | null | null | null
+row 700 | -1 | null | null | 24 | 2 | null | null | null
+row 700 | 14 | null | null | 24 | 2 | null | null | null
+row 700 | 327679 | null | null | 24 | 2 | null | null | null
+row 700 | 458751 | null | null | 24 | 2 | null | null | null
+row 700 | 470286339 | null | null | 24 | 2 | null | null | null
+row 700 | 470351871 | null | null | 24 | 2 | null | null | null
+row 701 | -1 | null | null | 53 | 2 | null | null | null
+row 701 | 14 | null | null | 53 | 2 | null | null | null
+row 701 | 327679 | null | null | 53 | 2 | null | null | null
+row 701 | 458751 | null | null | 53 | 2 | null | null | null
+row 701 | 470286339 | null | null | 53 | 2 | null | null | null
+row 701 | 470351871 | null | null | 53 | 2 | null | null | null
+row 1042 | -1 | null | 1073741824 | null | null | null | null | null
+row 1042 | 14 | 10 | 40 | null | null | null | null | null
+row 1042 | 327679 | 327675 | 1310700 | null | null | null | null | null
+row 1042 | 458751 | 458747 | 1834988 | null | null | null | null | null
+row 1042 | 470286339 | 470286335 | 1881145340 | null | null | null | null | null
+row 1042 | 470351871 | 470351867 | 1881407468 | null | null | null | null | null
+row 1043 | -1 | null | 1073741824 | null | null | null | null | null
+row 1043 | 14 | 10 | 40 | null | null | null | null | null
+row 1043 | 327679 | 327675 | 1310700 | null | null | null | null | null
+row 1043 | 458751 | 458747 | 1834988 | null | null | null | null | null
+row 1043 | 470286339 | 470286335 | 1881145340 | null | null | null | null | null
+row 1043 | 470351871 | 470351867 | 1881407468 | null | null | null | null | null
+row 1082 | -1 | null | null | null | null | null | 0 | null
+row 1082 | 14 | null | null | null | null | null | 0 | null
+row 1082 | 327679 | null | null | null | null | null | 0 | null
+row 1082 | 458751 | null | null | null | null | null | 0 | null
+row 1082 | 470286339 | null | null | null | null | null | 0 | null
+row 1082 | 470351871 | null | null | null | null | null | 0 | null
+row 1083 | -1 | null | null | null | null | null | 6 | null
+row 1083 | 14 | null | null | null | null | null | 14 | null
+row 1083 | 327679 | null | null | null | null | null | 327679 | null
+row 1083 | 458751 | null | null | null | null | null | 458751 | null
+row 1083 | 470286339 | null | null | null | null | null | 470286339 | null
+row 1083 | 470351871 | null | null | null | null | null | 470351871 | null
+row 1114 | -1 | null | null | null | null | null | 6 | null
+row 1114 | 14 | null | null | null | null | null | 14 | null
+row 1114 | 327679 | null | null | null | null | null | 327679 | null
+row 1114 | 458751 | null | null | null | null | null | 458751 | null
+row 1114 | 470286339 | null | null | null | null | null | 470286339 | null
+row 1114 | 470351871 | null | null | null | null | null | 470351871 | null
+row 1184 | -1 | null | null | null | null | null | 6 | null
+row 1184 | 14 | null | null | null | null | null | 14 | null
+row 1184 | 327679 | null | null | null | null | null | 327679 | null
+row 1184 | 458751 | null | null | null | null | null | 458751 | null
+row 1184 | 470286339 | null | null | null | null | null | 470286339 | null
+row 1184 | 470351871 | null | null | null | null | null | 470351871 | null
+row 1186 | -1 | null | null | null | null | null | 6 | null
+row 1186 | 14 | null | null | null | null | null | 14 | null
+row 1186 | 327679 | null | null | null | null | null | 6 | YEAR
+row 1186 | 458751 | null | null | null | null | null | 6 | YEAR TO MONTH
+row 1186 | 470286339 | null | null | null | null | null | 3 | DAY TO SECOND(3)
+row 1186 | 470351871 | null | null | null | null | null | 6 | DAY TO SECOND
+row 1266 | -1 | null | null | null | null | null | 6 | null
+row 1266 | 14 | null | null | null | null | null | 14 | null
+row 1266 | 327679 | null | null | null | null | null | 327679 | null
+row 1266 | 458751 | null | null | null | null | null | 458751 | null
+row 1266 | 470286339 | null | null | null | null | null | 470286339 | null
+row 1266 | 470351871 | null | null | null | null | null | 470351871 | null
+row 1560 | -1 | null | null | null | null | null | null | null
+row 1560 | 14 | 14 | null | null | null | null | null | null
+row 1560 | 327679 | 327679 | null | null | null | null | null | null
+row 1560 | 458751 | 458751 | null | null | null | null | null | null
+row 1560 | 470286339 | 470286339 | null | null | null | null | null | null
+row 1560 | 470351871 | 470351871 | null | null | null | null | null | null
+row 1562 | -1 | null | null | null | null | null | null | null
+row 1562 | 14 | 14 | null | null | null | null | null | null
+row 1562 | 327679 | 327679 | null | null | null | null | null | null
+row 1562 | 458751 | 458751 | null | null | null | null | null | null
+row 1562 | 470286339 | 470286339 | null | null | null | null | null | null
+row 1562 | 470351871 | 470351871 | null | null | null | null | null | null
+row 1700 | -1 | null | null | null | 10 | null | null | null
+row 1700 | 14 | null | null | 0 | 10 | 10 | null | null
+row 1700 | 327679 | null | null | 4 | 10 | 65531 | null | null
+row 1700 | 458751 | null | null | 6 | 10 | 65531 | null | null
+row 1700 | 470286339 | null | null | 7175 | 10 | 65535 | null | null
+row 1700 | 470351871 | null | null | 7176 | 10 | 65531 | null | null
+done SELECT 108
+ready I
+> select information_schema._pg_interval_type(1186, 2147418115), information_schema._pg_datetime_precision(1186, 2147418115)
+columns _pg_interval_type:25:-1:-1:0 _pg_datetime_precision:23:4:-1:0
+row null | 3
+done SELECT 1
+ready I
+> select information_schema._pg_char_octet_length(1043, 2147418115)
+error | S ERROR | C 22003 | M integer out of range | W SQL function "_pg_char_octet_length" statement 1
+ready I
+> select information_schema._pg_char_max_length(1043, -2147483648)
+error | S ERROR | C 22003 | M integer out of range | W SQL function "_pg_char_max_length" statement 1
+ready I
+> select information_schema._pg_index_position('shop_price'::regclass, 3::int2), information_schema._pg_index_position('shop_price'::regclass, 1::int2), information_schema._pg_index_position('shop_pkey'::regclass, 1::int2), information_schema._pg_index_position('pg_attribute_relid_attnum_index'::regclass, 5::int2), information_schema._pg_index_position(99999, 1::int2)
+columns _pg_index_position:23:4:-1:0 _pg_index_position:23:4:-1:0 _pg_index_position:23:4:-1:0 _pg_index_position:23:4:-1:0 _pg_index_position:23:4:-1:0
+row 1 | null | 1 | 2 | null
+done SELECT 1
+ready I
+> select nameconcatoid(repeat('é', 40)::name, 123456), length(nameconcatoid(repeat('a', 63)::name, 1)), nameconcatoid('f', 7)
+columns nameconcatoid:19:64:-1:0 length:23:4:-1:0 nameconcatoid:19:64:-1:0
+row éééééééééééééééééééééééééééé_123456 | 63 | f_7
+done SELECT 1
+ready I
+> select pg_my_temp_schema(), pg_is_other_temp_schema(99)
+columns pg_my_temp_schema:26:4:-1:0 pg_is_other_temp_schema:16:1:-1:0
+row 0 | f
+done SELECT 1
+ready I
+> select pg_relation_is_updatable('shop', false), pg_relation_is_updatable(99999, false), pg_relation_is_updatable('shop_price', true), pg_relation_is_updatable('pg_settings', false), pg_relation_is_updatable('pg_class', false), pg_relation_is_updatable('pg_tables', false)
+columns pg_relation_is_updatable:23:4:-1:0 pg_relation_is_updatable:23:4:-1:0 pg_relation_is_updatable:23:4:-1:0 pg_relation_is_updatable:23:4:-1:0 pg_relation_is_updatable:23:4:-1:0 pg_relation_is_updatable:23:4:-1:0
+row 28 | 0 | 0 | 4 | 28 | 0
+done SELECT 1
+ready I
+> select pg_column_is_updatable('shop', 1::int2, false), pg_column_is_updatable('shop', 0::int2, false), pg_column_is_updatable('shop', 99::int2, false), pg_column_is_updatable(99999, 1::int2, false), pg_column_is_updatable('shop_price', 1::int2, false), pg_column_is_updatable('pg_group', 1::int2, false), pg_column_is_updatable('pg_group', 3::int2, false)
+columns pg_column_is_updatable:16:1:-1:0 pg_column_is_updatable:16:1:-1:0 pg_column_is_updatable:16:1:-1:0 pg_column_is_updatable:16:1:-1:0 pg_column_is_updatable:16:1:-1:0 pg_column_is_updatable:16:1:-1:0 pg_column_is_updatable:16:1:-1:0
+row t | f | t | f | f | t | f
+done SELECT 1
+ready I
+> select pg_get_function_arg_default('make_interval'::regproc, 1), pg_get_function_arg_default('make_interval'::regproc, 7), pg_get_function_arg_default('make_interval'::regproc, 8), pg_get_function_arg_default('make_interval'::regproc, 0), pg_get_function_arg_default(99999, 1), pg_get_function_arg_default('jsonb_set'::regproc, 4), pg_get_function_arg_default('jsonb_set'::regproc, 3)
+columns pg_get_function_arg_default:25:-1:-1:0 pg_get_function_arg_default:25:-1:-1:0 pg_get_function_arg_default:25:-1:-1:0 pg_get_function_arg_default:25:-1:-1:0 pg_get_function_arg_default:25:-1:-1:0 pg_get_function_arg_default:25:-1:-1:0 pg_get_function_arg_default:25:-1:-1:0
+row 0 | 0.0 | null | null | null | true | null
+done SELECT 1
+ready I
+> create table t (a information_schema.cardinal_number)
+done CREATE TABLE
+ready I
+> select (aclexplode(acldefault('f', 10))).*, 1 as x
+columns grantor:26:4:-1:0 grantee:26:4:-1:0 privilege_type:25:-1:-1:0 is_grantable:16:1:-1:0 x:23:4:-1:0
+row 10 | 0 | EXECUTE | f | 1
+row 10 | 10 | EXECUTE | f | 1
+done SELECT 2
+ready I
+> select (now()).*
+error | S ERROR | C 42809 | M type timestamp with time zone is not composite
+ready I
+> select (json_each('{"a": 1, "b": 2}')).*
+columns key:25:-1:-1:0 value:114:-1:-1:0
+row a | 1
+row b | 2
+done SELECT 2
+ready I
+> select (information_schema._pg_expandarray(array['a', null, 'c'])).*
+columns x:25:-1:-1:0 n:23:4:-1:0
+row a | 1
+row null | 2
+row c | 3
+done SELECT 3
+ready I
+> select (information_schema._pg_expandarray(indkey)).n, (information_schema._pg_expandarray(indkey)).x from pg_index where indexrelid = 'shop_pkey'::regclass
+columns n:23:4:-1:0 x:21:2:-1:0
+row 1 | 1
+done SELECT 1
+ready I
+> select x + 1, n from information_schema._pg_expandarray('{{1,2},{3,4}}'::bigint[])
+columns ?column?:20:8:-1:0 n:23:4:-1:0
+row 2 | 1
+row 3 | 2
+row 4 | 3
+row 5 | 4
+done SELECT 4
+ready I
+> select i.x, i.n from information_schema._pg_expandarray('10 20'::oidvector) as i
+columns x:26:4:-1:0 n:23:4:-1:0
+row 10 | 1
+row 20 | 2
+done SELECT 2
+ready I
+> select * from information_schema._pg_expandarray('{}'::int[])
+columns x:23:4:-1:0 n:23:4:-1:0
+done SELECT 0
+ready I
+> select information_schema._pg_expandarray(5)
+error | S ERROR | C 42883 | M function information_schema._pg_expandarray(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select r, c, p, has_table_privilege(r, c, p) from unnest('{pg_write_all_data,pg_read_all_data,pg_maintain,public}'::text[]) r, unnest('{pg_authid,pg_class,pg_settings,information_schema.tables,information_schema.sql_parts,shop}'::text[]) c, unnest('{select,insert,update,delete,truncate,maintain}'::text[]) p where r <> 'public' order by 1, 2, 3
+columns r:25:-1:-1:0 c:25:-1:-1:0 p:25:-1:-1:0 has_table_privilege:16:1:-1:0
+row pg_maintain | information_schema.sql_parts | delete | f
+row pg_maintain | information_schema.sql_parts | insert | f
+row pg_maintain | information_schema.sql_parts | maintain | t
+row pg_maintain | information_schema.sql_parts | select | f
+row pg_maintain | information_schema.sql_parts | truncate | f
+row pg_maintain | information_schema.sql_parts | update | f
+row pg_maintain | information_schema.tables | delete | f
+row pg_maintain | information_schema.tables | insert | f
+row pg_maintain | information_schema.tables | maintain | t
+row pg_maintain | information_schema.tables | select | t
+row pg_maintain | information_schema.tables | truncate | f
+row pg_maintain | information_schema.tables | update | f
+row pg_maintain | pg_authid | delete | f
+row pg_maintain | pg_authid | insert | f
+row pg_maintain | pg_authid | maintain | t
+row pg_maintain | pg_authid | select | f
+row pg_maintain | pg_authid | truncate | f
+row pg_maintain | pg_authid | update | f
+row pg_maintain | pg_class | delete | f
+row pg_maintain | pg_class | insert | f
+row pg_maintain | pg_class | maintain | t
+row pg_maintain | pg_class | select | t
+row pg_maintain | pg_class | truncate | f
+row pg_maintain | pg_class | update | f
+row pg_maintain | pg_settings | delete | f
+row pg_maintain | pg_settings | insert | f
+row pg_maintain | pg_settings | maintain | t
+row pg_maintain | pg_settings | select | t
+row pg_maintain | pg_settings | truncate | f
+row pg_maintain | pg_settings | update | t
+row pg_maintain | shop | delete | f
+row pg_maintain | shop | insert | f
+row pg_maintain | shop | maintain | t
+row pg_maintain | shop | select | f
+row pg_maintain | shop | truncate | f
+row pg_maintain | shop | update | f
+row pg_read_all_data | information_schema.sql_parts | delete | f
+row pg_read_all_data | information_schema.sql_parts | insert | f
+row pg_read_all_data | information_schema.sql_parts | maintain | f
+row pg_read_all_data | information_schema.sql_parts | select | t
+row pg_read_all_data | information_schema.sql_parts | truncate | f
+row pg_read_all_data | information_schema.sql_parts | update | f
+row pg_read_all_data | information_schema.tables | delete | f
+row pg_read_all_data | information_schema.tables | insert | f
+row pg_read_all_data | information_schema.tables | maintain | f
+row pg_read_all_data | information_schema.tables | select | t
+row pg_read_all_data | information_schema.tables | truncate | f
+row pg_read_all_data | information_schema.tables | update | f
+row pg_read_all_data | pg_authid | delete | f
+row pg_read_all_data | pg_authid | insert | f
+row pg_read_all_data | pg_authid | maintain | f
+row pg_read_all_data | pg_authid | select | t
+row pg_read_all_data | pg_authid | truncate | f
+row pg_read_all_data | pg_authid | update | f
+row pg_read_all_data | pg_class | delete | f
+row pg_read_all_data | pg_class | insert | f
+row pg_read_all_data | pg_class | maintain | f
+row pg_read_all_data | pg_class | select | t
+row pg_read_all_data | pg_class | truncate | f
+row pg_read_all_data | pg_class | update | f
+row pg_read_all_data | pg_settings | delete | f
+row pg_read_all_data | pg_settings | insert | f
+row pg_read_all_data | pg_settings | maintain | f
+row pg_read_all_data | pg_settings | select | t
+row pg_read_all_data | pg_settings | truncate | f
+row pg_read_all_data | pg_settings | update | t
+row pg_read_all_data | shop | delete | f
+row pg_read_all_data | shop | insert | f
+row pg_read_all_data | shop | maintain | f
+row pg_read_all_data | shop | select | t
+row pg_read_all_data | shop | truncate | f
+row pg_read_all_data | shop | update | f
+row pg_write_all_data | information_schema.sql_parts | delete | t
+row pg_write_all_data | information_schema.sql_parts | insert | t
+row pg_write_all_data | information_schema.sql_parts | maintain | f
+row pg_write_all_data | information_schema.sql_parts | select | f
+row pg_write_all_data | information_schema.sql_parts | truncate | f
+row pg_write_all_data | information_schema.sql_parts | update | t
+row pg_write_all_data | information_schema.tables | delete | t
+row pg_write_all_data | information_schema.tables | insert | t
+row pg_write_all_data | information_schema.tables | maintain | f
+row pg_write_all_data | information_schema.tables | select | t
+row pg_write_all_data | information_schema.tables | truncate | f
+row pg_write_all_data | information_schema.tables | update | t
+row pg_write_all_data | pg_authid | delete | f
+row pg_write_all_data | pg_authid | insert | f
+row pg_write_all_data | pg_authid | maintain | f
+row pg_write_all_data | pg_authid | select | f
+row pg_write_all_data | pg_authid | truncate | f
+row pg_write_all_data | pg_authid | update | f
+row pg_write_all_data | pg_class | delete | f
+row pg_write_all_data | pg_class | insert | f
+row pg_write_all_data | pg_class | maintain | f
+row pg_write_all_data | pg_class | select | t
+row pg_write_all_data | pg_class | truncate | f
+row pg_write_all_data | pg_class | update | f
+row pg_write_all_data | pg_settings | delete | t
+row pg_write_all_data | pg_settings | insert | t
+row pg_write_all_data | pg_settings | maintain | f
+row pg_write_all_data | pg_settings | select | t
+row pg_write_all_data | pg_settings | truncate | f
+row pg_write_all_data | pg_settings | update | t
+row pg_write_all_data | shop | delete | t
+row pg_write_all_data | shop | insert | t
+row pg_write_all_data | shop | maintain | f
+row pg_write_all_data | shop | select | f
+row pg_write_all_data | shop | truncate | f
+row pg_write_all_data | shop | update | t
+done SELECT 108
+ready I
+> select has_column_privilege('pg_write_all_data', 'pg_authid', 'rolname', 'update'), has_column_privilege('shop_pkey', 'id', 'select'), has_column_privilege('shop_pkey', 1::int2, 'select'), has_column_privilege('shop_pkey', 9::int2, 'select')
+columns has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0
+row f | t | t | null
+done SELECT 1
+ready I
+> select has_column_privilege('shop_pkey', 'nope', 'select')
+columns has_column_privilege:16:1:-1:0
+error | S ERROR | C 42703 | M column "nope" of relation "shop_pkey" does not exist
+ready I
+> select has_function_privilege('public', '99999', 'execute')
+columns has_function_privilege:16:1:-1:0
+error | S ERROR | C 42704 | M function with OID 99999 does not exist
+ready I
+> select has_function_privilege('public', 99999, 'execute')
+columns has_function_privilege:16:1:-1:0
+row null
+done SELECT 1
+ready I
+> select has_schema_privilege('pg_database_owner', 'public', 'usage with grant option'), has_schema_privilege('pg_database_owner', 'pg_catalog', 'usage with grant option'), has_schema_privilege('pg_database_owner', 'pg_catalog', 'usage')
+columns has_schema_privilege:16:1:-1:0 has_schema_privilege:16:1:-1:0 has_schema_privilege:16:1:-1:0
+row t | f | t
+done SELECT 1
+ready I
+> select has_function_privilege('99999'::text, 'execute')
+columns has_function_privilege:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> create sequence counter
+done CREATE SEQUENCE
+ready I
+> select has_sequence_privilege('counter', 'usage'), has_sequence_privilege('counter'::regclass, 'select'), has_sequence_privilege('public', 'counter', 'usage'), has_sequence_privilege('pg_read_all_data', 'counter', 'select'), has_sequence_privilege('pg_read_all_data', 'counter', 'update'), has_sequence_privilege('pg_write_all_data', 'counter', 'update'), has_sequence_privilege('pg_write_all_data', 'counter', 'usage')
+columns has_sequence_privilege:16:1:-1:0 has_sequence_privilege:16:1:-1:0 has_sequence_privilege:16:1:-1:0 has_sequence_privilege:16:1:-1:0 has_sequence_privilege:16:1:-1:0 has_sequence_privilege:16:1:-1:0 has_sequence_privilege:16:1:-1:0
+row t | t | f | t | f | t | f
+done SELECT 1
+ready I
+> select has_sequence_privilege('counter', 'usage with grant option'), has_sequence_privilege('counter', 'insert')
+columns has_sequence_privilege:16:1:-1:0 has_sequence_privilege:16:1:-1:0
+error | S ERROR | C 22023 | M unrecognized privilege type: "insert"
+ready I
+> select has_table_privilege('counter', 'select'), has_table_privilege('counter', 'truncate'), has_table_privilege('pg_read_all_data', 'counter', 'select'), has_table_privilege('pg_write_all_data', 'counter', 'insert'), has_table_privilege('pg_maintain', 'counter', 'maintain')
+columns has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0 has_table_privilege:16:1:-1:0
+row t | t | t | t | t
+done SELECT 1
+ready I
+> select has_column_privilege('counter', 'last_value', 'select'), has_column_privilege('counter', 3::int2, 'select'), has_column_privilege('counter', 4::int2, 'select'), has_column_privilege('counter', 'ctid', 'select')
+columns has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0 has_column_privilege:16:1:-1:0
+row t | t | null | t
+done SELECT 1
+ready I
+> select has_column_privilege('counter', 'nope', 'select')
+columns has_column_privilege:16:1:-1:0
+error | S ERROR | C 42703 | M column "nope" of relation "counter" does not exist
+ready I
+> select has_any_column_privilege('counter', 'select')
+columns has_any_column_privilege:16:1:-1:0
+row t
+done SELECT 1
+ready I

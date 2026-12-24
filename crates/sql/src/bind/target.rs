@@ -3,7 +3,8 @@
 
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{
-    Node, ResTarget, SortBy, SortByDir, SortByNulls, SqlValueFunctionOp as Op, a_const,
+    AIndirection, Node, ResTarget, SortBy, SortByDir, SortByNulls, SqlValueFunctionOp as Op,
+    a_const,
 };
 
 use super::{Binder, inner, last_name, location, string};
@@ -189,8 +190,49 @@ impl Binder<'_> {
         Ok(out)
     }
 
-    /// `*` or `t.*`, expanded; `None` for anything else.
+    /// `(f(..)).*` of a function that gives rows of several columns, as a field for each; `None`
+    /// for anything else.
+    fn fields_star(&mut self, a: &AIndirection, source: usize) -> SqlResult<Option<Vec<Target>>> {
+        let (Some(N::AStar(_)), [_]) = (a.indirection.first().and_then(inner), &a.indirection[..])
+        else {
+            return Ok(None);
+        };
+        let field = |name: &str| AIndirection {
+            arg: a.arg.clone(),
+            indirection: vec![Node {
+                node: Some(N::String(pg_query::protobuf::String { sval: name.into() })),
+            }],
+        };
+        let calls = self.set_calls.len();
+        self.reads_field = matches!(a.arg.as_deref().and_then(inner), Some(N::FuncCall(_)));
+        let whole = match a.arg.as_deref() {
+            Some(arg) => self.expr(arg)?,
+            None => return Ok(None),
+        };
+        self.set_calls.truncate(calls);
+        let fields = super::sets::fields(&whole);
+        if fields.is_empty() {
+            return Ok(None);
+        }
+        let one = |(name, _): &(&str, _)| {
+            let expr = self.indirection(&field(name))?;
+            Ok(Target {
+                expr,
+                name: (*name).to_string(),
+                junk: false,
+                window: None,
+                agg: None,
+                source: Some(source),
+            })
+        };
+        fields.iter().map(one).collect::<SqlResult<_>>().map(Some)
+    }
+
+    /// `*`, `t.*` or `(f(..)).*`, expanded; `None` for anything else.
     pub(crate) fn star(&mut self, r: &ResTarget, source: usize) -> SqlResult<Option<Vec<Target>>> {
+        if let Some(N::AIndirection(a)) = r.val.as_deref().and_then(inner) {
+            return self.fields_star(a, source);
+        }
         let Some(N::ColumnRef(c)) = r.val.as_deref().and_then(inner) else {
             return Ok(None);
         };

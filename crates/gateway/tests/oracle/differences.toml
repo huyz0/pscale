@@ -705,3 +705,66 @@ error | S ERROR | C 0A000 | M FOR UPDATE and FOR SHARE is not supported
 ready E
 '''
 why = '''the locking clauses come with the query language'''
+
+[[difference]]
+file = '''rights'''
+line = '''create table t (a information_schema.cardinal_number)'''
+ours = '''
+error | S ERROR | C 0A000 | M this column type is not supported
+ready I
+'''
+why = '''no column has a domain'''
+
+[[difference]]
+file = '''standard'''
+line = '''select * from information_schema.table_constraints where table_schema = 'public' order by constraint_name'''
+ours = '''
+error | S ERROR | C 0A000 | M this subquery in the executor is not supported
+ready I
+'''
+why = '''a subquery as a value comes with those of psql's \d'''
+
+[[difference]]
+file = '''standard'''
+line = '''select * from information_schema.views where table_schema = 'public''''
+ours = '''
+error | S ERROR | C 0A000 | M this subquery in the executor is not supported
+ready I
+'''
+why = '''likewise'''
+
+[[difference]]
+file = '''standard'''
+line = '''insert into information_schema.tables values (1)'''
+ours = '''
+error | S ERROR | C 0A000 | M writing to a view is not supported
+ready I
+'''
+why = '''no view is written to'''
+
+[[difference]]
+file = '''standard'''
+line = '''select count(*), md5(string_agg(concat_ws('|', object_name, object_type, collection_type_identifier, data_type, udt_name), ',' order by object_schema, object_name, object_type, collection_type_identifier)) from information_schema.element_types where object_schema <> 'public''''
+ours = '''
+error | S ERROR | C 0A000 | M row constructors is not supported
+ready I
+'''
+why = '''they come with subqueries as values'''
+
+[[difference]]
+file = '''rights'''
+line = '''select information_schema._pg_char_octet_length(1043, 2147418115)'''
+ours = '''
+error | S ERROR | C 22003 | M integer out of range
+ready I
+'''
+why = '''it is no SQL function here, so no context names one'''
+
+[[difference]]
+file = '''rights'''
+line = '''select information_schema._pg_char_max_length(1043, -2147483648)'''
+ours = '''
+error | S ERROR | C 22003 | M integer out of range
+ready I
+'''
+why = '''it is no SQL function here, so no context names one'''

@@ -107,15 +107,34 @@ impl Binder<'_> {
         })
     }
 
-    /// `transformIndirection`, of subscripts alone: no type here has fields.
+    /// `transformIndirection`, of subscripts and the fields of a function's rows: no other type
+    /// here has any.
     pub(super) fn indirection(&mut self, a: &AIndirection) -> SqlResult<Expr> {
         let empty = Node::default();
         let base = a.arg.as_deref().unwrap_or(&empty);
-        let value = self.expr(base)?;
+        let field = matches!(a.indirection.first().and_then(inner), Some(N::String(_)));
+        self.reads_field = field && matches!(inner(base), Some(N::FuncCall(_)));
+        let mut value = self.expr(base)?;
         let mut subscripts = Vec::with_capacity(a.indirection.len());
         for i in &a.indirection {
             if let Some(N::AIndices(i)) = inner(i) {
                 subscripts.push(&**i);
+                continue;
+            }
+            let fields = super::sets::fields(&value);
+            if let Some(N::String(name)) = inner(i)
+                && subscripts.is_empty()
+                && let Expr::Set { column, ty, .. } = &mut value
+                && !fields.is_empty()
+            {
+                let Some(at) = fields.iter().position(|f| f.0 == name.sval) else {
+                    let e = format!(
+                        "could not identify column \"{}\" in record data type",
+                        name.sval
+                    );
+                    return Err(self.err_at(SqlState::UNDEFINED_COLUMN, e, location(base)));
+                };
+                (*column, *ty) = (at as u16, fields[at].1);
                 continue;
             }
             let ty = match subscripts.is_empty() {
@@ -138,7 +157,10 @@ impl Binder<'_> {
                 ),
             });
         }
-        self.subscripted(value, &subscripts, location(base))
+        match subscripts.is_empty() {
+            true => Ok(value),
+            false => self.subscripted(value, &subscripts, location(base)),
+        }
     }
 
     /// The type of the elements that subscripts of an `array` name.

@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-use pscale_catalog::Table;
+use pscale_catalog::{Snapshot, Table};
 use pscale_exec::Result;
 use pscale_exec::scalar::Style;
 use pscale_exec::types::{Datum, TypeKind};
@@ -10,7 +10,7 @@ use pscale_sql::types::SqlType;
 use pscale_sql::{ColumnDef, check_columns, shown_default};
 
 use super::{
-    BTREE, HEAP, Index, Of, Wanted, char, indexes as indexes_of, list, numbers, schema, shorts,
+    BTREE, HEAP, Of, Wanted, char, indexes as indexes_of, list, numbers, schema, sequences, shorts,
     storage, text, xid,
 };
 use crate::describe::{Tree, inner};
@@ -19,7 +19,7 @@ use crate::objects::OWNER;
 
 use Datum::{Bool, Int2, Int4, Null, Oid};
 
-type To<'a> = &'a mut dyn FnMut(&[Datum]) -> Result<()>;
+pub(super) type To<'a> = &'a mut dyn FnMut(&[Datum]) -> Result<()>;
 
 /// The columns that a statement can name.
 fn columns(t: &Table) -> impl Iterator<Item = &ColumnDef> {
@@ -31,60 +31,128 @@ fn number(ordinal: usize) -> i16 {
     ordinal as i16 + 1
 }
 
-pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
-    let mut class = |t: &Table, id: u32, name: &str, index: Option<&Index<'_>>| {
-        if !wanted.has(id) {
-            return Ok(());
-        }
-        let options = index.and_then(|i| i.options.as_deref()).map(|o| {
-            let all = o.split(',').map(text).collect();
-            list(TypeKind::Text, all)
-        });
-        let width = index.map_or_else(|| columns(t).count(), |i| i.columns.len());
-        to(&[
-            Oid(id),
-            text(name),
-            Oid(schema(&t.def.schema).unwrap_or_default()),
+/// What a row of `pg_class` says that another may not.
+struct Relation<'a> {
+    id: u32,
+    name: &'a str,
+    schema: &'a str,
+    kind: u8,
+    /// `pg_am`.
+    method: u32,
+    columns: usize,
+    has_index: bool,
+    checks: usize,
+    /// How many rows are known of. Nobody counted a table, which then has no pages either.
+    rows: Option<f32>,
+    options: Datum,
+}
+
+impl Relation<'_> {
+    fn row(self) -> [Datum; 33] {
+        let is_table = self.kind == b'r';
+        [
+            Oid(self.id),
+            text(self.name),
+            Oid(schema(self.schema).unwrap_or_default()),
             Oid(0),
             Oid(0),
             Oid(OWNER),
-            Oid(index.map_or(HEAP, |i| i.method)),
-            Oid(id),
+            Oid(self.method),
+            Oid(self.id),
             Oid(0),
-            // Nobody counted a table; an index has a page from the start.
-            Int4(index.is_some().into()),
-            Datum::Float4(if index.is_some() { 0.0 } else { -1.0 }),
+            Int4(self.rows.is_some().into()),
+            Datum::Float4(self.rows.unwrap_or(-1.0)),
             Int4(0),
             Oid(0),
-            Bool(index.is_none() && indexes_of(t).next().is_some()),
+            Bool(self.has_index),
             Bool(false),
             char(b'p'),
-            char(if index.is_some() { b'i' } else { b'r' }),
-            Int2(width as i16),
-            Int2(index.map_or(t.def.checks.len(), |_| 0) as i16),
+            char(self.kind),
+            Int2(self.columns as i16),
+            Int2(self.checks as i16),
             Bool(false),
             Bool(false),
             Bool(false),
             Bool(false),
             Bool(false),
             Bool(true),
-            char(if index.is_some() { b'n' } else { b'd' }),
+            char(if is_table { b'd' } else { b'n' }),
             Bool(false),
             Oid(0),
             xid(0),
             xid(0),
             Null,
-            options.transpose()?.unwrap_or(Null),
+            self.options,
             Null,
-        ])
-    };
+        ]
+    }
+}
+
+pub(super) fn classes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
     for t in wanted.tables(of.catalog) {
-        class(t, t.def.id, &t.def.name, None)?;
-        for i in indexes_of(t) {
-            class(t, i.id, i.name, Some(&i))?;
+        if wanted.has(t.def.id) {
+            let table = Relation {
+                id: t.def.id,
+                name: &t.def.name,
+                schema: &t.def.schema,
+                kind: b'r',
+                method: HEAP,
+                columns: columns(t).count(),
+                has_index: indexes_of(t).next().is_some(),
+                checks: t.def.checks.len(),
+                rows: None,
+                options: Null,
+            };
+            to(&table.row())?;
+        }
+        for i in indexes_of(t).filter(|i| wanted.has(i.id)) {
+            let options = i.options.as_deref().map(|o| {
+                let all = o.split(',').map(text).collect();
+                list(TypeKind::Text, all)
+            });
+            let index = Relation {
+                id: i.id,
+                name: i.name,
+                schema: &t.def.schema,
+                kind: b'i',
+                method: i.method,
+                columns: i.columns.len(),
+                has_index: false,
+                checks: 0,
+                rows: Some(0.0),
+                options: options.transpose()?.unwrap_or(Null),
+            };
+            to(&index.row())?;
         }
     }
+    for s in sequences::wanted(of.catalog, wanted) {
+        let sequence = Relation {
+            id: s.id,
+            name: &s.name,
+            schema: &s.schema,
+            kind: b'S',
+            method: 0,
+            columns: sequences::COLUMNS.len(),
+            has_index: false,
+            checks: 0,
+            rows: Some(1.0),
+            options: Null,
+        };
+        to(&sequence.row())?;
+    }
     Ok(())
+}
+
+/// A column that is there without a table's definition.
+fn fixed(name: &str, ty: u32) -> ColumnDef {
+    ColumnDef {
+        name: name.into(),
+        ty: SqlType::new(ty),
+        not_null: true,
+        default: None,
+        identity: None,
+        stats: None,
+    }
 }
 
 const NAME: u32 = 19;
@@ -93,7 +161,7 @@ const CSTRING: u32 = 2275;
 const C_COLLATION: u32 = 950;
 
 /// The columns that every table has beside its own: number, name and type (`SysAtt`).
-const SYSTEM_COLUMNS: [(i16, &str, u32); 6] = [
+pub(crate) const SYSTEM_COLUMNS: [(i16, &str, u32); 6] = [
     (-6, "tableoid", 26),
     (-5, "cmax", 29),
     (-4, "xmax", 28),
@@ -147,15 +215,7 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
     for t in wanted.tables(of.catalog) {
         if wanted.has(t.def.id) {
             for (n, name, ty) in SYSTEM_COLUMNS {
-                let c = ColumnDef {
-                    name: name.into(),
-                    ty: SqlType::new(ty),
-                    not_null: true,
-                    default: None,
-                    identity: None,
-                    stats: None,
-                };
-                attribute(t.def.id, n, &c, false)?;
+                attribute(t.def.id, n, &fixed(name, ty), false)?;
             }
             for (i, c) in columns(t).enumerate() {
                 attribute(t.def.id, number(i), c, false)?;
@@ -165,6 +225,14 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
             for (i, &c) in index.columns.iter().enumerate() {
                 attribute(index.id, number(i), &t.def.columns[c], true)?;
             }
+        }
+    }
+    for s in sequences::wanted(of.catalog, wanted) {
+        for (n, name, ty) in SYSTEM_COLUMNS {
+            attribute(s.id, n, &fixed(name, ty), false)?;
+        }
+        for (i, (name, ty)) in sequences::COLUMNS.into_iter().enumerate() {
+            attribute(s.id, number(i), &fixed(name, ty), false)?;
         }
     }
     Ok(())
@@ -254,7 +322,7 @@ pub(crate) fn class(method: u32, ty: u32, name: Option<&str>) -> u32 {
 }
 
 /// Whether Postgres keeps the default that `c` has, which it does unless that is a null.
-fn has_default(c: &ColumnDef) -> Result<bool> {
+pub(super) fn has_default(c: &ColumnDef) -> Result<bool> {
     Ok(match &c.default {
         None => false,
         Some(d) if !d.to_ascii_lowercase().contains("null") => true,
@@ -348,19 +416,23 @@ pub(super) fn constraints(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()
 const DEFAULTS: u32 = 0xC000_0000;
 
 pub(super) fn defaults(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()> {
-    // The catalog gives defaults no numbers: they are counted, which holds within a statement.
-    let mut oid = DEFAULTS;
-    for t in of.catalog.tables() {
-        for (i, c) in columns(t).enumerate() {
-            if c.default.is_none() {
-                continue;
-            }
-            if wanted.has(oid) && has_default(c)? {
-                let tree = Tree::Default(t.def.id, number(i)).to_string();
-                to(&[Oid(oid), Oid(t.def.id), Int2(number(i)), text(&tree)])?;
-            }
-            oid += 1;
+    for (oid, t, i, c) in default_numbers(of.catalog) {
+        if wanted.has(oid) && has_default(c)? {
+            let tree = Tree::Default(t.def.id, number(i)).to_string();
+            to(&[Oid(oid), Oid(t.def.id), Int2(number(i)), text(&tree)])?;
         }
     }
     Ok(())
+}
+
+/// The columns that have defaults: the default's number, the table, and the column's place in it.
+/// The catalog gives defaults no numbers: they are counted, which holds within a statement.
+pub(super) fn default_numbers(
+    catalog: &Snapshot,
+) -> impl Iterator<Item = (u32, &Table, usize, &ColumnDef)> {
+    let all = catalog.tables().flat_map(|t| {
+        let with = columns(t).enumerate().filter(|(_, c)| c.default.is_some());
+        with.map(move |(i, c)| (&**t, i, c))
+    });
+    (DEFAULTS..).zip(all).map(|(oid, (t, i, c))| (oid, t, i, c))
 }

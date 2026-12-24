@@ -239,7 +239,9 @@ pub enum Expr {
         oid: Oid,
         /// Its arguments, coerced.
         args: Vec<Expr>,
-        /// The type of its one column.
+        /// Which of its columns it stands for, from 0.
+        column: u16,
+        /// The type of that.
         ty: SqlType,
     },
     /// The value of an uncorrelated scalar subquery the planner computes once, before any

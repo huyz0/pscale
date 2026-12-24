@@ -17,7 +17,9 @@ use crate::objects::OWNER;
 use crate::rows::Rows;
 use crate::tables::Table;
 
-mod relations;
+mod depends;
+pub(crate) mod relations;
+pub(crate) mod sequences;
 
 pub(crate) use relations::class;
 
@@ -221,6 +223,8 @@ pub(crate) fn make(
         ("pg_catalog", "pg_index") => relations::indexes(of, wanted, to),
         ("pg_catalog", "pg_constraint") => relations::constraints(of, wanted, to),
         ("pg_catalog", "pg_attrdef") => relations::defaults(of, wanted, to),
+        ("pg_catalog", "pg_sequence") => sequences::sequences(of, wanted, to),
+        ("pg_catalog", "pg_depend") => depends::depends(of, to),
         ("pg_catalog", "pg_authid") => to(&[
             Datum::Oid(OWNER),
             text(of.directory.user()),
@@ -263,9 +267,13 @@ pub(crate) fn make(
 /// About how many rows `table` has beside the recorded ones.
 pub(crate) fn count(table: &Table, catalog: &Snapshot) -> usize {
     let tables = catalog.tables().len();
+    let sequences = catalog.sequences().count();
     match &*table.def.name {
-        "pg_class" | "pg_index" | "pg_constraint" => 3 * tables,
-        "pg_attribute" => 10 * tables,
+        "pg_class" => 3 * tables + sequences,
+        "pg_index" | "pg_constraint" => 3 * tables,
+        "pg_depend" => 6 * tables + 3 * sequences,
+        "pg_attribute" => 10 * tables + 9 * sequences,
+        "pg_sequence" => sequences,
         "pg_attrdef" => tables,
         "pg_authid" | "pg_database" => 1,
         _ => 0,

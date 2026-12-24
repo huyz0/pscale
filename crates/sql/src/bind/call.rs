@@ -85,6 +85,8 @@ impl Binder<'_> {
 
     /// Function calls, aggregates included.
     pub(crate) fn func_call(&mut self, f: &FuncCall) -> SqlResult<Expr> {
+        // It is of this call, not of those in its arguments.
+        let field = std::mem::take(&mut self.reads_field);
         if let Some(over) = f.over.as_deref() {
             return self.window_call(f, over);
         }
@@ -210,6 +212,7 @@ impl Binder<'_> {
             _ => None,
         };
         let words = f.funcformat == CoercionForm::CoerceSqlSyntax as i32;
+        self.reads_field = field;
         let call = self.make_func(&shown, args, &names, (f.location, sets), variadic)?;
         Ok(if words {
             call.written(Form::Words)
@@ -273,8 +276,9 @@ impl Binder<'_> {
         inputs = types_of(&args);
         let result = resolve::resolve_polymorphic(p.result, &inputs, &declared)?;
         // One that gives a single record is an item of `FROM` as one that gives several.
+        let field = std::mem::take(&mut self.reads_field);
         let gives_rows = p.retset || sets::is_record(p.oid);
-        let known = gives_rows && sets::is_known(p.oid, self.clause);
+        let known = gives_rows && sets::is_known(p.oid, self.clause, field);
         if !is_supported(result) && !known
             || gives_rows && !known
             || p.args

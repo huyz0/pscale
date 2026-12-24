@@ -1,0 +1,123 @@
+# Who may do what: the one user may do everything, everyone else what everyone may.
+create table shop (id int primary key, name text not null, price numeric default 1)
+create index shop_price on shop (price)
+select has_table_privilege('shop', 'select'), has_table_privilege('public.shop', 'insert, Update , DELETE'), has_table_privilege('shop'::regclass, 'truncate with grant option')
+select has_table_privilege('shop', 'RULE'), has_table_privilege('shop', 'rule with grant option'), has_table_privilege('shop', 'select, rule')
+select has_table_privilege('public', 'shop', 'select'), has_table_privilege(0, 'shop', 'select'), has_table_privilege(12345, 'shop'::regclass, 'select')
+select has_table_privilege('public', 'pg_class', 'select'), has_table_privilege('public', 'pg_class', 'select with grant option'), has_table_privilege('public', 'pg_authid', 'select'), has_table_privilege('public', 'information_schema.tables', 'select'), has_table_privilege('public', 'pg_settings', 'update'), has_table_privilege('public', 'pg_class', 'insert')
+select has_table_privilege('shop_price', 'select')
+select has_table_privilege('shop', 'selec')
+select has_table_privilege('shop', '')
+select has_table_privilege('shop', ' SELECT , foo')
+select has_table_privilege('shop', 'select  with grant option')
+select has_table_privilege(99999, 'foo')
+select has_table_privilege(99999, 'select') is null, has_table_privilege(null::oid, 'select') is null, has_table_privilege('shop', null) is null
+select has_table_privilege('nobody', 'nothing', 'foo')
+select has_table_privilege('nothing', 'foo')
+select has_table_privilege('a.b.c.d', 'foo')
+select has_table_privilege(current_user, oid, 'select') from pg_class where relname in ('shop', 'pg_class') order by 1
+select has_sequence_privilege('shop', 'select')
+select has_sequence_privilege('shop', 'foo')
+select has_sequence_privilege('shop'::regclass, 'usage')
+select has_sequence_privilege('shop'::regclass, 'foo')
+select has_sequence_privilege(99999, 'usage') is null
+select has_sequence_privilege('nothing', 'usage')
+select has_column_privilege('shop', 'id', 'select'), has_column_privilege('shop', 'ctid', 'select'), has_column_privilege('shop', 3::int2, 'insert, update'), has_column_privilege('shop', (-1)::int2, 'references')
+select has_column_privilege('shop', 'nope', 'select')
+select has_column_privilege('pg_class', 'nope', 'select')
+select has_column_privilege('shop', 'id', 'delete')
+select has_column_privilege('shop', 0::int2, 'select') is null, has_column_privilege('shop', 4::int2, 'select') is null, has_column_privilege('shop', (-7)::int2, 'select') is null, has_column_privilege(99999, 'x', 'select') is null, has_column_privilege(99999, 1::int2, 'select') is null, has_column_privilege('pg_class', 400::int2, 'select') is null
+select has_column_privilege('public', 'shop', 'id', 'select'), has_column_privilege('public', 'pg_class', 'oid', 'select'), has_column_privilege('public', 'pg_subscription', 'subname', 'select'), has_column_privilege('public', 'pg_subscription', 'subconninfo', 'select')
+select has_any_column_privilege('shop', 'select'), has_any_column_privilege('public', 'shop', 'select'), has_any_column_privilege('public', 'pg_subscription', 'select'), has_any_column_privilege('public', 'pg_subscription', 'insert'), has_any_column_privilege(99999, 'select') is null
+select has_database_privilege(current_database(), 'create'), has_database_privilege('public', current_database(), 'temp, create'), has_database_privilege('public', current_database(), 'create'), has_database_privilege('public', current_database(), 'connect with grant option')
+select has_database_privilege('nope', 'connect')
+select has_database_privilege('nope', 'usage')
+select has_function_privilege('now()', 'execute'), has_function_privilege('public', 'now()', 'execute'), has_function_privilege(99999, 'execute'), has_function_privilege('public', 99999, 'execute') is null, has_function_privilege('public', 'pg_ls_dir(text)', 'execute')
+select has_function_privilege('nope(int)', 'execute')
+select has_function_privilege('now', 'execute')
+select has_function_privilege('1299', 'execute')
+select has_language_privilege('sql', 'usage'), has_language_privilege('public', 'sql', 'usage'), has_language_privilege('public', 99999, 'usage') is null
+select has_language_privilege('nope', 'usage')
+select has_schema_privilege('public', 'create, usage'), has_schema_privilege('public', 'public', 'usage'), has_schema_privilege('public', 'public', 'create'), has_schema_privilege('public', 'pg_toast', 'usage'), has_schema_privilege('public', 'pg_catalog', 'usage'), has_schema_privilege(99999, 'usage')
+select has_schema_privilege('nope', 'usage')
+select has_tablespace_privilege('pg_default', 'create'), has_tablespace_privilege('public', 'pg_default', 'create'), has_tablespace_privilege(1, 'create')
+select has_tablespace_privilege('nope', 'create')
+select has_foreign_data_wrapper_privilege('nope', 'usage')
+select has_server_privilege('nope', 'usage')
+select has_type_privilege('int4', 'usage'), has_type_privilege('public', 'int4', 'usage'), has_type_privilege('int4[]', 'usage'), has_type_privilege(99999, 'usage'), has_type_privilege('public', 99999, 'usage') is null
+select has_type_privilege('nope', 'usage')
+select has_type_privilege('int4', 'use')
+select has_parameter_privilege('work_mem', 'set'), has_parameter_privilege('public', 'work_mem', 'set'), has_parameter_privilege('nope', 'alter system')
+select has_parameter_privilege('work_mem', 'foo')
+select pg_has_role(current_user, 'member'), pg_has_role(current_user, 'usage with admin option'), pg_has_role(12345, 'usage'), pg_has_role(current_user, 'set, member with grant option')
+select pg_has_role(12345::oid, 12345::oid, 'member'), pg_has_role(12345::oid, 12345::oid, 'member with admin option'), pg_has_role(12345::oid, 10::oid, 'usage')
+select pg_has_role('nope', 'member')
+select pg_has_role('public', 'member')
+select pg_has_role(current_user, 'foo')
+select pg_has_role(current_user, 'foo with admin option')
+select pg_has_role('pg_monitor', 'pg_read_all_stats', 'member'), pg_has_role('pg_monitor', 'pg_read_all_stats', 'usage with grant option'), pg_has_role('pg_read_all_stats', 'pg_monitor', 'usage'), pg_has_role(current_user, 'pg_database_owner', 'set')
+select r, has_table_privilege(r, 'shop', 'select'), has_table_privilege(r, 'shop', 'delete'), has_table_privilege(r, 'shop', 'maintain'), has_table_privilege(r, 'pg_authid', 'select'), has_table_privilege(r, 'pg_backend_memory_contexts', 'select'), has_schema_privilege(r, 'pg_toast', 'usage'), has_schema_privilege(r, 'public', 'create'), has_function_privilege(r, 'pg_ls_waldir()', 'execute'), has_any_column_privilege(r, 'shop', 'update'), has_table_privilege(r, 'shop', 'trigger') from unnest('{pg_monitor,pg_read_all_stats,pg_read_all_data,pg_write_all_data,pg_maintain,pg_database_owner}'::name[]) r
+select row_security_active('shop'), row_security_active('shop'::regclass), row_security_active(99999)
+select row_security_active('nope')
+select i, pg_encoding_max_length(i), pg_encoding_to_char(i) from generate_series(-1, 42) i
+select (aclexplode(acldefault('r', 10))).*
+select (aclexplode(acldefault('r', 10))).grantee, (aclexplode(acldefault('r', 10))).privilege_type, generate_series(1, 3)
+select (aclexplode(acldefault('f', 10))).grantee
+select * from aclexplode(acldefault('d', 10)) as a(by, "to", what, gives)
+select grantee, string_agg(privilege_type, ',') from aclexplode(acldefault('d', 10)) group by grantee order by 1
+select * from aclexplode(null)
+select k, (aclexplode(acldefault(k::"char", 10))).privilege_type from (values ('r'), ('c'), ('l'), ('n'), ('p'), ('s'), ('L')) v(k)
+select (aclexplode(acldefault('f', 10))).nope
+select (generate_series(1, 2)).x
+select (now()).x
+select ((aclexplode(acldefault('f', 10))).grantor).grantee
+select 1 where (aclexplode(acldefault('f', 10))).grantee = 1
+select (aclexplode(acldefault('f', 10))).grantee + 1 as n, count(*) from generate_series(1, 2) group by 1 order by 1
+select (json_each('{"a": 1, "b": 2}')).key, (json_each('{"a": 1, "b": 2}')).value, (json_each('{"a": 1, "b": 2}')).key || 'x'
+select upper((json_each_text(d)).key), (json_each_text(d)).value from (values ('{"a": 1, "b": 2}'::json), ('{}'), ('{"c": null}')) v(d)
+select * from pg_options_to_table('{a=1,b,c=,d=e=f,=x}')
+select (pg_options_to_table('{a=1,b}')).option_name
+select * from pg_options_to_table('{a=1,NULL}')
+select 'x'::information_schema.sql_identifier, 5::information_schema.cardinal_number + 1, 'abcdef'::information_schema.character_data, 'YES'::information_schema.yes_or_no, '2024-01-02 03:04:05.678'::information_schema.time_stamp
+select 'x'::information_schema.nope
+select 'x'::information_schema.sql_identifier(3)
+select 'x'::nope.sql_identifier
+select sql_identifier 'x'
+select information_schema._pg_foo(1)
+select information_schema.now()
+select _pg_char_max_length(1043, 14)
+select pg_catalog._pg_char_max_length(1043, 14)
+select t, m, information_schema._pg_char_max_length(t, m), information_schema._pg_char_octet_length(t, m), information_schema._pg_numeric_precision(t, m), information_schema._pg_numeric_precision_radix(t, m), information_schema._pg_numeric_scale(t, m), information_schema._pg_datetime_precision(t, m), case when m <> 14 then information_schema._pg_interval_type(t, m) end from unnest('{16,20,21,23,25,700,701,1042,1043,1082,1083,1114,1184,1186,1266,1560,1562,1700}'::oid[]) t, unnest('{-1,14,458751,327679,470286339,470351871}'::int[]) m order by 1, 2
+select information_schema._pg_interval_type(1186, 2147418115), information_schema._pg_datetime_precision(1186, 2147418115)
+select information_schema._pg_char_octet_length(1043, 2147418115)
+select information_schema._pg_char_max_length(1043, -2147483648)
+select information_schema._pg_index_position('shop_price'::regclass, 3::int2), information_schema._pg_index_position('shop_price'::regclass, 1::int2), information_schema._pg_index_position('shop_pkey'::regclass, 1::int2), information_schema._pg_index_position('pg_attribute_relid_attnum_index'::regclass, 5::int2), information_schema._pg_index_position(99999, 1::int2)
+select nameconcatoid(repeat('é', 40)::name, 123456), length(nameconcatoid(repeat('a', 63)::name, 1)), nameconcatoid('f', 7)
+select pg_my_temp_schema(), pg_is_other_temp_schema(99)
+select pg_relation_is_updatable('shop', false), pg_relation_is_updatable(99999, false), pg_relation_is_updatable('shop_price', true), pg_relation_is_updatable('pg_settings', false), pg_relation_is_updatable('pg_class', false), pg_relation_is_updatable('pg_tables', false)
+select pg_column_is_updatable('shop', 1::int2, false), pg_column_is_updatable('shop', 0::int2, false), pg_column_is_updatable('shop', 99::int2, false), pg_column_is_updatable(99999, 1::int2, false), pg_column_is_updatable('shop_price', 1::int2, false), pg_column_is_updatable('pg_group', 1::int2, false), pg_column_is_updatable('pg_group', 3::int2, false)
+select pg_get_function_arg_default('make_interval'::regproc, 1), pg_get_function_arg_default('make_interval'::regproc, 7), pg_get_function_arg_default('make_interval'::regproc, 8), pg_get_function_arg_default('make_interval'::regproc, 0), pg_get_function_arg_default(99999, 1), pg_get_function_arg_default('jsonb_set'::regproc, 4), pg_get_function_arg_default('jsonb_set'::regproc, 3)
+create table t (a information_schema.cardinal_number)
+select (aclexplode(acldefault('f', 10))).*, 1 as x
+select (now()).*
+select (json_each('{"a": 1, "b": 2}')).*
+select (information_schema._pg_expandarray(array['a', null, 'c'])).*
+select (information_schema._pg_expandarray(indkey)).n, (information_schema._pg_expandarray(indkey)).x from pg_index where indexrelid = 'shop_pkey'::regclass
+select x + 1, n from information_schema._pg_expandarray('{{1,2},{3,4}}'::bigint[])
+select i.x, i.n from information_schema._pg_expandarray('10 20'::oidvector) as i
+select * from information_schema._pg_expandarray('{}'::int[])
+select information_schema._pg_expandarray(5)
+select r, c, p, has_table_privilege(r, c, p) from unnest('{pg_write_all_data,pg_read_all_data,pg_maintain,public}'::text[]) r, unnest('{pg_authid,pg_class,pg_settings,information_schema.tables,information_schema.sql_parts,shop}'::text[]) c, unnest('{select,insert,update,delete,truncate,maintain}'::text[]) p where r <> 'public' order by 1, 2, 3
+select has_column_privilege('pg_write_all_data', 'pg_authid', 'rolname', 'update'), has_column_privilege('shop_pkey', 'id', 'select'), has_column_privilege('shop_pkey', 1::int2, 'select'), has_column_privilege('shop_pkey', 9::int2, 'select')
+select has_column_privilege('shop_pkey', 'nope', 'select')
+select has_function_privilege('public', '99999', 'execute')
+select has_function_privilege('public', 99999, 'execute')
+select has_schema_privilege('pg_database_owner', 'public', 'usage with grant option'), has_schema_privilege('pg_database_owner', 'pg_catalog', 'usage with grant option'), has_schema_privilege('pg_database_owner', 'pg_catalog', 'usage')
+select has_function_privilege('99999'::text, 'execute')
+create sequence counter
+select has_sequence_privilege('counter', 'usage'), has_sequence_privilege('counter'::regclass, 'select'), has_sequence_privilege('public', 'counter', 'usage'), has_sequence_privilege('pg_read_all_data', 'counter', 'select'), has_sequence_privilege('pg_read_all_data', 'counter', 'update'), has_sequence_privilege('pg_write_all_data', 'counter', 'update'), has_sequence_privilege('pg_write_all_data', 'counter', 'usage')
+select has_sequence_privilege('counter', 'usage with grant option'), has_sequence_privilege('counter', 'insert')
+select has_table_privilege('counter', 'select'), has_table_privilege('counter', 'truncate'), has_table_privilege('pg_read_all_data', 'counter', 'select'), has_table_privilege('pg_write_all_data', 'counter', 'insert'), has_table_privilege('pg_maintain', 'counter', 'maintain')
+select has_column_privilege('counter', 'last_value', 'select'), has_column_privilege('counter', 3::int2, 'select'), has_column_privilege('counter', 4::int2, 'select'), has_column_privilege('counter', 'ctid', 'select')
+select has_column_privilege('counter', 'nope', 'select')
+select has_any_column_privilege('counter', 'select')

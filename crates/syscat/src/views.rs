@@ -17,18 +17,20 @@ pub fn view(schema: &str, name: &str) -> Option<Arc<ViewDef>> {
     let all = ALL.get_or_init(|| {
         let mut all = Views::new();
         let (f, rows) = files::rows("views");
-        let [oid, definition] = ["oid", "definition"].map(|c| f.column(c));
+        let [oid, definition, query] = ["oid", "definition", "query"].map(|c| f.column(c));
         for r in rows {
             let id = r.number(oid);
             let Some(o) = relations().get(id) else {
                 continue;
             };
             let schema = schemas().get(o.schema).map_or("", |s| s.name);
+            // What runs where Postgres's own text would not.
+            let text = unescape(r.text(query)).or_else(|| unescape(r.text(definition)));
             let view = ViewDef {
                 id,
                 schema: schema.to_string(),
                 name: o.name.to_string(),
-                query: unescape(r.text(definition)).unwrap_or_default().into(),
+                query: text.unwrap_or_default().into(),
                 // Every other name has its schema.
                 search_path: vec!["pg_catalog".to_string()],
             };

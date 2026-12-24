@@ -1,4 +1,4 @@
 # PostgreSQL 17.12, by scripts/pg-syscat.py. Do not edit.
-oid	definition
-12426	CHECK ((VALUE >= 0))
-12439	CHECK (((VALUE)::text = ANY ((ARRAY['YES'::character varying, 'NO'::character varying])::text[])))
+oid	definition	expression
+12426	CHECK ((VALUE >= 0))	(VALUE >= 0)
+12439	CHECK (((VALUE)::text = ANY ((ARRAY['YES'::character varying, 'NO'::character varying])::text[])))	((VALUE)::text = ANY ((ARRAY['YES'::character varying, 'NO'::character varying])::text[]))

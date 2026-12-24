@@ -1,0 +1,257 @@
+> create table shop (id int primary key, name varchar(20) not null default 'none', price numeric(10,2) default 1.5 check (price > 0), tags text[], at timestamptz(3) default now(), code char(3), b bit(4), i interval(2), d date, r real, unique (name, code))
+done CREATE TABLE
+ready I
+> create table "Odd Name" ("Key 1" bigint, "Key 2" text, primary key ("Key 1", "Key 2"))
+done CREATE TABLE
+ready I
+> select * from information_schema.information_schema_catalog_name
+columns catalog_name:19:64:-1:0
+row o
+done SELECT 1
+ready I
+> select * from information_schema.schemata order by schema_name
+columns catalog_name:19:64:-1:0 schema_name:19:64:-1:0 schema_owner:19:64:-1:0 default_character_set_catalog:19:64:-1:0 default_character_set_schema:19:64:-1:0 default_character_set_name:19:64:-1:0 sql_path:1043:-1:-1:0
+row o | information_schema | postgres | null | null | null | null
+row o | pg_catalog | postgres | null | null | null | null
+row o | pg_toast | postgres | null | null | null | null
+row o | public | pg_database_owner | null | null | null | null
+done SELECT 4
+ready I
+> select * from information_schema.tables where table_schema = 'public' order by table_name
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 table_type:1043:-1:-1:0 self_referencing_column_name:19:64:-1:0 reference_generation:1043:-1:-1:0 user_defined_type_catalog:19:64:-1:0 user_defined_type_schema:19:64:-1:0 user_defined_type_name:19:64:-1:0 is_insertable_into:1043:-1:7:0 is_typed:1043:-1:7:0 commit_action:1043:-1:-1:0
+row o | public | Odd Name | BASE TABLE | null | null | null | null | null | YES | NO | null
+row o | public | shop | BASE TABLE | null | null | null | null | null | YES | NO | null
+done SELECT 2
+ready I
+> select table_name, column_name, ordinal_position, column_default, is_nullable, data_type, character_maximum_length, character_octet_length, numeric_precision, numeric_precision_radix, numeric_scale, datetime_precision, interval_type, interval_precision from information_schema.columns where table_schema = 'public' order by 1, 3
+columns table_name:19:64:-1:0 column_name:19:64:-1:0 ordinal_position:23:4:-1:0 column_default:1043:-1:-1:0 is_nullable:1043:-1:7:0 data_type:1043:-1:-1:0 character_maximum_length:23:4:-1:0 character_octet_length:23:4:-1:0 numeric_precision:23:4:-1:0 numeric_precision_radix:23:4:-1:0 numeric_scale:23:4:-1:0 datetime_precision:23:4:-1:0 interval_type:1043:-1:-1:0 interval_precision:23:4:-1:0
+row Odd Name | Key 1 | 1 | null | NO | bigint | null | null | 64 | 2 | 0 | null | null | null
+row Odd Name | Key 2 | 2 | null | NO | text | null | 1073741824 | null | null | null | null | null | null
+row shop | id | 1 | null | NO | integer | null | null | 32 | 2 | 0 | null | null | null
+row shop | name | 2 | 'none'::character varying | NO | character varying | 20 | 80 | null | null | null | null | null | null
+row shop | price | 3 | 1.5 | YES | numeric | null | null | 10 | 10 | 2 | null | null | null
+row shop | tags | 4 | null | YES | ARRAY | null | null | null | null | null | null | null | null
+row shop | at | 5 | now() | YES | timestamp with time zone | null | null | null | null | null | 3 | null | null
+row shop | code | 6 | null | YES | character | 3 | 12 | null | null | null | null | null | null
+row shop | b | 7 | null | YES | bit | 4 | null | null | null | null | null | null | null
+row shop | i | 8 | null | YES | interval | null | null | null | null | null | 2 | null | null
+row shop | d | 9 | null | YES | date | null | null | null | null | null | 0 | null | null
+row shop | r | 10 | null | YES | real | null | null | 24 | 2 | null | null | null | null
+done SELECT 12
+ready I
+> select * from information_schema.columns where table_name = 'shop' and column_name in ('id', 'tags', 'name') order by ordinal_position
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 ordinal_position:23:4:-1:0 column_default:1043:-1:-1:0 is_nullable:1043:-1:7:0 data_type:1043:-1:-1:0 character_maximum_length:23:4:-1:0 character_octet_length:23:4:-1:0 numeric_precision:23:4:-1:0 numeric_precision_radix:23:4:-1:0 numeric_scale:23:4:-1:0 datetime_precision:23:4:-1:0 interval_type:1043:-1:-1:0 interval_precision:23:4:-1:0 character_set_catalog:19:64:-1:0 character_set_schema:19:64:-1:0 character_set_name:19:64:-1:0 collation_catalog:19:64:-1:0 collation_schema:19:64:-1:0 collation_name:19:64:-1:0 domain_catalog:19:64:-1:0 domain_schema:19:64:-1:0 domain_name:19:64:-1:0 udt_catalog:19:64:-1:0 udt_schema:19:64:-1:0 udt_name:19:64:-1:0 scope_catalog:19:64:-1:0 scope_schema:19:64:-1:0 scope_name:19:64:-1:0 maximum_cardinality:23:4:-1:0 dtd_identifier:19:64:-1:0 is_self_referencing:1043:-1:7:0 is_identity:1043:-1:7:0 identity_generation:1043:-1:-1:0 identity_start:1043:-1:-1:0 identity_increment:1043:-1:-1:0 identity_maximum:1043:-1:-1:0 identity_minimum:1043:-1:-1:0 identity_cycle:1043:-1:7:0 is_generated:1043:-1:-1:0 generation_expression:1043:-1:-1:0 is_updatable:1043:-1:7:0
+row o | public | shop | id | 1 | null | NO | integer | null | null | 32 | 2 | 0 | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | int4 | null | null | null | null | 1 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES
+row o | public | shop | name | 2 | 'none'::character varying | NO | character varying | 20 | 80 | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | varchar | null | null | null | null | 2 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES
+row o | public | shop | tags | 4 | null | YES | ARRAY | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | null | o | pg_catalog | _text | null | null | null | null | 4 | NO | NO | null | null | null | null | null | NO | NEVER | null | YES
+done SELECT 3
+ready I
+> select * from information_schema.key_column_usage where table_schema = 'public' order by constraint_name, ordinal_position
+columns constraint_catalog:19:64:-1:0 constraint_schema:19:64:-1:0 constraint_name:19:64:-1:0 table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 ordinal_position:23:4:-1:0 position_in_unique_constraint:23:4:-1:0
+row o | public | Odd Name_pkey | o | public | Odd Name | Key 1 | 1 | null
+row o | public | Odd Name_pkey | o | public | Odd Name | Key 2 | 2 | null
+row o | public | shop_name_code_key | o | public | shop | name | 1 | null
+row o | public | shop_name_code_key | o | public | shop | code | 2 | null
+row o | public | shop_pkey | o | public | shop | id | 1 | null
+done SELECT 5
+ready I
+> select * from information_schema.table_constraints where table_schema = 'public' order by constraint_name
+columns constraint_catalog:19:64:-1:0 constraint_schema:19:64:-1:0 constraint_name:19:64:-1:0 table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 constraint_type:1043:-1:-1:0 is_deferrable:1043:-1:7:0 initially_deferred:1043:-1:7:0 enforced:1043:-1:7:0 nulls_distinct:1043:-1:7:0
+row o | public | 2200_41507_1_not_null | o | public | shop | CHECK | NO | NO | YES | null
+row o | public | 2200_41507_2_not_null | o | public | shop | CHECK | NO | NO | YES | null
+row o | public | 2200_41520_1_not_null | o | public | Odd Name | CHECK | NO | NO | YES | null
+row o | public | 2200_41520_2_not_null | o | public | Odd Name | CHECK | NO | NO | YES | null
+row o | public | Odd Name_pkey | o | public | Odd Name | PRIMARY KEY | NO | NO | YES | null
+row o | public | shop_name_code_key | o | public | shop | UNIQUE | NO | NO | YES | YES
+row o | public | shop_pkey | o | public | shop | PRIMARY KEY | NO | NO | YES | null
+row o | public | shop_price_check | o | public | shop | CHECK | NO | NO | YES | null
+done SELECT 8
+ready I
+> select * from information_schema.constraint_column_usage where table_schema = 'public' order by constraint_name, column_name
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 constraint_catalog:19:64:-1:0 constraint_schema:19:64:-1:0 constraint_name:19:64:-1:0
+row o | public | Odd Name | Key 1 | o | public | Odd Name_pkey
+row o | public | Odd Name | Key 2 | o | public | Odd Name_pkey
+row o | public | shop | code | o | public | shop_name_code_key
+row o | public | shop | name | o | public | shop_name_code_key
+row o | public | shop | id | o | public | shop_pkey
+row o | public | shop | price | o | public | shop_price_check
+done SELECT 6
+ready I
+> select * from information_schema.constraint_table_usage where table_schema = 'public' order by constraint_name
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 constraint_catalog:19:64:-1:0 constraint_schema:19:64:-1:0 constraint_name:19:64:-1:0
+row o | public | Odd Name | o | public | Odd Name_pkey
+row o | public | shop | o | public | shop_name_code_key
+row o | public | shop | o | public | shop_pkey
+done SELECT 3
+ready I
+> select constraint_name, check_clause from information_schema.check_constraints where constraint_schema = 'public' and constraint_name not like '%not_null' order by 1
+columns constraint_name:19:64:-1:0 check_clause:1043:-1:-1:0
+row shop_price_check | (price > (0)::numeric)
+done SELECT 1
+ready I
+> select * from information_schema.check_constraints where constraint_schema = 'information_schema' and constraint_name like '%check' order by constraint_name
+columns constraint_catalog:19:64:-1:0 constraint_schema:19:64:-1:0 constraint_name:19:64:-1:0 check_clause:1043:-1:-1:0
+row o | information_schema | cardinal_number_domain_check | (VALUE >= 0)
+row o | information_schema | yes_or_no_check | ((VALUE)::text = ANY ((ARRAY['YES'::character varying, 'NO'::character varying])::text[]))
+done SELECT 2
+ready I
+> select * from information_schema.referential_constraints
+columns constraint_catalog:19:64:-1:0 constraint_schema:19:64:-1:0 constraint_name:19:64:-1:0 unique_constraint_catalog:19:64:-1:0 unique_constraint_schema:19:64:-1:0 unique_constraint_name:19:64:-1:0 match_option:1043:-1:-1:0 update_rule:1043:-1:-1:0 delete_rule:1043:-1:-1:0
+done SELECT 0
+ready I
+> select * from information_schema.enabled_roles where role_name = current_user
+columns role_name:19:64:-1:0
+row postgres
+done SELECT 1
+ready I
+> select * from information_schema.table_privileges where table_schema = 'public' order by table_name, privilege_type
+columns grantor:19:64:-1:0 grantee:19:64:-1:0 table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 privilege_type:1043:-1:-1:0 is_grantable:1043:-1:7:0 with_hierarchy:1043:-1:7:0
+row postgres | postgres | o | public | Odd Name | DELETE | YES | NO
+row postgres | postgres | o | public | Odd Name | INSERT | YES | NO
+row postgres | postgres | o | public | Odd Name | REFERENCES | YES | NO
+row postgres | postgres | o | public | Odd Name | SELECT | YES | YES
+row postgres | postgres | o | public | Odd Name | TRIGGER | YES | NO
+row postgres | postgres | o | public | Odd Name | TRUNCATE | YES | NO
+row postgres | postgres | o | public | Odd Name | UPDATE | YES | NO
+row postgres | postgres | o | public | shop | DELETE | YES | NO
+row postgres | postgres | o | public | shop | INSERT | YES | NO
+row postgres | postgres | o | public | shop | REFERENCES | YES | NO
+row postgres | postgres | o | public | shop | SELECT | YES | YES
+row postgres | postgres | o | public | shop | TRIGGER | YES | NO
+row postgres | postgres | o | public | shop | TRUNCATE | YES | NO
+row postgres | postgres | o | public | shop | UPDATE | YES | NO
+done SELECT 14
+ready I
+> select * from information_schema.column_privileges where table_schema = 'public' and table_name <> 'shop' order by column_name, privilege_type
+columns grantor:19:64:-1:0 grantee:19:64:-1:0 table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 privilege_type:1043:-1:-1:0 is_grantable:1043:-1:7:0
+row postgres | postgres | o | public | Odd Name | Key 1 | INSERT | YES
+row postgres | postgres | o | public | Odd Name | Key 1 | REFERENCES | YES
+row postgres | postgres | o | public | Odd Name | Key 1 | SELECT | YES
+row postgres | postgres | o | public | Odd Name | Key 1 | UPDATE | YES
+row postgres | postgres | o | public | Odd Name | Key 2 | INSERT | YES
+row postgres | postgres | o | public | Odd Name | Key 2 | REFERENCES | YES
+row postgres | postgres | o | public | Odd Name | Key 2 | SELECT | YES
+row postgres | postgres | o | public | Odd Name | Key 2 | UPDATE | YES
+done SELECT 8
+ready I
+> select * from information_schema.views where table_schema = 'public'
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 view_definition:1043:-1:-1:0 check_option:1043:-1:-1:0 is_updatable:1043:-1:7:0 is_insertable_into:1043:-1:7:0 is_trigger_updatable:1043:-1:7:0 is_trigger_deletable:1043:-1:7:0 is_trigger_insertable_into:1043:-1:7:0
+done SELECT 0
+ready I
+> select * from information_schema.sequences
+columns sequence_catalog:19:64:-1:0 sequence_schema:19:64:-1:0 sequence_name:19:64:-1:0 data_type:1043:-1:-1:0 numeric_precision:23:4:-1:0 numeric_precision_radix:23:4:-1:0 numeric_scale:23:4:-1:0 start_value:1043:-1:-1:0 minimum_value:1043:-1:-1:0 maximum_value:1043:-1:-1:0 increment:1043:-1:-1:0 cycle_option:1043:-1:7:0
+done SELECT 0
+ready I
+> select * from information_schema.triggers
+columns trigger_catalog:19:64:-1:0 trigger_schema:19:64:-1:0 trigger_name:19:64:-1:0 event_manipulation:1043:-1:-1:0 event_object_catalog:19:64:-1:0 event_object_schema:19:64:-1:0 event_object_table:19:64:-1:0 action_order:23:4:-1:0 action_condition:1043:-1:-1:0 action_statement:1043:-1:-1:0 action_orientation:1043:-1:-1:0 action_timing:1043:-1:-1:0 action_reference_old_table:19:64:-1:0 action_reference_new_table:19:64:-1:0 action_reference_old_row:19:64:-1:0 action_reference_new_row:19:64:-1:0 created:1184:8:2:0
+done SELECT 0
+ready I
+> select * from information_schema.domains order by domain_name
+columns domain_catalog:19:64:-1:0 domain_schema:19:64:-1:0 domain_name:19:64:-1:0 data_type:1043:-1:-1:0 character_maximum_length:23:4:-1:0 character_octet_length:23:4:-1:0 character_set_catalog:19:64:-1:0 character_set_schema:19:64:-1:0 character_set_name:19:64:-1:0 collation_catalog:19:64:-1:0 collation_schema:19:64:-1:0 collation_name:19:64:-1:0 numeric_precision:23:4:-1:0 numeric_precision_radix:23:4:-1:0 numeric_scale:23:4:-1:0 datetime_precision:23:4:-1:0 interval_type:1043:-1:-1:0 interval_precision:23:4:-1:0 domain_default:1043:-1:-1:0 udt_catalog:19:64:-1:0 udt_schema:19:64:-1:0 udt_name:19:64:-1:0 scope_catalog:19:64:-1:0 scope_schema:19:64:-1:0 scope_name:19:64:-1:0 maximum_cardinality:23:4:-1:0 dtd_identifier:19:64:-1:0
+row o | information_schema | cardinal_number | integer | null | null | null | null | null | null | null | null | 32 | 2 | 0 | null | null | null | null | o | pg_catalog | int4 | null | null | null | null | 1
+row o | information_schema | character_data | character varying | null | 1073741824 | null | null | null | o | pg_catalog | C | null | null | null | null | null | null | null | o | pg_catalog | varchar | null | null | null | null | 1
+row o | information_schema | sql_identifier | name | null | null | null | null | null | o | pg_catalog | C | null | null | null | null | null | null | null | o | pg_catalog | name | null | null | null | null | 1
+row o | information_schema | time_stamp | timestamp with time zone | null | null | null | null | null | null | null | null | null | null | null | 2 | null | null | CURRENT_TIMESTAMP(2) | o | pg_catalog | timestamptz | null | null | null | null | 1
+row o | information_schema | yes_or_no | character varying | 3 | 12 | null | null | null | o | pg_catalog | C | null | null | null | null | null | null | null | o | pg_catalog | varchar | null | null | null | null | 1
+done SELECT 5
+ready I
+> select * from information_schema.character_sets
+columns character_set_catalog:19:64:-1:0 character_set_schema:19:64:-1:0 character_set_name:19:64:-1:0 character_repertoire:19:64:-1:0 form_of_use:19:64:-1:0 default_collate_catalog:19:64:-1:0 default_collate_schema:19:64:-1:0 default_collate_name:19:64:-1:0
+row null | null | UTF8 | UCS | UTF8 | o | pg_catalog | C
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', table_schema, table_name, table_type, is_insertable_into), ',' order by table_schema, table_name)) from information_schema.tables where table_schema <> 'public'
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 211 | 21c5835d3679c53f9de5be6c8ba93f85
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', table_schema, table_name, column_name, ordinal_position, is_nullable, data_type, character_maximum_length, character_octet_length, numeric_precision, numeric_precision_radix, numeric_scale, datetime_precision, interval_type, collation_name, domain_schema, domain_name, udt_schema, udt_name, dtd_identifier, is_updatable), ',' order by table_schema, table_name, ordinal_position)) from information_schema.columns where table_schema <> 'public'
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 2073 | 47ad35991a2258f34ee4514936061abf
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', specific_name, routine_name, routine_type, data_type, type_udt_name, routine_body, routine_definition, external_name, external_language, is_deterministic, is_null_call, security_type), ',' order by specific_name)) from information_schema.routines
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 3331 | b3c3ce348c2655bff90cf751a2db3c32
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', specific_name, ordinal_position, parameter_mode, is_result, parameter_name, data_type, udt_name, dtd_identifier, parameter_default), ',' order by specific_name, ordinal_position)) from information_schema.parameters
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 6667 | bf7bb1238e795ec26bb03938cf93552d
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', feature_id, feature_name, sub_feature_id, is_supported), ',' order by feature_id, sub_feature_id)) from information_schema.sql_features
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 755 | 9392fc995697c20fe29d1dfb21cedff8
+done SELECT 1
+ready I
+> select count(*), md5(string_agg(concat_ws('|', object_name, object_type, collection_type_identifier, data_type, udt_name), ',' order by object_schema, object_name, object_type, collection_type_identifier)) from information_schema.element_types where object_schema <> 'public'
+columns count:20:8:-1:0 md5:25:-1:-1:0
+row 274 | 7888582cd551532f8765fe1faa5afda1
+done SELECT 1
+ready I
+> select c.column_name, c.data_type, k.constraint_name from information_schema.columns c left join information_schema.key_column_usage k on k.table_name = c.table_name and k.column_name = c.column_name and k.table_schema = c.table_schema where c.table_name = 'shop' order by c.ordinal_position
+columns column_name:19:64:-1:0 data_type:1043:-1:-1:0 constraint_name:19:64:-1:0
+row id | integer | shop_pkey
+row name | character varying | shop_name_code_key
+row price | numeric | null
+row tags | ARRAY | null
+row at | timestamp with time zone | null
+row code | character | shop_name_code_key
+row b | bit | null
+row i | interval | null
+row d | date | null
+row r | real | null
+done SELECT 10
+ready I
+> select table_name from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema') and table_type = 'BASE TABLE' order by 1
+columns table_name:19:64:-1:0
+row Odd Name
+row shop
+done SELECT 2
+ready I
+> select tc.constraint_name, kcu.column_name from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name = kcu.constraint_name and tc.table_schema = kcu.table_schema where tc.constraint_type = 'PRIMARY KEY' and tc.table_name = 'Odd Name' order by kcu.ordinal_position
+columns constraint_name:19:64:-1:0 column_name:19:64:-1:0
+row Odd Name_pkey | Key 1
+row Odd Name_pkey | Key 2
+done SELECT 2
+ready I
+> select exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'shop')
+columns exists:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> insert into information_schema.tables values (1)
+error | S ERROR | C 55000 | M cannot insert into view "tables" | D Views that do not select from a single table or view are not automatically updatable. | H To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+ready I
+> create sequence steps as smallint increment 5 maxvalue 90 cycle
+done CREATE SEQUENCE
+ready I
+> create table numbered (id int generated always as identity (start 3 increment 2), s bigserial, d int generated by default as identity)
+done CREATE TABLE
+ready I
+> select * from information_schema.sequences order by sequence_name
+columns sequence_catalog:19:64:-1:0 sequence_schema:19:64:-1:0 sequence_name:19:64:-1:0 data_type:1043:-1:-1:0 numeric_precision:23:4:-1:0 numeric_precision_radix:23:4:-1:0 numeric_scale:23:4:-1:0 start_value:1043:-1:-1:0 minimum_value:1043:-1:-1:0 maximum_value:1043:-1:-1:0 increment:1043:-1:-1:0 cycle_option:1043:-1:7:0
+row o | public | numbered_s_seq | bigint | 64 | 2 | 0 | 1 | 1 | 9223372036854775807 | 1 | NO
+row o | public | steps | smallint | 16 | 2 | 0 | 1 | 1 | 90 | 5 | YES
+done SELECT 2
+ready I
+> select column_name, column_default, is_nullable, is_identity, identity_generation, identity_start, identity_increment, identity_maximum, identity_minimum, identity_cycle from information_schema.columns where table_name = 'numbered' order by ordinal_position
+columns column_name:19:64:-1:0 column_default:1043:-1:-1:0 is_nullable:1043:-1:7:0 is_identity:1043:-1:7:0 identity_generation:1043:-1:-1:0 identity_start:1043:-1:-1:0 identity_increment:1043:-1:-1:0 identity_maximum:1043:-1:-1:0 identity_minimum:1043:-1:-1:0 identity_cycle:1043:-1:7:0
+row id | null | NO | YES | ALWAYS | 3 | 2 | 2147483647 | 1 | NO
+row s | nextval('numbered_s_seq'::regclass) | NO | NO | null | null | null | null | null | NO
+row d | null | NO | YES | BY DEFAULT | 1 | 1 | 2147483647 | 1 | NO
+done SELECT 3
+ready I
+> select * from information_schema.usage_privileges where object_type = 'SEQUENCE' order by object_name, grantee
+columns grantor:19:64:-1:0 grantee:19:64:-1:0 object_catalog:19:64:-1:0 object_schema:19:64:-1:0 object_name:19:64:-1:0 object_type:1043:-1:-1:0 privilege_type:1043:-1:-1:0 is_grantable:1043:-1:7:0
+done SELECT 0
+ready I
+> select table_name from information_schema.tables where table_name = 'steps'
+columns table_name:19:64:-1:0
+done SELECT 0
+ready I
+> select * from information_schema.columns where table_name = 'steps'
+columns table_catalog:19:64:-1:0 table_schema:19:64:-1:0 table_name:19:64:-1:0 column_name:19:64:-1:0 ordinal_position:23:4:-1:0 column_default:1043:-1:-1:0 is_nullable:1043:-1:7:0 data_type:1043:-1:-1:0 character_maximum_length:23:4:-1:0 character_octet_length:23:4:-1:0 numeric_precision:23:4:-1:0 numeric_precision_radix:23:4:-1:0 numeric_scale:23:4:-1:0 datetime_precision:23:4:-1:0 interval_type:1043:-1:-1:0 interval_precision:23:4:-1:0 character_set_catalog:19:64:-1:0 character_set_schema:19:64:-1:0 character_set_name:19:64:-1:0 collation_catalog:19:64:-1:0 collation_schema:19:64:-1:0 collation_name:19:64:-1:0 domain_catalog:19:64:-1:0 domain_schema:19:64:-1:0 domain_name:19:64:-1:0 udt_catalog:19:64:-1:0 udt_schema:19:64:-1:0 udt_name:19:64:-1:0 scope_catalog:19:64:-1:0 scope_schema:19:64:-1:0 scope_name:19:64:-1:0 maximum_cardinality:23:4:-1:0 dtd_identifier:19:64:-1:0 is_self_referencing:1043:-1:7:0 is_identity:1043:-1:7:0 identity_generation:1043:-1:-1:0 identity_start:1043:-1:-1:0 identity_increment:1043:-1:-1:0 identity_maximum:1043:-1:-1:0 identity_minimum:1043:-1:-1:0 identity_cycle:1043:-1:7:0 is_generated:1043:-1:-1:0 generation_expression:1043:-1:-1:0 is_updatable:1043:-1:7:0
+done SELECT 0
+ready I
