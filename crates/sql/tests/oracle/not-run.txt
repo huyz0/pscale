@@ -19,6 +19,7 @@ insert into t (a, b) select x + 50, z from u where x is not null: DML
 insert into t (a, b) values (21, 1), (22, 2), (23, null): DML
 insert into t (a, b) values (24, 'x'): DML
 insert into t (a, b) values (25, 2147483648): DML
+insert into t (a, b) with x as (select 301 as k, 5 as v) select k, v from x returning a, b: DML
 insert into t (a, c) values (13, 'only c') returning *: DML
 insert into t (a, c) values (27, 'a'), (27, 'b'): DML
 insert into t (a, d) values (26, 123456789.123): DML
@@ -62,3 +63,8 @@ update t set d = d * 10 where a = 5: DML
 update t set f = not f, g = g + 1 where f is not null and g < '9999-01-01': DML
 update t set h = h + 1 where a = 4: DML
 update u set y = 'dup' where x = 6 returning x, y: DML
+with recursive x(n) as (select 201 union all select n + 1 from x where n < 204) insert into t (a, b) select n, n * 2 from x returning a, b: DML
+with x as (select 1 as v) insert into u values ((select v from x), 'w', 3) returning x, y, (select v + 1 from x) as v: DML
+with x as (select a + 100 as a, b from t where a < 4) insert into t (a, b) select a, b from x returning a, b: DML
+with x as (select a from t where a < 3) delete from t where a in (select a from x) returning a: DML
+with x as (select a from t where a < 3) update t set b = (select max(a) from x) where a in (select a from x) returning a, b: DML

@@ -4,21 +4,97 @@
 //! join (its negation an anti join), with the subquery's correlated conjuncts moved into the
 //! join's condition.
 
+use super::inits::Init;
 use crate::bind::Statement;
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{BoolTest, ColId, Expr, JoinKind, Rel, SubqueryKind, Value};
 use crate::types::{self, SqlType};
 
-/// Where hoisted subqueries go: the init relations, and the next unused column id.
-pub(crate) struct Inits<'a> {
-    pub rels: &'a mut Vec<Rel>,
+/// Where hoisted subqueries go: the inits, and the next unused column id.
+pub(crate) struct Inits {
+    pub all: Vec<Init>,
     pub next_col: ColId,
+    /// Which init each query of a `WITH` met so far is.
+    with: std::collections::BTreeMap<u32, usize>,
+}
+
+impl Inits {
+    pub fn new(next_col: ColId) -> Self {
+        let (all, with) = Default::default();
+        Inits {
+            all,
+            next_col,
+            with,
+        }
+    }
+
+    fn push(&mut self, init: Init) -> usize {
+        self.all.push(init);
+        self.all.len() - 1
+    }
+}
+
+/// Makes the queries of a `WITH`, taken out of `rel`, inits.
+fn hoist_with(rel: &mut Rel, init: &mut Inits) {
+    let Rel::With {
+        queries,
+        defs,
+        input,
+    } = std::mem::replace(rel, crate::bind::one_row())
+    else {
+        return;
+    };
+    let mut defs = defs.into_iter();
+    for (id, work) in queries {
+        let mut def = || {
+            let mut r = defs.next()?;
+            hoist_rel(&mut r, init);
+            Some(r)
+        };
+        let Some(start) = def() else { continue };
+        let at = match work {
+            None => init.push(Init::Rows(start)),
+            Some((work, distinct)) => {
+                let Some(mut step) = defs.next() else {
+                    continue;
+                };
+                // Under numbers of its own: nothing but the step's references reads them.
+                let cols = start.output().into_iter().map(|(_, ty)| {
+                    init.next_col += 1;
+                    (init.next_col - 1, ty)
+                });
+                let cols = cols.collect();
+                let work_at = init.push(Init::Work(cols));
+                init.with.insert(work, work_at);
+                hoist_rel(&mut step, init);
+                init.push(Init::Recursion {
+                    start,
+                    step,
+                    distinct,
+                    work: work_at,
+                })
+            }
+        };
+        init.with.insert(id, at);
+    }
+    *rel = *input;
 }
 
 /// Replaces every uncorrelated scalar or `EXISTS` subquery in `rel` with [`Expr::Init`],
 /// pushing its relation to the inits (inner ones first, so an init value reads only earlier
 /// ones).
 fn hoist_rel(rel: &mut Rel, init: &mut Inits) {
+    while matches!(rel, Rel::With { .. }) {
+        hoist_with(rel, init);
+    }
+    if let Rel::Common(c) = rel {
+        let at = init.with.get(&c.id).copied().unwrap_or(usize::MAX);
+        if let Some(Init::Work(cols)) = init.all.get(at) {
+            c.from = cols.iter().map(|(id, _)| *id).collect();
+        }
+        c.id = u32::try_from(at).unwrap_or(u32::MAX);
+        return;
+    }
     rel.each_expr_mut(|e| hoist_expr(e, init));
     for i in rel.inputs_mut() {
         hoist_rel(i, init);
@@ -60,9 +136,8 @@ fn hoist_expr(e: &mut Expr, init: &mut Inits) {
                 )],
             };
         }
-        init.rels.push(r);
         let value = Expr::Init {
-            index: init.rels.len() - 1,
+            index: init.push(Init::Value(r)),
             ty: *ty,
         };
         *e = if exists {
@@ -213,7 +288,9 @@ fn col_non_null(id: ColId, r: &Rel) -> bool {
                     if matches!(**arg, Expr::Col { id: x, .. } if x == id))
             }) || col_non_null(id, input)
         }
-        Rel::Sort { input, .. } | Rel::Limit { input, .. } => col_non_null(id, input),
+        Rel::Sort { input, .. } | Rel::Limit { input, .. } | Rel::With { input, .. } => {
+            col_non_null(id, input)
+        }
         Rel::Project { input, exprs } => exprs
             .iter()
             .find(|(c, _)| *c == id)
@@ -250,7 +327,7 @@ fn col_non_null(id: ColId, r: &Rel) -> bool {
                 each.all(|i| col_non_null(i.output()[at].0, i))
             })
         }
-        Rel::Values { .. } => false,
+        Rel::Values { .. } | Rel::Common(_) => false,
     }
 }
 

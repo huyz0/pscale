@@ -263,7 +263,7 @@ impl Binder<'_> {
                     .scopes
                     .iter()
                     .flat_map(|s| &s.items)
-                    .any(|i| i.table.is_some());
+                    .any(|i| i.table_schema.is_some());
                 if has_table && SYSTEM_COLUMNS.contains(&col) {
                     return self.system_column(col, loc);
                 }

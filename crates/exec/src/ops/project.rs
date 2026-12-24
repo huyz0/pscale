@@ -216,6 +216,12 @@ impl Operator for Project {
         Ok(true)
     }
 
+    fn again(&mut self) -> bool {
+        self.pending = None;
+        self.rest.clear();
+        self.input.again()
+    }
+
     fn expect(&mut self, rows: usize) {
         self.input.expect(rows);
     }

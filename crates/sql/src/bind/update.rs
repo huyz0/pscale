@@ -11,10 +11,8 @@ use crate::ir::{ColId, Expr, Rel};
 impl Binder<'_> {
     /// `UPDATE`.
     pub(crate) fn update(&mut self, s: &UpdateStmt) -> SqlResult<Statement> {
-        if s.with_clause.is_some() {
-            return Err(SqlError::unsupported("WITH"));
-        }
         self.scopes.push(super::Scope::default());
+        self.with_clause(s.with_clause.as_ref())?;
         let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
         self.scope().items = vec![Self::table_item(&table, &ids, &alias, unaliased)];
         if !s.from_clause.is_empty() {
@@ -128,7 +126,10 @@ impl Binder<'_> {
             .map(|c| self.new_col(&alias, &c.name.clone()))
             .collect();
         self.scope().items[0] = Self::table_item(&table, &row, &alias, unaliased);
-        let returning = self.returning(&s.returning_list)?;
+        let mut returning = self.returning(&s.returning_list)?;
+        let exprs = assignments.iter_mut().map(|(_, e)| e);
+        let exprs = exprs.chain(returning.iter_mut().map(|(_, e)| e)).collect();
+        self.with_over(vec![&mut source], exprs);
         self.scopes.pop();
         let check = self.checks(&table, &row)?;
         Ok(Statement::Update {
@@ -144,10 +145,8 @@ impl Binder<'_> {
 
     /// `DELETE`.
     pub(crate) fn delete(&mut self, s: &DeleteStmt) -> SqlResult<Statement> {
-        if s.with_clause.is_some() {
-            return Err(SqlError::unsupported("WITH"));
-        }
         self.scopes.push(super::Scope::default());
+        self.with_clause(s.with_clause.as_ref())?;
         let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
         self.scope().items = vec![Self::table_item(&table, &ids, &alias, unaliased)];
         if !s.using_clause.is_empty() {
@@ -173,7 +172,9 @@ impl Binder<'_> {
                 pred: p,
             };
         }
-        let returning = self.returning(&s.returning_list)?;
+        let mut returning = self.returning(&s.returning_list)?;
+        let exprs = returning.iter_mut().map(|(_, e)| e).collect();
+        self.with_over(vec![&mut source], exprs);
         self.scopes.pop();
         Ok(Statement::Delete {
             table,

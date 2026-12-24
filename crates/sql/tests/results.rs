@@ -16,7 +16,7 @@ mod resultkit;
 use std::io::Write as _;
 
 use pscale_exec::memory::MemoryBudget;
-use pscale_exec::plan::{InitValue, PhysicalPlan, Query};
+use pscale_exec::plan::{PhysicalPlan, Query};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::testgen::source::MemSource;
 use pscale_exec::types::Datum;
@@ -192,9 +192,8 @@ fn run_exec(q: &Query, tables: &Tables) -> Result<Vec<Vec<Datum>>, Failure> {
     let mut src = MemSource::new();
     let mut seen = Vec::new();
     for v in &q.init {
-        if let InitValue::Subquery(p) = v {
-            source(p, tables, &mut src, &mut seen);
-        }
+        v.plans()
+            .for_each(|p| source(p, tables, &mut src, &mut seen));
     }
     source(&q.root, tables, &mut src, &mut seen);
     let budget = MemoryBudget::new(1 << 30);

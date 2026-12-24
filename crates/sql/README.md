@@ -16,7 +16,7 @@ Postgres's rules, describe a statement as Postgres would, and (next) plan it int
 | `resolve` | `func_select_candidate`, `oper`, `can_coerce_type`, `find_coercion_pathway`, `select_common_type` over those rows |
 | `catalog` | the `Catalog` trait the binder reads tables through; `MemCatalog` for tests and benches |
 | `ddl` | `MemCatalog::apply_ddl`: `CREATE TABLE` and `CREATE INDEX` into a `MemCatalog` |
-| `bind` | parse analysis: scopes, columns, operators, functions, aggregates, subqueries, `SELECT`, `VALUES`, `INSERT`, `UPDATE`, `DELETE`, parameter type inference |
+| `bind` | parse analysis: scopes, columns, operators, functions, aggregates, subqueries, `WITH`, set operations, `SELECT`, `VALUES`, `INSERT`, `UPDATE`, `DELETE`, parameter type inference |
 | `ir` | the bound form: typed expressions over column ids and a logical `Rel` plan |
 | `error` | `SqlError` with SQLSTATE, Postgres's primary message, position, detail and hint |
 

@@ -46,7 +46,8 @@ pub struct Write {
     /// Whether the last column of `source` and `recheck` is the number of the first `CHECK` that
     /// the new row breaks, or null.
     pub checked: bool,
-    /// The rows: whole rows of the table, as `kind` says.
+    /// The rows: whole rows of the table, as `kind` says. The queries below have the same init
+    /// values and go on with those that it computed.
     pub source: Arc<Ready>,
     /// The same over one row alone, read from [`CHANGED_ROW`], for a row that changed after the
     /// source read it: Postgres's `EvalPlanQual`. None for an insert.
@@ -58,12 +59,11 @@ pub struct Write {
 impl Program {
     /// Splits `query`.
     pub fn new(query: &Arc<Ready>) -> SqlResult<Program> {
-        let ready = |root: P| {
-            Arc::new(Ready::new(Query {
-                init: query.init.clone(),
-                root,
-            }))
+        let part = |root: P| Query {
+            init: query.init.clone(),
+            root,
         };
+        let ready = |root: P| Arc::new(Ready::new(part(root)));
         let mut checked = false;
         let (kind, table, source, returning) = match &query.root {
             P::Insert {
@@ -136,7 +136,11 @@ impl Program {
             kind,
             table: table.clone(),
             checked,
-            source: ready(source),
+            // A changed row is checked again with the init values that the source computed.
+            source: match recheck {
+                Some(_) => Arc::new(Ready::lending(part(source))),
+                None => ready(source),
+            },
             recheck,
             returning,
         })))

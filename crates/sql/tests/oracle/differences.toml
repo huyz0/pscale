@@ -18,7 +18,7 @@ masks = ["42P21"]
 [[refused]]
 feature = "an aggregate of an outer query"
 reason = "an aggregate that reads only the outer query's columns is that query's; not bound yet"
-masks = ["42803"]
+masks = ["0A000", "42803"]
 
 [[refused]]
 feature = "DISTINCT ON"
@@ -46,11 +46,15 @@ feature = "TABLESAMPLE"
 reason = "outside the M3 subset; no requirement row asks for it"
 
 [[refused]]
-feature = "WITH"
-reason = "FR-Q2 (v1), after the M3 subset"
+feature = "SEARCH and CYCLE"
+reason = "FR-Q2 (v1) asks for WITH RECURSIVE without them; refused before their own checks"
 masks = ["0A000", "42601:cycle ", "42601:search ", "42601:with a SEARCH", "42701:cycle ",
-         "42701:search ", "42804:CYCLE ", "42804:recursive query", "42883", "42P01",
-         "42P10:WITH query", "42P19"]
+         "42701:search ", "42804:CYCLE ", "42883", "42P01", "42804:recursive query", "42P19"]
+
+[[refused]]
+feature = "data-modifying statements in WITH"
+reason = "FR-Q2 (v1), M3.146"
+masks = ["0A000", "42P01"]
 
 [[refused]]
 feature = "function pg_typeof"
@@ -118,6 +122,10 @@ reason = "it chooses between identity values, and identity columns are not in th
 feature = "WINDOW"
 reason = "named windows arrive with window functions"
 masks = ["0A000"]
+
+[[refused]]
+feature = "function numeric_inc"
+reason = "an internal support function; never callable in pscale"
 
 [[refused]]
 feature = "function booland_statefunc"

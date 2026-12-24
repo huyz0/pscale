@@ -294,7 +294,7 @@ impl Binder<'_> {
         for level in (0..levels).rev() {
             let scope = &self.scopes[level];
             let mut found: Option<(u32, SqlType)> = None;
-            let mut rel_found = false;
+            let (mut rel_found, mut is_table) = (false, false);
             for item in &scope.items {
                 let reachable = match rel {
                     None => item.cols_visible,
@@ -308,6 +308,7 @@ impl Binder<'_> {
                     continue;
                 }
                 rel_found = true;
+                is_table |= item.table_schema.is_some();
                 for c in item.cols.iter().filter(|c| *c.name == *col) {
                     if found.is_some() {
                         let shown = rel.map_or(col.to_string(), |r| format!("{r}.{col}"));
@@ -331,7 +332,7 @@ impl Binder<'_> {
             if let Some(r) = rel
                 && rel_found
             {
-                if SYSTEM_COLUMNS.contains(&col) {
+                if is_table && SYSTEM_COLUMNS.contains(&col) {
                     return Err(self.system_column(col, loc));
                 }
                 return Err(self.missing_column(Some(r), col, loc));

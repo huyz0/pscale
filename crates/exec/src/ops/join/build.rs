@@ -39,6 +39,13 @@ impl Join {
         self
     }
 
+    /// Says that it is part of a step of a recursion, if `repeats`, and then whether its right side
+    /// is the same in each step.
+    pub(crate) fn repeating(mut self, repeats: Option<bool>) -> Join {
+        self.repeats = repeats;
+        self
+    }
+
     /// Cuts every hash to `mask`'s bits, so that tests make chains collide.
     #[cfg(test)]
     pub(crate) fn with_hash_mask(mut self, mask: u64) -> Join {
@@ -46,8 +53,8 @@ impl Join {
         self
     }
 
-    /// Reads the right side into `build` and chains it.
-    pub(super) fn build(&mut self, mut right: BoxedOp, cx: &Context<'_>) -> Result<()> {
+    /// Reads the right side into `build` and chains it: `all` its rows, or those asked for.
+    pub(super) fn build(&mut self, mut right: BoxedOp, all: bool, cx: &Context<'_>) -> Result<()> {
         let mut b = Build::default();
         let r = b.held.insert(self.budget.reservation());
         b.cols = right
@@ -117,6 +124,9 @@ impl Join {
             c.push(&Datum::Null)?;
         }
         self.build = Arc::new(b);
+        if self.repeats.is_some_and(|same| !(same && all)) {
+            self.kept = Some(right);
+        }
         Ok(())
     }
 }

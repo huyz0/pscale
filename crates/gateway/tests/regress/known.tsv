@@ -17,6 +17,8 @@ create_index:503	a refused function creates the table
 create_index:544	the REINDEX CONCURRENTLY that was to leave the index was refused
 create_index:597	the schema that search_path names was refused
 create_index:599	the schema on its search path was refused
+float4:98	its type was refused (CREATE TYPE)
+float8:167	its type was refused (CREATE TYPE)
 guc:137	plpgsql is never loaded in Postgres at that point, and its prefix free
 guc:157	SET SESSION AUTHORIZATION was refused
 guc:158	Postgres reports the user again though it did not change
@@ -49,6 +51,7 @@ jsonb_jsonpath:602	a query has no way to warn that a precision above 6 is 6 (OQ-
 jsonb_jsonpath:603	a query has no way to warn that a precision above 6 is 6 (OQ-66)
 jsonb_jsonpath:624	a query has no way to warn that a precision above 6 is 6 (OQ-66)
 jsonb_jsonpath:625	a query has no way to warn that a precision above 6 is 6 (OQ-66)
+numeric:540	a numeric has at most 38 digits (OQ-53)
 numeric:640	a numeric has at most 38 digits (OQ-53)
 numeric:641	a numeric has at most 38 digits (OQ-53)
 numeric:642	a numeric has at most 38 digits (OQ-53)
@@ -60,6 +63,7 @@ numeric:652	a numeric has at most 38 digits (OQ-53)
 numeric:653	a numeric has at most 38 digits (OQ-53)
 numeric:680	a numeric has at most 38 digits (OQ-53)
 numeric:682	a numeric has at most 38 digits (OQ-53)
+numeric:711	a numeric has at most 38 digits (OQ-53)
 numeric:831	a numeric has at most 38 digits (OQ-53)
 numeric:832	a numeric has at most 38 digits (OQ-53)
 numeric:833	a numeric has at most 38 digits (OQ-53)

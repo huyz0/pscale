@@ -11,7 +11,7 @@ use crate::types::{Oid, SqlType};
 mod agg;
 mod rel;
 pub use agg::AggCall;
-pub use rel::{Rel, SetCall, SortKey};
+pub use rel::{Common, Rel, SetCall, SortKey};
 
 /// A column's id, unique within one statement. Expressions name columns by id, so rewrites
 /// can move them between relations without renumbering.

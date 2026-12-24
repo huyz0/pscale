@@ -4215,3 +4215,179 @@ select * from (select 1.0 a except all select 1.00) s where a::text = '1.0'
 select * from (select 0::float8 a except select '-0'::float8) s where a::text = '0'
 --# rows
 select * from (select 1.0 a intersect select 1.0) s where a::text = '1.0'
+--# rows
+with x as (select a, b from t where a < 6) select * from x order by a
+--# rows
+with x as (select a, b from t) select * from x where a = 3
+--# rows
+with x as (select a, b from t), y as (select a from x where b > 10) select * from y order by a
+--# rows
+with x as (select a, b from t) select p.a, q.b from x p join x q on p.a = q.a where p.a < 8 order by 1
+--# rows
+with x(m, n) as (select a, b from t) select n, m from x where m < 5 order by m
+--# rows
+with x(m) as (select a, b from t) select m, b from x where m < 5 order by m
+--# rows
+with x as (select 1 as v), y as (select v + 1 as v from x), z as (select v * 10 as v from y) select * from x, y, z
+--# rows
+with x as (select count(*) as n from t) select a, n from t, x where a < 4 order by a
+--# rows
+with x as (select a from t), x2 as materialized (select a from x where a > 2), x3 as not materialized (select a from x2 where a < 9) select (select count(*) from x2), (select sum(a) from x3), (select max(a) from x3)
+--# rows
+with t as (select a + 100 as a from t) select * from t order by a limit 3
+--# rows
+with x as (with y as (select a from t where a < 5) select a * 2 as a from y) select * from x order by 1
+--# rows
+with x as (select 1 as a) select * from (with x as (select 2 as a) select * from x) s, x
+--# rows
+with x as (select 1 as a) select (with y as (select a + 1 as a from x) select a from y), a from x
+--# rows
+with x as (select 1 as a), y as (with x as (select 5 as a) select a from x) select * from x, y
+--# rows
+with unused as (select 1 / 0 as q) select 1 as r
+--# rows
+with unused as (select a from t where 1 / (a - a) = 1) select count(*) from t
+--# rows
+with x as (select a, b from t where a < 8) select a from x where exists (select 1 from u where u.x = x.a) order by a
+--# rows
+with x as (select x from u) select a from t where a in (select x from x) order by a
+--# rows
+with x as (select x from u where x is not null) select a from t where a not in (select x from x) order by a
+--# rows
+with x as (select x from u) select a, (select count(*) from x) as n from t where a < 5 order by a
+--# rows
+with x as (select a, b from t union all select x, z from u) select count(*), sum(a), sum(b) from x
+--# rows
+with x as (select a from t) select a from x where a < 3 union select a + 1 from x where a < 3 order by 1
+--# rows
+with x as (select a, c from t order by a desc limit 3) select * from x order by a
+--# rows
+with x as (values (1, 'one'), (2, 'two')) select * from x order by 1
+--# rows
+with x(n, w) as (values (1, 'one'), (2, 'two')) select t.a, w from x join t on t.a = n order by 1
+--# rows
+with x as (select 1 as n) values ((select n from x)), (2)
+--# rows
+with x as (select distinct b from t) select count(*) from x
+--# rows
+with x as (select b, count(*) as n from t group by b) select * from x where n > 0 order by b nulls first limit 5
+--# rows
+with x as (select a, b, c, d, e from t) select count(*) from x
+--# rows
+with x as materialized (select a, b, c, d, e from t) select count(*) from x
+--# rows
+with x as materialized (select a, b, c, d, e from t) select x1.c, x2.b from x x1, x x2 where x1.a = x2.a and x1.a < 6 order by x2.a
+--# rows
+with x as (select 'lit' as v) select v || 'eral' as r from x
+--# rows
+with x as (select null as v) select v is null as r from x
+--# rows
+with x as (select a from t where a < 4) select * from x left join u on u.x = x.a order by 1, 2, 3
+--# rows
+with x as (select a from t where a < 4) select * from u right join x on u.x = x.a order by a, y
+--# rows
+with recursive x(n) as (select 1 union all select n + 1 from x where n < 10) select * from x
+--# rows
+with recursive x(n) as (select 1 union all select n + 1 from x where n < 3000) select count(*), sum(n), max(n) from x
+--# rows
+with recursive x(n) as (select 1 union select (n + 3) % 7 from x) select * from x order by n
+--# rows
+with recursive x(n) as (values (1) union all select n + 1 from x where n < 5) select n * n as s from x order by 1 desc
+--# rows
+with recursive x(n) as (values (1), (2), (2) union select n from x) select * from x order by 1
+--# rows
+with recursive x(n) as (values (1), (2), (2) union all select n + 10 from x where n < 20) select * from x order by 1
+--# rows
+with recursive x as (select a, b, 0 as depth from t where a = 1 union all select t.a, t.b, depth + 1 from x join t on t.a = x.a + 1 where depth < 6) select * from x order by a
+--# rows
+with recursive x as (select a, b, 0 as depth from t where a = 1 union all select t.a, t.b, depth + 1 from t join x on t.a = x.a + 1 where depth < 6) select a, depth from x order by a
+--# rows
+with recursive x as (select a, 0 as depth from t where a < 3 union all select t.a, depth + 1 from x, t where t.b = x.a * 10 and depth < 6) select a, depth from x order by a, depth
+--# rows
+with recursive x(a) as (select a from t where a = 1 union all select x.a + 1 from x where exists (select 1 from t where t.a = x.a + 1)) select * from x order by a
+--# rows
+with recursive x(a) as (select 1 union all select x.a + 1 from x where x.a in (select a from t)) select * from x order by a
+--# rows
+with recursive x(a) as (select 1 union all select x.a + 1 from x where x.a not in (select a from t where a > 4)) select * from x order by a
+--# rows
+with recursive x(n) as (select 1 union all select n + 1 from x), y as (select 5 as l) select n from x, y where n < 0 or l = 6 limit 0
+--# rows
+with recursive x(n) as (select 1 union all select n + 1 from x) select n from x limit 5
+--# rows
+with recursive x(n) as (select 1 union all select n + 1 from x) select n from x limit 3 offset 700
+--# rows
+with recursive y(id) as (select * from x where id < 5), x(id) as (select 1 union all select id + 1 from x where id < 8) select * from y order by 1
+--# rows
+with recursive x(n) as (select 1 union all select n + 1 from x where n < 4), y(m) as (select n from x union all select m * 10 from y where m < 100) select * from y order by 1
+--# rows
+with recursive x(n) as (select 1 union all select n + 1 from x where n < 4) select a.n, b.n as m from x a, x b where a.n < b.n order by 1, 2
+--# rows
+with recursive x(n) as (select 1 union all select n + (select count(*)::int from u) from x where n < 40) select * from x order by 1
+--# rows
+with recursive x(n) as (select 1 union all select * from (with w as (select 2 as k) select n * k from x, w where n < 50) s) select * from x order by 1
+--# rows
+with recursive x(n) as (select 1 union all select * from (with recursive w(k) as (select 1 union all select k + 1 from w where k < 3) select n + 10 * k from x, w where n < 20) s) select * from x order by 1
+--# rows
+with recursive x(n) as (with w(k) as (select 3) select k from w union all select n + k from x, w where n < 20) select * from x order by 1
+--# rows
+with recursive x(n) as (with w(k) as (select 3) select k from w union all select n + p.k + q.k from x, w p, w q where n < 20) select * from x order by 1
+--# rows
+with recursive x(n, s) as (select 1, 'a'::text union all select n + 1, s || 'b' from x where n < 5) select * from x order by 1
+--# rows
+with recursive x(n, s) as (select 1, null::int union select n + 1, s from x where n < 4) select * from x order by 1
+--# rows
+with recursive x as (select a, array[a] as path from t where a = 1 union all select t.a, path || t.a from x join t on t.a = x.a + 2 where t.a <> all (path)) select * from x order by a
+--# rows
+with recursive x(n) as (select 1 union all (select 2 from x where n < 2 union all select 3 where false)) select * from x order by 1
+--# rows
+with recursive x(n) as (select a from t where false union all select n + 1 from x) select * from x
+--# rows
+with recursive x(n) as (select 1 union all select n + 1 from x where n < 6) select sum(n) filter (where n > 2), avg(n) from x
+--# rows
+with recursive x(n) as (select 1 union all select n + 1 from x where n < 6), z as (select max(n) as m from x) select * from z
+--# rows
+with recursive x(n) as (select 1 union all select n + 1 from x where n < 6) select a from t where a in (select n from x) order by a
+--# rows
+with recursive x(n) as (select 1 union all select generate_series(n, n + 1) + 1 from x where n < 4) select * from x order by 1
+--# rows
+with recursive x(n) as (select 1 union all select max(m) from (select n + 1 as m from t, u) s where false) select 1
+--# rows
+with recursive x as (select 1 as a), y as (select a + 1 as a from x) select * from x, y
+--# rows
+select * from (with x as (select a from t) select a from x where a < 3) s order by a
+--# rows
+select a from t where a in (with x as (select x from u) select x from x) order by a
+--# rows
+select a, (with w as (select max(x) as m from u) select m from w) as m from t where a < 4 order by a
+--# rows
+select a from t where exists (with w as (select x from u where x = t.a) select 1 from w) order by a
+--# rows
+select a from t where not exists (with w as (select x from u) select 1 from w where x = t.a) order by a
+--# rows
+(with x as (select 1 as a) select a from x) union all (with x as (select 2 as a) select a from x) order by 1
+--# rows
+with x as (select a, b from t where a < 5) select x.*, y.* from x x join (select a as c from x) y on x.a = y.c order by 1
+--# rows
+with x as (select a, sum(b) as s from t group by a) select x.a, s from x join t using (a) where x.a < 5 order by 1
+--# rows
+with x as (select a as same, a as same2 from t where a < 3) select * from x order by 1
+--# rows
+with x as (select a, a + b as ab from t) select ab from x where a = 2 or ab is null order by 1
+--# rows
+with a as (select a from t where a < 6), b as (select a from a where a > 1), c as (select a from b where a > 2) select a.a, b.a as b, c.a as c from a left join b on a.a = b.a left join c on b.a = c.a order by 1
+--# rows after=t
+with x as (select a + 100 as a, b from t where a < 4) insert into t (a, b) select a, b from x returning a, b
+--# rows after=u
+with x as (select 1 as v) insert into u values ((select v from x), 'w', 3) returning x, y, (select v + 1 from x) as v
+--# rows after=t
+with x as (select a from t where a < 3) update t set b = (select max(a) from x) where a in (select a from x) returning a, b
+--# rows after=t
+with x as (select a from t where a < 3) delete from t where a in (select a from x) returning a
+--# rows after=t
+with recursive x(n) as (select 201 union all select n + 1 from x where n < 204) insert into t (a, b) select n, n * 2 from x returning a, b
+--# rows after=t
+insert into t (a, b) with x as (select 301 as k, 5 as v) select k, v from x returning a, b
+--# rows
+with recursive x(n) as (select 1 union all (select s.v from (with y as materialized (select n from x) select y.n*10+v as v from generate_series(1,3) v, y where y.n<100 order by 1 limit (select case when max(n)=1 then 1 end from y)) s)) select n from x
+--# rows
+with recursive x(n) as (select 1 union all (select s.v from (with y as materialized (select n from x) select y.n*10+v as v from generate_series(1,3) v, y where y.n<100 order by 1 limit (select case when max(n)=1 then 1 else 2 end from y)) s)) select n from x

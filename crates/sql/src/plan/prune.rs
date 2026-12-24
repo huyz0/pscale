@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use super::inits::Init;
 use crate::bind::Statement;
 use crate::ir::{ColId, Expr, Rel};
 
@@ -22,6 +23,7 @@ pub(crate) fn beside_sets(r: &Rel, out: &mut BTreeSet<ColId>) {
     r.walk(&mut |n| match n {
         Rel::Expand { on, .. } => on.iter().for_each(|e| expr(e, out)),
         Rel::Append { inputs, .. } => by_place(inputs, out),
+        Rel::Common(c) => out.extend(&c.from),
         n => n.each_expr(|e| expr(e, out)),
     });
 }
@@ -48,6 +50,14 @@ pub(crate) fn rel(r: &mut Rel, out: &mut BTreeSet<ColId>) {
         Rel::Aggregate { groups, aggs, .. } if !groups.is_empty() => {
             aggs.retain(|(id, a)| wanted(id, out) || a.is_volatile());
         }
+        Rel::Common(c) => {
+            let read = c.cols.iter().zip(&c.from);
+            let read: Vec<ColId> = read
+                .filter(|((id, _), _)| wanted(id, out))
+                .map(|(_, from)| *from)
+                .collect();
+            out.extend(read);
+        }
         Rel::Append { inputs, cols, .. } => {
             let kept: Vec<bool> = cols.iter().map(|(id, _)| wanted(id, out)).collect();
             for i in inputs {
@@ -72,8 +82,10 @@ pub(crate) fn rel(r: &mut Rel, out: &mut BTreeSet<ColId>) {
 /// The same for a subquery within an expression, which is left as it is.
 fn subquery(r: &Rel, out: &mut BTreeSet<ColId>) {
     r.walk(&mut |n| {
-        if let Rel::Append { inputs, .. } = n {
-            by_place(inputs, out);
+        match n {
+            Rel::Append { inputs, .. } => by_place(inputs, out),
+            Rel::Common(c) => out.extend(&c.from),
+            _ => {}
         }
         n.each_expr(|e| expr(e, out));
     });
@@ -87,12 +99,8 @@ fn by_place(inputs: &[Rel], out: &mut BTreeSet<ColId>) {
 
 /// Every column the statement reads or returns, its init subqueries included; what they compute
 /// for nobody goes.
-pub(crate) fn needed(stmt: &mut Statement, inits: &mut [Rel]) -> BTreeSet<ColId> {
+pub(crate) fn needed(stmt: &mut Statement, inits: &mut [Init]) -> BTreeSet<ColId> {
     let mut out = BTreeSet::new();
-    for r in inits {
-        out.extend(r.output().first().map(|(id, _)| *id));
-        rel(r, &mut out);
-    }
     let source = match stmt {
         Statement::Select { rel, output } => {
             out.extend(output.iter().map(|c| c.id));
@@ -129,5 +137,28 @@ pub(crate) fn needed(stmt: &mut Statement, inits: &mut [Rel]) -> BTreeSet<ColId>
         }
     };
     rel(source, &mut out);
+    // What reads an init comes after it.
+    for i in inits.iter_mut().rev() {
+        if let Init::Rows(r) = i {
+            rows(r, &mut out);
+        } else {
+            out.extend(i.output());
+        }
+        i.rels_mut().for_each(|r| rel(r, &mut out));
+    }
     out
+}
+
+/// Leaves `r`, the rows of a query of a `WITH`, the columns that something reads, or one: the rows
+/// may still be counted.
+fn rows(r: &mut Rel, out: &mut BTreeSet<ColId>) {
+    let all: Vec<ColId> = r.output().iter().map(|(id, _)| *id).collect();
+    if !all.iter().any(|id| out.contains(id)) {
+        out.extend(all.first());
+    }
+    let read: Vec<ColId> = all.iter().filter(|id| out.contains(id)).copied().collect();
+    if read.len() < all.len() {
+        let whole = std::mem::replace(r, crate::bind::one_row());
+        *r = crate::bind::keep_only(whole, &read);
+    }
 }

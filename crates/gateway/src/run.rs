@@ -417,10 +417,15 @@ impl Session {
                 (w.returning.clone(), tag, written)
             }
         };
-        let mut run = query
-            .as_ref()
-            .map(|q| st.run(q, rows.unwrap_or_else(|| Written::new(&st))))
-            .transpose()?;
+        let mut run = match (&query, rows) {
+            (Some(q), Some((rows, mut source))) => {
+                let mut run = st.run(q, rows)?;
+                run.swap_values(&mut source);
+                Some(run)
+            }
+            (Some(q), None) => Some(st.run(q, Written::new(&st))?),
+            (None, _) => None,
+        };
         if let Some(run) = &mut run {
             run.start()?;
         }
@@ -483,7 +488,7 @@ async fn write(
     w: &Write,
     catalog: &Snapshot,
     list: &mut dml::List,
-) -> Result<(u64, Option<Written>)> {
+) -> Result<(u64, Option<(Written, Run)>)> {
     dml::write(st, w, table_of(catalog, w.table.id)?, list).await
 }
 

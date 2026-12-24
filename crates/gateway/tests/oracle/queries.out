@@ -160,6 +160,145 @@ ready I
 > select 1 as x union select 'a'
 error | S ERROR | C 22P02 | M invalid input syntax for type integer: "a" | P 28
 ready I
+> with x as (select id, n from a where id < 5) select x.id, b.n from x join b on b.n = x.n order by 1, 2 limit 6
+columns id:23:4:-1:0 n:23:4:-1:0
+row 2 | 2
+row 2 | 2
+row 2 | 2
+row 2 | 2
+row 2 | 2
+row 2 | 2
+done SELECT 6
+ready I
+> with x as (select id, n from a) select p.id, q.id from x p join x q on q.id = p.id + 1 where p.id > 36 order by 1
+columns id:23:4:-1:0 id:23:4:-1:0
+row 37 | 38
+row 38 | 39
+row 39 | 40
+done SELECT 3
+ready I
+> with x as materialized (select n, count(*) as c from a group by n) select * from x where c = (select max(c) from x) order by 1
+columns n:23:4:-1:0 c:20:8:-1:0
+row 2 | 6
+row 3 | 6
+row 4 | 6
+row 5 | 6
+done SELECT 4
+ready I
+> with x as (select n from a) select (select count(*) from x), (select sum(n) from x), (select count(*) from x where n = 3)
+columns count:20:8:-1:0 sum:20:8:-1:0 count:20:8:-1:0
+row 40 | 118 | 6
+done SELECT 1
+ready I
+> with recursive w as (select id, n from a where id = 1 union all select a.id, a.n from w join a on a.id = w.id * 2) select * from w
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | -1
+row 2 | 2
+row 4 | 4
+row 8 | 1
+row 16 | 2
+row 32 | 4
+done SELECT 6
+ready I
+> with recursive w as (select id, n, 0 as d from a where id = 1 union all select a.id, a.n, d + 1 from w join a on a.n = w.n + 1 where d < 3) select d, count(*), sum(id) from w group by d order by d
+columns d:23:4:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+row 0 | 1 | 1
+row 1 | 5 | 105
+row 2 | 25 | 550
+row 3 | 150 | 2925
+done SELECT 4
+ready I
+> with recursive w(id) as (select 1 union select a.id from w join a on a.n = w.id % 7) select count(*), min(id), max(id) from w
+columns count:20:8:-1:0 min:23:4:-1:0 max:23:4:-1:0
+row 6 | 1 | 36
+done SELECT 1
+ready I
+> with recursive w(id) as (select 1 union select b.id::int from w join b on b.t = 'a' || w.id % 4 and b.id > w.id where w.id < 58) select count(*), max(id) from w
+columns count:20:8:-1:0 max:23:4:-1:0
+row 8 | 57
+done SELECT 1
+ready I
+> with recursive c(i) as (select 1 union all select i + 1 from c where i < 5000) select count(*), sum(i) from c
+columns count:20:8:-1:0 sum:20:8:-1:0
+row 5000 | 12502500
+done SELECT 1
+ready I
+> with recursive c(i) as (select 1 union all select i + 1 from c) select i from c limit 3
+columns i:23:4:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> with recursive c(i) as (select 1 union all select i + 1 from c) select i from c limit 2 offset 9000
+columns i:23:4:-1:0
+row 9001
+row 9002
+done SELECT 2
+ready I
+> with recursive c(i) as (select 1 union all select i + 1 + 0 / (3 - i) from c where i < 9) select i from c
+columns i:23:4:-1:0
+row 1
+row 2
+row 3
+error | S ERROR | C 22012 | M division by zero
+ready I
+> with x as (select id + 400 as id, n from a where id = 2) insert into b (id, n) select id, n from x returning id, n, (select count(*) from x)
+columns id:20:8:-1:0 n:23:4:-1:0 count:20:8:-1:0
+row 402 | 2 | 1
+done INSERT 0 1
+ready I
+> with x as (select max(id) as m from b) update b set n = -5 where id = (select m from x) returning id, n
+columns id:20:8:-1:0 n:23:4:-1:0
+row 402 | -5
+done UPDATE 1
+ready I
+> with recursive x(id) as (select 400 union all select id + 1 from x where id < 402) delete from b where id in (select id from x) returning id, n
+columns id:20:8:-1:0 n:23:4:-1:0
+row 402 | -5
+done DELETE 1
+ready I
+> with x as (select 1 as v) insert into a values ((select v from x), 0, 'dup')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "a_pkey" | D Key (id)=(1) already exists. | s public | t a | n a_pkey
+ready I
+> with x as (select id from a where id = 3) select a.id, a.t from a where a.id in (select id from x)
+columns id:23:4:-1:0 t:25:-1:-1:0
+row 3 | a0
+done SELECT 1
+ready I
+> with x as (select random() as r) select p.r = q.r as same from x p, x q
+columns same:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> with x as (select 1000 + (random() * 1000)::int as id) insert into b (id, n) select id, 7 from x returning id = (select id from x) as same
+columns same:16:1:-1:0
+row t
+done INSERT 0 1
+ready I
+> with x as (select 3000 + (random() * 1000)::int as id) insert into b (id, n) values ((select id from x), 7) returning id = (select id from x) as same
+columns same:16:1:-1:0
+row t
+done INSERT 0 1
+ready I
+> with x as (select (random() * 1e9)::int as r) update b set n = (select r from x) where id >= 1000 returning n = (select r from x) as same
+columns same:16:1:-1:0
+row t
+row t
+done UPDATE 2
+ready I
+> with x as (select random() as r) delete from b where id >= 1000 and (select r from x) >= 0 returning (select r from x) = (select r from x) as same
+columns same:16:1:-1:0
+row t
+row t
+done DELETE 2
+ready I
+> with x as (select id from later), later as (select 1 as id) select * from x
+error | S ERROR | C 42P01 | M relation "later" does not exist | D There is a WITH item named "later", but it cannot be referenced from this part of the query. | H Use WITH RECURSIVE, or re-order the WITH items to remove forward references. | P 27
+ready I
+> with recursive x(i, j) as (select 1, 2 union all select i from x) select * from x
+error | S ERROR | C 42601 | M each UNION query must have the same number of columns | P 57
+ready I
 > drop table a, b
 done DROP TABLE
 ready I

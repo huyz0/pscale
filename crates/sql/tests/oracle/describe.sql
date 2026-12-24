@@ -1697,3 +1697,45 @@ select union select
 select from t union all select from u
 --# describe
 select from t intersect select from u
+--# describe
+with x as (select a, b, c from t) select * from x
+--# describe
+with x(p, q) as (select a, c from t) select * from x
+--# describe
+with x(p) as (select a, c from t) select x.*, x.p as again from x
+--# describe
+with x as (select 'a' as lit, null as n) select * from x
+--# describe
+with x as (select $1 as p) select p from x
+--# describe
+with x as (select $1::int as p) select p + $2 from x
+--# describe
+with x as (select a from t where b = $1) select * from x where a = $2
+--# describe
+with recursive x(n) as (select 1 union all select n + 1 from x where n < $1) select n from x
+--# describe
+with recursive x(n, m) as (select 1, 'a' union all select n + 1, m from x) select * from x
+--# describe
+with recursive x as (select g, c from t union select g, c from x) select * from x
+--# describe
+with recursive x(n) as (select $1 union all select n || 'x' from x) select n from x
+--# describe
+with recursive x(n) as (select 1 union all select $1 from x) select n from x
+--# describe
+with x as (select a from t) insert into v (id, a) select a, a from x returning *
+--# describe
+with x as (select a from t) update t set b = 'q' where a in (select a from x) returning a, (select max(a) from x) as m
+--# describe
+with x as (select a from t) delete from t using x where t.a = x.a returning t.a, x.a
+--# describe
+with x as (select a from t) delete from t where a = (select min(a) from x) returning b
+--# describe
+with x as (select a as id from t) select x.id, y.id from x join x y using (id)
+--# describe
+with x as (select a from t) select x.a as "A b" from x group by x.a having count(*) > $1
+--# describe
+with x as (select 1 as a) select * from (with y as (select a, 'b'::char(5) as k from x) select * from y) s
+--# describe
+with x as (values (1, 'a'::varchar(3)), (2, 'b')) select * from x
+--# describe
+with x as (select 1 as a), y as (select a, 2.5 as b from x) select y.*, x.* from y, x

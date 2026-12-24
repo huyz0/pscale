@@ -49,7 +49,7 @@ impl Join {
         let Some(right) = self.right.take_if(|r| !r.finds(&columns)) else {
             return Ok(false);
         };
-        self.build(right, cx)?;
+        self.build(right, true, cx)?;
         self.ask_left(cx)?;
         Ok(true)
     }
@@ -59,13 +59,13 @@ impl Join {
     }
 
     /// Before the right side is read: asks it for the left's keys only, if it finds rows by them
-    /// and the left has few.
-    pub(super) fn ask_right(&mut self, right: &mut BoxedOp, cx: &Context<'_>) -> Result<()> {
+    /// and the left has few. Whether it is to give all its rows.
+    pub(super) fn ask_right(&mut self, right: &mut BoxedOp, cx: &Context<'_>) -> Result<bool> {
         let columns = self.places(&self.right_keys, &self.left_keys, [right, &self.left]);
         // `NOT IN` asks for more of its right side: whether it has a row, and a null.
         let all = self.kind == JoinKind::NotIn;
         if all || !right.finds(&columns) || !self.few_left(cx)? {
-            return Ok(());
+            return Ok(true);
         }
         let key = |(e, place): (&Expr, &Option<usize>)| match (e, place) {
             (Expr::Column(i), Some(_)) => Some(&self.probe.columns[*i]),
@@ -73,8 +73,8 @@ impl Join {
         };
         let keys = self.left_keys.iter().zip(&columns).map(key).collect();
         match wanted(keys, self.probe.live(), cx) {
-            Some(keys) => right.only(&Wanted { columns, keys }),
-            None => Ok(()),
+            Some(keys) => right.only(&Wanted { columns, keys }).map(|()| false),
+            None => Ok(true),
         }
     }
 

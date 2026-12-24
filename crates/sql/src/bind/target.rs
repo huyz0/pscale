@@ -73,6 +73,11 @@ pub(crate) fn figure_colname(n: &Node) -> (&str, u8) {
             1 => ("exists", 2),
             7 => ("array", 2),
             5 => match s.subselect.as_deref().and_then(inner) {
+                Some(N::SelectStmt(sel))
+                    if !super::setops::leftmost(sel).values_lists.is_empty() =>
+                {
+                    ("column1", 2)
+                }
                 Some(N::SelectStmt(sel)) => super::setops::leftmost(sel)
                     .target_list
                     .first()

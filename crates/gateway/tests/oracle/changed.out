@@ -1,0 +1,99 @@
+> create table t (id int primary key, n int)
+done CREATE TABLE
+ready I
+> insert into t select g, 0 from generate_series(1, 6) g
+done INSERT 0 6
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 1 where id in (2, 5)
+done UPDATE 2
+ready T
+> @B & with x as (select (random() * 1e9)::int + 10 as r) update t set n = (select r from x) + 0 * n returning id, n = (select r from x) as same, n > 5 as changed
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns id:23:4:-1:0 same:16:1:-1:0 changed:16:1:-1:0
+row 1 | t | t
+row 2 | t | t
+row 3 | t | t
+row 4 | t | t
+row 5 | t | t
+row 6 | t | t
+done UPDATE 6
+ready I
+> select count(distinct n), min(n) > 5 as changed from t
+columns count:20:8:-1:0 changed:16:1:-1:0
+row 1 | t
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 2 where id in (1, 6)
+done UPDATE 2
+ready T
+> @B & update t set n = (select (random() * 1e9)::int + 10) + 0 * n
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 6
+ready I
+> select count(distinct n), min(n) > 5 as changed from t
+columns count:20:8:-1:0 changed:16:1:-1:0
+row 1 | t
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = 3 where id in (3, 4)
+done UPDATE 2
+ready T
+> @B & with x as materialized (select g as id, g * 10 as v from generate_series(1, 5) g) update t set n = (select max(v) from x) + t.id where id in (select id from x) and n <> 0 returning n - id as v
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns v:23:4:-1:0
+row 50
+row 50
+row 50
+row 50
+row 50
+done UPDATE 5
+ready I
+> begin
+done BEGIN
+ready T
+> update t set n = -1 where id in (1, 4, 6)
+done UPDATE 3
+ready T
+> @B & with x as materialized (select g as id from generate_series(1, 4) g) delete from t where id in (select id from x) and n <> 0 returning (select count(*) from x)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns count:20:8:-1:0
+row 4
+row 4
+row 4
+row 4
+done DELETE 4
+ready I
+> select id, n from t order by id
+columns id:23:4:-1:0 n:23:4:-1:0
+row 5 | 55
+row 6 | -1
+done SELECT 2
+ready I
+> drop table t
+done DROP TABLE
+ready I

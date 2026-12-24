@@ -31,7 +31,7 @@ pub(super) fn leftmost(mut s: &SelectStmt) -> &SelectStmt {
 }
 
 /// The members of a union, while more may be added to them.
-struct Union {
+pub(super) struct Union {
     /// Whether equal rows are to be one.
     distinct: bool,
     members: Vec<Rel>,
@@ -39,26 +39,26 @@ struct Union {
 }
 
 /// What gives the rows of a part of the tree.
-enum Rows {
+pub(super) enum Rows {
     One(Rel),
     Union(Union),
 }
 
 /// A part of the tree, bound.
-struct Part {
-    rows: Rows,
-    cols: Vec<Column>,
+pub(super) struct Part {
+    pub rows: Rows,
+    pub cols: Vec<Column>,
 }
 
 /// One of its columns.
-struct Column {
-    name: String,
-    id: ColId,
-    ty: SqlType,
+pub(super) struct Column {
+    pub name: String,
+    pub id: ColId,
+    pub ty: SqlType,
     /// The literal or parameter without a type that it is.
     bare: Option<Expr>,
     /// Where it was written.
-    at: i32,
+    pub at: i32,
 }
 
 impl Column {
@@ -89,17 +89,9 @@ impl Binder<'_> {
         s: &SelectStmt,
         nested: bool,
     ) -> SqlResult<(Rel, Vec<OutputColumn>)> {
-        if let Some(into) = &leftmost(s).into_clause {
-            return Err(match nested {
-                false => SqlError::unsupported("SELECT INTO"),
-                true => self.err_at(
-                    SqlState::SYNTAX_ERROR,
-                    "SELECT ... INTO is not allowed here",
-                    into_at(into),
-                ),
-            });
-        }
+        self.no_into(s, nested)?;
         self.no_locks(s)?;
+        self.with_clause(s.with_clause.as_ref())?;
         let mut part = self.both_sides(s)?;
         let mut rel = self.seal(part.rows, &mut part.cols);
         let output: Vec<OutputColumn> = part
@@ -136,6 +128,20 @@ impl Binder<'_> {
         self.bare.clear();
         self.written = part.cols.iter().map(|c| c.at).collect();
         Ok((rel, output))
+    }
+
+    pub(super) fn no_into(&self, s: &SelectStmt, nested: bool) -> SqlResult<()> {
+        let Some(into) = &leftmost(s).into_clause else {
+            return Ok(());
+        };
+        Err(match nested {
+            false => SqlError::unsupported("SELECT INTO"),
+            true => self.err_at(
+                SqlState::SYNTAX_ERROR,
+                "SELECT ... INTO is not allowed here",
+                into_at(into),
+            ),
+        })
     }
 
     fn no_locks(&self, s: &SelectStmt) -> SqlResult<()> {
@@ -197,7 +203,11 @@ impl Binder<'_> {
     }
 
     /// What `bind` gives, `by` levels deeper in the statement.
-    fn deeper<T>(&mut self, by: u32, bind: impl FnOnce(&mut Self) -> SqlResult<T>) -> SqlResult<T> {
+    pub(super) fn deeper<T>(
+        &mut self,
+        by: u32,
+        bind: impl FnOnce(&mut Self) -> SqlResult<T>,
+    ) -> SqlResult<T> {
         self.depth += by;
         let bound = match self.depth > super::MAX_DEPTH {
             true => Err(SqlError::stack_depth()),
@@ -208,7 +218,7 @@ impl Binder<'_> {
     }
 
     /// `transformSetOperationTree` of a side of `of`.
-    fn part(&mut self, s: &SelectStmt, of: &SelectStmt) -> SqlResult<Part> {
+    pub(super) fn part(&mut self, s: &SelectStmt, of: &SelectStmt) -> SqlResult<Part> {
         if let Some(into) = &s.into_clause {
             return Err(self.err_at(
                 SqlState::SYNTAX_ERROR,
@@ -265,14 +275,35 @@ impl Binder<'_> {
     /// The set operation `s` itself, whose own clauses the caller sees to.
     fn both_sides(&mut self, s: &SelectStmt) -> SqlResult<Part> {
         let empty = SelectStmt::default();
+        let left = self.part(s.larg.as_deref().unwrap_or(&empty), s)?;
+        let right = self.part(s.rarg.as_deref().unwrap_or(&empty), s)?;
+        let (left, right, mut cols) = self.matched(s, left, right)?;
+        let rows = match SetOperation::try_from(s.op) {
+            Ok(op @ (SetOperation::SetopIntersect | SetOperation::SetopExcept)) => {
+                let kept = Kept {
+                    except: op == SetOperation::SetopExcept,
+                    all: s.all,
+                };
+                Rows::One(self.kept(left, right, &mut cols, &kept)?)
+            }
+            _ => Rows::Union(self.union(left, right, &mut cols, !s.all)),
+        };
+        Ok(Part { rows, cols })
+    }
+
+    /// The sides of `s` with columns of the same types, which are told.
+    pub(super) fn matched(
+        &mut self,
+        s: &SelectStmt,
+        mut left: Part,
+        mut right: Part,
+    ) -> SqlResult<(Part, Part, Vec<Column>)> {
         let op = SetOperation::try_from(s.op).unwrap_or(SetOperation::SetopUnion);
         let what = match op {
             SetOperation::SetopIntersect => "INTERSECT",
             SetOperation::SetopExcept => "EXCEPT",
             _ => "UNION",
         };
-        let mut left = self.part(s.larg.as_deref().unwrap_or(&empty), s)?;
-        let mut right = self.part(s.rarg.as_deref().unwrap_or(&empty), s)?;
         if left.cols.len() != right.cols.len() {
             let at = right.cols.iter().map(|c| c.at).find(|at| *at >= 0);
             return Err(self.err_at(
@@ -314,16 +345,7 @@ impl Binder<'_> {
         }
         self.cast(&mut left, to_left);
         self.cast(&mut right, to_right);
-        let rows = if op == SetOperation::SetopUnion {
-            Rows::Union(self.union(left, right, &mut cols, !s.all))
-        } else {
-            let kept = Kept {
-                except: op == SetOperation::SetopExcept,
-                all: s.all,
-            };
-            Rows::One(self.kept(left, right, &mut cols, &kept)?)
-        };
-        Ok(Part { rows, cols })
+        Ok((left, right, cols))
     }
 }
 

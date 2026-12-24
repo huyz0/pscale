@@ -6,12 +6,14 @@
 //! finished alone, and the list goes on behind it, so the effects and the errors come row by row.
 
 mod list;
+mod recheck;
 mod refused;
 
 use pscale_catalog::Table;
 use pscale_catalog::entry::{index_entry, row_key};
 use pscale_catalog::key::PREFIX;
 use pscale_exec::batch::Batch;
+use pscale_exec::ops::Run;
 use pscale_exec::row::encode;
 use pscale_exec::types::Datum;
 use pscale_sql::plan::program::{Write, WriteKind};
@@ -49,13 +51,13 @@ enum Alone {
 }
 
 /// Runs `w` with the room of `list`; returns how many rows it wrote and, for `RETURNING`, those
-/// rows.
+/// rows and the run of its source.
 pub(crate) async fn write(
     st: &Statement,
     w: &Write,
     table: &Table,
     list: &mut List,
-) -> Result<(u64, Option<Written>)> {
+) -> Result<(u64, Option<(Written, Run)>)> {
     let mut keyed = Vec::new();
     if let WriteKind::Update(_) = w.kind {
         keyed.extend(&table.rows.primary_key);
@@ -81,13 +83,13 @@ pub(crate) async fn write(
             batch.row_into(i, |c| needs.as_ref().is_none_or(|n| n[c]), &mut row);
             let failed = t.add(list, i, &mut row);
             if failed || list.is_full() {
-                count += t.run(list, &batch).await?;
+                count += t.run(list, &batch, &mut run).await?;
             }
         }
         // Before the source goes on, which may fail.
-        count += t.run(list, &batch).await?;
+        count += t.run(list, &batch, &mut run).await?;
     }
-    Ok((count, t.written))
+    Ok((count, t.written.map(|w| (w, run))))
 }
 
 impl Target<'_> {
@@ -235,8 +237,9 @@ impl Target<'_> {
         Ok(())
     }
 
-    /// Runs `list`, whose rows are of `batch`, and empties it; returns how many rows it wrote.
-    async fn run(&mut self, list: &mut List, batch: &Batch) -> Result<u64> {
+    /// Runs `list`, whose rows are of `batch` of `source`, and empties it; returns how many rows
+    /// it wrote.
+    async fn run(&mut self, list: &mut List, batch: &Batch, source: &mut Run) -> Result<u64> {
         let (mut from, mut count) = (0, 0);
         let List { ops, rows, .. } = &mut *list;
         let mut rows = rows.drain(..).peekable();
@@ -253,7 +256,7 @@ impl Target<'_> {
                 break;
             };
             r.map_err(|e| failed(ops, done, e))?;
-            from = match self.alone(ops.get(done), batch.row(row.at)).await? {
+            from = match self.alone(ops.get(done), batch.row(row.at), source).await? {
                 Alone::Done => done + 1,
                 Alone::Row(written) => {
                     count += u64::from(written);
@@ -281,13 +284,18 @@ impl Target<'_> {
     }
 
     /// Asks for `op` alone, one of those of `row`, a row of the source.
-    async fn alone(&mut self, op: RowOp<'_>, mut row: Vec<Datum>) -> Result<Alone> {
+    async fn alone(
+        &mut self,
+        op: RowOp<'_>,
+        mut row: Vec<Datum>,
+        source: &mut Run,
+    ) -> Result<Alone> {
         match (op, &self.write.kind) {
             (RowOp::Lock(key, mode), kind) => match self.lock(key, mode).await? {
                 Current::Same => Ok(Alone::Done),
                 Current::Deleted | Current::SelfModified => Ok(Alone::Row(false)),
                 Current::Changed(now) => {
-                    let Some(row) = self.recheck(&now, self.write).await? else {
+                    let Some(row) = self.recheck(&now, source).await? else {
                         return Ok(Alone::Row(false));
                     };
                     self.changed(&now, mode, row, kind).await?;
@@ -430,28 +438,6 @@ impl Target<'_> {
         } else {
             LockMode::NoKeyUpdate
         }
-    }
-
-    /// `EvalPlanQual`: the row as it is now under `key`, if it still passes the statement's
-    /// conditions, with the values computed from it.
-    async fn recheck(&self, key: &[u8], w: &Write) -> Result<Option<Vec<Datum>>> {
-        let now = self.at.read_latest(key, |r| r.map(<[u8]>::to_vec));
-        let now = self.st.stop.unless(pin!(now)).await?;
-        let (Some(now), Some(query)) = (now, &w.recheck) else {
-            return Ok(None);
-        };
-        let mut changed = Written::new(self.st);
-        changed.push(now)?;
-        let mut run = self.st.run(query, changed)?;
-        let mut batch = Batch::empty();
-        let mut pace = Pace::new(query, &self.st.node);
-        while pace.step(&mut run, &mut batch)? {
-            // The first, if a join gives several: which one is not defined.
-            if batch.rows() > 0 {
-                return Ok(Some(batch.row(0)));
-            }
-        }
-        Ok(None)
     }
 
     fn put_row_id(&self, row: &mut [Datum]) {

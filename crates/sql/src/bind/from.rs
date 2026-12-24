@@ -55,6 +55,9 @@ impl Binder<'_> {
     }
 
     pub(crate) fn range_var(&mut self, r: &RangeVar) -> SqlResult<(Rel, Vec<Item>)> {
+        if let Some(common) = self.with_reference(r)? {
+            return Ok(common);
+        }
         let table = self.table(&r.schemaname, &r.relname, r.location)?;
         let alias = r
             .alias

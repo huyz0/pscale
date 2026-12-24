@@ -1,13 +1,10 @@
 //! The reference evaluator: runs the executor's plans a row at a time, written for clarity.
 
-use std::cell::{OnceCell, RefCell};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use pscale_exec::expr::Expr;
-use pscale_exec::plan::{
-    InitValue, JoinKind, KeyBound, KeyPart, PhysicalPlan as P, Query, SortKey,
-};
+use pscale_exec::plan::{JoinKind, KeyBound, KeyPart, PhysicalPlan as P, SortKey};
 use pscale_exec::scalar::eval::{Env, eval_row};
 use pscale_exec::scalar::ops;
 use pscale_exec::types::Datum;
@@ -49,6 +46,7 @@ mod dml;
 #[path = "refeval_lazy.rs"]
 mod lazy;
 use lazy::RefLazy;
+pub use lazy::run;
 #[path = "refeval_records.rs"]
 mod records;
 #[path = "refeval_sets.rs"]
@@ -57,38 +55,10 @@ mod sets;
 /// Tables by id, each its rows in key order.
 pub type Tables = BTreeMap<u64, Vec<Vec<Datum>>>;
 
-/// A query's result rows. Init expressions run first, in order; an init subquery runs when
-/// a row first reads it, as Postgres runs an initplan, over the tables as they were before
-/// the statement.
-pub fn run(q: &Query, tables: &mut Tables, params: &[Datum]) -> Result<Vec<Vec<Datum>>> {
-    let lazy = RefLazy {
-        init: &q.init,
-        values: q.init.iter().map(|_| OnceCell::new()).collect(),
-        params,
-        before: tables.clone(),
-        failed: RefCell::new(None),
-    };
-    let outcome = (|| {
-        for (i, v) in q.init.iter().enumerate() {
-            match v {
-                // Waits for the settings; its constant parts raise all the same.
-                InitValue::Expr(e) if e.is_stable() => e.check_constants(params)?,
-                InitValue::Expr(_) => {
-                    lazy.get(i)?;
-                }
-                _ => {}
-            }
-        }
-        let env = lazy.env();
-        Eval { env, tables }.node(&q.root)
-    })();
-    // A failure inside an init subquery crossed the executor's error type: report it as raised.
-    outcome.map_err(|e| lazy.failed.borrow_mut().take().unwrap_or(e))
-}
-
 struct Eval<'a, 't> {
     env: Env<'a>,
     tables: &'t mut Tables,
+    lazy: &'a RefLazy<'a>,
 }
 
 fn truthy(d: &Datum) -> bool {
@@ -427,6 +397,7 @@ impl Eval<'_, '_> {
                 returning,
             } => self.delete(table, source, returning)?,
             P::Expand { .. } => self.expand(p)?,
+            P::Common { index, .. } => self.lazy.rows(*index)?,
             P::Append { inputs, .. } => {
                 let mut out = Vec::new();
                 for i in inputs {

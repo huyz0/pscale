@@ -2,9 +2,7 @@
 //! laid out by ordinal, and its expressions are lowered over its input's layout.
 
 use pscale_exec::expr::{AggExpr, AggFunc, Expr as X};
-use pscale_exec::plan::{
-    IndexRef, InitValue, JoinKind as XJoin, PhysicalPlan as P, SetCall, TableRef,
-};
+use pscale_exec::plan::{IndexRef, JoinKind as XJoin, PhysicalPlan as P, SetCall, TableRef};
 use pscale_exec::types::Field;
 
 use super::lower::{Lowerer, agg_func, ty};
@@ -32,10 +30,9 @@ pub fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
     })
 }
 
-/// Builds plans; init values (uncorrelated subqueries) collect here.
+/// Builds plans.
 #[derive(Default)]
 pub(crate) struct Builder {
-    pub init: Vec<InitValue>,
     /// The indexes of every table scanned.
     pub indexes: super::paths::Indexes,
     /// Their search indexes.
@@ -49,7 +46,7 @@ pub(crate) struct Builder {
 }
 
 /// `c<id>`, written without the formatting machinery (a projection names every column).
-fn name(id: ColId) -> String {
+pub(super) fn name(id: ColId) -> String {
     let mut digits = [0u8; 10];
     let mut n = id;
     let mut i = digits.len();
@@ -193,6 +190,21 @@ impl Builder {
                     layout: cols.iter().map(|(id, _)| *id).collect(),
                 }
             }
+            Rel::Common(c) => {
+                let read = c.cols.iter().zip(&c.from);
+                let read = read.filter(|(_, from)| self.reads(**from));
+                let cols: Vec<_> = read.map(|(c, _)| *c).collect();
+                Built {
+                    plan: P::Common {
+                        index: c.id as usize,
+                        schema: super::inits::fields(&cols)?,
+                    },
+                    layout: cols.iter().map(|(id, _)| *id).collect(),
+                }
+            }
+            Rel::With { .. } => {
+                return Err(SqlError::internal("a WITH that nothing took out"));
+            }
             // `HAVING` alone makes one group, whatever the input holds:
             // Postgres does not read it (`is_degenerate_grouping`).
             Rel::Aggregate { groups, aggs, .. } if groups.is_empty() && aggs.is_empty() => self
@@ -283,6 +295,11 @@ impl Builder {
         })
     }
 
+    /// Whether the statement reads column `id`.
+    fn reads(&self, id: ColId) -> bool {
+        self.needed.is_empty() || self.needed.contains(&id)
+    }
+
     /// A scan of `table`'s columns `cols` producing those the statement reads, filtered by
     /// `pred` over all of them.
     fn scan(
@@ -311,9 +328,7 @@ impl Builder {
             self.near.insert(u64::from(table.id), near);
         }
         let filter = pred.map(|p| Lowerer { layout: cols }.expr(p)).transpose()?;
-        let mut projection: Vec<usize> = (0..cols.len())
-            .filter(|&i| self.needed.is_empty() || self.needed.contains(&cols[i]))
-            .collect();
+        let mut projection: Vec<usize> = (0..cols.len()).filter(|&i| self.reads(cols[i])).collect();
         // A scan produces at least one column: `count(*)` still counts rows.
         if projection.is_empty() && !cols.is_empty() {
             projection.push(

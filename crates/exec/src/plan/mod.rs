@@ -294,6 +294,14 @@ pub enum PhysicalPlan {
         /// The output columns.
         schema: Schema,
     },
+    /// The rows that the init value `index` gives ([`InitValue::Rows`],
+    /// [`InitValue::Recursion`] or [`InitValue::Work`]), from the first.
+    Common {
+        /// Which init value.
+        index: usize,
+        /// Its columns.
+        schema: Schema,
+    },
     /// Groups and aggregates: output is the group columns then the
     /// aggregates. No group keys is a plain aggregate: one row, even over
     /// no input. No aggregates is `DISTINCT`.
@@ -411,6 +419,50 @@ pub enum InitValue {
     /// A plan of one column: its single row's value, null for no row,
     /// `21000` for more than one.
     Subquery(Box<PhysicalPlan>),
+    /// Rows that every [`PhysicalPlan::Common`] of it reads, computed once, as far as one of them
+    /// has read (a `WITH` query).
+    Rows(Box<PhysicalPlan>),
+    /// What the step of the recursion after it reads: the rows the step before added.
+    Work(Schema),
+    /// The rows of a recursion, read like [`InitValue::Rows`].
+    Recursion(Box<Recursion>),
+}
+
+/// `WITH RECURSIVE`: the rows of `start`, then those that `step` makes of them, then those it
+/// makes of these, until it makes none.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Recursion {
+    /// The first rows.
+    pub start: PhysicalPlan,
+    /// The next ones.
+    pub step: PhysicalPlan,
+    /// `UNION`: a row equal to an earlier one is dropped.
+    pub distinct: bool,
+    /// The [`InitValue::Work`] that `step` reads. The init values between it and this one are
+    /// of the step too: those that read it are computed anew for each.
+    pub work: usize,
+}
+
+impl InitValue {
+    /// Its plans.
+    pub fn plans(&self) -> impl Iterator<Item = &PhysicalPlan> {
+        let (one, two) = match self {
+            InitValue::Expr(_) | InitValue::Work(_) => (None, None),
+            InitValue::Subquery(p) | InitValue::Rows(p) => (Some(&**p), None),
+            InitValue::Recursion(r) => (Some(&r.start), Some(&r.step)),
+        };
+        one.into_iter().chain(two)
+    }
+
+    /// Its plans, to be changed.
+    pub fn plans_mut(&mut self) -> impl Iterator<Item = &mut PhysicalPlan> {
+        let (one, two) = match self {
+            InitValue::Expr(_) | InitValue::Work(_) => (None, None),
+            InitValue::Subquery(p) | InitValue::Rows(p) => (Some(&mut **p), None),
+            InitValue::Recursion(r) => (Some(&mut r.start), Some(&mut r.step)),
+        };
+        one.into_iter().chain(two)
+    }
 }
 
 /// A statement's plan: init values, then the tree that reads them through

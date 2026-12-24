@@ -18,6 +18,19 @@ pub struct SetCall {
     pub cols: Vec<(ColId, SqlType)>,
 }
 
+/// A reference to a query of a `WITH`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Common {
+    /// The query's number; the planner makes it that of its init value.
+    pub id: u32,
+    /// The columns produced.
+    pub cols: Vec<(ColId, SqlType)>,
+    /// The column of the query that each of them is.
+    pub from: Vec<ColId>,
+    /// How many rows it is taken to have, once the planner knows.
+    pub rows: f64,
+}
+
 /// A relation in the logical plan; each produces columns with ids.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Rel {
@@ -103,6 +116,18 @@ pub enum Rel {
         /// The keys.
         keys: Vec<SortKey>,
     },
+    /// `WITH`: the output is the input's. Only until the planner takes the queries out.
+    With {
+        /// Each query's number, and, of a recursive one, that of its step's input and whether
+        /// equal rows are one.
+        queries: Vec<(u32, Option<(u32, bool)>)>,
+        /// The queries: of a recursive one the start, then the step.
+        defs: Vec<Rel>,
+        /// What reads them.
+        input: Box<Rel>,
+    },
+    /// The rows of a query of a `WITH`.
+    Common(Common),
     /// `OFFSET` then `LIMIT`.
     Limit {
         /// The input.
@@ -124,9 +149,11 @@ impl Rel {
                 .map(|(id, c)| (*id, c.ty))
                 .collect(),
             Rel::Values { cols, .. } | Rel::Append { cols, .. } => cols.clone(),
-            Rel::Filter { input, .. } | Rel::Sort { input, .. } | Rel::Limit { input, .. } => {
-                input.output()
-            }
+            Rel::Common(c) => c.cols.clone(),
+            Rel::Filter { input, .. }
+            | Rel::Sort { input, .. }
+            | Rel::Limit { input, .. }
+            | Rel::With { input, .. } => input.output(),
             Rel::Project { exprs, .. } => exprs.iter().map(|(id, e)| (*id, e.ty())).collect(),
             Rel::Join {
                 kind, left, right, ..
@@ -156,23 +183,26 @@ impl Rel {
         }
     }
 
-    /// The direct inputs.
+    /// The direct inputs, the queries of a `WITH` first.
     pub fn inputs(&self) -> impl Iterator<Item = &Rel> {
         let pair: [Option<&Rel>; 2] = match self {
-            Rel::Scan { .. } | Rel::Values { .. } | Rel::Append { .. } => [None, None],
+            Rel::Scan { .. } | Rel::Values { .. } | Rel::Append { .. } | Rel::Common(_) => {
+                [None, None]
+            }
             Rel::Filter { input, .. }
             | Rel::Project { input, .. }
             | Rel::Expand { input, .. }
             | Rel::Aggregate { input, .. }
             | Rel::Sort { input, .. }
-            | Rel::Limit { input, .. } => [Some(input), None],
+            | Rel::Limit { input, .. }
+            | Rel::With { input, .. } => [Some(input), None],
             Rel::Join { left, right, .. } => [Some(left), Some(right)],
         };
         let many = match self {
-            Rel::Append { inputs, .. } => &inputs[..],
+            Rel::Append { inputs, .. } | Rel::With { defs: inputs, .. } => &inputs[..],
             _ => &[],
         };
-        pair.into_iter().flatten().chain(many)
+        many.iter().chain(pair.into_iter().flatten())
     }
 
     /// Whether any expression in it calls a function that may give another value on every call.
@@ -185,7 +215,7 @@ impl Rel {
     /// Calls `f` on every expression this node holds (not its inputs').
     pub fn each_expr<'a>(&'a self, mut f: impl FnMut(&'a Expr)) {
         match self {
-            Rel::Scan { .. } | Rel::Append { .. } => {}
+            Rel::Scan { .. } | Rel::Append { .. } | Rel::With { .. } | Rel::Common(_) => {}
             Rel::Values { rows, .. } => rows.iter().flatten().for_each(f),
             Rel::Filter { pred, .. } => f(pred),
             Rel::Project { exprs, .. } => exprs.iter().for_each(|(_, e)| f(e)),
@@ -206,7 +236,8 @@ impl Rel {
     /// The direct inputs, mutably.
     pub fn inputs_mut(&mut self) -> impl Iterator<Item = &mut Rel> {
         let (pair, many): ([Option<&mut Rel>; 2], &mut [Rel]) = match self {
-            Rel::Scan { .. } | Rel::Values { .. } => ([None, None], &mut []),
+            Rel::Scan { .. } | Rel::Values { .. } | Rel::Common(_) => ([None, None], &mut []),
+            Rel::With { defs, input, .. } => ([Some(input), None], &mut defs[..]),
             Rel::Append { inputs, .. } => ([None, None], &mut inputs[..]),
             Rel::Filter { input, .. }
             | Rel::Project { input, .. }
@@ -216,13 +247,13 @@ impl Rel {
             | Rel::Limit { input, .. } => ([Some(input), None], &mut []),
             Rel::Join { left, right, .. } => ([Some(left), Some(right)], &mut []),
         };
-        pair.into_iter().flatten().chain(many)
+        many.iter_mut().chain(pair.into_iter().flatten())
     }
 
     /// Calls `f` on every expression this node holds, mutably.
     pub fn each_expr_mut(&mut self, mut f: impl FnMut(&mut Expr)) {
         match self {
-            Rel::Scan { .. } | Rel::Append { .. } => {}
+            Rel::Scan { .. } | Rel::Append { .. } | Rel::With { .. } | Rel::Common(_) => {}
             Rel::Values { rows, .. } => rows.iter_mut().flatten().for_each(f),
             Rel::Filter { pred, .. } => f(pred),
             Rel::Project { exprs, .. } => exprs.iter_mut().for_each(|(_, e)| f(e)),
@@ -258,6 +289,19 @@ impl Rel {
             r.each_expr(|e| e.columns(&mut read));
         });
         out.extend(read.into_iter().filter(|c| !produced.contains(c)));
+    }
+
+    /// Whether it reads a query of a `WITH` that `which` names, its subqueries included.
+    pub fn reads_common(&self, which: &dyn Fn(u32) -> bool) -> bool {
+        let mut reads = matches!(self, Rel::Common(c) if which(c.id));
+        self.each_expr(|e| {
+            e.visit(&mut |e| {
+                if let Expr::Subquery { rel, .. } = e {
+                    reads = reads || rel.reads_common(which);
+                }
+            });
+        });
+        reads || self.inputs().any(|i| i.reads_common(which))
     }
 
     /// Calls `f` on this relation and every one inside it.

@@ -10,6 +10,7 @@ mod agg;
 mod append;
 mod basic;
 mod checked;
+mod common;
 mod crew;
 mod cut;
 mod expand;
@@ -24,6 +25,7 @@ mod prefix;
 mod project;
 mod query;
 mod ranges;
+mod recursion;
 mod scan;
 mod sort;
 mod source;
@@ -125,6 +127,12 @@ pub trait Operator {
     /// Goes on with the rows of `part`, once `next` has returned false.
     fn feed(&mut self, _part: Part) {}
 
+    /// Starts over for another step of a recursion: what it gives then may differ only by the rows
+    /// that the step reads. False if it cannot, and is to be built anew.
+    fn again(&mut self) -> bool {
+        false
+    }
+
     /// Says, before the first batch, that no more than the first `rows` rows will be asked for
     /// (Postgres's `ExecSetTupleBound`): a sort then keeps no others.
     fn bound(&mut self, _rows: u64) {}
@@ -154,7 +162,13 @@ pub(crate) fn build_shared(
     budget: &MemoryBudget,
     shared: Option<&Arc<Shared>>,
 ) -> Result<BoxedOp> {
-    Building { budget, shared }.whole(plan, node)
+    let step = &[];
+    Building {
+        budget,
+        shared,
+        step,
+    }
+    .whole(plan, node)
 }
 
 /// What operators are built with.
@@ -162,14 +176,25 @@ pub(crate) fn build_shared(
 struct Building<'a> {
     budget: &'a MemoryBudget,
     shared: Option<&'a Arc<Shared>>,
+    /// The init values that differ from step to step of the recursion that this is a step of.
+    step: &'a [usize],
 }
 
 impl Building<'_> {
+    /// Whether `plan` may be read again in the next step of a recursion, and then gives the same
+    /// rows.
+    fn repeats(self, plan: &PhysicalPlan) -> Option<bool> {
+        (!self.step.is_empty()).then(|| !common::reads(plan, self.step))
+    }
+
     /// Operators read by one that others do not run copies of.
     fn whole(self, plan: &PhysicalPlan, node: &Node) -> Result<BoxedOp> {
         let op = build_node(plan, node, self)?;
         Ok(match self.shared {
-            Some(shared) if crew::spreads(plan) => Box::new(Gather::new(op, shared)),
+            // The rows of a step are few as a rule, and its operators are read again.
+            Some(shared) if self.repeats(plan) != Some(false) && crew::spreads(plan) => {
+                Box::new(Gather::new(op, shared))
+            }
             _ => op,
         })
     }
@@ -186,14 +211,16 @@ fn join(
     keys: Vec<(Expr, Expr)>,
     cond: &Option<Expr>,
     schema: Arc<Schema>,
-    with: Building<'_>,
+    (with, repeats): (Building<'_>, Option<bool>),
 ) -> BoxedOp {
     let (gate, cond) = match cond.clone() {
         Some(c) if matches!(kind, JoinKind::Inner | JoinKind::Semi) => gate::split(c),
         c => (Vec::new(), c),
     };
     let j: BoxedOp = Box::new(
-        Join::new(left, right, kind, keys, cond, schema, with.budget).with_helpers(with.shared),
+        Join::new(left, right, kind, keys, cond, schema, with.budget)
+            .with_helpers(with.shared)
+            .repeating(repeats),
     );
     if gate.is_empty() {
         j
@@ -341,7 +368,7 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             keys.clone(),
             residual,
             schema,
-            with,
+            (with, with.repeats(right)),
         ),
         PhysicalPlan::NestedLoopJoin {
             left,
@@ -355,7 +382,7 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             Vec::new(),
             predicate,
             schema,
-            with,
+            (with, with.repeats(right)),
         ),
         PhysicalPlan::Filter { input, predicate } => {
             Box::new(Filter::new(child(0, input)?, predicate.clone()))
@@ -384,6 +411,7 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             let inputs = inputs.iter().enumerate().map(|(i, p)| whole(i, p));
             Box::new(Append::new(inputs.collect::<Result<_>>()?, schema))
         }
+        PhysicalPlan::Common { index, .. } => Box::new(common::CommonScan::new(*index, schema)),
         PhysicalPlan::HashAggregate {
             input,
             group_by,
@@ -392,7 +420,9 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             let keys = group_by.iter().map(|(e, _)| e);
             let funcs = aggs.iter().map(|(a, _)| a);
             let parts = agg::adds_up(keys.clone(), funcs.clone(), &node.children[0].schema)?;
-            let shared = with.shared.filter(|_| parts && crew::spreads(input));
+            let repeats = with.repeats(plan);
+            let helps = parts && crew::spreads(input) && repeats != Some(false);
+            let shared = with.shared.filter(|_| helps);
             let mut input = match shared {
                 Some(_) => child(0, input)?,
                 None => whole(0, input)?,
@@ -401,11 +431,12 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             fields::tell(&mut input, read);
             let (keys, funcs) = (keys.cloned().collect(), funcs.cloned().collect());
             let agg = HashAggregate::new(input, keys, funcs, schema, budget)?;
-            Box::new(agg.with_helpers(shared))
+            Box::new(agg.with_helpers(shared).repeating(repeats == Some(true)))
         }
         PhysicalPlan::Sort { input, keys } => {
             let sort = Sort::new(whole(0, input)?, keys.clone(), budget);
-            Box::new(sort.with_helpers(with.shared))
+            let repeats = with.repeats(plan) == Some(true);
+            Box::new(sort.with_helpers(with.shared).repeating(repeats))
         }
         PhysicalPlan::Nearest { index, query, .. } => {
             let sort = node.again.first().expect("checked above");
