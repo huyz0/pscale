@@ -46,6 +46,9 @@ pub(super) struct Settle {
 /// ahead of its latest time where it still commits or prepares, and 1.6 that time (decision OQ-65).
 const LEADS: u32 = 6;
 
+/// How many commits, and keys of each, [`Engine::shows`] looks at.
+const FEW: usize = 8;
+
 impl Settle {
     fn is_past(&self, ts: Timestamp) -> bool {
         // A clock reads whole microseconds.
@@ -190,6 +193,23 @@ impl Engine {
     /// does not know which its predecessor still held back.
     pub(crate) fn is_settled(&self) -> bool {
         self.settle.newest == Timestamp::ZERO || self.settle.is_past(self.settle.newest)
+    }
+
+    /// The first commit that waits for the clocks here while its client, or whoever wants what it holds,
+    /// waits for it. One behind [`FEW`] others counts as such.
+    pub(crate) fn shows(&self) -> Option<Timestamp> {
+        let mut waiting = self.settle.waiting.iter().enumerate();
+        let first = waiting.find(|(i, (_, id))| *i >= FEW || self.is_waited_for(*id));
+        first.map(|(_, (ts, _))| *ts)
+    }
+
+    fn is_waited_for(&self, id: TxnId) -> bool {
+        let txn = &self.txns[&id];
+        let asks = matches!(&txn.state, State::Settling(s) if s.answer);
+        let wanted = |at: &KeyId| self.keys[*at].locks.waiting().next().is_some();
+        asks || self.read_waits.contains_key(&id)
+            || txn.touched.len() > FEW
+            || txn.touched.iter().any(wanted)
     }
 
     /// Whether every clock is past `ts`.

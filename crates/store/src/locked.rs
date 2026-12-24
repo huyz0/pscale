@@ -33,8 +33,14 @@ impl DerefMut for Locked<'_> {
 impl Drop for Locked<'_> {
     #[inline]
     fn drop(&mut self) {
-        if let Some(member) = &self.all.member {
+        let all = self.all;
+        let sooner = self.shows.is_some() && all.note_due(self);
+        if let Some(member) = &all.member {
             self.post(member);
+        }
+        if sooner {
+            self.state = None;
+            all.wake_due();
         }
     }
 }

@@ -17,6 +17,9 @@ provisional. Postgres is 17.12 on the same machine.
 - AC-56: OBSERVED-NOT: `scripts/transfer-vs-pg.sh` finds 1.12 times the CPU of two Postgres servers with 8 clients and 1.47 with one; see below. It is still open as M4.17. `a_last_write_goes_with_the_commit` and `each_part_s_last_write_goes_with_its_commit` count the messages.
 - AC-57: `cargo mutants --list` over the diff: 2,168 changes to the nine crates that M4 wrote or changed; 118 go unnoticed, each with its reason in [mutants.md](mutants.md). What M4.15 and M4.16 wrote came later and is not among them.
 - AC-58: `crates/store/tests/parts_posted.rs`, `crates/txn/tests/spread_posted.rs`, `a_row_is_locked_ahead_if_nothing_but_its_key_decides` in `crates/gateway/src/ahead.rs`; `CountWrites` in `model/TwoPhase.tla`, whose mutant breaks `Whole`.
+- AC-59: `a_commit_is_shown_when_the_store_says_so`, `a_commit_wakes_who_shows_it`, `a_rest_ends_in_time`, `a_commit_says_until_when_its_client_waits`, `a_commit_that_nobody_waits_for_says_nothing`. In `scripts/contend-vs-pg.sh` (median of three rounds, provisional) one client
+  that reads a row in one group and updates one in another at REPEATABLE READ commits 1,271 times a second where it was 282, the slowest in a hundred in 1.6 ms where it was 10.2.
+  A transfer between two nodes, before and after in turns, medians of five: with one client 1,096 and 1,252 a second for 605 and 655 µs of CPU, with 8 clients the same. The clock's thread is woken only if someone waits for the commit and no short flush is under way.
 
 ## Postgres 17
 

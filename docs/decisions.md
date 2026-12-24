@@ -2607,7 +2607,8 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   the horizon for `snapshot_keep` (60 s), but let go earlier rather than refuse a commit for memory. A process
   keeps nothing for it before a spread database is first read or written there, so that servers without one do not pay.
 - **Real-time order by commit wait, not read restarts.** Timestamps start from the clock's latest time; a
-  commit is neither answered nor visible until the clock's earliest time passes it. This applies to every
+  commit is neither answered nor visible until the clock's earliest time passes it. The thread that ticks
+  is told when that is, so no commit waits for a tick. This applies to every
   commit of a spread database, one-group ones too, and to what a new leader replays. A spread
   database needs a bounded clock (OQ-61), so uncertainty windows and `commit_wait = off` are not built.
 - **Timestamps grow per key, no longer along a group's log:** an outcome can land below commits

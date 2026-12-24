@@ -66,6 +66,52 @@ fn a_part_with_only_a_lock_waits_for_the_clocks_too() {
     }
 }
 
+/// Whose client waits only for the clocks is said so before its outcome is in the log, and with its
+/// timestamp.
+#[test]
+fn a_commit_says_until_when_its_client_waits() {
+    let mut s = Groups::new(2);
+    s.g.iter_mut()
+        .for_each(|t| t.pace = Duration::from_millis(1));
+    let parts = two(&mut s);
+    assert_eq!(s.rep(0).shows(), None);
+    assert_eq!(s.commit(0, &parts), Ok(true));
+    s.until(|s| s.rep(0).shows().is_some());
+    assert_eq!((s.newest(0, 1), s.end(parts[0])), (None, None));
+    let ts = s.rep(0).shows();
+    s.until(|s| s.end(parts[0]).is_some());
+    assert_eq!(s.newest(0, 1).map(|(ts, _)| ts), ts);
+}
+
+/// Whom nobody waits for need not be shown at once: not before someone wants what it holds.
+#[test]
+fn a_commit_that_nobody_waits_for_says_nothing() {
+    for lock in [false, true] {
+        let mut s = Groups::new(2);
+        s.g.iter_mut()
+            .for_each(|t| t.pace = Duration::from_millis(1));
+        let parts = two(&mut s);
+        assert_eq!(s.commit(0, &parts), Ok(true));
+        s.until(|s| {
+            assert_eq!(s.rep(1).shows(), None);
+            s.newest(1, 1).is_some()
+        });
+        let ts = s.newest(1, 1).map(|(ts, _)| ts);
+        assert_eq!(s.rep(1).shows(), None);
+        let e = s.rep(1).engine().unwrap();
+        let id = e.begin(BeginOptions::new(RC));
+        let waits = match lock {
+            true => e
+                .lock_row(id, &key(1), LockMode::Update, WaitPolicy::Block)
+                .map(|s| matches!(s, Step::Wait(_))),
+            false => e.read(id, &key(1)).map(|s| matches!(s, Step::Wait(_))),
+        };
+        assert_eq!(waits, Ok(true));
+        assert_eq!(s.rep(1).shows(), ts);
+        s.until(|s| s.rep(1).shows().is_none());
+    }
+}
+
 /// AC-13: an outcome that the log drops as it is given is given again, wherever it is.
 #[test]
 fn an_outcome_dropped_as_it_is_submitted_is_submitted_again() {

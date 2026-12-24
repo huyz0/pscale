@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
+use pscale_clock::Timestamp;
 use pscale_raft::{Index, NodeId, ProposeError, Term};
 use pscale_sim::SimTime;
 use pscale_txlog::{Applied, Batch, ConfigRequest, Dropped, GroupId, Host, Node, SealError};
@@ -222,6 +223,8 @@ pub(crate) struct State {
     /// What the groups here have to say to those that other nodes lead.
     /// Each with that node, if this one has a voter of the group and knows its leader.
     pub(crate) said: Vec<(Option<NodeId>, Said)>,
+    /// The first commit found lately that someone waits for until the clocks are past it.
+    pub(crate) shows: Option<Timestamp>,
     /// Questions to prepare that go to a part along with its last write.
     pub(crate) asked: Vec<(Arc<Remote>, pscale_txn::Message)>,
     /// There are other nodes.
@@ -256,6 +259,7 @@ impl State {
             io: Events::default(),
             groups,
             said: Vec::new(),
+            shows: None,
             asked: Vec::new(),
             linked,
             named: 0,
@@ -302,6 +306,13 @@ impl State {
         )
     }
 
+    #[inline]
+    pub(crate) fn note_shows(&mut self, shows: Option<Timestamp>) {
+        if shows.is_some() {
+            self.shows = self.shows.into_iter().chain(shows).min();
+        }
+    }
+
     /// Follows the role of the group at `at`, drops the log folds made needless, and files the
     /// commits that are settled.
     pub(crate) fn settle(&mut self, at: usize) {
@@ -313,6 +324,8 @@ impl State {
         let group = &mut self.groups[at];
         self.fault = group.replica.take_fault().or(self.fault);
         group.settle();
+        let shows = group.replica.shows();
+        self.note_shows(shows);
         if self.node.failed() || self.io.fault.is_some() || self.fault.is_some() {
             self.stop();
         }

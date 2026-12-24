@@ -258,7 +258,7 @@ impl Store {
         self.write(g);
     }
 
-    fn write(&self, g: Locked<'_>) {
+    pub(crate) fn write(&self, g: Locked<'_>) {
         // What a transaction of another group logs here no session waits to write.
         if (g.io.sync || g.node.has_open_window()) && !g.flushing {
             drop(self.flush(g, None));
