@@ -25,6 +25,7 @@ pub use any::Test;
 pub(crate) use any::hash;
 pub(crate) use call::push_packed;
 pub use funcs::ArrayFunc;
+pub(crate) use ident::each_part;
 pub(crate) use text::push_groups;
 
 use crate::batch::Sel;

@@ -149,7 +149,7 @@ impl Node {
     /// Serves as the only node.
     async fn alone(&mut self, config: Config, listener: TcpListener) -> Result<(), Error> {
         let mut o = Opened::open(&config, &[DIRECTORY]).await?;
-        let files = o.files.remove(&DIRECTORY);
+        let (files, searches) = (o.files.remove(&DIRECTORY), o.searches);
         let secrets = Secrets::of(&config, &o.key);
         let with_files = files.is_some();
         let keys = Keys::new(o.key);
@@ -160,7 +160,7 @@ impl Node {
         let store = store.map_err(Error::Log)?;
         self.groups = BTreeMap::from([(DIRECTORY, store.clone())]);
         let databases = Databases::alone(store.clone());
-        let gateway = secrets.gateway(self.groups.clone(), databases, config.sql);
+        let gateway = secrets.gateway(self.groups.clone(), databases, searches, config.sql);
         // Before the first commit: the log's clock moves only with the ticks.
         self.run(store.clone(), &gateway)?;
         if with_files {
@@ -209,6 +209,7 @@ impl Node {
             ConfigClient::new(blob, o.key.cluster(), o.key.config_records(), c.node, nonce)
         });
         let with_files = config_records.is_some();
+        let searches = o.searches;
         let groups = mine.into_iter().map(|(id, voters)| GroupSettings {
             id,
             voters,
@@ -240,7 +241,7 @@ impl Node {
             c.file.groups.keys().copied().collect(),
             Directory(Arc::clone(&guide)),
         );
-        let gateway = secrets.gateway(self.groups.clone(), databases, config.sql);
+        let gateway = secrets.gateway(self.groups.clone(), databases, searches, config.sql);
         let gateway = Arc::new(gateway);
         let ways = Ways {
             guide: Arc::clone(&guide),

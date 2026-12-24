@@ -29,7 +29,8 @@ Usage: pscale --data DIR [options]
                           AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are read (without keys:
                           the instance's role), for GCS GOOGLE_APPLICATION_CREDENTIALS and
                           STORAGE_EMULATOR_HOST
-  --cache-memory MB       memory for blocks read from the store (default 1024)
+  --cache-memory MB       memory for blocks read from the store (default 1024); search indexes
+                          in use take up to half as much more
   --cache-disk MB         disk for them, in the data directory: 128 or more (default none)
   --unlocked-cache        go on where the process may not lock the cache in memory, so that
                           the system may swap it out

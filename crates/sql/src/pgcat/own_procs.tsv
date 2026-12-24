@@ -1,0 +1,2 @@
+# pscale's own functions, written by hand in the form of procs.tsv; their OIDs begin at 9200.
+9200	pscale_index_status	25	25	f	s	t	0	f		

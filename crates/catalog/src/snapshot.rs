@@ -10,6 +10,7 @@ use pscale_sql::types::SqlType;
 use pscale_sql::{Catalog, ColumnDef, IndexDef, TableDef};
 use pscale_store::Txn;
 
+use crate::database::is_private;
 use crate::stored::{At, COLUMNS, Cursor, INDEXES, PLACES, SEARCHES, TABLES, corrupt};
 use crate::{Database, Error};
 
@@ -48,6 +49,11 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// Whether it is what one transaction sees and not one of the versions that were committed.
+    pub fn is_private(&self) -> bool {
+        is_private(self.version)
+    }
+
     /// The table `name` in `schema`.
     pub fn find(&self, schema: &str, name: &str) -> Option<&Arc<Table>> {
         self.names.get(schema)?.get(name)

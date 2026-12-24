@@ -11,6 +11,7 @@ publish.workspace = true
 pscale-catalog = { path = "../catalog" }
 pscale-crypto = { path = "../crypto" }
 pscale-exec = { path = "../exec" }
+pscale-search = { path = "../search" }
 pscale-sim = { path = "../sim" }
 pscale-sql = { path = "../sql" }
 pscale-store = { path = "../store" }

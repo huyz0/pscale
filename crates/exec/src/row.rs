@@ -17,6 +17,7 @@
 mod block;
 mod fields;
 mod late;
+mod place;
 mod step;
 mod together;
 
@@ -37,6 +38,7 @@ pub use block::Block;
 pub(crate) use block::room;
 pub use fields::Fields;
 pub use late::{Gathered, Late};
+pub use place::Place;
 
 /// Appends the encoding of `row` (one value per field of `schema`); on an
 /// error `out` is left as it was.

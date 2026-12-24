@@ -94,6 +94,9 @@ impl Session {
                 self.stop.unless(pin!(read)).await?
             }
         };
+        if let Some(keeper) = &self.db.keeper {
+            keeper.hand_over(&catalog);
+        }
         let view = sight.view;
         Ok(Seen {
             txn,

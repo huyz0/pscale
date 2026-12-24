@@ -19,10 +19,11 @@ FR-I4, FR-I7, FR-E3, FR-I6 (the index's way into SQL), NFR-C4, NFR-L7, NFR-E1, O
   before open as they did. The statement writes catalog rows and no entries, and returns; the service builds after the commit (OQ-78), and until then queries scan. `DROP INDEX`
   drops these, `DROP TABLE` the table's. A null vector is not in the index, for cosine a zero vector neither, as in pgvector.
 - **Its state:** `pscale_index_status(name)`. In the set: `ready`, `behind`, or `building`. Handed over and not in the set: `full` if the set has no room, else `building`. A build whose last try failed and that waits for the next is
-  `failed`. A set without room is seen before a build begins, which writes nothing, and looked at again only once the set has shrunk. `pg_index` comes with the system catalogs.
-- **What each bucket is to have** (OQ-82) is what its set has. The set's entry gains the table, the types of its columns up to the last indexed one, class and parameters, counted in its size; folds, seals and searches ask nothing else.
+  `failed`. On a server without an object store it stays `unavailable`; an ordered index is `ready`. A name is looked up as `regclass` does, in the catalog committed last, so a transaction does not find an index it has just made. A set without room is seen before a build begins, which writes nothing, and looked at again only once the set has shrunk. `pg_index` comes with the system catalogs.
+- **What each bucket is to have** (OQ-82) is what its set has. The set's entry gains the table, the way to the indexed column in a row, its dimensions and the class, counted in its size, and not the method and its parameters, which change nothing in an index; folds, seals and searches ask nothing else.
   A *handover* is a wish to change it: a database's definitions with the leader's term and the catalog's version. Only the round of upkeep that knows its fence takes one, if the terms are equal, and turns it into begun builds and drops; one of an older term
   is thrown away, one of a newer waits. Of two in a term the higher version stays, and it is forgotten once the set agrees. This replaces the trait `Definitions`.
+- **Its memory:** the segments of open indexes take up to half as much as `--cache-memory` gives to blocks, beside it.
 - **Who hands over:** after a commit that changed the catalog, the node, in a task that neither the client nor a cancel ends and that tries again until its term does; and any statement that finds its catalog's version not handed over yet in this term.
 - **A new leader** looks at a bucket's manifest at once if the log has a fold of it, as it does today an hour later, so work half done goes on. In any other bucket it goes on at the next fold or handover: until then
   queries scan.

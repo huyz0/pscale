@@ -5,7 +5,7 @@ use std::time::Duration;
 use std::{fs, io};
 
 use pscale_crypto::sha256;
-use pscale_gateway::{Databases, Gateway};
+use pscale_gateway::{Databases, Gateway, Searches};
 use pscale_logstore::DirDisk;
 use pscale_store::{FileSettings, Store};
 use pscale_txlog::GroupId;
@@ -44,9 +44,10 @@ impl Secrets {
         self,
         groups: BTreeMap<GroupId, Store>,
         databases: Databases,
+        searches: Option<Searches>,
         settings: pscale_gateway::Settings,
     ) -> Gateway {
-        Gateway::among(
+        let gateway = Gateway::among(
             groups,
             databases,
             SystemClock,
@@ -54,7 +55,11 @@ impl Secrets {
             self.secret,
             crate::keys::secure_random,
             settings,
-        )
+        );
+        match searches {
+            Some(searches) => gateway.with_searches(searches),
+            None => gateway,
+        }
     }
 }
 
@@ -65,6 +70,8 @@ pub(crate) struct Opened {
     pub(crate) settings: pscale_store::Settings,
     /// Where each group's files are.
     pub(crate) files: BTreeMap<GroupId, FileSettings>,
+    /// What keeps the search indexes there.
+    pub(crate) searches: Option<Searches>,
 }
 
 impl Opened {
@@ -89,11 +96,12 @@ impl Opened {
         let memory = config.data_memory / groups.len().max(1);
         settings.txn.max_memory_bytes = memory;
         settings.txn.key_seed = crate::keys::random();
-        let mut files = BTreeMap::new();
+        let (mut files, mut searches) = (BTreeMap::new(), None);
         if let Some(o) = &config.objects {
             let_go_in_parts(&mut settings, memory);
             let node = config.cluster.as_ref().map_or(files::NODE, |c| c.node);
-            files = files::settings(config, &key, o, node, groups)?;
+            let (of, keeps) = files::settings(config, &key, o, node, groups)?;
+            (files, searches) = (of, Some(keeps));
             if !pinned {
                 files::pin(&config.data, o, files.values()).await?;
             }
@@ -103,6 +111,7 @@ impl Opened {
             key,
             settings,
             files,
+            searches,
         })
     }
 }

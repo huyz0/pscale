@@ -36,6 +36,13 @@ impl Layout {
         l
     }
 
+    /// The bucket that holds database `db`.
+    pub fn bucket_of(&self, db: u64) -> u64 {
+        let at = self.0.range(..=db).next_back();
+        let first = || self.0.iter().next();
+        at.or_else(first).map_or(0, |(_, bucket)| *bucket)
+    }
+
     /// The buckets, in key order.
     pub fn buckets(&self) -> impl Iterator<Item = u64> + '_ {
         self.0.values().copied()

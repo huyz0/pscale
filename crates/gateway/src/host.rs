@@ -6,7 +6,7 @@
 
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use pscale_catalog::schema_known;
@@ -20,6 +20,8 @@ use crate::block::Modes;
 use crate::command::{is_mode, shown};
 use crate::error::Failure;
 use crate::guc::Gucs;
+use crate::search;
+use crate::service::Open;
 use crate::session::Session;
 use crate::stop::Stop;
 
@@ -87,6 +89,8 @@ impl Session {
 pub(crate) struct Caller {
     /// The name of the database.
     pub(crate) database: String,
+    /// The session has it as long as it has queries.
+    pub(crate) open: Weak<Open>,
     pub(crate) lent: Arc<Lent>,
     pub(crate) stop: Arc<Stop>,
     /// The node's queries that sleep now.
@@ -141,6 +145,26 @@ impl Host for Caller {
         })
     }
 
+    fn index_status(&self, name: &[String]) -> Result<String> {
+        self.stop.interrupt.check()?;
+        let path = self
+            .lent
+            .with(|gucs, _| Ok(gucs.get().bind.search_path.clone()))?;
+        let gone = || ExecError::unsupported("an index's status outside a session");
+        let open = self.open.upgrade().ok_or_else(gone)?;
+        let status = search::status(&open.data, open.keeper.as_deref(), name, &path);
+        let status = async { Ok::<_, Failure>(status.await) };
+        let status = blocking(|| Handle::current().block_on(self.stop.unless(pin!(status))));
+        match status {
+            Ok(status) => status.map(Into::into),
+            // It was asked to stop.
+            Err(e) => {
+                self.stop.interrupt.check()?;
+                Err(ExecError::new(SqlState::InternalError, e.0.message))
+            }
+        }
+    }
+
     fn sleep(&self, time: Duration) -> Result<()> {
         self.stop.interrupt.check()?;
         if time.is_zero() {
@@ -169,7 +193,7 @@ impl Caller {
 }
 
 /// An error of the settings as the executor's.
-fn exec_error(e: SqlError) -> ExecError {
+pub(crate) fn exec_error(e: SqlError) -> ExecError {
     let state = match &e.code.0 {
         b"22023" => SqlState::InvalidParameterValue,
         b"42704" => SqlState::Source("42704"),
@@ -198,6 +222,7 @@ mod tests {
             .unwrap();
         let caller = Caller {
             database: String::new(),
+            open: Weak::new(),
             lent: Arc::default(),
             stop: Arc::default(),
             asleep: Arc::new(AtomicUsize::new(SLEEPERS - 1)),
