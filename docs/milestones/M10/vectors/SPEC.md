@@ -33,7 +33,7 @@ FR-I4, FR-I7, FR-E3, FR-I6 (the index's way into SQL), NFR-C4, NFR-L7, NFR-E1, O
   the node scans: rows without a distance come last, as in Postgres without an index. (pgvector gives fewer rows then.) It also scans once it would look up more than one in 32 of the index's rows by their keys, since each takes about as long as to scan so many, or more than 20,000, or read more than about 64 MiB of vectors in a segment for one search.
   A row found by its primary key needs no `Nearest`. Where another index serves the conditions, up to 1,024 rows that it finds are read and sorted; if it finds more, the vector index is asked, and where that does not serve, all of them are read. There is no `EXPLAIN` yet; it is to show an index scan with `Order By`.
 - **The transaction's own rows** are laid over the snapshot (`with_own_writes`), up to 16 MiB of them; past that the statement scans.
-- **An index that is not open yet** is opened by a task of the node. The statement waits as long as a scan of the table is likely to take, 20 ms at least, and scans after that; the index goes on opening for the next ones.
+- **An index that is not open yet** is opened by a task of the node. The statement waits as long as a scan of the table is likely to take, 20 ms at least, and scans after that; the index goes on opening for the next ones. Where the size of the table is not known without a look that would count as a read (`SERIALIZABLE`) or into files, it waits the 20 ms. The task does not keep the threads that logins, timers and reads of files share. A node opens as many at once as it has half its cores: whoever opens one holds a thread, also while it waits for files.
 - **When the index does not serve** (it is being built, is behind, its snapshot is too old, the database is spread over several groups, memory is short) the node scans and sorts, inside the same
   plan. No statement fails for its index's sake.
 - **Depth:** pgvector's settings (`hnsw.ef_search`, `iterative_scan`, `max_scan_tuples`, `scan_mem_multiplier`, `ivfflat.probes`, `iterative_scan`, `max_probes`) can be set and shown in its ranges. The first is how many rows of each segment a search is about, at least. Up to 40, its default, the clusters read are those that recall 0.95 takes on the segment's calibration, which is made for 10. For more, a search begins with clusters that hold 8 rows for each and reads a quarter more at a time until these bring fewer than one in 32 of the nearest. `ivfflat.probes` asks for as many rows as make it begin with so many clusters, which are 32 for each, up to the limits above. The others change nothing, since a search always goes on until the limit is met.
@@ -88,7 +88,7 @@ FR-I4, FR-I7, FR-E3, FR-I6 (the index's way into SQL), NFR-C4, NFR-L7, NFR-E1, O
 | Building, folds, merges | as the *commits* part says | | |
 | A new leader's look at a bucket with a fold or install in the log | 0 | 1, instead of the one an hour later | 1 |
 | A catalog change handed over | 0 | the catalog's rows, in memory after the commit | 0 |
-| Nearest, cold | 0 | the index's heads, clusters and vectors, then the rows | 3 and the rows' |
+| Nearest, cold | 0 | the index's heads, clusters and vectors, then the rows | 3 and the rows'; past 40 rows, or behind many deleted ones, one more for each time that a search takes in more clusters, a quarter more each time |
 | Nearest, warm; an idle index | 0 | 0 | 0 |
 
 ## Performance budget

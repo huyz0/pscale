@@ -108,7 +108,7 @@ struct Seen {
 }
 
 /// Searches with the index and without in one transaction, and compares.
-fn compare(c: &mut Client, open: bool, r: &mut Entropy, seen: &mut Seen) {
+fn compare(c: &mut Client, open: &mut bool, r: &mut Entropy, seen: &mut Seen) {
     let vector = |r: &mut Entropy| {
         let of: Vec<_> = (0..4)
             .map(|_| (r.below(21) as i64 - 10).to_string())
@@ -135,17 +135,39 @@ fn compare(c: &mut Client, open: bool, r: &mut Entropy, seen: &mut Seen) {
     let some = format!("{all} order by v {op} {query} limit {limit} offset {offset}");
     if filter.starts_with("10") {
         // An error would end the transaction.
-        if !open {
+        if !*open {
             let answer = ask(c, &some);
             seen.served += usize::from(answer.is_ok());
             assert!(answer.is_ok() || answer.unwrap_err().contains("22012"));
         }
         return;
     }
-    let by_index = ask(c, &some).unwrap();
-    done(c, "set enable_indexscan = off");
-    let (by_scan, all) = (ask(c, &some).unwrap(), ask(c, &all).unwrap());
-    done(c, "set enable_indexscan = on");
+    // More clusters than an index was calibrated for, or not.
+    let (ef, probes) = (
+        [1, 40, 200][r.below(3) as usize],
+        [1, 4][r.below(2) as usize],
+    );
+    done(
+        c,
+        &format!("set hnsw.ef_search = {ef}; set ivfflat.probes = {probes}"),
+    );
+    let mut answers = || {
+        let by_index = ask(c, &some)?;
+        done(c, "set enable_indexscan = off");
+        let (by_scan, all) = (ask(c, &some)?, ask(c, &all)?);
+        done(c, "set enable_indexscan = on");
+        Ok::<_, String>((by_index, by_scan, all))
+    };
+    let (by_index, by_scan, all) = match answers() {
+        Ok(rows) => rows,
+        // A transaction that cannot be serialized may learn so when it reads.
+        Err(e) => {
+            assert!(*open && e.contains("40001"), "{some}: {e}");
+            done(c, "rollback");
+            *open = false;
+            return;
+        }
+    };
     assert_eq!(by_index.len(), by_scan.len(), "{some}");
     let all: BTreeSet<_> = all.into_iter().collect();
     let distinct: BTreeSet<_> = by_index.iter().collect();
@@ -228,7 +250,7 @@ fn random(seed: u64) {
                 r.below(10)
             ),
             _ => {
-                compare(&mut c[at], open[at], &mut r, &mut seen);
+                compare(&mut c[at], &mut open[at], &mut r, &mut seen);
                 continue;
             }
         };

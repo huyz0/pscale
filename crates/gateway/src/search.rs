@@ -15,11 +15,13 @@ use std::time::Duration;
 use pscale_catalog::{Database, Snapshot};
 use pscale_exec::{ExecError, SqlState};
 use pscale_search::service::Stop;
-use pscale_search::{Handover, IndexError, Service, Status, Tasks};
+use pscale_search::{Handover, IndexError, Refused, Service, Status, Tasks};
 use pscale_sql::Catalog;
 use pscale_sql::search::SearchIndex;
 use pscale_store::{Ended, KeyRange, StoreError, Txn};
-use tokio::sync::{oneshot, watch};
+use tokio::runtime::Handle;
+use tokio::sync::{Semaphore, oneshot, watch};
+use tokio::task::block_in_place;
 use tokio::time::{Instant, timeout_at};
 
 use crate::host::exec_error;
@@ -36,8 +38,22 @@ const RETRY_MAX: Duration = Duration::from_secs(1);
 pub struct Searches {
     /// The same that the store's files are given.
     pub service: Service,
-    /// Runs what has to go on when a client is gone.
-    pub tasks: Arc<dyn Tasks>,
+    tasks: Arc<dyn Tasks>,
+    /// Who opens an index holds a thread, also while it waits for files: of all databases only so many do.
+    opens: Arc<Semaphore>,
+}
+
+impl Searches {
+    /// `tasks` runs what has to go on when a client is gone, on a runtime with several threads. At most `opens`
+    /// indexes are opened at once.
+    pub fn new(service: Service, tasks: Arc<dyn Tasks>, opens: usize) -> Self {
+        let opens = Arc::new(Semaphore::new(opens.max(1)));
+        Searches {
+            service,
+            tasks,
+            opens,
+        }
+    }
 }
 
 /// The search indexes of a database in one term of its group.
@@ -50,8 +66,7 @@ pub(crate) struct Keeper {
     /// The last version of the catalog that was handed over.
     handed: AtomicU64,
     follows: Latest,
-    /// The indexes that are being opened: each channel closes when that has ended.
-    opening: Mutex<BTreeMap<u64, watch::Receiver<()>>>,
+    opening: Opening,
 }
 
 impl Keeper {
@@ -65,7 +80,7 @@ impl Keeper {
             term,
             handed: AtomicU64::new(0),
             follows: Latest::default(),
-            opening: Mutex::default(),
+            opening: Opening::default(),
         }))
     }
 
@@ -146,9 +161,17 @@ impl Keeper {
         let until = Instant::now() + wait;
         let (service, key) = (&self.searches.service, (self.data.id(), index));
         let open = async {
-            if service.is_live(self.bucket, key) == Some(false) {
+            let begun = match service.is_live(self.bucket, key) {
+                Some(false) => Some(self.open(rows, index)),
+                _ => self.opening.under_way(index),
+            };
+            if let Some(mut begun) = begun {
                 // An error is the closed channel, which is what is waited for.
-                let _ = self.open(rows, index).changed().await;
+                let _ = begun.changed().await;
+                if service.is_live(self.bucket, key) == Some(false) {
+                    // What the task could not do is not tried again at once.
+                    return Err(Refused::Behind.into());
+                }
             }
             let stop = || stop() || Instant::now() >= until;
             let at = (self.bucket, &rows.start[..]);
@@ -160,24 +183,22 @@ impl Keeper {
 
     /// Has a task open `index`, unless one does.
     fn open(self: &Arc<Self>, rows: &KeyRange, index: u64) -> watch::Receiver<()> {
-        let mut opening = lock(&self.opening);
-        if let Some(begun) = opening.get(&index) {
-            return begun.clone();
-        }
-        let (done, begun) = watch::channel(());
-        opening.insert(index, begun.clone());
-        let ends = Opening {
-            keeper: Arc::clone(self),
-            index,
-            _done: done,
+        let (begun, done) = self.opening.begin(index);
+        let Some(done) = done else {
+            return begun;
         };
+        let keeper = Arc::clone(self);
         let start = rows.start.clone();
         self.searches.tasks.run(Box::pin(async move {
-            let keeper = &ends.keeper;
             let (service, key) = (&keeper.searches.service, (keeper.data.id(), index));
             let (store, at) = (keeper.data.store(), (keeper.bucket, &start[..]));
-            // Who waits asks for it again, and gets the error too.
-            let _ = service.reader(store, at, key, &|| store.is_over()).await;
+            let _turn = keeper.searches.opens.acquire().await;
+            // It takes a core for seconds, which the threads that all share are not to wait for.
+            let _ = block_in_place(|| {
+                let stop = || store.is_over();
+                Handle::current().block_on(service.reader(store, at, key, &stop))
+            });
+            drop(done);
         }));
         begun
     }
@@ -193,16 +214,27 @@ impl Keeper {
     }
 }
 
-/// An index that a task opens. It is no longer when this is dropped, also by a panic.
-struct Opening {
-    keeper: Arc<Keeper>,
-    index: u64,
-    _done: watch::Sender<()>,
-}
+/// The indexes that tasks open: each channel closes when that has ended, also by a panic.
+#[derive(Default)]
+struct Opening(Mutex<BTreeMap<u64, watch::Receiver<()>>>);
 
-impl Drop for Opening {
-    fn drop(&mut self) {
-        lock(&self.keeper.opening).remove(&self.index);
+impl Opening {
+    /// What tells when `index` is open, if a task is about to open it.
+    fn under_way(&self, index: u64) -> Option<watch::Receiver<()>> {
+        let begun = lock(&self.0).get(&index).cloned();
+        begun.filter(|b| b.has_changed().is_ok())
+    }
+
+    /// What tells when `index` is open, and what to drop then for whoever is to open it: nobody else does.
+    fn begin(&self, index: u64) -> (watch::Receiver<()>, Option<watch::Sender<()>>) {
+        let mut under_way = lock(&self.0);
+        under_way.retain(|_, begun| begun.has_changed().is_ok());
+        if let Some(begun) = under_way.get(&index) {
+            return (begun.clone(), None);
+        }
+        let (done, begun) = watch::channel(());
+        under_way.insert(index, begun.clone());
+        (begun, Some(done))
     }
 }
 
@@ -275,4 +307,24 @@ pub(crate) async fn status(
     }
     let e = format!("relation \"{name}\" does not exist");
     Err(error("42P01", e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An index that nobody used for a while is closed, and opened again by the next who asks.
+    #[test]
+    fn an_index_is_opened_by_one_at_a_time_and_again_later() {
+        let opening = Opening::default();
+        let (begun, done) = opening.begin(1);
+        let (also, none) = opening.begin(1);
+        assert!(done.is_some() && none.is_none());
+        assert!(opening.begin(2).1.is_some());
+        assert!(begun.has_changed().is_ok() && opening.under_way(1).is_some());
+        drop(done);
+        assert!(opening.under_way(1).is_none() && opening.under_way(3).is_none());
+        assert!(begun.has_changed().is_err() && also.has_changed().is_err());
+        assert!(opening.begin(1).1.is_some());
+    }
 }

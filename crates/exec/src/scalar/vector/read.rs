@@ -153,3 +153,53 @@ pub(crate) fn read(text: &str, out: &mut Vec<u8>) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What no `real` is near to is 0 if it is too small, and refused if it is too large, however it is
+    /// written: `strtof` says which.
+    #[test]
+    fn too_small_is_zero_and_too_large_is_refused() {
+        let zeros = |n| "0".repeat(n);
+        let small = [
+            "1e-60".into(),
+            "1000e-60".into(),
+            "0.0001e-50".into(),
+            "1e-99999999999999999999".into(),
+            format!("0.{}1", zeros(60)),
+            format!("{}1e-50", zeros(60)),
+            format!("1{}e-120", zeros(50)),
+            "0x1p-400".into(),
+            format!("0x0.{}1p60", zeros(60)),
+        ];
+        let large = [
+            "1e60".into(),
+            "0.0001e60".into(),
+            "0.001e99999999999999999999".into(),
+            format!("1{}", zeros(60)),
+            format!("{}1e50", zeros(60)),
+            format!("0.{}1e120", zeros(60)),
+            "0x1p400".into(),
+            format!("0x1{}p-60", zeros(50)),
+        ];
+        let read_one = |text: &str| {
+            let mut out = Vec::new();
+            read(&format!("[{text}]"), &mut out).map(|()| out)
+        };
+        for text in &small {
+            assert_eq!(read_one(text).unwrap(), 0f32.to_le_bytes(), "{text}");
+            let negative = format!("-{text}");
+            assert_eq!(
+                read_one(&negative).unwrap(),
+                (-0f32).to_le_bytes(),
+                "{text}"
+            );
+        }
+        for text in &large {
+            let e = read_one(text).unwrap_err();
+            assert_eq!(e.state, SqlState::NumericValueOutOfRange, "{text}");
+        }
+    }
+}

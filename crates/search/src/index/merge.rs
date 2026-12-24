@@ -36,6 +36,13 @@ fn stale() -> IndexError {
 }
 
 impl SearchIndex {
+    /// How many segments a search goes through, about: the buffers count as one.
+    pub fn count_segments(&self) -> Result<usize> {
+        let (live, _) = self.live()?;
+        let runs = lock(&live.runs);
+        Ok(runs.saved.len() + runs.unsaved.len() + 1)
+    }
+
     /// What each segment holds that the set names, oldest first, and how much of it a merge
     /// under `horizon` leaves out.
     pub fn segments(&self, horizon: u64) -> Result<Vec<SegmentStats>> {

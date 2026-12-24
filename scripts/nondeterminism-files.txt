@@ -93,5 +93,6 @@ crates/gateway/src/search.rs  Instant, for how long a statement waits for an ind
 crates/gateway/src/source/sizes.rs  Instant, for how long ago a table's size was asked for: a plan depends on it, no answer does
 crates/bucket/tests/tap_threads.rs  commits on one thread while another empties a tap: only a real one shows that neither waits
 crates/node/tests/nearest_edges.rs  waits by Instant for an index that a running node opens
+crates/node/tests/nearest_opens.rs  waits by Instant for indexes that a running node opens
 crates/node/tests/nearest_stops.rs  waits by Instant for indexes that a running node builds
 crates/node/tests/support/searching.rs  waits by Instant for indexes that a running node builds

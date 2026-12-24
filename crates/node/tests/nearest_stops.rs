@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use client::Client;
 use pscale_blob::{MemStore, TokioTimer};
+use pscale_node::{Node, runtime};
 use running::directory;
 use searching::{ask, config, done, login, start_as, stop, until};
 
@@ -59,6 +60,56 @@ fn ended(c: &mut Client, sql: &str, after: u64, cancel: bool) -> Option<Duration
     let error = answer?;
     assert!(error.contains("57014"), "{error}");
     Some(took.saturating_sub(Duration::from_millis(after)))
+}
+
+/// An index that opens has a core busy for seconds. A session has a thread of its own, but its login has
+/// not: a node with one thread for what all share still takes others meanwhile.
+#[test]
+#[ignore = "a measurement, in a release build"]
+fn others_go_on_while_an_index_opens() {
+    let data = directory("nearest-opens");
+    let store = MemStore::new(Arc::new(TokioTimer::new()), 1);
+    let begin = || {
+        let mut c = config(&data, Some(&store));
+        (c.data_memory, c.cache.memory) = (1 << 30, 2 << 30);
+        c.sql.search_wait = Duration::ZERO;
+        let rt = runtime(Some(1)).unwrap();
+        (rt.block_on(Node::start(c)).unwrap(), rt)
+    };
+    let running = begin();
+    let mut c = login(&running);
+    // Short ones: for as many bytes there is more to do.
+    let fill = |c: &mut Client, from: usize, to: usize| {
+        done(
+            c,
+            &format!(
+                "insert into t select i, ('[' || i % 1009 || ',' || i % 997 || ']')::vector from generate_series({from}, {to} - 1) i"
+            ),
+        );
+    };
+    done(&mut c, "create table t (id int primary key, v vector(2))");
+    fill(&mut c, 0, 1000);
+    done(&mut c, "create index i on t using hnsw (v vector_l2_ops)");
+    until(&mut c, "i", "ready");
+    fill(&mut c, 1000, 500_000);
+    drop(c);
+    stop(running);
+    let running = begin();
+    let mut c = login(&running);
+    c.send(b'Q', format!("{NEAR}\0").as_bytes());
+    let begun = Instant::now();
+    let mut worst = Duration::ZERO;
+    while begun.elapsed() < Duration::from_secs(3) {
+        let asked = Instant::now();
+        ask(&mut login(&running), "select 1").unwrap();
+        worst = worst.max(asked.elapsed());
+    }
+    println!("another's login took {worst:?} at worst");
+    c.until_ready();
+    drop(c);
+    stop(running);
+    std::fs::remove_dir_all(&data).unwrap();
+    assert!(worst < Duration::from_millis(100), "{worst:?}");
 }
 
 fn time(c: &mut Client) -> Duration {

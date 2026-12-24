@@ -13,9 +13,8 @@ use pscale_exec::plan::{Measure, NearRef, TableRef};
 use pscale_exec::scalar::vector::Vector;
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_exec::{ExecError, Result};
-use pscale_search::IndexError;
-
 use pscale_search::vectors::{self, Change, Near, Similarity};
+use pscale_search::{IndexError, SearchIndex};
 use pscale_store::KeyRange;
 use tokio::runtime::Handle;
 use tokio::task::block_in_place;
@@ -45,9 +44,10 @@ const MOST: usize = 20_000;
 const CHOICE: usize = 8;
 const MOST_BYTES: usize = 64 << 20;
 
-/// What a row that is found takes besides its key, and what a candidate does, about.
+/// What a row that is found takes besides its key, about; and what each segment takes for each that it is to
+/// look at closely: 16 bytes for a candidate, of which it keeps itself and [`CHOICE`] more, with as much room again.
 const HIT: usize = 64;
-const CANDIDATE: usize = 16;
+const CANDIDATES: usize = 2 * (1 + CHOICE) * 16;
 
 /// The keys of the `rows` rows of `table` whose column is nearest to `query`, and the memory they take. None if the index does not
 /// serve: whatever its reason, the statement does not fail for it.
@@ -80,7 +80,7 @@ pub(super) fn nearest(
     // Before the search nobody knows how long the keys are, only how long they may be.
     let mut held = of.budget.reservation();
     let key = longest(table);
-    if held.grow(rows * (HIT + key) + depth * CANDIDATE).is_err() {
+    if held.grow(rows * (HIT + key)).is_err() {
         return Ok(None);
     }
     let range = about::rows_of(of.db, table.id as u32);
@@ -112,8 +112,11 @@ pub(super) fn nearest(
         if matches!(index, Err(IndexError::Busy | IndexError::Stopped)) {
             index = open(scan_time(of, &range, &vectors)?.saturating_sub(of.wait))?;
         }
-        let search =
-            |index: Arc<_>| vectors::nearest(&index, of.view.ts().as_u64(), &near, || own.next());
+        let search = |index: Arc<SearchIndex>| {
+            let candidates = index.count_segments()? * depth * CANDIDATES;
+            held.grow(candidates).map_err(|_| IndexError::Memory)?;
+            vectors::nearest(&index, of.view.ts().as_u64(), &near, || own.next())
+        };
         Ok(index.and_then(search))
     })?;
     if let Some(e) = own.failed {
