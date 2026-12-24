@@ -64,6 +64,7 @@ group, its transaction engine. A `Store` is one group of it, and a `Txn` one ses
   `40001`, during the `COMMIT` of the only part that wrote `08007`. What the groups' leaders tell each other to commit and to
   find deadlocks goes by hand between groups this node leads, else through `Peers` (`src/carry.rs`);
   only the question to prepare goes on the part's `Pipe`, if the part's last write is still to go too.
+  A part is opened by the message of its first operation, so one that nothing is said to is not begun.
   A scan of another node's rows asks for the next chunk while the caller works on the last one: two chunks, each 64 KiB and a row at most.
   At READ COMMITTED a part keeps its last snapshot until the next statement that reads there, so a session idle
   in a transaction holds back what its groups may forget.

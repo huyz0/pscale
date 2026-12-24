@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use cell::{Cell, small};
 use common::{Disk, Steps, begin, begin_with, key, open, open_at};
+use pscale_blob::Op;
 use pscale_sim::Entropy;
 use pscale_store::{Chunk, Ended, Limits, Settings, Store, blocking};
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead};
@@ -306,6 +307,8 @@ fn reads_and_scans_go_side_by_side() {
 #[test]
 fn sessions_on_other_threads_see_whole_transfers_beside_the_folds() {
     const ACCOUNTS: u64 = 40;
+    // More than all the transfers can take from one.
+    const EACH: u64 = 1_000_000;
     let mut cell = Cell::default();
     let s = cell.open(small());
     let account = |n: u64| key(&format!("{n:02}"));
@@ -314,7 +317,7 @@ fn sessions_on_other_threads_see_whole_transfers_beside_the_folds() {
     threads(async {
         for n in 0..ACCOUNTS {
             let t = begin(&s, ReadCommitted);
-            t.write(&account(n), Some(&row(100))).unwrap();
+            t.write(&account(n), Some(&row(EACH))).unwrap();
             t.commit().await.unwrap();
         }
         let folding = tokio::spawn({
@@ -327,10 +330,14 @@ fn sessions_on_other_threads_see_whole_transfers_beside_the_folds() {
             }
         });
         let movers = (0..4).map(|seed| {
-            let s = s.clone();
+            let (s, objects) = (s.clone(), cell.objects.clone());
             tokio::spawn(async move {
                 let mut rng = Entropy::new(seed);
-                for _ in 0..300 {
+                // The system may let the folding thread wait for all of the first rounds.
+                for n in 0..30_000 {
+                    if n >= 300 && objects.served(Op::Put) > 20 {
+                        break;
+                    }
                     let mut pair = [rng.below(ACCOUNTS), rng.below(ACCOUNTS)];
                     pair.sort_unstable();
                     if pair[0] == pair[1] {
@@ -368,7 +375,7 @@ fn sessions_on_other_threads_see_whole_transfers_beside_the_folds() {
                         }
                     }
                     assert_eq!(rows, ACCOUNTS as usize);
-                    assert_eq!(sum, 100 * ACCOUNTS);
+                    assert_eq!(sum, EACH * ACCOUNTS);
                 }
             })
         });

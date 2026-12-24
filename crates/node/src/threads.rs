@@ -81,10 +81,11 @@ pub(crate) fn tick(
         let start = Instant::now();
         store.shown_by(thread::current());
         let elsewhere = cores::online().saturating_sub(pool.cores());
+        let load = cores::Load::open();
         while !state.stop.load(Ordering::Relaxed) {
             rest(TICK, || store.shown_in(), || store.show());
             deadlines.tick(start.elapsed());
-            pool.observe(cores::running(), elsewhere);
+            pool.observe(load.running(), elsewhere);
             if let Err(e) = store.tick()
                 && e == StoreError::Stopped
             {

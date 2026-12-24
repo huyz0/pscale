@@ -11,7 +11,7 @@ use pscale_txn::wire::Wire;
 use pscale_txn::{Branch, Stake, TxnError};
 
 use super::of_part;
-use super::said::{Head, Message, Op, Point, Rows, Tell, both};
+use super::said::{Head, Message, Op, Point, Rows, Tell, apart, both};
 use crate::StoreError;
 
 /// What a [`Pipe`] answers later.
@@ -55,8 +55,8 @@ struct State {
     branch: Option<Branch>,
     /// How many writes were sent that nobody waits for.
     posted: u64,
-    /// The last of them, if it did not go yet: it goes along with whatever is said next, most often
-    /// the question to prepare.
+    /// The opening or the last of those writes, if it did not go yet: it goes along with whatever is
+    /// said next, most often the first operation and the question to prepare.
     held: Option<Vec<u8>>,
     /// Why nothing comes any more.
     lost: Option<StoreError>,
@@ -134,9 +134,8 @@ impl State {
 }
 
 impl Remote {
-    /// The part at the other end of `pipe`, which `opening` opens there.
+    /// The part at the other end of `pipe`, which `opening` opens there once something is said to it.
     pub(crate) fn new(pipe: Box<dyn Pipe>, opening: Vec<u8>) -> Arc<Self> {
-        pipe.send(opening);
         Arc::new(Self {
             pipe,
             state: Mutex::new(State {
@@ -147,7 +146,7 @@ impl Remote {
                 since: 1,
                 branch: None,
                 posted: 0,
-                held: None,
+                held: Some(opening),
                 lost: None,
             }),
             reads: tokio::sync::Mutex::new(()),
@@ -158,7 +157,7 @@ impl Remote {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Sends `m` after the write that was held back.
+    /// Sends `m` after what was held back.
     fn say(&self, m: &Message<'_>) {
         let m = m.encode();
         // Under the lock, or what another thread says next would come before the write.
@@ -282,7 +281,12 @@ impl Asked {
             let came = part.pipe.recv().await;
             let mut s = part.state();
             match came {
-                Some(m) => s.take(&m),
+                Some(m) => {
+                    // The answer to the opening may have come along.
+                    let (m, next) = apart(m);
+                    s.take(&m);
+                    next.iter().for_each(|m| s.take(m));
+                }
                 None => s.lost = s.lost.or(Some(GONE)),
             }
         }
