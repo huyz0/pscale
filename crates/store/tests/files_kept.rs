@@ -5,7 +5,9 @@
 mod cell;
 mod common;
 
+use std::future::poll_fn;
 use std::ops::Bound::{Excluded, Included, Unbounded};
+use std::pin::pin;
 use std::time::Duration;
 
 use cell::{Cell, small};
@@ -239,5 +241,47 @@ fn what_an_earlier_process_left_to_delete_goes_though_the_bucket_is_idle() {
             s.maintain().await.unwrap();
         }
         assert_eq!(cell.served(), after);
+    });
+}
+
+/// What is in memory is read without a wait, so whoever is to stop a scan could not before it has a row.
+#[test]
+fn a_scan_over_many_deleted_rows_lets_others_look() {
+    run(async {
+        let mut cell = Cell::default();
+        let s = cell.open(small());
+        const ROWS: u32 = 4000;
+        let polls = async || {
+            let t = begin(&s, ReadCommitted);
+            let mut chunk = Chunk::new();
+            let view = t.view().unwrap();
+            let mut polls = 0;
+            {
+                let mut scan = pin!(t.scan(view, Unbounded, Unbounded, &mut chunk));
+                let done = poll_fn(|cx| {
+                    polls += 1;
+                    scan.as_mut().poll(cx)
+                });
+                done.await.unwrap();
+            }
+            (polls, chunk.row(0).0.to_vec())
+        };
+        for gone in [false, true] {
+            let t = begin(&s, ReadCommitted);
+            for i in 0..ROWS {
+                let kept = !gone || i == ROWS - 1;
+                t.write(&row(i), kept.then_some(&[7; 1000])).unwrap();
+            }
+            t.commit().await.unwrap();
+            if !gone {
+                cell.clock.jump(16 * MINUTE);
+                s.maintain().await.unwrap();
+            }
+            // The first loads the pages.
+            polls().await;
+            let (polls, first) = polls().await;
+            assert_eq!(first, row(if gone { ROWS - 1 } else { 0 }));
+            assert!(if gone { polls > 10 } else { polls == 1 }, "{polls}");
+        }
     });
 }
