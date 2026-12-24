@@ -11,7 +11,8 @@ use pscale_sql::plan::PlanSettings;
 use pscale_sql::utility::Level;
 use pscale_syscat::{Directory, Path};
 
-use super::{find, value};
+use super::table::SETTINGS;
+use super::{Gucs, find, value};
 
 /// The settings in the form their readers want.
 #[derive(Clone, Debug)]
@@ -164,5 +165,39 @@ pub(crate) fn follow(key: &mut CacheKey, settings: &Derived) {
     key.standard_conforming_strings = settings.bind.standard_conforming_strings;
     if key.plan != settings.plan {
         key.plan = settings.plan.clone();
+    }
+}
+
+impl Gucs {
+    /// The settings of the planner that are not the defaults (`get_explain_guc_options`).
+    pub(crate) fn explained(&self) -> Vec<(String, String)> {
+        let mut all = SETTINGS.iter().zip(&self.now.text).filter(|(s, v)| {
+            let name = s.name;
+            let of_it = ["enable_", "cpu_", "geqo", "jit", "parallel_"]
+                .iter()
+                .any(|p| name.starts_with(p) && !name.starts_with("jit_debug"))
+                || [
+                    "_page_cost",
+                    "_collapse_limit",
+                    "_io_concurrency",
+                    "work_mem",
+                ]
+                .iter()
+                .any(|e| name.ends_with(e))
+                || name.starts_with("max_parallel_workers")
+                || matches!(
+                    name,
+                    "search_path"
+                        | "plan_cache_mode"
+                        | "effective_cache_size"
+                        | "constraint_exclusion"
+                        | "cursor_tuple_fraction"
+                        | "temp_buffers"
+                );
+            of_it && ***v != *s.default
+        });
+        all.by_ref()
+            .map(|(s, v)| (s.name.to_string(), v.to_string()))
+            .collect()
     }
 }

@@ -1,0 +1,57 @@
+# The conditions and values that EXPLAIN prints, as pg_get_expr writes them.
+create table c (id int primary key, i int, l bigint, r real, f float8, n numeric(10,2), t text, v varchar(9), h char(3), b bool, d date, ts timestamp, tz timestamptz, iv interval, a int[], ta text[], j jsonb, js json, u uuid, y bytea, o oid)
+explain (costs off) select 1 from c where i + 1 * 2 = 3 - i
+explain (costs off) select 1 from c where i % 2 = 0 and i / 3 > 1
+explain (costs off) select 1 from c where l = 3 or l > 30000000000
+explain (costs off) select 1 from c where r = r or f = 1e100
+explain (costs off) select 1 from c where n = 1.50 or n = 2 or n > -1.5
+explain (costs off) select 1 from c where t = 'it''s' or t = 'back\slash' or t is null
+explain (costs off) select 1 from c where v = 'a' or h = 'b'
+explain (costs off) select 1 from c where b
+explain (costs off) select 1 from c where not b
+explain (costs off) select 1 from c where b is true or b is not false or b is not true or b is false
+explain (costs off) select 1 from c where t like 'a%' or t not like 'b' or t ilike 'c' or t not ilike 'd'
+explain (costs off) select 1 from c where t ~ 'a' or t !~ 'b' or t ~* 'c' or t !~* 'd'
+explain (costs off) select 1 from c where t similar to 'a|b'
+explain (costs off) select 1 from c where i between 1 and 3 or i not between 5 and 6
+explain (costs off) select 1 from c where i not in (1, 2)
+explain (costs off) select 1 from c where i in (1, id)
+explain (costs off) select 1 from c where i = any (a) or i <> all (a) or 3 > any (a)
+explain (costs off) select 1 from c where a[1] = 3 or a[1:2] = '{1,2}' or a[:2] = a[2:]
+explain (costs off) select 1 from c where a @> '{1}' or a && array[1, i] or a || 3 = a
+explain (costs off) select 1 from c where array_length(a, 1) = 2 or cardinality(ta) = 1
+explain (costs off) select 1 from c where case when i = 1 then 'a' when i = 2 then t else 'q' end = 'x'
+explain (costs off) select 1 from c where case when i = 1 then b else true end
+explain (costs off) select 1 from c where coalesce(i, id, 3) = 1 or nullif(i, 3) = 2
+explain (costs off) select 1 from c where greatest(i, id, 3) = 1 or least(t, v) = 'a'
+explain (costs off) select 1 from c where i is distinct from id or i is not distinct from 3
+explain (costs off) select 1 from c where j -> 'a' = '1' or j ->> 'a' = 'b' or j #> '{a,b}' is null or j @> '{"a": 1}' or j ? 'k'
+explain (costs off) select 1 from c where js -> 1 is null or js ->> 'x' = 'b'
+explain (costs off) select 1 from c where d = '2020-01-01' or d - 3 > date '2020-01-01' or d - d = 3
+explain (costs off) select 1 from c where ts > '2020-01-01 10:00' or ts + interval '1 day' < ts
+explain (costs off) select 1 from c where tz > '2020-01-01 10:00+00'
+explain (costs off) select 1 from c where iv = interval '1 day 2 hours' or iv * 2 > iv
+explain (costs off) select 1 from c where u = '00000000-0000-0000-0000-000000000001' or y = '\x01'
+explain (costs off) select 1 from c where o = 3 or o = 16384::oid
+explain (costs off) select 1 from c where i::text = '3' or t::int = 4 or i::bigint = l
+explain (costs off) select 1 from c where f::numeric = 3 or i::float8 = f
+explain (costs off) select 1 from c where t::varchar(3) = 'abc' or n::numeric(5,1) = 3
+explain (costs off) select 1 from c where substr(t, 2, 3) = 'b' or strpos(t, 'a') = 1
+explain (costs off) select 1 from c where btrim(t) = 'b' or ltrim(t, 'x') = 'b' or upper(lower(t)) = 'B'
+explain (costs off) select 1 from c where extract(year from d) = 2020 or date_trunc('month', ts) = ts
+explain (costs off) select 1 from c where abs(-i) = 3 or -f = 1 or ~i = 5
+explain (costs off) select 1 from c where i & 1 = 1 or i | 2 = 3 or i # 1 = 1 or i << 2 = 4
+explain (costs off) select 1 from c where length(t || 'x' || v) = 4
+explain (costs off) select 1 from c where i = 1 and (l = 2 or (b and f = 3))
+explain (costs off) select 1 from c where random() < 0.5
+explain (costs off) select 1 from c where now() > d
+explain (costs off) select 1 from c order by i desc nulls last, t, f + 1, l nulls first
+explain (costs off) select i + 1, count(*) from c group by i + 1 having sum(f) > 3 order by count(*) desc, 1
+explain (costs off) select count(*) filter (where b), avg(n), string_agg(t, ',' ), array_agg(i), bool_and(b), min(d) from c having string_agg(t, ',') = 'a' or count(*) filter (where b) = 2 or avg(n) > 3 or stddev_samp(f) = 1
+explain (costs off) select 1 from c having percentile_cont(0.5) within group (order by f) > 1 or mode() within group (order by i desc) = 3
+explain (verbose, costs off) values (1, 'a', null), (2, 'b', 3.5)
+explain (verbose, costs off) select 1, 'a', null, true, 1.5, -1, '2020-01-01'::date, array[1, 2], now() is null
+explain (verbose, costs off) select * from generate_series(1, 3) with ordinality as g (n, o)
+explain (verbose, costs off) select x.g from generate_series(1, 3) as x (g) where x.g > 1
+explain (verbose, costs off) select * from unnest(array[1, 2], array['a']) as z (p, q)
+explain (costs off, verbose) select * from jsonb_each('{"a": 1}')

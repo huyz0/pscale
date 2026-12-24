@@ -111,6 +111,7 @@ pub fn t() -> (TableRef, Vec<Vec<Datum>>) {
         ]);
     }
     let table = TableRef {
+        alias: None,
         id: 1,
         name: "t".into(),
         columns: vec![
@@ -143,6 +144,7 @@ pub fn u() -> (TableRef, Vec<Vec<Datum>>) {
         vec![I(9), text("none")],
     ];
     let table = TableRef {
+        alias: None,
         id: 2,
         name: "u".into(),
         columns: vec![

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::fields::pass;
 use super::prefix::{Stop, first_failure};
 use super::project::takes_apart;
-use super::{BoxedOp, Context, Known, OUT_ROWS, Operator, Part, Wanted};
+use super::{BoxedOp, Context, Known, OUT_ROWS, Operator, Part, Told, Wanted};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::eval::{Val, broadcast, eval, qual};
@@ -221,6 +221,7 @@ pub struct Filter {
     open: Option<bool>,
     sel: Vec<u32>,
     pending: Option<ExecError>,
+    dropped: u64,
 }
 
 impl Filter {
@@ -237,11 +238,21 @@ impl Filter {
             open: None,
             sel: Vec::new(),
             pending: None,
+            dropped: 0,
         }
     }
 }
 
 impl Operator for Filter {
+    fn told(&self) -> Told {
+        let below = self.input.told();
+        Told {
+            dropped: self.dropped + below.dropped,
+            shut: self.open == Some(false),
+            ..below
+        }
+    }
+
     fn schema(&self) -> &Arc<Schema> {
         self.input.schema()
     }
@@ -277,6 +288,7 @@ impl Operator for Filter {
         if !self.input.next(cx, out)? {
             return Ok(false);
         }
+        let read = out.rows();
         filter_or_defer(
             predicate,
             out,
@@ -287,6 +299,7 @@ impl Operator for Filter {
         )?;
         let s = std::mem::take(&mut self.sel);
         self.sel = out.sel.replace(s).unwrap_or_default();
+        self.dropped += (read - out.rows()) as u64;
         Ok(true)
     }
 
@@ -326,6 +339,7 @@ impl Operator for Filter {
             open: self.open,
             sel: Vec::new(),
             pending: None,
+            dropped: 0,
         }))
     }
 

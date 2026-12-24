@@ -60,6 +60,7 @@ fn helped(plan: &Arc<Ready>, src: &Arc<MemSource>, pool: &Arc<Pool>, n: usize) -
         budget: MemoryBudget::new(1 << 30),
         interrupt: None,
         helpers: Some(Helpers::new(Arc::clone(pool) as _, n)),
+        watch: None,
     };
     let mut run = Run::new(Arc::clone(plan), settings, Arc::clone(src) as _).unwrap();
     let mut out = Batch::empty();

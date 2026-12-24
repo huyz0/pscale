@@ -4110,12 +4110,18 @@ clients that cannot list nodes.
   `Material` over most plans for `SCROLL`. So `SCROLL` comes with v1, not v1.x (FR-Q6). A cursor that says nothing keeps its first 1 MiB, as many programs go back in small results without `SCROLL`, which Postgres mostly allows.
 - **Statements of `PREPARE` are the protocol's statements** under one table of names, as in Postgres, kept as text by the node that holds the client: they outlive the node that ran them.
 
+- **`EXPLAIN` prints the executor's nodes under the names of Postgres's that do the same work,** so that people and tools read them, and never a node that does not run: `NOT IN` is a hash join with `Null Aware`. Filters and
+  projections are lines of the node below, as in Postgres. Which side a join looks up by key is found out as it runs: a plan shows the side expected, `ANALYZE` the side it was. Costs follow Postgres's formulas over the sizes that
+  storage tells, for the reader only: the planner decides by rules (OQ-76) and does not read them.
+- **`EXPLAIN ANALYZE` wraps every operator** in one that counts and reads the clock, once a batch. A run that nobody watches has no such wrapper and no test for one. It runs on one thread, as rows counted by helpers would be no node's.
+
 **Not chosen**
 - *Stored system tables,* as Postgres has: 10 million databases would each hold the same 3 MB, and each definition would write a dozen more rows.
 - *A cache of the made rows by database and version:* a definition's change is rare, but so is a catalog query after the first; the maker is linear in the objects of the database. Reopened by the bound below.
 - *Answering tools by matching the text of their queries:* any new version of a tool breaks it.
 - *`COPY FROM` by way of batches of columns:* the store takes rows, so each value would be written twice.
 - *Cursors in a server's temporary files:* nodes hold no state of a session but memory; a limit that is told of is better than a disk that fills.
+- *Names of pscale's own for plan nodes:* viewers of plans know Postgres's and draw others as unknown boxes.
 - *Moving a `WITH HOLD` cursor's rows with its session:* megabytes for a case that Postgres does not survive at all.
 - *Files made straight from `COPY`,* past the log and the memtable, as other stores load: rows would show without a commit's order, and a unique key could not be checked against running transactions. For loads of whole
   buckets it stays open.

@@ -98,7 +98,11 @@ pub(super) fn renew(def: &mut Rel, from: &mut [ColId], b: &mut Binder<'_>) {
     let mut new: BTreeMap<(Of, u32), u32> = BTreeMap::new();
     let made = &mut |of: Of, id: &mut u32| {
         let next = match of {
-            Of::Column => b.new_col("", ""),
+            Of::Column => {
+                b.names.repeat(*id);
+                b.next_col += 1;
+                b.next_col - 1
+            }
             Of::Query => b.new_with(),
         };
         new.insert((of, *id), next);

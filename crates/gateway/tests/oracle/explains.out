@@ -1,0 +1,782 @@
+> create table t (id int primary key, v int, s varchar(20), f float8, d date)
+done CREATE TABLE
+ready I
+> create table u (id int primary key, tid int, n text)
+done CREATE TABLE
+ready I
+> insert into t select g, g % 10, 's' || g, g * 0.5, date '2020-01-01' + g from generate_series(1, 100) g
+done INSERT 0 100
+ready I
+> insert into u select g, g % 100, 'n' || (g % 7) from generate_series(1, 200) g
+done INSERT 0 200
+ready I
+> explain (costs off) select * from t
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+done EXPLAIN
+ready I
+> explain (costs off) select * from only t as x where v = 3 order by d desc, s nulls first limit 5
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  Sort
+row         Sort Key: d DESC, s NULLS FIRST
+row         ->  Seq Scan on t x
+row               Filter: (v = 3)
+done EXPLAIN
+ready I
+> explain (costs off) select id, v + 1 from t where v = 3 or s is null or f <= 2.5 offset 3
+columns QUERY PLAN:25:-1:-1:0
+row Limit
+row   ->  Seq Scan on t
+row         Filter: ((v = 3) OR (s IS NULL) OR (f <= '2.5'::double precision))
+done EXPLAIN
+ready I
+> explain (costs off) select v, count(*), sum(f), max(s) from t group by v
+columns QUERY PLAN:25:-1:-1:0
+row HashAggregate
+row   Group Key: v
+row   ->  Seq Scan on t
+done EXPLAIN
+ready I
+> explain (costs off) select v, d, count(f) filter (where f > 1) from t group by v, d having v > 2 and max(id) = 3
+columns QUERY PLAN:25:-1:-1:0
+row HashAggregate
+row   Group Key: v, d
+row   Filter: (max(id) = 3)
+row   ->  Seq Scan on t
+row         Filter: (v > 2)
+done EXPLAIN
+ready I
+> explain (costs off) select count(*) from t where s like 'a%' and f is not null
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   ->  Seq Scan on t
+row         Filter: ((f IS NOT NULL) AND ((s)::text ~~ 'a%'::text))
+done EXPLAIN
+ready I
+> explain (costs off) select distinct v from t
+columns QUERY PLAN:25:-1:-1:0
+row HashAggregate
+row   Group Key: v
+row   ->  Seq Scan on t
+done EXPLAIN
+ready I
+> explain (costs off) select 1
+columns QUERY PLAN:25:-1:-1:0
+row Result
+done EXPLAIN
+ready I
+> explain (costs off) select * from t where false
+columns QUERY PLAN:25:-1:-1:0
+row Result
+row   One-Time Filter: false
+done EXPLAIN
+ready I
+> explain (costs off) select * from generate_series(1, 10) g where g > 3
+columns QUERY PLAN:25:-1:-1:0
+row Function Scan on generate_series g
+row   Filter: (g > 3)
+done EXPLAIN
+ready I
+> explain (costs off) select * from generate_series(1, 10) as x (y)
+columns QUERY PLAN:25:-1:-1:0
+row Function Scan on generate_series x
+done EXPLAIN
+ready I
+> explain (costs off) select unnest(array[1, 2])
+columns QUERY PLAN:25:-1:-1:0
+row ProjectSet
+row   ->  Result
+done EXPLAIN
+ready I
+> explain (costs off) values (1), (2)
+columns QUERY PLAN:25:-1:-1:0
+row Values Scan on "*VALUES*"
+done EXPLAIN
+ready I
+> explain (costs off) insert into u values (9001, 2, 'x')
+columns QUERY PLAN:25:-1:-1:0
+row Insert on u
+row   ->  Result
+done EXPLAIN
+ready I
+> explain (costs off) insert into u values (9001, 2, 'x'), (9002, 2, 'y') returning id
+columns QUERY PLAN:25:-1:-1:0
+row Insert on u
+row   ->  Values Scan on "*VALUES*"
+done EXPLAIN
+ready I
+> explain (costs off) insert into u select id + 9000, v, s from t
+columns QUERY PLAN:25:-1:-1:0
+row Insert on u
+row   ->  Seq Scan on t
+done EXPLAIN
+ready I
+> explain (costs off) update t set v = v + 1 where v = 3
+columns QUERY PLAN:25:-1:-1:0
+row Update on t
+row   ->  Seq Scan on t
+row         Filter: (v = 3)
+done EXPLAIN
+ready I
+> explain (costs off) delete from t as x where x.v = 3 returning *
+columns QUERY PLAN:25:-1:-1:0
+row Delete on t x
+row   ->  Seq Scan on t x
+row         Filter: (v = 3)
+done EXPLAIN
+ready I
+> explain (costs off) select * from t where v = (select max(tid) from u)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: (v = (InitPlan 1).col1)
+row   InitPlan 1
+row     ->  Aggregate
+row           ->  Seq Scan on u
+done EXPLAIN
+ready I
+> explain (costs off) select * from t where s = any (array['a', 'b']) or v in (1, 2, 3)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: (((s)::text = ANY ('{a,b}'::text[])) OR (v = ANY ('{1,2,3}'::integer[])))
+done EXPLAIN
+ready I
+> explain (costs off) select * from t where case when v = 1 then true else f > 2 end
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: CASE WHEN (v = 1) THEN true ELSE (f > '2'::double precision) END
+done EXPLAIN
+ready I
+> explain (costs off) select * from t where coalesce(v, 3) = 3 and upper(s) = 'A' and d < date '2020-02-03'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: ((d < '2020-02-03'::date) AND (COALESCE(v, 3) = 3) AND (upper((s)::text) = 'A'::text))
+done EXPLAIN
+ready I
+> explain (costs off) select * from t where (v is distinct from 3) and d + 1 > '2020-01-01' and -v < -3
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: ((v IS DISTINCT FROM 3) AND ((d + 1) > '2020-01-01'::date) AND ((- v) < '-3'::integer))
+done EXPLAIN
+ready I
+> explain (costs off) select * from t where d between '2020-01-01' and '2020-02-01' and s::text || 'x' = 'yx'
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: ((d >= '2020-01-01'::date) AND (d <= '2020-02-01'::date) AND (((s)::text || 'x'::text) = 'yx'::text))
+done EXPLAIN
+ready I
+> explain (costs off) select * from "t" "T x" where "T x".v = 3
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t "T x"
+row   Filter: (v = 3)
+done EXPLAIN
+ready I
+> set enable_seqscan = off
+done SET
+ready I
+> explain (costs off) select * from t where id = 3
+columns QUERY PLAN:25:-1:-1:0
+row Index Scan using t_pkey on t
+row   Index Cond: (id = 3)
+done EXPLAIN
+ready I
+> explain (costs off) select * from t where id = 3 and v = 2
+columns QUERY PLAN:25:-1:-1:0
+row Index Scan using t_pkey on t
+row   Index Cond: (id = 3)
+row   Filter: (v = 2)
+done EXPLAIN
+ready I
+> set enable_bitmapscan = off
+done SET
+ready I
+> explain (costs off) select * from t where id > 3 and id <= 9 and v = 2
+columns QUERY PLAN:25:-1:-1:0
+row Index Scan using t_pkey on t
+row   Index Cond: ((id > 3) AND (id <= 9))
+row   Filter: (v = 2)
+done EXPLAIN
+ready I
+> explain (costs off) select * from t where id > 3 order by id
+columns QUERY PLAN:25:-1:-1:0
+row Index Scan using t_pkey on t
+row   Index Cond: (id > 3)
+done EXPLAIN
+ready I
+> explain (costs off) select * from t where id > 3 order by id desc
+columns QUERY PLAN:25:-1:-1:0
+row Index Scan Backward using t_pkey on t
+row   Index Cond: (id > 3)
+done EXPLAIN
+ready I
+> explain (costs off) update t set v = 1 where id = 3
+columns QUERY PLAN:25:-1:-1:0
+row Update on t
+row   ->  Index Scan using t_pkey on t
+row         Index Cond: (id = 3)
+done EXPLAIN
+ready I
+> reset enable_seqscan
+done RESET
+ready I
+> reset enable_bitmapscan
+done RESET
+ready I
+> explain (costs off, analyze, timing off, summary off) select * from t where v = 3
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t (actual rows=10 loops=1)
+row   Filter: (v = 3)
+row   Rows Removed by Filter: 90
+done EXPLAIN
+ready I
+> explain (costs off, analyze, timing off, summary off) select * from t limit 5
+columns QUERY PLAN:25:-1:-1:0
+row Limit (actual rows=5 loops=1)
+row   ->  Seq Scan on t (actual rows=5 loops=1)
+done EXPLAIN
+ready I
+> explain (costs off, analyze, timing off, summary off) select * from t where v = 77
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t (actual rows=0 loops=1)
+row   Filter: (v = 77)
+row   Rows Removed by Filter: 100
+done EXPLAIN
+ready I
+> explain (costs off, analyze, timing off, summary off) insert into u select id + 9000, v, s from t
+columns QUERY PLAN:25:-1:-1:0
+row Insert on u (actual rows=0 loops=1)
+row   ->  Seq Scan on t (actual rows=100 loops=1)
+done EXPLAIN
+ready I
+> explain (costs off, analyze, timing off, summary off) insert into u values (1, 2, 'x')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "u_pkey" | D Key (id)=(1) already exists. | s public | t u | n u_pkey
+ready I
+> select count(*) from u
+columns count:20:8:-1:0
+row 300
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> set local enable_bitmapscan = off
+done SET
+ready T
+> set local enable_seqscan = off
+done SET
+ready T
+> explain (costs off, analyze, timing off, summary off) delete from u where id > 9000
+columns QUERY PLAN:25:-1:-1:0
+row Delete on u (actual rows=0 loops=1)
+row   ->  Index Scan using u_pkey on u (actual rows=100 loops=1)
+row         Index Cond: (id > 9000)
+done EXPLAIN
+ready T
+> select count(*) from u
+columns count:20:8:-1:0
+row 200
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select count(*) from u
+columns count:20:8:-1:0
+row 300
+done SELECT 1
+ready I
+> begin read only
+done BEGIN
+ready T
+> explain (costs off) delete from u
+columns QUERY PLAN:25:-1:-1:0
+row Delete on u
+row   ->  Seq Scan on u
+done EXPLAIN
+ready T
+> explain (costs off, analyze, timing off, summary off) delete from u
+error | S ERROR | C 25006 | M cannot execute DELETE in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> explain (costs off, format json) select * from t where v = 3 order by s, d
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a2022536f7274222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a20202020202022536f7274204b6579223a205b2273222c202264225d2c0a20202020202022506c616e73223a205b0a20202020202020207b0a20202020202020202020224e6f64652054797065223a2022536571205363616e222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a202020202020202020202252656c6174696f6e204e616d65223a202274222c0a2020202020202020202022416c696173223a202274222c0a202020202020202020202246696c746572223a20222876203d203329220a20202020202020207d0a2020202020205d0a202020207d0a20207d0a5d
+done EXPLAIN
+ready I
+> explain (costs off, format yaml) select * from t where v = 3 and s = 'a"b' order by s
+columns QUERY PLAN:25:-1:-1:0
+row \x2d20506c616e3a200a202020204e6f646520547970653a2022536571205363616e220a20202020506172616c6c656c2041776172653a2066616c73650a202020204173796e632043617061626c653a2066616c73650a2020202052656c6174696f6e204e616d653a202274220a20202020416c6961733a202274220a2020202046696c7465723a2022282876203d20332920414e4420282873293a3a74657874203d2027615c2262273a3a74657874292922
+done EXPLAIN
+ready I
+> explain (costs off, format xml) select * from t where v < 3 and s = 'a&b' order by s
+columns QUERY PLAN:142:-1:-1:0
+row \x3c6578706c61696e20786d6c6e733d22687474703a2f2f7777772e706f737467726573716c2e6f72672f323030392f6578706c61696e223e0a20203c51756572793e0a202020203c506c616e3e0a2020202020203c4e6f64652d547970653e536571205363616e3c2f4e6f64652d547970653e0a2020202020203c506172616c6c656c2d41776172653e66616c73653c2f506172616c6c656c2d41776172653e0a2020202020203c4173796e632d43617061626c653e66616c73653c2f4173796e632d43617061626c653e0a2020202020203c52656c6174696f6e2d4e616d653e743c2f52656c6174696f6e2d4e616d653e0a2020202020203c416c6961733e743c2f416c6961733e0a2020202020203c46696c7465723e28287620266c743b20332920414e4420282873293a3a74657874203d20276126616d703b62273a3a7465787429293c2f46696c7465723e0a202020203c2f506c616e3e0a20203c2f51756572793e0a3c2f6578706c61696e3e
+done EXPLAIN
+ready I
+> explain (costs off, format json, analyze, timing off, summary off) select id from t where v = 3
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a2022536571205363616e222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a2020202020202252656c6174696f6e204e616d65223a202274222c0a20202020202022416c696173223a202274222c0a2020202020202241637475616c20526f7773223a2031302c0a2020202020202241637475616c204c6f6f7073223a20312c0a2020202020202246696c746572223a20222876203d203329222c0a20202020202022526f77732052656d6f7665642062792046696c746572223a2039300a202020207d2c0a20202020225472696767657273223a205b0a202020205d0a20207d0a5d
+done EXPLAIN
+ready I
+> explain (costs off, format yaml, analyze, timing off, summary off) delete from t where v = 3
+columns QUERY PLAN:25:-1:-1:0
+row \x2d20506c616e3a200a202020204e6f646520547970653a20224d6f646966795461626c65220a202020204f7065726174696f6e3a202244656c657465220a20202020506172616c6c656c2041776172653a2066616c73650a202020204173796e632043617061626c653a2066616c73650a2020202052656c6174696f6e204e616d653a202274220a20202020416c6961733a202274220a2020202041637475616c20526f77733a20300a2020202041637475616c204c6f6f70733a20310a20202020506c616e733a200a2020202020202d204e6f646520547970653a2022536571205363616e220a2020202020202020506172656e742052656c6174696f6e736869703a20224f75746572220a2020202020202020506172616c6c656c2041776172653a2066616c73650a20202020202020204173796e632043617061626c653a2066616c73650a202020202020202052656c6174696f6e204e616d653a202274220a2020202020202020416c6961733a202274220a202020202020202041637475616c20526f77733a2031300a202020202020202041637475616c204c6f6f70733a20310a202020202020202046696c7465723a20222876203d203329220a2020202020202020526f77732052656d6f7665642062792046696c7465723a2039300a202054726967676572733a20
+done EXPLAIN
+ready I
+> explain (costs off, format xml, analyze, timing off, summary off) delete from t where v = 4
+columns QUERY PLAN:142:-1:-1:0
+row \x3c6578706c61696e20786d6c6e733d22687474703a2f2f7777772e706f737467726573716c2e6f72672f323030392f6578706c61696e223e0a20203c51756572793e0a202020203c506c616e3e0a2020202020203c4e6f64652d547970653e4d6f646966795461626c653c2f4e6f64652d547970653e0a2020202020203c4f7065726174696f6e3e44656c6574653c2f4f7065726174696f6e3e0a2020202020203c506172616c6c656c2d41776172653e66616c73653c2f506172616c6c656c2d41776172653e0a2020202020203c4173796e632d43617061626c653e66616c73653c2f4173796e632d43617061626c653e0a2020202020203c52656c6174696f6e2d4e616d653e743c2f52656c6174696f6e2d4e616d653e0a2020202020203c416c6961733e743c2f416c6961733e0a2020202020203c41637475616c2d526f77733e303c2f41637475616c2d526f77733e0a2020202020203c41637475616c2d4c6f6f70733e313c2f41637475616c2d4c6f6f70733e0a2020202020203c506c616e733e0a20202020202020203c506c616e3e0a202020202020202020203c4e6f64652d547970653e536571205363616e3c2f4e6f64652d547970653e0a202020202020202020203c506172656e742d52656c6174696f6e736869703e4f757465723c2f506172656e742d52656c6174696f6e736869703e0a202020202020202020203c506172616c6c656c2d41776172653e66616c73653c2f506172616c6c656c2d41776172653e0a202020202020202020203c4173796e632d43617061626c653e66616c73653c2f4173796e632d43617061626c653e0a202020202020202020203c52656c6174696f6e2d4e616d653e743c2f52656c6174696f6e2d4e616d653e0a202020202020202020203c416c6961733e743c2f416c6961733e0a202020202020202020203c41637475616c2d526f77733e31303c2f41637475616c2d526f77733e0a202020202020202020203c41637475616c2d4c6f6f70733e313c2f41637475616c2d4c6f6f70733e0a202020202020202020203c46696c7465723e2876203d2034293c2f46696c7465723e0a202020202020202020203c526f77732d52656d6f7665642d62792d46696c7465723e38303c2f526f77732d52656d6f7665642d62792d46696c7465723e0a20202020202020203c2f506c616e3e0a2020202020203c2f506c616e733e0a202020203c2f506c616e3e0a202020203c54726967676572733e0a202020203c2f54726967676572733e0a20203c2f51756572793e0a3c2f6578706c61696e3e
+done EXPLAIN
+ready I
+> explain (costs off, format text) select 1
+columns QUERY PLAN:25:-1:-1:0
+row Result
+done EXPLAIN
+ready I
+> prepare p (int) as select * from t where v = $1
+done PREPARE
+ready I
+> prepare q as insert into u values (9001, 2, 'x')
+done PREPARE
+ready I
+> explain (costs off) execute q
+columns QUERY PLAN:25:-1:-1:0
+row Insert on u
+row   ->  Result
+done EXPLAIN
+ready I
+> explain (costs off) execute p
+error | S ERROR | C 42601 | M wrong number of parameters for prepared statement "p" | D Expected 1 parameters but got 0.
+ready I
+> explain (costs off) execute p ('x')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | P 32
+ready I
+> explain (costs off) execute nope (1)
+error | S ERROR | C 26000 | M prepared statement "nope" does not exist
+ready I
+> explain (costs off) declare c cursor for select * from t where v = 1
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: (v = 1)
+done EXPLAIN
+ready I
+> fetch c
+error | S ERROR | C 34000 | M cursor "c" does not exist
+ready I
+> explain (costs off, generic_plan) select * from t where v = $1
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: (v = $1)
+done EXPLAIN
+ready I
+> explain (costs off, generic_plan) select * from t where v = $1 and s = $2 and d > $3
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: ((d > $3) AND (v = $1) AND ((s)::text = $2))
+done EXPLAIN
+ready I
+> explain (costs off) select * from t where v = $1
+error | S ERROR | C 42P02 | M there is no parameter $1 | P 47
+ready I
+> explain (settings, costs off) select 1
+columns QUERY PLAN:25:-1:-1:0
+row Result
+done EXPLAIN
+ready I
+> set enable_seqscan = off
+done SET
+ready I
+> set work_mem = '5MB'
+done SET
+ready I
+> explain (settings, costs off) select 1
+columns QUERY PLAN:25:-1:-1:0
+row Result
+row Settings: enable_seqscan = 'off', work_mem = '5MB'
+done EXPLAIN
+ready I
+> explain (settings, costs off, format json) select 1
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a2022526573756c74222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73650a202020207d2c0a202020202253657474696e6773223a207b0a20202020202022656e61626c655f7365717363616e223a20226f6666222c0a20202020202022776f726b5f6d656d223a2022354d42220a202020207d0a20207d0a5d
+done EXPLAIN
+ready I
+> reset enable_seqscan
+done RESET
+ready I
+> reset work_mem
+done RESET
+ready I
+> explain (costs false, verbose no) select 1
+error | S ERROR | C 42601 | M verbose requires a Boolean value
+ready I
+> explain (costs 0, verbose 0) select 1
+columns QUERY PLAN:25:-1:-1:0
+row Result
+done EXPLAIN
+ready I
+> explain (costs off, costs on, costs off) select 1
+columns QUERY PLAN:25:-1:-1:0
+row Result
+done EXPLAIN
+ready I
+> explain (costs off, buffers) select 1
+columns QUERY PLAN:25:-1:-1:0
+row Result
+done EXPLAIN
+ready I
+> explain (costs off, analyze off) select 1
+columns QUERY PLAN:25:-1:-1:0
+row Result
+done EXPLAIN
+ready I
+> explain (foo) select 1
+error | S ERROR | C 42601 | M unrecognized EXPLAIN option "foo" | P 10
+ready I
+> explain (format) select 1
+error | S ERROR | C 42601 | M format requires a parameter
+ready I
+> explain (format foo) select 1
+error | S ERROR | C 22023 | M unrecognized value for EXPLAIN option "format": "foo" | P 10
+ready I
+> explain (costs maybe) select 1
+error | S ERROR | C 42601 | M costs requires a Boolean value
+ready I
+> explain (timing) select 1
+error | S ERROR | C 22023 | M EXPLAIN option TIMING requires ANALYZE
+ready I
+> explain (wal) select 1
+error | S ERROR | C 22023 | M EXPLAIN option WAL requires ANALYZE
+ready I
+> explain (serialize) select 1
+error | S ERROR | C 22023 | M EXPLAIN option SERIALIZE requires ANALYZE
+ready I
+> explain (serialize text) select 1
+error | S ERROR | C 22023 | M EXPLAIN option SERIALIZE requires ANALYZE
+ready I
+> explain (serialize foo, analyze) select 1
+error | S ERROR | C 22023 | M unrecognized value for EXPLAIN option "serialize": "foo" | P 10
+ready I
+> explain (analyze, generic_plan) select 1
+error | S ERROR | C 22023 | M EXPLAIN options ANALYZE and GENERIC_PLAN cannot be used together
+ready I
+> explain (costs off) select nope from t
+error | S ERROR | C 42703 | M column "nope" does not exist | P 28
+ready I
+> explain (costs off) select * from nope
+error | S ERROR | C 42P01 | M relation "nope" does not exist | P 35
+ready I
+> explain (costs off) select 1 +
+error | S ERROR | C 42601 | M syntax error at end of input | P 31
+ready I
+> explain (costs off)
+error | S ERROR | C 42601 | M syntax error at end of input | P 20
+ready I
+> explain
+error | S ERROR | C 42601 | M syntax error at end of input | P 8
+ready I
+> explain vacuum
+error | S ERROR | C 42601 | M syntax error at or near "vacuum" | P 9
+ready I
+> explain explain select 1
+error | S ERROR | C 42601 | M syntax error at or near "explain" | P 9
+ready I
+> explain (costs off) select id, v from t where v = 1 union all select id, tid from u
+columns QUERY PLAN:25:-1:-1:0
+row Append
+row   ->  Seq Scan on t
+row         Filter: (v = 1)
+row   ->  Seq Scan on u
+done EXPLAIN
+ready I
+> explain (costs off) select id, v from t union select id, tid from u where tid > 3
+columns QUERY PLAN:25:-1:-1:0
+row HashAggregate
+row   Group Key: t.id, t.v
+row   ->  Append
+row         ->  Seq Scan on t
+row         ->  Seq Scan on u
+row               Filter: (tid > 3)
+done EXPLAIN
+ready I
+> explain (costs off, verbose) select id from t union all select tid from u where id = 3 union all select v from t
+columns QUERY PLAN:25:-1:-1:0
+row Append
+row   ->  Seq Scan on public.t
+row         Output: t.id
+row   ->  Index Scan using u_pkey on public.u
+row         Output: u.tid
+row         Index Cond: (u.id = 3)
+row   ->  Seq Scan on public.t t_1
+row         Output: t_1.v
+done EXPLAIN
+ready I
+> explain (costs off) select v from t union all select tid from u order by 1
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Sort Key: t.v
+row   ->  Append
+row         ->  Seq Scan on t
+row         ->  Seq Scan on u
+done EXPLAIN
+ready I
+> explain (costs off, format json) select id from t union all select tid from u
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a2022417070656e64222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a20202020202022537562706c616e732052656d6f766564223a20302c0a20202020202022506c616e73223a205b0a20202020202020207b0a20202020202020202020224e6f64652054797065223a2022536571205363616e222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a20224d656d626572222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a202020202020202020202252656c6174696f6e204e616d65223a202274222c0a2020202020202020202022416c696173223a202274220a20202020202020207d2c0a20202020202020207b0a20202020202020202020224e6f64652054797065223a2022536571205363616e222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a20224d656d626572222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a202020202020202020202252656c6174696f6e204e616d65223a202275222c0a2020202020202020202022416c696173223a202275220a20202020202020207d0a2020202020205d0a202020207d0a20207d0a5d
+done EXPLAIN
+ready I
+> explain (costs off, format text) select count(*) from (select v from t union all select tid from u) x where v > 3
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   ->  Append
+row         ->  Seq Scan on t
+row               Filter: (v > 3)
+row         ->  Seq Scan on u
+row               Filter: (tid > 3)
+done EXPLAIN
+ready I
+> explain (costs off, verbose) insert into t select id + 1000, v from t where v = 2
+columns QUERY PLAN:25:-1:-1:0
+row Insert on public.t
+row   ->  Seq Scan on public.t t_1
+row         Output: (t_1.id + 1000), t_1.v, NULL::character varying(20), NULL::double precision, NULL::date
+row         Filter: (t_1.v = 2)
+done EXPLAIN
+ready I
+> explain (costs off) select * from t where v > (select max(v) from t) and f < (select min(f) from t)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: ((v > (InitPlan 1).col1) AND (f < (InitPlan 2).col1))
+row   InitPlan 1
+row     ->  Aggregate
+row           ->  Seq Scan on t t_1
+row   InitPlan 2
+row     ->  Aggregate
+row           ->  Seq Scan on t t_2
+done EXPLAIN
+ready I
+> explain (costs off, verbose) values (1), (2) union all values (3), (4)
+columns QUERY PLAN:25:-1:-1:0
+row Append
+row   ->  Values Scan on "*VALUES*"
+row         Output: "*VALUES*".column1
+row   ->  Values Scan on "*VALUES*_1"
+row         Output: "*VALUES*_1".column1
+done EXPLAIN
+ready I
+> /* a comment */ explain (costs off) select * from t where id = 1
+columns QUERY PLAN:25:-1:-1:0
+row Index Scan using t_pkey on t
+row   Index Cond: (id = 1)
+done EXPLAIN
+ready I
+> explain /* a ( comment */ (costs off /* ) */) /* ( */ select nope from t
+error | S ERROR | C 42703 | M column "nope" does not exist | P 62
+ready I
+> explain -- all\n verbose -- of it\n select nope from t
+error | S ERROR | C 42601 | M syntax error at end of input | P 55
+ready I
+> \parse e explain (costs off) select * from t where id = $1 and v < $2
+> \describe s e
+> \bind - e ['3' '7']
+> \execute - 0
+> \parse a explain (analyze, costs off, timing off, summary off) insert into u (id, tid) values ($1, $2)
+> \describe s a
+> \bind - a ['100001' '7']
+> \execute - 0
+> \parse g explain (costs off, generic_plan) select * from t where id = $1
+> \bind - g ['3']
+> \execute - 0
+> \parse n explain select nope from t where id = $1
+> \sync
+parsed
+parameters 23 23
+columns QUERY PLAN:25:-1:-1:0
+bound
+row Index Scan using t_pkey on t
+row   Index Cond: (id = 3)
+row   Filter: (v < 7)
+done EXPLAIN
+parsed
+parameters 23 23
+columns QUERY PLAN:25:-1:-1:0
+bound
+row Insert on u (actual rows=0 loops=1)
+row   ->  Result (actual rows=1 loops=1)
+done EXPLAIN
+parsed
+bound
+row Index Scan using t_pkey on t
+row   Index Cond: (id = 3)
+done EXPLAIN
+error | S ERROR | C 42703 | M column "nope" does not exist | P 16
+ready I
+> select tid from u where id = 100001
+columns tid:23:4:-1:0
+done SELECT 0
+ready I
+> delete from u where id = 100001
+done DELETE 0
+ready I
+> explain (costs off) with x as (select id, v from t where v = 1) select * from x where v < 5
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on t
+row   Filter: ((v < 5) AND (v = 1))
+done EXPLAIN
+ready I
+> explain (costs off) with x as materialized (select id, v from t where v = 1) select * from x where id < 5
+columns QUERY PLAN:25:-1:-1:0
+row CTE Scan on x
+row   Filter: (id < 5)
+row   CTE x
+row     ->  Seq Scan on t
+row           Filter: (v = 1)
+done EXPLAIN
+ready I
+> explain (costs off, verbose) with x as materialized (select id, v from t) select * from x a join x b on a.id = b.v
+columns QUERY PLAN:25:-1:-1:0
+row Hash Join
+row   Output: a.id, a.v, b.id, b.v
+row   Hash Cond: (a.id = b.v)
+row   CTE x
+row     ->  Seq Scan on public.t
+row           Output: t.id, t.v
+row   ->  CTE Scan on x a
+row         Output: a.id, a.v
+row   ->  Hash
+row         Output: b.id, b.v
+row         ->  CTE Scan on x b
+row               Output: b.id, b.v
+done EXPLAIN
+ready I
+> explain (costs off) with x as (select id from t), y as materialized (select count(*) as n from x) select (select n from y), max(id) from x
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   CTE x
+row     ->  Seq Scan on t
+row   CTE y
+row     ->  Aggregate
+row           ->  CTE Scan on x x_1
+row   InitPlan 3
+row     ->  CTE Scan on y
+row   ->  CTE Scan on x
+done EXPLAIN
+ready I
+> explain (costs off) with recursive x(n) as (select 1 union all select n + 1 from x where n < 5) select * from x
+columns QUERY PLAN:25:-1:-1:0
+row CTE Scan on x
+row   CTE x
+row     ->  Recursive Union
+row           ->  Result
+row           ->  WorkTable Scan on x x_1
+row                 Filter: (n < 5)
+done EXPLAIN
+ready I
+> explain (costs off, verbose) with recursive x(n) as (select 1 union select n + 1 from x where n < 5) select n from x w where n > 2
+columns QUERY PLAN:25:-1:-1:0
+row CTE Scan on x w
+row   Output: w.n
+row   Filter: (w.n > 2)
+row   CTE x
+row     ->  Recursive Union
+row           ->  Result
+row                 Output: 1
+row           ->  WorkTable Scan on x
+row                 Output: (x.n + 1)
+row                 Filter: (x.n < 5)
+done EXPLAIN
+ready I
+> explain (analyze, costs off, timing off, summary off) with recursive x(n) as (select 1 union all select n + 1 from x where n < 5) select * from x
+columns QUERY PLAN:25:-1:-1:0
+row CTE Scan on x (actual rows=5 loops=1)
+row   CTE x
+row     ->  Recursive Union (actual rows=5 loops=1)
+row           ->  Result (actual rows=1 loops=1)
+row           ->  WorkTable Scan on x x_1 (actual rows=1 loops=5)
+row                 Filter: (n < 5)
+row                 Rows Removed by Filter: 0
+done EXPLAIN
+ready I
+> explain (analyze, costs off, timing off, summary off) with recursive x(n) as (select 1 union select (n + 1) % 3 from x) select * from x where n <> 1
+columns QUERY PLAN:25:-1:-1:0
+row CTE Scan on x (actual rows=2 loops=1)
+row   Filter: (n <> 1)
+row   Rows Removed by Filter: 1
+row   CTE x
+row     ->  Recursive Union (actual rows=3 loops=1)
+row           ->  Result (actual rows=1 loops=1)
+row           ->  WorkTable Scan on x x_1 (actual rows=1 loops=3)
+done EXPLAIN
+ready I
+> explain (costs off, format json) with recursive x(n) as (select 1 union all select n + 1 from x where n < 5) select * from x
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a2022435445205363616e222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a20202020202022435445204e616d65223a202278222c0a20202020202022416c696173223a202278222c0a20202020202022506c616e73223a205b0a20202020202020207b0a20202020202020202020224e6f64652054797065223a202252656375727369766520556e696f6e222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a2022496e6974506c616e222c0a2020202020202020202022537562706c616e204e616d65223a20224354452078222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a2020202020202020202022506c616e73223a205b0a2020202020202020202020207b0a2020202020202020202020202020224e6f64652054797065223a2022526573756c74222c0a202020202020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a202020202020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a2020202020202020202020202020224173796e632043617061626c65223a2066616c73650a2020202020202020202020207d2c0a2020202020202020202020207b0a2020202020202020202020202020224e6f64652054797065223a2022576f726b5461626c65205363616e222c0a202020202020202020202020202022506172656e742052656c6174696f6e73686970223a2022496e6e6572222c0a202020202020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a2020202020202020202020202020224173796e632043617061626c65223a2066616c73652c0a202020202020202020202020202022435445204e616d65223a202278222c0a202020202020202020202020202022416c696173223a2022785f31222c0a20202020202020202020202020202246696c746572223a2022286e203c203529220a2020202020202020202020207d0a202020202020202020205d0a20202020202020207d0a2020202020205d0a202020207d0a20207d0a5d
+done EXPLAIN
+ready I
+> explain (costs off) with x as materialized (select v from t) select (select max(v) from x), (select min(v) from x)
+columns QUERY PLAN:25:-1:-1:0
+row Result
+row   CTE x
+row     ->  Seq Scan on t
+row   InitPlan 2
+row     ->  Aggregate
+row           ->  CTE Scan on x
+row   InitPlan 3
+row     ->  Aggregate
+row           ->  CTE Scan on x x_1
+done EXPLAIN
+ready I
+> explain (costs off) with x as materialized (select v from t) select count(*) from x
+columns QUERY PLAN:25:-1:-1:0
+row Aggregate
+row   CTE x
+row     ->  Seq Scan on t
+row   ->  CTE Scan on x
+done EXPLAIN
+ready I
+> explain (costs off) select id, row_number() over (partition by v order by s) from t
+columns QUERY PLAN:25:-1:-1:0
+row WindowAgg
+row   ->  Sort
+row         Sort Key: v, s
+row         ->  Seq Scan on t
+done EXPLAIN
+ready I
+> explain (costs off, verbose) select v, sum(v) over (order by v) + 1, lag(v, 2) over (order by v), count(*) filter (where v > 3) over () from t
+columns QUERY PLAN:25:-1:-1:0
+row WindowAgg
+row   Output: v, ((sum(v) OVER (?)) + 1), (lag(v, 2) OVER (?)), count(*) FILTER (WHERE (v > 3)) OVER (?)
+row   ->  WindowAgg
+row         Output: v, sum(v) OVER (?), lag(v, 2) OVER (?)
+row         ->  Sort
+row               Output: v
+row               Sort Key: t.v
+row               ->  Seq Scan on public.t
+row                     Output: v
+done EXPLAIN
+ready I
+> explain (costs off, verbose) select ntile(4) over (order by v), first_value(s) over (order by v), nth_value(s, 2) over (order by v), rank() over (order by v), v from t
+columns QUERY PLAN:25:-1:-1:0
+row WindowAgg
+row   Output: ntile(4) OVER (?), first_value(s) OVER (?), nth_value(s, 2) OVER (?), rank() OVER (?), v
+row   ->  Sort
+row         Output: v, s
+row         Sort Key: t.v
+row         ->  Seq Scan on public.t
+row               Output: v, s
+done EXPLAIN
+ready I
+> explain (analyze, costs off, timing off, summary off) select id, sum(id) over () from t where v < 3
+columns QUERY PLAN:25:-1:-1:0
+row WindowAgg (actual rows=30 loops=1)
+row   ->  Seq Scan on t (actual rows=30 loops=1)
+row         Filter: (v < 3)
+row         Rows Removed by Filter: 50
+done EXPLAIN
+ready I
+> explain (costs off, format json) select dense_rank() over (order by v) from t limit 3
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a20224c696d6974222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a20202020202022506c616e73223a205b0a20202020202020207b0a20202020202020202020224e6f64652054797065223a202257696e646f77416767222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a2020202020202020202022506c616e73223a205b0a2020202020202020202020207b0a2020202020202020202020202020224e6f64652054797065223a2022536f7274222c0a202020202020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a202020202020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a2020202020202020202020202020224173796e632043617061626c65223a2066616c73652c0a202020202020202020202020202022536f7274204b6579223a205b2276225d2c0a202020202020202020202020202022506c616e73223a205b0a202020202020202020202020202020207b0a202020202020202020202020202020202020224e6f64652054797065223a2022536571205363616e222c0a20202020202020202020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a20202020202020202020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020202020202020202020202020224173796e632043617061626c65223a2066616c73652c0a2020202020202020202020202020202020202252656c6174696f6e204e616d65223a202274222c0a20202020202020202020202020202020202022416c696173223a202274220a202020202020202020202020202020207d0a20202020202020202020202020205d0a2020202020202020202020207d0a202020202020202020205d0a20202020202020207d0a2020202020205d0a202020207d0a20207d0a5d
+done EXPLAIN
+ready I

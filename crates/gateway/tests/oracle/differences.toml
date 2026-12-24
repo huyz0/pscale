@@ -93,15 +93,6 @@ why = '''not supported yet, and refused as such'''
 
 [[difference]]
 file = '''statements'''
-line = '''explain select 1'''
-ours = '''
-error | S ERROR | C 0A000 | M EXPLAIN is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
 line = '''vacuum'''
 ours = '''
 error | S ERROR | C 0A000 | M VACUUM is not supported

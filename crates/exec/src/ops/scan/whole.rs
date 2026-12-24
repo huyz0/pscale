@@ -1,12 +1,46 @@
-//! A scan by an index that finds so many rows that it reads the whole table instead.
+//! Where a scan reads the whole table though an index finds its rows: they are so many, or the table is
+//! so small.
 
-use super::{Access, Rows, Scan};
+use super::{Access, Rows, SCANNED, SURE, Scan};
 use crate::error::Result;
 use crate::expr::Expr;
 use crate::ops::{Context, OUT_ROWS, RowCursor};
 use crate::plan::range_tests;
+use crate::types::Datum;
 
 impl Scan {
+    /// The rows with the keys asked for, or all of a table that has few; whether by
+    /// the keys.
+    pub(super) fn asked(&self, cx: &Context<'_>) -> Result<(Rows, bool)> {
+        let (Some((index, only)), Some((keys, parts))) = (&self.index, &self.keys) else {
+            return Ok((self.begun(cx.source.scan(&self.table)?, false)?, false));
+        };
+        let keys = &keys.rows;
+        if keys.is_empty() {
+            return Ok((Rows::None, true));
+        }
+        if keys.len() > SURE {
+            let few = SCANNED * keys.len();
+            let mut all = cx.source.scan(&self.table)?;
+            all.expect(few);
+            for _ in 0..few {
+                if all.next_row()?.is_none() {
+                    return Ok((self.begun(cx.source.scan(&self.table)?, false)?, false));
+                }
+            }
+        }
+        let key = |k: &Vec<Datum>| parts.iter().map(|&p| k[p].clone()).collect();
+        let keys: Vec<Vec<Datum>> = keys.iter().map(key).collect();
+        let mut found = cx.source.probe(&self.table, index, &keys)?;
+        let covered = found.covers(&self.table, index, &self.wanted);
+        if *only {
+            return Ok((self.begun(found, false)?, true));
+        }
+        // Who asked for the keys tests them, whatever rows there are.
+        let (rows, broad) = self.unless_broad(found, covered, cx)?;
+        Ok((rows, !broad))
+    }
+
     /// The rows of `cursor`, which gave none yet, or those of the whole table if that is less work and
     /// more than a few are wanted; which of the two. It is never less work if the index has all that is
     /// read of the rows: they are not looked up then.

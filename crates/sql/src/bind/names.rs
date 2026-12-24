@@ -9,6 +9,8 @@ use crate::ir::ColId;
 pub struct Names {
     text: String,
     spans: Vec<[u32; 3]>,
+    /// The first columns of references to queries of a `WITH`, and what each query is called.
+    with: Vec<(ColId, String)>,
 }
 
 impl Default for Names {
@@ -17,6 +19,7 @@ impl Default for Names {
         Names {
             text: String::with_capacity(256),
             spans: Vec::with_capacity(16),
+            with: Vec::new(),
         }
     }
 }
@@ -31,12 +34,37 @@ impl Names {
         self.spans.push([start, len(rel), len(col)]);
     }
 
+    /// Gives the next column id the names of column `id`.
+    pub fn repeat(&mut self, id: ColId) {
+        let new = self.spans.len() as ColId;
+        if let Some(name) = self.common(id).map(str::to_string) {
+            self.with.push((new, name));
+        }
+        self.spans.push(self.spans[id as usize]);
+    }
+
+    /// Says that `id` is the first column of a reference to the query `name` of a `WITH`.
+    pub fn refer(&mut self, id: ColId, name: &str) {
+        self.with.push((id, name.to_string()));
+    }
+
+    /// The query of a `WITH` of which `id` is the first column of a reference.
+    pub fn common(&self, id: ColId) -> Option<&str> {
+        let found = self.with.iter().find(|(c, _)| *c == id);
+        found.map(|(_, name)| &**name)
+    }
+
     /// Renames column `id`.
     pub fn set(&mut self, id: ColId, rel: &str, col: &str) {
         let at = self.spans.len();
         self.push(rel, col);
         self.spans.swap_remove(id as usize);
         debug_assert!(at > id as usize);
+    }
+
+    /// The same, if there is such a column.
+    pub fn find(&self, id: ColId) -> Option<(&str, &str)> {
+        ((id as usize) < self.spans.len()).then(|| self.get(id))
     }
 
     /// Column `id`'s relation and column names.

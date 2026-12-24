@@ -16,6 +16,7 @@ use crate::types::{Datum, Field, SqlType, TypeKind};
 /// The suite's table definition.
 pub fn table() -> TableRef {
     TableRef {
+        alias: None,
         id: 1,
         name: "t".into(),
         columns: vec![

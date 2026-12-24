@@ -15,7 +15,7 @@ pub(crate) mod lower;
 mod lower_array;
 mod lower_window;
 mod nearest;
-mod operator;
+pub(crate) mod operator;
 mod order;
 mod paths;
 mod probes;
@@ -49,7 +49,9 @@ mod tests_window;
 use pscale_exec::expr::Expr as X;
 use pscale_exec::plan::{PhysicalPlan as P, Query};
 
+use crate::bind::names::Names;
 use crate::bind::{Bound, OutputColumn, Statement};
+use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, Expr, Rel};
 pub(crate) use sizes::{Sizes, tables};
@@ -264,15 +266,27 @@ fn beside_sets(stmt: &Statement, inits: &mut [Init]) -> std::collections::BTreeS
 
 /// Plans a bound statement it may consume; `next_col` is the first column id it does not use.
 pub(crate) fn plan_statement(
-    mut stmt: Statement,
+    stmt: Statement,
     next_col: ColId,
     by: (&Sizes, &PlanSettings),
 ) -> SqlResult<Query> {
+    plan_named(stmt, next_col, by, None)
+}
+
+/// [`plan_statement`], where tables get the aliases that `names` have for their columns.
+pub(crate) fn plan_named(
+    mut stmt: Statement,
+    next_col: ColId,
+    by: (&Sizes, &PlanSettings),
+    names: Option<&Names>,
+) -> SqlResult<Query> {
+    let written = |t: &TableDef, cols: &[ColId]| build::named_ref(t, cols, names);
     let mut inits = subquery::Inits::new(next_col);
     subquery::hoist(&mut stmt, &mut inits);
     let mut inits = inits.all;
     inits::prepare_all(&mut inits, source(&mut stmt), by)?;
     let mut b = build::Builder {
+        names,
         needed: prune::needed(&mut stmt, &mut inits),
         beside_sets: beside_sets(&stmt, &mut inits),
         ..build::Builder::default()
@@ -314,7 +328,7 @@ pub(crate) fn plan_statement(
             let built = b.rel(&source)?;
             let ids: Vec<ColId> = source.output().iter().map(|(id, _)| *id).collect();
             P::Insert {
-                table: build::table_ref(&table)?,
+                table: written(&table, &row)?,
                 columns: (0..table.columns.len()).collect(),
                 source: Box::new(reorder(built, &ids)?),
                 returning: returning(&ret, &row)?,
@@ -337,7 +351,7 @@ pub(crate) fn plan_statement(
                 .map(|(c, e)| Ok((*c, low.expr(e)?)))
                 .collect::<SqlResult<_>>()?;
             P::Update {
-                table: build::table_ref(&table)?,
+                table: written(&table, &cols)?,
                 assignments,
                 source: Box::new(reorder(built, &cols)?),
                 returning: returning(&ret, &row)?,
@@ -352,7 +366,7 @@ pub(crate) fn plan_statement(
         } => {
             let built = b.rel(&source)?;
             P::Delete {
-                table: build::table_ref(&table)?,
+                table: written(&table, &cols)?,
                 source: Box::new(reorder(built, &cols)?),
                 returning: returning(&ret, &cols)?,
             }

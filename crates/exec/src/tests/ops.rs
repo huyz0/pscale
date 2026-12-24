@@ -16,6 +16,7 @@ use crate::types::{Datum, Field, SqlType, float8_cmp};
 
 pub(super) fn table(schema: Vec<Field>) -> TableRef {
     TableRef {
+        alias: None,
         id: 7,
         name: "t".into(),
         columns: schema,

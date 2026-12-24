@@ -67,7 +67,7 @@ impl Nearest {
     }
 
     fn sort(&self, of: &Again, shared: Option<&Arc<Shared>>) -> Result<BoxedOp> {
-        let mut op = build_shared(&of.plan, &of.node, &self.budget, shared)?;
+        let mut op = build_shared(&of.plan, &of.node, &self.budget, (shared, None))?;
         op.bound(self.rows);
         Ok(op)
     }

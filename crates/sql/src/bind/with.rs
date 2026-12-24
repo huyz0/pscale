@@ -255,6 +255,9 @@ impl Binder<'_> {
             let id = self.new_col(alias, &name);
             cols.push(ScopeCol { name, id, ty: *ty });
         }
+        if let Some(first) = cols.first() {
+            self.names.refer(first.id, &r.relname);
+        }
         let rel = Rel::Common(Common {
             id,
             cols: cols.iter().map(|c| (c.id, c.ty)).collect(),

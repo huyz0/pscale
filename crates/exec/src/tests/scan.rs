@@ -18,6 +18,7 @@ const NULL: Option<i32> = None;
 
 fn table() -> Arc<TableRef> {
     Arc::new(TableRef {
+        alias: None,
         id: 1,
         name: "t".into(),
         columns: vec![

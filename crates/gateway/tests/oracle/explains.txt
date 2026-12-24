@@ -1,0 +1,151 @@
+# EXPLAIN. Where Postgres would choose another plan than pscale, a setting has it choose this one.
+create table t (id int primary key, v int, s varchar(20), f float8, d date)
+create table u (id int primary key, tid int, n text)
+insert into t select g, g % 10, 's' || g, g * 0.5, date '2020-01-01' + g from generate_series(1, 100) g
+insert into u select g, g % 100, 'n' || (g % 7) from generate_series(1, 200) g
+explain (costs off) select * from t
+explain (costs off) select * from only t as x where v = 3 order by d desc, s nulls first limit 5
+explain (costs off) select id, v + 1 from t where v = 3 or s is null or f <= 2.5 offset 3
+explain (costs off) select v, count(*), sum(f), max(s) from t group by v
+explain (costs off) select v, d, count(f) filter (where f > 1) from t group by v, d having v > 2 and max(id) = 3
+explain (costs off) select count(*) from t where s like 'a%' and f is not null
+explain (costs off) select distinct v from t
+explain (costs off) select 1
+explain (costs off) select * from t where false
+explain (costs off) select * from generate_series(1, 10) g where g > 3
+explain (costs off) select * from generate_series(1, 10) as x (y)
+explain (costs off) select unnest(array[1, 2])
+explain (costs off) values (1), (2)
+explain (costs off) insert into u values (9001, 2, 'x')
+explain (costs off) insert into u values (9001, 2, 'x'), (9002, 2, 'y') returning id
+explain (costs off) insert into u select id + 9000, v, s from t
+explain (costs off) update t set v = v + 1 where v = 3
+explain (costs off) delete from t as x where x.v = 3 returning *
+explain (costs off) select * from t where v = (select max(tid) from u)
+explain (costs off) select * from t where s = any (array['a', 'b']) or v in (1, 2, 3)
+explain (costs off) select * from t where case when v = 1 then true else f > 2 end
+explain (costs off) select * from t where coalesce(v, 3) = 3 and upper(s) = 'A' and d < date '2020-02-03'
+explain (costs off) select * from t where (v is distinct from 3) and d + 1 > '2020-01-01' and -v < -3
+explain (costs off) select * from t where d between '2020-01-01' and '2020-02-01' and s::text || 'x' = 'yx'
+explain (costs off) select * from "t" "T x" where "T x".v = 3
+set enable_seqscan = off
+explain (costs off) select * from t where id = 3
+explain (costs off) select * from t where id = 3 and v = 2
+set enable_bitmapscan = off
+explain (costs off) select * from t where id > 3 and id <= 9 and v = 2
+explain (costs off) select * from t where id > 3 order by id
+explain (costs off) select * from t where id > 3 order by id desc
+explain (costs off) update t set v = 1 where id = 3
+reset enable_seqscan
+reset enable_bitmapscan
+# What each node did.
+explain (costs off, analyze, timing off, summary off) select * from t where v = 3
+explain (costs off, analyze, timing off, summary off) select * from t limit 5
+explain (costs off, analyze, timing off, summary off) select * from t where v = 77
+explain (costs off, analyze, timing off, summary off) insert into u select id + 9000, v, s from t
+explain (costs off, analyze, timing off, summary off) insert into u values (1, 2, 'x')
+select count(*) from u
+begin
+set local enable_bitmapscan = off
+set local enable_seqscan = off
+explain (costs off, analyze, timing off, summary off) delete from u where id > 9000
+select count(*) from u
+rollback
+select count(*) from u
+begin read only
+explain (costs off) delete from u
+explain (costs off, analyze, timing off, summary off) delete from u
+rollback
+# Its formats.
+explain (costs off, format json) select * from t where v = 3 order by s, d
+explain (costs off, format yaml) select * from t where v = 3 and s = 'a"b' order by s
+explain (costs off, format xml) select * from t where v < 3 and s = 'a&b' order by s
+explain (costs off, format json, analyze, timing off, summary off) select id from t where v = 3
+explain (costs off, format yaml, analyze, timing off, summary off) delete from t where v = 3
+explain (costs off, format xml, analyze, timing off, summary off) delete from t where v = 4
+explain (costs off, format text) select 1
+# EXECUTE and cursors.
+prepare p (int) as select * from t where v = $1
+prepare q as insert into u values (9001, 2, 'x')
+explain (costs off) execute q
+explain (costs off) execute p
+explain (costs off) execute p ('x')
+explain (costs off) execute nope (1)
+explain (costs off) declare c cursor for select * from t where v = 1
+fetch c
+explain (costs off, generic_plan) select * from t where v = $1
+explain (costs off, generic_plan) select * from t where v = $1 and s = $2 and d > $3
+explain (costs off) select * from t where v = $1
+# Options.
+explain (settings, costs off) select 1
+set enable_seqscan = off
+set work_mem = '5MB'
+explain (settings, costs off) select 1
+explain (settings, costs off, format json) select 1
+reset enable_seqscan
+reset work_mem
+explain (costs false, verbose no) select 1
+explain (costs 0, verbose 0) select 1
+explain (costs off, costs on, costs off) select 1
+explain (costs off, buffers) select 1
+explain (costs off, analyze off) select 1
+explain (foo) select 1
+explain (format) select 1
+explain (format foo) select 1
+explain (costs maybe) select 1
+explain (timing) select 1
+explain (wal) select 1
+explain (serialize) select 1
+explain (serialize text) select 1
+explain (serialize foo, analyze) select 1
+explain (analyze, generic_plan) select 1
+explain (costs off) select nope from t
+explain (costs off) select * from nope
+explain (costs off) select 1 +
+explain (costs off)
+explain
+explain vacuum
+explain explain select 1
+explain (costs off) select id, v from t where v = 1 union all select id, tid from u
+explain (costs off) select id, v from t union select id, tid from u where tid > 3
+explain (costs off, verbose) select id from t union all select tid from u where id = 3 union all select v from t
+explain (costs off) select v from t union all select tid from u order by 1
+explain (costs off, format json) select id from t union all select tid from u
+explain (costs off, format text) select count(*) from (select v from t union all select tid from u) x where v > 3
+explain (costs off, verbose) insert into t select id + 1000, v from t where v = 2
+explain (costs off) select * from t where v > (select max(v) from t) and f < (select min(f) from t)
+explain (costs off, verbose) values (1), (2) union all values (3), (4)
+/* a comment */ explain (costs off) select * from t where id = 1
+explain /* a ( comment */ (costs off /* ) */) /* ( */ select nope from t
+explain -- all\n verbose -- of it\n select nope from t
+\parse e explain (costs off) select * from t where id = $1 and v < $2
+\describe s e
+\bind - e ['3' '7']
+\execute - 0
+\parse a explain (analyze, costs off, timing off, summary off) insert into u (id, tid) values ($1, $2)
+\describe s a
+\bind - a ['100001' '7']
+\execute - 0
+\parse g explain (costs off, generic_plan) select * from t where id = $1
+\bind - g ['3']
+\execute - 0
+\parse n explain select nope from t where id = $1
+\sync
+select tid from u where id = 100001
+delete from u where id = 100001
+explain (costs off) with x as (select id, v from t where v = 1) select * from x where v < 5
+explain (costs off) with x as materialized (select id, v from t where v = 1) select * from x where id < 5
+explain (costs off, verbose) with x as materialized (select id, v from t) select * from x a join x b on a.id = b.v
+explain (costs off) with x as (select id from t), y as materialized (select count(*) as n from x) select (select n from y), max(id) from x
+explain (costs off) with recursive x(n) as (select 1 union all select n + 1 from x where n < 5) select * from x
+explain (costs off, verbose) with recursive x(n) as (select 1 union select n + 1 from x where n < 5) select n from x w where n > 2
+explain (analyze, costs off, timing off, summary off) with recursive x(n) as (select 1 union all select n + 1 from x where n < 5) select * from x
+explain (analyze, costs off, timing off, summary off) with recursive x(n) as (select 1 union select (n + 1) % 3 from x) select * from x where n <> 1
+explain (costs off, format json) with recursive x(n) as (select 1 union all select n + 1 from x where n < 5) select * from x
+explain (costs off) with x as materialized (select v from t) select (select max(v) from x), (select min(v) from x)
+explain (costs off) with x as materialized (select v from t) select count(*) from x
+explain (costs off) select id, row_number() over (partition by v order by s) from t
+explain (costs off, verbose) select v, sum(v) over (order by v) + 1, lag(v, 2) over (order by v), count(*) filter (where v > 3) over () from t
+explain (costs off, verbose) select ntile(4) over (order by v), first_value(s) over (order by v), nth_value(s, 2) over (order by v), rank() over (order by v), v from t
+explain (analyze, costs off, timing off, summary off) select id, sum(id) over () from t where v < 3
+explain (costs off, format json) select dense_rank() over (order by v) from t limit 3

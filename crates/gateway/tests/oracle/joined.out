@@ -1,0 +1,127 @@
+> create table a (x int, y text, z int)
+done CREATE TABLE
+ready I
+> create table "B b" (x int, "Y" text)
+done CREATE TABLE
+ready I
+> insert into a select g, 'a' || g, g % 3 from generate_series(1, 5000) g
+done INSERT 0 5000
+ready I
+> insert into "B b" select g, 'b' || g from generate_series(6, 20) g
+done INSERT 0 15
+ready I
+> set enable_mergejoin = off
+done SET
+ready I
+> set enable_nestloop = off
+done SET
+ready I
+> explain (costs off) select a.y, b."Y" from a left join "B b" b on a.x = b.x
+columns QUERY PLAN:25:-1:-1:0
+row Hash Left Join
+row   Hash Cond: (a.x = b.x)
+row   ->  Seq Scan on a
+row   ->  Hash
+row         ->  Seq Scan on "B b" b
+done EXPLAIN
+ready I
+> explain (costs off) select a.y, b."Y" from a left join "B b" b on a.x = b.x and a.y = b."Y" and a.z < b.x
+columns QUERY PLAN:25:-1:-1:0
+row Hash Left Join
+row   Hash Cond: ((a.x = b.x) AND (a.y = b."Y"))
+row   Join Filter: (a.z < b.x)
+row   ->  Seq Scan on a
+row   ->  Hash
+row         ->  Seq Scan on "B b" b
+done EXPLAIN
+ready I
+> explain (costs off) select * from a where not exists (select from "B b" where a.x = "B b".x and a.z > "B b".x)
+columns QUERY PLAN:25:-1:-1:0
+row Hash Anti Join
+row   Hash Cond: (a.x = "B b".x)
+row   Join Filter: (a.z > "B b".x)
+row   ->  Seq Scan on a
+row   ->  Hash
+row         ->  Seq Scan on "B b"
+done EXPLAIN
+ready I
+> explain (costs off, verbose) select * from a left join "B b" on a.x = "B b".x
+columns QUERY PLAN:25:-1:-1:0
+row Hash Left Join
+row   Output: a.x, a.y, a.z, "B b".x, "B b"."Y"
+row   Hash Cond: (a.x = "B b".x)
+row   ->  Seq Scan on public.a
+row         Output: a.x, a.y, a.z
+row   ->  Hash
+row         Output: "B b".x, "B b"."Y"
+row         ->  Seq Scan on public."B b"
+row               Output: "B b".x, "B b"."Y"
+done EXPLAIN
+ready I
+> explain (costs off, verbose) select a.x + 1 as p, upper(a.y), a.y, a.z from a left join "B b" on a.x = "B b".x order by a.y desc
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Output: ((a.x + 1)), (upper(a.y)), a.y, a.z
+row   Sort Key: a.y DESC
+row   ->  Hash Left Join
+row         Output: (a.x + 1), upper(a.y), a.y, a.z
+row         Hash Cond: (a.x = "B b".x)
+row         ->  Seq Scan on public.a
+row               Output: a.x, a.y, a.z
+row         ->  Hash
+row               Output: "B b".x
+row               ->  Seq Scan on public."B b"
+row                     Output: "B b".x
+done EXPLAIN
+ready I
+> explain (costs off, verbose) select x, y || 'z', x + z from a where x > 3
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on public.a
+row   Output: x, (y || 'z'::text), (x + z)
+row   Filter: (a.x > 3)
+done EXPLAIN
+ready I
+> explain (costs off, verbose) select x, y, z from a order by z
+columns QUERY PLAN:25:-1:-1:0
+row Sort
+row   Output: x, y, z
+row   Sort Key: a.z
+row   ->  Seq Scan on public.a
+row         Output: x, y, z
+done EXPLAIN
+ready I
+> explain (costs off, format json) select a.y from a left join "B b" b on a.x = b.x
+columns QUERY PLAN:114:-1:-1:0
+row \x5b0a20207b0a2020202022506c616e223a207b0a202020202020224e6f64652054797065223a202248617368204a6f696e222c0a20202020202022506172616c6c656c204177617265223a2066616c73652c0a202020202020224173796e632043617061626c65223a2066616c73652c0a202020202020224a6f696e2054797065223a20224c656674222c0a20202020202022496e6e657220556e69717565223a2066616c73652c0a202020202020224861736820436f6e64223a202228612e78203d20622e7829222c0a20202020202022506c616e73223a205b0a20202020202020207b0a20202020202020202020224e6f64652054797065223a2022536571205363616e222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a202020202020202020202252656c6174696f6e204e616d65223a202261222c0a2020202020202020202022416c696173223a202261220a20202020202020207d2c0a20202020202020207b0a20202020202020202020224e6f64652054797065223a202248617368222c0a2020202020202020202022506172656e742052656c6174696f6e73686970223a2022496e6e6572222c0a2020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a20202020202020202020224173796e632043617061626c65223a2066616c73652c0a2020202020202020202022506c616e73223a205b0a2020202020202020202020207b0a2020202020202020202020202020224e6f64652054797065223a2022536571205363616e222c0a202020202020202020202020202022506172656e742052656c6174696f6e73686970223a20224f75746572222c0a202020202020202020202020202022506172616c6c656c204177617265223a2066616c73652c0a2020202020202020202020202020224173796e632043617061626c65223a2066616c73652c0a20202020202020202020202020202252656c6174696f6e204e616d65223a2022422062222c0a202020202020202020202020202022416c696173223a202262220a2020202020202020202020207d0a202020202020202020205d0a20202020202020207d0a2020202020205d0a202020207d0a20207d0a5d
+done EXPLAIN
+ready I
+> reset enable_nestloop
+done RESET
+ready I
+> explain (costs off) select * from a left join "B b" b on a.x < b.x
+columns QUERY PLAN:25:-1:-1:0
+row Nested Loop Left Join
+row   Join Filter: (a.x < b.x)
+row   ->  Seq Scan on a
+row   ->  Materialize
+row         ->  Seq Scan on "B b" b
+done EXPLAIN
+ready I
+> explain (costs off) select (select max(x) from "B b"), (select 3), x from a where x > (select 4)
+columns QUERY PLAN:25:-1:-1:0
+row Seq Scan on a
+row   Filter: (x > (InitPlan 3).col1)
+row   InitPlan 1
+row     ->  Aggregate
+row           ->  Seq Scan on "B b"
+row   InitPlan 2
+row     ->  Result
+row   InitPlan 3
+row     ->  Result
+done EXPLAIN
+ready I
+> explain (costs off, format yaml) select * from a where x > (select 4)
+columns QUERY PLAN:25:-1:-1:0
+row \x2d20506c616e3a200a202020204e6f646520547970653a2022536571205363616e220a20202020506172616c6c656c2041776172653a2066616c73650a202020204173796e632043617061626c653a2066616c73650a2020202052656c6174696f6e204e616d653a202261220a20202020416c6961733a202261220a2020202046696c7465723a20222878203e2028496e6974506c616e2031292e636f6c3129220a20202020506c616e733a200a2020202020202d204e6f646520547970653a2022526573756c74220a2020202020202020506172656e742052656c6174696f6e736869703a2022496e6974506c616e220a2020202020202020537562706c616e204e616d653a2022496e6974506c616e2031220a2020202020202020506172616c6c656c2041776172653a2066616c73650a20202020202020204173796e632043617061626c653a2066616c7365
+done EXPLAIN
+ready I

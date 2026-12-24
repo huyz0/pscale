@@ -6,6 +6,7 @@ use pscale_exec::plan::{IndexRef, JoinKind as XJoin, PhysicalPlan as P, SetCall,
 use pscale_exec::types::Field;
 
 use super::lower::{Lowerer, agg_func, ty};
+use crate::bind::names::Names;
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, JoinKind, Rel};
@@ -19,6 +20,7 @@ pub(crate) struct Built {
 /// The executor's reference to a table.
 pub fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
     Ok(TableRef {
+        alias: None,
         id: u64::from(t.id),
         name: t.name.clone(),
         columns: t
@@ -30,9 +32,24 @@ pub fn table_ref(t: &TableDef) -> SqlResult<TableRef> {
     })
 }
 
+/// [`table_ref`] with the alias by which `names` have its columns `cols`.
+pub(super) fn named_ref(
+    t: &TableDef,
+    cols: &[ColId],
+    names: Option<&Names>,
+) -> SqlResult<TableRef> {
+    let alias = names.zip(cols.first()).map(|(n, c)| n.get(*c).0);
+    Ok(TableRef {
+        alias: alias.filter(|a| *a != t.name).map(str::to_string),
+        ..table_ref(t)?
+    })
+}
+
 /// Builds plans.
 #[derive(Default)]
-pub(crate) struct Builder {
+pub(crate) struct Builder<'a> {
+    /// The names of columns, for `EXPLAIN`.
+    pub names: Option<&'a Names>,
     /// The indexes of every table scanned.
     pub indexes: super::paths::Indexes,
     /// Their search indexes.
@@ -66,7 +83,7 @@ pub(super) fn name(id: ColId) -> String {
     s
 }
 
-impl Builder {
+impl Builder<'_> {
     /// Builds `rel`.
     pub(crate) fn rel(&mut self, rel: &Rel) -> SqlResult<Built> {
         Ok(match rel {
@@ -194,10 +211,16 @@ impl Builder {
                 let read = c.cols.iter().zip(&c.from);
                 let read = read.filter(|(_, from)| self.reads(**from));
                 let cols: Vec<_> = read.map(|(c, _)| *c).collect();
+                let first = self.names.zip(c.cols.first());
                 Built {
                     plan: P::Common {
                         index: c.id as usize,
                         schema: super::inits::fields(&cols)?,
+                        called: first.map(|(names, (id, _))| {
+                            let alias = names.get(*id).0.to_string();
+                            let name = names.common(*id).unwrap_or(&alias).to_string();
+                            Box::new([name, alias])
+                        }),
                     },
                     layout: cols.iter().map(|(id, _)| *id).collect(),
                 }
@@ -371,7 +394,7 @@ impl Builder {
         Ok(Built {
             layout: projection.iter().map(|&i| cols[i]).collect(),
             plan: P::SeqScan {
-                table: table_ref(table)?,
+                table: named_ref(table, cols, self.names)?,
                 projection,
                 filter,
             },

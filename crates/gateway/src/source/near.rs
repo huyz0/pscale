@@ -265,6 +265,7 @@ mod tests {
     #[test]
     fn a_key_is_as_long_as_its_columns_may_be() {
         let table = |kinds: &[TypeKind]| TableRef {
+            alias: None,
             id: 1,
             name: "t".into(),
             columns: kinds

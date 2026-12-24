@@ -78,7 +78,7 @@ fn check_init_refs(e: &Expr, given: &[Given]) -> Result<()> {
 }
 
 fn check_plan_inits(p: &PhysicalPlan, given: &[Given]) -> Result<()> {
-    if let PhysicalPlan::Common { index, schema } = p
+    if let PhysicalPlan::Common { index, schema, .. } = p
         && !matches!(given.get(*index), Some(Given::Rows(s)) if alike(s, schema))
     {
         return Err(mismatch(format!(

@@ -327,6 +327,10 @@ impl Session {
                     let given = plan.map(|plan| Text::Prepared(plan, &p.params));
                     Box::pin(self.declare(d, given)).await?
                 }
+                Kind::Explained(e, query) => {
+                    let given = query.kind().plan().map(|plan| (plan, &p.params));
+                    Box::pin(self.explain(e, given)).await?
+                }
             };
             p.rows = Some(rows);
         } else if self.block.outdated {

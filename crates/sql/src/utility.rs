@@ -8,6 +8,7 @@ mod copy;
 mod cursor;
 mod default;
 mod define;
+mod explain;
 mod index;
 mod sequence;
 mod storage;
@@ -26,6 +27,7 @@ pub use define::{
     CreateTable, KeyDef, NameCheck, NewCheck, NewSequence, NewTable, TableName, is_system_column,
     on_system_column,
 };
+pub use explain::{Explain, Explained};
 pub use index::{CreateIndex, Drop, key_type};
 pub use sequence::{AlterSequence, CreateSequence, OwnedBy, SequenceChange, SequenceOptions};
 
@@ -153,6 +155,8 @@ pub enum Utility {
     Prepare(Box<Prepare>),
     /// `EXECUTE`.
     Execute(Box<Execute>),
+    /// `EXPLAIN`.
+    Explain(Box<Explain>),
     /// `DEALLOCATE` of one statement.
     Deallocate(String),
     /// `CREATE EXTENSION vector`, which every database has already.
@@ -202,6 +206,7 @@ impl Utility {
             Utility::Prepare(_) => "PREPARE",
             // It answers as what it runs.
             Utility::Execute(_) => "EXECUTE",
+            Utility::Explain(_) => "EXPLAIN",
             Utility::Deallocate(_) => "DEALLOCATE",
             Utility::CreateExtension => "CREATE EXTENSION",
             Utility::CreateDatabase { .. } => "CREATE DATABASE",
@@ -258,6 +263,9 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         }
         N::ExecuteStmt(e) => {
             Utility::Execute(Box::new(cursor::execute(sql, text_of(sql, raw), e)?))
+        }
+        N::ExplainStmt(e) => {
+            Utility::Explain(Box::new(explain::explain(sql, text_of(sql, raw), e)?))
         }
         N::CreateStmt(c) => Utility::CreateTable(Box::new(define::create_table(c, sql)?)),
         N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),

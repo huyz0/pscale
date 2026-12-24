@@ -98,3 +98,4 @@ crates/node/tests/nearest_opens.rs  waits by Instant for indexes that a running 
 crates/node/tests/nearest_stops.rs  waits by Instant for indexes that a running node builds
 crates/node/tests/support/searching.rs  waits by Instant for indexes that a running node builds
 crates/text/src/vector/build.rs  the key of the table that finds equal words: a fixed one lets a client choose words that all meet in one place; only speed depends on it, no value does
+crates/gateway/src/explain/clock.rs  the times that EXPLAIN ANALYZE prints, by Instant; nothing is decided by them

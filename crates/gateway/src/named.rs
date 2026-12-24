@@ -112,7 +112,7 @@ impl Session {
     }
 
     /// Statement `name`, prepared again if it was prepared at another node.
-    async fn named(&mut self, name: &str) -> Result<Statement> {
+    pub(crate) async fn named(&mut self, name: &str) -> Result<Statement> {
         let (sql, types) = match self.statements.all.get(name) {
             None => return Err(missing(name).into()),
             Some(Entry::Here(s)) => return Ok(s.clone()),
@@ -135,7 +135,7 @@ impl Session {
     }
 
     /// `EvaluateParams`.
-    async fn values(&mut self, e: &Execute, plan: &Mutex<Plan>) -> Result<Arc<[Datum]>> {
+    pub(crate) async fn values(&mut self, e: &Execute, plan: &Mutex<Plan>) -> Result<Arc<[Datum]>> {
         let types = {
             let plan = plan.lock().unwrap_or_else(PoisonError::into_inner);
             plan.prepared.params().to_vec()

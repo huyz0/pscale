@@ -114,7 +114,7 @@ impl Loop {
             index,
             step,
             node: check(&r.step)?,
-            op: build_shared(&r.start, &start, lazy.budget, lazy.shared)?,
+            op: build_shared(&r.start, &start, lazy.budget, (lazy.shared, lazy.watch))?,
             stepping: false,
             seen: seen.transpose()?,
             added: Work::default(),
@@ -185,6 +185,10 @@ impl Loop {
                     seen.keep_new(&mut self.batch, &cx)?;
                 }
                 if self.batch.rows() > 0 {
+                    if let (Some(w), InitValue::Recursion(r)) = (lazy.watch, &lazy.init[self.index])
+                    {
+                        w.gave(r, self.batch.rows());
+                    }
                     self.added.add(&self.batch, &self.held)?;
                     return Ok(true);
                 }
@@ -212,6 +216,7 @@ impl Loop {
             let with = Building {
                 budget: lazy.budget,
                 shared: lazy.shared,
+                watch: lazy.watch,
                 step: &self.step,
             };
             self.op = with.whole(&r.step, &self.node)?;

@@ -141,6 +141,7 @@ fn query_sql(c: &Case, kind: JoinKind) -> String {
 
 fn table_ref(id: u64, name: &str, schema: &[Field]) -> TableRef {
     TableRef {
+        alias: None,
         id,
         name: name.into(),
         columns: schema.to_vec(),

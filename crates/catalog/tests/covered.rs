@@ -143,6 +143,7 @@ fn case(r: &mut Entropy) -> Case {
     };
     let kinds: Vec<_> = (0..columns).map(|_| kind(r)).collect();
     let table = TableRef {
+        alias: None,
         id: 7,
         name: "t".into(),
         columns: kinds
@@ -249,6 +250,7 @@ fn a_damaged_entry_never_panics() {
 fn a_type_whose_keys_are_not_exact_covers_nothing() {
     let of = |kind| {
         let table = TableRef {
+            alias: None,
             id: 7,
             name: "t".into(),
             columns: vec![Field::new("c", SqlType::of(kind), true)],

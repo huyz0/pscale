@@ -48,6 +48,7 @@ impl Crew for Busy {
 /// `t(i int, g int)`, `i` counting its rows, and `u` with a few of them.
 fn tables(rows_of_t: i32) -> (Arc<MemSource>, TableRef, TableRef) {
     let named = |id, name: &str| TableRef {
+        alias: None,
         id,
         name: name.into(),
         columns: ["i", "g"]

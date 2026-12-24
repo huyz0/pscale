@@ -119,6 +119,7 @@ pub fn stepped_answer(
         session: None,
         budget: budget.clone(),
         interrupt: None,
+        watch: None,
         helpers,
     };
     let mut rows = Vec::new();

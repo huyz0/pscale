@@ -162,6 +162,7 @@ pub fn plan(s: &Select, input: PhysicalPlan, scope: &Scope<'_>) -> R<PhysicalPla
         aggs: calls,
     };
     let out = TableRef {
+        alias: None,
         id: u64::MAX,
         name: "#agg".into(),
         columns: plan.schema()?,

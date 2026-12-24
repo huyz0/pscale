@@ -30,7 +30,7 @@ pub(super) fn binary_op(name: &str) -> Option<BinaryOp> {
 }
 
 /// The function of the executor's table that an operator is.
-pub(super) fn function_of(row: &OpRow) -> Option<Func> {
+pub(crate) fn function_of(row: &OpRow) -> Option<Func> {
     // `pg_proc` names some functions twice: for the operator and for calls.
     Func::by_oid(match row.proc {
         207 => 1394,
@@ -50,6 +50,12 @@ pub(super) fn function_of(row: &OpRow) -> Option<Func> {
         1241 => 1239,
         oid => oid,
     })
+}
+
+/// The name of an operator that is `f`.
+pub(crate) fn op_name(f: Func) -> Option<&'static str> {
+    let is = |row: &&OpRow| function_of(row) == Some(f);
+    pg().operators.iter().find(is).map(|row| row.name)
 }
 
 pub(super) fn op_row(oid: Oid) -> SqlResult<&'static OpRow> {

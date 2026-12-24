@@ -17,7 +17,7 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - **Types:** `regclass`, `regtype`, `regproc` and the other names of objects, `oidvector`, `int2vector`, `xid`, `pg_node_tree`, `aclitem`; and the functions that tools call (`format_type`, `pg_get_indexdef`, `pg_table_is_visible`, ...).
 - **`COPY`** from and to the client, in text, CSV and binary, streamed; rows go in through the path of `INSERT`.
 - **Cursors:** `DECLARE`, `FETCH`, `MOVE`, `CLOSE`, `SCROLL`, `WITH HOLD`; also `PREPARE`, `EXECUTE` and `DEALLOCATE` in SQL, which tools use beside them.
-- **`EXPLAIN`** of the plan that runs, in text and JSON with Postgres's keys, `ANALYZE` with times and rows.
+- **`EXPLAIN`** of the plan that runs, in text, JSON, YAML and XML with Postgres's keys; `ANALYZE` with times and rows.
 - Not here: files and programs in `COPY` (they need a server's file system: refused as for a user without the privilege), statistics views (FR-O2), large objects, writes to system tables.
   Queries of tools that need SQL still missing wait for the parts that add it.
 

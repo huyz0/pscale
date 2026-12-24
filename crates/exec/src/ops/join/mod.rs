@@ -34,7 +34,7 @@ use self::build::Build;
 use self::few::Ahead;
 use super::crew::Shared;
 use super::prefix::first_failure;
-use super::{BoxedOp, Context, Known, Operator, Part, Wanted, hash};
+use super::{BoxedOp, Context, Known, Operator, Part, Told, Wanted, hash};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
 use crate::eval::eval;
@@ -97,6 +97,10 @@ pub struct Join {
     pending: Option<ExecError>,
     /// An error of a left row: raised once the rows before it are out.
     held: Option<ExecError>,
+    /// Pairs that the residual did not keep.
+    dropped: u64,
+    /// Whether it asked its left side for keys, or its right one.
+    asks: [bool; 2],
 }
 
 impl Join {
@@ -172,6 +176,8 @@ impl Join {
             sel: Vec::new(),
             pending: None,
             held: None,
+            dropped: 0,
+            asks: [false; 2],
         }
     }
 
@@ -299,6 +305,15 @@ fn key_columns(
 impl Operator for Join {
     fn schema(&self) -> &Arc<Schema> {
         &self.schema
+    }
+
+    fn told(&self) -> Told {
+        Told {
+            dropped: self.dropped,
+            by_key: self.left.told().by_key,
+            asks: self.asks,
+            ..Told::default()
+        }
     }
 
     fn rest(&mut self) {
@@ -434,6 +449,8 @@ impl Operator for Join {
 
     fn only(&mut self, keys: &Wanted) -> Result<()> {
         self.probing = false;
+        // These are asked for instead of its own.
+        self.asks[0] = false;
         self.pkeys.clear();
         (self.pending, self.held, self.ahead) = (None, None, None);
         self.left.only(&Wanted {

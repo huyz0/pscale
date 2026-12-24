@@ -1,5 +1,6 @@
 //! A node with files whose search indexes tests wait for.
 
+use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -47,7 +48,17 @@ pub fn config(data: &Path, store: Option<&MemStore>) -> Config {
     }
 }
 
+/// Waits until nobody has `dir`: a node that stopped may still end a merge.
+fn left(dir: &Path) {
+    let begun = Instant::now();
+    let held = || File::open(dir).is_ok_and(|d| d.try_lock().is_err());
+    while held() && begun.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 pub fn start_as(config: Config) -> (Node, Runtime) {
+    left(&config.data);
     let rt = runtime(Some(2)).unwrap();
     let node = rt.block_on(Node::start(config)).unwrap();
     (node, rt)

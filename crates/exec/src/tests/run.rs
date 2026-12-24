@@ -18,6 +18,7 @@ const ROWS: i64 = 3 * BATCH_ROWS as i64;
 
 fn table() -> TableRef {
     TableRef {
+        alias: None,
         id: 1,
         name: "t".into(),
         columns: vec![Field::new("a", SqlType::INT8, false)],
@@ -54,6 +55,7 @@ fn run(init: Vec<InitValue>, root: PhysicalPlan, params: &[Datum]) -> (Run, Sess
         budget: s.budget.clone(),
         interrupt: Some(Arc::clone(&s.interrupt)),
         helpers: None,
+        watch: None,
     };
     let r = Run::new(
         Arc::new(Ready::new(Query { init, root })),
@@ -224,6 +226,7 @@ fn an_interrupt_stops_an_operator_that_is_still_reading() {
             budget: MemoryBudget::new(1 << 30),
             interrupt: Some(Arc::clone(&interrupt)),
             helpers: None,
+            watch: None,
         };
         let source = Cancels {
             interrupt,
@@ -301,6 +304,7 @@ fn a_ready_plan_runs_again_and_again() {
         budget: MemoryBudget::new(1 << 20),
         interrupt: None,
         helpers: None,
+        watch: None,
     };
     let query = |root| {
         let init = vec![];
@@ -350,6 +354,7 @@ fn a_batch_too_large_for_the_budget_is_split() {
             budget: budget.clone(),
             interrupt: None,
             helpers: None,
+            watch: None,
         };
         let q = Arc::new(Ready::new(Query { init: vec![], root }));
         let mut r = Run::new(q, settings, Arc::new(MemSource::new())).unwrap();

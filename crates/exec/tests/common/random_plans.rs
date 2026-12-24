@@ -18,6 +18,7 @@ pub fn table(rng: &mut Rng, id: u64, name: &str, n: usize) -> (TableRef, Vec<Vec
         })
         .collect();
     let t = TableRef {
+        alias: None,
         id,
         name: name.into(),
         columns,

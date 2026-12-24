@@ -85,6 +85,7 @@ fn all_of(cursor: &mut dyn RowCursor, max: usize) -> Vec<Vec<u8>> {
 fn entries_give_the_rows_they_cover_whichever_way_they_are_read() {
     let field = |name: &str| Field::new(name, SqlType::INT4, false);
     let table = TableRef {
+        alias: None,
         id: 7,
         name: "t".into(),
         columns: ["id", "a", "b"].map(field).into(),
