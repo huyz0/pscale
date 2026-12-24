@@ -73,6 +73,15 @@ fn a_phrase_in_phrases_holds_only_what_it_asked_for() {
     assert_eq!(find(&deep, allowed(1 << 20, MANY)), Err("memory"));
     assert_eq!(find(&deep, allowed(MANY, MANY)), Ok(true));
     assert_eq!(find(&deep, allowed(MANY, 3)), Err("time"));
+    // On the right side it grows without being kept.
+    let places: Vec<_> = (1..=255).map(|n| n.to_string()).collect();
+    let few = vector(&format!("a:{} z:16383 b:16383", places.join(",")));
+    let right = format!("{}(a<16382>b){}", "(a|".repeat(200), ")".repeat(200));
+    let right = query(&format!("z<0>{right}"));
+    let grown = |watch| search::finds(Vector::new(&few), Query::new(&right), watch);
+    assert_eq!(grown(allowed(1 << 12, MANY)), Err("memory"));
+    assert_eq!(grown(allowed(MANY, 1)), Err("time"));
+    assert!(grown(allowed(1 << 20, MANY)).is_ok());
     // One after the other they need no more than two.
     let flat = query(&vec!["a:*"; 10_000].join("<0>"));
     assert_eq!(find(&flat, allowed(1 << 16, MANY)), Ok(true));
@@ -146,6 +155,9 @@ fn queries_of_many_words_can_be_stopped() {
     let read = query::read_with(english, &text, room, allowed(MANY, 9), out);
     assert_eq!(read.map(drop), Ok(()));
     let read = query::read_web(english, &text, room, allowed(MANY, 3), out);
+    assert_eq!(read.map(drop), time);
+    let words = vec!["a".repeat(60_000); 100].join("&");
+    let read = query::read_with(english, &words, room, allowed(MANY, 9), out);
     assert_eq!(read.map(drop), time);
     let long = "a".repeat(200_000);
     let read = query::read_plain(english, &long, false, room, allowed(MANY, 0), out);

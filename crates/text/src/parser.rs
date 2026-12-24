@@ -152,7 +152,8 @@ pub trait Watch {
     /// [`Room`] or a builder keeps. A few thousand are not asked for.
     fn hold(&mut self, bytes: usize) -> Result<(), Self::Stop>;
 
-    /// Asked about once in a millisecond, or more often.
+    /// Asked about once in a millisecond, or more often, but for sorting what
+    /// is held: some milliseconds for each MB.
     fn go_on(&mut self) -> Result<(), Self::Stop>;
 }
 

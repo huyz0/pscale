@@ -143,6 +143,7 @@ fn near<W: Watch>(
     let mut before: Vec<Taken<'_>> = vec![];
     steps.grow(&mut before, words.len())?;
     for word in words {
+        steps.take(1)?;
         let mut last = None;
         for n in vector.matching(*word) {
             let these = Taken::new(vector.places(n), Place::new(u32::from(LAST_PLACE)));
@@ -182,6 +183,7 @@ fn often<W: Watch>(
 ) -> Result<f32, W::Stop> {
     let mut rank = 0.0f32;
     for word in words {
+        steps.take(1)?;
         for n in vector.matching(*word) {
             let places = Taken::new(vector.places(n), Place::new(0));
             steps.take(1 + places.places.len())?;
@@ -288,6 +290,7 @@ impl Found {
         steps.grow(&mut found.starts, words.len() + 1)?;
         found.starts.push(0);
         for (number, word) in (0..).zip(&words) {
+            steps.take(1)?;
             for n in vector.matching(*word) {
                 let places = vector.places(n);
                 steps.take(1 + places.len())?;

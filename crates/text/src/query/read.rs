@@ -73,8 +73,8 @@ struct Morphed<'r, W> {
     room: &'r mut Room,
     watch: W,
     long: bool,
-    /// How many it has read.
-    words: usize,
+    /// How many words it has read since the watch was asked, long ones as more.
+    turns: usize,
 }
 
 /// After how many words, however short, the watch is asked.
@@ -92,8 +92,10 @@ impl<W: Watch> Words for Morphed<'_, W> {
         flags: u8,
         text: &str,
     ) -> Result<(), Failed<Self::Stop>> {
-        self.words += 1;
-        if self.words.is_multiple_of(WORDS) {
+        // The parser counts anew for each word.
+        self.turns += 1 + word.len() / 64;
+        if self.turns >= WORDS {
+            self.turns = 0;
             self.watch.go_on().map_err(Failed::Stopped)?;
         }
         let mut reader = self.configuration.read(word, self.room, &mut self.watch);
@@ -264,7 +266,7 @@ fn morphed<W: Watch>(
         room,
         watch,
         long: false,
-        words: 0,
+        turns: 0,
     }
 }
 

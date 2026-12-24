@@ -191,8 +191,13 @@ fn phrase<'a, W: Watch>(
                     break;
                 }
                 Some(Open::Right(operator, distance, left, mut before)) => {
-                    steps.give(own(&before));
-                    steps.take(before.places.len() + hit.places.len())?;
+                    // What comes of both sides, and the right one, beside the
+                    // left one that is held.
+                    let places = before.places.len() + hit.places.len();
+                    let more = own(hit) + places * size_of::<Stored>();
+                    steps.hold(more)?;
+                    steps.give(own(&before) + more);
+                    steps.take(places)?;
                     let or = operator == Operator::Or;
                     let none = if or {
                         left == Answer::No && answer == Answer::No
