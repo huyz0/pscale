@@ -61,6 +61,11 @@ impl Operator for Limit {
         self.input.rest();
     }
 
+    fn again(&mut self) -> bool {
+        self.counts = None;
+        self.input.again()
+    }
+
     fn fields(&mut self, column: usize, names: Vec<Expr>) {
         self.input.fields(column, names);
     }

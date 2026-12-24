@@ -443,6 +443,12 @@ impl Operator for Scan {
         Ok(())
     }
 
+    fn again(&mut self) -> bool {
+        (self.rows, self.reader, self.pending) = (Rows::None, None, None);
+        (self.keys, self.held, self.cut) = (None, None, None);
+        !self.copy
+    }
+
     fn expect(&mut self, rows: usize) {
         // Of a filtered scan nobody knows how many rows it takes.
         let passing = if self.filter.is_some() { 4 } else { 1 };

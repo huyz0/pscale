@@ -95,13 +95,11 @@ impl Binder<'_> {
 
     /// `INSERT`.
     pub(crate) fn insert(&mut self, s: &InsertStmt) -> SqlResult<Statement> {
-        if s.with_clause.is_some() {
-            return Err(SqlError::unsupported("WITH"));
-        }
+        self.scopes.push(super::Scope::default());
+        self.with_clause(s.with_clause.as_ref())?;
         if s.on_conflict_clause.is_some() {
             return Err(SqlError::unsupported("ON CONFLICT"));
         }
-        self.scopes.push(super::Scope::default());
         let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
         // What is inserted cannot read the table, which errors may name.
         let item = Self::table_item(&table, &ids, &alias, unaliased);
@@ -248,7 +246,7 @@ impl Binder<'_> {
         let out_ids: Vec<ColId> = (0..width)
             .map(|i| self.new_col("*INSERT*", &table.columns[i].name.clone()))
             .collect();
-        let source = match (rows, query) {
+        let mut source = match (rows, query) {
             (Some(rows), _) => {
                 let mut full_rows = Vec::with_capacity(rows.len());
                 // Read once, whatever rows want them.
@@ -328,7 +326,11 @@ impl Binder<'_> {
         // RETURNING sees the inserted row under the table's name.
         let item = Self::table_item(&table, &out_ids, &alias, unaliased);
         self.scope().items = vec![item];
-        let returning = self.returning(&s.returning_list)?;
+        let mut returning = self.returning(&s.returning_list)?;
+        self.with_over(
+            vec![&mut source],
+            returning.iter_mut().map(|(_, e)| e).collect(),
+        );
         self.scopes.pop();
         let check = self.checks(&table, &out_ids)?;
         Ok(Statement::Insert {

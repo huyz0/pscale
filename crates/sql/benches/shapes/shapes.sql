@@ -201,3 +201,14 @@ except_ints|SELECT many FROM facts EXCEPT SELECT half FROM facts
 except_uniq|SELECT uniq FROM facts EXCEPT SELECT id FROM facts WHERE id % 2 = 0
 except_all_ints|SELECT many FROM facts EXCEPT ALL SELECT half FROM facts
 except_small|SELECT id FROM small EXCEPT SELECT uniq FROM facts
+with_twice|WITH x AS (SELECT few, many, sum(id) AS s FROM facts GROUP BY few, many) SELECT count(*) FROM x p JOIN x q ON p.many = q.many AND p.few = q.few + 1
+with_kept|WITH x AS MATERIALIZED (SELECT id, many, price FROM facts) SELECT count(*), max(id), max(price) FROM x WHERE many < 25000
+with_once|WITH x AS (SELECT id, many, price FROM facts) SELECT count(*), max(id), max(price) FROM x WHERE many < 25000
+rec_count|WITH RECURSIVE x(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM x WHERE n < 100000) SELECT count(*), sum(n) FROM x
+rec_count_union|WITH RECURSIVE x(n) AS (SELECT 1 UNION SELECT n + 1 FROM x WHERE n < 100000) SELECT count(*), sum(n) FROM x
+rec_wide|WITH RECURSIVE x(n, d) AS (SELECT many, 0 FROM facts UNION ALL SELECT n / 2, d + 1 FROM x WHERE n > 0) SELECT d, count(*) FROM x GROUP BY d
+rec_distinct|WITH RECURSIVE x(n) AS (SELECT many FROM facts UNION SELECT n / 2 FROM x) SELECT count(*) FROM x
+rec_join_step|WITH RECURSIVE x(n, d) AS (SELECT id, 0 FROM small UNION ALL SELECT f.uniq, x.d + 1 FROM x JOIN facts f ON f.id = x.n WHERE x.d < 20) SELECT count(*), sum(n) FROM x
+rec_join_long|WITH RECURSIVE x(n, d) AS (SELECT 1::bigint, 0 UNION ALL SELECT f.id, x.d + 1 FROM x JOIN facts f ON f.uniq = x.n WHERE x.d < 100) SELECT count(*), sum(n) FROM x
+rec_dedup_step|WITH RECURSIVE x(n, d) AS (SELECT 1::bigint, 0 UNION ALL SELECT DISTINCT f.id, x.d + 1 FROM x JOIN facts f ON f.uniq = x.n WHERE x.d < 100) SELECT count(*), sum(n) FROM x
+rec_text|WITH RECURSIVE x(n, s) AS (SELECT id, code FROM strings UNION ALL SELECT n, substr(s, 2) FROM x WHERE length(s) > 1) SELECT count(*), max(s) FROM x

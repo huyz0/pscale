@@ -24,9 +24,10 @@ use crate::guc::{Gucs, follow};
 use crate::host::Lent;
 use crate::options::split_options;
 use crate::params;
+use crate::planning::planning;
 use crate::portal::{Bound, Kind, Part, Plan, Portal, Run, Simple, Statement, is_plain};
 use crate::rows::{Sender, fields};
-use crate::run::{Last, Text, planning};
+use crate::run::{Last, Text};
 use crate::service::{Open, Place, Shared, Tenure};
 use crate::stop::{Deadline, Stop};
 

@@ -26,4 +26,28 @@ select id from a union select id from b for update
 select id from a union select id from b order by n
 select id from a union select id from b order by id + 1
 select 1 as x union select 'a'
+with x as (select id, n from a where id < 5) select x.id, b.n from x join b on b.n = x.n order by 1, 2 limit 6
+with x as (select id, n from a) select p.id, q.id from x p join x q on q.id = p.id + 1 where p.id > 36 order by 1
+with x as materialized (select n, count(*) as c from a group by n) select * from x where c = (select max(c) from x) order by 1
+with x as (select n from a) select (select count(*) from x), (select sum(n) from x), (select count(*) from x where n = 3)
+with recursive w as (select id, n from a where id = 1 union all select a.id, a.n from w join a on a.id = w.id * 2) select * from w
+with recursive w as (select id, n, 0 as d from a where id = 1 union all select a.id, a.n, d + 1 from w join a on a.n = w.n + 1 where d < 3) select d, count(*), sum(id) from w group by d order by d
+with recursive w(id) as (select 1 union select a.id from w join a on a.n = w.id % 7) select count(*), min(id), max(id) from w
+with recursive w(id) as (select 1 union select b.id::int from w join b on b.t = 'a' || w.id % 4 and b.id > w.id where w.id < 58) select count(*), max(id) from w
+with recursive c(i) as (select 1 union all select i + 1 from c where i < 5000) select count(*), sum(i) from c
+with recursive c(i) as (select 1 union all select i + 1 from c) select i from c limit 3
+with recursive c(i) as (select 1 union all select i + 1 from c) select i from c limit 2 offset 9000
+with recursive c(i) as (select 1 union all select i + 1 + 0 / (3 - i) from c where i < 9) select i from c
+with x as (select id + 400 as id, n from a where id = 2) insert into b (id, n) select id, n from x returning id, n, (select count(*) from x)
+with x as (select max(id) as m from b) update b set n = -5 where id = (select m from x) returning id, n
+with recursive x(id) as (select 400 union all select id + 1 from x where id < 402) delete from b where id in (select id from x) returning id, n
+with x as (select 1 as v) insert into a values ((select v from x), 0, 'dup')
+with x as (select id from a where id = 3) select a.id, a.t from a where a.id in (select id from x)
+with x as (select random() as r) select p.r = q.r as same from x p, x q
+with x as (select 1000 + (random() * 1000)::int as id) insert into b (id, n) select id, 7 from x returning id = (select id from x) as same
+with x as (select 3000 + (random() * 1000)::int as id) insert into b (id, n) values ((select id from x), 7) returning id = (select id from x) as same
+with x as (select (random() * 1e9)::int as r) update b set n = (select r from x) where id >= 1000 returning n = (select r from x) as same
+with x as (select random() as r) delete from b where id >= 1000 and (select r from x) >= 0 returning (select r from x) = (select r from x) as same
+with x as (select id from later), later as (select 1 as id) select * from x
+with recursive x(i, j) as (select 1, 2 union all select i from x) select * from x
 drop table a, b

@@ -19,6 +19,7 @@ mod ordered;
 mod parts;
 mod pick;
 mod reserve;
+mod seen;
 mod single;
 mod spans;
 mod spread;
@@ -41,6 +42,7 @@ use crate::types::Schema;
 use groups::{Groups, Shape};
 
 pub(super) use parts::adds_up;
+pub(super) use seen::Seen;
 
 /// The hash aggregate operator.
 pub struct HashAggregate {
@@ -52,6 +54,8 @@ pub struct HashAggregate {
     range: Vec<u32>,
     absorbed: bool,
     at: usize,
+    /// In a recursion, whether each step gives it the same rows.
+    repeats: bool,
 }
 
 impl HashAggregate {
@@ -79,7 +83,14 @@ impl HashAggregate {
             range: Vec::new(),
             absorbed: false,
             at: 0,
+            repeats: false,
         })
+    }
+
+    /// Says that each step of a recursion gives it the same rows, if `repeats`.
+    pub(crate) fn repeating(mut self, repeats: bool) -> HashAggregate {
+        self.repeats = repeats;
+        self
     }
 
     /// Lets helpers aggregate parts of the input, which must be such that
@@ -105,6 +116,19 @@ impl Operator for HashAggregate {
 
     fn rest(&mut self) {
         self.input.rest();
+    }
+
+    fn again(&mut self) -> bool {
+        self.at = 0;
+        if self.absorbed && self.repeats {
+            return true;
+        }
+        self.absorbed = false;
+        let Ok(groups) = Groups::new(&self.groups.shape, &self.budget) else {
+            return false;
+        };
+        self.groups = groups;
+        self.input.again()
     }
 
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {

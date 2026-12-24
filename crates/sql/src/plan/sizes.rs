@@ -43,7 +43,7 @@ impl Bound {
         | Statement::Delete { source: rel, .. }) = &self.stmt;
         let mut read = Vec::new();
         tables(rel, &mut read);
-        if read.len() < 2 {
+        if read.len() < 2 && !matches!(rel, Rel::With { .. }) {
             return;
         }
         read.sort_by_key(|t| t.id);

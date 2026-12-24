@@ -221,7 +221,7 @@ why = '''not supported yet, and refused as such'''
 file = '''statements'''
 line = '''with x as (delete from w returning *) select * from x'''
 ours = '''
-error | S ERROR | C 0A000 | M WITH is not supported
+error | S ERROR | C 0A000 | M data-modifying statements in WITH is not supported
 ready I
 '''
 why = '''not supported yet, and refused as such'''

@@ -44,7 +44,8 @@ pub(super) struct Groups {
     rows: Vec<u32>,
     hashes: Vec<u64>,
     gid: Vec<u32>,
-    new_rows: Vec<u32>,
+    /// The rows of the batch taken last whose groups are new.
+    pub(super) new_rows: Vec<u32>,
     passed: Vec<u32>,
 }
 

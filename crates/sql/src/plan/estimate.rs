@@ -52,6 +52,8 @@ pub(crate) fn rows(r: &Rel) -> f64 {
         Rel::Filter { input, pred } => rows(input) * selectivity(pred, input),
         Rel::Project { input, .. } | Rel::Sort { input, .. } => rows(input),
         Rel::Limit { input, .. } => rows(input),
+        Rel::Common(c) => c.rows,
+        Rel::With { input, .. } => rows(input),
         Rel::Append { inputs, .. } => inputs.iter().map(rows).sum(),
         Rel::Expand { input, sets, .. } => {
             rows(input) * sets.iter().map(set_rows).fold(1.0, f64::max)

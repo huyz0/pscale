@@ -103,7 +103,9 @@ impl PhysicalPlan {
             }
             // Its inputs are looked at once, by `ops::check`: a set operation of thousands of
             // members would have them typed anew for each node above them.
-            PhysicalPlan::Append { schema, .. } => Ok(schema.clone()),
+            PhysicalPlan::Append { schema, .. } | PhysicalPlan::Common { schema, .. } => {
+                Ok(schema.clone())
+            }
             PhysicalPlan::HashAggregate {
                 input,
                 group_by,
@@ -289,7 +291,9 @@ impl PhysicalPlan {
                 key.iter().flat_map(KeyPart::exprs).chain(filter).collect()
             }
             PhysicalPlan::PkGet { key, filter, .. } => key.iter().chain(filter).collect(),
-            PhysicalPlan::Keyed { .. } | PhysicalPlan::Append { .. } => vec![],
+            PhysicalPlan::Keyed { .. }
+            | PhysicalPlan::Append { .. }
+            | PhysicalPlan::Common { .. } => vec![],
             PhysicalPlan::Filter { predicate, .. } => vec![predicate],
             PhysicalPlan::Project { exprs, .. } => named_exprs(exprs),
             PhysicalPlan::Expand { sets, on, .. } => {
@@ -333,6 +337,7 @@ impl PhysicalPlan {
     pub fn children(&self) -> Vec<&PhysicalPlan> {
         match self {
             PhysicalPlan::Values { .. }
+            | PhysicalPlan::Common { .. }
             | PhysicalPlan::SeqScan { .. }
             | PhysicalPlan::IndexScan { .. }
             | PhysicalPlan::IndexProbe { .. }

@@ -22,15 +22,22 @@ impl Binder<'_> {
         if !nested {
             self.scopes.push(super::Scope::default());
         }
-        if s.with_clause.is_some() {
-            return Err(SqlError::unsupported("WITH"));
-        }
-        if super::setops::is_set_operation(s) {
-            return self.set_operation(s, nested);
-        }
-        if s.into_clause.is_some() {
-            return Err(SqlError::unsupported("SELECT INTO"));
-        }
+        let bound = if super::setops::is_set_operation(s) {
+            self.set_operation(s, nested)?
+        } else {
+            self.with_clause(s.with_clause.as_ref())?;
+            self.no_into(s, nested)?;
+            self.select_itself(s, inserted)?
+        };
+        Ok(super::with::over(self, bound))
+    }
+
+    /// The same of one that is no set operation, below its `WITH`.
+    fn select_itself(
+        &mut self,
+        s: &SelectStmt,
+        inserted: bool,
+    ) -> SqlResult<(Rel, Vec<OutputColumn>)> {
         if !s.window_clause.is_empty() {
             return Err(SqlError::unsupported("WINDOW"));
         }
@@ -40,6 +47,7 @@ impl Binder<'_> {
         if !s.values_lists.is_empty() {
             return self.values(s);
         }
+        let first_agg = self.agg_calls.len();
         let from = self.bind_from(&s.from_clause)?;
         self.locking_clause(&s.locking_clause)?;
         // The select list.
@@ -156,7 +164,15 @@ impl Binder<'_> {
         let mut having = having;
         let aggs = std::mem::take(&mut self.scope().aggs);
         if !aggs.is_empty() || !groups.is_empty() || having.is_some() {
+            let calls = !aggs.is_empty();
             rel = self.aggregate_rel(rel, &groups, aggs, &mut targets, &mut having, s)?;
+            if calls && self.scope().reads_step {
+                return Err(self.err_at(
+                    SqlState::INVALID_RECURSION,
+                    "aggregate functions are not allowed in a recursive query's recursive term",
+                    self.agg_calls.get(first_agg).copied().unwrap_or(-1),
+                ));
+            }
             if let Some(h) = having {
                 rel = Rel::Filter {
                     input: Box::new(rel),
