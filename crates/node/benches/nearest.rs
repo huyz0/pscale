@@ -1,5 +1,5 @@
 //! Recall and cost of the nearest rows by a vector index through a server, this one or Postgres 17 with
-//! pgvector (M10's AC-86 and AC-92). `scripts/nearest-vs-pg.sh` runs it.
+//! pgvector. `scripts/nearest-vs-pg.sh` runs it.
 //!
 //!   nearest <rows> <dims> pscale
 //!   nearest <rows> <dims> <address of Postgres> <pid of its postmaster>

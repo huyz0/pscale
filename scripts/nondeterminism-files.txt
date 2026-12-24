@@ -22,6 +22,7 @@ crates/store/tests/threads.rs  runs sessions as tasks on a multi-threaded Tokio 
 crates/store/benches/store.rs  benchmarks the commit path with the production seal, ModuleAead
 crates/gateway/benches/session.rs  benchmarks a session's statements with the production seal, ModuleAead
 crates/node/benches/load.rs  times a running server's throughput under several clients: Instant and threads
+crates/node/benches/nearest.rs  times nearest rows through a running server: Instant and a server of its own
 crates/node/benches/transfer.rs  times transfers between running servers under several clients: Instant and threads
 crates/node/benches/contend.rs  times clients that are in each other's way at running servers: Instant and threads
 crates/node/benches/support/nodes.rs  waits for running servers by Instant
