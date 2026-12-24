@@ -25,6 +25,7 @@ use crate::batch::{Bitmap, Column, Values, offset, push_default};
 use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::bits::Bits;
 use crate::scalar::net::Net;
+use crate::scalar::vector::Vector;
 use crate::types::array::ArrayRef;
 use crate::types::jsonb::JsonbRef;
 use crate::types::packed;
@@ -156,6 +157,7 @@ fn valid_bytes(step: Step, v: &[u8]) -> Result<()> {
             return Err(corrupt(format!("a malformed {}", kind.name())));
         }
         Step::Packed(TypeKind::Bit | TypeKind::Varbit) => (true, ""),
+        Step::Packed(TypeKind::Vector) => (Vector::checked(v).is_some(), "a malformed vector"),
         Step::Packed(kind) => {
             if Net::checked(v, kind).is_none() {
                 return Err(corrupt(format!("a malformed {}", kind.name())));

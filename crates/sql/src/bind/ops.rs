@@ -6,6 +6,7 @@ use pg_query::protobuf::{AExpr, AExprKind, Node};
 use super::{Binder, inner, last_name, location, qualifier};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::Expr;
+use crate::pgcat::pg;
 use crate::resolve::{self};
 use crate::types::{self, BOOL, SqlType, is_supported, type_name};
 
@@ -21,6 +22,7 @@ impl Binder<'_> {
             AExprKind::AexprOp => {
                 if let Some(s) = qualifier(&a.name)
                     && s != "pg_catalog"
+                    && !(s == "public" && pg().has_public_operator(&name))
                 {
                     self.known_schema(s, a.location)?;
                     return Err(SqlError::unsupported("operators outside pg_catalog"));

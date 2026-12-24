@@ -17,6 +17,7 @@ use crate::scalar::bits::{self, Bits};
 use crate::scalar::eval::Env;
 use crate::scalar::jsonpath::{self, Path};
 use crate::scalar::net::Net;
+use crate::scalar::vector::{self, Vector};
 use crate::scalar::{
     bytes, datetime, format_interval, interval, interval_in, json, mac, money, name, numeric, ops,
     text, time, timestamptz,
@@ -76,6 +77,7 @@ pub(super) fn reads(kind: TypeKind) -> bool {
                 | TypeKind::Macaddr8
                 | TypeKind::Money
                 | TypeKind::Char
+                | TypeKind::Vector
         )
         || matches!(
             kind,
@@ -92,7 +94,7 @@ pub(super) fn is_json_cast(from: TypeKind, to: TypeKind) -> bool {
     matches!((from, to), (Json, Jsonb) | (Jsonb, Json))
 }
 
-/// `v`, of `from`, as the `bit` or `bit varying` that the cast `e` makes it;
+/// `v`, of `from`, as the `bit`, `bit varying` or `vector` that the cast `e` makes it;
 /// `None` where that is made row by row.
 pub(super) fn to_bits<'b>(
     v: Val<'b>,
@@ -104,8 +106,11 @@ pub(super) fn to_bits<'b>(
     env: &Env<'_>,
 ) -> Result<Option<Val<'b>>> {
     let typmod = Val::Const(Datum::Int4(to.typmod), SqlType::of(TypeKind::Int4));
+    let explicit = Datum::Bool(matches!(e, Expr::Cast { .. }));
+    let explicit = Val::Const(explicit, SqlType::BOOL);
     if let Some(f) = Func::casting(from, to.kind) {
-        return f.kernel(&[v, typmod], n, sel, env).map(Some);
+        let args = [v, typmod, explicit];
+        return f.kernel(&args[..f.args().len()], n, sel, env).map(Some);
     }
     let v = if from.is_string() {
         let Val::Col(c) = &v else {
@@ -119,11 +124,7 @@ pub(super) fn to_bits<'b>(
         typed(v, SqlType::of(to.kind))
     };
     match Func::lengthening(to.kind) {
-        Some(f) if to.has_length() => {
-            let explicit = Datum::Bool(matches!(e, Expr::Cast { .. }));
-            let explicit = Val::Const(explicit, SqlType::BOOL);
-            f.kernel(&[v, typmod, explicit], n, sel, env).map(Some)
-        }
+        Some(f) if to.has_length() => f.kernel(&[v, typmod, explicit], n, sel, env).map(Some),
         _ => Ok(Some(typed(v, to))),
     }
 }
@@ -191,6 +192,7 @@ pub(super) fn from_text(
         }
         TypeKind::Bytea => read_bytes(c, n, sel, bytes::parse_bytea)?,
         TypeKind::Bit | TypeKind::Varbit => read_bytes(c, n, sel, bits::parse)?,
+        TypeKind::Vector => read_bytes(c, n, sel, vector::read)?,
         TypeKind::Inet | TypeKind::Cidr => read_bytes(c, n, sel, |s, out| {
             Net::parse(s, to.kind).map(|net| net.pack(out))
         })?,
@@ -443,6 +445,12 @@ pub(super) fn to_text(
         (Values::Bytes { .. }, TypeKind::Inet | TypeKind::Cidr) => write(c, n, 18, |i, out| {
             Net::of(c.values.bytes(i)).write(true, out)
         }),
+        (Values::Bytes { data, .. }, TypeKind::Vector) => {
+            let per_row = 2 + (3 * data.len()).div_ceil(n.max(1));
+            write(c, n, per_row, |i, out| {
+                Vector::of(c.values.bytes(i)).write(out);
+            })
+        }
         (Values::Bytes { data, .. }, TypeKind::Bytea) => {
             let per_row = 2 + (2 * data.len()).div_ceil(n.max(1));
             write(c, n, per_row, |i, out| {

@@ -1,0 +1,536 @@
+> create table t (id int primary key, v vector(3) not null default '[0,0,1]', w vector, a vector(2)[], r real[])
+done CREATE TABLE
+ready I
+> insert into t values (1, '[1,2,3]', '[1]', '{"[1,2]",null}', '{1,2,3}'), (2, '[1.5,-2,0.25]', '[1,2]', '{}', '{4,5,6}'), (3, default, null, null, null), (4, '[ 1e10, -0, 1e-10 ]', '[-0,0]', array['[1,2]'::vector], '{}')
+done INSERT 0 4
+ready I
+> insert into t (id, v) values (5, '[1,2]')
+error | S ERROR | C 22000 | M expected 3 dimensions, not 2
+ready I
+> insert into t (id, v) values (5, '[1,2,3,4]')
+error | S ERROR | C 22000 | M expected 3 dimensions, not 4
+ready I
+> insert into t (id, v) values (5, null)
+error | S ERROR | C 23502 | M null value in column "v" of relation "t" violates not-null constraint | D Failing row contains (5, null, null, null, null). | s public | t t | c v
+ready I
+> insert into t (id, v) values (5, '[1,2,x]')
+error | S ERROR | C 22P02 | M invalid input syntax for type vector: "[1,2,x]" | P 34
+ready I
+> insert into t (id, v) values (5, '1,2,3')
+error | S ERROR | C 22P02 | M invalid input syntax for type vector: "1,2,3" | D Vector contents must start with "[". | P 34
+ready I
+> insert into t (id, v) values (5, '[1,NaN,3]')
+error | S ERROR | C 22000 | M NaN not allowed in vector | P 34
+ready I
+> insert into t (id, v) values (5, '[1,4e38,3]')
+error | S ERROR | C 22003 | M "4e38" is out of range for type vector | P 34
+ready I
+> insert into t (id, v) values (5, 7)
+error | S ERROR | C 42804 | M column "v" is of type vector but expression is of type integer | H You will need to rewrite or cast the expression. | P 34
+ready I
+> insert into t (id, v) values (5, array[1,2])
+error | S ERROR | C 22000 | M expected 3 dimensions, not 2
+ready I
+> insert into t (id, a) values (5, '{"[1,2,3]"}')
+error | S ERROR | C 22000 | M expected 2 dimensions, not 3
+ready I
+> insert into t (id, v) values (5, array[1,2,3]), (6, array[1.5,2.5,3.5]), (7, '{7,8,9}'::float8[]), (8, '{7,8,9.1}'::real[])
+done INSERT 0 4
+ready I
+> insert into t (id, v) values (9, array[1,null,3])
+error | S ERROR | C 22004 | M array must not contain nulls
+ready I
+> insert into t (id, v) values (9, array[[1,2,3]])
+error | S ERROR | C 22000 | M array must be 1-D
+ready I
+> insert into t (id, v) values (9, '{}'::real[])
+error | S ERROR | C 22000 | M vector must have at least 1 dimension
+ready I
+> insert into t (id, v) select 9, r from t where id = 2
+done INSERT 0 1
+ready I
+> insert into t (id, v) select 10, w from t where id = 2
+error | S ERROR | C 22000 | M expected 3 dimensions, not 2
+ready I
+> insert into t (id, w) values (10, '[]')
+error | S ERROR | C 22000 | M vector must have at least 1 dimension | P 35
+ready I
+> select * from t order by id
+columns id:23:4:-1:0 v:9000:-1:3:0 w:9000:-1:-1:0 a:9001:-1:2:0 r:1021:-1:-1:0
+row 1 | [1,2,3] | [1] | {"[1,2]",NULL} | {1,2,3}
+row 2 | [1.5,-2,0.25] | [1,2] | {} | {4,5,6}
+row 3 | [0,0,1] | null | null | null
+row 4 | [1e+10,-0,1e-10] | [-0,0] | {"[1,2]"} | {}
+row 5 | [1,2,3] | null | null | null
+row 6 | [1.5,2.5,3.5] | null | null | null
+row 7 | [7,8,9] | null | null | null
+row 8 | [7,8,9.1] | null | null | null
+row 9 | [4,5,6] | null | null | null
+done SELECT 9
+ready I
+> select v, w from t order by v, id
+columns v:9000:-1:3:0 w:9000:-1:-1:0
+row [0,0,1] | null
+row [1,2,3] | [1]
+row [1,2,3] | null
+row [1.5,-2,0.25] | [1,2]
+row [1.5,2.5,3.5] | null
+row [4,5,6] | null
+row [7,8,9] | null
+row [7,8,9.1] | null
+row [1e+10,-0,1e-10] | [-0,0]
+done SELECT 9
+ready I
+> select v from t order by v desc, id limit 3
+columns v:9000:-1:3:0
+row [1e+10,-0,1e-10]
+row [7,8,9.1]
+row [7,8,9]
+done SELECT 3
+ready I
+> select id, v <-> '[1,2,3]' d from t order by v <-> '[1,2,3]', id limit 4
+columns id:23:4:-1:0 d:701:8:-1:0
+row 1 | 0
+row 5 | 0
+row 6 | 0.8660254037844386
+row 3 | 3
+done SELECT 4
+ready I
+> select id, v <#> '[1,2,3]' d from t where id < 8 order by 2, id
+columns id:23:4:-1:0 d:701:8:-1:0
+row 4 | -10000000000
+row 7 | -50
+row 6 | -17
+row 1 | -14
+row 5 | -14
+row 3 | -3
+row 2 | 1.75
+done SELECT 7
+ready I
+> select id, v <+> '[1,2,3]' d from t order by d desc, id limit 4
+columns id:23:4:-1:0 d:701:8:-1:0
+row 4 | 10000000000
+row 8 | 18.100000381469727
+row 7 | 18
+row 9 | 9
+done SELECT 4
+ready I
+> select id, v <=> '[1,2,3]' d from t order by 2, id
+columns id:23:4:-1:0 d:701:8:-1:0
+row 1 | 0
+row 5 | 0
+row 6 | 0.00258509695694209
+row 9 | 0.025368153802923787
+row 8 | 0.039302754179916355
+row 7 | 0.04058805443332969
+row 3 | 0.1982162742627268
+row 4 | 0.7327387607656505
+row 2 | 1.1861544126431998
+done SELECT 9
+ready I
+> select id, w <-> '[3,4]' d from t where vector_dims(w) = 2 order by d, id
+columns id:23:4:-1:0 d:701:8:-1:0
+row 2 | 2.8284271247461903
+row 4 | 5
+done SELECT 2
+ready I
+> select id, w <=> '[3,4]' d from t where vector_dims(w) = 2 order by d, id
+columns id:23:4:-1:0 d:701:8:-1:0
+row 2 | 0.01613008990009257
+row 4 | NaN
+done SELECT 2
+ready I
+> select id, w <-> '[3,4]' d from t order by id
+columns id:23:4:-1:0 d:701:8:-1:0
+error | S ERROR | C 22000 | M different vector dimensions 1 and 2
+ready I
+> select id from t order by w <-> null, id
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 9
+ready I
+> select id from t where v <-> '[1,2,3]' < 5 order by id
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 5
+row 6
+done SELECT 5
+ready I
+> select x.id, y.id from t x join t y on x.v = y.v where x.id < y.id order by 1, 2
+columns id:23:4:-1:0 id:23:4:-1:0
+row 1 | 5
+done SELECT 1
+ready I
+> select x.id, y.id from t x join t y on x.v < y.v and x.id + 1 = y.id order by 1
+columns id:23:4:-1:0 id:23:4:-1:0
+row 1 | 2
+row 3 | 4
+row 5 | 6
+row 6 | 7
+row 7 | 8
+done SELECT 5
+ready I
+> select v, count(*) from t group by v having count(*) > 1 order by v
+columns v:9000:-1:3:0 count:20:8:-1:0
+row [1,2,3] | 2
+done SELECT 1
+ready I
+> select distinct w from t order by w
+columns w:9000:-1:-1:0
+row [-0,0]
+row [1]
+row [1,2]
+row null
+done SELECT 4
+ready I
+> select sum(v), avg(v) from t where id < 5
+columns sum:9000:-1:-1:0 avg:9000:-1:-1:0
+row [1e+10,0,4.25] | [2.5e+09,0,1.0625]
+done SELECT 1
+ready I
+> select id % 2, sum(v), avg(v) from t where id <> 4 group by 1 order by 1
+columns ?column?:23:4:-1:0 sum:9000:-1:-1:0 avg:9000:-1:-1:0
+row 0 | [10,8.5,12.85] | [3.3333333,2.8333333,4.2833333]
+row 1 | [13,17,22] | [2.6,3.4,4.4]
+done SELECT 2
+ready I
+> select avg(w) from t
+columns avg:9000:-1:-1:0
+error | S ERROR | C 22000 | M expected 1 dimensions, not 2
+ready I
+> select sum(w) from t
+columns sum:9000:-1:-1:0
+error | S ERROR | C 22000 | M different vector dimensions 1 and 2
+ready I
+> select sum(w), avg(w) from t where w is null
+columns sum:9000:-1:-1:0 avg:9000:-1:-1:0
+row null | null
+done SELECT 1
+ready I
+> select max(v) from t
+error | S ERROR | C 42883 | M function max(vector) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select v + v, v - '[1,1,1]', v * v, v || w from t where id < 3 order by id
+columns ?column?:9000:-1:-1:0 ?column?:9000:-1:-1:0 ?column?:9000:-1:-1:0 ?column?:9000:-1:-1:0
+row [2,4,6] | [0,1,2] | [1,4,9] | [1,2,3,1]
+row [3,-4,0.5] | [0.5,-3,-0.75] | [2.25,4,0.0625] | [1.5,-2,0.25,1,2]
+done SELECT 2
+ready I
+> select v + w from t where id = 1
+columns ?column?:9000:-1:-1:0
+error | S ERROR | C 22000 | M different vector dimensions 3 and 1
+ready I
+> select v * '[1e30,1,1]' from t where id = 4
+columns ?column?:9000:-1:-1:0
+error | S ERROR | C 22003 | M value out of range: overflow
+ready I
+> select '[3e38]'::vector + '[3e38]'
+error | S ERROR | C 22003 | M value out of range: overflow
+ready I
+> select l2_distance(v, '[1,1,1]'), inner_product(v, v), l1_distance(v, '[1,1,1]'), vector_norm(v), vector_dims(v) from t where id < 4 order by id
+columns l2_distance:701:8:-1:0 inner_product:701:8:-1:0 l1_distance:701:8:-1:0 vector_norm:701:8:-1:0 vector_dims:23:4:-1:0
+row 2.23606797749979 | 14 | 3 | 3.7416573867739413 | 3
+row 3.132491021535417 | 6.3125 | 4.25 | 2.5124689052802225 | 3
+row 1.4142135623730951 | 1 | 2 | 1 | 3
+done SELECT 3
+ready I
+> select cosine_distance('[1,0]'::vector, '[0,1]'), cosine_distance('[1,1]'::vector, '[2,2]'), l2_normalize('[3,4]'::vector), subvector('[1,2,3,4,5]'::vector, 2, 3)
+columns cosine_distance:701:8:-1:0 cosine_distance:701:8:-1:0 l2_normalize:9000:-1:-1:0 subvector:9000:-1:-1:0
+row 1 | 0 | [0.6,0.8] | [2,3,4]
+done SELECT 1
+ready I
+> select subvector('[1,2,3]'::vector, 5, 1)
+error | S ERROR | C 22000 | M vector must have at least 1 dimension
+ready I
+> select '[1,2,3]'::vector(3), '[1,2,3]'::vector(2)
+error | S ERROR | C 22000 | M expected 2 dimensions, not 3
+ready I
+> select '[1,2,3]'::vector(0)
+error | S ERROR | C 22023 | M dimensions for type vector must be at least 1 | P 19
+ready I
+> select '[1,2,3]'::vector(16001)
+error | S ERROR | C 22023 | M dimensions for type vector cannot exceed 16000 | P 19
+ready I
+> select '[1,2,3]'::vector(1, 2)
+error | S ERROR | C 22023 | M invalid type modifier | P 19
+ready I
+> select '[1,2,3]'::vector::real[], '[1,2,3]'::vector::text, array[1,2]::vector, array[1.5,2.5]::vector(2), '{1,2}'::float8[]::vector
+columns float4:1021:-1:-1:0 text:25:-1:-1:0 array:9000:-1:-1:0 array:9000:-1:2:0 vector:9000:-1:-1:0
+row {1,2,3} | [1,2,3] | [1,2] | [1.5,2.5] | [1,2]
+done SELECT 1
+ready I
+> select '[1,2]'::vector::int[]
+error | S ERROR | C 42846 | M cannot cast type vector to integer[] | P 23
+ready I
+> select array[1,2]::vector(3)
+error | S ERROR | C 22000 | M expected 3 dimensions, not 2
+ready I
+> select '[1,2]'::text::vector, '[1,2]'::vector::varchar(3)
+columns vector:9000:-1:-1:0 varchar:1043:-1:7:0
+row [1,2] | [1,
+done SELECT 1
+ready I
+> select '[1,2]'::public.vector, public.l2_distance('[1]'::vector, '[3]'), '[1]' operator(public.<->) '[3]'::vector
+columns vector:9000:-1:-1:0 l2_distance:701:8:-1:0 ?column?:701:8:-1:0
+row [1,2] | 2 | 2
+done SELECT 1
+ready I
+> select '[1,2]'::pg_catalog.vector
+error | S ERROR | C 42704 | M type "pg_catalog.vector" does not exist | P 17
+ready I
+> select pg_catalog.l2_distance('[1]'::vector, '[3]')
+error | S ERROR | C 42883 | M function pg_catalog.l2_distance(vector, unknown) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select vector('[1,2]')
+columns vector:9000:-1:-1:0
+row [1,2]
+done SELECT 1
+ready I
+> select '[1,2]' <-> '[1,2]'
+error | S ERROR | C 42725 | M operator is not unique: unknown <-> unknown | H Could not choose a best candidate operator. You might need to add explicit type casts. | P 16
+ready I
+> select '[1,2]'::vector <-> '[1,2]', '[1,2]' <-> '[1,2]'::vector, '[1,2]'::vector = '[1,2]', '[1,2]'::vector < '[1,2,0]', '[0]'::vector = '[-0]'
+columns ?column?:701:8:-1:0 ?column?:701:8:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row 0 | 0 | t | t | t
+done SELECT 1
+ready I
+> select '[1,2]'::vector <-> array[1,2]
+error | S ERROR | C 42883 | M operator does not exist: vector <-> integer[] | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 24
+ready I
+> select '[1,2]'::vector <-> 1
+error | S ERROR | C 42883 | M operator does not exist: vector <-> integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 24
+ready I
+> select -'[1,2]'::vector
+error | S ERROR | C 42883 | M operator does not exist: - vector | H No operator matches the given name and argument type. You might need to add an explicit type cast. | P 8
+ready I
+> select '[1,2]'::vector in ('[1,2]', '[3]'), '[1,2]'::vector = any (array['[1]', '[1,2]']::vector[]), coalesce(null, '[1]'::vector), nullif('[1]'::vector, '[1]')
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 coalesce:9000:-1:-1:0 nullif:9000:-1:-1:0
+row t | t | [1] | null
+done SELECT 1
+ready I
+> select greatest('[1,2]'::vector, '[1,3]', '[1]'), least('[1,2]'::vector, '[1,3]', '[1]')
+columns greatest:9000:-1:-1:0 least:9000:-1:-1:0
+row [1,3] | [1]
+done SELECT 1
+ready I
+> select case when id = 1 then v else '[9]' end from t where id < 3 order by id
+columns case:9000:-1:-1:0
+row [1,2,3]
+row [9]
+done SELECT 2
+ready I
+> select array_agg(v order by id) from t where id < 3
+columns array_agg:9001:-1:-1:0
+row {"[1,2,3]","[1.5,-2,0.25]"}
+done SELECT 1
+ready I
+> select array['[1]'::vector, '[2,3]'], (array['[1]'::vector, '[2,3]'])[2], array_length(array['[1]'::vector], 1)
+columns array:9001:-1:-1:0 array:9000:-1:-1:0 array_length:23:4:-1:0
+row {[1],"[2,3]"} | [2,3] | 1
+done SELECT 1
+ready I
+> select u from unnest(array['[1]'::vector, null, '[2,3]']) u
+columns u:9000:-1:-1:0
+row [1]
+row null
+row [2,3]
+done SELECT 3
+ready I
+> select to_json('[1,2]'::vector), json_agg(v) from t where id < 3
+columns to_json:114:-1:-1:0 json_agg:114:-1:-1:0
+row "[1,2]" | ["[1,2,3]", "[1.5,-2,0.25]"]
+done SELECT 1
+ready I
+> update t set v = v + '[1,1,1]', w = v where id in (1, 2) returning id, v, w
+columns id:23:4:-1:0 v:9000:-1:3:0 w:9000:-1:-1:0
+row 1 | [2,3,4] | [1,2,3]
+row 2 | [2.5,-1,1.25] | [1.5,-2,0.25]
+done UPDATE 2
+ready I
+> update t set v = w || '[1]' where id = 1
+error | S ERROR | C 22000 | M expected 3 dimensions, not 4
+ready I
+> delete from t where v = '[2,3,4]' returning id
+columns id:23:4:-1:0
+row 1
+done DELETE 1
+ready I
+> select id, v from t order by id
+columns id:23:4:-1:0 v:9000:-1:3:0
+row 2 | [2.5,-1,1.25]
+row 3 | [0,0,1]
+row 4 | [1e+10,-0,1e-10]
+row 5 | [1,2,3]
+row 6 | [1.5,2.5,3.5]
+row 7 | [7,8,9]
+row 8 | [7,8,9.1]
+row 9 | [4,5,6]
+done SELECT 8
+ready I
+> create table k (v vector(2) primary key, n int unique)
+done CREATE TABLE
+ready I
+> insert into k values ('[1,2]', 1), ('[1,-0]', 2), ('[-1,5]', 3), ('[0,0]', 4)
+done INSERT 0 4
+ready I
+> insert into k values ('[1,0]', 5)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_pkey" | D Key (v)=([1,0]) already exists. | s public | t k | n k_pkey
+ready I
+> insert into k values ('[-0,-0]', 5)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_pkey" | D Key (v)=([-0,-0]) already exists. | s public | t k | n k_pkey
+ready I
+> select * from k order by v
+columns v:9000:-1:2:0 n:23:4:-1:0
+row [-1,5] | 3
+row [0,0] | 4
+row [1,-0] | 2
+row [1,2] | 1
+done SELECT 4
+ready I
+> select * from k where v = '[1,0]'
+columns v:9000:-1:2:0 n:23:4:-1:0
+row [1,-0] | 2
+done SELECT 1
+ready I
+> select * from k where v > '[0,-1]' and v <= '[1,1]' order by v desc
+columns v:9000:-1:2:0 n:23:4:-1:0
+row [1,-0] | 2
+row [0,0] | 4
+done SELECT 2
+ready I
+> select n from k where v < '[0,0]'
+columns n:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> create table bad (v vector(0))
+error | S ERROR | C 22023 | M dimensions for type vector must be at least 1 | P 21
+ready I
+> create table bad (v vector(16001))
+error | S ERROR | C 22023 | M dimensions for type vector cannot exceed 16000 | P 21
+ready I
+> create table bad (v vector(3) default '[1,2]')
+done CREATE TABLE
+ready I
+> create table big (v vector(2000) primary key, w vector(1536))
+done CREATE TABLE
+ready I
+> \parse p [9000 9001] select $1, $2, $1 <-> '[1,2]', $1::real[]
+> \describe s p
+> \bind - p ['[1,2.5]' '{"[1]",NULL}'] [1]
+> \execute - 0
+> \bind - p [x'000200003f80000040200000' null] [1]
+> \execute - 0
+> \bind - p [x'000200003f80000040200000' null]
+> \execute - 0
+> \sync
+parsed
+parameters 9000 9001
+columns ?column?:9000:-1:-1:0 ?column?:9001:-1:-1:0 ?column?:701:8:-1:0 float4:1021:-1:-1:0
+bound
+row \x000200003f80000040200000 | \x000000010000000100002328000000020000000100000008000100003f800000ffffffff | \x3fe0000000000000 | \x0000000100000000000002bc0000000200000001000000043f8000000000000440200000
+done SELECT 1
+bound
+row \x000200003f80000040200000 | null | \x3fe0000000000000 | \x0000000100000000000002bc0000000200000001000000043f8000000000000440200000
+done SELECT 1
+bound
+row [1,2.5] | null | 0.5 | {1,2.5}
+done SELECT 1
+ready I
+> \bind - p [x'0002' null]
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - p [x'000000' null]
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - p [x'000200003f800000' null]
+> \sync
+error | S ERROR | C 08P01 | M insufficient data left in message | W unnamed portal parameter $1
+ready I
+> \bind - p [x'000200003f8000004020000000' null]
+> \sync
+error | S ERROR | C 22P03 | M incorrect binary data format in bind parameter 1 | W unnamed portal parameter $1
+ready I
+> \bind - p [x'000200013f80000040200000' null]
+> \sync
+error | S ERROR | C 22000 | M expected unused to be 0, not 1 | W unnamed portal parameter $1
+ready I
+> \bind - p [x'0000ffff' null]
+> \sync
+error | S ERROR | C 22000 | M vector must have at least 1 dimension | W unnamed portal parameter $1
+ready I
+> \bind - p [x'000000003f800000' null]
+> \sync
+error | S ERROR | C 22000 | M vector must have at least 1 dimension | W unnamed portal parameter $1
+ready I
+> \bind - p [x'ffff00003f800000' null]
+> \sync
+error | S ERROR | C 22000 | M vector must have at least 1 dimension | W unnamed portal parameter $1
+ready I
+> \bind - p [x'3e8100003f800000' null]
+> \sync
+error | S ERROR | C 54000 | M vector cannot have more than 16000 dimensions | W unnamed portal parameter $1
+ready I
+> \bind - p [x'000200007fc0000040200000' null]
+> \sync
+error | S ERROR | C 22000 | M NaN not allowed in vector | W unnamed portal parameter $1
+ready I
+> \bind - p [x'000200003f8000007f800000' null]
+> \sync
+error | S ERROR | C 22000 | M infinite value not allowed in vector | W unnamed portal parameter $1
+ready I
+> \bind - p ['[1,2' null]
+> \sync
+error | S ERROR | C 22P02 | M invalid input syntax for type vector: "[1,2" | W unnamed portal parameter $1 = '...'
+ready I
+> \parse q [] select id, v from t where id > $1 order by v <-> $2, id limit $3
+> \describe s q
+> \bind - q ['3' '[1,2,3]' '2'] [0 1]
+> \execute - 0
+> \sync
+parsed
+parameters 23 9000 20
+columns id:23:4:-1:0 v:9000:-1:3:0
+bound
+row 5 | \x000300003f8000004000000040400000
+row 6 | \x000300003fc000004020000040600000
+done SELECT 2
+ready I
+> \bind - q ['0' x'000200003f80000040200000' '2']
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 22000 | M different vector dimensions 3 and 2
+ready I
+> \parse r [] insert into t (id, v) values ($1, $2) returning v
+> \describe s r
+> \bind - r ['20' '[1,2]']
+> \execute - 0
+> \sync
+parsed
+parameters 23 9000
+columns v:9000:-1:3:0
+error | S ERROR | C 22000 | M expected 3 dimensions, not 2
+ready I
+> \bind - r ['20' x'000300003f8000004020000000000000']
+> \execute - 0
+> \sync
+bound
+row [1,2.5,0]
+done INSERT 0 1
+ready I
+> drop table t
+done DROP TABLE
+ready I

@@ -84,9 +84,12 @@ fn functions_match_recorded_postgres() {
     let whole = ["jsonb_pretty", "jsonb_contains", "jsonb_contained"];
     let elsewhere = |f: &Func| {
         let name = f.name();
+        // `vector_oracle` has those that pgvector adds.
+        let added = f.oid() >= 9000;
         let access = name.starts_with("json") && !whole.contains(&name);
         let encoded = name.starts_with("convert") || f.oid() == 1713 || name == "char";
         access
+            || added
             || encoded
             || parts::NAMES.contains(&name)
             || FORMATS.contains(&name)

@@ -138,7 +138,7 @@ impl Session {
                 self.dropped = true;
             }
             Utility::DeallocateAll => self.dropped = true,
-            Utility::Discard(_) => {}
+            Utility::Discard(_) | Utility::CreateExtension => {}
             Utility::CreateTable(c) => {
                 self.check_writable(tag)?;
                 let txn = self.define()?;

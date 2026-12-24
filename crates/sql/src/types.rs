@@ -1,5 +1,6 @@
 //! Postgres types as OIDs and typmods, the facts about them binding needs, and their names.
 
+use pscale_exec::scalar::vector;
 use pscale_exec::types::TypeKind;
 
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -72,6 +73,8 @@ pub const MACADDR: Oid = 829;
 pub const INET: Oid = 869;
 /// `jsonpath`.
 pub const JSONPATH: Oid = 4072;
+/// pgvector's `vector`: pscale's own OID, the same in every database.
+pub const VECTOR: Oid = crate::pgcat::EXTENSION;
 /// `void`, what a function without a result returns.
 pub const VOID: Oid = 2278;
 /// The pseudo-type `any` (`count(any)`).
@@ -151,6 +154,7 @@ pub fn is_supported(oid: Oid) -> bool {
             | NAME
             | CHAR
             | JSONPATH
+            | VECTOR
             | FLOAT4
             | FLOAT8
             | UNKNOWN
@@ -295,7 +299,7 @@ pub fn type_name_with_typmod(ty: SqlType) -> String {
     {
         return t.to_string();
     }
-    if matches!(ty.oid, BIT | VARBIT) && ty.typmod > 0 {
+    if matches!(ty.oid, BIT | VARBIT | VECTOR) && ty.typmod > 0 {
         return format!("{}({})", type_name(ty.oid), ty.typmod);
     }
     if ty.oid == BIT {
@@ -320,6 +324,7 @@ pub fn resolve_type_name(
 ) -> SqlResult<SqlType> {
     if let Some(s) = schema
         && s != "pg_catalog"
+        && !(s == "public" && pg().has_public_type(name))
     {
         return Err(if matches!(s, "public" | "information_schema") {
             SqlError::new(
@@ -341,7 +346,9 @@ pub fn resolve_type_name(
     // Only pg_type names: the grammar spells the SQL keywords (`integer`, `char`, `real`) as
     // `pg_catalog.int4` and so on, so a quoted `"char"` is the one-byte type `char` and a
     // quoted `"integer"` names no type, as in Postgres.
-    let Some(&oid) = pg().types_by_name.get(name) else {
+    let named = pg().types_by_name.get(name);
+    let hidden = schema == Some("pg_catalog") && pg().has_public_type(name);
+    let Some(&oid) = named.filter(|_| !hidden) else {
         return Err(SqlError::new(
             SqlState::UNDEFINED_OBJECT,
             format!("type \"{}\" does not exist", written()),
@@ -391,7 +398,17 @@ fn typmod_in(
                 Ok(*n)
             }
         }
-        (BIT | VARBIT, _) => bad("invalid type modifier".to_string()),
+        (VECTOR, [n]) => {
+            if *n < 1 {
+                bad("dimensions for type vector must be at least 1".to_string())
+            } else if usize::try_from(*n).is_ok_and(|n| n > vector::MOST) {
+                let most = vector::MOST;
+                bad(format!("dimensions for type vector cannot exceed {most}"))
+            } else {
+                Ok(*n)
+            }
+        }
+        (BIT | VARBIT | VECTOR, _) => bad("invalid type modifier".to_string()),
         (NUMERIC, [p]) => numeric_typmod(*p, 0),
         (NUMERIC, [p, s]) => numeric_typmod(*p, *s),
         (TIME | TIMETZ | TIMESTAMP | TIMESTAMPTZ, [p]) => {

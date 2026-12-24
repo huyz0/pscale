@@ -170,6 +170,8 @@ fn elsewhere(f: Func) -> bool {
         || ["bit", "varbit"].contains(&name)
         // Since today.
         || (name == "age" && f.args().len() == 1)
+        // pgvector's: `vector_oracle`.
+        || f.oid() >= 9000
         || f.args().iter().any(other)
         || begins.iter().any(|b| name.starts_with(b))
         || (f.args().contains(&TypeKind::Text) && ruled.iter().any(|r| name.contains(r)))

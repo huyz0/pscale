@@ -201,6 +201,20 @@ fn an_index_and_a_drop() {
 }
 
 #[test]
+fn the_extension_there_is_can_be_made_and_no_other() {
+    for sql in [
+        "create extension vector",
+        "create extension if not exists vector with schema public version '0.8.0' cascade",
+    ] {
+        assert_eq!(ok(sql), Utility::CreateExtension);
+    }
+    assert_eq!(Utility::CreateExtension.tag(), "CREATE EXTENSION");
+    let (code, message, _) = err("create extension if not exists hstore");
+    let want = ("0A000", "extension \"hstore\" is not available");
+    assert_eq!((&*code, &*message), want);
+}
+
+#[test]
 fn a_database_may_name_its_group() {
     let made = |anchor| Utility::CreateDatabase {
         name: "d".into(),

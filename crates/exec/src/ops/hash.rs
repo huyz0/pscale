@@ -6,6 +6,7 @@
 
 use crate::batch::{Column, Values};
 use crate::scalar::numeric;
+use crate::scalar::vector::Vector;
 use crate::types::array::ArrayRef;
 use crate::types::{Numeric, TypeKind, bpchar_trim, jsonb, packed};
 
@@ -58,6 +59,13 @@ fn document(b: &[u8]) -> u64 {
     jsonb::hash(b, mix, bytes)
 }
 
+/// A `vector`'s hash, of -0 as of 0.
+fn vector(b: &[u8]) -> u64 {
+    let each = Vector::of(b).elements();
+    // Adding 0 leaves all as they are but -0.
+    each.fold(b.len() as u64, |h, v| mix(h, (v + 0.0).to_bits().into()))
+}
+
 /// An array's hash: of its bytes, where they are equal if it is.
 fn array(b: &[u8]) -> u64 {
     let a = ArrayRef::of(b);
@@ -75,6 +83,7 @@ fn array(b: &[u8]) -> u64 {
         }),
         TypeKind::Bpchar => each(|b| bytes(bpchar_trim(b))),
         TypeKind::Jsonb => each(document),
+        TypeKind::Vector => each(vector),
         _ => bytes(b),
     }
 }
@@ -116,6 +125,9 @@ pub(super) fn hash_column(c: &Column, rows: &[u32], hashes: &mut [u64]) {
         Values::Bytes { .. } if c.ty.kind.is_array() => each!(|r: usize| array(c.values.bytes(r))),
         Values::Bytes { .. } if c.ty.kind == TypeKind::Jsonb => {
             each!(|r: usize| document(c.values.bytes(r)))
+        }
+        Values::Bytes { .. } if c.ty.kind == TypeKind::Vector => {
+            each!(|r: usize| vector(c.values.bytes(r)))
         }
         Values::Bytes { .. } => each!(|r: usize| bytes(c.key_bytes(r))),
     }

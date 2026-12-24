@@ -50,6 +50,7 @@ pub mod text;
 pub mod time;
 pub mod timestamptz;
 pub mod tz;
+pub mod vector;
 pub(crate) mod wide;
 
 pub use bytes::ByteaOutput;

@@ -25,6 +25,7 @@ use super::{Datum, TypeKind};
 use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::bits::Bits;
 use crate::scalar::net::Net;
+use crate::scalar::vector::Vector;
 
 /// `MAXDIM`.
 pub const MAX_DIMS: usize = 6;
@@ -128,6 +129,7 @@ impl<'a> ArrayRef<'a> {
             (Some(b), TypeKind::Jsonb) => JsonbRef::checked(b).is_some(),
             (Some(b), TypeKind::Inet | TypeKind::Cidr) => Net::checked(b, element).is_some(),
             (Some(b), TypeKind::Bit | TypeKind::Varbit) => Bits::checked(b).is_some(),
+            (Some(b), TypeKind::Vector) => Vector::checked(b).is_some(),
             (Some(b), TypeKind::Macaddr) => b[6..] == [0, 0],
             (Some(b), TypeKind::Json | TypeKind::JsonPath) => std::str::from_utf8(b).is_ok(),
             (Some(b), k) if k.is_string() => std::str::from_utf8(b).is_ok(),
@@ -144,6 +146,7 @@ impl<'a> ArrayRef<'a> {
                     | TypeKind::Cidr
                     | TypeKind::Bit
                     | TypeKind::Varbit
+                    | TypeKind::Vector
                     | TypeKind::Macaddr
             );
         let whole = a.element == tag(element)
@@ -304,6 +307,17 @@ pub(crate) fn compare(a: &[u8], b: &[u8]) -> Ordering {
         .then(x.ndim().cmp(&y.ndim()))
         .then_with(|| dims(|d| d.len))
         .then_with(|| dims(|d| d.lower))
+}
+
+/// Ends an array of one dimension whose `n` packed elements `out` ends with, of a fixed width and
+/// none null.
+pub(crate) fn end_plain(element: TypeKind, n: usize, out: &mut Vec<u8>) {
+    let mut tail = [0; 8 + TAIL];
+    tail[..4].copy_from_slice(&(n as u32).to_le_bytes());
+    tail[4..8].copy_from_slice(&1u32.to_le_bytes());
+    tail[8..12].copy_from_slice(&element.oid().to_le_bytes());
+    tail[12] = 1;
+    out.extend_from_slice(&tail);
 }
 
 /// `54000`: more bytes than a value may have, or more elements.

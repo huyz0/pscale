@@ -22,6 +22,7 @@ use crate::arrays;
 use crate::bits;
 use crate::error::Result;
 use crate::nets;
+use crate::vectors;
 
 /// What one column needs beside the batch's own buffers, kept from batch to batch.
 #[derive(Default)]
@@ -108,7 +109,7 @@ impl Sender {
             .enumerate()
             .map(|(i, (s, c))| {
                 let printer = || Printer::new(Some(budget));
-                s.column(c, style, Format::pick(formats, i), printer, held)
+                s.column(c, selection, style, Format::pick(formats, i), printer, held)
             })
             .collect::<Result<_>>()?;
         out.batch(&pscale_wire::Batch {
@@ -124,6 +125,7 @@ impl Scratch {
     fn column<'a, 'b>(
         &'a mut self,
         c: &'a Column,
+        rows: Option<&[u32]>,
         style: &Style,
         format: Format,
         printer: impl FnOnce() -> Printer<'b>,
@@ -301,6 +303,12 @@ impl Scratch {
                         }
                     }),
                 }
+            }
+            Values::Bytes {
+                offsets: at,
+                data: b,
+            } if c.ty.kind == TypeKind::Vector => {
+                vectors::column((at, b), rows, shown, (offsets, text, data), printer(), held)?
             }
             Values::Bytes {
                 offsets: at,

@@ -24,6 +24,7 @@ fn grow(func: AggFunc, ty: SqlType, value: impl Fn(i64) -> Datum) {
             .iter()
             .map(|d| match d {
                 Datum::Text(t) => t.len(),
+                Datum::Packed(_, b) => b.len(),
                 _ => 0,
             })
             .sum();
@@ -50,6 +51,13 @@ fn grow(func: AggFunc, ty: SqlType, value: impl Fn(i64) -> Datum) {
             assert_eq!(*heap, held, "batch {batch}: the string bytes it counts");
             assert_eq!(bytes, set.capacity() + v.capacity() * 24 + held);
             assert!(charged >= bytes, "batch {batch}: {charged} < {bytes}");
+        } else if let State::Vectors(v) = &s {
+            let held: usize = v.sums.iter().map(Vec::capacity).sum();
+            assert_eq!(
+                bytes,
+                v.sums.capacity() * 24 + v.n.capacity() * 8 + held * 8
+            );
+            assert!(call >= bytes - before, "batch {batch}: {call}");
         } else {
             let grown = if bytes > before { bytes } else { 0 };
             assert_eq!(call, grown, "batch {batch}: {func:?} over {ty:?}");
@@ -89,6 +97,13 @@ fn a_string_extreme_counts_every_buffer_it_keeps() {
     let text = |i: i64| Datum::Text("x".repeat(1 + (i / 1000 * 13 + i % 17) as usize).into());
     grow(AggFunc::Max, SqlType::TEXT, text);
     grow(AggFunc::Min, SqlType::TEXT, text);
+}
+
+#[test]
+fn sums_of_vectors_are_charged_before_they_are_kept() {
+    let vector = |_| Datum::Packed(TypeKind::Vector, [0; 28].into());
+    grow(AggFunc::Sum, SqlType::of(TypeKind::Vector), vector);
+    grow(AggFunc::Avg, SqlType::of(TypeKind::Vector), vector);
 }
 
 /// One group's loops (`update_single`) against the grouped loop, run by a

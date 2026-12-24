@@ -71,6 +71,12 @@ impl State {
                     }
                 }
             }
+            State::Vectors(v) => {
+                room(&mut v.sums, groups, charge)?;
+                room(&mut v.n, groups, charge)?;
+                // Each element that begins a sum is kept in twice its bytes.
+                charge(2 * strings)
+            }
             State::Spans { v, .. } => room(v, groups, charge),
             State::Bits(_, v) => room(v, groups, charge),
             State::Spread(s) => groups!(s, v => room(v, groups, charge)),

@@ -72,9 +72,11 @@ impl Step {
             TypeKind::Numeric => Step::Numeric,
             TypeKind::Bytea => Step::Bytea,
             TypeKind::Jsonb => Step::Jsonb,
-            TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit => {
-                Step::Packed(kind)
-            }
+            TypeKind::Inet
+            | TypeKind::Cidr
+            | TypeKind::Bit
+            | TypeKind::Varbit
+            | TypeKind::Vector => Step::Packed(kind),
             TypeKind::Macaddr => Step::Mac,
             TypeKind::Char => Step::Char,
             TypeKind::Array(_) => Step::Array(kind.element().unwrap_or(kind)),

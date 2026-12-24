@@ -280,6 +280,15 @@ pub fn check_near(name: &str, cases: &[Expr]) {
     compare(name, &[plain(cases)], same_near);
 }
 
+/// [`check`] of sums of `real`s, which are rounded as they are added, in another order there.
+#[allow(dead_code, reason = "some tests use it")]
+pub fn check_sums(name: &str, cases: &[Expr]) {
+    compare(name, &[plain(cases)], |ours, theirs| {
+        let near = |a: f64, b: f64| (a - b).abs() <= a.abs() * 1e-5 + 1e-6;
+        ours == theirs || matches!((ours.parse(), theirs.parse()), (Ok(a), Ok(b)) if near(a, b))
+    });
+}
+
 fn same_near(ours: &str, theirs: &str) -> bool {
     let near = |a: f64, b: f64| (a - b).abs() <= a.abs() * 1e-15;
     let long = ours.len().max(theirs.len()) > 15;

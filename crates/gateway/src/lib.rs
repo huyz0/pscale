@@ -27,6 +27,7 @@ mod service;
 mod session;
 mod source;
 mod stop;
+mod vectors;
 mod written;
 
 pub use databases::{Asked, DIRECTORY, Databases, Elsewhere, Wanted};

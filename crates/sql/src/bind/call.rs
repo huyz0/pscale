@@ -171,18 +171,21 @@ impl Binder<'_> {
         if f.over.is_some() {
             return self.window_call(f);
         }
+        let pg = crate::pgcat::pg();
         if let Some(s) = qualifier(&f.funcname)
-            && s != "pg_catalog"
+            && match pg.has_public_func(last_name(&f.funcname)) {
+                true => s != "public",
+                false => s != "pg_catalog",
+            }
         {
-            // No function lives outside pg_catalog: the schema must exist, then the call
-            // fails as an unmatched one, named with its argument types.
+            // It is not there: the schema must exist, then the call fails as an unmatched one,
+            // named with its argument types.
             self.known_schema(s, f.location)?;
             let (args, names) = self.call_args(&f.args)?;
             let name = format!("{s}.{}", last_name(&f.funcname));
             return Err(self.no_function(&name, &args, &names, f.location));
         }
         let name = last_name(&f.funcname).to_string();
-        let pg = crate::pgcat::pg();
         let kinds = |k: u8| {
             pg.procs_by_name
                 .get(name.as_str())

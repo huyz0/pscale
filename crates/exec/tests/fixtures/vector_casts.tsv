@@ -1,0 +1,595 @@
+# Recorded from Postgres 17 (PSCALE_RECORD=1).
+SELECT CAST(CAST(CAST('{1,2,3}'::text AS integer[]) AS vector) AS text)	[1,2,3]
+SELECT CAST(CAST(CAST('{1,2,3}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 3
+SELECT CAST(CAST(CAST('{1,2,3}'::text AS integer[]) AS vector(3)) AS text)	[1,2,3]
+SELECT CAST(CAST(CAST('{}'::text AS integer[]) AS vector) AS text)	ERROR 22000 vector must have at least 1 dimension
+SELECT CAST(CAST(CAST('{}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22000 vector must have at least 1 dimension
+SELECT CAST(CAST(CAST('{}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22000 vector must have at least 1 dimension
+SELECT CAST(CAST(CAST('{NULL}'::text AS integer[]) AS vector) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{NULL}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{NULL}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{1,NULL,3}'::text AS integer[]) AS vector) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{1,NULL,3}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{1,NULL,3}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{{1,2},{3,4}}'::text AS integer[]) AS vector) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1,2},{3,4}}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1,2},{3,4}}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1}}'::text AS integer[]) AS vector) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1}}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1}}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('[5:6]={1,2}'::text AS integer[]) AS vector) AS text)	[1,2]
+SELECT CAST(CAST(CAST('[5:6]={1,2}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('[5:6]={1,2}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{16777217,-2147483648,2147483647}'::text AS integer[]) AS vector) AS text)	[1.6777216e+07,-2.1474836e+09,2.1474836e+09]
+SELECT CAST(CAST(CAST('{16777217,-2147483648,2147483647}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 3
+SELECT CAST(CAST(CAST('{16777217,-2147483648,2147483647}'::text AS integer[]) AS vector(3)) AS text)	[1.6777216e+07,-2.1474836e+09,2.1474836e+09]
+SELECT CAST(CAST(CAST('{0.1,-0.5,1.17549435e-38}'::text AS integer[]) AS vector) AS text)	ERROR 22P02 invalid input syntax for type integer: "0.1"
+SELECT CAST(CAST(CAST('{0.1,-0.5,1.17549435e-38}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22P02 invalid input syntax for type integer: "0.1"
+SELECT CAST(CAST(CAST('{0.1,-0.5,1.17549435e-38}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22P02 invalid input syntax for type integer: "0.1"
+SELECT CAST(CAST(CAST('{NaN,1}'::text AS integer[]) AS vector) AS text)	ERROR 22P02 invalid input syntax for type integer: "NaN"
+SELECT CAST(CAST(CAST('{NaN,1}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22P02 invalid input syntax for type integer: "NaN"
+SELECT CAST(CAST(CAST('{NaN,1}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22P02 invalid input syntax for type integer: "NaN"
+SELECT CAST(CAST(CAST('{1,Infinity}'::text AS integer[]) AS vector) AS text)	ERROR 22P02 invalid input syntax for type integer: "Infinity"
+SELECT CAST(CAST(CAST('{1,Infinity}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22P02 invalid input syntax for type integer: "Infinity"
+SELECT CAST(CAST(CAST('{1,Infinity}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22P02 invalid input syntax for type integer: "Infinity"
+SELECT CAST(CAST(CAST('{-Infinity}'::text AS integer[]) AS vector) AS text)	ERROR 22P02 invalid input syntax for type integer: "-Infinity"
+SELECT CAST(CAST(CAST('{-Infinity}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22P02 invalid input syntax for type integer: "-Infinity"
+SELECT CAST(CAST(CAST('{-Infinity}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22P02 invalid input syntax for type integer: "-Infinity"
+SELECT CAST(CAST(CAST('{1e39,1}'::text AS integer[]) AS vector) AS text)	ERROR 22P02 invalid input syntax for type integer: "1e39"
+SELECT CAST(CAST(CAST('{1e39,1}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22P02 invalid input syntax for type integer: "1e39"
+SELECT CAST(CAST(CAST('{1e39,1}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22P02 invalid input syntax for type integer: "1e39"
+SELECT CAST(CAST(CAST('{1e-46,1}'::text AS integer[]) AS vector) AS text)	ERROR 22P02 invalid input syntax for type integer: "1e-46"
+SELECT CAST(CAST(CAST('{1e-46,1}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22P02 invalid input syntax for type integer: "1e-46"
+SELECT CAST(CAST(CAST('{1e-46,1}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22P02 invalid input syntax for type integer: "1e-46"
+SELECT CAST(CAST(CAST('{4e38,NaN}'::text AS integer[]) AS vector) AS text)	ERROR 22P02 invalid input syntax for type integer: "4e38"
+SELECT CAST(CAST(CAST('{4e38,NaN}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22P02 invalid input syntax for type integer: "4e38"
+SELECT CAST(CAST(CAST('{4e38,NaN}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22P02 invalid input syntax for type integer: "4e38"
+SELECT CAST(CAST(CAST('{123456789012345678901234567890.123,-0.000001}'::text AS integer[]) AS vector) AS text)	ERROR 22003 value "123456789012345678901234567890.123" is out of range for type integer
+SELECT CAST(CAST(CAST('{123456789012345678901234567890.123,-0.000001}'::text AS integer[]) AS vector(1)) AS text)	ERROR 22003 value "123456789012345678901234567890.123" is out of range for type integer
+SELECT CAST(CAST(CAST('{123456789012345678901234567890.123,-0.000001}'::text AS integer[]) AS vector(3)) AS text)	ERROR 22003 value "123456789012345678901234567890.123" is out of range for type integer
+SELECT CAST(CAST(CAST('{1,2,3}'::text AS real[]) AS vector) AS text)	[1,2,3]
+SELECT CAST(CAST(CAST('{1,2,3}'::text AS real[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 3
+SELECT CAST(CAST(CAST('{1,2,3}'::text AS real[]) AS vector(3)) AS text)	[1,2,3]
+SELECT CAST(CAST(CAST('{}'::text AS real[]) AS vector) AS text)	ERROR 22000 vector must have at least 1 dimension
+SELECT CAST(CAST(CAST('{}'::text AS real[]) AS vector(1)) AS text)	ERROR 22000 vector must have at least 1 dimension
+SELECT CAST(CAST(CAST('{}'::text AS real[]) AS vector(3)) AS text)	ERROR 22000 vector must have at least 1 dimension
+SELECT CAST(CAST(CAST('{NULL}'::text AS real[]) AS vector) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{NULL}'::text AS real[]) AS vector(1)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{NULL}'::text AS real[]) AS vector(3)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{1,NULL,3}'::text AS real[]) AS vector) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{1,NULL,3}'::text AS real[]) AS vector(1)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{1,NULL,3}'::text AS real[]) AS vector(3)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{{1,2},{3,4}}'::text AS real[]) AS vector) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1,2},{3,4}}'::text AS real[]) AS vector(1)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1,2},{3,4}}'::text AS real[]) AS vector(3)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1}}'::text AS real[]) AS vector) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1}}'::text AS real[]) AS vector(1)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1}}'::text AS real[]) AS vector(3)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('[5:6]={1,2}'::text AS real[]) AS vector) AS text)	[1,2]
+SELECT CAST(CAST(CAST('[5:6]={1,2}'::text AS real[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('[5:6]={1,2}'::text AS real[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{16777217,-2147483648,2147483647}'::text AS real[]) AS vector) AS text)	[1.6777216e+07,-2.1474836e+09,2.1474836e+09]
+SELECT CAST(CAST(CAST('{16777217,-2147483648,2147483647}'::text AS real[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 3
+SELECT CAST(CAST(CAST('{16777217,-2147483648,2147483647}'::text AS real[]) AS vector(3)) AS text)	[1.6777216e+07,-2.1474836e+09,2.1474836e+09]
+SELECT CAST(CAST(CAST('{0.1,-0.5,1.17549435e-38}'::text AS real[]) AS vector) AS text)	[0.1,-0.5,1.1754944e-38]
+SELECT CAST(CAST(CAST('{0.1,-0.5,1.17549435e-38}'::text AS real[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 3
+SELECT CAST(CAST(CAST('{0.1,-0.5,1.17549435e-38}'::text AS real[]) AS vector(3)) AS text)	[0.1,-0.5,1.1754944e-38]
+SELECT CAST(CAST(CAST('{NaN,1}'::text AS real[]) AS vector) AS text)	ERROR 22000 NaN not allowed in vector
+SELECT CAST(CAST(CAST('{NaN,1}'::text AS real[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{NaN,1}'::text AS real[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{1,Infinity}'::text AS real[]) AS vector) AS text)	ERROR 22000 infinite value not allowed in vector
+SELECT CAST(CAST(CAST('{1,Infinity}'::text AS real[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{1,Infinity}'::text AS real[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{-Infinity}'::text AS real[]) AS vector) AS text)	ERROR 22000 infinite value not allowed in vector
+SELECT CAST(CAST(CAST('{-Infinity}'::text AS real[]) AS vector(1)) AS text)	ERROR 22000 infinite value not allowed in vector
+SELECT CAST(CAST(CAST('{-Infinity}'::text AS real[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 1
+SELECT CAST(CAST(CAST('{1e39,1}'::text AS real[]) AS vector) AS text)	ERROR 22003 "1e39" is out of range for type real
+SELECT CAST(CAST(CAST('{1e39,1}'::text AS real[]) AS vector(1)) AS text)	ERROR 22003 "1e39" is out of range for type real
+SELECT CAST(CAST(CAST('{1e39,1}'::text AS real[]) AS vector(3)) AS text)	ERROR 22003 "1e39" is out of range for type real
+SELECT CAST(CAST(CAST('{1e-46,1}'::text AS real[]) AS vector) AS text)	ERROR 22003 "1e-46" is out of range for type real
+SELECT CAST(CAST(CAST('{1e-46,1}'::text AS real[]) AS vector(1)) AS text)	ERROR 22003 "1e-46" is out of range for type real
+SELECT CAST(CAST(CAST('{1e-46,1}'::text AS real[]) AS vector(3)) AS text)	ERROR 22003 "1e-46" is out of range for type real
+SELECT CAST(CAST(CAST('{4e38,NaN}'::text AS real[]) AS vector) AS text)	ERROR 22003 "4e38" is out of range for type real
+SELECT CAST(CAST(CAST('{4e38,NaN}'::text AS real[]) AS vector(1)) AS text)	ERROR 22003 "4e38" is out of range for type real
+SELECT CAST(CAST(CAST('{4e38,NaN}'::text AS real[]) AS vector(3)) AS text)	ERROR 22003 "4e38" is out of range for type real
+SELECT CAST(CAST(CAST('{123456789012345678901234567890.123,-0.000001}'::text AS real[]) AS vector) AS text)	[1.2345679e+29,-1e-06]
+SELECT CAST(CAST(CAST('{123456789012345678901234567890.123,-0.000001}'::text AS real[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{123456789012345678901234567890.123,-0.000001}'::text AS real[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{1,2,3}'::text AS double precision[]) AS vector) AS text)	[1,2,3]
+SELECT CAST(CAST(CAST('{1,2,3}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 3
+SELECT CAST(CAST(CAST('{1,2,3}'::text AS double precision[]) AS vector(3)) AS text)	[1,2,3]
+SELECT CAST(CAST(CAST('{}'::text AS double precision[]) AS vector) AS text)	ERROR 22000 vector must have at least 1 dimension
+SELECT CAST(CAST(CAST('{}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 vector must have at least 1 dimension
+SELECT CAST(CAST(CAST('{}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22000 vector must have at least 1 dimension
+SELECT CAST(CAST(CAST('{NULL}'::text AS double precision[]) AS vector) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{NULL}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{NULL}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{1,NULL,3}'::text AS double precision[]) AS vector) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{1,NULL,3}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{1,NULL,3}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{{1,2},{3,4}}'::text AS double precision[]) AS vector) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1,2},{3,4}}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1,2},{3,4}}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1}}'::text AS double precision[]) AS vector) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1}}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1}}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('[5:6]={1,2}'::text AS double precision[]) AS vector) AS text)	[1,2]
+SELECT CAST(CAST(CAST('[5:6]={1,2}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('[5:6]={1,2}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{16777217,-2147483648,2147483647}'::text AS double precision[]) AS vector) AS text)	[1.6777216e+07,-2.1474836e+09,2.1474836e+09]
+SELECT CAST(CAST(CAST('{16777217,-2147483648,2147483647}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 3
+SELECT CAST(CAST(CAST('{16777217,-2147483648,2147483647}'::text AS double precision[]) AS vector(3)) AS text)	[1.6777216e+07,-2.1474836e+09,2.1474836e+09]
+SELECT CAST(CAST(CAST('{0.1,-0.5,1.17549435e-38}'::text AS double precision[]) AS vector) AS text)	[0.1,-0.5,1.1754944e-38]
+SELECT CAST(CAST(CAST('{0.1,-0.5,1.17549435e-38}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 3
+SELECT CAST(CAST(CAST('{0.1,-0.5,1.17549435e-38}'::text AS double precision[]) AS vector(3)) AS text)	[0.1,-0.5,1.1754944e-38]
+SELECT CAST(CAST(CAST('{NaN,1}'::text AS double precision[]) AS vector) AS text)	ERROR 22000 NaN not allowed in vector
+SELECT CAST(CAST(CAST('{NaN,1}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{NaN,1}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{1,Infinity}'::text AS double precision[]) AS vector) AS text)	ERROR 22000 infinite value not allowed in vector
+SELECT CAST(CAST(CAST('{1,Infinity}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{1,Infinity}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{-Infinity}'::text AS double precision[]) AS vector) AS text)	ERROR 22000 infinite value not allowed in vector
+SELECT CAST(CAST(CAST('{-Infinity}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 infinite value not allowed in vector
+SELECT CAST(CAST(CAST('{-Infinity}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 1
+SELECT CAST(CAST(CAST('{1e39,1}'::text AS double precision[]) AS vector) AS text)	ERROR 22000 infinite value not allowed in vector
+SELECT CAST(CAST(CAST('{1e39,1}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{1e39,1}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{1e-46,1}'::text AS double precision[]) AS vector) AS text)	[0,1]
+SELECT CAST(CAST(CAST('{1e-46,1}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{1e-46,1}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{4e38,NaN}'::text AS double precision[]) AS vector) AS text)	ERROR 22000 infinite value not allowed in vector
+SELECT CAST(CAST(CAST('{4e38,NaN}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{4e38,NaN}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{123456789012345678901234567890.123,-0.000001}'::text AS double precision[]) AS vector) AS text)	[1.2345679e+29,-1e-06]
+SELECT CAST(CAST(CAST('{123456789012345678901234567890.123,-0.000001}'::text AS double precision[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{123456789012345678901234567890.123,-0.000001}'::text AS double precision[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{1,2,3}'::text AS numeric[]) AS vector) AS text)	[1,2,3]
+SELECT CAST(CAST(CAST('{1,2,3}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 3
+SELECT CAST(CAST(CAST('{1,2,3}'::text AS numeric[]) AS vector(3)) AS text)	[1,2,3]
+SELECT CAST(CAST(CAST('{}'::text AS numeric[]) AS vector) AS text)	ERROR 22000 vector must have at least 1 dimension
+SELECT CAST(CAST(CAST('{}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22000 vector must have at least 1 dimension
+SELECT CAST(CAST(CAST('{}'::text AS numeric[]) AS vector(3)) AS text)	ERROR 22000 vector must have at least 1 dimension
+SELECT CAST(CAST(CAST('{NULL}'::text AS numeric[]) AS vector) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{NULL}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{NULL}'::text AS numeric[]) AS vector(3)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{1,NULL,3}'::text AS numeric[]) AS vector) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{1,NULL,3}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{1,NULL,3}'::text AS numeric[]) AS vector(3)) AS text)	ERROR 22004 array must not contain nulls
+SELECT CAST(CAST(CAST('{{1,2},{3,4}}'::text AS numeric[]) AS vector) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1,2},{3,4}}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1,2},{3,4}}'::text AS numeric[]) AS vector(3)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1}}'::text AS numeric[]) AS vector) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1}}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('{{1}}'::text AS numeric[]) AS vector(3)) AS text)	ERROR 22000 array must be 1-D
+SELECT CAST(CAST(CAST('[5:6]={1,2}'::text AS numeric[]) AS vector) AS text)	[1,2]
+SELECT CAST(CAST(CAST('[5:6]={1,2}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('[5:6]={1,2}'::text AS numeric[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{16777217,-2147483648,2147483647}'::text AS numeric[]) AS vector) AS text)	[1.6777216e+07,-2.1474836e+09,2.1474836e+09]
+SELECT CAST(CAST(CAST('{16777217,-2147483648,2147483647}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 3
+SELECT CAST(CAST(CAST('{16777217,-2147483648,2147483647}'::text AS numeric[]) AS vector(3)) AS text)	[1.6777216e+07,-2.1474836e+09,2.1474836e+09]
+SELECT CAST(CAST(CAST('{0.1,-0.5,1.17549435e-38}'::text AS numeric[]) AS vector) AS text)	[0.1,-0.5,1.1754944e-38]
+SELECT CAST(CAST(CAST('{0.1,-0.5,1.17549435e-38}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 3
+SELECT CAST(CAST(CAST('{0.1,-0.5,1.17549435e-38}'::text AS numeric[]) AS vector(3)) AS text)	[0.1,-0.5,1.1754944e-38]
+SELECT CAST(CAST(CAST('{NaN,1}'::text AS numeric[]) AS vector) AS text)	ERROR 22000 NaN not allowed in vector
+SELECT CAST(CAST(CAST('{NaN,1}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{NaN,1}'::text AS numeric[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{1,Infinity}'::text AS numeric[]) AS vector) AS text)	ERROR 22000 infinite value not allowed in vector
+SELECT CAST(CAST(CAST('{1,Infinity}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{1,Infinity}'::text AS numeric[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{-Infinity}'::text AS numeric[]) AS vector) AS text)	ERROR 22000 infinite value not allowed in vector
+SELECT CAST(CAST(CAST('{-Infinity}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22000 infinite value not allowed in vector
+SELECT CAST(CAST(CAST('{-Infinity}'::text AS numeric[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 1
+SELECT CAST(CAST(CAST('{1e-46,1}'::text AS numeric[]) AS vector) AS text)	ERROR 22003 "0.0000000000000000000000000000000000000000000001" is out of range for type real
+SELECT CAST(CAST(CAST('{1e-46,1}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{1e-46,1}'::text AS numeric[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(CAST(CAST('{123456789012345678901234567890.123,-0.000001}'::text AS numeric[]) AS vector) AS text)	[1.2345679e+29,-1e-06]
+SELECT CAST(CAST(CAST('{123456789012345678901234567890.123,-0.000001}'::text AS numeric[]) AS vector(1)) AS text)	ERROR 22000 expected 1 dimensions, not 2
+SELECT CAST(CAST(CAST('{123456789012345678901234567890.123,-0.000001}'::text AS numeric[]) AS vector(3)) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(vector(CAST('[1,2]'::text AS vector), '-1'::integer, 'f'::boolean) AS text)	[1,2]
+SELECT CAST(vector_to_float4(CAST('[1,2]'::text AS vector), '-1'::integer, 'f'::boolean) AS text)	{1,2}
+SELECT CAST(vector(CAST('[1,2]'::text AS vector), '0'::integer, 'f'::boolean) AS text)	ERROR 22000 expected 0 dimensions, not 2
+SELECT CAST(vector_to_float4(CAST('[1,2]'::text AS vector), '0'::integer, 'f'::boolean) AS text)	{1,2}
+SELECT CAST(vector(CAST('[1,2]'::text AS vector), '2'::integer, 'f'::boolean) AS text)	[1,2]
+SELECT CAST(vector_to_float4(CAST('[1,2]'::text AS vector), '2'::integer, 'f'::boolean) AS text)	{1,2}
+SELECT CAST(vector(CAST('[1,2]'::text AS vector), '3'::integer, 'f'::boolean) AS text)	ERROR 22000 expected 3 dimensions, not 2
+SELECT CAST(vector_to_float4(CAST('[1,2]'::text AS vector), '3'::integer, 'f'::boolean) AS text)	{1,2}
+SELECT CAST(CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) AS text)	{"[1,2]",[3],NULL}
+SELECT CAST(CAST(CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) AS vector(2)[]) AS text)	ERROR 22000 expected 2 dimensions, not 1
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) = CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <> CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) < CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) > CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) >= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) = CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <> CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) < CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) > CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) >= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) = CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <> CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) < CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) > CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) >= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) = CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <> CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) < CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) > CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) >= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) = CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <> CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) < CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <= CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) > CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) >= CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) = CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <> CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) < CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <= CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) > CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) >= CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) = CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <> CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) < CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <= CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) > CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) >= CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) = CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <> CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) < CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) <= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) > CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]","[3]",NULL}'::text AS vector[]) >= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST(CAST('{"[1,2]","[3,4]"}'::text AS vector[]) AS text)	{"[1,2]","[3,4]"}
+SELECT CAST(CAST(CAST('{"[1,2]","[3,4]"}'::text AS vector[]) AS vector(2)[]) AS text)	{"[1,2]","[3,4]"}
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) = CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) < CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) > CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) = CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) < CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) > CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) = CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) < CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) > CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) = CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) < CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) > CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) = CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) < CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) > CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) = CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <> CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) < CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <= CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) > CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) >= CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) = CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <> CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) < CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <= CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) > CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) >= CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) = CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <> CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) < CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) <= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) > CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]","[3,4]"}'::text AS vector[]) >= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST(CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) AS text)	{"[-0,2]","[3,4]"}
+SELECT CAST(CAST(CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) AS vector(2)[]) AS text)	{"[-0,2]","[3,4]"}
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) = CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) < CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) > CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) = CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) < CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) > CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) = CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) < CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) > CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) = CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) < CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) > CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) = CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) < CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) > CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) = CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <> CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) < CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <= CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) > CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) >= CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) = CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <> CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) < CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <= CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) > CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) >= CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) = CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <> CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) < CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) <= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) > CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[-0,2]","[3,4]"}'::text AS vector[]) >= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST(CAST('{"[0,2]","[3,4]"}'::text AS vector[]) AS text)	{"[0,2]","[3,4]"}
+SELECT CAST(CAST(CAST('{"[0,2]","[3,4]"}'::text AS vector[]) AS vector(2)[]) AS text)	{"[0,2]","[3,4]"}
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) = CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) < CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) > CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) = CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) < CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) > CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) = CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) < CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) > CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) = CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) < CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) > CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) = CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <> CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) < CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <= CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) > CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) >= CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) = CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <> CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) < CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <= CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) > CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) >= CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) = CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <> CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) < CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <= CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) > CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) >= CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) = CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <> CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) < CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) <= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) > CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[0,2]","[3,4]"}'::text AS vector[]) >= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST(CAST('{"[1,2]"}'::text AS vector[]) AS text)	{"[1,2]"}
+SELECT CAST(CAST(CAST('{"[1,2]"}'::text AS vector[]) AS vector(2)[]) AS text)	{"[1,2]"}
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) = CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <> CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) < CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) > CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) >= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) = CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <> CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) < CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) > CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) >= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) = CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <> CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) < CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) > CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) >= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) = CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <> CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) < CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) > CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) >= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) = CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <> CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) < CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <= CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) > CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) >= CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) = CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <> CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) < CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <= CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) > CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) >= CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) = CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <> CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) < CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <= CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) > CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) >= CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) = CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <> CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) < CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) <= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) > CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{"[1,2]"}'::text AS vector[]) >= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST(CAST('{}'::text AS vector[]) AS text)	{}
+SELECT CAST(CAST(CAST('{}'::text AS vector[]) AS vector(2)[]) AS text)	{}
+SELECT CAST((CAST('{}'::text AS vector[]) = CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) <> CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) < CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) <= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) > CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) >= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) = CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) <> CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) < CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) <= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) > CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) >= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) = CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) <> CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) < CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) <= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) > CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) >= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) = CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) <> CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) < CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) <= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) > CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) >= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) = CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) <> CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) < CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) <= CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) > CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) >= CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) = CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) <> CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) < CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) <= CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) > CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) >= CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) = CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) <> CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) < CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) <= CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{}'::text AS vector[]) > CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) >= CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{}'::text AS vector[]) = CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{}'::text AS vector[]) <> CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{}'::text AS vector[]) < CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{}'::text AS vector[]) <= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{}'::text AS vector[]) > CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{}'::text AS vector[]) >= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST(CAST('{[1]}'::text AS vector[]) AS text)	{[1]}
+SELECT CAST(CAST(CAST('{[1]}'::text AS vector[]) AS vector(2)[]) AS text)	ERROR 22000 expected 2 dimensions, not 1
+SELECT CAST((CAST('{[1]}'::text AS vector[]) = CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <> CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) < CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) > CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) >= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) = CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <> CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) < CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) > CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) >= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) = CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <> CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) < CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) > CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) >= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) = CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <> CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) < CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) > CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) >= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) = CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <> CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) < CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <= CAST('{"[1,2]"}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) > CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) >= CAST('{"[1,2]"}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) = CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <> CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) < CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <= CAST('{}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) > CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) >= CAST('{}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) = CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <> CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) < CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <= CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) > CAST('{[1]}'::text AS vector[])) AS text)	false
+SELECT CAST((CAST('{[1]}'::text AS vector[]) >= CAST('{[1]}'::text AS vector[])) AS text)	true
+SELECT CAST((CAST('{[1]}'::text AS vector[]) = CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <> CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1]}'::text AS vector[]) < CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1]}'::text AS vector[]) <= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1]}'::text AS vector[]) > CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1]}'::text AS vector[]) >= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST(CAST('{[1,2]}'::text AS vector[]) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST(CAST(CAST('{[1,2]}'::text AS vector[]) AS vector(2)[]) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) = CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <> CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) < CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) > CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) >= CAST('{"[1,2]","[3]",NULL}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) = CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <> CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) < CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) > CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) >= CAST('{"[1,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) = CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <> CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) < CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) > CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) >= CAST('{"[-0,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) = CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <> CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) < CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) > CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) >= CAST('{"[0,2]","[3,4]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) = CAST('{"[1,2]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <> CAST('{"[1,2]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) < CAST('{"[1,2]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <= CAST('{"[1,2]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) > CAST('{"[1,2]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) >= CAST('{"[1,2]"}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) = CAST('{}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <> CAST('{}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) < CAST('{}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <= CAST('{}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) > CAST('{}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) >= CAST('{}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) = CAST('{[1]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <> CAST('{[1]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) < CAST('{[1]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <= CAST('{[1]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) > CAST('{[1]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) >= CAST('{[1]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) = CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <> CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) < CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) <= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) > CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"
+SELECT CAST((CAST('{[1,2]}'::text AS vector[]) >= CAST('{[1,2]}'::text AS vector[])) AS text)	ERROR 22P02 invalid input syntax for type vector: "[1"

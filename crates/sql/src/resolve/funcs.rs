@@ -8,9 +8,12 @@ use crate::error::{SqlError, SqlResult, SqlState};
 use crate::pgcat::{ProcRow, pg};
 use crate::types::{ANY, Oid, type_name};
 
-/// A function's name without the schema all are in.
+/// A function's name without the schema that it is in.
 pub fn plain_name(name: &str) -> &str {
-    name.strip_prefix("pg_catalog.").unwrap_or(name)
+    let public = name.strip_prefix("public.");
+    let public = public.filter(|n| pg().has_public_func(n));
+    let plain = public.or_else(|| name.strip_prefix("pg_catalog."));
+    plain.unwrap_or(name)
 }
 
 /// [`super::func_signature`] of a call whose last arguments are named.

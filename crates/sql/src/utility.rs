@@ -124,6 +124,8 @@ pub enum Utility {
     CreateIndex(Box<CreateIndex>),
     /// `DROP TABLE`.
     DropTable(DropTable),
+    /// `CREATE EXTENSION vector`, which every database has already.
+    CreateExtension,
     /// `CREATE DATABASE name [WITH anchor = group, spread = true]`.
     CreateDatabase {
         /// Its name.
@@ -156,6 +158,7 @@ impl Utility {
             Utility::CreateTable(_) => "CREATE TABLE",
             Utility::CreateIndex(_) => "CREATE INDEX",
             Utility::DropTable(_) => "DROP TABLE",
+            Utility::CreateExtension => "CREATE EXTENSION",
             Utility::CreateDatabase { .. } => "CREATE DATABASE",
         }
     }
@@ -201,6 +204,11 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),
         N::DropStmt(d) => Utility::DropTable(index::drop_table(d)?),
         N::CreatedbStmt(c) => create_database(c)?,
+        N::CreateExtensionStmt(c) if c.extname == "vector" => Utility::CreateExtension,
+        N::CreateExtensionStmt(c) => {
+            let message = format!("extension \"{}\" is not available", c.extname);
+            return Err(SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, message));
+        }
         _ => return Ok(None),
     }))
 }

@@ -10,7 +10,7 @@ use super::ops::{
 use super::{
     array, bits, bytes, datetime, interval_in, json,
     jsonpath::{jsonpath_in, jsonpath_out},
-    mac, money, name, numeric, text, time, timestamptz,
+    mac, money, name, numeric, text, time, timestamptz, vector,
 };
 use crate::error::{ExecError, Result, SqlState};
 use crate::func::Func;
@@ -144,6 +144,19 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         (Datum::Text(s) | Datum::Bpchar(s) | Datum::Json(s), _) => parse(s, to, env)?,
         (Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b), TypeKind::Bit | TypeKind::Varbit) => {
             lengthened(Datum::Packed(k, b.clone()), to, true, env)?
+        }
+        (Datum::Packed(TypeKind::Vector, _), TypeKind::Vector) => {
+            lengthened(d.clone(), to, true, env)?
+        }
+        (Datum::Array(_), TypeKind::Vector)
+            if let Some(f) = d.kind().and_then(|from| Func::casting(from, k)) =>
+        {
+            f.call(&[d.clone(), Datum::Int4(to.typmod), Datum::Bool(true)], env)?
+        }
+        (Datum::Packed(TypeKind::Vector, _), TypeKind::Array(_))
+            if let Some(f) = Func::casting(TypeKind::Vector, k) =>
+        {
+            f.call(&[d.clone(), Datum::Int4(to.typmod), Datum::Bool(true)], env)?
         }
         (Datum::Int4(_) | Datum::Int8(_), TypeKind::Bit)
             if let Some(f) = d.kind().and_then(|from| Func::casting(from, k)) =>
@@ -345,6 +358,11 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
             lengthened(Datum::Packed(to.kind, out.into()), to, true, env)?
         }
         TypeKind::Inet | TypeKind::Cidr => Net::parse(s, to.kind)?.datum(to.kind),
+        TypeKind::Vector => {
+            let mut out = Vec::new();
+            vector::read(s, &mut out)?;
+            lengthened(Datum::Packed(to.kind, out.into()), to, true, env)?
+        }
         TypeKind::Numeric => {
             let n = numeric::parse(s)?;
             Datum::Numeric(match to.precision_scale() {

@@ -6,6 +6,7 @@ use std::cmp::Ordering;
 use super::{Datum, Interval, Numeric, TimeTz, TypeKind, bpchar_trim, float8_cmp};
 use crate::scalar::bits::Bits;
 use crate::scalar::numeric;
+use crate::scalar::vector::Vector;
 
 /// The bytes a packed value of a kind takes; `None` where values differ in
 /// length.
@@ -127,7 +128,7 @@ pub(crate) fn unpack(kind: TypeKind, b: &[u8]) -> Datum {
         TypeKind::Time => Datum::Time(int8()),
         TypeKind::Macaddr | TypeKind::Macaddr8 | TypeKind::Money => Datum::Word(kind, int8()),
         TypeKind::Char => Datum::Word(kind, b[0].into()),
-        TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit => {
+        TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit | TypeKind::Vector => {
             Datum::Packed(kind, b.into())
         }
         TypeKind::Timestamp => Datum::Timestamp(int8()),
@@ -157,6 +158,7 @@ pub(crate) const fn is_bytewise(kind: TypeKind) -> bool {
             | TypeKind::Interval
             | TypeKind::Bpchar
             | TypeKind::Jsonb
+            | TypeKind::Vector
             | TypeKind::Array(_)
     )
 }
@@ -220,6 +222,10 @@ macro_rules! with_cmp {
             }
             K::Jsonb => {
                 let $cmp = c::jsonb;
+                $body
+            }
+            K::Vector => {
+                let $cmp = c::vector;
                 $body
             }
             _ => {
@@ -289,6 +295,11 @@ pub(crate) mod compare {
     #[inline(always)]
     pub(crate) fn bits(a: &[u8], b: &[u8]) -> Ordering {
         Bits::of(a).cmp(&Bits::of(b))
+    }
+
+    #[inline(always)]
+    pub(crate) fn vector(a: &[u8], b: &[u8]) -> Ordering {
+        Vector::of(a).cmp(&Vector::of(b))
     }
 
     /// `boolean`, `uuid`, `text`, `bytea`, `inet` and `cidr`.

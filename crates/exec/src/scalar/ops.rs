@@ -12,6 +12,7 @@ pub(crate) use super::cast::{float_to_int, numeric_to_int, to_float8};
 use super::datetime;
 pub use super::like::like;
 use super::net::Net;
+use super::vector::Vector;
 use super::{bytes, mac, numeric, text, time, timestamptz};
 use crate::error::{ExecError, Result, SqlState};
 use crate::expr::BinaryOp;
@@ -170,6 +171,9 @@ pub fn cmp(a: &Datum, b: &Datum) -> Ordering {
         (Datum::Packed(TypeKind::Bit | TypeKind::Varbit, x), Datum::Packed(_, y)) => {
             Bits::of(x).cmp(&Bits::of(y))
         }
+        (Datum::Packed(TypeKind::Vector, x), Datum::Packed(_, y)) => {
+            Vector::of(x).cmp(&Vector::of(y))
+        }
         (Datum::Bytea(x), Datum::Bytea(y)) | (Datum::Packed(_, x), Datum::Packed(_, y)) => x.cmp(y),
         (Datum::Array(x), Datum::Array(y)) => array::compare(x, y),
         (Datum::Jsonb(x), Datum::Jsonb(y)) => jsonb::compare(x, y),
@@ -282,6 +286,7 @@ pub fn word_out(kind: TypeKind, x: i64, out: &mut String) {
 pub(crate) fn packed_out(kind: TypeKind, b: &[u8], out: &mut String) {
     match kind {
         TypeKind::Bit | TypeKind::Varbit => Bits::of(b).write(out),
+        TypeKind::Vector => Vector::of(b).write(out),
         _ => Net::of(b).write(kind == TypeKind::Cidr, out),
     }
 }

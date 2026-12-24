@@ -9,6 +9,7 @@ use crate::batch::{Column, Sel, Values};
 use crate::error::Result;
 use crate::expr::BinaryOp;
 use crate::scalar::bits::Bits;
+use crate::scalar::vector::Vector;
 use crate::scalar::{numeric, ops};
 use crate::types::{Datum, SqlType, TypeKind, array, bpchar_trim, jsonb};
 
@@ -191,6 +192,16 @@ fn jsonb_op(op: BinaryOp, a: &[u8], b: &[u8]) -> bool {
     }
 }
 
+/// Two vectors, of which none has no elements either.
+fn vector_op(op: BinaryOp, a: &[u8], b: &[u8]) -> bool {
+    let (a, b) = (Vector::of(a), Vector::of(b));
+    match op {
+        BinaryOp::Eq => a == b,
+        BinaryOp::Ne => a != b,
+        _ => ops::compare(op, a.cmp(&b)),
+    }
+}
+
 /// Monomorphised over the operator so each loop is a plain compare.
 macro_rules! per_op {
     ($op:expr, |$o:ident| $body:expr) => {
@@ -279,6 +290,9 @@ fn col_const(op: BinaryOp, c: &Column, d: &Datum, n: usize, sel: Sel<'_>) -> Res
         (Values::Bytes { .. }, Datum::Packed(TypeKind::Bit | TypeKind::Varbit, x)) => {
             sparse(n, sel, |i| bits_op(o, c.values.bytes(i), x))
         }
+        (Values::Bytes { .. }, Datum::Packed(TypeKind::Vector, x)) => {
+            sparse(n, sel, |i| vector_op(o, c.values.bytes(i), x))
+        }
         (Values::Bytes { .. }, Datum::Bytea(x) | Datum::Packed(_, x)) => {
             sparse(n, sel, |i| bytes_op(o, c.values.bytes(i), x))
         }
@@ -321,6 +335,11 @@ fn col_col(op: BinaryOp, a: &Column, b: &Column, n: usize, sel: Sel<'_>) -> Resu
             if matches!(a.ty.kind, TypeKind::Bit | TypeKind::Varbit) =>
         {
             sparse(n, sel, |i| bits_op(o, a.values.bytes(i), b.values.bytes(i)))
+        }
+        (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind == TypeKind::Vector => {
+            sparse(n, sel, |i| {
+                vector_op(o, a.values.bytes(i), b.values.bytes(i))
+            })
         }
         (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind == TypeKind::Jsonb => {
             sparse(n, sel, |i| {
