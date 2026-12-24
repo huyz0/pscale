@@ -13,6 +13,7 @@ pub fn fits(key: &[u8], value: Option<&[u8]>) -> bool {
 }
 
 use super::Engine;
+use super::serial::read_key;
 use crate::keys::KeyId;
 use crate::txn::State;
 use crate::{Isolation, LockMode, RowLock, Step, TxnError, TxnId, WaitPolicy};
@@ -213,6 +214,7 @@ impl Engine {
             return;
         };
         let (depth, len) = txn.savepoints[pos];
+        self.ssi.undo_drops(id, len);
         let kept = txn.moves.partition_point(|(at, _, _)| *at <= len);
         for (_, old, new) in txn.moves.drain(kept..) {
             txn.lock_bytes -= super::row::move_bytes(&old, new.as_deref());
@@ -227,7 +229,7 @@ impl Engine {
                 if remembers && wrote.is_some_and(|at| txn.writes.get_at(at, len).is_none()) {
                     // An `INSERT` told that nobody had it, which its write no longer keeps so. Who
                     // writes past the snapshot (`write_derived`) takes no lock and was told nothing.
-                    txn.reads.get_or_insert_default().point(slot.key());
+                    read_key(txn.reads.get_or_insert_default(), slot.key());
                 }
             }
         }

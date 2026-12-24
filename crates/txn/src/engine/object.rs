@@ -4,7 +4,7 @@
 //! its catalogs at a fresh one, and are granted in arrival order, so writers that overlap for
 //! ever cannot starve a waiting DDL.
 
-use super::Engine;
+use super::{Engine, INDEX_PREFIX};
 use crate::{LockMode, Step, TxnError, TxnId};
 
 impl Engine {
@@ -43,8 +43,47 @@ impl Engine {
             self.snapshot(id)?;
         }
         self.check_size(id, key, value)?;
+        if key.len() == INDEX_PREFIX {
+            self.active(id)?.drops = true;
+        }
         let at = self.keys.enter(key);
         self.put(id, at, key, value)
+    }
+
+    /// Notes that `id` drops the index whose keys all begin with `index`, of the table whose rows' begin
+    /// with `rows` and which it has locked against everybody: what SERIALIZABLE transactions read of
+    /// it counts as read of the rows. Called after the catalog's writes, with which it is undone. In a spread database a write of [`INDEX_PREFIX`]
+    /// says so.
+    pub fn drop_index(&mut self, id: TxnId, index: &[u8], rows: &[u8]) -> Result<(), TxnError> {
+        self.writable(id)?;
+        let writes = self.txns[&id].writes.len();
+        if self.ssi.drop_index((id, writes), index, rows).is_err() {
+            return Err(self.fail(id, TxnError::OutOfPredicateLocks));
+        }
+        Ok(())
+    }
+
+    /// Minds that `key`, read by serializable `id`, may be of an index dropped since its statement was
+    /// planned.
+    #[inline]
+    pub(super) fn read_dropped(&mut self, id: TxnId, key: &[u8]) -> Result<(), TxnError> {
+        let Some(d) = self.ssi.dropped(key) else {
+            return Ok(());
+        };
+        let (by, at) = (d.by, d.at);
+        if let Some(at) = at {
+            // Others may have written rows since, whose writes the index does not show.
+            let since = self.txns[&id].snapshot.is_none_or(|s| at > s);
+            return match since {
+                true => Err(self.fail(id, TxnError::SerializationFailure)),
+                false => Ok(()),
+            };
+        }
+        if self.ssi.read_dropped(id, key).is_err() {
+            return Err(self.fail(id, TxnError::OutOfPredicateLocks));
+        }
+        // Nobody else writes the table meanwhile.
+        self.edges(id, &[(id, by)])
     }
 
     /// Fails the transaction as an error in a statement does: under a savepoint only the

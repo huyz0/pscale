@@ -316,14 +316,11 @@ fn what_is_not_supported_says_so() {
         "create index i on t (a text_ops)",
         "create index i on t (a) with (fillfactor = 70)",
         "create unique index i on t (a) nulls not distinct",
-        "drop index concurrently i",
         "drop view v",
         "create database d template x",
     ] {
         assert_eq!(err(sql).0, "0A000", "{sql}");
     }
-    let concurrently = err("drop index concurrently i").1;
-    assert_eq!(concurrently, "DROP INDEX CONCURRENTLY is not supported");
     assert_eq!(one("select 1"), Ok(None));
     assert_eq!(one("vacuum"), Ok(None));
 }

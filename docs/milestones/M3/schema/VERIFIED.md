@@ -49,6 +49,16 @@ Numbers were taken on a shared 4-core cloud host and are provisional.
   flushes that record with the transaction's own. To write it with the caller's commit is left for later: it holds only where both are in one group.
   Statements without a sequence, instructions each: `insert` 53,606 before and 53,899 after, `update_pk` 68,438 and 69,075.
 
+## `DROP INDEX` (M3.136)
+
+- AC-461: `sessions_answer_as_postgres_does` in `crates/gateway/tests/oracle.rs` replays `drops.txt`, recorded from Postgres 17.12.
+  `who_commits_beside_a_dropped_index_is_in_some_order` in `crates/txn/tests/dropped_index.rs`: 4,000 random interleavings of up to six transactions and a drop, half of them as in a spread database.
+  Those that commit read what they would have in some order. It fails without any one of: the locks moved, a read between the drop and its commit noted, the edge to who drops, the refusal of a read after it, the key read in a spread database.
+  `a_drop_does_not_pass_who_read_the_index_and_is_prepared` in `crates/txn/tests/serial_dropped.rs`: a reader in doubt, and drops at each level.
+  `a_snapshot_has_no_index_that_was_dropped_before_it` in `crates/gateway/tests/dropped_index.rs`: two sessions at one snapshot beside 300 drops, which found missed rows before the catalog waited.
+  In a spread database a lookup by an index at SERIALIZABLE takes about 25 ns more of 300 for the key that a drop writes (provisional).
+  `a_drop_hides_no_cycle` and `a_drop_waits_for_no_reader` in `crates/gateway/tests/dropped_index.rs`, `a_drop_hides_no_cycle_over_groups` in `crates/node/tests/cluster_dropped_index.rs`.
+
 ## Not built yet
 
 - AC-455: NOT-RUN: not built yet, it comes with M3.133.

@@ -1,0 +1,84 @@
+# `DROP INDEX` of ordered indexes: names, locks and what a session sees meanwhile.
+create table t (a int primary key, b int, c int, unique (c))
+insert into t select g, g % 5, g from generate_series(1, 20) g
+create index tb on t (b)
+create index tbc on t (b, c)
+create index "Odd" on t (c)
+drop index nope
+drop index if exists nope
+drop index nope.tb
+drop index if exists nope.tb
+drop index t
+drop index t_pkey
+drop index t_c_key
+drop index t_c_key cascade
+drop index tb, nope
+select count(*) from t where b = 3
+drop index tb, tb
+select count(*) from t where b = 3
+drop index tb
+drop index if exists tb, "Odd"
+create index tb on t (c)
+select a from t where c = 7
+drop index tb restrict
+create unique index u on t (b, c)
+insert into t values (30, 1, 1)
+drop index u
+insert into t values (30, 1, 31), (31, 1, 32)
+begin
+drop index tbc
+select count(*) from t where b = 1
+insert into t values (32, 1, 33)
+rollback
+select count(*) from t where b = 1
+insert into t values (32, 1, 33)
+select count(*) from t where b = 1
+begin
+create index tb on t (b)
+drop index tb
+create index tb on t (b)
+savepoint s
+drop index tb
+rollback to s
+update t set b = 9 where a = 1
+select a from t where b = 9
+commit
+select a from t where b = 9
+drop index concurrently tb, tbc
+drop index concurrently tb cascade
+begin
+drop index concurrently tb
+rollback
+drop index concurrently nope
+drop index concurrently if exists nope
+drop index concurrently tb
+select a from t where b = 9
+# Who writes the table keeps its indexes, and who drops one keeps writers out.
+begin
+insert into t values (40, 4, 40)
+@B & drop index tbc
+select count(*) from t where b = 4
+commit
+@B ?
+create index tbc on t (b, c)
+begin
+drop index tbc
+@B & insert into t values (41, 4, 41)
+rollback
+@B ?
+select a from t where b = 4 order by c
+# A transaction that only reads drops nothing.
+begin read only
+drop index tbc
+rollback
+# A prepared statement that used it is planned again.
+\parse q select a from t where b = $1 and c < $2 order by c
+\bind - q ['4' '40'] []
+\execute - 0
+\sync
+drop index tbc
+\bind - q ['4' '41'] []
+\execute - 0
+\sync
+drop table t
+create index tb on t (b)

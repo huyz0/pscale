@@ -10,6 +10,9 @@ use pscale_clock::Timestamp;
 
 use crate::TxnId;
 
+mod dropped;
+pub(crate) use dropped::Dropped;
+
 /// Bytes charged per SIREAD entry on top of its key bytes.
 const SIREAD_OVERHEAD: usize = 48;
 /// Bytes charged per tracked transaction.
@@ -56,6 +59,7 @@ pub(crate) struct Ssi {
     open: BTreeSet<(Timestamp, TxnId)>,
     bytes: usize,
     budget: usize,
+    dropped: Vec<Dropped>,
 }
 
 /// SIREAD state is over its budget.
@@ -72,6 +76,7 @@ impl Ssi {
             open: BTreeSet::new(),
             bytes: 0,
             budget,
+            dropped: Vec::new(),
         }
     }
 
@@ -238,6 +243,7 @@ impl Ssi {
     /// `id` commits at `ts`; it may be the first committer (T3) of a
     /// dangerous structure. Returns the transactions doomed.
     pub(crate) fn commit(&mut self, id: TxnId, ts: Timestamp) -> Vec<TxnId> {
+        self.end_drops(id, Some(ts));
         let Some(n) = self.nodes.get_mut(&id) else {
             return Vec::new();
         };
@@ -315,6 +321,7 @@ impl Ssi {
     /// An aborted transaction: its locks and edges go (Postgres drops an
     /// aborted transaction's conflicts).
     pub(crate) fn abort(&mut self, id: TxnId) {
+        self.end_drops(id, None);
         self.remove(id);
     }
 
@@ -328,6 +335,7 @@ impl Ssi {
             }
             self.remove(id);
         }
+        self.forget_drops(oldest_open);
     }
 
     fn remove(&mut self, id: TxnId) {

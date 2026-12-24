@@ -17,6 +17,30 @@ pub enum Stake {
     Writes,
 }
 
+/// How many bytes the keys of one index begin with alike, and those of one table's rows: the database's
+/// number, the table's in four bytes, the index's in four, which are 0 for the rows.
+///
+/// In a spread database the write of a key of just these bytes, which nothing else has, says that the
+/// index is dropped: later writes of its table no longer meet what was read of it, so who read any of
+/// it has read that key too.
+pub const INDEX_PREFIX: usize = 16;
+
+/// Adds to `reads` that `key` was read of its index, unless that is the table's rows.
+pub(super) fn read_index(reads: &mut Reads, key: &[u8]) {
+    if let Some((index, _)) = key.split_at_checked(INDEX_PREFIX)
+        && index[INDEX_PREFIX - 4..] != [0; 4]
+        && !reads.covers(index)
+    {
+        reads.point(index);
+    }
+}
+
+/// Adds `key` to `reads`.
+pub(super) fn read_key(reads: &mut Reads, key: &[u8]) {
+    reads.point(key);
+    read_index(reads, key);
+}
+
 impl Txn {
     /// Whether it is SERIALIZABLE in a spread database.
     #[inline]
@@ -79,9 +103,10 @@ impl Engine {
     }
 
     /// Those whose outcome is not known and matters to `id`: they write what `id` read, or are prepared at
-    /// SERIALIZABLE and read what `id` writes.
+    /// SERIALIZABLE and read what `id` writes. Below SERIALIZABLE that is for later writers to mind, but not
+    /// once an index is dropped: they no longer meet what was read of it.
     pub(super) fn in_the_way(&self, id: TxnId) -> impl Iterator<Item = TxnId> {
-        let txn = self.txns.get(&id).filter(|t| t.is_serial());
+        let txn = self.txns.get(&id).filter(|t| t.is_serial() || t.drops);
         txn.into_iter().flat_map(move |t| {
             let others = self.committing.iter().copied();
             others.filter(move |u| *u != id && self.is_in_the_way(t, *u))
@@ -116,9 +141,10 @@ impl Engine {
 
     /// Whom `id`, asked to prepare for `decider` and prepared elsewhere maybe, waits for first: one in its
     /// way that is younger, or not SERIALIZABLE and so waits for nobody itself. None if it need not, or
-    /// is to be refused, since an older one is in its way or it is behind.
+    /// is to be refused, since an older one is in its way or it is behind, or it is not SERIALIZABLE.
     pub(crate) fn waits_as(&self, id: TxnId, decider: &Branch) -> Option<TxnId> {
-        let own = (self.txns.get(&id)?.snapshot?, *decider);
+        let own = self.txns.get(&id).filter(|t| t.is_serial())?;
+        let own = (own.snapshot?, *decider);
         let is_older = |u: &TxnId| {
             let p = self.txns[u].state.prepare();
             let other = p.and_then(|p| Some((p.serial.as_ref()?.snapshot, p.decider)));

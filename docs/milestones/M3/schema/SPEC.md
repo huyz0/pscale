@@ -40,6 +40,7 @@ The server refused each of these with `0A000`, so hardly any real schema could b
 - AC-459: A view answers as its query would, also after the tables it reads were renamed; writes through simple views answer as Postgres does (`updatable_views.sql`).
 - AC-460: An expression in the catalog is written as `pg_get_expr` and `pg_get_constraintdef` write it, for every kind of
   expression that a `CHECK` or a `DEFAULT` can hold.
+- AC-461: `DROP INDEX` drops any index that no constraint needs, answers as Postgres does, and leaves no cycle of SERIALIZABLE transactions undetected.
 
 ## Test plan
 
@@ -53,6 +54,7 @@ The server refused each of these with `0A000`, so hardly any real schema could b
 - AC-457: the simulated cluster, with random interleavings of both sides; it catches a missing lock on the row referred to.
 - AC-458, AC-459: recorded sessions and Postgres's own files.
 - AC-460: every condition of the oracle files, printed by both.
+- AC-461: recorded sessions, random transactions at SERIALIZABLE with a drop between their reads and writes, checked for an order, the same as SQL in one group and over three, and the random test of `CREATE INDEX` beside writers, which drops them too.
 
 ## Request budget
 
@@ -85,3 +87,4 @@ The server refused each of these with `0A000`, so hardly any real schema could b
 - M3.133: `ALTER TABLE` without a rewrite, then with one (AC-455, AC-456).
 - M3.134: foreign keys (AC-457, AC-458).
 - M3.135: views (AC-459).
+- M3.136: `DROP INDEX` of ordered indexes (AC-461).

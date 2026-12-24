@@ -41,6 +41,7 @@ crates/gateway/tests/support/specs.rs  several permutations run at once, each ag
 crates/gateway/tests/support/regress.rs  each regression file runs on a thread whose blocking client talks to the server
 crates/gateway/tests/support/oracle.rs  each script of sessions runs on a thread whose blocking clients talk to a server of its own
 crates/gateway/tests/support/ddl.rs  concurrent clients on real threads define tables among writers, as in workload.rs
+crates/gateway/tests/dropped_index.rs  two sessions read while a third drops an index: the time a commit takes to reach the log exists only on real threads
 crates/gateway/tests/workload.rs  concurrent clients on real threads: the interleavings of sessions over the shared store exist only there
 crates/gateway/tests/server.rs  gives up on writes that a full memory refuses once they were tried for some seconds
 crates/gateway/tests/several.rs  waits some seconds at most for a store on real threads to write its first file

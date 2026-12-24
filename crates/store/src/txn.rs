@@ -363,6 +363,11 @@ impl Txn {
         self.now(|e, id| e.write_derived(id, key, value))
     }
 
+    /// Notes that it drops an index ([`Engine::drop_index`]).
+    pub fn drop_index(&self, index: &[u8], rows: &[u8]) -> Result<(), StoreError> {
+        self.now(|e, id| e.drop_index(id, index, rows))
+    }
+
     /// Records that a row it updated has a new key ([`Engine::note_move`]).
     pub fn note_move(&self, old: &[u8], new: &[u8]) -> Result<(), StoreError> {
         self.now(|e, id| e.note_move(id, old, new))

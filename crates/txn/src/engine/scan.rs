@@ -8,6 +8,7 @@ use pscale_bucket::{Chunk, Entry, View as Files};
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 
+use super::serial::read_index;
 use super::{Engine, Memory, View};
 use crate::{Step, TxnError, TxnId};
 
@@ -193,7 +194,12 @@ impl Engine {
         end: Bound<&[u8]>,
     ) -> Result<(), TxnError> {
         if self.remembers(id) {
-            self.remember(id, |r| r.range(start, end))?;
+            self.remember(id, |r| {
+                r.range(start, end);
+                if let Bound::Included(k) | Bound::Excluded(k) = start {
+                    read_index(r, k);
+                }
+            })?;
             // With the chunks before it.
             let reads = self.txns[&id].reads.as_deref();
             if let Some((start, end)) = reads.and_then(|r| r.around(start)) {
@@ -228,7 +234,11 @@ impl Engine {
         for (key, seen) in newer {
             self.ssi_unseen(id, &key, seen, &mut pairs);
         }
-        self.edges(id, &pairs)
+        self.edges(id, &pairs)?;
+        match start {
+            Bound::Included(k) | Bound::Excluded(k) => self.read_dropped(id, k),
+            Bound::Unbounded => Ok(()),
+        }
     }
 
     /// Visits every key of the range in memory with what `view` sees of it, own writes merged;
