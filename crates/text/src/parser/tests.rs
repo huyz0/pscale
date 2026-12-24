@@ -101,3 +101,16 @@ fn a_token_that_needs_much_is_refused() {
     assert_eq!(read(&word, 0, 2), (Ok(1), 0));
     assert_eq!(read(&word, 0, 1), (Err("time"), 0));
 }
+
+/// Neither the stack nor the turns begin anew in an address within an address.
+#[test]
+fn addresses_in_addresses_can_be_stopped() {
+    let text = "a1@".repeat(100_000);
+    let mut allowed = Allowed {
+        bytes: usize::MAX,
+        questions: 0,
+        held: 0,
+    };
+    let mut tokens = Parser::with(&text, Room::default(), &mut allowed);
+    assert!(tokens.any(|token| token.is_err()));
+}

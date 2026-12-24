@@ -74,7 +74,7 @@ def tokens(count, seed=1):
         return "".join(r.choice(some) for _ in range(r.randint(1, r.choice([3, 6, 12, 30]))))
 
     texts = sorted({text() for _ in range(int(count))})
-    # Addresses in addresses, about as deep as the crate looks and deeper.
+    # Addresses in addresses. The crate looks 200 deep, which shows in no answer known.
     texts += [part * n + end for part in ("a1@", "e@1") for n in (199, 200, 201, 401) for end in ("", "x.com")]
     answer([[t] for t in texts], ["text"], """text, (select coalesce(string_agg(tokid || ' ' ||
         octet_length(token), ',' order by o), '') from ts_parse('default', text) with ordinality
