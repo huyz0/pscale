@@ -4169,6 +4169,9 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 **Evidence**
 - Snowball v2.2.0 is commit 48a67a28, the one that Postgres 17.12's `src/backend/snowball/README` names; its `-rust` output for all 33 algorithms was generated here `[code]`.
 - Postgres's parser treats characters past ASCII as letters where the database's locale is `C` (`wparser_def.c`), which is the one collation pscale has `[src]`.
+- The stemmers give Postgres's answer for all 11,104,782 words of Snowball's lists for the 28 languages, and for 4.9 million made of the strings the algorithms look for `[code]`. The made ones found what no list did: for a word like `ισαισανε` the Greek algorithm loses its place. Snowball's C code sees that and stops, its Rust runtime would panic; ours stops where C does.
+- Reading 1.4 kB of prose with `english` takes 527,000 instructions, Postgres's `parsetext` 1,189,000; a mixed text 310,000 and 695,000 (`scripts/text-vs-pg.sh`) `[code]`.
+- Snowball's lists for Arabic (GPL), Armenian, Greek, Serbian, Tamil and others (CC BY-SA) are not under its own licence, so no word of them is in this repository `[src]`.
 
 **Not chosen**
 - *Lucene's analyzers* (in lucene-rust): other tokens, another version of the stemmers, so an index would not agree with `to_tsvector`.
