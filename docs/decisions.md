@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -93,6 +93,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-79 | **SERIALIZABLE in a spread database** is the snapshot of REPEATABLE READ, checked at `COMMIT`: each group a writing transaction read in prepares, if what was read there is still the newest, and until the outcome no other SERIALIZABLE transaction commits a write of it |
 | OQ-80 | **The memtable is a B+tree of our own,** whose nodes keep a few bytes of each key side by side, so that 64 lookups go down together and wait for memory together. Keys that an index gives are looked up in the oldest files without the filter |
 | OQ-81 | **An index answers alone what it holds:** a scan that reads no column but the indexed ones and the primary key's makes its rows of the entries, for types whose keys hold the exact value. Entries have timestamps, so no visibility map is needed |
+| OQ-82 | **pgvector's type is built in, with fixed OIDs,** and what a bucket indexes is known without its catalogs: the manifest's set carries each index's definition, and the leading node hands on a database's definitions after each change of its catalog, for its term |
 
 ## Detail
 
@@ -3971,3 +3972,34 @@ Postgres's index-only scan takes 1.0. Who decides that the rows are not needed, 
 a scan copies each entry into a chunk before anything is counted, which Postgres does not. The numbers are with AC-305.
 
 **Reopen if:** a shape of `PSCALE_SHAPES=covered scripts/lookups-vs-pg.sh` takes more than 1.4 times Postgres's time, or one that gives values more than 1.0 times.
+
+### OQ-82: vectors in SQL, and who knows which indexes there are
+
+**Question.** pgvector is an extension: its type gets another OID in each database, and its operators are looked up by name. How does pscale have them? And the
+service that keeps search indexes (OQ-78) asks which indexes a bucket is to have, at each fold and without waiting. A bucket holds the tables of many databases, most of them idle. Who answers?
+
+**Decision**
+- **`vector` is a built-in type with fixed OIDs from 9000 on,** the same in every database. `CREATE EXTENSION vector` is accepted and does nothing.
+- **An index's definition is in the set** that the manifest carries: the table, its method, the columns it indexes and the types of all up to the last of them, the operator class and the parameters, with the version that the
+  set has already. Whoever leads a bucket next goes on with its indexes from the manifest alone.
+- **A change is handed over by the node that leads the table.** A definition is a row of the catalog as any other. After a commit that changed the catalog the node reads the new version and hands that database's
+  definitions to the service, whether or not the client is still there; so does a session that reads a newer version. Never a transaction's own, uncommitted catalog.
+- **The set is what counts, a handover a wish to change it.** Folds, seals and searches go by the set alone. Only the leader's round of upkeep takes a handover, begins and drops what differs, and forgets it. A database that nobody handed over keeps what the
+  set has.
+- **A handover holds for one term,** and in it the higher version wins. When the lead goes to another node and comes back, what this node knew before may be older than what the other did.
+- **What nobody has seen waits.** If the node is lost between the commit and the first round of upkeep, the index is not begun, or a dropped one lives on, until a statement reads that database's catalog
+  on the new leader. Queries scan until then, and a dropped index costs what it did.
+- **`CREATE INDEX` returns at once** for these methods, `CONCURRENTLY` or not. `pscale_index_status(name)` says when the index serves; `pg_index` is not there yet.
+
+**Evidence**
+- Postgres keeps the OIDs 8000 to 9999 for development and forks, and says that no release has them (`access/transam.h`, 17.12) `[src]`. Clients of pgvector look the type up by name, since its
+  number differs between databases, so a fixed one will serve them once `pg_type` is there.
+- An idle database makes no request (NFR-E1). Reading the catalog of each of a bucket's databases when it gets a new leader would be requests by the number of databases.
+
+**Not chosen**
+- *An extension's own OIDs in each database:* every type would need the database's catalog to be told from its number, and rows, wire, plans and shared caches use it.
+- *The service reads the catalog's rows with the bucket's:* it would have to know every database in the bucket, and wake for each.
+- *Definitions in the log as records of their own:* a second truth beside the catalog's rows.
+- *`CREATE INDEX` that waits for the build,* as Postgres does: a statement of minutes that a lost leader ends, for an index that goes on by itself.
+
+**Reopen if:** Postgres gives out an OID that is used here, or a driver or tool that people use counts on an index that serves once `CREATE INDEX` returns.

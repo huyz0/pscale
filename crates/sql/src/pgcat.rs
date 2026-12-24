@@ -101,6 +101,45 @@ pub(crate) struct PgCatalog {
     pub types_by_name: BTreeMap<&'static str, Oid>,
 }
 
+/// The first OID of the extension `vector`, whose types and functions are in the schema `public`.
+pub(crate) const EXTENSION: Oid = 9000;
+
+/// Whether the function or operator `oid` is in the schema.
+fn is_in(schema: &str, oid: Oid) -> bool {
+    match schema {
+        "pg_catalog" => oid < EXTENSION,
+        "public" => oid >= EXTENSION,
+        _ => false,
+    }
+}
+
+/// A name of a function or an operator without the schema before it, and whether one with this OID is
+/// in that schema, or in any if there is none.
+pub(crate) fn split_schema(name: &str) -> (&str, impl Fn(Oid) -> bool + Copy + use<>) {
+    let of = |schema: &'static str| {
+        let name = name.strip_prefix(schema)?.strip_prefix('.')?;
+        Some((name, Some(schema)))
+    };
+    let split = of("pg_catalog").or_else(|| of("public"));
+    let (name, schema) = split.unwrap_or((name, None));
+    (name, move |oid| schema.is_none_or(|s| is_in(s, oid)))
+}
+
+impl PgCatalog {
+    /// Whether a function `name` is in the schema.
+    pub fn has_func(&self, schema: &str, name: &str) -> bool {
+        let all = self.procs_by_name.get(name).into_iter().flatten();
+        let known = schema == "pg_catalog" && self.proc_names.contains(name);
+        known || all.into_iter().any(|&i| is_in(schema, self.procs[i].oid))
+    }
+
+    /// Whether `public.name` is a type of an extension.
+    pub fn has_public_type(&self, name: &str) -> bool {
+        let oid = self.types_by_name.get(name);
+        oid.is_some_and(|&oid| oid >= EXTENSION)
+    }
+}
+
 impl ProcRow {
     /// How many arguments an aggregate over an ordered set has before `WITHIN GROUP`; 0 of
     /// one that takes as many as it has keys. `None` for any other function.
@@ -153,6 +192,11 @@ const CASTS: &str = include_str!("pgcat/casts.tsv");
 const PROCS: &str = include_str!("pgcat/procs.tsv");
 /// Functions that Postgres has since version 18.
 const LATER_PROCS: &str = include_str!("pgcat/later_procs.tsv");
+/// The extension `vector`, which every database has.
+const VECTOR_TYPES: &str = include_str!("pgcat/vector_types.tsv");
+const VECTOR_OPERATORS: &str = include_str!("pgcat/vector_operators.tsv");
+const VECTOR_CASTS: &str = include_str!("pgcat/vector_casts.tsv");
+const VECTOR_PROCS: &str = include_str!("pgcat/vector_procs.tsv");
 const PROCNAMES: &str = include_str!("pgcat/procnames.tsv");
 const RELNAMES: &str = include_str!("pgcat/relnames.tsv");
 
@@ -187,6 +231,7 @@ fn default_text(s: &'static str) -> Option<&'static str> {
 
 fn load() -> PgCatalog {
     let types: BTreeMap<Oid, TypeRow> = rows(TYPES)
+        .chain(rows(VECTOR_TYPES))
         .map(|r| {
             let t = TypeRow {
                 oid: oid(r[0]),
@@ -200,6 +245,7 @@ fn load() -> PgCatalog {
         })
         .collect();
     let operators: Vec<OpRow> = rows(OPERATORS)
+        .chain(rows(VECTOR_OPERATORS))
         .map(|r| OpRow {
             oid: oid(r[0]),
             name: r[1],
@@ -220,6 +266,7 @@ fn load() -> PgCatalog {
         op_by_oid.insert(o.oid, i);
     }
     let casts = rows(CASTS)
+        .chain(rows(VECTOR_CASTS))
         .map(|r| {
             (
                 (oid(r[0]), oid(r[1])),
@@ -233,6 +280,7 @@ fn load() -> PgCatalog {
         .collect();
     let procs: Vec<ProcRow> = rows(PROCS)
         .chain(rows(LATER_PROCS))
+        .chain(rows(VECTOR_PROCS))
         .map(|r| ProcRow {
             oid: oid(r[0]),
             name: r[1],

@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 
 use super::{Column, Values};
 use crate::scalar::bits::Bits;
+use crate::scalar::vector::Vector;
 use crate::types::{Datum, TimeTz, TypeKind, array, bpchar_trim, jsonb, packed};
 
 impl Column {
@@ -68,6 +69,7 @@ impl Column {
             TypeKind::Array(_) => array::equal(a, b),
             TypeKind::Jsonb => jsonb::equal(a, b),
             TypeKind::Bpchar => bpchar_trim(a) == bpchar_trim(b),
+            TypeKind::Vector => Vector::of(a) == Vector::of(b),
             _ => a == b,
         }
     }
@@ -81,6 +83,7 @@ impl Column {
             TypeKind::Jsonb => jsonb::compare(a, b),
             TypeKind::Bpchar => bpchar_trim(a).cmp(bpchar_trim(b)),
             TypeKind::Bit | TypeKind::Varbit => Bits::of(a).cmp(&Bits::of(b)),
+            TypeKind::Vector => Vector::of(a).cmp(&Vector::of(b)),
             _ => a.cmp(b),
         }
     }
@@ -134,7 +137,11 @@ impl Column {
             (Values::Bytes { .. }, TypeKind::Bytea) => Datum::Bytea(self.values.bytes(i).into()),
             (
                 Values::Bytes { .. },
-                k @ (TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit),
+                k @ (TypeKind::Inet
+                | TypeKind::Cidr
+                | TypeKind::Bit
+                | TypeKind::Varbit
+                | TypeKind::Vector),
             ) => Datum::Packed(k, self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Array(_)) => Datum::Array(self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Jsonb) => Datum::Jsonb(self.values.bytes(i).into()),

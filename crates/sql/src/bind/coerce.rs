@@ -6,7 +6,8 @@ use crate::ir::{CastKind, Expr, Value};
 use crate::pgcat::pg;
 use crate::resolve::{Ctx, Path, coercion_path};
 use crate::types::{
-    BIT, BOOL, FLOAT4, FLOAT8, INT4, INT8, NUMERIC, SqlType, UNKNOWN, element_type, type_name,
+    BIT, BOOL, FLOAT4, FLOAT8, INT4, INT8, NUMERIC, SqlType, UNKNOWN, VECTOR, element_type,
+    type_name,
 };
 
 use super::Binder;
@@ -60,9 +61,10 @@ impl Binder<'_> {
                 Path::Func(f) => CastKind::Func(f),
                 Path::Io => CastKind::Io,
             };
-            // A number is made a `bit` of a length, not of one and then of another.
+            // A number is made a `bit` of a length, not of one and then of another; so an array a
+            // `vector`.
             let ty = match (kind, element_type(source.oid)) {
-                (CastKind::Func(_), _) if target.oid == BIT => target,
+                (CastKind::Func(_), _) if matches!(target.oid, BIT | VECTOR) => target,
                 (_, Some(INT4 | INT8)) if element_type(target.oid) == Some(BIT) => target,
                 _ => base,
             };

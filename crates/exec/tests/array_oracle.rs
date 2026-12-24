@@ -90,7 +90,8 @@ fn element(rng: &mut Rng, kind: TypeKind) -> Expr {
 
 fn kinds() -> impl Iterator<Item = TypeKind> {
     let kinds = TypeKind::ALL.into_iter();
-    kinds.filter(|k| k.array().is_some() && k.is_comparable())
+    // `vector_oracle` has those of vectors.
+    kinds.filter(|k| k.array().is_some() && k.is_comparable() && *k != TypeKind::Vector)
 }
 
 /// What draws the cases of a kind: those that came later have their own, so

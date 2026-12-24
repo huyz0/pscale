@@ -61,6 +61,10 @@ name = "json"
 harness = false
 
 [[bench]]
+name = "vectors"
+harness = false
+
+[[bench]]
 name = "bits"
 harness = false
 

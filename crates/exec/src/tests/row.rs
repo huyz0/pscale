@@ -456,6 +456,8 @@ fn a_damaged_address_is_an_error() {
         net(TypeKind::Bit, &[0b1010_0000, 6]),
         net(TypeKind::Varbit, &[128, 8]),
         net(TypeKind::Varbit, &[]),
+        net(TypeKind::Vector, &[0; 6]),
+        net(TypeKind::Vector, &[]),
     ];
     let good = [
         net(TypeKind::Inet, &[2, 10, 0, 0, 0, 8, 0, 0, 0, 1]),
@@ -463,13 +465,11 @@ fn a_damaged_address_is_an_error() {
         Datum::Word(TypeKind::Macaddr8, -1),
         net(TypeKind::Bit, &[0b1010_0000, 5]),
         net(TypeKind::Varbit, &[0]),
+        net(TypeKind::Vector, &[0; 8]),
     ];
     let one = Dim { len: 1, lower: 1 };
-    for (d, whole) in bad
-        .iter()
-        .zip([false; 12])
-        .chain(good.iter().zip([true; 5]))
-    {
+    let bad = bad.iter().zip([false; 14]);
+    for (d, whole) in bad.chain(good.iter().zip([true; 6])) {
         let kind = d.kind().unwrap();
         let array = build::<ExecError>(kind, &[one], |_| Ok(d.clone())).unwrap();
         let of = SqlType::of(kind.array().unwrap());

@@ -362,7 +362,9 @@ impl AggExpr {
             (AggFunc::Sum, Float4) => Some(SqlType::of(Float4)),
             (AggFunc::Sum | AggFunc::Avg, Float8) | (AggFunc::Avg, Float4) => Some(SqlType::FLOAT8),
             (AggFunc::Sum, TypeKind::Money) => Some(SqlType::of(TypeKind::Money)),
-            (AggFunc::Sum | AggFunc::Avg, TypeKind::Interval) => Some(SqlType::INTERVAL),
+            (AggFunc::Sum | AggFunc::Avg, k @ (TypeKind::Interval | TypeKind::Vector)) => {
+                Some(SqlType::of(k))
+            }
             (AggFunc::Min | AggFunc::Max, TypeKind::Varchar | TypeKind::Text) => {
                 Some(SqlType::TEXT)
             }

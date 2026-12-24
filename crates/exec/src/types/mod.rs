@@ -143,11 +143,21 @@ impl SqlType {
         (bits && self.typmod > 0).then_some(self.typmod)
     }
 
-    /// Whether this is `varchar(n)`, `char(n)`, `bit(n)` or `bit varying(n)`,
+    /// How long its values are, or are at most.
+    fn length(self) -> Option<i32> {
+        self.max_chars().or(self.max_bits()).or(self.dimensions())
+    }
+
+    /// The declared dimensions of `vector(n)`.
+    pub fn dimensions(self) -> Option<i32> {
+        (self.kind == TypeKind::Vector && self.typmod > 0).then_some(self.typmod)
+    }
+
+    /// Whether this is `varchar(n)`, `char(n)`, `bit(n)`, `bit varying(n)` or `vector(n)`,
     /// or an array of them, where an assignment cast differs from `CAST`.
     pub fn has_length(self) -> bool {
         let one = self.element().unwrap_or(self);
-        one.max_chars().or(one.max_bits()).is_some()
+        one.length().is_some()
     }
 
     /// An array's element type: a modifier of the array is its elements'.
@@ -168,7 +178,7 @@ impl fmt::Display for SqlType {
             return write!(f, "{element}[]");
         }
         let name = self.kind.name();
-        if let Some(n) = self.max_chars().or(self.max_bits()) {
+        if let Some(n) = self.length() {
             write!(f, "{name}({n})")
         } else if let Some((p, s)) = self.precision_scale() {
             write!(f, "{name}({p},{s})")

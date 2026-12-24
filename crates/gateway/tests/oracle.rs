@@ -38,7 +38,24 @@ fn record() {
             let a = admin.query(sql);
             assert!(!a.iter().any(|l| l.starts_with("error")), "{a:?}");
         }
-        let got = script::transcript(&script::run(&addr, &text, &[]));
+        // An extension's types have other OIDs in every database: the scripts name pscale's.
+        let mut oids = Vec::new();
+        if name == "vectors" {
+            let mut o = client::Client::login(&addr, &[("database", "o")]).unwrap();
+            let made = o.query("create extension vector");
+            assert!(!made.iter().any(|l| l.starts_with("error")), "{made:?}");
+            for (ty, own) in [("vector", "9000"), ("vector[]", "9001")] {
+                let a = o.query(&format!("select '{ty}'::regtype::oid"));
+                let oid = a.iter().find_map(|l| l.strip_prefix("row "));
+                let oid: u32 = oid.expect("an OID").trim().parse().unwrap();
+                let hex = |oid: u32| format!("{oid:08x}");
+                oids.push((oid.to_string(), own.to_string()));
+                oids.push((hex(oid), hex(own.parse().unwrap())));
+            }
+        }
+        let theirs = oids.iter().fold(text, |t, (oid, own)| t.replace(own, oid));
+        let got = script::transcript(&script::run(&addr, &theirs, &[]));
+        let got = oids.iter().fold(got, |t, (oid, own)| t.replace(oid, own));
         std::fs::write(dir().join(format!("{name}.out")), got).unwrap();
     }
     admin.query("drop database if exists o with (force)");

@@ -17,6 +17,7 @@ use crate::memory::MemoryBudget;
 use crate::scalar::eval::{Env, Patterns, eval_row};
 use crate::scalar::session::Session;
 use crate::testgen::{Rng, call};
+use crate::types::array::{Dim, build};
 use crate::types::{Datum, Interval, Numeric, SqlType, TimeTz, TypeKind};
 
 /// A session whose clock moves at every look, seeded with the same
@@ -130,9 +131,24 @@ fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
         | TypeKind::Bit
         | TypeKind::Money
         | TypeKind::Char
+        | TypeKind::Vector
         | TypeKind::Varbit => crate::testgen::value(rng, kind),
+        TypeKind::Array(_) => array(rng, kind.element().expect("an array")),
         other => unreachable!("no function takes {other:?}"),
     }
+}
+
+/// An array of one dimension, none or two, seldom with a null.
+fn array(rng: &mut Rng, element: TypeKind) -> Datum {
+    let lens: &[i32] = rng.pick(&[&[], &[1], &[3], &[9], &[1, 2]]);
+    let dims: Vec<Dim> = lens.iter().map(|&len| Dim { len, lower: 1 }).collect();
+    let each = |_| {
+        Ok(match rng.chance(20) {
+            true => Datum::Null,
+            false => value(element, rng),
+        })
+    };
+    Datum::Array(build::<ExecError>(element, &dims, each).expect("a small array"))
 }
 
 fn time(rng: &mut Rng) -> i64 {

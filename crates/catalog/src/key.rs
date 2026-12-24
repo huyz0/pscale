@@ -14,7 +14,8 @@
 //! 0xFF`, up to `0x00 0x01`; an array its elements as columns up to a zero byte, then how many
 //! dimensions it has, their lengths and their lower bounds; a `jsonb` as the module `jsonb` says;
 //! `macaddr` and `macaddr8` the number a column holds, `inet` and `cidr` the bytes, filled up with zeros
-//! to 10 of IPv4 and 34 of IPv6; a `"char"` its byte. A key therefore decodes to a value *equal* to the
+//! to 10 of IPv4 and 34 of IPv6; a `"char"` its byte; a `vector` its elements as `float4`s up to four
+//! zero bytes. A key therefore decodes to a value *equal* to the
 //! one encoded: the row holds the exact one.
 
 mod array;
@@ -23,6 +24,7 @@ pub(crate) mod exact;
 mod jsonb;
 mod net;
 mod numeric;
+mod vector;
 
 use std::ops::Bound;
 
@@ -61,6 +63,7 @@ pub fn push(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Bytea(b) | Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => {
             1 + b.len() + b.iter().filter(|x| **x == 0).count()
         }
+        Datum::Packed(TypeKind::Vector, b) => b.len() + 4,
         Datum::Array(_) | Datum::Jsonb(_) => return array::push(out, value),
         _ => 0,
     };
@@ -119,6 +122,7 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Uuid(v) => out.extend_from_slice(v),
         Datum::Bytea(b) => push_bytea(out, b),
         Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => bits::push(out, b)?,
+        Datum::Packed(TypeKind::Vector, b) => vector::push(out, b),
         Datum::Packed(_, b) => net::push(out, b)?,
         Datum::Array(b) => array::append(out, b)?,
         Datum::Jsonb(b) => jsonb::append(out, b)?,
@@ -161,6 +165,15 @@ fn float4_bits(v: f32) -> u32 {
     }
     let bits = (v + 0.0).to_bits();
     if bits & SIGN == 0 { bits | SIGN } else { !bits }
+}
+
+/// The value that [`float4_bits`] made these bytes of.
+fn float4_of(bytes: [u8; 4]) -> f32 {
+    match u32::from_be_bytes(bytes) {
+        u32::MAX => f32::NAN,
+        b if b >> 31 == 1 => f32::from_bits(b & !(1 << 31)),
+        b => f32::from_bits(!b),
+    }
 }
 
 fn float_bits(v: f64) -> u64 {
@@ -260,17 +273,13 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
         }
         TypeKind::Inet | TypeKind::Cidr => net::take(rest, kind)?,
         TypeKind::Bit | TypeKind::Varbit => bits::take(rest, kind)?,
+        TypeKind::Vector => vector::take(rest)?,
         TypeKind::Bytea => take_bytea(rest)?,
         TypeKind::Jsonb => jsonb::take(rest)?,
         k if let Some(element) = k.element() => array::take(element, rest)?,
         TypeKind::Float4 => {
             let (a, rest) = split(rest)?;
-            let v = match u32::from_be_bytes(a) {
-                u32::MAX => f32::NAN,
-                b if b >> 31 == 1 => f32::from_bits(b & !(1 << 31)),
-                b => f32::from_bits(!b),
-            };
-            (Datum::Float4(v), rest)
+            (Datum::Float4(float4_of(a)), rest)
         }
         TypeKind::Float8 => {
             let (a, rest) = split(rest)?;

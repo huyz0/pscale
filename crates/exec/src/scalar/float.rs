@@ -159,7 +159,7 @@ fn parse_float<T: Copy + std::ops::Neg<Output = T>>(
     Ok(if neg { -v } else { v })
 }
 
-fn push_ascii(out: &mut String, text: &[u8]) {
+pub(super) fn push_ascii(out: &mut String, text: &[u8]) {
     out.push_str(std::str::from_utf8(text).unwrap_or_default());
 }
 

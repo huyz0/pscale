@@ -26,6 +26,7 @@ mod state;
 #[cfg(test)]
 mod state_tests;
 mod table;
+mod vectors;
 
 use std::sync::Arc;
 

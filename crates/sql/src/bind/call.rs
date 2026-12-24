@@ -10,6 +10,10 @@ use crate::ir::{ArrayForm, Expr};
 use crate::resolve::{self, Ctx};
 use crate::types::{self, SqlType, UNKNOWN, is_supported};
 
+fn types_of(args: &[Expr]) -> Vec<u32> {
+    args.iter().map(|e| e.ty().oid).collect()
+}
+
 impl Binder<'_> {
     /// `get_namespace_oid`: Postgres's `3F000` for a schema that does not exist.
     pub(super) fn known_schema(&self, schema: &str, location: i32) -> SqlResult<()> {
@@ -158,9 +162,8 @@ impl Binder<'_> {
     }
 
     /// No function called `name` takes these arguments.
-    fn no_function(&self, name: &str, args: &[Expr], names: &[&str], loc: i32) -> SqlError {
-        let types: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
-        let call = resolve::call_signature(name, &types, names);
+    fn no_function(&self, name: &str, types: &[u32], names: &[&str], loc: i32) -> SqlError {
+        let call = resolve::call_signature(name, types, names);
         let e = format!("function {call} does not exist");
         self.err_at(SqlState::UNDEFINED_FUNCTION, e, loc)
             .with_hint("No function matches the given name and argument types. You might need to add explicit type casts.")
@@ -171,18 +174,24 @@ impl Binder<'_> {
         if f.over.is_some() {
             return self.window_call(f);
         }
-        if let Some(s) = qualifier(&f.funcname)
-            && s != "pg_catalog"
-        {
-            // No function lives outside pg_catalog: the schema must exist, then the call
-            // fails as an unmatched one, named with its argument types.
-            self.known_schema(s, f.location)?;
-            let (args, names) = self.call_args(&f.args)?;
-            let name = format!("{s}.{}", last_name(&f.funcname));
-            return Err(self.no_function(&name, &args, &names, f.location));
-        }
-        let name = last_name(&f.funcname).to_string();
         let pg = crate::pgcat::pg();
+        let (schema, name) = (qualifier(&f.funcname), last_name(&f.funcname));
+        // No function has a point in its name, which would be taken for a schema's.
+        if !schema.map_or(!name.contains('.'), |s| pg.has_func(s, name)) {
+            // It is not there: the schema must exist, then the call fails as an unmatched one,
+            // named with its argument types.
+            if let Some(s) = schema {
+                self.known_schema(s, f.location)?;
+            }
+            let (args, names) = self.call_args(&f.args)?;
+            let mut types = types_of(&args);
+            if f.agg_within_group {
+                types.extend(self.keys_within(f)?);
+            }
+            let name = schema.map_or(name.to_string(), |s| format!("{s}.{name}"));
+            return Err(self.no_function(&name, &types, &names, f.location));
+        }
+        let name = name.to_string();
         let kinds = |k: u8| {
             pg.procs_by_name
                 .get(name.as_str())
@@ -192,6 +201,11 @@ impl Binder<'_> {
         // WITHIN GROUP makes them aggregates.
         let window = kinds(b'w');
         if kinds(b'a') && !(window && !f.agg_within_group) {
+            // With its schema, where a function of that name is in each.
+            let name = match schema {
+                Some(s) => format!("{s}.{name}"),
+                None => name,
+            };
             return self.aggregate(f, &name);
         }
         if f.agg_star && !window {
@@ -224,7 +238,7 @@ impl Binder<'_> {
             !pg.procs_by_name.contains_key(name.as_str()) && pg.proc_names.contains(name.as_str());
         if unlisted {
             return Err(match plain && no_cast_by_name(&name, &args) {
-                true => self.no_function(&name, &args, &names, f.location),
+                true => self.no_function(&name, &types_of(&args), &names, f.location),
                 false => SqlError::unsupported(&format!("function {name}")),
             });
         }

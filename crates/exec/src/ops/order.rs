@@ -156,7 +156,10 @@ pub(super) fn normalized(
             }));
             return Normal::Prefix;
         }
-        Values::Bytes { .. } if !c.ty.kind.is_array() && c.ty.kind != TypeKind::Jsonb => {
+        Values::Bytes { .. }
+            if !c.ty.kind.is_array()
+                && !matches!(c.ty.kind, TypeKind::Jsonb | TypeKind::Vector) =>
+        {
             let mut longest = 0;
             out.extend(rows.iter().map(|&i| {
                 let b = c.key_bytes(i as usize);

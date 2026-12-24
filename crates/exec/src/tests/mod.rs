@@ -38,7 +38,7 @@ use std::cmp::Ordering;
 /// `SELECT typname, oid, typlen FROM pg_type` on Postgres 17, for every kind.
 #[test]
 fn oids_and_lengths_match_pg_type() {
-    let pg: [(TypeKind, u32, i16); 32] = [
+    let pg: [(TypeKind, u32, i16); 33] = [
         (TypeKind::Bool, 16, 1),
         (TypeKind::Int2, 21, 2),
         (TypeKind::Int4, 23, 4),
@@ -70,6 +70,8 @@ fn oids_and_lengths_match_pg_type() {
         (TypeKind::Money, 790, 8),
         (TypeKind::Name, 19, 64),
         (TypeKind::Char, 18, 1),
+        // Not in Postgres: under an OID that it gives to nobody (OQ-82).
+        (TypeKind::Vector, 9000, -1),
         (TypeKind::Void, 2278, 4),
     ];
     for (kind, oid, len) in pg {
@@ -200,6 +202,7 @@ fn type_names_are_format_type_names() {
             "money",
             "name",
             "\"char\"",
+            "vector",
             "void",
         ]
     );

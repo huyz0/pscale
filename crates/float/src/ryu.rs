@@ -4,8 +4,7 @@
 //! reader to round it to even, Postgres's Ryu does not, and of two equally
 //! near candidates it takes the even one.
 //!
-//! One body serves both widths: the tables of `double` have more bits than
-//! `real` needs.
+//! Both widths share the tables: `real` takes the upper halves of `double`'s.
 
 /// Bits kept of `2^k / 5^i` and of `5^i`.
 const INV_BITS: i32 = 122;
@@ -188,6 +187,86 @@ fn shortest(m: u64, e: i32, uneven: bool) -> Decimal {
     }
 }
 
+/// `m * mul / 2^shift`, for `shift` of at least 32.
+fn mul_shift_small(m: u32, mul: u64, shift: i32) -> u32 {
+    let low = u64::from(m) * (mul & 0xffff_ffff);
+    let high = u64::from(m) * (mul >> 32);
+    (((low >> 32) + high) >> (shift - 32)) as u32
+}
+
+/// `m * 2^e2 / 10^q`, the factor in 64 bits: rounded up again, as the whole one is.
+fn div_small(m: u32, q: i32, e2: i32) -> u32 {
+    let mul = (INV_POW5[q as usize] >> 64) as u64 + 1;
+    mul_shift_small(m, mul, -e2 + q + INV_BITS - 64 + pow5_bits(q) - 1)
+}
+
+/// `m * 5^i / 2^q`, likewise.
+fn mul_small(m: u32, i: i32, q: i32) -> u32 {
+    let mul = (POW5[i as usize] >> 64) as u64;
+    mul_shift_small(m, mul, q - (pow5_bits(i) - (POW_BITS - 64)))
+}
+
+/// [`shortest`] for `real`, whose numbers fit in 32 bits once a digit more is gone: that one is
+/// looked up where it is the last to go (`f2s.c`).
+fn shortest_small(m: u32, e: i32, uneven: bool) -> Decimal {
+    let e2 = e - 2;
+    let mv = 4 * m;
+    let mp = mv + 2;
+    let mm = mv - 2 + u32::from(uneven);
+    let mut last = 0;
+    let mut exact = false;
+    let (mut vr, mut vp, mut vm, mut exp);
+    if e2 >= 0 {
+        let q = log10_pow2(e2);
+        exp = q;
+        (vr, vp, vm) = (
+            div_small(mv, q, e2),
+            div_small(mp, q, e2),
+            div_small(mm, q, e2),
+        );
+        if q > 0 && (vp - 1) / 10 <= vm / 10 {
+            last = div_small(mv, q - 1, e2) % 10;
+        }
+        // 5^10 is more than any of the three has.
+        if q <= 9 {
+            if mv.is_multiple_of(5) {
+                exact = multiple_of_pow5(mv.into(), q);
+            } else {
+                vp -= u32::from(multiple_of_pow5(mp.into(), q));
+            }
+        }
+    } else {
+        let q = log10_pow5(-e2);
+        let i = -e2 - q;
+        exp = q + e2;
+        (vr, vp, vm) = (
+            mul_small(mv, i, q),
+            mul_small(mp, i, q),
+            mul_small(mm, i, q),
+        );
+        if q > 0 && (vp - 1) / 10 <= vm / 10 {
+            last = mul_small(mv, i + 1, q - 1) % 10;
+        }
+        if q <= 1 {
+            exact = true;
+            vp -= 1;
+        } else if q < 31 {
+            exact = mv.trailing_zeros() as i32 >= q - 1;
+        }
+    }
+    while vp / 10 > vm / 10 {
+        exact &= last == 0;
+        last = vr % 10;
+        (vr, vp, vm) = (vr / 10, vp / 10, vm / 10);
+        exp += 1;
+    }
+    let up = last > 5 || (last == 5 && !(exact && vr.is_multiple_of(2)));
+    Decimal {
+        digits: u64::from(vr + u32::from(vr == vm || up)),
+        exp,
+    }
+}
+
 /// Drops the zeros at the end of an integer's digits.
 pub fn strip(mut digits: u64) -> Decimal {
     let mut exp = 0;
@@ -216,14 +295,15 @@ fn few_places_f64(v: f64) -> Option<Decimal> {
     (n as f64 / 1e4 == v).then(|| places(n, 4))
 }
 
-/// [`few_places_f64`] for `real`: two places and six digits.
+/// [`few_places_f64`] for `real`: six digits, four places of them below 100 and else two.
 fn few_places_f32(v: f32) -> Option<Decimal> {
-    let scaled = v * 1e2;
+    let (scale, after) = if v < 1e2 { (1e4, 4) } else { (1e2, 2) };
+    let scaled = v * scale;
     if scaled >= 1e6 {
         return None;
     }
     let n = (scaled + 0.5) as u32;
-    (n as f32 / 1e2 == v).then(|| places(n.into(), 2))
+    (n as f32 / scale == v).then(|| places(n.into(), after))
 }
 
 /// `n / 10^places` without the zeros its digits end in.
@@ -261,13 +341,16 @@ pub fn shortest_f32(v: f32) -> Decimal {
 
 fn search_f32(v: f32) -> Decimal {
     let bits = v.to_bits();
-    let (frac, e) = (
-        u64::from(bits & ((1 << 23) - 1)),
-        (bits >> 23) as i32 & 0xff,
-    );
+    let (m, e, uneven) = parts_f32(bits);
+    shortest_small(m, e, uneven)
+}
+
+/// A `real` as `m * 2^e`, and whether its lower neighbour is half as far away.
+fn parts_f32(bits: u32) -> (u32, i32, bool) {
+    let (frac, e) = (bits & ((1 << 23) - 1), (bits >> 23) as i32 & 0xff);
     match e {
-        0 => shortest(frac, -149, false),
-        _ => shortest(frac | (1 << 23), e - 150, frac == 0 && e > 1),
+        0 => (frac, -149, false),
+        _ => (frac | (1 << 23), e - 150, frac == 0 && e > 1),
     }
 }
 
@@ -298,7 +381,7 @@ mod tests {
                     wide += u32::from(same(few_places_f64(v), &search_f64(v), v));
                 }
             }
-            let v = (x >> (40 + i % 24)) as f32 / [1e1, 1e2, 1e3][(i % 3) as usize];
+            let v = (x >> (40 + i % 24)) as f32 / [1e1, 1e2, 1e3, 1e4, 1e5][(i % 5) as usize];
             for v in [v, f32::from_bits(v.to_bits() + 1)] {
                 if v > 0.0 && v.fract() != 0.0 {
                     narrow += u32::from(same(few_places_f32(v), &search_f32(v), v.into()));
@@ -306,5 +389,33 @@ mod tests {
             }
         }
         assert!(wide > 50_000 && narrow > 20_000, "{wide} {narrow}");
+    }
+
+    fn small_is_as_large(bits: u32) {
+        let (m, e, uneven) = parts_f32(bits);
+        let (a, b) = (shortest_small(m, e, uneven), shortest(m.into(), e, uneven));
+        assert_eq!(a, b, "{:e}", f32::from_bits(bits));
+    }
+
+    /// Every exponent, with the fractions near both ends and others spread between them.
+    #[test]
+    fn a_real_has_the_digits_that_the_wide_search_finds() {
+        for e in 0..255u32 {
+            for i in 0..600u32 {
+                let spread = i.wrapping_mul(0x9E37_79B1).wrapping_add(e) >> 9;
+                for frac in [i, (1 << 23) - 1 - i, spread] {
+                    if (e, frac) != (0, 0) {
+                        small_is_as_large(e << 23 | frac);
+                    }
+                }
+            }
+        }
+    }
+
+    /// All there are: under a minute, optimised.
+    #[test]
+    #[ignore = "many minutes unless optimised"]
+    fn every_real_has_the_digits_that_the_wide_search_finds() {
+        (1..255 << 23).for_each(small_is_as_large);
     }
 }

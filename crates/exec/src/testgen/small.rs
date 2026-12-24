@@ -32,6 +32,15 @@ pub(super) fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
             w.end();
             Datum::Packed(kind, b.into())
         }
+        // Many that are equal but for the sign of a zero, or that one begins with another.
+        TypeKind::Vector => {
+            let n = rng.pick(&[1usize, 1, 2, 3, 8, 9, 33]);
+            let each = (0..n).flat_map(|_| {
+                let v: f32 = rng.pick(&[0.0, -0.0, 0.0, 1.0, -1.5, 1e-40, f32::MAX]);
+                v.to_le_bytes()
+            });
+            Datum::Packed(kind, each.collect())
+        }
         TypeKind::Macaddr => Datum::Word(
             kind,
             rng.pick(&[0, 1, 0x0800_2B01_0203, 3 << 46, (1 << 48) - 1]),

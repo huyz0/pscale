@@ -16,7 +16,7 @@ use pscale_exec::types::{Datum, SqlType, TypeKind};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/key_order.txt");
 
-const TYPES: [(&str, TypeKind); 35] = [
+const TYPES: [(&str, TypeKind); 36] = [
     ("bool", TypeKind::Bool),
     ("int2", TypeKind::Int2),
     ("int4", TypeKind::Int4),
@@ -52,6 +52,7 @@ const TYPES: [(&str, TypeKind); 35] = [
     ("bpchar[]", TypeKind::Bpchar.array().unwrap()),
     ("bool[]", TypeKind::Bool.array().unwrap()),
     ("jsonb", TypeKind::Jsonb),
+    ("vector", TypeKind::Vector),
 ];
 
 /// SQL that gives values of the type as column `v`: edges, then random ones of every magnitude.
@@ -169,6 +170,15 @@ fn values(name: &str) -> &'static str {
              UNION SELECT left(md5(random()::text), 16)::macaddr8 FROM generate_series(1, 200)"
         }
         // Of all bits like another's, but fewer or more of them.
+        "vector" => {
+            "SELECT unnest('{[0],[-0],[0\\,0],[-0\\,0],[0\\,-1],[1],[1\\,0],[-1],[-1\\,5],[1e-45],[-1e-45],
+                             [3.4028235e38],[-3.4028235e38],[-3.4028235e38\\,1]}'::vector[]) v
+             UNION ALL SELECT (SELECT array_agg((random() * 3 - 1)::int + g * 0 * i)::vector
+                               FROM generate_series(1, 1 + g % 4) i)
+             FROM generate_series(1, 100) g
+             UNION ALL SELECT array[((random() - 0.5) * 10 ^ ((random() - 0.5) * 70))::float4]::vector
+             FROM generate_series(1, 100)"
+        }
         "varbit" => {
             "SELECT unnest(ARRAY['', '0', '1', '00', '01', '10', '00000000', '000000000',
                                  '0000000000000001', '11111111', '111111110', '10000000']::varbit[]) v

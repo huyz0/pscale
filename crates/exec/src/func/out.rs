@@ -259,9 +259,10 @@ pub(crate) fn one(
     Ok(match ty {
         TypeKind::Bytea => Datum::Bytea(out.data.into()),
         TypeKind::Jsonb => Datum::Jsonb(out.data.into()),
-        TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit => {
+        TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit | TypeKind::Vector => {
             Datum::Packed(ty, out.data.into())
         }
+        TypeKind::Array(_) => Datum::Array(out.data.into()),
         TypeKind::Json => Datum::Json(String::from_utf8_lossy(&out.data).into()),
         TypeKind::JsonPath => Datum::JsonPath(String::from_utf8_lossy(&out.data).into()),
         // Every function writes whole characters.

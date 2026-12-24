@@ -13,18 +13,12 @@ impl Binder<'_> {
     /// `transformAExpr`.
     pub(crate) fn a_expr(&mut self, a: &AExpr) -> SqlResult<Expr> {
         let kind = AExprKind::try_from(a.kind).unwrap_or(AExprKind::Undefined);
-        let name = last_name(&a.name).to_string();
+        let name = self.operator(&a.name, a.location)?;
         let empty = Node::default();
         let l = a.lexpr.as_deref();
         let r = a.rexpr.as_deref().unwrap_or(&empty);
         match kind {
             AExprKind::AexprOp => {
-                if let Some(s) = qualifier(&a.name)
-                    && s != "pg_catalog"
-                {
-                    self.known_schema(s, a.location)?;
-                    return Err(SqlError::unsupported("operators outside pg_catalog"));
-                }
                 let left = match l {
                     Some(l) => Some(self.expr(l)?),
                     None => None,
@@ -81,6 +75,18 @@ impl Binder<'_> {
                 self.any_all(a, &name, kind == AExprKind::AexprOpAll)
             }
             AExprKind::Undefined => Err(SqlError::new(SqlState::SYNTAX_ERROR, "bad expression")),
+        }
+    }
+
+    /// The operator that `names` say, with the schema if they do, which must exist.
+    pub(super) fn operator(&self, names: &[Node], location: i32) -> SqlResult<String> {
+        let name = last_name(names);
+        match qualifier(names) {
+            None => Ok(name.to_string()),
+            Some(s) => {
+                self.known_schema(s, location)?;
+                Ok(format!("{s}.{name}"))
+            }
         }
     }
 

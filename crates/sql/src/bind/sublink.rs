@@ -3,7 +3,7 @@
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{Node, SubLink, SubLinkType};
 
-use super::{Binder, Clause, inner, last_name};
+use super::{Binder, Clause, inner};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, SubqueryKind, Value};
 use crate::types::{BOOL, SqlType, type_name};
@@ -78,7 +78,7 @@ impl Binder<'_> {
                 let name = if s.oper_name.is_empty() {
                     "=".to_string()
                 } else {
-                    last_name(&s.oper_name).to_string()
+                    self.operator(&s.oper_name, s.location)?
                 };
                 let empty = Node::default();
                 let test = self.expr(s.testexpr.as_deref().unwrap_or(&empty))?;

@@ -147,6 +147,8 @@ kinds! {
     Name "name" 19 1003 64;
     /// `"char"`: one byte.
     Char "\"char\"" 18 1002 1;
+    /// pgvector's `vector`, under an OID of pscale's own (OQ-82).
+    Vector "vector" 9000 9001 -1;
     /// `void`, what a function without a result returns: an empty string.
     Void "void" 2278 0 4;
 }

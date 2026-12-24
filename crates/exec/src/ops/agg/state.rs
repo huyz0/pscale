@@ -9,6 +9,7 @@ use super::accum::float8_accum;
 use super::pick::Pick;
 use super::spans::{self, Span};
 use super::spread::Spread;
+use super::vectors::Sums;
 use crate::batch::{Bitmap, Column, Values};
 use crate::error::{ExecError, Result};
 use crate::expr::AggFunc;
@@ -55,6 +56,8 @@ pub(super) enum State {
     },
     /// `sum` and `avg` (`avg` true) of `interval`.
     Spans { avg: bool, v: Vec<Span> },
+    /// `sum` and `avg` of `vector`.
+    Vectors(Sums),
     /// `min`, `max` and `any_value`.
     Pick(Pick),
     /// `bool_and` (`and` true) and `bool_or`: 0 no value, 1 false, 2 true.
@@ -112,6 +115,9 @@ impl State {
                 avg: func == AggFunc::Avg,
                 v: Vec::new(),
             },
+            (AggFunc::Sum | AggFunc::Avg, Some(T::Vector)) => {
+                State::Vectors(Sums::new(func == AggFunc::Avg))
+            }
             (AggFunc::Sum, Some(k @ T::Money))
             | (AggFunc::Min | AggFunc::Max | AggFunc::AnyValue, Some(k)) => {
                 State::Pick(Pick::new(func, k).ok_or_else(|| unsupported(func, arg))?)
@@ -164,6 +170,7 @@ impl State {
                 n.resize(groups, 0);
             }
             State::Spans { v, .. } => v.resize(groups, Span::default()),
+            State::Vectors(v) => v.resize(groups),
             State::Pick(p) => p.resize(groups),
             State::Bits(_, v) => v.resize(groups, None),
             State::Spread(s) => s.resize(groups),
@@ -184,6 +191,7 @@ impl State {
                 sum.capacity() * std::mem::size_of::<Numeric>() + n.capacity() * 8
             }
             State::Spans { v, .. } => v.capacity() * size_of::<Span>(),
+            State::Vectors(v) => v.bytes(),
             State::Pick(p) => p.bytes(),
             State::Bits(_, v) => v.capacity() * size_of::<Option<i64>>(),
             State::Spread(s) => s.bytes(),
@@ -293,6 +301,7 @@ impl State {
                 }
             }
             State::Spans { v, .. } => spans::update(v, c, live, gid)?,
+            State::Vectors(v) => v.update(c, live, gid)?,
             State::Pick(p) => p.update(c, live, gid)?,
             State::Bits(AggFunc::BitAnd, g) => bits(g, c, live, gid, |a, b| a & b)?,
             State::Bits(AggFunc::BitOr, g) => bits(g, c, live, gid, |a, b| a | b)?,
@@ -397,6 +406,7 @@ impl State {
             State::Spans { avg, v } => {
                 Values::Interval(spans::finish(&v[from..to], *avg, &mut flag)?)
             }
+            State::Vectors(v) => v.finish(from, to, &mut flag)?,
             State::Pick(p) => p.finish(from, to, ty, &mut flag)?,
             State::Bits(_, v) => {
                 let v = &v[from..to];

@@ -6,6 +6,8 @@ The tests compare pscale-sql against fixtures this script records from a real Po
 
   scripts/pg-oracle.py catalog            write crates/sql/src/pgcat/*.tsv: every type, operator
                                           and cast, and the subset's functions, from pg_catalog
+  scripts/pg-oracle.py vector             write vector_*.tsv beside them, from a server that has
+                                          pgvector
   scripts/pg-oracle.py record [corpus..]  run each corpus under crates/sql/tests/oracle/ and
                                           write its .json fixture beside it
 
@@ -211,13 +213,14 @@ def catalog(pq, out_dir):
     result type and the rest of the statement is analysed."""
     tables = {
         "types": """select oid, typname, typcategory, typispreferred, typtype, typelem, typlen
-                    from pg_type where typtype <> 'c' or typrelid = 0 order by oid""",
+                    from pg_type where (typtype <> 'c' or typrelid = 0) and oid < 16384
+                    order by oid""",
         "operators": """select o.oid, o.oprname, o.oprkind, o.oprleft, o.oprright, o.oprresult,
                         o.oprcode::oid, o.oprcom, o.oprnegate, p.provolatile, p.proisstrict
                         from pg_operator o join pg_proc p on p.oid = o.oprcode
-                        order by o.oid""",
+                        where o.oid < 16384 order by o.oid""",
         "casts": """select castsource, casttarget, castfunc, castcontext, castmethod
-                    from pg_cast order by castsource, casttarget""",
+                    from pg_cast where oid < 16384 order by castsource, casttarget""",
         "procs": f"""select p.oid, p.proname, array_to_string(p.proargtypes::oid[], ','),
                      p.prorettype, p.prokind, p.provolatile, p.proisstrict, p.provariadic,
                      p.proretset,
@@ -244,6 +247,78 @@ def catalog(pq, out_dir):
         text += "".join("\t".join(r) + "\n" for r in rows)
         (out_dir / f"{name}.tsv").write_text(text)
         print(f"pg-oracle: {name}.tsv: {len(rows)} rows from Postgres {version}")
+
+
+def vector(pq, out_dir):
+    """Write what the extension `vector` adds to those tables, as vector_<table>.tsv, for a server
+    that has it. An extension's OIDs differ from server to server: pscale's own, which clients see
+    and `crates/exec/src/func/vector.rs` runs the functions by, are given here. What only pgvector's
+    other types and its index methods use is left out."""
+    procs = """vector(vector,integer,boolean)
+array_to_vector(integer[],integer,boolean)
+array_to_vector(real[],integer,boolean)
+array_to_vector(double precision[],integer,boolean)
+array_to_vector(numeric[],integer,boolean)
+vector_to_float4(vector,integer,boolean)
+l2_distance(vector,vector)
+inner_product(vector,vector)
+cosine_distance(vector,vector)
+l1_distance(vector,vector)
+vector_dims(vector)
+vector_norm(vector)
+l2_normalize(vector)
+subvector(vector,integer,integer)
+vector_add(vector,vector)
+vector_sub(vector,vector)
+vector_mul(vector,vector)
+vector_concat(vector,vector)
+vector_lt(vector,vector)
+vector_le(vector,vector)
+vector_eq(vector,vector)
+vector_ne(vector,vector)
+vector_ge(vector,vector)
+vector_gt(vector,vector)
+vector_cmp(vector,vector)
+vector_l2_squared_distance(vector,vector)
+vector_negative_inner_product(vector,vector)
+vector_spherical_distance(vector,vector)
+avg(vector)
+sum(vector)""".split("\n")
+    operators = "<-> <#> <=> <+> + - * || < <= = <> >= >".split()
+    own = {"vector": 9000, "_vector": 9001}
+    types = pq.must("""select typname, oid from pg_type where typname in ('vector', '_vector')""")
+    oids = {"0": 0, **{oid: own[name] for name, oid in types}}
+    for n, proc in enumerate(procs):
+        oids[pq.must(f"select '{proc}'::regprocedure::oid")[0][0]] = 9010 + n
+    for n, op in enumerate(operators):
+        oids[pq.must(f"select '{op}(vector,vector)'::regoperator::oid")[0][0]] = 9060 + n
+    new = ", ".join(oids)
+    tables = {
+        "types": ((0, 5), f"""select oid, typname, typcategory, typispreferred, typtype, typelem,
+                              typlen from pg_type where oid in ({new})"""),
+        "operators": ((0, 3, 4, 5, 6, 7, 8), f"""
+                      select o.oid, o.oprname, o.oprkind, o.oprleft, o.oprright, o.oprresult,
+                      o.oprcode::oid, o.oprcom, o.oprnegate, p.provolatile, p.proisstrict
+                      from pg_operator o join pg_proc p on p.oid = o.oprcode
+                      where o.oid in ({new})"""),
+        "casts": ((0, 1, 2), f"""select castsource, casttarget, castfunc, castcontext, castmethod
+                                 from pg_cast where castfunc in ({new}) and castfunc >= 16384"""),
+        "procs": ((0, 2, 3), f"""
+                  select p.oid, p.proname, array_to_string(p.proargtypes::oid[], ','), p.prorettype,
+                  p.prokind, p.provolatile, p.proisstrict, p.provariadic, p.proretset, '', ''
+                  from pg_proc p where p.oid in ({new})"""),
+    }
+    version = pq.must("select extversion from pg_extension where extname = 'vector'")[0][0]
+    for name, (columns, sql) in tables.items():
+        rows = [list(r) for r in pq.must(sql) if r[0] != "0"]
+        for r in rows:
+            for c in columns:
+                r[c] = ",".join(str(oids.get(oid, oid)) for oid in r[c].split(","))
+        rows.sort(key=lambda r: [int(r[0]), int(r[1]) if name == "casts" else 0])
+        text = f"# pgvector {version}, by scripts/pg-oracle.py vector. Do not edit.\n"
+        text += "".join("\t".join(r) + "\n" for r in rows)
+        (out_dir / f"vector_{name}.tsv").write_text(text)
+        print(f"pg-oracle: vector_{name}.tsv: {len(rows)} rows")
 
 
 def sections(path):
@@ -528,8 +603,8 @@ def regress(pq, src):
 
 
 def main():
-    if len(sys.argv) < 2 or sys.argv[1] not in ("catalog", "record", "operators", "depth",
-                                                 "regress"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("catalog", "vector", "record", "operators",
+                                                 "depth", "regress"):
         sys.exit(__doc__)
     if sys.argv[1] == "operators":
         operators(ORACLE / "operators.sql")
@@ -541,8 +616,9 @@ def main():
     if sys.argv[1] == "regress":
         regress(pq, sys.argv[2] if len(sys.argv) > 2 else "/opt/src/postgresql-17.12")
         return
-    if sys.argv[1] == "catalog":
-        catalog(pq, ROOT / "crates" / "sql" / "src" / "pgcat")
+    if sys.argv[1] in ("catalog", "vector"):
+        write = {"catalog": catalog, "vector": vector}[sys.argv[1]]
+        write(pq, ROOT / "crates" / "sql" / "src" / "pgcat")
         return
     paths = [Path(p).resolve() for p in sys.argv[2:]] or sorted(ORACLE.glob("*.sql"))
     for p in paths:

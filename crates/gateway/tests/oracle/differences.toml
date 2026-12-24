@@ -468,3 +468,16 @@ row 10.1.2.4/8 | 10.1.2.4/8 | 10.1.2.2/8 | 66051
 done SELECT 2
 ready I
 '''
+
+[[difference]]
+file = '''vectors'''
+line = '''\sync'''
+ours = '''
+parsed
+parameters 23 9000
+columns v:9000:-1:3:0
+bound
+error | S ERROR | C 22000 | M expected 3 dimensions, not 2
+ready I
+'''
+why = '''Postgres computes what does not depend on rows when it binds; so for every type'''

@@ -36,6 +36,7 @@ mod string;
 mod tests;
 mod unicode;
 mod unistr;
+mod vector;
 mod zoned;
 
 pub(crate) use any::format_array;
@@ -149,6 +150,8 @@ static TABLES: &[&[Entry]] = &[
     bits::TABLE,
     money::TABLE,
     name::TABLE,
+    vector::TABLE,
+    vector::COSINE,
 ];
 
 /// Whether a value of kind `given` is passed as `declared` without a cast.
@@ -179,7 +182,8 @@ impl Func {
     }
 
     /// The function that casts between two date or time types, two of
-    /// network addresses, from `jsonb`, or to or from `bit` and `money`.
+    /// network addresses, from `jsonb`, or to or from `bit`,
+    /// `money` and `vector`.
     pub(crate) fn casting(from: TypeKind, to: TypeKind) -> Option<Func> {
         let oid = match from {
             TypeKind::Jsonb => json::cast(to),
@@ -187,15 +191,17 @@ impl Func {
                 .or_else(|| net::cast(from, to))
                 .or_else(|| bits::cast(from, to))
                 .or_else(|| money::cast(from, to))
-                .or_else(|| name::cast(from, to)),
+                .or_else(|| name::cast(from, to))
+                .or_else(|| vector::cast(from, to)),
         };
         oid.and_then(Func::by_oid)
     }
 
     /// The function that cuts or fills up a `bit` or `bit varying` to its
-    /// type's length, given that and whether the cast is explicit.
+    /// type's length, or says that a `vector` has another, given that and whether the cast is explicit.
     pub(crate) fn lengthening(kind: TypeKind) -> Option<Func> {
-        bits::length(kind).and_then(Func::by_oid)
+        let oid = bits::length(kind).or_else(|| vector::length(kind));
+        oid.and_then(Func::by_oid)
     }
 
     /// The function that rounds a date or time type to a typmod.

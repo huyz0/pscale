@@ -14,6 +14,7 @@ use crate::bits;
 use crate::error::{Failure, Result, fail};
 use crate::nets;
 use crate::rows::{JSONB_VERSION, JSONPATH_VERSION};
+use crate::vectors;
 
 /// The executor's type of a parameter.
 fn kind(oid: u32) -> Result<TypeKind> {
@@ -161,6 +162,7 @@ pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of, env: &Env<'_>) -> Result<D
         TypeKind::Uuid => Datum::Uuid(fixed(v, n)?),
         TypeKind::Bytea => Datum::Bytea(v.into()),
         TypeKind::Bit | TypeKind::Varbit => bits::recv(v, kind, n)?,
+        TypeKind::Vector => vectors::recv(v, n)?,
         TypeKind::Inet | TypeKind::Cidr => nets::recv(v, kind, n)?,
         TypeKind::Macaddr | TypeKind::Macaddr8 => nets::recv_mac(v, kind, n)?,
         TypeKind::Char => Datum::Word(kind, fixed::<1>(v, n)?[0].into()),
