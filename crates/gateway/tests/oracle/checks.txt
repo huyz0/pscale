@@ -1,0 +1,168 @@
+# CHECK constraints: which one a row is told of, at every isolation level and in every write.
+create table t (id int primary key, a int not null check (a > 0), b int, c text default 'x' check (length(c) < 5), constraint order_ab check (a < b), check (b <> 7))
+insert into t values (1, 1, 2)
+insert into t values (2, 0, 2)
+insert into t values (2, 5, 2)
+insert into t values (2, 0, 0, 'much too long')
+insert into t values (2, 1, 7)
+insert into t values (2, null, 7)
+insert into t values (2, 1, null)
+insert into t values (3, 1, 2, null)
+insert into t values (1, 9, 8)
+insert into t (id, a, b, c) values (4, 1, 2, 'ok'), (5, 1, 2, 'not ok at all'), (4, 1, 2, 'ok')
+insert into t (id, a, b, c) values (4, 1, 2, 'ok'), (4, 1, 2, 'ok'), (5, 1, 2, 'not ok at all')
+insert into t select g, g, g + 1 from generate_series(10, 20) g
+insert into t select g, g, 40 - g from generate_series(18, 25) g
+select count(*) from t
+update t set a = b where id = 1
+update t set a = a - 10
+update t set c = 'longer than it may be' where id = 1
+update t set b = b + 1 where id = 1 returning *
+update t set a = 0, b = null where id = 1
+update t set id = 1, a = -1 where id = 3
+update t set c = c || c || c || c || c || c where id = 2
+update t set a = null where id = 2
+update t set b = 0 where id = 999
+delete from t where id = 20
+select * from t order by id
+# By name, whatever their order in the table.
+create table n (a int, constraint z check (a > 0), constraint "B" check (a > 1), constraint b check (a > 2))
+insert into n values (0)
+insert into n values (1)
+insert into n values (2)
+insert into n values (3)
+# Conditions that fail to compute, after a null and after one that is broken.
+create table e (a int not null, b int not null, constraint a_first check (a <> 1), constraint b_then check (10 / b > 0))
+insert into e values (1, 0)
+insert into e values (2, 0)
+insert into e values (null, 0)
+insert into e values (2, 20)
+insert into e values (2, 5)
+update e set b = 0
+update e set b = null
+# What may stand in one.
+create table k (s varchar(10) check (s in ('new', 'done')), d date check (d >= '2020-01-01'), j jsonb check (j ? 'x'), v int[] check (v[1] = 1), f float8 check (f between 0 and 1), g bool check (g), u text check (u ~ '^[a-z]+$' and u is not null), n numeric(5, 2) check (n = round(n)))
+insert into k values ('new', '2020-01-01', '{"x": 1}', '{1,2}', 0.5, true, 'abc', 3)
+insert into k (s, u) values ('old', 'abc')
+insert into k (d, u) values ('2019-12-31', 'abc')
+insert into k (j, u) values ('{}', 'abc')
+insert into k (v, u) values ('{2}', 'abc')
+insert into k (f, u) values (1.5, 'abc')
+insert into k (g, u) values (false, 'abc')
+insert into k (n, u) values (1.5, 'abc')
+insert into k (s) values ('new')
+insert into k (u) values ('ABC')
+select * from k
+set datestyle to 'german, dmy'
+insert into k (d, u) values ('31.12.2019', 'abc')
+insert into k (d, u) values ('02.01.2020', 'abc')
+reset datestyle
+create table w (at timestamptz default '2020-01-01 UTC', until timestamptz, check (until > now()))
+insert into w (until) values ('2001-01-01')
+insert into w (until) values (null)
+create table q ("Odd col" int check ("Odd col" > 0), "check" int check (q."check" > public.q."Odd col"))
+insert into q values (0, 1)
+insert into q values (2, 1)
+insert into q values (1, 2)
+# Several of one table in one definition, and after a rollback.
+begin
+create table r (a int check (a > 0))
+insert into r values (1)
+savepoint s
+insert into r values (0)
+rollback to s
+insert into r values (2)
+commit
+select * from r
+begin
+create table gone (a int check (a > 0))
+rollback
+create table gone (a int)
+insert into gone values (0)
+drop table gone
+create table gone (a int check (a < 0))
+insert into gone values (0)
+# A row that changed while the statement waited for it is tested as it is then.
+begin
+update t set a = 1, b = 100 where id = 1
+@B & update t set a = a + 98 where id = 1
+commit
+@B ?
+begin
+update t set b = 101 where id = 1
+@B & update t set a = a + 2 where id = 1
+commit
+@B ?
+select * from t where id = 1
+begin
+update t set b = 50 where id = 1
+@B & update t set a = a + 60 where id = 1
+commit
+@B ?
+begin
+delete from t where id = 1
+@B & update t set a = a + 1 where id = 1
+commit
+@B ?
+insert into t values (1, 1, 2)
+begin isolation level repeatable read
+update t set a = 0 where id = 1
+rollback
+begin isolation level serializable
+update t set a = 5, b = 5 where id = 1
+rollback
+# Prepared, and a plan made before the constraints were others.
+create table p (a int primary key, b int check (b > 0))
+\parse i insert into p values ($1, $2)
+\bind - i ['1' '1']
+\execute - 0
+\sync
+\bind - i ['2' '0']
+\execute - 0
+\sync
+@B begin
+@B drop table p
+@B create table p (a int primary key, b int, check (b < 0))
+@B commit
+\bind - i ['2' '0']
+\execute - 0
+\sync
+\bind - i ['2' '-1']
+\execute - 0
+\sync
+# Names made up are unlike those of other constraints.
+create table v (a int primary key, b int unique, constraint v_pkey check (a > 0), constraint v_b_key check (b > 0))
+insert into v values (1, 1)
+insert into v values (1, 2)
+insert into v values (2, 1)
+create table v2 (a int check (a > 0) check (a > 1), b int, constraint v2_a_check1 check (a > 2), check (a > b), check (b > a - 9))
+insert into v2 values (0, 0)
+insert into v2 values (1, 0)
+insert into v2 values (2, 0)
+insert into v2 values (3, 4)
+insert into v2 values (30, 4)
+create table "a_rather_long_table_name_of_more_than_half" (a_rather_long_column_name_that_goes_on int check (a_rather_long_column_name_that_goes_on > 0))
+insert into "a_rather_long_table_name_of_more_than_half" values (0)
+create table y (a int not null, p text check ('a' ~ p) check ('a' like p))
+insert into y values (null, '[')
+insert into y values (1, '[')
+insert into y values (1, null)
+insert into y values (1, 'b')
+# A condition that never computes is told of with the first row, not before.
+create table g (a int, b int, check (1 / 0 > 0))
+insert into g select 1 where false
+update g set a = 1
+insert into g values (1, 1)
+\parse h insert into g select $1::int where $1::int > 5
+\bind - h ['1']
+\execute - 0
+\sync
+\bind - h ['6']
+\execute - 0
+\sync
+# The name of an object is looked up once.
+create table names (a int, r regclass check (r <> 'g'::regclass), check (a <> 'y'::regclass::oid::int8))
+insert into names values (1, 'g')
+insert into names values (1, 'y')
+insert into names values (1, null)
+create table names2 (a int check (a <> 'missing'::regclass::oid::int8))

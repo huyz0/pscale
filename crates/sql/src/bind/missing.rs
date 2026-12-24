@@ -265,7 +265,7 @@ impl Binder<'_> {
                     .flat_map(|s| &s.items)
                     .any(|i| i.table.is_some());
                 if has_table && SYSTEM_COLUMNS.contains(&col) {
-                    return SqlError::unsupported("system columns");
+                    return self.system_column(col, loc);
                 }
                 self.missing_column(None, col, loc)
             }

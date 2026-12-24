@@ -11,12 +11,13 @@ use crate::types::{BOOL, SqlType, type_name};
 impl Binder<'_> {
     /// `transformSubLink`.
     pub(crate) fn sublink(&mut self, s: &SubLink) -> SqlResult<Expr> {
-        if self.clause == Clause::Default {
-            return Err(self.err_at(
-                SqlState::FEATURE_NOT_SUPPORTED,
-                "cannot use subquery in DEFAULT expression",
-                s.location,
-            ));
+        let refused = match self.clause {
+            Clause::Default => Some("cannot use subquery in DEFAULT expression"),
+            Clause::Check => Some("cannot use subquery in check constraint"),
+            _ => None,
+        };
+        if let Some(e) = refused {
+            return Err(self.err_at(SqlState::FEATURE_NOT_SUPPORTED, e, s.location));
         }
         let kind = SubLinkType::try_from(s.sub_link_type).unwrap_or(SubLinkType::Undefined);
         let Some(N::SelectStmt(sel)) = s.subselect.as_deref().and_then(inner) else {

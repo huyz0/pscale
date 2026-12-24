@@ -120,6 +120,7 @@ impl MemCatalog {
             primary_key: pk,
             indexes: Vec::new(),
             searches: Vec::new(),
+            checks: Vec::new(),
             rows: None,
         });
         Ok(())

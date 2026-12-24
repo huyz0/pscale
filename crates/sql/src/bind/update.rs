@@ -130,6 +130,7 @@ impl Binder<'_> {
         self.scope().items[0] = Self::table_item(&table, &row, &alias, unaliased);
         let returning = self.returning(&s.returning_list)?;
         self.scopes.pop();
+        let check = self.checks(&table, &row)?;
         Ok(Statement::Update {
             table,
             source,
@@ -137,6 +138,7 @@ impl Binder<'_> {
             assignments,
             returning,
             row,
+            check,
         })
     }
 

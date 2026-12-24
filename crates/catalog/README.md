@@ -21,7 +21,9 @@ another session's definition commits during it. An index build holds all its ent
 transaction, bounded by `max_write_bytes`.
 
 A default is stored as text that reads the same in every session: a date or time in it is read
-once, by the session that defines it.
+once, by the session that defines it. The condition of a `CHECK` is stored likewise, without the name of
+its table, and a table has its checks in the order of their names, in which they are tested. Making
+up a name for one reads the whole catalog, to be unlike the other constraints of the schema.
 
 Tests: `tests/define.rs` runs definitions in concurrent sessions over a store; `tests/spread.rs` loses a node
 at each step of a definition's commit over two groups;

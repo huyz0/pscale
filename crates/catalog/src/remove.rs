@@ -11,7 +11,7 @@ use pscale_txn::LockMode;
 
 use crate::define::{Notice, Relation, error, schema_known, undefined};
 use crate::snapshot::Table;
-use crate::stored::{COLUMNS, Cursor, INDEXES, PLACES, SEARCHES, TABLES, corrupt, id_datum};
+use crate::stored::{CHECKS, COLUMNS, INDEXES, PLACES, SEARCHES, TABLES, id_datum};
 use crate::{Database, Error};
 
 /// What is said of a table or an index `name` that is not there: a notice or an error.
@@ -132,21 +132,7 @@ impl Database {
     ) -> Result<(), Error> {
         let key = [id_datum(found.table), id_datum(found.id)];
         let search = table.searches.iter().any(|i| i.id == found.id);
-        let constraint = if table.primary_key_id == Some(found.id) {
-            true
-        } else if search {
-            false
-        } else {
-            let row = INDEXES.latest(txn, self.id(), &key).await?;
-            let mut c = Cursor::new(row.ok_or_else(corrupt)?);
-            for _ in 0..2 {
-                c.id()?;
-            }
-            c.text()?;
-            c.flag()?;
-            c.flag()?
-        };
-        if constraint {
+        if table.primary_key_id == Some(found.id) || table.unique_constraints.contains(name) {
             let def = &table.def;
             let seen = |schema: &String, name| match path.contains(schema) {
                 true => quote_ident(name),
@@ -202,6 +188,9 @@ impl Database {
             self.release(txn, schema, &i.name).await?;
             txn.write(&SEARCHES.key(db, &[id_datum(id), id_datum(i.id)])?, None)?;
             self.mark(txn, i.id)?;
+        }
+        for c in &table.def.checks {
+            txn.write(&CHECKS.key(db, &[id_datum(id), id_datum(c.id)])?, None)?;
         }
         if table.group != self.home() {
             txn.write(&PLACES.key(db, &[id_datum(id)])?, None)?;

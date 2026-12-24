@@ -1,4 +1,7 @@
-//! A column's `DEFAULT` as the catalog keeps it: text that means the same in every session.
+//! A column's `DEFAULT` and a `CHECK` as the catalog keeps them: text that means the same in
+//! every session.
+
+use std::collections::BTreeSet;
 
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{
@@ -9,10 +12,10 @@ use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops::to_text;
 
-use crate::bind::{bind_default, inner, string};
-use crate::catalog::ColumnDef;
+use crate::bind::{bind_check, bind_default, inner, string};
+use crate::catalog::{ColumnDef, MemCatalog, TableDef};
 use crate::error::{SqlError, SqlResult};
-use crate::ir::Value;
+use crate::ir::{Expr, Value};
 use crate::plan::literals;
 use crate::types::{
     BOOL, DATE, INTERVAL, TIME, TIMESTAMP, TIMESTAMPTZ, TIMETZ, element_type, names_objects,
@@ -31,8 +34,47 @@ pub(super) fn default_text(
     column: &ColumnDef,
     env: &Env<'_>,
 ) -> SqlResult<String> {
-    let mut bound = bind_default(sql, default, column)?;
-    let mut fixed = None;
+    let bound = bind_default(sql, default, column)?;
+    stored_text(sql, default.clone(), bound, "DEFAULT", env)
+}
+
+/// `cookConstraint`: checks the condition of a `CHECK` of `table`, which `sql` holds; returns its
+/// text likewise, and the columns it reads by ordinal.
+pub(super) fn check_text(
+    sql: &str,
+    condition: &Node,
+    table: &TableDef,
+    env: &Env<'_>,
+) -> SqlResult<(String, BTreeSet<usize>)> {
+    let bound = bind_check(&MemCatalog::new(), sql, condition, table)?;
+    let mut reads = Vec::new();
+    bound.columns(&mut reads);
+    let reads = reads.into_iter().map(|id| id as usize).collect();
+    let mut tree = condition.clone();
+    if !each_node(&mut tree, &mut unqualified) {
+        return Err(SqlError::unsupported("this CHECK expression"));
+    }
+    Ok((stored_text(sql, tree, bound, "CHECK", env)?, reads))
+}
+
+/// Leaves a column of the one table there is its own name alone.
+fn unqualified(e: &mut N) {
+    if let N::ColumnRef(c) = e
+        && let Some(last) = c.fields.pop()
+    {
+        c.fields = vec![last];
+    }
+}
+
+/// The text of `tree`, an expression of `sql` that is `bound`, of a definition's clause `what`.
+fn stored_text(
+    sql: &str,
+    tree: Node,
+    mut bound: Expr,
+    what: &str,
+    env: &Env<'_>,
+) -> SqlResult<String> {
+    let mut tree = tree;
     let slots = literals(&mut bound);
     for slot in &slots {
         let Value::Str(written) = &slot.value else {
@@ -45,8 +87,7 @@ pub(super) fn default_text(
             _ => "",
         };
         if slot.ty.oid == BOOL && !whole.is_empty() {
-            let tree = fixed.get_or_insert_with(|| default.clone());
-            replace(tree, i32::try_from(slot.loc).unwrap_or(-1), whole);
+            replace(&mut tree, i32::try_from(slot.loc).unwrap_or(-1), whole);
         }
         let value = slot.read(&slot.value, env, sql, slot.loc)?;
         let is_time = matches!(
@@ -57,8 +98,8 @@ pub(super) fn default_text(
         // names given, it is written as its number.
         if is_time || names_objects(slot.ty.oid) {
             let refused = || {
-                let what = if is_time { "a date" } else { "a name" };
-                SqlError::unsupported(&format!("{what} in this DEFAULT expression"))
+                let kind = if is_time { "a date" } else { "a name" };
+                SqlError::unsupported(&format!("{kind} in this {what} expression"))
             };
             // Read as two types, as BETWEEN and IN may, one text cannot stand for both values.
             if slots.iter().filter(|s| s.loc == slot.loc).count() > 1 {
@@ -66,13 +107,12 @@ pub(super) fn default_text(
             }
             let mut text = String::new();
             to_text(&value, <&Style>::default(), &mut text);
-            let tree = fixed.get_or_insert_with(|| default.clone());
-            if !replace(tree, i32::try_from(slot.loc).unwrap_or(-1), &text) {
+            if !replace(&mut tree, i32::try_from(slot.loc).unwrap_or(-1), &text) {
                 return Err(refused());
             }
         }
     }
-    expr_text(fixed.unwrap_or_else(|| default.clone()))
+    expr_text(tree, what)
 }
 
 /// The default that a column is given.
@@ -85,72 +125,85 @@ pub(super) fn written(column: &PgColumn) -> Option<&Node> {
     given.raw_expr.as_deref()
 }
 
-/// Whether reading the column's default may look for an object by its name: the type is one of
-/// such names, a cast to one stands in it, or a function has
-/// arguments, which may take one or give one that a literal beside it is read as.
-pub(super) fn may_name_objects(column: &PgColumn) -> bool {
-    let is_name = |t: Option<&TypeName>| {
-        let mut names = t.iter().flat_map(|t| &t.names).filter_map(string);
-        names.any(|n| n.starts_with("reg"))
-    };
-    written(column).is_some_and(|e| {
-        is_name(column.type_name.as_ref())
-            || visit(&mut e.clone(), &mut |e| match &e.node {
-                Some(N::TypeCast(c)) => is_name(c.type_name.as_ref()),
-                Some(N::FuncCall(f)) => !f.args.is_empty(),
-                _ => false,
-            })
-    })
+/// Whether it is the type of an object's name.
+pub(super) fn is_name(t: Option<&TypeName>) -> bool {
+    let mut names = t.iter().flat_map(|t| &t.names).filter_map(string);
+    names.any(|n| n.starts_with("reg"))
+}
+
+/// Whether reading an expression may look for an object by its name: a cast to the type of one
+/// stands in it, or a function has arguments, which may take one or give one that a literal
+/// beside it is read as.
+pub(super) fn may_name_objects(e: &Node) -> bool {
+    let mut found = false;
+    let known = each_node(&mut e.clone(), &mut |n| {
+        found |= match n {
+            N::TypeCast(c) => is_name(c.type_name.as_ref()),
+            N::FuncCall(f) => !f.args.is_empty(),
+            _ => false,
+        }
+    });
+    found || !known
 }
 
 /// Puts `text` in place of the string at `loc`; false if no expression known here holds it.
 fn replace(e: &mut Node, loc: i32, text: &str) -> bool {
-    visit(e, &mut |e| match &mut e.node {
-        Some(N::AConst(c)) => match &mut c.val {
-            Some(a_const::Val::Sval(s)) if c.location == loc => {
-                s.sval = text.into();
-                true
-            }
-            _ => false,
-        },
-        _ => false,
-    })
+    let mut found = false;
+    each_node(e, &mut |n| {
+        if let N::AConst(c) = n
+            && let Some(a_const::Val::Sval(s)) = &mut c.val
+            && c.location == loc
+        {
+            s.sval = text.into();
+            found = true;
+        }
+    });
+    found
 }
 
-/// Calls `f` on `e` and then on the expressions in it, until it gives true.
-fn visit(e: &mut Node, f: &mut impl FnMut(&mut Node) -> bool) -> bool {
-    if f(e) {
+/// Calls `f` on every node of an expression; false if it holds one of a kind not known here,
+/// whose own nodes are passed over.
+fn each_node(e: &mut Node, f: &mut dyn FnMut(&mut N)) -> bool {
+    let Some(n) = &mut e.node else {
         return true;
-    }
-    fn all(es: &mut [Node], f: &mut impl FnMut(&mut Node) -> bool) -> bool {
-        es.iter_mut().any(|e| visit(e, f))
-    }
-    fn one(e: &mut Option<Box<Node>>, f: &mut impl FnMut(&mut Node) -> bool) -> bool {
-        e.as_mut().is_some_and(|e| visit(e, f))
-    }
-    match &mut e.node {
-        Some(N::TypeCast(c)) => one(&mut c.arg, f),
-        Some(N::AExpr(x)) => one(&mut x.lexpr, f) || one(&mut x.rexpr, f),
-        Some(N::NullTest(t)) => one(&mut t.arg, f),
-        Some(N::BooleanTest(t)) => one(&mut t.arg, f),
-        Some(N::List(l)) => all(&mut l.items, f),
-        Some(N::BoolExpr(x)) => all(&mut x.args, f),
-        Some(N::FuncCall(x)) => all(&mut x.args, f),
-        Some(N::CoalesceExpr(x)) => all(&mut x.args, f),
-        Some(N::MinMaxExpr(x)) => all(&mut x.args, f),
-        Some(N::AArrayExpr(x)) => all(&mut x.elements, f),
-        Some(N::AIndirection(x)) => one(&mut x.arg, f) || all(&mut x.indirection, f),
-        Some(N::AIndices(x)) => one(&mut x.lidx, f) || one(&mut x.uidx, f),
-        Some(N::CaseExpr(x)) => {
-            one(&mut x.arg, f) || all(&mut x.args, f) || one(&mut x.defresult, f)
+    };
+    f(n);
+    let mut inside: Vec<&mut Node> = Vec::new();
+    match n {
+        N::AConst(_) | N::ColumnRef(_) | N::ParamRef(_) | N::SqlvalueFunction(_) => {}
+        N::TypeCast(c) => inside.extend(c.arg.as_deref_mut()),
+        N::CollateClause(c) => inside.extend(c.arg.as_deref_mut()),
+        N::NamedArgExpr(c) => inside.extend(c.arg.as_deref_mut()),
+        N::AExpr(x) => inside.extend(x.lexpr.iter_mut().chain(&mut x.rexpr).map(|e| &mut **e)),
+        N::NullTest(t) => inside.extend(t.arg.as_deref_mut()),
+        N::BooleanTest(t) => inside.extend(t.arg.as_deref_mut()),
+        N::List(l) => inside.extend(&mut l.items),
+        N::BoolExpr(x) => inside.extend(&mut x.args),
+        N::FuncCall(x) => inside.extend(&mut x.args),
+        N::CoalesceExpr(x) => inside.extend(&mut x.args),
+        N::MinMaxExpr(x) => inside.extend(&mut x.args),
+        N::AArrayExpr(x) => inside.extend(&mut x.elements),
+        N::AIndirection(x) => {
+            inside.extend(x.arg.as_deref_mut().into_iter().chain(&mut x.indirection))
         }
-        Some(N::CaseWhen(x)) => one(&mut x.expr, f) || one(&mut x.result, f),
-        _ => false,
+        N::AIndices(x) => inside.extend(x.lidx.iter_mut().chain(&mut x.uidx).map(|e| &mut **e)),
+        N::CaseExpr(x) => {
+            inside.extend(x.arg.as_deref_mut());
+            inside.extend(&mut x.args);
+            inside.extend(x.defresult.as_deref_mut());
+        }
+        N::CaseWhen(x) => inside.extend(x.expr.iter_mut().chain(&mut x.result).map(|e| &mut **e)),
+        _ => return false,
     }
+    let mut known = true;
+    for e in inside {
+        known &= each_node(e, f);
+    }
+    known
 }
 
 /// An expression's text, to be parsed again whenever it is used.
-fn expr_text(e: Node) -> SqlResult<String> {
+fn expr_text(e: Node, what: &str) -> SqlResult<String> {
     const SELECT: &str = "SELECT ";
     let target = ResTarget {
         val: Some(Box::new(e)),
@@ -170,13 +223,13 @@ fn expr_text(e: Node) -> SqlResult<String> {
         }],
     };
     let text = pg_query::deparse(&tree)
-        .map_err(|e| SqlError::internal(&format!("a default that does not print: {e}")))?;
+        .map_err(|e| SqlError::internal(&format!("a {what} that does not print: {e}")))?;
     // The printer leaves out parentheses that some expressions need, as around a CASE that is
     // subscripted or an AND that is tested for null.
     let same = |read: pg_query::ParseResult| shape(&read.protobuf) == shape(&tree);
     match text.strip_prefix(SELECT) {
         Some(t) if pg_query::parse(&text).is_ok_and(same) => Ok(t.to_string()),
-        _ => Err(SqlError::unsupported("this DEFAULT expression")),
+        _ => Err(SqlError::unsupported(&format!("this {what} expression"))),
     }
 }
 

@@ -10,6 +10,8 @@ aggregates:329	an aggregate of the outer query inside a subquery is not bound ye
 aggregates:346	the groups come in another order, which the statement does not ask for
 arrays:299	an array is never made as an oidvector: refused for its type before its bounds
 arrays:300	an array is never made as an int2vector: refused for its type before its bounds
+constraints:75	the table that inherits from it was refused (INHERITS)
+constraints:293	SET SESSION AUTHORIZATION was refused, so the superuser may still create tables
 create_index:287	the index was to come with a constraint that was refused (ALTER TABLE)
 create_index:503	a refused function creates the table
 create_index:544	the REINDEX CONCURRENTLY that was to leave the index was refused

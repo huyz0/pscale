@@ -55,6 +55,21 @@ pub struct IndexDef {
     pub unique: bool,
 }
 
+/// A `CHECK` constraint.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckDef {
+    /// Its id (`pg_constraint.oid`).
+    pub id: u32,
+    /// Its name.
+    pub name: String,
+    /// Its condition as SQL text over the table's columns, bound when a write needs it.
+    pub expr: String,
+    /// Whether the rows from before it are known to pass it.
+    pub valid: bool,
+    /// `NO INHERIT`.
+    pub no_inherit: bool,
+}
+
 /// A table.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TableDef {
@@ -72,6 +87,8 @@ pub struct TableDef {
     pub indexes: Vec<IndexDef>,
     /// Search indexes.
     pub searches: Vec<SearchIndex>,
+    /// `CHECK` constraints by name, the order in which a row is tested.
+    pub checks: Vec<CheckDef>,
     /// The estimated row count (`pg_class.reltuples`), if known.
     pub rows: Option<f64>,
 }
@@ -188,6 +205,7 @@ mod tests {
             }],
             primary_key: Some(vec![0]),
             searches: Vec::new(),
+            checks: Vec::new(),
             indexes: vec![IndexDef {
                 id: id + 1,
                 name: format!("{name}_i"),

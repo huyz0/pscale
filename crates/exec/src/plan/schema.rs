@@ -170,7 +170,9 @@ impl PhysicalPlan {
                 columns,
                 source,
                 returning,
+                check,
             } => {
+                check_tests(check.as_ref(), table)?;
                 let s = source.schema()?;
                 if s.len() != columns.len() {
                     return Err(mismatch(format!(
@@ -195,7 +197,9 @@ impl PhysicalPlan {
                 assignments,
                 source,
                 returning,
+                check,
             } => {
+                check_tests(check.as_ref(), table)?;
                 let s = source.schema()?;
                 check_whole_rows(table, &s)?;
                 for (c, e) in assignments {
@@ -302,16 +306,19 @@ impl PhysicalPlan {
                 .chain(residual)
                 .collect(),
             PhysicalPlan::NestedLoopJoin { predicate, .. } => predicate.iter().collect(),
-            PhysicalPlan::Insert { returning, .. } | PhysicalPlan::Delete { returning, .. } => {
-                named_exprs(returning)
-            }
+            PhysicalPlan::Delete { returning, .. } => named_exprs(returning),
+            PhysicalPlan::Insert {
+                returning, check, ..
+            } => named_exprs(returning).into_iter().chain(check).collect(),
             PhysicalPlan::Update {
                 assignments,
                 returning,
+                check,
                 ..
             } => {
                 let mut v: Vec<&Expr> = assignments.iter().map(|(_, e)| e).collect();
                 v.extend(named_exprs(returning));
+                v.extend(check);
                 v
             }
         }
@@ -340,6 +347,11 @@ impl PhysicalPlan {
             | PhysicalPlan::Delete { source, .. } => vec![source],
         }
     }
+}
+
+/// A write's `check` gives a number over the table's columns.
+fn check_tests(check: Option<&Expr>, table: &TableRef) -> Result<()> {
+    check.map_or(Ok(()), |e| check_fits(e, &table.columns, SqlType::INT4))
 }
 
 fn mismatch(message: String) -> ExecError {

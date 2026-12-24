@@ -75,26 +75,7 @@ impl Binder<'_> {
                 slot: None,
             });
         };
-        let parsed = crate::ffi::parse(&format!("SELECT {sql}"), true).map_err(|e| {
-            SqlError::new(
-                SqlState::INTERNAL_ERROR,
-                format!("bad default for {}: {}", c.name, e.message),
-            )
-        })?;
-        let target = parsed
-            .stmts
-            .first()
-            .and_then(|s| s.stmt.as_deref())
-            .and_then(inner)
-            .and_then(|n| match n {
-                N::SelectStmt(s) => s.target_list.first().cloned(),
-                _ => None,
-            })
-            .and_then(|t| match t.node {
-                Some(N::ResTarget(r)) => r.val.map(|v| *v),
-                _ => None,
-            })
-            .ok_or_else(|| SqlError::new(SqlState::INTERNAL_ERROR, "bad default"))?;
+        let target = super::check::stored(&sql, &c.name)?;
         // A default's literals are the catalog's, not the statement's: never cache slots.
         let saved_sql = self.sql;
         let e = self.expr(&target);
@@ -335,11 +316,13 @@ impl Binder<'_> {
         self.scope().items = vec![item];
         let returning = self.returning(&s.returning_list)?;
         self.scopes.pop();
+        let check = self.checks(&table, &out_ids)?;
         Ok(Statement::Insert {
             table,
             source,
             returning,
             row: out_ids,
+            check,
         })
     }
 

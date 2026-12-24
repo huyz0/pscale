@@ -4,17 +4,18 @@ use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{
     ColumnDef as PgColumn, ConstrType, Constraint, CreateStmt, Node, RangeVar, TypeName, a_const,
 };
-use pscale_exec::scalar::Style;
-use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::TypeKind;
 
-use super::default::{self, default_text};
 use super::storage::storage;
 use super::syntax;
 use crate::bind::{inner, string};
 use crate::catalog::ColumnDef;
 use crate::error::{SqlError, SqlResult, SqlState, char_position};
 use crate::types::{self, SqlType};
+
+mod attrs;
+mod settle;
+pub use settle::NameCheck;
 
 /// Postgres's `INDEX_MAX_KEYS`.
 pub(super) const MAX_KEYS: usize = 32;
@@ -52,6 +53,17 @@ pub struct KeyDef {
     pub columns: Vec<usize>,
 }
 
+/// A `CHECK` constraint of a new table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewCheck {
+    /// Its name, given or made up.
+    pub name: String,
+    /// Its condition, as [`crate::CheckDef`] has it.
+    pub expr: String,
+    /// `NO INHERIT`.
+    pub no_inherit: bool,
+}
+
 /// `CREATE TABLE`: its name, and the rest as written, which Postgres reads only once it has
 /// looked for the name.
 #[derive(Clone, Debug, PartialEq)]
@@ -73,10 +85,15 @@ pub struct NewTable<'a> {
     pub primary_key: Option<KeyDef>,
     /// Its `UNIQUE` constraints, less those that repeat an earlier key.
     pub uniques: Vec<KeyDef>,
+    /// Its `CHECK` constraints, which follow with [`settle`](Self::settle).
+    pub checks: Vec<NewCheck>,
     /// The group it is to lie in, `WITH (pscale.group = n)`; none if that is left to the server.
     pub group: Option<u64>,
     /// The first feature not supported.
     refused: Option<SqlError>,
+    /// The `CHECK` constraints as written.
+    conditions: Vec<&'a Constraint>,
+    table: &'a str,
     stmt: &'a CreateStmt,
     sql: &'a str,
 }
@@ -105,6 +122,7 @@ struct Reader<'a> {
     columns: Vec<ColumnDef>,
     /// Key constraints in the order written, with whether each is the primary key.
     keys: Vec<(bool, &'a Constraint, Vec<String>)>,
+    checks: Vec<&'a Constraint>,
     /// The first feature not supported: refused only if nothing else is wrong.
     refused: Option<SqlError>,
 }
@@ -141,6 +159,9 @@ impl<'a> Reader<'a> {
             default: None,
             stats: None,
         };
+        if attrs::any_deferrable(self.sql, d.constraints.iter().filter_map(constraint))? {
+            self.refuse("a deferrable constraint");
+        }
         let mut nullable = false;
         for k in d.constraints.iter().filter_map(constraint) {
             let at = k.location;
@@ -197,14 +218,16 @@ impl<'a> Reader<'a> {
                     return;
                 }
             }
-            Ok(ConstrType::ConstrCheck) => "CHECK",
+            Ok(ConstrType::ConstrCheck) => {
+                self.checks.push(k);
+                return;
+            }
             Ok(ConstrType::ConstrForeign) => "FOREIGN KEY",
             Ok(ConstrType::ConstrExclusion) => "EXCLUDE",
             Ok(ConstrType::ConstrGenerated) => "a generated column",
             Ok(ConstrType::ConstrIdentity) => "an identity column",
-            // NOT DEFERRABLE and INITIALLY IMMEDIATE are what a constraint is anyway.
-            Ok(ConstrType::ConstrAttrNotDeferrable | ConstrType::ConstrAttrImmediate) => return,
-            _ => "a deferrable constraint",
+            // One that says when the constraint before it is checked.
+            _ => return,
         };
         self.refuse(feature);
     }
@@ -373,48 +396,10 @@ pub(super) fn create_table(c: &CreateStmt, sql: &str) -> SqlResult<CreateTable> 
 }
 
 impl CreateTable {
-    /// Whether its defaults may look for objects by their names, and so in a catalog.
-    pub fn may_name_objects(&self) -> bool {
-        columns(&self.stmt).any(default::may_name_objects)
-    }
-
     /// The columns and keys it defines, checked as `transformCreateStmt` and `DefineRelation`
     /// check them.
     pub fn read(&self) -> SqlResult<NewTable<'_>> {
         read(&self.stmt, &self.table.name, &self.sql)
-    }
-}
-
-fn columns(of: &CreateStmt) -> impl Iterator<Item = &PgColumn> {
-    of.table_elts.iter().filter_map(|e| match inner(e) {
-        Some(N::ColumnDef(d)) => Some(&**d),
-        _ => None,
-    })
-}
-
-impl NewTable<'_> {
-    /// Gives the columns their defaults, read under the creating session's `DateStyle` and
-    /// time, in microseconds since 2000-01-01: `AddRelationNewConstraints`, after the name is known to be free. A feature that is
-    /// not supported is refused here, once nothing else is wrong.
-    pub fn settle(&mut self, style: &Style, now: Option<i64>) -> SqlResult<()> {
-        let env = &Env {
-            style,
-            now,
-            ..Env::default()
-        };
-        for (d, col) in columns(self.stmt).zip(&mut self.columns) {
-            let Some(e) = default::written(d) else {
-                continue;
-            };
-            match default_text(self.sql, e, col, env) {
-                Ok(text) => col.default = Some(text),
-                Err(e) if e.code == SqlState::FEATURE_NOT_SUPPORTED && e.position.is_none() => {
-                    self.refused.get_or_insert(e);
-                }
-                Err(e) => return Err(e),
-            }
-        }
-        self.refused.take().map_or(Ok(()), Err)
     }
 }
 
@@ -424,6 +409,7 @@ fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTab
         table,
         columns: Vec::with_capacity(c.table_elts.len()),
         keys: Vec::new(),
+        checks: Vec::new(),
         refused: None,
     };
     for (given, feature) in [
@@ -485,8 +471,11 @@ fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTab
         columns: r.columns,
         primary_key,
         uniques,
+        checks: Vec::new(),
         group,
         refused: r.refused,
+        conditions: r.checks,
+        table,
         stmt: c,
         sql,
     })

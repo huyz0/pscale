@@ -38,6 +38,8 @@ states! {
     INVALID_TABLE_DEFINITION = b"42P16", "`invalid_table_definition`";
     DUPLICATE_TABLE = b"42P07", "`duplicate_table`";
     DEPENDENT_OBJECTS_STILL_EXIST = b"2BP01", "`dependent_objects_still_exist`";
+    DUPLICATE_OBJECT = b"42710", "`duplicate_object`";
+    CHECK_VIOLATION = b"23514", "`check_violation`";
     DUPLICATE_DATABASE = b"42P04", "`duplicate_database`";
     UNIQUE_VIOLATION = b"23505", "`unique_violation`";
     INVALID_RECURSION = b"42P19", "`invalid_recursion`";

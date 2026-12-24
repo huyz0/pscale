@@ -19,6 +19,17 @@ fn fold_opt(e: &mut Option<X>, input: &[Field], f: &Folding<'_>) -> SqlResult<()
     e.as_mut().map_or(Ok(()), |e| fold(e, input, f))
 }
 
+/// A write's `check`: a constant part that fails to compute stays, to fail at the first row, as
+/// `ExecRelCheck` prepares the conditions only once it has one.
+fn fold_check(check: &mut Option<X>, input: &[Field], f: &Folding<'_>) {
+    if let Some(e) = check {
+        *e = e.lower_in_lists();
+        if let Ok(folded) = e.clone().fold_in(input, f) {
+            *e = folded;
+        }
+    }
+}
+
 fn fold_named(es: &mut [(X, String)], input: &[Field], f: &Folding<'_>) -> SqlResult<()> {
     es.iter_mut().try_for_each(|(e, _)| fold(e, input, f))
 }
@@ -186,9 +197,15 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             table,
             source,
             returning,
+            check,
             ..
+        } => {
+            finish_in(source, gated, folding)?;
+            fold_named(returning, &table.columns, folding)?;
+            fold_check(check, &table.columns, folding);
+            Ok(())
         }
-        | P::Delete {
+        P::Delete {
             table,
             source,
             returning,
@@ -201,13 +218,16 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             assignments,
             source,
             returning,
+            check,
         } => {
             finish_in(source, gated, folding)?;
             let s = schema(source)?;
             assignments
                 .iter_mut()
                 .try_for_each(|(_, e)| fold(e, &s, folding))?;
-            fold_named(returning, &table.columns, folding)
+            fold_named(returning, &table.columns, folding)?;
+            fold_check(check, &table.columns, folding);
+            Ok(())
         }
         other => Err(crate::error::SqlError::internal(&format!(
             "finishing an unknown plan node {other:?}"

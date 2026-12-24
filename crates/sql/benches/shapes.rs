@@ -36,6 +36,7 @@ const STATEMENTS: &str = include_str!("shapes/shapes.sql");
 
 fn define(id: u32, t: &tables::Table) -> (TableDef, TableRef) {
     let def = TableDef {
+        checks: Vec::new(),
         id,
         schema: "public".into(),
         name: t.name.into(),

@@ -7,6 +7,8 @@ mod agg;
 mod array;
 mod assign;
 mod call;
+mod check;
+pub(crate) use check::bind_check;
 mod clause;
 mod coerce;
 mod common;
@@ -94,6 +96,8 @@ pub enum Statement {
         returning: Vec<(OutputColumn, Expr)>,
         /// The ids standing for the inserted row's columns in `returning`.
         row: Vec<ColId>,
+        /// Which `CHECK` of the table the row is the first to break, over `row`; null if none.
+        check: Option<Expr>,
     },
     /// `UPDATE`.
     Update {
@@ -109,6 +113,8 @@ pub enum Statement {
         returning: Vec<(OutputColumn, Expr)>,
         /// The ids standing for the updated row's columns in `returning`.
         row: Vec<ColId>,
+        /// As for an `INSERT`.
+        check: Option<Expr>,
     },
     /// `DELETE`.
     Delete {

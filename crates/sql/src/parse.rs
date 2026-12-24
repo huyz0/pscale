@@ -27,6 +27,10 @@ fn grammar_code(message: &str, from_scanner: bool) -> SqlState {
         ),
         ("invalid Unicode surrogate pair", b"42601"),
     ];
+    // `processCASbits` names the kind of constraint first.
+    if message.contains(" constraints cannot be marked ") {
+        return SqlState::FEATURE_NOT_SUPPORTED;
+    }
     OTHER
         .iter()
         .find(|(m, _)| message.starts_with(m))

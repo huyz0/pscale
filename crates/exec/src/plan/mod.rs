@@ -331,6 +331,8 @@ pub enum PhysicalPlan {
         source: Box<PhysicalPlan>,
         /// `RETURNING`, over the table's columns as inserted.
         returning: Vec<(Expr, String)>,
+        /// An `int4` over the row as inserted: which `CHECK` it is the first to break, or null.
+        check: Option<Expr>,
     },
     /// `UPDATE`: the source yields whole rows of the table, as read.
     Update {
@@ -342,6 +344,8 @@ pub enum PhysicalPlan {
         source: Box<PhysicalPlan>,
         /// `RETURNING`, over the table's columns as updated.
         returning: Vec<(Expr, String)>,
+        /// As for an `INSERT`, over the row as updated.
+        check: Option<Expr>,
     },
     /// `DELETE`: the source yields whole rows of the table, as read.
     Delete {

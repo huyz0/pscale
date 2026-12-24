@@ -38,7 +38,7 @@ fn rows(n: u64, key: u64, len: usize) -> String {
     format!("insert into one (id, a, b) values {}", list(n, row))
 }
 
-pub const SHAPES: [Shape; 31] = [
+pub const SHAPES: [Shape; 35] = [
     shape("text_one", How::Text, |_, _| "select 1".into()),
     shape("text_pk", How::Text, |aid, _| {
         format!("select abalance from accounts where aid = {aid}")
@@ -135,7 +135,24 @@ pub const SHAPES: [Shape; 31] = [
     shape("update_indexed", How::Piped(1), |_, _| {
         "update indexed set a = a + 1 where id = $1".into()
     }),
+    shape("checked_insert_1", How::Piped(1), |_, _| {
+        "insert into checked values ($2, $1, 'new', $1 + 5)".into()
+    }),
+    shape("checked_insert_100", How::Piped(1), |_, _| {
+        "insert into checked select $2 + a.i * 10 + b.i, $1, 'done', $1 + a.i + 1 from ten a, ten b"
+            .into()
+    }),
+    shape("checked_update_1", How::Piped(1), |_, _| {
+        "update checked set a = a + 1, b = b + 1 where id = $1".into()
+    }),
+    shape("checked_update_100", How::Piped(1), |_, _| {
+        "update checked set a = a + 1, b = b + 1 where id between $1 and $1 + 99".into()
+    }),
 ];
+
+/// A table with constraints as applications have them.
+const CHECKED: &str = "create table checked (id int primary key, a int not null check (a > 0), \
+     state text check (state in ('new', 'paid', 'done')), b int, check (a < b))";
 
 fn parse(name: &str, sql: &str) -> Vec<u8> {
     let types = sql.matches('$').count().min(1) + usize::from(sql.contains("$2"));
@@ -169,6 +186,12 @@ impl Shape {
             | "join_fk_100" | "exists_100" => &[
                 "delete from indexed",
                 "insert into indexed select aid, aid, aid % 1000, 'a text of some length' from accounts",
+            ],
+            "checked_insert_1" | "checked_insert_100" => &["drop table if exists checked", CHECKED],
+            "checked_update_1" | "checked_update_100" => &[
+                "drop table if exists checked",
+                CHECKED,
+                "insert into checked select aid, aid, 'new', aid + 1 from accounts",
             ],
             n if n.contains("insert") => &["delete from one"],
             _ => &[],

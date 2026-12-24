@@ -4,6 +4,13 @@ use crate::types::{INT4, NUMERIC};
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::datetime::DateStyle;
 
+mod checks;
+
+/// A name for a check, as the catalog makes one up where nothing else is named.
+fn named(column: Option<&str>, before: &[NewCheck]) -> String {
+    format!("{}_check{}", column.unwrap_or("t"), before.len())
+}
+
 fn one(sql: &str) -> SqlResult<Option<Utility>> {
     let stmts = parse(sql, true).expect(sql);
     utility(&stmts[0], sql)
@@ -17,7 +24,7 @@ fn err(sql: &str) -> (String, String, Option<u32>) {
     let e = match one(sql) {
         Ok(Some(Utility::CreateTable(t))) => t
             .read()
-            .and_then(|mut n| n.settle(<&Style>::default(), Some(0)))
+            .and_then(|mut n| n.settle("public", <&Style>::default(), Some(0), &mut named))
             .expect_err(sql),
         r => r.expect_err(sql),
     };
@@ -124,7 +131,8 @@ fn a_table_with_its_keys() {
     assert_eq!(t.table.to_string(), "s.t");
     assert!(t.if_not_exists);
     let mut n = t.read().expect("reads");
-    n.settle(<&Style>::default(), None).expect("settles");
+    n.settle("public", <&Style>::default(), None, &mut named)
+        .expect("settles");
     let columns: Vec<_> = n.columns.iter().map(|c| (&*c.name, c.ty.oid)).collect();
     assert_eq!(columns[..2], [("a", INT4), ("b", NUMERIC)]);
     let not_null: Vec<_> = n.columns.iter().map(|c| c.not_null).collect();
@@ -148,7 +156,7 @@ fn a_table_names_its_group() {
             panic!()
         };
         let mut n = t.read().map_err(|e| (e.code.to_string(), e.message))?;
-        n.settle(<&Style>::default(), None)
+        n.settle("public", <&Style>::default(), None, &mut named)
             .map_err(|e| (e.code.to_string(), e.message))?;
         Ok::<_, (String, String)>(n.group)
     };
@@ -292,7 +300,6 @@ fn what_is_not_supported_says_so() {
         "create table t (a tsvector)",
         "create table t (a text collate \"C\")",
         "create table t (a text storage external)",
-        "create table t (a int check (a > 0))",
         "create table t (a int references u)",
         "create table t (a int unique deferrable)",
         "create table t (a int unique nulls not distinct)",
@@ -384,7 +391,8 @@ fn a_default_converts_when_it_is_defined() {
         panic!()
     };
     let mut n = t.read().expect("reads");
-    n.settle(<&Style>::default(), None).expect("settles");
+    n.settle("public", <&Style>::default(), None, &mut named)
+        .expect("settles");
     let all: Vec<_> = n.columns.iter().map(|c| c.default.as_deref()).collect();
     assert_eq!(all, [Some("'2024-12-31'"), Some("'zz'"), Some("'7'")]);
 }
@@ -404,7 +412,8 @@ fn a_default_is_read_under_the_sessions_date_style_and_time() {
             order,
             ..DateStyle::default()
         };
-        n.settle(&style.into(), Some(now)).expect("settles");
+        n.settle("public", &style.into(), Some(now), &mut named)
+            .expect("settles");
         let texts = n.columns.into_iter().map(|c| c.default.expect("set"));
         texts.collect::<Vec<_>>()
     };

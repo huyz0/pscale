@@ -419,6 +419,7 @@ impl Eval<'_, '_> {
                 assignments,
                 source,
                 returning,
+                check: None,
             } => self.update(table, assignments, source, returning)?,
             P::Delete {
                 table,

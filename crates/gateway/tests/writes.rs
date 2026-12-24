@@ -185,3 +185,21 @@ fn a_prepared_write_with_one_snapshot_looks_before_it_waits_for_its_table() {
     });
     assert!(fails, "it saw what was committed while it waited");
 }
+
+/// A `CHECK` tests the values that are stored, not others computed for it alone.
+#[test]
+fn a_check_and_the_row_have_one_random_value() {
+    let server = server::start(Settings::default());
+    let mut c = login(&server);
+    let made = "create table r (id int primary key, a float8 check (a < 0.5))";
+    assert_eq!(ask(&mut c, made), "");
+    let mut refused = 0;
+    for i in 0..60 {
+        let r = ask(&mut c, &format!("insert into r values ({i}, random())"));
+        refused += usize::from(r.contains("r_a_check"));
+        let r = ask(&mut c, &format!("update r set a = random() where id = {i}"));
+        refused += usize::from(r.contains("r_a_check"));
+        assert_eq!(ask(&mut c, "select a from r where a >= 0.5"), "");
+    }
+    assert!((10..110).contains(&refused), "{refused}");
+}

@@ -84,9 +84,16 @@ pub(crate) fn for_each_expr(stmt: &mut Statement, f: &mut impl FnMut(&mut Expr))
     match stmt {
         Statement::Select { rel, .. } => for_each_rel_expr(rel, f),
         Statement::Insert {
-            source, returning, ..
+            source,
+            returning,
+            check,
+            ..
+        } => {
+            for_each_rel_expr(source, f);
+            returning.iter_mut().for_each(|(_, e)| f(e));
+            check.iter_mut().for_each(f);
         }
-        | Statement::Delete {
+        Statement::Delete {
             source, returning, ..
         } => {
             for_each_rel_expr(source, f);
@@ -96,11 +103,13 @@ pub(crate) fn for_each_expr(stmt: &mut Statement, f: &mut impl FnMut(&mut Expr))
             source,
             assignments,
             returning,
+            check,
             ..
         } => {
             for_each_rel_expr(source, f);
             assignments.iter_mut().for_each(|(_, e)| f(e));
             returning.iter_mut().for_each(|(_, e)| f(e));
+            check.iter_mut().for_each(f);
         }
     }
 }
@@ -422,9 +431,16 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             each_expr(right, f);
         }
         P::Insert {
-            source, returning, ..
+            source,
+            returning,
+            check,
+            ..
+        } => {
+            returning.iter_mut().for_each(|(e, _)| f(e));
+            opt(check, f);
+            each_expr(source, f);
         }
-        | P::Delete {
+        P::Delete {
             source, returning, ..
         } => {
             returning.iter_mut().for_each(|(e, _)| f(e));
@@ -434,10 +450,12 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             source,
             assignments,
             returning,
+            check,
             ..
         } => {
             assignments.iter_mut().for_each(|(_, e)| f(e));
             returning.iter_mut().for_each(|(e, _)| f(e));
+            opt(check, f);
             each_expr(source, f);
         }
         _ => {}

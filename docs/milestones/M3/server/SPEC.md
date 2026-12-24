@@ -32,7 +32,7 @@ One process, `pscale`, that psql connects to and runs SQL on. It joins the merge
   settings, prepared statements, parameters, DDL, DML with the READ COMMITTED re-check, results.
 - **`pscale-node`** (layer 8): the wiring as a library, and the `pscale` binary.
 - Refused with `0A000`, listed in `crates/gateway/README.md`: what the sql and exec
-  parts refuse, `COPY` (M3.4), `EXPLAIN` (FR-Q7), sequences and `serial`, `DROP INDEX` but of search indexes (OQ-82), `CHECK` and foreign keys,
+  parts refuse, `COPY` (M3.4), `EXPLAIN` (FR-Q7), sequences and `serial`, `DROP INDEX` but of search indexes (OQ-82), foreign keys,
   `ALTER TABLE`, views, SQL cursors, roles, `pg_catalog` queries (so psql's `\d` fails).
 - Differences with no error, listed there too: `DROP TABLE` does not wait for readers; a REPEATABLE READ transaction that inserts a key deleted since its snapshot sees
   one row under it, not two; a dropped table's rows stay in memory until the storage-path part reclaims them.

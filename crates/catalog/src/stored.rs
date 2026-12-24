@@ -136,6 +136,20 @@ pub(crate) const SEARCHES: System = System {
     ],
 };
 
+/// Every `CHECK` constraint: likewise.
+pub(crate) const CHECKS: System = System {
+    id: 10,
+    key: 2,
+    columns: &[
+        ("table_id", TypeKind::Int8),
+        ("id", TypeKind::Int8),
+        ("name", TypeKind::Text),
+        ("expression", TypeKind::Text),
+        ("valid", TypeKind::Bool),
+        ("no_inherit", TypeKind::Bool),
+    ],
+};
+
 /// Where a scan reads.
 #[derive(Clone, Copy)]
 pub(crate) enum At {
@@ -397,6 +411,14 @@ mod tests {
             text("1"),
             text("m=8"),
         ];
+        let check = [
+            id_datum(16_384),
+            id_datum(16_388),
+            text("c"),
+            text("a > 0"),
+            Datum::Bool(true),
+            Datum::Bool(false),
+        ];
         let rows: Vec<String> = [
             (&RELATIONS, &name[..]),
             (&TABLES, &table),
@@ -407,6 +429,7 @@ mod tests {
             (&ANCHORS, &[id_datum(7), id_datum(3)]),
             (&PLACES, &[id_datum(16_384), id_datum(2)]),
             (&SEARCHES, &search),
+            (&CHECKS, &check),
         ]
         .iter()
         .map(|(t, r)| {
@@ -435,6 +458,8 @@ mod tests {
                 "00000000000000070000000900000000018000000000004000018000000000004003 0700000\
                  0400000000000000340000000000000010000007304000000686e73770d000000766563746f725f\
                  6c325f6f70730100000031030000006d3d38",
+                "00000000000000070000000a00000000018000000000004000018000000000004004 0600000\
+                 040000000000000044000000000000001000000630500000061203e20300100",
             ]
         );
     }
