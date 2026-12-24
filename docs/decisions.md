@@ -3181,6 +3181,11 @@ session run, and how do a database's tables come to lie in several groups?
   answers once it has done as many; one that failed makes the answer no, with its reason, and fails whatever is
   asked for before that. `TwoPhase.tla` has the rule as `CountWrites`: without it a group commits without its last
   write (`Whole`). An `INSERT` is waited for: only the group knows whether the key is taken.
+- **At REPEATABLE READ and SERIALIZABLE too** (M4.30). There a prepared write took its snapshot, then the table's lock, then the row, then
+  wrote: three round trips to another group. The snapshot comes first, as in Postgres, so the message that locks the table can carry it, and a lock that had to be waited for needs no newer one. So these levels
+  have the one round trip of READ COMMITTED. A row that changed after the snapshot is not locked ahead, since that would fail the transaction with `40001` before the statement says what it has to say itself,
+  a division by zero for one `[test]`. In the anchor group a prepared write reads the catalog once instead of twice. CPU of a transfer at SERIALIZABLE, medians of four rounds in turns: 636 to 441 µs with one client and 600 to 449
+  with 8, at 1,463 and 5,118 a second instead of 1,165 and 4,034 (provisional). No setting: nothing got slower, and READ COMMITTED costs what it did.
 - **The last such write goes with the question to prepare** (M4.16). A posted write of up to 4 KiB is held back until the
   session has something else to say to the part, and goes with that in one message. At `COMMIT` that is the question, which the
   deciding group's leader would send on the connection between the stores: if the session is at that node, the question to a part with a

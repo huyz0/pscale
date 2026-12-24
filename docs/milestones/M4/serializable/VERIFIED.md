@@ -13,9 +13,12 @@ Evidence per acceptance criterion. Run in a cloud session on 4 shared cores.
 - AC-65: `whoever_commits_saw_the_newest` and `and_so_it_is_with_leaders_and_messages_lost` in the gate; their `long` over 750 seeds of each kind found nothing. 18 faults planted in
   the engine are all noticed. Over whole nodes that die, are cut off and are held up, checked for any cycle: every third seed of `transfers_are_whole_whatever_happens_to_the_nodes`.
 - AC-66: `the_specs_answer_as_postgres_does`, `sessions_answer_as_postgres_does`, `the_files_answer_as_postgres_does` (`crates/node/tests/cluster_spread.rs`); see below.
-- AC-67: measured, see below. OBSERVED-NOT: a transfer costs 1.5 times the CPU of two Postgres servers with 8 clients and 2.3 with one, and is to cost at most as
-  much; and beside scans of more than some 40,000 rows at this level a commit in one group at a lower one costs 1.5% more, not 1%, and an allocation a row. The rest holds. The wait's bound: `a_commit_does_not_wait_for_ever_for_the_outcome_of_another`.
+- AC-67: measured, see below. OBSERVED-NOT: a transfer costs 1.05 times the CPU of two Postgres servers with one client, and is to cost at most as much (0.95 with 8); and beside scans of more than some
+  40,000 rows at this level a commit in one group at a lower one costs 1.5% more, not 1%, and an allocation a row. The rest holds. The wait's bound: `a_commit_does_not_wait_for_ever_for_the_outcome_of_another`.
 - AC-68: of the 378 faults of `cargo mutants` that compile (585 listed) in what this part and the wait for the clocks (AC-59) changed, 366 are noticed or gone; the other 12 are explained below.
+- AC-69: `a_write_of_a_locked_row_is_not_waited_for` at each level and `a_row_changed_since_the_snapshot_fails_only_its_write`, on simulated links. `tests/oracle/snapshots.txt`, recorded from Postgres 17.12, in `sessions_answer_as_postgres_does`
+  over one group and over three: 453 steps, of which three are listed as different, for the order of two messages after a `DROP TABLE`. Six faults planted (the snapshot after the lock, in either kind of group;
+  an old look kept; a changed row locked ahead; a row taken as locked that is not; a read-only transaction let through) are all noticed. That the gateway takes this way at these levels, and not the one before, only the cost of a transfer shows: no test counts its messages.
 
 ## Postgres's isolation specs with their tables in several groups
 
@@ -55,11 +58,12 @@ Provisional: one shared cloud host, whose speed varies by a third.
 
   | Clients | pscale | two Postgres servers | Transfers/s of each |
   |---|---|---|---|
-  | 1 | 958 | 420 | 898, 1,015 |
-  | 8 | 743 | 496 | 3,262, 4,329 |
+  | 1 | 408 | 388 | 1,583, 1,196 |
+  | 8 | 434 | 456 | 5,321, 4,508 |
 
-  With 8 clients, in turns on the same build, the medians were 667 at SERIALIZABLE, 621 at REPEATABLE READ and 485 at READ COMMITTED: the look and the hold are 7%, and most of the rest is that a
-  write at one snapshot is waited for, where READ COMMITTED posts it.
+  Before a write by key took one round trip at this level (AC-69) it was 590 against 372 and 582 against 480, and when this part was first measured 958 against 420 and 743 against 496. In turns on one build, medians: 441 at SERIALIZABLE, 433 at REPEATABLE READ and 420 at READ
+  COMMITTED with one client, 449, 421 and 418 with 8: the look and the hold are what is left between the levels.
+
 - **In each other's way** (`scripts/contend-vs-pg.sh`), median of three rounds. Postgres is one server, which needs no two-phase commit:
 
   | Load | Commits/s | Refused for each | p50, p99 ms |

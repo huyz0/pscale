@@ -3,7 +3,7 @@
 //!
 //! A line is a simple query of session `A`, or of the session an `@B ` before it names. A line
 //! that ends with `\` goes on in the next, `#` begins a comment. `& <query>` does not wait for the
-//! answer and shows whether one came; `?` waits for it. The messages of the extended protocol:
+//! answer and shows whether one came; `?` waits for it, and `& \sync` does the same. The messages of the extended protocol:
 //! `\parse name [oid ..] query`, `\bind portal statement [value ..] [format ..]` (a value is
 //! `null`, `'text'` or `x'hex'`, the last sent as binary), `\describe s|p name`,
 //! `\execute portal rows`, `\close s|p name`, `\flush`, and `\sync`, which reads the answers;
@@ -211,7 +211,10 @@ pub fn run(addr: &str, text: &str, theirs: &[Step]) -> Vec<Step> {
             all.remove(who);
             vec![]
         } else if let Some(q) = act.strip_prefix("& ") {
-            c.send(b'Q', &[q.as_bytes(), b"\0"].concat());
+            match q {
+                "\\sync" => c.send(b'S', b""),
+                _ => c.send(b'Q', &[q.as_bytes(), b"\0"].concat()),
+            }
             let due = theirs.get(out.len()).is_some_and(|s| s.answer != ["waits"]);
             if c.answers(if due { Duration::from_secs(20) } else { WAITS }) {
                 c.until_ready()

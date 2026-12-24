@@ -14,7 +14,7 @@ use cluster::World;
 use common::run;
 use pscale_raft::NodeId;
 use pscale_store::{At, Ended, StoreError, Txn};
-use pscale_txn::Isolation::ReadCommitted;
+use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
 use pscale_txn::{LockMode, RowOp, RowOps, TxnError, View};
 use spanning::{apart, begin, key};
 
@@ -76,8 +76,11 @@ fn a_write_of_a_locked_row_is_not_waited_for() {
         let (mut w, leaders) = apart(3);
         let k = key(2, "k");
         put(&mut w, leaders[0], &k, b"0").await;
-        for (group, v) in [(None, b"1"), (Some(1), b"2")] {
-            let t = begin(&w, leaders[0], ReadCommitted);
+        let each = [(None, b"1"), (Some(1), b"2")];
+        let levels = [ReadCommitted, RepeatableRead, Serializable];
+        let all = levels.iter().flat_map(|level| each.map(|e| (*level, e)));
+        for (level, (group, v)) in all {
+            let t = begin(&w, leaders[0], level);
             let view = t.view().unwrap();
             if let Some(g) = group {
                 let home = t.at(g).await.unwrap();
@@ -351,6 +354,30 @@ fn a_row_that_another_has_is_not_locked_ahead() {
         assert_eq!(writes(&mut w, &at, v, &update(&k, b"2")).await, (0, true));
         drop(t);
         assert_eq!(seen(&mut w, leaders[0], &k).await, Some(b"1".to_vec()));
+    });
+}
+
+/// From REPEATABLE READ on a row that was changed since fails a statement that writes it. One that
+/// has another error to say, and so writes nothing, is let say it.
+#[test]
+fn a_row_changed_since_the_snapshot_fails_only_its_write() {
+    run(async {
+        let (mut w, leaders) = apart(3);
+        let k = key(2, "k");
+        for level in [RepeatableRead, Serializable] {
+            put(&mut w, leaders[0], &k, b"0").await;
+            let t = begin(&w, leaders[0], level);
+            let at = w.until(t.at(2)).await.unwrap();
+            let v = t.view().unwrap();
+            put(&mut w, leaders[0], &k, b"1").await;
+            for _ in 0..2 {
+                let row = w.until(look(&at, v, &k, Some(MODE))).await;
+                assert_eq!(row.as_deref(), Some(&b"0"[..]));
+            }
+            let changed = StoreError::Txn(TxnError::SerializationFailure);
+            let wrote = w.until(at.run_rows(v, &update(&k, b"2"), 0)).await;
+            assert_eq!(wrote, (0, Err(changed)));
+        }
     });
 }
 

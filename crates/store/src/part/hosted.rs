@@ -10,8 +10,8 @@ use std::task::Poll;
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 use pscale_txn::{
-    BeginOptions, Branch, Current, Engine, Insert, LockMode, RowOp, RowOps, Stake, Step, TxnError,
-    View,
+    BeginOptions, Branch, Current, Engine, Insert, LockMode, RowOp, RowOps, RowsStop, Stake, Step,
+    TxnError, View,
 };
 
 use super::said::{Opening, Point, Sought, Tell};
@@ -249,7 +249,7 @@ impl Hosted {
             r => {
                 let row = r?;
                 let locked = match lock.filter(|_| row.is_some()) {
-                    Some(mode) => self.lock_at_once(view, key, mode).await?,
+                    Some(mode) => self.lock_at_once(view, key, mode)?,
                     None => false,
                 };
                 Ok((newest, Some((row, locked))))
@@ -257,17 +257,21 @@ impl Hosted {
         }
     }
 
-    /// Locks the row under `key` if it is as `view` shows it and nobody has to be waited for.
-    async fn lock_at_once(
-        &self,
-        view: Point,
-        key: &[u8],
-        mode: LockMode,
-    ) -> Result<bool, StoreError> {
+    /// Locks the row under `key` if it is as `view` shows it and nobody has to be waited for. If it is
+    /// not, that is for the statement to find when it writes: it may have another error to say first.
+    fn lock_at_once(&self, view: Point, key: &[u8], mode: LockMode) -> Result<bool, StoreError> {
+        let view = self.view(view)?;
         let mut ops = RowOps::default();
         ops.push(RowOp::Lock(key, mode));
-        let (done, r) = self.txn.run_rows(self.view(view)?, &ops, 0).await;
-        r.map(|()| done == 1)
+        // In one turn, or it could be changed in between.
+        let locks = |e: &mut Engine| match e.is_changed_since(view, key, mode) {
+            true => RowsStop::Alone,
+            false => e.run_rows(self.txn.id(), view, &ops, (0, 1), None).1,
+        };
+        match self.txn.store.with(locks)? {
+            RowsStop::Failed(e) => Err(e.into()),
+            stop => Ok(stop == RowsStop::Done),
+        }
     }
 
     pub(crate) async fn lock_current(

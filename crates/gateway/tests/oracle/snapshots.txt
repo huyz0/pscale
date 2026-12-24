@@ -1,0 +1,489 @@
+# Prepared writes of a row by its key where a transaction has one snapshot: it is taken before the
+# table's lock, whichever group has the table. The same for each of three tables, which a spread
+# database puts in three groups.
+create table t1 (a int primary key, b int, c int)
+create table t2 (a int primary key, b int, c int)
+create table t3 (a int primary key, b int, c int)
+# Table t1.
+insert into t1 values (1, 10, 1), (2, 20, 1), (3, 30, 1), (4, 40, 1), (5, 50, 1)
+\parse upt1 update t1 set b = b + $2 where a = $1 returning b
+\parse divt1 update t1 set b = b / $2 where a = $1
+\parse delt1 delete from t1 where a = $1
+\sync
+@B \parse upt1 update t1 set b = b + $2 where a = $1 returning b
+@B \parse divt1 update t1 set b = b / $2 where a = $1
+@B \parse delt1 delete from t1 where a = $1
+@B \sync
+# Once outside, so that each has its plan.
+\bind - upt1 ['1' '1']
+\execute - 0
+\sync
+\bind - divt1 ['1' '1']
+\execute - 0
+\sync
+\bind - delt1 ['9']
+\execute - 0
+\sync
+@B \bind - upt1 ['1' '1']
+@B \execute - 0
+@B \sync
+@B \bind - divt1 ['1' '1']
+@B \execute - 0
+@B \sync
+@B \bind - delt1 ['9']
+@B \execute - 0
+@B \sync
+# Its own writes, one after another and undone.
+begin isolation level repeatable read
+\bind - upt1 ['1' '1']
+\execute - 0
+\sync
+\bind - upt1 ['1' '1']
+\execute - 0
+\sync
+savepoint s
+\bind - upt1 ['1' '100']
+\execute - 0
+\sync
+\bind - delt1 ['1']
+\execute - 0
+\sync
+\bind - upt1 ['1' '1']
+\execute - 0
+\sync
+rollback to s
+\bind - upt1 ['1' '1']
+\execute - 0
+\sync
+select * from t1 where a = 1
+commit
+select * from t1 order by a
+# The first statement takes the snapshot.
+begin isolation level repeatable read
+@B update t1 set b = 21 where a = 2
+\bind - upt1 ['2' '1']
+\execute - 0
+\sync
+commit
+# A row that was changed or deleted since.
+begin isolation level repeatable read
+select count(*) from t1
+@B update t1 set b = 22 where a = 2
+\bind - upt1 ['2' '1']
+\execute - 0
+\sync
+rollback
+begin isolation level repeatable read
+select count(*) from t1
+@B update t1 set b = 23 where a = 2
+\bind - delt1 ['2']
+\execute - 0
+\sync
+rollback
+begin isolation level repeatable read
+select count(*) from t1
+@B delete from t1 where a = 3
+\bind - upt1 ['3' '1']
+\execute - 0
+\sync
+rollback
+begin isolation level repeatable read
+select count(*) from t1
+@B delete from t1 where a = 4
+\bind - delt1 ['4']
+\execute - 0
+\sync
+rollback
+# What the statement itself has to say comes first.
+begin isolation level repeatable read
+select count(*) from t1
+@B update t1 set b = 24 where a = 2
+\bind - divt1 ['2' '0']
+\execute - 0
+\sync
+rollback
+# It waits for the row, and is told what became of it.
+@B begin
+@B update t1 set b = 25 where a = 2
+begin isolation level repeatable read
+\bind - upt1 ['2' '1']
+\execute - 0
+& \sync
+@B rollback
+?
+rollback
+@B begin
+@B update t1 set b = 25 where a = 2
+begin isolation level repeatable read
+\bind - upt1 ['2' '1']
+\execute - 0
+& \sync
+@B commit
+?
+rollback
+# It waits for the table: what is committed meanwhile is later than its snapshot.
+@B begin
+@B update t1 set b = 26 where a = 2
+@B create index on t1 (c)
+begin isolation level repeatable read
+\bind - upt1 ['2' '1']
+\execute - 0
+& \sync
+@B commit
+?
+rollback
+@B begin
+@B create index on t1 (b)
+begin isolation level repeatable read
+\bind - upt1 ['2' '1']
+\execute - 0
+& \sync
+@B commit
+?
+commit
+select a from t1 where b = 27
+# An index that is newer than the snapshot is kept too.
+begin isolation level repeatable read
+select count(*) from t1
+@B create index on t1 (c, b)
+\bind - upt1 ['2' '1']
+\execute - 0
+\sync
+commit
+select a from t1 where c = 1 and b = 28
+# One that may not write.
+begin isolation level repeatable read read only
+\bind - upt1 ['2' '1']
+\execute - 0
+\sync
+rollback
+# A table that is gone.
+begin isolation level repeatable read
+select 1
+@B drop table t1
+\bind - upt1 ['2' '1']
+\execute - 0
+\sync
+rollback
+# Table t2.
+insert into t2 values (1, 10, 1), (2, 20, 1), (3, 30, 1), (4, 40, 1), (5, 50, 1)
+\parse upt2 update t2 set b = b + $2 where a = $1 returning b
+\parse divt2 update t2 set b = b / $2 where a = $1
+\parse delt2 delete from t2 where a = $1
+\sync
+@B \parse upt2 update t2 set b = b + $2 where a = $1 returning b
+@B \parse divt2 update t2 set b = b / $2 where a = $1
+@B \parse delt2 delete from t2 where a = $1
+@B \sync
+# Once outside, so that each has its plan.
+\bind - upt2 ['1' '1']
+\execute - 0
+\sync
+\bind - divt2 ['1' '1']
+\execute - 0
+\sync
+\bind - delt2 ['9']
+\execute - 0
+\sync
+@B \bind - upt2 ['1' '1']
+@B \execute - 0
+@B \sync
+@B \bind - divt2 ['1' '1']
+@B \execute - 0
+@B \sync
+@B \bind - delt2 ['9']
+@B \execute - 0
+@B \sync
+# Its own writes, one after another and undone.
+begin isolation level repeatable read
+\bind - upt2 ['1' '1']
+\execute - 0
+\sync
+\bind - upt2 ['1' '1']
+\execute - 0
+\sync
+savepoint s
+\bind - upt2 ['1' '100']
+\execute - 0
+\sync
+\bind - delt2 ['1']
+\execute - 0
+\sync
+\bind - upt2 ['1' '1']
+\execute - 0
+\sync
+rollback to s
+\bind - upt2 ['1' '1']
+\execute - 0
+\sync
+select * from t2 where a = 1
+commit
+select * from t2 order by a
+# The first statement takes the snapshot.
+begin isolation level repeatable read
+@B update t2 set b = 21 where a = 2
+\bind - upt2 ['2' '1']
+\execute - 0
+\sync
+commit
+# A row that was changed or deleted since.
+begin isolation level repeatable read
+select count(*) from t2
+@B update t2 set b = 22 where a = 2
+\bind - upt2 ['2' '1']
+\execute - 0
+\sync
+rollback
+begin isolation level repeatable read
+select count(*) from t2
+@B update t2 set b = 23 where a = 2
+\bind - delt2 ['2']
+\execute - 0
+\sync
+rollback
+begin isolation level repeatable read
+select count(*) from t2
+@B delete from t2 where a = 3
+\bind - upt2 ['3' '1']
+\execute - 0
+\sync
+rollback
+begin isolation level repeatable read
+select count(*) from t2
+@B delete from t2 where a = 4
+\bind - delt2 ['4']
+\execute - 0
+\sync
+rollback
+# What the statement itself has to say comes first.
+begin isolation level repeatable read
+select count(*) from t2
+@B update t2 set b = 24 where a = 2
+\bind - divt2 ['2' '0']
+\execute - 0
+\sync
+rollback
+# It waits for the row, and is told what became of it.
+@B begin
+@B update t2 set b = 25 where a = 2
+begin isolation level repeatable read
+\bind - upt2 ['2' '1']
+\execute - 0
+& \sync
+@B rollback
+?
+rollback
+@B begin
+@B update t2 set b = 25 where a = 2
+begin isolation level repeatable read
+\bind - upt2 ['2' '1']
+\execute - 0
+& \sync
+@B commit
+?
+rollback
+# It waits for the table: what is committed meanwhile is later than its snapshot.
+@B begin
+@B update t2 set b = 26 where a = 2
+@B create index on t2 (c)
+begin isolation level repeatable read
+\bind - upt2 ['2' '1']
+\execute - 0
+& \sync
+@B commit
+?
+rollback
+@B begin
+@B create index on t2 (b)
+begin isolation level repeatable read
+\bind - upt2 ['2' '1']
+\execute - 0
+& \sync
+@B commit
+?
+commit
+select a from t2 where b = 27
+# An index that is newer than the snapshot is kept too.
+begin isolation level repeatable read
+select count(*) from t2
+@B create index on t2 (c, b)
+\bind - upt2 ['2' '1']
+\execute - 0
+\sync
+commit
+select a from t2 where c = 1 and b = 28
+# One that may not write.
+begin isolation level repeatable read read only
+\bind - upt2 ['2' '1']
+\execute - 0
+\sync
+rollback
+# A table that is gone.
+begin isolation level repeatable read
+select 1
+@B drop table t2
+\bind - upt2 ['2' '1']
+\execute - 0
+\sync
+rollback
+# Table t3.
+insert into t3 values (1, 10, 1), (2, 20, 1), (3, 30, 1), (4, 40, 1), (5, 50, 1)
+\parse upt3 update t3 set b = b + $2 where a = $1 returning b
+\parse divt3 update t3 set b = b / $2 where a = $1
+\parse delt3 delete from t3 where a = $1
+\sync
+@B \parse upt3 update t3 set b = b + $2 where a = $1 returning b
+@B \parse divt3 update t3 set b = b / $2 where a = $1
+@B \parse delt3 delete from t3 where a = $1
+@B \sync
+# Once outside, so that each has its plan.
+\bind - upt3 ['1' '1']
+\execute - 0
+\sync
+\bind - divt3 ['1' '1']
+\execute - 0
+\sync
+\bind - delt3 ['9']
+\execute - 0
+\sync
+@B \bind - upt3 ['1' '1']
+@B \execute - 0
+@B \sync
+@B \bind - divt3 ['1' '1']
+@B \execute - 0
+@B \sync
+@B \bind - delt3 ['9']
+@B \execute - 0
+@B \sync
+# Its own writes, one after another and undone.
+begin isolation level serializable
+\bind - upt3 ['1' '1']
+\execute - 0
+\sync
+\bind - upt3 ['1' '1']
+\execute - 0
+\sync
+savepoint s
+\bind - upt3 ['1' '100']
+\execute - 0
+\sync
+\bind - delt3 ['1']
+\execute - 0
+\sync
+\bind - upt3 ['1' '1']
+\execute - 0
+\sync
+rollback to s
+\bind - upt3 ['1' '1']
+\execute - 0
+\sync
+select * from t3 where a = 1
+commit
+select * from t3 order by a
+# The first statement takes the snapshot.
+begin isolation level serializable
+@B update t3 set b = 21 where a = 2
+\bind - upt3 ['2' '1']
+\execute - 0
+\sync
+commit
+# A row that was changed or deleted since.
+begin isolation level serializable
+select count(*) from t3
+@B update t3 set b = 22 where a = 2
+\bind - upt3 ['2' '1']
+\execute - 0
+\sync
+rollback
+begin isolation level serializable
+select count(*) from t3
+@B update t3 set b = 23 where a = 2
+\bind - delt3 ['2']
+\execute - 0
+\sync
+rollback
+begin isolation level serializable
+select count(*) from t3
+@B delete from t3 where a = 3
+\bind - upt3 ['3' '1']
+\execute - 0
+\sync
+rollback
+begin isolation level serializable
+select count(*) from t3
+@B delete from t3 where a = 4
+\bind - delt3 ['4']
+\execute - 0
+\sync
+rollback
+# What the statement itself has to say comes first.
+begin isolation level serializable
+select count(*) from t3
+@B update t3 set b = 24 where a = 2
+\bind - divt3 ['2' '0']
+\execute - 0
+\sync
+rollback
+# It waits for the row, and is told what became of it.
+@B begin
+@B update t3 set b = 25 where a = 2
+begin isolation level serializable
+\bind - upt3 ['2' '1']
+\execute - 0
+& \sync
+@B rollback
+?
+rollback
+@B begin
+@B update t3 set b = 25 where a = 2
+begin isolation level serializable
+\bind - upt3 ['2' '1']
+\execute - 0
+& \sync
+@B commit
+?
+rollback
+# It waits for the table: what is committed meanwhile is later than its snapshot.
+@B begin
+@B update t3 set b = 26 where a = 2
+@B create index on t3 (c)
+begin isolation level serializable
+\bind - upt3 ['2' '1']
+\execute - 0
+& \sync
+@B commit
+?
+rollback
+@B begin
+@B create index on t3 (b)
+begin isolation level serializable
+\bind - upt3 ['2' '1']
+\execute - 0
+& \sync
+@B commit
+?
+commit
+select a from t3 where b = 27
+# An index that is newer than the snapshot is kept too.
+begin isolation level serializable
+select count(*) from t3
+@B create index on t3 (c, b)
+\bind - upt3 ['2' '1']
+\execute - 0
+\sync
+commit
+select a from t3 where c = 1 and b = 28
+# One that may not write.
+begin isolation level serializable read only
+\bind - upt3 ['2' '1']
+\execute - 0
+\sync
+rollback
+# A table that is gone.
+begin isolation level serializable
+select 1
+@B drop table t3
+\bind - upt3 ['2' '1']
+\execute - 0
+\sync
+rollback
