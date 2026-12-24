@@ -52,11 +52,12 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Sleeps `until` then, but for commits that the clocks let be shown before: `show` does so, `due` says
+/// Sleeps for `time`, but for commits that the clocks let be shown before: `show` does so, `due` says
 /// when. However many there are, it ends in time.
-fn rest(until: Instant, due: impl Fn() -> Option<Duration>, show: impl Fn()) {
+fn rest(time: Duration, due: impl Fn() -> Option<Duration>, show: impl Fn()) {
+    let start = Instant::now();
     loop {
-        let left = until.saturating_duration_since(Instant::now());
+        let left = time.saturating_sub(start.elapsed());
         if left.is_zero() {
             return;
         }
@@ -81,7 +82,7 @@ pub(crate) fn tick(
         store.shown_by(thread::current());
         let elsewhere = cores::online().saturating_sub(pool.cores());
         while !state.stop.load(Ordering::Relaxed) {
-            rest(Instant::now() + TICK, || store.shown_in(), || store.show());
+            rest(TICK, || store.shown_in(), || store.show());
             deadlines.tick(start.elapsed());
             pool.observe(cores::running(), elsewhere);
             if let Err(e) = store.tick()
@@ -208,14 +209,17 @@ mod tests {
     /// The tick comes though there is always one more commit to show.
     #[test]
     fn a_rest_ends_in_time() {
-        let until = Instant::now() + Duration::from_millis(20);
+        let time = Duration::from_millis(20);
         let shown = std::cell::Cell::new(0);
-        rest(
-            until,
-            || Some(Duration::ZERO),
-            || shown.set(shown.get() + 1),
-        );
-        assert!(shown.get() > 0 && Instant::now() >= until);
+        let show = || shown.set(shown.get() + 1);
+        let start = Instant::now();
+        rest(time, || Some(Duration::ZERO), show);
+        assert!(shown.get() > 0 && start.elapsed() >= time);
+        // It shows nothing before it is due.
+        shown.set(0);
+        rest(time, || Some(Duration::from_millis(1)), show);
+        rest(time, || None, show);
+        assert!(shown.get() == 0 && start.elapsed() >= 3 * time);
     }
 
     /// The thread sleeps on for a minute, longer than the test may take, if nobody wakes it.
@@ -233,8 +237,11 @@ mod tests {
             thread::Builder::new()
                 .spawn(move || {
                     sleeper.shown_by(thread::current());
-                    let until = Instant::now() + Duration::from_secs(120);
-                    rest(until, || sleeper.shown_in(), || sleeper.show());
+                    rest(
+                        Duration::from_secs(120),
+                        || sleeper.shown_in(),
+                        || sleeper.show(),
+                    );
                 })
                 .unwrap();
             for k in 0..3 {

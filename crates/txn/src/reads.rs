@@ -100,13 +100,8 @@ pub struct Reads {
 }
 
 impl Reads {
-    /// Whether nothing was read.
-    pub fn is_empty(&self) -> bool {
-        self.ranges.is_empty()
-    }
-
     /// How many ranges there are.
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.ranges.len()
     }
 
@@ -404,16 +399,49 @@ mod tests {
         assert!(found.iter().all(|n| *n > 200), "{found:?}");
     }
 
+    /// Nothing is joined before it must be, and what is charged is what it holds.
+    #[test]
+    fn it_holds_every_range_as_long_as_it_may() {
+        let mut r = Reads::default();
+        assert_eq!(r.memory(), 0);
+        r.point(b"a");
+        let one = RANGE_BYTES + RANGE_OVERHEAD + 1;
+        assert_eq!(r.memory(), one);
+        // One key more, however its end is said.
+        r.range(Included(b"c"), Excluded(b"c\0"));
+        assert_eq!(r.memory(), 2 * one);
+        r.range(Included(b"ef"), Excluded(b"ghi"));
+        assert_eq!(r.memory(), 3 * one + 4);
+
+        let len = 7;
+        let most = MAX_READ_BYTES / (RANGE_BYTES + len);
+        assert_eq!(most * (RANGE_BYTES + len), MAX_READ_BYTES);
+        let mut r = Reads::default();
+        for i in 0..most {
+            r.point(&(2 * i as u64).to_be_bytes()[8 - len..]);
+        }
+        assert_eq!((r.len(), r.bytes), (most, MAX_READ_BYTES));
+        r.point(&(2 * most as u64).to_be_bytes()[8 - len..]);
+        assert!(r.len() < most && r.bytes <= MAX_READ_BYTES / 2);
+
+        // One alone has nobody to be joined with.
+        let mut r = Reads::default();
+        let long = vec![b'k'; MAX_READ_BYTES + 1];
+        r.point(&long);
+        assert!(r.covers(&long) && !r.covers(&long[1..]));
+    }
+
     #[test]
     fn two_tables_are_joined_last() {
         let mut r = Reads::default();
         let key = |t: u8, i: u32| [&[t; 8][..], &i.to_be_bytes()].concat();
         r.point(&key(1, 0));
+        r.point(&key(20, 0));
         for i in 0..5_000 {
             r.point(&key(9, i * 2));
         }
-        assert!(r.covers(&key(1, 0)) && r.covers(&key(9, 4_000)));
-        assert!(!r.covers(&key(1, 1)) && !r.covers(&key(5, 0)));
+        assert!(r.covers(&key(1, 0)) && r.covers(&key(9, 4_000)) && r.covers(&key(20, 0)));
+        assert!(!r.covers(&key(1, 1)) && !r.covers(&key(5, 0)) && !r.covers(&key(15, 0)));
         assert!(r.len() > 100, "{}", r.len());
     }
 

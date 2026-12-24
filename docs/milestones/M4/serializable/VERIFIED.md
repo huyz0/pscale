@@ -15,7 +15,7 @@ Evidence per acceptance criterion. Run in a cloud session on 4 shared cores.
 - AC-66: `the_specs_answer_as_postgres_does`, `sessions_answer_as_postgres_does`, `the_files_answer_as_postgres_does` (`crates/node/tests/cluster_spread.rs`); see below.
 - AC-67: measured, see below. OBSERVED-NOT: a transfer costs 1.5 times the CPU of two Postgres servers with 8 clients and 2.3 with one, and is to cost at most as
   much. The rest holds. The wait's bound: `a_commit_does_not_wait_for_ever_for_the_outcome_of_another`.
-- AC-68: NOT-RUN: M4.24.
+- AC-68: of the 378 faults of `cargo mutants` that compile (585 listed) in what this part and the wait for the clocks (AC-59) changed, 364 are noticed or gone; the other 14 are explained below.
 
 ## Postgres's isolation specs with their tables in several groups
 
@@ -75,3 +75,17 @@ Provisional: one shared cloud host, whose speed varies by a third.
 Of 13 in the store's part two change what is asked for and no answer: a `READ ONLY` transaction whose reads are asked about, or made alone.
 One is caught again by the engine, which makes the reads of SSI alone whatever the store says. One is not covered:
 a commit's patience that begins anew with every outcome it waited for.
+
+Of those that `cargo mutants` lists, in the lines changed since before this part:
+
+| Where | Fault | Why nobody notices |
+|---|---|---|
+| `Reads::covers_any`, `WriteSet::has_any` (4) | the longer of two lists is gone through, or either if they are as long | the answer is the same; it only takes longer |
+| `Reads::add`, `>` to `>=` at half of the room | with exactly half left one more pair is joined | it covers more than was read, as any joining does |
+| `Reads::join`, `+` to `*` in what a joined range frees | an estimate: the caller counts anew and joins again while it is too much | the bound holds, by more rounds |
+| `Limit::is_past`, `>` to `>=` | a range that ends where the other does is put in again | with the same end |
+| `Reads::from_ranges`, `<` to `<=` for two starts | two ranges with one start | the second is refused anyway: the first reaches it |
+| `Engine::waits_as`, `<` to `<=` | one as old as itself, with the same decider | that is the transaction itself, which is not asked about |
+| `Engine::is_undecided` is always false | a part that waits is asked at every step whether it still has to | it waits on, and is answered at the same step |
+| `Shared::note_due` (3) | a microsecond or two too early, or a wake for a time that is known | the thread finds nothing to show and looks again |
+| `Store::serve_part`, `&&` to `\|\|` | below SERIALIZABLE too the part is asked after a read what it holds | the same answer, for one more look |

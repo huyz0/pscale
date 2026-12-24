@@ -280,6 +280,58 @@ fn who_remembers_reads_alone() {
     }
 }
 
+/// What a transaction read is charged at once, and what is noted for its `COMMIT` where it read a range.
+/// Below SERIALIZABLE nothing is, and at no level do the locks of one group's SERIALIZABLE track it.
+#[test]
+fn what_was_read_is_charged() {
+    let held = |level: Isolation| {
+        let mut s = Groups::new(1);
+        let mut t = Session::at(level, 1, 1);
+        assert_eq!(t.read(&mut s, 0, 1), Ok(Some(None)));
+        let e = s.rep(0).engine().unwrap();
+        assert_eq!(e.ssi_tracked(), 0);
+        let begun = e.memory_bytes();
+        assert_eq!(t.read(&mut s, 0, 3), Ok(Some(None)));
+        let read = s.rep(0).engine().unwrap().memory_bytes();
+        assert_eq!(t.scan(&mut s, 0, 5, 9), Ok(Some(vec![])));
+        t.rollback(&mut s);
+        let mut w = Session::at(RC, 2, 1);
+        assert_eq!(w.write(&mut s, 0, 7, Some(1)), Ok(Some(())));
+        s.until(|s| w.commit(s) && w.end(s).is_some());
+        (read - begun, s.rep(0).memory().bytes())
+    };
+    let (read, noted) = held(SER);
+    let (none, plain) = held(RR);
+    assert!(read > 0 && none == 0, "{read} {none}");
+    assert!(noted > plain, "{noted} {plain}");
+}
+
+/// Of two that write what the other read, asked at the same time, the one with the older snapshot commits.
+#[test]
+fn the_older_of_two_commits() {
+    for swapped in [false, true] {
+        let mut s = Groups::new(2);
+        let (mut a, mut b) = (Session::new(1, 2), Session::new(2, 2));
+        assert_eq!(a.read(&mut s, 0, 1), Ok(Some(None)));
+        s.step();
+        assert_eq!(b.read(&mut s, 1, 1), Ok(Some(None)));
+        assert_eq!(a.write(&mut s, 1, 1, Some(10)), Ok(Some(())));
+        assert_eq!(b.write(&mut s, 0, 1, Some(20)), Ok(Some(())));
+        for _ in 0..80 {
+            if swapped {
+                b.commit(&mut s);
+                a.commit(&mut s);
+            } else {
+                a.commit(&mut s);
+                b.commit(&mut s);
+            }
+            s.step();
+        }
+        let ends = [a.end(&s), b.end(&s)];
+        assert_eq!(ends, [Some(End::Committed), REFUSED], "{swapped}");
+    }
+}
+
 /// `COMMIT` in the engine of one that read what is not the newest any more, and wrote nothing.
 #[test]
 fn the_engine_does_not_refuse_who_wrote_nothing() {
@@ -332,6 +384,8 @@ fn a_key_found_free_was_read() {
     let e = s.rep(0).engine().unwrap();
     let before = e.savepoint(id).unwrap();
     e.write_derived(id, &key(6), Some(&[1])).unwrap();
+    let again = e.insert_unique(id, &key(6), &[0], None);
+    assert_eq!(again, Ok(Step::Done(Memory::Has(Insert::Exists))));
     e.rollback_to(id, before).unwrap();
     put(&mut s, 31, 6, Some(1));
     assert_eq!(t.write(&mut s, 1, 1, Some(1)), Ok(Some(())));

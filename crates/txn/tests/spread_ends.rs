@@ -112,6 +112,25 @@ fn a_commit_that_nobody_waits_for_says_nothing() {
     }
 }
 
+/// One with many keys is shown in time without a look at who waits for each.
+#[test]
+fn a_commit_of_many_keys_says_until_when_it_waits() {
+    for keys in [8, 9] {
+        let mut s = Groups::new(2);
+        s.g.iter_mut()
+            .for_each(|t| t.pace = Duration::from_millis(1));
+        let parts = two(&mut s);
+        for k in 2..=keys {
+            let e = s.rep(1).engine().unwrap();
+            let wrote = e.write(parts[1].id, &key(k), Some(&[7]), true);
+            assert!(matches!(wrote, Ok(Step::Done(()))));
+        }
+        assert_eq!(s.commit(0, &parts), Ok(true));
+        s.until(|s| s.newest(1, 1).is_some());
+        assert_eq!(s.rep(1).shows().is_some(), keys == 9, "{keys}");
+    }
+}
+
 /// AC-13: an outcome that the log drops as it is given is given again, wherever it is.
 #[test]
 fn an_outcome_dropped_as_it_is_submitted_is_submitted_again() {
