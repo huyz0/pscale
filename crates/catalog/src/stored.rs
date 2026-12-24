@@ -150,6 +150,53 @@ pub(crate) const CHECKS: System = System {
     ],
 };
 
+/// Every sequence: likewise.
+pub(crate) const SEQUENCES: System = System {
+    id: 11,
+    key: 2,
+    columns: &[
+        // The table of the column whose it is, or 0.
+        ("table_id", TypeKind::Int8),
+        ("id", TypeKind::Int8),
+        ("schema", TypeKind::Text),
+        ("name", TypeKind::Text),
+        ("ordinal", TypeKind::Int4),
+        // `a` or `d` if that is an identity column, by when numbers are generated, or `n`.
+        ("identity", TypeKind::Text),
+        ("type", TypeKind::Int8),
+        ("start", TypeKind::Int8),
+        ("increment", TypeKind::Int8),
+        ("min", TypeKind::Int8),
+        ("max", TypeKind::Int8),
+        ("cache", TypeKind::Int8),
+        ("cycle", TypeKind::Bool),
+        ("storage", TypeKind::Int8),
+    ],
+};
+
+/// How far each sequence is, by its storage: the last number that may have been given out.
+pub(crate) const STATES: System = System {
+    id: 12,
+    key: 1,
+    columns: &[
+        ("storage", TypeKind::Int8),
+        ("last", TypeKind::Int8),
+        ("called", TypeKind::Bool),
+    ],
+};
+
+/// Every relation that an expression of a table names by its number.
+pub(crate) const USES: System = System {
+    id: 13,
+    key: 3,
+    columns: &[
+        ("id", TypeKind::Int8),
+        ("table_id", TypeKind::Int8),
+        // A column's ordinal, whose default it is, or the id of a `CHECK`.
+        ("part", TypeKind::Int8),
+    ],
+};
+
 /// Where a scan reads.
 #[derive(Clone, Copy)]
 pub(crate) enum At {
@@ -325,6 +372,13 @@ impl Cursor {
         }
     }
 
+    pub(crate) fn signed(&mut self) -> Result<i64, Error> {
+        match self.0.next() {
+            Some(Datum::Int8(v)) => Ok(v),
+            _ => Err(corrupt()),
+        }
+    }
+
     pub(crate) fn int(&mut self) -> Result<i32, Error> {
         match self.0.next() {
             Some(Datum::Int4(v)) => Ok(v),
@@ -361,106 +415,4 @@ impl Cursor {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The bytes of format 1. If this test fails, databases on disk no longer open: raise
-    /// `FORMAT`.
-    #[test]
-    fn the_stored_rows_keep_their_bytes() {
-        let hex = |b: &[u8]| b.iter().map(|b| format!("{b:02x}")).collect::<String>();
-        let table = [
-            id_datum(16_384),
-            Datum::Bool(false),
-            text("public"),
-            text("t"),
-            Datum::Int4(2),
-            id_datum(16_385),
-            text("t_pkey"),
-            ordinals(&[1, 0]),
-        ];
-        let name = [
-            text("public"),
-            text("i"),
-            id_datum(16_386),
-            id_datum(16_384),
-        ];
-        let column = [
-            id_datum(16_384),
-            Datum::Int4(1),
-            text("a"),
-            id_datum(1700),
-            Datum::Int4(-1),
-            Datum::Bool(true),
-            text("1 + 2"),
-        ];
-        let index = [
-            id_datum(16_384),
-            id_datum(16_386),
-            text("i"),
-            Datum::Bool(true),
-            Datum::Bool(false),
-            text("0"),
-        ];
-        let search = [
-            id_datum(16_384),
-            id_datum(16_387),
-            text("s"),
-            text("hnsw"),
-            text("vector_l2_ops"),
-            text("1"),
-            text("m=8"),
-        ];
-        let check = [
-            id_datum(16_384),
-            id_datum(16_388),
-            text("c"),
-            text("a > 0"),
-            Datum::Bool(true),
-            Datum::Bool(false),
-        ];
-        let rows: Vec<String> = [
-            (&RELATIONS, &name[..]),
-            (&TABLES, &table),
-            (&COLUMNS, &column),
-            (&INDEXES, &index),
-            (&VERSION, &[Datum::Int4(1), Datum::Int4(FORMAT)]),
-            (&DATABASES, &[text("d"), id_datum(7)]),
-            (&ANCHORS, &[id_datum(7), id_datum(3)]),
-            (&PLACES, &[id_datum(16_384), id_datum(2)]),
-            (&SEARCHES, &search),
-            (&CHECKS, &check),
-        ]
-        .iter()
-        .map(|(t, r)| {
-            let (k, v) = (t.key(7, r).unwrap(), t.value(r).unwrap());
-            format!("{} {}", hex(&k), hex(&v))
-        })
-        .collect();
-        assert_eq!(
-            rows,
-            [
-                "00000000000000070000000100000000017075626c696300016900 040000060000007075626\
-                 c6963010000006902400000000000000040000000000000",
-                "00000000000000070000000200000000018000000000004000 0800000040000000000000000\
-                 60000007075626c6963010000007402000000014000000000000006000000745f706b6579030\
-                 00000312c30",
-                "000000000000000700000003000000000180000000000040000180000001 070000004000000\
-                 0000000010000000100000061a406000000000000ffffffff010500000031202b2032",
-                "00000000000000070000000400000000018000000000004000018000000000004002 0600000\
-                 0400000000000000240000000000000010000006901000100000030",
-                "000000000000000700000005000000000180000001 0200000100000001000000",
-                "00000000000000070000000600000000016400 02000001000000640700000000000000",
-                "00000000000000070000000700000000018000000000000007 0200000700000000000000\
-                 0300000000000000",
-                "00000000000000070000000800000000018000000000004000 0200000040000000000000020000\
-                 0000000000",
-                "00000000000000070000000900000000018000000000004000018000000000004003 0700000\
-                 0400000000000000340000000000000010000007304000000686e73770d000000766563746f725f\
-                 6c325f6f70730100000031030000006d3d38",
-                "00000000000000070000000a00000000018000000000004000018000000000004004 0600000\
-                 040000000000000044000000000000001000000630500000061203e20300100",
-            ]
-        );
-    }
-}
+mod tests;

@@ -12,6 +12,17 @@ ready I
 why = '''its predicate locks would have to go to the table first (OQ-57)'''
 
 [[difference]]
+file = '''sequences'''
+line = '''select nextval('fs')'''
+ours = '''
+columns nextval:20:8:-1:0
+row 13
+done SELECT 1
+ready I
+'''
+why = '''a write takes the numbers of a batch of rows together, so one that fails has taken those of the rows after it too (OQ-91)'''
+
+[[difference]]
 file = '''indexes'''
 line = '''create index "Odd name" on t using ivfflat (most vector_cosine_ops)'''
 ours = '''
@@ -128,15 +139,6 @@ why = '''not supported yet, and refused as such'''
 [[difference]]
 file = '''statements'''
 line = '''create schema q'''
-ours = '''
-error | S ERROR | C 0A000 | M this statement is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
-line = '''create sequence s'''
 ours = '''
 error | S ERROR | C 0A000 | M this statement is not supported
 ready I

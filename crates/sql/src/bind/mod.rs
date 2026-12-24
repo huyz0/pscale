@@ -26,6 +26,7 @@ mod notation;
 mod ops;
 mod relation;
 mod select;
+mod sequence;
 mod setops;
 mod sets;
 mod sets_columns;

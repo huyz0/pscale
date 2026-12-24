@@ -79,6 +79,7 @@ fn all() -> &'static Tables {
                 ),
                 not_null: r.text(not_null) == "true",
                 default: None,
+                identity: None,
                 stats: None,
             });
         }

@@ -39,6 +39,8 @@ states! {
     DUPLICATE_TABLE = b"42P07", "`duplicate_table`";
     DEPENDENT_OBJECTS_STILL_EXIST = b"2BP01", "`dependent_objects_still_exist`";
     DUPLICATE_OBJECT = b"42710", "`duplicate_object`";
+    SEQUENCE_GENERATOR_LIMIT_EXCEEDED = b"2200H", "`sequence_generator_limit_exceeded`";
+    OBJECT_NOT_IN_PREREQUISITE_STATE = b"55000", "`object_not_in_prerequisite_state`";
     CHECK_VIOLATION = b"23514", "`check_violation`";
     DUPLICATE_DATABASE = b"42P04", "`duplicate_database`";
     UNIQUE_VIOLATION = b"23505", "`unique_violation`";

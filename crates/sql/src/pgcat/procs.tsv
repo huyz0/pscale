@@ -189,6 +189,9 @@
 1481	log10	1700	1700	f	i	t	0	f		
 1530	length	601	701	f	i	t	0	f		
 1531	length	602	701	f	i	t	0	f		
+1574	nextval	2205	20	f	v	t	0	f		
+1575	currval	2205	20	f	v	t	0	f		
+1576	setval	2205,20	20	f	v	t	0	f		
 1597	pg_encoding_to_char	23	19	f	s	t	0	f		
 1598	random		701	f	v	t	0	f		
 1599	setseed	701	2278	f	v	t	0	f		
@@ -214,6 +217,7 @@
 1642	pg_get_userbyid	26	19	f	s	t	0	f		
 1643	pg_get_indexdef	26	25	f	s	t	0	f		
 1662	pg_get_triggerdef	26	25	f	s	t	0	f		
+1665	pg_get_serial_sequence	25,25	25	f	s	t	0	f		
 1673	bitand	1560,1560	1560	f	i	t	0	f		
 1674	bitor	1560,1560	1560	f	i	t	0	f		
 1675	bitxor	1560,1560	1560	f	i	t	0	f		
@@ -251,6 +255,7 @@
 1736	log	1700,1700	1700	f	i	t	0	f		
 1738	pow	1700,1700	1700	f	i	t	0	f		
 1741	log	1700	1700	f	i	t	0	f		
+1765	setval	2205,20,16	20	f	v	t	0	f		
 1768	to_char	1186,25	25	f	s	t	0	f		
 1770	to_char	1184,25	25	f	s	t	0	f		
 1772	to_char	1700,25	25	f	s	t	0	f		
@@ -460,6 +465,7 @@
 2518	bool_or	16	16	a	i	f	0	f		
 2519	every	16	16	a	i	f	0	f		
 2556	pg_tablespace_databases	26	26	f	s	t	0	t		
+2559	lastval		20	f	v	t	0	f		
 2599	pg_timezone_abbrevs		2249	f	s	t	0	t		
 2625	pg_ls_dir	25	25	f	v	t	0	t		
 2626	pg_sleep	701	2278	f	v	t	0	f		
@@ -739,6 +745,7 @@
 4007	jsonb_path_query_array	3802,4072,3802,16	3802	f	i	t	0	f	target,path,vars,silent	'{}'::jsonb, false
 4008	jsonb_path_query_first	3802,4072,3802,16	3802	f	i	t	0	f	target,path,vars,silent	'{}'::jsonb, false
 4009	jsonb_path_match	3802,4072,3802,16	16	f	i	t	0	f	target,path,vars,silent	'{}'::jsonb, false
+4032	pg_sequence_last_value	2205	20	f	v	t	0	f		
 4046	jsonb_contains	3802,3802	16	f	i	t	0	f		
 4047	jsonb_exists	3802,25	16	f	i	t	0	f		
 4048	jsonb_exists_any	3802,1009	16	f	i	t	0	f		

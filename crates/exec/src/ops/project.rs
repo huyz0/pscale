@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::basic::set;
+use super::basic::{only_take_numbers, set};
 use super::prefix::{Stop, first_failure};
 use super::{BoxedOp, Context, Cut, Known, Operator, Part, Wanted};
 use crate::batch::{Batch, Column, Sel};
@@ -10,7 +10,7 @@ use crate::error::{ExecError, Result};
 use crate::eval::{Val, eval, per_row};
 use crate::expr::Expr;
 use crate::scalar::eval::Env;
-use crate::types::Schema;
+use crate::types::{Datum, Schema};
 
 /// The select list: one column per expression over the input's columns.
 pub struct Project {
@@ -220,6 +220,17 @@ impl Operator for Project {
         self.input.expect(rows);
     }
 
+    fn all(&mut self) {
+        if self.acts {
+            if !takes_apart(&self.exprs) {
+                return;
+            }
+            self.acts = false;
+            self.together.clear();
+        }
+        self.input.all();
+    }
+
     fn finds(&self, columns: &[Option<usize>]) -> bool {
         // Each row makes such a call, whether it is wanted or not.
         !self.exprs.iter().any(Expr::is_volatile) && self.input.finds(&self.below(columns))
@@ -252,6 +263,39 @@ impl Operator for Project {
     }
 }
 
+/// Whether each of `exprs` may be computed for all rows before the next: what acts are `nextval`s,
+/// each of another sequence, and nothing else is volatile.
+pub(super) fn takes_apart(exprs: &[Expr]) -> bool {
+    let mut of: Vec<u64> = Vec::new(); // ALLOC: the calls of a select list
+    let mut calls = 0;
+    for e in exprs {
+        calls += e.volatile_calls();
+        e.visit(&mut |e| {
+            if let Expr::Func { func, args } = e
+                && func.takes_numbers()
+                && let Some(id) = args.first().and_then(relation)
+                && !of.contains(&id)
+            {
+                of.push(id);
+            }
+        });
+    }
+    calls == of.len() || (calls == 1 && only_take_numbers(exprs.iter()))
+}
+
+/// The number of a relation that is written as one, as in a default.
+fn relation(e: &Expr) -> Option<u64> {
+    match e {
+        Expr::Literal { value, .. } => match value {
+            Datum::Word(_, id) => u64::try_from(*id).ok(),
+            Datum::Text(id) => id.parse().ok(),
+            _ => None,
+        },
+        Expr::Cast { arg, .. } => relation(arg),
+        _ => None,
+    }
+}
+
 /// Evaluates every expression that is not a plain column over `sel`, those
 /// numbered by the second list row by row.
 fn compute(
@@ -279,4 +323,45 @@ fn compute(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testgen::call;
+    use crate::types::{SqlType, TypeKind};
+
+    #[test]
+    fn numbers_of_one_sequence_are_taken_row_by_row() {
+        let of = |name, id| {
+            let id = Expr::Literal {
+                value: Datum::Word(TypeKind::Regclass, id),
+                ty: SqlType::of(TypeKind::Regclass),
+            };
+            call(name, &[TypeKind::Regclass], vec![id])
+        };
+        let next = |id| of("nextval", id);
+        let each = call("nextval", &[TypeKind::Regclass], vec![Expr::Column(0)]);
+        let named = |s: &str| {
+            let name = Expr::lit(Datum::Text(s.into())).cast(SqlType::of(TypeKind::Regclass));
+            call("nextval", &[TypeKind::Regclass], vec![name])
+        };
+        let random = call("random", &[], vec![]);
+        for (exprs, together) in [
+            (vec![next(1), Expr::Column(0)], true),
+            (vec![next(1), next(2)], true),
+            (vec![next(1), Expr::Column(0), next(1)], false),
+            (vec![next(1), of("currval", 1)], false),
+            (vec![next(1), of("currval", 2)], false),
+            (vec![each.clone()], true),
+            (vec![each, next(1)], false),
+            (vec![next(1), named("2")], true),
+            (vec![next(1), named("1")], false),
+            (vec![named("s")], true),
+            (vec![named("s"), named("t")], false),
+            (vec![next(1), random], false),
+        ] {
+            assert_eq!(takes_apart(&exprs), together, "{exprs:?}");
+        }
+    }
 }

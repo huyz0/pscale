@@ -95,6 +95,11 @@ pub trait Operator {
     /// batch. An operator that gives a row for each of its input passes it on.
     fn expect(&mut self, _rows: usize) {}
 
+    /// Says, before the first batch, that every row will be asked for, whatever becomes of those
+    /// before it: numbers of sequences may then be taken for a batch together. One that fails
+    /// has taken those of rows after it.
+    fn all(&mut self) {}
+
     /// Whether [`Operator::only`] would find rows by their keys: an index of
     /// the table below begins with some of these output columns.
     fn finds(&self, _columns: &[Option<usize>]) -> bool {

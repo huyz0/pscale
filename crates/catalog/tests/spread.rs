@@ -37,8 +37,7 @@ use session::common::{self, run};
 use session::{Session, through};
 use spanning::{DB, ERROR, apart, start};
 
-/// The catalog's group is the first.
-const TABLES: u64 = 2;
+const TABLES: u64 = 2; // The catalog's group is the first.
 
 async fn open(home: Store) -> Arc<Database> {
     let groups = Groups {
@@ -50,6 +49,7 @@ async fn open(home: Store) -> Arc<Database> {
 
 fn session(db: &Arc<Database>, iso: Isolation) -> Session {
     Session {
+        own: Default::default(),
         db: Arc::clone(db),
         txn: start(db.store(), DB, iso),
         catalog: TxnCatalog::default(),

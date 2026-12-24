@@ -38,7 +38,7 @@ fn rows(n: u64, key: u64, len: usize) -> String {
     format!("insert into one (id, a, b) values {}", list(n, row))
 }
 
-pub const SHAPES: [Shape; 35] = [
+pub const SHAPES: [Shape; 39] = [
     shape("text_one", How::Text, |_, _| "select 1".into()),
     shape("text_pk", How::Text, |aid, _| {
         format!("select abalance from accounts where aid = {aid}")
@@ -148,7 +148,25 @@ pub const SHAPES: [Shape; 35] = [
     shape("checked_update_100", How::Piped(1), |_, _| {
         "update checked set a = a + 1, b = b + 1 where id between $1 and $1 + 99".into()
     }),
+    shape("serial_insert_1", How::Piped(1), |_, _| {
+        "insert into numbered (a, b) values ($1, 'a text of some length') returning id".into()
+    }),
+    shape("serial_insert_100", How::Piped(1), |_, _| {
+        let row = |i| format!("($1 + {i}, 'a text of some length')");
+        format!("insert into numbered (a, b) values {}", list(100, row))
+    }),
+    shape("serial_insert_1000", How::Piped(1), |_, _| {
+        "insert into numbered (a, b) select $1 + a.i, 'a text of some length' \
+         from ten a, ten b, ten c"
+            .into()
+    }),
+    shape("nextval", How::Piped(1), |_, _| {
+        "select nextval('numbered_id_seq')".into()
+    }),
 ];
+
+/// A table whose key is a sequence's next number.
+const SERIAL: &str = "create table numbered (id serial primary key, a int, b text)";
 
 /// A table with constraints as applications have them.
 const CHECKED: &str = "create table checked (id int primary key, a int not null check (a > 0), \
@@ -193,6 +211,9 @@ impl Shape {
                 CHECKED,
                 "insert into checked select aid, aid, 'new', aid + 1 from accounts",
             ],
+            "serial_insert_1" | "serial_insert_100" | "serial_insert_1000" | "nextval" => {
+                &["drop table if exists numbered", SERIAL]
+            }
             n if n.contains("insert") => &["delete from one"],
             _ => &[],
         }

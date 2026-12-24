@@ -25,10 +25,32 @@ Numbers were taken on a shared 4-core cloud host and are provisional.
 - Definitions at the same time: `others_definitions_do_not_disturb_one_that_makes_up_a_name` in `crates/catalog/tests/checks.rs`, seen failing with
   `XX001` when the catalog was read only once.
 
+## Sequences, `serial` and identity columns (M3.132)
+
+- AC-453: `sessions_answer_as_postgres_does` in `crates/gateway/tests/oracle.rs` replays `sequences.txt`, some 310 statements recorded from Postgres 17.12, and
+  the test of the same name in `crates/node/tests/cluster_spread.rs` with the tables in three groups. One answers otherwise: the numbers that a failed `INSERT` took.
+  `the_files_answer_as_postgres_does` in `crates/gateway/tests/regress.rs`: 203 statements of `sequence.sql` answer alike and 103 of
+  `identity.sql`; the others need roles, temporary tables, `ALTER TABLE`, `COPY`, `MERGE`, views or the system catalogs.
+  `sessions_at_once_get_numbers_of_their_own`, `a_change_keeps_others_waiting` and `an_undone_change_gives_back_what_memory_had` in `crates/catalog/tests/sequences.rs`;
+  `no_leader_gives_a_number_again` in `crates/node/tests/cluster.rs`.
+- AC-454: `few_numbers_cost_a_write` in `crates/catalog/tests/sequences.rs`: 330 calls change the log's row ten times.
+  `values_take_the_numbers_of_all_rows_at_once` in `crates/exec/src/func/sequence_tests.rs`: rows written in an `INSERT` ask once for all their numbers.
+  CPU time a transaction, microseconds, one client, both servers in one run (`scripts/server-vs-pg.sh`, this 4-core VM, provisional):
+
+  | Statement | Postgres 17.12 | pscale | Ratio |
+  |---|---|---|---|
+  | `INSERT` of 1,000 rows, `serial` key | 2,350 | 1,150 | 0.49 |
+  | of 100 rows | 373 | 280 | 0.75 |
+  | of one row, `RETURNING id` | 53.8 | 59.4 | 1.10 |
+  | of one row, no sequence | 50.0 | 50.0 | 1.00 |
+  | `SELECT nextval(..)` | 23.5 | 25.2 | 1.07 |
+
+  One row takes more than Postgres's: 6,400 instructions more than without a sequence, and each 32nd waits for the disk once more, where Postgres
+  flushes that record with the transaction's own. To write it with the caller's commit is left for later: it holds only where both are in one group.
+  Statements without a sequence, instructions each: `insert` 53,606 before and 53,899 after, `update_pk` 68,438 and 69,075.
+
 ## Not built yet
 
-- AC-453: NOT-RUN: not built yet, it comes with M3.132.
-- AC-454: NOT-RUN: not built yet, it comes with M3.132.
 - AC-455: NOT-RUN: not built yet, it comes with M3.133.
 - AC-456: NOT-RUN: not built yet, it comes with M3.133.
 - AC-457: NOT-RUN: not built yet, it comes with M3.134.

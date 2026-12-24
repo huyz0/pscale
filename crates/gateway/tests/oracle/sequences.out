@@ -1,0 +1,1409 @@
+> create sequence s
+done CREATE SEQUENCE
+ready I
+> select nextval('s'), nextval('s')
+columns nextval:20:8:-1:0 nextval:20:8:-1:0
+row 1 | 2
+done SELECT 1
+ready I
+> select nextval('s') from generate_series(1, 4)
+columns nextval:20:8:-1:0
+row 3
+row 4
+row 5
+row 6
+done SELECT 4
+ready I
+> select currval('s'), lastval()
+columns currval:20:8:-1:0 lastval:20:8:-1:0
+row 6 | 6
+done SELECT 1
+ready I
+> select last_value, is_called from s
+columns last_value:20:8:-1:0 is_called:16:1:-1:0
+row 6 | t
+done SELECT 1
+ready I
+> select last_value, log_cnt, is_called from s
+columns last_value:20:8:-1:0 log_cnt:20:8:-1:0 is_called:16:1:-1:0
+row 6 | 27 | t
+done SELECT 1
+ready I
+> select * from s as x (a, b, c)
+columns a:20:8:-1:0 b:20:8:-1:0 c:16:1:-1:0
+row 6 | 27 | t
+done SELECT 1
+ready I
+> select s.last_value from s where is_called
+columns last_value:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> select setval('s', 100)
+columns setval:20:8:-1:0
+row 100
+done SELECT 1
+ready I
+> select last_value, log_cnt, is_called from s
+columns last_value:20:8:-1:0 log_cnt:20:8:-1:0 is_called:16:1:-1:0
+row 100 | 0 | t
+done SELECT 1
+ready I
+> select nextval('s')
+columns nextval:20:8:-1:0
+row 101
+done SELECT 1
+ready I
+> select setval('s', 7, false)
+columns setval:20:8:-1:0
+row 7
+done SELECT 1
+ready I
+> select currval('s')
+columns currval:20:8:-1:0
+row 101
+done SELECT 1
+ready I
+> select nextval('s')
+columns nextval:20:8:-1:0
+row 7
+done SELECT 1
+ready I
+> select setval('s', 0)
+columns setval:20:8:-1:0
+error | S ERROR | C 22003 | M setval: value 0 is out of bounds for sequence "s" (1..9223372036854775807)
+ready I
+> select setval('s', null), setval(null, 1), nextval(null)
+columns setval:20:8:-1:0 setval:20:8:-1:0 nextval:20:8:-1:0
+row null | null | null
+done SELECT 1
+ready I
+> select nextval('nothing')
+error | S ERROR | C 42P01 | M relation "nothing" does not exist | P 16
+ready I
+> select nextval('public.s'), nextval('"s"'), nextval('S')
+columns nextval:20:8:-1:0 nextval:20:8:-1:0 nextval:20:8:-1:0
+row 8 | 9 | 10
+done SELECT 1
+ready I
+> select nextval('s'::text)
+columns nextval:20:8:-1:0
+row 11
+done SELECT 1
+ready I
+> select nextval(12345678)
+columns nextval:20:8:-1:0
+error | S ERROR | C XX000 | M could not open relation with OID 12345678
+ready I
+> select currval(12345678)
+columns currval:20:8:-1:0
+error | S ERROR | C XX000 | M could not open relation with OID 12345678
+ready I
+> select nextval('pg_class')
+columns nextval:20:8:-1:0
+error | S ERROR | C 42809 | M cannot open relation "pg_class" | D This operation is not supported for tables.
+ready I
+> create sequence s
+error | S ERROR | C 42P07 | M relation "s" already exists
+ready I
+> create sequence if not exists s
+notice | S NOTICE | C 42P07 | M relation "s" already exists, skipping
+done CREATE SEQUENCE
+ready I
+> create sequence nowhere.s
+error | S ERROR | C 3F000 | M schema "nowhere" does not exist
+ready I
+> create sequence public.s2 increment 5 start with 10
+done CREATE SEQUENCE
+ready I
+> select nextval('s2'), nextval('s2')
+columns nextval:20:8:-1:0 nextval:20:8:-1:0
+row 10 | 15
+done SELECT 1
+ready I
+> select lastval()
+columns lastval:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> create sequence down increment -1
+done CREATE SEQUENCE
+ready I
+> select nextval('down'), nextval('down'), * from down
+columns nextval:20:8:-1:0 nextval:20:8:-1:0 last_value:20:8:-1:0 log_cnt:20:8:-1:0 is_called:16:1:-1:0
+row -1 | -2 | -1 | 0 | f
+done SELECT 1
+ready I
+> create sequence few maxvalue 3
+done CREATE SEQUENCE
+ready I
+> select nextval('few') from generate_series(1, 3)
+columns nextval:20:8:-1:0
+row 1
+row 2
+row 3
+done SELECT 3
+ready I
+> select nextval('few')
+columns nextval:20:8:-1:0
+error | S ERROR | C 2200H | M nextval: reached maximum value of sequence "few" (3)
+ready I
+> select nextval('few')
+columns nextval:20:8:-1:0
+error | S ERROR | C 2200H | M nextval: reached maximum value of sequence "few" (3)
+ready I
+> create sequence round increment by 2 minvalue 1 maxvalue 4 cycle
+done CREATE SEQUENCE
+ready I
+> select nextval('round') from generate_series(1, 5)
+columns nextval:20:8:-1:0
+row 1
+row 3
+row 1
+row 3
+row 1
+done SELECT 5
+ready I
+> create sequence back increment by -2 minvalue 1 maxvalue 4 cycle
+done CREATE SEQUENCE
+ready I
+> select nextval('back') from generate_series(1, 5)
+columns nextval:20:8:-1:0
+row 4
+row 2
+row 4
+row 2
+row 4
+done SELECT 5
+ready I
+> create sequence bad increment 0
+error | S ERROR | C 22023 | M INCREMENT must not be zero
+ready I
+> create sequence bad minvalue 5 maxvalue 5
+error | S ERROR | C 22023 | M MINVALUE (5) must be less than MAXVALUE (5)
+ready I
+> create sequence bad minvalue 5 maxvalue 4
+error | S ERROR | C 22023 | M MINVALUE (5) must be less than MAXVALUE (4)
+ready I
+> create sequence bad start 0
+error | S ERROR | C 22023 | M START value (0) cannot be less than MINVALUE (1)
+ready I
+> create sequence bad start 5 maxvalue 4
+error | S ERROR | C 22023 | M START value (5) cannot be greater than MAXVALUE (4)
+ready I
+> create sequence bad cache 0
+error | S ERROR | C 22023 | M CACHE (0) must be greater than zero
+ready I
+> create sequence bad as text
+error | S ERROR | C 22023 | M sequence type must be smallint, integer, or bigint
+ready I
+> create sequence bad as smallint maxvalue 40000
+error | S ERROR | C 22023 | M MAXVALUE (40000) is out of range for sequence data type smallint
+ready I
+> create sequence bad as int minvalue -3000000000
+error | S ERROR | C 22023 | M MINVALUE (-3000000000) is out of range for sequence data type integer
+ready I
+> create sequence bad as numeric(5)
+error | S ERROR | C 22023 | M sequence type must be smallint, integer, or bigint
+ready I
+> create sequence bad increment 1 increment 2
+error | S ERROR | C 42601 | M conflicting or redundant options | P 33
+ready I
+> create sequence bad owned by nothing
+error | S ERROR | C 42601 | M invalid OWNED BY option | H Specify OWNED BY table.column or OWNED BY NONE.
+ready I
+> create sequence bad owned by nothing.a
+error | S ERROR | C 42P01 | M relation "nothing" does not exist
+ready I
+> create sequence bad restart 5
+done CREATE SEQUENCE
+ready I
+> create sequence bad maxvalue 99999999999999999999
+error | S ERROR | C 22003 | M value "99999999999999999999" is out of range for type bigint
+ready I
+> create sequence bad sequence name x
+error | S ERROR | C 42601 | M invalid sequence option SEQUENCE NAME | P 21
+ready I
+> create sequence bad as nothing
+error | S ERROR | C 42704 | M type "nothing" does not exist | P 24
+ready I
+> create sequence tiny as smallint
+done CREATE SEQUENCE
+ready I
+> select nextval('tiny')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> create sequence tiniest as smallint increment -1
+done CREATE SEQUENCE
+ready I
+> select nextval('tiniest'), nextval('tiniest')
+columns nextval:20:8:-1:0 nextval:20:8:-1:0
+row -1 | -2
+done SELECT 1
+ready I
+> alter sequence tiniest as int
+done ALTER SEQUENCE
+ready I
+> alter sequence tiniest increment 1
+done ALTER SEQUENCE
+ready I
+> select setval('tiniest', -2147483648), nextval('tiniest')
+columns setval:20:8:-1:0 nextval:20:8:-1:0
+row -2147483648 | -2147483647
+done SELECT 1
+ready I
+> alter sequence tiniest as smallint
+error | S ERROR | C 22023 | M RESTART value (-2147483647) cannot be less than MINVALUE (-32768)
+ready I
+> create sequence large as bigint start 9223372036854775807
+done CREATE SEQUENCE
+ready I
+> select nextval('large')
+columns nextval:20:8:-1:0
+row 9223372036854775807
+done SELECT 1
+ready I
+> select nextval('large')
+columns nextval:20:8:-1:0
+error | S ERROR | C 2200H | M nextval: reached maximum value of sequence "large" (9223372036854775807)
+ready I
+> alter sequence s restart
+done ALTER SEQUENCE
+ready I
+> select nextval('s'), nextval('s')
+columns nextval:20:8:-1:0 nextval:20:8:-1:0
+row 1 | 2
+done SELECT 1
+ready I
+> alter sequence s restart with 50
+done ALTER SEQUENCE
+ready I
+> select nextval('s')
+columns nextval:20:8:-1:0
+row 50
+done SELECT 1
+ready I
+> alter sequence s increment 10
+done ALTER SEQUENCE
+ready I
+> select nextval('s'), nextval('s')
+columns nextval:20:8:-1:0 nextval:20:8:-1:0
+row 60 | 70
+done SELECT 1
+ready I
+> alter sequence s maxvalue 60
+error | S ERROR | C 22023 | M RESTART value (70) cannot be greater than MAXVALUE (60)
+ready I
+> alter sequence s maxvalue 75 cycle
+done ALTER SEQUENCE
+ready I
+> select nextval('s')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> alter sequence s start 5
+done ALTER SEQUENCE
+ready I
+> alter sequence s restart
+done ALTER SEQUENCE
+ready I
+> select nextval('s')
+columns nextval:20:8:-1:0
+row 5
+done SELECT 1
+ready I
+> alter sequence s no maxvalue no minvalue no cycle
+done ALTER SEQUENCE
+ready I
+> select nextval('s')
+columns nextval:20:8:-1:0
+row 15
+done SELECT 1
+ready I
+> alter sequence nothing restart
+error | S ERROR | C 42P01 | M relation "nothing" does not exist
+ready I
+> alter sequence if exists nothing restart
+notice | S NOTICE | C 00000 | M relation "nothing" does not exist, skipping
+done ALTER SEQUENCE
+ready I
+> alter sequence s
+error | S ERROR | C 42601 | M syntax error at end of input | P 17
+ready I
+> create table t (a int primary key, b text)
+done CREATE TABLE
+ready I
+> alter sequence t restart
+error | S ERROR | C 42809 | M cannot open relation "t" | D This operation is not supported for tables.
+ready I
+> alter sequence t_pkey restart
+error | S ERROR | C 42809 | M cannot open relation "t_pkey" | D This operation is not supported for indexes.
+ready I
+> select nextval('t')
+columns nextval:20:8:-1:0
+error | S ERROR | C 42809 | M cannot open relation "t" | D This operation is not supported for tables.
+ready I
+> select nextval('t_pkey')
+columns nextval:20:8:-1:0
+error | S ERROR | C 42809 | M cannot open relation "t_pkey" | D This operation is not supported for indexes.
+ready I
+> insert into s values (1)
+error | S ERROR | C 42809 | M cannot change sequence "s"
+ready I
+> update s set last_value = 1
+error | S ERROR | C 42809 | M cannot change sequence "s"
+ready I
+> delete from s
+error | S ERROR | C 42809 | M cannot change sequence "s"
+ready I
+> create index on s (last_value)
+error | S ERROR | C 42809 | M cannot create index on relation "s" | D This operation is not supported for sequences.
+ready I
+> drop table s
+error | S ERROR | C 42809 | M "s" is not a table | H Use DROP SEQUENCE to remove a sequence.
+ready I
+> drop index s
+error | S ERROR | C 42809 | M "s" is not an index | H Use DROP SEQUENCE to remove a sequence.
+ready I
+> drop sequence t
+error | S ERROR | C 42809 | M "t" is not a sequence | H Use DROP TABLE to remove a table.
+ready I
+> drop sequence t_pkey
+error | S ERROR | C 42809 | M "t_pkey" is not a sequence | H Use DROP INDEX to remove an index.
+ready I
+> drop sequence nothing
+error | S ERROR | C 42P01 | M sequence "nothing" does not exist
+ready I
+> drop sequence if exists nothing, s2
+notice | S NOTICE | C 00000 | M sequence "nothing" does not exist, skipping
+done DROP SEQUENCE
+ready I
+> select nextval('s2')
+error | S ERROR | C 42P01 | M relation "s2" does not exist | P 16
+ready I
+> begin
+done BEGIN
+ready T
+> select nextval('s')
+columns nextval:20:8:-1:0
+row 25
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select nextval('s')
+columns nextval:20:8:-1:0
+row 35
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> alter sequence s restart with 1000
+done ALTER SEQUENCE
+ready T
+> select nextval('s')
+columns nextval:20:8:-1:0
+row 1000
+done SELECT 1
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> alter sequence s restart with 2000
+done ALTER SEQUENCE
+ready T
+> select nextval('s'), nextval('s')
+columns nextval:20:8:-1:0 nextval:20:8:-1:0
+row 2000 | 2010
+done SELECT 1
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> select nextval('s')
+columns nextval:20:8:-1:0
+row 1010
+done SELECT 1
+ready T
+> select last_value, is_called from s
+columns last_value:20:8:-1:0 is_called:16:1:-1:0
+row 1010 | t
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select nextval('s')
+columns nextval:20:8:-1:0
+row 45
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> create sequence new
+done CREATE SEQUENCE
+ready T
+> select nextval('new'), nextval('new')
+columns nextval:20:8:-1:0 nextval:20:8:-1:0
+row 1 | 2
+done SELECT 1
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> select nextval('new')
+columns nextval:20:8:-1:0
+row 3
+done SELECT 1
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> select nextval('new'), setval('new', 20)
+columns nextval:20:8:-1:0 setval:20:8:-1:0
+row 4 | 20
+done SELECT 1
+ready T
+> commit
+done COMMIT
+ready I
+> select nextval('new')
+columns nextval:20:8:-1:0
+row 21
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> alter sequence new increment 3
+done ALTER SEQUENCE
+ready T
+> commit
+done COMMIT
+ready I
+> select nextval('new')
+columns nextval:20:8:-1:0
+row 24
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> drop sequence new
+done DROP SEQUENCE
+ready T
+> select nextval('new')
+error | S ERROR | C 42P01 | M relation "new" does not exist | P 16
+ready E
+> rollback
+done ROLLBACK
+ready I
+> select nextval('new')
+columns nextval:20:8:-1:0
+row 27
+done SELECT 1
+ready I
+> begin read only
+done BEGIN
+ready T
+> select nextval('new')
+columns nextval:20:8:-1:0
+error | S ERROR | C 25006 | M cannot execute nextval() in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> select setval('new', 1)
+columns setval:20:8:-1:0
+error | S ERROR | C 25006 | M cannot execute setval() in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin read only
+done BEGIN
+ready T
+> select currval('new')
+columns currval:20:8:-1:0
+row 27
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> discard sequences
+done DISCARD SEQUENCES
+ready I
+> select currval('new')
+columns currval:20:8:-1:0
+error | S ERROR | C 55000 | M currval of sequence "new" is not yet defined in this session
+ready I
+> select lastval()
+columns lastval:20:8:-1:0
+error | S ERROR | C 55000 | M lastval is not yet defined in this session
+ready I
+> create table u (id serial, v text)
+done CREATE TABLE
+ready I
+> insert into u (v) values ('a'), ('b'), ('c')
+done INSERT 0 3
+ready I
+> insert into u values (default, 'd'), (17, 'e')
+done INSERT 0 2
+ready I
+> insert into u (v) select 'x' || i from generate_series(1, 3) i returning id, v
+columns id:23:4:-1:0 v:25:-1:-1:0
+row 5 | x1
+row 6 | x2
+row 7 | x3
+done INSERT 0 3
+ready I
+> insert into u (v) values ('f') returning id
+columns id:23:4:-1:0
+row 8
+done INSERT 0 1
+ready I
+> select * from u order by id, v
+columns id:23:4:-1:0 v:25:-1:-1:0
+row 1 | a
+row 2 | b
+row 3 | c
+row 4 | d
+row 5 | x1
+row 6 | x2
+row 7 | x3
+row 8 | f
+row 17 | e
+done SELECT 9
+ready I
+> select currval('u_id_seq'), pg_get_serial_sequence('u', 'id'), pg_get_serial_sequence('public.u', 'v')
+columns currval:20:8:-1:0 pg_get_serial_sequence:25:-1:-1:0 pg_get_serial_sequence:25:-1:-1:0
+row 8 | public.u_id_seq | null
+done SELECT 1
+ready I
+> select pg_get_serial_sequence('u', 'nothing')
+columns pg_get_serial_sequence:25:-1:-1:0
+error | S ERROR | C 42703 | M column "nothing" of relation "u" does not exist
+ready I
+> select pg_get_serial_sequence('nothing', 'id')
+columns pg_get_serial_sequence:25:-1:-1:0
+error | S ERROR | C 42P01 | M relation "nothing" does not exist
+ready I
+> select setval(pg_get_serial_sequence('u', 'id'), (select max(id) from u))
+columns setval:20:8:-1:0
+row 17
+done SELECT 1
+ready I
+> insert into u default values returning id
+columns id:23:4:-1:0
+row 18
+done INSERT 0 1
+ready I
+> update u set id = default where v = 'a' returning id
+columns id:23:4:-1:0
+row 19
+done UPDATE 1
+ready I
+> insert into u values (null, 'g')
+error | S ERROR | C 23502 | M null value in column "id" of relation "u" violates not-null constraint | D Failing row contains (null, g). | s public | t u | c id
+ready I
+> create table u2 (a smallserial, b bigserial, c serial2, d serial4, e serial8 primary key)
+done CREATE TABLE
+ready I
+> insert into u2 default values returning *
+columns a:21:2:-1:0 b:20:8:-1:0 c:21:2:-1:0 d:23:4:-1:0 e:20:8:-1:0
+row 1 | 1 | 1 | 1 | 1
+done INSERT 0 1
+ready I
+> create table u3 (a serial default 5)
+error | S ERROR | C 42601 | M multiple default values specified for column "a" of table "u3"
+ready I
+> create table u3 (a serial null)
+error | S ERROR | C 42601 | M conflicting NULL/NOT NULL declarations for column "a" of table "u3"
+ready I
+> create table u3 (a serial[])
+error | S ERROR | C 0A000 | M array of serial is not implemented | P 20
+ready I
+> create table u3 (a serial not null unique check (a < 3))
+done CREATE TABLE
+ready I
+> insert into u3 default values
+done INSERT 0 1
+ready I
+> insert into u3 default values
+done INSERT 0 1
+ready I
+> insert into u3 default values
+error | S ERROR | C 23514 | M new row for relation "u3" violates check constraint "u3_a_check" | D Failing row contains (3). | s public | t u3 | n u3_a_check
+ready I
+> insert into u3 default values
+error | S ERROR | C 23514 | M new row for relation "u3" violates check constraint "u3_a_check" | D Failing row contains (4). | s public | t u3 | n u3_a_check
+ready I
+> drop sequence u_id_seq
+error | S ERROR | C 2BP01 | M cannot drop sequence u_id_seq because other objects depend on it | D default value for column id of table u depends on sequence u_id_seq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop sequence u_id_seq, u3_a_seq
+error | S ERROR | C 2BP01 | M cannot drop desired object(s) because other objects depend on them | D default value for column a of table u3 depends on sequence u3_a_seq\ndefault value for column id of table u depends on sequence u_id_seq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> alter sequence u_id_seq owned by none
+done ALTER SEQUENCE
+ready I
+> drop table u
+done DROP TABLE
+ready I
+> select nextval('u_id_seq')
+columns nextval:20:8:-1:0
+row 20
+done SELECT 1
+ready I
+> alter sequence u_id_seq owned by t.a
+done ALTER SEQUENCE
+ready I
+> alter sequence u_id_seq owned by t.nothing
+error | S ERROR | C 42703 | M column "nothing" of relation "t" does not exist
+ready I
+> alter sequence u_id_seq owned by t_pkey.a
+error | S ERROR | C 42809 | M sequence cannot be owned by relation "t_pkey" | D This operation is not supported for indexes.
+ready I
+> create table w (a int default nextval('u_id_seq'), b int default nextval('u3_a_seq'))
+done CREATE TABLE
+ready I
+> drop table t
+error | S ERROR | C 2BP01 | M cannot drop table t because other objects depend on it | D default value for column a of table w depends on sequence u_id_seq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table u3
+error | S ERROR | C 2BP01 | M cannot drop table u3 because other objects depend on it | D default value for column b of table w depends on sequence u3_a_seq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> insert into w default values
+done INSERT 0 1
+ready I
+> drop sequence u_id_seq
+error | S ERROR | C 2BP01 | M cannot drop sequence u_id_seq because other objects depend on it | D default value for column a of table w depends on sequence u_id_seq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop table t cascade
+notice | S NOTICE | C 00000 | M drop cascades to default value for column a of table w
+done DROP TABLE
+ready I
+> insert into w default values returning *
+columns a:23:4:-1:0 b:23:4:-1:0
+row null | 6
+done INSERT 0 1
+ready I
+> drop sequence u3_a_seq cascade
+notice | S NOTICE | C 00000 | M drop cascades to 2 other objects | D drop cascades to default value for column a of table u3\ndrop cascades to default value for column b of table w
+done DROP SEQUENCE
+ready I
+> insert into w default values returning *
+columns a:23:4:-1:0 b:23:4:-1:0
+row null | null
+done INSERT 0 1
+ready I
+> select nextval('u3_a_seq')
+error | S ERROR | C 42P01 | M relation "u3_a_seq" does not exist | P 16
+ready I
+> create table "Mixed Case" ("Id" serial, x serial)
+done CREATE TABLE
+ready I
+> insert into "Mixed Case" default values returning *
+columns Id:23:4:-1:0 x:23:4:-1:0
+row 1 | 1
+done INSERT 0 1
+ready I
+> select nextval('"Mixed Case_Id_seq"'), pg_get_serial_sequence('"Mixed Case"', 'Id')
+columns nextval:20:8:-1:0 pg_get_serial_sequence:25:-1:-1:0
+row 2 | public."Mixed Case_Id_seq"
+done SELECT 1
+ready I
+> create sequence n_a_seq
+done CREATE SEQUENCE
+ready I
+> create table n (a serial)
+done CREATE TABLE
+ready I
+> select nextval('n_a_seq1')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> create table i (a int generated always as identity, b int generated by default as identity (start 10 increment 10), c text)
+done CREATE TABLE
+ready I
+> insert into i (c) values ('x'), ('y') returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 1 | 10 | x
+row 2 | 20 | y
+done INSERT 0 2
+ready I
+> insert into i values (1, 2, 'z')
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "a" | D Column "a" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> insert into i (a) values (5)
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "a" | D Column "a" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> insert into i (a, b) values (default, 7) returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 3 | 7 | null
+done INSERT 0 1
+ready I
+> insert into i (a, b, c) overriding system value values (100, 200, 'o') returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 100 | 200 | o
+done INSERT 0 1
+ready I
+> insert into i (a, b, c) overriding user value values (100, 200, 'o') returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 4 | 30 | o
+done INSERT 0 1
+ready I
+> insert into i (a, b) values (default, 1), (3, 2)
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "a" | D Column "a" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> insert into i (a) select 9
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "a" | D Column "a" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> insert into i (a) overriding user value select 9 returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 5 | 40 | null
+done INSERT 0 1
+ready I
+> insert into i (a, c) overriding system value select 9, 'q' returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 9 | 50 | q
+done INSERT 0 1
+ready I
+> update i set a = 5
+error | S ERROR | C 428C9 | M column "a" can only be updated to DEFAULT | D Column "a" is an identity column defined as GENERATED ALWAYS.
+ready I
+> update i set a = default where c = 'q' returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 6 | 50 | q
+done UPDATE 1
+ready I
+> update i set b = 5 where c = 'q' returning *
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 6 | 5 | q
+done UPDATE 1
+ready I
+> insert into i (a) values (null)
+error | S ERROR | C 428C9 | M cannot insert a non-DEFAULT value into column "a" | D Column "a" is an identity column defined as GENERATED ALWAYS. | H Use OVERRIDING SYSTEM VALUE to override.
+ready I
+> insert into i (b) values (null)
+error | S ERROR | C 23502 | M null value in column "b" of relation "i" violates not-null constraint | D Failing row contains (7, null, null). | s public | t i | c b
+ready I
+> select pg_get_serial_sequence('i', 'a')
+columns pg_get_serial_sequence:25:-1:-1:0
+row public.i_a_seq
+done SELECT 1
+ready I
+> drop sequence i_a_seq
+error | S ERROR | C 2BP01 | M cannot drop sequence i_a_seq because column a of table i requires it | H You can drop column a of table i instead.
+ready I
+> drop sequence i_a_seq cascade
+error | S ERROR | C 2BP01 | M cannot drop sequence i_a_seq because column a of table i requires it | H You can drop column a of table i instead.
+ready I
+> alter sequence i_a_seq restart 500
+done ALTER SEQUENCE
+ready I
+> alter sequence i_a_seq owned by none
+error | S ERROR | C 0A000 | M cannot change ownership of identity sequence | D Sequence "i_a_seq" is linked to table "i".
+ready I
+> alter sequence i_a_seq owned by i.b
+error | S ERROR | C 0A000 | M cannot change ownership of identity sequence | D Sequence "i_a_seq" is linked to table "i".
+ready I
+> insert into i (c) values ('r') returning a
+columns a:23:4:-1:0
+row 500
+done INSERT 0 1
+ready I
+> create table i2 (a int default 5 generated always as identity)
+error | S ERROR | C 42601 | M both default and identity specified for column "a" of table "i2" | P 34
+ready I
+> create table i2 (a int generated always as identity generated always as identity)
+error | S ERROR | C 42601 | M multiple identity specifications for column "a" of table "i2" | P 53
+ready I
+> create table i2 (a serial generated always as identity)
+error | S ERROR | C 42601 | M both default and identity specified for column "a" of table "i2"
+ready I
+> create table i2 (a int null generated always as identity)
+error | S ERROR | C 42601 | M conflicting NULL/NOT NULL declarations for column "a" of table "i2" | P 29
+ready I
+> create table i2 (a text generated always as identity)
+error | S ERROR | C 22023 | M identity column type must be smallint, integer, or bigint
+ready I
+> create table i2 (a int generated always as identity (as bigint))
+error | S ERROR | C 42601 | M conflicting or redundant options | P 54
+ready I
+> create table i2 (a int generated always as identity (sequence name i2s start 3) primary key)
+done CREATE TABLE
+ready I
+> insert into i2 default values returning *
+columns a:23:4:-1:0
+row 3
+done INSERT 0 1
+ready I
+> select nextval('i2s')
+columns nextval:20:8:-1:0
+row 4
+done SELECT 1
+ready I
+> drop table i2
+done DROP TABLE
+ready I
+> select nextval('i2s')
+error | S ERROR | C 42P01 | M relation "i2s" does not exist | P 16
+ready I
+> create sequence p
+done CREATE SEQUENCE
+ready I
+> \parse q select nextval('p')
+> \bind - q []
+> \execute - 0
+> \bind - q []
+> \execute - 0
+> \sync
+parsed
+bound
+row 1
+done SELECT 1
+bound
+row 2
+done SELECT 1
+ready I
+> alter sequence p restart with 90
+done ALTER SEQUENCE
+ready I
+> \bind - q []
+> \execute - 0
+> \sync
+bound
+row 90
+done SELECT 1
+ready I
+> \parse r select nextval($1), $1::regclass::text
+> \bind - r ['p']
+> \execute - 0
+> \sync
+parsed
+bound
+row 91 | p
+done SELECT 1
+ready I
+> \parse many select nextval('p') from generate_series(1, 10)
+> \bind - many []
+> \execute - 3
+> \sync
+parsed
+bound
+row 92
+row 93
+row 94
+suspended
+ready I
+> select last_value from p
+columns last_value:20:8:-1:0
+row 94
+done SELECT 1
+ready I
+> select nextval('p') a, nextval('p') b from generate_series(1, 3)
+columns a:20:8:-1:0 b:20:8:-1:0
+row 95 | 96
+row 97 | 98
+row 99 | 100
+done SELECT 3
+ready I
+> select case when i % 2 = 0 then nextval('p') end from generate_series(1, 4) i
+columns case:20:8:-1:0
+row null
+row 101
+row null
+row 102
+done SELECT 4
+ready I
+> select i, nextval('p') from generate_series(1, 5) i limit 2
+columns i:23:4:-1:0 nextval:20:8:-1:0
+row 1 | 103
+row 2 | 104
+done SELECT 2
+ready I
+> select i from generate_series(1, 5) i where nextval('p') % 2 = 0
+columns i:23:4:-1:0
+row 2
+row 4
+done SELECT 2
+ready I
+> select nextval('p'), currval('p') from generate_series(1, 2)
+columns nextval:20:8:-1:0 currval:20:8:-1:0
+row 110 | 110
+row 111 | 111
+done SELECT 2
+ready I
+> select last_value, nextval('p') from p
+columns last_value:20:8:-1:0 nextval:20:8:-1:0
+row 111 | 112
+done SELECT 1
+ready I
+> select nextval('p') + i from generate_series(1, 3) i order by i desc
+columns ?column?:20:8:-1:0
+row 116
+row 116
+row 116
+done SELECT 3
+ready I
+> select count(nextval('p')) from generate_series(1, 5)
+columns count:20:8:-1:0
+row 5
+done SELECT 1
+ready I
+> select currval('p')
+columns currval:20:8:-1:0
+row 120
+done SELECT 1
+ready I
+> select nextval(x::regclass) from (values ('p'), ('s'), (null), ('p')) v(x)
+columns nextval:20:8:-1:0
+row 121
+row 55
+row null
+row 122
+done SELECT 4
+ready I
+> create sequence q
+done CREATE SEQUENCE
+ready I
+> create sequence q0
+done CREATE SEQUENCE
+ready I
+> create table q1 (a int default nextval('q'), b int default nextval('q0') + nextval('q'))
+done CREATE TABLE
+ready I
+> create table q2 (a int, check (a < currval('q')), b int default nextval('q'))
+done CREATE TABLE
+ready I
+> drop sequence q
+error | S ERROR | C 2BP01 | M cannot drop sequence q because other objects depend on it | D default value for column a of table q1 depends on sequence q\ndefault value for column b of table q1 depends on sequence q\ndefault value for column b of table q2 depends on sequence q\nconstraint q2_a_check on table q2 depends on sequence q | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop sequence q, q0
+error | S ERROR | C 2BP01 | M cannot drop desired object(s) because other objects depend on them | D default value for column a of table q1 depends on sequence q\ndefault value for column b of table q1 depends on sequence q\ndefault value for column b of table q2 depends on sequence q\nconstraint q2_a_check on table q2 depends on sequence q | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> drop sequence q0, q cascade
+notice | S NOTICE | C 00000 | M drop cascades to 4 other objects | D drop cascades to default value for column a of table q1\ndrop cascades to default value for column b of table q2\ndrop cascades to constraint q2_a_check on table q2\ndrop cascades to default value for column b of table q1
+done DROP SEQUENCE
+ready I
+> insert into q1 values (default, default) returning *
+columns a:23:4:-1:0 b:23:4:-1:0
+row null | null
+done INSERT 0 1
+ready I
+> create table q3 (a int generated always as identity, b serial)
+done CREATE TABLE
+ready I
+> drop table q3, q1
+done DROP TABLE
+ready I
+> select nextval('q3_a_seq')
+error | S ERROR | C 42P01 | M relation "q3_a_seq" does not exist | P 16
+ready I
+> select nextval('q3_b_seq')
+error | S ERROR | C 42P01 | M relation "q3_b_seq" does not exist | P 16
+ready I
+> create sequence m; select nextval('m'); select currval('m'); drop sequence m
+done CREATE SEQUENCE
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+columns currval:20:8:-1:0
+row 1
+done SELECT 1
+done DROP SEQUENCE
+ready I
+> create sequence m
+done CREATE SEQUENCE
+ready I
+> select nextval('m'); select 1 / 0; select nextval('m')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+error | S ERROR | C 22012 | M division by zero
+ready I
+> select nextval('m')
+columns nextval:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> select nextval('m') between 1 and 1000 and currval('m') > 0
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select (select nextval('m')) from generate_series(1, 3)
+columns nextval:20:8:-1:0
+row 5
+row 5
+row 5
+done SELECT 3
+ready I
+> select coalesce(null, nextval('m')), nullif(nextval('m'), 1)
+columns coalesce:20:8:-1:0 nullif:20:8:-1:0
+row 6 | 7
+done SELECT 1
+ready I
+> select distinct nextval('m') > 0 from generate_series(1, 5)
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select nextval('m') as v from generate_series(1, 3) order by v desc
+columns v:20:8:-1:0
+row 15
+row 14
+row 13
+done SELECT 3
+ready I
+> select nextval('m') from generate_series(1, 9) offset 2 limit 2
+columns nextval:20:8:-1:0
+row 18
+row 19
+done SELECT 2
+ready I
+> select nextval('m')
+columns nextval:20:8:-1:0
+row 20
+done SELECT 1
+ready I
+> select g, nextval('m') from generate_series(1, 4) g order by g desc limit 2
+columns g:23:4:-1:0 nextval:20:8:-1:0
+row 4 | 21
+row 3 | 22
+done SELECT 2
+ready I
+> select nextval('m')
+columns nextval:20:8:-1:0
+row 23
+done SELECT 1
+ready I
+> select g from generate_series(1, 4) g where g < 3 and nextval('m') > 0
+columns g:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select nextval('m')
+columns nextval:20:8:-1:0
+row 26
+done SELECT 1
+ready I
+> create table z (k int primary key default nextval('m'), v int)
+done CREATE TABLE
+ready I
+> insert into z (v) select g from generate_series(1, 3) g order by g desc returning k, v
+columns k:23:4:-1:0 v:23:4:-1:0
+row 27 | 3
+row 28 | 2
+row 29 | 1
+done INSERT 0 3
+ready I
+> insert into z (v) values (1), (2 / 0)
+error | S ERROR | C 22012 | M division by zero
+ready I
+> insert into z (v) values (3) returning k
+columns k:23:4:-1:0
+row 30
+done INSERT 0 1
+ready I
+> insert into z values (1, 1), (default, 2)
+done INSERT 0 2
+ready I
+> update z set v = nextval('m') where v = 1 returning v
+columns v:23:4:-1:0
+row 32
+row 33
+done UPDATE 2
+ready I
+> create table o (a int primary key, b int)
+done CREATE TABLE
+ready I
+> insert into o select g, 100 - g from generate_series(1, 50) g
+done INSERT 0 50
+ready I
+> create sequence os
+done CREATE SEQUENCE
+ready I
+> select a, b, nextval('os') from o order by a limit 3
+columns a:23:4:-1:0 b:23:4:-1:0 nextval:20:8:-1:0
+row 1 | 99 | 1
+row 2 | 98 | 2
+row 3 | 97 | 3
+done SELECT 3
+ready I
+> select currval('os')
+columns currval:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> select a, b, nextval('os') from o order by b limit 3
+columns a:23:4:-1:0 b:23:4:-1:0 nextval:20:8:-1:0
+row 50 | 50 | 4
+row 49 | 51 | 5
+row 48 | 52 | 6
+done SELECT 3
+ready I
+> select currval('os')
+columns currval:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> select * from (select distinct b % 5 as c from o) s where c < 10 + nextval('os') order by 1
+columns c:23:4:-1:0
+row 0
+row 1
+row 2
+row 3
+row 4
+done SELECT 5
+ready I
+> select nextval('os')
+columns nextval:20:8:-1:0
+row 12
+done SELECT 1
+ready I
+> update o set b = nextval('os') where a < 4 returning a, b
+columns a:23:4:-1:0 b:23:4:-1:0
+row 1 | 13
+row 2 | 14
+row 3 | 15
+done UPDATE 3
+ready I
+> delete from o where a < 4 returning a, nextval('os')
+columns a:23:4:-1:0 nextval:20:8:-1:0
+row 1 | 16
+row 2 | 17
+row 3 | 18
+done DELETE 3
+ready I
+> create table f (k int primary key, v int)
+done CREATE TABLE
+ready I
+> create sequence fs
+done CREATE SEQUENCE
+ready I
+> insert into f select nextval('fs'), g from generate_series(1, 3) g
+done INSERT 0 3
+ready I
+> insert into f select nextval('fs') % 5, g from generate_series(1, 9) g
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "f_pkey" | D Key (k)=(1) already exists. | s public | t f | n f_pkey
+ready I
+> select nextval('fs')
+columns nextval:20:8:-1:0
+row 7
+done SELECT 1
+ready I
+> select setval('fs', 20)
+columns setval:20:8:-1:0
+row 20
+done SELECT 1
+ready I
+> insert into f (k, v) values (nextval('fs'), nextval('fs')), (nextval('fs'), 1 / 1) returning v - k
+columns ?column?:23:4:-1:0
+row 1
+row -22
+done INSERT 0 2
+ready I
+> create table f2 (a int default nextval('fs'), b int default nextval('fs'), c serial, d serial)
+done CREATE TABLE
+ready I
+> insert into f2 select from generate_series(1, 3) returning b - a, c, d
+columns ?column?:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row 1 | 1 | 1
+row 1 | 2 | 2
+row 1 | 3 | 3
+done INSERT 0 3
+ready I
+> insert into f2 (a) values (1), (2) returning a, c, d
+columns a:23:4:-1:0 c:23:4:-1:0 d:23:4:-1:0
+row 1 | 4 | 4
+row 2 | 5 | 5
+done INSERT 0 2
+ready I
+> create sequence end3 maxvalue 3
+done CREATE SEQUENCE
+ready I
+> create table e3 (a int)
+done CREATE TABLE
+ready I
+> insert into e3 select nextval('end3') from generate_series(1, 5)
+error | S ERROR | C 2200H | M nextval: reached maximum value of sequence "end3" (3)
+ready I
+> select currval('end3'), lastval()
+columns currval:20:8:-1:0 lastval:20:8:-1:0
+row 3 | 3
+done SELECT 1
+ready I
+> create sequence g
+done CREATE SEQUENCE
+ready I
+> select setval('g', 100)
+columns setval:20:8:-1:0
+row 100
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> \parse one select nextval('g') from generate_series(1, 4)
+> \bind p one []
+> \execute p 1
+> \flush
+> \execute p 1
+> \sync
+parsed
+bound
+row 101
+suspended
+row 102
+suspended
+ready T
+> alter sequence g restart with 500
+done ALTER SEQUENCE
+ready T
+> \execute p 1
+> \sync
+row 500
+suspended
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> alter sequence g restart with 1
+done ALTER SEQUENCE
+ready T
+> select nextval('g')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> rollback to a
+done ROLLBACK
+ready T
+> \execute p 1
+> \sync
+row 501
+suspended
+ready T
+> select nextval('g')
+columns nextval:20:8:-1:0
+row 502
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select nextval('g')
+columns nextval:20:8:-1:0
+row 103
+done SELECT 1
+ready I
+> create table d (a int primary key, b int)
+done CREATE TABLE
+ready I
+> insert into d values (1, 1)
+done INSERT 0 1
+ready I
+> create sequence ds
+done CREATE SEQUENCE
+ready I
+> select nextval('ds')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> @B begin
+done BEGIN
+ready T
+> @B update d set b = 2
+done UPDATE 1
+ready T
+> alter sequence ds restart with 10
+done ALTER SEQUENCE
+ready T
+> @B & select nextval('ds')
+waits
+> update d set b = 3
+done UPDATE 1
+ready T
+> @B ?
+columns nextval:20:8:-1:0
+error | S ERROR | C 40P01 | M deadlock detected
+ready E
+> @B rollback
+done ROLLBACK
+ready I
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> alter sequence ds restart with 10
+done ALTER SEQUENCE
+ready T
+> @B set lock_timeout = '20ms'
+done SET
+ready I
+> @B select nextval('ds')
+columns nextval:20:8:-1:0
+error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+ready I
+> @B select setval('ds', 7)
+columns setval:20:8:-1:0
+error | S ERROR | C 55P03 | M canceling statement due to lock timeout
+ready I
+> @B reset lock_timeout
+done RESET
+ready I
+> @B & select setval('ds', 7)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns setval:20:8:-1:0
+row 7
+done SELECT 1
+ready I
+> select nextval('ds')
+columns nextval:20:8:-1:0
+row 8
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> alter sequence ds maxvalue 20 restart with 1
+done ALTER SEQUENCE
+ready T
+> @B & select setval('ds', 50, false)
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+columns setval:20:8:-1:0
+error | S ERROR | C 22003 | M setval: value 50 is out of bounds for sequence "ds" (1..20)
+ready I
+> select nextval('ds')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready I

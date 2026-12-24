@@ -1,0 +1,379 @@
+# Sequences, serial and identity columns.
+create sequence s
+select nextval('s'), nextval('s')
+select nextval('s') from generate_series(1, 4)
+select currval('s'), lastval()
+select last_value, is_called from s
+select last_value, log_cnt, is_called from s
+select * from s as x (a, b, c)
+select s.last_value from s where is_called
+select setval('s', 100)
+select last_value, log_cnt, is_called from s
+select nextval('s')
+select setval('s', 7, false)
+select currval('s')
+select nextval('s')
+select setval('s', 0)
+select setval('s', null), setval(null, 1), nextval(null)
+select nextval('nothing')
+select nextval('public.s'), nextval('"s"'), nextval('S')
+select nextval('s'::text)
+select nextval(12345678)
+select currval(12345678)
+select nextval('pg_class')
+create sequence s
+create sequence if not exists s
+create sequence nowhere.s
+create sequence public.s2 increment 5 start with 10
+select nextval('s2'), nextval('s2')
+select lastval()
+create sequence down increment -1
+select nextval('down'), nextval('down'), * from down
+create sequence few maxvalue 3
+select nextval('few') from generate_series(1, 3)
+select nextval('few')
+select nextval('few')
+create sequence round increment by 2 minvalue 1 maxvalue 4 cycle
+select nextval('round') from generate_series(1, 5)
+create sequence back increment by -2 minvalue 1 maxvalue 4 cycle
+select nextval('back') from generate_series(1, 5)
+# Options that do not go together.
+create sequence bad increment 0
+create sequence bad minvalue 5 maxvalue 5
+create sequence bad minvalue 5 maxvalue 4
+create sequence bad start 0
+create sequence bad start 5 maxvalue 4
+create sequence bad cache 0
+create sequence bad as text
+create sequence bad as smallint maxvalue 40000
+create sequence bad as int minvalue -3000000000
+create sequence bad as numeric(5)
+create sequence bad increment 1 increment 2
+create sequence bad owned by nothing
+create sequence bad owned by nothing.a
+create sequence bad restart 5
+create sequence bad maxvalue 99999999999999999999
+create sequence bad sequence name x
+create sequence bad as nothing
+create sequence tiny as smallint
+select nextval('tiny')
+create sequence tiniest as smallint increment -1
+select nextval('tiniest'), nextval('tiniest')
+alter sequence tiniest as int
+alter sequence tiniest increment 1
+select setval('tiniest', -2147483648), nextval('tiniest')
+alter sequence tiniest as smallint
+create sequence large as bigint start 9223372036854775807
+select nextval('large')
+select nextval('large')
+# ALTER SEQUENCE.
+alter sequence s restart
+select nextval('s'), nextval('s')
+alter sequence s restart with 50
+select nextval('s')
+alter sequence s increment 10
+select nextval('s'), nextval('s')
+alter sequence s maxvalue 60
+alter sequence s maxvalue 75 cycle
+select nextval('s')
+alter sequence s start 5
+alter sequence s restart
+select nextval('s')
+alter sequence s no maxvalue no minvalue no cycle
+select nextval('s')
+alter sequence nothing restart
+alter sequence if exists nothing restart
+alter sequence s
+create table t (a int primary key, b text)
+alter sequence t restart
+alter sequence t_pkey restart
+select nextval('t')
+select nextval('t_pkey')
+insert into s values (1)
+update s set last_value = 1
+delete from s
+create index on s (last_value)
+drop table s
+drop index s
+drop sequence t
+drop sequence t_pkey
+drop sequence nothing
+drop sequence if exists nothing, s2
+select nextval('s2')
+# In a transaction: numbers are not given back, definitions are.
+begin
+select nextval('s')
+rollback
+select nextval('s')
+begin
+alter sequence s restart with 1000
+select nextval('s')
+savepoint a
+alter sequence s restart with 2000
+select nextval('s'), nextval('s')
+rollback to a
+select nextval('s')
+select last_value, is_called from s
+rollback
+select nextval('s')
+begin
+create sequence new
+select nextval('new'), nextval('new')
+savepoint a
+select nextval('new')
+rollback to a
+select nextval('new'), setval('new', 20)
+commit
+select nextval('new')
+begin
+alter sequence new increment 3
+commit
+select nextval('new')
+begin
+drop sequence new
+select nextval('new')
+rollback
+select nextval('new')
+begin read only
+select nextval('new')
+rollback
+begin read only
+select setval('new', 1)
+rollback
+begin read only
+select currval('new')
+rollback
+discard sequences
+select currval('new')
+select lastval()
+# serial.
+create table u (id serial, v text)
+insert into u (v) values ('a'), ('b'), ('c')
+insert into u values (default, 'd'), (17, 'e')
+insert into u (v) select 'x' || i from generate_series(1, 3) i returning id, v
+insert into u (v) values ('f') returning id
+select * from u order by id, v
+select currval('u_id_seq'), pg_get_serial_sequence('u', 'id'), pg_get_serial_sequence('public.u', 'v')
+select pg_get_serial_sequence('u', 'nothing')
+select pg_get_serial_sequence('nothing', 'id')
+select setval(pg_get_serial_sequence('u', 'id'), (select max(id) from u))
+insert into u default values returning id
+update u set id = default where v = 'a' returning id
+insert into u values (null, 'g')
+create table u2 (a smallserial, b bigserial, c serial2, d serial4, e serial8 primary key)
+insert into u2 default values returning *
+create table u3 (a serial default 5)
+create table u3 (a serial null)
+create table u3 (a serial[])
+create table u3 (a serial not null unique check (a < 3))
+insert into u3 default values
+insert into u3 default values
+insert into u3 default values
+insert into u3 default values
+drop sequence u_id_seq
+drop sequence u_id_seq, u3_a_seq
+alter sequence u_id_seq owned by none
+drop table u
+select nextval('u_id_seq')
+alter sequence u_id_seq owned by t.a
+alter sequence u_id_seq owned by t.nothing
+alter sequence u_id_seq owned by t_pkey.a
+create table w (a int default nextval('u_id_seq'), b int default nextval('u3_a_seq'))
+drop table t
+drop table u3
+insert into w default values
+drop sequence u_id_seq
+drop table t cascade
+insert into w default values returning *
+drop sequence u3_a_seq cascade
+insert into w default values returning *
+select nextval('u3_a_seq')
+# Names.
+create table "Mixed Case" ("Id" serial, x serial)
+insert into "Mixed Case" default values returning *
+select nextval('"Mixed Case_Id_seq"'), pg_get_serial_sequence('"Mixed Case"', 'Id')
+create sequence n_a_seq
+create table n (a serial)
+select nextval('n_a_seq1')
+# Identity columns.
+create table i (a int generated always as identity, b int generated by default as identity (start 10 increment 10), c text)
+insert into i (c) values ('x'), ('y') returning *
+insert into i values (1, 2, 'z')
+insert into i (a) values (5)
+insert into i (a, b) values (default, 7) returning *
+insert into i (a, b, c) overriding system value values (100, 200, 'o') returning *
+insert into i (a, b, c) overriding user value values (100, 200, 'o') returning *
+insert into i (a, b) values (default, 1), (3, 2)
+insert into i (a) select 9
+insert into i (a) overriding user value select 9 returning *
+insert into i (a, c) overriding system value select 9, 'q' returning *
+update i set a = 5
+update i set a = default where c = 'q' returning *
+update i set b = 5 where c = 'q' returning *
+insert into i (a) values (null)
+insert into i (b) values (null)
+select pg_get_serial_sequence('i', 'a')
+drop sequence i_a_seq
+drop sequence i_a_seq cascade
+alter sequence i_a_seq restart 500
+alter sequence i_a_seq owned by none
+alter sequence i_a_seq owned by i.b
+insert into i (c) values ('r') returning a
+create table i2 (a int default 5 generated always as identity)
+create table i2 (a int generated always as identity generated always as identity)
+create table i2 (a serial generated always as identity)
+create table i2 (a int null generated always as identity)
+create table i2 (a text generated always as identity)
+create table i2 (a int generated always as identity (as bigint))
+create table i2 (a int generated always as identity (sequence name i2s start 3) primary key)
+insert into i2 default values returning *
+select nextval('i2s')
+drop table i2
+select nextval('i2s')
+# What prepared statements do.
+create sequence p
+\parse q select nextval('p')
+\bind - q []
+\execute - 0
+\bind - q []
+\execute - 0
+\sync
+alter sequence p restart with 90
+\bind - q []
+\execute - 0
+\sync
+\parse r select nextval($1), $1::regclass::text
+\bind - r ['p']
+\execute - 0
+\sync
+\parse many select nextval('p') from generate_series(1, 10)
+\bind - many []
+\execute - 3
+\sync
+select last_value from p
+# Where nextval stands more than once, or not for every row.
+select nextval('p') a, nextval('p') b from generate_series(1, 3)
+select case when i % 2 = 0 then nextval('p') end from generate_series(1, 4) i
+select i, nextval('p') from generate_series(1, 5) i limit 2
+select i from generate_series(1, 5) i where nextval('p') % 2 = 0
+select nextval('p'), currval('p') from generate_series(1, 2)
+select last_value, nextval('p') from p
+select nextval('p') + i from generate_series(1, 3) i order by i desc
+select count(nextval('p')) from generate_series(1, 5)
+select currval('p')
+select nextval(x::regclass) from (values ('p'), ('s'), (null), ('p')) v(x)
+# What a sequence that several tables use says when it is dropped.
+create sequence q
+create sequence q0
+create table q1 (a int default nextval('q'), b int default nextval('q0') + nextval('q'))
+create table q2 (a int, check (a < currval('q')), b int default nextval('q'))
+drop sequence q
+drop sequence q, q0
+drop sequence q0, q cascade
+insert into q1 values (default, default) returning *
+create table q3 (a int generated always as identity, b serial)
+drop table q3, q1
+select nextval('q3_a_seq')
+select nextval('q3_b_seq')
+# In one message, and in a function of the row.
+create sequence m; select nextval('m'); select currval('m'); drop sequence m
+create sequence m
+select nextval('m'); select 1 / 0; select nextval('m')
+select nextval('m')
+select nextval('m') between 1 and 1000 and currval('m') > 0
+select (select nextval('m')) from generate_series(1, 3)
+select coalesce(null, nextval('m')), nullif(nextval('m'), 1)
+select distinct nextval('m') > 0 from generate_series(1, 5)
+select nextval('m') as v from generate_series(1, 3) order by v desc
+select nextval('m') from generate_series(1, 9) offset 2 limit 2
+select nextval('m')
+select g, nextval('m') from generate_series(1, 4) g order by g desc limit 2
+select nextval('m')
+select g from generate_series(1, 4) g where g < 3 and nextval('m') > 0
+select nextval('m')
+create table z (k int primary key default nextval('m'), v int)
+insert into z (v) select g from generate_series(1, 3) g order by g desc returning k, v
+insert into z (v) values (1), (2 / 0)
+insert into z (v) values (3) returning k
+insert into z values (1, 1), (default, 2)
+update z set v = nextval('m') where v = 1 returning v
+# After an order that an index has, only the rows that are given call it.
+create table o (a int primary key, b int)
+insert into o select g, 100 - g from generate_series(1, 50) g
+create sequence os
+select a, b, nextval('os') from o order by a limit 3
+select currval('os')
+select a, b, nextval('os') from o order by b limit 3
+select currval('os')
+select * from (select distinct b % 5 as c from o) s where c < 10 + nextval('os') order by 1
+select nextval('os')
+update o set b = nextval('os') where a < 4 returning a, b
+delete from o where a < 4 returning a, nextval('os')
+# A row that fails: the numbers of those after it in its batch are taken with its own.
+create table f (k int primary key, v int)
+create sequence fs
+insert into f select nextval('fs'), g from generate_series(1, 3) g
+insert into f select nextval('fs') % 5, g from generate_series(1, 9) g
+select nextval('fs')
+select setval('fs', 20)
+insert into f (k, v) values (nextval('fs'), nextval('fs')), (nextval('fs'), 1 / 1) returning v - k
+create table f2 (a int default nextval('fs'), b int default nextval('fs'), c serial, d serial)
+insert into f2 select from generate_series(1, 3) returning b - a, c, d
+insert into f2 (a) values (1), (2) returning a, c, d
+# A batch that runs out has taken the last ones.
+create sequence end3 maxvalue 3
+create table e3 (a int)
+insert into e3 select nextval('end3') from generate_series(1, 5)
+select currval('end3'), lastval()
+# A query that goes on after a definition calls the sequence as it is then.
+create sequence g
+select setval('g', 100)
+begin
+\parse one select nextval('g') from generate_series(1, 4)
+\bind p one []
+\execute p 1
+\flush
+\execute p 1
+\sync
+alter sequence g restart with 500
+\execute p 1
+\sync
+savepoint a
+alter sequence g restart with 1
+select nextval('g')
+rollback to a
+\execute p 1
+\sync
+select nextval('g')
+rollback
+select nextval('g')
+# Whoever waits for a definition of a sequence is seen to wait.
+create table d (a int primary key, b int)
+insert into d values (1, 1)
+create sequence ds
+select nextval('ds')
+begin
+@B begin
+@B update d set b = 2
+alter sequence ds restart with 10
+@B & select nextval('ds')
+update d set b = 3
+@B ?
+@B rollback
+rollback
+begin
+alter sequence ds restart with 10
+@B set lock_timeout = '20ms'
+@B select nextval('ds')
+@B select setval('ds', 7)
+@B reset lock_timeout
+@B & select setval('ds', 7)
+commit
+@B ?
+select nextval('ds')
+begin
+alter sequence ds maxvalue 20 restart with 1
+@B & select setval('ds', 50, false)
+commit
+@B ?
+select nextval('ds')

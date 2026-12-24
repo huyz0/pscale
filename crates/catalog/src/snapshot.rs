@@ -7,12 +7,15 @@ use pscale_exec::plan::TableRef;
 use pscale_sql::plan::table_ref;
 use pscale_sql::search::{Method, Metric, Options, SearchIndex};
 use pscale_sql::types::SqlType;
-use pscale_sql::{Catalog, CheckDef, ColumnDef, IndexDef, TableDef};
+use pscale_sql::{Catalog, CheckDef, ColumnDef, Identity, IndexDef, SequenceDef, TableDef};
 use pscale_store::Txn;
 
 use crate::database::is_private;
 use crate::relations::Indexes;
-use crate::stored::{At, CHECKS, COLUMNS, Cursor, INDEXES, PLACES, SEARCHES, TABLES, corrupt};
+use crate::sequence::read_sequence;
+use crate::stored::{
+    At, CHECKS, COLUMNS, Cursor, INDEXES, PLACES, SEARCHES, SEQUENCES, TABLES, corrupt,
+};
 use crate::{Database, Error};
 
 /// A table with what the planner need not know.
@@ -50,6 +53,13 @@ pub struct Snapshot {
     names: BTreeMap<String, BTreeMap<String, Arc<Table>>>,
     ids: BTreeMap<u32, Arc<Table>>,
     pub(crate) indexes: Indexes,
+    sequences: Arc<Sequences>,
+}
+
+#[derive(Debug, Default)]
+struct Sequences {
+    ids: BTreeMap<u32, Arc<SequenceDef>>,
+    names: BTreeMap<String, BTreeMap<String, u32>>,
 }
 
 impl Snapshot {
@@ -76,6 +86,21 @@ impl Snapshot {
     /// The table with this id.
     pub fn by_id(&self, id: u32) -> Option<&Arc<Table>> {
         self.ids.get(&id)
+    }
+
+    /// The sequence `name` in `schema`.
+    pub fn find_sequence(&self, schema: &str, name: &str) -> Option<&Arc<SequenceDef>> {
+        self.sequence_by_id(*self.sequences.names.get(schema)?.get(name)?)
+    }
+
+    /// The sequence with this id.
+    pub fn sequence_by_id(&self, id: u32) -> Option<&Arc<SequenceDef>> {
+        self.sequences.ids.get(&id)
+    }
+
+    /// Its sequences, by id.
+    pub fn sequences(&self) -> impl Iterator<Item = &Arc<SequenceDef>> {
+        self.sequences.ids.values()
     }
 
     /// The newest catalog, with what `txn` itself has defined. Its parts are read one after another,
@@ -128,6 +153,7 @@ impl Snapshot {
     pub(crate) fn hiding(&self, version: u64, hidden: impl Fn(u32, u32) -> bool) -> Snapshot {
         let mut out = Snapshot {
             version,
+            sequences: Arc::clone(&self.sequences),
             ..Snapshot::default()
         };
         for t in self.tables() {
@@ -179,10 +205,25 @@ impl Snapshot {
                 groups.insert(c.id()?, c.long()?);
             }
         }
+        let mut sequences = Sequences::default();
+        let mut identities = BTreeMap::new();
+        for row in SEQUENCES.all(txn, db, at, only).await?.iter() {
+            let s = read_sequence(row)?;
+            if let Some(o) = &s.owner
+                && let Some(always) = o.identity
+            {
+                let sequence = s.id;
+                identities.insert((o.table, o.column), Identity { always, sequence });
+            }
+            let names = sequences.names.entry(s.schema.clone()).or_default();
+            names.insert(s.name.clone(), s.id);
+            sequences.ids.insert(s.id, Arc::new(s));
+        }
         let mut columns: BTreeMap<u32, Vec<ColumnDef>> = BTreeMap::new();
         for row in COLUMNS.all(txn, db, at, only).await?.iter() {
             let mut c = Cursor::new(row);
-            let all = columns.entry(c.id()?).or_default();
+            let table = c.id()?;
+            let all = columns.entry(table).or_default();
             if usize::try_from(c.int()?) != Ok(all.len()) {
                 return Err(corrupt());
             }
@@ -191,6 +232,7 @@ impl Snapshot {
                 ty: SqlType::with_typmod(c.id()?, c.int()?),
                 not_null: c.flag()?,
                 default: c.text_or_null()?,
+                identity: identities.remove(&(table, all.len())),
                 stats: None,
             });
         }
@@ -232,6 +274,7 @@ impl Snapshot {
         }
         let mut out = Snapshot {
             version,
+            sequences: Arc::new(sequences),
             ..Snapshot::default()
         };
         for row in TABLES.all(txn, db, at, only).await?.iter() {
@@ -280,6 +323,7 @@ impl Snapshot {
             indexes.is_empty(),
             searches.is_empty(),
             checks.is_empty(),
+            identities.is_empty(),
         ];
         if left.contains(&false) {
             return Err(corrupt());
@@ -309,6 +353,10 @@ impl Catalog for Snapshot {
 
     fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>> {
         self.find(schema, name).map(|t| Arc::clone(&t.def))
+    }
+
+    fn sequence(&self, schema: &str, name: &str) -> Option<u32> {
+        self.find_sequence(schema, name).map(|s| s.id)
     }
 
     fn schema_exists(&self, schema: &str) -> bool {

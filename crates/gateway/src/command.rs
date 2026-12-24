@@ -119,9 +119,13 @@ impl Session {
             Utility::Begin { modes, .. } => notices.extend(self.block.begin(modes)?),
             Utility::Commit { chain } | Utility::Rollback { chain } => {
                 let commit = matches!(u, Utility::Commit { .. });
-                let end = self
-                    .block
-                    .end(commit, *chain, &mut self.gucs, self.calls.statement());
+                let end = self.block.end(
+                    commit,
+                    *chain,
+                    &self.db.data,
+                    &mut self.gucs,
+                    self.calls.statement(),
+                );
                 let (committed, notice) = end.await?;
                 if !committed {
                     tag = "ROLLBACK";
@@ -159,10 +163,16 @@ impl Session {
             Utility::DiscardAll => {
                 self.alone("DISCARD ALL")?;
                 self.gucs.reset_all();
+                self.block.lent.numbers.discard();
                 self.dropped = true;
             }
             Utility::DeallocateAll => self.dropped = true,
-            Utility::Discard(_) | Utility::CreateExtension => {}
+            Utility::Discard(what) => {
+                if *what == "DISCARD SEQUENCES" {
+                    self.block.lent.numbers.discard();
+                }
+            }
+            Utility::CreateExtension => {}
             Utility::CreateTable(c) => {
                 self.check_writable(tag)?;
                 if c.may_name_objects() {
@@ -173,10 +183,11 @@ impl Session {
                 let d = self.gucs.get();
                 let reads = (&d.style, Some(self.block.now()));
                 let path = &d.bind.search_path;
+                let own = &self.block.lent.numbers.own;
                 // A definition is rare, and its future would make every session larger.
-                let made = Box::pin(self.db.data.create_table(&txn, c, path, reads));
+                let made = Box::pin(self.db.data.create_table(&txn, c, path, reads, own));
                 let notice = self.stop.unless(pin!(made)).await?;
-                self.block.catalog.changed();
+                self.block.define();
                 self.tell(notice, notices);
             }
             Utility::CreateIndex(c) => {
@@ -191,27 +202,46 @@ impl Session {
                 let path = &d.bind.search_path;
                 let made = Box::pin(self.db.data.create_index(&txn, c, path, &d.style));
                 let notice = self.stop.unless(pin!(made)).await?;
-                self.block.catalog.changed();
+                self.block.define();
                 self.tell(notice, notices);
             }
-            Utility::DropTable(d) | Utility::DropIndex(d) => {
+            Utility::CreateSequence(_) | Utility::AlterSequence(_) => {
+                self.check_writable(tag)?;
+                let txn = self.define()?;
+                let path = &self.gucs.get().bind.search_path;
+                let (db, own) = (&self.db.data, &self.block.lent.numbers.own);
+                let made = Box::pin(async {
+                    match u {
+                        Utility::CreateSequence(c) => db.create_sequence(&txn, c, path, own).await,
+                        Utility::AlterSequence(a) => db.alter_sequence(&txn, a, path, own).await,
+                        _ => Ok(None),
+                    }
+                });
+                let notice = self.stop.unless(pin!(made)).await?;
+                self.block.define();
+                self.tell(notice, notices);
+            }
+            Utility::DropTable(d) | Utility::DropIndex(d) | Utility::DropSequence(d) => {
                 self.check_writable(tag)?;
                 self.not_built_in(&d.names, matches!(u, Utility::DropIndex(_)))
                     .await?;
                 let txn = self.define()?;
                 let path = &self.gucs.get().bind.search_path;
                 let mut all = Vec::new();
-                let db = &self.db.data;
+                let (db, own) = (&self.db.data, &self.block.lent.numbers.own);
                 let dropped = Box::pin(async {
                     match u {
                         Utility::DropIndex(_) => db.drop_index(&txn, d, path, &mut all).await,
-                        _ => db.drop_table(&txn, d, path, &mut all).await,
+                        Utility::DropSequence(_) => {
+                            db.drop_sequence(&txn, d, path, own, &mut all).await
+                        }
+                        _ => db.drop_table(&txn, d, path, own, &mut all).await,
                     }
                 });
                 let done = self.stop.unless(pin!(dropped)).await;
                 self.tell(all, notices);
                 done?;
-                self.block.catalog.changed();
+                self.block.define();
             }
             Utility::CreateDatabase {
                 name,
@@ -271,7 +301,11 @@ impl Session {
         notices.extend(all.into_iter().map(|n| {
             let mut code = [0; 5];
             code.copy_from_slice(n.code.as_bytes());
-            PgError::new(Severity::Notice, code, n.message)
+            let e = PgError::new(Severity::Notice, code, n.message);
+            match n.detail {
+                Some(d) => e.with_detail(d),
+                None => e,
+            }
         }));
     }
 

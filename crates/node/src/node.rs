@@ -83,7 +83,16 @@ async fn when_leading(gateway: Arc<Gateway>, id: GroupId, store: Store, name: St
 /// The runtime a node's sessions run on: parsing and planning recurse, so its threads have the
 /// stack that takes.
 pub fn runtime(threads: Option<usize>) -> io::Result<Runtime> {
+    runtime_of(threads, 0)
+}
+
+/// The same for so many `sessions`: each may have a thread wait for it in the middle of a query, as
+/// for a sequence that another changes, and what it waits for needs threads too.
+pub fn runtime_of(threads: Option<usize>, sessions: usize) -> io::Result<Runtime> {
+    /// Tokio's own number, for whatever else waits.
+    const OTHERS: usize = 512;
     let mut b = Builder::new_multi_thread();
+    b.max_blocking_threads(sessions.saturating_add(OTHERS));
     if let Some(n) = threads {
         b.worker_threads(n);
     }

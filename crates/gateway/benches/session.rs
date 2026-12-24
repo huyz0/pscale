@@ -31,9 +31,19 @@ static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 const ROWS: u64 = 10_000;
 
 /// Each statement's name, its text, and the allocations it may make.
-const STATEMENTS: [(&str, &str, usize); 5] = [
+const STATEMENTS: [(&str, &str, usize); 7] = [
     ("select_pk", "select v from t where id = $1", 34),
     ("insert", "insert into u values ($1, 1, 'some text')", 56),
+    (
+        "serial",
+        "insert into n (v, s) values ($1, 'some text')",
+        48,
+    ),
+    (
+        "nextval",
+        "select nextval('n_id_seq') where $1::int >= 0",
+        40,
+    ),
     ("update_pk", "update t set v = v + 1 where id = $1", 82),
     // Ten names of a user's table, and the look for each.
     (
@@ -134,6 +144,7 @@ impl Bench {
         for sql in [
             "create table t (id int primary key, v int, s text)",
             "create table u (id int primary key, v int, s text)",
+            "create table n (id serial primary key, v int, s text)",
             "create table d (i int)",
             "insert into d values (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)",
             "insert into t select a.i * 1000 + b.i * 100 + c.i * 10 + d.i, 0, 'some text'

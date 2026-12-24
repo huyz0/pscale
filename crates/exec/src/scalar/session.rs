@@ -50,6 +50,21 @@ pub trait Host: Send + Sync {
     /// How far the index is whose name has the parts `name`, in one word. It may wait for a file.
     fn index_status(&self, name: &[String]) -> Result<String>;
 
+    /// `nextval`, `n` times, of the sequence `id`.
+    fn next_numbers(&self, id: u32, n: usize) -> Result<Vec<i64>>;
+
+    /// The last number the session took from the sequence `id`, or from any.
+    fn last_number(&self, id: Option<u32>) -> Result<i64>;
+
+    /// `setval`; `called` says whether the number itself was given out.
+    fn set_number(&self, id: u32, value: i64, called: bool) -> Result<()>;
+
+    /// How far the sequence `id` is, as `SELECT` shows it: `last_value`, `log_cnt` and `is_called`.
+    fn number(&self, id: u32) -> Result<(i64, i64, bool)>;
+
+    /// The name of the sequence that column `column` of the table called `table` owns.
+    fn serial_sequence(&self, table: &str, column: &str) -> Result<Option<String>>;
+
     /// Waits for so long, unless the query is asked to stop.
     fn sleep(&self, time: Duration) -> Result<()>;
 }

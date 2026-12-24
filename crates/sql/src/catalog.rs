@@ -20,6 +20,8 @@ pub struct ColumnDef {
     pub not_null: bool,
     /// The `DEFAULT` expression as SQL text, bound when an `INSERT` needs it.
     pub default: Option<String>,
+    /// If it is an identity column, its sequence.
+    pub identity: Option<Identity>,
     /// Statistics, if collected.
     pub stats: Option<ColumnStats>,
 }
@@ -30,6 +32,15 @@ impl ColumnDef {
     pub fn is_hidden(&self) -> bool {
         self.name.is_empty()
     }
+}
+
+/// What an identity column takes its numbers from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Identity {
+    /// `GENERATED ALWAYS`, not `BY DEFAULT`.
+    pub always: bool,
+    /// The id of its sequence.
+    pub sequence: u32,
 }
 
 /// Per-column statistics in Postgres's terms (`pg_statistic`).
@@ -116,6 +127,10 @@ pub trait Catalog {
     fn table(&self, schema: &str, name: &str) -> Option<Arc<TableDef>>;
     /// The view `name` in `schema`, where a table and a view never share a name.
     fn view(&self, _schema: &str, _name: &str) -> Option<Arc<ViewDef>> {
+        None
+    }
+    /// The id of the sequence `name` in `schema`.
+    fn sequence(&self, _schema: &str, _name: &str) -> Option<u32> {
         None
     }
     /// Whether `schema` exists.
@@ -220,6 +235,7 @@ mod tests {
                 ty: SqlType::new(INT4),
                 not_null: true,
                 default: None,
+                identity: None,
                 stats: None,
             }],
             primary_key: Some(vec![0]),

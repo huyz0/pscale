@@ -13,7 +13,7 @@ use pscale_catalog::schema_known;
 use pscale_exec::scalar::session::{Host, Identity};
 use pscale_exec::{ExecError, Result, SqlState};
 use pscale_sql::SqlError;
-use pscale_store::blocking;
+use pscale_store::{Txn, blocking};
 use tokio::runtime::Handle;
 
 use crate::block::Modes;
@@ -21,6 +21,7 @@ use crate::command::{is_mode, shown};
 use crate::error::Failure;
 use crate::guc::Gucs;
 use crate::search;
+use crate::sequences::Numbers;
 use crate::service::Open;
 use crate::session::Session;
 use crate::stop::Stop;
@@ -32,8 +33,11 @@ const SLEEPERS: usize = 256;
 #[derive(Default)]
 pub(crate) struct Lent {
     state: Mutex<Option<(Gucs, Modes)>>,
+    /// The transaction that the query runs in.
+    txn: Mutex<Weak<Txn>>,
     /// Whether a query set one since.
     changed: AtomicBool,
+    pub(crate) numbers: Numbers,
 }
 
 impl Lent {
@@ -44,6 +48,19 @@ impl Lent {
             Some((lent, m)) if lent.is_same(gucs) => *m = modes,
             state => *state = Some((gucs.clone(), modes)),
         }
+    }
+
+    fn lend_txn(&self, txn: Option<&Arc<Txn>>) {
+        let mut lent = self.txn.lock().unwrap_or_else(PoisonError::into_inner);
+        match txn {
+            Some(txn) if std::ptr::eq(lent.as_ptr(), Arc::as_ptr(txn)) => {}
+            txn => *lent = txn.map(Arc::downgrade).unwrap_or_default(),
+        }
+    }
+
+    pub(crate) fn txn(&self) -> Option<Arc<Txn>> {
+        let lent = self.txn.lock().unwrap_or_else(PoisonError::into_inner);
+        lent.upgrade()
     }
 
     /// After it ran: whether it set any, which `gucs` then has too.
@@ -59,7 +76,7 @@ impl Lent {
         true
     }
 
-    fn with<T>(&self, f: impl FnOnce(&mut Gucs, Modes) -> Result<T>) -> Result<T> {
+    pub(crate) fn with<T>(&self, f: impl FnOnce(&mut Gucs, Modes) -> Result<T>) -> Result<T> {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         match &mut *state {
             Some((gucs, modes)) => f(gucs, *modes),
@@ -71,13 +88,14 @@ impl Lent {
 impl Session {
     /// Before a query runs a step, which may read the settings and set them.
     pub(crate) fn lend(&self) {
-        self.lent.lend(&self.gucs, *self.block.modes());
+        self.block.lent.lend(&self.gucs, *self.block.modes());
+        self.block.lent.lend_txn(self.block.begun());
     }
 
     /// After a step went well: the settings are what it made of them. What one that failed set
     /// is undone with its transaction.
     pub(crate) fn take_back(&mut self) {
-        if self.lent.take_back(&mut self.gucs)
+        if self.block.lent.take_back(&mut self.gucs)
             && let Some(t) = self.block.begun()
         {
             t.set_limits(self.gucs.get().limits);
@@ -165,6 +183,26 @@ impl Host for Caller {
         }
     }
 
+    fn next_numbers(&self, id: u32, n: usize) -> Result<Vec<i64>> {
+        self.next(id, n)
+    }
+
+    fn last_number(&self, id: Option<u32>) -> Result<i64> {
+        self.last(id)
+    }
+
+    fn set_number(&self, id: u32, value: i64, called: bool) -> Result<()> {
+        self.set_last(id, value, called)
+    }
+
+    fn number(&self, id: u32) -> Result<(i64, i64, bool)> {
+        self.state(id)
+    }
+
+    fn serial_sequence(&self, table: &str, column: &str) -> Result<Option<String>> {
+        self.serial(table, column)
+    }
+
     fn sleep(&self, time: Duration) -> Result<()> {
         self.stop.interrupt.check()?;
         if time.is_zero() {
@@ -194,11 +232,11 @@ impl Caller {
 
 /// An error of the settings as the executor's.
 pub(crate) fn exec_error(e: SqlError) -> ExecError {
+    const OTHERS: [&str; 6] = ["42704", "55P02", "42602", "2200H", "42P01", "42703"];
+    let other = { OTHERS.iter() }.find(|c| c.as_bytes() == e.code.0);
     let state = match &e.code.0 {
+        _ if let Some(other) = other => SqlState::Source(other),
         b"22023" => SqlState::InvalidParameterValue,
-        b"42704" => SqlState::Source("42704"),
-        b"55P02" => SqlState::Source("55P02"),
-        b"42602" => SqlState::Source("42602"),
         b"53200" => SqlState::OutOfMemory,
         b"0A000" => SqlState::FeatureNotSupported,
         _ => SqlState::InternalError,

@@ -81,7 +81,9 @@ fn functions_match_recorded_postgres() {
     ];
     let session = |f: &Func| {
         let name = f.name();
-        f.is_volatile() || asks.contains(&name) || who.contains(&name) || asks_catalog(*f)
+        // What is there to be named is the server's to know.
+        let objects = asks_catalog(*f) || name == "pg_get_serial_sequence";
+        f.is_volatile() || asks.contains(&name) || who.contains(&name) || objects
     };
     let here = |f: &Func| !session(f) && (f.is_strict() || f.name() == "quote_nullable");
     let whole = ["jsonb_pretty", "jsonb_contains", "jsonb_contained"];

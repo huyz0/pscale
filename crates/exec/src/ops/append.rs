@@ -53,6 +53,10 @@ impl Operator for Append {
         self.inputs.iter_mut().for_each(|i| i.expect(rows));
     }
 
+    fn all(&mut self) {
+        self.inputs.iter_mut().for_each(|i| i.all());
+    }
+
     fn bound(&mut self, rows: u64) {
         self.inputs.iter_mut().for_each(|i| i.bound(rows));
     }

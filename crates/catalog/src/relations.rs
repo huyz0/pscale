@@ -6,6 +6,58 @@ use std::sync::{Arc, OnceLock};
 
 use crate::snapshot::{Snapshot, Table};
 
+/// What a relation is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Table,
+    Index,
+    Sequence,
+}
+
+impl Kind {
+    /// What a command says that needs another kind.
+    pub fn unfit(self) -> &'static str {
+        match self {
+            Kind::Table => "This operation is not supported for tables.",
+            Kind::Index => "This operation is not supported for indexes.",
+            Kind::Sequence => "This operation is not supported for sequences.",
+        }
+    }
+
+    /// What a `DROP` of another kind advises.
+    pub fn to_drop(self) -> &'static str {
+        match self {
+            Kind::Table => "Use DROP TABLE to remove a table.",
+            Kind::Index => "Use DROP INDEX to remove an index.",
+            Kind::Sequence => "Use DROP SEQUENCE to remove a sequence.",
+        }
+    }
+}
+
+/// A relation found by its name.
+pub(crate) struct Relation {
+    pub schema: String,
+    pub id: u32,
+    /// Its table, which is itself if it is one. Zero for a sequence.
+    pub table: u32,
+    /// The group that the table is in.
+    pub group: u64,
+}
+
+impl Relation {
+    pub fn kind(&self) -> Kind {
+        match self.table {
+            0 => Kind::Sequence,
+            t if t == self.id => Kind::Table,
+            _ => Kind::Index,
+        }
+    }
+
+    pub fn is_table(&self) -> bool {
+        self.kind() == Kind::Table
+    }
+}
+
 /// A schema and a name in it.
 type Place<'a> = (&'a str, &'a str);
 
@@ -43,10 +95,11 @@ impl Snapshot {
         self.indexes.0.get_or_init(|| Made::of(self))
     }
 
-    /// The table, index or key that is called `name` in `schema`.
+    /// The table, sequence, index or key that is called `name` in `schema`.
     pub fn relation(&self, schema: &str, name: &str) -> Option<u32> {
         let table = self.find(schema, name).map(|t| t.def.id);
-        table.or_else(|| self.indexes().ids.get(schema)?.get(name).copied())
+        let found = table.or_else(|| self.find_sequence(schema, name).map(|s| s.id));
+        found.or_else(|| self.indexes().ids.get(schema)?.get(name).copied())
     }
 
     /// The table `id`, or the one that the index or key `id` is of.
@@ -55,10 +108,13 @@ impl Snapshot {
         own.or_else(|| self.by_id(self.indexes().names.get(&id)?.0))
     }
 
-    /// The schema and the name of the table, index or key `id`.
+    /// The schema and the name of the table, sequence, index or key `id`.
     pub fn relation_name(&self, id: u32) -> Option<Place<'_>> {
         if let Some(t) = self.by_id(id) {
             return Some((&t.def.schema, &t.def.name));
+        }
+        if let Some(s) = self.sequence_by_id(id) {
+            return Some((&s.schema, &s.name));
         }
         let (table, name) = self.indexes().names.get(&id)?;
         Some((&self.by_id(*table)?.def.schema, name))

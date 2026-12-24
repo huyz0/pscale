@@ -64,6 +64,51 @@ fn the_next_leader_serves_what_the_last_acknowledged() {
     assert_eq!(numbers(&mut c, "select a from u"), [5]);
 }
 
+/// The numbers a leader had in memory are lost with it, and nobody gets one twice: also when the first
+/// leads again, and after a change that the second made.
+#[test]
+fn no_leader_gives_a_number_again() {
+    let mut nodes = Nodes::new("numbers", 3);
+    (1..=3).for_each(|n| nodes.start(n));
+    let (first, mut c) = nodes.login();
+    c.query("create sequence s");
+    c.query("create table t (a serial primary key, b int)");
+    let ten = "select nextval('s') from generate_series(1, 10)";
+    let mut all = numbers(&mut c, ten);
+    c.query("insert into t (b) values (1), (2), (3)");
+    // One that is rolled back takes them all the same.
+    c.query("begin");
+    let answer = c.query("select nextval('s')");
+    assert_eq!(answer[1..3], ["row 11", "done SELECT 1"]);
+    all.push(11);
+    drop(c);
+    nodes.stop(first);
+
+    let (second, mut c) = nodes.login();
+    assert_ne!(first, second);
+    all.extend(numbers(&mut c, ten));
+    assert_eq!(
+        numbers(&mut c, "insert into t (b) values (4) returning b"),
+        [4]
+    );
+    assert_eq!(numbers(&mut c, "select count(distinct a) from t"), [4]);
+    // The stretch that the log had: no more than 32 are left out.
+    assert!(all.is_sorted_by(|a, b| a < b) && all.len() == 21, "{all:?}");
+    assert!(all[20] <= 11 + 32 + 10, "{all:?}");
+    assert_eq!(numbers(&mut c, "select setval('s', 1000)"), [1000]);
+    c.query("alter sequence t_a_seq restart with 500");
+    nodes.start(first);
+    drop(c);
+    nodes.stop(second);
+
+    let (_, mut c) = nodes.login();
+    assert_eq!(numbers(&mut c, "select nextval('s')"), [1001]);
+    assert_eq!(
+        numbers(&mut c, "insert into t (b) values (5) returning a"),
+        [500]
+    );
+}
+
 #[test]
 fn the_next_leader_reads_the_files_too() {
     let mut nodes = Nodes::new("three-files", 3);

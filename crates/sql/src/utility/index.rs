@@ -31,10 +31,10 @@ pub struct CreateIndex {
     pub using: Option<Box<Using>>,
 }
 
-/// `DROP TABLE` or `DROP INDEX`.
+/// `DROP TABLE`, `DROP INDEX` or `DROP SEQUENCE`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Drop {
-    /// The tables or indexes.
+    /// The tables, indexes or sequences.
     pub names: Vec<TableName>,
     /// `IF EXISTS`.
     pub if_exists: bool,
@@ -156,6 +156,7 @@ pub fn key_type(ty: Oid) -> SqlResult<()> {
 pub(super) fn drop(d: &DropStmt) -> SqlResult<Utility> {
     let command = match ObjectType::try_from(d.remove_type) {
         Ok(ObjectType::ObjectTable) => Utility::DropTable,
+        Ok(ObjectType::ObjectSequence) => Utility::DropSequence,
         Ok(ObjectType::ObjectIndex) if !d.concurrent => Utility::DropIndex,
         Ok(ObjectType::ObjectIndex) => {
             return Err(SqlError::unsupported("DROP INDEX CONCURRENTLY"));

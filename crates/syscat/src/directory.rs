@@ -51,18 +51,16 @@ impl Directory {
         }
     }
 
+    /// The catalog that the statement sees.
+    pub fn seen(&self) -> Option<Arc<Snapshot>> {
+        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.clone()
+    }
+
     /// The transaction is over, and nothing more is read or printed for it.
     pub fn forget(&self) {
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         *seen = None;
-    }
-
-    /// The catalog that the statement which runs sees.
-    pub(crate) fn seen(&self) -> Option<Arc<Snapshot>> {
-        self.seen
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
     }
 
     /// The first relation `name` in `schemas`.

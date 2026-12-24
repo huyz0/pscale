@@ -49,6 +49,7 @@ fn define(id: u32, t: &tables::Table) -> (TableDef, TableRef) {
                 ty: SqlType::new(ty.oid()),
                 not_null: i == 0,
                 default: None,
+                identity: None,
                 stats: None,
             })
             .collect(),

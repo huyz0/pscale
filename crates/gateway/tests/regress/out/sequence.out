@@ -1,0 +1,1002 @@
+> 0 CREATE SEQUENCE sequence_testx INCREMENT BY 0
+error | S ERROR | C 22023 | M INCREMENT must not be zero
+ready I
+> 1 CREATE SEQUENCE sequence_testx INCREMENT BY -1 MINVALUE 20
+error | S ERROR | C 22023 | M MINVALUE (20) must be less than MAXVALUE (-1)
+ready I
+> 2 CREATE SEQUENCE sequence_testx INCREMENT BY 1 MAXVALUE -20
+error | S ERROR | C 22023 | M MINVALUE (1) must be less than MAXVALUE (-20)
+ready I
+> 3 CREATE SEQUENCE sequence_testx INCREMENT BY -1 START 10
+error | S ERROR | C 22023 | M START value (10) cannot be greater than MAXVALUE (-1)
+ready I
+> 4 CREATE SEQUENCE sequence_testx INCREMENT BY 1 START -10
+error | S ERROR | C 22023 | M START value (-10) cannot be less than MINVALUE (1)
+ready I
+> 5 CREATE SEQUENCE sequence_testx CACHE 0
+error | S ERROR | C 22023 | M CACHE (0) must be greater than zero
+ready I
+> 6 CREATE SEQUENCE sequence_testx OWNED BY nobody
+error | S ERROR | C 42601 | M invalid OWNED BY option | H Specify OWNED BY table.column or OWNED BY NONE.
+ready I
+> 7 CREATE SEQUENCE sequence_testx OWNED BY pg_class_oid_index.oid
+error | S ERROR | C 42809 | M sequence cannot be owned by relation "pg_class_oid_index" | D This operation is not supported for indexes.
+ready I
+> 8 CREATE SEQUENCE sequence_testx OWNED BY pg_class.relname
+error | S ERROR | C 55000 | M sequence must be in same schema as table it is linked to
+ready I
+> 9 CREATE TABLE sequence_test_table (a int)
+done CREATE TABLE
+ready I
+> 10 CREATE SEQUENCE sequence_testx OWNED BY sequence_test_table.b
+error | S ERROR | C 42703 | M column "b" of relation "sequence_test_table" does not exist
+ready I
+> 11 DROP TABLE sequence_test_table
+done DROP TABLE
+ready I
+> 12 CREATE SEQUENCE sequence_test5 AS integer
+done CREATE SEQUENCE
+ready I
+> 13 CREATE SEQUENCE sequence_test6 AS smallint
+done CREATE SEQUENCE
+ready I
+> 14 CREATE SEQUENCE sequence_test7 AS bigint
+done CREATE SEQUENCE
+ready I
+> 15 CREATE SEQUENCE sequence_test8 AS integer MAXVALUE 100000
+done CREATE SEQUENCE
+ready I
+> 16 CREATE SEQUENCE sequence_test9 AS integer INCREMENT BY -1
+done CREATE SEQUENCE
+ready I
+> 17 CREATE SEQUENCE sequence_test10 AS integer MINVALUE -100000 START 1
+done CREATE SEQUENCE
+ready I
+> 18 CREATE SEQUENCE sequence_test11 AS smallint
+done CREATE SEQUENCE
+ready I
+> 19 CREATE SEQUENCE sequence_test12 AS smallint INCREMENT -1
+done CREATE SEQUENCE
+ready I
+> 20 CREATE SEQUENCE sequence_test13 AS smallint MINVALUE -32768
+done CREATE SEQUENCE
+ready I
+> 21 CREATE SEQUENCE sequence_test14 AS smallint MAXVALUE 32767 INCREMENT -1
+done CREATE SEQUENCE
+ready I
+> 22 CREATE SEQUENCE sequence_testx AS text
+error | S ERROR | C 22023 | M sequence type must be smallint, integer, or bigint
+ready I
+> 23 CREATE SEQUENCE sequence_testx AS nosuchtype
+error | S ERROR | C 42704 | M type "nosuchtype" does not exist | P 35
+ready I
+> 24 CREATE SEQUENCE sequence_testx AS smallint MAXVALUE 100000
+error | S ERROR | C 22023 | M MAXVALUE (100000) is out of range for sequence data type smallint
+ready I
+> 25 CREATE SEQUENCE sequence_testx AS smallint MINVALUE -100000
+error | S ERROR | C 22023 | M MINVALUE (-100000) is out of range for sequence data type smallint
+ready I
+> 26 ALTER SEQUENCE sequence_test5 AS smallint
+done ALTER SEQUENCE
+ready I
+> 27 ALTER SEQUENCE sequence_test8 AS smallint
+error | S ERROR | C 22023 | M MAXVALUE (100000) is out of range for sequence data type smallint
+ready I
+> 28 ALTER SEQUENCE sequence_test8 AS smallint MAXVALUE 20000
+done ALTER SEQUENCE
+ready I
+> 29 ALTER SEQUENCE sequence_test9 AS smallint
+done ALTER SEQUENCE
+ready I
+> 30 ALTER SEQUENCE sequence_test10 AS smallint
+error | S ERROR | C 22023 | M MINVALUE (-100000) is out of range for sequence data type smallint
+ready I
+> 31 ALTER SEQUENCE sequence_test10 AS smallint MINVALUE -20000
+done ALTER SEQUENCE
+ready I
+> 32 ALTER SEQUENCE sequence_test11 AS int
+done ALTER SEQUENCE
+ready I
+> 33 ALTER SEQUENCE sequence_test12 AS int
+done ALTER SEQUENCE
+ready I
+> 34 ALTER SEQUENCE sequence_test13 AS int
+done ALTER SEQUENCE
+ready I
+> 35 ALTER SEQUENCE sequence_test14 AS int
+done ALTER SEQUENCE
+ready I
+> 36 CREATE TABLE serialTest1 (f1 text, f2 serial)
+done CREATE TABLE
+ready I
+> 37 INSERT INTO serialTest1 VALUES ('foo')
+done INSERT 0 1
+ready I
+> 38 INSERT INTO serialTest1 VALUES ('bar')
+done INSERT 0 1
+ready I
+> 39 INSERT INTO serialTest1 VALUES ('force', 100)
+done INSERT 0 1
+ready I
+> 40 INSERT INTO serialTest1 VALUES ('wrong', NULL)
+error | S ERROR | C 23502 | M null value in column "f2" of relation "serialtest1" violates not-null constraint | D Failing row contains (wrong, null). | s public | t serialtest1 | c f2
+ready I
+> 41 SELECT * FROM serialTest1
+columns f1:25:-1:-1:0 f2:23:4:-1:0
+row bar | 2
+row foo | 1
+row force | 100
+done SELECT 3
+ready I
+> 42 SELECT pg_get_serial_sequence('serialTest1', 'f2')
+columns pg_get_serial_sequence:25:-1:-1:0
+row public.serialtest1_f2_seq
+done SELECT 1
+ready I
+> 43 CREATE TABLE serialTest2 (f1 text, f2 serial, f3 smallserial, f4 serial2,
+done CREATE TABLE
+ready I
+> 44 INSERT INTO serialTest2 (f1)
+done INSERT 0 1
+ready I
+> 45 INSERT INTO serialTest2 (f1, f2, f3, f4, f5, f6)
+done INSERT 0 2
+ready I
+> 46 INSERT INTO serialTest2 (f1, f3)
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 47 INSERT INTO serialTest2 (f1, f4)
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 48 INSERT INTO serialTest2 (f1, f3)
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 49 INSERT INTO serialTest2 (f1, f4)
+error | S ERROR | C 22003 | M smallint out of range
+ready I
+> 50 INSERT INTO serialTest2 (f1, f5)
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 51 INSERT INTO serialTest2 (f1, f6)
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 52 INSERT INTO serialTest2 (f1, f5)
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 53 INSERT INTO serialTest2 (f1, f6)
+error | S ERROR | C 22003 | M bigint out of range
+ready I
+> 54 SELECT * FROM serialTest2 ORDER BY f2 ASC
+columns f1:25:-1:-1:0 f2:23:4:-1:0 f3:21:2:-1:0 f4:21:2:-1:0 f5:20:8:-1:0 f6:20:8:-1:0
+row test_min_vals | -2147483648 | -32768 | -32768 | -9223372036854775808 | -9223372036854775808
+row test_defaults | 1 | 1 | 1 | 1 | 1
+row test_max_vals | 2147483647 | 32767 | 32767 | 9223372036854775807 | 9223372036854775807
+done SELECT 3
+ready I
+> 55 SELECT nextval('serialTest2_f2_seq')
+columns nextval:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 56 SELECT nextval('serialTest2_f3_seq')
+columns nextval:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 57 SELECT nextval('serialTest2_f4_seq')
+columns nextval:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 58 SELECT nextval('serialTest2_f5_seq')
+columns nextval:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 59 SELECT nextval('serialTest2_f6_seq')
+columns nextval:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 60 CREATE SEQUENCE sequence_test
+done CREATE SEQUENCE
+ready I
+> 61 CREATE SEQUENCE IF NOT EXISTS sequence_test
+notice | S NOTICE | C 42P07 | M relation "sequence_test" already exists, skipping
+done CREATE SEQUENCE
+ready I
+> 62 SELECT nextval('sequence_test'::text)
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 63 SELECT nextval('sequence_test'::regclass)
+columns nextval:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 64 SELECT currval('sequence_test'::text)
+columns currval:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 65 SELECT currval('sequence_test'::regclass)
+columns currval:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 66 SELECT setval('sequence_test'::text, 32)
+columns setval:20:8:-1:0
+row 32
+done SELECT 1
+ready I
+> 67 SELECT nextval('sequence_test'::regclass)
+columns nextval:20:8:-1:0
+row 33
+done SELECT 1
+ready I
+> 68 SELECT setval('sequence_test'::text, 99, false)
+columns setval:20:8:-1:0
+row 99
+done SELECT 1
+ready I
+> 69 SELECT nextval('sequence_test'::regclass)
+columns nextval:20:8:-1:0
+row 99
+done SELECT 1
+ready I
+> 70 SELECT setval('sequence_test'::regclass, 32)
+columns setval:20:8:-1:0
+row 32
+done SELECT 1
+ready I
+> 71 SELECT nextval('sequence_test'::text)
+columns nextval:20:8:-1:0
+row 33
+done SELECT 1
+ready I
+> 72 SELECT setval('sequence_test'::regclass, 99, false)
+columns setval:20:8:-1:0
+row 99
+done SELECT 1
+ready I
+> 73 SELECT nextval('sequence_test'::text)
+columns nextval:20:8:-1:0
+row 99
+done SELECT 1
+ready I
+> 74 DISCARD SEQUENCES
+done DISCARD SEQUENCES
+ready I
+> 75 SELECT currval('sequence_test'::regclass)
+columns currval:20:8:-1:0
+error | S ERROR | C 55000 | M currval of sequence "sequence_test" is not yet defined in this session
+ready I
+> 76 DROP SEQUENCE sequence_test
+done DROP SEQUENCE
+ready I
+> 77 CREATE SEQUENCE foo_seq
+done CREATE SEQUENCE
+ready I
+> 78 ALTER TABLE foo_seq RENAME TO foo_seq_new
+done ALTER TABLE
+ready I
+> 79 SELECT * FROM foo_seq_new
+columns last_value:20:8:-1:0 log_cnt:20:8:-1:0 is_called:16:1:-1:0
+row 1 | 0 | f
+done SELECT 1
+ready I
+> 80 SELECT nextval('foo_seq_new')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 81 SELECT nextval('foo_seq_new')
+columns nextval:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 82 SELECT last_value, log_cnt IN (31, 32) AS log_cnt_ok, is_called FROM foo_seq_new
+columns last_value:20:8:-1:0 log_cnt_ok:16:1:-1:0 is_called:16:1:-1:0
+row 2 | t | t
+done SELECT 1
+ready I
+> 83 DROP SEQUENCE foo_seq_new
+done DROP SEQUENCE
+ready I
+> 84 ALTER TABLE serialtest1_f2_seq RENAME TO serialtest1_f2_foo
+done ALTER TABLE
+ready I
+> 85 INSERT INTO serialTest1 VALUES ('more')
+done INSERT 0 1
+ready I
+> 86 SELECT * FROM serialTest1
+columns f1:25:-1:-1:0 f2:23:4:-1:0
+row bar | 2
+row foo | 1
+row force | 100
+row more | 3
+done SELECT 4
+ready I
+> 87 CREATE TEMP SEQUENCE myseq2
+done CREATE SEQUENCE
+ready I
+> 88 CREATE TEMP SEQUENCE myseq3
+done CREATE SEQUENCE
+ready I
+> 89 CREATE TEMP TABLE t1 (
+done CREATE TABLE
+ready I
+> 90 DROP SEQUENCE t1_f1_seq
+error | S ERROR | C 2BP01 | M cannot drop sequence t1_f1_seq because other objects depend on it | D default value for column f1 of table t1 depends on sequence t1_f1_seq | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 91 DROP SEQUENCE myseq2
+error | S ERROR | C 2BP01 | M cannot drop sequence myseq2 because other objects depend on it | D default value for column f2 of table t1 depends on sequence myseq2 | H Use DROP ... CASCADE to drop the dependent objects too.
+ready I
+> 92 DROP SEQUENCE myseq3
+done DROP SEQUENCE
+ready I
+> 93 DROP TABLE t1
+done DROP TABLE
+ready I
+> 94 DROP SEQUENCE t1_f1_seq
+error | S ERROR | C 42P01 | M sequence "t1_f1_seq" does not exist
+ready I
+> 95 DROP SEQUENCE myseq2
+done DROP SEQUENCE
+ready I
+> 96 ALTER SEQUENCE IF EXISTS sequence_test2 RESTART WITH 24
+notice | S NOTICE | C 00000 | M relation "sequence_test2" does not exist, skipping
+done ALTER SEQUENCE
+ready I
+> 97 ALTER SEQUENCE serialTest1 CYCLE
+error | S ERROR | C 42809 | M cannot open relation "serialtest1" | D This operation is not supported for tables.
+ready I
+> 98 CREATE SEQUENCE sequence_test2 START WITH 32
+done CREATE SEQUENCE
+ready I
+> 99 CREATE SEQUENCE sequence_test4 INCREMENT BY -1
+done CREATE SEQUENCE
+ready I
+> 100 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row 32
+done SELECT 1
+ready I
+> 101 SELECT nextval('sequence_test4')
+columns nextval:20:8:-1:0
+row -1
+done SELECT 1
+ready I
+> 102 ALTER SEQUENCE sequence_test2 RESTART
+done ALTER SEQUENCE
+ready I
+> 103 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row 32
+done SELECT 1
+ready I
+> 104 ALTER SEQUENCE sequence_test2 RESTART WITH 0
+error | S ERROR | C 22023 | M RESTART value (0) cannot be less than MINVALUE (1)
+ready I
+> 105 ALTER SEQUENCE sequence_test4 RESTART WITH 40
+error | S ERROR | C 22023 | M RESTART value (40) cannot be greater than MAXVALUE (-1)
+ready I
+> 106 ALTER SEQUENCE sequence_test2 RESTART WITH 24
+done ALTER SEQUENCE
+ready I
+> 107 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row 24
+done SELECT 1
+ready I
+> 108 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row 28
+done SELECT 1
+ready I
+> 109 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row 32
+done SELECT 1
+ready I
+> 110 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row 36
+done SELECT 1
+ready I
+> 111 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row 5
+done SELECT 1
+ready I
+> 112 ALTER SEQUENCE sequence_test2 RESTART WITH 24
+done ALTER SEQUENCE
+ready I
+> 113 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row 24
+done SELECT 1
+ready I
+> 114 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row 28
+done SELECT 1
+ready I
+> 115 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row 32
+done SELECT 1
+ready I
+> 116 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row 36
+done SELECT 1
+ready I
+> 117 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+error | S ERROR | C 2200H | M nextval: reached maximum value of sequence "sequence_test2" (36)
+ready I
+> 118 ALTER SEQUENCE sequence_test2 RESTART WITH -24 START WITH -24
+done ALTER SEQUENCE
+ready I
+> 119 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row -24
+done SELECT 1
+ready I
+> 120 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row -28
+done SELECT 1
+ready I
+> 121 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row -32
+done SELECT 1
+ready I
+> 122 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row -36
+done SELECT 1
+ready I
+> 123 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row -5
+done SELECT 1
+ready I
+> 124 ALTER SEQUENCE sequence_test2 RESTART WITH -24
+done ALTER SEQUENCE
+ready I
+> 125 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row -24
+done SELECT 1
+ready I
+> 126 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row -28
+done SELECT 1
+ready I
+> 127 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row -32
+done SELECT 1
+ready I
+> 128 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+row -36
+done SELECT 1
+ready I
+> 129 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+error | S ERROR | C 2200H | M nextval: reached minimum value of sequence "sequence_test2" (-36)
+ready I
+> 130 ALTER SEQUENCE IF EXISTS sequence_test2 RESTART WITH 32 START WITH 32
+done ALTER SEQUENCE
+ready I
+> 131 SELECT setval('sequence_test2', -100)
+columns setval:20:8:-1:0
+error | S ERROR | C 22003 | M setval: value -100 is out of bounds for sequence "sequence_test2" (5..36)
+ready I
+> 132 SELECT setval('sequence_test2', 100)
+columns setval:20:8:-1:0
+error | S ERROR | C 22003 | M setval: value 100 is out of bounds for sequence "sequence_test2" (5..36)
+ready I
+> 133 SELECT setval('sequence_test2', 5)
+columns setval:20:8:-1:0
+row 5
+done SELECT 1
+ready I
+> 134 CREATE SEQUENCE sequence_test3
+done CREATE SEQUENCE
+ready I
+> 135 SELECT * FROM information_schema.sequences
+columns sequence_catalog:19:64:-1:0 sequence_schema:19:64:-1:0 sequence_name:19:64:-1:0 data_type:1043:-1:-1:0 numeric_precision:23:4:-1:0 numeric_precision_radix:23:4:-1:0 numeric_scale:23:4:-1:0 start_value:1043:-1:-1:0 minimum_value:1043:-1:-1:0 maximum_value:1043:-1:-1:0 increment:1043:-1:-1:0 cycle_option:1043:-1:7:0
+row o | public | sequence_test10 | smallint | 16 | 2 | 0 | 1 | -20000 | 32767 | 1 | NO
+row o | public | sequence_test11 | integer | 32 | 2 | 0 | 1 | 1 | 2147483647 | 1 | NO
+row o | public | sequence_test12 | integer | 32 | 2 | 0 | -1 | -2147483648 | -1 | -1 | NO
+row o | public | sequence_test13 | integer | 32 | 2 | 0 | -32768 | -2147483648 | 2147483647 | 1 | NO
+row o | public | sequence_test14 | integer | 32 | 2 | 0 | 32767 | -2147483648 | 2147483647 | -1 | NO
+row o | public | sequence_test2 | bigint | 64 | 2 | 0 | 32 | 5 | 36 | 4 | YES
+row o | public | sequence_test3 | bigint | 64 | 2 | 0 | 1 | 1 | 9223372036854775807 | 1 | NO
+row o | public | sequence_test4 | bigint | 64 | 2 | 0 | -1 | -9223372036854775808 | -1 | -1 | NO
+row o | public | sequence_test5 | smallint | 16 | 2 | 0 | 1 | 1 | 32767 | 1 | NO
+row o | public | sequence_test6 | smallint | 16 | 2 | 0 | 1 | 1 | 32767 | 1 | NO
+row o | public | sequence_test7 | bigint | 64 | 2 | 0 | 1 | 1 | 9223372036854775807 | 1 | NO
+row o | public | sequence_test8 | smallint | 16 | 2 | 0 | 1 | 1 | 20000 | 1 | NO
+row o | public | sequence_test9 | smallint | 16 | 2 | 0 | -1 | -32768 | -1 | -1 | NO
+row o | public | serialtest1_f2_foo | integer | 32 | 2 | 0 | 1 | 1 | 2147483647 | 1 | NO
+row o | public | serialtest2_f2_seq | integer | 32 | 2 | 0 | 1 | 1 | 2147483647 | 1 | NO
+row o | public | serialtest2_f3_seq | smallint | 16 | 2 | 0 | 1 | 1 | 32767 | 1 | NO
+row o | public | serialtest2_f4_seq | smallint | 16 | 2 | 0 | 1 | 1 | 32767 | 1 | NO
+row o | public | serialtest2_f5_seq | bigint | 64 | 2 | 0 | 1 | 1 | 9223372036854775807 | 1 | NO
+row o | public | serialtest2_f6_seq | bigint | 64 | 2 | 0 | 1 | 1 | 9223372036854775807 | 1 | NO
+done SELECT 19
+ready I
+> 136 SELECT schemaname, sequencename, start_value, min_value, max_value, increment_by, cycle, cache_size, last_value
+columns schemaname:19:64:-1:0 sequencename:19:64:-1:0 start_value:20:8:-1:0 min_value:20:8:-1:0 max_value:20:8:-1:0 increment_by:20:8:-1:0 cycle:16:1:-1:0 cache_size:20:8:-1:0 last_value:20:8:-1:0
+row public | sequence_test10 | 1 | -20000 | 32767 | 1 | f | 1 | null
+row public | sequence_test11 | 1 | 1 | 2147483647 | 1 | f | 1 | null
+row public | sequence_test12 | -1 | -2147483648 | -1 | -1 | f | 1 | null
+row public | sequence_test13 | -32768 | -2147483648 | 2147483647 | 1 | f | 1 | null
+row public | sequence_test14 | 32767 | -2147483648 | 2147483647 | -1 | f | 1 | null
+row public | sequence_test2 | 32 | 5 | 36 | 4 | t | 1 | 5
+row public | sequence_test3 | 1 | 1 | 9223372036854775807 | 1 | f | 1 | null
+row public | sequence_test4 | -1 | -9223372036854775808 | -1 | -1 | f | 1 | -1
+row public | sequence_test5 | 1 | 1 | 32767 | 1 | f | 1 | null
+row public | sequence_test6 | 1 | 1 | 32767 | 1 | f | 1 | null
+row public | sequence_test7 | 1 | 1 | 9223372036854775807 | 1 | f | 1 | null
+row public | sequence_test8 | 1 | 1 | 20000 | 1 | f | 1 | null
+row public | sequence_test9 | -1 | -32768 | -1 | -1 | f | 1 | null
+row public | serialtest1_f2_foo | 1 | 1 | 2147483647 | 1 | f | 1 | 3
+row public | serialtest2_f2_seq | 1 | 1 | 2147483647 | 1 | f | 1 | 2
+row public | serialtest2_f3_seq | 1 | 1 | 32767 | 1 | f | 1 | 2
+row public | serialtest2_f4_seq | 1 | 1 | 32767 | 1 | f | 1 | 2
+row public | serialtest2_f5_seq | 1 | 1 | 9223372036854775807 | 1 | f | 1 | 2
+row public | serialtest2_f6_seq | 1 | 1 | 9223372036854775807 | 1 | f | 1 | 2
+done SELECT 19
+ready I
+> 137 SELECT * FROM pg_sequence_parameters('sequence_test4'::regclass)
+columns start_value:20:8:-1:0 minimum_value:20:8:-1:0 maximum_value:20:8:-1:0 increment:20:8:-1:0 cycle_option:16:1:-1:0 cache_size:20:8:-1:0 data_type:26:4:-1:0
+row -1 | -9223372036854775808 | -1 | -1 | f | 1 | 20
+done SELECT 1
+ready I
+> 138 COMMENT ON SEQUENCE asdf IS 'won''t work'
+error | S ERROR | C 42P01 | M relation "asdf" does not exist
+ready I
+> 139 COMMENT ON SEQUENCE sequence_test2 IS 'will work'
+done COMMENT
+ready I
+> 140 COMMENT ON SEQUENCE sequence_test2 IS NULL
+done COMMENT
+ready I
+> 141 CREATE SEQUENCE seq
+done CREATE SEQUENCE
+ready I
+> 142 SELECT nextval('seq')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 143 SELECT lastval()
+columns lastval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 144 SELECT setval('seq', 99)
+columns setval:20:8:-1:0
+row 99
+done SELECT 1
+ready I
+> 145 SELECT lastval()
+columns lastval:20:8:-1:0
+row 99
+done SELECT 1
+ready I
+> 146 DISCARD SEQUENCES
+done DISCARD SEQUENCES
+ready I
+> 147 SELECT lastval()
+columns lastval:20:8:-1:0
+error | S ERROR | C 55000 | M lastval is not yet defined in this session
+ready I
+> 148 CREATE SEQUENCE seq2
+done CREATE SEQUENCE
+ready I
+> 149 SELECT nextval('seq2')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 150 SELECT lastval()
+columns lastval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 151 DROP SEQUENCE seq2
+done DROP SEQUENCE
+ready I
+> 152 SELECT lastval()
+columns lastval:20:8:-1:0
+error | S ERROR | C 55000 | M lastval is not yet defined in this session
+ready I
+> 153 CREATE UNLOGGED SEQUENCE sequence_test_unlogged
+done CREATE SEQUENCE
+ready I
+> 154 ALTER SEQUENCE sequence_test_unlogged SET LOGGED
+done ALTER SEQUENCE
+ready I
+> 155 ALTER SEQUENCE sequence_test_unlogged SET UNLOGGED
+done ALTER SEQUENCE
+ready I
+> 156 DROP SEQUENCE sequence_test_unlogged
+done DROP SEQUENCE
+ready I
+> 157 CREATE TEMPORARY SEQUENCE sequence_test_temp1
+done CREATE SEQUENCE
+ready I
+> 158 START TRANSACTION READ ONLY
+done START TRANSACTION
+ready T
+> 159 SELECT nextval('sequence_test_temp1')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> 160 SELECT nextval('sequence_test2')
+columns nextval:20:8:-1:0
+error | S ERROR | C 25006 | M cannot execute nextval() in a read-only transaction
+ready E
+> 161 ROLLBACK
+done ROLLBACK
+ready I
+> 162 START TRANSACTION READ ONLY
+done START TRANSACTION
+ready T
+> 163 SELECT setval('sequence_test_temp1', 1)
+columns setval:20:8:-1:0
+row 1
+done SELECT 1
+ready T
+> 164 SELECT setval('sequence_test2', 1)
+columns setval:20:8:-1:0
+error | S ERROR | C 25006 | M cannot execute setval() in a read-only transaction
+ready E
+> 165 ROLLBACK
+done ROLLBACK
+ready I
+> 166 CREATE USER regress_seq_user
+done CREATE ROLE
+ready I
+> 167 BEGIN
+done BEGIN
+ready T
+> 168 SET LOCAL SESSION AUTHORIZATION regress_seq_user
+done SET
+parameter session_authorization=regress_seq_user
+parameter is_superuser=off
+ready T
+> 169 CREATE SEQUENCE seq3
+error | S ERROR | C 42501 | M permission denied for schema public
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready E
+> 170 REVOKE ALL ON seq3 FROM regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 171 GRANT SELECT ON seq3 TO regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 172 SELECT nextval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 173 ROLLBACK
+done ROLLBACK
+ready I
+> 174 BEGIN
+done BEGIN
+ready T
+> 175 SET LOCAL SESSION AUTHORIZATION regress_seq_user
+done SET
+parameter session_authorization=regress_seq_user
+parameter is_superuser=off
+ready T
+> 176 CREATE SEQUENCE seq3
+error | S ERROR | C 42501 | M permission denied for schema public
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready E
+> 177 REVOKE ALL ON seq3 FROM regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 178 GRANT UPDATE ON seq3 TO regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 179 SELECT nextval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 180 ROLLBACK
+done ROLLBACK
+ready I
+> 181 BEGIN
+done BEGIN
+ready T
+> 182 SET LOCAL SESSION AUTHORIZATION regress_seq_user
+done SET
+parameter session_authorization=regress_seq_user
+parameter is_superuser=off
+ready T
+> 183 CREATE SEQUENCE seq3
+error | S ERROR | C 42501 | M permission denied for schema public
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready E
+> 184 REVOKE ALL ON seq3 FROM regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 185 GRANT USAGE ON seq3 TO regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 186 SELECT nextval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 187 ROLLBACK
+done ROLLBACK
+ready I
+> 188 BEGIN
+done BEGIN
+ready T
+> 189 SET LOCAL SESSION AUTHORIZATION regress_seq_user
+done SET
+parameter session_authorization=regress_seq_user
+parameter is_superuser=off
+ready T
+> 190 CREATE SEQUENCE seq3
+error | S ERROR | C 42501 | M permission denied for schema public
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready E
+> 191 SELECT nextval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 192 REVOKE ALL ON seq3 FROM regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 193 GRANT SELECT ON seq3 TO regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 194 SELECT currval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 195 ROLLBACK
+done ROLLBACK
+ready I
+> 196 BEGIN
+done BEGIN
+ready T
+> 197 SET LOCAL SESSION AUTHORIZATION regress_seq_user
+done SET
+parameter session_authorization=regress_seq_user
+parameter is_superuser=off
+ready T
+> 198 CREATE SEQUENCE seq3
+error | S ERROR | C 42501 | M permission denied for schema public
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready E
+> 199 SELECT nextval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 200 REVOKE ALL ON seq3 FROM regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 201 GRANT UPDATE ON seq3 TO regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 202 SELECT currval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 203 ROLLBACK
+done ROLLBACK
+ready I
+> 204 BEGIN
+done BEGIN
+ready T
+> 205 SET LOCAL SESSION AUTHORIZATION regress_seq_user
+done SET
+parameter session_authorization=regress_seq_user
+parameter is_superuser=off
+ready T
+> 206 CREATE SEQUENCE seq3
+error | S ERROR | C 42501 | M permission denied for schema public
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready E
+> 207 SELECT nextval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 208 REVOKE ALL ON seq3 FROM regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 209 GRANT USAGE ON seq3 TO regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 210 SELECT currval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 211 ROLLBACK
+done ROLLBACK
+ready I
+> 212 BEGIN
+done BEGIN
+ready T
+> 213 SET LOCAL SESSION AUTHORIZATION regress_seq_user
+done SET
+parameter session_authorization=regress_seq_user
+parameter is_superuser=off
+ready T
+> 214 CREATE SEQUENCE seq3
+error | S ERROR | C 42501 | M permission denied for schema public
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready E
+> 215 SELECT nextval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 216 REVOKE ALL ON seq3 FROM regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 217 GRANT SELECT ON seq3 TO regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 218 SELECT lastval()
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 219 ROLLBACK
+done ROLLBACK
+ready I
+> 220 BEGIN
+done BEGIN
+ready T
+> 221 SET LOCAL SESSION AUTHORIZATION regress_seq_user
+done SET
+parameter session_authorization=regress_seq_user
+parameter is_superuser=off
+ready T
+> 222 CREATE SEQUENCE seq3
+error | S ERROR | C 42501 | M permission denied for schema public
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready E
+> 223 SELECT nextval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 224 REVOKE ALL ON seq3 FROM regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 225 GRANT UPDATE ON seq3 TO regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 226 SELECT lastval()
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 227 ROLLBACK
+done ROLLBACK
+ready I
+> 228 BEGIN
+done BEGIN
+ready T
+> 229 SET LOCAL SESSION AUTHORIZATION regress_seq_user
+done SET
+parameter session_authorization=regress_seq_user
+parameter is_superuser=off
+ready T
+> 230 CREATE SEQUENCE seq3
+error | S ERROR | C 42501 | M permission denied for schema public
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready E
+> 231 SELECT nextval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 232 REVOKE ALL ON seq3 FROM regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 233 GRANT USAGE ON seq3 TO regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 234 SELECT lastval()
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 235 ROLLBACK
+done ROLLBACK
+ready I
+> 236 BEGIN
+done BEGIN
+ready T
+> 237 SET LOCAL SESSION AUTHORIZATION regress_seq_user
+done SET
+parameter session_authorization=regress_seq_user
+parameter is_superuser=off
+ready T
+> 238 CREATE SEQUENCE seq3
+error | S ERROR | C 42501 | M permission denied for schema public
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready E
+> 239 REVOKE ALL ON seq3 FROM regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 240 SAVEPOINT save
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 241 SELECT setval('seq3', 5)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 242 ROLLBACK TO save
+error | S ERROR | C 3B001 | M savepoint "save" does not exist
+ready E
+> 243 GRANT UPDATE ON seq3 TO regress_seq_user
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 244 SELECT setval('seq3', 5)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 245 SELECT nextval('seq3')
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> 246 ROLLBACK
+done ROLLBACK
+ready I
+> 247 BEGIN
+done BEGIN
+ready T
+> 248 SET LOCAL SESSION AUTHORIZATION regress_seq_user
+done SET
+parameter session_authorization=regress_seq_user
+parameter is_superuser=off
+ready T
+> 249 ALTER SEQUENCE sequence_test2 START WITH 1
+error | S ERROR | C 42501 | M must be owner of sequence sequence_test2
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready E
+> 250 ROLLBACK
+done ROLLBACK
+ready I
+> 251 DROP TABLE serialTest1, serialTest2
+done DROP TABLE
+ready I
+> 252 SELECT * FROM information_schema.sequences WHERE sequence_name IN
+columns sequence_catalog:19:64:-1:0 sequence_schema:19:64:-1:0 sequence_name:19:64:-1:0 data_type:1043:-1:-1:0 numeric_precision:23:4:-1:0 numeric_precision_radix:23:4:-1:0 numeric_scale:23:4:-1:0 start_value:1043:-1:-1:0 minimum_value:1043:-1:-1:0 maximum_value:1043:-1:-1:0 increment:1043:-1:-1:0 cycle_option:1043:-1:7:0
+row o | public | sequence_test2 | bigint | 64 | 2 | 0 | 32 | 5 | 36 | 4 | YES
+done SELECT 1
+ready I
+> 253 DROP USER regress_seq_user
+done DROP ROLE
+ready I
+> 254 DROP SEQUENCE seq
+done DROP SEQUENCE
+ready I
+> 255 CREATE SEQUENCE test_seq1 CACHE 10
+done CREATE SEQUENCE
+ready I
+> 256 SELECT nextval('test_seq1')
+columns nextval:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 257 SELECT nextval('test_seq1')
+columns nextval:20:8:-1:0
+row 2
+done SELECT 1
+ready I
+> 258 SELECT nextval('test_seq1')
+columns nextval:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 259 DROP SEQUENCE test_seq1
+done DROP SEQUENCE
+ready I

@@ -72,6 +72,8 @@ fn a_session_outlives_the_node_it_ran_on() {
     let mut idle = nodes.client(at);
     idle.query("create table t (a int primary key)");
     idle.query("insert into t values (1), (2)");
+    idle.query("create sequence q");
+    assert_eq!(idle.query("select nextval('q')")[1], "row 1");
     idle.query("set statement_timeout = '77s'");
     idle.query("set my.own = 'x'");
     parse(&mut idle, "s", "select a from t where a = 2");
@@ -118,6 +120,9 @@ fn a_session_outlives_the_node_it_ran_on() {
     // Idle: nothing happened.
     assert_eq!(idle.query("show statement_timeout")[1], "row 77s");
     assert_eq!(idle.query("show my.own")[1], "row x");
+    // But for what it took of sequences, which goes on after the stretch the log had.
+    assert_eq!(code(&idle.query("select currval('q')")), "55000");
+    assert_eq!(idle.query("select nextval('q')")[1], "row 34");
     execute(&mut idle, "s");
     let answer = sync(&mut idle);
     assert!(answer.contains(&"row 2".into()), "{answer:?}");

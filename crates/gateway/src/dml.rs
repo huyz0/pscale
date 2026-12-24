@@ -72,6 +72,7 @@ pub(crate) async fn write(
         written: w.returning.is_some().then(|| Written::new(st)),
     };
     let mut run = st.run(&w.source, Written::new(st))?;
+    run.all();
     let (mut batch, mut count) = (Batch::empty(), 0);
     let mut pace = Pace::new(&w.source, &st.node);
     let needs = t.needs();

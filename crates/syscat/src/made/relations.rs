@@ -127,7 +127,11 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
             Bool(c.not_null && !of_index),
             Bool(!of_index && has_default(c)?),
             Bool(false),
-            char(0),
+            char(match c.identity.filter(|_| !of_index) {
+                None => 0,
+                Some(i) if i.always => b'a',
+                Some(_) => b'd',
+            }),
             char(0),
             Bool(false),
             Bool(true),
@@ -148,6 +152,7 @@ pub(super) fn attributes(of: &Of<'_>, wanted: &Wanted, to: To<'_>) -> Result<()>
                     ty: SqlType::new(ty),
                     not_null: true,
                     default: None,
+                    identity: None,
                     stats: None,
                 };
                 attribute(t.def.id, n, &c, false)?;

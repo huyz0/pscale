@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use pscale_catalog::TxnCatalog;
+use pscale_catalog::{Database, TxnCatalog};
 use pscale_exec::memory::Reservation;
 use pscale_sql::utility::{Level, Mode};
 use pscale_store::{Ended, Txn};
@@ -14,6 +14,7 @@ use pscale_wire::{PgError, Severity, TxStatus, moved};
 
 use crate::error::{Result, fail};
 use crate::guc::{Gucs, Saved};
+use crate::host::Lent;
 use crate::search::Keeper;
 
 mod begin;
@@ -45,6 +46,8 @@ struct Savepoint {
     modes: Modes,
     /// The statements up to here stay when it is rolled back to.
     mark: u64,
+    /// The sequences that were changed before it.
+    numbers: pscale_catalog::Mark,
     /// Its part of the session's memory.
     _held: Reservation,
 }
@@ -66,6 +69,11 @@ pub(crate) struct Block {
     savepoints: Vec<Savepoint>,
     /// What keeps the database's search indexes: it is to hear of each new catalog.
     keeper: Option<Arc<Keeper>>,
+    /// Whether the catalog that names are looked up in is from before a definition, or before one was
+    /// undone.
+    pub(crate) outdated: bool,
+    /// What the session's queries reach, how far the transaction's sequences are among it.
+    pub(crate) lent: Arc<Lent>,
     /// The session's number, by which the store tells it from others.
     session: u64,
     /// Counts what portals can outlive: never goes back.
@@ -92,7 +100,7 @@ fn no_transaction() -> PgError {
 const ACTIVE: &[u8; 5] = b"25001";
 
 impl Block {
-    pub(crate) fn new(session: u64, keeper: Option<Arc<Keeper>>) -> Self {
+    pub(crate) fn new(session: u64, keeper: Option<Arc<Keeper>>, lent: Arc<Lent>) -> Self {
         Block {
             state: State::Idle,
             txn: None,
@@ -108,6 +116,8 @@ impl Block {
             clock: 0,
             session,
             keeper,
+            outdated: false,
+            lent,
             first: 0,
             undone: Vec::new(),
             gone: false,
@@ -278,6 +288,8 @@ impl Block {
         (self.gone, self.untold) = (false, false);
         self.txn = None;
         self.catalog = TxnCatalog::default();
+        self.lent.numbers.own.forget(kept);
+        self.outdated = false;
         gucs.forget();
         self.savepoints.clear();
         self.undone.clear();
@@ -288,7 +300,7 @@ impl Block {
     }
 
     /// Commits, or rolls back if a statement failed; true if it committed.
-    pub(crate) async fn finish(&mut self, gucs: &mut Gucs) -> Result<bool> {
+    pub(crate) async fn finish(&mut self, db: &Database, gucs: &mut Gucs) -> Result<bool> {
         if self.state == State::Failed {
             self.roll_back(gucs);
             return Ok(false);
@@ -297,6 +309,14 @@ impl Block {
             self.leave(gucs, true);
             return Ok(true);
         };
+        if self.catalog.is_private()
+            && let Err(e) = db.keep_numbers(&txn, &self.lent.numbers.own).await
+        {
+            self.lent.numbers.own.undo(Default::default());
+            txn.rollback();
+            self.leave(gucs, false);
+            return Err(e.into());
+        }
         let r = match &self.keeper {
             Some(keeper) if self.catalog.is_private() => keeper.commit(txn).await,
             _ => txn.commit().await,
@@ -307,6 +327,7 @@ impl Block {
     }
 
     fn roll_back(&mut self, gucs: &mut Gucs) {
+        self.lent.numbers.own.undo(Default::default());
         if let Some(t) = &self.txn {
             t.rollback();
         }
@@ -318,6 +339,7 @@ impl Block {
         &mut self,
         commit: bool,
         chain: bool,
+        db: &Database,
         gucs: &mut Gucs,
         now: i64,
     ) -> Result<(bool, Option<PgError>)> {
@@ -332,7 +354,7 @@ impl Block {
             }
             // What ran before it in the same message or batch ends all the same.
             if commit {
-                self.finish(gucs).await?;
+                self.finish(db, gucs).await?;
             } else {
                 self.roll_back(gucs);
             }
@@ -344,7 +366,7 @@ impl Block {
         }
         let modes = self.modes;
         let committed = if commit {
-            self.finish(gucs).await?
+            self.finish(db, gucs).await?
         } else {
             self.roll_back(gucs);
             false
@@ -373,6 +395,7 @@ impl Block {
             gucs: gucs.save(),
             modes: self.modes,
             mark: self.clock,
+            numbers: self.lent.numbers.own.mark(),
             _held: held,
         });
         Ok(())
@@ -382,6 +405,12 @@ impl Block {
     pub(crate) fn saved(&self) -> Option<&Saved> {
         let last = self.savepoints.last().map(|s| &s.gucs);
         last.or(self.before.as_ref())
+    }
+
+    /// A definition was made or undone.
+    pub(crate) fn define(&mut self) {
+        self.catalog.changed();
+        self.outdated = true;
     }
 
     fn find(&self, name: &str) -> Result<usize> {
@@ -410,6 +439,7 @@ impl Block {
             return Err(moved().into());
         }
         let i = self.find(name)?;
+        self.lent.numbers.own.undo(self.savepoints[i].numbers);
         if let (Some(t), Some(h)) = (&self.txn, self.savepoints[i].handle) {
             t.rollback_to(h)?;
         }
@@ -427,7 +457,7 @@ impl Block {
             }
         }
         if self.catalog.is_private() {
-            self.catalog.changed();
+            self.define();
         }
         self.state = State::Block;
         Ok(())
@@ -443,6 +473,11 @@ impl Block {
                 (self.state, self.untold) = (State::Failed, false);
                 let from = self.savepoints.last().map_or(self.first, |s| s.mark + 1);
                 self.lost = (from, self.clock);
+                let halted = self
+                    .savepoints
+                    .last()
+                    .map_or_else(Default::default, |s| s.numbers);
+                self.lent.numbers.own.undo(halted);
                 if let Some(t) = &self.txn {
                     // A store that serves no more fails every later use of it too.
                     let _ = t.fail_statement();

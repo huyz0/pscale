@@ -15,12 +15,14 @@ pub mod plan;
 pub mod qualified;
 pub(crate) mod resolve;
 pub mod search;
+mod sequence;
 mod show;
 pub mod types;
+mod uses;
 pub mod utility;
 
 pub use catalog::{
-    Catalog, CheckDef, ColumnDef, ColumnStats, IndexDef, MemCatalog, TableDef, ViewDef,
+    Catalog, CheckDef, ColumnDef, ColumnStats, Identity, IndexDef, MemCatalog, TableDef, ViewDef,
 };
 pub use error::{SqlError, SqlResult, SqlState};
 pub mod bind;
@@ -28,7 +30,9 @@ pub mod ir;
 
 pub use bind::{Bound, OutputColumn, Settings, Statement, check_columns};
 pub use chain::MAX_CHAIN;
+pub use sequence::{SequenceDef, SequenceOwner, SequenceParams, SequenceState};
 pub use show::{shown_check, shown_constraint, shown_default};
+pub use uses::{Use, uses};
 
 /// The deepest parse tree decoded, in nested protobuf messages. The grammar's stack bounds
 /// nesting by parentheses (`42601` "memory exhausted") but not a left-associative chain such as

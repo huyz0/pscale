@@ -61,7 +61,7 @@ fn settle<T>(
     r.map_err(store_error)
 }
 
-fn store_error(e: StoreError) -> ExecError {
+pub(crate) fn store_error(e: StoreError) -> ExecError {
     ExecError::new(SqlState::Source(e.sqlstate()), e.to_string())
 }
 

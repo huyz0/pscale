@@ -20,6 +20,11 @@ with definitions of its own holds a copy more until it ends. A definition retrie
 another session's definition commits during it. An index build holds all its entries in one
 transaction, bounded by `max_write_bytes`.
 
+A sequence is a definition and a state, each a row: the state is moved on 32 numbers or more at a
+time by transactions of its own (`numbers.rs`), and the numbers up to it are given out from memory. A
+transaction that made or changed a sequence keeps its state to itself and writes it before `COMMIT`.
+`depend.rs` knows which defaults and checks name which relation, for `DROP`.
+
 A default is stored as text that reads the same in every session: a date or time in it is read
 once, by the session that defines it. The condition of a `CHECK` is stored likewise, without the name of
 its table, and a table has its checks in the order of their names, in which they are tested. Making
@@ -27,6 +32,7 @@ up a name for one reads the whole catalog, to be unlike the other constraints of
 
 Tests: `tests/define.rs` runs definitions in concurrent sessions over a store; `tests/spread.rs` loses a node
 at each step of a definition's commit over two groups;
+`tests/sequences.rs` takes numbers in sessions at once, while definitions change the sequence;
 `tests/ddl_oracle.rs` compares the answer of each statement in `tests/oracle/ddl.sql` with
 Postgres 17's (recorded with `scripts/pg-oracle.py record`); `tests/defaults.rs` stored defaults;
 `tests/key_order.rs` against the order Postgres 17 gives random and edge values of every

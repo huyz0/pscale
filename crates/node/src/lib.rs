@@ -22,4 +22,4 @@ pub use args::{Args, USAGE};
 pub use cluster::{ClusterFile, Place};
 pub use config::{Certificates, Config, Error, Membership};
 pub use files::{Close, Objects};
-pub use node::{Node, runtime};
+pub use node::{Node, runtime, runtime_of};
