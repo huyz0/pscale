@@ -46,6 +46,7 @@ mod zoned;
 
 pub(crate) use any::format_array;
 pub use any::quote_ident;
+pub use encodings::encoding_number;
 
 use std::fmt;
 

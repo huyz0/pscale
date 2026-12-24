@@ -7,9 +7,8 @@
 //! `pscale-sql` and `pscale-exec`; tests implement them with a script.
 
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
 
+pub use crate::cancel::CancelFlag;
 use crate::error::PgError;
 use crate::output::Output;
 use crate::scram::Verifier;
@@ -91,6 +90,9 @@ pub enum Progress {
     More,
     /// This `Execute`, or this simple query, is over.
     Done,
+    /// It reads rows from the client, who was told with [`Output::copy_in`]: call
+    /// [`Session::copy_data`] with what comes, then [`Session::copy_done`], then `next` again.
+    CopyIn,
 }
 
 /// One `Bind` parameter: its format code and value, `None` for NULL.
@@ -189,60 +191,6 @@ impl<'a> Iterator for ParamIter<'a> {
             format: Format::from_code(code).unwrap_or_default(),
             value,
         })
-    }
-}
-
-/// Set when a `CancelRequest` names this session; the engine checks it while it runs.
-#[derive(Clone, Default)]
-pub struct CancelFlag(Arc<Cancel>);
-
-#[derive(Default)]
-struct Cancel {
-    set: AtomicBool,
-    wake: OnceLock<Box<dyn Fn() + Send + Sync>>,
-}
-
-impl CancelFlag {
-    /// A flag that is not set.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Asks the running statement to stop.
-    pub fn cancel(&self) {
-        self.0.set.store(true, Ordering::Release);
-        if let Some(wake) = self.0.wake.get() {
-            wake();
-        }
-    }
-
-    /// Runs `wake`, on the canceller's thread, each time a cancel arrives: for a session that
-    /// waits rather than looks. The first call decides.
-    pub fn on_cancel(&self, wake: impl Fn() + Send + Sync + 'static) {
-        let _ = self.0.wake.set(Box::new(wake));
-    }
-
-    /// True once cancelled and not yet cleared.
-    pub fn is_cancelled(&self) -> bool {
-        self.0.set.load(Ordering::Acquire)
-    }
-
-    /// Whether `other` is a clone of this one.
-    pub fn is_same(&self, other: &CancelFlag) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-
-    /// Clears the flag before the next command.
-    pub fn clear(&self) {
-        self.0.set.store(false, Ordering::Release);
-    }
-}
-
-impl std::fmt::Debug for CancelFlag {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple("CancelFlag")
-            .field(&self.is_cancelled())
-            .finish()
     }
 }
 
@@ -345,6 +293,34 @@ pub trait Session: Send {
         max_rows: u64,
         out: &mut Output<'_>,
     ) -> impl Future<Output = Result<Progress, PgError>> + Send;
+
+    /// Takes the next bytes of the rows that `portal` reads from the client, cut anywhere. Only
+    /// notices are written to `out`.
+    fn copy_data(
+        &mut self,
+        portal: &mut Self::Portal,
+        data: &[u8],
+        out: &mut Output<'_>,
+    ) -> impl Future<Output = Result<(), PgError>> + Send {
+        let _ = (portal, data, out);
+        async { Ok(()) }
+    }
+
+    /// There are no more rows for `portal` to read.
+    fn copy_done(
+        &mut self,
+        portal: &mut Self::Portal,
+        out: &mut Output<'_>,
+    ) -> impl Future<Output = Result<(), PgError>> + Send {
+        let _ = (portal, out);
+        async { Ok(()) }
+    }
+
+    /// `e`, for which `portal` reads no more rows, with where it was.
+    fn copy_failed(&self, portal: &Self::Portal, e: PgError) -> PgError {
+        let _ = portal;
+        e
+    }
 
     /// Whether `portal` is still there: one ends with the transaction or the subtransaction it was
     /// made in. The wire asks before each message that names it.
@@ -478,23 +454,5 @@ mod tests {
             values: &values[..5],
         };
         assert_eq!(none.iter().next().unwrap().format, Format::Text);
-    }
-
-    #[test]
-    fn cancel_flag_sets_and_clears() {
-        let f = CancelFlag::new();
-        let g = f.clone();
-        assert!(!f.is_cancelled());
-        g.cancel();
-        assert!(f.is_cancelled());
-        assert_eq!(format!("{f:?}"), "CancelFlag(true)");
-        f.clear();
-        assert!(!g.is_cancelled());
-        let woken = Arc::new(AtomicBool::new(false));
-        let w = Arc::clone(&woken);
-        f.on_cancel(move || w.store(true, Ordering::Relaxed));
-        f.on_cancel(|| unreachable!("the first hook decides"));
-        g.cancel();
-        assert!(woken.load(Ordering::Relaxed) && f.is_cancelled());
     }
 }

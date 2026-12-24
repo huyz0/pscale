@@ -42,7 +42,7 @@ without a Postgres. Test names are in `crates/{store,catalog,gateway,node}/tests
   `a_query_past_its_memory_fails_alone`, `returned_rows_past_the_querys_memory_fail_the_write`,
   `a_session_past_its_memory_refuses_more_statements`,
   `connections_past_the_cap_are_refused_until_one_ends`.
-- AC-106: `a_result_larger_than_memory_streams`, over an allocator that counts.
+- AC-106: `what_is_larger_than_memory_streams`, over an allocator that counts.
 - AC-107: `scripts/server-vs-pg.sh` 2026-12-22, built as shipped, best of three, with the
   client on the server's cores and, second, on cores of its own (`PSCALE_CORES=separate`):
 

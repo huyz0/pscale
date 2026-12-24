@@ -1,36 +1,37 @@
 //! One client's session: the wire's messages as statements in transactions (`postgres.c`).
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, PoisonError};
 
 use pscale_exec::interrupt::Reason;
 use pscale_exec::memory::{MemoryBudget, Reservation};
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
-use pscale_sql::cache::{CacheKey, PlanCache, Prepared};
+use pscale_sql::cache::CacheKey;
 use pscale_sql::parse::{RawStmt, parse};
-use pscale_sql::types::{SqlType, names_objects};
+use pscale_sql::types::names_objects;
 use pscale_sql::utility::{Utility, text_of, utility};
-use pscale_sql::{Catalog, SqlError, SqlState};
 use pscale_wire::startup::Startup;
-use pscale_wire::{CancelFlag, Format, Output, Params, PgError, Progress, Severity, StatementDesc};
+use pscale_wire::{CancelFlag, Format, Output, Params, PgError, Progress, Severity};
 
 use crate::block::Block;
 use crate::command;
+use crate::copy::Started;
 use crate::dml;
 use crate::error::{Result, fail};
-use crate::guc::{Gucs, follow};
+use crate::guc::Gucs;
 use crate::host::Lent;
 use crate::options::split_options;
 use crate::params;
 use crate::planning::planning;
-use crate::portal::{Bound, Kind, Part, Plan, Portal, Run, Simple, Statement, is_plain};
-use crate::rows::{Sender, fields};
+use crate::portal::{Bound, Kind, Part, Portal, Run, Simple, Statement, is_plain};
+use crate::rows::Sender;
 use crate::run::{Last, Text};
 use crate::service::{Open, Place, Shared, Tenure};
 use crate::stop::{Deadline, Stop};
 
+mod prepare;
 mod wire;
 
 /// A client's session.
@@ -133,7 +134,7 @@ impl Session {
         Ok(())
     }
 
-    fn notify(&self, notices: &[PgError], out: &mut Output<'_>) {
+    pub(crate) fn notify(&self, notices: &[PgError], out: &mut Output<'_>) {
         let d = self.gucs.get();
         for n in notices {
             let shown = if n.severity == Severity::Notice {
@@ -212,6 +213,13 @@ impl Session {
                 self.block.share();
             }
             let rows = match &command {
+                Some(Utility::Copy(c)) => match self.copy(c, out).await? {
+                    Started::Out(rows) => *rows,
+                    Started::In(copy) => {
+                        q.copy = Some(copy);
+                        return Ok(Progress::CopyIn);
+                    }
+                },
                 Some(u) => {
                     let mut notices = Vec::new();
                     let rows = self.command(u, &mut notices).await;
@@ -276,6 +284,13 @@ impl Session {
                     out.empty();
                     return Ok(Progress::Done);
                 }
+                Kind::Command(Utility::Copy(c), _) => match self.copy(c, out).await? {
+                    Started::Out(rows) => *rows,
+                    Started::In(copy) => {
+                        p.copy = Some(copy);
+                        return Ok(Progress::CopyIn);
+                    }
+                },
                 Kind::Command(u, _) => {
                     let mut notices = Vec::new();
                     let rows = self.command(u, &mut notices).await;
@@ -292,6 +307,7 @@ impl Session {
         let Some(rows) = &mut p.rows else {
             return Ok(Progress::Done);
         };
+        let max = if rows.can_stop() { max } else { u64::MAX };
         self.lend();
         let more = rows.send(max, &p.formats, &mut self.sender, out)?;
         self.take_back();
@@ -310,110 +326,6 @@ impl Session {
             p.rows = None;
         }
         Ok(Progress::Done)
-    }
-
-    async fn prepare(&mut self, sql: &str, types: &[u32]) -> Result<(Statement, StatementDesc)> {
-        let types: Vec<SqlType> = types.iter().map(|t| SqlType::new(*t)).collect();
-        if let Some(st) = self.prepare_again(sql, &types).await? {
-            return Ok(st);
-        }
-        let strings = self.gucs.get().bind.standard_conforming_strings;
-        let all = planning(sql, || parse(sql, strings))?;
-        let raw = match all.as_slice() {
-            [] => {
-                let held = self.hold(512 + sql.len())?;
-                return Ok((Statement::new(Kind::Empty(held)), StatementDesc::default()));
-            }
-            [one] => one,
-            _ => {
-                let e = "cannot insert multiple commands into a prepared statement";
-                return Err(SqlError::new(SqlState::SYNTAX_ERROR, e).into());
-            }
-        };
-        if let Some(u) = utility(raw, sql)? {
-            if !u.ends_failed_block() {
-                self.block.check_failed()?;
-            }
-            let desc = StatementDesc {
-                params: types.iter().map(|t| t.oid).collect(),
-                fields: command::fields(&u),
-            };
-            let held = self.hold(512 + 4 * sql.len())?;
-            return Ok((Statement::new(Kind::Command(u, held)), desc));
-        }
-        self.block.check_failed()?;
-        self.enter()?;
-        let seen = self.see().await?;
-        let version = seen.catalog.version();
-        let shared = !self.block.catalog.is_private();
-        if shared && version != self.key.catalog_version {
-            // This session's first statement, or the first after a change of the catalog.
-            self.key.catalog_version = version;
-            let found = self.plans().prepared(&self.key, sql, &types);
-            if let Some(found) = found {
-                let p = found.prepare(&self.env())?;
-                return self.planned(p);
-            }
-        }
-        let d = self.gucs.get();
-        let env = self.env();
-        let p = planning(sql, || {
-            Prepared::new(&self.sized(&seen), &d.bind, &d.plan, sql, &types, &env)
-        })?;
-        if shared {
-            follow(&mut self.key, d);
-            self.key.catalog_version = version;
-            self.plans().keep_prepared(&self.key, &p);
-        }
-        self.planned(p)
-    }
-
-    fn plans(&self) -> MutexGuard<'_, PlanCache> {
-        self.db.plans.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Gives a statement that was planned again to the sessions that prepare it later.
-    pub(crate) fn share(&self, p: &Prepared) {
-        if !self.block.catalog.is_private() {
-            let mut key = self.key.clone();
-            follow(&mut key, self.gucs.get());
-            key.catalog_version = p.version();
-            self.plans().keep_prepared(&key, p);
-        }
-    }
-
-    /// The statement `sql` if a session has prepared it before and nothing it depends on has
-    /// changed.
-    async fn prepare_again(
-        &mut self,
-        sql: &str,
-        types: &[SqlType],
-    ) -> Result<Option<(Statement, StatementDesc)>> {
-        if self.block.catalog.is_private() {
-            return Ok(None);
-        }
-        follow(&mut self.key, self.gucs.get());
-        // The version that this session's last statement saw: likely the one there still is.
-        let Some(found) = self.plans().prepared(&self.key, sql, types) else {
-            return Ok(None);
-        };
-        self.block.check_failed()?;
-        self.enter()?;
-        let seen = self.see().await?;
-        if seen.catalog.version() != self.key.catalog_version {
-            return Ok(None);
-        }
-        let p = found.prepare(&self.env())?;
-        self.planned(p).map(Some)
-    }
-
-    fn planned(&self, p: Prepared) -> Result<(Statement, StatementDesc)> {
-        let desc = describe(&p);
-        let plan = Plan {
-            held: Arc::new(self.hold(p.bytes())?),
-            prepared: p,
-        };
-        Ok((Statement::new(Kind::Planned(Mutex::new(plan))), desc))
     }
 
     async fn bind_portal(
@@ -437,6 +349,7 @@ impl Session {
             params: Arc::default(),
             formats: formats.to_vec(),
             rows: None,
+            copy: None,
             done: false,
         };
         if let Kind::Planned(q) = st.kind() {
@@ -470,23 +383,5 @@ impl Session {
             return Ok(());
         }
         self.rest()
-    }
-
-    async fn recheck(&mut self, st: &Statement) -> Result<Option<StatementDesc>> {
-        let Kind::Planned(q) = st.kind() else {
-            return Ok(None);
-        };
-        self.enter()?;
-        let seen = self.see().await?;
-        let mut q = q.lock().unwrap_or_else(PoisonError::into_inner);
-        self.replan(&mut q, &seen)?;
-        Ok(None)
-    }
-}
-
-fn describe(p: &Prepared) -> StatementDesc {
-    StatementDesc {
-        params: p.params().iter().map(|t| t.oid).collect(),
-        fields: (!p.columns().is_empty() || p.reads()).then(|| fields(p.columns())),
     }
 }

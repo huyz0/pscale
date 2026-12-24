@@ -331,24 +331,57 @@ ready I
 > 63 CREATE TABLE INTERVAL_MULDIV_TBL (span interval)
 done CREATE TABLE
 ready I
-> 64 COPY INTERVAL_MULDIV_TBL FROM STDIN
-error | S ERROR | C 57014 | M COPY from stdin failed: no data | W COPY interval_muldiv_tbl, line 1
+> 64 COPY INTERVAL_MULDIV_TBL FROM STDIN;
+copy in 0 0
+done COPY 8
 ready I
 > 65 SELECT span * 0.3 AS product
 columns product:1186:16:-1:0
-done SELECT 0
+row -1 years -12 days +93:36:00
+row -10 mons +120 days 37:28:21.6567
+row -3 days -14:24:00
+row 1 mon 6 days
+row 1 year 12 days 122:24:00
+row 2 mons 13 days 01:22:28.8
+row 24 years 11 mons 320 days 16:48:00
+row 4 mons 6 days
+done SELECT 8
 ready I
 > 66 SELECT span * 8.2 AS product
 columns product:1186:16:-1:0
-done SELECT 0
+row -24 years -7 mons +3946 days 640:15:11.9498
+row -28 years -104 days +2942:24:00
+row -98 days -09:36:00
+row 2 years 8 mons 24 days
+row 28 years 104 days 2961:36:00
+row 6 years 1 mon -197 days +93:34:27.2
+row 682 years 7 mons 8215 days 19:12:00
+row 9 years 6 mons 24 days
+done SELECT 8
 ready I
 > 67 SELECT span / 10 AS quotient
 columns quotient:1186:16:-1:0
-done SELECT 0
+row -1 days -04:48:00
+row -3 mons +30 days 12:29:27.2189
+row -4 mons -4 days +31:12:00
+row 1 mon 12 days
+row 12 days
+row 25 days -15:32:30.4
+row 4 mons 4 days 40:48:00
+row 8 years 3 mons 126 days 21:36:00
+done SELECT 8
 ready I
 > 68 SELECT span / 100 AS quotient
 columns quotient:1186:16:-1:0
-done SELECT 0
+row -02:52:48
+row -12 days -06:28:48
+row -6 days +01:14:56.72189
+row 1 day 04:48:00
+row 12 days 13:40:48
+row 2 days 10:26:44.96
+row 4 days 04:48:00
+row 9 mons 39 days 16:33:36
+done SELECT 8
 ready I
 > 69 DROP TABLE INTERVAL_MULDIV_TBL
 done DROP TABLE

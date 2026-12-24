@@ -8,12 +8,19 @@ use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Ready;
 use pscale_exec::plan::{KeyPart, PhysicalPlan as P, Query, TableRef, range_tests};
 
+use super::PlanSettings;
+use crate::bind::Settings;
+use crate::bind::copy::{CopyFrom, copy_from};
+use crate::catalog::Catalog;
 use crate::error::{SqlError, SqlResult};
 
 /// The table id a [`Write::recheck`] query reads the one changed row under.
 pub const CHANGED_ROW: u64 = u64::MAX;
 /// The table id a [`Write::returning`] query reads the written rows under.
 pub const WRITTEN_ROWS: u64 = u64::MAX - 1;
+
+/// The table id that `COPY FROM` reads its rows under: a table's has 32 bits, and none has this one.
+pub const COPIED_ROWS: u64 = u32::MAX as u64;
 
 /// What to run.
 #[derive(Clone, Debug)]
@@ -54,6 +61,32 @@ pub struct Write {
     pub recheck: Option<Arc<Ready>>,
     /// The `RETURNING` columns over the written rows, read from [`WRITTEN_ROWS`].
     pub returning: Option<Arc<Ready>>,
+}
+
+/// How the rows that `COPY FROM` reads go into the table.
+#[derive(Clone, Debug)]
+pub struct CopyPlan {
+    /// The write, whose source reads them.
+    pub write: Arc<Write>,
+    /// The table that they are to it, of the id [`COPIED_ROWS`].
+    pub read: TableRef,
+}
+
+/// Plans what goes into the table for the rows that `COPY FROM` reads.
+pub fn plan_copy(
+    catalog: &dyn Catalog,
+    settings: &Settings,
+    plan_settings: &PlanSettings,
+    copy: &CopyFrom<'_>,
+) -> SqlResult<CopyPlan> {
+    let bound = copy_from(catalog, settings, copy)?;
+    match super::plan_generic(bound, plan_settings)?.program {
+        Program::Write(write) => Ok(CopyPlan {
+            write,
+            read: super::table_ref(&copy.read())?,
+        }),
+        Program::Read(_) => Err(SqlError::internal("a COPY that writes nothing")),
+    }
 }
 
 impl Program {

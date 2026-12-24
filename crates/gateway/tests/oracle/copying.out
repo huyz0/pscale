@@ -1,0 +1,310 @@
+> create table m (n int primary key, t text)
+done CREATE TABLE
+ready I
+> \copying '1' '\ta' '\n2\t' '' 'b\n3\tc\\' 'nd\n' done
+> copy m from stdin
+copy in 0 0,0
+done COPY 3
+ready I
+> copy m to stdout
+copy out 0 0,0
+data 1\ta\n
+data 2\tb\n
+data 3\tc\\nd\n
+copied
+done COPY 3
+ready I
+> \copying '4\td\r' '\n5\te\r\n' done
+> copy m from stdin
+copy in 0 0,0
+done COPY 2
+ready I
+> \copying '6\tf\n' fail
+> copy m from stdin
+copy in 0 0,0
+error | S ERROR | C 57014 | M COPY from stdin failed: told to | W COPY m, line 2
+ready I
+> \copying '6\tf\n\\' '.\n7\tno\n' done
+> copy m from stdin
+copy in 0 0,0
+done COPY 1
+ready I
+> \copying '7\tf\n' flush sync '8\tg\n' done
+> copy m from stdin
+copy in 0 0,0
+done COPY 2
+ready I
+> select * from m order by n
+columns n:23:4:-1:0 t:25:-1:-1:0
+row 1 | a
+row 2 | b
+row 3 | \x630a64
+row 4 | d
+row 5 | e
+row 6 | f
+row 7 | f
+row 8 | g
+done SELECT 8
+ready I
+> \copying 'x\ta\n' '9\tb\n' done
+> copy m from stdin
+copy in 0 0,0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | W COPY m, line 1, column n: "x"
+ready I
+> select 1
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> \copying '20\ta\n' done
+> copy m from stdin; copy (select n from m where n = 20) to stdout; select 2
+copy in 0 0,0
+done COPY 1
+copy out 0 0
+data 20\n
+copied
+done COPY 1
+columns ?column?:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> \copying '21\ta\n' done
+> \copying '22\tb\n' done
+> copy m from stdin; copy m from stdin
+copy in 0 0,0
+done COPY 1
+copy in 0 0,0
+done COPY 1
+ready I
+> \copying '23\ta\n' done
+> \copying 'x\tb\n' done
+> copy m from stdin; copy m from stdin; select 3
+copy in 0 0,0
+done COPY 1
+copy in 0 0,0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | W COPY m, line 1, column n: "x"
+ready I
+> select count(*) from m
+columns count:20:8:-1:0
+row 11
+done SELECT 1
+ready I
+> \parse out copy m (n) to stdout
+> \describe s out
+> \bind - out
+> \describe p -
+> \execute - 0
+> \sync
+parsed
+parameters 
+no data
+bound
+no data
+copy out 0 0
+data 1\n
+data 2\n
+data 3\n
+data 4\n
+data 5\n
+data 6\n
+data 7\n
+data 8\n
+data 20\n
+data 21\n
+data 22\n
+copied
+done COPY 11
+ready I
+> \bind - out
+> \execute - 1
+> \sync
+bound
+copy out 0 0
+data 1\n
+data 2\n
+data 3\n
+data 4\n
+data 5\n
+data 6\n
+data 7\n
+data 8\n
+data 20\n
+data 21\n
+data 22\n
+copied
+done COPY 11
+ready I
+> \bind - out [] [1]
+> \execute - 0
+> \sync
+bound
+copy out 0 0
+data 1\n
+data 2\n
+data 3\n
+data 4\n
+data 5\n
+data 6\n
+data 7\n
+data 8\n
+data 20\n
+data 21\n
+data 22\n
+copied
+done COPY 11
+ready I
+> \parse in copy m from stdin
+> \describe s in
+> \bind - in
+> \copying '30\ta\n' done sync
+> \execute - 0
+> \sync
+parsed
+parameters 
+no data
+bound
+copy in 0 0,0
+done COPY 1
+ready I
+> \bind - in
+> \copying 'x\ta\n' done sync
+> \execute - 0
+> \sync
+bound
+copy in 0 0,0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x" | W COPY m, line 1, column n: "x"
+ready I
+> \bind - in
+> \copying '33\ta\n' fail sync
+> \execute - 0
+> \sync
+bound
+copy in 0 0,0
+error | S ERROR | C 57014 | M COPY from stdin failed: told to | W COPY m, line 2
+ready I
+> \bind - in ['1']
+> \sync
+error | S ERROR | C 08P01 | M bind message supplies 1 parameters, but prepared statement "in" requires 0
+ready I
+> \parse p copy (select n from m where n = $1) to stdout
+> \sync
+parsed
+ready I
+> select n from m where n >= 30 order by n
+columns n:23:4:-1:0
+row 30
+done SELECT 1
+ready I
+> create table bin (n int primary key, t text, f float8, u numeric, d date)
+done CREATE TABLE
+ready I
+> \copying x'5047434f50590aff0d0a00' x'00000000' x'00000000' x'0005' x'00000004' x'00000001' x'00000002' x'6162' x'000000083ff8000000000000' x'ffffffff' x'0000000400000001' x'ffff' done
+> copy bin from stdin (format binary)
+copy in 1 1,1,1,1,1
+done COPY 1
+ready I
+> \copying x'5047434f50590aff0d0a000000000000000000' done
+> copy bin from stdin (format binary)
+copy in 1 1,1,1,1,1
+done COPY 0
+ready I
+> \copying x'5047434f50590aff0d0a000000000000000000' x'ffff' x'00' done
+> copy bin from stdin (format binary)
+copy in 1 1,1,1,1,1
+error | S ERROR | C 22P04 | M received copy data after EOF marker | W COPY bin, line 1
+ready I
+> \copying x'5047434f50590aff0d0a01' done
+> copy bin from stdin (format binary)
+copy in 1 1,1,1,1,1
+error | S ERROR | C 22P04 | M COPY file signature not recognized
+ready I
+> \copying x'5047434f50590aff0d0a00000000' done
+> copy bin from stdin (format binary)
+copy in 1 1,1,1,1,1
+error | S ERROR | C 22P04 | M invalid COPY file header (missing flags)
+ready I
+> \copying x'5047434f50590aff0d0a000001000000000000' done
+> copy bin from stdin (format binary)
+copy in 1 1,1,1,1,1
+error | S ERROR | C 22P04 | M invalid COPY file header (WITH OIDS)
+ready I
+> \copying x'5047434f50590aff0d0a000002000000000000' done
+> copy bin from stdin (format binary)
+copy in 1 1,1,1,1,1
+error | S ERROR | C 22P04 | M unrecognized critical flags in COPY file header
+ready I
+> \copying x'5047434f50590aff0d0a0000000000000000040001020304' x'ffff' done
+> copy bin from stdin (format binary)
+copy in 1 1,1,1,1,1
+error | S ERROR | C 22P04 | M row field count is 1279, expected 5 | W COPY bin, line 1
+ready I
+> \copying x'5047434f50590aff0d0a000000000000000003' x'0004' done
+> copy bin from stdin (format binary)
+copy in 1 1,1,1,1,1
+error | S ERROR | C 22P04 | M invalid COPY file header (wrong length)
+ready I
+> \copying x'5047434f50590aff0d0a000000000000000000' x'0001' x'00000004' x'00000005' x'ffff' done
+> copy bin (n) from stdin (format binary)
+copy in 1 1
+done COPY 1
+ready I
+> \copying x'5047434f50590aff0d0a000000000000000000' x'0001' x'00000003' x'000005' x'ffff' done
+> copy bin (n) from stdin (format binary)
+copy in 1 1
+error | S ERROR | C 08P01 | M insufficient data left in message | W COPY bin, line 1, column n
+ready I
+> \copying x'5047434f50590aff0d0a000000000000000000' x'0001' x'00000005' x'0000000005' x'ffff' done
+> copy bin (n) from stdin (format binary)
+copy in 1 1
+error | S ERROR | C 22P03 | M incorrect binary data format | W COPY bin, line 1, column n
+ready I
+> \copying x'5047434f50590aff0d0a000000000000000000' x'0001' x'fffffffe' x'ffff' done
+> copy bin (n) from stdin (format binary)
+copy in 1 1
+error | S ERROR | C 22P04 | M invalid field size | W COPY bin, line 1, column n
+ready I
+> \copying x'5047434f50590aff0d0a000000000000000000' x'0001' x'00000004' x'0000' done
+> copy bin (n) from stdin (format binary)
+copy in 1 1
+error | S ERROR | C 22P04 | M unexpected EOF in COPY data | W COPY bin, line 1, column n
+ready I
+> \copying x'5047434f50590aff0d0a000000000000000000' x'0002' x'00000004' x'00000006' x'00000001' x'ff' x'ffff' done
+> copy bin (n, t) from stdin (format binary)
+copy in 1 1,1
+error | S ERROR | C 22021 | M invalid byte sequence for encoding "UTF8": 0xff | W COPY bin, line 1, column t
+ready I
+> copy bin to stdout (format binary)
+copy out 1 1,1,1,1,1
+data \x5047434f50590aff0d0a00000000000000000000050000000400000001000000026162000000083ff8000000000000ffffffff0000000400000001
+data \x00050000000400000005ffffffffffffffffffffffffffffffff
+data \xffff
+copied
+done COPY 2
+ready I
+> copy (select n, t from bin where false) to stdout (format binary)
+copy out 1 1,1
+data \x5047434f50590aff0d0a000000000000000000ffff
+copied
+done COPY 0
+ready I
+> @C \parse in copy m from stdin
+> @C \bind - in
+> @C \execute - 0
+> @C \bind - in
+> @C \execute - 0
+> @C \sync
+parsed
+bound
+error | S ERROR | C 08P01 | M unexpected message type 0x42 during COPY from stdin | W COPY m, line 1
+error | S FATAL | C 08P01 | M terminating connection because protocol synchronization was lost
+closed
+> \copying '40\ta\n' query
+> copy m from stdin
+copy in 0 0,0
+error | S ERROR | C 08P01 | M unexpected message type 0x51 during COPY from stdin | W COPY m, line 2
+error | S FATAL | C 08P01 | M terminating connection because protocol synchronization was lost
+closed
+> @B select n from m where n = 40
+columns n:23:4:-1:0
+done SELECT 0
+ready I

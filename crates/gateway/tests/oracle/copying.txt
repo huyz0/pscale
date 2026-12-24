@@ -1,0 +1,109 @@
+# COPY's messages: data cut anywhere, failures of the client, the extended protocol, binary rows.
+create table m (n int primary key, t text)
+\copying '1' '\ta' '\n2\t' '' 'b\n3\tc\\' 'nd\n' done
+copy m from stdin
+copy m to stdout
+\copying '4\td\r' '\n5\te\r\n' done
+copy m from stdin
+\copying '6\tf\n' fail
+copy m from stdin
+\copying '6\tf\n\\' '.\n7\tno\n' done
+copy m from stdin
+\copying '7\tf\n' flush sync '8\tg\n' done
+copy m from stdin
+select * from m order by n
+# An error in the data: what is left is not read.
+\copying 'x\ta\n' '9\tb\n' done
+copy m from stdin
+select 1
+# Several statements in one message.
+\copying '20\ta\n' done
+copy m from stdin; copy (select n from m where n = 20) to stdout; select 2
+\copying '21\ta\n' done
+\copying '22\tb\n' done
+copy m from stdin; copy m from stdin
+\copying '23\ta\n' done
+\copying 'x\tb\n' done
+copy m from stdin; copy m from stdin; select 3
+select count(*) from m
+
+# The extended protocol.
+\parse out copy m (n) to stdout
+\describe s out
+\bind - out
+\describe p -
+\execute - 0
+\sync
+\bind - out
+\execute - 1
+\sync
+\bind - out [] [1]
+\execute - 0
+\sync
+\parse in copy m from stdin
+\describe s in
+\bind - in
+\copying '30\ta\n' done sync
+\execute - 0
+\sync
+\bind - in
+\copying 'x\ta\n' done sync
+\execute - 0
+\sync
+\bind - in
+\copying '33\ta\n' fail sync
+\execute - 0
+\sync
+\bind - in ['1']
+\sync
+\parse p copy (select n from m where n = $1) to stdout
+\sync
+select n from m where n >= 30 order by n
+
+# Binary rows.
+create table bin (n int primary key, t text, f float8, u numeric, d date)
+\copying x'5047434f50590aff0d0a00' x'00000000' x'00000000' x'0005' x'00000004' x'00000001' x'00000002' x'6162' x'000000083ff8000000000000' x'ffffffff' x'0000000400000001' x'ffff' done
+copy bin from stdin (format binary)
+\copying x'5047434f50590aff0d0a000000000000000000' done
+copy bin from stdin (format binary)
+\copying x'5047434f50590aff0d0a000000000000000000' x'ffff' x'00' done
+copy bin from stdin (format binary)
+\copying x'5047434f50590aff0d0a01' done
+copy bin from stdin (format binary)
+\copying x'5047434f50590aff0d0a00000000' done
+copy bin from stdin (format binary)
+\copying x'5047434f50590aff0d0a000001000000000000' done
+copy bin from stdin (format binary)
+\copying x'5047434f50590aff0d0a000002000000000000' done
+copy bin from stdin (format binary)
+\copying x'5047434f50590aff0d0a0000000000000000040001020304' x'ffff' done
+copy bin from stdin (format binary)
+\copying x'5047434f50590aff0d0a000000000000000003' x'0004' done
+copy bin from stdin (format binary)
+\copying x'5047434f50590aff0d0a000000000000000000' x'0001' x'00000004' x'00000005' x'ffff' done
+copy bin (n) from stdin (format binary)
+\copying x'5047434f50590aff0d0a000000000000000000' x'0001' x'00000003' x'000005' x'ffff' done
+copy bin (n) from stdin (format binary)
+\copying x'5047434f50590aff0d0a000000000000000000' x'0001' x'00000005' x'0000000005' x'ffff' done
+copy bin (n) from stdin (format binary)
+\copying x'5047434f50590aff0d0a000000000000000000' x'0001' x'fffffffe' x'ffff' done
+copy bin (n) from stdin (format binary)
+\copying x'5047434f50590aff0d0a000000000000000000' x'0001' x'00000004' x'0000' done
+copy bin (n) from stdin (format binary)
+\copying x'5047434f50590aff0d0a000000000000000000' x'0002' x'00000004' x'00000006' x'00000001' x'ff' x'ffff' done
+copy bin (n, t) from stdin (format binary)
+copy bin to stdout (format binary)
+copy (select n, t from bin where false) to stdout (format binary)
+
+# So does the next one of a pipeline, which comes before the data.
+@C \parse in copy m from stdin
+@C \bind - in
+@C \execute - 0
+@C \bind - in
+@C \execute - 0
+@C \sync
+
+# A message that is none of COPY's ends the session.
+\copying '40\ta\n' query
+copy m from stdin
+@B select n from m where n = 40

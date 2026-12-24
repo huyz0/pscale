@@ -4,6 +4,7 @@
 //! command does is its runner's business; what its text alone decides (a wrong modifier, a
 //! column named twice) is refused here with Postgres's error.
 
+mod copy;
 mod default;
 mod define;
 mod index;
@@ -18,6 +19,7 @@ use pg_query::protobuf::{
 use pscale_exec::scalar::{Style, interval, interval_in, ops::to_text};
 use pscale_exec::types::Datum;
 
+pub use copy::{Columns, Copied, Copy, CopyFormat, CopyOptions, Header, Part};
 pub use define::{
     CreateTable, KeyDef, NameCheck, NewCheck, NewSequence, NewTable, TableName, is_system_column,
     on_system_column,
@@ -137,6 +139,8 @@ pub enum Utility {
     AlterSequence(Box<AlterSequence>),
     /// `DROP SEQUENCE`.
     DropSequence(Drop),
+    /// `COPY`.
+    Copy(Box<Copy>),
     /// `CREATE EXTENSION vector`, which every database has already.
     CreateExtension,
     /// `CREATE DATABASE name [WITH anchor = group, spread = true]`.
@@ -175,6 +179,7 @@ impl Utility {
             Utility::CreateSequence(_) => "CREATE SEQUENCE",
             Utility::AlterSequence(_) => "ALTER SEQUENCE",
             Utility::DropSequence(_) => "DROP SEQUENCE",
+            Utility::Copy(_) => "COPY",
             Utility::CreateExtension => "CREATE EXTENSION",
             Utility::CreateDatabase { .. } => "CREATE DATABASE",
         }
@@ -222,6 +227,7 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         N::DropStmt(d) => index::drop(d)?,
         N::CreateSeqStmt(c) => Utility::CreateSequence(Box::new(sequence::create(c, sql)?)),
         N::AlterSeqStmt(a) => Utility::AlterSequence(Box::new(sequence::alter(a, sql)?)),
+        N::CopyStmt(c) => Utility::Copy(Box::new(copy::copy(sql, text_of(sql, raw), c)?)),
         N::CreatedbStmt(c) => create_database(c)?,
         N::CreateExtensionStmt(c) if c.extname == "vector" => Utility::CreateExtension,
         N::CreateExtensionStmt(c) => {
@@ -287,8 +293,12 @@ fn set_value(n: &Node) -> SqlResult<SetValue> {
 
 /// `defGetBoolean` of a value.
 fn boolean(n: &Node) -> Option<bool> {
-    if let Some(N::Integer(i)) = inner(n) {
-        return [false, true].into_iter().find(|b| i32::from(*b) == i.ival);
+    match inner(n) {
+        Some(N::Integer(i)) => {
+            return [false, true].into_iter().find(|b| i32::from(*b) == i.ival);
+        }
+        Some(N::Boolean(b)) => return Some(b.boolval),
+        _ => {}
     }
     match &*string(n)?.to_ascii_lowercase() {
         "true" | "on" => Some(true),

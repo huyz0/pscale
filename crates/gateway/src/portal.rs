@@ -11,8 +11,9 @@ use pscale_sql::cache::Prepared;
 use pscale_sql::utility::Utility;
 use pscale_wire::Format;
 
+use crate::answer::Rows;
 use crate::block::Mark;
-use crate::run::Rows;
+use crate::copy::CopyIn;
 
 /// A prepared statement. Its portals hold it too.
 #[derive(Clone)]
@@ -46,6 +47,24 @@ pub(crate) struct Plan {
 /// A bound statement, or a simple query's statements.
 pub struct Portal(pub(crate) Run);
 
+impl Portal {
+    /// What reads rows from the client, and where those it ends with go.
+    pub(crate) fn copy(&mut self) -> (&mut Option<Box<CopyIn>>, &mut Option<Rows>) {
+        match &mut self.0 {
+            Run::Simple(q) => (&mut q.copy, &mut q.rows),
+            Run::Bound(p) => (&mut p.copy, &mut p.rows),
+        }
+    }
+
+    /// What reads rows from the client.
+    pub(crate) fn reads(&self) -> Option<&CopyIn> {
+        match &self.0 {
+            Run::Simple(q) => q.copy.as_deref(),
+            Run::Bound(p) => p.copy.as_deref(),
+        }
+    }
+}
+
 pub(crate) enum Run {
     Simple(Box<Simple>),
     Bound(Box<Bound>),
@@ -57,6 +76,8 @@ pub(crate) struct Simple {
     pub(crate) rest: VecDeque<Part>,
     /// The statement being sent.
     pub(crate) rows: Option<Rows>,
+    /// The one that reads rows from the client.
+    pub(crate) copy: Option<Box<CopyIn>>,
 }
 
 /// One statement of a simple query.
@@ -74,6 +95,8 @@ pub(crate) struct Bound {
     pub(crate) params: Arc<[Datum]>,
     pub(crate) formats: Vec<Format>,
     pub(crate) rows: Option<Rows>,
+    /// It reads rows from the client.
+    pub(crate) copy: Option<Box<CopyIn>>,
     /// What returns no rows ran to its end: it does not run again.
     pub(crate) done: bool,
     /// Its part of the session's memory.

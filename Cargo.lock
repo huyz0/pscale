@@ -1983,6 +1983,7 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "criterion 0.8.2",
+ "memchr",
  "pscale-blob",
  "pscale-bucket",
  "pscale-cache",

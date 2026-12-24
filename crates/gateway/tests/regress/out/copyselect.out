@@ -1,0 +1,166 @@
+> 0 create table test1 (id serial, t text)
+done CREATE TABLE
+ready I
+> 1 insert into test1 (t) values ('a')
+done INSERT 0 1
+ready I
+> 2 insert into test1 (t) values ('b')
+done INSERT 0 1
+ready I
+> 3 insert into test1 (t) values ('c')
+done INSERT 0 1
+ready I
+> 4 insert into test1 (t) values ('d')
+done INSERT 0 1
+ready I
+> 5 insert into test1 (t) values ('e')
+done INSERT 0 1
+ready I
+> 6 create table test2 (id serial, t text)
+done CREATE TABLE
+ready I
+> 7 insert into test2 (t) values ('A')
+done INSERT 0 1
+ready I
+> 8 insert into test2 (t) values ('B')
+done INSERT 0 1
+ready I
+> 9 insert into test2 (t) values ('C')
+done INSERT 0 1
+ready I
+> 10 insert into test2 (t) values ('D')
+done INSERT 0 1
+ready I
+> 11 insert into test2 (t) values ('E')
+done INSERT 0 1
+ready I
+> 12 create view v_test1
+done CREATE VIEW
+ready I
+> 13 copy test1 to stdout
+copy out 0 0,0
+data 1\ta\n
+data 2\tb\n
+data 3\tc\n
+data 4\td\n
+data 5\te\n
+copied
+done COPY 5
+ready I
+> 14 copy v_test1 to stdout
+error | S ERROR | C 42809 | M cannot copy from view "v_test1" | H Try the COPY (SELECT ...) TO variant.
+ready I
+> 15 copy (select t from test1 where id=1) to stdout
+copy out 0 0
+data a\n
+copied
+done COPY 1
+ready I
+> 16 copy (select t from test1 where id=3 for update) to stdout
+copy out 0 0
+data c\n
+copied
+done COPY 1
+ready I
+> 17 copy (select t into temp test3 from test1 where id=3) to stdout
+error | S ERROR | C 0A000 | M COPY (SELECT INTO) is not supported
+ready I
+> 18 copy (select * from test1) from stdin;
+error | S ERROR | C 42601 | M syntax error at or near "from" | P 28
+ready I
+> 19 copy (select * from test1) (t,id) to stdout
+error | S ERROR | C 42601 | M syntax error at or near "(" | P 28
+ready I
+> 20 copy (select * from test1 join test2 using (id)) to stdout
+copy out 0 0,0,0
+data 1\ta\tA\n
+data 2\tb\tB\n
+data 3\tc\tC\n
+data 4\td\tD\n
+data 5\te\tE\n
+copied
+done COPY 5
+ready I
+> 21 copy (select t from test1 where id = 1 UNION select * from v_test1 ORDER BY 1) to stdout
+copy out 0 0
+data a\n
+data v_a\n
+data v_b\n
+data v_c\n
+data v_d\n
+data v_e\n
+copied
+done COPY 6
+ready I
+> 22 copy (select * from (select t from test1 where id = 1 UNION select * from v_test1 ORDER BY 1) t1) to stdout
+copy out 0 0
+data a\n
+data v_a\n
+data v_b\n
+data v_c\n
+data v_d\n
+data v_e\n
+copied
+done COPY 6
+ready I
+> 23 copy (select t from test1 where id = 1) to stdout csv header force quote t
+copy out 0 0
+data \"a\"\n
+data t\n
+copied
+done COPY 1
+ready I
+> 24 insert into select select * from v_test1
+error | S ERROR | C 42601 | M syntax error at or near "select" | P 13
+ready I
+> 25 drop table test2
+done DROP TABLE
+ready I
+> 26 drop view v_test1
+done DROP VIEW
+ready I
+> 27 drop table test1
+done DROP TABLE
+ready I
+> 28 copy (select 1) to stdout; select 1/0
+copy out 0 0
+data 1\n
+copied
+done COPY 1
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 29 select 1/0; copy (select 1) to stdout
+error | S ERROR | C 22012 | M division by zero
+ready I
+> 30 copy (select 1) to stdout; copy (select 2) to stdout; select 3; select 4
+copy out 0 0
+data 1\n
+copied
+done COPY 1
+copy out 0 0
+data 2\n
+copied
+done COPY 1
+columns ?column?:23:4:-1:0
+row 3
+done SELECT 1
+columns ?column?:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 31 create table test3 (c int)
+done CREATE TABLE
+ready I
+> 32 select 0; copy test3 from stdin; copy test3 from stdin; select 1;
+columns ?column?:23:4:-1:0
+row 0
+done SELECT 1
+copy in 0 0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "-- 0 1" | W COPY test3, line 1, column c: "-- 0 1"
+ready I
+> 33 2
+error | S ERROR | C 42601 | M syntax error at or near "2" | P 1
+ready I
+> 34 drop table test3
+done DROP TABLE
+ready I

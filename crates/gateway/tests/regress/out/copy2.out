@@ -1,0 +1,1150 @@
+> 0 CREATE TEMP TABLE x (
+done CREATE TABLE
+ready I
+> 1 CREATE FUNCTION fn_x_before () RETURNS TRIGGER AS '
+done CREATE FUNCTION
+ready I
+> 2 CREATE FUNCTION fn_x_after () RETURNS TRIGGER AS '
+done CREATE FUNCTION
+ready I
+> 3 CREATE TRIGGER trg_x_after AFTER INSERT ON x
+done CREATE TRIGGER
+ready I
+> 4 CREATE TRIGGER trg_x_before BEFORE INSERT ON x
+done CREATE TRIGGER
+ready I
+> 5 COPY x (a, b, c, d, e) from stdin;
+copy in 0 0,0,0,0,0
+done COPY 2
+ready I
+> 6 COPY x (b, d) from stdin;
+copy in 0 0,0
+done COPY 1
+ready I
+> 7 COPY x (b, d) from stdin;
+copy in 0 0,0
+done COPY 4
+ready I
+> 8 COPY x (a, b, c, d, e) from stdin;
+copy in 0 0,0,0,0,0
+done COPY 5
+ready I
+> 9 COPY x (xyz) from stdin;
+error | S ERROR | C 42703 | M column "xyz" of relation "x" does not exist
+ready I
+> 10 COPY x from stdin (format CSV, FORMAT CSV);
+error | S ERROR | C 42601 | M conflicting or redundant options | P 32
+ready I
+> 11 COPY x from stdin (freeze off, freeze on);
+error | S ERROR | C 42601 | M conflicting or redundant options | P 32
+ready I
+> 12 COPY x from stdin (delimiter ',', delimiter ',');
+error | S ERROR | C 42601 | M conflicting or redundant options | P 35
+ready I
+> 13 COPY x from stdin (null ' ', null ' ');
+error | S ERROR | C 42601 | M conflicting or redundant options | P 30
+ready I
+> 14 COPY x from stdin (header off, header on);
+error | S ERROR | C 42601 | M conflicting or redundant options | P 32
+ready I
+> 15 COPY x from stdin (quote ':', quote ':');
+error | S ERROR | C 42601 | M conflicting or redundant options | P 31
+ready I
+> 16 COPY x from stdin (escape ':', escape ':');
+error | S ERROR | C 42601 | M conflicting or redundant options | P 32
+ready I
+> 17 COPY x from stdin (force_quote (a), force_quote *);
+error | S ERROR | C 42601 | M conflicting or redundant options | P 37
+ready I
+> 18 COPY x from stdin (force_not_null (a), force_not_null (b));
+error | S ERROR | C 42601 | M conflicting or redundant options | P 40
+ready I
+> 19 COPY x from stdin (force_null (a), force_null (b));
+error | S ERROR | C 42601 | M conflicting or redundant options | P 36
+ready I
+> 20 COPY x from stdin (convert_selectively (a), convert_selectively (b));
+error | S ERROR | C 42601 | M conflicting or redundant options | P 45
+ready I
+> 21 COPY x from stdin (encoding 'sql_ascii', encoding 'sql_ascii');
+error | S ERROR | C 42601 | M conflicting or redundant options | P 42
+ready I
+> 22 COPY x from stdin (on_error ignore, on_error ignore);
+error | S ERROR | C 42601 | M conflicting or redundant options | P 37
+ready I
+> 23 COPY x from stdin (log_verbosity default, log_verbosity verbose);
+error | S ERROR | C 42601 | M conflicting or redundant options | P 43
+ready I
+> 24 COPY x from stdin (format BINARY, delimiter ',');
+error | S ERROR | C 42601 | M cannot specify DELIMITER in BINARY mode
+ready I
+> 25 COPY x from stdin (format BINARY, null 'x');
+error | S ERROR | C 42601 | M cannot specify NULL in BINARY mode
+ready I
+> 26 COPY x from stdin (format BINARY, on_error ignore);
+error | S ERROR | C 42601 | M only ON_ERROR STOP is allowed in BINARY mode
+ready I
+> 27 COPY x from stdin (on_error unsupported);
+error | S ERROR | C 22023 | M COPY ON_ERROR "unsupported" not recognized | P 20
+ready I
+> 28 COPY x from stdin (format TEXT, force_quote(a));
+error | S ERROR | C 0A000 | M COPY FORCE_QUOTE requires CSV mode
+ready I
+> 29 COPY x from stdin (format TEXT, force_quote *);
+error | S ERROR | C 0A000 | M COPY FORCE_QUOTE requires CSV mode
+ready I
+> 30 COPY x from stdin (format CSV, force_quote(a));
+error | S ERROR | C 0A000 | M COPY FORCE_QUOTE cannot be used with COPY FROM
+ready I
+> 31 COPY x from stdin (format CSV, force_quote *);
+error | S ERROR | C 0A000 | M COPY FORCE_QUOTE cannot be used with COPY FROM
+ready I
+> 32 COPY x from stdin (format TEXT, force_not_null(a));
+error | S ERROR | C 0A000 | M COPY FORCE_NOT_NULL requires CSV mode
+ready I
+> 33 COPY x from stdin (format TEXT, force_not_null *);
+error | S ERROR | C 0A000 | M COPY FORCE_NOT_NULL requires CSV mode
+ready I
+> 34 COPY x to stdout (format CSV, force_not_null(a))
+error | S ERROR | C 22023 | M COPY FORCE_NOT_NULL cannot be used with COPY TO
+ready I
+> 35 COPY x to stdout (format CSV, force_not_null *)
+error | S ERROR | C 22023 | M COPY FORCE_NOT_NULL cannot be used with COPY TO
+ready I
+> 36 COPY x from stdin (format TEXT, force_null(a));
+error | S ERROR | C 0A000 | M COPY FORCE_NULL requires CSV mode
+ready I
+> 37 COPY x from stdin (format TEXT, force_null *);
+error | S ERROR | C 0A000 | M COPY FORCE_NULL requires CSV mode
+ready I
+> 38 COPY x to stdout (format CSV, force_null(a))
+error | S ERROR | C 22023 | M COPY FORCE_NULL cannot be used with COPY TO
+ready I
+> 39 COPY x to stdout (format CSV, force_null *)
+error | S ERROR | C 22023 | M COPY FORCE_NULL cannot be used with COPY TO
+ready I
+> 40 COPY x to stdout (format BINARY, on_error unsupported)
+error | S ERROR | C 22023 | M COPY ON_ERROR cannot be used with COPY TO | P 34
+ready I
+> 41 COPY x from stdin (log_verbosity unsupported);
+error | S ERROR | C 22023 | M COPY LOG_VERBOSITY "unsupported" not recognized | P 20
+ready I
+> 42 COPY x (a, b, c, d, e, d, c) from stdin;
+error | S ERROR | C 42701 | M column "d" specified more than once
+ready I
+> 43 COPY x from stdin;
+copy in 0 0,0,0,0,0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "" | W COPY x, line 1, column a: ""
+ready I
+> 44 COPY x from stdin;
+copy in 0 0,0,0,0,0
+error | S ERROR | C 22P04 | M missing data for column "e" | W COPY x, line 1: "2000	230	23	23"
+ready I
+> 45 COPY x from stdin;
+copy in 0 0,0,0,0,0
+error | S ERROR | C 22P04 | M missing data for column "e" | W COPY x, line 1: "2001	231	\N	\N"
+ready I
+> 46 COPY x from stdin;
+copy in 0 0,0,0,0,0
+error | S ERROR | C 22P04 | M extra data after last expected column | W COPY x, line 1: "2002	232	40	50	60	70	80"
+ready I
+> 47 COPY x (b, c, d, e) from stdin delimiter ',' null 'x';
+copy in 0 0,0,0,0
+done COPY 3
+ready I
+> 48 COPY x from stdin WITH DELIMITER AS ';' NULL AS '';
+copy in 0 0,0,0,0,0
+done COPY 1
+ready I
+> 49 COPY x from stdin WITH DELIMITER AS ':' NULL AS E'\\X' ENCODING 'sql_ascii';
+copy in 0 0,0,0,0,0
+done COPY 9
+ready I
+> 50 COPY x TO stdout WHERE a = 1
+error | S ERROR | C 42601 | M WHERE clause not allowed with COPY TO | P 18
+ready I
+> 51 COPY x from stdin WHERE a = 50004;
+copy in 0 0,0,0,0,0
+done COPY 1
+ready I
+> 52 COPY x from stdin WHERE a > 60003;
+copy in 0 0,0,0,0,0
+done COPY 2
+ready I
+> 53 COPY x from stdin WHERE NOT (a < 70003);
+copy in 0 0,0,0,0,0
+done COPY 1
+ready I
+> 54 COPY x from stdin WHERE f > 60003;
+error | S ERROR | C 42703 | M column "f" does not exist | P 25
+ready I
+> 55 COPY x from stdin WHERE a = max(x.b);
+error | S ERROR | C 42803 | M aggregate functions are not allowed in COPY FROM WHERE conditions | P 29
+ready I
+> 56 COPY x from stdin WHERE a IN (SELECT 1 FROM x);
+error | S ERROR | C 0A000 | M cannot use subquery in COPY FROM WHERE condition | P 27
+ready I
+> 57 COPY x from stdin WHERE a IN (generate_series(1,5));
+error | S ERROR | C 0A000 | M set-returning functions are not allowed in COPY FROM WHERE conditions | P 31
+ready I
+> 58 COPY x from stdin WHERE a = row_number() over(b);
+error | S ERROR | C 42P20 | M window functions are not allowed in COPY FROM WHERE conditions | P 29
+ready I
+> 59 SELECT * FROM x
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0 d:25:-1:-1:0 e:25:-1:-1:0
+row 1 | 1 | stuff | test_1 | after trigger fired
+row 10000 | 21 | 31 | 41 | before trigger fired
+row 10001 | 22 | 32 | 42 | before trigger fired
+row 10002 | 23 | 33 | 43 | before trigger fired
+row 10003 | 24 | 34 | 44 | before trigger fired
+row 10004 | 25 | 35 | 45 | before trigger fired
+row 10005 | 26 | 36 | 46 | before trigger fired
+row 2 | 2 | stuff | test_2 | after trigger fired
+row 3 | 3 | stuff | test_3 | after trigger fired
+row 3000 | null | c | null | before trigger fired
+row 4 | 4 | stuff | test_4 | after trigger fired
+... 20 more lines, 009583dfd934fdbc
+ready I
+> 60 COPY x TO stdout
+copy out 0 0,0,0,0,0
+data 10000\t21\t31\t41\tbefore trigger fired\n
+data 10001\t22\t32\t42\tbefore trigger fired\n
+data 10002\t23\t33\t43\tbefore trigger fired\n
+data 10003\t24\t34\t44\tbefore trigger fired\n
+data 10004\t25\t35\t45\tbefore trigger fired\n
+data 10005\t26\t36\t46\tbefore trigger fired\n
+data 1\t1\tstuff\ttest_1\tafter trigger fired\n
+data 2\t2\tstuff\ttest_2\tafter trigger fired\n
+data 3000\t\\N\tc\t\\N\tbefore trigger fired\n
+data 3\t3\tstuff\ttest_3\tafter trigger fired\n
+data 4000\t\\N\tC\t\\N\tbefore trigger fired\n
+... 21 more lines, e2cc5388d261527e
+ready I
+> 61 COPY x (c, e) TO stdout
+copy out 0 0,0
+data ,\tbefore trigger fired\n
+data 31\tbefore trigger fired\n
+data 32\tbefore trigger fired\n
+data 33\tbefore trigger fired\n
+data 34\tbefore trigger fired\n
+data 34\tbefore trigger fired\n
+data 35\tbefore trigger fired\n
+data 35\tbefore trigger fired\n
+data 35\tbefore trigger fired\n
+data 36\tbefore trigger fired\n
+data 36\tbefore trigger fired\n
+... 21 more lines, e3fcfa410503ee0f
+ready I
+> 62 COPY x (b, e) TO stdout WITH NULL 'I''m null'
+copy out 0 0,0
+data 1\tafter trigger fired\n
+data 1\tbefore trigger fired\n
+data 21\tbefore trigger fired\n
+data 22\tbefore trigger fired\n
+data 23\tbefore trigger fired\n
+data 24\tbefore trigger fired\n
+data 24\tbefore trigger fired\n
+data 25\tbefore trigger fired\n
+data 25\tbefore trigger fired\n
+data 25\tbefore trigger fired\n
+data 26\tbefore trigger fired\n
+... 21 more lines, 940e448c5ee7ab2e
+ready I
+> 63 CREATE TEMP TABLE y (
+done CREATE TABLE
+ready I
+> 64 INSERT INTO y VALUES ('Jackson, Sam', E'\\h')
+done INSERT 0 1
+ready I
+> 65 INSERT INTO y VALUES ('It is "perfect".',E'\t')
+done INSERT 0 1
+ready I
+> 66 INSERT INTO y VALUES ('', NULL)
+done INSERT 0 1
+ready I
+> 67 COPY y TO stdout WITH CSV
+copy out 0 0,0
+data \"It is \"\"perfect\"\".\",\t\n
+data \"Jackson, Sam\",\\h\n
+data \"\",\n
+copied
+done COPY 3
+ready I
+> 68 COPY y TO stdout WITH CSV QUOTE '''' DELIMITER '|'
+copy out 0 0,0
+data It is \"perfect\".|\t\n
+data Jackson, Sam|\\h\n
+data \'\'|\n
+copied
+done COPY 3
+ready I
+> 69 COPY y TO stdout WITH CSV FORCE QUOTE col2 ESCAPE E'\\' ENCODING 'sql_ascii'
+copy out 0 0,0
+data \"It is \\\"perfect\\\".\",\"\t\"\n
+data \"Jackson, Sam\",\"\\\\h\"\n
+data \"\",\n
+copied
+done COPY 3
+ready I
+> 70 COPY y TO stdout WITH CSV FORCE QUOTE *
+copy out 0 0,0
+data \"It is \"\"perfect\"\".\",\"\t\"\n
+data \"Jackson, Sam\",\"\\h\"\n
+data \"\",\n
+copied
+done COPY 3
+ready I
+> 71 COPY y TO stdout (FORMAT CSV)
+copy out 0 0,0
+data \"It is \"\"perfect\"\".\",\t\n
+data \"Jackson, Sam\",\\h\n
+data \"\",\n
+copied
+done COPY 3
+ready I
+> 72 COPY y TO stdout (FORMAT CSV, QUOTE '''', DELIMITER '|')
+copy out 0 0,0
+data It is \"perfect\".|\t\n
+data Jackson, Sam|\\h\n
+data \'\'|\n
+copied
+done COPY 3
+ready I
+> 73 COPY y TO stdout (FORMAT CSV, FORCE_QUOTE (col2), ESCAPE E'\\')
+copy out 0 0,0
+data \"It is \\\"perfect\\\".\",\"\t\"\n
+data \"Jackson, Sam\",\"\\\\h\"\n
+data \"\",\n
+copied
+done COPY 3
+ready I
+> 74 COPY y TO stdout (FORMAT CSV, FORCE_QUOTE *)
+copy out 0 0,0
+data \"It is \"\"perfect\"\".\",\"\t\"\n
+data \"Jackson, Sam\",\"\\h\"\n
+data \"\",\n
+copied
+done COPY 3
+ready I
+> 75 CREATE TEMP TABLE testnl (a int, b text, c int)
+done CREATE TABLE
+ready I
+> 76 COPY testnl FROM stdin CSV;
+copy in 0 0,0,0
+done COPY 1
+ready I
+> 77 CREATE TEMP TABLE testeoc (a text)
+done CREATE TABLE
+ready I
+> 78 COPY testeoc FROM stdin CSV;
+copy in 0 0
+done COPY 4
+ready I
+> 79 COPY testeoc TO stdout CSV
+copy out 0 0
+data \"\\.\"\n
+data \\.b\n
+data a\\.\n
+data c\\.d\n
+copied
+done COPY 4
+ready I
+> 80 CREATE TEMP TABLE testnull(a int, b text)
+done CREATE TABLE
+ready I
+> 81 INSERT INTO testnull VALUES (1, E'\\0'), (NULL, NULL)
+done INSERT 0 2
+ready I
+> 82 COPY testnull TO stdout WITH NULL AS E'\\0'
+copy out 0 0,0
+data 1\t\\\\0\n
+data \\0\t\\0\n
+copied
+done COPY 2
+ready I
+> 83 COPY testnull FROM stdin WITH NULL AS E'\\0';
+copy in 0 0,0
+done COPY 2
+ready I
+> 84 SELECT * FROM testnull
+columns a:23:4:-1:0 b:25:-1:-1:0
+row 1 | \0
+row 42 | \0
+row null | null
+row null | null
+done SELECT 4
+ready I
+> 85 BEGIN
+done BEGIN
+ready T
+> 86 CREATE TABLE vistest (LIKE testeoc)
+done CREATE TABLE
+ready T
+> 87 COPY vistest FROM stdin CSV;
+copy in 0 0
+done COPY 2
+ready T
+> 88 COMMIT
+done COMMIT
+ready I
+> 89 SELECT * FROM vistest
+columns a:25:-1:-1:0
+row a0
+row b
+done SELECT 2
+ready I
+> 90 BEGIN
+done BEGIN
+ready T
+> 91 TRUNCATE vistest
+done TRUNCATE TABLE
+ready T
+> 92 COPY vistest FROM stdin CSV;
+copy in 0 0
+done COPY 2
+ready T
+> 93 SELECT * FROM vistest
+columns a:25:-1:-1:0
+row a1
+row b
+done SELECT 2
+ready T
+> 94 SAVEPOINT s1
+done SAVEPOINT
+ready T
+> 95 TRUNCATE vistest
+done TRUNCATE TABLE
+ready T
+> 96 COPY vistest FROM stdin CSV;
+copy in 0 0
+done COPY 2
+ready T
+> 97 SELECT * FROM vistest
+columns a:25:-1:-1:0
+row d1
+row e
+done SELECT 2
+ready T
+> 98 COMMIT
+done COMMIT
+ready I
+> 99 SELECT * FROM vistest
+columns a:25:-1:-1:0
+row d1
+row e
+done SELECT 2
+ready I
+> 100 BEGIN
+done BEGIN
+ready T
+> 101 TRUNCATE vistest
+done TRUNCATE TABLE
+ready T
+> 102 COPY vistest FROM stdin CSV FREEZE;
+copy in 0 0
+done COPY 2
+ready T
+> 103 SELECT * FROM vistest
+columns a:25:-1:-1:0
+row a2
+row b
+done SELECT 2
+ready T
+> 104 SAVEPOINT s1
+done SAVEPOINT
+ready T
+> 105 TRUNCATE vistest
+done TRUNCATE TABLE
+ready T
+> 106 COPY vistest FROM stdin CSV FREEZE;
+copy in 0 0
+done COPY 2
+ready T
+> 107 SELECT * FROM vistest
+columns a:25:-1:-1:0
+row d2
+row e
+done SELECT 2
+ready T
+> 108 COMMIT
+done COMMIT
+ready I
+> 109 SELECT * FROM vistest
+columns a:25:-1:-1:0
+row d2
+row e
+done SELECT 2
+ready I
+> 110 BEGIN
+done BEGIN
+ready T
+> 111 TRUNCATE vistest
+done TRUNCATE TABLE
+ready T
+> 112 COPY vistest FROM stdin CSV FREEZE;
+copy in 0 0
+done COPY 2
+ready T
+> 113 SELECT * FROM vistest
+columns a:25:-1:-1:0
+row x
+row y
+done SELECT 2
+ready T
+> 114 COMMIT
+done COMMIT
+ready I
+> 115 TRUNCATE vistest
+done TRUNCATE TABLE
+ready I
+> 116 COPY vistest FROM stdin CSV FREEZE;
+copy in 0 0
+error | S ERROR | C 55000 | M cannot perform COPY FREEZE because the table was not created or truncated in the current subtransaction
+ready I
+> 117 BEGIN
+done BEGIN
+ready T
+> 118 TRUNCATE vistest
+done TRUNCATE TABLE
+ready T
+> 119 SAVEPOINT s1
+done SAVEPOINT
+ready T
+> 120 COPY vistest FROM stdin CSV FREEZE;
+copy in 0 0
+error | S ERROR | C 55000 | M cannot perform COPY FREEZE because the table was not created or truncated in the current subtransaction
+ready E
+> 121 COMMIT
+done ROLLBACK
+ready I
+> 122 BEGIN
+done BEGIN
+ready T
+> 123 INSERT INTO vistest VALUES ('z')
+done INSERT 0 1
+ready T
+> 124 SAVEPOINT s1
+done SAVEPOINT
+ready T
+> 125 TRUNCATE vistest
+done TRUNCATE TABLE
+ready T
+> 126 ROLLBACK TO SAVEPOINT s1
+done ROLLBACK
+ready T
+> 127 COPY vistest FROM stdin CSV FREEZE;
+copy in 0 0
+error | S ERROR | C 55000 | M cannot perform COPY FREEZE because the table was not created or truncated in the current subtransaction
+ready E
+> 128 COMMIT
+done ROLLBACK
+ready I
+> 129 CREATE FUNCTION truncate_in_subxact() RETURNS VOID AS
+done CREATE FUNCTION
+ready I
+> 130 BEGIN
+done BEGIN
+ready T
+> 131 INSERT INTO vistest VALUES ('z')
+done INSERT 0 1
+ready T
+> 132 SELECT truncate_in_subxact()
+columns truncate_in_subxact:2278:4:-1:0
+row 
+done SELECT 1
+ready T
+> 133 COPY vistest FROM stdin CSV FREEZE;
+copy in 0 0
+done COPY 2
+ready T
+> 134 SELECT * FROM vistest
+columns a:25:-1:-1:0
+row d4
+row e
+done SELECT 2
+ready T
+> 135 COMMIT
+done COMMIT
+ready I
+> 136 SELECT * FROM vistest
+columns a:25:-1:-1:0
+row d4
+row e
+done SELECT 2
+ready I
+> 137 CREATE TEMP TABLE forcetest (
+done CREATE TABLE
+ready I
+> 138 BEGIN
+done BEGIN
+ready T
+> 139 COPY forcetest (a, b, c) FROM STDIN WITH (FORMAT csv, FORCE_NOT_NULL(b), FORCE_NULL(c));
+copy in 0 0,0,0
+done COPY 1
+ready T
+> 140 COMMIT
+done COMMIT
+ready I
+> 141 SELECT b, c FROM forcetest WHERE a = 1
+columns b:25:-1:-1:0 c:25:-1:-1:0
+row  | null
+done SELECT 1
+ready I
+> 142 BEGIN
+done BEGIN
+ready T
+> 143 COPY forcetest (a, b, c, d) FROM STDIN WITH (FORMAT csv, FORCE_NOT_NULL(c,d), FORCE_NULL(c,d));
+copy in 0 0,0,0,0
+done COPY 1
+ready T
+> 144 COMMIT
+done COMMIT
+ready I
+> 145 SELECT c, d FROM forcetest WHERE a = 2
+columns c:25:-1:-1:0 d:25:-1:-1:0
+row  | null
+done SELECT 1
+ready I
+> 146 BEGIN
+done BEGIN
+ready T
+> 147 COPY forcetest (a, b, c) FROM STDIN WITH (FORMAT csv, FORCE_NULL(b), FORCE_NOT_NULL(c));
+copy in 0 0,0,0
+error | S ERROR | C 23502 | M null value in column "b" of relation "forcetest" violates not-null constraint | D Failing row contains (3, null, , null, null). | W COPY forcetest, line 1: "3,,""" | s pg_temp_58 | t forcetest | c b
+ready E
+> 148 ROLLBACK
+done ROLLBACK
+ready I
+> 149 BEGIN
+done BEGIN
+ready T
+> 150 COPY forcetest (d, e) FROM STDIN WITH (FORMAT csv, FORCE_NOT_NULL(b));
+error | S ERROR | C 42P10 | M FORCE_NOT_NULL column "b" not referenced by COPY
+ready E
+> 151 ROLLBACK
+done ROLLBACK
+ready I
+> 152 BEGIN
+done BEGIN
+ready T
+> 153 COPY forcetest (d, e) FROM STDIN WITH (FORMAT csv, FORCE_NULL(b));
+error | S ERROR | C 42P10 | M FORCE_NULL column "b" not referenced by COPY
+ready E
+> 154 ROLLBACK
+done ROLLBACK
+ready I
+> 155 BEGIN
+done BEGIN
+ready T
+> 156 COPY forcetest (a, b, c) FROM STDIN WITH (FORMAT csv, FORCE_NOT_NULL *, FORCE_NULL *);
+copy in 0 0,0,0
+done COPY 1
+ready T
+> 157 COMMIT
+done COMMIT
+ready I
+> 158 SELECT b, c FROM forcetest WHERE a = 4
+columns b:25:-1:-1:0 c:25:-1:-1:0
+row  | null
+done SELECT 1
+ready I
+> 159 BEGIN
+done BEGIN
+ready T
+> 160 COPY forcetest (a, b, c) FROM STDIN WITH (FORMAT csv, FORCE_NOT_NULL *);
+copy in 0 0,0,0
+done COPY 1
+ready T
+> 161 COMMIT
+done COMMIT
+ready I
+> 162 SELECT b, c FROM forcetest WHERE a = 5
+columns b:25:-1:-1:0 c:25:-1:-1:0
+row  | 
+done SELECT 1
+ready I
+> 163 BEGIN
+done BEGIN
+ready T
+> 164 COPY forcetest (a, b, c) FROM STDIN WITH (FORMAT csv, FORCE_NULL *);
+copy in 0 0,0,0
+done COPY 1
+ready T
+> 165 COMMIT
+done COMMIT
+ready I
+> 166 SELECT b, c FROM forcetest WHERE a = 6
+columns b:25:-1:-1:0 c:25:-1:-1:0
+row b | null
+done SELECT 1
+ready I
+> 167 BEGIN
+done BEGIN
+ready T
+> 168 COPY forcetest (a, b, c) FROM STDIN WITH (FORMAT csv, FORCE_NOT_NULL *, FORCE_NOT_NULL(b));
+error | S ERROR | C 42601 | M conflicting or redundant options | P 73
+ready E
+> 169 ROLLBACK
+done ROLLBACK
+ready I
+> 170 BEGIN
+done BEGIN
+ready T
+> 171 COPY forcetest (a, b, c) FROM STDIN WITH (FORMAT csv, FORCE_NULL *, FORCE_NULL(b));
+error | S ERROR | C 42601 | M conflicting or redundant options | P 69
+ready E
+> 172 ROLLBACK
+done ROLLBACK
+ready I
+> 173 create table check_con_tbl (f1 int)
+done CREATE TABLE
+ready I
+> 174 create function check_con_function(check_con_tbl) returns bool as $$
+done CREATE FUNCTION
+ready I
+> 175 alter table check_con_tbl add check (check_con_function(check_con_tbl.*))
+done ALTER TABLE
+ready I
+> 176 copy check_con_tbl from stdin;
+copy in 0 0
+notice | S NOTICE | C 00000 | M input = {"f1":1} | W PL/pgSQL function check_con_function(check_con_tbl) line 3 at RAISE\nCOPY check_con_tbl, line 1: "1"
+notice | S NOTICE | C 00000 | M input = {"f1":null} | W PL/pgSQL function check_con_function(check_con_tbl) line 3 at RAISE\nCOPY check_con_tbl, line 2: "\N"
+done COPY 2
+ready I
+> 177 copy check_con_tbl from stdin;
+copy in 0 0
+notice | S NOTICE | C 00000 | M input = {"f1":0} | W PL/pgSQL function check_con_function(check_con_tbl) line 3 at RAISE\nCOPY check_con_tbl, line 1: "0"
+error | S ERROR | C 23514 | M new row for relation "check_con_tbl" violates check constraint "check_con_tbl_check" | D Failing row contains (0). | W COPY check_con_tbl, line 1: "0" | s public | t check_con_tbl | n check_con_tbl_check
+ready I
+> 178 select * from check_con_tbl
+columns f1:23:4:-1:0
+row 1
+row null
+done SELECT 2
+ready I
+> 179 CREATE ROLE regress_rls_copy_user
+done CREATE ROLE
+ready I
+> 180 CREATE ROLE regress_rls_copy_user_colperms
+done CREATE ROLE
+ready I
+> 181 CREATE TABLE rls_t1 (a int, b int, c int)
+done CREATE TABLE
+ready I
+> 182 COPY rls_t1 (a, b, c) from stdin;
+copy in 0 0,0,0
+done COPY 4
+ready I
+> 183 CREATE POLICY p1 ON rls_t1 FOR SELECT USING (a % 2 = 0)
+done CREATE POLICY
+ready I
+> 184 ALTER TABLE rls_t1 ENABLE ROW LEVEL SECURITY
+done ALTER TABLE
+ready I
+> 185 ALTER TABLE rls_t1 FORCE ROW LEVEL SECURITY
+done ALTER TABLE
+ready I
+> 186 GRANT SELECT ON TABLE rls_t1 TO regress_rls_copy_user
+done GRANT
+ready I
+> 187 GRANT SELECT (a, b) ON TABLE rls_t1 TO regress_rls_copy_user_colperms
+done GRANT
+ready I
+> 188 COPY rls_t1 TO stdout
+copy out 0 0,0,0
+data 1\t4\t1\n
+data 2\t3\t2\n
+data 3\t2\t3\n
+data 4\t1\t4\n
+copied
+done COPY 4
+ready I
+> 189 COPY rls_t1 (a, b, c) TO stdout
+copy out 0 0,0,0
+data 1\t4\t1\n
+data 2\t3\t2\n
+data 3\t2\t3\n
+data 4\t1\t4\n
+copied
+done COPY 4
+ready I
+> 190 COPY rls_t1 (a) TO stdout
+copy out 0 0
+data 1\n
+data 2\n
+data 3\n
+data 4\n
+copied
+done COPY 4
+ready I
+> 191 COPY rls_t1 (a, b) TO stdout
+copy out 0 0,0
+data 1\t4\n
+data 2\t3\n
+data 3\t2\n
+data 4\t1\n
+copied
+done COPY 4
+ready I
+> 192 COPY rls_t1 (b, a) TO stdout
+copy out 0 0,0
+data 1\t4\n
+data 2\t3\n
+data 3\t2\n
+data 4\t1\n
+copied
+done COPY 4
+ready I
+> 193 SET SESSION AUTHORIZATION regress_rls_copy_user
+done SET
+parameter session_authorization=regress_rls_copy_user
+parameter is_superuser=off
+ready I
+> 194 COPY rls_t1 TO stdout
+copy out 0 0,0,0
+data 2\t3\t2\n
+data 4\t1\t4\n
+copied
+done COPY 2
+ready I
+> 195 COPY rls_t1 (a, b, c) TO stdout
+copy out 0 0,0,0
+data 2\t3\t2\n
+data 4\t1\t4\n
+copied
+done COPY 2
+ready I
+> 196 COPY rls_t1 (a) TO stdout
+copy out 0 0
+data 2\n
+data 4\n
+copied
+done COPY 2
+ready I
+> 197 COPY rls_t1 (a, b) TO stdout
+copy out 0 0,0
+data 2\t3\n
+data 4\t1\n
+copied
+done COPY 2
+ready I
+> 198 COPY rls_t1 (b, a) TO stdout
+copy out 0 0,0
+data 1\t4\n
+data 3\t2\n
+copied
+done COPY 2
+ready I
+> 199 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 200 SET SESSION AUTHORIZATION regress_rls_copy_user_colperms
+done SET
+parameter session_authorization=regress_rls_copy_user_colperms
+parameter is_superuser=off
+ready I
+> 201 COPY rls_t1 TO stdout
+error | S ERROR | C 42501 | M permission denied for table rls_t1
+ready I
+> 202 COPY rls_t1 (a, b, c) TO stdout
+error | S ERROR | C 42501 | M permission denied for table rls_t1
+ready I
+> 203 COPY rls_t1 (c) TO stdout
+error | S ERROR | C 42501 | M permission denied for table rls_t1
+ready I
+> 204 COPY rls_t1 (a) TO stdout
+copy out 0 0
+data 2\n
+data 4\n
+copied
+done COPY 2
+ready I
+> 205 COPY rls_t1 (a, b) TO stdout
+copy out 0 0,0
+data 2\t3\n
+data 4\t1\n
+copied
+done COPY 2
+ready I
+> 206 RESET SESSION AUTHORIZATION
+done RESET
+parameter session_authorization=postgres
+parameter is_superuser=on
+ready I
+> 207 CREATE TABLE instead_of_insert_tbl(id serial, name text)
+done CREATE TABLE
+ready I
+> 208 CREATE VIEW instead_of_insert_tbl_view AS SELECT ''::text AS str
+done CREATE VIEW
+ready I
+> 209 COPY instead_of_insert_tbl_view FROM stdin;
+copy in 0 0
+error | S ERROR | C 42809 | M cannot copy to view "instead_of_insert_tbl_view" | H To enable copying to a view, provide an INSTEAD OF INSERT trigger.
+ready I
+> 210 CREATE FUNCTION fun_instead_of_insert_tbl() RETURNS trigger AS $$
+done CREATE FUNCTION
+ready I
+> 211 CREATE TRIGGER trig_instead_of_insert_tbl_view
+done CREATE TRIGGER
+ready I
+> 212 COPY instead_of_insert_tbl_view FROM stdin;
+copy in 0 0
+done COPY 1
+ready I
+> 213 SELECT * FROM instead_of_insert_tbl
+columns id:23:4:-1:0 name:25:-1:-1:0
+row 1 | test1
+done SELECT 1
+ready I
+> 214 BEGIN
+done BEGIN
+ready T
+> 215 CREATE VIEW instead_of_insert_tbl_view_2 as select ''::text as str
+done CREATE VIEW
+ready T
+> 216 CREATE TRIGGER trig_instead_of_insert_tbl_view_2
+done CREATE TRIGGER
+ready T
+> 217 COPY instead_of_insert_tbl_view_2 FROM stdin;
+copy in 0 0
+done COPY 1
+ready T
+> 218 SELECT * FROM instead_of_insert_tbl
+columns id:23:4:-1:0 name:25:-1:-1:0
+row 1 | test1
+row 2 | test1
+done SELECT 2
+ready T
+> 219 COMMIT
+done COMMIT
+ready I
+> 220 CREATE TABLE check_ign_err (n int, m int[], k int)
+done CREATE TABLE
+ready I
+> 221 COPY check_ign_err FROM STDIN WITH (on_error stop);
+copy in 0 0,0,0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "a" | W COPY check_ign_err, line 2, column n: "a"
+ready I
+> 222 COPY check_ign_err FROM STDIN WITH (on_error ignore, log_verbosity verbose);
+copy in 0 0,0,0
+notice | S NOTICE | C 00000 | M skipping row due to data type incompatibility at line 2 for column "n": "a" | W COPY check_ign_err
+notice | S NOTICE | C 00000 | M skipping row due to data type incompatibility at line 3 for column "k": "3333333333" | W COPY check_ign_err
+notice | S NOTICE | C 00000 | M skipping row due to data type incompatibility at line 4 for column "m": "{a, 4}" | W COPY check_ign_err
+notice | S NOTICE | C 00000 | M skipping row due to data type incompatibility at line 5 for column "n": "" | W COPY check_ign_err
+notice | S NOTICE | C 00000 | M skipping row due to data type incompatibility at line 7 for column "m": "a" | W COPY check_ign_err
+notice | S NOTICE | C 00000 | M skipping row due to data type incompatibility at line 8 for column "k": "a" | W COPY check_ign_err
+notice | S NOTICE | C 00000 | M 6 rows were skipped due to data type incompatibility
+done COPY 3
+ready I
+> 223 CREATE DOMAIN dcheck_ign_err2 varchar(15) NOT NULL
+done CREATE DOMAIN
+ready I
+> 224 CREATE TABLE check_ign_err2 (n int, m int[], k int, l dcheck_ign_err2)
+done CREATE TABLE
+ready I
+> 225 COPY check_ign_err2 FROM STDIN WITH (on_error ignore, log_verbosity verbose);
+copy in 0 0,0,0,0
+notice | S NOTICE | C 00000 | M skipping row due to data type incompatibility at line 2 for column "l": null input | W COPY check_ign_err2
+notice | S NOTICE | C 00000 | M 1 row was skipped due to data type incompatibility
+done COPY 1
+ready I
+> 226 SELECT * FROM check_ign_err
+columns n:23:4:-1:0 m:1007:-1:-1:0 k:23:4:-1:0
+row 1 | {1} | 1
+row 5 | {5} | 5
+row 8 | {8} | 8
+done SELECT 3
+ready I
+> 227 SELECT * FROM check_ign_err2
+columns n:23:4:-1:0 m:1007:-1:-1:0 k:23:4:-1:0 l:1043:-1:19:0
+row 1 | {1} | 1 | 'foo'
+done SELECT 1
+ready I
+> 228 CREATE TABLE hard_err(foo widget)
+error | S ERROR | C 42704 | M type "widget" does not exist | P 27
+ready I
+> 229 COPY hard_err FROM STDIN WITH (on_error ignore);
+error | S ERROR | C 42P01 | M relation "hard_err" does not exist
+ready I
+> 230 COPY check_ign_err FROM STDIN WITH (on_error ignore);
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M missing data for column "k" | W COPY check_ign_err, line 1: "1	{1}"
+ready I
+> 231 COPY check_ign_err FROM STDIN WITH (on_error ignore);
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M extra data after last expected column | W COPY check_ign_err, line 1: "1	{1}	3	abc"
+ready I
+> 232 COPY check_ign_err FROM STDIN WITH (on_error ignore);
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M extra data after last expected column | W COPY check_ign_err, line 2: "2	{2}	2	extra"
+ready I
+> 233 COPY check_ign_err FROM STDIN WITH (format csv, on_error ignore);
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M extra data after last expected column | W COPY check_ign_err, line 2: "2,{2},2,extra"
+ready I
+> 234 DROP TABLE forcetest
+done DROP TABLE
+ready I
+> 235 DROP TABLE vistest
+done DROP TABLE
+ready I
+> 236 DROP FUNCTION truncate_in_subxact()
+done DROP FUNCTION
+ready I
+> 237 DROP TABLE x, y
+done DROP TABLE
+ready I
+> 238 DROP TABLE rls_t1 CASCADE
+done DROP TABLE
+ready I
+> 239 DROP ROLE regress_rls_copy_user
+done DROP ROLE
+ready I
+> 240 DROP ROLE regress_rls_copy_user_colperms
+done DROP ROLE
+ready I
+> 241 DROP FUNCTION fn_x_before()
+done DROP FUNCTION
+ready I
+> 242 DROP FUNCTION fn_x_after()
+done DROP FUNCTION
+ready I
+> 243 DROP TABLE instead_of_insert_tbl
+done DROP TABLE
+ready I
+> 244 DROP VIEW instead_of_insert_tbl_view
+done DROP VIEW
+ready I
+> 245 DROP VIEW instead_of_insert_tbl_view_2
+done DROP VIEW
+ready I
+> 246 DROP FUNCTION fun_instead_of_insert_tbl()
+done DROP FUNCTION
+ready I
+> 247 DROP TABLE check_ign_err
+done DROP TABLE
+ready I
+> 248 DROP TABLE check_ign_err2
+done DROP TABLE
+ready I
+> 249 DROP DOMAIN dcheck_ign_err2
+done DROP DOMAIN
+ready I
+> 250 DROP TABLE hard_err
+error | S ERROR | C 42P01 | M table "hard_err" does not exist
+ready I
+> 251 create temp table copy_default (
+done CREATE TABLE
+ready I
+> 252 copy copy_default from stdin;
+copy in 0 0,0,0
+done COPY 2
+ready I
+> 253 select id, text_value, ts_value from copy_default
+columns id:23:4:-1:0 text_value:25:-1:-1:0 ts_value:1114:8:-1:0
+row 1 | value | 2022-07-04 00:00:00
+row 2 | D | 2022-07-05 00:00:00
+done SELECT 2
+ready I
+> 254 truncate copy_default
+done TRUNCATE TABLE
+ready I
+> 255 copy copy_default from stdin with (format csv);
+copy in 0 0,0,0
+done COPY 2
+ready I
+> 256 select id, text_value, ts_value from copy_default
+columns id:23:4:-1:0 text_value:25:-1:-1:0 ts_value:1114:8:-1:0
+row 1 | value | 2022-07-04 00:00:00
+row 2 | \D | 2022-07-05 00:00:00
+done SELECT 2
+ready I
+> 257 truncate copy_default
+done TRUNCATE TABLE
+ready I
+> 258 copy copy_default from stdin with (format binary, default '\D');
+error | S ERROR | C 42601 | M cannot specify DEFAULT in BINARY mode
+ready I
+> 259 copy copy_default from stdin with (default E'\n');
+error | S ERROR | C 22023 | M COPY default representation cannot use newline or carriage return
+ready I
+> 260 copy copy_default from stdin with (default E'\r');
+error | S ERROR | C 22023 | M COPY default representation cannot use newline or carriage return
+ready I
+> 261 copy copy_default from stdin with (delimiter ';', default 'test;test');
+error | S ERROR | C 0A000 | M COPY delimiter character must not appear in the DEFAULT specification
+ready I
+> 262 copy copy_default from stdin with (format csv, quote '"', default 'test"test');
+error | S ERROR | C 0A000 | M CSV quote character must not appear in the DEFAULT specification
+ready I
+> 263 copy copy_default from stdin with (default '\N');
+error | S ERROR | C 0A000 | M NULL specification and DEFAULT specification cannot be the same
+ready I
+> 264 copy copy_default from stdin with (default '\D');
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M unexpected default marker in COPY data | D Column "id" has no default value. | W COPY copy_default, line 1: "\D	value	'2022-07-04'"
+ready I
+> 265 copy copy_default from stdin with (format csv, default '\D');
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M unexpected default marker in COPY data | D Column "id" has no default value. | W COPY copy_default, line 1: "\D,value,2022-07-04"
+ready I
+> 266 copy copy_default from stdin with (default '\D');
+copy in 0 0,0,0
+done COPY 3
+ready I
+> 267 select id, text_value, ts_value from copy_default
+columns id:23:4:-1:0 text_value:25:-1:-1:0 ts_value:1114:8:-1:0
+row 1 | test | 2022-07-04 00:00:00
+row 2 | \D | 2022-07-04 00:00:00
+row 3 | "D" | 2022-07-04 00:00:00
+done SELECT 3
+ready I
+> 268 truncate copy_default
+done TRUNCATE TABLE
+ready I
+> 269 copy copy_default from stdin with (format csv, default '\D');
+copy in 0 0,0,0
+done COPY 3
+ready I
+> 270 select id, text_value, ts_value from copy_default
+columns id:23:4:-1:0 text_value:25:-1:-1:0 ts_value:1114:8:-1:0
+row 1 | test | 2022-07-04 00:00:00
+row 2 | \\D | 2022-07-04 00:00:00
+row 3 | \D | 2022-07-04 00:00:00
+done SELECT 3
+ready I
+> 271 truncate copy_default
+done TRUNCATE TABLE
+ready I
+> 272 copy copy_default from stdin with (default '\D');
+copy in 0 0,0,0
+done COPY 3
+ready I
+> 273 select id, text_value, ts_value from copy_default
+columns id:23:4:-1:0 text_value:25:-1:-1:0 ts_value:1114:8:-1:0
+row 1 | value | 2022-07-04 00:00:00
+row 2 | test | 2022-07-03 00:00:00
+row 3 | test | 2022-07-05 00:00:00
+done SELECT 3
+ready I
+> 274 truncate copy_default
+done TRUNCATE TABLE
+ready I
+> 275 copy copy_default from stdin with (format csv, default '\D');
+copy in 0 0,0,0
+done COPY 3
+ready I
+> 276 select id, text_value, ts_value from copy_default
+columns id:23:4:-1:0 text_value:25:-1:-1:0 ts_value:1114:8:-1:0
+row 1 | value | 2022-07-04 00:00:00
+row 2 | test | 2022-07-03 00:00:00
+row 3 | test | 2022-07-05 00:00:00
+done SELECT 3
+ready I
+> 277 truncate copy_default
+done TRUNCATE TABLE
+ready I
+> 278 copy (select 1 as test) TO stdout with (default '\D')
+error | S ERROR | C 0A000 | M COPY DEFAULT cannot be used with COPY TO
+ready I

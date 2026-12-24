@@ -75,6 +75,11 @@ fn number(name: &[u8]) -> i32 {
     found.map_or(-1, |at| at as i32)
 }
 
+/// The number of the encoding `name`.
+pub fn encoding_number(name: &str) -> Option<i32> {
+    Some(number(name.as_bytes())).filter(|n| *n >= 0)
+}
+
 /// `pg_tablespace_location`: the two that are always there have none.
 fn location(tablespace: u32) -> Result<Datum, ExecError> {
     match tablespace {

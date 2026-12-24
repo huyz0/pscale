@@ -2252,15 +2252,35 @@ ready I
 > 667 CREATE TABLE width_bucket_test (operand_num numeric, operand_f8 float8)
 done CREATE TABLE
 ready I
-> 668 COPY width_bucket_test (operand_num) FROM stdin
-error | S ERROR | C 57014 | M COPY from stdin failed: no data | W COPY width_bucket_test, line 1
+> 668 COPY width_bucket_test (operand_num) FROM stdin;
+copy in 0 0
+done COPY 19
 ready I
 > 669 UPDATE width_bucket_test SET operand_f8 = operand_num::float8
-done UPDATE 0
+done UPDATE 19
 ready I
 > 670 SELECT
 columns operand_num:1700:-1:-1:0 wb_1:23:4:-1:0 wb_1f:23:4:-1:0 wb_2:23:4:-1:0 wb_2f:23:4:-1:0 wb_3:23:4:-1:0 wb_3f:23:4:-1:0 wb_4:23:4:-1:0 wb_4f:23:4:-1:0 wb_5:23:4:-1:0 wb_5f:23:4:-1:0
-done SELECT 0
+row -0.0000000001 | 0 | 0 | 6 | 6 | 0 | 0 | 0 | 0 | 5 | 5
+row -5.2 | 0 | 0 | 6 | 6 | 0 | 0 | 0 | 0 | 4 | 4
+row 0.000000000001 | 1 | 1 | 5 | 5 | 0 | 0 | 0 | 0 | 6 | 6
+row 1 | 1 | 1 | 5 | 5 | 0 | 0 | 0 | 0 | 6 | 6
+row 1.99999999999999 | 1 | 1 | 5 | 5 | 0 | 0 | 0 | 0 | 6 | 6
+row 10 | 6 | 6 | 1 | 1 | 5 | 5 | 21 | 21 | 8 | 8
+row 10.0000000000001 | 6 | 6 | 0 | 0 | 5 | 5 | 21 | 21 | 8 | 8
+row 2 | 2 | 2 | 5 | 5 | 1 | 1 | 0 | 0 | 6 | 6
+row 2.00000000000001 | 2 | 2 | 4 | 4 | 1 | 1 | 0 | 0 | 6 | 6
+row 3 | 2 | 2 | 4 | 4 | 1 | 1 | 0 | 0 | 6 | 6
+row 4 | 3 | 3 | 4 | 4 | 2 | 2 | 0 | 0 | 6 | 6
+row 4.5 | 3 | 3 | 3 | 3 | 2 | 2 | 0 | 0 | 6 | 6
+row 5 | 3 | 3 | 3 | 3 | 3 | 3 | 1 | 1 | 7 | 7
+row 5.5 | 3 | 3 | 3 | 3 | 3 | 3 | 21 | 21 | 7 | 7
+row 6 | 4 | 4 | 3 | 3 | 3 | 3 | 21 | 21 | 7 | 7
+row 7 | 4 | 4 | 2 | 2 | 4 | 4 | 21 | 21 | 7 | 7
+row 8 | 5 | 5 | 2 | 2 | 5 | 5 | 21 | 21 | 7 | 7
+row 9 | 5 | 5 | 1 | 1 | 5 | 5 | 21 | 21 | 7 | 7
+row 9.99999999999999 | 5 | 5 | 1 | 1 | 5 | 5 | 21 | 21 | 7 | 7
+done SELECT 19
 ready I
 > 671 SELECT width_bucket(0.0::numeric, 'Infinity'::numeric, 5, 10)
 error | S ERROR | C 2201G | M lower and upper bounds must be finite

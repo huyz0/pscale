@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use crate::client::Client;
+use crate::client::{Client, message};
 use crate::names::{named_in_texts, targets, words};
 use crate::split::split;
 
@@ -58,8 +58,10 @@ fn is_ordered(sql: &str) -> bool {
 fn normal(sql: &str, answer: &[String]) -> Vec<String> {
     let mut answer: Vec<String> = answer.iter().map(|l| l.replace('\n', "\\n")).collect();
     if !is_ordered(sql) {
-        for rows in answer.chunk_by_mut(|a, b| a.starts_with("row ") && b.starts_with("row ")) {
-            rows.sort();
+        for of in ["row ", "data "] {
+            for rows in answer.chunk_by_mut(|a, b| a.starts_with(of) && b.starts_with(of)) {
+                rows.sort();
+            }
         }
     }
     const SHOWN: usize = 12;
@@ -125,7 +127,16 @@ pub fn run(c: &mut Client, text: &str) -> Vec<(String, Vec<String>)> {
             }
             continue;
         }
-        let answer = c.query(load(&sql, &file).as_ref().unwrap_or(&sql));
+        let answer = match sql.split_once(";\n") {
+            Some((copy, data)) if copy.to_lowercase().contains("from stdin") => {
+                let messages = [message(b'd', data.as_bytes()), message(b'c', b"")];
+                c.copied.push_back(messages.concat());
+                let answer = c.query(copy);
+                c.copied.clear();
+                answer
+            }
+            _ => c.query(load(&sql, &file).as_ref().unwrap_or(&sql)),
+        };
         let answer = normal(&sql, &answer);
         out.push((sql, answer));
     }
@@ -267,6 +278,8 @@ fn check(
     let ours = run(&mut c, text);
     assert_eq!(ours.len(), theirs.len(), "{name}.out is stale");
     for (i, ((sql, ours), (_, theirs))) in ours.iter().zip(&theirs).enumerate() {
+        // Without the data of a copy.
+        let sql = sql.split(";\n").next().unwrap_or(sql);
         let id = format!("{name}:{i}");
         let same = ours == theirs;
         if same {

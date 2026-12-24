@@ -5,6 +5,8 @@
 pub(crate) enum Clause {
     Select,
     Where,
+    /// The condition of a `COPY FROM`.
+    CopyWhere,
     JoinOn,
     Having,
     GroupBy,
@@ -34,6 +36,9 @@ impl Clause {
     pub(super) fn aggregate_error(self) -> Option<&'static str> {
         Some(match self {
             Clause::Where => "aggregate functions are not allowed in WHERE",
+            Clause::CopyWhere => {
+                "aggregate functions are not allowed in COPY FROM WHERE conditions"
+            }
             Clause::JoinOn => "aggregate functions are not allowed in JOIN conditions",
             Clause::GroupBy => "aggregate functions are not allowed in GROUP BY",
             Clause::Limit => "aggregate functions are not allowed in LIMIT",
@@ -56,6 +61,7 @@ impl Clause {
     pub(super) fn window_error(self) -> Option<&'static str> {
         Some(match self {
             Clause::Where => "window functions are not allowed in WHERE",
+            Clause::CopyWhere => "window functions are not allowed in COPY FROM WHERE conditions",
             Clause::JoinOn => "window functions are not allowed in JOIN conditions",
             Clause::GroupBy => "window functions are not allowed in GROUP BY",
             Clause::Having => "window functions are not allowed in HAVING",
@@ -77,6 +83,7 @@ impl Clause {
     pub(super) fn set_error(self) -> Option<&'static str> {
         Some(match self {
             Clause::Where => "WHERE",
+            Clause::CopyWhere => "COPY FROM WHERE conditions",
             Clause::JoinOn => "JOIN conditions",
             Clause::Having => "HAVING",
             Clause::Limit => "LIMIT",

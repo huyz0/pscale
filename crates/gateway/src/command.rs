@@ -12,12 +12,12 @@ use pscale_sql::utility::{Level, Mode, SetValue, TableName, Utility};
 use pscale_syscat::is_built_in;
 use pscale_wire::{Field, PgError, Severity};
 
+use crate::answer::{Rows, Tag};
 use crate::block::{Modes, level_name};
 use crate::databases::Wanted;
 use crate::error::{Result, fail};
 use crate::guc::{Gucs, boolean, level};
 use crate::rows::field;
-use crate::run::{Rows, Tag};
 use crate::session::Session;
 
 /// How long a `CREATE DATABASE` looks for a node that serves the directory, in microseconds: a lost one
@@ -167,6 +167,7 @@ impl Session {
                 self.dropped = true;
             }
             Utility::DeallocateAll => self.dropped = true,
+            Utility::Copy(_) => unreachable!("a COPY is begun apart"),
             Utility::Discard(what) => {
                 if *what == "DISCARD SEQUENCES" {
                     self.block.lent.numbers.discard();

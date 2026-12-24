@@ -1,6 +1,6 @@
 //! One client's statements through a connection, without sockets or a disk: a prepared key
 //! lookup, an insert, an update of one row by key, and a sum over a table, message for message
-//! what `pgbench -M prepared` sends. Allocations per statement are asserted.
+//! what `pgbench -M prepared` sends; and `COPY` of [`COPIED`] rows in, and of a table out. Allocations per statement are asserted.
 //! `PSCALE_SESSION_LOOP=<name>:<n>` runs one of them n times and exits, for an instruction count
 //! under callgrind.
 
@@ -52,6 +52,14 @@ const STATEMENTS: [(&str, &str, usize); 7] = [
         66,
     ),
     ("sum", "select sum(v), max($1::int) from t", 110),
+];
+
+/// The rows that a `COPY FROM` brings.
+const COPIED: u64 = 100;
+
+const COPIES: [(&str, &str, usize); 2] = [
+    ("copy_in", "copy c from stdin", 0),
+    ("copy_out", "copy t to stdout", 0),
 ];
 
 struct Prod;
@@ -145,6 +153,7 @@ impl Bench {
             "create table t (id int primary key, v int, s text)",
             "create table u (id int primary key, v int, s text)",
             "create table n (id serial primary key, v int, s text)",
+            "create table c (id int primary key, v int, s varchar(20))",
             "create table d (i int)",
             "insert into d values (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)",
             "insert into t select a.i * 1000 + b.i * 100 + c.i * 10 + d.i, 0, 'some text'
@@ -197,6 +206,27 @@ impl Bench {
         }
         self.send(m);
     }
+
+    /// `sql`, and the rows it asks for.
+    fn copy(&mut self, sql: &str, m: &mut Vec<u8>) {
+        m.clear();
+        m.extend(message(b'Q', format!("{sql}\0").as_bytes()));
+        if sql.contains("from") {
+            let ids = self.at + 1..=self.at + COPIED;
+            self.at += COPIED;
+            let rows: String = ids.map(|i| format!("{i}\t-1\tsome text\n")).collect();
+            m.extend(message(b'd', rows.as_bytes()));
+            m.extend(message(b'c', b""));
+        }
+        self.send(m);
+    }
+
+    fn any(&mut self, name: &str, m: &mut Vec<u8>) {
+        match COPIES.iter().find(|c| c.0 == name) {
+            Some((_, sql, _)) => self.copy(sql, m),
+            None => self.run(name, m),
+        }
+    }
 }
 
 fn bench(c: &mut Criterion) {
@@ -205,19 +235,19 @@ fn bench(c: &mut Criterion) {
     if let Ok(spec) = std::env::var("PSCALE_SESSION_LOOP") {
         let (name, n) = spec.split_once(':').expect("<name>:<n>");
         for _ in 0..n.parse::<u64>().expect("a count") {
-            b.run(name, &mut m);
+            b.any(name, &mut m);
         }
         std::process::exit(0);
     }
-    for (name, _, budget) in STATEMENTS {
+    for (name, _, budget) in STATEMENTS.into_iter().chain(COPIES) {
         for _ in 0..100 {
-            b.run(name, &mut m);
+            b.any(name, &mut m);
         }
         let ran = messages(&b.out).iter().any(|m| m.0 == b'C');
         assert!(ran, "{name}: {}", String::from_utf8_lossy(&b.out));
         let region = Region::new(GLOBAL);
         for _ in 0..100 {
-            b.run(name, &mut m);
+            b.any(name, &mut m);
         }
         let stats = region.change();
         let each = (stats.allocations + stats.reallocations).div_ceil(100);
@@ -226,7 +256,7 @@ fn bench(c: &mut Criterion) {
             "{name}: {each} allocations, budget {budget}"
         );
         c.bench_function(&format!("session/{name}"), |x| {
-            x.iter(|| b.run(name, &mut m))
+            x.iter(|| b.any(name, &mut m))
         });
     }
 }

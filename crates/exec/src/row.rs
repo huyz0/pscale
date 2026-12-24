@@ -20,6 +20,7 @@ mod late;
 mod place;
 mod step;
 mod together;
+mod write;
 
 use self::step::{Step, fixed};
 use crate::batch::{Bitmap, Column, Values, offset, push_default};
@@ -40,6 +41,7 @@ pub(crate) use block::room;
 pub use fields::Fields;
 pub use late::{Gathered, Late};
 pub use place::Place;
+pub use write::Writer;
 
 /// Appends the encoding of `row` (one value per field of `schema`); on an
 /// error `out` is left as it was.

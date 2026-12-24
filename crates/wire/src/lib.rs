@@ -9,7 +9,9 @@
 //! replays conversations recorded from it.
 
 pub mod budget;
+mod cancel;
 mod conn;
+mod copy;
 mod engine;
 mod error;
 mod extended;
@@ -22,6 +24,7 @@ mod output;
 mod portable;
 pub mod read;
 pub mod rows;
+mod run;
 pub mod scram;
 mod seat;
 pub mod startup;
@@ -30,10 +33,11 @@ mod stream;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 
+pub use cancel::CancelFlag;
 pub use conn::{Config, Connection, DEFAULT_MAX_MESSAGE, Flow, IDLE_BUFFER, Transport};
 pub use engine::{
-    Block, CancelFlag, Field, Format, Param, ParamIter, Params, Progress, Service, Session,
-    StatementDesc, TxStatus,
+    Block, Field, Format, Param, ParamIter, Params, Progress, Service, Session, StatementDesc,
+    TxStatus,
 };
 pub use error::{ErrorObject, PgError, Severity, code};
 pub use movable::{Resume, moved};
@@ -41,6 +45,7 @@ pub use net::{DEFAULT_MESSAGE_BUDGET, Server, Watch, fill, listen, watched};
 pub use out::Out;
 pub use output::Output;
 pub use portable::{Malformed, Pending, Portable};
+pub use rows::copy::{CopyStyle, CsvStyle};
 pub use rows::{Batch, Column, Values};
 pub use seat::Seats;
 pub use stream::{Rest, Stream};

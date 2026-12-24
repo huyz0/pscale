@@ -4097,11 +4097,20 @@ clients that cannot list nodes.
 - **`aclitem` has no values yet,** only nulls: there are no roles to grant to.
 - **Answers to known queries are not computed ahead** as OQ-5 planned: that ties the server to each driver's text of a query, and measured first (AC-445) a plan from the cache over rows in memory should do.
   OQ-5's bound, 1 ms when warm, still decides.
+- **`COPY FROM` writes each value from the client's bytes straight into the encoded row,** and makes values of the key's columns only. Rows whose columns come in the table's order, with no
+  default left to compute and no condition, go to the store as they are, a thousand at a time, by the operations that an `INSERT` asks for. All others are read as a table of one statement whose rows an `INSERT`'s plan
+  takes, so defaults, casts and conditions have one implementation.
+- **`COPY` holds no more than a part:** rows that wait for the store are written at 64 KiB of input, as Postgres does, and the beginning of a line is charged to the statement. A line past 16 MiB is refused.
+- **One `COPY FROM` is one transaction and has its limits** (FR-X7): 256 MiB of writes, which the node still holds in memory. FR-Q4's load of 10 GiB waits for writes that go to NVMe and the log
+  in chunks (NFR-S4, M4). Cutting a `COPY` into several transactions by itself was not chosen: what fails would leave a part of the rows, which Postgres never does.
 
 **Not chosen**
 - *Stored system tables,* as Postgres has: 10 million databases would each hold the same 3 MB, and each definition would write a dozen more rows.
 - *A cache of the made rows by database and version:* a definition's change is rare, but so is a catalog query after the first; the maker is linear in the objects of the database. Reopened by the bound below.
 - *Answering tools by matching the text of their queries:* any new version of a tool breaks it.
+- *`COPY FROM` by way of batches of columns:* the store takes rows, so each value would be written twice.
+- *Files made straight from `COPY`,* past the log and the memtable, as other stores load: rows would show without a commit's order, and a unique key could not be checked against running transactions. For loads of whole
+  buckets it stays open.
 
 **Reopen if:** a tool's catalog query takes over 1 ms when warm on a database of 1,000 tables, or making rows shows in the profile of a workload that does not ask for them.
 

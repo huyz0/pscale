@@ -14,6 +14,10 @@ is a node's `Service`, `Session` one client's.
   chunks and batches of rows a round trip; the chunk on its way counts against `query_memory`.
 - **Commands** (`command.rs`): transactions, settings, definitions. `guc.rs` has the settings:
   those that do something, and those that only steer Postgres's planner or upkeep, kept and shown.
+- **`COPY`** (`copy.rs`): what the client sends, cut anywhere, is split into lines and values in place, and each
+  value goes straight into the encoded row (`pscale_exec::row::Writer`); only what a key needs is a value
+  besides. Up to 1,000 rows go to the store at once. With defaults, a condition or columns in another order
+  the rows go through a query first, planned as an `INSERT`. Out, batches are encoded as for any result.
 - **Stopping** (`stop.rs`): a cancel, `statement_timeout` and a shutdown set one flag; a running
   query looks between batches, a waiting one is woken. `Deadlines::tick` is the clock.
 - **Idle** in a READ COMMITTED block, a session holds no snapshot but that of its open portals.
@@ -25,7 +29,7 @@ is a node's `Service`, `Session` one client's.
 ## Where it differs from Postgres 17
 
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (window functions,
-`UPDATE ... FROM`, `FOR UPDATE`, `EXPLAIN`, `COPY`, SQL cursors and `PREPARE`, `serial`,
+`UPDATE ... FROM`, `FOR UPDATE`, `EXPLAIN`, SQL cursors and `PREPARE`, `serial`,
 temporary tables and others), `DROP INDEX` of an index that keeps an order, schemas but `public`, two-phase commit, settings that would
 have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8.
 
@@ -46,6 +50,12 @@ Answered otherwise:
 - `max_parallel_workers_per_gather` is 1024 by default, not 2: as many helpers as the node has idle cores
   (OQ-70). Rows come in the same order with helpers and without, except those of a LEFT JOIN without a match.
 - `RowDescription` gives no table and column of origin.
+- `COPY` reads and writes the client only: a file or a program is refused with `42501`, as Postgres refuses it to
+  a user without the privilege, and so is a system table as its target. `FREEZE` is accepted and changes
+  nothing. `ENCODING` is UTF8 or SQL_ASCII. Bytes that are no UTF-8 are told of at their own line, where
+  Postgres looks through the whole buffer that they came in before its first line.
+  A line or a binary row of over 16 MiB is refused with `54000`: no row of over 1 MiB can be stored. What one transaction loads
+  is limited as all that it writes (FR-X7, 256 MiB with what the store keeps of a row: 1.7 million rows of two short columns), so more goes in several `COPY`s.
 - A duplicate that `CREATE UNIQUE INDEX` finds in a `regclass[]` names a user's relation by its number.
   A table's own `DEFAULT` cannot name the table.
 - `DROP TABLE` neither waits for readers nor is refused while a portal reads the table.

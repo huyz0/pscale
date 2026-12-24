@@ -14,7 +14,7 @@ use pscale_exec::ops::{KeyEnd, RowCursor, TableSource};
 use pscale_exec::plan::{IndexRef, NearRef, TableRef};
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
-use pscale_sql::plan::program::{CHANGED_ROW, WRITTEN_ROWS};
+use pscale_sql::plan::program::{CHANGED_ROW, COPIED_ROWS, WRITTEN_ROWS};
 use pscale_store::{Chunk, KeyRange, StoreError, Txn, Weight};
 use pscale_syscat::{Directory, is_system};
 use pscale_txn::View;
@@ -160,7 +160,7 @@ impl Reader {
 
 impl TableSource for Reader {
     fn scan(&self, table: &TableRef) -> Result<Box<dyn RowCursor + Send>> {
-        if matches!(table.id, CHANGED_ROW | WRITTEN_ROWS) {
+        if matches!(table.id, CHANGED_ROW | WRITTEN_ROWS | COPIED_ROWS) {
             let rows = Arc::clone(&self.rows);
             return Ok(Box::new(Kept { rows, next: 0 }));
         }

@@ -2,6 +2,7 @@
 //! password. No test uses all of it.
 #![allow(dead_code)]
 
+use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
@@ -17,6 +18,9 @@ pub struct Client {
     closed: bool,
     /// The settings the server reported when the session began, in its order.
     pub told: Vec<String>,
+    /// What each coming `COPY FROM STDIN` is sent once the server asks for it; one that finds
+    /// nothing here is told that there is no data.
+    pub copied: VecDeque<Vec<u8>>,
 }
 
 pub fn message(tag: u8, body: &[u8]) -> Vec<u8> {
@@ -38,6 +42,7 @@ impl Client {
             key: [0; 8],
             closed: false,
             told: Vec::new(),
+            copied: VecDeque::new(),
         };
         let mut body = 196_608u32.to_be_bytes().to_vec();
         for (k, v) in [("user", "postgres")].iter().chain(options) {
@@ -167,8 +172,13 @@ impl Client {
         let mut lines = Vec::new();
         loop {
             match self.message() {
-                // Nothing is copied in: the server is told so at once.
-                Some((b'G', _)) => self.send(b'f', b"no data\0"),
+                Some((b'G', body)) => match self.copied.pop_front() {
+                    Some(messages) => {
+                        lines.push(describe(b'G', &body));
+                        self.raw(&messages);
+                    }
+                    None => self.send(b'f', b"no data\0"),
+                },
                 Some((tag, body)) => lines.push(describe(tag, &body)),
                 None => {
                     lines.push(if self.closed { "closed" } else { "no answer" }.into());
@@ -286,6 +296,17 @@ fn describe(tag: u8, b: &[u8]) -> String {
             }
             out
         }
+        b'G' | b'H' => {
+            let way = if tag == b'G' { "in" } else { "out" };
+            let formats = (0..i16_at(b, 1) as usize).map(|i| i16_at(b, 3 + 2 * i).to_string());
+            let formats = formats.collect::<Vec<_>>().join(",");
+            format!("copy {way} {} {formats}", b[0])
+        }
+        b'd' => match std::str::from_utf8(b) {
+            Ok(s) if !s.contains('\0') => format!("data {}", s.escape_debug()),
+            _ => format!("data {}", shown(b)),
+        },
+        b'c' => "copied".into(),
         other => format!("{} {}", other as char, shown(b)),
     }
 }

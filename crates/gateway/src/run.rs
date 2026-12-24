@@ -18,16 +18,15 @@ use pscale_sql::{Catalog, SqlError};
 use pscale_store::{Pin, Txn};
 use pscale_syscat::Directory;
 use pscale_txn::{LockMode, View};
-use pscale_wire::{Format, Output};
 
 use crate::ahead::{self, Ahead};
+use crate::answer::{Rows, Tag};
 use crate::dml;
 use crate::error::{Failure, Result, fail};
 use crate::guc::{Look, follow};
 use crate::pace::Pace;
 use crate::planning::planning;
 use crate::portal::Plan;
-use crate::rows::{Sender, fields};
 use crate::search::Keeper;
 use crate::see::Seen;
 use crate::service::{Shared, Tenure};
@@ -69,8 +68,8 @@ pub(crate) struct Statement {
     directory: Arc<Directory>,
     pub(crate) style: Style,
     params: Arc<[Datum]>,
-    now: i64,
-    calls: Arc<Calls>,
+    pub(crate) now: i64,
+    pub(crate) calls: Arc<Calls>,
     /// `max_parallel_workers_per_gather`.
     helpers: usize,
     keeper: Option<Arc<Keeper>>,
@@ -85,7 +84,7 @@ pub(crate) struct Statement {
 
 impl Statement {
     /// `query`, ready to be read from; `rows` are those a changed or written row's query reads.
-    pub(crate) fn run(&self, query: &Arc<Ready>, rows: Written) -> Result<Run> {
+    pub(crate) fn run(&self, query: &Arc<Ready>, rows: impl Into<Arc<Written>>) -> Result<Run> {
         let settings = Settings {
             params: Arc::clone(&self.params),
             style: self.style.clone(),
@@ -108,7 +107,7 @@ impl Statement {
             spread: self.spread,
             directory: Arc::clone(&self.directory),
             budget: self.budget.clone(),
-            rows: Arc::new(rows),
+            rows: rows.into(),
             keeper: self.keeper.clone(),
             look: self.look,
             wait: self.wait,
@@ -116,36 +115,6 @@ impl Statement {
         };
         Ok(Run::new(Arc::clone(query), settings, Arc::new(source))?)
     }
-}
-
-/// What a statement answers when its rows are sent.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Tag {
-    /// `SELECT` and how many rows this `Execute` sent.
-    Sent,
-    /// A write and how many rows it wrote, or none if it returns them: then those sent count.
-    Wrote(&'static str, Option<u64>),
-    /// A command, which counts nothing.
-    Plain(&'static str),
-}
-
-/// A statement's rows on their way to the client.
-pub(crate) struct Rows {
-    run: Option<(Run, Pace)>,
-    fetches: bool,
-    batch: Batch,
-    at: usize,
-    pub(crate) tag: Tag,
-    /// Rows sent by this `Execute`.
-    sent: u64,
-    style: Style,
-    /// What its query takes counts here.
-    budget: MemoryBudget,
-    columns: Option<Arc<Cached>>,
-    /// The plan it runs, even when the statement has another by now.
-    _held: Option<Arc<Reservation>>,
-    /// Keeps what the statement sees once another begins, until its last row is read.
-    kept: Option<Arc<Kept>>,
 }
 
 /// Set by the statement after, if this one's rows are still wanted.
@@ -157,88 +126,6 @@ pub(crate) struct Last {
     txn: Arc<Txn>,
     view: View,
     kept: Arc<Kept>,
-}
-
-impl Rows {
-    /// Rows in memory, which `tag` follows.
-    pub(crate) fn kept(batch: Batch, tag: Tag) -> Self {
-        Rows {
-            run: None,
-            fetches: batch.rows() > 0,
-            batch,
-            at: 0,
-            tag,
-            sent: 0,
-            style: Style::default(),
-            // Its rows are there already.
-            budget: MemoryBudget::new(usize::MAX),
-            columns: None,
-            _held: None,
-            kept: None,
-        }
-    }
-
-    /// Whether it answers with rows, so that an `Execute` past their end only sends none.
-    pub(crate) fn has_rows(&self) -> bool {
-        self.fetches
-    }
-
-    /// `RowDescription`, for a simple query.
-    pub(crate) fn describe(&self, out: &mut Output<'_>) {
-        if let Some(c) = &self.columns
-            && (!c.columns.is_empty() || matches!(self.tag, Tag::Sent))
-        {
-            out.fields(&fields(&c.columns));
-        }
-    }
-
-    /// Sends the next rows, at most a batch and at most `max`; false once none are left.
-    pub(crate) fn send(
-        &mut self,
-        max: u64,
-        formats: &[Format],
-        sender: &mut Sender,
-        out: &mut Output<'_>,
-    ) -> Result<bool> {
-        while self.at == self.batch.rows() {
-            let Some((run, pace)) = &mut self.run else {
-                return Ok(false);
-            };
-            self.at = 0;
-            if !pace.step(run, &mut self.batch)? {
-                self.run = None;
-                self.kept = None;
-                self.batch = Batch::empty();
-                return Ok(false);
-            }
-        }
-        let left = self.batch.rows() - self.at;
-        let n = usize::try_from(max).map_or(left, |max| max.min(left));
-        let rows = (self.at, n);
-        sender.send(&self.batch, rows, &self.style, formats, &self.budget, out)?;
-        self.at += n;
-        self.sent += n as u64;
-        Ok(true)
-    }
-
-    /// `CommandComplete`.
-    pub(crate) fn complete(&mut self, out: &mut Output<'_>) {
-        let sent = std::mem::take(&mut self.sent);
-        match self.tag {
-            Tag::Sent => out.complete("SELECT", Some(sent)),
-            Tag::Wrote(tag, n) => out.complete(tag, Some(n.unwrap_or(sent))),
-            Tag::Plain(tag) => out.complete(tag, None),
-        }
-    }
-
-    /// `PortalSuspended`.
-    pub(crate) fn suspend(&mut self, out: &mut Output<'_>) {
-        if let Some((run, _)) = &mut self.run {
-            run.rest();
-        }
-        self.sent = 0;
-        out.suspended();
-    }
 }
 
 /// The name of a write in its errors, and its tag.
@@ -340,7 +227,7 @@ impl Session {
         Ok(())
     }
 
-    fn statement(&self, seen: &mut Seen, params: Arc<[Datum]>) -> Statement {
+    pub(crate) fn statement(&self, seen: &mut Seen, params: Arc<[Datum]>) -> Statement {
         Statement {
             node: Arc::clone(&self.node),
             tenure: Arc::clone(&self.tenure),
@@ -437,6 +324,7 @@ impl Session {
             style: st.style.clone(),
             budget: st.budget.clone(),
             columns: planned.columns,
+            copy: None,
             _held: planned.held,
             kept: Some(kept),
         })
@@ -484,7 +372,7 @@ async fn write(
 }
 
 /// The table `id` of a write.
-fn table_of(catalog: &Snapshot, id: u64) -> Result<&Table> {
+pub(crate) fn table_of(catalog: &Snapshot, id: u64) -> Result<&Table> {
     let table = u32::try_from(id).ok().and_then(|id| catalog.by_id(id));
     let e = "a write to a table not in the catalog";
     Ok(table.ok_or_else(|| SqlError::internal(e))?)

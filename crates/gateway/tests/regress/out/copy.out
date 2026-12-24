@@ -1,0 +1,319 @@
+> 0 create temp table copytest (
+done CREATE TABLE
+ready I
+> 1 insert into copytest values('DOS',E'abc\r\ndef',1)
+done INSERT 0 1
+ready I
+> 2 insert into copytest values('Unix',E'abc\ndef',2)
+done INSERT 0 1
+ready I
+> 3 insert into copytest values('Mac',E'abc\rdef',3)
+done INSERT 0 1
+ready I
+> 4 insert into copytest values(E'esc\\ape',E'a\\r\\\r\\\n\\nb',4)
+done INSERT 0 1
+ready I
+> 5 copy copytest to :'filename' csv
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 18
+ready I
+> 6 create temp table copytest2 (like copytest)
+done CREATE TABLE
+ready I
+> 7 copy copytest2 from :'filename' csv
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 21
+ready I
+> 8 select * from copytest except select * from copytest2
+columns style:25:-1:-1:0 test:25:-1:-1:0 filler:23:4:-1:0
+row DOS | \x6162630d0a646566 | 1
+row Mac | \x6162630d646566 | 3
+row Unix | \x6162630a646566 | 2
+row esc\ape | \x615c725c0d5c0a5c6e62 | 4
+done SELECT 4
+ready I
+> 9 truncate copytest2
+done TRUNCATE TABLE
+ready I
+> 10 copy copytest to :'filename' csv quote '''' escape E'\\'
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 18
+ready I
+> 11 copy copytest2 from :'filename' csv quote '''' escape E'\\'
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 21
+ready I
+> 12 select * from copytest except select * from copytest2
+columns style:25:-1:-1:0 test:25:-1:-1:0 filler:23:4:-1:0
+row DOS | \x6162630d0a646566 | 1
+row Mac | \x6162630d646566 | 3
+row Unix | \x6162630a646566 | 2
+row esc\ape | \x615c725c0d5c0a5c6e62 | 4
+done SELECT 4
+ready I
+> 13 create temp table copytest3 (
+done CREATE TABLE
+ready I
+> 14 copy copytest3 from stdin csv header;
+copy in 0 0,0,0
+done COPY 2
+ready I
+> 15 copy copytest3 to stdout csv header
+copy out 0 0,0,0
+data 1,a,1\n
+data 2,b,2\n
+data c1,\"col with , comma\",\"col with \"\" quote\"\n
+copied
+done COPY 2
+ready I
+> 16 create temp table copytest4 (
+done CREATE TABLE
+ready I
+> 17 copy copytest4 from stdin (header);
+copy in 0 0,0
+done COPY 2
+ready I
+> 18 copy copytest4 to stdout (header)
+copy out 0 0,0
+data 1\ta\n
+data 2\tb\n
+data c1\tcolname with tab: \\t\n
+copied
+done COPY 2
+ready I
+> 19 create table parted_copytest (
+done CREATE TABLE
+ready I
+> 20 create table parted_copytest_a1 (c text, b int, a int)
+done CREATE TABLE
+ready I
+> 21 create table parted_copytest_a2 (a int, c text, b int)
+done CREATE TABLE
+ready I
+> 22 alter table parted_copytest attach partition parted_copytest_a1 for values in(1)
+done ALTER TABLE
+ready I
+> 23 alter table parted_copytest attach partition parted_copytest_a2 for values in(2)
+done ALTER TABLE
+ready I
+> 24 insert into parted_copytest select x,1,'One' from generate_series(1,1000) x
+done INSERT 0 1000
+ready I
+> 25 insert into parted_copytest select x,2,'Two' from generate_series(1001,1010) x
+done INSERT 0 10
+ready I
+> 26 insert into parted_copytest select x,1,'One' from generate_series(1011,1020) x
+done INSERT 0 10
+ready I
+> 27 copy (select * from parted_copytest order by a) to :'filename'
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 52
+ready I
+> 28 truncate parted_copytest
+done TRUNCATE TABLE
+ready I
+> 29 copy parted_copytest from :'filename'
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 27
+ready I
+> 30 begin
+done BEGIN
+ready T
+> 31 truncate parted_copytest
+done TRUNCATE TABLE
+ready T
+> 32 copy parted_copytest from :'filename' (freeze)
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 27
+ready E
+> 33 rollback
+done ROLLBACK
+ready I
+> 34 select tableoid::regclass,count(*),sum(a) from parted_copytest
+columns tableoid:2205:4:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+done SELECT 0
+ready I
+> 35 truncate parted_copytest
+done TRUNCATE TABLE
+ready I
+> 36 create function part_ins_func() returns trigger language plpgsql as $$
+done CREATE FUNCTION
+ready I
+> 37 create trigger part_ins_trig
+done CREATE TRIGGER
+ready I
+> 38 copy parted_copytest from :'filename'
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 27
+ready I
+> 39 select tableoid::regclass,count(*),sum(a) from parted_copytest
+columns tableoid:2205:4:-1:0 count:20:8:-1:0 sum:20:8:-1:0
+done SELECT 0
+ready I
+> 40 truncate table parted_copytest
+done TRUNCATE TABLE
+ready I
+> 41 create index on parted_copytest (b)
+done CREATE INDEX
+ready I
+> 42 drop trigger part_ins_trig on parted_copytest_a2
+done DROP TRIGGER
+ready I
+> 43 copy parted_copytest from stdin;
+copy in 0 0,0,0
+done COPY 2
+ready I
+> 44 select * from parted_copytest where b = 1
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 1 | 1 | str1
+done SELECT 1
+ready I
+> 45 select * from parted_copytest where b = 2
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 2 | 2 | str2
+done SELECT 1
+ready I
+> 46 drop table parted_copytest
+done DROP TABLE
+ready I
+> 47 create table tab_progress_reporting (
+done CREATE TABLE
+ready I
+> 48 create function notice_after_tab_progress_reporting() returns trigger AS
+done CREATE FUNCTION
+ready I
+> 49 create trigger check_after_tab_progress_reporting
+done CREATE TRIGGER
+ready I
+> 50 copy tab_progress_reporting from stdin;
+copy in 0 0,0,0,0,0
+notice | S INFO | C 00000 | M progress: {"type": "PIPE", "command": "COPY FROM", "relname": "tab_progress_reporting", "has_bytes_total": false, "tuples_excluded": 0, "tuples_processed": 3, "has_bytes_processed": true} | W PL/pgSQL function notice_after_tab_progress_reporting() line 21 at RAISE
+done COPY 3
+ready I
+> 51 truncate tab_progress_reporting
+done TRUNCATE TABLE
+ready I
+> 52 copy tab_progress_reporting from :'filename'
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 34
+ready I
+> 53 drop trigger check_after_tab_progress_reporting on tab_progress_reporting
+done DROP TRIGGER
+ready I
+> 54 drop function notice_after_tab_progress_reporting()
+done DROP FUNCTION
+ready I
+> 55 drop table tab_progress_reporting
+done DROP TABLE
+ready I
+> 56 create table header_copytest (
+done CREATE TABLE
+ready I
+> 57 alter table header_copytest drop column c
+done ALTER TABLE
+ready I
+> 58 alter table header_copytest add column c text
+done ALTER TABLE
+ready I
+> 59 copy header_copytest to stdout with (header match)
+error | S ERROR | C 0A000 | M cannot use "match" with HEADER in COPY TO
+ready I
+> 60 copy header_copytest from stdin with (header wrong_choice);
+error | S ERROR | C 42601 | M header requires a Boolean value or "match"
+ready I
+> 61 copy header_copytest from stdin with (header match);
+copy in 0 0,0,0
+done COPY 1
+ready I
+> 62 copy header_copytest (c, a, b) from stdin with (header match);
+copy in 0 0,0,0
+done COPY 1
+ready I
+> 63 copy header_copytest from stdin with (header match, format csv);
+copy in 0 0,0,0
+done COPY 1
+ready I
+> 64 copy header_copytest (c, b, a) from stdin with (header match);
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M column name mismatch in header line field 1: got "a", expected "c" | W COPY header_copytest, line 1: "a	b	c"
+ready I
+> 65 copy header_copytest from stdin with (header match);
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M column name mismatch in header line field 3: got null value ("\N"), expected "c" | W COPY header_copytest, line 1: "a	b	\N"
+ready I
+> 66 copy header_copytest from stdin with (header match);
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M wrong number of fields in header line: got 2, expected 3 | W COPY header_copytest, line 1: "a	b"
+ready I
+> 67 copy header_copytest from stdin with (header match);
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M wrong number of fields in header line: got 4, expected 3 | W COPY header_copytest, line 1: "a	b	c	d"
+ready I
+> 68 copy header_copytest from stdin with (header match);
+copy in 0 0,0,0
+error | S ERROR | C 22P04 | M column name mismatch in header line field 3: got "d", expected "c" | W COPY header_copytest, line 1: "a	b	d"
+ready I
+> 69 SELECT * FROM header_copytest ORDER BY a
+columns a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 1 | 2 | foo
+row 3 | 4 | bar
+row 5 | 6 | baz
+done SELECT 3
+ready I
+> 70 alter table header_copytest drop column b
+done ALTER TABLE
+ready I
+> 71 copy header_copytest (c, a) from stdin with (header match);
+copy in 0 0,0
+done COPY 1
+ready I
+> 72 copy header_copytest (a, c) from stdin with (header match);
+copy in 0 0,0
+done COPY 1
+ready I
+> 73 copy header_copytest from stdin with (header match);
+copy in 0 0,0
+error | S ERROR | C 22P04 | M wrong number of fields in header line: got 3, expected 2 | W COPY header_copytest, line 1: "a	........pg.dropped.2........	c"
+ready I
+> 74 copy header_copytest (a, c) from stdin with (header match);
+copy in 0 0,0
+error | S ERROR | C 22P04 | M wrong number of fields in header line: got 3, expected 2 | W COPY header_copytest, line 1: "a	c	b"
+ready I
+> 75 SELECT * FROM header_copytest ORDER BY a
+columns a:23:4:-1:0 c:25:-1:-1:0
+row 1 | foo
+row 3 | bar
+row 5 | baz
+row 7 | foo
+row 8 | foo
+done SELECT 5
+ready I
+> 76 drop table header_copytest
+done DROP TABLE
+ready I
+> 77 create temp table oversized_column_default (
+done CREATE TABLE
+ready I
+> 78 copy oversized_column_default from stdin;
+copy in 0 0,0
+done COPY 0
+ready I
+> 79 copy oversized_column_default (col2) from stdin;
+error | S ERROR | C 22001 | M value too long for type character varying(5)
+ready I
+> 80 copy oversized_column_default from stdin (default '');
+error | S ERROR | C 22001 | M value too long for type character varying(5)
+ready I
+> 81 drop table oversized_column_default
+done DROP TABLE
+ready I
+> 82 CREATE TABLE parted_si (
+done CREATE TABLE
+ready I
+> 83 CREATE TABLE parted_si_p_even PARTITION OF parted_si FOR VALUES IN (0)
+done CREATE TABLE
+ready I
+> 84 CREATE TABLE parted_si_p_odd PARTITION OF parted_si FOR VALUES IN (1)
+done CREATE TABLE
+ready I
+> 85 COPY parted_si(id, data) FROM :'filename'
+error | S ERROR | C 42601 | M syntax error at or near ":" | P 31
+ready I
+> 86 SELECT tableoid::regclass, id % 2 = 0 is_even, count(*) from parted_si GROUP BY 1, 2 ORDER BY 1
+columns tableoid:2205:4:-1:0 is_even:16:1:-1:0 count:20:8:-1:0
+done SELECT 0
+ready I
+> 87 DROP TABLE parted_si
+done DROP TABLE
+ready I

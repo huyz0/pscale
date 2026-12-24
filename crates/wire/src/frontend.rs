@@ -153,6 +153,14 @@ fn target(byte: u8, what: &str) -> Result<Target, PgError> {
     }
 }
 
+/// The message of a `CopyFail`.
+pub fn copy_fail(body: &[u8]) -> Result<&str, PgError> {
+    let mut r = Reader::new(body);
+    let message = r.cstr().map_err(field_error)?;
+    end(&r)?;
+    Ok(message)
+}
+
 /// Decodes the body of a frame whose header [`header`] accepted.
 pub fn decode(tag: u8, body: &[u8]) -> Result<Msg<'_>, PgError> {
     let mut r = Reader::new(body);

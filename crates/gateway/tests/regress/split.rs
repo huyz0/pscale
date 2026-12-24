@@ -1,7 +1,8 @@
 //! A psql script as the statements psql sends (`psqlscan.l`): each ends at a `;` outside
 //! quotes, comments and parentheses, and a line that begins with `\` is a command of psql's own.
 
-/// The statements and psql commands of `text` in order, comments before one left out.
+/// The statements and psql commands of `text` in order, comments before one left out. The data of
+/// a `COPY FROM STDIN` follows it, after `;` and a line's end.
 pub fn split(text: &str) -> Vec<String> {
     let b = text.as_bytes();
     let (mut out, mut start, mut i, mut depth) = (Vec::new(), 0, 0, 0usize);
@@ -47,10 +48,18 @@ pub fn split(text: &str) -> Vec<String> {
             if lower.contains("standard_conforming_strings") && !lower.starts_with("show") {
                 conforming = !lower.contains("off");
             }
-            // Its data follows it.
-            if lower.contains("from stdin") {
-                let end = text[i..].find("\n\\.");
-                i += end.map_or(text.len() - i, |e| e + 3);
+            // Data follows it, unless the statement is one that fails before it is read: then the
+            // next statement does.
+            let end = text[i..]
+                .find("\n\\.\n")
+                .filter(|_| lower.contains("from stdin"));
+            if let Some(end) = end
+                && !text[i..i + end].lines().any(is_statement)
+                && let Some(last) = out.last_mut()
+            {
+                last.push_str(";\n");
+                last.push_str(&text[i..=i + end][1..]);
+                i += end + 3;
             }
             (start, empty) = (i, true);
             continue;
@@ -75,6 +84,11 @@ pub fn split(text: &str) -> Vec<String> {
         out.push(text[start..].trim().to_string());
     }
     out.iter().map(|s| s.replace("\\;", ";")).collect()
+}
+
+/// Whether a line where data may be is a statement.
+fn is_statement(line: &str) -> bool {
+    line.starts_with(|c: char| c.is_ascii_alphabetic()) && line.ends_with(';')
 }
 
 /// The length of a comment, comments in it included.
@@ -128,7 +142,7 @@ fn a_script_splits_as_psql_splits_it() {
         "select (2;3)",
         "select $a$ ; $$ $a$, $1; select 4",
         "\\gset x",
-        "copy t from stdin",
+        "copy t from stdin;\n1;2\n",
         "select 5",
     ];
     assert_eq!(got, want);
