@@ -16,7 +16,6 @@ mod world;
 
 use std::collections::BTreeMap;
 
-use common::run;
 use pscale_raft::NodeId;
 use pscale_store::{StoreError, Txn};
 use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
@@ -28,6 +27,7 @@ use world::{Found, HOME, World, row_key};
 struct Tally {
     right: u64,
     refused: u64,
+    waits: u64,
     over: u64,
 }
 
@@ -36,6 +36,7 @@ impl Tally {
         match found {
             Found::Right => self.right += 1,
             Found::Refused => self.refused += 1,
+            Found::Waits => self.waits += 1,
             Found::Over => self.over += 1,
         }
     }
@@ -187,6 +188,16 @@ async fn history(seed: u64) -> Tally {
     tally
 }
 
+/// Runs `f` on a clock that only [`World::run`] moves.
+fn run<F: Future>(f: F) -> F::Output {
+    let mut b = tokio::runtime::Builder::new_current_thread();
+    b.enable_time()
+        .start_paused(true)
+        .build()
+        .unwrap()
+        .block_on(f)
+}
+
 /// A quarter of the histories: the quarters run side by side. `SEEDS` says how many there are, `FROM` the
 /// first.
 #[expect(clippy::print_stderr, reason = "a run tells what it found")]
@@ -198,12 +209,14 @@ fn histories(quarter: u64) {
         let one = run(history(seed));
         all.right += one.right;
         all.refused += one.refused;
+        all.waits += one.waits;
         all.over += one.over;
     }
     // For whoever runs many.
     eprintln!("{all:?}");
-    let asked = all.right + all.refused + all.over;
-    assert!(all.right > 0 && 5 * all.refused <= asked, "{all:?}");
+    let asked = all.right + all.refused + all.waits + all.over;
+    assert!(20 * all.refused <= asked, "{all:?}");
+    assert!(2 * all.right >= asked, "{all:?}");
 }
 
 #[test]

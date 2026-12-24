@@ -131,6 +131,15 @@ impl Transport for Gate {
     }
 }
 
+/// A millisecond on the runtime's clock too, by which a failed request is tried again: a history
+/// is then the same however fast the machine.
+async fn tick() {
+    tokio::time::advance(Duration::from_millis(1)).await;
+}
+
+/// How long a folder waits after the first failure of work on indexes, in milliseconds.
+const RETRY: u64 = 10_000;
+
 type Work = Pin<Box<dyn Future<Output = ()>>>;
 
 /// What a node does beside its log: the work on files, again and again.
@@ -153,6 +162,8 @@ pub struct World {
     /// When the object store is well again, and when the database's key is back.
     well: u64,
     granted: Option<u64>,
+    /// Until when work on indexes that failed may wait to be tried again.
+    waits: u64,
     pub rng: Rng,
 }
 
@@ -163,6 +174,8 @@ pub enum Found {
     Right,
     /// The index does not serve now.
     Refused,
+    /// So too, while what failed for want of the object store or the key waits to be tried again.
+    Waits,
     /// The transaction, its leader or its rows are of no use any more.
     Over,
 }
@@ -222,6 +235,7 @@ impl World {
             failing,
             well: 0,
             granted: None,
+            waits: 0,
             rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
         }
     }
@@ -276,7 +290,7 @@ impl World {
     pub async fn run(&mut self, ms: u64) {
         for _ in 0..ms {
             self.step();
-            tokio::task::yield_now().await;
+            tick().await;
         }
     }
 
@@ -287,7 +301,7 @@ impl World {
             tokio::select! {
                 biased;
                 r = &mut f => return Some(r),
-                () = tokio::task::yield_now() => self.step(),
+                () = tick() => self.step(),
             }
         }
         None
@@ -318,11 +332,14 @@ impl World {
     /// The object store fails one request in three for `ms`.
     pub fn fail(&mut self, ms: u64) {
         self.well = self.w.time.ms() + ms;
+        self.waits = self.waits.max(self.well + RETRY);
     }
 
     /// The database's key is revoked for `ms`.
     pub fn revoke(&mut self, ms: u64) {
-        self.granted = Some(self.w.time.ms() + ms);
+        let granted = self.w.time.ms() + ms;
+        self.granted = Some(granted);
+        self.waits = self.waits.max(granted + RETRY);
         let cell = self.w.cell.as_ref().unwrap();
         cell.keys.revoke(DB);
         for cache in &cell.caches {
@@ -334,13 +351,17 @@ impl World {
     pub async fn search(&mut self, node: NodeId, txn: &Txn, view: View, id: u64) -> Found {
         let store = self.w.store(node, HOME);
         let service = self.services.lock().unwrap()[&node].clone();
+        let refused = match self.w.time.ms() < self.waits {
+            true => Found::Waits,
+            false => Found::Refused,
+        };
         let asked = async {
             txn.read_index(view, &range())
                 .await
                 .map_err(|_| Found::Over)?;
             match service.reader(&store, BUCKET, index(id)).await {
                 Ok(index) => Ok(index),
-                Err(IndexError::Refused(_)) => Err(Found::Refused),
+                Err(IndexError::Refused(_)) => Err(refused),
                 Err(_) => Err(Found::Over),
             }
         };
@@ -359,7 +380,7 @@ impl World {
         match index.search(view.ts().as_u64(), |s| Ok(compare(s, &rows, false, rng))) {
             Ok(Ok(())) => Found::Right,
             Ok(Err(e)) => panic!("index {id} at {:?}: {e}", view.ts()),
-            Err(IndexError::Refused(_)) => Found::Refused,
+            Err(IndexError::Refused(_)) => refused,
             Err(_) => Found::Over,
         }
     }

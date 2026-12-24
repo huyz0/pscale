@@ -1,7 +1,7 @@
 # M10 commits: verified
 
 Evidence per acceptance criterion, from runs in a cloud session (4 cores) on 2026-12-24. Times are that machine's and provisional.
-"The oracle" is `crates/search/tests/oracle`, run with `SEEDS=1000`: 1,000 random histories of three nodes, 140 s. "The service's tests" are
+"The oracle" is `crates/search/tests/oracle`, run with `SEEDS=1000`: 1,000 random histories of three nodes, 114 s; a history is the same on every machine. "The service's tests" are
 `crates/search/tests/service`: 25 passed.
 
 - AC-50: `a_tap_gives_each_version_after_its_freeze_once` (2,000 random runs against a list of all commits) and, over files, `a_tap_and_the_files_have_every_row_through_folds_and_restarts` passed; `a_node_that_skipped_a_commit_gives_no_tap` and `a_tap_for_files_that_were_replaced_is_refused` for the refusals.
@@ -11,7 +11,7 @@ Evidence per acceptance criterion, from runs in a cloud session (4 cores) on 202
 - AC-54: `a_leader_stopped_anywhere_loses_and_leaks_nothing`, `failing_work_on_indexes_is_no_ones_trouble` and `an_edit_never_names_a_retired_pack` passed.
 - AC-55: `a_seal_that_goes_wrong_holds_no_fold_up`, `a_pack_that_is_never_taken_is_given_up`, `refused_packs_are_made_up_for`, `little_memory_never_makes_a_wrong_answer`, `a_panic_at_a_row_is_no_wrong_answer` and `a_build_that_fails_late_is_not_begun_at_once` passed.
 - AC-56: the service's `whatever_happens_a_search_finds_the_rows_*` and `an_index_is_built_and_follows`, and the oracle, passed: commits are searched for right after they were acknowledged, at old snapshots, and after restarts and changes of leader.
-- AC-57: `a_search_finds_what_a_scan_does_first` and its three fellows, with `SEEDS=1000`, passed: 12,125 searches equal to a scan of the same transaction, none wrong, 2,366 refused (15.6%), 655 ended with their transaction or node. At the end of each history every index answers.
+- AC-57: `a_search_finds_what_a_scan_does_first` and its three fellows, with `SEEDS=1000`, passed: 11,642 searches equal to a scan of the same transaction, none wrong, 2,424 refused (16.4%) within the 10 s that work on indexes waits after the object store or the key failed it, 95 refused (0.6%) at other times, 640 ended with their transaction or node. At the end of each history every index answers.
 - AC-58: faults were planted by hand and the tests run on each. Found by the oracle: a search that waits for no commit, a commit that skips the tap, a freeze that the tap is not told of, a search that does not apply what waits, versions dropped that a snapshot sees. By the service's tests: an index used after its tap ended (`a_full_tap_is_no_loss`), a build's snapshot that the log lacks (`no_commit_comes_below_the_snapshot_of_a_build`). By the taps' tests: a tap from before the last part let go, a tap on a node that skipped a commit, or kept there. By the folds' tests, with the change that brought them: a set edited before its pack is there, a claim settled without a look at the packs named.
   Not planted: a build that starts below a commit on its way. A build reads through an ordinary transaction, whose scan waits for those.
   Two were not found, and change no answer: a second look at the set's position in a seal, which the set makes too, and builds kept over a change of leader, which `Indexes::rest` ends as well.
