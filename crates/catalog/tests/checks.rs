@@ -77,3 +77,35 @@ fn a_name_made_up_is_new_in_the_schema() {
         assert_eq!(names, ["t_check1", "t_check2", "t_x_check2"]);
     });
 }
+
+/// To make up a name, a definition reads the catalog in parts, while others change it.
+#[test]
+fn others_definitions_do_not_disturb_one_that_makes_up_a_name() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(4)
+        .enable_time()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let (_, db) = fresh().await;
+        for i in 0..100 {
+            define(
+                &db,
+                &[&format!("create table base{i} (a int, b int unique)")],
+            )
+            .await;
+        }
+        let makers = (0..3).map(|w| {
+            let db = Arc::clone(&db);
+            tokio::spawn(async move {
+                for i in 0..60 {
+                    let made = format!("create table w{w}_{i} (a int check (a > 0), b int)");
+                    define(&db, &[&made, &format!("drop table w{w}_{i}")]).await;
+                }
+            })
+        });
+        for m in Vec::from_iter(makers) {
+            m.await.unwrap();
+        }
+    });
+}

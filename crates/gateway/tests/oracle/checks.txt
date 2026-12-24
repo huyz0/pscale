@@ -148,3 +148,15 @@ insert into y values (null, '[')
 insert into y values (1, '[')
 insert into y values (1, null)
 insert into y values (1, 'b')
+# A condition that never computes is told of with the first row, not before.
+create table g (a int, b int, check (1 / 0 > 0))
+insert into g select 1 where false
+update g set a = 1
+insert into g values (1, 1)
+\parse h insert into g select $1::int where $1::int > 5
+\bind - h ['1']
+\execute - 0
+\sync
+\bind - h ['6']
+\execute - 0
+\sync

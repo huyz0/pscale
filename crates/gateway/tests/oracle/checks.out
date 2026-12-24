@@ -434,3 +434,29 @@ ready I
 > insert into y values (1, 'b')
 error | S ERROR | C 23514 | M new row for relation "y" violates check constraint "y_p_check" | D Failing row contains (1, b). | s public | t y | n y_p_check
 ready I
+> create table g (a int, b int, check (1 / 0 > 0))
+done CREATE TABLE
+ready I
+> insert into g select 1 where false
+done INSERT 0 0
+ready I
+> update g set a = 1
+done UPDATE 0
+ready I
+> insert into g values (1, 1)
+error | S ERROR | C 22012 | M division by zero
+ready I
+> \parse h insert into g select $1::int where $1::int > 5
+> \bind - h ['1']
+> \execute - 0
+> \sync
+parsed
+bound
+done INSERT 0 0
+ready I
+> \bind - h ['6']
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 22012 | M division by zero
+ready I

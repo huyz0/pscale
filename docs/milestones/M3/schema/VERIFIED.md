@@ -20,6 +20,11 @@ Numbers were taken on a shared 4-core cloud host and are provisional.
 | `checked_update_1` | 98.0 µs | 72.0 µs | 0.73 |
 | `checked_update_100` | 530 µs | 180 µs | 0.34 |
 
+  A table without a `CHECK`: `PSCALE_SESSION_LOOP=insert:<n>` of `crates/gateway/benches/session.rs` under callgrind takes 53,606 instructions a
+  statement, 53,550 before the change (0.1% more); `update_pk` 68,438 and 68,244 (0.3% more).
+- Definitions at the same time: `others_definitions_do_not_disturb_one_that_makes_up_a_name` in `crates/catalog/tests/checks.rs`, seen failing with
+  `XX001` when the catalog was read only once.
+
 ## Not built yet
 
 - AC-453: NOT-RUN: not built yet, it comes with M3.132.

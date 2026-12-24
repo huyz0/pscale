@@ -121,6 +121,11 @@ impl Database {
         self.id & SPREAD != 0
     }
 
+    /// The commit that changed the catalog last.
+    pub(crate) async fn newest_version(&self, txn: &Txn) -> Result<u64, Error> {
+        Ok(txn.newest_version(&self.version_key).await?.as_u64())
+    }
+
     /// Its anchor: the group with its catalog, and with every table that is not elsewhere.
     pub fn home(&self) -> u64 {
         self.store.group_id()

@@ -68,6 +68,19 @@ impl Snapshot {
         self.ids.get(&id)
     }
 
+    /// The newest catalog, with what `txn` itself has defined. Its parts are read one after another,
+    /// so it is read again if another definition was committed meanwhile, and only an unchanged
+    /// version makes an error one of the catalog.
+    pub(crate) async fn newest(txn: &Txn, of: &Database) -> Result<Snapshot, Error> {
+        loop {
+            let before = of.newest_version(txn).await?;
+            let loaded = Box::pin(Snapshot::load(txn, of, At::Latest, None, 0)).await;
+            if of.newest_version(txn).await? == before {
+                return loaded;
+            }
+        }
+    }
+
     /// Whether a constraint of a table in `schema` is named `name`. Each has a name of its own in its
     /// table alone, so several may be.
     pub(crate) fn has_constraint(&self, schema: &str, name: &str) -> bool {

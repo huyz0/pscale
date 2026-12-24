@@ -431,6 +431,34 @@ fn sections_split_like_the_recorder() {
 /// it gets 1 GiB of address space instead.
 #[test]
 fn depth_oracle() {
+    deep(|| run(&["depth"], "depth oracle"));
+}
+
+/// The condition of a `CHECK` may be as deep.
+#[test]
+fn a_deep_check_is_read_and_kept() {
+    use pscale_exec::scalar::Style;
+    use pscale_sql::utility::{Utility, utility};
+    deep(|| {
+        for condition in [
+            format!("{}a{} > 0", "abs(".repeat(3_000), ")".repeat(3_000)),
+            vec!["a > 0"; 5_000].join(" or "),
+            format!("a{} > 0", " + 1".repeat(3_000)),
+        ] {
+            let sql = format!("create table t (a int check ({condition}))");
+            let parsed = pscale_sql::parse::parse(&sql, true).expect("parses");
+            let Ok(Some(Utility::CreateTable(t))) = utility(&parsed[0], &sql) else {
+                panic!("not a table")
+            };
+            let mut new = t.read().expect("reads");
+            new.settle("public", <&Style>::default(), None, &mut |_, _| "c".into())
+                .expect("settles");
+            assert_eq!(new.checks.len(), 1);
+        }
+    });
+}
+
+fn deep(f: impl FnOnce() + Send + 'static) {
     let stack = if cfg!(debug_assertions) {
         1 << 30
     } else {
@@ -438,8 +466,8 @@ fn depth_oracle() {
     };
     std::thread::Builder::new()
         .stack_size(stack)
-        .spawn(|| run(&["depth"], "depth oracle"))
+        .spawn(f)
         .expect("thread")
         .join()
-        .expect("depth oracle");
+        .expect("deep");
 }

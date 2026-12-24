@@ -324,7 +324,7 @@ impl Database {
         // Names of constraints are looked up only to make one up.
         let made_up = new.names_checks();
         let known = match made_up {
-            true => Box::pin(Snapshot::load(txn, self, At::Latest, None, 0)).await?,
+            true => Snapshot::newest(txn, self).await?,
             false => Snapshot::default(),
         };
         new.settle(schema, style, now, &mut |column, before| {

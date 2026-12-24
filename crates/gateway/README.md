@@ -32,6 +32,7 @@ have to act and do not (`idle_in_transaction_session_timeout`), client encodings
 Answered otherwise:
 
 - Rows without an `ORDER BY` come in key order, not in the heap's.
+- A `CHECK` with a constant part that cannot be computed, as `1 / 0`, fails for the rows that get to that part, not for every row.
 - A name made up for a key's constraint avoids those of the same table's `CHECK`s, not of other tables'.
 - `random()` after `setseed` begins anew when the session goes on at another node, as does what
   `now()` says in a block that has only begun.
