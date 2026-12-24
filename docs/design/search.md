@@ -2,8 +2,10 @@
 
 **Status:** v0.4, 2026-12-22 (§5: the plan's rows in lucene-rust are built; M10's [storage part](../milestones/M10/storage/SPEC.md)
 is specified). Decisions: [OQ-63](../decisions.md#oq-63-vector-and-full-text-indexes),
-[OQ-64](../decisions.md#oq-64-pscale-depends-on-lucene-rust-for-search) and
-[OQ-72](../decisions.md#oq-72-how-a-search-reads-its-files-from-the-object-store). Requirements: FR-Q9, FR-I3,
+[OQ-64](../decisions.md#oq-64-pscale-depends-on-lucene-rust-for-search),
+[OQ-72](../decisions.md#oq-72-how-a-search-reads-its-files-from-the-object-store) and
+[OQ-78](../decisions.md#oq-78-how-commits-reach-a-search-index), which replaces three things below in the first version: only the leader
+has open indexes, whoever searches applies the commits that wait, and an index left behind is built again. Requirements: FR-Q9, FR-I3,
 FR-I4, FR-I6, FR-I7, FR-I8 (v1.x, milestone M10). Evidence:
 [research/search-vector-and-fulltext.md](../research/search-vector-and-fulltext.md).
 

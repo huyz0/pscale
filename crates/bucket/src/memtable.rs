@@ -1,12 +1,15 @@
 //! Committed versions, one chain per key, read at a timestamp.
 
 use std::collections::{BTreeMap, BTreeSet, btree_map};
-use std::fmt;
 use std::ops::{Bound, ControlFlow};
 
 use pscale_clock::Timestamp;
 use pscale_sst::block::prefetch;
 use smallvec::{SmallVec, smallvec};
+
+mod refused;
+
+pub use refused::ApplyError;
 
 /// Bytes charged per version on top of its key and value: the chain slot
 /// and the map node, roughly. Used for the memory budget, not exactness.
@@ -70,36 +73,6 @@ pub struct Entry<'a> {
     /// The newest version's timestamp.
     pub newest: Timestamp,
 }
-
-/// A version the memtable refused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ApplyError {
-    /// A version at or below the key's newest: the log was applied out of order.
-    OutOfOrder {
-        /// The timestamp offered.
-        ts: Timestamp,
-        /// The key's newest version.
-        newest: Timestamp,
-    },
-    /// [`Timestamp::MAX`] is the read-everything snapshot, never a commit.
-    ReservedTimestamp,
-}
-
-impl fmt::Display for ApplyError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ApplyError::OutOfOrder { ts, newest } => {
-                write!(
-                    f,
-                    "version at {ts} is not above the key's newest at {newest}"
-                )
-            }
-            ApplyError::ReservedTimestamp => write!(f, "Timestamp::MAX is not a commit timestamp"),
-        }
-    }
-}
-
-impl std::error::Error for ApplyError {}
 
 /// The memtable: committed versions in key order, oldest first per key.
 #[derive(Debug, Default)]
@@ -312,6 +285,23 @@ impl Memtable {
             given: 0,
             ts,
         }
+    }
+
+    /// Every key in the range with all its versions, oldest first.
+    pub(crate) fn chains<'a>(
+        &'a self,
+        start: Bound<&[u8]>,
+        end: Bound<&[u8]>,
+    ) -> impl Iterator<Item = (&'a [u8], impl Iterator<Item = VersionRef<'a>>)> {
+        let all = self.range(start, end);
+        all.map(|(key, chain)| (&**key, chain.iter().map(version_ref)))
+    }
+
+    /// The versions of `key` newer than `ts`, oldest first.
+    pub(crate) fn after(&self, key: &[u8], ts: Timestamp) -> impl Iterator<Item = VersionRef<'_>> {
+        let chain = self.keys.get(key).map_or(&[][..], |c| c);
+        let i = chain.partition_point(|v| v.ts <= ts);
+        chain[i..].iter().map(version_ref)
     }
 
     /// The live values visible at `ts` in the range, in key order: keys whose

@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -89,6 +89,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-75 | **Rows are looked up 64 keys at a time** by index scans and joins by key, and so are the entries of an index that is not unique: each step is done for all keys before the next, so waits for memory and for the object store overlap. The first batch is 8 keys, or what a `LIMIT` wants |
 | OQ-76 | **Table sizes come from storage, when asked:** the memtable's marks and the files' block index tell about how many keys a range has, so there is no `ANALYZE` to wait for. An index scan that finds itself broad reads the table instead; joins are ordered by size |
 | OQ-77 | **Neighbours are scanned, not looked up:** where an index range gives a stretch of rising keys that lie close together in the table, one scan of the table from the first to the last reads their rows, in the index's order |
+| OQ-78 | **Commits reach a search index through a tap on the memtable,** taken when a search or a fold needs the index, so commits wait for nothing and restarts need no log reading of their own. Only the leader has open indexes; one that misses a fold is rebuilt |
 
 ## Detail
 
@@ -3753,3 +3754,46 @@ a few percent. In the scan the largest is the decoding of entries, a quarter. Th
 A scan of the stretch from its last row back would close it. A join by key reads each key's stretch by a scan (`near_join`, 0.95 and 1.05).
 
 **Reopen if:** `near_1`, `near_5` or `near_join` of `scripts/lookups-vs-pg.sh` take more than 1.1 times Postgres's time, or `near_back` is to be brought there.
+
+### OQ-78: how commits reach a search index
+
+**Question.** The index is derived data (OQ-63): it must have every commit that a snapshot sees, and must never delay one. Who hands it
+the commits, when, and what happens after a restart, a new leader or a failed seal?
+
+**Decision**
+- **A tap on the bucket's memory.** Memory has every commit since the last fold the manifest has, on the leader and on every follower, by the same
+  code live and in replay. The manifest has the index's segments up to that very fold. So "open the segments, then take what memory holds, then
+  every commit as it is applied" is whole, and there is no second way to read the log. That holds only if no fold came between reading the set and
+  taking the tap: memory remembers the last freeze it let go and refuses a tap from before it, and the opener begins again with the newer set. It also refuses
+  one while the node lacks commits that it skipped because their key was revoked. The tap copies the rows of its
+  range under the store's lock; all else is done outside it.
+- **Whoever needs the index applies.** A commit leaves its rows in the tap. A search first waits, in one engine call, for the commits it must see, as a
+  scan does, then applies what the tap holds. So no thread belongs to an index, and freshness needs no signal. The
+  store's background round empties the taps of indexes that nobody searches.
+- **A tap is bounded.** One that is full ends. The index is then opened again when it is needed, from memory, which is bounded by itself.
+- **The active part is copied in pieces,** up to 1,024 versions or 1 MiB for each time the lock is held. Commits go on in between and land in the tap; at the end
+  the versions that the tap has too are left out of the copy, so each comes once.
+- **A build reads at a snapshot taken between two folds,** by the folder, which alone writes the manifest. All commits after the snapshot are then in
+  memory, so the new index's position is the last fold's. An index ignores commits at or below that snapshot, and a new leader's clock may be behind the old one's. So an
+  install record, whose floor every later clock starts above, is applied before a manifest names the snapshot.
+- **Builds and merges take turns with folds,** in the folder, as compactions do. A turn of a build reads 16 MiB of rows and has a pack of its own, which the
+  manifest names at once: otherwise the next settled claim would delete it.
+- **A pack is kept in memory until the manifest has it,** as a fold's SST is. Sealed again, it would be other bytes under the same key and name.
+- **Rows of a build count as written at the build's snapshot,** not at their own timestamps: no search below it may use the index, so nobody can tell.
+- **Only the leader opens indexes.** Followers would index every commit twice more, for searches that they may not answer. The first search after a change of leader
+  pays for the memory's commits.
+- **Behind means built again.** The design would catch up from the fold's SSTs. It needs a reader of all versions of one L0 file, and care when a compaction replaces it, for something that happens
+  only if a seal fails. Until that is seen to matter, the index is built anew, after a wait that doubles.
+- **The manifest carries the set as bytes,** and beside them the packs it names and those to delete, so the crates below settle claims without reading a set. It stays in its first format while a bucket never had an index.
+
+**Evidence** `[code]`; an independent review of a first version found the refusals of a tap, the floor of a build's snapshot and the list of packs missing. `Parts` applies each commit by one of two functions and cuts at one; the folder trims memory only for a manifest it has shown; a scan waits for commits by
+`committing_in`, and `note_range` tells SSI. `lucene-mvcc` leaves out a commit it has and takes commits of different keys in any order.
+
+**Not chosen**
+- *Indexing inside the commit:* analysis and postings of each text `[est]` tens of µs, under the lock that every session of the group needs.
+- *A reader of the log beside the replica:* it decrypts and decodes each entry again, has to follow outcomes of prepared transactions itself, and keeps the log from being purged.
+- *Sealing from the frozen part alone, without an open index:* a segment names the older versions that its window ended, which only the older segments' heads tell.
+- *A thread for each index:* 10 million databases.
+
+**Reopen if:** more than one fold in 10,000 leaves an index behind, or a rebuild after one takes over ten minutes: then catch up from the fold's SSTs. Or the first
+search after a change of leader takes over a second at the default `storage.fold_bytes`: then a follower keeps indexes open.

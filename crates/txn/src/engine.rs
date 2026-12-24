@@ -105,6 +105,7 @@ mod shared;
 mod snapshot;
 mod storage;
 mod tail;
+mod tap;
 mod view;
 mod wait;
 mod write;

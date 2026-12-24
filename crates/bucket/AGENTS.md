@@ -14,3 +14,5 @@
 - A `Manifests` client's writer id and nonce must be its own: two clients that share them cannot tell
   whose ambiguous write landed.
 - The oracle for reads is the model map in `tests/model.rs`, not the memtable's own bookkeeping.
+- Every way a commit reaches memory feeds the taps (`src/tap.rs`); a new one must too, or an index
+  over the rows lacks it.

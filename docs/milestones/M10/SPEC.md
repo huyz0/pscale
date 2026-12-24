@@ -5,8 +5,8 @@ oracle over random histories, Postgres 17's and pgvector's tests, recall, speed 
 and pgvector, and an idle database that makes no request.
 
 M10 was planned after M6. Its first part starts early, by Huy's word (2026-12-22): it is a new crate that
-needs only layers 0 to 2. What changes the commit path waits until M3's writes and M4's spread
-databases, which change the same code, have merged. Each part has its own spec, with every section and
+needs only layers 0 to 2. What changes the commit path waited until M3's writes and M4's spread
+databases, which change the same code, had merged. Each part has its own spec, with every section and
 the size caps of a milestone spec, and owns an AC range so ids never collide: **Storage** AC-1..29,
 **Paged reads** AC-30..49, **Commits** (the applier, folds, leaders and replicas) AC-50..79, **SQL** (DDL, types,
 operators, planner) AC-80..119, **Aggregates and highlighting** from AC-120. A part adds its row below when
@@ -21,3 +21,4 @@ for good before the commits part, so it may still change the pack format.
 |---|---|---|
 | [storage](storage/SPEC.md) | Index segments in the object store: written, read whole, merged, reopened (OQ-72) | `pscale-search`, `pscale-cache`, `pscale-sst` |
 | [paged reads](paged/SPEC.md) | An open index holds what every call needs, and pages in what searches read (OQ-72) | `pscale-search`, `pscale-cache`, lucene-rust |
+| [commits](commits/SPEC.md) | The store feeds the indexes: commits, folds, builds, leader changes (OQ-78) | `pscale-bucket`, `pscale-fold`, `pscale-txn`, `pscale-store`, `pscale-search` |

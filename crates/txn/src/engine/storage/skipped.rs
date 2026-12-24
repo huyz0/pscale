@@ -3,6 +3,7 @@
 use super::tests::{engine, settings};
 use super::*;
 use crate::{Branch, Outcome};
+use pscale_sst::KeyRange;
 
 /// A node whose log begins after a prepare has its writes in files; one that has the prepare's
 /// entry has the prepare, or its log is wrong.
@@ -85,4 +86,31 @@ fn a_skipped_prepare_that_aborted_holds_no_log() {
     };
     assert_eq!(needed(None), 7);
     assert_eq!(needed(Some(Timestamp::from_u64(4))), 4);
+}
+
+/// Memory that lacks a commit is not whole for an index: a tap there ends, and none is given until
+/// files hold what was skipped.
+#[test]
+fn a_node_that_skipped_a_commit_gives_no_tap() {
+    let mut e = engine(settings());
+    e.show(1, None);
+    let tap = |e: &mut Engine| e.tap(KeyRange::all(), 0, usize::MAX);
+    let mut before = tap(&mut e).unwrap();
+    assert!(e.copy(&mut before));
+    e.park(1, 4);
+    assert_eq!(before.take().err(), Some(Untapped::Skipped));
+    assert_eq!(tap(&mut e).unwrap_err(), Untapped::Skipped);
+    e.installed(
+        &Installed {
+            bucket: 1,
+            freeze_index: 5,
+            folds: Vec::new(),
+            floor: Timestamp::ZERO,
+            settled: 5,
+            purge: 0,
+            needs: u64::MAX,
+        },
+        6,
+    );
+    assert!(tap(&mut e).is_ok());
 }

@@ -110,6 +110,11 @@ impl Replica {
         }
     }
 
+    /// The files of the bucket with `key`, or the bucket whose manifest is still to be read.
+    pub fn files_at(&self, key: &[u8]) -> Result<Option<Arc<Files>>, u64> {
+        self.engine.files_at(key)
+    }
+
     /// The newest freeze of `bucket` an applied install record covers; 0 before the first.
     pub fn folded(&self, bucket: u64) -> Index {
         self.engine.folded(bucket)
