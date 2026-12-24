@@ -53,6 +53,9 @@ pub enum IndexError {
     /// The rows could not be read from their store, or one of them by the index.
     #[error("the rows of the search index: {0}")]
     Rows(Box<dyn std::error::Error + Send + Sync>),
+    /// Whoever asked wants no answer any more.
+    #[error("asked to stop")]
+    Stopped,
     /// The operation panicked.
     #[error("a panic in the search index")]
     Panicked,

@@ -4,7 +4,7 @@
 //! set     := "PSIX" ‖ format: u8 ‖ bucket ‖ position ‖ log ‖ shift ‖ builds: varints
 //!            ‖ packs: n ‖ (bucket: varint ‖ id: 16 bytes)*, ascending
 //!            ‖ indexes: n ‖ index*, ascending ‖ mac: 32 bytes
-//! index   := db ‖ id ‖ build ‖ definition ‖ built_from ‖ horizon ‖ reached: varints ‖ flags: u8
+//! index   := db ‖ id ‖ build ‖ built_from ‖ horizon ‖ reached: varints ‖ about: n ‖ n bytes ‖ flags: u8
 //!            ‖ start? ‖ end?: bounds ‖ segments ‖ built, of one that is being built: segments
 //! segments := n ‖ segment*
 //! segment := pack: its number above ‖ key_version ‖ offset ‖ len ‖ table ‖ paged ‖ heap: varints
@@ -21,7 +21,7 @@ use super::{Index, IndexSet, MAX_SEGMENTS, Segment, State};
 use crate::pack::{PackRef, Placed, Region};
 
 const MAGIC: &[u8; 4] = b"PSIX";
-const FORMAT: u8 = 4;
+const FORMAT: u8 = 5;
 const MAC: usize = 32;
 /// The most bytes a set encodes to: a part of a manifest that every reader takes whole.
 pub const MAX_BYTES: usize = 8 << 20;
@@ -87,13 +87,14 @@ impl IndexSet {
                 db,
                 id,
                 index.build,
-                u64::from(index.definition),
                 index.built_from,
                 index.horizon,
                 index.reached,
             ] {
                 put_varint(&mut out, v);
             }
+            put_varint(&mut out, index.about.len() as u64);
+            out.extend_from_slice(&index.about);
             out.push(flags(index));
             for bound in index.start.iter().chain(&index.end) {
                 bound.encode(&mut out);
@@ -184,8 +185,9 @@ pub(super) fn parse(body: &[u8]) -> Result<IndexSet> {
 
 fn index(c: &mut Cursor<'_>, packs: &[PackRef], used: &mut BTreeSet<usize>) -> Result<Index> {
     let build = c.varint()?;
-    let definition = u32_of(c)?;
     let (built_from, horizon, reached) = (c.varint()?, c.varint()?, c.varint()?);
+    let about = c.len(MAX_BYTES)?;
+    let about = c.take(about)?.into();
     let flags = c.u8()?;
     let state = match flags & STATE {
         0 => State::Building,
@@ -205,7 +207,7 @@ fn index(c: &mut Cursor<'_>, packs: &[PackRef], used: &mut BTreeSet<usize>) -> R
     };
     Ok(Index {
         build,
-        definition,
+        about,
         start,
         end,
         state,

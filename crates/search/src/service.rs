@@ -1,15 +1,16 @@
 //! [`Service`]: the search indexes of a node's buckets (decision OQ-78).
 //!
-//! What there is to be comes from [`Definitions`]. What there is, a bucket's manifest says, in an
-//! [`IndexSet`]. In between the service creates, builds, rebuilds, merges and drops, in turns
-//! that the bucket's folder gives it ([`Indexes::job`]); and it seals what each fold needs
-//! ([`Indexes::seal`]).
+//! Which indexes a bucket has, and what each is, its manifest says, in an [`IndexSet`]: folds, seals
+//! and searches go by that alone (decision OQ-82). A [`Handover`] is a wish to change it. The service
+//! creates, builds, rebuilds, merges and drops, in turns that the bucket's folder gives it
+//! ([`Indexes::job`]); and it seals what each fold needs ([`Indexes::seal`]).
 //!
 //! An index is open where somebody searches it: [`Service::reader`] opens it from the set, and a tap on the
 //! rows' memory has what was committed since. Whoever uses it next applies what is in the tap, so
 //! commits wait for nothing. A fold opens a closed one for as long as it seals it.
 
 mod build;
+mod handed;
 mod job;
 mod open;
 mod part;
@@ -32,9 +33,7 @@ use pscale_sst::{KeyRange, Keyring};
 
 use crate::index::{Result, lock};
 use crate::set::IndexKey;
-use crate::{
-    Definition, Files, IndexSet, Limits, Memory, Pages, Refused, Room, SearchIndex, Tasks,
-};
+use crate::{Definition, Files, IndexSet, Limits, Memory, Pages, Room, SearchIndex, Tasks};
 
 use job::Folded;
 use part::Part;
@@ -45,11 +44,9 @@ pub type Read = dyn Fn(&[u8], Option<&[u8]>) -> std::result::Result<RowChange, B
     + Send
     + Sync;
 
-/// An index that there is to be.
+/// What an index is.
 #[derive(Clone)]
-pub struct Wanted {
-    /// Another number means another definition: the index is then built anew.
-    pub version: u32,
+pub struct Meaning {
     /// What it indexes.
     pub definition: Definition,
     /// The keys of the rows it is over.
@@ -58,14 +55,43 @@ pub struct Wanted {
     pub read: Arc<Read>,
 }
 
-/// The indexes of a bucket, by database and id.
-pub type WantedIndexes = Arc<BTreeMap<IndexKey, Arc<Wanted>>>;
+/// Reads what sets and handovers say about indexes.
+pub trait Meanings: Send + Sync {
+    /// What the index `key` is, about which they say `about`. None if this node cannot read that: then
+    /// it leaves the index as it is, which falls behind.
+    fn of(&self, key: IndexKey, about: &[u8]) -> Option<Meaning>;
+}
 
-/// Knows which indexes there are to be.
-pub trait Definitions: Send + Sync {
-    /// Those of `bucket`. Asked every second and at each search: the same [`Arc`] as before says that
-    /// nothing changed.
-    fn of(&self, bucket: u64) -> WantedIndexes;
+/// Whether whoever waits for an index wants no answer any more. Asked after each piece of work.
+pub type Stop<'a> = &'a (dyn Fn() -> bool + Sync);
+
+/// The definitions of a database as one version of its catalog has them: a wish that its bucket's set
+/// have just these of it. The round of upkeep that leads in its term takes it, and forgets it once the
+/// set is so.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Handover {
+    /// The term that whoever read the catalog led in: of an older one, it says nothing about what another
+    /// leader did since.
+    pub term: u64,
+    /// The catalog's version: of two in a term the higher counts.
+    pub version: u64,
+    /// What [`Meanings`] reads of each index in the bucket, by its id.
+    pub indexes: BTreeMap<u64, Arc<[u8]>>,
+}
+
+/// How far an index is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// Searches use it.
+    Ready,
+    /// It lacks commits.
+    Behind,
+    /// It is being built, or will be.
+    Building,
+    /// The bucket's set has no room for it.
+    Full,
+    /// The last try to build it failed; there will be another.
+    Failed,
 }
 
 /// How a node's indexes work.
@@ -79,6 +105,8 @@ pub struct Settings {
     pub whole_max: u64,
     /// The bytes of commits that may wait for one index before it is closed instead.
     pub tap: usize,
+    /// The bytes of rows that an index takes between two looks whether to stop.
+    pub piece: usize,
     /// How long an index that nobody searches stays open.
     pub idle: Duration,
     /// The bytes of rows that a build buffers before it writes a segment.
@@ -100,6 +128,7 @@ impl Default for Settings {
             }),
             whole_max: 4 << 20,
             tap: 64 << 20,
+            piece: 1 << 20,
             idle: Duration::from_secs(300),
             build: 256 << 20,
             fanout: 4,
@@ -114,7 +143,7 @@ struct Node {
     keys: Arc<dyn Keyring>,
     mac: Arc<MacKey>,
     tasks: Arc<dyn Tasks>,
-    definitions: Arc<dyn Definitions>,
+    meanings: Arc<dyn Meanings>,
     settings: Settings,
     /// The databases that have an index open.
     databases: Mutex<BTreeMap<u64, Weak<Files>>>,
@@ -205,7 +234,7 @@ impl Parts {
     fn trim(&mut self) {
         if self.of.len() >= self.most {
             self.of
-                .retain(|_, p| Arc::strong_count(p) > 1 || p.open() > 0);
+                .retain(|_, p| Arc::strong_count(p) > 1 || p.count_open() > 0);
             // So each costs a look or two, however many there are.
             self.most = (2 * self.of.len()).max(64);
         }
@@ -213,14 +242,14 @@ impl Parts {
 }
 
 impl Service {
-    /// The indexes that `definitions` says, whose files are read through `cache`. `mac` is the cell's
-    /// integrity key; `tasks` fetches pages.
+    /// The indexes of the buckets whose files are read through `cache`. `mac` is the cell's integrity
+    /// key; `tasks` fetches pages.
     pub fn new(
         cache: Cache,
         keys: Arc<dyn Keyring>,
         mac: Arc<MacKey>,
         tasks: Arc<dyn Tasks>,
-        definitions: Arc<dyn Definitions>,
+        meanings: Arc<dyn Meanings>,
         settings: Settings,
     ) -> Self {
         let node = Node {
@@ -228,7 +257,7 @@ impl Service {
             keys,
             mac,
             tasks,
-            definitions,
+            meanings,
             settings,
             databases: Mutex::default(),
         };
@@ -254,28 +283,43 @@ impl Service {
         Arc::new(Folded(self.part(bucket)))
     }
 
-    /// The index `key` over rows in `bucket`, open and with every commit that `rows` had when this was
+    /// Wishes that the set of `bucket` have the indexes of database `db` that `handover` says.
+    pub fn hand_over(&self, bucket: u64, db: u64, handover: Handover) {
+        self.part(bucket).hand_over(db, handover);
+    }
+
+    /// How far the index `key` is in the bucket with the key `at`, which is `bucket`.
+    pub async fn status(
+        &self,
+        rows: &dyn Rows,
+        (bucket, at): (u64, &[u8]),
+        key: IndexKey,
+    ) -> Result<Status> {
+        self.part(bucket).status(rows, at, key).await
+    }
+
+    /// The index `key` over rows in `bucket`, which has the key `at`, open and with every commit that `rows` had when this was
     /// called. A search at a snapshot below which all is applied
     /// ([`Txn::read_index`](../../pscale_store/struct.Txn.html#method.read_index) waits for that, and comes
     /// first) finds what the snapshot sees. Refused if the index cannot serve now: the rows are to be
     /// scanned instead.
     ///
     /// The first call after a while reads files and applies what memory holds, which can take a core
-    /// for seconds.
+    /// for seconds: it ends with [`IndexError::Stopped`](crate::IndexError::Stopped) soon after `stop` says so, and the next goes on
+    /// from there.
     pub async fn reader(
         &self,
         rows: &dyn Rows,
-        bucket: u64,
+        (bucket, at): (u64, &[u8]),
         key: IndexKey,
+        stop: Stop<'_>,
     ) -> Result<Arc<SearchIndex>> {
-        let wanted = self.node.definitions.of(bucket);
-        let wanted = wanted.get(&key).ok_or(Refused::Invalid)?;
-        self.part(bucket).reader(rows, key, wanted).await
+        self.part(bucket).reader(rows, at, key, stop).await
     }
 
     /// How many indexes are open.
     pub fn open(&self) -> usize {
-        lock(&self.parts).of.values().map(|p| p.open()).sum()
+        lock(&self.parts).of.values().map(|p| p.count_open()).sum()
     }
 }
 
@@ -335,9 +379,9 @@ mod tests {
         }
     }
 
-    impl Definitions for Nothing {
-        fn of(&self, _: u64) -> WantedIndexes {
-            WantedIndexes::default()
+    impl Meanings for Nothing {
+        fn of(&self, _: IndexKey, _: &[u8]) -> Option<Meaning> {
+            None
         }
     }
 

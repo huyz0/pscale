@@ -147,7 +147,7 @@ impl Store {
     fn work_on(&self, bucket: u64) -> Option<Tenure> {
         // Whoever answers has locks of its own, and may hold them while it asks for rows.
         let indexes = self.files().of(bucket).indexes();
-        let (any, indexes) = indexes.map_or((false, None), |i| (i.any(), i.next()));
+        let (any, indexes) = indexes.map_or((false, None), |i| (true, i.next()));
         let mut g = self.lock();
         if g.stopped {
             return None;
@@ -163,8 +163,8 @@ impl Store {
                 // once their time has come.
                 let look = later(now, self.files().retire_after);
                 p.again = folded.then_some(look);
-                // And work on its indexes half done, which is not to wait for a commit.
-                if any {
+                // And work on its indexes half done, which is not to wait for a commit nor for that.
+                if folded && any {
                     p.again = Some(now);
                 }
                 p.fence = Some(tenure.fence());

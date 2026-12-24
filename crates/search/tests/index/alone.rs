@@ -34,7 +34,7 @@ impl Alone {
     fn new(definition: &Definition, limit: usize) -> Self {
         let w = World::new(3);
         let mut set = IndexSet::new(7, 0);
-        let build = set.create(KEY, 1, 0, 0).unwrap();
+        let build = set.create(KEY, b"1", 0, 0).unwrap();
         set.complete(KEY, build, vec![]).unwrap();
         let memory = Memory::new(limit);
         let index = open(&w, definition, &set, &memory).unwrap();
@@ -310,7 +310,7 @@ fn a_full_budget_stops_one_index_only() {
     let mut full = Alone::new(&definition(), 6 << 20);
     // On the same node.
     let (two, theirs) = (INDEXES[1], Memory::new(64 << 20));
-    let build = full.set.create(two, 1, 0, 0).unwrap();
+    let build = full.set.create(two, b"1", 0, 0).unwrap();
     full.set.complete(two, build, vec![]).unwrap();
     let other = {
         let (w, of) = (&full.w, definition());
@@ -378,7 +378,7 @@ fn a_set_that_has_another_ends_it() {
     let edits: [(Edit, Refused); 4] = [
         (|set| set.invalidate(KEY).unwrap(), Refused::Invalid),
         (
-            |set| assert!(set.rebuild(KEY, 1, 0, 0).is_ok()),
+            |set| assert!(set.rebuild(KEY, b"1", 0, 0).is_ok()),
             Refused::Behind,
         ),
         (|set| set.change_log(0), Refused::Behind),
@@ -398,7 +398,7 @@ fn a_set_that_has_another_ends_it() {
 fn a_build_has_a_limit() {
     let small = definition().with_build_limit(4 << 10);
     let mut a = Alone::new(&small, 64 << 20);
-    a.set.rebuild(KEY, 1, 0, 0).unwrap();
+    a.set.rebuild(KEY, b"1", 0, 0).unwrap();
     a.reopen(&small);
     a.index.caught_up();
     assert_eq!(why(a.rows()), Refused::Building);

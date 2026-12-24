@@ -11,11 +11,12 @@ use pscale_clock::Timestamp;
 use pscale_fold::{Failed, Rows, later};
 
 use super::build::Building;
+use super::handed::{Handed, Wanted};
 use super::open::Open;
-use super::{Node, Wanted, WantedIndexes};
-use crate::index::{Result, lock};
+use super::{Meaning, Node, Stop};
+use crate::index::{IndexError, Result, lock};
 use crate::set::IndexKey;
-use crate::{IndexSet, SearchIndex};
+use crate::{Index, IndexSet, SearchIndex};
 
 /// How often open indexes that nobody searches get what was committed.
 const TEND: Duration = Duration::from_secs(1);
@@ -49,20 +50,28 @@ pub(super) struct Plans {
     /// same would be the one that came to nothing: what that left to delete wakes the bucket each
     /// hour, and is not to bring on the next.
     pub(super) merged: BTreeMap<IndexKey, (u64, usize)>,
-    /// What there was to be when this was last asked.
-    pub(super) wanted: WantedIndexes,
+    /// The build that has a turn now, which is not among them.
+    pub(super) turn: Option<IndexKey>,
+    pub(super) handed: Handed,
+    /// What there was to be when this was last looked at.
+    pub(super) wanted: Wanted,
     /// The last job looked after open indexes: now it is another's turn, however long that took.
     pub(super) just_tended: bool,
-    /// There was nothing left to do for these.
-    pub(super) seen: Option<WantedIndexes>,
+    /// Something was left to do then.
+    pub(super) left: bool,
     /// When open indexes were last looked after, and with which manifest.
     pub(super) tended: (Timestamp, u64),
 }
+
+/// What is said about an index, and what that means to this node.
+type Known = (Arc<[u8]>, Option<Arc<Meaning>>);
 
 pub(super) struct Part {
     pub(super) node: Arc<Node>,
     pub(super) bucket: u64,
     slots: Mutex<BTreeMap<IndexKey, Arc<Slot>>>,
+    /// What was read of the set last.
+    meanings: Mutex<BTreeMap<IndexKey, Known>>,
     pub(super) plans: Mutex<Plans>,
 }
 
@@ -72,15 +81,34 @@ impl Part {
             node,
             bucket,
             slots: Mutex::default(),
+            meanings: Mutex::default(),
             plans: Mutex::default(),
         }
+    }
+
+    /// What the index `key` is, about which the set or a handover says `about`, if this node can read that.
+    pub(super) fn meaning(&self, key: IndexKey, about: &Arc<[u8]>) -> Option<Arc<Meaning>> {
+        let mut meanings = lock(&self.meanings);
+        if let Some((of, meaning)) = meanings.get(&key)
+            && of == about
+        {
+            return meaning.clone();
+        }
+        let meaning = self.node.meanings.of(key, about).map(Arc::new);
+        meanings.insert(key, (Arc::clone(about), meaning.clone()));
+        meaning
+    }
+
+    /// Keeps the meanings of those in `wanted` only.
+    pub(super) fn forget_meanings(&self, wanted: &Wanted) {
+        lock(&self.meanings).retain(|key, _| wanted.contains_key(key));
     }
 
     pub(super) fn slot(&self, key: IndexKey) -> Option<Arc<Slot>> {
         lock(&self.slots).get(&key).cloned()
     }
 
-    pub(super) fn open(&self) -> usize {
+    pub(super) fn count_open(&self) -> usize {
         let slots = lock(&self.slots);
         let open = |s: &&Arc<Slot>| s.open.try_lock().is_none_or(|o| o.is_some());
         slots.values().filter(open).count()
@@ -89,19 +117,32 @@ impl Part {
     pub(super) async fn reader(
         &self,
         rows: &dyn Rows,
+        at: &[u8],
         key: IndexKey,
-        wanted: &Arc<Wanted>,
+        stop: Stop<'_>,
     ) -> Result<Arc<SearchIndex>> {
         let slot = Arc::clone(lock(&self.slots).entry(key).or_default());
         slot.used.store(true, Ordering::Relaxed);
         let mut open = slot.open.lock().await;
         // Out of its place while it takes commits: if that ends early, it lacks some.
-        let here = open.take().filter(|o| o.serves(wanted));
-        if let Some(o) = here.and_then(|o| o.drained().ok()) {
-            return Ok(Arc::clone(&open.insert(o).index));
+        let mut here = open.take().filter(Open::serves);
+        loop {
+            let old = here.is_some();
+            let mut o = match here.take() {
+                Some(o) => o,
+                None => self.open(rows, at, key).await?,
+            };
+            match o.drain(stop) {
+                Ok(()) => return Ok(Arc::clone(&open.insert(o).index)),
+                Err(IndexError::Stopped) => {
+                    *open = Some(o);
+                    return Err(IndexError::Stopped);
+                }
+                // What went wrong with it is not wrong with the set.
+                Err(_) if old => {}
+                Err(e) => return Err(e),
+            }
         }
-        let new = self.node.open(rows, key, wanted).await?.drained()?;
-        Ok(Arc::clone(&open.insert(new).index))
     }
 
     /// When open indexes are to be looked after, if some are.
@@ -111,7 +152,7 @@ impl Part {
     }
 
     /// Has every open index take over `set` and what was committed, and closes those that are of no use.
-    pub(super) async fn tend(&self, set: &IndexSet, wanted: &WantedIndexes, at: Timestamp) {
+    pub(super) async fn tend(&self, set: &IndexSet, at: Timestamp) {
         let slots: Vec<_> = lock(&self.slots)
             .iter()
             .map(|(key, slot)| (*key, Arc::clone(slot)))
@@ -129,8 +170,8 @@ impl Part {
                 at >= later(*last, self.node.settings.idle)
             };
             // One that the set lacks commits of can still give them: else it is built anew.
-            let lent = set.get(key).is_some_and(|i| i.behind);
-            let keep = |o: &Open| (!idle || lent) && wanted.get(&key).is_some_and(|w| o.serves(w));
+            let keep = |i: &Index| !idle || i.behind;
+            let keep = |o: &Open| set.get(key).is_some_and(keep) && o.serves();
             if let Some(o) = open.take().filter(keep)
                 && let Ok(o) = o.follow(&self.node, set).await
                 && o.index.maintain().is_ok()

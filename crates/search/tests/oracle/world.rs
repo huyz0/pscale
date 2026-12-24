@@ -15,7 +15,7 @@ use pscale_blob::{
     Transport, Version,
 };
 use pscale_raft::NodeId;
-use pscale_search::service::{Definitions, Service, Settings, Wanted, WantedIndexes};
+use pscale_search::service::{Handover, Meaning, Meanings, Service, Settings};
 use pscale_search::{IndexError, Tasks};
 use pscale_sst::KeyRange;
 use pscale_store::{Chunk, StoreError, Txn};
@@ -55,30 +55,16 @@ fn number(key: &[u8]) -> u64 {
     u64::from_be_bytes(key[9..].try_into().unwrap())
 }
 
-#[derive(Clone, Default)]
-pub struct Catalog(Arc<Mutex<WantedIndexes>>);
+/// Every definition reads the table the same way.
+struct Same;
 
-impl Catalog {
-    pub fn set(&self, of: &BTreeMap<u64, u32>) {
-        let wanted = |(&id, &version): (&u64, &u32)| {
-            let wanted = Wanted {
-                version,
-                definition: definition(),
-                range: range(),
-                read: Arc::new(|key, value| Ok(change(&(number(key), value.map(row))))),
-            };
-            (index(id), Arc::new(wanted))
-        };
-        *self.0.lock().unwrap() = Arc::new(of.iter().map(wanted).collect());
-    }
-}
-
-impl Definitions for Catalog {
-    fn of(&self, bucket: u64) -> WantedIndexes {
-        match bucket {
-            BUCKET => self.0.lock().unwrap().clone(),
-            _ => WantedIndexes::default(),
-        }
+impl Meanings for Same {
+    fn of(&self, _: (u64, u64), _: &[u8]) -> Option<Meaning> {
+        Some(Meaning {
+            definition: definition(),
+            range: range(),
+            read: Arc::new(|key, value| Ok(change(&(number(key), value.map(row))))),
+        })
     }
 }
 
@@ -152,7 +138,11 @@ struct Upkeep {
 pub struct World {
     pub w: cluster::World,
     services: Arc<Mutex<BTreeMap<NodeId, Service>>>,
-    pub catalog: Catalog,
+    /// The version of each index there is to be, and how often that changed.
+    wanted: BTreeMap<u64, u32>,
+    changes: u64,
+    /// The last leader and term that heard of it.
+    told: Option<(NodeId, u64, u64)>,
     upkeep: BTreeMap<(NodeId, u64), Upkeep>,
     /// Commits on their way.
     pub flying: Vec<(NodeId, Work)>,
@@ -187,6 +177,7 @@ fn settings() -> Settings {
         idle: Duration::from_secs(3),
         build: 4 << 10,
         fanout: 3,
+        piece: 100,
         ..Settings::default()
     }
 }
@@ -204,15 +195,14 @@ impl World {
         );
         cell.endpoint = Some(Arc::new(gate));
         let services = Arc::new(Mutex::new(BTreeMap::new()));
-        let catalog = Catalog::default();
-        let (all, definitions) = (Arc::clone(&services), catalog.clone());
+        let all = Arc::clone(&services);
         cell.equip = Some(Arc::new(move |shared| {
             let s = Service::new(
                 shared.storage.cache.clone(),
                 shared.storage.keys.clone(),
                 shared.mac.clone(),
                 Arc::new(NoTasks),
-                Arc::new(definitions.clone()),
+                Arc::new(Same),
                 settings(),
             );
             let mut all = all.lock().unwrap();
@@ -228,7 +218,9 @@ impl World {
         World {
             w,
             services,
-            catalog,
+            wanted: BTreeMap::new(),
+            changes: 0,
+            told: None,
             upkeep: BTreeMap::new(),
             flying: Vec::new(),
             away: BTreeMap::new(),
@@ -237,6 +229,32 @@ impl World {
             granted: None,
             waits: 0,
             rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
+        }
+    }
+
+    /// There are to be these indexes: whoever leads hears of it with the next statement.
+    pub fn wants(&mut self, of: &BTreeMap<u64, u32>) {
+        self.wanted = of.clone();
+        self.changes += 1;
+    }
+
+    /// What a statement on `node` does first.
+    pub fn tell(&mut self, node: NodeId) {
+        let store = self.w.store(node, HOME);
+        let Some((term, _)) = store.in_this_term() else {
+            return;
+        };
+        let now = Some((node, term, self.changes));
+        if self.told != now {
+            self.told = now;
+            let about = |(id, v): (&u64, &u32)| (*id, v.to_be_bytes().into());
+            let handover = Handover {
+                term,
+                version: self.changes,
+                indexes: self.wanted.iter().map(about).collect(),
+            };
+            let service = self.services.lock().unwrap()[&node].clone();
+            service.hand_over(BUCKET, DB, handover);
         }
     }
 
@@ -355,14 +373,22 @@ impl World {
             true => Found::Waits,
             false => Found::Refused,
         };
+        let at = range().start;
+        // It stops now and then, wherever it is, and is asked again.
+        let stops = Mutex::new(Rng(self.rng.next(u64::MAX) | 1));
+        let stop = || stops.lock().unwrap().one_in(4);
         let asked = async {
             txn.read_index(view, &range())
                 .await
                 .map_err(|_| Found::Over)?;
-            match service.reader(&store, BUCKET, index(id)).await {
-                Ok(index) => Ok(index),
-                Err(IndexError::Refused(_)) => Err(refused),
-                Err(_) => Err(Found::Over),
+            loop {
+                let asked = service.reader(&store, (BUCKET, &at), index(id), &stop);
+                match asked.await {
+                    Ok(index) => return Ok(index),
+                    Err(IndexError::Stopped) => {}
+                    Err(IndexError::Refused(_)) => return Err(refused),
+                    Err(_) => return Err(Found::Over),
+                }
             }
         };
         let index = match self.until(asked).await {

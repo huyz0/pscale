@@ -8,7 +8,7 @@ use pscale_fold::indexes::Done;
 
 use super::open::read_row;
 use super::part::Part;
-use super::{Edit, Wanted};
+use super::{Edit, Meaning};
 use crate::index::{Build, Result};
 use crate::open::keep;
 use crate::set::IndexKey;
@@ -42,7 +42,7 @@ impl Building {
     }
 
     /// Adds rows until there are enough for a segment. False once there are no more.
-    async fn fill(&mut self, build: &mut Build, wanted: &Wanted, most: usize) -> Result<bool> {
+    async fn fill(&mut self, build: &mut Build, of: &Meaning, most: usize) -> Result<bool> {
         // Every version it has is one that the snapshot sees; when it was written nobody asks.
         let ts = self.from();
         let mut read = 0;
@@ -64,7 +64,7 @@ impl Building {
             let (left, mut failed) = (&mut self.left, None);
             let mut row = |key: &[u8], value: &[u8]| {
                 read += key.len() + value.len();
-                match read_row(&*wanted.read, key, Some(value)) {
+                match read_row(&*of.read, key, Some(value)) {
                     Ok(change) if change.doc.is_some() => left.push(change),
                     Ok(_) => {}
                     Err(e) => failed = Some(e),
@@ -88,16 +88,14 @@ impl Part {
         self: &Arc<Self>,
         key: IndexKey,
         build: u64,
-        wanted: &Wanted,
+        of: &Meaning,
         building: &mut Building,
         name: u128,
     ) -> Result<Done> {
         let node = &self.node;
         let files = node.files(key.0)?;
-        let mut rows = Build::new(files.room(), &wanted.definition, None)?;
-        let more = building
-            .fill(&mut rows, wanted, node.settings.build)
-            .await?;
+        let mut rows = Build::new(files.room(), &of.definition, None)?;
+        let more = building.fill(&mut rows, of, node.settings.build).await?;
         let name = PackRef {
             bucket: self.bucket,
             id: name,

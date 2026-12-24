@@ -160,7 +160,7 @@ impl Fed {
             return false;
         };
         let mut waiting = tap.lock();
-        if waiting.log.bytes() + log::size(rows) > tap.limit {
+        if waiting.kept + waiting.log.bytes() + log::size(rows) > tap.limit {
             waiting.end(Untapped::Full);
         }
         if waiting.ended.is_some() {

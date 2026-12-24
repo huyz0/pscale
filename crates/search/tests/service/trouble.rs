@@ -202,7 +202,7 @@ fn a_revoked_key_closes_the_indexes() {
             for cache in &w.cell.caches {
                 cache.revoke(index(1).0);
             }
-            let of = w.service.reader(&w.store, BUCKET, index(1)).await;
+            let of = w.reader(1).await;
             assert!(of.is_err());
             w.cell.keys.grant(index(1).0);
             w.settle().await;
@@ -252,7 +252,7 @@ fn a_panic_at_a_row_is_no_wrong_answer() {
                 w.maintain().await;
             }
             for _ in 0..2 {
-                let of = w.service.reader(&w.store, BUCKET, index(1)).await;
+                let of = w.reader(1).await;
                 assert!(matches!(
                     of,
                     Err(IndexError::Panicked | IndexError::Refused(_))
@@ -276,12 +276,12 @@ fn slow_upkeep_leaves_time_for_other_work() {
         // With a clock that runs so fast it is not to count as idle.
         let idle = Duration::from_secs(1 << 30);
         let mut w = built(pscale_search::service::Settings { idle, ..settings() }).await;
-        *w.catalog.1.lock().unwrap() = Some(w.cell.clock.clone());
+        *w.versions.clock.lock().unwrap() = Some(w.cell.clock.clone());
         w.wants(&BTreeMap::from([(1, 1), (2, 1)]));
         for _ in 0..12 {
             w.maintain_and_write().await;
         }
-        *w.catalog.1.lock().unwrap() = None;
+        *w.versions.clock.lock().unwrap() = None;
         let set = w.set().await.unwrap();
         assert_eq!(set.get(index(2)).unwrap().state, State::Ready);
         w.check(1).await.unwrap();
@@ -294,7 +294,7 @@ fn slow_upkeep_leaves_time_for_other_work() {
 fn a_node_that_leads_no_more_closes_its_indexes() {
     run(async {
         let mut w = built(settings()).await;
-        let held = w.service.reader(&w.store, BUCKET, index(1)).await.unwrap();
+        let held = w.reader(1).await.unwrap();
         w.service.indexes(BUCKET).rest();
         assert_eq!(w.service.open(), 0);
         drop(held);

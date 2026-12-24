@@ -81,7 +81,7 @@ impl Table {
 
     fn of(world: World, definition: Definition) -> Self {
         let mut set = IndexSet::new(7, 0);
-        let build = set.create(KEY, 1, 0, 0).unwrap();
+        let build = set.create(KEY, b"1", 0, 0).unwrap();
         set.complete(KEY, build, vec![]).unwrap();
         let shared = Shared {
             set,

@@ -6,6 +6,7 @@ mod builds;
 mod cell;
 #[path = "../../../store/tests/common/mod.rs"]
 mod common;
+mod handed;
 #[path = "../index/rows.rs"]
 #[allow(dead_code)]
 mod rows;
@@ -104,6 +105,8 @@ fn anything(seed: u64) {
                 }
             }
         }
+        // As the next statement would.
+        w.wants(&wanted);
         w.settle().await;
         for &id in wanted.keys() {
             w.check(id)

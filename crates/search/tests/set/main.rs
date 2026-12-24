@@ -97,7 +97,7 @@ fn numbers(set: &IndexSet, key: Key) -> Vec<u64> {
 fn ready(keys: &[Key]) -> IndexSet {
     let mut set = IndexSet::new(7, 10);
     for &key in keys {
-        let build = set.create(key, 1, 5, 10).unwrap();
+        let build = set.create(key, b"1", 5, 10).unwrap();
         set.complete(key, build, Vec::new()).unwrap();
     }
     set

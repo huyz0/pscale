@@ -29,5 +29,5 @@ pub use memory::{Memory, Room};
 pub use pack::{Pack, PackRef, PackWriter, Region};
 pub use paged::{Limits, Pages, Tasks};
 pub use pscale_sst::{Error, Keyring, Result};
-pub use service::{Definitions, Service, Wanted};
+pub use service::{Handover, Meaning, Meanings, Service, Status};
 pub use set::{Index, IndexSet, Seal, Segment, State};

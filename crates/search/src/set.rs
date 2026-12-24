@@ -7,6 +7,7 @@ mod edit;
 mod encode;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use pscale_sst::bound::Bound;
 
@@ -67,8 +68,9 @@ pub struct Index {
     /// Tells this build of the index from every other in the bucket: what was made for another
     /// is refused.
     pub build: u64,
-    /// The version of its definition that its segments were written under.
-    pub definition: u32,
+    /// What it indexes and how, which its segments were written by. This crate does not read it: other
+    /// bytes are another definition ([`Meanings`](crate::service::Meanings)).
+    pub about: Arc<[u8]>,
     /// The first key it is for, if the bucket holds only some of the table's.
     pub start: Option<Bound>,
     /// The key after its last.

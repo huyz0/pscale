@@ -10,14 +10,13 @@ mod cell;
 #[path = "../../../store/tests/common/mod.rs"]
 mod common;
 
-use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use lucene_codecs::field_infos::{FieldInfo, IndexOptions};
 use lucene_mvcc::{Change, Document, Schema};
-use pscale_search::service::{Definitions, Service, Settings, Wanted, WantedIndexes};
+use pscale_search::service::{Handover, Meaning, Meanings, Service, Settings};
 use pscale_search::{Definition, Tasks};
 use pscale_sim::Entropy;
 use pscale_sst::KeyRange;
@@ -31,17 +30,33 @@ use common::{DB, Seeded, begin, key, run};
 static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 const INDEX: (u64, u64) = (DB, 1);
+const BUCKET: u64 = 7;
 /// Rows of one transaction, transactions between two times that the index takes them, and between folds:
 /// 15 MiB of rows, a quarter of what a bucket waits for by default.
 const ROWS: usize = 100;
 const ROUND: usize = 100;
 const FOLD: usize = 5 * ROUND;
 
-struct Fixed(WantedIndexes);
+struct Words;
 
-impl Definitions for Fixed {
-    fn of(&self, _: u64) -> WantedIndexes {
-        self.0.clone()
+impl Meanings for Words {
+    fn of(&self, _: (u64, u64), _: &[u8]) -> Option<Meaning> {
+        let read = |key: &[u8], value: Option<&[u8]>| {
+            let Some(value) = value else {
+                return Ok(Change::delete(key));
+            };
+            let words = std::str::from_utf8(value)?.split(' ');
+            let words: Vec<String> = words.map(str::to_owned).collect();
+            Ok(Change::upsert(
+                key,
+                Document::default().with_text(0, &words),
+            ))
+        };
+        Some(Meaning {
+            definition: definition(),
+            range: range(),
+            read: Arc::new(read),
+        })
     }
 }
 
@@ -65,27 +80,6 @@ fn definition() -> Definition {
     let body = FieldInfo::new("body", 0);
     let body = body.with_index_options(IndexOptions::DocsAndFreqsAndPositions);
     Definition::new(Schema::new(vec![body]).unwrap())
-}
-
-fn wanted() -> WantedIndexes {
-    let read = |key: &[u8], value: Option<&[u8]>| {
-        let Some(value) = value else {
-            return Ok(Change::delete(key));
-        };
-        let words = std::str::from_utf8(value)?.split(' ');
-        let words: Vec<String> = words.map(str::to_owned).collect();
-        Ok(Change::upsert(
-            key,
-            Document::default().with_text(0, &words),
-        ))
-    };
-    let wanted = Wanted {
-        version: 1,
-        definition: definition(),
-        range: range(),
-        read: Arc::new(read),
-    };
-    Arc::new(BTreeMap::from([(INDEX, Arc::new(wanted))]))
 }
 
 /// Rows of 50 words; the one of rank r comes about 1/r as often as the first.
@@ -122,11 +116,7 @@ fn start(cell: &mut Cell, indexed: bool) -> (Store, Service) {
         of.keys.clone(),
         shared.mac.clone(),
         Arc::new(NoPages),
-        Arc::new(Fixed(if indexed {
-            wanted()
-        } else {
-            WantedIndexes::default()
-        })),
+        Arc::new(Words),
         Settings {
             pages: None,
             ..Settings::default()
@@ -145,7 +135,15 @@ fn start(cell: &mut Cell, indexed: bool) -> (Store, Service) {
     let mut settings = pscale_store::Settings::default();
     settings.txn.fold_bytes = 1 << 20;
     let store = Store::open_with_files(disk, keys, clock, settings, files);
-    (store.unwrap(), service)
+    let store = store.unwrap();
+    let (term, _) = store.in_this_term().unwrap();
+    let handover = Handover {
+        term,
+        version: 1,
+        indexes: indexed.then(|| (INDEX.1, [].into())).into_iter().collect(),
+    };
+    service.hand_over(BUCKET, INDEX.0, handover);
+    (store, service)
 }
 
 impl World {
@@ -164,7 +162,10 @@ impl World {
     }
 
     async fn search(&self) {
-        let index = self.service.reader(&self.store, 7, INDEX).await;
+        let index = self
+            .service
+            .reader(&self.store, (BUCKET, &range().start), INDEX, &|| false)
+            .await;
         drop(index.unwrap());
     }
 

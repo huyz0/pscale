@@ -7,7 +7,8 @@ use lucene_mvcc::Change;
 use pscale_bucket::{Manifest, Taken, Tap, Tapped, Untapped};
 use pscale_fold::Rows;
 
-use super::{Node, Read, Wanted};
+use super::part::Part;
+use super::{Meaning, Node, Read, Stop};
 use crate::index::Result;
 use crate::set::{IndexKey, State};
 use crate::{Files, IndexError, IndexSet, Refused, SearchIndex};
@@ -17,10 +18,14 @@ const TRIES: usize = 5;
 
 pub(super) struct Open {
     pub(super) index: Arc<SearchIndex>,
-    pub(super) wanted: Arc<Wanted>,
+    of: Arc<Meaning>,
     /// Shared with the database's other indexes as long as one of them is open.
     _files: Arc<Files>,
     tap: Tap,
+    /// What was taken from the tap, and how much of that is applied.
+    left: Option<(Taken, usize)>,
+    /// [`Settings::piece`](super::Settings::piece).
+    piece: usize,
 }
 
 /// What the row is to the index. A reader that panics has an index that cannot serve, and no more.
@@ -30,33 +35,59 @@ pub(super) fn read_row(read: &Read, key: &[u8], value: Option<&[u8]>) -> Result<
     change.map_err(IndexError::Rows)
 }
 
-/// Gives `index` the commits and freezes in `taken`.
-pub(super) fn apply(index: &SearchIndex, read: &Read, taken: &Taken) -> Result<()> {
-    let mut commit: Option<(u64, Vec<Change>)> = None;
-    let give = |commit: &mut Option<(u64, Vec<Change>)>| match commit.take() {
-        Some((ts, rows)) => index.apply(ts, rows),
-        None => Ok(()),
-    };
-    for entry in taken.iter() {
+/// The rows of one commit that are to be applied.
+#[derive(Default)]
+struct Commit {
+    ts: u64,
+    rows: Vec<Change>,
+}
+
+impl Commit {
+    fn give(&mut self, index: &SearchIndex) -> Result<()> {
+        if self.rows.is_empty() {
+            return Ok(());
+        }
+        index.apply(self.ts, std::mem::take(&mut self.rows))
+    }
+}
+
+/// Gives `index` the commits and freezes in `taken` but for the first `from` of its entries, about `piece` bytes
+/// of rows at a time. If it is to stop, how many it has then: a commit may be there in part, and nobody is to search it before the rest is.
+pub(super) fn apply(
+    index: &SearchIndex,
+    read: &Read,
+    taken: &Taken,
+    from: usize,
+    (piece, stop): (usize, Stop<'_>),
+) -> Result<Option<usize>> {
+    let mut commit = Commit::default();
+    let mut bytes = 0;
+    for (n, entry) in taken.iter().enumerate().skip(from) {
+        if bytes >= piece {
+            // One commit may be many pieces.
+            commit.give(index)?;
+            bytes = 0;
+            if stop() {
+                return Ok(Some(n));
+            }
+        }
         match entry {
             Tapped::Row { ts, key, value } => {
-                let ts = ts.as_u64();
-                if commit.as_ref().is_some_and(|(of, _)| *of != ts) {
-                    give(&mut commit)?;
+                if commit.ts != ts.as_u64() {
+                    commit.give(index)?;
+                    commit.ts = ts.as_u64();
                 }
-                let change = read_row(read, key, value)?;
-                commit
-                    .get_or_insert_with(|| (ts, Vec::new()))
-                    .1
-                    .push(change);
+                commit.rows.push(read_row(read, key, value)?);
+                bytes += key.len() + value.map_or(0, <[u8]>::len);
             }
             Tapped::Freeze(at) => {
-                give(&mut commit)?;
+                commit.give(index)?;
                 index.freeze(at)?;
             }
         }
     }
-    give(&mut commit)
+    commit.give(index)?;
+    Ok(None)
 }
 
 impl Node {
@@ -65,57 +96,59 @@ impl Node {
         &self,
         set: &IndexSet,
         key: IndexKey,
-        wanted: &Wanted,
+        of: &Meaning,
     ) -> Result<(Arc<Files>, SearchIndex)> {
         let files = self.files(key.0)?;
-        let of = &wanted.definition;
-        let index = SearchIndex::open(&self.cache, &*self.keys, &files, of, set, key);
+        let index = SearchIndex::open(&self.cache, &*self.keys, &files, &of.definition, set, key);
         let index = index.await?;
         Ok((files, index))
     }
 
-    /// The set in `manifest`, if searches may use the index `key` of it.
-    fn usable(&self, manifest: &Manifest, key: IndexKey, wanted: &Wanted) -> Result<IndexSet> {
+    /// The set in `manifest`, and what it says about the index `key`, if searches may use that.
+    fn usable(&self, manifest: &Manifest, key: IndexKey) -> Result<(IndexSet, Arc<[u8]>)> {
         let search = manifest.search.as_ref().ok_or(Refused::Building)?;
         let set = self.decode(manifest.bucket, search)?;
         let index = set.get(key).ok_or(Refused::Building)?;
         let lags = index.behind || set.position() != manifest.freeze_index;
         match index.state {
             State::Building => Err(Refused::Building.into()),
-            _ if index.definition != wanted.version => Err(Refused::Building.into()),
             State::Invalid => Err(Refused::Invalid.into()),
             State::Ready if lags => Err(Refused::Behind.into()),
-            State::Ready => Ok(set),
+            State::Ready => {
+                let about = Arc::clone(&index.about);
+                Ok((set, about))
+            }
         }
     }
+}
 
-    pub(super) async fn open(
-        &self,
-        rows: &dyn Rows,
-        key: IndexKey,
-        wanted: &Arc<Wanted>,
-    ) -> Result<Open> {
+impl Part {
+    /// The index as the set has it, and a tap on what was committed since.
+    pub(super) async fn open(&self, rows: &dyn Rows, at: &[u8], key: IndexKey) -> Result<Open> {
         let mut failed = None;
         for _ in 0..TRIES {
             // Held until all is read: nothing it names is deleted by this node before.
-            let view = rows.files(&wanted.range.start).await;
+            let view = rows.files(at).await;
             let view = view.map_err(IndexError::Rows)?;
             let view = view.ok_or(Refused::Building)?;
-            let set = self.usable(view.manifest(), key, wanted)?;
+            let (set, about) = self.node.usable(view.manifest(), key)?;
+            let of = self.meaning(key, &about).ok_or(Refused::Invalid)?;
             // Before the files, so that memory stays that was let go of otherwise.
-            let tap = rows.tap(&wanted.range, set.position(), self.settings.tap);
+            let tap = rows.tap(&of.range, set.position(), self.node.settings.tap);
             let tap = match tap.map_err(IndexError::Rows)? {
                 Ok(tap) => tap,
                 Err(Untapped::Skipped) => return Err(Refused::Behind.into()),
                 Err(_) => continue,
             };
-            match self.load(&set, key, wanted).await {
+            match self.node.load(&set, key, &of).await {
                 Ok((files, index)) => {
                     return Ok(Open {
                         index: Arc::new(index),
-                        wanted: Arc::clone(wanted),
+                        of,
                         _files: files,
                         tap,
+                        left: None,
+                        piece: self.node.settings.piece,
                     });
                 }
                 // Another leader may have deleted them since.
@@ -128,32 +161,45 @@ impl Node {
 }
 
 impl Open {
-    /// Whether it is as `wanted` says, and lacks nothing but what is in the tap.
-    pub(super) fn serves(&self, wanted: &Wanted) -> bool {
+    /// Whether it lacks nothing but what is in the tap.
+    pub(super) fn serves(&self) -> bool {
         let lost = matches!(self.index.state(), Err(why) if why != Refused::CatchingUp);
-        self.wanted.version == wanted.version && !lost && self.tap.ended().is_none()
+        !lost && self.tap.ended().is_none()
     }
 
-    /// Applies all that was committed when this was called. On an error it is of no use any more.
-    fn drain(&mut self) -> Result<()> {
-        for _ in 0..self.tap.takes() {
-            let taken = self.tap.take().map_err(|_| Refused::Behind)?;
-            apply(&self.index, &*self.wanted.read, &taken)?;
+    /// Applies all that was committed when this was called. If it is to stop before, the next goes on from there;
+    /// after any other error it is of no use any more: the tap has no longer what it did not apply.
+    pub(super) fn drain(&mut self, stop: Stop<'_>) -> Result<()> {
+        let mut takes = self.tap.takes();
+        loop {
+            if let Some((taken, from)) = self.left.take() {
+                if let Some(at) = apply(
+                    &self.index,
+                    &*self.of.read,
+                    &taken,
+                    from,
+                    (self.piece, stop),
+                )? {
+                    self.tap.keep(taken.bytes());
+                    self.left = Some((taken, at));
+                    return Err(IndexError::Stopped);
+                }
+                self.tap.keep(0);
+            }
+            if takes == 0 {
+                break;
+            }
+            takes -= 1;
+            self.left = Some((self.tap.take().map_err(|_| Refused::Behind)?, 0));
         }
         self.index.caught_up();
         self.index.state().map_err(Into::into)
     }
 
-    /// Itself with all that was committed when this was called. It is given up otherwise, whatever went
-    /// wrong: the tap has no longer what it did not apply.
-    pub(super) fn drained(mut self) -> Result<Self> {
-        self.drain()?;
-        Ok(self)
-    }
-
     /// Itself, with the commits and what the edits of the set brought.
-    pub(super) async fn follow(self, node: &Node, set: &IndexSet) -> Result<Self> {
-        let o = self.drained()?;
+    pub(super) async fn follow(mut self, node: &Node, set: &IndexSet) -> Result<Self> {
+        self.drain(&|| false)?;
+        let o = self;
         match o.index.follow(&node.cache, &*node.keys, set).await {
             Err(e) if o.index.state().is_err() => Err(e),
             // A fold that it did not hear of yet, a merge, a read that failed: there is a next time.
