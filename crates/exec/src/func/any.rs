@@ -123,12 +123,25 @@ fn is_keyword(s: &[u8]) -> bool {
         .is_some_and(|all| all.contains(&s))
 }
 
+/// Whether `s` is a name without quotes.
+fn is_plain(s: &[u8]) -> bool {
+    matches!(s, [b'a'..=b'z' | b'_', ..])
+        && s.iter()
+            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'))
+        && !is_keyword(s)
+}
+
+/// `quote_identifier`, for a message.
+pub fn quote_ident(name: &str) -> String {
+    match is_plain(name.as_bytes()) {
+        true => name.to_string(),
+        false => format!("\"{}\"", name.replace('"', "\"\"")),
+    }
+}
+
 /// `quote_identifier`: in double quotes unless it is a name without them.
 pub(super) fn push_ident(s: &[u8], out: &mut Out<'_>) -> Result<()> {
-    let safe = matches!(s, [b'a'..=b'z' | b'_', ..])
-        && s.iter()
-            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'));
-    if safe && !is_keyword(s) {
+    if is_plain(s) {
         return out.put(s);
     }
     out.reserve(2 * s.len() + 2)?;

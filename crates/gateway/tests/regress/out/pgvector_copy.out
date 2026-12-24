@@ -1,0 +1,78 @@
+> 0 CREATE TABLE t (val vector(3))
+done CREATE TABLE
+ready I
+> 1 INSERT INTO t (val) VALUES ('[0,0,0]'), ('[1,2,3]'), ('[1,1,1]'), (NULL)
+done INSERT 0 4
+ready I
+> 2 CREATE TABLE t2 (val vector(3))
+done CREATE TABLE
+ready I
+> 3 insert into t2 select * from t
+done INSERT 0 4
+ready I
+> 4 SELECT * FROM t2 ORDER BY val
+columns val:9000:-1:3:0
+row [0,0,0]
+row [1,1,1]
+row [1,2,3]
+row null
+done SELECT 4
+ready I
+> 5 DROP TABLE t
+done DROP TABLE
+ready I
+> 6 DROP TABLE t2
+done DROP TABLE
+ready I
+> 7 CREATE TABLE t (val halfvec(3))
+done CREATE TABLE
+ready I
+> 8 INSERT INTO t (val) VALUES ('[0,0,0]'), ('[1,2,3]'), ('[1,1,1]'), (NULL)
+done INSERT 0 4
+ready I
+> 9 CREATE TABLE t2 (val halfvec(3))
+done CREATE TABLE
+ready I
+> 10 insert into t2 select * from t
+done INSERT 0 4
+ready I
+> 11 SELECT * FROM t2 ORDER BY val
+columns val:18632:-1:3:0
+row [0,0,0]
+row [1,1,1]
+row [1,2,3]
+row null
+done SELECT 4
+ready I
+> 12 DROP TABLE t
+done DROP TABLE
+ready I
+> 13 DROP TABLE t2
+done DROP TABLE
+ready I
+> 14 CREATE TABLE t (val sparsevec(3))
+done CREATE TABLE
+ready I
+> 15 INSERT INTO t (val) VALUES ('{}/3'), ('{1:1,2:2,3:3}/3'), ('{1:1,2:1,3:1}/3'), (NULL)
+done INSERT 0 4
+ready I
+> 16 CREATE TABLE t2 (val sparsevec(3))
+done CREATE TABLE
+ready I
+> 17 insert into t2 select * from t
+done INSERT 0 4
+ready I
+> 18 SELECT * FROM t2 ORDER BY val
+columns val:18767:-1:3:0
+row {}/3
+row {1:1,2:1,3:1}/3
+row {1:1,2:2,3:3}/3
+row null
+done SELECT 4
+ready I
+> 19 DROP TABLE t
+done DROP TABLE
+ready I
+> 20 DROP TABLE t2
+done DROP TABLE
+ready I

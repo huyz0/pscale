@@ -1,0 +1,250 @@
+> 0 SET enable_seqscan = off
+done SET
+ready I
+> 1 CREATE TABLE t (val vector(3))
+done CREATE TABLE
+ready I
+> 2 INSERT INTO t (val) VALUES ('[0,0,0]'), ('[1,2,3]'), ('[1,1,1]'), (NULL)
+done INSERT 0 4
+ready I
+> 3 CREATE INDEX ON t USING hnsw (val vector_l2_ops)
+done CREATE INDEX
+ready I
+> 4 INSERT INTO t (val) VALUES ('[1,2,4]')
+done INSERT 0 1
+ready I
+> 5 SELECT * FROM t ORDER BY val <-> '[3,3,3]'
+columns val:9000:-1:3:0
+row [1,2,3]
+row [1,2,4]
+row [1,1,1]
+row [0,0,0]
+done SELECT 4
+ready I
+> 6 SELECT COUNT(*) FROM (SELECT * FROM t ORDER BY val <-> (SELECT NULL::vector)) t2
+columns count:20:8:-1:0
+row 4
+done SELECT 1
+ready I
+> 7 SELECT COUNT(*) FROM t
+columns count:20:8:-1:0
+row 5
+done SELECT 1
+ready I
+> 8 TRUNCATE t
+done TRUNCATE TABLE
+ready I
+> 9 SELECT * FROM t ORDER BY val <-> '[3,3,3]'
+columns val:9000:-1:3:0
+done SELECT 0
+ready I
+> 10 DROP TABLE t
+done DROP TABLE
+ready I
+> 11 CREATE TABLE t (val vector(3))
+done CREATE TABLE
+ready I
+> 12 INSERT INTO t (val) VALUES ('[0,0,0]'), ('[1,2,3]'), ('[1,1,1]'), (NULL)
+done INSERT 0 4
+ready I
+> 13 CREATE INDEX ON t USING hnsw (val vector_ip_ops)
+done CREATE INDEX
+ready I
+> 14 INSERT INTO t (val) VALUES ('[1,2,4]')
+done INSERT 0 1
+ready I
+> 15 SELECT * FROM t ORDER BY val <#> '[3,3,3]'
+columns val:9000:-1:3:0
+row [1,2,4]
+row [1,2,3]
+row [1,1,1]
+row [0,0,0]
+done SELECT 4
+ready I
+> 16 SELECT COUNT(*) FROM (SELECT * FROM t ORDER BY val <#> (SELECT NULL::vector)) t2
+columns count:20:8:-1:0
+row 4
+done SELECT 1
+ready I
+> 17 DROP TABLE t
+done DROP TABLE
+ready I
+> 18 CREATE TABLE t (val vector(3))
+done CREATE TABLE
+ready I
+> 19 INSERT INTO t (val) VALUES ('[0,0,0]'), ('[1,2,3]'), ('[1,1,1]'), (NULL)
+done INSERT 0 4
+ready I
+> 20 CREATE INDEX ON t USING hnsw (val vector_cosine_ops)
+done CREATE INDEX
+ready I
+> 21 INSERT INTO t (val) VALUES ('[1,2,4]')
+done INSERT 0 1
+ready I
+> 22 SELECT * FROM t ORDER BY val <=> '[3,3,3]'
+columns val:9000:-1:3:0
+row [1,1,1]
+row [1,2,3]
+row [1,2,4]
+done SELECT 3
+ready I
+> 23 SELECT COUNT(*) FROM (SELECT * FROM t ORDER BY val <=> '[0,0,0]') t2
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 24 SELECT COUNT(*) FROM (SELECT * FROM t ORDER BY val <=> (SELECT NULL::vector)) t2
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 25 DROP TABLE t
+done DROP TABLE
+ready I
+> 26 CREATE TABLE t (val vector(3))
+done CREATE TABLE
+ready I
+> 27 INSERT INTO t (val) VALUES ('[0,0,0]'), ('[1,2,3]'), ('[1,1,1]'), (NULL)
+done INSERT 0 4
+ready I
+> 28 CREATE INDEX ON t USING hnsw (val vector_l1_ops)
+done CREATE INDEX
+ready I
+> 29 INSERT INTO t (val) VALUES ('[1,2,4]')
+done INSERT 0 1
+ready I
+> 30 SELECT * FROM t ORDER BY val <+> '[3,3,3]'
+columns val:9000:-1:3:0
+row [1,2,3]
+row [1,2,4]
+row [1,1,1]
+row [0,0,0]
+done SELECT 4
+ready I
+> 31 SELECT COUNT(*) FROM (SELECT * FROM t ORDER BY val <+> (SELECT NULL::vector)) t2
+columns count:20:8:-1:0
+row 4
+done SELECT 1
+ready I
+> 32 DROP TABLE t
+done DROP TABLE
+ready I
+> 33 CREATE TABLE t (val vector(3))
+done CREATE TABLE
+ready I
+> 34 INSERT INTO t (val) VALUES ('[0,0,0]'), ('[1,2,3]'), ('[1,1,1]'), (NULL)
+done INSERT 0 4
+ready I
+> 35 CREATE INDEX ON t USING hnsw (val vector_l2_ops)
+done CREATE INDEX
+ready I
+> 36 SET hnsw.iterative_scan = strict_order
+done SET
+ready I
+> 37 SET hnsw.ef_search = 1
+done SET
+ready I
+> 38 SELECT * FROM t ORDER BY val <-> '[3,3,3]'
+columns val:9000:-1:3:0
+row [1,2,3]
+row [1,1,1]
+row [0,0,0]
+done SELECT 3
+ready I
+> 39 SET hnsw.iterative_scan = relaxed_order
+done SET
+ready I
+> 40 SELECT * FROM t ORDER BY val <-> '[3,3,3]'
+columns val:9000:-1:3:0
+row [1,2,3]
+row [1,1,1]
+row [0,0,0]
+done SELECT 3
+ready I
+> 41 RESET hnsw.iterative_scan
+done RESET
+ready I
+> 42 RESET hnsw.ef_search
+done RESET
+ready I
+> 43 DROP TABLE t
+done DROP TABLE
+ready I
+> 44 CREATE UNLOGGED TABLE t (val vector(3))
+done CREATE TABLE
+ready I
+> 45 INSERT INTO t (val) VALUES ('[0,0,0]'), ('[1,2,3]'), ('[1,1,1]'), (NULL)
+done INSERT 0 4
+ready I
+> 46 CREATE INDEX ON t USING hnsw (val vector_l2_ops)
+done CREATE INDEX
+ready I
+> 47 SELECT * FROM t ORDER BY val <-> '[3,3,3]'
+columns val:9000:-1:3:0
+row [1,2,3]
+row [1,1,1]
+row [0,0,0]
+done SELECT 3
+ready I
+> 48 DROP TABLE t
+done DROP TABLE
+ready I
+> 49 CREATE TABLE t (val vector(3))
+done CREATE TABLE
+ready I
+> 50 CREATE INDEX ON t USING hnsw (val vector_l2_ops) WITH (m = 1)
+error | S ERROR | C 22023 | M value 1 out of bounds for option "m" | D Valid values are between "2" and "100".
+ready I
+> 51 CREATE INDEX ON t USING hnsw (val vector_l2_ops) WITH (m = 101)
+error | S ERROR | C 22023 | M value 101 out of bounds for option "m" | D Valid values are between "2" and "100".
+ready I
+> 52 CREATE INDEX ON t USING hnsw (val vector_l2_ops) WITH (ef_construction = 3)
+error | S ERROR | C 22023 | M value 3 out of bounds for option "ef_construction" | D Valid values are between "4" and "1000".
+ready I
+> 53 CREATE INDEX ON t USING hnsw (val vector_l2_ops) WITH (ef_construction = 1001)
+error | S ERROR | C 22023 | M value 1001 out of bounds for option "ef_construction" | D Valid values are between "4" and "1000".
+ready I
+> 54 CREATE INDEX ON t USING hnsw (val vector_l2_ops) WITH (m = 16, ef_construction = 31)
+error | S ERROR | C 22023 | M ef_construction must be greater than or equal to 2 * m
+ready I
+> 55 SHOW hnsw.ef_search
+columns hnsw.ef_search:25:-1:-1:0
+row 40
+done SHOW
+ready I
+> 56 SET hnsw.ef_search = 0
+error | S ERROR | C 22023 | M 0 is outside the valid range for parameter "hnsw.ef_search" (1 .. 1000)
+ready I
+> 57 SET hnsw.ef_search = 1001
+error | S ERROR | C 22023 | M 1001 is outside the valid range for parameter "hnsw.ef_search" (1 .. 1000)
+ready I
+> 58 SHOW hnsw.iterative_scan
+columns hnsw.iterative_scan:25:-1:-1:0
+row off
+done SHOW
+ready I
+> 59 SET hnsw.iterative_scan = on
+error | S ERROR | C 22023 | M invalid value for parameter "hnsw.iterative_scan": "on" | H Available values: off, relaxed_order, strict_order.
+ready I
+> 60 SHOW hnsw.max_scan_tuples
+columns hnsw.max_scan_tuples:25:-1:-1:0
+row 20000
+done SHOW
+ready I
+> 61 SET hnsw.max_scan_tuples = 0
+error | S ERROR | C 22023 | M 0 is outside the valid range for parameter "hnsw.max_scan_tuples" (1 .. 2147483647)
+ready I
+> 62 SHOW hnsw.scan_mem_multiplier
+columns hnsw.scan_mem_multiplier:25:-1:-1:0
+row 1
+done SHOW
+ready I
+> 63 SET hnsw.scan_mem_multiplier = 0
+error | S ERROR | C 22023 | M 0 is outside the valid range for parameter "hnsw.scan_mem_multiplier" (1 .. 1000)
+ready I
+> 64 SET hnsw.scan_mem_multiplier = 1001
+error | S ERROR | C 22023 | M 1001 is outside the valid range for parameter "hnsw.scan_mem_multiplier" (1 .. 1000)
+ready I
+> 65 DROP TABLE t
+done DROP TABLE
+ready I

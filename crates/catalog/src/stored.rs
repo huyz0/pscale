@@ -120,6 +120,22 @@ pub(crate) const PLACES: System = System {
     columns: &[("id", TypeKind::Int8), ("group", TypeKind::Int8)],
 };
 
+/// Every search index, beside [`INDEXES`]: a database made before there were any has no rows.
+pub(crate) const SEARCHES: System = System {
+    id: 9,
+    key: 2,
+    columns: &[
+        ("table_id", TypeKind::Int8),
+        ("id", TypeKind::Int8),
+        ("name", TypeKind::Text),
+        ("method", TypeKind::Text),
+        ("class", TypeKind::Text),
+        ("columns", TypeKind::Text),
+        // Those given, as `m=16,ef_construction=64`.
+        ("options", TypeKind::Text),
+    ],
+};
+
 /// Where a scan reads.
 #[derive(Clone, Copy)]
 pub(crate) enum At {
@@ -372,6 +388,15 @@ mod tests {
             Datum::Bool(false),
             text("0"),
         ];
+        let search = [
+            id_datum(16_384),
+            id_datum(16_387),
+            text("s"),
+            text("hnsw"),
+            text("vector_l2_ops"),
+            text("1"),
+            text("m=8"),
+        ];
         let rows: Vec<String> = [
             (&RELATIONS, &name[..]),
             (&TABLES, &table),
@@ -381,6 +406,7 @@ mod tests {
             (&DATABASES, &[text("d"), id_datum(7)]),
             (&ANCHORS, &[id_datum(7), id_datum(3)]),
             (&PLACES, &[id_datum(16_384), id_datum(2)]),
+            (&SEARCHES, &search),
         ]
         .iter()
         .map(|(t, r)| {
@@ -406,6 +432,9 @@ mod tests {
                  0300000000000000",
                 "00000000000000070000000800000000018000000000004000 0200000040000000000000020000\
                  0000000000",
+                "00000000000000070000000900000000018000000000004000018000000000004003 0700000\
+                 0400000000000000340000000000000010000007304000000686e73770d000000766563746f725f\
+                 6c325f6f70730100000031030000006d3d38",
             ]
         );
     }

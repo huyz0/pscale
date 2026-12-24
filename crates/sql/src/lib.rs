@@ -13,6 +13,7 @@ pub mod parse;
 mod pgcat;
 pub mod plan;
 pub(crate) mod resolve;
+pub mod search;
 pub mod types;
 pub mod utility;
 

@@ -1,0 +1,272 @@
+> 0 SELECT ARRAY[1,2,3]::vector
+columns array:9000:-1:-1:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 1 SELECT ARRAY[1.0,2.0,3.0]::vector
+columns array:9000:-1:-1:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 2 SELECT ARRAY[1,2,3]::float4[]::vector
+columns array:9000:-1:-1:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 3 SELECT ARRAY[1,2,3]::float8[]::vector
+columns array:9000:-1:-1:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 4 SELECT ARRAY[1,2,3]::numeric[]::vector
+columns array:9000:-1:-1:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 5 SELECT '[1,2,3]'::vector::real[]
+columns float4:1021:-1:-1:0
+row {1,2,3}
+done SELECT 1
+ready I
+> 6 SELECT '{1,2,3}'::real[]::vector
+columns vector:9000:-1:-1:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 7 SELECT '{1,2,3}'::real[]::vector(3)
+columns vector:9000:-1:3:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 8 SELECT '{1,2,3}'::real[]::vector(2)
+error | S ERROR | C 22000 | M expected 2 dimensions, not 3
+ready I
+> 9 SELECT '{NULL}'::real[]::vector
+error | S ERROR | C 22004 | M array must not contain nulls
+ready I
+> 10 SELECT '{NaN}'::real[]::vector
+error | S ERROR | C 22000 | M NaN not allowed in vector
+ready I
+> 11 SELECT '{Infinity}'::real[]::vector
+error | S ERROR | C 22000 | M infinite value not allowed in vector
+ready I
+> 12 SELECT '{-Infinity}'::real[]::vector
+error | S ERROR | C 22000 | M infinite value not allowed in vector
+ready I
+> 13 SELECT '{}'::real[]::vector
+error | S ERROR | C 22000 | M vector must have at least 1 dimension
+ready I
+> 14 SELECT '{{1}}'::real[]::vector
+error | S ERROR | C 22000 | M array must be 1-D
+ready I
+> 15 SELECT '{1,2,3}'::double precision[]::vector
+columns vector:9000:-1:-1:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 16 SELECT '{1,2,3}'::double precision[]::vector(3)
+columns vector:9000:-1:3:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 17 SELECT '{1,2,3}'::double precision[]::vector(2)
+error | S ERROR | C 22000 | M expected 2 dimensions, not 3
+ready I
+> 18 SELECT '{4e38,-4e38}'::double precision[]::vector
+error | S ERROR | C 22000 | M infinite value not allowed in vector
+ready I
+> 19 SELECT '{1e-46,-1e-46}'::double precision[]::vector
+columns vector:9000:-1:-1:0
+row [0,-0]
+done SELECT 1
+ready I
+> 20 SELECT '[1,2,3]'::vector::halfvec
+columns halfvec:18303:-1:-1:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 21 SELECT '[1,2,3]'::vector::halfvec(3)
+columns halfvec:18303:-1:3:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 22 SELECT '[1,2,3]'::vector::halfvec(2)
+error | S ERROR | C 22000 | M expected 2 dimensions, not 3
+ready I
+> 23 SELECT '[65520]'::vector::halfvec
+error | S ERROR | C 22003 | M "65520" is out of range for type halfvec
+ready I
+> 24 SELECT '[1e-8]'::vector::halfvec
+columns halfvec:18303:-1:-1:0
+row [0]
+done SELECT 1
+ready I
+> 25 SELECT '[1,2,3]'::halfvec::vector
+columns vector:9000:-1:-1:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 26 SELECT '[1,2,3]'::halfvec::vector(3)
+columns vector:9000:-1:3:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 27 SELECT '[1,2,3]'::halfvec::vector(2)
+error | S ERROR | C 22000 | M expected 2 dimensions, not 3
+ready I
+> 28 SELECT '{1,2,3}'::real[]::halfvec
+columns halfvec:18303:-1:-1:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 29 SELECT '{1,2,3}'::real[]::halfvec(3)
+columns halfvec:18303:-1:3:0
+row [1,2,3]
+done SELECT 1
+ready I
+> 30 SELECT '{1,2,3}'::real[]::halfvec(2)
+error | S ERROR | C 22000 | M expected 2 dimensions, not 3
+ready I
+> 31 SELECT '{65520,-65520}'::real[]::halfvec
+error | S ERROR | C 22003 | M "65520" is out of range for type halfvec
+ready I
+> 32 SELECT '{1e-8,-1e-8}'::real[]::halfvec
+columns halfvec:18303:-1:-1:0
+row [0,-0]
+done SELECT 1
+ready I
+> 33 SELECT '[0,1.5,0,3.5,0]'::vector::sparsevec
+columns sparsevec:18438:-1:-1:0
+row {2:1.5,4:3.5}/5
+done SELECT 1
+ready I
+> 34 SELECT '[0,1.5,0,3.5,0]'::vector::sparsevec(5)
+columns sparsevec:18438:-1:5:0
+row {2:1.5,4:3.5}/5
+done SELECT 1
+ready I
+> 35 SELECT '[0,1.5,0,3.5,0]'::vector::sparsevec(4)
+error | S ERROR | C 22000 | M expected 4 dimensions, not 5
+ready I
+> 36 SELECT '{2:1.5,4:3.5}/5'::sparsevec::vector
+columns vector:9000:-1:-1:0
+row [0,1.5,0,3.5,0]
+done SELECT 1
+ready I
+> 37 SELECT '{2:1.5,4:3.5}/5'::sparsevec::vector(5)
+columns vector:9000:-1:5:0
+row [0,1.5,0,3.5,0]
+done SELECT 1
+ready I
+> 38 SELECT '{2:1.5,4:3.5}/5'::sparsevec::vector(4)
+error | S ERROR | C 22000 | M expected 4 dimensions, not 5
+ready I
+> 39 SELECT '{}/16001'::sparsevec::vector
+error | S ERROR | C 54000 | M vector cannot have more than 16000 dimensions
+ready I
+> 40 SELECT '[0,1.5,0,3.5,0]'::halfvec::sparsevec
+columns sparsevec:18438:-1:-1:0
+row {2:1.5,4:3.5}/5
+done SELECT 1
+ready I
+> 41 SELECT '[0,1.5,0,3.5,0]'::halfvec::sparsevec(5)
+columns sparsevec:18438:-1:5:0
+row {2:1.5,4:3.5}/5
+done SELECT 1
+ready I
+> 42 SELECT '[0,1.5,0,3.5,0]'::halfvec::sparsevec(4)
+error | S ERROR | C 22000 | M expected 4 dimensions, not 5
+ready I
+> 43 SELECT '{2:1.5,4:3.5}/5'::sparsevec::halfvec
+columns halfvec:18303:-1:-1:0
+row [0,1.5,0,3.5,0]
+done SELECT 1
+ready I
+> 44 SELECT '{2:1.5,4:3.5}/5'::sparsevec::halfvec(5)
+columns halfvec:18303:-1:5:0
+row [0,1.5,0,3.5,0]
+done SELECT 1
+ready I
+> 45 SELECT '{2:1.5,4:3.5}/5'::sparsevec::halfvec(4)
+error | S ERROR | C 22000 | M expected 4 dimensions, not 5
+ready I
+> 46 SELECT '{}/16001'::sparsevec::halfvec
+error | S ERROR | C 54000 | M halfvec cannot have more than 16000 dimensions
+ready I
+> 47 SELECT '{1:65520}/1'::sparsevec::halfvec
+error | S ERROR | C 22003 | M "65520" is out of range for type halfvec
+ready I
+> 48 SELECT '{1:1e-8}/1'::sparsevec::halfvec
+columns halfvec:18303:-1:-1:0
+row [0]
+done SELECT 1
+ready I
+> 49 SELECT ARRAY[1,0,2,0,3,0]::sparsevec
+columns array:18438:-1:-1:0
+row {1:1,3:2,5:3}/6
+done SELECT 1
+ready I
+> 50 SELECT ARRAY[1.0,0.0,2.0,0.0,3.0,0.0]::sparsevec
+columns array:18438:-1:-1:0
+row {1:1,3:2,5:3}/6
+done SELECT 1
+ready I
+> 51 SELECT ARRAY[1,0,2,0,3,0]::float4[]::sparsevec
+columns array:18438:-1:-1:0
+row {1:1,3:2,5:3}/6
+done SELECT 1
+ready I
+> 52 SELECT ARRAY[1,0,2,0,3,0]::float8[]::sparsevec
+columns array:18438:-1:-1:0
+row {1:1,3:2,5:3}/6
+done SELECT 1
+ready I
+> 53 SELECT ARRAY[1,0,2,0,3,0]::numeric[]::sparsevec
+columns array:18438:-1:-1:0
+row {1:1,3:2,5:3}/6
+done SELECT 1
+ready I
+> 54 SELECT '{1,0,2,0,3,0}'::real[]::sparsevec
+columns sparsevec:18438:-1:-1:0
+row {1:1,3:2,5:3}/6
+done SELECT 1
+ready I
+> 55 SELECT '{1,0,2,0,3,0}'::real[]::sparsevec(6)
+columns sparsevec:18438:-1:6:0
+row {1:1,3:2,5:3}/6
+done SELECT 1
+ready I
+> 56 SELECT '{1,0,2,0,3,0}'::real[]::sparsevec(5)
+error | S ERROR | C 22000 | M expected 5 dimensions, not 6
+ready I
+> 57 SELECT '{NULL}'::real[]::sparsevec
+error | S ERROR | C 22004 | M array must not contain nulls
+ready I
+> 58 SELECT '{NaN}'::real[]::sparsevec
+error | S ERROR | C 22000 | M NaN not allowed in sparsevec
+ready I
+> 59 SELECT '{Infinity}'::real[]::sparsevec
+error | S ERROR | C 22000 | M infinite value not allowed in sparsevec
+ready I
+> 60 SELECT '{-Infinity}'::real[]::sparsevec
+error | S ERROR | C 22000 | M infinite value not allowed in sparsevec
+ready I
+> 61 SELECT '{}'::real[]::sparsevec
+error | S ERROR | C 22000 | M sparsevec must have at least 1 dimension
+ready I
+> 62 SELECT '{{1}}'::real[]::sparsevec
+error | S ERROR | C 22000 | M array must be 1-D
+ready I
+> 63 SELECT array_agg(n)::vector FROM generate_series(1, 16001) n
+columns array_agg:9000:-1:-1:0
+error | S ERROR | C 54000 | M vector cannot have more than 16000 dimensions
+ready I
+> 64 SELECT array_to_vector(array_agg(n), 16001, false) FROM generate_series(1, 16001) n
+columns array_to_vector:9000:-1:-1:0
+error | S ERROR | C 54000 | M vector cannot have more than 16000 dimensions
+ready I
+> 65 SELECT ARRAY[1,2,3] = ARRAY[1,2,3]
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I

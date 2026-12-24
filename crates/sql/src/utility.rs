@@ -18,7 +18,7 @@ use pscale_exec::scalar::{Style, interval, interval_in, ops::to_text};
 use pscale_exec::types::Datum;
 
 pub use define::{CreateTable, KeyDef, NewTable, TableName, is_system_column, on_system_column};
-pub use index::{CreateIndex, DropTable, key_type};
+pub use index::{CreateIndex, Drop, key_type};
 
 use crate::bind::{inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -123,7 +123,9 @@ pub enum Utility {
     /// `CREATE INDEX`.
     CreateIndex(Box<CreateIndex>),
     /// `DROP TABLE`.
-    DropTable(DropTable),
+    DropTable(Drop),
+    /// `DROP INDEX`.
+    DropIndex(Drop),
     /// `CREATE EXTENSION vector`, which every database has already.
     CreateExtension,
     /// `CREATE DATABASE name [WITH anchor = group, spread = true]`.
@@ -158,6 +160,7 @@ impl Utility {
             Utility::CreateTable(_) => "CREATE TABLE",
             Utility::CreateIndex(_) => "CREATE INDEX",
             Utility::DropTable(_) => "DROP TABLE",
+            Utility::DropIndex(_) => "DROP INDEX",
             Utility::CreateExtension => "CREATE EXTENSION",
             Utility::CreateDatabase { .. } => "CREATE DATABASE",
         }
@@ -202,7 +205,7 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         N::DeallocateStmt(d) if d.isall => Utility::DeallocateAll,
         N::CreateStmt(c) => Utility::CreateTable(Box::new(define::create_table(c, sql)?)),
         N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),
-        N::DropStmt(d) => Utility::DropTable(index::drop_table(d)?),
+        N::DropStmt(d) => index::drop(d)?,
         N::CreatedbStmt(c) => create_database(c)?,
         N::CreateExtensionStmt(c) if c.extname == "vector" => Utility::CreateExtension,
         N::CreateExtensionStmt(c) => {

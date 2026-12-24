@@ -2042,8 +2042,9 @@ a statement run, and how is the catalog stored and kept consistent with concurre
 - **Ids** come from an in-memory counter per database, advanced under the group's lock, never
   returned on rollback, and seeded after replay from the highest live or dropped id. `DROP TABLE`
   replaces the table's row with a marker kept until the storage below has reclaimed its rows, and
-  the highest marker stays, so an id is never reused. `DROP INDEX` is refused for now: it must first
-  carry the index's predicate locks to the table, as `index_drop` does.
+  the highest marker stays, so an id is never reused. `DROP INDEX` of an index that keeps an order is
+  refused for now: it must first carry the index's predicate locks to the table, as `index_drop` does. Search
+  indexes are dropped: a search registers its read on the table, not on them (OQ-82; M10's AC-87).
 - **DDL against writers:** a writing statement locks its table's key `SHARE`. A table gone reports
   `42P01`, indexes added are maintained; it never fails with `40001` for DDL. `CREATE INDEX` takes
   `NO KEY UPDATE` (so two on one table run one after the other, where Postgres runs both), `DROP

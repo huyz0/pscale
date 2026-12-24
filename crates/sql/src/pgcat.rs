@@ -91,7 +91,7 @@ pub(crate) struct PgCatalog {
     pub casts: BTreeMap<(Oid, Oid), CastRow>,
     pub procs: Vec<ProcRow>,
     pub procs_by_name: BTreeMap<&'static str, Vec<usize>>,
-    /// Every `pg_catalog` function name, the subset's and the rest.
+    /// Every `pg_catalog` function name, the subset's and the rest, and pgvector's missing ones.
     pub proc_names: BTreeSet<&'static str>,
     /// Every relation in `pg_catalog` and `information_schema`, which pscale does not expose.
     pub system_relations: BTreeSet<&'static str>,
@@ -123,6 +123,11 @@ pub(crate) fn split_schema(name: &str) -> (&str, impl Fn(Oid) -> bool + Copy + u
     let split = of("pg_catalog").or_else(|| of("public"));
     let (name, schema) = split.unwrap_or((name, None));
     (name, move |oid| schema.is_none_or(|s| is_in(s, oid)))
+}
+
+/// Whether pgvector has a type `name` that is missing here.
+pub(crate) fn is_missing_vector(name: &str) -> bool {
+    matches!(name, "halfvec" | "_halfvec" | "sparsevec" | "_sparsevec")
 }
 
 impl PgCatalog {
@@ -298,7 +303,8 @@ fn load() -> PgCatalog {
     for (i, p) in procs.iter().enumerate() {
         procs_by_name.entry(p.name).or_default().push(i);
     }
-    let proc_names = rows(PROCNAMES).map(|r| r[0]).collect();
+    let missing = ["binary_quantize", "vector_avg"];
+    let proc_names = rows(PROCNAMES).map(|r| r[0]).chain(missing).collect();
     let system_relations = rows(RELNAMES).map(|r| r[0]).collect();
     let types_by_name = types.values().map(|t: &TypeRow| (t.name, t.oid)).collect();
     // `int2vector` and its like are of the category too, by names of their own.

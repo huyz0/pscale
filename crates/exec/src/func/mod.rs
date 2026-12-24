@@ -40,6 +40,7 @@ mod vector;
 mod zoned;
 
 pub(crate) use any::format_array;
+pub use any::quote_ident;
 
 use std::fmt;
 

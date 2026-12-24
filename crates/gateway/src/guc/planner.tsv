@@ -46,3 +46,10 @@ vacuum_cost_page_dirty	int 0 10000	20	Vacuum cost for a page dirtied by vacuum.
 vacuum_cost_page_hit	int 0 10000	1	Vacuum cost for a page found in the buffer cache.
 vacuum_cost_page_miss	int 0 10000	2	Vacuum cost for a page not found in the buffer cache.
 default_with_oids	bool	off	Create new tables with OIDs by default.
+hnsw.ef_search	int 1 1000	40	Sets the size of the dynamic candidate list for search
+hnsw.iterative_scan	enum off,relaxed_order,strict_order	off	Sets the mode for iterative scans
+hnsw.max_scan_tuples	int 1 2147483647	20000	Sets the max number of tuples to visit for iterative scans
+hnsw.scan_mem_multiplier	real 1 1000	1	Sets the multiple of work_mem to use for iterative scans
+ivfflat.iterative_scan	enum off,relaxed_order	off	Sets the mode for iterative scans
+ivfflat.max_probes	int 1 32768	32768	Sets the max number of probes for iterative scans
+ivfflat.probes	int 1 32768	1	Sets the number of probes

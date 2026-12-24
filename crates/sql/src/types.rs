@@ -349,6 +349,9 @@ pub fn resolve_type_name(
     let named = pg().types_by_name.get(name);
     let hidden = schema == Some("pg_catalog") && pg().has_public_type(name);
     let Some(&oid) = named.filter(|_| !hidden) else {
+        if crate::pgcat::is_missing_vector(name) && schema.is_none() {
+            return Err(SqlError::unsupported(&format!("type {name}")));
+        }
         return Err(SqlError::new(
             SqlState::UNDEFINED_OBJECT,
             format!("type \"{}\" does not exist", written()),

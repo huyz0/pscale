@@ -6,6 +6,9 @@ harness shares. `out/` is what a Postgres 17.12 answered to them, `setup.sql` th
 `test_setup.sql` they read (columns of type `name` as `text`), `known.tsv` and `floors.tsv` what
 differs and how much matches. `../regress.rs` runs them on the server.
 
+`pgvector/` holds files copied unchanged from pgvector 0.8.0, directory `test/sql/`, under the same
+licence as Postgres; their names here begin with `pgvector_`.
+
 Portions Copyright (c) 1996-2026, PostgreSQL Global Development Group.
 Portions Copyright (c) 1994, The Regents of the University of California.
 
