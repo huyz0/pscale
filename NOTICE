@@ -20,6 +20,17 @@ there from its src/test/modules/test_regex and the Tcl distribution:
 Copyright (c) 1998, 1999 Henry Spencer.  All rights reserved.
 See crates/regex/tests/oracle/COPYRIGHT for the full text.
 
+crates/text/src/parser is derived from PostgreSQL 17's
+src/backend/tsearch/wparser_def.c, and crates/text/src/stop is its
+src/backend/snowball/stopwords. crates/text/src/stem/lang is generated from
+the Snowball project's stemmers:
+Copyright (c) 2001, Dr Martin Porter
+Copyright (c) 2004,2005, Richard Boulton
+Copyright (c) 2013, Yoshiki Shibukawa
+Copyright (c) 2006,2007,2009,2010,2011,2014-2019, Olly Betts
+All rights reserved.
+See crates/text/COPYING for the full text.
+
 crates/exec/src/func/erf.rs is written after s_erf.c of Sun's fdlibm:
 Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
 Developed at SunPro, a Sun Microsystems, Inc. business. Permission to use, copy,

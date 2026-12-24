@@ -2214,6 +2214,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pscale-text"
+version = "0.1.0"
+dependencies = [
+ "criterion 0.8.2",
+ "stats_alloc",
+]
+
+[[package]]
 name = "pscale-txlog"
 version = "0.1.0"
 dependencies = [
