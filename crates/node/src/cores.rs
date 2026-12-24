@@ -1,7 +1,12 @@
-//! What the system says of the machine's cores, and how helpers stand back on them.
+//! What the system says of the machine's cores, how helpers stand back on them, and short sleeps.
 
 use std::fs::{self, File};
+use std::num::NonZero;
 use std::os::unix::fs::FileExt;
+use std::thread;
+use std::time::Duration;
+
+use rustix::thread::set_current_timer_slack;
 
 /// What the system says of its threads. It stays open: each look is one call, and there are a hundred
 /// a second.
@@ -57,6 +62,17 @@ pub fn only_idle() {
     let _ = unsafe { libc::sched_setscheduler(0, libc::SCHED_IDLE, &param) };
 }
 
+/// Has this thread's sleeps end within a microsecond of their time from now on. Unless told, Linux may add 50.
+pub fn exact() {
+    let _ = set_current_timer_slack(NonZero::new(1_000));
+}
+
+/// Sleeps for `time`, which may be some microseconds.
+pub fn sleep(time: Duration) {
+    exact();
+    thread::sleep(time);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,5 +113,11 @@ mod tests {
         assert_eq!(policy().as_deref(), Some("0"));
         only_idle();
         assert_eq!(policy().as_deref(), Some("5"));
+    }
+
+    #[test]
+    fn a_short_sleep_has_no_slack() {
+        sleep(Duration::from_micros(50));
+        assert_eq!(rustix::thread::current_timer_slack(), Ok(1_000));
     }
 }

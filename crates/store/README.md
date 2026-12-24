@@ -36,7 +36,7 @@ group, its transaction engine. A `Store` is one group of it, and a `Txn` one ses
   passes, but where the newest commits are of a spread database: until every clock is past them.
 - **Clock** (`Settings::clock_error`): how wrong it is at most. Databases spread over groups take writes only
   with it, and answer a commit once every clock is past it. The thread that ticks does so between two ticks: it calls `Store::show` when
-  `Store::shown_in` says, and is unparked if that comes sooner (`Store::shown_by`). Without it the next call or tick does.
+  `Store::shown_in` says, and is unparked if that comes sooner (`Store::shown_by`). For up to 200 µs who hears from another node sleeps itself instead and shows it, but not while something is to be flushed or when it woke a session, which may need this thread. Without either the next call or tick does.
 - **Failure:** a failed write, sync or replay, or a panic while the lock is held alone, stops the store for
   good (`58030`); commits on their way are `Unknown`, every waiter is woken, and `tick` returns
   the error. The process restarts and replays.

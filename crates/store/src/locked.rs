@@ -11,6 +11,8 @@ use crate::store::Shared;
 pub(crate) struct Locked<'a> {
     pub(crate) state: Option<RwLockWriteGuard<'a, State>>,
     pub(crate) all: &'a Shared,
+    /// Who holds it has nothing else to do.
+    pub(crate) idle: bool,
 }
 
 const HELD: &str = "held until dropped";
@@ -35,17 +37,26 @@ impl Drop for Locked<'_> {
     fn drop(&mut self) {
         let all = self.all;
         let sooner = self.shows.is_some() && all.note_due(self);
-        if let Some(member) = &all.member {
-            self.post(member);
+        // A write left to another, and an answer, may be for a task that only this thread can run.
+        let busy = self.woke || self.flushing || self.io.sync || self.node.has_open_window();
+        let idle = self.idle && !busy;
+        match &all.member {
+            Some(member) => self.post(member),
+            None => self.state = None,
         }
         if sooner {
-            self.state = None;
-            all.wake_due();
+            all.wake_due(idle);
         }
     }
 }
 
 impl Locked<'_> {
+    /// Lets go of it, for a thread that has no answer to give and nothing else to do: it may sleep for the
+    /// clocks then ([`Shared::wake_due`]).
+    pub(crate) fn rest(mut self) {
+        self.idle = true;
+    }
+
     fn post(&mut self, member: &Member) {
         let out = std::mem::take(&mut self.io.out);
         let said = std::mem::take(&mut self.said);

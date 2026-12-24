@@ -67,7 +67,7 @@ pub struct GroupSettings {
 
 /// How long a flush may take for the next one to keep its thread: several times what handing the
 /// other sessions to another thread costs, and little enough for them to wait.
-const QUICK: Duration = Duration::from_micros(200);
+pub(crate) const QUICK: Duration = Duration::from_micros(200);
 
 pub(crate) struct Shared {
     pub(crate) state: RwLock<State>,
@@ -431,6 +431,7 @@ impl Store {
             let start = self.all.clock.now();
             let small = flush.is_small();
             g.brief = small && g.quick;
+            let woke = g.woke;
             let stays = small && (g.quick || g.shared_until <= start);
             drop(g);
             let broken = Broken(self);
@@ -446,6 +447,7 @@ impl Store {
             g = self.lock();
             g.flushing = false;
             g.quick = took <= QUICK;
+            g.woke = woke;
             if g.stopped {
                 break;
             }

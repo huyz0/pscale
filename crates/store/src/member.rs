@@ -233,7 +233,7 @@ impl Store {
         member.catch_up(&mut g);
         g.hear(said);
         g.carry();
-        self.write(g);
+        self.write(g).rest();
     }
 
     /// So many writes that nobody waits for are done in the part `b` here: its prepare may have been
@@ -250,24 +250,29 @@ impl Store {
         });
         g.settle(self.at);
         g.carry();
-        self.write(g);
+        drop(self.write(g));
     }
 
     /// A call on the node, whose writes go to the disk before it returns unless another thread is
     /// writing: that one takes them along.
-    fn call(&self, mut g: Locked<'_>, f: impl FnOnce(&mut Node<StagedDisk, Keys>, &mut Hosts<'_>)) {
+    pub(crate) fn call(
+        &self,
+        mut g: Locked<'_>,
+        f: impl FnOnce(&mut Node<StagedDisk, Keys>, &mut Hosts<'_>),
+    ) {
         if g.stopped {
             return;
         }
         g.call(f);
-        self.write(g);
+        self.write(g).rest();
     }
 
-    pub(crate) fn write(&self, g: Locked<'_>) {
+    pub(crate) fn write<'a>(&'a self, g: Locked<'a>) -> Locked<'a> {
         // What a transaction of another group logs here no session waits to write.
         if (g.io.sync || g.node.has_open_window()) && !g.flushing {
-            drop(self.flush(g, None));
+            return self.flush(g, None);
         }
+        g
     }
 
     /// Reads and writes the groups' config records on the object store when a group has lost its

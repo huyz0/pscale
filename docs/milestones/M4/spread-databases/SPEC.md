@@ -114,5 +114,5 @@ No object-store request is added: each group folds its own bucket as today.
 - M4.16: the last write and the question to prepare in one message.
 - M4.17: fewer threads woken for a transfer.
 - M4.25: a part begins with its first operation, in one message (AC-56, met with 8 clients).
-- M4.26: AC-56 with one client. Open.
+- M4.26: who hears from another node sleeps out a short wait for the clocks itself (AC-56 with one client: nearer, still open).
 - M4.18: a commit is shown when the clocks allow it, not at a tick (AC-59).

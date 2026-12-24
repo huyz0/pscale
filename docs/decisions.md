@@ -2611,7 +2611,8 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   the horizon for `snapshot_keep` (60 s), but let go earlier rather than refuse a commit for memory. A process
   keeps nothing for it before a spread database is first read or written there, so that servers without one do not pay.
 - **Real-time order by commit wait, not read restarts.** Timestamps start from the clock's latest time; a
-  commit is neither answered nor visible until the clock's earliest time passes it. The thread that ticks
+  commit is neither answered nor visible until the clock's earliest time passes it. The reader of the
+  other node's message that settled it sleeps that long itself if it is at most 200 µs, nothing is to be flushed and it has woken nobody, who may need this thread to run, and else the thread that ticks
   is told when that is, so no commit waits for a tick, but one that falls due while a small write
   of the log takes long after a quick one: it waits for that write or the tick. This applies to every
   commit of a spread database, one-group ones too, and to what a new leader replays. A spread
@@ -3204,7 +3205,11 @@ session run, and how do a database's tables come to lie in several groups?
   With one worker thread a node it was 467 and 370 µs, but 8 clients then got 2,911 transfers a second instead of 4,937, so the threads stay.
   Then a part's opening with its first operation, and their answers in one message unless the operation has to wait (M4.25): 553 to 530 µs and 468 to 452 (medians of six rounds in turns).
   That includes one call instead of five for each look at the machine's load, which every node takes a hundred times a second (OQ-70). Against Postgres it is
-  0.98 times its CPU with 8 clients, so AC-56 is met there in that run, though by less than runs differ, and 1.36 with one, where it is not, at 1.07 and 1.09 of its transfers a second. About half of what is left with one client is spent in the kernel. The deciding group could log its writes with the outcome, one
+  0.98 times its CPU with 8 clients, so AC-56 is met there in that run, though by less than runs differ, and 1.36 with one, where it is not, at 1.07 and 1.09 of its transfers a second.
+  Most of that rest was the commit wait (OQ-65), here with clocks right to 100 µs: 40 µs on average for every other transfer, but the committing thread woke the one that ticks, that slept, and woke a session's.
+  With clocks right to 40 µs nobody waits, and a transfer cost 380 µs instead of 480. Now the reader of the message that settled the commit sleeps itself for as long as a quick flush may take, 200 µs (M4.26): 500 to 420 µs and 14% more transfers a second with one client, 530 to 498 µs with two, no
+  difference with 8 (medians of five rounds in turns). A session does not: it may be asked to write the next flush, and one that slept through that left the write to the tick (found in review).
+  To spin instead took 428 µs where the sleep took 408. Against Postgres it is 1.11 times its CPU with one client, at 1.27 of its transfers a second, and 0.94 with 8. A profile of what is left has no function of ours over 1.3%. The deciding group could log its writes with the outcome, one
   append less, but the client then waits for one append more, which is why OQ-65 does not.
 - **Whoever reads the newest catalog waits for a prepared writer of it.** With a table's lock in one group and its
   catalog rows in another, the lock can be free while the rows are still in doubt: a writer would miss an index
