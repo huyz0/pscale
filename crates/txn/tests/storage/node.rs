@@ -327,7 +327,8 @@ impl Process {
             return Ok(None);
         };
         let host = BucketHost { p: &self, bucket };
-        self.files[&bucket].maintain(&tenure, &host).await.map(Some)
+        let round = self.files[&bucket].maintain(&tenure, &host).await?;
+        Ok(Some(round.next))
     }
 }
 

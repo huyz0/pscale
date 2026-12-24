@@ -131,11 +131,18 @@ impl Index {
         seal.segments.len().saturating_sub(merged)
     }
 
+    fn invalidate(&mut self) {
+        self.segments.clear();
+        self.built.clear();
+        self.behind = false;
+        self.state = State::Invalid;
+    }
+
     /// The bytes it takes at most.
     fn weight(&self) -> usize {
         let bound = |b: &Bound| 16 + b.id.len() + b.rest.as_ref().map_or(0, |s| s.bytes.len());
         let bounds: usize = self.start.iter().chain(&self.end).map(bound).sum();
-        INDEX_BYTES + bounds + self.segments.len() * SEGMENT_BYTES
+        INDEX_BYTES + bounds + self.named().count() * SEGMENT_BYTES
     }
 }
 
@@ -152,7 +159,7 @@ impl IndexSet {
 
     /// Refuses `more` segments for `index` when it or the set would have too many.
     fn has_room(&self, index: &Index, more: usize) -> Result<()> {
-        let fits = index.segments.len() + more <= MAX_SEGMENTS
+        let fits = index.named().count() + more <= MAX_SEGMENTS
             && (more == 0 || self.weight() + more * SEGMENT_BYTES <= BUDGET);
         if fits {
             Ok(())
@@ -179,6 +186,7 @@ impl IndexSet {
             horizon: built_from,
             reached,
             segments: Vec::new(),
+            built: Vec::new(),
         })
     }
 
@@ -236,7 +244,7 @@ impl IndexSet {
             let more = index.grows(&seal);
             if !index.follows(&seal, log, position) {
                 refused.push((key, Why::Stale));
-            } else if index.segments.len() + more > MAX_SEGMENTS || more * SEGMENT_BYTES > spare {
+            } else if index.named().count() + more > MAX_SEGMENTS || more * SEGMENT_BYTES > spare {
                 refused.push((key, Why::Full));
             } else {
                 spare -= more * SEGMENT_BYTES;
@@ -271,16 +279,31 @@ impl IndexSet {
         Ok(())
     }
 
-    /// The rows that were there before the build `build` of an index are in `segments`, which
-    /// come before all others.
-    pub fn complete(&mut self, key: IndexKey, build: u64, segments: Vec<Segment>) -> Result<()> {
+    /// The build `build` of an index wrote `segment`, of some of the rows that were there before it.
+    pub fn build(&mut self, key: IndexKey, build: u64, segment: Segment) -> Result<()> {
+        self.building(key, build)?;
+        self.has_room(&self.indexes[&key], 1)?;
+        self.index(key)?.built.push(segment);
+        Ok(())
+    }
+
+    fn building(&mut self, key: IndexKey, build: u64) -> Result<&mut Index> {
         let index = self.index(key)?;
         if index.state != State::Building || index.build != build {
             return Err(Error::Stale("the search index is not being built"));
         }
+        Ok(index)
+    }
+
+    /// The rows that were there before the build `build` of an index are in what it wrote and in `segments`,
+    /// which come before all others.
+    pub fn complete(&mut self, key: IndexKey, build: u64, segments: Vec<Segment>) -> Result<()> {
+        self.building(key, build)?;
         self.has_room(&self.indexes[&key], segments.len())?;
         let index = self.index(key)?;
-        index.segments.splice(0..0, segments);
+        let mut first = std::mem::take(&mut index.built);
+        first.extend(segments);
+        index.segments.splice(0..0, first);
         index.state = State::Ready;
         Ok(())
     }
@@ -288,9 +311,7 @@ impl IndexSet {
     /// Gives up an index's segments: it must be built anew.
     pub fn invalidate(&mut self, key: IndexKey) -> Result<()> {
         let index = self.index(key)?;
-        index.segments.clear();
-        index.behind = false;
-        index.state = State::Invalid;
+        index.invalidate();
         Ok(())
     }
 
@@ -319,9 +340,7 @@ impl IndexSet {
     pub fn change_log(&mut self, position: u64) {
         for index in self.indexes.values_mut() {
             if index.behind {
-                index.segments.clear();
-                index.behind = false;
-                index.state = State::Invalid;
+                index.invalidate();
             }
             index.reached = position;
         }

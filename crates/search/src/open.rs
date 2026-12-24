@@ -1,6 +1,7 @@
 //! Reading segments back into locked memory: each whole, or its head.
 
 use bytes::Bytes;
+use futures_util::FutureExt;
 use futures_util::stream::{self, StreamExt};
 use pscale_blob::{BlobError, Priority};
 use pscale_cache::{Cache, CacheClass, CachedObject};
@@ -241,9 +242,11 @@ async fn open_as(
         pending_once().await;
     }
     drop(buf);
-    let mut arriving = stream::iter(&missing)
-        .map(|read| async move { (read.segment, read.get().await) })
-        .buffer_unordered(READS);
+    let arriving: Vec<_> = missing
+        .iter()
+        .map(|read| read.get().map(|parts| (read.segment, parts)))
+        .collect();
+    let mut arriving = stream::iter(arriving).buffer_unordered(READS);
     while let Some((segment, parts)) = arriving.next().await {
         let parts = parts.map_err(failed)?;
         room.check().map_err(failed)?;

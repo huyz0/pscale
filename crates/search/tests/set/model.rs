@@ -121,7 +121,12 @@ proptest! {
                 }
                 Step::Complete => {
                     if let Some((build, s)) = built.pop() {
-                        let _ = set.complete(A, build, vec![s]);
+                        // Some are kept in the set first.
+                        let _ = if build % 2 == 0 {
+                            set.build(A, build, s).and_then(|()| set.complete(A, build, vec![]))
+                        } else {
+                            set.complete(A, build, vec![s])
+                        };
                     }
                 }
                 Step::Drop => { set.remove(A); }

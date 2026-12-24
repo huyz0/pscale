@@ -22,10 +22,11 @@ mod tenure;
 
 pub use error::FoldError;
 pub use files::{Files, Replaced, Shared};
-pub use folder::{Folder, Planned, later};
-pub use indexes::Indexes;
+pub use folder::{Failed, Folder, Planned, later};
+pub use futures_util::future::BoxFuture;
+pub use indexes::{Indexes, Reading, Rows, RowsError};
 pub use ledger::{Claim, Ledger, Logged};
-pub use maintain::{Host, Work, maintain};
+pub use maintain::{Host, Round, Work, maintain};
 pub use record::{Installed, MAX_OUTPUTS, Record, pack_id, sst_id};
 pub use settings::{Settings, Storage};
 pub use tenure::{Held, Tenure};

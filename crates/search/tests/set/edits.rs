@@ -159,6 +159,53 @@ fn a_build_puts_the_old_rows_first() {
     refused(&mut set, |s| s.invalidate(A));
 }
 
+/// What a build wrote is in the set at once, for nobody to delete, and of the index when it is complete.
+#[test]
+fn a_build_is_kept_as_it_is_written() {
+    let mut set = IndexSet::new(7, 10);
+    let first = set.create(A, 1, 15, 10).unwrap();
+    let kept = |set: &IndexSet, of: &[u64]| {
+        let packs = of.iter().map(|n| segment(*n).at.pack).collect();
+        assert_eq!(set.packs(), packs);
+        let bytes = set.encode(&mac()).unwrap();
+        assert!(bytes.len() <= set.weight());
+        assert_eq!(&IndexSet::decode(7, &bytes, &mac()).unwrap(), set);
+    };
+    set.build(A, first, segment(1)).unwrap();
+    fold(&mut set, 20, [(A, seal(10, 20, &[9]))]);
+    set.build(A, first, segment(5)).unwrap();
+    refused(&mut set, |s| s.build(A, first + 1, segment(13)));
+    kept(&set, &[1, 5, 9]);
+    assert_eq!(numbers(&set, A), [9]);
+
+    // They count among what an index may have, for whatever comes next.
+    let mut full = set.clone();
+    let more = MAX_SEGMENTS as u64 - 3;
+    (0..more).for_each(|n| full.build(A, first, segment(20 + n)).unwrap());
+    refused(&mut full, |s| s.build(A, first, segment(100)));
+    refused(&mut full, |s| s.complete(A, first, vec![segment(100)]));
+    let late = seals(&full, [(A, seal(20, 30, &[100]))]);
+    assert_eq!(full.fold(30, late).unwrap()[0].why, Why::Full);
+
+    for gone in [
+        |s: &mut IndexSet| s.rebuild(A, 1, 25, 20).map(drop),
+        |s: &mut IndexSet| s.invalidate(A),
+        |s: &mut IndexSet| {
+            s.fold(30, BTreeMap::new()).unwrap();
+            s.change_log(3);
+            Ok(())
+        },
+    ] {
+        let mut set = set.clone();
+        gone(&mut set).unwrap();
+        kept(&set, &[]);
+    }
+    set.complete(A, first, vec![segment(6)]).unwrap();
+    assert_eq!(numbers(&set, A), [1, 5, 6, 9]);
+    kept(&set, &[1, 5, 6, 9]);
+    refused(&mut set, |s| s.build(A, first, segment(13)));
+}
+
 /// What was made for a build that was given up is of no use to the next, also after the index was
 /// dropped and made again.
 #[test]

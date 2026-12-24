@@ -201,7 +201,7 @@ struct Raw {
 
 /// A signed set at position 20 with 5 builds and `packs` packs, all in the first.
 fn by_hand(packs: &[u8], indexes: &[Raw]) -> Vec<u8> {
-    let mut out = b"PSIX\x03".to_vec();
+    let mut out = b"PSIX\x04".to_vec();
     let put = |out: &mut Vec<u8>, of: &[u64]| of.iter().for_each(|v| put_varint(out, *v));
     put(&mut out, &[7, 20, 0, 0, 5, packs.len() as u64]);
     for p in packs {
@@ -215,6 +215,9 @@ fn by_hand(packs: &[u8], indexes: &[Raw]) -> Vec<u8> {
         put(&mut out, &[i.segments as u64]);
         for _ in 0..i.segments {
             put(&mut out, &[0, 1, 0, 100, 10, 0, 3]);
+        }
+        if i.flags & 3 == 0 {
+            put(&mut out, &[0]);
         }
     }
     let tag = mac().sign(&out);
@@ -324,7 +327,9 @@ fn the_bytes_stay_as_they_are() {
     let end = Bound::seal(b"\0\0\0\0\0\0\0\x02tab", Role::SearchEnd, &TestKeys::new()).unwrap();
     fold(&mut set, 300, [(A, seal(10, 300, &[1, 6]))]);
     let bounds = BTreeMap::from([(A, (None, None)), (C, (None, Some(end)))]);
-    let set = set.split(8, bounds).unwrap();
+    let mut set = set.split(8, bounds).unwrap();
+    let build = set.create(B, 2, 299, 300).unwrap();
+    set.build(B, build, segment(9)).unwrap();
     let hex: String = set
         .encode(&mac())
         .unwrap()

@@ -40,15 +40,34 @@ impl Build {
         })
     }
 
+    /// What the rows take, and to write them with `more`, whose buffers take `bytes`.
+    fn takes(&self, more: usize, bytes: usize) -> usize {
+        let fields = self.definition.schema.fields().len();
+        let (rows, buffered) = (self.inner.buffered() + more, self.buffered_bytes());
+        if rows == 0 {
+            return cost::INDEX;
+        }
+        // The files are about as large as the buffers.
+        let files = buffered.saturating_add(bytes);
+        let write = cost::seal(rows, fields, files, 0).saturating_add(files);
+        let buffers = cost::buffers(buffered).saturating_add(bytes);
+        buffers.saturating_add(write)
+    }
+
+    /// Holds what [`Build::add`] takes for `rows` more, and [`Build::write`] after it, which then do
+    /// not fail for want of memory.
+    pub fn reserve(&mut self, rows: &[Change]) -> Result<()> {
+        let bytes = self.takes(rows.len(), cost::changes(rows));
+        Ok(self.buffers.resize(bytes)?)
+    }
+
     /// Adds rows that were written by the commit at `ts`, each once, in any order of commits.
     /// Refused for want of memory, [`Build::write`] makes some.
     pub fn add(&mut self, ts: u64, rows: Vec<Change>) -> Result<()> {
         self.room.check()?;
-        let before = self.buffers.bytes();
-        let bytes = before.saturating_add(cost::changes(&rows));
-        self.buffers.resize(bytes)?;
+        self.reserve(&rows)?;
         let added = guarded(|| self.inner.apply(ts, rows));
-        self.buffers.resize(cost::buffers(self.buffered_bytes()))?;
+        self.buffers.resize(self.takes(0, 0))?;
         added
     }
 
@@ -59,9 +78,10 @@ impl Build {
 
     /// Writes the rows added since the last call as a segment of `pack`; none if there are none.
     pub fn write(&mut self, pack: &mut PackWriter<'_>) -> Result<Option<Segment>> {
-        let fields = self.definition.schema.fields().len();
-        let takes = cost::seal(self.inner.buffered(), fields, self.buffered_bytes(), 0);
-        let _writing = self.room.memory().hold(takes)?;
+        // The files hold their own from here on.
+        let files = self.buffered_bytes();
+        self.buffers
+            .resize(self.takes(0, 0).saturating_sub(files))?;
         let dir = PackDirectory::create(self.room.clone());
         let configure = &self.definition.configure;
         let sealed = guarded(|| self.inner.seal_with(&dir, 0, |w| configure(w)))?;

@@ -3813,7 +3813,7 @@ the commits, when, and what happens after a restart, a new leader or a failed se
 - **A build reads at a snapshot taken between two folds,** by the folder, which alone writes the manifest. All commits after the snapshot are then in
   memory, so the new index's position is the last fold's. An index ignores commits at or below that snapshot, and a new leader's clock may be behind the old one's. So an
   install record, whose floor every later clock starts above, is applied before a manifest names the snapshot.
-- **Builds and merges take turns with folds,** in the folder, as compactions do. A turn of a build reads 16 MiB of rows and has a pack of its own, which the
+- **Builds and merges take turns with folds,** in the folder, as compactions do. A turn of a build reads at most 256 MiB of rows (a setting, and less where memory is short) and has a pack of its own, which the
   manifest names at once: otherwise the next settled claim would delete it.
 - **A pack is kept in memory until the manifest has it,** as a fold's SST is. Sealed again, it would be other bytes under the same key and name.
 - **Rows of a build count as written at the build's snapshot,** not at their own timestamps: no search below it may use the index, so nobody can tell.

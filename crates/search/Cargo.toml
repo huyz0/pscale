@@ -15,8 +15,11 @@ lucene-index = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de124
 lucene-mvcc = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
 lucene-store = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
 pscale-blob = { path = "../blob" }
+pscale-bucket = { path = "../bucket" }
 pscale-cache = { path = "../cache" }
+pscale-clock = { path = "../clock" }
 pscale-crypto = { path = "../crypto" }
+pscale-fold = { path = "../fold" }
 pscale-pager = { path = "../pager" }
 pscale-sst = { path = "../sst" }
 thiserror = "2"
@@ -27,6 +30,9 @@ lucene-search = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12
 proptest = "1.7"
 pscale-crypto = { path = "../crypto", features = ["sim"] }
 pscale-sim = { path = "../sim" }
+pscale-store = { path = "../store" }
+pscale-txlog = { path = "../txlog" }
+pscale-txn = { path = "../txn" }
 tikv-jemallocator = "0.6"
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "time"] }
 

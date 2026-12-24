@@ -8,8 +8,9 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
-use pscale_bucket::{Frozen, Manifest, Search};
+use pscale_bucket::{Fence, Frozen, Manifest, Search, Tap, Untapped, View};
 use pscale_clock::Timestamp;
+use pscale_sst::KeyRange;
 
 /// A set after a change.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,8 +44,8 @@ pub struct Sealed {
 pub struct Done {
     /// Packs it wrote, by the names it was given.
     pub packs: Vec<(u128, Bytes)>,
-    /// What to make of them.
-    pub change: Arc<dyn Change>,
+    /// What to make of them; none if it wrote none, and all it did is done.
+    pub change: Option<Arc<dyn Change>>,
     /// The change names a snapshot: every later leader's clock is to start above it, so the log
     /// must have it before the manifest does.
     pub snapshot: bool,
@@ -71,15 +72,66 @@ pub trait Indexes: Send + Sync {
         name: u128,
     ) -> BoxFuture<'a, Sealed>;
 
-    /// The job to do next over the manifest `now`, if there is one. `oldest` is the oldest snapshot
-    /// open. The folder waits before it asks again after one that failed or changed nothing.
-    fn job(
-        &self,
-        now: Option<&Arc<Manifest>>,
-        oldest: Option<Timestamp>,
-        at: Timestamp,
-    ) -> Option<Box<dyn Job>>;
+    /// The job to do next, if there is one. The folder waits before it asks again after one that
+    /// failed or changed nothing.
+    fn job(&self, turn: Turn<'_>) -> Option<Box<dyn Job>>;
 
-    /// When to ask for a job again though nothing was committed.
+    /// This node leads the bucket no more, or not yet: what is open is closed. Asked every second, with none
+    /// of the store's locks held.
+    fn rest(&self);
+
+    /// Whether there are to be any: then a new leader looks for work that another left half done.
+    fn any(&self) -> bool;
+
+    /// When to ask for a job again though nothing was committed. Asked every second. Neither this nor
+    /// [`Indexes::any`] waits for the rows.
     fn next(&self) -> Option<Timestamp>;
+}
+
+/// Between two folds of a bucket.
+#[derive(Clone, Copy)]
+pub struct Turn<'a> {
+    /// The manifest; none if the bucket was never folded.
+    pub now: Option<&'a Arc<Manifest>>,
+    /// The leadership: another may have left work half done.
+    pub fence: Fence,
+    /// The oldest snapshot open.
+    pub oldest: Option<Timestamp>,
+    /// The time.
+    pub at: Timestamp,
+    /// The rows; none where a host has no transactions.
+    pub rows: Option<&'a Arc<dyn Rows>>,
+}
+
+/// Why the rows could not be read.
+pub type RowsError = Box<dyn std::error::Error + Send + Sync>;
+
+/// The rows of a leader's buckets, as their indexes read them.
+pub trait Rows: Send + Sync {
+    /// The files of the bucket with the key `key`, as reads see them now; none if it has none.
+    fn files<'a>(&'a self, key: &'a [u8]) -> BoxFuture<'a, Result<Option<Arc<View>>, RowsError>>;
+
+    /// A tap on the keys of `range`, for whoever has what the files hold up to the freeze at `after`. If
+    /// it is refused, the files are to be asked for anew.
+    fn tap(
+        &self,
+        range: &KeyRange,
+        after: u64,
+        limit: usize,
+    ) -> Result<Result<Tap, Untapped>, RowsError>;
+
+    /// The rows of `range` that are committed now.
+    fn read(&self, range: &KeyRange) -> Result<Box<dyn Reading>, RowsError>;
+}
+
+/// The rows of a range as one snapshot sees them, in pieces.
+pub trait Reading: Send {
+    /// The snapshot. Whoever leads this term commits nothing at or below it that it does not see.
+    fn ts(&self) -> Timestamp;
+
+    /// Gives `row` the next few rows, in the order of their keys. False once there are no more.
+    fn next<'a>(
+        &'a mut self,
+        row: &'a mut (dyn FnMut(&[u8], &[u8]) + Send),
+    ) -> BoxFuture<'a, Result<bool, RowsError>>;
 }

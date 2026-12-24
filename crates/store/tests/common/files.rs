@@ -31,12 +31,14 @@ pub struct Cell {
     pub objects: MemStore,
     pub clock: Steps,
     time: Arc<TokioTimer>,
-    keys: Arc<TestKeys>,
+    pub keys: Arc<TestKeys>,
     seed: Arc<AtomicU64>,
     pub fold: pscale_fold::Settings,
     pub layout: Layout,
     /// What a process's cache holds of blocks, and as much of what finds them.
     pub cache_bytes: usize,
+    /// And of whole segments of search indexes.
+    pub span_bytes: usize,
     /// A real endpoint, in place of `objects`.
     pub endpoint: Option<Arc<dyn Transport>>,
     /// The current process's client.
@@ -94,6 +96,7 @@ impl Default for Cell {
             fold: eager(),
             layout: Layout::one(7),
             cache_bytes: 1 << 20,
+            span_bytes: 0,
             endpoint: None,
             blob: None,
             caches: Vec::new(),
@@ -114,6 +117,7 @@ impl Cell {
             fold: self.fold.clone(),
             layout: self.layout.clone(),
             cache_bytes: self.cache_bytes,
+            span_bytes: self.span_bytes,
             endpoint: self.endpoint.clone(),
             blob: None,
             caches: Vec::new(),
@@ -145,7 +149,7 @@ impl Cell {
             pages: PageSettings {
                 arena_bytes: 2 * self.cache_bytes,
                 overflow_bytes: 16 << 20,
-                span_bytes: 0,
+                span_bytes: self.span_bytes,
                 lock: PageLock::AllowUnlocked,
             },
             ..CacheSettings::default()
@@ -169,6 +173,7 @@ impl Cell {
                 let mut e = Entropy::new(seed.fetch_add(1, Ordering::Relaxed));
                 u128::from(e.next_u64()) << 64 | u128::from(e.next_u64())
             }),
+            indexes: None,
         }
     }
 

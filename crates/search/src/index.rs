@@ -108,7 +108,7 @@ fn guarded<T>(run: impl FnOnce() -> lucene_mvcc::Result<T>) -> Result<T> {
     done.map_err(|_| IndexError::Panicked)?.map_err(Into::into)
 }
 
-fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
     of.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

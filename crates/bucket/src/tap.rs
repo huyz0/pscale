@@ -114,6 +114,13 @@ impl Taken {
         }
     }
 
+    /// What `part` has for the keys of `range`, as a tap gives it: its commits, and its freeze.
+    pub fn of(part: &Frozen, range: &KeyRange) -> Self {
+        let mut rows = Copied::default();
+        rows.read(part.table(), range, None, false);
+        Self::new(rows, Some(part.index()), Log::default())
+    }
+
     /// Whether there is nothing.
     pub fn is_empty(&self) -> bool {
         self.iter().next().is_none()
@@ -203,6 +210,11 @@ impl Tap {
         self.shared.lock().ended
     }
 
+    /// How often [`Tap::take`] is to be called for all that is in it now.
+    pub fn takes(&self) -> usize {
+        self.frozen.len() + 1
+    }
+
     /// What is to be applied next, one part of the memory at a time; nothing once all there is
     /// was taken. One that ended has nothing more, though what it gave before is right. Commits go on
     /// meanwhile.
@@ -223,9 +235,7 @@ impl Tap {
         let range = &self.shared.range;
         if let Some(part) = self.frozen.pop() {
             drop(waiting);
-            let mut rows = Copied::default();
-            rows.read(part.table(), range, None, false);
-            return Ok(Taken::new(rows, Some(part.index()), Log::default()));
+            return Ok(Taken::of(&part, range));
         }
         assert!(waiting.copied, "the memory's owner copies the rest first");
         let cut = waiting.cut.take();

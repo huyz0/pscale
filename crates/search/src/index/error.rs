@@ -50,6 +50,9 @@ pub enum IndexError {
     /// lucene-rust refused or failed.
     #[error(transparent)]
     Search(lucene_mvcc::Error),
+    /// The rows could not be read from their store, or one of them by the index.
+    #[error("the rows of the search index: {0}")]
+    Rows(Box<dyn std::error::Error + Send + Sync>),
     /// The operation panicked.
     #[error("a panic in the search index")]
     Panicked,

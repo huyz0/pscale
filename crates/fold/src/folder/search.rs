@@ -13,7 +13,7 @@ use pscale_sst::zone::ZoneExtractor;
 
 use super::{Failed, Folder};
 use crate::error::FoldError;
-use crate::indexes::{Change, Done, Indexes, Job};
+use crate::indexes::{Change, Done, Indexes, Job, Rows, Turn};
 use crate::ledger::Claim;
 use crate::objects::{Named, put_object};
 use crate::record::{MAX_OUTPUTS, pack_id};
@@ -55,6 +55,7 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         &mut self,
         oldest: Option<Timestamp>,
         now: Timestamp,
+        rows: Option<&Arc<dyn Rows>>,
     ) -> Option<(Box<dyn Job>, u32)> {
         let search = self.manifest().and_then(|m| m.search.as_ref());
         // Half is room for what one job and the claims there are may add.
@@ -65,8 +66,15 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         // Claims cover packs only once there is a set.
         let most = if search.is_some() { MAX_OUTPUTS } else { 0 };
         let indexes = self.indexes.as_ref()?;
+        let turn = Turn {
+            now: self.manifest(),
+            fence: self.tenure.fence(),
+            oldest,
+            at: now,
+            rows,
+        };
         let asked = catch_unwind(AssertUnwindSafe(|| {
-            let job = indexes.job(self.manifest(), oldest, now)?;
+            let job = indexes.job(turn)?;
             let packs = job.packs();
             Some((job, packs))
         }));
@@ -130,9 +138,13 @@ impl<Z: ZoneExtractor + Clone> Folder<Z> {
         } else {
             Failed::default()
         };
+        let Some(change) = done.change else {
+            self.jobs_failed = failed;
+            return Ok(true);
+        };
         let mut applied = false;
         self.edit(claims, now, |m| {
-            applied = apply(m, &*done.change, &put);
+            applied = apply(m, &*change, &put);
             Ok(())
         })
         .await?;

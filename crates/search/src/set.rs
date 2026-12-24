@@ -86,9 +86,17 @@ pub struct Index {
     pub reached: u64,
     /// Its segments, in the order their versions were committed.
     pub segments: Vec<Segment>,
+    /// While it is being built, what was written of the rows from before it. Here so that nobody deletes
+    /// it: an instance takes these with the last of them ([`IndexSet::complete`]).
+    pub built: Vec<Segment>,
 }
 
 impl Index {
+    /// Every segment that is not garbage.
+    fn named(&self) -> impl Iterator<Item = &Segment> {
+        self.segments.iter().chain(&self.built)
+    }
+
     /// Whether a search at the snapshot `ts` may use it.
     pub fn usable(&self, ts: u64) -> Result<(), Unusable> {
         match self.state {
@@ -161,7 +169,8 @@ impl IndexSet {
 
     /// Every pack a segment is in: one that no set names is garbage.
     pub fn packs(&self) -> BTreeSet<PackRef> {
-        let segments = self.indexes.values().flat_map(|i| &i.segments);
+        let all = |i| Index::named(i);
+        let segments = self.indexes.values().flat_map(all);
         segments.map(|s| s.at.pack).collect()
     }
 }

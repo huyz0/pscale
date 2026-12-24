@@ -7,7 +7,7 @@ derived from the rows: it can be dropped and built again, and a search that cann
   segment is cut in 64 KiB blocks, sealed under its database's key as an SST's sections are. A large
   one begins with its *head*: what stays in memory while the rest is read a page at a time.
 - `set::IndexSet`: which segments each index of a bucket has, and in what state it is. The
-  bucket's manifest will carry it. Its edits are pure.
+  bucket's manifest carries it. Its edits are pure.
 
 - `open::open`: segments read whole, in one round, checked and decrypted into locked memory.
   `open::open_paged` reads the heads alone. `open::keep` puts what this node wrote on NVMe, for both.
@@ -24,7 +24,12 @@ derived from the rows: it can be dropped and built again, and a search that cann
 
   Given `Pages`, it searches the large segments by page, also those it wrote itself once the set has them.
 
-Not here yet: calls from the commit path.
+- `service::Service`: a node's indexes. It opens one at its first search, or for a build or a merge, hands it
+  what was committed, and closes it when nobody searches. To a bucket's folder it is the `Indexes` that
+  gives the seals of a fold, and the work between folds: building, merging, catching up and dropping.
+  What there is to be, and how a row is read, `Definitions` says.
 
-Design: [search](../../docs/design/search.md); spec M10 [storage](../../docs/milestones/M10/storage/SPEC.md) and
-[paged reads](../../docs/milestones/M10/paged/SPEC.md).
+Not here yet: SQL, which will define the indexes and choose when to search them.
+
+Design: [search](../../docs/design/search.md); spec M10 [storage](../../docs/milestones/M10/storage/SPEC.md),
+[paged reads](../../docs/milestones/M10/paged/SPEC.md) and [commits](../../docs/milestones/M10/commits/SPEC.md).

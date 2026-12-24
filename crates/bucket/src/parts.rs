@@ -24,6 +24,14 @@ pub struct Frozen {
 }
 
 impl Frozen {
+    /// Whether it has a commit of a key in `range`.
+    pub fn has(&self, range: &KeyRange) -> bool {
+        let end = range.end.as_deref();
+        let end = end.map_or(Bound::Unbounded, Bound::Excluded);
+        let start = Bound::Included(&*range.start);
+        self.table.chains(start, end).next().is_some()
+    }
+
     /// The log index of the freeze that cut it.
     pub fn index(&self) -> u64 {
         self.index

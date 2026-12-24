@@ -5,7 +5,8 @@
 //!            ‖ packs: n ‖ (bucket: varint ‖ id: 16 bytes)*, ascending
 //!            ‖ indexes: n ‖ index*, ascending ‖ mac: 32 bytes
 //! index   := db ‖ id ‖ build ‖ definition ‖ built_from ‖ horizon ‖ reached: varints ‖ flags: u8
-//!            ‖ start? ‖ end?: bounds ‖ segments: n ‖ segment*
+//!            ‖ start? ‖ end?: bounds ‖ segments ‖ built, of one that is being built: segments
+//! segments := n ‖ segment*
 //! segment := pack: its number above ‖ key_version ‖ offset ‖ len ‖ table ‖ paged ‖ heap: varints
 //! ```
 
@@ -20,7 +21,7 @@ use super::{Index, IndexSet, MAX_SEGMENTS, Segment, State};
 use crate::pack::{PackRef, Placed, Region};
 
 const MAGIC: &[u8; 4] = b"PSIX";
-const FORMAT: u8 = 3;
+const FORMAT: u8 = 4;
 const MAC: usize = 32;
 /// The most bytes a set encodes to: a part of a manifest that every reader takes whole.
 pub const MAX_BYTES: usize = 8 << 20;
@@ -41,6 +42,26 @@ fn flags(index: &Index) -> u8 {
         | flag(index.behind, BEHIND)
         | flag(index.start.is_some(), START)
         | flag(index.end.is_some(), END)
+}
+
+fn put_segments(out: &mut Vec<u8>, segments: &[Segment], packs: &[PackRef]) -> Result<()> {
+    put_varint(out, segments.len() as u64);
+    for s in segments {
+        let pack = packs.binary_search(&s.at.pack);
+        let pack = pack.map_err(|_| Error::Internal("a pack that is not in the set"))?;
+        for v in [
+            pack as u64,
+            u64::from(s.at.key_version),
+            s.at.region.offset,
+            s.at.region.len,
+            u64::from(s.at.region.table),
+            s.at.region.paged,
+            s.heap,
+        ] {
+            put_varint(out, v);
+        }
+    }
+    Ok(())
 }
 
 impl IndexSet {
@@ -77,21 +98,9 @@ impl IndexSet {
             for bound in index.start.iter().chain(&index.end) {
                 bound.encode(&mut out);
             }
-            put_varint(&mut out, index.segments.len() as u64);
-            for s in &index.segments {
-                let pack = packs.binary_search(&s.at.pack);
-                let pack = pack.map_err(|_| Error::Internal("a pack that is not in the set"))?;
-                for v in [
-                    pack as u64,
-                    u64::from(s.at.key_version),
-                    s.at.region.offset,
-                    s.at.region.len,
-                    u64::from(s.at.region.table),
-                    s.at.region.paged,
-                    s.heap,
-                ] {
-                    put_varint(&mut out, v);
-                }
+            put_segments(&mut out, &index.segments, &packs)?;
+            if index.state == State::Building {
+                put_segments(&mut out, &index.built, &packs)?;
             }
         }
         let tag = mac.sign(&out);
@@ -189,6 +198,31 @@ fn index(c: &mut Cursor<'_>, packs: &[PackRef], used: &mut BTreeSet<usize>) -> R
     }
     let mut bound = |bit| (flags & bit != 0).then(|| Bound::decode(c)).transpose();
     let (start, end) = (bound(START)?, bound(END)?);
+    let segments = segments(c, packs, used)?;
+    let built = match state {
+        State::Building => self::segments(c, packs, used)?,
+        _ => Vec::new(),
+    };
+    Ok(Index {
+        build,
+        definition,
+        start,
+        end,
+        state,
+        behind: flags & BEHIND != 0,
+        built_from,
+        horizon,
+        reached,
+        segments,
+        built,
+    })
+}
+
+fn segments(
+    c: &mut Cursor<'_>,
+    packs: &[PackRef],
+    used: &mut BTreeSet<usize>,
+) -> Result<Vec<Segment>> {
     let n = c.len(MAX_SEGMENTS)?;
     let mut segments = Vec::with_capacity(n);
     for _ in 0..n {
@@ -214,16 +248,5 @@ fn index(c: &mut Cursor<'_>, packs: &[PackRef], used: &mut BTreeSet<usize>) -> R
             heap: c.varint()?,
         });
     }
-    Ok(Index {
-        build,
-        definition,
-        start,
-        end,
-        state,
-        behind: flags & BEHIND != 0,
-        built_from,
-        horizon,
-        reached,
-        segments,
-    })
+    Ok(segments)
 }
