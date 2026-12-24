@@ -12,8 +12,11 @@ use super::keys::{key_at, lost};
 /// A stretch of fewer keys is looked up: how many rows lie between them is not known so well.
 const STRETCH: usize = 256;
 
-/// At most so many times the rows it finds may a scan pass.
+/// A scan may have at most so many times the rows it finds.
 const PASSED: usize = 4;
+
+/// The same for one from the last row back, in halves: it reads parts of long rows twice.
+const PASSED_BACK: usize = 3;
 
 /// With so many times the rows between them, keys lie all over the table, and no more is asked: a
 /// question costs as much as some hundred lookups.
@@ -30,31 +33,52 @@ pub(super) struct Beside {
     far: bool,
 }
 
-/// The first stretch of at least [`STRETCH`] rising keys from key `from` on; at the end if there is none.
-fn stretch(keys: &[u8], ends: &[usize], from: usize) -> (usize, usize) {
-    let mut start = from;
+/// Keys that all rise, or all fall.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Stretch {
+    from: usize,
+    to: usize,
+    falls: bool,
+}
+
+/// The first stretch of at least [`STRETCH`] keys from key `from` on.
+fn stretch(keys: &[u8], ends: &[usize], mut from: usize) -> Option<Stretch> {
+    // How each key lies to the one before it.
+    let mut way = Ordering::Equal;
     for i in from + 1..ends.len() {
-        if key_at(keys, ends, i - 1) >= key_at(keys, ends, i) {
-            if i - start >= STRETCH {
-                return (start, i);
-            }
-            start = i;
+        let next = key_at(keys, ends, i).cmp(key_at(keys, ends, i - 1));
+        if next == way && way != Ordering::Equal {
+            continue;
         }
+        if i - from >= STRETCH {
+            return Some(Stretch::new(from, i, way));
+        }
+        // The last key may be the first of a stretch the other way.
+        from = if next == Ordering::Equal { i } else { i - 1 };
+        way = next;
     }
-    match ends.len() - start >= STRETCH {
-        true => (start, ends.len()),
-        false => (ends.len(), ends.len()),
+    (ends.len().saturating_sub(from) >= STRETCH).then(|| Stretch::new(from, ends.len(), way))
+}
+
+impl Stretch {
+    fn new(from: usize, to: usize, way: Ordering) -> Self {
+        let falls = way == Ordering::Less;
+        Stretch { from, to, falls }
     }
 }
 
 /// Whether all keys are one stretch.
-pub(super) fn is_rising(keys: &[u8], ends: &[usize]) -> bool {
-    stretch(keys, ends, 0) == (0, ends.len())
+pub(super) fn is_stretch(keys: &[u8], ends: &[usize]) -> bool {
+    stretch(keys, ends, 0).is_some_and(|s| (s.from, s.to) == (0, ends.len()))
 }
 
-/// Whether `keys` keys are scanned, where `among` rows lie from the first to the last.
-fn is_close(keys: usize, among: Option<usize>) -> bool {
-    among.is_some_and(|among| among <= PASSED * keys)
+/// Whether `keys` keys that fall, or rise, are scanned, where `among` rows lie from the first to the last.
+fn is_close(keys: usize, falls: bool, among: Option<usize>) -> bool {
+    let most = match falls {
+        false => PASSED * keys,
+        true => PASSED_BACK * keys / 2,
+    };
+    among.is_some_and(|among| among <= most)
 }
 
 /// Whether `among` rows, or it is not known how many, lie so far apart that no later keys are close.
@@ -81,20 +105,24 @@ impl Beside {
         if self.far {
             return Ok(self.to);
         }
-        let (start, end) = stretch(keys, ends, from);
-        self.to = end;
-        if start < end {
-            let (first, last) = (key_at(keys, ends, start), key_at(keys, ends, end - 1));
-            let among = self.scan.rows.among(first, last)?;
-            self.on = is_close(end - start, among);
-            self.know(end - start, among);
-            if self.on {
-                let of = |k: &[u8]| Bound::Included(k.to_vec());
-                self.scan.again((of(first), of(last)));
-                return Ok(start);
-            }
+        let Some(s) = stretch(keys, ends, from) else {
+            return Ok(self.to);
+        };
+        self.to = s.to;
+        let (mut first, mut last) = (key_at(keys, ends, s.from), key_at(keys, ends, s.to - 1));
+        if s.falls {
+            (first, last) = (last, first);
         }
-        Ok(end)
+        let among = self.scan.rows.among(first, last)?;
+        self.on = is_close(s.to - s.from, s.falls, among);
+        self.know(s.to - s.from, among);
+        if !self.on {
+            return Ok(s.to);
+        }
+        let of = |k: &[u8]| Bound::Included(k.to_vec());
+        self.scan.set_backward(s.falls);
+        self.scan.again((of(first), of(last)));
+        Ok(s.from)
     }
 
     /// Notes that `among` rows lie where `keys` of them do, if that is known: where it is not, it will
@@ -103,10 +131,18 @@ impl Beside {
         self.far |= is_far(keys, among);
     }
 
+    /// Whether the scan meets row `row` before it is at `key`, when it is there, or after it.
+    fn meets(&self, row: &[u8], key: &[u8]) -> Ordering {
+        match self.scan.is_backward() {
+            false => row.cmp(key),
+            true => key.cmp(row),
+        }
+    }
+
     /// The number of the row under `key`, the next of its keys.
     pub(super) fn find(&mut self, key: &[u8]) -> Result<usize> {
         while let Some(i) = self.scan.advance()? {
-            match self.scan.chunk.row(i).0.cmp(key) {
+            match self.meets(self.scan.chunk.row(i).0, key) {
                 Ordering::Less => {}
                 Ordering::Equal => return Ok(i),
                 Ordering::Greater => break,
@@ -127,16 +163,15 @@ impl Beside {
         keys: impl Iterator<Item = &'k [u8]>,
         rows: &mut Vec<&'a [u8]>,
     ) -> Result<usize> {
-        let (chunk, mut at) = (&self.scan.chunk, i + 1);
-        rows.push(chunk.row(i).1);
-        let mut given = 0;
+        rows.push(self.scan.chunk.row(i).1);
+        let (mut at, mut given) = (self.scan.after(i), 0);
         'keys: for key in keys {
-            while at < chunk.len() {
-                let (k, row) = chunk.row(at);
-                match k.cmp(key) {
-                    Ordering::Less => at += 1,
+            while let Some(i) = self.scan.held_at(at) {
+                let (k, row) = self.scan.chunk.row(i);
+                match self.meets(k, key) {
+                    Ordering::Less => at = self.scan.after(i),
                     Ordering::Equal => {
-                        at += 1;
+                        at = self.scan.after(i);
                         given += 1;
                         rows.push(row);
                         continue 'keys;
@@ -164,22 +199,22 @@ impl Beside {
 mod tests {
     use super::*;
 
-    fn stretches(keys: &[u32]) -> Vec<(usize, usize)> {
+    /// Where each begins and ends, and whether it falls.
+    fn stretches(keys: &[u32]) -> Vec<(usize, usize, bool)> {
         let bytes: Vec<u8> = keys.iter().flat_map(|k| k.to_be_bytes()).collect();
         let ends: Vec<usize> = (1..=keys.len()).map(|i| 4 * i).collect();
         let (mut from, mut all) = (0, Vec::new());
-        while from < keys.len() {
-            let (start, end) = stretch(&bytes, &ends, from);
-            assert!(start >= from && end > from);
-            all.push((start, end));
-            from = end;
+        while let Some(s) = stretch(&bytes, &ends, from) {
+            assert!(s.from >= from && s.to > s.from);
+            all.push((s.from, s.to, s.falls));
+            from = s.to;
         }
         all
     }
 
     #[test]
     fn close_rows_are_scanned_and_far_ones_not_asked_about_again() {
-        let of = |among| (is_close(300, among), is_far(300, among));
+        let of = |among| (is_close(300, false, among), is_far(300, among));
         assert_eq!(of(Some(300)), (true, false));
         assert_eq!(of(Some(1_200)), (true, false));
         assert_eq!(of(Some(1_201)), (false, false));
@@ -187,22 +222,30 @@ mod tests {
         assert_eq!(of(Some(9_600)), (false, true));
         // As in a serializable transaction.
         assert_eq!(of(None), (false, true));
+        assert!(is_close(300, true, Some(450)) && !is_close(300, true, Some(451)));
     }
 
     #[test]
-    fn stretches_are_long_and_rise() {
-        let n = STRETCH as u32;
+    fn stretches_are_long_and_go_one_way() {
+        let (n, a) = (STRETCH as u32, STRETCH);
         let up = |from: u32, n: u32| (from..from + n).collect::<Vec<_>>();
-        assert_eq!(stretches(&up(5, n)), [(0, STRETCH)]);
-        assert_eq!(stretches(&up(5, n - 1)), [(STRETCH - 1, STRETCH - 1)]);
+        let down = |from: u32, n: u32| (from..from + n).rev().collect::<Vec<_>>();
+        assert_eq!(stretches(&[]), []);
+        assert_eq!(stretches(&up(5, n)), [(0, a, false)]);
+        assert_eq!(stretches(&down(5, n)), [(0, a, true)]);
+        assert_eq!(stretches(&up(5, n - 1)), []);
+        assert_eq!(stretches(&down(5, n - 1)), []);
         // The same key again ends one.
         let twice = [up(0, n), up(n - 1, n), up(3, 9), up(9_000, n), vec![1]].concat();
-        let (a, b) = (STRETCH, 2 * STRETCH);
+        let (b, c) = (2 * a, 2 * a + 9 + a);
         assert_eq!(
             stretches(&twice),
-            [(0, a), (a, b), (b, b + 9 + a), (b + a + 10, b + a + 10)]
+            [(0, a, false), (a, b, false), (b, c, false)]
         );
-        let down: Vec<u32> = (0..3 * n).rev().collect();
-        assert_eq!(stretches(&down), [(3 * a, 3 * a)]);
+        // So does a turn, whose key is of both.
+        let turns = [up(0, 9), down(0, n - 1), up(1, n - 1)].concat();
+        assert_eq!(stretches(&turns), [(7 + a, 7 + b, false)]);
+        let same = vec![7; 3 * a];
+        assert_eq!(stretches(&same), []);
     }
 }

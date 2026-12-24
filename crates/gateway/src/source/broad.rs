@@ -6,7 +6,7 @@ use pscale_catalog::key;
 use pscale_exec::Result;
 use pscale_store::Weight;
 
-use super::beside::is_rising;
+use super::beside::is_stretch;
 use super::keys::{Gets, Indexed, key_at};
 use super::{InGroup, slice};
 
@@ -118,7 +118,7 @@ impl Indexed {
             (low.min(k), high.max(k))
         });
         let among = rows.among(low, high)?;
-        if is_rising(&self.keys, &self.ends) {
+        if is_stretch(&self.keys, &self.ends) {
             self.beside.know(first, among);
         }
         Ok(among.is_some_and(|among| {
