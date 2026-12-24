@@ -12,7 +12,7 @@ use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 use pscale_txlog::GroupId;
 use pscale_txn::wire::{Wire, put_bytes, take_bytes};
-use pscale_txn::{Branch, Isolation, LockMode, MAX_GROUPS, TxnName, View};
+use pscale_txn::{Branch, Isolation, LockMode, MAX_GROUPS, Stake, TxnName, View};
 use pscale_txn::{wire_enum, wire_struct};
 
 pub(crate) use super::rows::Rows;
@@ -92,7 +92,7 @@ pub(crate) enum Op<'a> {
     Tail(Bound<&'a [u8]>, Bound<&'a [u8]>, usize),
     /// About how many keys a range has.
     Weigh(Bound<&'a [u8]>, Bound<&'a [u8]>),
-    /// Whether it wrote or locked anything.
+    /// What it has to be committed.
     Holds,
     /// `COMMIT` with the parts of these groups, and how many writes were posted to each.
     Commit(Cow<'a, [(Branch, u64)]>),
@@ -427,8 +427,8 @@ impl<'a> Op<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Head {
     pub(crate) n: u64,
-    /// Whether it wrote or locked anything; none if that is to be asked.
-    pub(crate) holds: Option<bool>,
+    /// What it has to be committed; none if that is to be asked.
+    pub(crate) holds: Option<Stake>,
     pub(crate) failed: Option<StoreError>,
 }
 

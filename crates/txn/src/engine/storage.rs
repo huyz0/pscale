@@ -218,7 +218,10 @@ impl Engine {
         let own = own.into_iter().chain(b.and_then(|b| b.skipped_from()));
         let ours = |k: &[u8]| self.data.of(k).id == bucket;
         let open = self.in_doubt().filter(|(_, p)| {
-            p.writes.iter().any(|(k, _)| ours(k)) || p.locks.iter().any(|(k, _)| ours(k))
+            let reads = p.serial.as_ref().and_then(|s| s.reads.first_key());
+            p.writes.iter().any(|(k, _)| ours(k))
+                || p.locks.iter().any(|(k, _)| ours(k))
+                || reads.is_some_and(ours)
         });
         let open = open.map(|(index, _)| index);
         own.chain(open).min().unwrap_or(u64::MAX)

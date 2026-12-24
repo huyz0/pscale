@@ -1,0 +1,73 @@
+//! `COMMIT` of the part of a transaction that a store has: all of it, or the one that decides.
+
+use std::pin::Pin;
+use std::sync::atomic::Ordering;
+
+use pscale_txn::TxnError;
+use tokio::time::{Sleep, sleep};
+
+use crate::carry::Others;
+use crate::store::Committing;
+use crate::txn::Txn;
+use crate::wait::Waits;
+use crate::{Ended, StoreError};
+
+impl Txn {
+    /// `COMMIT` here, with the parts of other groups if there are any. The engine ends the
+    /// transaction, whatever the answer.
+    ///
+    /// Two may change the catalog's version row at once; the later commit waits for the outcome of the
+    /// earlier, if that is not known yet. Another may be in doubt by the time that one is not, so whether
+    /// to wait is asked in the same hold of the lock that commits.
+    pub(crate) async fn commit_here(
+        &self,
+        mut others: Option<Others>,
+    ) -> Result<Ended, StoreError> {
+        if !self.is_open() {
+            return Err(StoreError::Txn(TxnError::NoSuchTxn));
+        }
+        let mut patience = None;
+        let first = loop {
+            let r = self.store.commit(self.id(), &self.waiter, &mut others);
+            if let Some(first) = r.transpose() {
+                break first;
+            }
+            self.wait_out_doubt(others.is_some(), &mut patience).await?;
+        };
+        self.closes();
+        let mut now = first?;
+        loop {
+            match now {
+                Committing::Done(r) => {
+                    self.forgotten.store(true, Ordering::Relaxed);
+                    return r;
+                }
+                Committing::Wait => self.waiter.woken().await,
+            }
+            now = self.store.outcome(&self.waiter);
+        }
+    }
+
+    /// Waits for those whose outcome matters to the commit: at SERIALIZABLE for `participant_timeout`
+    /// in all, from when `patience` begins, since the group that knows it may have no leader.
+    async fn wait_out_doubt(
+        &self,
+        part: bool,
+        patience: &mut Option<Pin<Box<Sleep>>>,
+    ) -> Result<(), StoreError> {
+        let waiting = self.wait(Waits::Commit, |e, id| Ok(e.wait_out_doubt(id, part)));
+        if !self.tracked {
+            return waiting.await;
+        }
+        let limit = self.now(|e, _| Ok(e.participant_timeout()))?;
+        let over = patience.get_or_insert_with(|| Box::pin(sleep(limit)));
+        tokio::select! {
+            biased;
+            r = waiting => r,
+            () = over => {
+                self.rollback();
+                Err(TxnError::SerializationFailure.into())
+            }
+        }
+    }
+}

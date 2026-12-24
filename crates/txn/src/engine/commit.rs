@@ -12,7 +12,7 @@ impl Engine {
     /// `COMMIT`: read-only transactions commit at once; others append one
     /// record to `log` and commit when [`Engine::on_durable`] is called.
     pub fn commit(&mut self, id: TxnId, log: &mut impl CommitLog) -> Result<Commit, TxnError> {
-        if !self.may_commit(id)? {
+        if !self.may_commit(id, false)? {
             return Ok(Commit::RolledBack);
         }
         let commit_ts = self.hlc.now(&Now(self.now));
@@ -40,7 +40,7 @@ impl Engine {
     /// Whether `id` may go to the log: false if it had failed, and is rolled back now. It is too
     /// on an error.
     #[inline]
-    pub(super) fn may_commit(&mut self, id: TxnId) -> Result<bool, TxnError> {
+    pub(super) fn may_commit(&mut self, id: TxnId, part: bool) -> Result<bool, TxnError> {
         match self.txns.get(&id).map(|t| &t.state) {
             Some(State::Active) => {}
             Some(State::Failed) => {
@@ -51,7 +51,10 @@ impl Engine {
         }
         let refused = if let Err(e) = self.check_clock(id) {
             e
-        } else if self.ssi.is_doomed(id) || self.meets_doubt(id) {
+        } else if self.ssi.is_doomed(id)
+            || self.doubted_by(id).is_some()
+            || self.is_overtaken(id, part)
+        {
             TxnError::SerializationFailure
         } else if self.memory_is_full() && !self.txns[&id].writes.is_empty() {
             TxnError::OutOfMemory

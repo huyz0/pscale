@@ -9,7 +9,7 @@ use std::ops::Bound;
 use pscale_clock::Timestamp;
 
 use crate::keys::KeyId;
-use crate::{BeginOptions, CommitRecord, LockMode, Prepare, Write};
+use crate::{BeginOptions, CommitRecord, LockMode, Prepare, Reads, Write};
 
 /// Bytes charged per buffered write on top of key and value.
 pub(crate) const WRITE_OVERHEAD: usize = 32;
@@ -284,6 +284,8 @@ pub(crate) struct Txn {
     pub(crate) waiting: Option<Waiting>,
     /// Rows this transaction gave another key, or took theirs from.
     pub(crate) moves: Vec<Move>,
+    /// What it read, at SERIALIZABLE in a spread database, unless it is READ ONLY.
+    pub(crate) reads: Option<Box<Reads>>,
 }
 
 /// The queue a transaction stands in.
@@ -320,6 +322,7 @@ impl Txn {
             charged: 0,
             waiting: None,
             moves: Vec::new(),
+            reads: None,
         }
     }
 }

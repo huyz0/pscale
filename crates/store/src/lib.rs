@@ -22,6 +22,7 @@ mod begin;
 mod bell;
 mod carry;
 mod chunk;
+mod commit;
 mod cut;
 mod disk;
 mod error;

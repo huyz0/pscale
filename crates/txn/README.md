@@ -30,7 +30,9 @@ buckets' memory, and the `Replica` that puts it on a txlog group.
   and `scan_latest` write and read past the snapshot under it (index entries, the catalog).
 - **SERIALIZABLE:** Postgres's SSI on keys and scanned ranges, with the commit-order and
   read-only rules and a summarised conflict-out for dropped transactions; SIREAD state is
-  bounded (`53200`).
+  bounded (`53200`). In a database spread over groups instead (decision OQ-79): what a transaction that
+  may write read is remembered, at most 64 KiB of it, must still be the newest at `COMMIT`, and is held from `prepare` to
+  the outcome.
 - **Savepoints** truncate the write set and release locks taken after them. After an error
   inside a savepoint, `rollback_to` makes the transaction usable again with what it held
   before; with no savepoint, an error releases everything at once.

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bytes::Bytes;
 use pscale_txn::wire::Wire;
-use pscale_txn::{Branch, TxnError};
+use pscale_txn::{Branch, Stake, TxnError};
 
 use super::of_part;
 use super::said::{Head, Message, Op, Point, Rows, Tell, both};
@@ -47,9 +47,9 @@ struct State {
     /// Those that are waited for.
     waits: BTreeSet<u64>,
     answers: BTreeMap<u64, (Option<StoreError>, Bytes)>,
-    /// Whether it wrote or locked anything, as far as known: none after something that may have
+    /// What it has to be committed, as far as known: none after something that may have
     /// changed it, until an operation asked for later is answered.
-    holds: Option<bool>,
+    holds: Option<Stake>,
     /// The first operation asked for since.
     since: u64,
     branch: Option<Branch>,
@@ -143,7 +143,7 @@ impl Remote {
                 next: 1,
                 waits: BTreeSet::new(),
                 answers: BTreeMap::new(),
-                holds: Some(false),
+                holds: Some(Stake::Nothing),
                 since: 1,
                 branch: None,
                 posted: 0,
@@ -239,17 +239,17 @@ impl Remote {
         T::read(&body).ok_or(GONE)
     }
 
-    /// Whether it wrote or locked anything.
-    pub(crate) async fn holds(self: &Arc<Self>) -> Result<bool, StoreError> {
+    /// What it has to be committed.
+    pub(crate) async fn holds(self: &Arc<Self>) -> Result<Stake, StoreError> {
         let known = {
             let s = self.state();
             (s.holds, s.lost)
         };
         match known {
             // What it had is gone with it, if it had anything.
-            (Some(false), _) => Ok(false),
+            (Some(Stake::Nothing), _) => Ok(Stake::Nothing),
             (_, Some(e)) => Err(e),
-            (Some(true), None) => Ok(true),
+            (Some(has), None) => Ok(has),
             (None, None) => self.ask(Point::default(), Op::Holds).await,
         }
     }

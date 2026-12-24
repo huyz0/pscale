@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+use crate::spec::orders::Ran;
 use crate::spec::{self, Spec};
 
 pub fn dir() -> PathBuf {
@@ -28,8 +29,8 @@ pub fn specs() -> Vec<(String, Spec)> {
     all
 }
 
-/// What a permutation answers that differs: our first other line, and that with what leads there.
-fn difference(ours: &[String], theirs: &[String]) -> Option<(String, String)> {
+/// Where a permutation answers otherwise: the first other lines, with what leads there.
+fn difference(ours: &[String], theirs: &[String]) -> Option<String> {
     let at = (0..ours.len().max(theirs.len())).find(|i| ours.get(*i) != theirs.get(*i))?;
     let mut out = String::new();
     for l in &theirs[..at.min(theirs.len())] {
@@ -40,44 +41,37 @@ fn difference(ours: &[String], theirs: &[String]) -> Option<(String, String)> {
             let _ = writeln!(out, "  {who:6} {l}");
         }
     }
-    Some((ours.get(at).cloned().unwrap_or_default(), out))
+    Some(out)
 }
 
-/// What a server may refuse that Postgres does not.
-pub struct Refused {
-    /// The error says so.
-    pub says: &'static str,
-    /// The specs that meet it, and how many of their permutations do.
+/// The permutations that a server may answer otherwise than Postgres.
+pub struct Excused {
+    /// The specs that have some, and how many.
     pub by: &'static [(&'static str, usize)],
+    /// What is wrong with such an answer of the server at this address.
+    pub check: fn(&str, &Spec, &Ran<'_>) -> Result<(), String>,
 }
 
-/// Compares the runs permutation by permutation: how many meet `refused` first where they differ,
-/// and what else does.
-fn compare(ours: &[String], theirs: &[String], refused: Option<&Refused>) -> (usize, String) {
-    let (mut met, mut wrong) = (0, String::new());
+/// Compares the runs permutation by permutation: which differ, and how.
+fn compare(ours: &[String], theirs: &[String]) -> (Vec<(usize, String)>, String) {
     let mut theirs = spec::permutations(theirs);
-    for p in spec::permutations(ours) {
-        let Some((first, all)) = difference(p, theirs.next().unwrap_or_default()) else {
-            continue;
-        };
-        let excused = first.trim_start().starts_with("error")
-            && refused.is_some_and(|r| first.contains(r.says));
-        if excused {
-            met += 1;
-        } else {
-            wrong += &all;
-        }
-    }
-    if theirs.next().is_some() {
-        wrong += "a permutation did not run\n";
-    }
-    (met, wrong)
+    let ours = spec::permutations(ours).enumerate();
+    let differ = ours
+        .filter_map(|(i, p)| Some((i, difference(p, theirs.next().unwrap_or_default())?)))
+        .collect();
+    let all_ran = theirs.next().is_none();
+    let wrong = if all_ran {
+        ""
+    } else {
+        "a permutation did not run\n"
+    };
+    (differ, wrong.into())
 }
 
 /// Runs every spec, a few at a time, each against a server that `start` makes for it, and fails if
-/// a permutation answers otherwise than recorded, but for those that `refused` counts.
+/// a permutation answers otherwise than recorded, but for those that `excused` counts and checks.
 pub fn all_answer_as_recorded<S>(
-    refused: Option<&Refused>,
+    excused: Option<&Excused>,
     start: impl Fn() -> (String, S) + Sync,
 ) {
     let mut wrong = String::new();
@@ -87,12 +81,32 @@ pub fn all_answer_as_recorded<S>(
             let text = text.unwrap_or_else(|_| panic!("{name} was never recorded"));
             let theirs: Vec<String> = text.lines().map(String::from).collect();
             let (addr, _server) = start();
-            let ours = spec::run(&addr, spec, Some(&theirs));
-            let (met, mut wrong) = compare(&ours, &theirs, refused);
-            let row = refused.and_then(|r| r.by.iter().find(|(n, _)| n == name));
-            let counted = row.map_or(0, |(_, n)| *n);
-            if met != counted {
-                let _ = writeln!(wrong, "  refused in {met} permutations, not {counted}");
+            let (ours, left) = match excused {
+                None => (spec::run(&addr, spec, Some(&theirs)), Vec::new()),
+                Some(_) => spec::run_and(&addr, spec, Some(&theirs), spec::orders::left),
+            };
+            let (differ, mut wrong) = compare(&ours, &theirs);
+            let excuse = excused.and_then(|e| {
+                let row = e.by.iter().find(|(n, _)| n == name)?;
+                Some((e.check, row.1))
+            });
+            let counted = excuse.map_or(0, |(_, n)| n);
+            if differ.len() != counted {
+                let n = differ.len();
+                let _ = writeln!(wrong, "  {n} permutations differ, not {counted}");
+            }
+            for (i, how) in differ {
+                let lines = spec::permutations(&ours).nth(i).unwrap();
+                let ran = Ran {
+                    which: i,
+                    lines,
+                    rows: left.get(i).map_or(&[], |rows| &rows[..]),
+                };
+                match excuse.map(|(check, _)| check(&addr, spec, &ran)) {
+                    None => wrong += &how,
+                    Some(Err(e)) => wrong += &format!("{how}{e}\n"),
+                    Some(Ok(())) => {}
+                }
             }
             (name.clone(), wrong)
         };

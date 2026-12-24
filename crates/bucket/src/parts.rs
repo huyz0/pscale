@@ -253,6 +253,11 @@ impl Parts {
             .find_map(|p| p.first_delete_from(key, ts))
     }
 
+    /// Whether a key of the range has a version in memory newer than `ts`.
+    pub fn changed(&self, start: Bound<&[u8]>, end: Bound<&[u8]>, ts: Timestamp) -> bool {
+        self.newest_first().any(|p| p.changed(start, end, ts))
+    }
+
     fn oldest_first(&self) -> impl Iterator<Item = &Memtable> {
         let frozen = self.frozen.iter().map(|f| &f.table);
         frozen.chain(std::iter::once(&self.active))

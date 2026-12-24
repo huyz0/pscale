@@ -5,7 +5,7 @@
 use pscale_clock::{Hlc, Timestamp};
 
 use super::{Base, Engine, Memory, Now};
-use crate::{Isolation, TxnError, TxnId};
+use crate::{TxnError, TxnId};
 
 impl Engine {
     /// Gives `id` the snapshot `ts` for its reads of database `db`, taken where the transaction
@@ -21,7 +21,7 @@ impl Engine {
     ) -> Result<Memory<()>, TxnError> {
         let opts = self.active(id)?.opts;
         self.reached(db);
-        if opts.isolation == Isolation::Serializable {
+        if self.is_ssi(id) {
             return Err(self.fail(id, TxnError::SerializableAcrossGroups));
         }
         // Three times the largest error a serving node may have, 80% of `max_offset`.

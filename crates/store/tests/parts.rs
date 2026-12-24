@@ -15,7 +15,7 @@ use common::run;
 use pscale_raft::NodeId;
 use pscale_store::{At, Ended, Limits, StoreError, Txn};
 use pscale_txlog::GroupId;
-use pscale_txn::Isolation::{ReadCommitted, RepeatableRead, Serializable};
+use pscale_txn::Isolation::{ReadCommitted, RepeatableRead};
 use pscale_txn::{Current, Insert, LockMode, TxnError, View};
 use spanning::{apart, begin, begin_with, key};
 
@@ -144,20 +144,6 @@ fn a_part_that_comes_late_is_inside_the_savepoints() {
         let zero = Some(b"0".to_vec());
         let now = seen(&mut w, leaders[0], 3).await;
         assert_eq!(now, [zero.clone(), zero, None]);
-    });
-}
-
-#[test]
-fn a_serializable_transaction_stays_in_its_group() {
-    run(async {
-        let (mut w, leaders) = apart(3);
-        let t = begin(&w, leaders[0], Serializable);
-        write(&mut w, &t, &[1], b"1").await;
-        let e = t.at(2).await.err();
-        assert_eq!(e, Some(TxnError::SerializableAcrossGroups.into()));
-        // That failed the statement, as any error does.
-        assert_eq!(w.until(t.commit()).await, Ok(Ended::RolledBack));
-        assert_eq!(t.at(2).await.err(), Some(TxnError::NoSuchTxn.into()));
     });
 }
 

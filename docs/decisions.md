@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -90,6 +90,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-76 | **Table sizes come from storage, when asked:** the memtable's marks and the files' block index tell about how many keys a range has, so there is no `ANALYZE` to wait for. An index scan that finds itself broad reads the table instead; joins are ordered by size |
 | OQ-77 | **Neighbours are scanned, not looked up:** where an index range gives a stretch of rising or falling keys that lie close together in the table, one scan of the table from the first to the last reads their rows, in the index's order |
 | OQ-78 | **Commits reach a search index through a tap on the memtable,** taken when a search or a fold needs the index, so commits wait for nothing and restarts need no log reading of their own. Only the leader has open indexes; one that misses a fold is rebuilt |
+| OQ-79 | **SERIALIZABLE in a spread database** is the snapshot of REPEATABLE READ, checked at `COMMIT`: each group a writing transaction read in prepares, if what was read there is still the newest, and until the outcome no other SERIALIZABLE transaction commits a write of it |
 
 ## Detail
 
@@ -135,7 +136,7 @@ bucket after losing it. **Decided:** ownership belongs to the *txlog group*.
      can acknowledge nothing more for `b`.
   3. X folds `b` up to the close record. `applied_lsn` now covers every commit X acknowledged.
   4. The manifest is CAS'd to `{owner_group: Y, epoch: e+1, ts_floor}`.
-  5. Y commits `bucket_open(b, e+1)`, sets its timestamp-cache floor for `b` to `ts_floor`
+  5. Y commits `bucket_open(b, e+1)`, moves its clock to at least `ts_floor`
      (so it never commits a write below a read X already served, which would break REPEATABLE
      READ and SSI: CockroachDB's timestamp-cache rule on lease transfer; nor at or below a
      commit X acknowledged, which would let a snapshot see Y's later write without X's earlier
@@ -446,7 +447,7 @@ timestamp ordering with a timestamp cache and read refresh (CockroachDB's approa
 serializable transaction; it is serializable but aborts in different situations than Postgres's
 SSI. A database moving from one group to several switches at a quiesce point.
 Documented as a known difference, never as a downgrade. Details in
-[design/acid.md](design/acid.md) §4.
+[design/acid.md](design/acid.md) §4. OQ-79 made it concrete: no timestamp cache.
 
 **Reopen if:** an ORM's or driver's test suite depends on Postgres's exact SSI abort pattern
 across what pscale splits into groups.
@@ -526,8 +527,8 @@ upgrades (when version mismatches are expected).
 **Decision:** only explicit `READ ONLY` transactions and autocommit `SELECT`s that the planner
 proves free of writes and locks go to the zone replica in the client's AZ; everything else,
 including every serializable transaction, goes to the leader. Replica reads are **linearizable by
-default** using ReadIndex(t): the leader, under a valid lease, raises its HLC and timestamp-cache
-floor to the read timestamp before returning its commit index, so no later commit lands below the
+default** using ReadIndex(t): the leader, under a valid lease, raises its clock
+to the read timestamp before returning its commit index, so no later commit lands below the
 read; a replica waits at most 50 ms (a setting) to catch up, then redirects. Opt-in modes:
 read-your-writes by commit timestamp, and bounded staleness from closed timestamps, which are
 never closed past an unresolved 2PC prepare. Replicas report their oldest snapshot for the GC
@@ -2455,8 +2456,8 @@ do the same or better. Design: [design/search.md](design/search.md). Research:
 - **Two text surfaces.** `USING gin` on `tsvector` returns what Postgres returns, rechecked on the row.
   `USING bm25` adds ranked top k with phrases. Both use pscale's port of Postgres's text parser.
 - **SERIALIZABLE** locks the terms and term ranges a GIN search reads (the whole index if the query has
-  no required term), and the whole index for a ranked search; a database spread over groups uses the
-  timestamp cache for the same (OQ-16).
+  no required term), and the whole index for a ranked search; a database spread over groups
+  remembers the same (OQ-79).
 - **When:** v1.x, milestone M10, after M6. Revised 2026-12-22 (asked by Huy): its storage part starts now, because it
   is a new crate no other work touches; the parts that change commits and SQL keep their place in the order.
 
@@ -2610,7 +2611,8 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   database needs a bounded clock (OQ-61), so uncertainty windows and `commit_wait = off` are not built.
 - **Timestamps grow per key, no longer along a group's log:** an outcome can land below commits
   already applied, or frozen (this amends OQ-58). The key's lock keeps its own versions in order.
-- **One group touched:** today's one-phase commit. A group only read from is no participant.
+- **One group touched:** today's one-phase commit. A group only read from is no participant, but at
+  SERIALIZABLE (OQ-79).
 - **The protocol lives in `pscale-txn`,** in the replica, not in `pscale-exec`: a new leader finishes
   transactions no statement of its own began. `pscale-exec` keeps running the statements.
 
@@ -3834,3 +3836,61 @@ the commits, when, and what happens after a restart, a new leader or a failed se
 
 **Reopen if:** more than one fold in 10,000 leaves an index behind, or a rebuild after one takes over ten minutes: then catch up from the fold's SSTs. Or the first
 search after a change of leader takes over a second at the default `storage.fold_bytes`: then a follower keeps indexes open.
+
+### OQ-79: SERIALIZABLE in a spread database
+
+**Question.** OQ-16 decided for an order by commit timestamps, "with a timestamp cache and read refresh", as CockroachDB has. What
+does that come to on OQ-65's protocol, and what must outlive a leader?
+
+**Decision**
+- **A transaction is to run as if at once at its commit timestamp C,** or at its snapshot S if it wrote and locked nothing. Reads are those of
+  REPEATABLE READ at S. So one that wrote and locked nothing needs no more: it is never refused for a conflict, logs nothing, and what it reads is not even remembered if
+  it is `READ ONLY`. One that wrote may commit if nobody else's commit lies in (S, C] on anything it read.
+- **What was read is remembered** by the group's leader as keys and ranges, as SSI does: a row by its key, whether it is there or not, and the whole
+  range of a scan, so new rows count. The key of an `INSERT` counts as read, found taken or free; its write stands for one found free until a savepoint takes that back. If the key was
+  changed after S, the `INSERT` is refused with `40001` and not `23505`; so is any other answer that would come from a version newer than S, but
+  for those of definitions: they read the newest rows, as in Postgres, so `CREATE UNIQUE INDEX` may meet a later row and say `23505`. Ranges are joined
+  while the transaction is open once a group's take more than 64 KiB, which may refuse more and never less; the memory is charged from the first read.
+- **Every group where it read prepares,** also one where it wrote nothing. The group refuses with `40001` if a newer version than S lies
+  in what was read. A group only read in counts toward the 64 groups of a transaction.
+- **What a prepared transaction read is held until its outcome.** No other SERIALIZABLE transaction commits or prepares a write of it before then.
+  C is not known earlier, and could be above that write's timestamp. After the outcome the group's clock is past C, and every later commit is
+  above it. The same goes before the prepare: the clock follows every snapshot served (OQ-65). So **no timestamp cache is needed.**
+- **Who is in the way of another** has a commit in the log or a prepare in doubt that writes what the other read, or holds what the other writes.
+  The other waits for the outcome and looks again, if it is prepared nowhere yet, if its snapshot is the older (at equal ones, if its deciding part has the lower name), or if the one in the way runs
+  at a lower level. Else it gets `40001`. Prepared ones wait only for younger ones, so no wait goes round, and of two in each other's way one commits.
+  A wait ends with `40001` after `participant_timeout`. There are two at most: one before the deciding group prepares, also of a transaction
+  of one group, then one for the other groups.
+  A writer that waits holds nothing back: where many SERIALIZABLE transactions over several groups read one row all the time and write elsewhere,
+  one that updates this row may be refused again and again. At a lower level it is not.
+- **A leader lost before the prepare** fails the transaction with `40001`, one that only read there too: what it read is known nowhere else.
+- **The prepare's record has the snapshot and what was read,** the snapshot also where nothing was read: it tells the level, and who waits for
+  whom. The next leader holds the reads again before it serves. If only the leader's memory did, a
+  leader lost between prepare and outcome would let a write slip below C (`LogsReads` in the model).
+- **All in one group:** the same look at `COMMIT`, then one record as today. No hold: C is taken at once.
+- **SSI's budget and its `53200`** stay as they are for databases in one group.
+- **Only SERIALIZABLE transactions see each other,** as in Postgres: a write at READ COMMITTED or REPEATABLE READ is not refused for what a SERIALIZABLE
+  one read. A newer version counts whoever wrote it, since versions do not say at which level that was: this refuses more than need be, where levels mix.
+- **SSI and this do not meet in one database:** all SERIALIZABLE transactions of a spread database use this one, those in one group too.
+
+**Evidence**
+- `model/SerialPrepare.tla`: every committed transaction read what was the newest at C, in all 276,000 states of two transactions over two groups
+  with a leader lost at any moment, and 4.1 million of three transactions. While one asks somebody can go on, and not all fail. Each of the eight rules is needed `[code]`.
+- CockroachDB refreshes reads up to the commit timestamp, and keeps a cache of the timestamps read at each range's leaseholder; a new one begins with
+  the lease's start as the low mark `[mem]`. Here writers cannot get below a read for the reason above, except between prepare and outcome.
+
+**What a client sees.** Postgres refuses only dangerous structures: two conflicts in a row, of which the last commits first. Here one conflict
+is enough, if the reader wrote as well: more `40001` under contention, never a wrong answer, and none for a conflict of who only reads, which Postgres may refuse. Which one of two fails can differ too (FR-X1, FR-X2). While an
+outcome is not known, as its deciding group has no leader, those who write what was read there wait or are refused until it is.
+
+**Not chosen**
+- *Refusing at once whoever meets one in doubt:* two that write what the other read each prepare at home first, and each is then refused by the other's
+  prepare. Clients that try again in step would go on so.
+- *SSI over groups:* the graph of conflicts would have to be asked of every group at each commit, and be rebuilt after a leader is lost.
+- *A timestamp cache:* what it keeps apart is kept apart already, and its loss with a leader needs a rule of its own.
+- *Shared locks on what is read,* from the read on: readers would block writers, which no Postgres application expects.
+- *A hold in memory only,* with a promise up to some timestamp that a next leader must respect: no append in groups only read. The commit timestamp
+  can be above any such bound after a failover, so a second round would be needed. To be looked at if that append shows.
+
+**Reopen if:** a workload that Postgres's SSI runs with under 1% of `40001` has over 5% here; or the append in groups that are only read is over a
+fifth of a transaction's latency; or the update of a row that 8 clients read all the time takes over a second at SERIALIZABLE (AC-67).

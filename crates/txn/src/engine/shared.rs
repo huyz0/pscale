@@ -29,10 +29,10 @@ pub struct Count {
 }
 
 impl Engine {
-    /// Whether reads of `id` leave no trace: it is open, and SSI does not track it. Then
+    /// Whether reads of `id` leave no trace: it is open, and nothing notes what it reads. Then
     /// [`Engine::note_scan`] has nothing to do either.
     pub fn is_untracked(&self, id: TxnId) -> bool {
-        self.is_active(id) && !self.is_serializable(id)
+        self.is_active(id) && !self.is_ssi(id) && !self.remembers(id)
     }
 
     /// [`Engine::version_at`], which SSI never tracks.

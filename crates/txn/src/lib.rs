@@ -12,6 +12,7 @@ mod engine;
 mod error;
 mod keys;
 mod lock;
+mod reads;
 mod record;
 mod replica;
 mod ssi;
@@ -24,11 +25,13 @@ use pscale_clock::Timestamp;
 
 pub use engine::{
     Base, Chain, Commit, Count, Current, Engine, Insert, Known, LatestReader, Layout, Memory,
-    RowLock, RowOp, RowOps, RowsStop, SPREAD, Settings, Standing, TxnParts, View, fits, is_spread,
+    RowLock, RowOp, RowOps, RowsStop, SPREAD, Settings, Stake, Standing, TxnParts, View, fits,
+    is_spread,
 };
 pub use error::TxnError;
 pub use lock::{LockMode, WaitPolicy};
-pub use record::{Branch, MAX_GROUPS, MovedRow, Outcome, Prepare, RecordError};
+pub use reads::{MAX_READ_BYTES, Reads};
+pub use record::{Branch, MAX_GROUPS, MovedRow, Outcome, Prepare, RecordError, Serial};
 pub use replica::{Message, Place, Probe, Replica, ReplicaHost, Say, Seek, Seeker, TxnName, Way};
 
 /// A transaction's id on its leader.

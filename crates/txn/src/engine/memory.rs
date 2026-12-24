@@ -6,15 +6,16 @@ use crate::txn::Txn;
 use crate::{TxnError, TxnId};
 
 impl Engine {
-    /// Brings the total of buffered bytes up to what `id` holds now, which it returns.
+    /// Brings the total of buffered bytes up to what `id` holds now; returns those of its writes and locks.
     pub(super) fn recharge(&mut self, id: TxnId) -> usize {
         let Some(txn) = self.txns.get_mut(&id) else {
             return 0;
         };
-        let now = txn.writes.bytes() + txn.lock_bytes;
+        let own = txn.writes.bytes() + txn.lock_bytes;
+        let now = own + txn.reads.as_ref().map_or(0, |r| r.memory());
         self.buffered = self.buffered - txn.charged + now;
         txn.charged = now;
-        now
+        own
     }
 
     /// Charges what `id` just took, failing it past its own limit or the node's.
@@ -33,7 +34,7 @@ impl Engine {
         Ok(())
     }
 
-    /// Bytes of committed data, moved rows, and every transaction's writes and locks.
+    /// Bytes of committed data, moved rows, and every transaction's writes, locks and reads remembered.
     pub fn memory_bytes(&self) -> usize {
         self.data.bytes() + self.moved_bytes() + self.buffered
     }

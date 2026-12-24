@@ -9,12 +9,11 @@ use pscale_clock::Timestamp;
 use pscale_txn::{Current, Engine, Insert, Known, LockMode, Memory, Step, TxnError, TxnId, View};
 use tokio::runtime::{Handle, RuntimeFlavor};
 
-use crate::carry::Others;
 use crate::chunk::fill;
 use crate::merge::is_known;
 use crate::part::{Across, Tell};
 use crate::pin::Pin;
-use crate::store::{Committing, Store};
+use crate::store::Store;
 use crate::wait::Waits;
 use crate::waiter::Waiter;
 use crate::{Chunk, StoreError};
@@ -69,13 +68,13 @@ pub struct Txn {
     id: TxnId,
     pub(crate) waiter: Arc<Waiter>,
     limits: Mutex<Limits>,
-    /// SSI tracks its reads, so each needs the store alone.
+    /// Its reads are noted, so each needs the store alone.
     pub(crate) tracked: bool,
     open: AtomicBool,
     /// Its parts in other groups, if its database is spread.
     pub(crate) across: Option<Arc<Across>>,
     /// The store has nothing of it left.
-    forgotten: AtomicBool,
+    pub(crate) forgotten: AtomicBool,
 }
 
 /// Runs `f`, which blocks the thread (a disk write, a long scan), letting the runtime move its
@@ -112,7 +111,7 @@ impl Txn {
         self.id
     }
 
-    /// [`Store::shared`] for this transaction, `None` at once if SSI tracks it.
+    /// [`Store::shared`] for this transaction, `None` at once if its reads are noted.
     pub(crate) fn beside<R>(&self, f: impl FnOnce(&Engine, TxnId) -> Option<R>) -> Option<R> {
         if self.tracked {
             return None;
@@ -417,41 +416,6 @@ impl Txn {
     /// Takes what is left to end; false if that was done before.
     pub(crate) fn closes(&self) -> bool {
         self.open.swap(false, Ordering::Relaxed)
-    }
-
-    /// `COMMIT` here, with the parts of other groups if there are any. The engine ends the
-    /// transaction, whatever the answer.
-    ///
-    /// Two may change the catalog's version row at once; the later commit waits for the outcome of the
-    /// earlier, if that is not known yet. Another may be in doubt by the time that one is not, so whether
-    /// to wait is asked in the same hold of the lock that commits.
-    pub(crate) async fn commit_here(
-        &self,
-        mut others: Option<Others>,
-    ) -> Result<Ended, StoreError> {
-        if !self.is_open() {
-            return Err(StoreError::Txn(TxnError::NoSuchTxn));
-        }
-        let first = loop {
-            let r = self.store.commit(self.id, &self.waiter, &mut others);
-            if let Some(first) = r.transpose() {
-                break first;
-            }
-            self.wait(Waits::Commit, |e, id| Ok(e.wait_out_doubt(id)))
-                .await?;
-        };
-        self.closes();
-        let mut now = first?;
-        loop {
-            match now {
-                Committing::Done(r) => {
-                    self.forgotten.store(true, Ordering::Relaxed);
-                    return r;
-                }
-                Committing::Wait => self.waiter.woken().await,
-            }
-            now = self.store.outcome(&self.waiter);
-        }
     }
 
     /// `ROLLBACK`. Whatever is asked of it afterwards fails.

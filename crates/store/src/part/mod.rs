@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use pscale_txlog::GroupId;
 use pscale_txn::wire::Wire;
 use pscale_txn::{
-    BeginOptions, Branch, Isolation, LockMode, RowOp, RowOps, TxnError, TxnName, View,
+    BeginOptions, Branch, Isolation, LockMode, RowOp, RowOps, Stake, TxnError, TxnName, View,
 };
 
 pub use at::At;
@@ -94,7 +94,7 @@ impl Part {
         }
     }
 
-    async fn holds(&self) -> Result<bool, StoreError> {
+    async fn holds(&self) -> Result<Stake, StoreError> {
         let r = match self {
             Part::Here(p) => p.holds(),
             Part::There(p) => p.holds().await,
@@ -224,9 +224,6 @@ impl Across {
     }
 
     async fn begin(&self, store: &Store, group: GroupId) -> Result<Part, StoreError> {
-        if self.isolation == Isolation::Serializable {
-            return Err(TxnError::SerializableAcrossGroups.into());
-        }
         let gone = StoreError::Txn(TxnError::NoSuchTxn);
         // It did nothing in the group yet, so nothing is lost by waiting for one that serves it.
         let way = store.way_to(group).await.ok_or(gone)?;
@@ -301,26 +298,32 @@ impl Txn {
             e => Err(e),
         };
         let home = match self.store.takes_part(&across.home) {
-            Ok(holds) => holds,
+            Ok(has) => has,
             Err(e) => return Some(failed(e)),
         };
-        let mut takers = Vec::new();
+        let (mut takers, mut only_read) = (Vec::new(), Vec::new());
         for p in parts {
             match p.holds().await {
-                Ok(true) => takers.push(p),
-                Ok(false) => {}
+                Ok(Stake::Writes) => takers.push(p),
+                Ok(Stake::Reads) => only_read.push(p),
+                Ok(Stake::Nothing) => {}
                 Err(e) => return Some(failed(e)),
             }
         }
-        if takers.is_empty() {
+        if takers.is_empty() && (home != Stake::Writes || only_read.is_empty()) {
             return None;
         }
-        // The first decides: the home group if it is one of them, for the least on the way.
-        let first = if home { None } else { Some(takers.remove(0)) };
+        // One of those that wrote decides: the home group if it did, for the least on the way.
+        let first = (home != Stake::Writes).then(|| takers.remove(0));
+        // What was read has to be as it was, at SERIALIZABLE.
+        takers.append(&mut only_read);
         let others: Option<Vec<_>> = takers.iter().map(Part::branch).collect();
-        let Some(others) = others else {
+        let Some(mut others) = others else {
             return Some(Err(StoreError::Txn(TxnError::NoSuchTxn)));
         };
+        if home == Stake::Reads {
+            others.push((across.home, 0));
+        }
         // The home group is ended by a rollback if it takes no part.
         let ended = match first {
             None => {

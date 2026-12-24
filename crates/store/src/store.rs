@@ -339,7 +339,9 @@ impl Store {
         self.keep_time(s);
         let r = &mut s.groups[self.at].replica;
         self.all.clock.tell(r);
-        if r.engine().is_some_and(|e| e.meets_doubt(id)) {
+        if r.engine()
+            .is_some_and(|e| e.meets_doubt(id, others.is_some()))
+        {
             return Ok(None);
         }
         let mut held = Vec::new();

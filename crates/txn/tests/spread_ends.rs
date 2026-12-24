@@ -7,7 +7,7 @@ mod three;
 use std::time::Duration;
 
 use groups::*;
-use pscale_txn::{Branch, LockMode, Message, Say, WaitPolicy};
+use pscale_txn::{Branch, LockMode, Message, Say, Stake, WaitPolicy};
 use three::*;
 
 /// The database of every key.
@@ -200,10 +200,10 @@ fn failed_and_undone_parts_end_as_in_postgres() {
     let e = r.engine().unwrap();
     let sp = e.savepoint(id).unwrap();
     e.write(id, &key(1), Some(&[7]), false).unwrap();
-    assert_eq!(s.rep(1).takes_part(&b), Ok(true));
+    assert_eq!(s.rep(1).takes_part(&b), Ok(Stake::Writes));
     s.rep(1).engine().unwrap().rollback_to(id, sp).unwrap();
-    assert_eq!(s.rep(1).takes_part(&b), Ok(false));
-    assert_eq!(s.rep(0).takes_part(&a), Ok(true));
+    assert_eq!(s.rep(1).takes_part(&b), Ok(Stake::Nothing));
+    assert_eq!(s.rep(0).takes_part(&a), Ok(Stake::Writes));
     // Then one group is left: one record.
     assert_eq!(s.commit(0, &[a]), Ok(true));
     s.until(|s| s.end(a).is_some());

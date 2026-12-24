@@ -79,7 +79,8 @@ Clients also need the same user and password on every node.
 - **A spread database** (`CREATE DATABASE d WITH spread = true`) is one whose tables may lie in several groups;
   whether it is cannot be changed. `CREATE TABLE t (...) WITH (pscale.group = 2)` puts a table with its indexes in
   a group for good; one that names none lies with the catalog, in the database's anchor. A transaction may use
-  tables of several groups, but not at SERIALIZABLE, which is refused with `0A000`. Its transactions are ordered by the nodes' clocks, so it takes writes only where
+  tables of several groups, at every level. At SERIALIZABLE one that wrote gets `40001` if anything it read has changed by
+  its `COMMIT`, where Postgres refuses only some of these (decision OQ-79). Its transactions are ordered by the nodes' clocks, so it takes writes only where
   `--clock-error` says how wrong the machine's clock may be, in microseconds, and a commit takes twice that
   longer. The cluster file's line `max_offset US` bounds how far clocks may be apart (10,000 without it); a node whose
   error may be over 80% of it does not start. **What `--clock-error` says must be true,** or a transaction may miss

@@ -25,7 +25,7 @@ use dsg::{Graph, Observed};
 use pscale_raft::NodeId;
 use pscale_sim::Entropy;
 use pscale_store::{Ended, Limits, Store, StoreError, Txn};
-use pscale_txn::Isolation::{self, ReadCommitted, RepeatableRead};
+use pscale_txn::Isolation::{self, ReadCommitted, RepeatableRead, Serializable};
 use pscale_txn::{Current, LockMode, RowOp, RowOps, View};
 use spanning::{DB, ERROR, key, start_with};
 
@@ -159,6 +159,14 @@ async fn session(home: Store, n: u64, iso: Isolation, mut r: Entropy, h: Shared)
             );
             return t.commit().await;
         }
+        if iso == Serializable {
+            // What it only reads has a say in its commit too.
+            for _ in 0..r.below(3) {
+                let a = r.below(u64::from(ACCOUNTS)) as u8;
+                let v = read(&t, t.view()?, a).await?;
+                seen.reads.push((a, Some(v.id)));
+            }
+        }
         let mut left = 0;
         let some = 2 + r.below(2) as u8;
         let first = r.below(u64::from(ACCOUNTS)) as u8;
@@ -275,8 +283,10 @@ async fn check(home: &Store, iso: Isolation, h: &History) {
     }
     let g = Graph::build(&done, &order);
     assert_eq!(g.g1(), None);
-    if iso == RepeatableRead {
-        assert_eq!(g.g_single(), None);
+    match iso {
+        RepeatableRead => assert_eq!(g.g_single(), None),
+        Serializable => assert_eq!(g.any_cycle(), None),
+        ReadCommitted => {}
     }
 }
 
@@ -309,7 +319,7 @@ fn home(w: &World) -> Option<NodeId> {
 
 async fn bank(seed: u64, for_ms: u64) -> (u64, u64, u64) {
     let mut r = Entropy::new(seed);
-    let iso = [ReadCommitted, RepeatableRead][(seed % 2) as usize];
+    let iso = [ReadCommitted, RepeatableRead, Serializable][(seed % 3) as usize];
     let mut w = World::new(seed, 3, GROUPS);
     w.settings.clock_error = Some(ERROR);
     w.settings.txn.snapshot_keep = Duration::from_secs(60);
@@ -402,7 +412,7 @@ fn sweep(seeds: std::ops::Range<u64>) {
 
 #[test]
 fn transfers_are_whole_whatever_happens_to_the_nodes() {
-    sweep(0..20);
+    sweep(0..30);
 }
 
 /// `SEEDS=a..b`.

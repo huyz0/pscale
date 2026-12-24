@@ -6,6 +6,10 @@ use std::time::Duration;
 
 use super::client::Client;
 
+#[path = "spec/orders.rs"]
+#[allow(dead_code)]
+pub mod orders;
+
 #[derive(Default, Debug)]
 struct Session {
     name: String,
@@ -181,72 +185,100 @@ impl Due<'_> {
 
 /// Runs the permutations of `spec` one after another; `theirs` is the recording to follow.
 pub fn run(addr: &str, spec: &Spec, theirs: Option<&[String]>) -> Vec<String> {
-    let login = || Client::login(addr, &[("database", "o"), ("TimeZone", "UTC")]).unwrap();
-    let mut due = Due {
-        lines: None,
-        from: 0,
-        out: Vec::new(),
-    };
-    let mut admin = login();
-    let quiet = |due: &mut Due<'_>, c: &mut Client, sql: &str| {
-        let bad = |l: &String| l.starts_with("error");
-        c.query(sql)
-            .into_iter()
-            .filter(bad)
-            .for_each(|l| due.say(format!("  {l}")));
-    };
+    run_and(addr, spec, theirs, |_| Vec::new()).0
+}
+
+/// The same, and what `then` finds after the steps of each.
+pub fn run_and(
+    addr: &str,
+    spec: &Spec,
+    theirs: Option<&[String]>,
+    then: impl Fn(&mut Client) -> Vec<String>,
+) -> (Vec<String>, Vec<Vec<String>>) {
     let mut recorded = theirs.map(permutations);
-    for p in &spec.permutations {
-        due.lines = recorded.as_mut().map(|r| r.next().unwrap_or_default());
-        due.from = due.out.len();
-        due.say(format!("permutation {}", p.join(" ")));
-        for sql in &spec.setup {
-            quiet(&mut due, &mut admin, sql);
+    let mut admin = login(addr);
+    let (mut out, mut found) = (Vec::new(), Vec::new());
+    for steps in &spec.permutations {
+        let mut due = Due {
+            lines: recorded.as_mut().map(|r| r.next().unwrap_or_default()),
+            from: out.len(),
+            out,
+        };
+        found.push(run_steps(addr, spec, steps, &mut admin, &mut due, &then));
+        out = due.out;
+    }
+    (out, found)
+}
+
+fn login(addr: &str) -> Client {
+    Client::login(addr, &[("database", "o"), ("TimeZone", "UTC")]).unwrap()
+}
+
+/// What `sql` fails with, if it does.
+fn quiet(due: &mut Due<'_>, c: &mut Client, sql: &str) {
+    let lines = c.query(sql).into_iter();
+    lines
+        .filter(|l| l.starts_with("error"))
+        .for_each(|l| due.say(format!("  {l}")));
+}
+
+/// Runs one permutation, `steps`, and answers what `then` finds once they are over.
+fn run_steps(
+    addr: &str,
+    spec: &Spec,
+    steps: &[String],
+    admin: &mut Client,
+    due: &mut Due<'_>,
+    then: impl Fn(&mut Client) -> Vec<String>,
+) -> Vec<String> {
+    due.say(format!("permutation {}", steps.join(" ")));
+    for sql in &spec.setup {
+        quiet(due, admin, sql);
+    }
+    let mut all: BTreeMap<&str, Client> = BTreeMap::new();
+    for s in &spec.sessions {
+        let mut c = login(addr);
+        for sql in &s.setup {
+            quiet(due, &mut c, sql);
         }
-        let mut all: BTreeMap<&str, Client> = BTreeMap::new();
-        for s in &spec.sessions {
-            let mut c = login();
-            for sql in &s.setup {
-                quiet(&mut due, &mut c, sql);
-            }
-            all.insert(&s.name, c);
-        }
-        let mut waiting: Vec<(&str, &str)> = Vec::new();
-        for name in p {
-            let (s, sql) = spec.step(name);
-            if let Some(i) = waiting.iter().position(|(who, _)| *who == s.name) {
-                let (who, step) = waiting.remove(i);
-                due.answer(all.get_mut(who).unwrap(), step);
-            }
-            due.say(format!("step {name}: {sql}"));
-            let c = all.get_mut(&*s.name).unwrap();
-            c.send(b'Q', &[sql.as_bytes(), b"\0"].concat());
-            if due.answers(c, name) {
-                due.answer(c, name);
-            } else {
-                due.say("waits".into());
-                waiting.push((&s.name, name));
-            }
-            settle(&mut due, &mut all, &mut waiting, Some(name));
-        }
-        while !waiting.is_empty() {
-            let (who, step) = waiting.remove(0);
+        all.insert(&s.name, c);
+    }
+    let mut waiting: Vec<(&str, &str)> = Vec::new();
+    for name in steps {
+        let (s, sql) = spec.step(name);
+        if let Some(i) = waiting.iter().position(|(who, _)| *who == s.name) {
+            let (who, step) = waiting.remove(i);
             due.answer(all.get_mut(who).unwrap(), step);
         }
-        for s in &spec.sessions {
-            for sql in &s.teardown {
-                quiet(&mut due, all.get_mut(&*s.name).unwrap(), sql);
-            }
+        due.say(format!("step {name}: {sql}"));
+        let c = all.get_mut(&*s.name).unwrap();
+        c.send(b'Q', &[sql.as_bytes(), b"\0"].concat());
+        if due.answers(c, name) {
+            due.answer(c, name);
+        } else {
+            due.say("waits".into());
+            waiting.push((&s.name, name));
         }
-        // Their transactions are over before the next begins.
-        for c in all.values_mut() {
-            c.query("rollback");
-        }
-        for sql in &spec.teardown {
-            quiet(&mut due, &mut admin, sql);
+        settle(due, &mut all, &mut waiting, Some(name));
+    }
+    while !waiting.is_empty() {
+        let (who, step) = waiting.remove(0);
+        due.answer(all.get_mut(who).unwrap(), step);
+    }
+    let found = then(admin);
+    for s in &spec.sessions {
+        for sql in &s.teardown {
+            quiet(due, all.get_mut(&*s.name).unwrap(), sql);
         }
     }
-    due.out
+    // Their transactions are over before the next begins.
+    for c in all.values_mut() {
+        c.query("rollback");
+    }
+    for sql in &spec.teardown {
+        quiet(due, admin, sql);
+    }
+    found
 }
 
 /// Tells of the steps that no longer wait, but for the one that just began to.

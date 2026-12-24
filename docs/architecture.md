@@ -122,7 +122,7 @@ node runs all of them.
 │ EXECUTOR     pg_query parse, bind, plan (plan cache keyed by database, catalog version,       │
 │              role and RLS state), morsel executor, PL/pgSQL, triggers, distributed fragments, │
 │              the root of a transaction it runs                                      (OQ-27)  │
-│ TXN          timestamp cache, lock table, intents, SSI or timestamp ordering, 2PC    (OQ-65)  │
+│ TXN          lock table, intents, SSI or timestamp ordering (OQ-79), 2PC             (OQ-65)  │
 │ BUCKET       memtable per bucket (one arena per group), MVCC reads, manifest, epoch          │
 │ TXLOG        own Raft core and log engine: lead ~1 group, follow ~5; adaptive group commit    │
 │ ZONE REPLICA apply the log in this AZ, build folds locally, ask the leader for ReadIndex(t)  │
@@ -151,7 +151,7 @@ build N of them in one process (§8.3). A thin `main` wraps it.
 | 1 I/O | `pscale-blob` (object store, S3 or GCS, metered; the only crate that imports `object_store`; also the small SigV4 client for KMS and ACM Private CA, signed through `pscale-crypto`, OQ-42), `pscale-cache` (own RAM + NVMe cache on a `BlockDevice`, OQ-45), `pscale-pager` (memory whose pages are fetched when touched, `userfaultfd`, OQ-72), `pscale-crypto` (key hierarchy, AEAD, MAC, security randomness; the only crate that depends on aws-lc-rs, OQ-42), `pscale-rpc` (messages and channels between nodes over mutual TLS, OQ-69) | 0 |
 | 2 Storage | `pscale-raft` (sans-I/O consensus core: no I/O, clock or threads), `pscale-logstore` (the NVMe log engine on the sim file system; stores records already encrypted), `pscale-sst` (format), `pscale-columnar` (column SSTs, v1.x, OQ-55), `pscale-txlog` (wires the two: transport, group commit, segments), `pscale-bucket` (memtable, MVCC, manifest, epoch); both Raft crates are our own (OQ-10). Planned for volume mode (M9): `pscale-volume` (SST files, holder reads, scrub) and `pscale-registers` (the cell register group) | 0–1 |
 | 3 Log consumers | `pscale-fold` (fold records, SST build, compaction, GC), `pscale-replica` (zone-replica apply and local fold) | 0–2 |
-| 4 Transactions | `pscale-txn` (timestamp cache, lock table, intents, SSI, timestamp ordering, 2PC as participant and coordinator, sans-I/O: messages to other groups go out through the node, OQ-65), `pscale-store` (the async handle over a node's groups: engines and log behind one lock that reads share, messages to the other voters, waits as futures, group commit, replay; OQ-57, OQ-69) | 0–3 |
+| 4 Transactions | `pscale-txn` (lock table, intents, SSI, timestamp ordering, 2PC as participant and coordinator, sans-I/O: messages to other groups go out through the node, OQ-65), `pscale-store` (the async handle over a node's groups: engines and log behind one lock that reads share, messages to the other voters, waits as futures, group commit, replay; OQ-57, OQ-69) | 0–3 |
 | 5 Placement and metadata | `pscale-placement` (gossip, rendezvous, bounded load, leader preferences), `pscale-meta` (directory, meta ranges, project records, cell membership, settings), `pscale-handover` (bucket move: drain, close, fold, CAS with `ts_floor`, open) | 0–4 |
 | 6 SQL | `pscale-catalog`, `pscale-sql` (pg_query binding, binder, planner), `pscale-exec` (executor, distributed fragments), `pscale-search` (vector and text indexes over lucene-rust, v1.x, OQ-64), `pscale-plpgsql` | 0–5 |
 | 7 Front | `pscale-wire` (on pgprox-proto), `pscale-gateway` (sessions, auth), `pscale-relay` (clients at any node: sessions passed on to the node that serves their data, OQ-69) | 0–6 |
@@ -448,7 +448,7 @@ KMS unwrap round (≤ 100 ms p99) and a tail replay (≤ 0.3 s): ≤ 2.9 s.
 ### 8.2 One shared process: containment (OQ-38)
 
 - **Panic strategy:** `panic = "unwind"`. A task's panic ends that task, and its session gets
-  `XX000`. Shared structures (memtable, lock table, timestamp cache) are updated only through
+  `XX000`. Shared structures (memtable, lock table, SSI state) are updated only through
   staged batches committed after success, and locks recover from poisoning; a check enforces it.
 - **Poison record:** the leader validates and decodes a record before proposing it, so a record
   that cannot be decoded never enters the log. A panic while applying a record quarantines its

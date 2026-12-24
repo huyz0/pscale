@@ -4,7 +4,7 @@ mod groups;
 mod three;
 
 use groups::*;
-use pscale_txn::{Branch, Say};
+use pscale_txn::{Branch, Say, Stake};
 use three::*;
 
 /// The database of every key.
@@ -22,7 +22,7 @@ fn a_part_lost_before_the_commit_is_not_an_empty_one() {
     let lost = |lose: fn(&mut Groups, Branch)| {
         let mut s = Groups::new(2);
         let parts = two(&mut s);
-        assert_eq!(s.rep(1).takes_part(&parts[1]), Ok(true));
+        assert_eq!(s.rep(1).takes_part(&parts[1]), Ok(Stake::Writes));
         lose(&mut s, parts[1]);
         // Another transaction may have its id by now.
         let e = s.rep(1).engine().unwrap();
@@ -179,7 +179,7 @@ fn a_message_for_another_group_is_not_answered() {
         }
         let open = s.rep(0).engine().unwrap().standing(&parts[0]);
         assert_eq!(open, pscale_txn::Standing::None, "{say:?}");
-        assert_eq!(s.rep(0).takes_part(&parts[0]), Ok(true), "{say:?}");
+        assert_eq!(s.rep(0).takes_part(&parts[0]), Ok(Stake::Writes), "{say:?}");
     }
 }
 

@@ -17,8 +17,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use nodes::Nodes;
 
-/// SERIALIZABLE is refused over several groups.
-const LEVELS: &[&str] = &["read committed", "repeatable read"];
+const LEVELS: &[&str] = &["read committed", "repeatable read", "serializable"];
 
 fn start() -> (String, Nodes) {
     static N: AtomicU32 = AtomicU32::new(0);
