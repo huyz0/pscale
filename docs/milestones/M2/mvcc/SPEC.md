@@ -85,7 +85,7 @@ provisional and relative.
 SSI at key and range granularity with no summarisation refuses instead of
 degrading to coarser locks as Postgres does; a read-heavy serializable workload may hit the budget
 before M3 adds summarisation. The memtable is a `BTreeMap` of owned keys, not an arena: writes
-allocate per version until an arena replaces it under the same tests.
+allocate per version until an arena replaces it under the same tests. (Since OQ-80 it is a B+tree of our own, still over owned keys.)
 
 ## Tasks
 

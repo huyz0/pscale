@@ -208,11 +208,12 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
         files: &Arc<View>,
         keys: &[&[u8]],
         ts: Timestamp,
+        known: bool,
     ) -> Result<Vec<Option<Found>>, FoldError> {
         let (mut now, mut replaced) = (None, Replaced::default());
         for _ in 0..REPLACEMENTS {
             let files = now.as_ref().unwrap_or(files);
-            match files.get_many(keys, ts).await {
+            match files.get_many(keys, ts, known).await {
                 Err(e) if is_gone(&e) => {
                     now = Some(self.replace(files, ts, &mut replaced).await?);
                 }

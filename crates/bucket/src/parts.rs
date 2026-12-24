@@ -237,6 +237,16 @@ impl Parts {
         self.newest_first().find_map(|p| p.get(key, ts))
     }
 
+    /// [`Parts::get`] of each of `keys`, up to [`TOGETHER`](crate::TOGETHER), all at once.
+    pub fn get_many<'a>(
+        &'a self,
+        keys: &[&[u8]],
+        ts: Timestamp,
+        seen: &mut [Option<VersionRef<'a>>],
+    ) {
+        self.newest_first().for_each(|p| p.get_many(keys, ts, seen));
+    }
+
     /// The newest version of `key` in memory, whatever its timestamp.
     pub fn latest(&self, key: &[u8]) -> Option<VersionRef<'_>> {
         self.newest_first().find_map(|p| p.latest(key))

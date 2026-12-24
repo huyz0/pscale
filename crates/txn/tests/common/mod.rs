@@ -61,8 +61,21 @@ pub const LEVELS: [Isolation; 3] = [
 /// the transaction.
 pub fn shared_read(e: &mut Engine, t: TxnId, k: &[u8]) -> Option<Option<Vec<u8>>> {
     let view = e.view(t).ok()?;
-    let got = e.shared_read(t, view, k)?;
-    Some(got.has().expect(NO_FILES).map(<[u8]>::to_vec))
+    let got = e.shared_read(t, view, k);
+    // Together with others, and twice, it gets the same answer, up to where the caller has enough.
+    let mut together = Vec::new();
+    let all = e.shared_reads(t, view, &[k, b"no such key", k, k], |v| {
+        together.push(v.expect(NO_FILES).map(<[u8]>::to_vec));
+        if together.len() == 3 {
+            return ControlFlow::Break(());
+        }
+        ControlFlow::Continue(())
+    });
+    let alone = got.as_ref().map(|_| ());
+    assert_eq!(all, alone);
+    let got = got?.has().expect(NO_FILES).map(<[u8]>::to_vec);
+    assert_eq!(together, [got.clone(), None, got.clone()]);
+    Some(got)
 }
 
 /// [`shared_read`] for a scan of everything. Own writes made out of key order are put in order

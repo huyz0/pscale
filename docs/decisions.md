@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -91,6 +91,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-77 | **Neighbours are scanned, not looked up:** where an index range gives a stretch of rising or falling keys that lie close together in the table, one scan of the table from the first to the last reads their rows, in the index's order |
 | OQ-78 | **Commits reach a search index through a tap on the memtable,** taken when a search or a fold needs the index, so commits wait for nothing and restarts need no log reading of their own. Only the leader has open indexes; one that misses a fold is rebuilt |
 | OQ-79 | **SERIALIZABLE in a spread database** is the snapshot of REPEATABLE READ, checked at `COMMIT`: each group a writing transaction read in prepares, if what was read there is still the newest, and until the outcome no other SERIALIZABLE transaction commits a write of it |
+| OQ-80 | **The memtable is a B+tree of our own,** whose nodes keep a few bytes of each key side by side, so that 64 lookups go down together and wait for memory together. Keys that an index gives are looked up in the oldest files without the filter |
 
 ## Detail
 
@@ -3894,3 +3895,30 @@ outcome is not known, as its deciding group has no leader, those who write what 
 
 **Reopen if:** a workload that Postgres's SSI runs with under 1% of `40001` has over 5% here; or the append in groups that are only read is over a
 fifth of a transaction's latency; or the update of a row that 8 clients read all the time takes over a second at SERIALIZABLE (AC-67).
+
+### OQ-80: what holds rows in memory, and lookups of rows known to be there
+
+**Question.** Joins of a few keys with hundreds of rows each took 1.3 to 2.2 times Postgres's CPU time. The time went into the lookups of the
+rows, in memory as well as in files: the memtable was the standard library's B-tree over boxed keys, where each compared key is
+a wait for memory, and none of the waits can overlap those of another key. What do we use instead?
+
+**Decision**
+- **A B+tree of our own** (`crates/bucket/src/memtable/tree.rs`), in safe code. A node keeps, beside its keys, the four bytes (leaves) or eight bytes
+  (inner nodes) of each that follow what they all share, as integers. A search counts those below the key's in
+  one vectorized pass and reads one whole key at the end.
+- **64 keys go down together,** level by level, each asking for the memory of its next step.
+- **Leaves fill up** when keys come in order, as new rows do, so memory is lower and scans touch fewer nodes.
+- **Nothing is taken out.** A memtable is dropped as a whole, so there is no merging of nodes.
+- **Nodes that span two tables or indexes** go by what their own keys share, not by their bounds, and compare that start first. Without it all
+  heads of such a node were equal, and inserts beside an index cost a quarter more than with the standard map.
+- **Rows known to be there need no filter** in the oldest files: if no newer file has the key, they do. An index entry has a row, so index scans
+  and joins by an index say so. While a newer file has yet to be read from the object store, the filter is asked as ever: without it, rows
+  that are only in the newer file would each read a block of the oldest for nothing. Lookups on another node do not say so yet. If it is wrong, the read costs more and the answer is the same.
+- **No switch.** Every query through the server costs the same or less.
+
+**Left out.** Whole keys inside the nodes: tried earlier for the write path, scans took 6% longer. A skip list or a radix tree: either waits for
+memory at each step, and our keys share long starts. Remembering the last index partition across keys: gained nothing.
+
+**Reopen if:** joins that match 1 in 1,000 rows, with rows in files, must cost less than 1.5 times Postgres's CPU time (each row is a search in
+a page now), or `Memtable::apply_sorted` takes more than a tenth of an update's CPU time in a profile (new versions of hot rows cost up to 33 ns a
+row more in the tree).

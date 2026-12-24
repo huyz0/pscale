@@ -57,17 +57,17 @@ proptest! {
                 let want: Vec<_> = some.iter().map(|k| model.get(k, t)).collect();
                 let mut full = usize::MAX;
                 let memo = Memo::new(Uncached(MemObject(bytes.clone())));
-                for room in [usize::MAX, 700] {
+                for (room, known) in [(usize::MAX, false), (700, false), (usize::MAX, true), (700, true)] {
                     let mut at = 0;
                     while at < some.len() {
                         // At hand is what was read before.
-                        for l in sst.at_hand(&memo, &some[at..], t, &mut full).unwrap().into_iter().enumerate() {
+                        for l in sst.at_hand(&memo, &some[at..], t, &mut full, known).unwrap().into_iter().enumerate() {
                             if let (i, Some(l)) = l {
                                 prop_assert_eq!(&found(l), &want[at + i]);
                             }
                         }
                         let mut left = room;
-                        let got = pollster::block_on(sst.get_many(&memo, &some[at..], t, &mut left)).unwrap();
+                        let got = pollster::block_on(sst.get_many(&memo, &some[at..], t, &mut left, known)).unwrap();
                         prop_assert!(!got.is_empty() && left <= room);
                         prop_assert!(room < usize::MAX || got.len() == some.len());
                         for l in got {

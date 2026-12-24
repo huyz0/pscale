@@ -69,10 +69,17 @@ impl Chain {
         at: u64,
         wanted: impl Fn(usize) -> bool,
     ) -> Asked<'_> {
-        let mut asked: Asked<'_> = Vec::new();
+        let mut asked: Asked<'_> = Vec::with_capacity(1);
         for (i, (key, best)) in keys.iter().zip(best).enumerate() {
             // A row here may still beat a range tombstone of the same timestamp.
             if !wanted(i) || best.rank().is_some_and(|r| r >= (self.max_ts, true)) {
+                continue;
+            }
+            // Neighbours lie in one file as a rule.
+            if let Some((f, which)) = asked.last_mut()
+                && f.extent.contains(key)
+            {
+                which.push(i as u32);
                 continue;
             }
             let Some(f) = self.file(key).filter(|f| view.meta(f).min_ts <= at) else {
@@ -80,7 +87,11 @@ impl Chain {
             };
             match asked.iter_mut().rfind(|(g, _)| std::ptr::eq(*g, f)) {
                 Some((_, which)) => which.push(i as u32),
-                None => asked.push((f, vec![i as u32])),
+                None => {
+                    let mut which = Vec::with_capacity(keys.len() - i);
+                    which.push(i as u32);
+                    asked.push((f, which));
+                }
             }
         }
         asked
@@ -254,9 +265,18 @@ impl View {
     /// and for all unless their blocks are long. Files are asked once for all the keys they may
     /// hold, so blocks that are not at hand are read together: it takes the rounds of one read, and
     /// no more requests than reads one by one.
-    pub async fn get_many(&self, keys: &[&[u8]], ts: Timestamp) -> Result<Vec<Option<Found>>> {
+    ///
+    /// If all keys are `known` to have a row, those that the newer files at hand say they have not are
+    /// in the oldest ones, whose filters need no look.
+    pub async fn get_many(
+        &self,
+        keys: &[&[u8]],
+        ts: Timestamp,
+        known: bool,
+    ) -> Result<Vec<Option<Found>>> {
         let at = self.read_ts(ts);
-        let mut best = vec![Lookup::Absent; keys.len()];
+        let last = self.chains.len().wrapping_sub(1);
+        let mut best: Vec<_> = keys.iter().map(|_| Lookup::Absent).collect();
         // How many keys are answered, and from which chain on each needs a read, if any.
         let mut end = keys.len();
         let mut cold = vec![usize::MAX; keys.len()];
@@ -265,7 +285,9 @@ impl View {
             let asked = c.asked(self, &keys[..end], &best, at, |i| cold[i] == usize::MAX);
             for (f, which) in asked {
                 let some: Vec<&[u8]> = which.iter().map(|i| keys[*i as usize]).collect();
-                let got = self.sst(f).at_hand(&f.object, &some, at, &mut room)?;
+                let got =
+                    self.sst(f)
+                        .at_hand(&f.object, &some, at, &mut room, known && n == last)?;
                 end = answered(end, &which, got.len());
                 for (i, l) in which.into_iter().zip(got) {
                     match l {
@@ -278,14 +300,19 @@ impl View {
         if cold[..end].iter().any(|c| *c != usize::MAX) {
             // No row waits for the others in the page it lies in.
             best = best.into_iter().map(Lookup::detached).collect();
-            let asked = (self.chains.iter().enumerate())
-                .flat_map(|(n, c)| c.asked(self, &keys[..end], &best, at, |i| cold[i] <= n));
+            let asked = (self.chains.iter().enumerate()).flat_map(|(n, c)| {
+                let asked = c.asked(self, &keys[..end], &best, at, |i| cold[i] <= n);
+                asked.into_iter().map(move |a| (a, n))
+            });
             let asked: Vec<_> = asked.collect();
             let share = (SCAN_BYTES / asked.len().max(1)).min(LOOKUP_BYTES);
-            let reads = asked.into_iter().map(|(f, which)| async move {
+            let cold = &cold;
+            let reads = asked.into_iter().map(|((f, which), n)| async move {
+                // Not for a key that a newer file, asked at the same time, may still have.
+                let known = known && n == last && which.iter().all(|i| cold[*i as usize] == last);
                 let some: Vec<&[u8]> = which.iter().map(|i| keys[*i as usize]).collect();
                 let (sst, mut room) = (self.sst(f), share);
-                let got = sst.get_many(&f.object, &some, at, &mut room).await?;
+                let got = sst.get_many(&f.object, &some, at, &mut room, known).await?;
                 let got: Vec<_> = got.into_iter().map(Lookup::detached).collect();
                 Ok((which, got))
             });

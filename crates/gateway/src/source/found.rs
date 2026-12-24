@@ -46,6 +46,15 @@ impl Found {
         }
     }
 
+    /// The same for keys that an index gives: all have rows.
+    pub(super) fn known(rows: InGroup, view: View, held: Reservation) -> Self {
+        let chunk = Chunk::known();
+        Found {
+            chunk,
+            ..Found::new(rows, view, held)
+        }
+    }
+
     /// The number of the next row not given yet, for [`Found::row`]; `None` once all are.
     pub(super) fn advance(&mut self) -> Option<usize> {
         let i = self.next;

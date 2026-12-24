@@ -72,6 +72,14 @@ else here has a measured downside, so nothing else has a switch.
 - AC-291: On another node they are read in one message. An `IN` list and a join over an index that is not unique give every row, in the index's
   order and backwards, up to a limit and in pieces, whether a key has no row or thousands. A join of many keys to such an index costs, where rows lie in files, at most
   half of its CPU time before with one row a key and 0.9 of it with ten, goal Postgres's, and no more than before where all are in memory.
+- AC-300: The memtable's tree answers as the standard map does, for any keys and order of inserts: finds, ranges, neighbours,
+  the n-th key from the end, and many keys at once. Many lookups together answer as each alone, with own
+  writes, frozen parts and transactions that are committing.
+- AC-301: On the node that holds the rows, keys that an index gives are looked up in the oldest files without their filter once the newer
+  files at hand have said that they lack them, and a cold lookup then reads no filter of the oldest. While a newer file has yet to be read, the
+  word costs no request and no byte more. A key said to have a row that has none gets the answer it would get otherwise.
+- AC-302: Through the server, 500,000 rows, one client: joins and filters by an index that match 1 in 1,000 rows or fewer cost at most
+  Postgres's CPU time with rows in memory, and less than before in files. Inserts, updates, single lookups and short scans cost no more than before.
 
 ## Performance budget
 
@@ -101,6 +109,7 @@ request tests of bucket and store over the changed scans, allocation counts, the
 - M2.72: reads that miss the cache, flush and compaction.
 - M2.73: many keys looked up together.
 - M2.74: many short ranges read together, for the keys of an index.
+- M2.75: a tree of our own for rows in memory, searched for many keys at once; known rows need no filter.
 
 ## Out of scope
 

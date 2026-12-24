@@ -139,3 +139,41 @@ first line measured by itself, 69.9 and 56.9).
 
 A third of a merge is zstd's compressor and a tenth the filters; a flush is a fifth lz4 and a sixth
 the filters. Against Postgres they stay where AC-115 and AC-139 put them, 2.15x and 3x and more.
+
+## Rows in memory, and joins of few keys with many rows
+
+500,000 rows with three indexes, CPU time of a query in microseconds, one client, best of the rounds, servers and Postgres in turns, from a
+throwaway script (`PSCALE_SHAPES=shares scripts/lookups-vs-pg.sh` asks for the same kinds of join). Before is main without this change.
+The joins are of ten keys that each match one row in 1,000 or in 10,000; the filter takes one row in 30 through an index.
+
+| Query | Postgres | Memory: before | Now | Files: before | Now |
+|---|---|---|---|---|---|
+| join, one in 1,000 | 2,218 | 3,700 | 1,450 | 4,900 | 3,950 |
+| join, one in 10,000 | 303 | 386 | 213 | 600 | 520 |
+| filter, one in 30 | 6,574 | 10,250 | 3,500 | 12,250 | 10,000 |
+| 1,000 keys joined to the primary key | 2,078 | 1,100 | 700 | 1,366 | 1,400 |
+| one row by its key | 40 | 20 | 20 | 26 | 26 |
+| the whole table | 34,395 | 16,000 | 13,500 | 16,500 | 16,000 |
+| insert of 1,000 rows, one index | 2,928 to 3,185 | 1,833 to 1,950 | 1,500 | 3,000 to 3,975 | 2,670 |
+| 100 rows of a range | 74 | 30 | 30 | 43 | 41 |
+| update of one row | 79 to 92 | 50 to 54 | 50 | 50 to 59 | 55 |
+
+- One server differs by 5 to 10% from the next: the join to the primary key in files took 1,433 before and 1,233 now in an earlier run.
+- **Behind Postgres still:** in files, these joins and the filter, at 1.5 to 1.8 times its time.
+
+The memtable alone, `cargo bench -p pscale-bucket --bench memtable`, minimum of two rounds, old and new in turns:
+
+| Bench | Standard map | Tree |
+|---|---|---|
+| a read of one key, ns | 527 | 274 |
+| 64 lookups in a million rows, µs | 51 to 66 | 32 to 38 |
+| insert of a million rows in order, ms | 219 | 130 |
+| the same in no order, ms | 743 | 388 |
+| 300,000 rows with an index entry each, ms | 234 | 129 |
+| a commit of 100 new rows, µs | 24 | 13 |
+| a new version of 100 rows, µs | 5.7 to 11.7 | 4.8 to 13.7 |
+| visit 1 row, 5 rows, ns | 667, 669 | 644, 471 |
+
+- **New versions of rows in memory** cost up to 33 ns a row more in two of the four benches. Through the server an update costs the same.
+- The benches now step through the table by 61,843 keys. With 7,919 the rows lay a fixed way apart on the heap, and the processor fetched them ahead.
+- The server's memory after the inserts was a fifth lower (540 against 679 MB).

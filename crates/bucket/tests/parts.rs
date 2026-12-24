@@ -113,6 +113,13 @@ proptest! {
             let first = parts.first_delete_from(&[k], ts(s));
             prop_assert_eq!(first.map(Timestamp::as_u64), gone.map(|v| v.1).min());
         }
+        // The same keys together, some twice.
+        let keys: Vec<[u8; 1]> = (0..8u8).chain([3, 0]).map(|k| [k]).collect();
+        let asked: Vec<&[u8]> = keys.iter().map(|k| &k[..]).collect();
+        let mut seen = vec![None; asked.len()];
+        parts.get_many(&asked, ts(s), &mut seen);
+        let alone: Vec<_> = asked.iter().map(|k| parts.get(k, ts(s))).collect();
+        prop_assert_eq!(seen, alone);
         // `s` as the index of a freeze: a commit is left if none between it and `s` cut it off.
         let cut = |from: u64| (from..=s).any(|i| matches!(ops.get(i as usize - 1), Some(Op::Freeze)));
         let left = model.iter().filter(|(.., i)| !cut(*i)).map(|v| v.1).min();

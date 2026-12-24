@@ -13,7 +13,6 @@ use crate::lookup::{Lookup, entry_in, newest};
 use crate::meta::DbRow;
 use crate::reader::{MAX_BLOCK, MAX_PARTITION, Sst};
 use crate::region::RegionView;
-use crate::ribbon::{self, Filter};
 use crate::section::SectionView;
 use crate::source::Sections;
 use futures_util::future::FutureExt;
@@ -21,6 +20,8 @@ use futures_util::future::FutureExt;
 /// How many keys further on a step asks for memory: more than the CPU's line buffers wait for at
 /// once is of no use.
 const AHEAD: usize = 8;
+
+mod likely;
 
 /// A key that a step still has to do with.
 pub(crate) struct Want {
@@ -168,15 +169,19 @@ impl Sst<'_> {
     /// as have their blocks in `room` bytes, and of one at least. What the blocks take is taken from
     /// `room`. It asks for no more than those reads would one by one, in as many rounds as one of
     /// them takes; sorted keys share the most work. It holds the pages of the blocks the keys lie in
-    /// until it ends, and those with a row until the caller drops it.
+    /// until it ends, and those with a row until the caller drops it. If the keys are `known` to
+    /// have entries here, no filter is asked: the answers are the same, but one for a key without any
+    /// may take a read more.
     pub async fn get_many<S: Sections>(
         &self,
         src: &S,
         keys: &[&[u8]],
         ts: u64,
         room: &mut usize,
+        known: bool,
     ) -> Result<Vec<Lookup>> {
-        let found = self.look(src, keys, ts, room, Missing::Read).await?;
+        let found = self.look(src, keys, ts, room, known, Missing::Read);
+        let found = found.await?;
         let all = found
             .into_iter()
             .map(|l| l.ok_or(Error::Corrupt("no page")));
@@ -190,8 +195,9 @@ impl Sst<'_> {
         keys: &[&[u8]],
         ts: u64,
         room: &mut usize,
+        known: bool,
     ) -> Result<Vec<Option<Lookup>>> {
-        let look = self.look(src, keys, ts, room, Missing::Leave);
+        let look = self.look(src, keys, ts, room, known, Missing::Leave);
         look.now_or_never()
             .unwrap_or(Err(Error::Internal("a lookup at hand waits")))
     }
@@ -202,10 +208,10 @@ impl Sst<'_> {
         keys: &[&[u8]],
         ts: u64,
         room: &mut usize,
+        known: bool,
         missing: Missing,
     ) -> Result<Vec<Option<Lookup>>> {
-        let mut found = Vec::with_capacity(keys.len());
-        found.resize(keys.len(), Some(Lookup::Absent));
+        let mut found: Vec<_> = keys.iter().map(|_| Some(Lookup::Absent)).collect();
         let db = keys.first().and_then(|k| db_of(k));
         if keys.iter().any(|k| db_of(k) != db) {
             return Err(Error::Internal("keys of several databases"));
@@ -233,55 +239,15 @@ impl Sst<'_> {
 
         // Those not at hand, for `Missing::Leave`.
         let mut cold = Vec::new();
-        let mut end = keys.len();
-        let mut parts = Parts::new(4, *room);
-        let mut wants = Vec::with_capacity(keys.len());
-        for (i, key) in keys.iter().enumerate() {
-            if self.clip.contains(key)
-                && let Some(h) = sec.find_filter(key)?
-            {
-                let Some(want) = parts.want(i as u32, h, h.len, i == 0) else {
-                    end = i;
-                    break;
-                };
-                wants.push(want);
-            }
-        }
-        if region.is_none() && parts.hit(src) {
-            // Not worth a read for keys that no partition reaches.
-            parts.keep(&mut wants, |k| {
-                let reached = sec.find_index(keys[k as usize], ts)?.is_some();
-                if reached && missing == Missing::Leave {
-                    cold.push(k);
-                }
-                Ok(reached && missing == Missing::Read)
-            })?;
-            if parts.misses() {
-                self.fetch(src, row, &mut parts, SectionKind::Filter)
-                    .await?;
-            }
-        }
-        let filters = (0..parts.handles.len()).map(|i| Filter::parse(parts.bytes(i, region)?));
-        let filters = filters.collect::<Result<Vec<_>>>()?;
-        let hashes: Vec<u64> = (wants.iter())
-            .map(|w| ribbon::key_hash(keys[w.key as usize]))
-            .collect();
-        let ask = |i: usize| {
-            if let Some(w) = wants.get(i) {
-                filters[w.part as usize].prefetch(hashes[i]);
-            }
-        };
-        (0..AHEAD).for_each(ask);
-        let mut held = Vec::with_capacity(wants.len());
-        for (i, w) in wants.iter().enumerate() {
-            ask(i + AHEAD);
-            if filters[w.part as usize].may_contain(hashes[i]) {
-                held.push(w.key);
-            }
-        }
-        drop(filters);
-
         let within = Within { row, sec, region };
+        let (held, mut end) = if known {
+            let held = (0..keys.len()).filter(|i| self.clip.contains(keys[*i]));
+            (held.map(|i| i as u32).collect(), keys.len())
+        } else {
+            let asked = self.likely(src, &within, (keys, ts), *room, missing, &mut cold);
+            asked.await?
+        };
+
         let sought = Sought {
             keys,
             ends: &[],

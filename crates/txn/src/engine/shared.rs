@@ -5,11 +5,11 @@
 use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
 
-use pscale_bucket::{Chunk, Marks, View as Files};
+use pscale_bucket::{Chunk, Marks, TOGETHER, View as Files};
 use pscale_clock::Timestamp;
 use pscale_sst::KeyRange;
 
-use super::data::Bucket;
+use super::data::{Base, Bucket};
 use super::scan::bounds;
 use super::{Engine, Memory, View};
 use crate::TxnId;
@@ -56,6 +56,42 @@ impl Engine {
         }
         let seen = self.data.get(key, view.ts);
         Some(seen.map(|v| v.and_then(|v| v.value)))
+    }
+
+    /// [`Engine::shared_read`] of each of `keys`, up to [`TOGETHER`], calling `visit` with the answers
+    /// in their order until it breaks: the value, or where the files that know are. Rows in memory are looked up all at once, so it takes a
+    /// fraction of the time. `None` at a key whose read has more to do.
+    pub fn shared_reads(
+        &self,
+        id: TxnId,
+        view: View,
+        keys: &[&[u8]],
+        mut visit: impl FnMut(Result<Option<&[u8]>, &Base>) -> ControlFlow<()>,
+    ) -> Option<()> {
+        if !self.is_untracked(id) {
+            return None;
+        }
+        let of = |key: &[u8]| self.data.of(key);
+        for keys in keys.chunk_by(|a, b| std::ptr::eq(of(a), of(b))) {
+            let bucket = of(keys[0]);
+            let base = bucket.base(view.ts);
+            let mut seen = [None; TOGETHER];
+            bucket.parts.get_many(keys, view.ts, &mut seen);
+            for (key, seen) in keys.iter().zip(seen) {
+                let read = match (self.own_write(id, key, view.mark), seen, &base) {
+                    (Some(own), ..) => Ok(own),
+                    _ if self.committing_below(self.writers(key), view.ts).is_some() => {
+                        return None;
+                    }
+                    (None, None, Some(base)) => Err(base),
+                    (None, seen, _) => Ok(seen.and_then(|v| v.value)),
+                };
+                if visit(read).is_break() {
+                    return Some(());
+                }
+            }
+        }
+        Some(())
     }
 
     /// [`Engine::scan_at`]; no row was visited if it answers `None`.
