@@ -1093,51 +1093,51 @@ done EXPLAIN
 ready I
 > 141 explain (costs off)
 columns QUERY PLAN:25:-1:-1:0
-row Merge Full Join
-row   Merge Cond: ((j2_tbl.i = j1_tbl.i) AND (j2_tbl.k = j1_tbl.i))
-row   ->  Sort
-row         Sort Key: j2_tbl.i DESC, j2_tbl.k
-row         ->  Seq Scan on j2_tbl
-row   ->  Sort
-row         Sort Key: j1_tbl.i DESC
 row         ->  Seq Scan on j1_tbl
+row         ->  Seq Scan on j2_tbl
+row         Sort Key: j1_tbl.i DESC
+row         Sort Key: j2_tbl.i DESC, j2_tbl.k
+row   ->  Sort
+row   ->  Sort
+row   Merge Cond: ((j2_tbl.i = j1_tbl.i) AND (j2_tbl.k = j1_tbl.i))
+row Merge Full Join
 done EXPLAIN
 ready I
 > 142 select * from
 columns i:23:4:-1:0 j:23:4:-1:0 t:25:-1:-1:0 i:23:4:-1:0 k:23:4:-1:0
+row 0 | null | zero | null | null
+row 1 | 4 | one | null | null
+row 2 | 3 | two | 2 | 2
+row 3 | 2 | three | null | null
+row 4 | 1 | four | null | null
+row 5 | 0 | five | null | null
+row 6 | 6 | six | null | null
+row 7 | 7 | seven | null | null
+row 8 | 8 | eight | null | null
+row null | 0 | zero | null | null
+row null | null | null | 0 | null
+row null | null | null | 1 | -1
+row null | null | null | 2 | 4
+row null | null | null | 3 | -3
+row null | null | null | 5 | -5
+row null | null | null | 5 | -5
 row null | null | null | null | 0
 row null | null | null | null | null
-row null | 0 | zero | null | null
 row null | null | null | null | null
-row 8 | 8 | eight | null | null
-row 7 | 7 | seven | null | null
-row 6 | 6 | six | null | null
-row null | null | null | 5 | -5
-row null | null | null | 5 | -5
-row 5 | 0 | five | null | null
-row 4 | 1 | four | null | null
-row null | null | null | 3 | -3
-row 3 | 2 | three | null | null
-row 2 | 3 | two | 2 | 2
-row null | null | null | 2 | 4
-row null | null | null | 1 | -1
-row null | null | null | 0 | null
-row 1 | 4 | one | null | null
-row 0 | null | zero | null | null
 done SELECT 19
 ready I
 > 143 explain (costs off)
 columns QUERY PLAN:25:-1:-1:0
-row Aggregate
-row   ->  Merge Left Join
-row         Merge Cond: ((x.thousand = y.unique2) AND (x.twothousand = y.hundred) AND (x.fivethous = y.unique2))
-row         ->  Sort
-row               Sort Key: x.thousand, x.twothousand, x.fivethous
-row               ->  Seq Scan on tenk1 x
-row         ->  Sort
-row               Sort Key: y.unique2, y.hundred
-row               ->  Subquery Scan on y
 row                     ->  Index Scan using tenk1_unique2 on tenk1 y_1
+row               ->  Seq Scan on tenk1 x
+row               ->  Subquery Scan on y
+row               Sort Key: x.thousand, x.twothousand, x.fivethous
+row               Sort Key: y.unique2, y.hundred
+row         ->  Sort
+row         ->  Sort
+row         Merge Cond: ((x.thousand = y.unique2) AND (x.twothousand = y.hundred) AND (x.fivethous = y.unique2))
+row   ->  Merge Left Join
+row Aggregate
 done EXPLAIN
 ready I
 > 144 select count(*) from
@@ -4948,7 +4948,7 @@ row Nested Loop Left Join
 done EXPLAIN
 ready I
 > 651 select * from int4_tbl i left join
-columns f1:23:4:-1:0 coalesce:21209:-1:-1:0
+columns f1:23:4:-1:0 coalesce:18342:-1:-1:0
 row -123456 | null
 row -2147483647 | null
 row 0 | (0)

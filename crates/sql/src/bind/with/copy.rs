@@ -58,6 +58,7 @@ fn numbers(rel: &mut Rel, made: &mut dyn FnMut(Of, &mut u32), read: &mut dyn FnM
             groups.iter_mut().for_each(|(id, _)| col(id));
             aggs.iter_mut().for_each(|(id, _)| col(id));
         }
+        Rel::Window { calls, .. } => calls.iter_mut().for_each(|(id, _)| col(id)),
         Rel::Common(Common { id, cols, from, .. }) => {
             cols.iter_mut().for_each(|(id, _)| col(id));
             from.iter_mut().for_each(|id| read(Of::Column, id));

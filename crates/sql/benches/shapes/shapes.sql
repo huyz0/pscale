@@ -212,3 +212,30 @@ rec_join_step|WITH RECURSIVE x(n, d) AS (SELECT id, 0 FROM small UNION ALL SELEC
 rec_join_long|WITH RECURSIVE x(n, d) AS (SELECT 1::bigint, 0 UNION ALL SELECT f.id, x.d + 1 FROM x JOIN facts f ON f.uniq = x.n WHERE x.d < 100) SELECT count(*), sum(n) FROM x
 rec_dedup_step|WITH RECURSIVE x(n, d) AS (SELECT 1::bigint, 0 UNION ALL SELECT DISTINCT f.id, x.d + 1 FROM x JOIN facts f ON f.uniq = x.n WHERE x.d < 100) SELECT count(*), sum(n) FROM x
 rec_text|WITH RECURSIVE x(n, s) AS (SELECT id, code FROM strings UNION ALL SELECT n, substr(s, 2) FROM x WHERE length(s) > 1) SELECT count(*), max(s) FROM x
+win_row_number|SELECT max(n) FROM (SELECT row_number() OVER (PARTITION BY few ORDER BY id) AS n FROM facts) x
+win_row_number_all|SELECT max(n) FROM (SELECT row_number() OVER () AS n FROM facts) x
+win_rank|SELECT sum(r), sum(d) FROM (SELECT rank() OVER w AS r, dense_rank() OVER w AS d FROM facts WINDOW w AS (PARTITION BY few ORDER BY many)) x
+win_lag|SELECT sum(id - p) FROM (SELECT id, lag(id) OVER (ORDER BY id) AS p FROM facts) x
+win_lag_uuid|SELECT count(*), max(p::text) FROM (SELECT lag(u) OVER (PARTITION BY few ORDER BY id) AS p FROM facts) x
+win_running_sum|SELECT max(s) FROM (SELECT sum(many) OVER (PARTITION BY few ORDER BY id) AS s FROM facts) x
+win_running_numeric|SELECT max(s) FROM (SELECT sum(price) OVER (PARTITION BY few ORDER BY id) AS s FROM facts) x
+win_moving_sum|SELECT max(s) FROM (SELECT sum(many) OVER (ORDER BY id ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS s FROM facts) x
+win_moving_max|SELECT sum(s) FROM (SELECT max(many) OVER (ORDER BY id ROWS BETWEEN 99 PRECEDING AND CURRENT ROW) AS s FROM facts) x
+win_range|SELECT max(s) FROM (SELECT count(*) OVER (ORDER BY many RANGE BETWEEN 10 PRECEDING AND 10 FOLLOWING) AS s FROM facts) x
+win_share|SELECT max(many - a) FROM (SELECT many, avg(many) OVER (PARTITION BY few) AS a FROM facts) x
+win_small_parts|SELECT max(s) FROM (SELECT sum(id) OVER (PARTITION BY many) AS s FROM facts) x
+win_two_orders|SELECT sum(a), sum(b) FROM (SELECT rank() OVER (ORDER BY many) AS a, rank() OVER (ORDER BY few) AS b FROM facts) x
+win_top_each|SELECT count(*), sum(id) FROM (SELECT id, row_number() OVER (PARTITION BY few ORDER BY many, id) AS n FROM facts) x WHERE n <= 3
+win_first_last|SELECT count(f), max(l) FROM (SELECT first_value(u) OVER w AS f, last_value(many) OVER w AS l FROM facts WINDOW w AS (PARTITION BY few ORDER BY id)) x
+win_ntile|SELECT max(n) FROM (SELECT ntile(100) OVER (ORDER BY id) AS n FROM facts) x
+win_grouped|SELECT few, sum(many), rank() OVER (ORDER BY sum(many) DESC) FROM facts GROUP BY few
+win_moving_float|SELECT max(s) FROM (SELECT sum(f) OVER (ORDER BY id ROWS BETWEEN 49 PRECEDING AND CURRENT ROW) AS s FROM facts) x
+win_exclude|SELECT max(s) FROM (SELECT sum(many) OVER (ORDER BY id ROWS BETWEEN 9 PRECEDING AND 9 FOLLOWING EXCLUDE CURRENT ROW) AS s FROM facts) x
+win_nth|SELECT max(s) FROM (SELECT nth_value(many, 3) OVER (ORDER BY id ROWS BETWEEN 9 PRECEDING AND 9 FOLLOWING) AS s FROM facts) x
+win_wide_rows|SELECT max(r), max(u::text), max(big), max(ts), max(price) FROM (SELECT *, rank() OVER (PARTITION BY few ORDER BY many) AS r FROM facts) x
+win_running_max|SELECT max(s) FROM (SELECT max(price) OVER (PARTITION BY few ORDER BY id) AS s FROM facts) x
+win_moving_avg_numeric|SELECT max(s) FROM (SELECT avg(price) OVER (ORDER BY id ROWS 19 PRECEDING) AS s FROM facts) x
+win_moving_stddev|SELECT max(s) FROM (SELECT stddev(price) OVER (ORDER BY id ROWS 999 PRECEDING) AS s FROM facts) x
+win_moving_all|SELECT count(*) FROM (SELECT bool_and(many > 5) OVER (ORDER BY id ROWS 999 PRECEDING) AS s FROM facts) x WHERE s
+win_longest_text|SELECT count(s) FROM (SELECT max(body) OVER () AS s FROM strings) x
+win_sparse_text|SELECT max(length(s)) FROM (SELECT string_agg(CASE WHEN id % 10000 = 0 THEN id::text END, ',') OVER (ORDER BY id) AS s FROM facts) x

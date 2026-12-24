@@ -1777,3 +1777,27 @@ select * from unnest(array[1], 'a:1'::tsvector, '{x}'::text[]) with ordinality
 select (d).token, d.lexemes[1] from ts_debug('simple', 'a b') as d
 --# describe
 select w.* from t, ts_parse('default', t.c) as w(n, word)
+--# describe
+select row_number() over (), rank() over (), dense_rank() over (), percent_rank() over (), cume_dist() over (), ntile(2) over () from t
+--# describe
+select lag(v) over (), lead(v, 1) over (), lag(v, 1, 'x') over (), first_value(v) over (), last_value(d) over (), nth_value(d, 1) over () from s, t
+--# describe
+select sum(a) over w, avg(a) over w, min(v) over w as m from t, s window w as (order by a)
+--# describe
+select a, sum(a) over (order by a range between $1 preceding and $2 following) from t
+--# describe
+select a, count(*) over (order by a rows between $1 preceding and $2 following), count(*) over (order by g range $3 preceding) from t
+--# describe
+select count(*) over (order by a groups $1 preceding) from t
+--# describe
+select ntile($1) over (), lag(a, $2, $3) over (), nth_value(c, $4) over () from t
+--# describe
+select lag($1::text) over () from t
+--# describe
+select * from (select a, rank() over (order by b) from t) s
+--# describe
+select pg_catalog.row_number() over (), pg_catalog.sum(a) over () from t
+--# describe
+select count(*) over (order by h range 5 preceding), count(*) over (order by e range 5 preceding), count(*) over (order by d range '5' preceding) from t
+--# describe
+select row_number() over (order by $1) from t

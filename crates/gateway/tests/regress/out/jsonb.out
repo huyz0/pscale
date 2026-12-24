@@ -2047,48 +2047,48 @@ row {"\"aaa\"",NULL,"[1, 2, \"3\", {}]","{\"k\": \"v\"}"}
 done SELECT 1
 ready I
 > 430 SELECT rec FROM jsonb_populate_record(NULL::jsbrec, '{"rec": 123}') q
-columns rec:16540:-1:-1:0
+columns rec:18804:-1:-1:0
 error | S ERROR | C 22023 | M cannot call populate_composite on a scalar
 ready I
 > 431 SELECT rec FROM jsonb_populate_record(NULL::jsbrec, '{"rec": [1, 2]}') q
-columns rec:16540:-1:-1:0
+columns rec:18804:-1:-1:0
 error | S ERROR | C 22023 | M cannot call populate_composite on an array
 ready I
 > 432 SELECT rec FROM jsonb_populate_record(NULL::jsbrec, '{"rec": {"a": "abc", "c": "01.02.2003", "x": 43.2}}') q
-columns rec:16540:-1:-1:0
+columns rec:18804:-1:-1:0
 row (abc,,"2003-01-02 00:00:00")
 done SELECT 1
 ready I
 > 433 SELECT rec FROM jsonb_populate_record(NULL::jsbrec, '{"rec": "(abc,42,01.02.2003)"}') q
-columns rec:16540:-1:-1:0
+columns rec:18804:-1:-1:0
 row (abc,42,"2003-01-02 00:00:00")
 done SELECT 1
 ready I
 > 434 SELECT reca FROM jsonb_populate_record(NULL::jsbrec, '{"reca": 123}') q
-columns reca:16539:-1:-1:0
+columns reca:18803:-1:-1:0
 error | S ERROR | C 22P02 | M expected JSON array | H See the value of key "reca".
 ready I
 > 435 SELECT reca FROM jsonb_populate_record(NULL::jsbrec, '{"reca": [1, 2]}') q
-columns reca:16539:-1:-1:0
+columns reca:18803:-1:-1:0
 error | S ERROR | C 22023 | M cannot call populate_composite on a scalar
 ready I
 > 436 SELECT reca FROM jsonb_populate_record(NULL::jsbrec, '{"reca": [{"a": "abc", "b": 456}, null, {"c": "01.02.2003", "x": 43.2}]}') q
-columns reca:16539:-1:-1:0
+columns reca:18803:-1:-1:0
 row {"(abc,456,)",NULL,"(,,\"2003-01-02 00:00:00\")"}
 done SELECT 1
 ready I
 > 437 SELECT reca FROM jsonb_populate_record(NULL::jsbrec, '{"reca": ["(abc,42,01.02.2003)"]}') q
-columns reca:16539:-1:-1:0
+columns reca:18803:-1:-1:0
 row {"(abc,42,\"2003-01-02 00:00:00\")"}
 done SELECT 1
 ready I
 > 438 SELECT reca FROM jsonb_populate_record(NULL::jsbrec, '{"reca": "{\"(abc,42,01.02.2003)\"}"}') q
-columns reca:16539:-1:-1:0
+columns reca:18803:-1:-1:0
 row {"(abc,42,\"2003-01-02 00:00:00\")"}
 done SELECT 1
 ready I
 > 439 SELECT rec FROM jsonb_populate_record(
-columns rec:16540:-1:-1:0
+columns rec:18804:-1:-1:0
 row (abc,3,"2003-01-02 00:00:00")
 done SELECT 1
 ready I
@@ -2229,17 +2229,17 @@ row 776 | null
 done SELECT 1
 ready I
 > 472 SELECT jsonb_populate_record(null::jb_ordered_pair, '{"x": 0, "y": 1}')
-columns jsonb_populate_record:16552:-1:-1:0
+columns jsonb_populate_record:18816:-1:-1:0
 row (0,1)
 done SELECT 1
 ready I
 > 473 SELECT jsonb_populate_record(row(1,2)::jb_ordered_pair, '{"x": 0}')
-columns jsonb_populate_record:16552:-1:-1:0
+columns jsonb_populate_record:18816:-1:-1:0
 row (0,2)
 done SELECT 1
 ready I
 > 474 SELECT jsonb_populate_record(row(1,2)::jb_ordered_pair, '{"x": 1, "y": 0}')
-columns jsonb_populate_record:16552:-1:-1:0
+columns jsonb_populate_record:18816:-1:-1:0
 error | S ERROR | C 23514 | M value for domain jb_ordered_pair violates check constraint "jb_ordered_pair_check" | s public | d jb_ordered_pair | n jb_ordered_pair_check
 ready I
 > 475 SELECT * FROM jsonb_populate_recordset(NULL::jbpop,'[{"a":"blurfl","x":43.2},{"b":3,"c":"2012-01-20 10:42:53"}]') q
@@ -2333,18 +2333,18 @@ columns x:23:4:-1:0 y:23:4:-1:0
 done SELECT 0
 ready I
 > 492 SELECT jsonb_populate_recordset(null::jb_ordered_pair, '[{"x": 0, "y": 1}]')
-columns jsonb_populate_recordset:16552:-1:-1:0
+columns jsonb_populate_recordset:18816:-1:-1:0
 row (0,1)
 done SELECT 1
 ready I
 > 493 SELECT jsonb_populate_recordset(row(1,2)::jb_ordered_pair, '[{"x": 0}, {"y": 3}]')
-columns jsonb_populate_recordset:16552:-1:-1:0
+columns jsonb_populate_recordset:18816:-1:-1:0
 row (0,2)
 row (1,3)
 done SELECT 2
 ready I
 > 494 SELECT jsonb_populate_recordset(row(1,2)::jb_ordered_pair, '[{"x": 1, "y": 0}]')
-columns jsonb_populate_recordset:16552:-1:-1:0
+columns jsonb_populate_recordset:18816:-1:-1:0
 error | S ERROR | C 23514 | M value for domain jb_ordered_pair violates check constraint "jb_ordered_pair_check" | s public | d jb_ordered_pair | n jb_ordered_pair_check
 ready I
 > 495 select * from jsonb_populate_recordset(row(0::int),'[{"a":"1","b":"2"},{"a":"3"}]') q (a text, b text)
@@ -2375,7 +2375,7 @@ row 2 | bar | t
 done SELECT 2
 ready I
 > 501 select *, c is null as c_is_null
-columns a:23:4:-1:0 b:3802:-1:-1:0 c:25:-1:-1:0 x:23:4:-1:0 ca:1014:-1:9:0 ia:1007:-1:-1:0 r:16540:-1:-1:0 c_is_null:16:1:-1:0
+columns a:23:4:-1:0 b:3802:-1:-1:0 c:25:-1:-1:0 x:23:4:-1:0 ca:1014:-1:9:0 ia:1007:-1:-1:0 r:18804:-1:-1:0 c_is_null:16:1:-1:0
 row 1 | {"c": 16, "d": 2} | null | 8 | {"1 2  ","3    "} | {{1,2},{3,4}} | (aaa,123,) | t
 done SELECT 1
 ready I
@@ -2463,7 +2463,7 @@ ready I
 done INSERT 0 3
 ready I
 > 520 SELECT (jsonb_populate_record(NULL::jsbrec, js)).* FROM jsbpoptest
-columns i:23:4:-1:0 ia:1007:-1:-1:0 ia1:1007:-1:-1:0 ia2:1007:-1:-1:0 ia3:1007:-1:-1:0 ia1d:1007:-1:-1:0 ia2d:1007:-1:-1:0 t:25:-1:-1:0 ta:1009:-1:-1:0 c:1042:-1:14:0 ca:1014:-1:14:0 ts:1114:8:-1:0 js:114:-1:-1:0 jsb:3802:-1:-1:0 jsa:199:-1:-1:0 rec:16540:-1:-1:0 reca:16539:-1:-1:0
+columns i:23:4:-1:0 ia:1007:-1:-1:0 ia1:1007:-1:-1:0 ia2:1007:-1:-1:0 ia3:1007:-1:-1:0 ia1d:1007:-1:-1:0 ia2d:1007:-1:-1:0 t:25:-1:-1:0 ta:1009:-1:-1:0 c:1042:-1:14:0 ca:1014:-1:14:0 ts:1114:8:-1:0 js:114:-1:-1:0 jsb:3802:-1:-1:0 jsa:199:-1:-1:0 rec:18804:-1:-1:0 reca:18803:-1:-1:0
 row null | null | null | null | null | null | null | null | null | null | null | null | null | null | {1,"\"2\"",NULL,4} | (abc,,"2003-01-02 00:00:00") | {"(abc,456,)",NULL,"(,,\"2003-01-02 00:00:00\")"}
 row null | null | null | null | null | null | null | null | null | null | null | null | null | null | {1,"\"2\"",NULL,4} | (abc,,"2003-01-02 00:00:00") | {"(abc,456,)",NULL,"(,,\"2003-01-02 00:00:00\")"}
 row null | null | null | null | null | null | null | null | null | null | null | null | null | null | {1,"\"2\"",NULL,4} | (abc,,"2003-01-02 00:00:00") | {"(abc,456,)",NULL,"(,,\"2003-01-02 00:00:00\")"}

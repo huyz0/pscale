@@ -127,6 +127,43 @@ pub(super) fn ordered(p: &P, indexes: &Indexes) -> Option<P> {
     }
 }
 
+/// `p` without the sort on top of it if its rows come in that order from a sort below, as those of
+/// window functions do in the order of the last.
+pub(super) fn sorted_below(p: P) -> P {
+    match p {
+        P::Sort { input, keys } if sorted(&input, keys.clone()) => *input,
+        p => p,
+    }
+}
+
+/// Whether the rows of `p` come sorted by `keys`.
+fn sorted(p: &P, mut keys: Vec<SortKey>) -> bool {
+    match p {
+        P::Filter { input, .. } | P::Limit { input, .. } => sorted(input, keys),
+        P::Project { input, exprs } => {
+            let below = keys.iter_mut().all(|k| match &k.expr {
+                X::Column(i) => {
+                    k.expr = exprs[*i].0.clone();
+                    true
+                }
+                _ => false,
+            });
+            below && sorted(input, keys)
+        }
+        P::Window { input, .. } => {
+            let own = |k: &SortKey| matches!(k.expr, X::Column(i) if i < width(input));
+            keys.iter().all(own) && sorted(input, keys)
+        }
+        P::Sort { keys: by, .. } => by.starts_with(&keys),
+        _ => false,
+    }
+}
+
+/// How many columns `p` gives, a plan that [`sorted`] looks through.
+fn width(p: &P) -> usize {
+    p.schema().map_or(0, |s| s.len())
+}
+
 /// `p`, the first rows of a sorted `UNION ALL`, with only the first rows of each member that an
 /// index gives in that order (`generate_orderedappend_paths`).
 pub(super) fn members_first(mut p: P, indexes: &Indexes) -> P {

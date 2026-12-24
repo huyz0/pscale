@@ -1050,7 +1050,7 @@ ready I
 done INSERT 0 1
 ready I
 > 225 insert into arr_tbl values ('{1,2,3}')
-error | S ERROR | C 23505 | M duplicate key value violates unique constraint "arr_tbl_f1_key" | D Key (f1)=({1,2,3}) already exists. | s pg_temp_59 | t arr_tbl | n arr_tbl_f1_key
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "arr_tbl_f1_key" | D Key (f1)=({1,2,3}) already exists. | s pg_temp_27 | t arr_tbl | n arr_tbl_f1_key
 ready I
 > 226 insert into arr_tbl values ('{2,3,4}')
 done INSERT 0 1
@@ -1392,7 +1392,7 @@ ready I
 done CREATE TYPE
 ready I
 > 317 select * from comptable
-columns c1:16905:-1:-1:0 c2:16904:-1:-1:0
+columns c1:16822:-1:-1:0 c2:16821:-1:-1:0
 row (1,foo) | {"(2,bar)","(3,baz)"}
 done SELECT 1
 ready I
@@ -2083,7 +2083,7 @@ ready I
 done INSERT 0 1
 ready I
 > 447 select * from t1
-columns f1:16834:-1:-1:0
+columns f1:16751:-1:-1:0
 row [5:5]={"(42,)"}
 done SELECT 1
 ready I
@@ -2091,7 +2091,7 @@ ready I
 done UPDATE 1
 ready I
 > 449 select * from t1
-columns f1:16834:-1:-1:0
+columns f1:16751:-1:-1:0
 row [5:5]={"(42,43)"}
 done SELECT 1
 ready I

@@ -56,7 +56,7 @@ impl Eval<'_, '_> {
         Ok(out)
     }
 
-    fn agg(
+    pub(super) fn agg(
         &self,
         a: &AggExpr,
         input: &[Field],

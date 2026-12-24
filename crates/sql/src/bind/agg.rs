@@ -35,8 +35,11 @@ impl Binder<'_> {
             ));
         }
         self.agg_calls.push(f.location);
+        let windows = self.window_calls.len();
         if f.agg_within_group {
-            return self.within_group(f, name);
+            let e = self.within_group(f, name)?;
+            self.no_windows_in(windows)?;
+            return Ok(e);
         }
         self.scope().in_agg = true;
         let sets = self.set_calls.len();
@@ -111,6 +114,7 @@ impl Binder<'_> {
                 })?;
             }
         }
+        self.no_windows_in(windows)?;
         let mut args = args.into_iter();
         let (arg, second) = (args.next(), args.next());
         let ty = SqlType::new(result);
@@ -126,6 +130,17 @@ impl Binder<'_> {
             ty,
         };
         self.add_agg(call)
+    }
+
+    /// Fails if a window function was called since there were `before` such calls.
+    fn no_windows_in(&self, before: usize) -> SqlResult<()> {
+        self.window_calls.get(before).map_or(Ok(()), |&at| {
+            Err(self.err_at(
+                SqlState::GROUPING_ERROR,
+                "aggregate function calls cannot contain window function calls",
+                at,
+            ))
+        })
     }
 
     /// An aggregate's `FILTER`.

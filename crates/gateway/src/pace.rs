@@ -56,6 +56,7 @@ fn is_few(p: &PhysicalPlan) -> bool {
         PhysicalPlan::PkGet { .. } => true,
         PhysicalPlan::Filter { input, .. }
         | PhysicalPlan::Project { input, .. }
+        | PhysicalPlan::Window { input, .. }
         | PhysicalPlan::Sort { input, .. }
         | PhysicalPlan::HashAggregate { input, .. }
         | PhysicalPlan::Limit { input, .. } => is_few(input),

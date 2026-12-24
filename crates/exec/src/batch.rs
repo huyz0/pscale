@@ -13,6 +13,7 @@ use crate::memory::Reservation;
 use crate::types::{Datum, Interval, Numeric, SqlType};
 
 mod empty;
+mod range;
 mod value;
 
 pub use crate::bitmap::Bitmap;

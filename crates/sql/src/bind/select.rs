@@ -38,9 +38,6 @@ impl Binder<'_> {
         s: &SelectStmt,
         inserted: bool,
     ) -> SqlResult<(Rel, Vec<OutputColumn>)> {
-        if !s.window_clause.is_empty() {
-            return Err(SqlError::unsupported("WINDOW"));
-        }
         if s.limit_option == LimitOption::WithTies as i32 {
             return Err(SqlError::unsupported("FETCH ... WITH TIES"));
         }
@@ -50,6 +47,12 @@ impl Binder<'_> {
         let first_agg = self.agg_calls.len();
         let from = self.bind_from(&s.from_clause)?;
         self.locking_clause(&s.locking_clause)?;
+        self.scope().windows.named = (s.window_clause.iter())
+            .filter_map(|n| match inner(n) {
+                Some(N::WindowDef(w)) => Some(super::window::Named::new((**w).clone(), None)),
+                _ => None,
+            })
+            .collect();
         // The select list.
         self.clause = Clause::Select;
         let mut targets = self.target_list(&s.target_list)?;
@@ -125,6 +128,18 @@ impl Binder<'_> {
         let offset = self.limit_arg(s.limit_offset.as_deref(), "OFFSET")?;
         self.clause = Clause::Limit;
         let limit = self.limit_arg(s.limit_count.as_deref(), "LIMIT")?;
+        // The windows, whose keys are numbered after those of the other clauses.
+        if !self.scope().windows.named.is_empty() {
+            let sorted = order.iter().map(|k| k.0).chain(groups.iter().copied());
+            let mut numbered: Vec<usize> = Vec::new();
+            for i in sorted.chain((0..targets.len()).filter(|&i| distinct && !targets[i].junk)) {
+                if !numbered.contains(&i) && !targets[i].expr.has_window() {
+                    numbered.push(i);
+                }
+            }
+            let keys = numbered.iter().map(|&i| targets[i].expr.clone());
+            self.window_definitions(keys.collect())?;
+        }
         self.clause = Clause::Other;
 
         let at = |t: &super::target::Target| match t.source.map(|i| inner(&s.target_list[i])) {
@@ -179,6 +194,10 @@ impl Binder<'_> {
                     pred: h,
                 };
             }
+        }
+        if !self.scope().windows.calls.is_empty() {
+            let mut values: Vec<&mut Expr> = targets.iter_mut().map(|t| &mut t.expr).collect();
+            rel = self.window_rel(rel, &mut values);
         }
         // So is a function that does something called in the order that rows are given
         // (`make_sort_input_target`).

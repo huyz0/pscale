@@ -26,9 +26,10 @@ impl Binder<'_> {
         let saved = self.clause;
         self.clause = Clause::Other;
         self.scopes.push(super::Scope::default());
-        let sets = self.set_calls.len();
+        let (sets, windows) = (self.set_calls.len(), self.window_calls.len());
         let bound = self.select_stmt(sel, false);
         self.set_calls.truncate(sets);
+        self.window_calls.truncate(windows);
         let scope = self.scopes.pop().unwrap_or_default();
         self.clause = saved;
         let (rel, output) = bound?;

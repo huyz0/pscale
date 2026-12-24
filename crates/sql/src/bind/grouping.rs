@@ -7,7 +7,7 @@ use pg_query::protobuf::{ColumnRef, Node, SelectStmt};
 use super::Binder;
 use super::target::Target;
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{ColId, Expr, Rel};
+use crate::ir::{ColId, Expr, Rel, WindowCall};
 
 /// A column read outside the grouping: in the query itself, or from a correlated subquery.
 enum Ungrouped {
@@ -68,6 +68,16 @@ fn direct_of<'a>(u: &Ungrouped, directs: &'a [(usize, Vec<Node>)]) -> Option<Vec
     };
     let (_, args) = directs.iter().find(|(of, _)| of == i)?;
     Some(args.iter().collect())
+}
+
+/// What an expression above an aggregation is rewritten by.
+struct Above<'a> {
+    groups: &'a [(ColId, Expr)],
+    aggs: &'a [(ColId, crate::ir::AggCall)],
+    /// The query's window function calls, as they read the aggregation's input.
+    calls: &'a [(usize, WindowCall)],
+    /// The columns below the aggregation.
+    produced: &'a [ColId],
 }
 
 impl Binder<'_> {
@@ -133,9 +143,16 @@ impl Binder<'_> {
         // check_ungrouped_columns walks the select list, then the targets ORDER BY added,
         // then HAVING: an error is placed at the column's reference in that part.
         let directs = std::mem::take(&mut self.scope().directs);
+        let mut windows = std::mem::take(&mut self.scope().windows);
+        let above = Above {
+            groups: &group_cols,
+            aggs: &agg_cols,
+            calls: &windows.calls,
+            produced: &produced,
+        };
         for t in targets.iter_mut() {
             t.expr = self
-                .regroup(&t.expr, &group_cols, &agg_cols, &produced)
+                .regroup(&t.expr, &above)
                 .map_err(|u| match direct_of(&u, &directs) {
                     Some(raw) => self.ungrouped(u, &raw),
                     None => match t.source.and_then(|i| raw.target_list.get(i)) {
@@ -146,17 +163,34 @@ impl Binder<'_> {
         }
         if let Some(h) = having.as_mut() {
             let raw_having: Vec<&Node> = raw.having_clause.as_deref().into_iter().collect();
-            *h = self
-                .regroup(h, &group_cols, &agg_cols, &produced)
-                .map_err(|u| {
-                    let direct = direct_of(&u, &directs);
-                    self.ungrouped(u, &direct.unwrap_or(raw_having))
-                })?;
+            *h = self.regroup(h, &above).map_err(|u| {
+                let direct = direct_of(&u, &directs);
+                self.ungrouped(u, &direct.unwrap_or(raw_having))
+            })?;
         }
+        let mut keys = Vec::with_capacity(windows.keys.len());
+        for k in &windows.keys {
+            let key = self.regroup(k, &above);
+            keys.push(key.map_err(|u| self.ungrouped(u, &windows.written()))?);
+        }
+        let mut calls = windows.calls.clone();
+        for e in calls.iter_mut().flat_map(|(_, c)| c.exprs_mut()) {
+            *e = self
+                .regroup(e, &above)
+                .map_err(|u| self.ungrouped(u, &[]))?;
+        }
+        (windows.keys, windows.calls) = (keys, calls);
+        self.scope().windows = windows;
         for i in 0..agg_cols.len() {
             for k in 0..agg_cols[i].1.direct.len() {
                 let e = &agg_cols[i].1.direct[k];
-                let e = self.regroup(e, &group_cols, &agg_cols, &produced);
+                let above = Above {
+                    groups: &group_cols,
+                    aggs: &agg_cols,
+                    calls: &[],
+                    produced: &produced,
+                };
+                let e = self.regroup(e, &above);
                 agg_cols[i].1.direct[k] = e.map_err(|u| self.ungrouped(u, &[]))?;
             }
         }
@@ -171,13 +205,8 @@ impl Binder<'_> {
 
     /// Rewrites an expression over the aggregate's output: a grouped expression becomes its
     /// column, an aggregate its column; any other column of this level is an error.
-    fn regroup(
-        &self,
-        e: &Expr,
-        groups: &[(ColId, Expr)],
-        aggs: &[(ColId, crate::ir::AggCall)],
-        produced: &[ColId],
-    ) -> Result<Expr, Ungrouped> {
+    fn regroup(&self, e: &Expr, above: &Above<'_>) -> Result<Expr, Ungrouped> {
+        let (groups, produced) = (above.groups, above.produced);
         if let Some((id, g)) = groups.iter().find(|(_, g)| self.same(g, e)) {
             return Ok(Expr::Col {
                 id: *id,
@@ -186,15 +215,21 @@ impl Binder<'_> {
         }
         match e {
             Expr::Agg { index, ty } => {
-                let (id, call) = &aggs[*index];
+                let (id, call) = &above.aggs[*index];
                 for d in &call.direct {
-                    self.regroup(d, groups, aggs, produced)
-                        .map_err(|u| match u {
-                            Ungrouped::Column(id) => Ungrouped::Direct(id, *index),
-                            u => u,
-                        })?;
+                    self.regroup(d, above).map_err(|u| match u {
+                        Ungrouped::Column(id) => Ungrouped::Direct(id, *index),
+                        u => u,
+                    })?;
                 }
                 Ok(Expr::Col { id: *id, ty: *ty })
+            }
+            // What it holds is rewritten by itself.
+            Expr::Window { index, .. } => {
+                for part in above.calls[*index].1.exprs() {
+                    self.regroup(part, above)?;
+                }
+                Ok(e.clone())
             }
             Expr::Col { id, .. } if produced.contains(id) => Err(Ungrouped::Column(*id)),
             Expr::Subquery {
@@ -220,7 +255,7 @@ impl Binder<'_> {
                 let mut out = e.clone();
                 let mut kids = Vec::new();
                 for c in e.children() {
-                    kids.push(self.regroup(c, groups, aggs, produced)?);
+                    kids.push(self.regroup(c, above)?);
                 }
                 for (slot, k) in out.children_mut().into_iter().zip(kids) {
                     *slot = k;

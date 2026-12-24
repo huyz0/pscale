@@ -40,92 +40,6 @@ impl Binder<'_> {
         e
     }
 
-    /// A window function call: its arguments are bound as ordinary expressions (so grouping
-    /// errors are Postgres's), then the call is refused once analysis ends. The placeholder
-    /// keeps the arguments and the aggregate's result type where it has one.
-    fn window_call(&mut self, f: &FuncCall) -> SqlResult<Expr> {
-        let before = self.window_calls.len();
-        let sets = self.set_calls.len();
-        let (args, names) = self.call_args(&f.args)?;
-        self.no_sets_in(
-            sets,
-            "window function calls cannot contain set-returning function calls",
-        )?;
-        let name = last_name(&f.funcname);
-        let mut inputs: Vec<u32> = args.iter().map(|e| e.ty().oid).collect();
-        if f.agg_within_group {
-            inputs.extend(self.keys_within(f)?);
-        }
-        let p = resolve::window_func(name, &inputs, &names).map_err(|e| self.lookup_error(f, e))?;
-        if p.kind != b'w' && p.kind != b'a' {
-            return Err(self.err_at(
-                SqlState::WRONG_OBJECT_TYPE,
-                format!(
-                    "OVER specified, but {name} is not a window function nor an aggregate function"
-                ),
-                f.location,
-            ));
-        }
-        // ParseFuncOrColumn's refusals for a window call, in its order.
-        let agg = p.kind == b'a';
-        let misused = match (p.direct_args().is_some(), f.agg_within_group) {
-            (true, false) => Some(format!(
-                "WITHIN GROUP is required for ordered-set aggregate {name}"
-            )),
-            (false, true) if agg => Some(format!(
-                "{name} is not an ordered-set aggregate, so it cannot have WITHIN GROUP"
-            )),
-            (false, true) => Some(format!("window function {name} cannot have WITHIN GROUP")),
-            _ => None,
-        };
-        if let Some(message) = misused {
-            return Err(self.err_at(SqlState::WRONG_OBJECT_TYPE, message, f.location));
-        }
-        if f.agg_within_group {
-            return Err(self.err_at(
-                SqlState::FEATURE_NOT_SUPPORTED,
-                format!("OVER is not supported for ordered-set aggregate {name}"),
-                f.location,
-            ));
-        }
-        let refusal = if f.agg_distinct {
-            Some("DISTINCT is not implemented for window functions")
-        } else if agg && args.is_empty() && !f.agg_star {
-            return Err(self.err_at(
-                SqlState::WRONG_OBJECT_TYPE,
-                format!("{name}(*) must be used to call a parameterless aggregate function"),
-                f.location,
-            ));
-        } else if !f.agg_order.is_empty() {
-            Some("aggregate ORDER BY is not implemented for window functions")
-        } else if !agg && f.agg_filter.is_some() {
-            Some("FILTER is not implemented for non-aggregate window functions")
-        } else {
-            None
-        };
-        if let Some(msg) = refusal {
-            return Err(self.err_at(SqlState::FEATURE_NOT_SUPPORTED, msg, f.location));
-        }
-        // transformWindowFuncCall.
-        if let Some(&inner_loc) = self.window_calls.get(before) {
-            return Err(self.err_at(
-                SqlState::WINDOWING_ERROR,
-                "window function calls cannot be nested",
-                inner_loc,
-            ));
-        }
-        if let Some(msg) = self.clause.window_error() {
-            return Err(self.err_at(SqlState::WINDOWING_ERROR, msg, f.location));
-        }
-        let ty = match resolve::resolve_polymorphic(p.result, &inputs, &p.args) {
-            Ok(r) if is_supported(r) => SqlType::new(r),
-            _ => SqlType::new(UNKNOWN),
-        };
-        self.window_calls.push(f.location);
-        self.refuse_later("window functions");
-        Ok(Expr::Coalesce { args, ty })
-    }
-
     /// The types of the keys of `WITHIN GROUP`, which are arguments too.
     pub(super) fn keys_within(&mut self, f: &FuncCall) -> SqlResult<Vec<u32>> {
         let mut types = Vec::with_capacity(f.agg_order.len());
@@ -171,8 +85,8 @@ impl Binder<'_> {
 
     /// Function calls, aggregates included.
     pub(crate) fn func_call(&mut self, f: &FuncCall) -> SqlResult<Expr> {
-        if f.over.is_some() {
-            return self.window_call(f);
+        if let Some(over) = f.over.as_deref() {
+            return self.window_call(f, over);
         }
         let pg = crate::pgcat::pg();
         let (schema, name) = (qualifier(&f.funcname), last_name(&f.funcname));

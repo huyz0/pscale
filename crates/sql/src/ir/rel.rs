@@ -3,7 +3,7 @@
 use pscale_exec::sets::SetFunc;
 use std::sync::Arc;
 
-use super::{AggCall, ColId, Expr};
+use super::{AggCall, ColId, Expr, WindowCall, WindowFrame};
 use crate::catalog::TableDef;
 use crate::types::SqlType;
 
@@ -126,6 +126,20 @@ pub enum Rel {
         /// `(id, call)` per aggregate.
         aggs: Vec<(ColId, AggCall)>,
     },
+    /// Window functions over an input sorted by the partitions' keys and then in their order; the
+    /// output is the input's columns then the calls'.
+    Window {
+        /// The input.
+        input: Box<Rel>,
+        /// The columns that partitions differ in.
+        partition: Vec<Expr>,
+        /// The order in a partition, by columns.
+        order: Vec<SortKey>,
+        /// The rows that a row's calls read.
+        frame: Box<WindowFrame>,
+        /// `(id, call)` per call.
+        calls: Vec<(ColId, WindowCall)>,
+    },
     /// Rows in key order.
     Sort {
         /// The input.
@@ -192,6 +206,11 @@ impl Rel {
                 o.extend(ordinality.map(|id| (id, SqlType::new(crate::types::INT8))));
                 o
             }
+            Rel::Window { input, calls, .. } => {
+                let mut o = input.output();
+                o.extend(calls.iter().map(|(id, c)| (*id, c.ty)));
+                o
+            }
             Rel::Aggregate { groups, aggs, .. } => groups
                 .iter()
                 .map(|(id, e)| (*id, e.ty()))
@@ -210,6 +229,7 @@ impl Rel {
             | Rel::Project { input, .. }
             | Rel::Expand { input, .. }
             | Rel::Aggregate { input, .. }
+            | Rel::Window { input, .. }
             | Rel::Sort { input, .. }
             | Rel::Limit { input, .. }
             | Rel::With { input, .. } => [Some(input), None],
@@ -245,6 +265,18 @@ impl Rel {
                 let all = aggs.iter().map(|(_, a)| a);
                 all.flat_map(|a| a.exprs().chain(&a.direct)).for_each(f);
             }
+            Rel::Window {
+                partition,
+                order,
+                frame,
+                calls,
+                ..
+            } => {
+                let keys = order.iter().map(|k| &k.expr);
+                let keys = partition.iter().chain(keys);
+                let calls = calls.iter().flat_map(|(_, c)| c.exprs());
+                keys.chain(frame.exprs()).chain(calls).for_each(f);
+            }
             Rel::Sort { keys, .. } => keys.iter().for_each(|k| f(&k.expr)),
             Rel::Limit { limit, offset, .. } => limit.iter().chain(offset).for_each(f),
         }
@@ -260,6 +292,7 @@ impl Rel {
             | Rel::Project { input, .. }
             | Rel::Expand { input, .. }
             | Rel::Aggregate { input, .. }
+            | Rel::Window { input, .. }
             | Rel::Sort { input, .. }
             | Rel::Limit { input, .. } => ([Some(input), None], &mut []),
             Rel::Join { left, right, .. } => ([Some(left), Some(right)], &mut []),
@@ -285,6 +318,18 @@ impl Rel {
                     a.exprs_mut().for_each(&mut f);
                     a.direct.iter_mut().for_each(&mut f);
                 }
+            }
+            Rel::Window {
+                partition,
+                order,
+                frame,
+                calls,
+                ..
+            } => {
+                let keys = order.iter_mut().map(|k| &mut k.expr);
+                let keys = partition.iter_mut().chain(keys);
+                let calls = calls.iter_mut().flat_map(|(_, c)| c.exprs_mut());
+                keys.chain(frame.exprs_mut()).chain(calls).for_each(f);
             }
             Rel::Sort { keys, .. } => keys.iter_mut().for_each(|k| f(&mut k.expr)),
             Rel::Limit { limit, offset, .. } => {

@@ -8,19 +8,23 @@
 //! (`53200` when it runs out).
 
 mod accum;
+mod copied;
 mod distinct;
 #[cfg(test)]
 mod distinct_tests;
+mod framed;
 mod gather;
 mod groups;
 mod jsons;
 mod merge;
+mod one;
 mod ordered;
 mod parts;
 mod pick;
 mod reserve;
 mod seen;
 mod single;
+mod slide;
 mod spans;
 mod spread;
 mod state;
@@ -41,6 +45,7 @@ use crate::memory::MemoryBudget;
 use crate::types::Schema;
 use groups::{Groups, Shape};
 
+pub(super) use framed::{Framed, Reads, Takes};
 pub(super) use parts::adds_up;
 pub(super) use seen::Seen;
 
