@@ -137,9 +137,10 @@ keeps every chain short. So sealed segments use lucene-rust's IVF: centroids in 
 chosen clusters in one parallel round, one range each, with 1-bit (RaBitQ) codes and exact vectors for
 rescoring. The buffer is in RAM, so it uses an HNSW graph, and exact scoring for vectors not in it yet.
 
-`hnsw.ef_search` says how many candidates of each segment are scored exactly. How many clusters are read
-is calibrated per segment to a recall target for ten rows; a search for more than 32 reads as many as hold about eight times
-the rows wanted, if that finds nearer ones. `ivfflat.probes` is to raise it (M10.25). A graph format for warm, dedicated databases stays possible: the format
+`hnsw.ef_search` says how many rows a search is to look for in each segment, at the least, and `ivfflat.probes` how
+many clusters it is to read. Up to 40 rows, the clusters read and the vectors scored exactly are
+calibrated per segment to a recall target. For more, or where deleted rows leave too few, a search begins with one cluster
+for 32 rows and takes in a quarter more, 8 at least, as long as these still bring nearer ones. Cold, each such step is a round. A graph format for warm, dedicated databases stays possible: the format
 is chosen per segment.
 
 **A cold search, round by round.** The manifest names each segment's *head*: metadata, centroids or the
@@ -163,8 +164,8 @@ selectivity:
    its postings a round later, and apply them to the codes before rescoring. The number of clusters
    is raised by the filter's estimated selectivity; if too few rows still pass, more are read;
 3. otherwise: search, check rows, and search again for more until `LIMIT` is met: as many as the share
-   that passed calls for, 2 to 16 times as many. Each step adds rounds. Past a quarter of the index's
-   rows, or 20,000, it is a scan.
+   that passed calls for, 2 to 16 times as many. Each step adds rounds. Past one in 32 of the index's
+   rows, or 20,000, it is a scan: to look up a row by its key takes as long as to scan about so many.
 
 M10.24 has plans 1 and 3 and chooses as it runs, without an estimate: it reads the first 1,024 rows that
 the B-tree finds, and if that was all of them, plan 1 is done.

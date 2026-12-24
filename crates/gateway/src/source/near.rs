@@ -1,9 +1,10 @@
 //! The rows nearest to a vector, by a search index as the statement's view sees it: what is committed at its
 //! snapshot, with the transaction's own writes laid over.
 
-use std::ops::ControlFlow;
+use std::ops::{Bound, ControlFlow};
 use std::pin::pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use pscale_catalog::key;
 use pscale_exec::interrupt::Reason;
@@ -12,15 +13,15 @@ use pscale_exec::plan::{Measure, NearRef, TableRef};
 use pscale_exec::scalar::vector::Vector;
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_exec::{ExecError, Result};
-use pscale_search::IndexError;
-
 use pscale_search::vectors::{self, Change, Near, Similarity};
+use pscale_search::{IndexError, SearchIndex};
 use pscale_store::KeyRange;
 use tokio::runtime::Handle;
 use tokio::task::block_in_place;
 
 use super::keys::Keys;
-use super::{Reader, settle, store_error};
+use super::{InGroup, Reader, settle, store_error};
+use crate::guc::Look;
 use crate::search::about::{self, Vectors};
 
 /// The most bytes of the transaction's own rows that are laid over the index. With more, all rows are scanned.
@@ -28,19 +29,25 @@ const OWN: usize = 16 << 20;
 /// How many of them at once, between two looks at whether the statement is to stop.
 const PIECE: usize = 1 << 20;
 
-/// Of the rows that the index has, one of this many is found at most: to read more by their keys costs
-/// more than to scan all.
-const SHARE: usize = 4;
+/// What it costs to scan a row, and how much of its vector goes through a core in a nanosecond.
+const ROW: Duration = Duration::from_nanos(200);
+const BYTES_PER_NANO: u64 = 8;
+
+/// Of the rows that the index has, one of this many is found at most. To find a row and read it by its key
+/// takes as long as to scan about so many (3 and 0.1 us with 128 dimensions, 10 and 0.35 us with 960).
+const SHARE: usize = 32;
 
 /// The most rows that one search finds, as many as pgvector goes through by itself (`hnsw.max_scan_tuples`);
-/// and the most bytes of vectors that it reads of a segment to choose them. Nothing ends a search under
-/// way, so it is to be short.
+/// how many vectors a segment reads for each to choose them; and the most bytes of these. Nothing ends a
+/// search under way, so it is to be short.
 const MOST: usize = 20_000;
+const CHOICE: usize = 8;
 const MOST_BYTES: usize = 64 << 20;
 
-/// What a row that is found takes besides its key, and what a candidate does, about.
+/// What a row that is found takes besides its key, about; and what each segment takes for each that it is to
+/// look at closely: 16 bytes for a candidate, of which it keeps itself and [`CHOICE`] more, with as much room again.
 const HIT: usize = 64;
-const CANDIDATE: usize = 16;
+const CANDIDATES: usize = 2 * (1 + CHOICE) * 16;
 
 /// The keys of the `rows` rows of `table` whose column is nearest to `query`, and the memory they take. None if the index does not
 /// serve: whatever its reason, the statement does not fail for it.
@@ -67,19 +74,24 @@ pub(super) fn nearest(
     let Some(target) = vectors.target(Vector::of(query)) else {
         return Ok(None);
     };
-    let Some(depth) = depth(rows, of.depth, usize::from(vectors.dims)) else {
+    let Some(depth) = depth(rows, of.look, usize::from(vectors.dims)) else {
         return Ok(None);
     };
     // Before the search nobody knows how long the keys are, only how long they may be.
     let mut held = of.budget.reservation();
     let key = longest(table);
-    if held.grow(rows * (HIT + key) + depth * CANDIDATE).is_err() {
+    if held.grow(rows * (HIT + key)).is_err() {
         return Ok(None);
     }
     let range = about::rows_of(of.db, table.id as u32);
     // Before the index is asked for: it then has all that the view is to see.
     settle(&of.stop, of.txn.read_index(of.view, &range))?;
     let asked = || of.stop.interrupt.get().is_some();
+    let open = |wait| {
+        let open = pin!(keeper.reader(&range, index.id, (&asked, wait)));
+        let open = Handle::current().block_on(of.stop.or_stopped(open));
+        open.map_err(Reason::error)
+    };
     let near = Near {
         vector: target,
         rows,
@@ -96,11 +108,16 @@ pub(super) fn nearest(
     };
     // Both may wait for what tasks of this runtime read.
     let found = block_in_place(|| {
-        let open = pin!(keeper.reader(&range, index.id, &asked));
-        let index = Handle::current().block_on(of.stop.or_stopped(open));
-        let search =
-            |index: Arc<_>| vectors::nearest(&index, of.view.ts().as_u64(), &near, || own.next());
-        Ok(index.map_err(Reason::error)?.and_then(search))
+        let mut index = open(of.wait)?;
+        if matches!(index, Err(IndexError::Busy | IndexError::Stopped)) {
+            index = open(scan_time(of, &range, &vectors)?.saturating_sub(of.wait))?;
+        }
+        let search = |index: Arc<SearchIndex>| {
+            let candidates = index.count_segments()? * depth * CANDIDATES;
+            held.grow(candidates).map_err(|_| IndexError::Memory)?;
+            vectors::nearest(&index, of.view.ts().as_u64(), &near, || own.next())
+        };
+        Ok(index.and_then(search))
     })?;
     if let Some(e) = own.failed {
         return Err(e);
@@ -125,11 +142,30 @@ pub(super) fn nearest(
 }
 
 /// How many vectors of `dims` dimensions a search for `rows` rows is to look at closely, of each segment,
-/// if a session asks for `least`; none if that takes too long.
-fn depth(rows: usize, least: usize, dims: usize) -> Option<usize> {
-    let depth = least.max(rows.saturating_mul(2));
-    let most = least.max(MOST_BYTES / (4 * dims));
-    (rows <= MOST && depth <= most).then_some(depth)
+/// if a session asks for `look`; none if that takes too long.
+fn depth(rows: usize, look: Look, dims: usize) -> Option<usize> {
+    let most = MOST.min(MOST_BYTES / (4 * dims * CHOICE));
+    let clusters = look.clusters.saturating_mul(vectors::CLOSELY).min(most);
+    let least = look.depth.max(clusters);
+    (rows <= most.max(least)).then_some(least.max(rows))
+}
+
+/// How long a scan of the rows takes at the least, about, on one core and with all of them in memory. To wait
+/// as long for an index makes a statement that scans in the end take twice the time.
+fn scan_time(of: &Reader, rows: &KeyRange, vectors: &Vectors) -> Result<Duration> {
+    let end = rows
+        .end
+        .as_deref()
+        .map_or(Bound::Unbounded, Bound::Excluded);
+    let own = InGroup {
+        txn: Arc::clone(&of.txn),
+        stop: Arc::clone(&of.stop),
+        group: None,
+    };
+    let weight = own.weigh(Bound::Included(&rows.start[..]), end)?;
+    let rows = weight.map_or(0, |w| w.keys + w.own);
+    let each = ROW + Duration::from_nanos(4 * u64::from(vectors.dims) / BYTES_PER_NANO);
+    Ok(each.saturating_mul(u32::try_from(rows).unwrap_or(u32::MAX)))
 }
 
 /// How long a row's key in `table` may be.
@@ -209,16 +245,21 @@ mod tests {
 
     #[test]
     fn a_search_is_short() {
-        assert_eq!(depth(10, 40, 2), Some(40));
-        assert_eq!(depth(100, 40, 2), Some(200));
-        assert_eq!(depth(20_000, 40, 2), Some(40_000));
-        assert_eq!(depth(20_001, 40, 2), None);
+        let look = |depth, clusters| Look { depth, clusters };
+        let usual = look(40, 1);
+        assert_eq!(depth(10, usual, 2), Some(40));
+        assert_eq!(depth(100, usual, 2), Some(100));
+        assert_eq!(depth(20_000, usual, 2), Some(20_000));
+        assert_eq!(depth(20_001, usual, 2), None);
         // 64 MiB are 32,768 vectors of 2 KiB.
-        assert_eq!(depth(16_384, 40, 512), Some(32_768));
-        assert_eq!(depth(16_385, 40, 512), None);
-        // What a session asks for it gets.
-        assert_eq!(depth(10, 50_000, 512), Some(50_000));
-        assert_eq!(depth(25_000, 50_000, 2), None);
+        assert_eq!(depth(4096, usual, 512), Some(4096));
+        assert_eq!(depth(4097, usual, 512), None);
+        // What a session asks for it gets,
+        assert_eq!(depth(10, look(1000, 1), 2000), Some(1000));
+        assert_eq!(depth(10, look(40, 10), 512), Some(320));
+        assert_eq!(depth(400, look(40, 10), 512), Some(400));
+        // but not all that one can ask for.
+        assert_eq!(depth(10, look(40, 32_768), 512), Some(4096));
     }
 
     #[test]

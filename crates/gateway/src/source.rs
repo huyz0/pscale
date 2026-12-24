@@ -5,6 +5,7 @@ use std::ops::Bound;
 use std::pin::pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
+use std::time::Duration;
 
 use pscale_catalog::{Snapshot, key};
 use pscale_exec::interrupt::Reason;
@@ -19,6 +20,7 @@ use pscale_txn::View;
 use tokio::runtime::Handle;
 
 use crate::ahead::Ahead;
+use crate::guc::Look;
 use crate::search::Keeper;
 mod beside;
 mod broad;
@@ -83,8 +85,10 @@ pub(crate) struct Reader {
     pub(crate) rows: Arc<Written>,
     /// What has the database's search indexes, if anything does.
     pub(crate) keeper: Option<Arc<Keeper>>,
-    /// `hnsw.ef_search`.
-    pub(crate) depth: usize,
+    /// How closely a search index is looked at, at the least.
+    pub(crate) look: Look,
+    /// How long it waits for a search index at least, even if a scan takes less.
+    pub(crate) wait: Duration,
     /// Whether scans by an index that holds all they read look up no rows.
     pub(crate) covered: bool,
 }

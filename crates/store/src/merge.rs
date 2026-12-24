@@ -1,7 +1,9 @@
 //! Reads that memory does not answer: points and scans that go on in the files.
 
+use std::future::poll_fn;
 use std::ops::Bound;
 use std::sync::Arc;
+use std::task::Poll;
 
 use pscale_bucket::{At, Found, MergeScan, View as Files, is_gone};
 use pscale_fold::{FoldError, Replaced};
@@ -12,6 +14,22 @@ use pscale_txn::{Base, Engine, Memory, Step, TxnError, TxnId, View};
 use crate::txn::Txn;
 use crate::wait::Waits;
 use crate::{Chunk, StoreError};
+
+/// A chunk that took so many more reads of the files than it has rows lets others look before each further one.
+const FILLS: usize = 8;
+
+/// Is pending once, and ready at once.
+async fn give_way() {
+    let mut gave = false;
+    poll_fn(|cx| {
+        if std::mem::replace(&mut gave, true) {
+            return Poll::Ready(());
+        }
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    })
+    .await;
+}
 
 /// A scan of memory and files, between two chunks of rows.
 #[derive(Debug)]
@@ -182,6 +200,7 @@ impl Txn {
         view: View,
         chunk: &mut Chunk,
     ) -> Result<bool, StoreError> {
+        let mut fills = 0;
         loop {
             if !m.taken {
                 if m.scan.rest().is_none() {
@@ -214,7 +233,15 @@ impl Txn {
                         }
                         return Ok(true);
                     }
-                    Ok(At::Fill) => m.scan.fill().await,
+                    Ok(At::Fill) => {
+                        // Rows that are gone may go on for long, and what is in memory is read without a wait:
+                        // whoever is to stop this looks at it between two polls.
+                        fills += 1;
+                        if fills > FILLS + chunk.len() {
+                            give_way().await;
+                        }
+                        m.scan.fill().await
+                    }
                     Ok(At::End) => {
                         m.taken = false;
                         break;

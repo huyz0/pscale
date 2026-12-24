@@ -7,6 +7,8 @@ use lucene_index::index_writer::VectorValue;
 use lucene_index::merge::SegmentFormat;
 use lucene_mvcc::{Change, Document};
 
+/// A file grows by as much as it has, up to this much ([`PackDirectory`](crate::PackDirectory)).
+const PIECE_MAX: usize = 8 << 20;
 /// Whatever is written or merged.
 const FIXED: usize = 1 << 20;
 /// An open index, however little is in it.
@@ -45,6 +47,22 @@ pub(super) fn seal(versions: usize, fields: usize, bytes: usize, ends: usize) ->
         .saturating_add(ends.saturating_mul(3))
         .saturating_add(versions)
         .saturating_add(FIXED)
+}
+
+/// The files with `rows` vectors of `dims` dimensions, beyond what these take once: they are there a second
+/// time in their clusters, with a code of a bit for each dimension, and the last that ends takes its bytes
+/// twice for a moment, and some for how it grew ([`PackDirectory`](crate::PackDirectory)).
+pub(super) fn vectors(rows: usize, dims: usize) -> usize {
+    if dims == 0 {
+        return 0;
+    }
+    let bytes = rows.saturating_mul(4 * dims);
+    let codes = rows.saturating_mul(dims / 4 + 64);
+    let grown = bytes.min(PIECE_MAX);
+    bytes
+        .saturating_mul(2)
+        .saturating_add(codes)
+        .saturating_add(grown)
 }
 
 /// Merging segments that take `heap` while they are open, whose files have these names and lengths.
@@ -106,6 +124,10 @@ mod tests {
         assert_eq!(seal(10, 3, 5_000, 700), 1024 * KIB + 5_000 + 2_100 + 7_680);
         let sizes = files(&[("_0.vec", 1_000), ("_0.doc", 100)]);
         assert_eq!(merge(5_000, sizes), 2048 * KIB + 10_000 + 2_000 + 500);
+
+        assert_eq!(vectors(1_000, 0), 0);
+        assert_eq!(vectors(10, 1_000), 80_000 + 3_140 + 40_000);
+        assert_eq!(vectors(10_000, 1_000), 80_000_000 + 3_140_000 + (8 << 20));
 
         let of = |doc: Document| {
             changes(&[Change {

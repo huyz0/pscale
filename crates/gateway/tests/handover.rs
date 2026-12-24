@@ -71,7 +71,7 @@ impl Nodes {
             let indexes = service.clone();
             shared.indexes = Some(Arc::new(move |bucket| indexes.indexes(bucket)));
             let tasks = Arc::clone(&tasks);
-            let searches = Searches { service, tasks };
+            let searches = Searches::new(service, tasks, 1);
             made.lock().unwrap().insert(shared.node, searches);
         }));
         w.cell = Some(cell);

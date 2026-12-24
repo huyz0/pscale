@@ -47,11 +47,19 @@ impl Build {
         if rows == 0 {
             return cost::INDEX;
         }
-        // The files are about as large as the buffers.
-        let files = buffered.saturating_add(bytes);
-        let write = cost::seal(rows, fields, files, 0).saturating_add(files);
+        // The files are about as large as the buffers, but for vectors.
+        let taken = buffered.saturating_add(bytes);
+        let files = taken.saturating_add(self.again(rows));
+        let write = cost::seal(rows, fields, taken, 0).saturating_add(files);
         let buffers = cost::buffers(buffered).saturating_add(bytes);
         buffers.saturating_add(write)
+    }
+
+    /// What the files of `rows` rows take beyond what their buffers do.
+    fn again(&self, rows: usize) -> usize {
+        let fields = self.definition.schema.fields().iter();
+        let dims = fields.filter_map(|f| usize::try_from(f.vector_dimension).ok());
+        dims.map(|dims| cost::vectors(rows, dims)).sum()
     }
 
     /// Holds what [`Build::add`] takes for `rows` more, and [`Build::write`] after it, which then do
@@ -79,7 +87,7 @@ impl Build {
     /// Writes the rows added since the last call as a segment of `pack`; none if there are none.
     pub fn write(&mut self, pack: &mut PackWriter<'_>) -> Result<Option<Segment>> {
         // The files hold their own from here on.
-        let files = self.buffered_bytes();
+        let files = self.buffered_bytes() + self.again(self.inner.buffered());
         self.buffers
             .resize(self.takes(0, 0).saturating_sub(files))?;
         let dir = PackDirectory::create(self.room.clone());

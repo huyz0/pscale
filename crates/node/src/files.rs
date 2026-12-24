@@ -262,17 +262,17 @@ pub(crate) fn settings(
     })?;
     let (keys, mac) = (Arc::new(key.files()), Arc::new(key.manifests()));
     let tasks: Arc<dyn Tasks> = Arc::new(Runtime(Handle::current()));
-    let searches = Searches {
-        service: Service::new(
-            cache.clone(),
-            keys.clone(),
-            Arc::clone(&mac),
-            Arc::clone(&tasks),
-            Arc::new(Definitions),
-            search(close),
-        ),
-        tasks,
-    };
+    let service = Service::new(
+        cache.clone(),
+        keys.clone(),
+        Arc::clone(&mac),
+        Arc::clone(&tasks),
+        Arc::new(Definitions),
+        search(close),
+    );
+    // The other half of the cores is for sessions, however many indexes are asked for at once.
+    let opens = Handle::current().metrics().num_workers() / 2;
+    let searches = Searches::new(service, tasks, opens);
     let service = searches.service.clone();
     let shared = Shared {
         manifests: Arc::new(ObjectManifests::new(blob.clone())),

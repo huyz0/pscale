@@ -317,6 +317,12 @@ impl Service {
         self.part(bucket).reader(rows, at, key, stop).await
     }
 
+    /// Whether the index `key` over rows in `bucket` is open, so that [`Service::reader`] only has it take
+    /// the commits since. Unknown while somebody opens it, or has it take them.
+    pub fn is_live(&self, bucket: u64, key: IndexKey) -> Option<bool> {
+        self.part(bucket).is_live(key)
+    }
+
     /// How many indexes are open.
     pub fn open(&self) -> usize {
         lock(&self.parts).of.values().map(|p| p.count_open()).sum()

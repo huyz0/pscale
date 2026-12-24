@@ -22,6 +22,7 @@ crates/store/tests/threads.rs  runs sessions as tasks on a multi-threaded Tokio 
 crates/store/benches/store.rs  benchmarks the commit path with the production seal, ModuleAead
 crates/gateway/benches/session.rs  benchmarks a session's statements with the production seal, ModuleAead
 crates/node/benches/load.rs  times a running server's throughput under several clients: Instant and threads
+crates/node/benches/nearest.rs  times nearest rows through a running server: Instant and a server of its own
 crates/node/benches/transfer.rs  times transfers between running servers under several clients: Instant and threads
 crates/node/benches/contend.rs  times clients that are in each other's way at running servers: Instant and threads
 crates/node/benches/support/nodes.rs  waits for running servers by Instant
@@ -88,7 +89,10 @@ crates/pager/src/tests/failing.rs  as reading.rs, and how long a search takes th
 crates/pager/src/tests/closing.rs  as reading.rs, and closing beside readers
 crates/pager/src/member.rs  Instant, for how long who reads a page has waited
 crates/pager/src/tests/refused.rs  the time of a failure that a test makes
+crates/gateway/src/search.rs  Instant, for how long a statement waits for an index: it scans after, with the same rows
 crates/gateway/src/source/sizes.rs  Instant, for how long ago a table's size was asked for: a plan depends on it, no answer does
 crates/bucket/tests/tap_threads.rs  commits on one thread while another empties a tap: only a real one shows that neither waits
+crates/node/tests/nearest_edges.rs  waits by Instant for an index that a running node opens
+crates/node/tests/nearest_opens.rs  waits by Instant for indexes that a running node opens
 crates/node/tests/nearest_stops.rs  waits by Instant for indexes that a running node builds
 crates/node/tests/support/searching.rs  waits by Instant for indexes that a running node builds
