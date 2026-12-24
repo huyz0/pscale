@@ -24,6 +24,7 @@ mod plan_sql;
 mod query;
 mod row;
 mod row_prefix;
+mod row_together;
 mod run;
 mod scalar;
 mod scan;

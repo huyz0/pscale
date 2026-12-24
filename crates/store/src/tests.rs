@@ -13,7 +13,7 @@ use bytes::Bytes;
 use pscale_crypto::Key;
 use pscale_sim::{LogDisk, SimDisk};
 use pscale_sst::KeyRange;
-use pscale_sst::block::Slack;
+use pscale_sst::block::Key as RowKey;
 use pscale_txlog::Ciphers;
 use pscale_txn::Isolation::ReadCommitted;
 use pscale_txn::{Branch, Engine, TxnParts};
@@ -39,6 +39,28 @@ fn a_chunk_is_full_at_its_last_row_or_byte() {
     assert!(c.push(b"k", &vec![0; CHUNK_BYTES - 2]));
     c.clear();
     assert!(!c.push(b"k", &vec![0; CHUNK_BYTES - 1]));
+}
+
+/// But for the key to go on after, which is that of the last row of a full chunk.
+#[test]
+fn a_keyless_chunk_has_no_keys() {
+    let page = Bytes::from(vec![7; 100]);
+    let mut c = Chunk::new();
+    c.keyless();
+    c.expect(3);
+    assert!(c.push(b"a", b"1"));
+    assert!(c.push_from(RowKey::whole(b"b"), &page, 0..90));
+    assert!(!c.push_from(RowKey::whole(b"c"), &page, 0..2));
+    c.finish(true);
+    let row = |i| c.row(i);
+    assert_eq!(row(0), (&b""[..], &b"1"[..]));
+    assert_eq!(row(1), (&b""[..], &page[..90]));
+    assert_eq!(row(2), (&b"c"[..], &page[..2]));
+    assert_eq!((c.last(), c.bytes()), (Some(&b"c"[..]), 1 + 90 + 2 + 1));
+    c.clear();
+    assert!(c.push(b"d", b"4"));
+    c.finish(false);
+    assert_eq!((c.row(0), c.last()), ((&b""[..], &b"4"[..]), None));
 }
 
 /// Few rows with more after them: others waited. Not so a short scan's, or a few large rows.
@@ -73,7 +95,7 @@ fn a_chunk_lends_long_values_and_lets_go_of_them() {
         (&one, 0..0),
     ];
     for (i, (page, at)) in rows.iter().enumerate() {
-        assert!(c.push_from(Slack::new(&[i as u8, 7, 7], 2), page, at.clone()));
+        assert!(c.push_from(RowKey::whole(&[i as u8, 7]), page, at.clone()));
     }
     let check = |c: &Chunk, lent: usize| {
         assert_eq!(c.len(), rows.len());
@@ -104,7 +126,7 @@ fn a_chunk_lends_long_values_and_lets_go_of_them() {
     there.fill_with(&wire).unwrap();
     check(&there, 64 + 400);
     // A chunk filled again holds no page of the last.
-    c.push_from(Slack::new(b"k", 1), &one, 0..100);
+    c.push_from(RowKey::whole(b"k"), &one, 0..100);
     c.clear();
     assert!(one.is_unique() && c.held() == 0);
 }
@@ -116,7 +138,7 @@ fn a_chunk_holds_no_more_than_a_few_pages() {
         .collect();
     let mut c = Chunk::new();
     for p in &pages {
-        assert!(c.push_from(Slack::new(b"k", 1), p, 0..100));
+        assert!(c.push_from(RowKey::whole(b"k"), p, 0..100));
     }
     assert!((0..pages.len()).all(|i| c.row(i).1 == &pages[i][..]));
     assert_eq!(pages.iter().filter(|p| !p.is_unique()).count(), PAGES);
@@ -126,9 +148,9 @@ fn a_chunk_holds_no_more_than_a_few_pages() {
 fn a_chunk_is_full_by_the_bytes_it_was_lent() {
     let page = Bytes::from(vec![0; CHUNK_BYTES]);
     let mut c = Chunk::new();
-    assert!(c.push_from(Slack::new(b"k", 1), &page, 0..CHUNK_BYTES - 2));
+    assert!(c.push_from(RowKey::whole(b"k"), &page, 0..CHUNK_BYTES - 2));
     c.clear();
-    assert!(!c.push_from(Slack::new(b"k", 1), &page, 0..CHUNK_BYTES - 1));
+    assert!(!c.push_from(RowKey::whole(b"k"), &page, 0..CHUNK_BYTES - 1));
 }
 
 #[test]
@@ -333,12 +355,15 @@ fn a_scan_beside_someone_who_waits_reads_a_few_rows_at_a_time() {
         let t = common::begin(&s, ReadCommitted);
         let view = t.view().unwrap();
         let mut sizes = Vec::new();
-        for asked in [true, false] {
+        for (asked, keyless) in [(true, false), (true, true), (false, false)] {
             if asked {
                 s.all.asking.raise();
             }
             let (from, to) = (common::key(""), common::key("~"));
             let mut c = Chunk::new();
+            if keyless {
+                c.keyless();
+            }
             let mut rows = 0;
             loop {
                 t.scan(view, Included(&from), Excluded(&to), &mut c)
@@ -355,7 +380,7 @@ fn a_scan_beside_someone_who_waits_reads_a_few_rows_at_a_time() {
                 s.all.asking.lower();
             }
         }
-        assert_eq!(sizes, [32, 32, 32, 4, 100]);
+        assert_eq!(sizes, [32, 32, 32, 4, 32, 32, 32, 4, 100]);
     });
 }
 

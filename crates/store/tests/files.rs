@@ -41,7 +41,23 @@ async fn get(t: &Txn, view: View, k: &[u8]) -> Option<Vec<u8>> {
 
 /// The rows of `[from, to)`: as `view` sees them, or the newest.
 async fn scan(t: &Txn, view: Option<View>, from: &[u8], to: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
-    let mut chunk = Chunk::new();
+    let rows = rows_of(t, view, (from, to), Chunk::new()).await;
+    // Without their keys, and in more pieces, they are the same.
+    let mut keyless = Chunk::new();
+    keyless.keyless();
+    keyless.expect(1);
+    let values = rows_of(t, view, (from, to), keyless).await;
+    assert!(values.iter().map(|r| &r.1).eq(rows.iter().map(|r| &r.1)));
+    rows
+}
+
+/// The rows of a scan into `chunk`.
+async fn rows_of(
+    t: &Txn,
+    view: Option<View>,
+    (from, to): (&[u8], &[u8]),
+    mut chunk: Chunk,
+) -> Vec<(Vec<u8>, Vec<u8>)> {
     let mut rows = Vec::new();
     loop {
         let r = (Included(from), Excluded(to));
@@ -466,35 +482,5 @@ fn a_scan_below_many_newer_versions_reads_the_files() {
         assert!(seen.iter().all(|(_, v)| v == b"1"));
         let from = key(&format!("{rows:06}"));
         assert!(scan(&t, Some(v), &from, &key("~")).await.is_empty());
-    });
-}
-
-#[test]
-fn what_an_earlier_process_left_to_delete_goes_though_the_bucket_is_idle() {
-    run(async {
-        let mut cell = Cell::default();
-        let s = cell.open(small());
-        for v in ["1", "2"] {
-            put(&s, &[("a", Some(v))]).await;
-            fold(&cell, &s).await;
-        }
-        assert_eq!(cell.served()[2], 0);
-        drop(s);
-        let s = cell.open(small());
-        s.maintain().await.unwrap();
-        let before = cell.served();
-        cell.clock.jump(Duration::from_secs(59 * 60));
-        s.maintain().await.unwrap();
-        assert_eq!(cell.served(), before);
-        cell.clock.jump(Duration::from_secs(2 * 60));
-        s.maintain().await.unwrap();
-        let after = cell.served();
-        assert_eq!((after[0], after[1]), (before[0] + 1, before[1]));
-        // The two merged, and the ids a compaction claimed that it may have written.
-        assert!(after[2] >= 2);
-        for _ in 0..3 {
-            fold(&cell, &s).await;
-        }
-        assert_eq!(cell.served(), after);
     });
 }

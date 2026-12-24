@@ -11,7 +11,7 @@ mod cursor;
 mod find;
 mod table;
 pub use build::BlockBuilder;
-pub use cursor::{BlockCursor, Settled, Slack, prefetch_block};
+pub use cursor::{BlockCursor, Key, Settled, Slack, prefetch_block};
 pub use find::Point;
 pub(crate) use find::Search;
 use table::Table;
@@ -54,6 +54,9 @@ pub(crate) fn prefetch_table(page: &[u8]) {
         );
     }
 }
+
+/// Bytes of an entry, on average, from which on a scan asks for all of a block's at once.
+const LONG: usize = 200;
 
 /// A decoded view of one block's bytes.
 #[derive(Clone, Copy, Debug)]
@@ -107,6 +110,22 @@ impl<'a> Block<'a> {
     pub(crate) fn prefetch_entry(&self, key: &[u8]) {
         if let Some(at) = self.table.as_ref().and_then(|t| t.position(key)) {
             // The value of a short row lies on the next line as a rule.
+            prefetch(self.entries.get(at));
+            prefetch(self.entries.get(at + 64));
+        }
+    }
+
+    /// Asks for the start of every entry, for a scan about to visit them all. Where entries are
+    /// long neither the processor's own prefetching nor a guess from the length of the last one
+    /// finds the next; short ones are found by both, and asking costs more than it saves.
+    #[inline]
+    pub(crate) fn prefetch_all(&self) {
+        let positions = self.table.as_ref().map_or(&[][..], Table::positions);
+        if positions.len() * LONG > self.entries.len() {
+            return;
+        }
+        for &at in positions {
+            let at = usize::from(u16::from_le_bytes(at));
             prefetch(self.entries.get(at));
             prefetch(self.entries.get(at + 64));
         }

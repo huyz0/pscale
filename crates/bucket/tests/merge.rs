@@ -175,7 +175,7 @@ proptest! {
                         let mut left = runs.next().unwrap();
                         if left > 0 {
                             scan.run(|k, page, at| {
-                                got.push((k.get().to_vec(), page[at].to_vec()));
+                                got.push((k.to_vec(), page[at].to_vec()));
                                 left -= 1;
                                 left > 0
                             }).unwrap();
@@ -329,7 +329,7 @@ fn a_scan_retaken_after_a_run_repeats_no_row() {
         while scan.advance().unwrap() == At::Row {
             got.push(scan.row().0.to_vec());
             scan.run(|k, _, _| {
-                got.push(k.get().to_vec());
+                got.push(k.to_vec());
                 true
             })
             .unwrap();

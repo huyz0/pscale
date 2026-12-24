@@ -211,3 +211,33 @@ fn a_scan_of_files_begins_and_ends_where_its_bounds_say() {
         }
     });
 }
+
+#[test]
+fn what_an_earlier_process_left_to_delete_goes_though_the_bucket_is_idle() {
+    run(async {
+        let mut cell = Cell::default();
+        let s = cell.open(small());
+        for v in [1, 2] {
+            put(&cell, &s, 1, v).await;
+        }
+        assert_eq!(cell.served()[2], 0);
+        drop(s);
+        let s = cell.open(small());
+        s.maintain().await.unwrap();
+        let before = cell.served();
+        cell.clock.jump(59 * MINUTE);
+        s.maintain().await.unwrap();
+        assert_eq!(cell.served(), before);
+        cell.clock.jump(2 * MINUTE);
+        s.maintain().await.unwrap();
+        let after = cell.served();
+        assert_eq!((after[0], after[1]), (before[0] + 1, before[1]));
+        // The two merged, and the ids a compaction claimed that it may have written.
+        assert!(after[2] >= 2);
+        for _ in 0..3 {
+            cell.clock.jump(16 * MINUTE);
+            s.maintain().await.unwrap();
+        }
+        assert_eq!(cell.served(), after);
+    });
+}

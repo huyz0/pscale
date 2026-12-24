@@ -6,7 +6,7 @@ use std::sync::Arc;
 use pscale_bucket::{At, Found, MergeScan, View as Files, is_gone};
 use pscale_fold::{FoldError, Replaced};
 use pscale_sst::KeyRange;
-use pscale_sst::block::Slack;
+use pscale_sst::block::Key;
 use pscale_txn::{Base, Engine, Memory, Step, TxnError, TxnId, View};
 
 use crate::txn::Txn;
@@ -196,9 +196,7 @@ impl Txn {
                 let r = match m.scan.advance() {
                     Ok(At::Row) => {
                         let mut more = match m.scan.lent() {
-                            Some((k, page, at)) => {
-                                chunk.push_from(Slack::new(k, k.len()), page, at)
-                            }
+                            Some((k, page, at)) => chunk.push_from(Key::whole(k), page, at),
                             None => {
                                 let (k, v) = m.scan.row();
                                 chunk.push(k, v)

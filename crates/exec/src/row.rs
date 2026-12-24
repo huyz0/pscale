@@ -18,6 +18,7 @@ mod block;
 mod fields;
 mod late;
 mod step;
+mod together;
 
 use self::step::{Step, fixed};
 use crate::batch::{Bitmap, Column, Values, offset, push_default};

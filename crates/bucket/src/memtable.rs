@@ -45,8 +45,9 @@ const REST: usize = 32;
 const AHEAD: usize = 16;
 /// A scan that ends within so many entries asks for none.
 const SHORT_SCAN: usize = 4;
-/// The cache lines of a value it asks for; the processor sees where a longer one goes on.
-const LINES: usize = 4;
+/// The cache lines of a value it asks for; of a longer one the processor finds the
+/// others itself, once it has waited for some.
+const LINES: usize = 8;
 
 /// A key's versions, oldest first; one nearly always, which needs no allocation.
 type Chain = SmallVec<[Version; 1]>;
