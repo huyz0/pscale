@@ -114,11 +114,12 @@ fn a_last_write_goes_with_the_commit() {
         put(&mut w, leaders[0], &k, b"0").await;
         let sent = |w: &World| {
             let n = w.net.lock().unwrap();
-            (n.pipes.sent.load(Relaxed), n.across)
+            let left = [&n.pipes.left_later, &n.pipes.served].map(|n| n.load(Relaxed));
+            (n.pipes.sent.load(Relaxed), n.across, left)
         };
         // One way, and back if the other group ends the transaction itself; yes, commit and
-        // acknowledged otherwise.
-        for (home, costs, v) in [(true, (1, 3), b"1"), (false, (2, 0), b"2")] {
+        // acknowledged otherwise. Asked to prepare, the part leaves the pipe first.
+        for (home, costs, v) in [(true, (1, 3, [2, 1]), b"1"), (false, (2, 0, [1, 0]), b"2")] {
             let t = begin(&w, leaders[0], ReadCommitted);
             if home {
                 let h = t.at(1).await.unwrap();
@@ -133,7 +134,12 @@ fn a_last_write_goes_with_the_commit() {
             assert_eq!(w.until(t.commit()).await, Ok(Ended::Committed));
             w.run(Duration::from_millis(400));
             let now = sent(&w);
-            assert_eq!((now.0 - before.0, now.1 - before.1), costs);
+            let cost = (
+                now.0 - before.0,
+                now.1 - before.1,
+                [0, 1].map(|i| now.2[i] - before.2[i]),
+            );
+            assert_eq!(cost, costs);
             assert_eq!(seen(&mut w, leaders[0], &k).await, Some(v.to_vec()));
         }
         // A larger one need not be kept here.

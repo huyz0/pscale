@@ -33,6 +33,7 @@ pub struct End {
     /// And how much longer now.
     slower: Arc<AtomicU64>,
     left_later: Arc<AtomicU64>,
+    served: Arc<AtomicU64>,
     sent: Arc<AtomicU64>,
 }
 
@@ -67,7 +68,11 @@ impl Pipe for End {
 
 impl Drop for End {
     fn drop(&mut self) {
-        self.line.dropped[self.me].store(true, Relaxed);
+        let dropped = &self.line.dropped;
+        dropped[self.me].store(true, Relaxed);
+        if self.me == 1 && !dropped[0].load(Relaxed) {
+            self.served.fetch_add(1, Relaxed);
+        }
     }
 }
 
@@ -81,6 +86,8 @@ pub struct Pipes {
     pub opened: u64,
     /// How many of them nobody waits for to be closed.
     pub left_later: Arc<AtomicU64>,
+    /// How many the node that serves them left first.
+    pub served: Arc<AtomicU64>,
     /// How many messages went, both ways.
     pub sent: Arc<AtomicU64>,
     /// How many milliseconds longer all of them take for now.
@@ -106,6 +113,7 @@ impl Pipes {
             takes,
             slower: Arc::clone(&self.slower),
             left_later: Arc::clone(&self.left_later),
+            served: Arc::clone(&self.served),
             sent: Arc::clone(&self.sent),
         };
         self.new.push((to, end(1)));

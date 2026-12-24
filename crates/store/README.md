@@ -60,7 +60,7 @@ group, its transaction engine. A `Store` is one group of it, and a `Txn` one ses
 - **Transactions over several groups** (`BeginOptions::spread`, `Txn::at`): the session's transaction is the part in
   its database's home group. The first operation on another group's rows begins a part there: on this node, or behind a
   `Pipe` to the node that leads it, where `Store::serve_part` runs it (`src/part/`). All read at the home
-  group's snapshot. A part ends with its session or its pipe, unless `COMMIT` has reached it. A lost pipe is
+  group's snapshot. A part ends with its session or its pipe, unless `COMMIT` or the question to prepare has reached it. A lost pipe is
   `40001`, during the `COMMIT` of the only part that wrote `08007`. What the groups' leaders tell each other to commit and to
   find deadlocks goes by hand between groups this node leads, else through `Peers` (`src/carry.rs`);
   only the question to prepare goes on the part's `Pipe`, if the part's last write is still to go too.

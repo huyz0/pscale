@@ -185,10 +185,18 @@ fn a_message_goes_to_whom_it_is_for() {
         // For a group's leader: to all of its voters while nobody knows who that is.
         n.links.tell(GROUP, b"one");
         assert_eq!(sorted(n.heard().await), all(&[2, 3, 4], b"one"));
+        n.links.tell_later(GROUP, b"ack");
+        assert_eq!(n.heard().await, []);
+        n.links.push();
+        assert_eq!(sorted(n.heard().await), all(&[2, 3, 4], b"ack"));
         n.say([(2, Answer::Yes)]).await;
         n.serving().await;
         n.links.tell(GROUP, b"one");
         assert_eq!(n.heard().await, all(&[2], b"one"));
+        n.links.tell_later(GROUP, b"ack");
+        assert_eq!(n.heard().await, []);
+        n.links.push();
+        assert_eq!(n.heard().await, all(&[2], b"ack"));
         // One that may wait goes with the next, or when it is pushed.
         n.links.send_later(3, b"late");
         assert_eq!(n.heard().await, []);

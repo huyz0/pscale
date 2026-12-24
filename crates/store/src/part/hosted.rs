@@ -373,9 +373,14 @@ impl Hosted {
         self.txn.store.arrived(self.branch, writes, failed);
     }
 
-    /// Another group's leader says `m` to the part.
-    pub(crate) fn hear(&self, m: pscale_txn::Message) {
-        self.txn.store.heard(m);
+    /// Another group's leader says `m` to the part. Whether the part is still the session's: once it
+    /// prepares, or failed to, the group goes on without it.
+    pub(crate) fn hear(&self, m: pscale_txn::Message) -> bool {
+        let store = &self.txn.store;
+        store.heard(m);
+        store.lock().groups[store.at]
+            .replica
+            .is_open_part(&self.branch)
     }
 
     /// `COMMIT` with `others`, the parts of other groups.

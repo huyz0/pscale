@@ -2608,7 +2608,9 @@ answered once every prepare is durable) and replaces its recovery rules with sim
   the horizon for `snapshot_keep` (60 s), but let go earlier rather than refuse a commit for memory. A process
   keeps nothing for it before a spread database is first read or written there, so that servers without one do not pay.
 - **Real-time order by commit wait, not read restarts.** Timestamps start from the clock's latest time; a
-  commit is neither answered nor visible until the clock's earliest time passes it. This applies to every
+  commit is neither answered nor visible until the clock's earliest time passes it. The thread that ticks
+  is told when that is, so no commit waits for a tick, but one that falls due while a small write
+  of the log takes long after a quick one: it waits for that write or the tick. This applies to every
   commit of a spread database, one-group ones too, and to what a new leader replays. A spread
   database needs a bounded clock (OQ-61), so uncertainty windows and `commit_wait = off` are not built.
 - **Timestamps grow per key, no longer along a group's log:** an outcome can land below commits
@@ -3192,8 +3194,12 @@ session run, and how do a database's tables come to lie in several groups?
   transfers a second. What M4.15 and M4.16 save, against the build before each in turns on the same host, median CPU a
   transfer: with one client 860 µs before, 810 with writes that travel without an answer, 670 with the network written
   directly too; with 8 clients 600, 572 and 581. Then the last write with the question: 630 to 600 with one client and
-  559 to 471 with 8, which make 4,949 transfers a second instead of 4,124 (best of six rounds). Waking threads is most
-  of what is left: with one worker thread a node a transfer costs a third less. Next (M4.17): fewer threads woken. The deciding group could log its writes with the outcome, one
+  559 to 471 with 8, which make 4,949 transfers a second instead of 4,124 (best of six rounds). Then fewer threads woken (M4.17): tokio wakes one when a
+  worker finds two tasks to run, and that one wakes the next. A part that is asked to prepare ends its task then, not when the next transaction's first message comes, and an
+  acknowledgement that goes to a group with no voter here waits for company like the others. With one client a transfer woke
+  1.9 and 2.0 threads on the two nodes and now wakes 0.3 on each, for 673 and now 547 µs; with 8 clients 483 and 463 (medians of seven rounds in turns).
+  Against Postgres that is 1.03 times its CPU with 8 clients and 1.41 with one, so AC-56 is still not met, though 1.05 and 1.16 of its transfers a second are.
+  With one worker thread a node it is 467 and 370 µs, but 8 clients then get 2,911 transfers a second instead of 4,937, so the threads stay. The deciding group could log its writes with the outcome, one
   append less, but the client then waits for one append more, which is why OQ-65 does not.
 - **Whoever reads the newest catalog waits for a prepared writer of it.** With a table's lock in one group and its
   catalog rows in another, the lock can be free while the rows are still in doubt: a writer would miss an index
@@ -3894,7 +3900,15 @@ outcome is not known, as its deciding group has no leader, those who write what 
 - *A hold in memory only,* with a promise up to some timestamp that a next leader must respect: no append in groups only read. The commit timestamp
   can be above any such bound after a failover, so a second round would be needed. To be looked at if that append shows.
 
-**Reopen if:** a workload that Postgres's SSI runs with under 1% of `40001` has over 5% here; or the append in groups that are only read is over a
+**Measured** (M4.24, provisional; [VERIFIED.md](milestones/M4/serializable/VERIFIED.md)). The append in groups only read adds 14% to a short transaction's latency. A row that 8 clients read all the
+time is updated in 4.5 ms in the median, 30 at p99. Where clients fight for 16 pairs of rows fewer are refused than by Postgres, 0.30 for each commit against 0.36. But 8 clients that read one row
+all the time and write others, while a ninth rewrites that row 40 times a second, are refused 0.07 for each commit, and by Postgres never. That is over the 5% at which this decision was to be looked at again. It stands:
+
+- Each rewrite costs each transaction open just then one more try, some 2 ms. The rate is the rewrites a second times how long a transaction is open, so it is high only for rows that are read by all and rewritten all the time.
+- To let such a reader commit is to order it before the rewrite. That is right only if nobody who comes after the rewrite read what the reader writes, so each group would have to keep what was read after its reader has committed, and
+  pass the conflicts on in the prepares. That is SSI over groups, not chosen above. CockroachDB, which refuses for one conflict as well, tells its clients to try again too `[mem]`.
+
+**Reopen if:** a workload that Postgres's SSI runs with under 1% of `40001` has over 5% here (met by the load above and decided again: another one, or that one with over 0.10 for each commit, about what its 40 rewrites a second times the 2.3 ms that a transaction is open come to); or the append in groups that are only read is over a
 fifth of a transaction's latency; or the update of a row that 8 clients read all the time takes over a second at SERIALIZABLE (AC-67).
 
 ### OQ-80: what holds rows in memory, and lookups of rows known to be there

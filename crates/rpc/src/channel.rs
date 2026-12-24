@@ -112,8 +112,9 @@ impl Channel {
     }
 
     /// Nothing at the other side waits for this one to let go: dropped, it says so along with the
-    /// next frame to that node, or at the next [`Network::push`](crate::Network::push). For the side
-    /// that opened the channel.
+    /// next frame to that node, or at the next [`Network::push`](crate::Network::push). That one is for
+    /// the side that opened the channel: from the other it goes with the next frame of any kind, and
+    /// the last of those is what says every few seconds that the node lives.
     pub fn leave_later(&self) {
         self.later.store(true, Ordering::Relaxed);
     }

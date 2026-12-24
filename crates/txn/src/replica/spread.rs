@@ -330,6 +330,11 @@ impl Replica {
         ours.then_some(b.id)
     }
 
+    /// Whether nobody asked the part `b` to prepare yet, or it has to wait before it does.
+    pub fn is_open_part(&self, b: &Branch) -> bool {
+        self.open_part(b).is_some()
+    }
+
     /// Takes a message from another group.
     pub fn receive_message<D: LogDisk, C: Ciphers, H: Host>(
         &mut self,

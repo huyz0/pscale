@@ -21,8 +21,8 @@ const WAITING_BYTES: usize = 8 << 20;
 
 impl Store {
     /// Serves the part that `first` opens, the first message of `pipe`, until the other end is gone;
-    /// then it is rolled back, unless its `COMMIT` was asked for. Another first message ends it at
-    /// once.
+    /// then it is rolled back, unless its `COMMIT` was asked for. Asked to prepare by the pipe, it is
+    /// the groups' and no longer served, once it need not wait. Another first message ends it at once.
     pub async fn serve_part(&self, first: Bytes, pipe: impl Pipe) {
         let opening = first.strip_prefix(&[PART]).and_then(Opening::read);
         let Some(how) = opening.filter(|o| o.db & SPREAD != 0) else {
@@ -87,7 +87,12 @@ impl Store {
                     if m.to != served.part.branch() || !asks {
                         return;
                     }
-                    served.part.hear(m);
+                    if !served.part.hear(m) {
+                        // Nothing more comes. It ends now, and not beside the next one's beginning: of two tasks
+                        // to run the runtime wakes a thread for one.
+                        pipe.leave_later();
+                        return;
+                    }
                 }
                 Some(Message::Ask(n, now, op)) => {
                     let mut body = Vec::new();
