@@ -130,7 +130,7 @@ impl TableSource for Reader {
             let rows = Arc::clone(&self.rows);
             return Ok(Box::new(Kept { rows, next: 0 }));
         }
-        Ok(Box::new(Rows(self.chunks(
+        Ok(Box::new(Rows::of(self.chunks(
             table,
             key::all(&self.prefix(table, 0)),
             None,
@@ -166,7 +166,7 @@ impl TableSource for Reader {
         let none = (Bound::Unbounded, Bound::Unbounded);
         let chunks = self.chunks(table, none, Some(Several::new(keys)))?;
         if index.id == 0 {
-            return Ok(Box::new(Rows(chunks)));
+            return Ok(Box::new(Rows::of(chunks)));
         }
         Ok(Box::new(Indexed::new(chunks, self.budget.reservation())))
     }
@@ -182,7 +182,7 @@ impl TableSource for Reader {
         let chunks = self.chunks(table, range, None)?;
         // The rows themselves are the primary key's index.
         if index.id == 0 {
-            return Ok(Box::new(Rows(chunks)));
+            return Ok(Box::new(Rows::of(chunks)));
         }
         Ok(Box::new(Indexed::new(chunks, self.budget.reservation())))
     }
@@ -293,6 +293,12 @@ fn slice(b: &Bound<Vec<u8>>) -> Bound<&[u8]> {
 /// Every row of a table, or a range of its primary key.
 struct Rows(Chunks);
 
+impl Rows {
+    fn of(chunks: Chunks) -> Self {
+        Rows(chunks.keyless())
+    }
+}
+
 impl RowCursor for Rows {
     fn next_row(&mut self) -> Result<Option<&[u8]>> {
         Ok(self.0.advance()?.map(|i| self.0.chunk.row(i).1))
@@ -323,7 +329,7 @@ impl RowCursor for Rows {
         let parts = self.0.split()?;
         Ok(parts
             .into_iter()
-            .map(|c| Box::new(Rows(c)) as Cursor)
+            .map(|c| Box::new(Rows::of(c)) as Cursor)
             .collect())
     }
 }

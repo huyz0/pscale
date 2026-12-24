@@ -1,6 +1,10 @@
 //! [`BlockCursor`]: a block position that borrows nothing.
 
 mod pass;
+mod slack;
+
+use slack::SLACK;
+pub use slack::{Key, Slack};
 
 use crate::block::prefetch;
 use crate::codec::Cursor;
@@ -23,50 +27,6 @@ pub struct BlockCursor {
     value: (usize, usize),
     repeats: Option<bool>,
 }
-
-/// Bytes with others behind them that may be read as well, so that a few are copied as one or two
-/// whole registers rather than by a call.
-#[derive(Clone, Copy, Debug)]
-pub struct Slack<'a> {
-    /// The bytes and what lies behind them.
-    bytes: &'a [u8],
-    len: usize,
-}
-
-impl<'a> Slack<'a> {
-    /// The first `len` of `bytes`.
-    ///
-    /// # Panics
-    ///
-    /// If there are not as many.
-    #[inline]
-    pub fn new(bytes: &'a [u8], len: usize) -> Self {
-        assert!(len <= bytes.len());
-        Slack { bytes, len }
-    }
-
-    /// Appends them to `out`.
-    #[inline]
-    pub fn append_to(self, out: &mut Vec<u8>) {
-        let end = out.len() + self.len;
-        match self.bytes.first_chunk::<SLACK>() {
-            Some(whole) if self.len <= SLACK => {
-                out.extend_from_slice(whole);
-                out.truncate(end);
-            }
-            _ => out.extend_from_slice(self.get()),
-        }
-    }
-
-    /// The bytes themselves.
-    #[inline]
-    pub fn get(self) -> &'a [u8] {
-        &self.bytes[..self.len]
-    }
-}
-
-/// How many bytes [`Slack`] copies at once, and zeros behind a cursor's key.
-const SLACK: usize = 32;
 
 /// Bytes a scan asks for ahead of where it reads, at least. An entry is found from the one before
 /// it, so without that the scan waits for the memory of each.
@@ -134,9 +94,10 @@ impl BlockCursor {
         if shared > self.len || shared + unshared > MAX_KEY || (shared > 0 && self.kind.is_none()) {
             return Err(Error::Corrupt("shared key prefix"));
         }
-        let suffix = c.take(unshared)?;
+        c.take(unshared)?;
         self.repeats = (shared > 0).then_some(unshared == 0 && shared == self.len);
-        self.go_on(shared, suffix, entries, self.next + c.pos() - unshared);
+        let at = self.next + c.pos();
+        self.go_on(shared, entries, at - unshared..at);
         self.ts = c.u64_be()?;
         self.kind = Some(Kind::from_byte(c.u8()?)?);
         let at = self.next + c.pos();
@@ -159,7 +120,7 @@ impl BlockCursor {
         at: u64,
         until: Option<&[u8]>,
         settled: &mut Settled,
-        mut row: impl FnMut(Slack<'_>, Range<usize>) -> bool,
+        mut row: impl FnMut(Key<'_>, Range<usize>) -> bool,
     ) -> Result<()> {
         if self.kind.is_none() {
             return Ok(());
@@ -167,19 +128,26 @@ impl BlockCursor {
         // How much of `until` the last key begins with. Keys ascend: one that shares more than that
         // with the last is on the same side of `until`, and its own bytes are not looked at.
         let mut agree = until.map_or(0, |u| common_prefix(self.key(), u));
+        // The key of the last entry is `base` bytes of the buffer and, not copied there yet, those of
+        // `entries` at `tail`.
+        let (mut base, mut tail) = (self.len, 0..0);
         while self.next < entries.len() {
+            let len = base + tail.len();
             let mut c = Cursor::new(&entries[self.next..]);
             let shared = c.len(MAX_KEY)?;
             let unshared = c.len(MAX_KEY)?;
             let vlen = c.len(MAX_VALUE)?;
-            if shared > self.len || shared + unshared > MAX_KEY {
+            if shared > len || shared + unshared > MAX_KEY {
                 return Err(Error::Corrupt("shared key prefix"));
             }
             let suffix_at = self.next + c.pos();
             let suffix = c.take(unshared)?;
             let again = match shared {
-                0 => suffix == self.key(),
-                _ => unshared == 0 && shared == self.len,
+                0 => {
+                    let (head, rest) = suffix.split_at(base.min(unshared));
+                    head == &self.key[..base] && rest == &entries[tail.clone()]
+                }
+                _ => unshared == 0 && shared == len,
             };
             // The entries further on are about as long as this one.
             let ahead = self.next + (4 * (unshared + vlen)).max(AHEAD);
@@ -196,7 +164,7 @@ impl BlockCursor {
                 let rest = &until[shared..];
                 let same = common_prefix(suffix, rest);
                 if cmp_key(&suffix[same..], &rest[same..]).is_ge() {
-                    return Ok(());
+                    break;
                 }
                 agree = shared + same;
             }
@@ -205,21 +173,28 @@ impl BlockCursor {
             let from = self.next + c.pos();
             c.take(vlen)?;
             if settled.fresh && ts > at {
+                self.go_on(base, entries, std::mem::replace(&mut tail, 0..0));
+                base = self.len;
                 settled.keep(self.key());
             }
             settled.fresh = ts <= at;
-            self.go_on(shared, suffix, entries, suffix_at);
+            if shared > base {
+                self.go_on(base, entries, tail);
+            }
+            (base, tail) = (shared, suffix_at..suffix_at + unshared);
             (self.ts, self.kind) = (ts, Some(kind));
             self.value = (from, from + vlen);
             self.repeats = Some(again);
             self.next += c.pos();
-            if settled.fresh
-                && kind == Kind::Put
-                && !row(Slack::new(&self.key, self.len), from..from + vlen)
-            {
-                return Ok(());
+            let key = Key {
+                head: Slack::new(&self.key, base),
+                tail: Slack::new(&entries[suffix_at..], unshared),
+            };
+            if settled.fresh && kind == Kind::Put && !row(key, from..from + vlen) {
+                break;
             }
         }
+        self.go_on(base, entries, tail);
         Ok(())
     }
 
@@ -247,9 +222,9 @@ impl BlockCursor {
         &self.key[..self.len]
     }
 
-    /// Makes the key the first `shared` bytes it has and `suffix`, which lies in `entries` at `at`.
+    /// Makes the key the first `shared` bytes it has and those of `entries` at `suffix`.
     #[inline]
-    fn go_on(&mut self, shared: usize, suffix: &[u8], entries: &[u8], at: usize) {
+    fn go_on(&mut self, shared: usize, entries: &[u8], suffix: Range<usize>) {
         self.len = shared + suffix.len();
         if self.key.len() < self.len + SLACK {
             self.key.resize(self.len + SLACK, 0);
@@ -257,10 +232,12 @@ impl BlockCursor {
         let to = &mut self.key[shared..];
         match (
             to.first_chunk_mut::<SLACK>(),
-            entries.get(at..).and_then(<[u8]>::first_chunk::<SLACK>),
+            entries
+                .get(suffix.start..)
+                .and_then(<[u8]>::first_chunk::<SLACK>),
         ) {
             (Some(to), Some(whole)) if suffix.len() <= SLACK => *to = *whole,
-            _ => to[..suffix.len()].copy_from_slice(suffix),
+            _ => to[..suffix.len()].copy_from_slice(&entries[suffix]),
         }
     }
 
@@ -433,7 +410,7 @@ mod tests {
             loop {
                 let mut left = n;
                 c.run(entries, at, until.as_deref(), &mut settled, |k, v| {
-                    got.push((k.get().to_vec(), entries[v].to_vec()));
+                    got.push((k.to_vec(), entries[v].to_vec()));
                     left -= 1;
                     left > 0
                 }).unwrap();
@@ -460,7 +437,7 @@ mod tests {
             let mut c = BlockCursor::new();
             if c.advance(&entries).is_ok() {
                 let mut settled = Settled::default();
-                let _ = c.run(&entries, 9, None, &mut settled, |k, v| k.get().len() + v.len() < 1 << 20);
+                let _ = c.run(&entries, 9, None, &mut settled, |k, v| k.to_vec().len() + v.len() < 1 << 20);
             }
         }
     }

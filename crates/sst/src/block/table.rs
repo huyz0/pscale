@@ -187,6 +187,12 @@ pub(super) struct Table<'a> {
 }
 
 impl<'a> Table<'a> {
+    /// Where each entry is.
+    #[inline]
+    pub(super) fn positions(&self) -> &'a [[u8; POSITION]] {
+        self.positions
+    }
+
     /// Splits the table the trailer tells of off the end of `rest`.
     #[inline]
     pub(super) fn split(

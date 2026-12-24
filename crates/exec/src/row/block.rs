@@ -16,7 +16,7 @@ use crate::types::Field;
 use crate::types::packed::{self, le};
 
 /// Where a null is.
-const NULL: u32 = u32::MAX;
+pub(super) const NULL: u32 = u32::MAX;
 
 /// How many rows are walked a column at a time before [`Prefix`] is made, which costs about as
 /// much as they do.
@@ -28,7 +28,7 @@ pub(super) struct Walk {
     /// Its width, 0 for a length and that many bytes.
     pub(super) width: u32,
     /// Which of the wanted columns it is, or [`NULL`].
-    slot: u32,
+    pub(super) slot: u32,
 }
 
 impl Walk {
@@ -40,34 +40,34 @@ impl Walk {
 /// The strings of a wanted column that were copied as their rows were walked. The rest of a long
 /// string is read from memory fastest right behind its length.
 #[derive(Debug, Default)]
-struct Strings {
+pub(super) struct Strings {
     /// Of documents of which not all is read, what is.
     fields: Option<Arc<Fields>>,
     /// Of the documents read so.
     seen: Cell<Seen>,
     /// Whether they are to be copied then.
-    eager: bool,
+    pub(super) eager: bool,
     /// Where each row's ends, behind a 0.
-    offsets: Vec<u32>,
-    data: Vec<u8>,
+    pub(super) offsets: Vec<u32>,
+    pub(super) data: Vec<u8>,
 }
 
 /// Row values of one table, and where their wanted columns are.
 #[derive(Debug)]
 pub struct Block {
     /// The table's columns.
-    width: usize,
+    pub(super) width: usize,
     /// Those up to the last wanted one.
-    walks: Vec<Walk>,
+    pub(super) walks: Vec<Walk>,
     /// `(column, step)` of each wanted column.
-    wanted: Vec<(usize, Step)>,
+    pub(super) wanted: Vec<(usize, Step)>,
     prefix: Prefix,
     /// For each row, where each wanted column starts in it; a string with its length.
     places: Vec<u32>,
     /// Of each wanted column.
-    strings: Vec<Strings>,
+    pub(super) strings: Vec<Strings>,
     /// Whether a wanted column has a null.
-    nulls: Vec<bool>,
+    pub(super) nulls: Vec<bool>,
     rows: usize,
     /// Whether it walked only some of the rows at hand.
     some: bool,
@@ -157,13 +157,10 @@ impl Block {
         let mut places = std::mem::take(&mut self.places);
         places.clear();
         places.resize(self.rows * self.wanted.len(), NULL);
-        // Without a wanted column there are no places, and each row is checked all the same.
-        let mut each = places.chunks_exact_mut(self.wanted.len().max(1));
         let walked = if self.prefix.cols > 0 && self.prefix.cols == self.walks.len() {
-            self.walk_prefix(rows.zip(each))
+            self.walk_prefix(rows.zip(places.chunks_exact_mut(self.wanted.len())))
         } else {
-            let mut rows = rows;
-            rows.try_for_each(|row| self.push(row, each.next().unwrap_or_default()))
+            self.walk_together(rows, &mut places)
         };
         self.places = places;
         walked
@@ -201,7 +198,7 @@ impl Block {
 
     /// Notes where in `row` its wanted columns are, in `places`, which are [`NULL`] so far.
     #[inline]
-    fn push(&mut self, row: &[u8], places: &mut [u32]) -> Result<()> {
+    pub(super) fn push(&mut self, row: &[u8], places: &mut [u32]) -> Result<()> {
         let count = row.first_chunk().ok_or_else(truncated)?;
         let count = usize::from(u16::from_le_bytes(*count));
         if count != self.width {
@@ -431,7 +428,7 @@ impl Block {
 impl Strings {
     /// Ends a row's.
     #[inline]
-    fn end(&mut self) -> Result<()> {
+    pub(super) fn end(&mut self) -> Result<()> {
         self.offsets.push(offset(self.data.len())?);
         Ok(())
     }

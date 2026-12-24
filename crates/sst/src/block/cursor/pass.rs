@@ -16,6 +16,8 @@ impl BlockCursor {
         self.reset();
         if let Some(from) = from {
             self.next = block.start_for(from, u64::MAX)?;
+        } else {
+            block.prefetch_all();
         }
         Ok(block.entries().len())
     }

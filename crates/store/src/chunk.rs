@@ -1,14 +1,16 @@
 //! Rows copied out of the engine in one hold of the lock, or out of it and the files.
 
-use std::ops::{Bound, ControlFlow, Range};
+mod fill;
+
+use std::ops::Range;
 
 use bytes::Bytes;
-use pscale_sst::block::{Slack, TARGET_BLOCK};
+use pscale_sst::block::{Key, Slack, TARGET_BLOCK};
 use pscale_txn::wire::Wire;
-use pscale_txn::{Memory, Step};
 
 use crate::merge::Merge;
 use crate::part::Asked;
+pub(crate) use fill::fill;
 
 /// How far a scan goes before it lets others in.
 pub(crate) const CHUNK_BYTES: usize = 64 << 10;
@@ -55,6 +57,9 @@ pub struct Chunk {
     pub(crate) merge: Option<Box<Merge>>,
     /// The rows it takes at most, if few are expected to be read; 0 for no such bound.
     few: usize,
+    /// Nobody reads its rows' keys: a full chunk has that of its last row, to go on after, and the
+    /// others are empty.
+    keyless: bool,
     /// The scan is sure to go to its end.
     pub(crate) whole: bool,
     /// The scan goes on on another node, by its number there, and the next chunk is on its way.
@@ -87,6 +92,12 @@ impl Chunk {
             whole: true,
             ..Self::default()
         }
+    }
+
+    /// Leaves out the keys of the rows it takes from now on, for a reader of the values alone:
+    /// [`Chunk::row`] may give an empty one.
+    pub fn keyless(&mut self) {
+        self.keyless = true;
     }
 
     /// The scan will likely stop after `rows` rows: its first chunk holds no more, and the next
@@ -290,37 +301,64 @@ impl Chunk {
 
     /// Takes a row; false once the chunk is full with it.
     pub(crate) fn push(&mut self, key: &[u8], value: &[u8]) -> bool {
-        let key = self.copy(Slack::new(key, key.len()));
+        let named = self.name(Key::whole(key));
         let value = self.copy(Slack::new(value, value.len()));
-        self.take(Row {
-            key,
+        let row = Row {
+            key: named,
             value,
             page: COPIED,
-        })
+        };
+        self.take(row, Key::whole(key))
+    }
+
+    /// The place of a row's key, if the row has one.
+    #[inline]
+    fn name(&mut self, key: Key<'_>) -> (u32, u32) {
+        match self.keyless {
+            true => (0, 0),
+            false => self.copy_key(key),
+        }
+    }
+
+    #[inline]
+    fn copy_key(&mut self, key: Key<'_>) -> (u32, u32) {
+        let from = self.data.len() as u32;
+        key.append_to(&mut self.data);
+        (from, self.data.len() as u32)
+    }
+
+    /// Gives the last row its key after all: the scan goes on after it.
+    pub(crate) fn end_at(&mut self, key: Key<'_>) {
+        if self.keyless {
+            let key = self.copy_key(key);
+            self.rows.last_mut().expect("a row").key = key;
+        }
     }
 
     /// [`Chunk::push`] of a row whose value lies at `at` in `page`.
     #[inline]
-    pub(crate) fn push_from(&mut self, key: Slack<'_>, page: &Bytes, at: Range<usize>) -> bool {
-        let key = self.copy(key);
+    pub(crate) fn push_from(&mut self, key: Key<'_>, page: &Bytes, at: Range<usize>) -> bool {
+        let named = self.name(key);
         let held = self.pages.last().map(|p| p.as_ptr()) == Some(page.as_ptr());
         if at.len() < LEND || !held && self.pages.len() == PAGES {
             let value = self.copy(Slack::new(&page[at.start..], at.len()));
-            return self.take(Row {
-                key,
+            let row = Row {
+                key: named,
                 value,
                 page: COPIED,
-            });
+            };
+            return self.take(row, key);
         }
         if !held {
             self.pages.push(page.clone());
         }
         self.lent += at.len();
-        self.take(Row {
-            key,
+        let row = Row {
+            key: named,
             value: (at.start as u32, at.end as u32),
             page: self.pages.len() as u32 - 1,
-        })
+        };
+        self.take(row, key)
     }
 
     /// Copies a row that is not taken yet ([`Chunk::add`]).
@@ -362,9 +400,13 @@ impl Chunk {
     }
 
     #[inline]
-    fn take(&mut self, row: Row) -> bool {
+    fn take(&mut self, row: Row, key: Key<'_>) -> bool {
         self.rows.push(row);
-        self.bytes() < CHUNK_BYTES && self.rows.len() < self.most()
+        let more = self.bytes() < CHUNK_BYTES && self.rows.len() < self.most();
+        if !more {
+            self.end_at(key);
+        }
+        more
     }
 
     /// Ends a fill: `full` if it stopped before the range's end.
@@ -382,43 +424,6 @@ impl Chunk {
             self.resume = resume;
         }
     }
-}
-
-/// What a scan calls per row.
-type Visit<'a> = &'a mut dyn FnMut(&[u8], &[u8]) -> ControlFlow<()>;
-
-/// Rows between two looks at whether others wait: some microseconds.
-const LOOK_ROWS: usize = 32;
-
-/// Fills `chunk` from `scan`, which starts at the bound it is given; a few rows are enough once
-/// others are `waiting`.
-pub(crate) fn fill<E>(
-    chunk: &mut Chunk,
-    start: Bound<&[u8]>,
-    waiting: impl Fn() -> bool,
-    scan: impl FnOnce(Bound<&[u8]>, Visit<'_>) -> Result<Step<Memory<()>>, E>,
-) -> Result<Step<Memory<()>>, E> {
-    chunk.clear();
-    if chunk.is_done() {
-        return Ok(Step::Done(Memory::Has(())));
-    }
-    // The key to go on after is read while rows are pushed.
-    let after = chunk.after().map(<[u8]>::to_vec);
-    let from = after.as_deref().map_or(start, Bound::Excluded);
-    let mut full = false;
-    let step = scan(from, &mut |k, v| {
-        let more = chunk.push(k, v);
-        if more && !(chunk.len().is_multiple_of(LOOK_ROWS) && waiting()) {
-            ControlFlow::Continue(())
-        } else {
-            full = true;
-            ControlFlow::Break(())
-        }
-    })?;
-    if step == Step::Done(Memory::Has(())) {
-        chunk.finish(full);
-    }
-    Ok(step)
 }
 
 #[cfg(test)]

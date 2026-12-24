@@ -174,7 +174,7 @@ impl Bench {
                     black_box(c.row());
                     n += 1;
                     c.run(None, |k, page, at| {
-                        black_box((k.get(), &page[at]));
+                        black_box((k, &page[at]));
                         n += 1;
                         true
                     })

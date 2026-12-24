@@ -12,7 +12,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 use futures_util::future::try_join_all;
 use pscale_clock::Timestamp;
-use pscale_sst::block::{BlockCursor, Settled, Slack, prefetch_block};
+use pscale_sst::block::{BlockCursor, Key, Settled, prefetch_block};
 use pscale_sst::entry::{cmp_entry, cmp_key};
 use pscale_sst::scan::{Scan, ScanBlock, ScanSpec};
 use pscale_sst::{KeyRange, Kind, RangeTombstone, Result};
@@ -419,7 +419,7 @@ impl Cursor {
     pub fn run(
         &mut self,
         until: Option<&[u8]>,
-        mut row: impl FnMut(Slack<'_>, &Bytes, Range<usize>) -> bool,
+        mut row: impl FnMut(Key<'_>, &Bytes, Range<usize>) -> bool,
     ) -> Result<()> {
         let (&[t, ..], true, false) = (&*self.order, self.ranked, self.hides) else {
             return Ok(());

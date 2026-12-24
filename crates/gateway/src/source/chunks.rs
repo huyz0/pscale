@@ -116,6 +116,12 @@ impl Chunks {
         }
     }
 
+    /// Nobody reads the rows' keys.
+    pub(super) fn keyless(mut self) -> Self {
+        self.chunk.keyless();
+        self
+    }
+
     pub(super) fn is_backward(&self) -> bool {
         self.back.is_some()
     }

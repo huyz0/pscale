@@ -17,7 +17,7 @@ use pscale_bucket::{At, Cursor, View};
 use pscale_cache::{Cache, CacheSettings, PageLock, PageSettings};
 use pscale_clock::Timestamp;
 use pscale_crypto::{Key, MacKey};
-use pscale_sst::block::Slack;
+use pscale_sst::block::Key as RowKey;
 use pscale_sst::manifest::SstEntry;
 use pscale_sst::zone::NoZones;
 use pscale_sst::{EntryRef, KeyRange, Keyring, Kind, RangeTombstone, SstWriter, WriterOptions};
@@ -227,8 +227,8 @@ pub async fn rows_in_runs(cursor: &mut Cursor, limit: usize, n: usize) -> Vec<(V
                 out.push((k.to_vec(), v.to_vec()));
                 let end = (out.len() + n).min(limit);
                 if out.len() < end {
-                    let row = |k: Slack<'_>, page: &Bytes, at: Range<usize>| {
-                        out.push((k.get().to_vec(), page[at].to_vec()));
+                    let row = |k: RowKey<'_>, page: &Bytes, at: Range<usize>| {
+                        out.push((k.to_vec(), page[at].to_vec()));
                         out.len() < end
                     };
                     cursor.run(None, row).unwrap();

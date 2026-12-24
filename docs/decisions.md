@@ -84,7 +84,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-70 | **One query on several cores:** it starts on its own thread; after about a millisecond, and only while cores are idle, its scan is cut into parts that **helper threads** take, one for each core but one, in the lowest scheduling class; a helper gives its core back after any batch, and cores are kept for short statements while those come and go. The answer is that of one thread |
 | OQ-71 | **What a written row costs:** everything open transactions do to a key is in one hash table, looked up once a row; a transaction's writes are a plain list, put in key order only if it scans; rows reach the engine many at a time |
 | OQ-72 | **Search files lie in packs,** one object per fold or merge, sealed per database in 64 KiB blocks. First they are read whole into locked memory, so nothing after an open waits for the store; then a part of its own reads them a page at a time, through a pager of pscale's own |
-| OQ-73 | **How far a row is read:** rows are read where the store holds them, up to the last wanted column and a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept; of a `jsonb` document only the fields that the query names. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
+| OQ-73 | **How far a row is read:** rows are read where the store holds them, up to the last wanted column and a column at a time; under a filter, or below a sort that keeps its first rows, the columns that decide come first and the others only of the rows kept; of a `jsonb` document only the fields that the query names; long rows are waited for side by side. `NOT IN` is a hash join of its own, and comparisons with a short list are a chain |
 | OQ-74 | **The ways to a few rows:** an index is read for several keys at once, in its order from either end, and by a join that finds one side small while it runs; prepared plans are shared by a database's sessions; a busy session waits in a thread of its own while such sessions are at most two for each core |
 | OQ-75 | **Rows are looked up 64 keys at a time** by index scans and joins by key, and so are the entries of an index that is not unique: each step is done for all keys before the next, so waits for memory and for the object store overlap. The first batch is 8 keys, or what a `LIMIT` wants |
 | OQ-76 | **Table sizes come from storage, when asked:** the memtable's marks and the files' block index tell about how many keys a range has, so there is no `ANALYZE` to wait for. An index scan that finds itself broad reads the table instead; joins are ordered by size |
@@ -3490,6 +3490,16 @@ databases that use search.
   keeps most rows, each is walked once. Enough is 4 narrow columns where the first walk is the short one below, else 12.
 - **When the columns to walk are among the first eight and of a fixed width** the walk is one loop over the batch that looks up their places
   by the byte that says which are null (`Block::walk_prefix`); a row it cannot take goes to the general walk, which says what is wrong.
+- **Long rows are waited for side by side.** Where a row, or a column behind a long string, begins is only known from the length before it, so a loop
+  over long rows waits for memory at each, and that was over half of a scan of them. Three places know enough to ask for several at once.
+  A scan that enters a block of a file to read all of it asks for two cache lines of every entry, by the positions
+  in the block's head table (OQ-67), if they are 200 bytes long on average (`Block::prefetch_all`; shorter ones the processor finds itself).
+  A scan of rows in memory asks for eight lines of each, not four. And 16 rows are walked together, a column at a
+  time, if they have 200 bytes on average and the walk jumps over a string that it does not copy (`row/together.rs`); one row after the other
+  is faster for shorter rows, and for rows read whole.
+- **A row's key is handed on in two parts,** what it has of the keys before it and what its entry stores (`pscale-sst`, `Key`). Put together in
+  a buffer first and copied from there, it is loaded in larger pieces than it was stored in, for which the processor waits.
+- **A scan of rows that nobody reads the keys of has none** (`Chunk::keyless`) but that of a full chunk's last row, where the scan goes on.
 - **A sort that keeps its first rows tells the scan its last one** (`Operator::cut`): the scan drops rows whose first key sorts
   after it before reading their other columns. An operator that computes anything takes no notice, as
   Postgres would raise the errors of rows that are not among the first too.
@@ -3545,8 +3555,29 @@ databases that use search.
 - Short scans of 100,000 rows in memory that came in no order, before and after, best of six, µs: 1 row 0.61 and 0.67, 5 rows 0.85 and 0.87, 20 rows
   1.03 and 0.97; stopped by the reader after 1 row 0.58 and 0.58, after 5 0.97 and 1.08, after 20 1.18 and 1.09. Runs of one binary differ by more than that.
 - While three clients update rows, a scan took 55 ms instead of 76 with rows read in place (median of three rounds), for 2% to 7% fewer updates a second beside it.
+- Long rows side by side, main and this change by turns on the same data, one build profile, Postgres's time over pscale's. Rows in files, of 60
+  scans, filters, aggregates and sorts, best of 20: a text compared 1.15 and 1.64, 1% of long rows 1.18 and 1.79, `LIKE` with a prefix 1.21 and 1.81, in the
+  middle 1.43 and 2.19, behind a long column 1.13 and 1.59, long rows whole 1.66 and 2.19, one of 40 columns 1.63 and 2.12, groups by a
+  text 1.44 and 1.97. Narrow rows are even within the noise of 10%.
+  Rows in memory, best of 16 to 40: one of 40 columns 1.67 and 2.40, no narrow row kept 1.37 and 1.57, whole narrow rows 1.56 and 1.85, a text compared 1.29 and 1.28.
+  The build that ships, the same 60 shapes: none under 1x, the lowest 1.24 in memory (a text compared) and in files (40 columns sorted), median 2.14 and 2.35, at 2x
+  or more 33 and 40.
+- **Why some simple shapes stay under 2x** (profiles of the server, `perf`):
+  - *Narrow rows in memory* (a count 1.5, no row kept 1.4 to 1.6): 32 ns a row against Postgres's 43. A third is the walk of the tree, a quarter the copy into the
+    chunk, and four or five cache lines a row are waited for, as each has allocations of its own, where Postgres has 60 rows side by side in
+    a page. The filter itself is under a tenth. Only another layout of the memtable changes that.
+  - *Long texts in memory* (a text compared 1.3, 1% of them 1.1): the whole row is copied into the chunk, and the lines of a value beyond the eighth are waited
+    for. Lending it instead was measured and lost on other shapes (below).
+  - *Narrow rows in files* (a count 1.4, two conditions 1.2): taking an entry apart, its key, its version and whether a snapshot sees it, is
+    15 ns a row in one loop without a miss or a hot spot. Postgres's page has fixed line pointers and, once vacuumed, a bit that says all is visible.
+  - *40 columns read whole or sorted* (1.4): each value goes to a column and back to a row; Postgres hands on the page's tuple.
 
 **Not chosen**
+- *Lending the values of rows in memory to the chunk* (`Arc<[u8]>`, a counter up and down for each) instead of copying them: long rows 7% faster at best, short rows and rows read whole
+  10% to 20% slower.
+- *Leaving out the lines that the loop's own guess would ask for* as a block is entered: a text compared 1.5 instead of 1.75, as the guess misses where lengths differ. *One line of each entry instead of
+  two* gained less too.
+- *All rows walked side by side:* narrow rows and rows read whole 5% to 20% slower.
 - *Prefetching the next rows in the executor:* they are in the cache already where the store copied them, and the processor
   follows them where they lie one after the other in a page. It needed `unsafe` and gained nothing.
 - *Asking for the map's own nodes ahead by a third walk of the memtable:* no query was faster. Keeping the places of one walk is.
