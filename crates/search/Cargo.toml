@@ -10,11 +10,11 @@ publish.workspace = true
 [dependencies]
 bytes = "1.11"
 futures-util = { version = "0.3", default-features = false, features = ["std", "alloc"] }
-lucene-codecs = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
-lucene-index = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
-lucene-mvcc = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
-lucene-search = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
-lucene-store = { git = "https://github.com/huyz0/lucene-rust", rev = "8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3" }
+lucene-codecs = { git = "https://github.com/huyz0/lucene-rust", rev = "b209ec1273fcf1cc10c2366a4e8c13211b6de050" }
+lucene-index = { git = "https://github.com/huyz0/lucene-rust", rev = "b209ec1273fcf1cc10c2366a4e8c13211b6de050" }
+lucene-mvcc = { git = "https://github.com/huyz0/lucene-rust", rev = "b209ec1273fcf1cc10c2366a4e8c13211b6de050" }
+lucene-search = { git = "https://github.com/huyz0/lucene-rust", rev = "b209ec1273fcf1cc10c2366a4e8c13211b6de050" }
+lucene-store = { git = "https://github.com/huyz0/lucene-rust", rev = "b209ec1273fcf1cc10c2366a4e8c13211b6de050" }
 pscale-blob = { path = "../blob" }
 pscale-bucket = { path = "../bucket" }
 pscale-cache = { path = "../cache" }

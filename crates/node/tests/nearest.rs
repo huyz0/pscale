@@ -129,7 +129,7 @@ fn compare(c: &mut Client, open: bool, r: &mut Entropy, seen: &mut Seen) {
         "10 / (id + 1) is not null",
         "10 / (id + 1) + n is not null",
     ][r.below(6) as usize];
-    let limit = [1, 5, 20, 100][r.below(4) as usize];
+    let limit = [1, 2, 5, 15, 100][r.below(5) as usize];
     let offset = [0, 3][r.below(2) as usize];
     let all = format!("select id, v {op} {query} from t where {filter}");
     let some = format!("{all} order by v {op} {query} limit {limit} offset {offset}");

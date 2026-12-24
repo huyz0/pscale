@@ -112,7 +112,7 @@ fn many_own_rows_are_scanned_with_the_others() {
     );
     done(
         &mut c,
-        "insert into t select i, ('[' || i || ',0]')::vector, '' from generate_series(0, 999) i",
+        "insert into t select i, ('[' || i || ',0]')::vector, '' from generate_series(0, 3999) i",
     );
     done(&mut c, "create index i on t using hnsw (v vector_l2_ops)");
     until(&mut c, "i", "ready");

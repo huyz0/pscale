@@ -22,6 +22,7 @@ use tokio::task::block_in_place;
 
 use super::keys::Keys;
 use super::{InGroup, Reader, settle, store_error};
+use crate::guc::Look;
 use crate::search::about::{self, Vectors};
 
 /// The most bytes of the transaction's own rows that are laid over the index. With more, all rows are scanned.
@@ -73,7 +74,7 @@ pub(super) fn nearest(
     let Some(target) = vectors.target(Vector::of(query)) else {
         return Ok(None);
     };
-    let Some(depth) = depth(rows, of.look.depth, usize::from(vectors.dims)) else {
+    let Some(depth) = depth(rows, of.look, usize::from(vectors.dims)) else {
         return Ok(None);
     };
     // Before the search nobody knows how long the keys are, only how long they may be.
@@ -95,7 +96,6 @@ pub(super) fn nearest(
         vector: target,
         rows,
         depth,
-        clusters: of.look.clusters,
         share: SHARE,
     };
     let mut own = Own {
@@ -139,11 +139,12 @@ pub(super) fn nearest(
 }
 
 /// How many vectors of `dims` dimensions a search for `rows` rows is to look at closely, of each segment,
-/// if a session asks for `least`; none if that takes too long.
-fn depth(rows: usize, least: usize, dims: usize) -> Option<usize> {
-    let depth = least.max(rows.saturating_mul(2));
-    let most = least.max(MOST_BYTES / (4 * dims * CHOICE));
-    (rows <= MOST && depth <= most).then_some(depth)
+/// if a session asks for `look`; none if that takes too long.
+fn depth(rows: usize, look: Look, dims: usize) -> Option<usize> {
+    let most = MOST.min(MOST_BYTES / (4 * dims * CHOICE));
+    let clusters = look.clusters.saturating_mul(vectors::CLOSELY).min(most);
+    let least = look.depth.max(clusters);
+    (rows <= most.max(least)).then_some(least.max(rows))
 }
 
 /// How long a scan of the rows takes at the least, about, on one core and with all of them in memory. To wait
@@ -241,16 +242,21 @@ mod tests {
 
     #[test]
     fn a_search_is_short() {
-        assert_eq!(depth(10, 40, 2), Some(40));
-        assert_eq!(depth(100, 40, 2), Some(100));
-        assert_eq!(depth(20_000, 40, 2), Some(20_000));
-        assert_eq!(depth(20_001, 40, 2), None);
+        let look = |depth, clusters| Look { depth, clusters };
+        let usual = look(40, 1);
+        assert_eq!(depth(10, usual, 2), Some(40));
+        assert_eq!(depth(100, usual, 2), Some(100));
+        assert_eq!(depth(20_000, usual, 2), Some(20_000));
+        assert_eq!(depth(20_001, usual, 2), None);
         // 64 MiB are 32,768 vectors of 2 KiB.
-        assert_eq!(depth(4096, 40, 512), Some(4096));
-        assert_eq!(depth(4097, 40, 512), None);
-        // What a session asks for it gets.
-        assert_eq!(depth(10, 50_000, 512), Some(50_000));
-        assert_eq!(depth(25_000, 50_000, 2), None);
+        assert_eq!(depth(4096, usual, 512), Some(4096));
+        assert_eq!(depth(4097, usual, 512), None);
+        // What a session asks for it gets,
+        assert_eq!(depth(10, look(1000, 1), 2000), Some(1000));
+        assert_eq!(depth(10, look(40, 10), 512), Some(320));
+        assert_eq!(depth(400, look(40, 10), 512), Some(400));
+        // but not all that one can ask for.
+        assert_eq!(depth(10, look(40, 32_768), 512), Some(4096));
     }
 
     #[test]

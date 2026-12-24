@@ -17,6 +17,8 @@ const CLUSTER: u32 = 256;
 const CALIBRATED: usize = 40;
 /// For each row beyond, clusters are read that hold about so many, at the least.
 const SPARE: usize = 8;
+/// So a search that looks at this many times as many rows reads so many clusters of each segment, or more.
+pub const CLOSELY: usize = CLUSTER as usize / SPARE;
 
 /// What makes one vector nearer than another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,8 +74,6 @@ pub struct Near {
     pub rows: usize,
     /// How many it is to look at closely, of each segment: `rows` at least.
     pub depth: usize,
-    /// How many clusters of each segment it reads at the least. It chooses more by itself, and with 0 or 1 how many.
-    pub clusters: usize,
     /// It is not to search if it would find more than one row of this many.
     pub share: usize,
 }
@@ -108,12 +108,11 @@ pub fn nearest(
         };
         // The clusters that a segment was calibrated for hold the nearest few. More rows, and those that lie
         // behind many deleted ones, are looked for in ever more clusters until these bring next to none.
-        let few = near.depth.max(near.rows) <= CALIBRATED && near.clusters <= 1;
+        let few = near.depth.max(near.rows) <= CALIBRATED;
         let mut hits = if few { find(Probes::Auto)? } else { Vec::new() };
         if hits.len() < near.rows {
-            let hold = near.depth.max(near.rows).saturating_mul(SPARE) / CLUSTER as usize;
             hits = find(Probes::Growing {
-                least: hold.max(near.clusters),
+                least: near.depth.max(near.rows) / CLOSELY,
                 most: usize::MAX,
                 hits: near.depth.max(near.rows),
             })?;

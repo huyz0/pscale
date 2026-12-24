@@ -6,43 +6,59 @@ use pscale_search::{Files, IndexSet, Memory, Room, SearchIndex};
 
 use crate::world::{INDEXES, World};
 
-/// An index of the vectors (n, 0) with the keys n for 0 to 999, sealed, of which those in `gone` were
-/// deleted.
-fn line(gone: std::ops::Range<u32>) -> SearchIndex {
+/// An index of `rows`, sealed, whose keys are their numbers.
+fn sealed(dims: u16, rows: &[Vec<f32>]) -> SearchIndex {
     let w = World::new(3);
     let mut set = IndexSet::new(7, 0);
     let build = set.create(INDEXES[0], b"1", 0, 0).unwrap();
     set.complete(INDEXES[0], build, vec![]).unwrap();
     let cache = &w.instances[0].cache;
     let room = Room::new(cache, INDEXES[0].0, &Memory::new(64 << 20));
-    let of = definition(2, Similarity::Euclidean).unwrap();
+    let of = definition(dims, Similarity::Euclidean).unwrap();
     let files = Files::from(&room);
     let open = SearchIndex::open(cache, &*w.keys, &files, &of, &set, INDEXES[0]);
     let index = block_on(&w.time, open).unwrap();
-    let row = |n: u32| change(&n.to_be_bytes(), Some(vec![n as f32, 0.0]));
-    index.apply(1, (0..1000).map(row).collect()).unwrap();
+    let row = |(n, v): (u32, &Vec<f32>)| change(&n.to_be_bytes(), Some(v.clone()));
+    index.apply(1, (0..).zip(rows).map(row).collect()).unwrap();
     index.freeze(1).unwrap();
     index.maintain().unwrap();
+    index.seal(1, 0).unwrap();
+    index.caught_up();
+    index
+}
+
+/// The vectors (n, 0) for 0 to 999, of which those in `gone` were deleted.
+fn line(gone: std::ops::Range<u32>) -> SearchIndex {
+    let rows: Vec<_> = (0..1000).map(|n| vec![n as f32, 0.0]).collect();
+    let index = sealed(2, &rows);
     let gone = gone.map(|n| change(&n.to_be_bytes(), None));
     index.apply(2, gone.collect()).unwrap();
     index.caught_up();
     index
 }
 
-/// The rows that are nearest to (`x`, 0), in their order.
-fn near(index: &SearchIndex, x: f32, rows: usize, share: usize) -> Option<Vec<u32>> {
+/// The `rows` rows that are nearest to `vector`, `depth` of each segment looked at closely.
+fn look(
+    index: &SearchIndex,
+    vector: Vec<f32>,
+    rows: usize,
+    depth: usize,
+    share: usize,
+) -> Option<Vec<u32>> {
     let near = Near {
-        vector: vec![x, 0.0],
+        vector,
         rows,
-        depth: rows,
-        clusters: 0,
+        depth,
         share,
     };
     let found = nearest(index, 2, &near, || Ok(Vec::new())).unwrap()?;
-    let mut found: Vec<_> = found
-        .iter()
-        .map(|k| u32::from_be_bytes(k[..].try_into().unwrap()))
-        .collect();
+    let number = |k: &Vec<u8>| u32::from_be_bytes(k[..].try_into().unwrap());
+    Some(found.iter().map(number).collect())
+}
+
+/// The rows that are nearest to (`x`, 0), by number.
+fn near(index: &SearchIndex, x: f32, rows: usize, share: usize) -> Option<Vec<u32>> {
+    let mut found = look(index, vec![x, 0.0], rows, rows, share)?;
     found.sort_unstable();
     Some(found)
 }
@@ -72,4 +88,31 @@ fn as_many_rows_as_asked_for_are_found() {
         let found = near(&index, 400.0, rows, 1);
         assert_eq!(found, Some(wanted.collect()), "{rows} rows");
     }
+}
+
+/// Among vectors that lie everywhere, the depth a search has by itself misses some of the nearest.
+#[test]
+fn a_greater_depth_finds_more() {
+    const N: u32 = 6000;
+    const DIMS: u16 = 24;
+    let mut x = 7u64;
+    let mut any = || {
+        x = x.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (x >> 40) as f32 / (1u32 << 24) as f32
+    };
+    let rows: Vec<Vec<f32>> = (0..N).map(|_| (0..DIMS).map(|_| any()).collect()).collect();
+    let index = sealed(DIMS, &rows);
+    let found = |depth| -> usize {
+        let of = |q: &Vec<f32>| {
+            let far = |v: &Vec<f32>| -> f32 { v.iter().zip(q).map(|(a, b)| (a - b).powi(2)).sum() };
+            let mut near: Vec<(f32, u32)> = rows.iter().map(far).zip(0..).collect();
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let near: Vec<u32> = near[..10].iter().map(|n| n.1).collect();
+            let hits = look(&index, q.clone(), 10, depth, 1).unwrap();
+            hits.iter().filter(|h| near.contains(h)).count()
+        };
+        rows[..30].iter().map(of).sum()
+    };
+    let (few, many) = (found(10), found(400));
+    assert!((270..295).contains(&few) && many > 297, "{few} {many}");
 }

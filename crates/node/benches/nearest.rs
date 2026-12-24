@@ -11,6 +11,8 @@
 //!
 //! This server runs in a process of its own with an object store in memory.
 
+#![allow(clippy::print_stdout)]
+
 #[path = "../../gateway/tests/support/client.rs"]
 mod client;
 #[path = "../tests/support/running.rs"]
