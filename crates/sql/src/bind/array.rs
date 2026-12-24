@@ -186,6 +186,8 @@ impl Binder<'_> {
         // A literal beside one is read as it is, without braces.
         let each = |(i, e): (usize, Expr)| match e.ty().oid {
             _ if !is_any(i) => Ok(e),
+            // `anycompatiblearray` finds one array type for both, and reads it with braces.
+            UNKNOWN if declared.get(i) != Some(&types::ANYARRAY) => Ok(e),
             UNKNOWN => {
                 let e = self.coerce_implicit(e, vector, loc)?;
                 self.as_array(e, loc)

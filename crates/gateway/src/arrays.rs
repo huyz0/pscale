@@ -16,6 +16,13 @@ use crate::params::{Of, binary};
 use crate::rows::{JSONB_VERSION, JSONPATH_VERSION, numeric_send};
 use crate::vectors;
 
+/// `getTypeBinaryOutputInfo` for `aclitem`, which has none.
+#[cold]
+pub(crate) fn no_output<T>() -> Result<T> {
+    let e = "no binary output function available for type aclitem";
+    fail(b"42883", e)
+}
+
 /// `array_send` of an array whose elements are declared `element`; `printer` writes those that
 /// are sent as a text far longer than they are.
 pub(crate) fn send(
@@ -24,6 +31,9 @@ pub(crate) fn send(
     printer: &mut Printer<'_>,
     out: &mut Vec<u8>,
 ) -> Result<()> {
+    if element == TypeKind::AclItem {
+        return no_output();
+    }
     let mut int = |v: i32| out.extend_from_slice(&v.to_be_bytes());
     int(a.ndim() as i32);
     int(i32::from(a.has_nulls()));

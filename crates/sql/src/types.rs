@@ -140,7 +140,7 @@ pub fn names_objects(oid: Oid) -> bool {
 
 /// Whether values of a supported type that is no array have an order: some are only equal or not.
 pub fn is_ordered(oid: Oid) -> bool {
-    is_comparable(oid) && !matches!(oid, XID | CID | ACLITEM)
+    is_comparable(oid) && TypeKind::of_oid(oid).is_none_or(TypeKind::is_ordered)
 }
 
 /// The type of arrays of a supported type.

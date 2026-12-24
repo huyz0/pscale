@@ -195,15 +195,26 @@ impl TypeKind {
         !matches!(kind, TypeKind::Json | TypeKind::JsonPath)
     }
 
+    /// Whether values of this kind are lesser and greater too, and not only equal or not.
+    pub fn is_ordered(self) -> bool {
+        let kind = self.element().unwrap_or(self);
+        self.is_comparable() && !matches!(kind, TypeKind::Xid | TypeKind::Cid | TypeKind::AclItem)
+    }
+
     /// `42883` for what compares values of a kind that has no comparison, or
     /// arrays of them: `what` is the operator or function it lacks.
     pub(crate) fn need(self, what: &str) -> Result<()> {
         if self.is_comparable() {
             return Ok(());
         }
+        Err(self.lacks(what))
+    }
+
+    /// The error that says so.
+    pub(crate) fn lacks(self, what: &str) -> ExecError {
         let kind = self.element().unwrap_or(self);
         let message = format!("could not identify {what} for type {}", kind.name());
-        Err(ExecError::new(SqlState::UndefinedFunction, message))
+        ExecError::new(SqlState::UndefinedFunction, message)
     }
 
     /// Whether this names an object of the catalog: `regclass` and its like.

@@ -220,8 +220,15 @@ fn comparable(a: TypeKind, b: TypeKind) -> bool {
 
 pub(crate) fn binary_type(op: BinaryOp, l: SqlType, r: SqlType) -> Result<SqlType> {
     if op.is_comparison() {
+        let orders = matches!(
+            op,
+            BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge
+        );
         return if comparable(l.kind, r.kind) {
-            Ok(SqlType::BOOL)
+            match orders && l.kind.is_array() && !l.kind.is_ordered() {
+                true => Err(l.kind.lacks("a comparison function")),
+                false => Ok(SqlType::BOOL),
+            }
         } else if l.kind.is_array() && l.kind == r.kind {
             // An operator of all arrays, which finds its elements to have none.
             l.kind.need(match op {

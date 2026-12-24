@@ -70,7 +70,7 @@ impl Binder<'_> {
             ));
         }
         let is_vector = |t: &u32| matches!(*t, types::INT2VECTOR | types::OIDVECTOR);
-        if types::is_polymorphic(p.result) && inputs.iter().any(is_vector) {
+        if p.result == types::ANYARRAY && inputs.iter().any(is_vector) {
             let given = resolve::func_signature(name, &inputs);
             return Err(SqlError::unsupported(&format!("aggregate {given}")));
         }

@@ -1,12 +1,15 @@
 //! A column's `DEFAULT` as the catalog keeps it: text that means the same in every session.
 
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{Node, ParseResult, RawStmt, ResTarget, SelectStmt, a_const};
+use pg_query::protobuf::{
+    ColumnDef as PgColumn, ConstrType, Node, ParseResult, RawStmt, ResTarget, SelectStmt, TypeName,
+    a_const,
+};
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::ops::to_text;
 
-use crate::bind::bind_default;
+use crate::bind::{bind_default, inner, string};
 use crate::catalog::ColumnDef;
 use crate::error::{SqlError, SqlResult};
 use crate::ir::Value;
@@ -72,11 +75,37 @@ pub(super) fn default_text(
     expr_text(fixed.unwrap_or_else(|| default.clone()))
 }
 
+/// The default that a column is given.
+pub(super) fn written(column: &PgColumn) -> Option<&Node> {
+    let mut all = column.constraints.iter().filter_map(|c| match inner(c) {
+        Some(N::Constraint(k)) => Some(k),
+        _ => None,
+    });
+    let given = all.find(|k| k.contype == ConstrType::ConstrDefault as i32)?;
+    given.raw_expr.as_deref()
+}
+
+/// Whether reading the column's default may look for an object by its name: the type is one of
+/// such names, a cast to one stands in it, or a function has
+/// arguments, which may take one or give one that a literal beside it is read as.
+pub(super) fn may_name_objects(column: &PgColumn) -> bool {
+    let is_name = |t: Option<&TypeName>| {
+        let mut names = t.iter().flat_map(|t| &t.names).filter_map(string);
+        names.any(|n| n.starts_with("reg"))
+    };
+    written(column).is_some_and(|e| {
+        is_name(column.type_name.as_ref())
+            || visit(&mut e.clone(), &mut |e| match &e.node {
+                Some(N::TypeCast(c)) => is_name(c.type_name.as_ref()),
+                Some(N::FuncCall(f)) => !f.args.is_empty(),
+                _ => false,
+            })
+    })
+}
+
 /// Puts `text` in place of the string at `loc`; false if no expression known here holds it.
 fn replace(e: &mut Node, loc: i32, text: &str) -> bool {
-    let all = |es: &mut [Node]| es.iter_mut().any(|e| replace(e, loc, text));
-    let one = |e: &mut Option<Box<Node>>| e.as_mut().is_some_and(|e| replace(e, loc, text));
-    match &mut e.node {
+    visit(e, &mut |e| match &mut e.node {
         Some(N::AConst(c)) => match &mut c.val {
             Some(a_const::Val::Sval(s)) if c.location == loc => {
                 s.sval = text.into();
@@ -84,20 +113,38 @@ fn replace(e: &mut Node, loc: i32, text: &str) -> bool {
             }
             _ => false,
         },
-        Some(N::TypeCast(c)) => one(&mut c.arg),
-        Some(N::AExpr(x)) => one(&mut x.lexpr) || one(&mut x.rexpr),
-        Some(N::NullTest(t)) => one(&mut t.arg),
-        Some(N::BooleanTest(t)) => one(&mut t.arg),
-        Some(N::List(l)) => all(&mut l.items),
-        Some(N::BoolExpr(x)) => all(&mut x.args),
-        Some(N::FuncCall(x)) => all(&mut x.args),
-        Some(N::CoalesceExpr(x)) => all(&mut x.args),
-        Some(N::MinMaxExpr(x)) => all(&mut x.args),
-        Some(N::AArrayExpr(x)) => all(&mut x.elements),
-        Some(N::AIndirection(x)) => one(&mut x.arg) || all(&mut x.indirection),
-        Some(N::AIndices(x)) => one(&mut x.lidx) || one(&mut x.uidx),
-        Some(N::CaseExpr(x)) => one(&mut x.arg) || all(&mut x.args) || one(&mut x.defresult),
-        Some(N::CaseWhen(x)) => one(&mut x.expr) || one(&mut x.result),
+        _ => false,
+    })
+}
+
+/// Calls `f` on `e` and then on the expressions in it, until it gives true.
+fn visit(e: &mut Node, f: &mut impl FnMut(&mut Node) -> bool) -> bool {
+    if f(e) {
+        return true;
+    }
+    fn all(es: &mut [Node], f: &mut impl FnMut(&mut Node) -> bool) -> bool {
+        es.iter_mut().any(|e| visit(e, f))
+    }
+    fn one(e: &mut Option<Box<Node>>, f: &mut impl FnMut(&mut Node) -> bool) -> bool {
+        e.as_mut().is_some_and(|e| visit(e, f))
+    }
+    match &mut e.node {
+        Some(N::TypeCast(c)) => one(&mut c.arg, f),
+        Some(N::AExpr(x)) => one(&mut x.lexpr, f) || one(&mut x.rexpr, f),
+        Some(N::NullTest(t)) => one(&mut t.arg, f),
+        Some(N::BooleanTest(t)) => one(&mut t.arg, f),
+        Some(N::List(l)) => all(&mut l.items, f),
+        Some(N::BoolExpr(x)) => all(&mut x.args, f),
+        Some(N::FuncCall(x)) => all(&mut x.args, f),
+        Some(N::CoalesceExpr(x)) => all(&mut x.args, f),
+        Some(N::MinMaxExpr(x)) => all(&mut x.args, f),
+        Some(N::AArrayExpr(x)) => all(&mut x.elements, f),
+        Some(N::AIndirection(x)) => one(&mut x.arg, f) || all(&mut x.indirection, f),
+        Some(N::AIndices(x)) => one(&mut x.lidx, f) || one(&mut x.uidx, f),
+        Some(N::CaseExpr(x)) => {
+            one(&mut x.arg, f) || all(&mut x.args, f) || one(&mut x.defresult, f)
+        }
+        Some(N::CaseWhen(x)) => one(&mut x.expr, f) || one(&mut x.result, f),
         _ => false,
     }
 }

@@ -343,8 +343,93 @@ parsed
 bound
 error | S ERROR | C 42883 | M no binary output function available for type aclitem
 ready I
-> \parse a [1033] select $1::text
-> \bind - a [x'00']
+> \parse a1 [1033] select $1::text
+> \bind - a1 [x'00']
 > \sync
-error | S ERROR | C 42P05 | M prepared statement "a" already exists
+parsed
+error | S ERROR | C 42883 | M no binary input function available for type aclitem | W unnamed portal parameter $1
+ready I
+> \parse a2 select null::aclitem[]
+> \bind - a2 [] [1]
+> \execute - 0
+> \sync
+parsed
+bound
+row null
+done SELECT 1
+ready I
+> \parse a3 select '{}'::aclitem[]
+> \bind - a3 [] [1]
+> \execute - 0
+> \sync
+parsed
+bound
+error | S ERROR | C 42883 | M no binary output function available for type aclitem
+ready I
+> select '1 2'::int2vector || '{3}', array_cat('1 2'::int2vector, '{3}'), array_cat('1 2'::oidvector, '{3}')
+columns ?column?:1005:-1:-1:0 array_cat:1005:-1:-1:0 array_cat:1028:-1:-1:0
+row [0:2]={1,2,3} | [0:2]={1,2,3} | [0:2]={1,2,3}
+done SELECT 1
+ready I
+> select '1 2'::int2vector || '3 4'
+error | S ERROR | C 22P02 | M malformed array literal: "3 4" | D Array value must start with "{" or dimension information. | P 29
+ready I
+> select any_value(x) from (values ('1 2'::int2vector)) v(x)
+columns any_value:22:-1:-1:0
+row 1 2
+done SELECT 1
+ready I
+> select '{1}'::xid[] = '{1}', '{1}'::xid[] <> '{2}'
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t
+done SELECT 1
+ready I
+> select '{1}'::xid[] < '{2}'::xid[]
+error | S ERROR | C 42883 | M could not identify a comparison function for type xid
+ready I
+> select '{1}'::cid[] >= '{2}'::cid[]
+error | S ERROR | C 42883 | M could not identify a comparison function for type cid
+ready I
+> create table own (r regclass default 'own'::regclass)
+done CREATE TABLE
+ready I
+> create table made (a int, n name default to_regclass('pg_class')::text::name, r text default 'pg_class'::regclass::text)
+done CREATE TABLE
+ready I
+> create table via (a int, r oid default coalesce(to_regclass('x'::text), 'made'))
+done CREATE TABLE
+ready I
+> insert into via values (1)
+done INSERT 0 1
+ready I
+> select r::regclass from via
+columns r:2205:4:-1:0
+row made
+done SELECT 1
+ready I
+> drop table via
+done DROP TABLE
+ready I
+> insert into made values (1)
+done INSERT 0 1
+ready I
+> select * from made
+columns a:23:4:-1:0 n:19:64:-1:0 r:25:-1:-1:0
+row 1 | pg_class | pg_class
+done SELECT 1
+ready I
+> drop table made
+done DROP TABLE
+ready I
+> create table lists (x regclass[])
+done CREATE TABLE
+ready I
+> insert into lists values ('{pg_class}'), ('{pg_class}')
+done INSERT 0 2
+ready I
+> create unique index on lists (x)
+error | S ERROR | C 23505 | M could not create unique index "lists_x_idx" | D Key (x)=({pg_class}) is duplicated. | s public | t lists | n lists_x_idx
+ready I
+> drop table lists
+done DROP TABLE
 ready I

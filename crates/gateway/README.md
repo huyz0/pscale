@@ -44,6 +44,8 @@ Answered otherwise:
 - `max_parallel_workers_per_gather` is 1024 by default, not 2: as many helpers as the node has idle cores
   (OQ-70). Rows come in the same order with helpers and without, except those of a LEFT JOIN without a match.
 - `RowDescription` gives no table and column of origin.
+- A duplicate that `CREATE UNIQUE INDEX` finds in a `regclass[]` names a user's relation by its number.
+  A table's own `DEFAULT` cannot name the table.
 - `DROP TABLE` neither waits for readers nor is refused while a portal reads the table.
 - A REPEATABLE READ transaction that inserts a key deleted since its snapshot sees one row under it,
   not two.

@@ -8,7 +8,7 @@ use pscale_exec::scalar::Style;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::types::TypeKind;
 
-use super::default::default_text;
+use super::default::{self, default_text};
 use super::storage::storage;
 use super::syntax;
 use crate::bind::{inner, string};
@@ -373,11 +373,23 @@ pub(super) fn create_table(c: &CreateStmt, sql: &str) -> SqlResult<CreateTable> 
 }
 
 impl CreateTable {
+    /// Whether its defaults may look for objects by their names, and so in a catalog.
+    pub fn may_name_objects(&self) -> bool {
+        columns(&self.stmt).any(default::may_name_objects)
+    }
+
     /// The columns and keys it defines, checked as `transformCreateStmt` and `DefineRelation`
     /// check them.
     pub fn read(&self) -> SqlResult<NewTable<'_>> {
         read(&self.stmt, &self.table.name, &self.sql)
     }
+}
+
+fn columns(of: &CreateStmt) -> impl Iterator<Item = &PgColumn> {
+    of.table_elts.iter().filter_map(|e| match inner(e) {
+        Some(N::ColumnDef(d)) => Some(&**d),
+        _ => None,
+    })
 }
 
 impl NewTable<'_> {
@@ -390,16 +402,8 @@ impl NewTable<'_> {
             now,
             ..Env::default()
         };
-        let columns = self.stmt.table_elts.iter().filter_map(|e| match inner(e) {
-            Some(N::ColumnDef(d)) => Some(d),
-            _ => None,
-        });
-        for (d, col) in columns.zip(&mut self.columns) {
-            let given = d.constraints.iter().filter_map(constraint);
-            let Some(e) = { given }
-                .filter(|k| k.contype == ConstrType::ConstrDefault as i32)
-                .find_map(|k| k.raw_expr.as_deref())
-            else {
+        for (d, col) in columns(self.stmt).zip(&mut self.columns) {
+            let Some(e) = default::written(d) else {
                 continue;
             };
             match default_text(self.sql, e, col, env) {

@@ -19,7 +19,7 @@ use pscale_wire::{Field, Format, Output};
 
 use crate::arrays;
 use crate::bits;
-use crate::error::{Result, fail};
+use crate::error::Result;
 use crate::nets;
 use crate::vectors;
 
@@ -146,11 +146,8 @@ impl Scratch {
         data.clear();
         text.clear();
         let shown = format == Format::Text;
-        if !shown && matches!(c.ty.kind.element().unwrap_or(c.ty.kind), TypeKind::AclItem) {
-            return fail(
-                b"42883",
-                "no binary output function available for type aclitem",
-            );
+        if !shown && c.ty.kind == TypeKind::AclItem {
+            return arrays::no_output();
         }
         let values = match &c.values {
             Values::Bool(v) => {
