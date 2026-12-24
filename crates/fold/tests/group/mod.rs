@@ -24,8 +24,8 @@ use pscale_clock::Timestamp;
 use pscale_crypto::{Key, MacKey};
 use pscale_fold::compact::{Options, Policy};
 use pscale_fold::{
-    Files, FoldError, Folder, Held, Host, Installed, Ledger, Record, Settings, Shared, Storage,
-    Tenure, Work, flush::flush, maintain,
+    Files, FoldError, Folder, Held, Host, Installed, Ledger, Record, Round, Settings, Shared,
+    Storage, Tenure, Work, flush::flush, maintain,
 };
 use pscale_sst::WriterOptions;
 use pscale_sst::zone::NoZones;
@@ -93,11 +93,11 @@ struct Log {
 
 /// How a run up to the gate ended.
 pub enum Ran {
-    Done(Result<Option<Timestamp>, FoldError>),
+    Done(Result<Round, FoldError>),
     Stopped,
 }
 
-pub type Job<'a> = Pin<Box<dyn Future<Output = Result<Option<Timestamp>, FoldError>> + 'a>>;
+pub type Job<'a> = Pin<Box<dyn Future<Output = Result<Round, FoldError>> + 'a>>;
 
 pub struct Group {
     pub time: Arc<VirtualTime>,
@@ -286,6 +286,7 @@ impl Group {
                 settings: self.settings.clone(),
                 zones: NoZones,
                 random: Arc::new(move || nonce.fetch_add(1, Ordering::Relaxed) as u128),
+                indexes: None,
             },
         )
     }
@@ -358,7 +359,12 @@ impl Group {
         n: usize,
         f: &mut Folder<NoZones>,
     ) -> Result<Option<Timestamp>, FoldError> {
-        self.run(maintain(&self.nodes[n], f))
+        loop {
+            let round = self.run(maintain(&self.nodes[n], f))?;
+            if !round.more {
+                return Ok(round.next);
+            }
+        }
     }
 
     /// Logs a freeze of `n`'s memory.

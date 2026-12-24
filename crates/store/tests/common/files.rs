@@ -31,19 +31,25 @@ pub struct Cell {
     pub objects: MemStore,
     pub clock: Steps,
     time: Arc<TokioTimer>,
-    keys: Arc<TestKeys>,
+    pub keys: Arc<TestKeys>,
     seed: Arc<AtomicU64>,
     pub fold: pscale_fold::Settings,
     pub layout: Layout,
     /// What a process's cache holds of blocks, and as much of what finds them.
     pub cache_bytes: usize,
+    /// And of whole segments of search indexes.
+    pub span_bytes: usize,
     /// A real endpoint, in place of `objects`.
     pub endpoint: Option<Arc<dyn Transport>>,
     /// The current process's client.
     pub blob: Option<Blob>,
     /// The cache of each process so far.
     pub caches: Vec<Cache>,
+    /// Gives a node's process what else it has.
+    pub equip: Option<Equip>,
 }
+
+pub type Equip = Arc<dyn Fn(&mut Shared<NoZones>) + Send + Sync>;
 
 /// Files of a few blocks, merged at every second one.
 pub fn eager() -> pscale_fold::Settings {
@@ -94,9 +100,11 @@ impl Default for Cell {
             fold: eager(),
             layout: Layout::one(7),
             cache_bytes: 1 << 20,
+            span_bytes: 0,
             endpoint: None,
             blob: None,
             caches: Vec::new(),
+            equip: None,
         }
     }
 }
@@ -114,9 +122,11 @@ impl Cell {
             fold: self.fold.clone(),
             layout: self.layout.clone(),
             cache_bytes: self.cache_bytes,
+            span_bytes: self.span_bytes,
             endpoint: self.endpoint.clone(),
             blob: None,
             caches: Vec::new(),
+            equip: self.equip.clone(),
         }
     }
 
@@ -145,7 +155,7 @@ impl Cell {
             pages: PageSettings {
                 arena_bytes: 2 * self.cache_bytes,
                 overflow_bytes: 16 << 20,
-                span_bytes: 0,
+                span_bytes: self.span_bytes,
                 lock: PageLock::AllowUnlocked,
             },
             ..CacheSettings::default()
@@ -154,7 +164,7 @@ impl Cell {
         self.blob = Some(blob.clone());
         self.caches.push(cache.clone());
         let seed = self.seed.clone();
-        Shared {
+        let mut shared = Shared {
             manifests: Arc::new(ObjectManifests::new(blob.clone())),
             storage: Storage {
                 blob,
@@ -169,7 +179,12 @@ impl Cell {
                 let mut e = Entropy::new(seed.fetch_add(1, Ordering::Relaxed));
                 u128::from(e.next_u64()) << 64 | u128::from(e.next_u64())
             }),
+            indexes: None,
+        };
+        if let Some(equip) = &self.equip {
+            equip(&mut shared);
         }
+        shared
     }
 
     /// Starts the process.

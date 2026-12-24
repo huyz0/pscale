@@ -236,6 +236,7 @@ pub(crate) fn settings(
         settings: pscale_fold::Settings::default(),
         zones: NoZones,
         random: Arc::new(random),
+        indexes: None,
     };
     let of = |&g| FileSettings {
         shared: shared.clone(),

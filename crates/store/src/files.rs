@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use pscale_bucket::{Fence, Fold, View as Files};
 use pscale_clock::Timestamp;
-use pscale_fold::{FoldError, Host, Record, Shared, Tenure, Work, later};
+use pscale_fold::{FoldError, Host, Record, Rows, Shared, Tenure, Work, later};
 use pscale_sim::SimTime;
 use pscale_sst::zone::NoZones;
 use pscale_txlog::Node;
@@ -84,13 +84,35 @@ impl Store {
     /// later, each time it fails twice as much later.
     pub async fn maintain(&self) -> Result<(), FoldError> {
         let mut result = Ok(());
+        // Those with a lot to do for their indexes take turns with all others.
+        loop {
+            let (more, done) = self.round().await;
+            result = result.and(done);
+            // An error is to be heard of now, not once all is done.
+            if !more || result.is_err() {
+                return result;
+            }
+        }
+    }
+
+    /// One round of every bucket that is due, and whether one has more to do at once.
+    async fn round(&self) -> (bool, Result<(), FoldError>) {
+        let (mut more, mut result) = (false, Ok(()));
         for (&bucket, files) in &self.files().list {
             let now = self.all.clock.now();
             if now < self.files().pace(bucket, |p| p.not_before) {
                 continue;
             }
-            let Some(tenure) = self.work_on(bucket) else {
-                continue;
+            let tenure = match self.work_on(bucket) {
+                Some(tenure) => tenure,
+                None => {
+                    if let Some(indexes) = files.indexes()
+                        && !self.leads()
+                    {
+                        indexes.rest();
+                    }
+                    continue;
+                }
             };
             let host = BucketHost {
                 store: self,
@@ -98,9 +120,14 @@ impl Store {
             };
             let done = files.maintain(&tenure, &host).await;
             self.files().pace(bucket, |p| match &done {
-                Ok(again) => {
+                Ok(round) => {
+                    more |= round.more;
                     *p = Pace {
-                        again: *again,
+                        again: if round.more {
+                            Some(Timestamp::ZERO)
+                        } else {
+                            round.next
+                        },
                         fence: p.fence,
                         ..Pace::default()
                     }
@@ -113,11 +140,14 @@ impl Store {
             });
             result = result.and(done.map(|_| ()));
         }
-        result
+        (more, result)
     }
 
     /// This node's leadership if `bucket` has work now.
     fn work_on(&self, bucket: u64) -> Option<Tenure> {
+        // Whoever answers has locks of its own, and may hold them while it asks for rows.
+        let indexes = self.files().of(bucket).indexes();
+        let (any, indexes) = indexes.map_or((false, None), |i| (i.any(), i.next()));
         let mut g = self.lock();
         if g.stopped {
             return None;
@@ -133,13 +163,17 @@ impl Store {
                 // once their time has come.
                 let look = later(now, self.files().retire_after);
                 p.again = folded.then_some(look);
+                // And work on its indexes half done, which is not to wait for a commit.
+                if any {
+                    p.again = Some(now);
+                }
                 p.fence = Some(tenure.fence());
             }
             *p
         });
         let due = pace.failures > 0
             || g.replica.wants_folder(bucket)
-            || pace.again.is_some_and(|at| at <= now);
+            || pace.again.into_iter().chain(indexes).any(|at| at <= now);
         due.then_some(tenure)
     }
 
@@ -284,6 +318,10 @@ impl Host for BucketHost<'_> {
             )
         })
         .await
+    }
+
+    fn rows(&self) -> Option<Arc<dyn Rows>> {
+        Some(Arc::new(self.store.clone()))
     }
 
     fn show(&self, tenure: &Tenure, files: Option<Arc<Files>>) {

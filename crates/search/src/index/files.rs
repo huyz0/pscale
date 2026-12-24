@@ -48,9 +48,13 @@ pub(super) fn unread(e: PageError) -> IndexError {
 }
 
 impl Files {
+    pub(crate) fn room(&self) -> &Room {
+        &self.room
+    }
+
     /// Fails if what was read of the heads until now may not have been there: after a revoke, or
     /// once the pages were closed.
-    pub(super) fn check(&self) -> Result<()> {
+    pub(crate) fn check(&self) -> Result<()> {
         self.room.check()?;
         let pages = self.pages.as_ref().map_or(Ok(()), Pages::check);
         pages.map_err(unread)

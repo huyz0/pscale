@@ -9,6 +9,7 @@ use pscale_sst::zone::ZoneExtractor;
 
 use crate::error::FoldError;
 use crate::folder::Folder;
+use crate::indexes::Rows;
 use crate::ledger::{Claim, Logged};
 use crate::record::Record;
 use crate::tenure::Tenure;
@@ -81,18 +82,34 @@ pub trait Host {
     /// Reads go to `view`, which the folder of `tenure` made, from now on; nothing changes if the
     /// tenure is over.
     fn show(&self, tenure: &Tenure, view: Option<Arc<View>>);
+
+    /// The bucket's rows, for its search indexes, if it can have some.
+    fn rows(&self) -> Option<Arc<dyn Rows>> {
+        None
+    }
 }
 
-/// Does what the bucket needs now, and returns once nothing is left: a bucket with no commit since
-/// its last fold makes no request. Returns when to call again though nothing was committed: an
-/// object waits to be deleted, or a compaction that failed to be tried again.
+/// What a round of [`maintain()`] left.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Round {
+    /// When to call again though nothing was committed: an object waits to be deleted, or a
+    /// compaction that failed to be tried again.
+    pub next: Option<Timestamp>,
+    /// It did work on the search indexes, and there may be more: to be called again once other buckets
+    /// had their turn.
+    pub more: bool,
+}
+
+/// Does what the bucket needs now, and returns once nothing is left but work on search indexes, of
+/// which it does one piece: others' rows are not to wait for all of a build. A bucket with no commit
+/// since its last fold makes no request.
 ///
 /// After an error the caller calls again, later each time it fails: what was done stays done, and
 /// is reported to the group first.
 pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
     host: &H,
     folder: &mut Folder<Z>,
-) -> Result<Option<Timestamp>, FoldError> {
+) -> Result<Round, FoldError> {
     if !folder.loaded() {
         folder.expect(host.work().known);
         let view = folder.load(0).await?;
@@ -100,19 +117,17 @@ pub async fn maintain<H: Host, Z: ZoneExtractor + Clone>(
     }
     // What an earlier round or leader did or left half-done.
     report(host, folder).await?;
-    loop {
-        fold(host, folder).await?;
-        compact(host, folder).await?;
-        // One at a time: rows that wait to be folded go first.
-        if !index(host, folder).await? {
-            break;
-        }
-    }
+    fold(host, folder).await?;
+    compact(host, folder).await?;
+    let more = index(host, folder).await?;
     let w = host.work();
     folder.expect(w.known.clone());
     let next = folder.sweep(w.now).await?;
     let next = [next, folder.retry(w.oldest), folder.next_job()];
-    Ok(next.into_iter().flatten().min())
+    Ok(Round {
+        next: next.into_iter().flatten().min(),
+        more,
+    })
 }
 
 /// Freezes the bucket's memory if it is due, and folds each frozen part.
@@ -181,7 +196,7 @@ async fn index<H: Host, Z: ZoneExtractor + Clone>(
 ) -> Result<bool, FoldError> {
     let bucket = folder.bucket();
     let w = host.work();
-    let Some((job, outputs)) = folder.job(w.oldest, w.now) else {
+    let Some((job, outputs)) = folder.job(w.oldest, w.now, host.rows().as_ref()) else {
         return Ok(false);
     };
     let base = host.random();

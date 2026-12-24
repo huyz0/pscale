@@ -14,13 +14,17 @@ use pscale_sst::zone::ZoneExtractor;
 
 use crate::error::FoldError;
 use crate::folder::Folder;
+use crate::indexes::Indexes;
 use crate::ledger::Logged;
-use crate::maintain::{Host, maintain};
+use crate::maintain::{Host, Round, maintain};
 use crate::settings::{Settings, Storage};
 use crate::tenure::{Held, Tenure};
 
 /// How often a read takes a newer manifest because its files are gone again.
 const REPLACEMENTS: usize = 4;
+
+/// Gives each bucket's search indexes.
+pub type IndexesOf = Arc<dyn Fn(u64) -> Arc<dyn Indexes> + Send + Sync>;
 
 /// What every bucket of a node uses.
 #[derive(Clone)]
@@ -39,6 +43,8 @@ pub struct Shared<Z> {
     pub zones: Z,
     /// 128 random bits, each time.
     pub random: Arc<dyn Fn() -> u128 + Send + Sync>,
+    /// The search indexes of each bucket, if there can be some.
+    pub indexes: Option<IndexesOf>,
 }
 
 /// The files a scan reads in the place of ones another leader deleted ([`Files::replace`]). The
@@ -74,6 +80,7 @@ pub struct Files<Z> {
     /// The manifest as the leadership found it.
     first: Mutex<Option<(Fence, Option<Loaded>)>>,
     folder: Mutex<Option<Folder<Z>>>,
+    indexes: Option<Arc<dyn Indexes>>,
 }
 
 impl<Z> std::fmt::Debug for Files<Z> {
@@ -89,6 +96,7 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
     pub fn new(bucket: u64, shared: Shared<Z>) -> Self {
         Self {
             bucket,
+            indexes: shared.indexes.as_ref().map(|of| of(bucket)),
             shared,
             held: Arc::default(),
             first: Mutex::new(None),
@@ -153,12 +161,13 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
         Ok(l.map(|l| self.hold(self.view(&l))))
     }
 
+    /// Its search indexes, if it can have some.
+    pub fn indexes(&self) -> Option<&Arc<dyn Indexes>> {
+        self.indexes.as_ref()
+    }
+
     /// One round of the leader's work ([`maintain()`]), under `tenure`.
-    pub async fn maintain<H: Host>(
-        &self,
-        tenure: &Tenure,
-        host: &H,
-    ) -> Result<Option<Timestamp>, FoldError> {
+    pub async fn maintain<H: Host>(&self, tenure: &Tenure, host: &H) -> Result<Round, FoldError> {
         let mut slot = self.folder.lock().await;
         let fence = tenure.fence();
         if slot.as_ref().is_none_or(|f| f.tenure().fence() != fence) {
@@ -173,6 +182,9 @@ impl<Z: ZoneExtractor + Clone> Files<Z> {
                 s.zones.clone(),
                 self.held.clone(),
             )?;
+            if let Some(indexes) = &self.indexes {
+                folder = folder.with_indexes(Arc::clone(indexes));
+            }
             folder.start(from, known);
             host.show(tenure, folder.view().cloned());
             *slot = Some(folder);

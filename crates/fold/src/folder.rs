@@ -44,14 +44,14 @@ const EDITS: usize = 8;
 
 /// Work that failed, some times in a row.
 #[derive(Clone, Copy, Debug, Default)]
-struct Failed {
+pub struct Failed {
     times: u32,
     until: Timestamp,
 }
 
 impl Failed {
     /// Once more, until it is known to have gone well.
-    fn again(&mut self, now: Timestamp) {
+    pub fn again(&mut self, now: Timestamp) {
         let wait = RETRY_LEAST.saturating_mul(1 << self.times.min(16));
         self.until = later(now, wait.min(RETRY_MOST));
         self.times += 1;
@@ -66,7 +66,7 @@ impl Failed {
     }
 
     /// When it may be tried again, if it failed.
-    fn next(&self) -> Option<Timestamp> {
+    pub fn next(&self) -> Option<Timestamp> {
         (self.times > 0).then_some(self.until)
     }
 }

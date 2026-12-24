@@ -108,3 +108,23 @@ impl<'a> Iterator for Rows<'a> {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Else each small row would take 64 KiB.
+    #[test]
+    fn small_rows_share_a_piece() {
+        let mut log = Log::default();
+        for at in 0..1_000 {
+            log.row(Timestamp::from_u64(at), b"key", Some(b"value"));
+        }
+        assert_eq!(log.bytes(), 1_000 * (HEAD + 8));
+        assert_eq!(log.pieces.len(), 1);
+        log.row(Timestamp::ZERO, b"key", Some(&[0; PIECE]));
+        log.freeze(7);
+        assert_eq!(log.pieces.len(), 3);
+        assert_eq!(log.iter().count(), 1_002);
+    }
+}

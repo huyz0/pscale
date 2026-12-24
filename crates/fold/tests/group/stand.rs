@@ -13,7 +13,7 @@ use pscale_bucket::manifest::MAX_SET;
 use pscale_bucket::store::pack_key;
 use pscale_bucket::{Frozen, Search};
 use pscale_fold::Indexes;
-use pscale_fold::indexes::{Change, Done, Job, Sealed, Set};
+use pscale_fold::indexes::{Change, Done, Job, Sealed, Set, Turn};
 
 /// What the tests ask of the indexes, on every node.
 #[derive(Default)]
@@ -112,6 +112,10 @@ impl Change for Long {
     }
 }
 
+fn some(f: impl Fn(&mut Indices, u64) -> bool + Send + Sync + 'static) -> Option<Arc<dyn Change>> {
+    Some(change(f))
+}
+
 struct Work<F>(u32, F);
 
 impl<F> Job for Work<F>
@@ -149,7 +153,7 @@ impl Stand {
             let from = wishes.lock().unwrap().rows.last().map_or(0, |r| r.1);
             let done = Done {
                 packs: vec![],
-                change: change(move |set, at| {
+                change: some(move |set, at| {
                     // A fold went without the indexes.
                     let lacking = set.position != at;
                     set.all.iter_mut().for_each(|i| i.behind |= lacking);
@@ -185,7 +189,7 @@ impl Stand {
                 let name = names[0] ^ u128::from(bad == Bad::Misnames);
                 (bad != Bad::Fails).then(|| Done {
                     packs: vec![(name, bytes)],
-                    change: change(move |set, _| bad == Bad::Idles && set.position > 0),
+                    change: some(move |set, _| bad == Bad::Idles && set.position > 0),
                     snapshot: false,
                 })
             }
@@ -201,15 +205,15 @@ impl Stand {
             let of = |r: &&Row| {
                 db(&r.0) == i.db && r.1 <= i.from && u64::from(*r.0.last().unwrap()) % TURNS == turn
             };
-            let some: Vec<_> = rows.iter().filter(of).map(borrowed).collect();
+            let picked: Vec<_> = rows.iter().filter(of).map(borrowed).collect();
             let name = names[0];
-            let wrote = !some.is_empty();
+            let wrote = !picked.is_empty();
             let done = Done {
                 packs: wrote
-                    .then(|| (name, pack(number, some)))
+                    .then(|| (name, pack(number, picked)))
                     .into_iter()
                     .collect(),
-                change: change(move |set, _| {
+                change: some(move |set, _| {
                     let same = |o: &&mut Index| (o.db, o.building) == (i.db, i.building);
                     let Some(now) = set.all.iter_mut().find(same).filter(|n| n.from == i.from)
                     else {
@@ -240,7 +244,7 @@ impl Stand {
                 let name = names[0];
                 Some(Done {
                     packs: vec![(name, pack(number, rows.iter().map(borrowed)))],
-                    change: change(move |set, _| {
+                    change: some(move |set, _| {
                         let same = |o: &&mut Index| (o.db, o.from) == (i.db, i.from);
                         let Some(now) = set.all.iter_mut().find(same) else {
                             return false;
@@ -314,12 +318,7 @@ impl Indexes for Stand {
         async { sealed }.boxed()
     }
 
-    fn job(
-        &self,
-        now: Option<&Arc<Manifest>>,
-        _: Option<Timestamp>,
-        _: Timestamp,
-    ) -> Option<Box<dyn Job>> {
+    fn job(&self, Turn { now, .. }: Turn<'_>) -> Option<Box<dyn Job>> {
         let (want, bad) = {
             let w = self.wishes.lock().unwrap();
             if w.idle {
@@ -353,6 +352,12 @@ impl Indexes for Stand {
             }
         }
         None
+    }
+
+    fn rest(&self) {}
+
+    fn any(&self) -> bool {
+        true
     }
 
     fn next(&self) -> Option<Timestamp> {

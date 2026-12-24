@@ -77,7 +77,7 @@ Decision OQ-78 has the choices and their reasons.
 | Fold, with commits to indexed tables | 1 more | 0; an index not open: its heads, if not on NVMe | 1 more |
 | Merge | 1 and a manifest write | sources not on NVMe | 2 |
 | Create, drop | a manifest write | 0 | 1 |
-| Build | 1 and a manifest write for each turn, of 16 MiB of rows | the rows' blocks | per turn |
+| Build | 1 and a manifest write for each turn, of at most 256 MiB of rows (a setting) | the rows' blocks | per turn |
 | Commit, search of an open index, idle | 0 | as the paged part says | |
 
 A pack is deleted once, with the SSTs. LIST is never used.
@@ -89,9 +89,15 @@ A pack is deleted once, with the SSTs. LIST is never used.
 
 ## Risks
 
-- *Leader changes are slow with large memory:* the first search after one indexes up to `storage.fold_bytes`. AC-62 measures it. Followers with open
+- *Leader changes are slow with large memory:* the first search after one indexes up to `storage.fold_bytes`. AC-62 measures it: about 14 µs of CPU for a row of 50 words, 2.8 s for 64 MiB. Followers with open
   indexes are the remedy, once zone replicas exist.
 - *A rebuild reads the whole table* where a fold's file would do. How often seals fail decides (OQ-78).
+- *A build of more than about 8 GB of rows in one bucket fails:* an index has at most 64 segments, and each turn writes one of at most 256 MiB of rows, or what a quarter of the
+  database's memory for indexes holds (`memory` less the pages: some 120 to 200 MiB as it is set by default). A bucket is meant to split at
+  256 MiB (OQ-11), a thirtieth of that; one that has not cannot be indexed, and is scanned. Merging a build's segments as it goes would not
+  lift it: a merge holds about 7 times its bytes, so by default it makes segments of some 100 MiB, no larger than what a turn writes.
+- *Commits that wait for an open index are outside its database's memory budget,* up to 64 MiB each (a setting). They are applied each second, so little waits unless applying is slow.
+- *A fold opens a closed index* to seal what was committed to it, and closes it after: a bucket with many small indexes that nobody searches pays for that in reads from NVMe.
 - *A long merge or turn of a build holds up the bucket's folds,* as a compaction does. Both are bounded by bytes.
 - *The manifest grows by up to 4 MiB.* It is written at each fold; a bucket with many small indexes pays for them there.
 

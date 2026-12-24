@@ -205,6 +205,8 @@ fn a_snapshot_is_in_the_log_before_a_manifest_names_it() {
     g.nodes[0].gate.resume();
     g.run(&mut job).unwrap();
     drop(job);
+    // That was one piece of the build.
+    g.maintain(0, &mut f).unwrap();
     g.assert_whole(&f);
     assert_eq!(g.usable(f.manifest().unwrap()), [2]);
 }

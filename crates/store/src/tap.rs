@@ -1,15 +1,18 @@
 //! What an index over the rows takes from the store (decision OQ-78).
 
+use std::ops::Bound;
 use std::sync::Arc;
 
 use pscale_bucket::{Tap, Untapped, View as Files};
+use pscale_clock::Timestamp;
+use pscale_fold::{BoxFuture, Reading, Rows, RowsError};
 use pscale_sst::KeyRange;
-use pscale_txn::View;
+use pscale_txn::{BeginOptions, Isolation, View};
 
-use crate::StoreError;
 use crate::store::Store;
-use crate::txn::Txn;
+use crate::txn::{Limits, Txn};
 use crate::wait::Waits;
+use crate::{Chunk, StoreError};
 
 impl Store {
     /// The files of the bucket with the key `key`, as this leader's reads see them now; none if it has
@@ -74,5 +77,72 @@ impl Txn {
     pub async fn read_index(&self, view: View, range: &KeyRange) -> Result<(), StoreError> {
         self.wait(Waits::Commit, |e, id| e.read_index(id, view, range))
             .await
+    }
+}
+
+impl Rows for Store {
+    fn files<'a>(&'a self, key: &'a [u8]) -> BoxFuture<'a, Result<Option<Arc<Files>>, RowsError>> {
+        Box::pin(async { Ok(self.files_at(key).await?) })
+    }
+
+    fn tap(
+        &self,
+        range: &KeyRange,
+        after: u64,
+        limit: usize,
+    ) -> Result<Result<Tap, Untapped>, RowsError> {
+        Ok(Store::tap(self, range, after, limit)?)
+    }
+
+    fn read(&self, range: &KeyRange) -> Result<Box<dyn Reading>, RowsError> {
+        let options = BeginOptions {
+            read_only: true,
+            ..BeginOptions::new(Isolation::RepeatableRead)
+        };
+        let txn = self.begin(options, Limits::default())?;
+        Ok(Box::new(Scan {
+            view: txn.view()?,
+            txn,
+            range: range.clone(),
+            chunk: Chunk::whole(),
+            more: true,
+        }))
+    }
+}
+
+/// A transaction that reads a range from its start to its end.
+struct Scan {
+    txn: Txn,
+    view: View,
+    range: KeyRange,
+    chunk: Chunk,
+    more: bool,
+}
+
+impl Reading for Scan {
+    fn ts(&self) -> Timestamp {
+        self.view.ts()
+    }
+
+    fn next<'a>(
+        &'a mut self,
+        row: &'a mut (dyn FnMut(&[u8], &[u8]) + Send),
+    ) -> BoxFuture<'a, Result<bool, RowsError>> {
+        Box::pin(async {
+            if !self.more {
+                return Ok(false);
+            }
+            let start = Bound::Included(&*self.range.start);
+            let end = self.range.end.as_deref();
+            let end = end.map_or(Bound::Unbounded, Bound::Excluded);
+            let chunk = &mut self.chunk;
+            self.txn.scan(self.view, start, end, chunk).await?;
+            for i in 0..chunk.len() {
+                let (key, value) = chunk.row(i);
+                row(key, value);
+            }
+            self.more = chunk.more();
+            Ok(self.more)
+        })
     }
 }

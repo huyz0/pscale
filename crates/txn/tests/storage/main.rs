@@ -200,6 +200,7 @@ impl Cell {
             settings: self.fold.clone(),
             zones: NoZones,
             random: Arc::new(move || u128::from(rng.lock().unwrap().next_u64())),
+            indexes: None,
         }
     }
 }
