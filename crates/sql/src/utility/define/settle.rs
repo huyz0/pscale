@@ -27,6 +27,12 @@ fn columns(of: &CreateStmt) -> impl Iterator<Item = &PgColumn> {
     })
 }
 
+/// Whether it has columns of other tables: `INHERITS`, `LIKE` or `OF`.
+fn takes_columns(of: &CreateStmt) -> bool {
+    let like = |e: &Node| matches!(inner(e), Some(N::TableLikeClause(_)));
+    !of.inh_relations.is_empty() || of.of_typename.is_some() || of.table_elts.iter().any(like)
+}
+
 impl CreateTable {
     /// Whether its defaults and checks may look for objects by their names, and so in a catalog:
     /// a literal beside a column of names is read as one.
@@ -76,7 +82,10 @@ impl NewTable<'_> {
                 Err(e) => return Err(e),
             }
         }
-        self.settle_checks(schema, env, name)?;
+        // A condition may be on columns that are not known here.
+        if self.refused.is_none() || !takes_columns(self.stmt) {
+            self.settle_checks(schema, env, name)?;
+        }
         self.refused.take().map_or(Ok(()), Err)
     }
 

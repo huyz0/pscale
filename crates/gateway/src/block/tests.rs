@@ -8,7 +8,7 @@ use super::*;
 fn a_loop_of_savepoints_keeps_one_range() {
     let mut gucs = Gucs::new("db", "u", 1);
     let memory = MemoryBudget::new(1 << 20);
-    let mut b = Block::new(1, None);
+    let mut b = Block::new(1, None, Arc::default());
     b.begin(&[]).unwrap();
     b.enter(&gucs, 0);
     let first = b.mark();

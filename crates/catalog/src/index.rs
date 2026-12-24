@@ -8,7 +8,8 @@ use pscale_sql::{ColumnDef, IndexDef, SqlError, SqlState};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
-use crate::define::{Notice, Relation, error, exists, skipped_existing, undefined};
+use crate::define::{Notice, error, exists, skipped_existing, undefined};
+use crate::relations::{Kind, Relation};
 use crate::snapshot::Table;
 use crate::stored::{SEARCHES, corrupt, id_datum, ordinals, text};
 use crate::{Database, Error};
@@ -56,11 +57,15 @@ impl Database {
             return Err(undefined("relation", &c.table));
         };
         if !found.is_table() {
+            let refused = match found.kind() {
+                Kind::Sequence => "cannot create index on",
+                _ => "cannot open",
+            };
             return Err(SqlError::new(
                 SqlState::WRONG_OBJECT_TYPE,
-                format!("cannot open relation \"{}\"", c.table.name),
+                format!("{refused} relation \"{}\"", c.table.name),
             )
-            .with_detail("This operation is not supported for indexes.")
+            .with_detail(found.kind().unfit())
             .into());
         }
         let table = self.table(txn, found.id).await?;

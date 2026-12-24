@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use super::fields::pass;
 use super::prefix::{Stop, first_failure};
+use super::project::takes_apart;
 use super::{BoxedOp, Context, Known, OUT_ROWS, Operator, Part, Wanted};
 use crate::batch::{Batch, Column, Sel};
 use crate::error::{ExecError, Result};
-use crate::eval::qual;
+use crate::eval::{Val, broadcast, eval, qual};
 use crate::expr::Expr;
 use crate::scalar::eval::{Env, eval_row};
 use crate::types::{Datum, Schema};
@@ -72,6 +73,18 @@ pub(super) fn filter_or_defer(
     Ok(())
 }
 
+/// Whether whatever acts among `exprs` is `nextval`, which no other row nor column can tell when it
+/// was called.
+pub(super) fn only_take_numbers<'a>(exprs: impl Iterator<Item = &'a Expr>) -> bool {
+    let mut only = true;
+    for e in exprs {
+        e.visit(&mut |e| {
+            only &= !matches!(e, Expr::Func { func, .. } if func.acts() && !func.takes_numbers());
+        });
+    }
+    only
+}
+
 /// `VALUES (..), (..)`: constant rows, evaluated when first read.
 pub struct ValuesOp {
     schema: Arc<Schema>,
@@ -79,6 +92,9 @@ pub struct ValuesOp {
     at: usize,
     /// The rows of a batch: one where an expression acts, as in [`super::Project`].
     piece: usize,
+    /// Columns that are the same call of `nextval` in each row, which are computed as columns: the
+    /// log is then written once for all their numbers.
+    taken: Vec<usize>,
 }
 
 impl ValuesOp {
@@ -90,11 +106,36 @@ impl ValuesOp {
             rows,
             at: 0,
             piece: if acts { 1 } else { OUT_ROWS },
+            taken: Vec::new(),
+        }
+    }
+
+    /// Finds the columns whose numbers may be taken together.
+    fn take_together(&mut self) {
+        let Some((first, others)) = self.rows.split_first() else {
+            return;
+        };
+        let acting: Vec<usize> = (0..first.len()).filter(|&c| first[c].acts()).collect(); // ALLOC: the columns
+        let calls: Vec<Expr> = acting.iter().map(|&c| first[c].clone()).collect(); // ALLOC: the columns
+        let alike = |row: &Vec<Expr>| {
+            let mut columns = row.iter().zip(first);
+            columns.all(|(e, f)| if f.acts() { e == f } else { !e.acts() })
+        };
+        if !others.is_empty() && takes_apart(&calls) && others.iter().all(alike) {
+            self.taken = acting;
         }
     }
 }
 
 impl Operator for ValuesOp {
+    fn all(&mut self) {
+        // They are computed in their order all the same.
+        if only_take_numbers(self.rows.iter().flatten()) {
+            self.piece = OUT_ROWS;
+            self.take_together();
+        }
+    }
+
     fn schema(&self) -> &Arc<Schema> {
         &self.schema
     }
@@ -113,11 +154,21 @@ impl Operator for ValuesOp {
             .map(|f| Column::with_capacity(f.ty, end - self.at))
             .collect::<Result<_>>()?;
         for row in &self.rows[self.at..end] {
-            for (c, e) in cols.iter_mut().zip(row) {
-                c.push(&eval_row(e, &[], &cx.env)?)?;
+            for (k, (c, e)) in cols.iter_mut().zip(row).enumerate() {
+                if !self.taken.contains(&k) {
+                    c.push(&eval_row(e, &[], &cx.env)?)?;
+                }
             }
         }
-        *out = Batch::new(cols, end - self.at);
+        let n = end - self.at;
+        let none = Batch::new(Vec::new(), n);
+        for &k in &self.taken {
+            cols[k] = match eval(&self.rows[self.at][k], &none, Sel::All(n), &cx.env)? {
+                Val::Col(c) => c.into_owned(),
+                Val::Const(d, ty) => broadcast(&d, ty, n, Sel::All(n), cx.env.budget)?,
+            };
+        }
+        *out = Batch::new(cols, n);
         self.at = end;
         Ok(true)
     }

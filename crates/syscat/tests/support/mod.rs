@@ -14,6 +14,7 @@ fn table(n: u32, id: u32) -> Table {
         ty: SqlType::new(ty),
         not_null: name == "id",
         default: (name == "name").then(|| "'none'::text".to_string()),
+        identity: None,
         stats: None,
     };
     let index = IndexDef {

@@ -67,6 +67,7 @@ impl MemCatalog {
                         ty,
                         not_null: d.is_not_null,
                         default: None,
+                        identity: None,
                         stats: None,
                     };
                     for k in &d.constraints {

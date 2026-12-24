@@ -56,6 +56,9 @@ impl Binder<'_> {
     }
 
     pub(crate) fn range_var(&mut self, r: &RangeVar) -> SqlResult<(Rel, Vec<Item>)> {
+        if let Some(found) = self.sequence_named(&r.schemaname, &r.relname) {
+            return self.sequence_item(r, found);
+        }
         let relation = self.relation(&r.schemaname, &r.relname, r.location)?;
         let alias = r
             .alias

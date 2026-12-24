@@ -7,6 +7,7 @@ use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{InsertStmt, Node, RangeVar};
 
 use super::assign::{Target, after};
+use super::sequence::default_text;
 use super::{Binder, Clause, Item, OutputColumn, ScopeCol, Statement, inner, location};
 use crate::catalog::TableDef;
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -73,7 +74,7 @@ impl Binder<'_> {
     /// The default value of a column: its `DEFAULT` bound as an expression, or a typed NULL.
     pub(crate) fn default_value(&mut self, table: &TableDef, col: usize) -> SqlResult<Expr> {
         let c = &table.columns[col];
-        let Some(sql) = c.default.clone() else {
+        let Some(sql) = default_text(c) else {
             return Ok(Expr::Const {
                 value: Value::Null,
                 ty: c.ty,
@@ -99,9 +100,6 @@ impl Binder<'_> {
         }
         if s.on_conflict_clause.is_some() {
             return Err(SqlError::unsupported("ON CONFLICT"));
-        }
-        if s.r#override != 0 && s.r#override != 1 {
-            return Err(SqlError::unsupported("OVERRIDING"));
         }
         self.scopes.push(super::Scope::default());
         let (table, ids, alias, unaliased) = self.target(s.relation.as_ref())?;
@@ -253,18 +251,26 @@ impl Binder<'_> {
         let source = match (rows, query) {
             (Some(rows), _) => {
                 let mut full_rows = Vec::with_capacity(rows.len());
+                // Read once, whatever rows want them.
+                let mut defaults: Vec<Option<Expr>> = vec![None; width];
                 for row in rows {
                     let mut full: Vec<Option<Expr>> = vec![None; width];
                     for (k, v) in row.into_iter().enumerate() {
-                        if let Some(e) = v {
+                        if let Some(e) = v
+                            && self.takes_given(&table.columns[columns[k].col], s.r#override)
+                        {
                             put(&mut full, &table, columns[k].col, e)?;
                         }
                     }
                     let mut vals = Vec::with_capacity(width);
                     for (i, v) in full.into_iter().enumerate() {
-                        vals.push(match v {
-                            Some(e) => e,
-                            None => self.default_value(&table, i)?,
+                        vals.push(match (v, &defaults[i]) {
+                            (Some(e), _) => e,
+                            (None, Some(e)) => e.clone(),
+                            (None, None) => {
+                                let e = self.default_value(&table, i)?;
+                                defaults[i].insert(e).clone()
+                            }
                         });
                     }
                     full_rows.push(vals);
@@ -300,6 +306,9 @@ impl Binder<'_> {
                     };
                     let loc = written.get(k).copied().unwrap_or(-1);
                     let e = self.inserted(&table, columns[k], e, loc)?;
+                    if !self.takes_given(&table.columns[columns[k].col], s.r#override) {
+                        continue;
+                    }
                     put(&mut given, &table, columns[k].col, e)?;
                 }
                 for (i, g) in given.into_iter().enumerate() {

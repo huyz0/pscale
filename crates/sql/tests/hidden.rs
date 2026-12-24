@@ -21,6 +21,7 @@ impl Catalog for Hidden {
             ty: SqlType::new(INT8),
             not_null: true,
             default: None,
+            identity: None,
             stats: None,
         });
         t.primary_key = Some(vec![t.columns.len() - 1]);

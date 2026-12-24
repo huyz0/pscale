@@ -1,20 +1,19 @@
 //! `CREATE TABLE` (`parse_utilcmd.c`).
 
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{
-    ColumnDef as PgColumn, ConstrType, Constraint, CreateStmt, Node, RangeVar, TypeName, a_const,
-};
-use pscale_exec::types::TypeKind;
+use pg_query::protobuf::{ConstrType, Constraint, CreateStmt, Node, RangeVar};
 
 use super::storage::storage;
 use super::syntax;
 use crate::bind::{inner, string};
 use crate::catalog::ColumnDef;
 use crate::error::{SqlError, SqlResult, SqlState, char_position};
-use crate::types::{self, SqlType};
 
 mod attrs;
+mod column;
 mod settle;
+pub use column::NewSequence;
+pub(super) use column::column_type;
 pub use settle::NameCheck;
 
 /// Postgres's `INDEX_MAX_KEYS`.
@@ -87,6 +86,8 @@ pub struct NewTable<'a> {
     pub uniques: Vec<KeyDef>,
     /// Its `CHECK` constraints, which follow with [`settle`](Self::settle).
     pub checks: Vec<NewCheck>,
+    /// The sequences of its `serial` and identity columns.
+    pub sequences: Vec<NewSequence>,
     /// The group it is to lie in, `WITH (pscale.group = n)`; none if that is left to the server.
     pub group: Option<u64>,
     /// The first feature not supported.
@@ -123,6 +124,7 @@ struct Reader<'a> {
     /// Key constraints in the order written, with whether each is the primary key.
     keys: Vec<(bool, &'a Constraint, Vec<String>)>,
     checks: Vec<&'a Constraint>,
+    sequences: Vec<NewSequence>,
     /// The first feature not supported: refused only if nothing else is wrong.
     refused: Option<SqlError>,
 }
@@ -131,72 +133,6 @@ impl<'a> Reader<'a> {
     fn refuse(&mut self, feature: &str) {
         self.refused
             .get_or_insert_with(|| SqlError::unsupported(feature));
-    }
-
-    fn column(&mut self, d: &'a PgColumn) -> SqlResult<()> {
-        if d.coll_clause.is_some() {
-            self.refuse("COLLATE");
-        }
-        if !d.storage_name.is_empty() || !d.compression.is_empty() {
-            self.refuse("column STORAGE and COMPRESSION");
-        }
-        let (table, name) = (self.table, &d.colname);
-        let type_name = d.type_name.as_ref();
-        let ty = column_type(type_name, self.sql)?;
-        if ty.is_some_and(|t| t.oid == types::VOID) {
-            let e = format!("column \"{name}\" has pseudo-type void");
-            return Err(SqlError::new(SqlState::INVALID_TABLE_DEFINITION, e));
-        }
-        if ty.is_none() {
-            self.refuse("this column type");
-        }
-        // A refused type still lets the rest be checked.
-        let ty = ty.unwrap_or(SqlType::new(types::TEXT));
-        let mut col = ColumnDef {
-            name: name.as_str().into(),
-            ty,
-            not_null: false,
-            default: None,
-            stats: None,
-        };
-        if attrs::any_deferrable(self.sql, d.constraints.iter().filter_map(constraint))? {
-            self.refuse("a deferrable constraint");
-        }
-        let mut nullable = false;
-        for k in d.constraints.iter().filter_map(constraint) {
-            let at = k.location;
-            match ConstrType::try_from(k.contype) {
-                Ok(t @ (ConstrType::ConstrNull | ConstrType::ConstrNotnull)) => {
-                    let is_null = t == ConstrType::ConstrNull;
-                    if (is_null && col.not_null) || (!is_null && nullable) {
-                        return Err(syntax(
-                            format!(
-                                "conflicting NULL/NOT NULL declarations for column \"{name}\" of table \"{table}\""
-                            ),
-                            self.sql,
-                            at,
-                        ));
-                    }
-                    nullable |= is_null;
-                    col.not_null |= !is_null;
-                }
-                Ok(ConstrType::ConstrDefault) => {
-                    if col.default.is_some() {
-                        return Err(syntax(
-                            format!(
-                                "multiple default values specified for column \"{name}\" of table \"{table}\""
-                            ),
-                            self.sql,
-                            at,
-                        ));
-                    }
-                    col.default = Some(String::new());
-                }
-                _ => self.constraint(k, vec![name.clone()]),
-            }
-        }
-        self.columns.push(col);
-        Ok(())
     }
 
     /// A key, or a constraint that is refused; `keys` are its columns' names.
@@ -225,7 +161,6 @@ impl<'a> Reader<'a> {
             Ok(ConstrType::ConstrForeign) => "FOREIGN KEY",
             Ok(ConstrType::ConstrExclusion) => "EXCLUDE",
             Ok(ConstrType::ConstrGenerated) => "a generated column",
-            Ok(ConstrType::ConstrIdentity) => "an identity column",
             // One that says when the constraint before it is checked.
             _ => return,
         };
@@ -336,56 +271,6 @@ fn constraint(n: &Node) -> Option<&Constraint> {
     }
 }
 
-/// `typenameType`: the type a column names, `None` for one Postgres knows and pscale does not
-/// store.
-pub(super) fn column_type(t: Option<&TypeName>, sql: &str) -> SqlResult<Option<SqlType>> {
-    let t = t.ok_or_else(|| SqlError::unsupported("a column without a type"))?;
-    let names: Vec<&str> = t.names.iter().filter_map(string).collect();
-    let (name, schema) = match names.as_slice() {
-        [n] => (*n, None),
-        [s, n] => (*n, Some(*s)),
-        _ => return Err(SqlError::unsupported("this type name")),
-    };
-    if schema.is_none()
-        && matches!(
-            name,
-            "smallserial" | "serial2" | "serial" | "serial4" | "bigserial" | "serial8"
-        )
-    {
-        if !t.array_bounds.is_empty() {
-            let message = "array of serial is not implemented";
-            return Err(SqlError::at(
-                SqlState::FEATURE_NOT_SUPPORTED,
-                message,
-                sql,
-                t.location,
-            ));
-        }
-        return Ok(None);
-    }
-    let mut mods = Vec::with_capacity(t.typmods.len());
-    for m in &t.typmods {
-        match inner(m) {
-            Some(N::AConst(c)) => match &c.val {
-                Some(a_const::Val::Ival(i)) => mods.push(i.ival),
-                _ => return Err(SqlError::unsupported("this type modifier")),
-            },
-            _ => return Err(SqlError::unsupported("this type modifier")),
-        }
-    }
-    let named = types::resolve_type_name(schema, name, &mods, false);
-    let ty = match types::bounded(named, !t.array_bounds.is_empty()) {
-        Ok(ty) => ty,
-        Err(e) if e.code == SqlState::FEATURE_NOT_SUPPORTED => return Ok(None),
-        Err(e) if e.position.is_none() => {
-            return Err(SqlError::at(e.code, e.message, sql, t.location));
-        }
-        Err(e) => return Err(e),
-    };
-    let stored = TypeKind::of_oid(ty.oid).is_some();
-    Ok((stored && !t.setof && !t.pct_type).then_some(ty))
-}
-
 pub(super) fn create_table(c: &CreateStmt, sql: &str) -> SqlResult<CreateTable> {
     Ok(CreateTable {
         table: table_name(sql, c.relation.as_ref())?,
@@ -410,6 +295,7 @@ fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTab
         columns: Vec::with_capacity(c.table_elts.len()),
         keys: Vec::new(),
         checks: Vec::new(),
+        sequences: Vec::new(),
         refused: None,
     };
     for (given, feature) in [
@@ -472,6 +358,7 @@ fn read<'a>(c: &'a CreateStmt, table: &'a str, sql: &'a str) -> SqlResult<NewTab
         primary_key,
         uniques,
         checks: Vec::new(),
+        sequences: r.sequences,
         group,
         refused: r.refused,
         conditions: r.checks,

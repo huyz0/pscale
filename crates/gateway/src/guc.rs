@@ -205,6 +205,11 @@ impl Gucs {
         self.directory.see(catalog);
     }
 
+    /// That catalog.
+    pub(crate) fn seen(&self) -> Option<Arc<Snapshot>> {
+        self.directory.seen()
+    }
+
     /// The transaction is over: no catalog is kept for the next one.
     pub(crate) fn forget(&self) {
         self.directory.forget();

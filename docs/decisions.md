@@ -4118,7 +4118,13 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - **A condition is kept as text,** as a `DEFAULT` is, with dates and times written out in the one form that every session reads alike, and without the table's name, so that the table can be renamed. It is bound with each plan. Renaming a column rewrites it.
 - **New kinds of objects are new tables of the catalog,** beside those that are there, so that a database from before opens as it is.
 - **A sequence's row is moved on by a transaction of its own,** 32 numbers or more at a time, and the node that leads the database gives them out from memory. A lost leader loses what it had not given out; gaps are what Postgres's own crash leaves.
-  In the transaction that creates or restarts a sequence, the row is written with it.
+  In the transaction that creates or restarts a sequence, the row is written with it. Each change of a sequence's definition begins a new row, as Postgres begins a new file, and holds the lock of the old one until it ends: others wait
+  for it, and if it is undone go on where memory was. Memory counts only as long as the row says what it said when memory was filled. Whoever writes the row first locks the sequence in the caller's own transaction, as Postgres's `nextval` does each time,
+  so that a deadlock with a definition is found and `lock_timeout` holds.
+- **A default names a sequence by its number,** and a table of the catalog says which default or `CHECK` names which relation, so that `DROP` finds them (`pg_depend`).
+- **`CACHE` is kept and shown but changes nothing:** a session never keeps numbers for itself, since taking one costs a look in the node's memory.
+- **A write takes the numbers of a batch of rows together.** An `INSERT` that fails has taken those of rows after the one that failed, too, where Postgres stops at it. A `SELECT` takes them row by row, since a `LIMIT` or a cursor may stop.
+  Calls in `RETURNING` are made once all rows are written, so `currval` there is the last row's.
 - **`ADD COLUMN` and `DROP COLUMN` change the catalog only.** A row says how many columns it has. The decoder gives those it lacks the default as it was computed when the column came. A dropped column keeps its place without a name.
 - **Foreign keys lock the row referred to for key share,** in the current version and not the snapshot's, by the batch at the end of the statement. Actions are writes of their own; deferred ones run at `COMMIT`.
 
@@ -4132,6 +4138,7 @@ that fits an engine that runs by the batch over a store of keys and versions, wi
 - *A test of each row in the writer:* one more evaluator, by the row, for what the batch does already.
 - *The bound expression in the catalog's rows:* each change of the planner's types would need rows to be converted, and the text is needed anyway, to be shown.
 - *A sequence's numbers in the transaction that takes them:* every session that inserts would wait for the one before to commit.
+- *What a session took last, sent with each statement to the node that relays it* (OQ-69), so that `currval` works on after its database moved to another node: bytes on every insert for a call that is seldom made. It says `55000` there, as in a new session.
 - *A block of numbers for each node:* numbers out of order over sessions, which `serial` keys and their indexes would show. One node leads a database's catalog anyway.
 
 **Reopen if:** `scripts/server-vs-pg.sh` shows an insert with constraints or a `serial` key that takes more CPU than Postgres's, or a table in a spread database waits for numbers from its anchor for more than a tenth of its inserts' time.

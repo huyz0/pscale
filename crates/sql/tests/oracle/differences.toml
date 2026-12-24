@@ -115,10 +115,6 @@ feature = "ON CONFLICT"
 reason = "upsert arrives with the executor's unique-index probes; parse-only until then"
 
 [[refused]]
-feature = "OVERRIDING"
-reason = "it chooses between identity values, and identity columns are not in the M3 subset"
-
-[[refused]]
 feature = "WINDOW"
 reason = "named windows arrive with window functions"
 masks = ["0A000"]

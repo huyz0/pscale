@@ -164,8 +164,14 @@ impl Binder<'_> {
                 };
             }
         }
+        // So is a function that does something called in the order that rows are given
+        // (`make_sort_input_target`).
+        let acts = |(i, t): (usize, &super::target::Target)| {
+            t.expr.acts() && !order.iter().any(|k| k.0 == i)
+        };
         let sets_last = !distinct
-            && targets.iter().any(|t| t.expr.gives_rows())
+            && (targets.iter().any(|t| t.expr.gives_rows())
+                || targets.iter().enumerate().any(acts))
             && !order.iter().any(|k| targets[k.0].expr.gives_rows());
         if sets_last && !order.is_empty() {
             rel = self.sort_before_sets(rel, &order, &mut targets);

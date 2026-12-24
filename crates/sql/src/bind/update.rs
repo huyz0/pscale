@@ -89,6 +89,7 @@ impl Binder<'_> {
                 self.default_of_part(to)?;
                 self.default_value(&table, col)?
             } else {
+                self.set_given(&table.columns[col]);
                 let e = self.expr(val)?;
                 let ty = table.columns[col].ty;
                 let base = Expr::Col { id: ids[col], ty };

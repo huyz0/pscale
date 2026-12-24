@@ -155,7 +155,12 @@ fn random(func: Func, kind: TypeKind, rng: &mut Rng) -> String {
 /// arguments of their own.
 fn elsewhere(f: Func) -> bool {
     let name = f.name();
-    let asks = ["statement_timestamp", "version", "current_setting"];
+    let asks = [
+        "statement_timestamp",
+        "version",
+        "current_setting",
+        "pg_get_serial_sequence",
+    ];
     let other = |k: &TypeKind| {
         use TypeKind::{Cidr, Inet, Json, Jsonb, Macaddr, Macaddr8, Uuid};
         matches!(k, Cidr | Inet | Json | Jsonb | Macaddr | Macaddr8 | Uuid) || k.element().is_some()

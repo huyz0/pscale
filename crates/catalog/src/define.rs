@@ -12,15 +12,18 @@ use pscale_exec::scalar::ops::output;
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::types::{INT8, SqlType};
 use pscale_sql::utility::{CreateTable, KeyDef, NewCheck, TableName, key_type};
-use pscale_sql::{CheckDef, ColumnDef, IndexDef, SqlError, SqlState};
+use pscale_sql::{CheckDef, ColumnDef, IndexDef, SqlError, SqlState, TableDef};
 use pscale_store::Txn;
 use pscale_txn::{Insert, LockMode};
 
 use crate::names::candidate;
+use crate::numbers::OwnNumbers;
+use crate::relations::{Kind, Relation};
+use crate::sequence::default_text;
 use crate::snapshot::{Snapshot, Table};
 use crate::stored::{
-    At, CHECKS, COLUMNS, Cursor, INDEXES, PLACES, RELATIONS, TABLES, corrupt, id_datum, number,
-    ordinals, text,
+    At, CHECKS, Cursor, INDEXES, PLACES, RELATIONS, TABLES, corrupt, id_datum, number, ordinals,
+    text,
 };
 use crate::{Database, Error};
 
@@ -31,22 +34,18 @@ pub struct Notice {
     pub code: &'static str,
     /// Its message, at level `NOTICE`.
     pub message: String,
+    /// Its detail.
+    pub detail: Option<String>,
 }
 
-/// A relation found by its name.
-pub(crate) struct Relation {
-    pub schema: String,
-    pub id: u32,
-    /// Its table, which is itself if it is one.
-    pub table: u32,
-    /// The group that the table is in.
-    pub group: u64,
-}
-
-impl Relation {
-    /// Whether it is a table, not an index.
-    pub fn is_table(&self) -> bool {
-        self.id == self.table
+impl Notice {
+    /// One that nothing is wrong with.
+    pub(crate) fn plain(message: String) -> Notice {
+        Notice {
+            code: "00000",
+            message,
+            detail: None,
+        }
     }
 }
 
@@ -65,6 +64,7 @@ pub(crate) fn skipped_existing(name: &str) -> Notice {
     Notice {
         code: "42P07",
         message: format!("relation \"{name}\" already exists, skipping"),
+        detail: None,
     }
 }
 
@@ -78,7 +78,7 @@ fn schema_exists(schema: &str) -> bool {
 }
 
 /// `RangeVarGetCreationNamespace`: where a new relation goes.
-fn creation_schema(table: &TableName, path: &[String]) -> Result<String, Error> {
+pub(crate) fn creation_schema(table: &TableName, path: &[String]) -> Result<String, Error> {
     let missing = |message| {
         let mut e = SqlError::new(SqlState::INVALID_SCHEMA_NAME, message);
         e.position = table.position;
@@ -177,7 +177,7 @@ impl Database {
         Ok(None)
     }
 
-    /// `RangeVarGetRelidExtended`: finds a relation and locks it if it is a table, looking
+    /// `RangeVarGetRelidExtended`: finds a relation and locks it unless it is an index, looking
     /// again after a wait, as the name may have come to mean another.
     pub(crate) async fn find_and_lock(
         &self,
@@ -190,7 +190,7 @@ impl Database {
             let Some(found) = self.find(txn, name, path).await? else {
                 return Ok(None);
             };
-            if !found.is_table() {
+            if found.kind() == Kind::Index {
                 return Ok(Some(found));
             }
             if self.still(txn, name, path, &found, mode).await? {
@@ -210,7 +210,7 @@ impl Database {
             let Some(found) = self.find(txn, name, path).await? else {
                 return Ok(None);
             };
-            if found.is_table()
+            if found.kind() != Kind::Index
                 || self
                     .still(txn, name, path, &found, LockMode::Update)
                     .await?
@@ -220,7 +220,7 @@ impl Database {
         }
     }
 
-    /// Locks the table of `found`: whether `name` still means the same once that is done.
+    /// Locks the table of `found`, or it if it is a sequence: whether `name` still means the same once that is done.
     async fn still(
         &self,
         txn: &Txn,
@@ -229,8 +229,11 @@ impl Database {
         found: &Relation,
         mode: LockMode,
     ) -> Result<bool, Error> {
-        self.lock_table(txn, (found.table, found.group), mode)
-            .await?;
+        let id = match found.kind() {
+            Kind::Sequence => found.id,
+            _ => found.table,
+        };
+        self.lock_table(txn, (id, found.group), mode).await?;
         let now = self.find(txn, name, path).await?;
         Ok(now.is_some_and(|r| r.id == found.id))
     }
@@ -309,6 +312,7 @@ impl Database {
         t: &CreateTable,
         path: &[String],
         (style, now): (&Style, Option<i64>),
+        own: &OwnNumbers,
     ) -> Result<Option<Notice>, Error> {
         let (db, schema) = (self.id(), creation_schema(&t.table, path)?);
         let (schema, name) = (&*schema, &*t.table.name);
@@ -318,6 +322,12 @@ impl Database {
             return Ok(Some(skipped_existing(name)));
         }
         let mut new = t.read()?;
+        let mut sequences = Vec::with_capacity(new.sequences.len());
+        for s in &new.sequences {
+            let column = &*new.columns[s.column].name;
+            let made = self.sequence_of(txn, s, (schema, name, column), path);
+            sequences.push(made.await?);
+        }
         if !free {
             return Err(exists(name));
         }
@@ -340,8 +350,17 @@ impl Database {
             PLACES.put(txn, db, &[id_datum(id), number(group)?])?;
         }
         let given: Vec<Arc<str>> = new.columns.iter().map(|c| Arc::clone(&c.name)).collect();
-        let named = |k: &KeyDef| -> Vec<&str> { k.columns.iter().map(|c| &*given[*c]).collect() };
         let mut columns = new.columns;
+        for (mut s, state) in sequences {
+            self.begin_state(txn, &mut s, state, own)?;
+            let o = s.owner.get_or_insert_default();
+            o.table = id;
+            if o.identity.is_none() {
+                columns[o.column].default = Some(default_text(s.id));
+            }
+            self.put_sequence(txn, &s, None)?;
+        }
+        let named = |k: &KeyDef| -> Vec<&str> { k.columns.iter().map(|c| &*given[*c]).collect() };
         for c in new
             .primary_key
             .iter()
@@ -368,6 +387,7 @@ impl Database {
                     ty: SqlType::new(INT8),
                     not_null: true,
                     default: None,
+                    identity: None,
                     stats: None,
                 });
                 (Datum::Null, Datum::Null, vec![columns.len() - 1])
@@ -389,37 +409,40 @@ impl Database {
             };
             self.put_index(txn, id, &def, true)?;
         }
-        for c in &new.checks {
+        let mut checks = Vec::with_capacity(new.checks.len());
+        for c in new.checks {
             let check = CheckDef {
                 id: self.take_id()?,
-                name: c.name.clone(),
-                expr: c.expr.clone(),
+                name: c.name,
+                expr: c.expr,
                 valid: true,
                 no_inherit: c.no_inherit,
             };
             self.put_check(txn, id, &check)?;
+            checks.push(check);
         }
-        for (i, c) in (0..).zip(&columns) {
-            COLUMNS.put(
-                txn,
-                db,
-                &[
-                    id_datum(id),
-                    Datum::Int4(i),
-                    text(&c.name),
-                    id_datum(c.ty.oid),
-                    Datum::Int4(c.ty.typmod),
-                    Datum::Bool(c.not_null),
-                    c.default.as_deref().map_or(Datum::Null, text),
-                ],
-            )?;
+        for (i, c) in columns.iter().enumerate() {
+            self.put_column(txn, id, i, c)?;
         }
+        let width = columns.len();
+        let expressions = TableDef {
+            id,
+            schema: schema.into(),
+            name: name.into(),
+            columns,
+            primary_key: None,
+            indexes: Vec::new(),
+            searches: Vec::new(),
+            checks,
+            rows: None,
+        };
+        self.note_uses(txn, &expressions, false)?;
         let row = [
             id_datum(id),
             Datum::Bool(false),
             text(schema),
             text(name),
-            Datum::Int4(i32::try_from(columns.len()).unwrap_or(-1)),
+            Datum::Int4(i32::try_from(width).unwrap_or(-1)),
             key_id,
             key_name,
             ordinals(&key),

@@ -108,6 +108,7 @@ impl Session {
             keeper.hand_over(&catalog);
         }
         self.gucs.see(&catalog);
+        self.block.outdated = false;
         let view = sight.view;
         Ok(Seen {
             txn,

@@ -11,9 +11,11 @@ use pscale_store::{Limits, Sight, Start, Store, StoreError, Txn};
 use pscale_txn::{BeginOptions, Isolation, LockMode, SPREAD, TxnError, View};
 
 use crate::Error;
+use crate::numbers::Numbers;
 use crate::snapshot::Snapshot;
 use crate::stored::{
-    At, CHECKS, Cursor, FIRST_ID, FORMAT, INDEXES, PLACES, SEARCHES, TABLES, VERSION, id_datum,
+    At, CHECKS, Cursor, FIRST_ID, FORMAT, INDEXES, PLACES, SEARCHES, SEQUENCES, STATES, TABLES,
+    VERSION, id_datum,
 };
 
 /// The groups that the tables of a database that is spread may lie in.
@@ -38,6 +40,8 @@ pub struct Database {
     /// Held while a version is read, so that sessions which meet a new one share its copy.
     loading: tokio::sync::Mutex<()>,
     version_key: Vec<u8>,
+    /// How far its sequences are.
+    pub(crate) numbers: Numbers,
 }
 
 /// Versions of catalogs only one transaction sees, from the top down: no commit timestamp
@@ -77,6 +81,7 @@ impl Database {
             cached: Mutex::default(),
             loading: tokio::sync::Mutex::default(),
             version_key: VERSION.key(id, &[Datum::Int4(1)])?,
+            numbers: Numbers::default(),
         };
         let txn = db.reader()?;
         if let Some(row) = VERSION.latest(&txn, id, &[Datum::Int4(1)]).await? {
@@ -99,12 +104,15 @@ impl Database {
                 last = last.max(c.id_or_null()?.unwrap_or(0));
             }
         }
-        for kind in [INDEXES, SEARCHES, CHECKS] {
+        for kind in [INDEXES, SEARCHES, CHECKS, SEQUENCES] {
             for row in kind.all(&txn, id, At::Latest, None).await?.iter() {
                 let mut c = Cursor::new(row);
                 c.id()?;
                 last = last.max(c.id()?);
             }
+        }
+        for row in STATES.all(&txn, id, At::Latest, None).await?.iter() {
+            last = last.max(Cursor::new(row).id()?);
         }
         let next = last.checked_add(1).ok_or_else(no_more_ids)?;
         db.next_id.store(next, Ordering::Relaxed);
@@ -296,7 +304,7 @@ impl Database {
         Arc::clone(&self.cached.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    fn reader(&self) -> Result<Txn, Error> {
+    pub(crate) fn reader(&self) -> Result<Txn, Error> {
         let mut opts = BeginOptions::new(Isolation::ReadCommitted);
         opts.read_only = true;
         Ok(self.store.begin(opts, Limits::default())?)

@@ -41,8 +41,6 @@ pub struct Session {
     pub(crate) block: Block,
     /// What its volatile functions read.
     pub(crate) calls: Arc<Calls>,
-    /// The settings as its running query sees and sets them.
-    pub(crate) lent: Arc<Lent>,
     pub(crate) stop: Arc<Stop>,
     /// The plan cache's key, but for the catalog's version.
     pub(crate) key: CacheKey,
@@ -95,11 +93,10 @@ impl Session {
                 plan: d.plan.clone(),
             },
             calls: node.calls(&startup.database, &db, &lent, &stop),
-            lent,
             node,
             tenure,
             gucs,
-            block: Block::new(place.number(), db.keeper.clone()),
+            block: Block::new(place.number(), db.keeper.clone(), Arc::clone(&lent)),
             db,
             _place: place,
             stop,
@@ -282,6 +279,9 @@ impl Session {
                 Kind::Planned(q) => self.start(Text::Prepared(q, &p.params)).await?,
             };
             p.rows = Some(rows);
+        } else if self.block.outdated {
+            // It goes on after a definition: what it calls finds sequences as they are now.
+            self.see().await?;
         }
         let Some(rows) = &mut p.rows else {
             return Ok(Progress::Done);
@@ -460,7 +460,7 @@ impl Session {
     async fn end_batch(&mut self) -> Result<()> {
         self.deadline = None;
         if self.block.ends_itself() {
-            self.block.finish(&mut self.gucs).await?;
+            self.block.finish(&self.db.data, &mut self.gucs).await?;
             return Ok(());
         }
         self.rest()

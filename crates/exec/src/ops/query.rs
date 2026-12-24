@@ -253,6 +253,11 @@ impl Run {
         })
     }
 
+    /// Says, before the first batch, that every row will be asked for ([`Operator::all`](super::Operator::all)).
+    pub fn all(&mut self) {
+        self.op.all();
+    }
+
     /// The output columns.
     pub fn schema(&self) -> &Schema {
         self.op.schema()

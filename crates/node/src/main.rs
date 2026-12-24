@@ -3,7 +3,7 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-use pscale_node::{Args, Config, Error, Node, USAGE, runtime};
+use pscale_node::{Args, Config, Error, Node, USAGE, runtime_of};
 
 #[global_allocator]
 static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
@@ -32,7 +32,7 @@ fn fail(code: u8, why: &str) -> ExitCode {
 
 /// Serves until the store stops; returns why.
 fn serve(config: Config) -> Result<Error, Error> {
-    let rt = runtime(config.threads)?;
+    let rt = runtime_of(config.threads, config.sql.max_connections)?;
     let why = rt.block_on(async {
         let node = Node::start(config).await?;
         let _ = writeln!(std::io::stdout(), "listening on {}", node.address());

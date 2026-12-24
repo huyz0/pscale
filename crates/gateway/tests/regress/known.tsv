@@ -58,6 +58,10 @@ jsonb_jsonpath:602	a query has no way to warn that a precision above 6 is 6 (OQ-
 jsonb_jsonpath:603	a query has no way to warn that a precision above 6 is 6 (OQ-66)
 jsonb_jsonpath:624	a query has no way to warn that a precision above 6 is 6 (OQ-66)
 jsonb_jsonpath:625	a query has no way to warn that a precision above 6 is 6 (OQ-66)
+limit:53	the temporary sequence was refused
+limit:54	the temporary sequence was refused
+limit:56	the temporary sequence was refused
+limit:57	the temporary sequence was refused
 numeric:640	a numeric has at most 38 digits (OQ-53)
 numeric:641	a numeric has at most 38 digits (OQ-53)
 numeric:642	a numeric has at most 38 digits (OQ-53)
@@ -89,6 +93,25 @@ numeric:947	a numeric has at most 38 digits (OQ-53)
 numeric:969	a numeric has at most 38 digits (OQ-53)
 numeric:979	a numeric has at most 38 digits (OQ-53)
 numeric:986	a numeric has at most 38 digits (OQ-53)
+identity:5	information_schema is not there yet
+identity:6	information_schema is not there yet
+identity:122	information_schema is not there yet
+identity:137	information_schema is not there yet
+identity:106	sequences are not in the system tables yet
+identity:269	sequences are not in the system tables yet
+sequence:135	information_schema is not there yet
+sequence:252	information_schema is not there yet
+sequence:7	the index of pg_class does not exist here
+sequence:79	the sequence was not renamed (ALTER TABLE was refused)
+sequence:80	the sequence was not renamed (ALTER TABLE was refused)
+sequence:81	the sequence was not renamed (ALTER TABLE was refused)
+sequence:82	the sequence was not renamed (ALTER TABLE was refused)
+sequence:83	the sequence was not renamed (ALTER TABLE was refused)
+sequence:90	the temporary table was refused
+sequence:159	the temporary sequence was refused
+sequence:163	the temporary sequence was refused
+subselect:217	the temporary sequence was refused
+subselect:218	the temporary sequence was refused
 pgvector_hnsw_vector:5	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
 pgvector_hnsw_vector:6	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
 pgvector_ivfflat_vector:5	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)

@@ -12,7 +12,7 @@ use crate::types::{Datum, TypeKind};
 /// Declares the types of objects' numbers.
 macro_rules! numbers {
     ($($kind:ident)*) => {$(
-        struct $kind;
+        pub(super) struct $kind;
 
         impl Arg for $kind {
             const KIND: TypeKind = TypeKind::$kind;

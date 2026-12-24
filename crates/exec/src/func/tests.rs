@@ -178,8 +178,8 @@ proptest! {
             let n = 9;
             // More arguments, of any type, where they may be.
             let mut kinds = func.args().to_vec();
-            let few = ["quote_nullable", "overlaps", "similar_escape", "set_config", "format_type"];
-            if !func.is_strict() && !few.contains(&func.name()) {
+            let few = ["quote_nullable", "overlaps", "similar_escape", "format_type"];
+            if !func.is_strict() && !func.acts() && !few.contains(&func.name()) {
                 let any = [TypeKind::Text, TypeKind::Int4, TypeKind::Bpchar, TypeKind::Bytea];
                 (0..rng.below(4)).for_each(|_| kinds.push(rng.pick(&any)));
             }

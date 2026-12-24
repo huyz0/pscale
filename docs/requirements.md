@@ -138,7 +138,7 @@ cheap, and cuts the second.
 | FR-D4 | Online schema change: instant `ADD COLUMN` with a default; `CREATE INDEX CONCURRENTLY` and backfills that never block writes for more than 1 s | v1 | CRDB and Span online; PG takes locks | NFR-O1 |
 | FR-D5 | Views (updatable simple views, `WITH CHECK OPTION`) and materialized views with `REFRESH` in v1; `REFRESH CONCURRENTLY` in v1.x | v1 | Span N | `updatable_views.sql`, `matview.sql` |
 | FR-D6 | Declarative partitioning: `RANGE`, `LIST`, `HASH`, multi-level, attach and detach. This is the placement control for large databases (OQ-26) | v1 | DSQL and Span N | `partition_*.sql`, M4 TPC-C |
-| FR-D7 | Sequences, `SERIAL` and identity with Postgres semantics: cached per session, gaps allowed | v1 | Span has no SERIAL | `sequence.sql`, `identity.sql` |
+| FR-D7 | Sequences, `SERIAL` and identity with Postgres semantics, gaps allowed. `CACHE` is accepted and changes nothing; a write that fails may have taken the numbers of later rows; `currval` is lost when the session moves to another node (OQ-91) | v1 | Span has no SERIAL | `sequence.sql`, `identity.sql` |
 | FR-D8 | `COMMENT`, `ALTER ... OWNER`, `SECURITY LABEL` (a no-op), `CREATE EXTENSION` for built-ins (FR-E1) | v1 | — | pg_dump round trip (FR-R1) |
 | FR-D9 | **ORM and migration gate:** Prisma, Drizzle, Django, Rails, SQLAlchemy/Alembic, Hibernate, EF Core, GORM, TypeORM, Flyway and Liquibase run their own suites and migrations, under FR-W8's ≤ 2% rule (R8) | v1 | — | CI gate (M6) |
 | FR-D10 | Table inheritance (v2); rules, `CREATE TABLESPACE` (No); unlogged tables (No; accepted as logged, with a notice) | No / v2 | cut almost everywhere | — |

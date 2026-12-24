@@ -463,6 +463,16 @@ impl Expr {
         draws
     }
 
+    /// Whether it calls a function that does something ([`Func::acts`]).
+    pub fn acts(&self) -> bool {
+        let mut acts = false;
+        self.visit(&mut |e| {
+            acts |=
+                matches!(e, Expr::Func { oid, .. } if Func::by_oid(*oid).is_some_and(Func::acts));
+        });
+        acts
+    }
+
     /// Whether it holds a call that gives rows.
     pub fn gives_rows(&self) -> bool {
         let mut gives = false;

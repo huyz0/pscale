@@ -8,7 +8,9 @@ pub mod common;
 use std::sync::Arc;
 
 use common::{Disk, begin, open};
-use pscale_catalog::{Database, Directory, Error, Notice, Snapshot, TxnCatalog, entry, key};
+use pscale_catalog::{
+    Database, Directory, Error, Notice, OwnNumbers, Snapshot, TxnCatalog, entry, key,
+};
 use pscale_exec::row;
 use pscale_exec::scalar::Style;
 use pscale_exec::types::Datum;
@@ -31,6 +33,8 @@ pub struct Session {
     pub iso: Isolation,
     /// The `DateStyle` and time defaults are read under.
     pub reads: (Style, Option<i64>),
+    /// How far the sequences are that it made or changed.
+    pub own: OwnNumbers,
 }
 
 impl Session {
@@ -41,6 +45,7 @@ impl Session {
             catalog: TxnCatalog::default(),
             iso,
             reads: (Style::default(), Some(0)),
+            own: OwnNumbers::default(),
         }
     }
 
@@ -52,7 +57,7 @@ impl Session {
         Ok(match utility(&stmts[0], sql)?.expect(sql) {
             Utility::CreateTable(c) => {
                 let n = db
-                    .create_table(t, &c, &p, (&self.reads.0, self.reads.1))
+                    .create_table(t, &c, &p, (&self.reads.0, self.reads.1), &self.own)
                     .await?;
                 n.into_iter().collect()
             }
@@ -62,7 +67,20 @@ impl Session {
             }
             Utility::DropTable(d) => {
                 let mut all = Vec::new();
-                db.drop_table(t, &d, &p, &mut all).await?;
+                db.drop_table(t, &d, &p, &self.own, &mut all).await?;
+                all
+            }
+            Utility::CreateSequence(c) => {
+                let n = db.create_sequence(t, &c, &p, &self.own).await?;
+                n.into_iter().collect()
+            }
+            Utility::AlterSequence(a) => {
+                let n = db.alter_sequence(t, &a, &p, &self.own).await?;
+                n.into_iter().collect()
+            }
+            Utility::DropSequence(d) => {
+                let mut all = Vec::new();
+                db.drop_sequence(t, &d, &p, &self.own, &mut all).await?;
                 all
             }
             Utility::DropIndex(d) => {
@@ -114,7 +132,15 @@ impl Session {
     }
 
     pub async fn commit(self) {
+        self.db.keep_numbers(&self.txn, &self.own).await.unwrap();
         self.txn.commit().await.unwrap();
+        self.own.forget(true);
+    }
+
+    /// `ROLLBACK`.
+    pub fn undo(self) {
+        self.own.undo(Default::default());
+        self.txn.rollback();
     }
 }
 

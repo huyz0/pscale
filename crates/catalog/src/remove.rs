@@ -2,29 +2,29 @@
 
 use std::collections::BTreeSet;
 
-use pscale_exec::func::quote_ident;
 use pscale_exec::types::Datum;
 use pscale_sql::utility::{Drop, TableName};
 use pscale_sql::{SqlError, SqlState};
 use pscale_store::Txn;
 use pscale_txn::LockMode;
 
-use crate::define::{Notice, Relation, error, schema_known, undefined};
-use crate::snapshot::Table;
-use crate::stored::{CHECKS, COLUMNS, INDEXES, PLACES, SEARCHES, TABLES, id_datum};
+use crate::define::{Notice, error, schema_known, undefined};
+use crate::depend::shown;
+use crate::numbers::OwnNumbers;
+use crate::relations::{Kind, Relation};
+use crate::sequence::called;
+use crate::snapshot::{Snapshot, Table};
+use crate::stored::{At, CHECKS, COLUMNS, INDEXES, PLACES, SEARCHES, TABLES, corrupt, id_datum};
 use crate::{Database, Error};
 
-/// What is said of a table or an index `name` that is not there: a notice or an error.
-fn missing(kind: &str, name: &TableName, if_exists: bool) -> Result<Notice, Error> {
+/// What is said of a relation `name` that is not there: a notice or an error.
+pub(crate) fn missing(kind: &str, name: &TableName, if_exists: bool) -> Result<Notice, Error> {
     let schema = name.schema.as_ref().filter(|s| !schema_known(s));
     if if_exists {
-        return Ok(Notice {
-            code: "00000",
-            message: match schema {
-                Some(s) => format!("schema \"{s}\" does not exist, skipping"),
-                None => format!("{kind} \"{}\" does not exist, skipping", name.name),
-            },
-        });
+        return Ok(Notice::plain(match schema {
+            Some(s) => format!("schema \"{s}\" does not exist, skipping"),
+            None => format!("{kind} \"{}\" does not exist, skipping", name.name),
+        }));
     }
     Err(match (schema, kind) {
         (None, "index") => {
@@ -45,6 +45,14 @@ fn missing(kind: &str, name: &TableName, if_exists: bool) -> Result<Notice, Erro
     })
 }
 
+/// The error for `found`, which is not `a` table or whatever a `DROP` is of.
+pub(crate) fn unfit(found: &Relation, name: &TableName, a: &str) -> Error {
+    let e = format!("\"{}\" is not {a}", name.name);
+    SqlError::new(SqlState::WRONG_OBJECT_TYPE, e)
+        .with_hint(found.kind().to_drop())
+        .into()
+}
+
 impl Database {
     /// `DROP TABLE`: the names go and the ids stay marked. The rows are reclaimed by the storage
     /// below; until then nothing reads them. `notices` are the client's even when it fails.
@@ -53,6 +61,7 @@ impl Database {
         txn: &Txn,
         d: &Drop,
         path: &[String],
+        own: &OwnNumbers,
         notices: &mut Vec<Notice>,
     ) -> Result<(), Error> {
         // Every name is looked up before anything is dropped, as RemoveRelations does.
@@ -63,21 +72,41 @@ impl Database {
                 Some(r) if r.is_table() => {
                     drop.insert(r.id);
                 }
-                Some(_) => {
-                    return Err(SqlError::new(
-                        SqlState::WRONG_OBJECT_TYPE,
-                        format!("\"{}\" is not a table", t.name),
-                    )
-                    .with_hint("Use DROP INDEX to remove an index.")
-                    .into());
-                }
+                Some(other) => return Err(unfit(&other, t, "a table")),
                 None => notices.push(missing("table", t, d.if_exists)?),
             }
         }
-        for id in &drop {
-            self.drop_one(txn, *id).await?;
+        let gone: Vec<u32> = drop.into_iter().collect();
+        let mut all = Vec::with_capacity(gone.len());
+        let (mut of, mut dropped) = (Vec::new(), Vec::new());
+        for id in &gone {
+            let mut one = Snapshot::load(txn, self, At::Latest, Some(*id), 0).await?;
+            if one.sequences().next().is_some() {
+                for s in one.sequences() {
+                    self.lock_table(txn, (s.id, self.home()), LockMode::Update)
+                        .await?;
+                }
+                // One may have been changed meanwhile.
+                one = Snapshot::load(txn, self, At::Latest, Some(*id), 0).await?;
+            }
+            let sequences: Vec<_> = one.sequences().cloned().collect();
+            of.extend(sequences.iter().map(|s| (s.id, called(s, path))));
+            let table = one.into_table(*id).ok_or_else(corrupt)?;
+            let name = shown(path, &table.def.schema, &table.def.name);
+            dropped.push(format!("table {name}"));
+            of.push((*id, format!("table {name}")));
+            all.push((table, sequences));
         }
-        if !drop.is_empty() {
+        let uses = self.uses_of(txn, &of, &gone, path).await?;
+        self.let_go(txn, d.cascade, &dropped, &uses, notices)
+            .await?;
+        for (table, sequences) in &all {
+            for s in sequences {
+                self.remove_sequence(txn, s, own).await?;
+            }
+            self.drop_one(txn, table).await?;
+        }
+        if !gone.is_empty() {
             self.bump(txn)?;
         }
         Ok(())
@@ -95,19 +124,12 @@ impl Database {
         let mut drop: Vec<(Relation, &str)> = Vec::new();
         for t in &d.names {
             match self.find_index_and_lock(txn, t, path).await? {
-                Some(r) if !r.is_table() => {
+                Some(r) if r.kind() == Kind::Index => {
                     if drop.iter().all(|(d, _)| d.id != r.id) {
                         drop.push((r, &t.name));
                     }
                 }
-                Some(_) => {
-                    return Err(SqlError::new(
-                        SqlState::WRONG_OBJECT_TYPE,
-                        format!("\"{}\" is not an index", t.name),
-                    )
-                    .with_hint("Use DROP TABLE to remove a table.")
-                    .into());
-                }
+                Some(other) => return Err(unfit(&other, t, "an index")),
                 None => notices.push(missing("index", t, d.if_exists)?),
             }
         }
@@ -134,17 +156,13 @@ impl Database {
         let search = table.searches.iter().any(|i| i.id == found.id);
         if table.primary_key_id == Some(found.id) || table.unique_constraints.contains(name) {
             let def = &table.def;
-            let seen = |schema: &String, name| match path.contains(schema) {
-                true => quote_ident(name),
-                false => format!("{}.{}", quote_ident(schema), quote_ident(name)),
-            };
-            let on = seen(&def.schema, &def.name);
+            let on = shown(path, &def.schema, &def.name);
             let on = format!("constraint {name} on table {on}");
             return Err(SqlError::new(
                 SqlState::DEPENDENT_OBJECTS_STILL_EXIST,
                 format!(
                     "cannot drop index {} because {on} requires it",
-                    seen(&found.schema, name)
+                    shown(path, &found.schema, name)
                 ),
             )
             .with_hint(format!("You can drop {on} instead."))
@@ -162,15 +180,15 @@ impl Database {
     }
 
     /// Marks an id as one that a dropped table or index had.
-    fn mark(&self, txn: &Txn, id: u32) -> Result<(), Error> {
+    pub(crate) fn mark(&self, txn: &Txn, id: u32) -> Result<(), Error> {
         let mut row = vec![Datum::Null; 8];
         (row[0], row[1]) = (id_datum(id), Datum::Bool(true));
         TABLES.put(txn, self.id(), &row)
     }
 
-    async fn drop_one(&self, txn: &Txn, id: u32) -> Result<(), Error> {
-        let db = self.id();
-        let table = self.table(txn, id).await?;
+    async fn drop_one(&self, txn: &Txn, table: &Table) -> Result<(), Error> {
+        let (db, id) = (self.id(), table.def.id);
+        self.note_uses(txn, &table.def, true)?;
         let schema = &table.def.schema;
         self.release(txn, schema, &table.def.name).await?;
         if let Some(n) = &table.primary_key_name {

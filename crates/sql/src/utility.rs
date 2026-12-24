@@ -7,6 +7,7 @@
 mod default;
 mod define;
 mod index;
+mod sequence;
 mod storage;
 
 use pg_query::protobuf::node::Node as N;
@@ -18,10 +19,11 @@ use pscale_exec::scalar::{Style, interval, interval_in, ops::to_text};
 use pscale_exec::types::Datum;
 
 pub use define::{
-    CreateTable, KeyDef, NameCheck, NewCheck, NewTable, TableName, is_system_column,
+    CreateTable, KeyDef, NameCheck, NewCheck, NewSequence, NewTable, TableName, is_system_column,
     on_system_column,
 };
 pub use index::{CreateIndex, Drop, key_type};
+pub use sequence::{AlterSequence, CreateSequence, OwnedBy, SequenceChange, SequenceOptions};
 
 use crate::bind::{inner, string};
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -129,6 +131,12 @@ pub enum Utility {
     DropTable(Drop),
     /// `DROP INDEX`.
     DropIndex(Drop),
+    /// `CREATE SEQUENCE`.
+    CreateSequence(Box<CreateSequence>),
+    /// `ALTER SEQUENCE` with options.
+    AlterSequence(Box<AlterSequence>),
+    /// `DROP SEQUENCE`.
+    DropSequence(Drop),
     /// `CREATE EXTENSION vector`, which every database has already.
     CreateExtension,
     /// `CREATE DATABASE name [WITH anchor = group, spread = true]`.
@@ -164,6 +172,9 @@ impl Utility {
             Utility::CreateIndex(_) => "CREATE INDEX",
             Utility::DropTable(_) => "DROP TABLE",
             Utility::DropIndex(_) => "DROP INDEX",
+            Utility::CreateSequence(_) => "CREATE SEQUENCE",
+            Utility::AlterSequence(_) => "ALTER SEQUENCE",
+            Utility::DropSequence(_) => "DROP SEQUENCE",
             Utility::CreateExtension => "CREATE EXTENSION",
             Utility::CreateDatabase { .. } => "CREATE DATABASE",
         }
@@ -209,6 +220,8 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
         N::CreateStmt(c) => Utility::CreateTable(Box::new(define::create_table(c, sql)?)),
         N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),
         N::DropStmt(d) => index::drop(d)?,
+        N::CreateSeqStmt(c) => Utility::CreateSequence(Box::new(sequence::create(c, sql)?)),
+        N::AlterSeqStmt(a) => Utility::AlterSequence(Box::new(sequence::alter(a, sql)?)),
         N::CreatedbStmt(c) => create_database(c)?,
         N::CreateExtensionStmt(c) if c.extname == "vector" => Utility::CreateExtension,
         N::CreateExtensionStmt(c) => {

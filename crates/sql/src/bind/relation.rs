@@ -48,6 +48,10 @@ impl Binder<'_> {
         if found.is_none() && system {
             return Err(SqlError::unsupported("system catalogs"));
         }
+        if found.is_none() && self.sequence_named(schema, name).is_some() {
+            let e = format!("cannot change sequence \"{name}\"");
+            return Err(SqlError::new(SqlState::WRONG_OBJECT_TYPE, e));
+        }
         found.ok_or_else(|| {
             let shown = if schema.is_empty() {
                 name.to_string()

@@ -104,6 +104,10 @@ impl Catalog for Sized<'_> {
         }
     }
 
+    fn sequence(&self, schema: &str, name: &str) -> Option<u32> {
+        self.catalog.sequence(schema, name)
+    }
+
     fn schema_exists(&self, schema: &str) -> bool {
         self.catalog.schema_exists(schema)
     }

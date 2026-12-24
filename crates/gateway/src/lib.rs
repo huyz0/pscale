@@ -24,6 +24,7 @@ mod rows;
 mod run;
 mod search;
 mod see;
+mod sequences;
 mod service;
 mod session;
 mod source;

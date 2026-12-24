@@ -33,6 +33,7 @@ pub(crate) mod out;
 mod overlaps;
 mod parts;
 pub(crate) mod regex;
+mod sequence;
 mod sizes;
 mod string;
 #[cfg(test)]
@@ -143,6 +144,7 @@ static TABLES: &[&[Entry]] = &[
     objects::FORMAT_TYPE,
     acl::TABLE,
     encodings::TABLE,
+    sequence::TABLE,
     encoding::TABLE,
     parts::NOW,
     parts::TABLE,
@@ -283,7 +285,16 @@ impl Func {
     /// once for each row that is asked for, and for no other.
     pub fn acts(self) -> bool {
         let name = self.0.name;
-        matches!(name, "set_config" | "pscale_index_status") || name.starts_with("pg_sleep")
+        matches!(
+            name,
+            "set_config" | "nextval" | "setval" | "currval" | "lastval" | "pg_sequence_last_value"
+        ) || name.starts_with("pg_sleep")
+            || name.starts_with("pscale_")
+    }
+
+    /// Whether it is `nextval`.
+    pub(crate) fn takes_numbers(self) -> bool {
+        self.0.name == "nextval"
     }
 
     /// Whether it may be null though no argument is.

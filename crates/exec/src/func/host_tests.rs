@@ -15,9 +15,23 @@ use crate::scalar::tz::Zone;
 use crate::testgen::call;
 use crate::types::SqlType;
 
+#[path = "sequence_tests.rs"]
+mod sequences;
+
 /// Remembers how long it was asked to sleep.
 #[derive(Default)]
-struct Fake(Arc<Mutex<Vec<Duration>>>);
+struct Fake {
+    slept: Arc<Mutex<Vec<Duration>>>,
+    /// The numbers its sequences gave, and the calls that asked for them.
+    numbers: Mutex<i64>,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl Fake {
+    fn note(&self, call: String) {
+        self.asked.lock().unwrap().push(call);
+    }
+}
 
 impl Host for Fake {
     fn setting(&self, name: &str) -> Result<Option<String>> {
@@ -41,8 +55,33 @@ impl Host for Fake {
     }
 
     fn sleep(&self, time: Duration) -> Result<()> {
-        self.0.lock().unwrap().push(time);
+        self.slept.lock().unwrap().push(time);
         Ok(())
+    }
+
+    fn next_numbers(&self, id: u32, n: usize) -> Result<Vec<i64>> {
+        self.note(format!("next {id} {n}"));
+        let mut last = self.numbers.lock().unwrap();
+        *last += n as i64;
+        Ok((*last - n as i64 + 1..=*last).collect())
+    }
+
+    fn last_number(&self, id: Option<u32>) -> Result<i64> {
+        self.note(format!("last {id:?}"));
+        Ok(id.map_or(-1, i64::from))
+    }
+
+    fn set_number(&self, id: u32, value: i64, called: bool) -> Result<()> {
+        self.note(format!("set {id} {value} {called}"));
+        Ok(())
+    }
+
+    fn number(&self, id: u32) -> Result<(i64, i64, bool)> {
+        Ok((i64::from(id) * 10, 3, id != 7))
+    }
+
+    fn serial_sequence(&self, table: &str, column: &str) -> Result<Option<String>> {
+        Ok((column != "plain").then(|| format!("{table}.{column}")))
     }
 }
 
@@ -147,7 +186,10 @@ fn a_uuid_of_version_7_may_be_of_another_time() {
 #[test]
 fn each_row_sleeps() {
     let slept = Arc::<Mutex<Vec<Duration>>>::default();
-    let s = session_at(|| NOW).with_host(Box::new(Fake(Arc::clone(&slept))));
+    let s = session_at(|| NOW).with_host(Box::new(Fake {
+        slept: Arc::clone(&slept),
+        ..Fake::default()
+    }));
     let of = |name, kind: SqlType, v: &[Datum]| {
         let batch = Batch::new(vec![Column::from_datums(kind, v).unwrap()], v.len());
         let e = call(name, &[kind.kind], vec![Expr::Column(0)]);
