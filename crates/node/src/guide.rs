@@ -12,10 +12,11 @@ use bytes::Bytes;
 use pscale_catalog::Home;
 use pscale_gateway::{Asked, DIRECTORY, Databases, Elsewhere, Gateway, Wanted};
 use pscale_relay::Nodes;
-use pscale_rpc::Channel;
+use pscale_rpc::{Channel, Lane};
 use pscale_store::Store;
 use pscale_txlog::GroupId;
 use pscale_wire::{PgError, code};
+use tokio::runtime::Handle;
 use tokio::sync::Mutex;
 use tokio::time::{Instant, sleep, timeout};
 
@@ -282,5 +283,13 @@ impl Nodes for Ways {
 
     fn open(&self, node: u64) -> Option<Channel> {
         self.guide.links.open(node)
+    }
+
+    fn lane(&self, pid: u32) -> Option<(Handle, Lane)> {
+        self.guide.links.lane(pid)
+    }
+
+    fn open_in(&self, lane: Lane, node: u64) -> Option<Channel> {
+        self.guide.links.open_in(lane, node)
     }
 }

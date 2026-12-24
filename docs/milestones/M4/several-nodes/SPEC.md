@@ -63,8 +63,8 @@ group each, a client connected to any node. Decision OQ-69 has the choices and t
 - AC-40: a node that has no voter of group 1, or of a database's group, creates, finds and serves it as any other.
   Databases created at the same time through every node, with group 1 changing leader, have
   different ids; so do tables and hidden row ids of one database across changes of its leader.
-- AC-41: measured with `scripts/server-vs-pg.sh`'s profile: `select_pk` and `update_pk` through a
-  relaying node cost at most the CPU of Postgres behind PgBouncer. The goal is half.
+- AC-41: measured with `scripts/relay-vs-pgbouncer.sh`: `select_pk` and `update_pk` through a relaying node cost at
+  most the CPU of Postgres behind PgBouncer. The goal is half.
 - AC-42: mutation testing over the new code: every survivor is killed or explained in `VERIFIED.md`.
 - AC-43: with an object store, a member that is down holds at most `txlog.retained_bytes` (64 MiB) of the
   group's log on the others beyond what they need themselves, in memory and on disk. Beyond that the log goes

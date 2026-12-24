@@ -10,7 +10,7 @@ use pscale_exec::ops::Pool;
 use pscale_gateway::Deadlines;
 use pscale_store::{Store, StoreError};
 use pscale_wire::{Watch, watched};
-use tokio::runtime::Handle;
+use tokio::runtime::{Builder, Handle};
 use tokio::sync::{Notify, watch};
 
 use crate::cores;
@@ -99,6 +99,25 @@ pub(crate) fn help(pool: Arc<Pool>, rt: Handle, state: Arc<State>) -> io::Result
         .name("pscale-help".into())
         .stack_size(pscale_sql::STACK_BYTES)
         .spawn(body)
+}
+
+/// A thread that passes clients on to the nodes that run their sessions, by a runtime of its own. One
+/// thread does all of that for a client, and sleeps and wakes once for what many threads would each
+/// wake another for: that is most of what relaying costs (OQ-69).
+pub(crate) fn pass_on(state: Arc<State>) -> io::Result<(Handle, JoinHandle<()>)> {
+    let rt = Builder::new_current_thread().enable_all().build()?;
+    let handle = rt.handle().clone();
+    let body = move || {
+        let mut halt = state.halt.subscribe();
+        let _watched = Watched(state);
+        let _ = rt.block_on(halt.wait_for(|h| *h));
+        // What still waits for others is not waited for.
+        rt.shutdown_background();
+    };
+    let thread = thread::Builder::new()
+        .name("pscale-relay".into())
+        .spawn(body)?;
+    Ok((handle, thread))
 }
 
 /// A thread of its own writes files out and merges them: that takes a core for seconds, which no

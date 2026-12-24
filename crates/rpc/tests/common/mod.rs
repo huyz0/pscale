@@ -116,8 +116,21 @@ pub fn start(
     settings: Settings,
     handler: Arc<dyn Handler>,
 ) -> Arc<Network> {
+    start_with(node, pipes, peers, settings, handler, |_| ())
+}
+
+/// [`start`] of a node that `also` does something to before anyone has it.
+pub fn start_with(
+    node: NodeId,
+    pipes: &Pipes,
+    peers: &[NodeId],
+    settings: Settings,
+    handler: Arc<dyn Handler>,
+    also: impl FnOnce(&mut Network),
+) -> Arc<Network> {
     let dial = From(node, pipes.clone());
-    let net = Network::start(node, CLUSTER, peers.to_vec(), settings, dial, handler);
+    let mut net = Network::start(node, CLUSTER, peers.to_vec(), settings, dial, handler);
+    also(&mut net);
     let net = Arc::new(net);
     let (tx, mut rx) = unbounded_channel::<Box<dyn Stream>>();
     pipes.lock().nodes.insert(node, tx);

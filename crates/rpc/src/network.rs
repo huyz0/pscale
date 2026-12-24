@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio::runtime::Handle;
 use tokio::sync::watch;
 use tokio::task::AbortHandle;
 use tokio::time::{sleep, timeout};
@@ -19,6 +20,7 @@ use crate::conn::{Bounds, Conn, Event, Peer as Role};
 use crate::drive::{self, Reader};
 use crate::frame::{Kind, put};
 use crate::greeting::{self, Greeting, Purpose};
+use crate::held::Together;
 
 /// A node of the cluster.
 pub type NodeId = u64;
@@ -113,23 +115,25 @@ impl From<io::Error> for Refusal {
     }
 }
 
-/// One of the two connections to a peer, while there is one.
-type Link = Mutex<Option<Arc<Conn>>>;
+/// Connections to a peer by purpose, while they are there.
+type Links = Mutex<BTreeMap<u8, Arc<Conn>>>;
+
+/// Connections to every peer whose tasks run on a runtime of their own ([`Network::add_lane`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lane(u8);
 
 #[derive(Default)]
 struct Peer {
-    messages: Link,
-    channels: Link,
+    links: Links,
+    /// What is held of the connections to it, and of its own.
+    held: [Arc<Together>; 2],
     /// Why it was last not reached.
     refusal: Mutex<Option<String>>,
 }
 
 impl Peer {
-    fn link(&self, p: Purpose) -> &Link {
-        match p {
-            Purpose::Messages => &self.messages,
-            Purpose::Channels => &self.channels,
-        }
+    fn link(&self, p: Purpose) -> Option<Arc<Conn>> {
+        lock(&self.links).get(&p.number()).cloned()
     }
 }
 
@@ -138,7 +142,7 @@ struct Shared {
     cluster: [u8; 32],
     settings: Settings,
     peers: BTreeMap<NodeId, Peer>,
-    /// The connections that peers opened, one for each and purpose: its bounds are the peer's.
+    /// The connections that peers opened, one for each and purpose.
     accepted: Mutex<BTreeMap<(NodeId, u8), Arc<Conn>>>,
     handler: Arc<dyn Handler>,
     dial: Box<dyn Dial>,
@@ -150,6 +154,7 @@ struct Shared {
 pub struct Network {
     shared: Arc<Shared>,
     tasks: Vec<AbortHandle>,
+    lanes: u8,
     /// Dropped with the network.
     open: watch::Sender<()>,
 }
@@ -191,8 +196,26 @@ impl Network {
         Self {
             shared,
             tasks,
+            lanes: 0,
             open: watch::Sender::new(()),
         }
+    }
+
+    /// Connects to each peer once more, by tasks on `on`: a task there that uses channels of this lane
+    /// wakes no other thread, nor does another wake it.
+    ///
+    /// # Panics
+    ///
+    /// If there are 32 already.
+    pub fn add_lane(&mut self, on: &Handle) -> Lane {
+        let lane = Lane(self.lanes);
+        assert!(lane.0 < greeting::LANES, "too many lanes");
+        self.lanes += 1;
+        for &to in self.shared.peers.keys() {
+            let keep = Arc::clone(&self.shared).keep_up(to, Purpose::Lane(lane.0));
+            self.tasks.push(on.spawn(keep).abort_handle());
+        }
+        lane
     }
 
     /// Sends `msg` to `to` if there is a connection that is not behind; it may be lost anyway.
@@ -208,7 +231,7 @@ impl Network {
     }
 
     fn queue(&self, to: NodeId, msg: &[u8], later: bool) -> bool {
-        let link = |p: &Peer| lock(&p.messages).clone();
+        let link = |p: &Peer| p.link(Purpose::Messages);
         let conn = self.shared.peers.get(&to).and_then(link);
         conn.is_some_and(|c| c.message(msg, later))
     }
@@ -220,17 +243,22 @@ impl Network {
             return;
         }
         for p in self.shared.peers.values() {
-            for link in [&p.messages, &p.channels] {
-                if let Some(c) = &*lock(link) {
-                    c.push();
-                }
-            }
+            lock(&p.links).values().for_each(|c| c.push());
         }
     }
 
     /// Opens a channel to `to`, none if it is not connected.
     pub fn open(&self, to: NodeId) -> Option<Channel> {
-        let conn = lock(&self.shared.peers.get(&to)?.channels).clone()?;
+        self.open_by(Purpose::Channels, to)
+    }
+
+    /// The same, in a lane.
+    pub fn open_in(&self, lane: Lane, to: NodeId) -> Option<Channel> {
+        self.open_by(Purpose::Lane(lane.0), to)
+    }
+
+    fn open_by(&self, purpose: Purpose, to: NodeId) -> Option<Channel> {
+        let conn = self.shared.peers.get(&to)?.link(purpose)?;
         let id = conn.open()?;
         Some(Channel::new(conn, id))
     }
@@ -238,7 +266,7 @@ impl Network {
     /// Whether channels to `to` can be opened.
     pub fn is_connected(&self, to: NodeId) -> bool {
         let peer = self.shared.peers.get(&to);
-        peer.is_some_and(|p| lock(&p.channels).is_some())
+        peer.is_some_and(|p| p.link(Purpose::Channels).is_some())
     }
 
     /// Why the last attempt to reach `to` failed, if it is not connected.
@@ -275,7 +303,7 @@ async fn write_frame(io: &mut (impl AsyncWrite + Unpin), k: Kind, b: &[u8]) -> i
 }
 
 impl Shared {
-    fn conn(&self, peer: Role) -> Arc<Conn> {
+    fn conn(&self, with: NodeId, peer: Role) -> Arc<Conn> {
         let s = &self.settings;
         let bounds = Bounds {
             queue: s.queue_bytes,
@@ -283,7 +311,9 @@ impl Shared {
             channels: s.channels,
             inbox: s.inbox_bytes,
         };
-        Conn::new(bounds, peer, Arc::clone(&self.late))
+        // Who opens channels here is no reason to open none there.
+        let held = &self.peers[&with].held[usize::from(peer != Role::Answers)];
+        Conn::new(bounds, peer, Arc::clone(held), Arc::clone(&self.late))
     }
 
     async fn keep_up(self: Arc<Self>, to: NodeId, purpose: Purpose) {
@@ -291,11 +321,11 @@ impl Shared {
         loop {
             let why = match self.connect(to, purpose).await {
                 Ok((conn, reader, writer)) => {
-                    *lock(peer.link(purpose)) = Some(Arc::clone(&conn));
+                    lock(&peer.links).insert(purpose.number(), Arc::clone(&conn));
                     *lock(&peer.refusal) = None;
                     let silence = self.settings.silence;
                     let e = drive::run(&conn, reader, writer, silence, |_| {}).await;
-                    *lock(peer.link(purpose)) = None;
+                    lock(&peer.links).remove(&purpose.number());
                     e.into()
                 }
                 Err(e) => e,
@@ -332,7 +362,7 @@ impl Shared {
                 (Kind::Greeting, Some(g))
                     if (g.from, g.to, g.cluster) == (to, self.me, self.cluster) =>
                 {
-                    Ok((self.conn(Role::Answers), reader, writer))
+                    Ok((self.conn(to, Role::Answers), reader, writer))
                 }
                 (Kind::Refused, _) => {
                     let why = String::from_utf8_lossy(&payload[..payload.len().min(200)]);
@@ -390,12 +420,15 @@ impl Shared {
             Ok(Err(e)) => return e,
             Err(_) => return io::Error::from(io::ErrorKind::TimedOut).into(),
         };
-        let conn = self.conn(match g.purpose {
-            Purpose::Messages => Role::SendsMessages,
-            Purpose::Channels => Role::OpensChannels,
-        });
+        let conn = self.conn(
+            g.from,
+            match g.purpose {
+                Purpose::Messages => Role::SendsMessages,
+                Purpose::Channels | Purpose::Lane(_) => Role::OpensChannels,
+            },
+        );
         // The peer dials again only once it gave the last one up.
-        let key = (g.from, g.purpose as u8);
+        let key = (g.from, g.purpose.number());
         if let Some(old) = lock(&self.accepted).insert(key, Arc::clone(&conn)) {
             old.stop.notify_one();
         }

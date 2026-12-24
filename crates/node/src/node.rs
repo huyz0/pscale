@@ -15,7 +15,8 @@ use pscale_rpc::{Network, Tls};
 use pscale_store::{Cluster, GroupSettings, Keys, Store, blocking};
 use pscale_txlog::{ConfigClient, GroupId};
 use pscale_wire::{Server, watched};
-use tokio::net::TcpListener;
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::task::JoinSet;
 
@@ -25,7 +26,7 @@ use crate::keys::random;
 use crate::links::{self, Clients, Links};
 use crate::opened::{Opened, Secrets, proof};
 use crate::said::Said;
-use crate::threads::{State, help, lock, maintain, tick, watch};
+use crate::threads::{State, help, lock, maintain, pass_on, tick, watch};
 use crate::{Config, Error, Membership};
 
 /// Busy sessions that have a thread of their own, for each core.
@@ -35,6 +36,26 @@ pub(crate) const MOST_OWN: usize = 512;
 
 /// Between two looks whether this node leads.
 const LOOK: Duration = Duration::from_millis(100);
+
+/// How many of a node's cores have one thread that passes clients on to other nodes, of which each has
+/// a connection to every other node.
+const CORES_A_LANE: usize = 4;
+/// The most such threads.
+const MOST_LANES: usize = 32;
+/// The most connections of all of them that a node opens, unless it has more peers.
+const LANES_LINKS: usize = 512;
+
+/// How many threads pass clients on, on a node of so many `cores` with so many `peers`.
+fn lanes_of(cores: usize, peers: usize) -> usize {
+    let most = MOST_LANES.min(LANES_LINKS / peers.max(1)).max(1);
+    (cores / CORES_A_LANE).clamp(1, most)
+}
+
+/// A client's connection, for the runtime this is called on.
+fn renewed(from: OwnedReadHalf, to: OwnedWriteHalf) -> io::Result<(OwnedReadHalf, OwnedWriteHalf)> {
+    let whole = from.reunite(to).map_err(io::Error::other)?;
+    Ok(TcpStream::from_std(whole.into_std()?)?.into_split())
+}
 
 /// Says each time that this node comes to serve the databases of group `id`, `store`. If that is the
 /// directory's, makes database `name` the first time, unless another did.
@@ -227,13 +248,20 @@ impl Node {
         let relay = Relay::new(c.node, nodes, Arc::clone(&gateway), ways, serve);
         let others = guide.others();
         let clients = Arc::new(Clients {
-            relay,
+            relay: Arc::new(relay),
             gateway: Arc::clone(&gateway),
             guide: Arc::clone(&guide),
             watch: watch(&self.pool),
         });
+        let mut lanes = Vec::new();
+        for _ in 0..lanes_of(self.pool.cores(), c.file.nodes.len() - 1) {
+            let (lane, thread) = pass_on(Arc::clone(&self.state))?;
+            lanes.push(lane);
+            self.threads.push(thread);
+        }
         let (network, tasks) = links::connect(
             (&links, own),
+            lanes,
             store.clone(),
             Arc::clone(&clients),
             peers,
@@ -267,7 +295,7 @@ impl Node {
             async move {
                 stream.set_nodelay(true)?;
                 let (from, to) = stream.into_split();
-                watched(&*clients.watch, clients.relay.serve(from, to)).await
+                watched(&*clients.watch, clients.relay.serve(from, to, renewed)).await
             }
         }));
         Ok(())
@@ -327,5 +355,24 @@ impl Drop for Node {
         for t in self.threads.drain(..) {
             let _ = t.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn threads_that_pass_clients_on_follow_the_cores_and_the_peers() {
+        for (cores, peers, n) in [
+            (1, 0, 1),
+            (4, 2, 1),
+            (16, 2, 4),
+            (256, 2, 32),
+            (128, 30, 17),
+        ] {
+            assert_eq!(lanes_of(cores, peers), n, "{cores} cores, {peers} peers");
+        }
+        assert_eq!(lanes_of(128, 1_023), 1);
     }
 }

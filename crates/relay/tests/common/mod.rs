@@ -8,15 +8,17 @@ mod db;
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use bytes::Bytes;
 use pscale_relay::{MAX_FIRST, Nodes, Relay, Settings};
-use pscale_rpc::{Channel, Handler, Network, NodeId};
+use pscale_rpc::{Channel, Handler, Lane, Network, NodeId};
 use pscale_wire::scram::Verifier;
 use pscale_wire::testkit::{log_in, message};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, split};
+use tokio::runtime::Handle;
 
 use db::{Db, World};
 use pipes::{Pipes, ms};
@@ -25,6 +27,22 @@ use pipes::{Pipes, ms};
 pub struct Ways {
     world: World,
     network: Arc<OnceLock<Weak<Network>>>,
+    lane: Arc<OnceLock<(Handle, Lane)>>,
+    laned: Laned,
+}
+
+/// How many sessions were opened in a lane, and whether none may be.
+#[derive(Clone, Default)]
+pub struct Laned(Arc<(AtomicUsize, AtomicBool)>);
+
+impl Laned {
+    pub fn count(&self) -> usize {
+        self.0.0.load(Relaxed)
+    }
+
+    pub fn forbid(&self) {
+        self.0.1.store(true, Relaxed);
+    }
 }
 
 impl Nodes for Ways {
@@ -45,6 +63,18 @@ impl Nodes for Ways {
     fn open(&self, node: NodeId) -> Option<Channel> {
         self.network.get()?.upgrade()?.open(node)
     }
+
+    fn lane(&self, _: u32) -> Option<(Handle, Lane)> {
+        self.lane.get().cloned()
+    }
+
+    fn open_in(&self, lane: Lane, node: NodeId) -> Option<Channel> {
+        let Laned(own) = &self.laned;
+        let c = self.network.get()?.upgrade()?.open_in(lane, node);
+        let c = c.filter(|_| !own.1.load(Relaxed))?;
+        own.0.fetch_add(1, Relaxed);
+        Some(c)
+    }
 }
 
 pub struct Host(Arc<Relay<Db, Ways>>);
@@ -64,6 +94,7 @@ impl Handler for Host {
 
 pub struct Cluster {
     pub world: World,
+    pub laned: Laned,
     pub pipes: Pipes,
     pub relays: Vec<Arc<Relay<Db, Ways>>>,
     networks: Vec<Arc<Network>>,
@@ -79,9 +110,10 @@ impl Cluster {
     pub async fn with(leader: NodeId, message_budget: usize) -> Self {
         let (world, pipes) = (World::default(), Pipes::default());
         world.lead(leader);
+        let laned = Laned::default();
         let (mut relays, mut networks) = (Vec::new(), Vec::new());
         for node in 1..=3 {
-            let network = Arc::<OnceLock<_>>::default();
+            let (network, lane) = (Arc::<OnceLock<_>>::default(), Arc::<OnceLock<_>>::default());
             let db = Db {
                 node,
                 world: world.clone(),
@@ -90,6 +122,8 @@ impl Cluster {
             let ways = Ways {
                 world: world.clone(),
                 network: Arc::clone(&network),
+                lane: Arc::clone(&lane),
+                laned: laned.clone(),
             };
             let settings = Settings {
                 wait: Duration::from_secs(5),
@@ -98,7 +132,15 @@ impl Cluster {
             let relay = Relay::new(node, vec![3, 1, 2], Arc::new(db), ways, settings);
             let relay = Arc::new(relay);
             let host = Arc::new(Host(Arc::clone(&relay)));
-            let net = pipes::start(node, &pipes, &[1, 2, 3], Default::default(), host);
+            let set = Default::default();
+            let net = pipes::start_with(node, &pipes, &[1, 2, 3], set, host, |net| {
+                // Clients of the others are passed on where they are served.
+                if node == 1 {
+                    let on = Handle::current();
+                    let own = net.add_lane(&on);
+                    lane.set((on, own)).unwrap();
+                }
+            });
             network.set(Arc::downgrade(&net)).unwrap();
             relays.push(relay);
             networks.push(net);
@@ -107,6 +149,7 @@ impl Cluster {
         Cluster {
             world,
             pipes,
+            laned,
             relays,
             networks,
         }
@@ -132,7 +175,7 @@ impl Cluster {
         let relay = Arc::clone(self.relay(node));
         let served = tokio::spawn(async move {
             let (r, w) = split(there);
-            let _ = relay.serve(r, w).await;
+            let _ = relay.serve(r, w, |r, w| Ok((r, w))).await;
         });
         Client {
             io: here,

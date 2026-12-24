@@ -11,6 +11,7 @@ use tokio::sync::Notify;
 use crate::Malformed;
 use crate::drive::Writer;
 use crate::frame::{HEAD, Head, Kind, MAX_PAYLOAD, put, put_message};
+use crate::held::{Held, Together};
 
 /// What one side of a channel may send before the other took some of it. Every frame counts with
 /// its head, so that empty ones are not free.
@@ -38,9 +39,9 @@ pub(crate) struct Bounds {
     pub queue: usize,
     /// The longest message outside a channel.
     pub message: usize,
-    /// Channels the peer may have open.
+    /// Channels the peer may have open, on all its connections.
     pub channels: usize,
-    /// Bytes that came in on all channels and nobody took.
+    /// Bytes that came in on all channels of all its connections and nobody took.
     pub inbox: usize,
 }
 
@@ -75,8 +76,8 @@ struct Inner {
     channels: BTreeMap<u32, Chan>,
     /// The last channel opened here.
     last: u32,
-    /// Bytes in all inboxes.
-    inbox: usize,
+    /// How many channels, and bytes in all inboxes.
+    held: Held,
     /// Of a message outside a channel.
     partial: Vec<u8>,
     lost: bool,
@@ -124,10 +125,19 @@ pub(crate) struct Conn {
 }
 
 impl Conn {
-    /// `late` is set when a [`Conn::push`] is due.
-    pub fn new(bounds: Bounds, peer: Peer, late: Arc<AtomicBool>) -> Arc<Self> {
+    /// `held` is what the peer's connections hold; `late` is set when a [`Conn::push`] is due.
+    pub fn new(
+        bounds: Bounds,
+        peer: Peer,
+        held: Arc<Together>,
+        late: Arc<AtomicBool>,
+    ) -> Arc<Self> {
+        let inner = Inner {
+            held: Held::new(held),
+            ..Inner::default()
+        };
         Arc::new(Self {
-            inner: Mutex::default(),
+            inner: Mutex::new(inner),
             writer: Mutex::default(),
             bounds,
             peer,
@@ -188,7 +198,7 @@ impl Conn {
     pub fn open(&self) -> Option<u32> {
         let mut g = self.lock();
         let g = &mut *g;
-        if g.lost || g.channels.len() >= self.bounds.channels || g.out.len() >= CONTROL {
+        if g.lost || g.out.len() >= CONTROL || !g.held.open(self.bounds.channels) {
             return None;
         }
         // After four billion, numbers come again: past those still open.
@@ -259,7 +269,7 @@ impl Conn {
                 if g.out.len() >= CONTROL {
                     return Err(Malformed::TooMany);
                 }
-                if g.channels.len() >= self.bounds.channels {
+                if !g.held.open(self.bounds.channels) {
                     put(&mut g.out, Kind::Reset, h.channel, &[]);
                     self.write.notify_one();
                     return Ok(Event::None);
@@ -284,7 +294,7 @@ impl Conn {
                 c.reset = true;
                 // Whoever finished and then left has said all it had to.
                 if !c.ended {
-                    g.inbox -= c.forget();
+                    g.held.give(c.forget());
                 }
             }
             Kind::Credit => {
@@ -301,11 +311,10 @@ impl Conn {
                     return Ok(Event::None);
                 }
                 c.inbox.push_back((payload, h.kind == Kind::Data));
-                g.inbox += cost;
-                if g.inbox > self.bounds.inbox {
+                if !g.held.take(cost, self.bounds.inbox) {
                     // Whoever fills it last is refused; the others go on.
                     c.reset = true;
-                    g.inbox -= c.forget();
+                    g.held.give(c.forget());
                     put(&mut g.out, Kind::Reset, h.channel, &[]);
                     self.write.notify_one();
                 }
@@ -360,7 +369,7 @@ impl Conn {
         };
         while let Some((piece, last)) = c.inbox.pop_front() {
             let cost = HEAD + piece.len();
-            g.inbox -= cost;
+            g.held.give(cost);
             c.owed += cost;
             if c.owed >= WINDOW / 2 && !c.ended && !g.lost {
                 put(&mut g.out, Kind::Credit, id, &(c.owed as u32).to_be_bytes());
@@ -370,7 +379,7 @@ impl Conn {
             if c.partial.len() + piece.len() > max {
                 // What follows would be read as the rest of another message.
                 (c.reset, c.ended) = (true, false);
-                g.inbox -= c.forget();
+                g.held.give(c.forget());
                 c.news.notify_waiters();
                 put(&mut g.out, Kind::Reset, id, &[]);
                 self.write.notify_one();
@@ -432,7 +441,8 @@ impl Conn {
         let Some(mut c) = g.channels.remove(&id) else {
             return;
         };
-        g.inbox -= c.forget();
+        g.held.close();
+        g.held.give(c.forget());
         // Another of the holder's futures may wait on it.
         c.news.notify_waiters();
         if !g.lost && !c.reset && !(c.ended && c.finished) {

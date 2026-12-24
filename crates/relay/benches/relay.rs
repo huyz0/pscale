@@ -88,7 +88,7 @@ fn client(rt: &Runtime, at: NodeId) -> (DuplexStream, Vec<Arc<Network>>) {
             nets.push(net);
             if node == at {
                 let (r, w) = split(there.take().unwrap());
-                tokio::spawn(async move { relay.serve(r, w).await });
+                tokio::spawn(async move { relay.serve(r, w, |r, w| Ok((r, w))).await });
             }
         }
         tokio::time::sleep(Duration::from_millis(500)).await;

@@ -37,6 +37,24 @@ fn a_session_is_the_same_from_any_node() {
     });
 }
 
+/// The lane has a connection of its own, which may be down while the other is not.
+#[test]
+fn a_client_is_passed_on_in_its_lane_or_without() {
+    run(async {
+        let c = Cluster::new(2).await;
+        let mut a = c.client(1).await;
+        assert_eq!((a.run("x").await.as_str(), c.laned.count()), ("X I", 1));
+        // To another node, in the lane again.
+        c.world.lead(3);
+        assert_eq!((a.run("x").await.as_str(), c.laned.count()), ("X I", 2));
+        c.laned.forbid();
+        let mut b = c.client(1).await;
+        assert_eq!((b.run("x").await.as_str(), c.laned.count()), ("X I", 2));
+        let ran: Vec<_> = c.world.ran().iter().map(|(n, _)| *n).collect();
+        assert_eq!(ran, [2, 3, 3]);
+    });
+}
+
 /// `(node of the client, leader before, leader after)`.
 const MOVES: [(u64, u64, u64); 4] = [(1, 2, 3), (1, 1, 2), (1, 2, 1), (1, 2, 2)];
 

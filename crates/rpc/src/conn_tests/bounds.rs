@@ -42,14 +42,14 @@ fn the_channel_that_brings_too_much_for_all_is_ended_alone() {
     }
     let left = BOUNDS.inbox - 4 * MAX_PAYLOAD;
     give(&c, Kind::Data, 2, &vec![0; left - HEAD]).unwrap();
-    assert_eq!(c.lock().inbox, BOUNDS.inbox);
+    assert_eq!(c.lock().held.inbox(), BOUNDS.inbox);
     assert!(c.take_out(Vec::new()).is_empty());
     give(&c, Kind::Data, 2, b"").unwrap();
     // Its end, already on its way, does not make what was dropped whole.
     give(&c, Kind::End, 2, b"").unwrap();
     give(&c, Kind::Data, 2, b"").unwrap();
     assert_eq!(c.recv(2, MAX_PAYLOAD).err(), Some(Gone::Lost));
-    assert_eq!(c.lock().inbox, 2 * MAX_PAYLOAD);
+    assert_eq!(c.lock().held.inbox(), 2 * MAX_PAYLOAD);
     assert!(is(c.recv(1, MAX_PAYLOAD)).is_some());
     let out = c.take_out(Vec::new());
     let told = Head::read(&out).unwrap().unwrap();
@@ -63,7 +63,7 @@ fn channels_wait_while_too_much_is_to_be_written() {
         message: 2 * OUT,
         ..BOUNDS
     };
-    let a = Conn::new(bounds, Peer::Answers, Arc::default());
+    let a = Conn::new(bounds, Peer::Answers, Arc::default(), Arc::default());
     let id = a.open().unwrap();
     assert!(a.message(&vec![0; OUT], false));
     assert!(!sends(&a, id, b"x"));
@@ -73,6 +73,42 @@ fn channels_wait_while_too_much_is_to_be_written() {
     a.take_out(Vec::new());
     assert!(sends(&a, id, b"x"));
     assert!(a.open().is_some());
+}
+
+#[test]
+fn a_peer_s_connections_share_its_bounds() {
+    let held = Arc::<Together>::default();
+    let conn = || {
+        Conn::new(
+            BOUNDS,
+            Peer::OpensChannels,
+            Arc::clone(&held),
+            Arc::default(),
+        )
+    };
+    let (a, b) = (conn(), conn());
+    let refused = |c: &Conn| Head::read(&c.take_out(Vec::new())).unwrap().is_some();
+    for (c, id, no) in [
+        (&a, 1, false),
+        (&a, 2, false),
+        (&b, 1, false),
+        (&b, 2, true),
+    ] {
+        give(c, Kind::Open, id, b"").unwrap();
+        assert_eq!(refused(c), no);
+    }
+    // Four of the largest frames are within the bound, and five are not.
+    let frame = vec![0; MAX_PAYLOAD];
+    for (c, id, no) in [
+        (&a, 1, false),
+        (&a, 2, false),
+        (&b, 1, false),
+        (&a, 1, false),
+        (&b, 1, true),
+    ] {
+        give(c, Kind::Data, id, &frame).unwrap();
+        assert_eq!(refused(c), no);
+    }
 }
 
 #[test]
@@ -99,7 +135,7 @@ proptest! {
         frames in prop::collection::vec((1u8..12, 0u32..5, 0usize..MAX_PAYLOAD, any::<bool>()), 0..200),
         hears: bool,
     ) {
-        let c = Conn::new(BOUNDS, if hears { Peer::SendsMessages } else { Peer::OpensChannels }, Arc::default());
+        let c = Conn::new(BOUNDS, if hears { Peer::SendsMessages } else { Peer::OpensChannels }, Arc::default(), Arc::default());
         for (kind, id, len, take) in frames {
             let empty = [Kind::Open as u8, Kind::End as u8, Kind::Reset as u8];
             let len = match kind {
@@ -119,8 +155,8 @@ proptest! {
             prop_assert!(g.channels.len() <= BOUNDS.channels);
             prop_assert!(g.partial.len() <= BOUNDS.message);
             let held = |c: &Chan| c.inbox.iter().map(|(p, _)| HEAD + p.len()).sum::<usize>();
-            prop_assert_eq!(g.inbox, g.channels.values().map(held).sum::<usize>());
-            prop_assert!(g.inbox <= BOUNDS.inbox);
+            prop_assert_eq!(g.held.inbox(), g.channels.values().map(held).sum::<usize>());
+            prop_assert!(g.held.inbox() <= BOUNDS.inbox);
             prop_assert!(g.channels.values().all(|c| c.partial.len() <= 100_000));
         }
     }

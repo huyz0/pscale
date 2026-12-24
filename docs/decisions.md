@@ -3098,6 +3098,18 @@ session run, and how do a database's tables come to lie in several groups?
   lost and are dropped when its queue is full, and one for requests, each with a credit of bytes so
   that no scan fills memory. Frames carry a length, a kind and a number, checked against a limit before anything
   is allocated.
+- **Clients are passed on by threads of their own** (M4.10), one for four cores, at most 32, and no more than
+  give a node 512 connections to others by them. Passing a message on is little work, but
+  it wakes three tasks: who reads the client, who writes to the other node, who reads from it. On the
+  threads that run sessions each of them woke another thread, and that was most of the cost. Such a thread has a
+  connection of its own to every node (a lane), and all that belongs to a client it passes on runs there. The
+  login stays where sessions run. With that, `select_pk` through a relaying node takes 0.95 to 1.10 times the CPU of
+  Postgres behind PgBouncer and `update_pk` 1.06 to 1.08 (`scripts/relay-vs-pgbouncer.sh`; before: 1.15 to 1.27; provisional):
+  AC-41 is not met but for eight clients that read. Where PgBouncer speaks TLS to Postgres, as nodes always do to each
+  other, it is 0.84 to 0.96 times, so what is left is the price of TLS. What a peer may hold here is bounded over all its
+  connections. A node of n nodes and l lanes has 2(n - 1)(2 + l) connections to others: its limit of open files must allow for
+  them beside its clients. Not taken: sending `splice`d bytes, since TLS is on one
+  side only; one connection for each client, as PgBouncer has, which costs a handshake and memory for each.
 - **A request is sent once.** If its connection breaks, its transaction fails: `40001` before `COMMIT`,
   `08007` during it. The other side drops a part when its connection ends or when nobody names it for
   `participant_timeout`.

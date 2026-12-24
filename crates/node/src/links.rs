@@ -9,11 +9,12 @@ use std::time::Duration;
 use bytes::Bytes;
 use pscale_gateway::Gateway;
 use pscale_relay::{KINDS, MAX_FIRST, Relay};
-use pscale_rpc::{Channel, Handler, Network, Refusal, Settings, Tls};
+use pscale_rpc::{Channel, Handler, Lane, Network, Refusal, Settings, Tls};
 use pscale_store::{Later, PART, Peers, Pipe, Store};
 use pscale_txlog::GroupId;
 use pscale_wire::{Watch, watched};
 use tokio::net::TcpListener;
+use tokio::runtime::Handle;
 use tokio::sync::mpsc::{Receiver, Sender, channel};
 use tokio::task::JoinSet;
 
@@ -38,6 +39,8 @@ pub(crate) struct Links {
     network: OnceLock<Weak<Network>>,
     /// Nor is it, which holds this.
     guide: OnceLock<Weak<Guide>>,
+    /// Where clients are passed on to other nodes.
+    lanes: OnceLock<Vec<(Handle, Lane)>>,
 }
 
 impl Links {
@@ -50,6 +53,7 @@ impl Links {
             own,
             network: OnceLock::new(),
             guide: OnceLock::new(),
+            lanes: OnceLock::new(),
         };
         (Arc::new(links), inbox)
     }
@@ -62,6 +66,17 @@ impl Links {
     /// A channel to `node`, if it is reached.
     pub(crate) fn open(&self, node: u64) -> Option<Channel> {
         self.network.get()?.upgrade()?.open(node)
+    }
+
+    /// The same in `lane`.
+    pub(crate) fn open_in(&self, lane: Lane, node: u64) -> Option<Channel> {
+        self.network.get()?.upgrade()?.open_in(lane, node)
+    }
+
+    /// Where client `pid` is passed on.
+    pub(crate) fn lane(&self, pid: u32) -> Option<(Handle, Lane)> {
+        let lanes = self.lanes.get()?;
+        lanes.get(pid as usize % lanes.len().max(1)).cloned()
     }
 }
 
@@ -130,7 +145,7 @@ struct Inbox {
 
 /// Serves clients of this node and of others, and other nodes' questions.
 pub(crate) struct Clients {
-    pub(crate) relay: Relay<Gateway, Ways>,
+    pub(crate) relay: Arc<Relay<Gateway, Ways>>,
     pub(crate) gateway: Arc<Gateway>,
     pub(crate) guide: Arc<Guide>,
     /// Told of the threads that run clients' sessions.
@@ -167,10 +182,11 @@ impl Handler for Inbox {
 #[path = "links_tests.rs"]
 mod tests;
 
-/// Connects `store` and `clients` to the nodes `peers`, on the runtime this is called on, until what it returns
-/// is dropped.
+/// Connects `store` and `clients` to the nodes `peers`, on the runtime this is called on and by a lane on
+/// each of `lanes`, until what it returns is dropped.
 pub(crate) fn connect(
     (links, mut own): (&Links, Receiver<Bytes>),
+    lanes: Vec<Handle>,
     store: Store,
     clients: Arc<Clients>,
     listener: TcpListener,
@@ -185,7 +201,7 @@ pub(crate) fn connect(
         clients,
     });
     let settings = Settings::default();
-    let network = Network::start(
+    let mut network = Network::start(
         links.node,
         cluster,
         peers.clone(),
@@ -193,6 +209,11 @@ pub(crate) fn connect(
         tls.clone(),
         inbox,
     );
+    let lanes = lanes.into_iter().map(|on| {
+        let lane = network.add_lane(&on);
+        (on, lane)
+    });
+    let _ = links.lanes.set(lanes.collect());
     let network = Arc::new(network);
     let _ = links.network.set(Arc::downgrade(&network));
     let mut tasks = JoinSet::new();

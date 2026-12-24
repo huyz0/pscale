@@ -5,6 +5,9 @@
 //!   load <address> <pid> <workload> <transactions> <clients>
 //!   load <address> <pid> mixed <workload> <clients> <per second> <scans> <helpers> <seconds>
 //!
+//! Several processes that serve together are given as `<pid>,<pid>`; their CPU time is added up. The
+//! database is `postgres`, or what `PSCALE_LOAD_DATABASE` names.
+//!
 //! `mixed` is short statements among long ones: `clients` run the workload, each `per second`
 //! times or, with 0, one after another, while `scans` clients run `agg_scan`, or what
 //! PSCALE_LONG names, with up to `helpers` helpers. It prints the workload's transactions per second, their median, 99th and
@@ -136,10 +139,6 @@ impl Load {
     }
 }
 
-fn login(address: &str) -> Client {
-    support::login(address, "postgres")
-}
-
 /// The tables; the one for `agg_scan` is filled only if `big`.
 fn setup(c: &mut Client, big: bool) {
     for t in [
@@ -267,6 +266,18 @@ fn work(c: &mut Client, load: Load, count: u64, who: u64) {
     }
 }
 
+fn login(address: &str) -> Client {
+    let database = std::env::var("PSCALE_LOAD_DATABASE");
+    support::login(address, database.as_deref().unwrap_or("postgres"))
+}
+
+/// CPU time of the processes `pids`, separated by commas, in 1/100 s.
+fn all_ticks(pids: &str) -> u64 {
+    pids.split(',')
+        .map(|p| ticks(p.parse().expect("a pid")))
+        .sum()
+}
+
 /// Short statements among long ones.
 struct Mixed<'a> {
     load: Load,
@@ -321,8 +332,8 @@ impl Mixed<'_> {
         n
     }
 
-    fn run(&self, address: &str, pid: u32) -> String {
-        let (cpu, start) = (ticks(pid), Instant::now());
+    fn run(&self, address: &str, pids: &str) -> String {
+        let (cpu, start) = (all_ticks(pids), Instant::now());
         let (mut took, scans) = std::thread::scope(|s| {
             let short: Vec<_> = (0..self.clients)
                 .map(|who| s.spawn(move || self.short(address, who, start)))
@@ -337,7 +348,7 @@ impl Mixed<'_> {
             let scans: u64 = long.into_iter().map(|t| t.join().expect("runs")).sum();
             (took, scans)
         });
-        let (wall, cpu) = (start.elapsed().as_secs_f64(), ticks(pid) - cpu);
+        let (wall, cpu) = (start.elapsed().as_secs_f64(), all_ticks(pids) - cpu);
         took.sort_unstable();
         let at = |part: f64| {
             let i = (took.len() as f64 * part) as usize;
@@ -368,7 +379,7 @@ fn main() {
         [address, _, "setup-small"] => setup(&mut login(address), false),
         [
             address,
-            pid,
+            pids,
             "mixed",
             name,
             clients,
@@ -385,10 +396,9 @@ fn main() {
                 helpers,
                 time: Duration::from_secs_f64(seconds.parse().expect("seconds")),
             };
-            let _ = writeln!(out, "{}", mixed.run(address, pid.parse().expect("a pid")));
+            let _ = writeln!(out, "{}", mixed.run(address, pids));
         }
-        [address, pid, name, count, clients] => {
-            let pid: u32 = pid.parse().expect("a pid");
+        [address, pids, name, count, clients] => {
             let (count, n): (u64, u64) = (count.parse().expect("n"), clients.parse().expect("n"));
             let load = Load::find(name).expect("a workload");
             let fresh = prepare(&mut login(address), load, count / n, n);
@@ -401,13 +411,13 @@ fn main() {
             }
             // pscale treats a session as the only one at work a second after the last other one.
             std::thread::sleep(Duration::from_millis(1_100));
-            let (cpu, start) = (ticks(pid), Instant::now());
+            let (cpu, start) = (all_ticks(pids), Instant::now());
             std::thread::scope(|s| {
                 for (who, c) in (0..).zip(&mut all) {
                     s.spawn(move || work(c, load, count / n, who + 100));
                 }
             });
-            let (wall, cpu) = (start.elapsed(), ticks(pid) - cpu);
+            let (wall, cpu) = (start.elapsed(), all_ticks(pids) - cpu);
             let done = (count / n * n) as f64;
             let _ = writeln!(
                 out,
