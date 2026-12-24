@@ -1,9 +1,10 @@
 //! The rows nearest to a vector, by a search index as the statement's view sees it: what is committed at its
 //! snapshot, with the transaction's own writes laid over.
 
-use std::ops::ControlFlow;
+use std::ops::{Bound, ControlFlow};
 use std::pin::pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use pscale_catalog::key;
 use pscale_exec::interrupt::Reason;
@@ -20,13 +21,17 @@ use tokio::runtime::Handle;
 use tokio::task::block_in_place;
 
 use super::keys::Keys;
-use super::{Reader, settle, store_error};
+use super::{InGroup, Reader, settle, store_error};
 use crate::search::about::{self, Vectors};
 
 /// The most bytes of the transaction's own rows that are laid over the index. With more, all rows are scanned.
 const OWN: usize = 16 << 20;
 /// How many of them at once, between two looks at whether the statement is to stop.
 const PIECE: usize = 1 << 20;
+
+/// What it costs to scan a row, and how much of its vector goes through a core in a nanosecond.
+const ROW: Duration = Duration::from_nanos(200);
+const BYTES_PER_NANO: u64 = 8;
 
 /// Of the rows that the index has, one of this many is found at most: to read more by their keys costs
 /// more than to scan all.
@@ -80,6 +85,11 @@ pub(super) fn nearest(
     // Before the index is asked for: it then has all that the view is to see.
     settle(&of.stop, of.txn.read_index(of.view, &range))?;
     let asked = || of.stop.interrupt.get().is_some();
+    let open = |wait| {
+        let open = pin!(keeper.reader(&range, index.id, (&asked, wait)));
+        let open = Handle::current().block_on(of.stop.or_stopped(open));
+        open.map_err(Reason::error)
+    };
     let near = Near {
         vector: target,
         rows,
@@ -96,11 +106,13 @@ pub(super) fn nearest(
     };
     // Both may wait for what tasks of this runtime read.
     let found = block_in_place(|| {
-        let open = pin!(keeper.reader(&range, index.id, &asked));
-        let index = Handle::current().block_on(of.stop.or_stopped(open));
+        let mut index = open(of.wait)?;
+        if matches!(index, Err(IndexError::Busy | IndexError::Stopped)) {
+            index = open(scan_time(of, &range, &vectors)?.saturating_sub(of.wait))?;
+        }
         let search =
             |index: Arc<_>| vectors::nearest(&index, of.view.ts().as_u64(), &near, || own.next());
-        Ok(index.map_err(Reason::error)?.and_then(search))
+        Ok(index.and_then(search))
     })?;
     if let Some(e) = own.failed {
         return Err(e);
@@ -130,6 +142,24 @@ fn depth(rows: usize, least: usize, dims: usize) -> Option<usize> {
     let depth = least.max(rows.saturating_mul(2));
     let most = least.max(MOST_BYTES / (4 * dims));
     (rows <= MOST && depth <= most).then_some(depth)
+}
+
+/// How long a scan of the rows takes at the least, about, on one core and with all of them in memory. To wait
+/// as long for an index makes a statement that scans in the end take twice the time.
+fn scan_time(of: &Reader, rows: &KeyRange, vectors: &Vectors) -> Result<Duration> {
+    let end = rows
+        .end
+        .as_deref()
+        .map_or(Bound::Unbounded, Bound::Excluded);
+    let own = InGroup {
+        txn: Arc::clone(&of.txn),
+        stop: Arc::clone(&of.stop),
+        group: None,
+    };
+    let weight = own.weigh(Bound::Included(&rows.start[..]), end)?;
+    let rows = weight.map_or(0, |w| w.keys + w.own);
+    let each = ROW + Duration::from_nanos(4 * u64::from(vectors.dims) / BYTES_PER_NANO);
+    Ok(each.saturating_mul(u32::try_from(rows).unwrap_or(u32::MAX)))
 }
 
 /// How long a row's key in `table` may be.

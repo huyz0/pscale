@@ -10,6 +10,7 @@ mod running;
 mod searching;
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use client::Client;
 use pscale_blob::{MemStore, TokioTimer};
@@ -153,6 +154,39 @@ fn own_rows_without_memory_for_them_are_scanned_with_the_others() {
         fill(&mut c, 2000 + from, 3000 + from);
     }
     assert!(!by_index(&mut c, 7));
+    drop(c);
+    stop(running);
+    std::fs::remove_dir_all(&data).unwrap();
+}
+
+/// An index that is not open yet makes no statement wait longer than a scan takes; it opens meanwhile.
+#[test]
+fn a_statement_does_not_wait_for_an_index_to_open() {
+    let data = directory("nearest-opens");
+    let store = store();
+    let running = start(&data, Some(&store));
+    let mut c = login(&running);
+    done(&mut c, "create table t (id int primary key, v vector(2))");
+    fill(&mut c, 0, 3000);
+    done(&mut c, "create index i on t using hnsw (v vector_l2_ops)");
+    until(&mut c, "i", "ready");
+    drop(c);
+    stop(running);
+    let mut of = config(&data, Some(&store));
+    of.sql.search_wait = Duration::ZERO;
+    let running = start_as(of);
+    let mut c = login(&running);
+    // At this level nobody says how many rows there are, so it does not wait at all.
+    done(&mut c, "begin isolation level serializable");
+    let sql = "select id from t where 10 / (id - 900) is not null order by v <-> '[7.2,0]' limit 3";
+    assert!(ask(&mut c, sql).unwrap_err().contains("22012"));
+    done(&mut c, "rollback");
+    // Nobody waits for it any more.
+    let begun = Instant::now();
+    while !by_index(&mut c, 7) {
+        assert!(begun.elapsed() < Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(5));
+    }
     drop(c);
     stop(running);
     std::fs::remove_dir_all(&data).unwrap();

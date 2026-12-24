@@ -5,6 +5,7 @@ use std::ops::Bound;
 use std::pin::pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
+use std::time::Duration;
 
 use pscale_catalog::{Snapshot, key};
 use pscale_exec::interrupt::Reason;
@@ -85,6 +86,8 @@ pub(crate) struct Reader {
     pub(crate) keeper: Option<Arc<Keeper>>,
     /// `hnsw.ef_search`.
     pub(crate) depth: usize,
+    /// How long it waits for a search index at least, even if a scan takes less.
+    pub(crate) wait: Duration,
     /// Whether scans by an index that holds all they read look up no rows.
     pub(crate) covered: bool,
 }

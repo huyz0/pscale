@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use pscale_catalog::{Database, Groups};
 use pscale_crypto::SecureRandom;
@@ -39,6 +40,9 @@ pub struct Settings {
     /// Whether the tables of a spread database that name no group go to all groups in turn, and not
     /// to the database's own.
     pub tables_in_turn: bool,
+    /// How long a statement waits for a search index that is being opened or takes many commits, if a
+    /// scan of the table takes less. After that it scans, and the index goes on.
+    pub search_wait: Duration,
 }
 
 impl Default for Settings {
@@ -50,6 +54,7 @@ impl Default for Settings {
             max_connections: 100,
             helpers: None,
             tables_in_turn: false,
+            search_wait: Duration::from_millis(20),
         }
     }
 }

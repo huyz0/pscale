@@ -2,6 +2,7 @@
 
 use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use pscale_catalog::{Snapshot, Table};
 use pscale_exec::batch::Batch;
@@ -71,6 +72,8 @@ pub(crate) struct Statement {
     keeper: Option<Arc<Keeper>>,
     /// `hnsw.ef_search`.
     depth: usize,
+    /// [`Settings::search_wait`](crate::Settings::search_wait).
+    wait: Duration,
     /// `enable_indexonlyscan`.
     covered: bool,
     /// What its queries and the rows it keeps may take together.
@@ -103,6 +106,7 @@ impl Statement {
             rows: Arc::new(rows),
             keeper: self.keeper.clone(),
             depth: self.depth,
+            wait: self.wait,
             covered: self.covered,
         };
         Ok(Run::new(Arc::clone(query), settings, Arc::new(source))?)
@@ -369,6 +373,7 @@ impl Session {
             helpers: self.gucs.get().helpers,
             keeper: self.db.keeper.clone(),
             depth: self.gucs.get().depth,
+            wait: self.node.settings.search_wait,
             covered: self.gucs.get().covered,
             budget: MemoryBudget::new(self.node.settings.query_memory),
         }

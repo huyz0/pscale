@@ -33,6 +33,7 @@ FR-I4, FR-I7, FR-E3, FR-I6 (the index's way into SQL), NFR-C4, NFR-L7, NFR-E1, O
   the node scans: rows without a distance come last, as in Postgres without an index. (pgvector gives fewer rows then.) It also scans once it would look up more than a quarter of the index's rows by their keys, or more than 20,000, or read more than 64 MiB of vectors in a segment for one search.
   A row found by its primary key needs no `Nearest`. Where another index serves the conditions, up to 1,024 rows that it finds are read and sorted; if it finds more, the vector index is asked, and where that does not serve, all of them are read. There is no `EXPLAIN` yet; it is to show an index scan with `Order By`.
 - **The transaction's own rows** are laid over the snapshot (`with_own_writes`), up to 16 MiB of them; past that the statement scans.
+- **An index that is not open yet** is opened by a task of the node. The statement waits as long as a scan of the table is likely to take, 20 ms at least, and scans after that; the index goes on opening for the next ones.
 - **When the index does not serve** (it is being built, is behind, its snapshot is too old, the database is spread over several groups, memory is short) the node scans and sorts, inside the same
   plan. No statement fails for its index's sake.
 - **Depth:** pgvector's settings (`hnsw.ef_search`, `iterative_scan`, `max_scan_tuples`, `scan_mem_multiplier`, `ivfflat.probes`, `iterative_scan`, `max_probes`) can be set and shown in its ranges. The first is how many candidates of each segment are scored exactly. The clusters read are those that recall 0.95 takes on the segment's calibration; M10.25 maps `probes`, and a greater `ef_search`, to more of them, never fewer. The others change nothing, since a search always goes on until the limit is met.
@@ -107,4 +108,4 @@ FR-I4, FR-I7, FR-E3, FR-I6 (the index's way into SQL), NFR-C4, NFR-L7, NFR-E1, O
 - M10.22: `CREATE INDEX ... USING`, `DROP INDEX`, the catalog's method, pgvector's files (AC-81, AC-83).
 - M10.23: definitions in the set and from sessions, the service in the node, catching up in pieces, `pscale_index_status` (AC-84, AC-89, AC-94).
 - M10.24: the plan node, own rows, the fallback (AC-85, AC-87, AC-88, AC-90).
-- M10.25: a statement scans, and does not wait, while an index that needs seconds to open does so (AC-62's miss, seen from SQL); `ivfflat.probes`; recall, measurements, mutation testing, `VERIFIED.md` (AC-86, AC-92, AC-93).
+- M10.25: no waiting for an index that opens (AC-62's miss, seen from SQL); `ivfflat.probes`; recall, measurements, mutation testing, `VERIFIED.md` (AC-86, AC-92, AC-93).

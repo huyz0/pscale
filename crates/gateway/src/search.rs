@@ -8,8 +8,8 @@ pub(crate) mod about;
 mod latest;
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use pscale_catalog::{Database, Snapshot};
@@ -19,7 +19,8 @@ use pscale_search::{Handover, IndexError, Service, Status, Tasks};
 use pscale_sql::Catalog;
 use pscale_sql::search::SearchIndex;
 use pscale_store::{Ended, KeyRange, StoreError, Txn};
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
+use tokio::time::{Instant, timeout_at};
 
 use crate::host::exec_error;
 
@@ -49,6 +50,8 @@ pub(crate) struct Keeper {
     /// The last version of the catalog that was handed over.
     handed: AtomicU64,
     follows: Latest,
+    /// The indexes that are being opened: each channel closes when that has ended.
+    opening: Mutex<BTreeMap<u64, watch::Receiver<()>>>,
 }
 
 impl Keeper {
@@ -62,6 +65,7 @@ impl Keeper {
             term,
             handed: AtomicU64::new(0),
             follows: Latest::default(),
+            opening: Mutex::default(),
         }))
     }
 
@@ -131,18 +135,51 @@ impl Keeper {
     }
 
     /// The search index `index` over the rows with the keys `rows`, open, with all that is committed
-    /// now ([`Service::reader`]).
+    /// now ([`Service::reader`]). [`IndexError::Busy`] after `wait`, but then it goes on: it is opened by a task that no
+    /// statement ends, and keeps the commits that it took.
     pub(crate) async fn reader(
-        &self,
+        self: &Arc<Self>,
         rows: &KeyRange,
         index: u64,
-        stop: Stop<'_>,
+        (stop, wait): (Stop<'_>, Duration),
     ) -> Result<Arc<pscale_search::SearchIndex>, IndexError> {
-        let service = &self.searches.service;
-        let key = (self.data.id(), index);
-        service
-            .reader(self.data.store(), (self.bucket, &rows.start), key, stop)
-            .await
+        let until = Instant::now() + wait;
+        let (service, key) = (&self.searches.service, (self.data.id(), index));
+        let open = async {
+            if service.is_live(self.bucket, key) == Some(false) {
+                // An error is the closed channel, which is what is waited for.
+                let _ = self.open(rows, index).changed().await;
+            }
+            let stop = || stop() || Instant::now() >= until;
+            let at = (self.bucket, &rows.start[..]);
+            service.reader(self.data.store(), at, key, &stop).await
+        };
+        let open = timeout_at(until, open).await;
+        open.unwrap_or(Err(IndexError::Busy))
+    }
+
+    /// Has a task open `index`, unless one does.
+    fn open(self: &Arc<Self>, rows: &KeyRange, index: u64) -> watch::Receiver<()> {
+        let mut opening = lock(&self.opening);
+        if let Some(begun) = opening.get(&index) {
+            return begun.clone();
+        }
+        let (done, begun) = watch::channel(());
+        opening.insert(index, begun.clone());
+        let ends = Opening {
+            keeper: Arc::clone(self),
+            index,
+            _done: done,
+        };
+        let start = rows.start.clone();
+        self.searches.tasks.run(Box::pin(async move {
+            let keeper = &ends.keeper;
+            let (service, key) = (&keeper.searches.service, (keeper.data.id(), index));
+            let (store, at) = (keeper.data.store(), (keeper.bucket, &start[..]));
+            // Who waits asks for it again, and gets the error too.
+            let _ = service.reader(store, at, key, &|| store.is_over()).await;
+        }));
+        begun
     }
 
     async fn status(&self, table: u32, index: u32) -> Result<Status, IndexError> {
@@ -154,6 +191,23 @@ impl Keeper {
             .status(self.data.store(), (self.bucket, &at), key)
             .await
     }
+}
+
+/// An index that a task opens. It is no longer when this is dropped, also by a panic.
+struct Opening {
+    keeper: Arc<Keeper>,
+    index: u64,
+    _done: watch::Sender<()>,
+}
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        lock(&self.keeper.opening).remove(&self.index);
+    }
+}
+
+fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn catalog_error(e: pscale_catalog::Error) -> ExecError {

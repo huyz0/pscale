@@ -22,8 +22,14 @@ pub fn start_with(data: &Path, store: Option<&MemStore>, memory: usize) -> (Node
     })
 }
 
+/// Its statements wait for indexes as long as it takes.
 pub fn config(data: &Path, store: Option<&MemStore>) -> Config {
+    let sql = pscale_gateway::Settings {
+        search_wait: Duration::from_secs(60),
+        ..pscale_gateway::Settings::default()
+    };
     Config {
+        sql,
         data: data.into(),
         listen: "127.0.0.1:0".into(),
         password: "secret".into(),
