@@ -11,6 +11,7 @@ mod matches;
 mod members;
 mod populate;
 mod records;
+mod search;
 mod series;
 mod zones;
 
@@ -26,6 +27,7 @@ use matches::Found;
 use members::At;
 pub use members::{Members, Part};
 pub use records::Records;
+pub use search::Search;
 use series::{Ints, Numbers, Times};
 
 /// A function that gives a set of rows.
@@ -53,6 +55,8 @@ pub enum SetFunc {
     /// `json_to_record`, `json_to_recordset` and their kin. Its second
     /// argument is the names of the columns.
     Records(Records),
+    /// `ts_parse` and its kin, and `unnest` of a `tsvector`.
+    Search(Search),
     /// `pg_timezone_names`.
     ZoneNames,
     /// `pg_timezone_abbrevs`.
@@ -93,7 +97,9 @@ impl SetFunc {
             2599 => SetFunc::ZoneAbbrevs,
             _ => {
                 let members = Members::by_oid(oid).map(SetFunc::Members);
-                return members.or_else(|| Records::by_oid(oid).map(SetFunc::Records));
+                let records = || Records::by_oid(oid).map(SetFunc::Records);
+                let search = || Search::by_oid(oid).map(SetFunc::Search);
+                return members.or_else(records).or_else(search);
             }
         })
     }
@@ -105,6 +111,7 @@ impl SetFunc {
             SetFunc::ZoneNames => &zones::NAMES,
             SetFunc::ZoneAbbrevs => &zones::ABBREVS,
             SetFunc::Members(m) => m.columns(),
+            SetFunc::Search(s) => s.columns(),
             _ => &[],
         }
     }
@@ -161,9 +168,13 @@ impl SetFunc {
                 m.takes(&kinds, &cols)
             }
             SetFunc::Records(r) => r.takes(&kinds) && !cols.is_empty(),
-            SetFunc::ZoneNames | SetFunc::ZoneAbbrevs => {
+            SetFunc::ZoneNames | SetFunc::ZoneAbbrevs | SetFunc::Search(_) => {
                 let own = self.columns();
-                args.is_empty()
+                let takes = match self {
+                    SetFunc::Search(s) => s.takes(&kinds),
+                    _ => args.is_empty(),
+                };
+                takes
                     && own.len() == cols.len()
                     && own.iter().zip(cols).all(|((_, a), b)| same(a, b))
             }
@@ -204,6 +215,7 @@ impl SetFunc {
             }
             SetFunc::Members(m) => Gen::Members(m, m.start(args)?),
             SetFunc::Records(r) => Gen::Records(r, r.start(args)?),
+            SetFunc::Search(s) => s.start(args, env)?.map_or(Gen::Done, Gen::Search),
             SetFunc::ZoneNames => Gen::ZoneNames(0),
             SetFunc::ZoneAbbrevs => Gen::ZoneAbbrevs(0),
         })
@@ -240,6 +252,7 @@ pub(crate) enum Gen {
     Records(Records, At),
     /// The one of nulls.
     NoRecord,
+    Search(search::Rest),
     ZoneNames(usize),
     ZoneAbbrevs(usize),
 }
@@ -304,6 +317,7 @@ impl Gen {
                 *self = Gen::Done;
                 return Ok(1);
             }
+            Gen::Search(rest) => rest.fill(args, out, room, env)?,
             Gen::ZoneNames(at) => zones::names(at, out, room, env)?,
             Gen::ZoneAbbrevs(at) => zones::abbrevs(at, out, room, env)?,
         };

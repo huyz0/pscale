@@ -12,20 +12,21 @@ use super::kernel::{
     bytes, fixed, one,
 };
 use super::name::Char;
-use super::objects::Regconfig;
+use super::objects::{Regconfig, Regdictionary};
 use super::vector::{Float4s, array_kind};
 use super::{Entry, Run, table};
 use crate::batch::Column;
 use crate::error::{ExecError, Result, SqlState};
 use crate::memory::Reservation;
 use crate::scalar::json::parts::Parts;
-use crate::scalar::search::{compare, config, config_oid, equal, error};
+use crate::scalar::search::{compare, config, config_oid, dictionary, equal, error};
 use crate::types::array::{ArrayRef, ArrayWriter, Dim};
 use crate::types::jsonb::JsonbRef;
 use crate::types::{Datum, TypeKind};
 
 mod kit;
 
+pub(crate) use kit::Guard;
 use kit::{Form, Kit};
 
 array_kind!(Texts, Text);
@@ -80,6 +81,15 @@ table! {
         let _beside = out.beside(32 * a.len())?;
         let lexemes: Vec<_> = (0..a.len()).map(|i| a.item(i)).collect();
         change::of_lexemes(&lexemes, out.buffer()).map_err(error)
+    };
+    3723 "ts_lexize" (dictionary: Regdictionary, word: Text) -> Texts |out| = {
+        let dictionary = self::dictionary(dictionary)?;
+        // A lexeme is no longer than its word, but for a little.
+        let _beside = out.beside(word.len())?;
+        out.spare(word.len())?;
+        let mut room = Vec::new();
+        let lexeme = dictionary.lexeme(utf8(word)?, &mut room);
+        texts(lexeme.into_iter(), out)
     };
     3326 "tsvector_to_array" (a: Tsvector) -> Texts |out| = lexemes(a, out);
     3625 "tsvector_concat" (a: Tsvector, b: Tsvector) -> Tsvector |out| = {
@@ -234,6 +244,32 @@ pub(super) static READ: &[Entry] = searches! {
         kit.query(Form::Web, self::config(config), text, out);
     5009 "websearch_to_tsquery" (text: Text) -> made Tsquery true |kit, out| =
         kit.query(Form::Web, Ok(kit.current), text, out);
+    3743 "ts_headline" (config: Regconfig, text: Text, q: Tsquery, by: Text) -> made Text false |kit, out| =
+        kit.headline(self::config(config)?, text, q, Some(by), out);
+    3744 "ts_headline" (config: Regconfig, text: Text, q: Tsquery) -> made Text false |kit, out| =
+        kit.headline(self::config(config)?, text, q, None, out);
+    3754 "ts_headline" (text: Text, q: Tsquery, by: Text) -> made Text true |kit, out| =
+        kit.headline(kit.current, text, q, Some(by), out);
+    3755 "ts_headline" (text: Text, q: Tsquery) -> made Text true |kit, out| =
+        kit.headline(kit.current, text, q, None, out);
+    4201 "ts_headline" (config: Regconfig, j: Jsonb, q: Tsquery, by: Text) -> made Jsonb false |kit, out| =
+        kit.headline_jsonb(self::config(config)?, j, q, Some(by), out);
+    4202 "ts_headline" (config: Regconfig, j: Jsonb, q: Tsquery) -> made Jsonb false |kit, out| =
+        kit.headline_jsonb(self::config(config)?, j, q, None, out);
+    4203 "ts_headline" (j: Jsonb, q: Tsquery, by: Text) -> made Jsonb true |kit, out| =
+        kit.headline_jsonb(kit.current, j, q, Some(by), out);
+    4204 "ts_headline" (j: Jsonb, q: Tsquery) -> made Jsonb true |kit, out| =
+        kit.headline_jsonb(kit.current, j, q, None, out);
+    4205 "ts_headline" (config: Regconfig, j: Json, q: Tsquery, by: Text) -> made Json false |kit, out| =
+        kit.headline_json(self::config(config)?, j, q, Some(by), out);
+    4206 "ts_headline" (config: Regconfig, j: Json, q: Tsquery) -> made Json false |kit, out| =
+        kit.headline_json(self::config(config)?, j, q, None, out);
+    4207 "ts_headline" (j: Json, q: Tsquery, by: Text) -> made Json true |kit, out| =
+        kit.headline_json(kit.current, j, q, Some(by), out);
+    4208 "ts_headline" (j: Json, q: Tsquery) -> made Json true |kit, out| =
+        kit.headline_json(kit.current, j, q, None, out);
+    3684 "ts_rewrite" (q: Tsquery, old: Tsquery, new: Tsquery) -> made Tsquery false |kit, out| =
+        kit.rewrite(q, old, new, out);
     3634 "ts_match_vq" (v: Tsvector, q: Tsquery) -> fixed Bool false |kit| = kit.finds(v, q);
     3635 "ts_match_qv" (q: Tsquery, v: Tsvector) -> fixed Bool false |kit| = kit.finds(v, q);
     3760 "ts_match_tt" (text: Text, words: Text) -> fixed Bool true |kit| = {
@@ -283,7 +319,7 @@ fn null(message: &str) -> ExecError {
 }
 
 /// A `text` is UTF-8; this says so to the compiler.
-fn utf8(b: &[u8]) -> Result<&str> {
+pub(crate) fn utf8(b: &[u8]) -> Result<&str> {
     std::str::from_utf8(b)
         .map_err(|_| ExecError::new(SqlState::DataCorrupted, "a text that is not UTF-8"))
 }
@@ -322,14 +358,28 @@ fn weights(given: ArrayRef<'_>) -> Result<[f32; 4]> {
 /// `tsvector_to_array`.
 fn lexemes(a: &[u8], out: &mut Out<'_>) -> Result<()> {
     let a = Vector::new(a);
+    let mut each = a.iter().map(|(lexeme, _)| utf8(lexeme));
+    // The array ends at the first that is damaged.
+    let mut damaged = None;
+    texts(
+        each.by_ref()
+            .map_while(|text| text.map_err(|e| damaged = Some(e)).ok()),
+        out,
+    )?;
+    damaged.map_or(Ok(()), Err)
+}
+
+/// An array of texts.
+pub(crate) fn texts<'t>(all: impl Iterator<Item = &'t str>, out: &mut Out<'_>) -> Result<()> {
     let mut writer = ArrayWriter::new(TypeKind::Text, out.budget());
     let to = out.buffer();
     writer.start(to);
-    for (lexeme, _) in a.iter() {
-        to.extend_from_slice(utf8(lexeme)?.as_bytes());
+    let mut len = 0;
+    for text in all {
+        to.extend_from_slice(text.as_bytes());
         writer.item(to)?;
+        len += 1;
     }
-    let len = a.len() as i32;
     let dims = (len > 0).then_some(Dim { len, lower: 1 });
     writer.finish(dims.as_slice(), to);
     Ok(())

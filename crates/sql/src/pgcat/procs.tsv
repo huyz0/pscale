@@ -708,6 +708,8 @@
 3671	tsquery_not	3615	3615	f	i	t	0	f		
 3672	numnode	3615	23	f	i	t	0	f		
 3673	querytree	3615	25	f	i	t	0	f		
+3684	ts_rewrite	3615,3615,3615	3615	f	i	t	0	f		
+3685	ts_rewrite	3615,25	3615	f	v	t	0	f		
 3689	ts_stat	25	2249	f	v	t	0	t	query	
 3690	ts_stat	25,25	2249	f	v	t	0	t	query,weights	
 3691	tsq_mcontains	3615,3615	16	f	i	t	0	f		
@@ -726,12 +728,17 @@
 3714	ts_token_type	25	2249	f	s	t	0	t	parser_name	
 3715	ts_parse	26,25	2249	f	i	t	0	t	parser_oid,txt	
 3716	ts_parse	25,25	2249	f	s	t	0	t	parser_name,txt	
+3723	ts_lexize	3769,25	1009	f	i	t	0	f		
+3743	ts_headline	3734,25,3615,25	25	f	i	t	0	f		
+3744	ts_headline	3734,25,3615	25	f	i	t	0	f		
 3745	to_tsvector	3734,25	3614	f	i	t	0	f		
 3746	to_tsquery	3734,25	3615	f	i	t	0	f		
 3747	plainto_tsquery	3734,25	3615	f	i	t	0	f		
 3749	to_tsvector	25	3614	f	s	t	0	f		
 3750	to_tsquery	25	3615	f	s	t	0	f		
 3751	plainto_tsquery	25	3615	f	s	t	0	f		
+3754	ts_headline	25,3615,25	25	f	s	t	0	f		
+3755	ts_headline	25,3615	25	f	s	t	0	f		
 3756	pg_ts_parser_is_visible	26	16	f	s	t	0	f		
 3757	pg_ts_dict_is_visible	26	16	f	s	t	0	f		
 3758	pg_ts_config_is_visible	26	16	f	s	t	0	f		
@@ -815,6 +822,14 @@
 4189	max	3220	3220	a	i	f	0	f		
 4190	min	3220	3220	a	i	f	0	f		
 4195	to_regcollation	25	4191	f	s	t	0	f		
+4201	ts_headline	3734,3802,3615,25	3802	f	i	t	0	f		
+4202	ts_headline	3734,3802,3615	3802	f	i	t	0	f		
+4203	ts_headline	3802,3615,25	3802	f	s	t	0	f		
+4204	ts_headline	3802,3615	3802	f	s	t	0	f		
+4205	ts_headline	3734,114,3615,25	114	f	i	t	0	f		
+4206	ts_headline	3734,114,3615	114	f	i	t	0	f		
+4207	ts_headline	114,3615,25	114	f	s	t	0	f		
+4208	ts_headline	114,3615	114	f	s	t	0	f		
 4209	to_tsvector	3802	3614	f	s	t	0	f		
 4210	to_tsvector	114	3614	f	s	t	0	f		
 4211	to_tsvector	3734,3802	3614	f	i	t	0	f		

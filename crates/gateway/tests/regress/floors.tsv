@@ -24,8 +24,8 @@ int4	97	0
 int8	163	0
 interval	419	14
 join	246	204
-json	260	134
-jsonb	723	265
+json	267	134
+jsonb	730	265
 jsonb_jsonpath	817	0
 jsonpath	223	0
 limit	21	36
@@ -58,9 +58,9 @@ timestamp	143	22
 timestamptz	342	28
 timetz	48	3
 transactions	374	31
-tsearch	311	38
+tsearch	351	38
 tsrf	40	5
-tstypes	225	0
+tstypes	228	0
 union	119	9
 update	65	92
 uuid	38	1

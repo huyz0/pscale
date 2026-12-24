@@ -6,7 +6,7 @@ use std::sync::Arc;
 use pscale_exec::error::{ExecError, Result, SqlState};
 use pscale_exec::func::quote_ident;
 use pscale_exec::scalar::Style;
-use pscale_exec::scalar::regs::Names;
+use pscale_exec::scalar::regs::{DEFAULT_PARSER, Names};
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::SqlError;
 use pscale_sql::qualified::qualified;
@@ -146,8 +146,7 @@ impl Path {
         if let [.., s, _] = &t.names[..]
             && schema(s).is_none()
         {
-            let e = format!("schema \"{s}\" does not exist");
-            return Err(ExecError::new(SqlState::Source("3F000"), e));
+            return Err(no_schema(s));
         }
         let types = objects::types();
         let found = Self::first(types, &w).and_then(|oid| match t.array {
@@ -351,6 +350,11 @@ fn undefined(kind: TypeKind, s: &str) -> ExecError {
     ExecError::new(SqlState::UndefinedFunction, e)
 }
 
+fn no_schema(s: &str) -> ExecError {
+    let e = format!("schema \"{s}\" does not exist");
+    ExecError::new(SqlState::Source("3F000"), e)
+}
+
 /// The one name that `s` is, of an object that is in no schema.
 fn alone(s: &str) -> Result<String> {
     let mut names = names(s)?;
@@ -415,6 +419,20 @@ impl Names for Path {
         true
     }
 
+    /// `get_ts_parser_oid`.
+    fn parser(&self, s: &str) -> Result<u32> {
+        let names = names(s)?;
+        let w = self.wanted(&names)?;
+        if w.schemas.is_empty() {
+            return Err(no_schema(&names[names.len() - 2]));
+        }
+        if w.name == "default" && w.schemas.contains(&PG_CATALOG) {
+            return Ok(DEFAULT_PARSER);
+        }
+        let e = format!("text search parser \"{}\" does not exist", names.join("."));
+        Err(ExecError::new(SqlState::UndefinedObject, e))
+    }
+
     fn call(&self, oid: u32, args: &[Datum], style: &Style) -> Result<Datum> {
         self.describe(oid, args, style)
     }
@@ -435,10 +453,7 @@ impl Names for Path {
             }
             TypeKind::Regnamespace => {
                 let name = alone(s)?;
-                schema(&name).ok_or_else(|| {
-                    let e = format!("schema \"{name}\" does not exist");
-                    ExecError::new(SqlState::Source("3F000"), e)
-                })
+                schema(&name).ok_or_else(|| no_schema(&name))
             }
             TypeKind::Regcollation => self.one(objects::collations(), s, |name| {
                 format!("collation \"{name}\" for encoding \"UTF8\" does not exist")

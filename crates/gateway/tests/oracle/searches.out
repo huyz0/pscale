@@ -668,3 +668,270 @@ ready I
 > drop table d
 done DROP TABLE
 ready I
+> create table w2 (id int primary key, body text, q tsquery)
+done CREATE TABLE
+ready I
+> insert into w2 values (1, 'The databases store <b>rows</b> of data-bases, and cats sleep on http://cats.example/x', 'cat & store'), (2, null, 'cat'), (3, '', null), (4, 'Nothing here', 'dog')
+done INSERT 0 4
+ready I
+> select id, ts_headline(body, q), ts_headline('english', body, q, 'MaxWords=6, MinWords=2, StartSel=[, StopSel=]') from w2 order by id
+columns id:23:4:-1:0 ts_headline:25:-1:-1:0 ts_headline:25:-1:-1:0
+row 1 | The databases <b>store</b>  rows  of data-bases, and <b>cats</b> sleep on http://cats.example/x | [store]  rows  of data-bases
+row 2 | null | null
+row 3 | null | null
+row 4 | Nothing here | Nothing here
+done SELECT 4
+ready I
+> select ts_headline('english', body, q, 'MaxWords=2, MinWords=6') from w2 where id = 1
+columns ts_headline:25:-1:-1:0
+error | S ERROR | C 22023 | M MinWords must be less than MaxWords
+ready I
+> select ts_headline('english', body, q, 'Nope=2') from w2 where id = 1
+columns ts_headline:25:-1:-1:0
+error | S ERROR | C 22023 | M unrecognized headline parameter: "Nope"
+ready I
+> select ts_headline('english', body, q, 'MaxWords=x') from w2 where id = 1
+columns ts_headline:25:-1:-1:0
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "x"
+ready I
+> select ts_headline('english', '{"a": "the cats", "b": [1, "a cat", null]}'::jsonb, 'cat'), ts_headline('{"a": "the cats",  "b": 1}'::json, 'cat')
+columns ts_headline:3802:-1:-1:0 ts_headline:114:-1:-1:0
+row {"a": "the <b>cats</b>", "b": [1, "a <b>cat</b>", null]} | {"a":"the <b>cats</b>","b":1}
+done SELECT 1
+ready I
+> select ts_rewrite(q, 'cat', 'cat | feline'), ts_rewrite(q, 'dog'::tsquery, 'hound & !cat') from w2 order by id
+columns ts_rewrite:3615:-1:-1:0 ts_rewrite:3615:-1:-1:0
+row 'store' & ( 'cat' | 'feline' ) | 'store' & 'cat'
+row 'cat' | 'feline' | 'cat'
+row null | null
+row 'dog' | 'hound' & !'cat'
+done SELECT 4
+ready I
+> select ts_lexize('english_stem', 'Stores'), ts_lexize('pg_catalog.english_stem', 'the'), ts_lexize('simple', 'The')
+columns ts_lexize:1009:-1:-1:0 ts_lexize:1009:-1:-1:0 ts_lexize:1009:-1:-1:0
+row {store} | {} | {the}
+done SELECT 1
+ready I
+> select ts_lexize('nope', 'a')
+error | S ERROR | C 42704 | M text search dictionary "nope" does not exist | P 18
+ready I
+> select ts_lexize(0::regdictionary, 'a')
+error | S ERROR | C XX000 | M cache lookup failed for text search dictionary 0
+ready I
+> select * from ts_parse('default', 'a cat-dog 1.5 x@y.example')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+row 1 | a
+row 12 |  
+row 16 | cat-dog
+row 11 | cat
+row 12 | -
+row 11 | dog
+row 12 |  
+row 20 | 1.5
+row 12 |  
+row 4 | x@y.example
+done SELECT 10
+ready I
+> select * from ts_parse('pg_catalog.default', 'a') a, ts_parse(' "default" ', 'b') b, ts_parse('Pg_Catalog . DEFAULT', 'c')
+columns tokid:23:4:-1:0 token:25:-1:-1:0 tokid:23:4:-1:0 token:25:-1:-1:0 tokid:23:4:-1:0 token:25:-1:-1:0
+row 1 | a | 1 | b | 1 | c
+done SELECT 1
+ready I
+> select * from ts_parse('defaul', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "defaul" does not exist
+ready I
+> select * from ts_parse('x.default', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 3F000 | M schema "x" does not exist
+ready I
+> select * from ts_parse('public.default', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "public.default" does not exist
+ready I
+> select * from ts_parse('public.simple', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "public.simple" does not exist
+ready I
+> select * from ts_parse('pg_catalog.simple', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "pg_catalog.simple" does not exist
+ready I
+> select * from ts_parse('a.b.c', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 0A000 | M cross-database references are not implemented: a.b.c
+ready I
+> select * from ts_parse('a.b.c.default', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42601 | M improper qualified name (too many dotted names): a.b.c.default
+ready I
+> select * from ts_parse('a..b', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42602 | M invalid name syntax
+ready I
+> select * from ts_parse('', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42602 | M invalid name syntax
+ready I
+> select * from ts_parse('"a"b', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42602 | M invalid name syntax
+ready I
+> select * from ts_parse('12', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "12" does not exist
+ready I
+> select * from ts_parse('-', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "-" does not exist
+ready I
+> select * from ts_parse('"a.b"', 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "a.b" does not exist
+ready I
+> select * from ts_parse(5, 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+error | S ERROR | C XX000 | M cache lookup failed for text search parser 5
+ready I
+> select * from ts_parse(null::text, 'a')
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+done SELECT 0
+ready I
+> select * from ts_token_type('default')
+columns tokid:23:4:-1:0 alias:25:-1:-1:0 description:25:-1:-1:0
+row 1 | asciiword | Word, all ASCII
+row 2 | word | Word, all letters
+row 3 | numword | Word, letters and digits
+row 4 | email | Email address
+row 5 | url | URL
+row 6 | host | Host
+row 7 | sfloat | Scientific notation
+row 8 | version | Version number
+row 9 | hword_numpart | Hyphenated word part, letters and digits
+row 10 | hword_part | Hyphenated word part, all letters
+row 11 | hword_asciipart | Hyphenated word part, all ASCII
+row 12 | blank | Space symbols
+row 13 | tag | XML tag
+row 14 | protocol | Protocol head
+row 15 | numhword | Hyphenated word, letters and digits
+row 16 | asciihword | Hyphenated word, all ASCII
+row 17 | hword | Hyphenated word, all letters
+row 18 | url_path | URL path
+row 19 | file | File or path name
+row 20 | float | Decimal notation
+row 21 | int | Signed integer
+row 22 | uint | Unsigned integer
+row 23 | entity | XML entity
+done SELECT 23
+ready I
+> select * from ts_token_type('Default') limit 1
+columns tokid:23:4:-1:0 alias:25:-1:-1:0 description:25:-1:-1:0
+row 1 | asciiword | Word, all ASCII
+done SELECT 1
+ready I
+> select * from ts_token_type('nope')
+columns tokid:23:4:-1:0 alias:25:-1:-1:0 description:25:-1:-1:0
+error | S ERROR | C 42704 | M text search parser "nope" does not exist
+ready I
+> select * from ts_token_type(1)
+columns tokid:23:4:-1:0 alias:25:-1:-1:0 description:25:-1:-1:0
+error | S ERROR | C XX000 | M cache lookup failed for text search parser 1
+ready I
+> select * from ts_debug('english', 'The cats of http://cats.example/x?y=1 <b> 42')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row asciiword | Word, all ASCII | The | {english_stem} | english_stem | {}
+row blank | Space symbols |   | {} | null | null
+row asciiword | Word, all ASCII | cats | {english_stem} | english_stem | {cat}
+row blank | Space symbols |   | {} | null | null
+row asciiword | Word, all ASCII | of | {english_stem} | english_stem | {}
+row blank | Space symbols |   | {} | null | null
+row protocol | Protocol head | http:// | {} | null | null
+row url | URL | cats.example/x?y=1 | {simple} | simple | {cats.example/x?y=1}
+row host | Host | cats.example | {simple} | simple | {cats.example}
+row url_path | URL path | /x?y=1 | {simple} | simple | {/x?y=1}
+row blank | Space symbols |   | {} | null | null
+row tag | XML tag | <b> | {} | null | null
+row blank | Space symbols |   | {} | null | null
+row uint | Unsigned integer | 42 | {simple} | simple | {42}
+done SELECT 14
+ready I
+> select * from ts_debug('russian', 'The кошки')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row asciiword | Word, all ASCII | The | {english_stem} | english_stem | {}
+row blank | Space symbols |   | {} | null | null
+row word | Word, all letters | кошки | {russian_stem} | russian_stem | {кошк}
+done SELECT 3
+ready I
+> select * from ts_debug('simple', 'The кошки')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row asciiword | Word, all ASCII | The | {simple} | simple | {the}
+row blank | Space symbols |   | {} | null | null
+row word | Word, all letters | кошки | {simple} | simple | {кошки}
+done SELECT 3
+ready I
+> select * from ts_debug(5::regconfig, 'a')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+done SELECT 0
+ready I
+> select * from ts_debug('nope', 'a')
+error | S ERROR | C 42704 | M text search configuration "nope" does not exist | P 24
+ready I
+> select set_config('default_text_search_config', 'french', false)
+columns set_config:25:-1:-1:0
+row pg_catalog.french
+done SELECT 1
+ready I
+> select * from ts_debug('les chats')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row asciiword | Word, all ASCII | les | {french_stem} | french_stem | {le}
+row blank | Space symbols |   | {} | null | null
+row asciiword | Word, all ASCII | chats | {french_stem} | french_stem | {chat}
+done SELECT 3
+ready I
+> select ts_headline('les chats', 'chat')
+columns ts_headline:25:-1:-1:0
+row les <b>chats</b>
+done SELECT 1
+ready I
+> reset default_text_search_config
+done RESET
+ready I
+> select id, l.* from w2, unnest(to_tsvector(body)) l order by id, lexeme
+columns id:23:4:-1:0 lexeme:25:-1:-1:0 positions:1005:-1:-1:0 weights:1009:-1:-1:0
+row 1 | /x | {15} | {D}
+row 1 | base | {8} | {D}
+row 1 | cat | {10} | {D}
+row 1 | cats.example | {14} | {D}
+row 1 | cats.example/x | {13} | {D}
+row 1 | data | {7} | {D}
+row 1 | data-bas | {6} | {D}
+row 1 | databas | {2} | {D}
+row 1 | row | {4} | {D}
+row 1 | sleep | {11} | {D}
+row 1 | store | {3} | {D}
+row 4 | noth | {1} | {D}
+done SELECT 12
+ready I
+> select * from unnest('a:1A,2 b'::tsvector)
+columns lexeme:25:-1:-1:0 positions:1005:-1:-1:0 weights:1009:-1:-1:0
+row a | {1,2} | {A,D}
+row b | null | null
+done SELECT 2
+ready I
+> \parse heads [25 3615] select ts_headline($1, $2, 'StartSel=<<, StopSel=>>'), (select string_agg(token, '|') from ts_parse('default', $1)) from w2 where id = 1
+> \bind - heads ['a cat' 'cat']
+> \execute - 0
+> \bind - heads [null 'cat']
+> \execute - 0
+> \sync
+parsed
+bound
+row a <<cat>> | a| |cat
+done SELECT 1
+bound
+row null | null
+done SELECT 1
+ready I
+> drop table w2
+done DROP TABLE
+ready I

@@ -102,6 +102,10 @@ sequence:159	the temporary sequence was refused
 sequence:163	the temporary sequence was refused
 subselect:217	the temporary sequence was refused
 subselect:218	the temporary sequence was refused
+tsearch:279	no notice that a query has no words: a function has no way to send one
+tsearch:280	no notice that a query has no words: a function has no way to send one
+tsearch:316	no notice that a query has no words: a function has no way to send one
+tsearch:317	no notice that a query has no words: a function has no way to send one
 tsearch:389	no notice that a query has no words: a function has no way to send one
 tsearch:439	no notice that a query has no words: a function has no way to send one
 tsearch:443	no notice that a query has no words: a function has no way to send one

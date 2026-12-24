@@ -11,7 +11,7 @@ use crate::error::{ExecError, SqlState};
 use crate::memory::{MemoryBudget, Reservation};
 use crate::types::TypeKind;
 
-pub use pscale_text::dictionary::Configuration;
+pub use pscale_text::dictionary::{Configuration, Dictionary};
 pub use pscale_text::stem::Language;
 
 /// The least that is reserved for each byte of a text while it is read.
@@ -126,6 +126,8 @@ pub(crate) fn equal(kind: TypeKind, a: &[u8], b: &[u8]) -> bool {
 
 /// The number that Postgres gives `simple`.
 const SIMPLE: u32 = 3748;
+/// And its dictionary.
+const SIMPLE_DICTIONARY: i64 = 3765;
 /// Those of the languages start here, and every other one is a dictionary's.
 const LANGUAGES: u32 = 12_356;
 
@@ -133,6 +135,29 @@ const LANGUAGES: u32 = 12_356;
 pub fn config_oid(config: Configuration) -> u32 {
     let at = Configuration::all().skip(1).position(|c| c == config);
     at.map_or(SIMPLE, |at| LANGUAGES + 2 * at as u32)
+}
+
+/// A dictionary's number.
+pub(crate) fn dictionary_oid(dictionary: Dictionary) -> u32 {
+    match dictionary {
+        Dictionary::Simple => SIMPLE_DICTIONARY as u32,
+        // Before that of the configuration.
+        Dictionary::Stem(language) => config_oid(Configuration::Of(language)) - 1,
+    }
+}
+
+/// The dictionary of a number.
+pub(crate) fn dictionary(oid: i64) -> Result<Dictionary, ExecError> {
+    let word = pscale_text::parser::Kind::Word;
+    // Each configuration's own is before it.
+    let mut all = Configuration::all().skip(1);
+    let of = all.find(|c| i64::from(config_oid(*c)) == oid + 1);
+    let own = of.and_then(|of| of.dictionary(word));
+    let simple = (oid == SIMPLE_DICTIONARY).then_some(Dictionary::Simple);
+    own.or(simple).ok_or_else(|| {
+        let message = format!("cache lookup failed for text search dictionary {oid}");
+        ExecError::new(SqlState::InternalError, message)
+    })
 }
 
 /// The configuration of a number.

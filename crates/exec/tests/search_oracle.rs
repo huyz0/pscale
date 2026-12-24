@@ -106,9 +106,60 @@ fn text(s: &str, ty: SqlType) -> Expr {
     Expr::lit(Datum::Text(s.into())).cast(ty)
 }
 
-/// What is tried for an argument of this kind.
-fn values(func: Func, kind: TypeKind) -> Vec<Expr> {
+/// How a headline is to look.
+const OPTIONS: [&str; 9] = [
+    "",
+    "MaxWords=4, MinWords = 1, shortword=0",
+    "StartSel=<<, StopSel='>>\\\\it''s', MaxFragments=2,FragmentDelimiter=\"; \"",
+    "HighlightAll=on StartSel=007",
+    "MaxWords=1",
+    "MaxWords=0x7_0",
+    "MaxWords=99999999999x",
+    "Colour=red",
+    "MinWords",
+];
+
+const FOUND: [&str; 7] = [
+    "",
+    "cat",
+    "fox:* | supernova:* | chat",
+    "'2' <2> dog",
+    "www.a.org & cat",
+    "!cat",
+    "strings & 'quoted'",
+];
+
+const LONG: [&str; 5] = [
+    "",
+    "The quick brown foxes jumped over 2 lazy dogs. <i>A cat</i> &amp; a well-known supernova, \
+     http://www.a.org/b?c of 12.5 cats and les chats mangeaient",
+    "nothing",
+    "cat fox cat fox cat fox cat fox cat fox cat fox cat fox cat fox cat fox cat fox cat fox \
+     cat fox cat fox cat fox cat fox cat fox cat fox cat fox cat fox cat fox cat fox cat fox",
+    "a \"quoted\" \\ string of strings",
+];
+
+const MANY: [&str; 6] = [
+    r#"{"cat": "cat and  a fox", "b": ["cats", 12.50, null, true, {"x":{} , "y" : []}], "a": "x"}"#,
+    r#""A \"quoted\" string \u0041 of\ncats""#,
+    "[1, null, false, -1e3]",
+    "null",
+    r#"[["one cat"], "two 2 dogs", [[]], "<b>&"]"#,
+    "  {}",
+];
+
+/// What is tried for an argument.
+fn values(func: Func, arg: usize) -> Vec<Expr> {
+    let kind = func.args()[arg];
+    let headline = func.name() == "ts_headline";
     let texts: &[&str] = match kind {
+        TypeKind::Tsquery if headline => &FOUND,
+        TypeKind::Text if headline && arg > 0 && func.args()[arg - 1] == TypeKind::Tsquery => {
+            &OPTIONS
+        }
+        TypeKind::Text if headline => &LONG,
+        TypeKind::Json | TypeKind::Jsonb if headline => &MANY,
+        TypeKind::Regdictionary => &["3765", "12367", "12373", "12355", "12368", "0"],
         TypeKind::Tsvector => &VECTORS,
         TypeKind::Tsquery => &QUERIES,
         TypeKind::Text if func.args().contains(&TypeKind::Tsvector) => {
@@ -136,6 +187,9 @@ fn values(func: Func, kind: TypeKind) -> Vec<Expr> {
             let oid = oid.unwrap_or_else(|| s.parse().expect("a number"));
             Expr::lit(Datum::Oid(oid)).cast(SqlType::of(kind))
         }
+        TypeKind::Regdictionary => {
+            Expr::lit(Datum::Oid(s.parse().expect("a number"))).cast(SqlType::of(kind))
+        }
         _ => text(s, SqlType::of(kind)),
     };
     texts.iter().map(one).collect()
@@ -145,7 +199,9 @@ fn values(func: Func, kind: TypeKind) -> Vec<Expr> {
 fn calls(session: bool) -> Vec<Expr> {
     let mut out = Vec::new();
     for func in Func::all().filter(|f| common::is_search(*f) && (f.is_stable() || !session)) {
-        let args: Vec<Vec<Expr>> = func.args().iter().map(|k| values(func, *k)).collect();
+        let args: Vec<Vec<Expr>> = (0..func.args().len())
+            .map(|arg| values(func, arg))
+            .collect();
         if args.is_empty() {
             continue;
         }
@@ -338,5 +394,51 @@ fn a_document_of_many_short_parts_can_be_stopped() {
             assert!(run(10).is_ok(), "{part}");
             assert_eq!(run(2_000), Err(Reason::Timeout.error()), "{part} {oid}");
         }
+    }
+}
+
+/// What a headline of one string takes is given back before the next.
+#[test]
+fn a_document_of_many_strings_needs_no_more_than_one() {
+    let query = (0..100).map(|n| format!("w{n}")).collect::<Vec<_>>();
+    let query = text(&query.join("|"), SqlType::of(TypeKind::Tsquery));
+    for (kind, oid) in [(TypeKind::Json, 4207), (TypeKind::Jsonb, 4203)] {
+        let whole = format!("[{}]", vec!["\"a\""; 20_000].join(","));
+        let options = Datum::Text("MaxWords=9, MinWords=1".into());
+        let call = Expr::Func {
+            func: Func::by_oid(oid).expect("a function"),
+            args: vec![
+                text(&whole, SqlType::of(kind)),
+                query.clone(),
+                Expr::lit(options),
+            ],
+        };
+        let budget = MemoryBudget::new(4 << 20);
+        let env = Env {
+            budget: Some(&budget),
+            ..Env::default()
+        };
+        assert!(eval_row(&call, &[], &env).is_ok(), "{kind:?}");
+        assert_eq!(budget.used(), 0);
+    }
+}
+
+/// What a dictionary makes of a word is there twice, in its buffer and in the result.
+#[test]
+fn a_long_word_counts_in_every_buffer() {
+    let word = Datum::Text("w".repeat(1 << 20).into());
+    let simple = Datum::Word(TypeKind::Regdictionary, 3765);
+    let call = Expr::Func {
+        func: Func::by_oid(3723).expect("a function"),
+        args: vec![Expr::lit(simple), Expr::lit(word)],
+    };
+    for (bytes, is_enough) in [(5 << 19, false), (1 << 23, true)] {
+        let budget = MemoryBudget::new(bytes);
+        let env = Env {
+            budget: Some(&budget),
+            ..Env::default()
+        };
+        assert_eq!(eval_row(&call, &[], &env).is_ok(), is_enough);
+        assert_eq!(budget.used(), 0);
     }
 }

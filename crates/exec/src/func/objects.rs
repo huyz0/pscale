@@ -46,7 +46,7 @@ macro_rules! numbers {
     )*};
 }
 
-numbers! { Regclass Regcollation Regconfig Regnamespace Regoper Regoperator Regproc Regprocedure Regrole Regtype }
+numbers! { Regclass Regcollation Regconfig Regdictionary Regnamespace Regoper Regoperator Regproc Regprocedure Regrole Regtype }
 
 /// The object that `name` stands for as a `kind`; `None` where the type's input function lets its
 /// caller say that there is none, and an error where it raises one all the same.

@@ -1761,3 +1761,19 @@ select case when a = 1 then 'x'::tsvector else 'y' end, coalesce(null, 'a'::tsqu
 select 'a'::tsvector union select c::tsvector from t
 --# describe
 select get_current_ts_config(), numnode($1), querytree($2)
+--# describe
+select ts_headline(c, 'x'), ts_headline('english', c, to_tsquery('x'), 'MaxWords=3'), ts_headline('{}'::json, 'x'), ts_headline('simple', '{}'::jsonb, $1, $2) from t
+--# describe
+select ts_rewrite('a', 'b', 'c'), ts_rewrite($1, 'b', $2), ts_lexize('english_stem', c), ts_lexize($3, $4) from t
+--# describe
+select * from ts_parse('default', $1), ts_token_type('default')
+--# describe
+select * from ts_debug('english', $1) d, ts_debug($2), ts_token_type(3722), ts_parse(3722, 'a')
+--# describe
+select * from unnest('a:1'::tsvector)
+--# describe
+select * from unnest(array[1], 'a:1'::tsvector, '{x}'::text[]) with ordinality
+--# describe
+select (d).token, d.lexemes[1] from ts_debug('simple', 'a b') as d
+--# describe
+select w.* from t, ts_parse('default', t.c) as w(n, word)

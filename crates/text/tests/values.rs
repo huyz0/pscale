@@ -6,6 +6,7 @@ mod common;
 
 use common::compare;
 use pscale_text::dictionary::{Configuration, Room};
+use pscale_text::headline::{Headliner, Options};
 use pscale_text::parser::Unwatched;
 use pscale_text::query::{self, Failed, Notice, Query};
 use pscale_text::vector::{self, Vector, Weight, build::Builder, change};
@@ -157,6 +158,44 @@ fn both(a: &str, b: &str, by: impl FnOnce(Query<'_>, Query<'_>, Out<'_>)) -> Ans
     Ok(asked(&made))
 }
 
+fn headline(text: &str, query: &[u8], options: &str) -> Answer {
+    let options = match Options::read(options, int, |refused| refused, Unwatched) {
+        Ok(options) => options?,
+        Err(Failed::Refused(refused)) => return Err(refused),
+    };
+    let mut headliner = Headliner::default();
+    let english = Configuration::named("english").unwrap();
+    // Nothing is left of one text in the next.
+    for text in ["a cat", text] {
+        headliner.start();
+        let Ok(()) = headliner.choose(english, text, Query::new(query), &options, Unwatched);
+    }
+    let out = sure(|out| headliner.write(text, &options, out));
+    assert_eq!(headliner.size(&options), out.len());
+    Ok(String::from_utf8(out).unwrap())
+}
+
+/// As `int4in` reads most of what is no number.
+fn int(text: &str) -> Result<i32, Refused> {
+    let number = text.trim().replace('_', "");
+    let number = match number.strip_prefix("0x") {
+        Some(digits) => i64::from_str_radix(digits, 16),
+        None => number.parse(),
+    };
+    let refused = |state, message| Refused { state, message };
+    // It says so of the first digit too many, whatever comes after it.
+    let digits = text.bytes().take_while(u8::is_ascii_digit).count();
+    let number = if digits >= 10 { Ok(i64::MAX) } else { number };
+    let number = number.map_err(|_| {
+        let message = format!("invalid input syntax for type integer: \"{text}\"");
+        refused("22P02", message)
+    })?;
+    i32::try_from(number).map_err(|_| {
+        let message = format!("value \"{text}\" is out of range for type integer");
+        refused("22003", message)
+    })
+}
+
 fn answer(name: &str, [a, b, c]: [&str; 3]) -> Answer {
     let configuration = || Configuration::named(b).unwrap();
     let room = &mut Room::default();
@@ -265,6 +304,15 @@ fn answer(name: &str, [a, b, c]: [&str; 3]) -> Answer {
         "plainto" => read(|out| query::read_plain(configuration(), a, false, room, Unwatched, out)),
         "phraseto" => read(|out| query::read_plain(configuration(), a, true, room, Unwatched, out)),
         "websearch" => read(|out| query::read_web(configuration(), a, room, Unwatched, out)),
+        "ts_rewrite" => {
+            let [q, old, new] = [query(a)?, query(b)?, query(c)?];
+            let [q, old, new] = [&q, &old, &new].map(|q| Query::new(q));
+            read(|out| {
+                query::rewrite(q, old, new, Unwatched, out)?;
+                Ok(Notice::default())
+            })
+        }
+        "ts_headline" => headline(a, &query(b)?, c),
         other => panic!("{other}"),
     }
 }

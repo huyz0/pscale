@@ -2156,6 +2156,7 @@ dependencies = [
  "prost",
  "pscale-crypto",
  "pscale-exec",
+ "pscale-text",
  "serde_json",
  "stats_alloc",
  "tikv-jemallocator",

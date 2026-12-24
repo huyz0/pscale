@@ -1,6 +1,6 @@
 //! How many rows relations are taken to have, after Postgres's estimates (`selfuncs.c`).
 
-use pscale_exec::sets::{Records, SetFunc};
+use pscale_exec::sets::{Records, Search, SetFunc};
 
 use crate::ir::{ArrayForm, ColId, Expr, JoinKind, Rel, SetCall, Value};
 use crate::pgcat::pg;
@@ -37,7 +37,8 @@ fn set_rows(s: &SetCall) -> f64 {
         {
             args.len() as f64
         }
-        (SetFunc::Unnest, _) => 10.0,
+        (SetFunc::Unnest | SetFunc::Search(Search::Lexemes), _) => 10.0,
+        (SetFunc::Search(Search::Kinds), _) => 16.0,
         (SetFunc::Members(_), _) | (SetFunc::Records(Records { set: true, .. }), _) => 100.0,
         (SetFunc::Records(_), _) => 1.0,
         _ => DEFAULT_ROWS,

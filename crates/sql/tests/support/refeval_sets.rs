@@ -172,6 +172,7 @@ impl Eval<'_, '_> {
             }
             SetFunc::Members(m) => return self.members(m, &args[0]),
             SetFunc::Records(r) => return self.records(r, &args, &call.cols),
+            SetFunc::Search(s) => return self.search(s, &args),
             other => {
                 let e = pscale_exec::ExecError::unsupported(format!("{other:?} by reference"));
                 return Err(e.into());

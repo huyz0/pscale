@@ -4433,3 +4433,27 @@ select to_tsvector(b[1]) @@ 'b', array_to_tsvector(b) from r where k < 4
 select to_tsvector(json_build_object('a', c)), jsonb_to_tsvector(3748::oid::regconfig, jsonb_build_array(c, a), '["string", "numeric"]') from t
 --# rows
 select c::tsquery <-> 'x', tsquery_phrase(c::tsquery, 'x', 2), c::tsquery || 'x', c::tsquery && 'x', !! c::tsquery from t where c <> ''
+--# rows
+select a, ts_headline(c, 'appl | fox | b'), ts_headline(3748::oid::regconfig, c || ' and an apple a day', plainto_tsquery('apple day'), 'MaxFragments=2, MaxWords=5, MinWords=1, StartSel="<", StopSel=">"') from t
+--# rows
+select ts_headline(json_build_object('a', c, 'b', json_build_array(a, c)), 'a | b'), ts_headline(jsonb_build_array(c, a, true), 'a | b', 'HighlightAll=true') from t
+--# rows
+select ts_rewrite(c::tsquery && 'q', 'q', 'r | s'), ts_rewrite(c::tsquery, c::tsquery, '') from t where c <> ''
+--# rows
+select a, p.* from t, ts_parse('default', t.c || ' http://a.example/b?c=1 x-y') p
+--# rows
+select a, p.* from t left join lateral ts_parse(3722, t.c) p on p.tokid = 1
+--# rows
+select count(*), max(alias), min(description) from ts_token_type('default')
+--# rows
+select * from ts_token_type(3722) where tokid between 3 and 9
+--# rows
+select a, alias, token, dictionaries[1]::oid, cardinality(dictionaries), dictionary::oid, lexemes from t, ts_debug(t.c || ' the fox-hounds 42')
+--# rows
+select * from t, ts_debug(null, t.c)
+--# rows
+select a, l.* from t, unnest(setweight(to_tsvector(t.c || ' a apple pie apple'), 'B') || 'plain') with ordinality as l(lexeme, at, weight, n)
+--# rows
+select * from unnest('a:1A,2 b'::tsvector, array[1, 2, 3], 'z'::tsvector)
+--# rows
+select sum(cardinality(positions)) from t, unnest(to_tsvector(t.c)) u where 'A' <> all (weights)

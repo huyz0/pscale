@@ -1,6 +1,7 @@
 //! What a client gives can be refused before it takes much memory or time.
 
 use pscale_text::dictionary::{Configuration, Room};
+use pscale_text::headline::{Headliner, Options};
 use pscale_text::parser::{Unwatched, Watch};
 use pscale_text::query::{self, Failed, Query};
 use pscale_text::vector::{self, Vector, build::Builder};
@@ -187,4 +188,73 @@ fn parentheses_go_only_so_deep() {
     assert_eq!(deep(1 << 16), Ok(()));
     let refused = deep((1 << 16) + 1).unwrap_err();
     assert_eq!(refused.state, "54001");
+}
+
+#[test]
+fn a_list_of_options_can_be_stopped() {
+    let read = |watch| {
+        let text = "a=b,".repeat(50_000);
+        Options::read(&text, |_| Err("a number"), |_| "an option", watch).map(drop)
+    };
+    let stopped = |why| Err(Failed::Stopped(why));
+    assert_eq!(read(allowed(1 << 19, MANY)), stopped("memory"));
+    assert_eq!(read(allowed(MANY, 10)), stopped("time"));
+}
+
+#[test]
+fn a_headline_can_be_stopped() {
+    let choose = |text: &str, q: &str, options: &str, watch| {
+        let q = query(q);
+        let number = |text: &str| text.parse().map_err(drop);
+        let options = Options::read(options, number, drop, Unwatched);
+        let options = options.ok().unwrap().unwrap();
+        let simple = Configuration::Simple;
+        Headliner::default().choose(simple, text, Query::new(&q), &options, watch)
+    };
+    let text = "a b ".repeat(5_000);
+    assert_eq!(
+        choose(&text, "c", "", allowed(1 << 16, MANY)),
+        Err("memory")
+    );
+    assert_eq!(choose(&text, "c", "", allowed(1 << 20, MANY)), Ok(()));
+    let every = "MaxFragments=100000, MaxWords=2, MinWords=1";
+    assert_eq!(choose(&text, "a", every, allowed(MANY, 100)), Err("time"));
+    let wide = "MaxWords=5000, MinWords=4999";
+    assert_eq!(choose(&text, "a", wide, allowed(MANY, 100)), Err("time"));
+    let words = vec!["a"; 10_000].join("|");
+    assert_eq!(choose(&text, &words, "", allowed(MANY, 100)), Err("time"));
+    // Every word of one side goes with every one of the other.
+    let both = |n| vec!["(a&b)"; n].join("|");
+    let few = allowed(1 << 24, MANY);
+    assert_eq!(choose("a b", &both(10), "", few), Ok(()));
+    let few = allowed(1 << 24, MANY);
+    assert_eq!(choose("a b", &both(40), "", few), Err("memory"));
+}
+
+#[test]
+fn a_query_rewritten_can_be_stopped() {
+    let rewrite = |q: &str, old: &str, new: &str, watch| {
+        let [q, old, new] = [q, old, new].map(query);
+        let [q, old, new] = [&q, &old, &new].map(|q| Query::new(q));
+        let mut out = vec![];
+        query::rewrite(q, old, new, watch, &mut out).map(|()| out)
+    };
+    let all: Vec<_> = (0..5_000).map(|n| format!("(a & b{n})")).collect();
+    let all = all.join("|");
+    let time = Err(Failed::Stopped("time"));
+    let memory = Err(Failed::Stopped("memory"));
+    assert_eq!(rewrite(&all, "a", "z", allowed(MANY, 3)), time);
+    assert_eq!(rewrite(&all, "a", "z", allowed(1 << 16, MANY)), memory);
+    let done = rewrite(&all, "a", "z", allowed(1 << 23, MANY)).unwrap();
+    let want: Vec<_> = Query::new(&done).words().map(|w| w.lexeme[0]).collect();
+    assert_eq!(want.iter().filter(|b| **b == b'z').count(), 5_000);
+    // Without a change it is copied all the same.
+    assert_eq!(rewrite(&all, "", "z", allowed(1 << 16, MANY)), memory);
+    // What is put in many times is larger than what was given.
+    let long = vec!["x"; 5_000].join("&");
+    assert_eq!(rewrite(&all, "a", &long, allowed(1 << 23, MANY)), memory);
+    // A chain as deep as it is long.
+    let deep = "a <-> (".repeat(60_000) + "b" + &")".repeat(60_000);
+    let done = rewrite(&deep, "b", "", allowed(MANY, MANY)).unwrap();
+    assert_eq!(Query::new(&done).len(), 60_000 * 2 - 1);
 }

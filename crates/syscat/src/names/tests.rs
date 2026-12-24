@@ -72,3 +72,27 @@ fn a_function_has_at_most_a_hundred_arguments() {
     assert!(e(100).ends_with("does not exist"));
     assert_eq!(&*e(101), "too many arguments");
 }
+
+#[test]
+fn a_parser_has_one_name() {
+    let p = path(&[]);
+    let find = |s| p.parser(s).map_err(|e| (e.state.code(), e.message));
+    for s in [
+        "default",
+        " \"default\"",
+        "Pg_Catalog.DEFAULT",
+        "db.pg_catalog.default",
+    ] {
+        assert_eq!(find(s), Ok(3722), "{s}");
+    }
+    for (s, code) in [
+        ("simple", "42704"),
+        ("public.default", "42704"),
+        ("x.default", "3F000"),
+        ("x.pg_catalog.default", "0A000"),
+        ("a.b.c.default", "42601"),
+        ("a..default", "42602"),
+    ] {
+        assert_eq!(find(s).unwrap_err().0, code, "{s}");
+    }
+}

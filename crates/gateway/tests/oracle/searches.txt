@@ -196,3 +196,53 @@ select repeat('a', 2047)::tsvector
 select to_tsvector(repeat('a', 2047)) is not null
 select to_tsquery('the'), plainto_tsquery(''), ''::tsquery
 drop table d
+create table w2 (id int primary key, body text, q tsquery)
+insert into w2 values (1, 'The databases store <b>rows</b> of data-bases, and cats sleep on http://cats.example/x', 'cat & store'), (2, null, 'cat'), (3, '', null), (4, 'Nothing here', 'dog')
+select id, ts_headline(body, q), ts_headline('english', body, q, 'MaxWords=6, MinWords=2, StartSel=[, StopSel=]') from w2 order by id
+select ts_headline('english', body, q, 'MaxWords=2, MinWords=6') from w2 where id = 1
+select ts_headline('english', body, q, 'Nope=2') from w2 where id = 1
+select ts_headline('english', body, q, 'MaxWords=x') from w2 where id = 1
+select ts_headline('english', '{"a": "the cats", "b": [1, "a cat", null]}'::jsonb, 'cat'), ts_headline('{"a": "the cats",  "b": 1}'::json, 'cat')
+select ts_rewrite(q, 'cat', 'cat | feline'), ts_rewrite(q, 'dog'::tsquery, 'hound & !cat') from w2 order by id
+select ts_lexize('english_stem', 'Stores'), ts_lexize('pg_catalog.english_stem', 'the'), ts_lexize('simple', 'The')
+select ts_lexize('nope', 'a')
+select ts_lexize(0::regdictionary, 'a')
+select * from ts_parse('default', 'a cat-dog 1.5 x@y.example')
+select * from ts_parse('pg_catalog.default', 'a') a, ts_parse(' "default" ', 'b') b, ts_parse('Pg_Catalog . DEFAULT', 'c')
+select * from ts_parse('defaul', 'a')
+select * from ts_parse('x.default', 'a')
+select * from ts_parse('public.default', 'a')
+select * from ts_parse('public.simple', 'a')
+select * from ts_parse('pg_catalog.simple', 'a')
+select * from ts_parse('a.b.c', 'a')
+select * from ts_parse('a.b.c.default', 'a')
+select * from ts_parse('a..b', 'a')
+select * from ts_parse('', 'a')
+select * from ts_parse('"a"b', 'a')
+select * from ts_parse('12', 'a')
+select * from ts_parse('-', 'a')
+select * from ts_parse('"a.b"', 'a')
+select * from ts_parse(5, 'a')
+select * from ts_parse(null::text, 'a')
+select * from ts_token_type('default')
+select * from ts_token_type('Default') limit 1
+select * from ts_token_type('nope')
+select * from ts_token_type(1)
+select * from ts_debug('english', 'The cats of http://cats.example/x?y=1 <b> 42')
+select * from ts_debug('russian', 'The кошки')
+select * from ts_debug('simple', 'The кошки')
+select * from ts_debug(5::regconfig, 'a')
+select * from ts_debug('nope', 'a')
+select set_config('default_text_search_config', 'french', false)
+select * from ts_debug('les chats')
+select ts_headline('les chats', 'chat')
+reset default_text_search_config
+select id, l.* from w2, unnest(to_tsvector(body)) l order by id, lexeme
+select * from unnest('a:1A,2 b'::tsvector)
+\parse heads [25 3615] select ts_headline($1, $2, 'StartSel=<<, StopSel=>>'), (select string_agg(token, '|') from ts_parse('default', $1)) from w2 where id = 1
+\bind - heads ['a cat' 'cat']
+\execute - 0
+\bind - heads [null 'cat']
+\execute - 0
+\sync
+drop table w2

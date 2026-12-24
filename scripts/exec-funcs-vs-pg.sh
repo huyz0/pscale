@@ -225,7 +225,10 @@ tsv_eq|sv = sv|sv
 tsv_array|tsvector_to_array(sv)|sv
 tsq_out|sq::text|sq
 tsq_in|sqt::tsquery|sqt
-tsq_and|sq && '\''row'\''|sq'
+tsq_and|sq && '\''row'\''|sq
+tsq_rewrite|ts_rewrite(sq, '\''databas'\'', '\''databas | store'\'')|sq
+tsv_headline|ts_headline('\''english'\'', doc, '\''databas & search'\'')|doc
+tsv_fragments|ts_headline('\''english'\'', doc, '\''databas & search'\'', '\''MaxFragments=2, MaxWords=8, MinWords=3'\'')|doc'
 calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 
 {

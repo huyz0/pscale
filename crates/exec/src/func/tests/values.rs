@@ -113,6 +113,7 @@ pub(super) fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
         | TypeKind::Tsquery
         | TypeKind::Varbit => crate::testgen::value(rng, kind),
         TypeKind::Regconfig => Datum::Word(kind, rng.pick(&[3748, 12_356, 12_368, 12_368, 99])),
+        TypeKind::Regdictionary => Datum::Word(kind, rng.pick(&[3765, 12_355, 12_367, 12_367, 99])),
         TypeKind::Array(_) => array(rng, kind.element().expect("an array")),
         other => unreachable!("no function takes {other:?}"),
     }

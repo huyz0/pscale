@@ -57,6 +57,12 @@ fn bench(c: &mut Criterion) {
         Expr::Literal { value, ty }
     };
     let matches = |q: &str| f(3634, vec![col(2), lit(q, query)]);
+    let options = "MaxFragments=2, MaxWords=8, MinWords=3";
+    let headline = |more: Vec<Expr>| {
+        let mut args = vec![english(), col(0), lit("databas & search", query)];
+        args.extend(more);
+        args
+    };
     let cases = [
         ("tsv_vector", f(3745, vec![english(), col(0)])),
         ("tsv_query", f(3747, vec![english(), col(1)])),
@@ -93,6 +99,18 @@ fn bench(c: &mut Criterion) {
         ("tsq_out", col(4).cast(SqlType::TEXT)),
         ("tsq_in", col(5).cast(query)),
         ("tsq_and", f(3669, vec![col(4), lit("row", query)])),
+        (
+            "tsq_rewrite",
+            f(
+                3684,
+                vec![col(4), lit("databas", query), lit("databas | store", query)],
+            ),
+        ),
+        ("tsv_headline", f(3744, headline(vec![]))),
+        (
+            "tsv_fragments",
+            f(3743, headline(vec![Expr::lit(Datum::Text(options.into()))])),
+        ),
     ];
     let mut g = c.benchmark_group("funcs");
     g.throughput(Throughput::Elements(BATCH_ROWS as u64));
@@ -105,7 +123,8 @@ fn bench(c: &mut Criterion) {
         let per = region.change().allocations as f64 / 20.0;
         // Those that read a query or a vector make lists of its parts.
         let most = match *name {
-            "tsv_rank_cd" => 10.0,
+            "tsq_rewrite" => 25.0,
+            "tsv_rank_cd" | "tsv_headline" | "tsv_fragments" => 10.0,
             "tsv_query" | "tsv_in" | "tsq_in" => 8.0,
             "tsv_match_text" | "tsv_array" | "tsq_out" | "tsq_and" => 4.0,
             _ => 0.0,

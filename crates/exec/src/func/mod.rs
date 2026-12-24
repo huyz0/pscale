@@ -33,7 +33,7 @@ pub(crate) mod out;
 mod overlaps;
 mod parts;
 pub(crate) mod regex;
-mod search;
+pub(crate) mod search;
 mod sequence;
 mod sizes;
 mod string;

@@ -7,11 +7,13 @@
 
 mod change;
 mod read;
+mod rewrite;
 mod tree;
 mod wire;
 
 pub use change::{both, compare, contains, either, follows, key, needed, negate, simplify};
 pub use read::{Failed, Notice, read, read_plain, read_web, read_with};
+pub use rewrite::rewrite;
 pub use wire::{print, print_tree, receive, send};
 
 use crate::vector::Weight;
