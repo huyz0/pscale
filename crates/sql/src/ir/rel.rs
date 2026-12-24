@@ -75,6 +75,18 @@ pub enum Rel {
         /// The condition, `None` for a cross join.
         on: Option<Expr>,
     },
+    /// The rows of each input after those of the one before; the output is `cols`, and an input's
+    /// n-th column is the n-th of them, of the same type.
+    Append {
+        /// The inputs.
+        inputs: Vec<Rel>,
+        /// Whether a grouping above takes from the rows of one input those of another, which may
+        /// be equal and yet not alike (`1.0` and `1.00`): all are then needed, whatever is asked
+        /// of the result.
+        whole: bool,
+        /// The columns produced.
+        cols: Vec<(ColId, SqlType)>,
+    },
     /// Groups and aggregates; the output is the group columns then the aggregates.
     Aggregate {
         /// The input.
@@ -111,7 +123,7 @@ impl Rel {
                 .zip(&table.columns)
                 .map(|(id, c)| (*id, c.ty))
                 .collect(),
-            Rel::Values { cols, .. } => cols.clone(),
+            Rel::Values { cols, .. } | Rel::Append { cols, .. } => cols.clone(),
             Rel::Filter { input, .. } | Rel::Sort { input, .. } | Rel::Limit { input, .. } => {
                 input.output()
             }
@@ -147,7 +159,7 @@ impl Rel {
     /// The direct inputs.
     pub fn inputs(&self) -> impl Iterator<Item = &Rel> {
         let pair: [Option<&Rel>; 2] = match self {
-            Rel::Scan { .. } | Rel::Values { .. } => [None, None],
+            Rel::Scan { .. } | Rel::Values { .. } | Rel::Append { .. } => [None, None],
             Rel::Filter { input, .. }
             | Rel::Project { input, .. }
             | Rel::Expand { input, .. }
@@ -156,7 +168,11 @@ impl Rel {
             | Rel::Limit { input, .. } => [Some(input), None],
             Rel::Join { left, right, .. } => [Some(left), Some(right)],
         };
-        pair.into_iter().flatten()
+        let many = match self {
+            Rel::Append { inputs, .. } => &inputs[..],
+            _ => &[],
+        };
+        pair.into_iter().flatten().chain(many)
     }
 
     /// Whether any expression in it calls a function that may give another value on every call.
@@ -169,7 +185,7 @@ impl Rel {
     /// Calls `f` on every expression this node holds (not its inputs').
     pub fn each_expr<'a>(&'a self, mut f: impl FnMut(&'a Expr)) {
         match self {
-            Rel::Scan { .. } => {}
+            Rel::Scan { .. } | Rel::Append { .. } => {}
             Rel::Values { rows, .. } => rows.iter().flatten().for_each(f),
             Rel::Filter { pred, .. } => f(pred),
             Rel::Project { exprs, .. } => exprs.iter().for_each(|(_, e)| f(e)),
@@ -189,23 +205,24 @@ impl Rel {
 
     /// The direct inputs, mutably.
     pub fn inputs_mut(&mut self) -> impl Iterator<Item = &mut Rel> {
-        let pair: [Option<&mut Rel>; 2] = match self {
-            Rel::Scan { .. } | Rel::Values { .. } => [None, None],
+        let (pair, many): ([Option<&mut Rel>; 2], &mut [Rel]) = match self {
+            Rel::Scan { .. } | Rel::Values { .. } => ([None, None], &mut []),
+            Rel::Append { inputs, .. } => ([None, None], &mut inputs[..]),
             Rel::Filter { input, .. }
             | Rel::Project { input, .. }
             | Rel::Expand { input, .. }
             | Rel::Aggregate { input, .. }
             | Rel::Sort { input, .. }
-            | Rel::Limit { input, .. } => [Some(input), None],
-            Rel::Join { left, right, .. } => [Some(left), Some(right)],
+            | Rel::Limit { input, .. } => ([Some(input), None], &mut []),
+            Rel::Join { left, right, .. } => ([Some(left), Some(right)], &mut []),
         };
-        pair.into_iter().flatten()
+        pair.into_iter().flatten().chain(many)
     }
 
     /// Calls `f` on every expression this node holds, mutably.
     pub fn each_expr_mut(&mut self, mut f: impl FnMut(&mut Expr)) {
         match self {
-            Rel::Scan { .. } => {}
+            Rel::Scan { .. } | Rel::Append { .. } => {}
             Rel::Values { rows, .. } => rows.iter_mut().flatten().for_each(f),
             Rel::Filter { pred, .. } => f(pred),
             Rel::Project { exprs, .. } => exprs.iter_mut().for_each(|(_, e)| f(e)),

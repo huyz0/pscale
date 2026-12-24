@@ -185,3 +185,19 @@ not_in|SELECT count(*) FROM facts WHERE many NOT IN (SELECT c4 FROM wide WHERE c
 not_in_small|SELECT count(*) FROM facts WHERE half NOT IN (SELECT c1 FROM wide WHERE c0 + 0 < 500)
 join_expr|SELECT count(*) FROM strings a JOIN strings b ON lower(a.email) = lower(b.email)
 join_varchar|SELECT count(*) FROM strings a JOIN strings b ON a.email::varchar = b.email
+union_all|SELECT id, price, u FROM facts UNION ALL SELECT c0, c1, NULL FROM wide
+union_all_agg|SELECT few, sum(n) FROM (SELECT few, many AS n FROM facts UNION ALL SELECT skew, many FROM facts) s GROUP BY few
+union_all_filter|SELECT * FROM (SELECT id, many, price FROM facts UNION ALL SELECT id, skew, price FROM facts) s WHERE many < 500
+union_all_first|SELECT id, f FROM facts UNION ALL SELECT id, price FROM facts ORDER BY f LIMIT 10
+union_ints|SELECT many FROM facts UNION SELECT half FROM facts
+union_uniq|SELECT uniq FROM facts UNION SELECT id FROM facts
+union_text|SELECT state FROM strings UNION SELECT title FROM strings
+union_two|SELECT few, skew FROM facts UNION SELECT skew, few FROM facts
+intersect_ints|SELECT many FROM facts INTERSECT SELECT half FROM facts
+intersect_uniq|SELECT uniq FROM facts INTERSECT SELECT id FROM facts
+intersect_all_ints|SELECT many FROM facts INTERSECT ALL SELECT half FROM facts
+intersect_text|SELECT email FROM strings INTERSECT SELECT title FROM strings
+except_ints|SELECT many FROM facts EXCEPT SELECT half FROM facts
+except_uniq|SELECT uniq FROM facts EXCEPT SELECT id FROM facts WHERE id % 2 = 0
+except_all_ints|SELECT many FROM facts EXCEPT ALL SELECT half FROM facts
+except_small|SELECT id FROM small EXCEPT SELECT uniq FROM facts

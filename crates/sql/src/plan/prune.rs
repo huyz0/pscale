@@ -11,7 +11,7 @@ fn expr(e: &Expr, out: &mut BTreeSet<ColId>) {
         Expr::Col { id, .. } => {
             out.insert(*id);
         }
-        Expr::Subquery { rel: r, .. } => rel(r, out),
+        Expr::Subquery { rel, .. } => subquery(rel, out),
         _ => {}
     });
 }
@@ -21,48 +21,89 @@ fn expr(e: &Expr, out: &mut BTreeSet<ColId>) {
 pub(crate) fn beside_sets(r: &Rel, out: &mut BTreeSet<ColId>) {
     r.walk(&mut |n| match n {
         Rel::Expand { on, .. } => on.iter().for_each(|e| expr(e, out)),
+        Rel::Append { inputs, .. } => by_place(inputs, out),
         n => n.each_expr(|e| expr(e, out)),
     });
 }
 
-/// Every column read anywhere in `r`, its subqueries included, except by a filter directly
-/// over a scan: the scan evaluates that over the whole row and need not produce its columns.
-pub(crate) fn rel(r: &Rel, out: &mut BTreeSet<ColId>) {
-    r.walk(&mut |n| {
-        if let Rel::Filter { input, pred } = n
-            && matches!(input.as_ref(), Rel::Scan { .. })
-        {
+/// Adds the columns read anywhere in `r`, its subqueries included, to `out`, which holds those that
+/// are read of `r`. A filter directly over a scan does not count: the scan evaluates that over the
+/// whole row and need not produce its columns. What a projection computes, a grouping aggregates or
+/// the members of a union give for nobody to read goes (`remove_unused_subquery_outputs`).
+pub(crate) fn rel(r: &mut Rel, out: &mut BTreeSet<ColId>) {
+    let wanted = |id: &ColId, out: &BTreeSet<ColId>| out.contains(id);
+    match r {
+        Rel::Filter { input, pred } if matches!(input.as_ref(), Rel::Scan { .. }) => {
             // Only its subqueries' columns reach beyond the scan.
             pred.visit(&mut |x| {
                 if let Expr::Subquery { rel: r, .. } = x {
-                    rel(r, out);
+                    subquery(r, out);
                 }
             });
             return;
+        }
+        Rel::Project { exprs, .. } => {
+            exprs.retain(|(id, e)| wanted(id, out) || e.is_volatile());
+        }
+        Rel::Aggregate { groups, aggs, .. } if !groups.is_empty() => {
+            aggs.retain(|(id, a)| wanted(id, out) || a.is_volatile());
+        }
+        Rel::Append { inputs, cols, .. } => {
+            let kept: Vec<bool> = cols.iter().map(|(id, _)| wanted(id, out)).collect();
+            for i in inputs {
+                let own = i.output();
+                let ids = own.iter().zip(&kept).filter(|(_, k)| **k);
+                let ids: Vec<ColId> = ids.map(|((id, _), _)| *id).collect();
+                out.extend(&ids);
+                if ids.len() < own.len() {
+                    let whole = std::mem::replace(i, crate::bind::one_row());
+                    *i = crate::bind::keep_only(whole, &ids);
+                }
+            }
+            let mut kept = kept.into_iter();
+            cols.retain(|_| kept.next().unwrap_or(true));
+        }
+        _ => {}
+    }
+    r.each_expr(|e| expr(e, out));
+    r.inputs_mut().for_each(|i| rel(i, out));
+}
+
+/// The same for a subquery within an expression, which is left as it is.
+fn subquery(r: &Rel, out: &mut BTreeSet<ColId>) {
+    r.walk(&mut |n| {
+        if let Rel::Append { inputs, .. } = n {
+            by_place(inputs, out);
         }
         n.each_expr(|e| expr(e, out));
     });
 }
 
-/// Every column the statement reads or returns, its init subqueries included.
-pub(crate) fn needed(stmt: &Statement, inits: &[Rel]) -> BTreeSet<ColId> {
+/// Every column of `inputs`, which are read by their places.
+fn by_place(inputs: &[Rel], out: &mut BTreeSet<ColId>) {
+    let columns = inputs.iter().flat_map(Rel::output);
+    out.extend(columns.map(|(id, _)| id));
+}
+
+/// Every column the statement reads or returns, its init subqueries included; what they compute
+/// for nobody goes.
+pub(crate) fn needed(stmt: &mut Statement, inits: &mut [Rel]) -> BTreeSet<ColId> {
     let mut out = BTreeSet::new();
     for r in inits {
-        rel(r, &mut out);
         out.extend(r.output().first().map(|(id, _)| *id));
+        rel(r, &mut out);
     }
-    let returning = match stmt {
-        Statement::Select { rel: r, output } => {
-            rel(r, &mut out);
+    let source = match stmt {
+        Statement::Select { rel, output } => {
             out.extend(output.iter().map(|c| c.id));
-            &[][..]
+            rel
         }
         Statement::Insert {
             source, returning, ..
         } => {
-            rel(source, &mut out);
             out.extend(source.output().into_iter().map(|(id, _)| id));
-            returning
+            returning.iter().for_each(|(_, e)| expr(e, &mut out));
+            source
         }
         Statement::Update {
             source,
@@ -71,10 +112,10 @@ pub(crate) fn needed(stmt: &Statement, inits: &[Rel]) -> BTreeSet<ColId> {
             returning,
             ..
         } => {
-            rel(source, &mut out);
             out.extend(cols.iter().copied());
             assignments.iter().for_each(|(_, e)| expr(e, &mut out));
-            returning
+            returning.iter().for_each(|(_, e)| expr(e, &mut out));
+            source
         }
         Statement::Delete {
             source,
@@ -82,11 +123,11 @@ pub(crate) fn needed(stmt: &Statement, inits: &[Rel]) -> BTreeSet<ColId> {
             returning,
             ..
         } => {
-            rel(source, &mut out);
             out.extend(cols.iter().copied());
-            returning
+            returning.iter().for_each(|(_, e)| expr(e, &mut out));
+            source
         }
     };
-    returning.iter().for_each(|(_, e)| expr(e, &mut out));
+    rel(source, &mut out);
     out
 }

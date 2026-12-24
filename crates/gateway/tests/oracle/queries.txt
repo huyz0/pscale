@@ -1,0 +1,29 @@
+# Set operations, WITH and window functions, through the server and over its storage.
+create table a (id int primary key, n int, t text)
+create index a_n on a (n)
+create table b (id bigint primary key, n int, t varchar(4))
+insert into a select g, g % 7, 'a' || g % 3 from generate_series(1, 40) g
+insert into b select g, g % 5, 'a' || g % 4 from generate_series(30, 60) g
+select id, n from a where id < 4 union all select id, n from b where id < 33
+select id from a where id > 38 union select id from b where id < 33 order by id desc
+select n from a intersect select n from b order by 1
+select n from a except select n from b order by 1
+select t from a intersect all select t from b order by 1
+select t, n from b except all select t, n from a order by 1, 2
+select id from a union all select id from b order by 1 desc limit 3 offset 1
+select n, id from a union all select n, id from b order by 1, 2 limit 4
+select * from (select id, t from a union all select id, t from b) s where id = 35
+select count(*), sum(id) from (select id, t from a union select id, t from b) s
+select a.id, s.n from a join (select id, n from b union select 3, 99) s on s.id = a.id order by 1, 2 limit 4
+insert into b select id + 100, n, t from a where id < 3 union all select 200, null, 'zz' returning *
+insert into b (id, n) select 300, '7' union select 301, '8'
+insert into b (id, n) select 1, 'x' union select 2, 'y'
+delete from b where id in (select id + 100 from a union select 200)
+update a set n = -1 where id in (select id from a except select id from a where id > 1) returning id, n
+select n from a where id < 3 union select t from a
+select id, n from a union select id from b
+select id from a union select id from b for update
+select id from a union select id from b order by n
+select id from a union select id from b order by id + 1
+select 1 as x union select 'a'
+drop table a, b

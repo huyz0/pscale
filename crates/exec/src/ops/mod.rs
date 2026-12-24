@@ -7,6 +7,7 @@
 //! (see [`crate::row`]) for a table as of the query's snapshot.
 
 mod agg;
+mod append;
 mod basic;
 mod crew;
 mod cut;
@@ -40,6 +41,7 @@ use crate::scalar::eval::Env;
 use crate::types::{Datum, Field, Schema};
 
 pub use agg::HashAggregate;
+pub use append::Append;
 pub use basic::{Filter, ValuesOp};
 pub use crew::{Crew, Help, Helpers, Known, Part, Pool};
 pub use cut::Cut;
@@ -192,6 +194,7 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
         | PhysicalPlan::Filter { .. }
         | PhysicalPlan::Project { .. }
         | PhysicalPlan::Expand { .. }
+        | PhysicalPlan::Append { .. }
         | PhysicalPlan::Sort { .. }
         | PhysicalPlan::HashAggregate { .. }
         | PhysicalPlan::Limit { .. }
@@ -212,10 +215,14 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
         _ => None,
     };
     let children = plan.children().into_iter().map(check);
+    let children: Vec<Node> = children.collect::<Result<_>>()?;
+    if matches!(plan, PhysicalPlan::Append { .. }) {
+        append::fits(children.iter().map(|c| &c.schema[..]), &schema)?;
+    }
     Ok(Node {
         schema: Arc::new(schema),
         table: table.cloned().map(Arc::new),
-        children: children.collect::<Result<_>>()?,
+        children,
     })
 }
 
@@ -433,6 +440,10 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             (ordinality.is_some(), *outer, on.clone()),
             schema,
         )?,
+        PhysicalPlan::Append { inputs, .. } => {
+            let inputs = inputs.iter().enumerate().map(|(i, p)| whole(i, p));
+            Box::new(Append::new(inputs.collect::<Result<_>>()?, schema))
+        }
         PhysicalPlan::HashAggregate {
             input,
             group_by,

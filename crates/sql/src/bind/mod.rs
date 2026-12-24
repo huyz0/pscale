@@ -22,6 +22,7 @@ mod names;
 mod notation;
 mod ops;
 mod select;
+mod setops;
 mod sets;
 mod sets_columns;
 mod sublink;
@@ -39,7 +40,9 @@ use crate::ir::{ColId, Expr, Rel};
 use crate::plan::Sizes;
 use crate::types::{SqlType, UNKNOWN, type_name};
 pub(crate) use clause::Clause;
+pub(crate) use from::keep_only;
 pub use names::Names;
+pub(crate) use sets::one_row;
 use std::sync::Arc;
 
 /// Session settings that change how a statement binds.
@@ -213,6 +216,8 @@ pub(crate) struct Binder<'a> {
     untyped: Vec<u32>,
     /// The columns of the rows to insert that are literals or parameters of no type yet.
     bare: Vec<(usize, crate::ir::Expr)>,
+    /// Where each output column of the query bound last was written, -1 where that is not known.
+    written: Vec<i32>,
     /// Query levels, innermost last.
     pub scopes: Vec<Scope>,
     /// The clause being bound, for the aggregate rules.
@@ -328,6 +333,7 @@ impl<'a> Binder<'a> {
             no_params: false,
             untyped: Vec::new(),
             bare: Vec::new(),
+            written: Vec::new(),
             scopes: Vec::new(),
             clause: Clause::Other,
             names: Names::default(),

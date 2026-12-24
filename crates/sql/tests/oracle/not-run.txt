@@ -1,5 +1,6 @@
 delete from s where w < '2000-01-01' returning k: DML
 delete from t where a > 100: DML
+delete from t where a in (select x from u union select 9) returning a: DML
 delete from t where a in (select x from u): DML
 delete from t where b = 20 returning a, c: DML
 delete from t where c is null returning a: DML
@@ -28,9 +29,11 @@ insert into t values (1, 1, 'dup', 1, 1, true, null, 1): DML
 insert into t values (11, 1, 'new', 1.5, 1.5, true, '2024-05-05', 11): DML
 insert into t values (12, '12', 'x', 3.7, 1, false, null, null) returning a, b, d: DML
 insert into t values (20, 20, 'twenty', 20, 20, true, '2020-02-20', 20): DML
+insert into u (x, y) select a, c from t where a < 3 union all select 50, 'new' returning x, y: DML
 insert into u select g, 'g' || g, null from generate_series(100, 103) g returning x, y: DML
 insert into u values (generate_series(200, 201), 'v', unnest(array[7, 8, 9])) returning x, z: DML
 insert into u values (null, null, null) returning *: DML
+select * from (select a, random() < 2 r from t union all select x, true from u) s where r and a < 3: a volatile function outside a session is not supported yet
 select a from t where exists (select 1 from jsonb_each_text(jsonb_build_object('x', b)) x where x.value = '20') order by a: this correlated subquery is not supported
 select a from t where exists (select 1 from u where x = a) or b = 30: this subquery in the executor is not supported
 select a, (select sum(x::int4) from jsonb_array_elements_text(jsonb_build_array(a, b)) x) from t where a < 7 order by 1: this subquery in the executor is not supported
@@ -39,6 +42,7 @@ select a, x from t full join u on a = x: FULL JOIN in the executor is not suppor
 select array_shuffle(array[7, 7]), array_sample(array[7, 7, 7], 2), cardinality(array_shuffle(array[1, 2, 3])): a volatile function outside a session is not supported yet
 select k, (select u.y from u where u.x = any (r.a) order by u.y limit 1) from r order by k: this subquery in the executor is not supported
 select k, a[1] in (select x from u) from r order by k: this subquery in the executor is not supported
+select x from u where exists (select 1 from t where t.a = u.x union select 1 where false): this correlated subquery is not supported
 update s set k = k + 1 where k = 32767: DML
 update s set v = v || 'x         ' returning k, v: DML
 update s set v = v || 'xxxx' where k = 1 returning k, v: DML
@@ -46,6 +50,7 @@ update t set a = 1 where a = 2: DML
 update t set a = a + 100 where a > 5: DML
 update t set a = a + 1: DML
 update t set b = (select max(z) from u) where a = 1 returning b: DML
+update t set b = 0 where a in (select x from u intersect select 6) returning a, b: DML
 update t set b = 0: DML
 update t set b = 1 where a in (select x from u) returning a: DML
 update t set b = b * 2 where b > 1000: DML

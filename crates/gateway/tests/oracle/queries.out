@@ -1,0 +1,165 @@
+> create table a (id int primary key, n int, t text)
+done CREATE TABLE
+ready I
+> create index a_n on a (n)
+done CREATE INDEX
+ready I
+> create table b (id bigint primary key, n int, t varchar(4))
+done CREATE TABLE
+ready I
+> insert into a select g, g % 7, 'a' || g % 3 from generate_series(1, 40) g
+done INSERT 0 40
+ready I
+> insert into b select g, g % 5, 'a' || g % 4 from generate_series(30, 60) g
+done INSERT 0 31
+ready I
+> select id, n from a where id < 4 union all select id, n from b where id < 33
+columns id:20:8:-1:0 n:23:4:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | 3
+row 30 | 0
+row 31 | 1
+row 32 | 2
+done SELECT 6
+ready I
+> select id from a where id > 38 union select id from b where id < 33 order by id desc
+columns id:20:8:-1:0
+row 40
+row 39
+row 32
+row 31
+row 30
+done SELECT 5
+ready I
+> select n from a intersect select n from b order by 1
+columns n:23:4:-1:0
+row 0
+row 1
+row 2
+row 3
+row 4
+done SELECT 5
+ready I
+> select n from a except select n from b order by 1
+columns n:23:4:-1:0
+row 5
+row 6
+done SELECT 2
+ready I
+> select t from a intersect all select t from b order by 1
+columns t:25:-1:-1:0
+row a0
+row a0
+row a0
+row a0
+row a0
+row a0
+row a0
+row a0
+row a1
+row a1
+row a1
+row a1
+row a1
+row a1
+row a1
+row a2
+row a2
+row a2
+row a2
+row a2
+row a2
+row a2
+row a2
+done SELECT 23
+ready I
+> select t, n from b except all select t, n from a order by 1, 2
+columns t:1043:-1:-1:0 n:23:4:-1:0
+row a0 | 0
+row a3 | 0
+row a3 | 0
+row a3 | 1
+row a3 | 1
+row a3 | 2
+row a3 | 3
+row a3 | 4
+row a3 | 4
+done SELECT 9
+ready I
+> select id from a union all select id from b order by 1 desc limit 3 offset 1
+columns id:20:8:-1:0
+row 59
+row 58
+row 57
+done SELECT 3
+ready I
+> select n, id from a union all select n, id from b order by 1, 2 limit 4
+columns n:23:4:-1:0 id:20:8:-1:0
+row 0 | 7
+row 0 | 14
+row 0 | 21
+row 0 | 28
+done SELECT 4
+ready I
+> select * from (select id, t from a union all select id, t from b) s where id = 35
+columns id:20:8:-1:0 t:25:-1:-1:0
+row 35 | a2
+row 35 | a3
+done SELECT 2
+ready I
+> select count(*), sum(id) from (select id, t from a union select id, t from b) s
+columns count:20:8:-1:0 sum:1700:-1:-1:0
+row 68 | 2104
+done SELECT 1
+ready I
+> select a.id, s.n from a join (select id, n from b union select 3, 99) s on s.id = a.id order by 1, 2 limit 4
+columns id:23:4:-1:0 n:23:4:-1:0
+row 3 | 99
+row 30 | 0
+row 31 | 1
+row 32 | 2
+done SELECT 4
+ready I
+> insert into b select id + 100, n, t from a where id < 3 union all select 200, null, 'zz' returning *
+columns id:20:8:-1:0 n:23:4:-1:0 t:1043:-1:8:0
+row 101 | 1 | a1
+row 102 | 2 | a2
+row 200 | null | zz
+done INSERT 0 3
+ready I
+> insert into b (id, n) select 300, '7' union select 301, '8'
+error | S ERROR | C 42804 | M column "n" is of type integer but expression is of type text | H You will need to rewrite or cast the expression. | P 35
+ready I
+> insert into b (id, n) select 1, 'x' union select 2, 'y'
+error | S ERROR | C 42804 | M column "n" is of type integer but expression is of type text | H You will need to rewrite or cast the expression. | P 33
+ready I
+> delete from b where id in (select id + 100 from a union select 200)
+done DELETE 3
+ready I
+> update a set n = -1 where id in (select id from a except select id from a where id > 1) returning id, n
+columns id:23:4:-1:0 n:23:4:-1:0
+row 1 | -1
+done UPDATE 1
+ready I
+> select n from a where id < 3 union select t from a
+error | S ERROR | C 42804 | M UNION types integer and text cannot be matched | P 43
+ready I
+> select id, n from a union select id from b
+error | S ERROR | C 42601 | M each UNION query must have the same number of columns | P 34
+ready I
+> select id from a union select id from b for update
+error | S ERROR | C 0A000 | M FOR UPDATE is not allowed with UNION/INTERSECT/EXCEPT
+ready I
+> select id from a union select id from b order by n
+error | S ERROR | C 42703 | M column "n" does not exist | P 50
+ready I
+> select id from a union select id from b order by id + 1
+error | S ERROR | C 0A000 | M invalid UNION/INTERSECT/EXCEPT ORDER BY clause | D Only result column names can be used, not expressions or functions. | H Add the expression/function to every SELECT, or move the UNION into a FROM clause. | P 50
+ready I
+> select 1 as x union select 'a'
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "a" | P 28
+ready I
+> drop table a, b
+done DROP TABLE
+ready I

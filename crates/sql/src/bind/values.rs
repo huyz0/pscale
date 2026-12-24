@@ -6,7 +6,6 @@ use pg_query::protobuf::node::Node as N;
 use super::{Binder, Clause, OutputColumn, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{Expr, Rel, SortKey, Value};
-use crate::resolve;
 use crate::types::SqlType;
 
 use super::target::Target;
@@ -133,7 +132,8 @@ impl Binder<'_> {
                 offset,
             };
         }
-        let _ = resolve::Ctx::Implicit;
+        self.bare.clear();
+        self.written = vec![-1; output.len()];
         Ok((rel, output))
     }
 }

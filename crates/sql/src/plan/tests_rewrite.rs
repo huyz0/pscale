@@ -328,3 +328,107 @@ fn a_join_hashes_on_expressions_of_one_side_each() {
         );
     }
 }
+
+/// The scans under `p`, each with whether it filters its rows, and which columns it gives.
+fn scans(p: &P, out: &mut Vec<(bool, Vec<usize>)>) {
+    if let P::SeqScan {
+        filter, projection, ..
+    }
+    | P::IndexScan {
+        filter, projection, ..
+    } = p
+    {
+        let ranged = matches!(p, P::IndexScan { .. });
+        out.push((filter.is_some() || ranged, projection.clone()));
+    }
+    p.children().into_iter().for_each(|c| scans(c, out));
+}
+
+fn scans_of(sql: &str) -> Vec<(bool, Vec<usize>)> {
+    let mut out = Vec::new();
+    scans(
+        &root(sql, PlanSettings::default()).expect("plans"),
+        &mut out,
+    );
+    out
+}
+
+#[test]
+fn a_condition_on_a_subquery_moves_to_the_tables_it_reads() {
+    for (from, moves) in [
+        ("(select a, b from t) s", true),
+        ("(select a + 1 a from t) s", true),
+        ("(select a from t order by b) s", true),
+        ("(select a from t union all select x from u) s", true),
+        ("(select a from t union select x from u) s", true),
+        ("(select a from t intersect select x from u) s", true),
+        ("(select a from t except select x from u) s", false),
+        ("(select a from t except all select x from u) s", false),
+        ("(select distinct a from t) s", true),
+        ("(select a, count(*) from t group by a) s", true),
+        ("(select a from t limit 5) s", false),
+        (
+            "(select a from t union all select x from u limit 5) s",
+            false,
+        ),
+        ("(select count(b) a from t group by c) s", false),
+        ("(select random(1, a) a from t) s", false),
+        (
+            "(select random(1, a) a from t union all select x from u) s",
+            false,
+        ),
+    ] {
+        let sql = format!("select a from {from} where a > 7");
+        let filtered: Vec<bool> = scans_of(&sql).into_iter().map(|s| s.0).collect();
+        // A member that draws its values keeps the condition over all of them.
+        let want = match from.contains("random") && from.contains("union") {
+            true => vec![false, true],
+            false => vec![moves; filtered.len()],
+        };
+        assert_eq!(filtered, want, "{sql}");
+    }
+    // Each member finds its rows by its own index.
+    let sql = "select a from (select a, c from t union all select b, c from t) s where a = 7";
+    let p = root(sql, PlanSettings::default()).expect("plans");
+    let shown = format!("{p:?}");
+    assert!(
+        shown.contains("PkGet") && shown.contains("IndexScan"),
+        "{p:?}"
+    );
+    // A volatile condition is asked once for each row that is there.
+    let sql = "select a from (select a from t order by b) s where a > random(1, 5)";
+    assert!(!scans_of(sql)[0].0);
+}
+
+#[test]
+fn what_nobody_reads_of_a_subquery_is_not_computed() {
+    for (sql, want) in [
+        ("select a from (select * from t) s", vec![vec![0]]),
+        ("select a from (select a, b || c from t) s", vec![vec![0]]),
+        (
+            "select count(*) from (select * from t union all select x, x, y from u) s",
+            vec![vec![0], vec![0]],
+        ),
+        (
+            "select b from (select a, b, c from t union all select x, x + 1, y from u) s",
+            vec![vec![1], vec![0]],
+        ),
+        // Two rows that differ in one column only are two.
+        (
+            "select b from (select b, c from t union select x, y from u) s",
+            vec![vec![1, 2], vec![0, 1]],
+        ),
+        (
+            "select b from (select b, sum(a) from t group by b) s",
+            vec![vec![1]],
+        ),
+        // A function that has an effect has it.
+        (
+            "select a from (select a, random(1, b) from t) s",
+            vec![vec![0, 1]],
+        ),
+    ] {
+        let got: Vec<_> = scans_of(sql).into_iter().map(|s| s.1).collect();
+        assert_eq!(got, want, "{sql}");
+    }
+}

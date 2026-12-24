@@ -1,5 +1,5 @@
 delete from u using generate_series(1, 2) g where x = g returning x: DELETE ... USING is not supported
-select a from r union select '{42}' union select array[1.5::int4] order by 1: UNION, INTERSECT and EXCEPT is not supported
+select * from (select a, random() < 2 r from t union all select x, true from u) s where r and a < 3: a volatile function outside a session is not supported yet
 select a from t where exists (select 1 from jsonb_each_text(jsonb_build_object('x', b)) x where x.value = '20') order by a: this correlated subquery is not supported
 select a from t where exists (select 1 from u where x = a) or b = 30: this subquery in the executor is not supported
 select a, (select sum(x::int4) from jsonb_array_elements_text(jsonb_build_array(a, b)) x) from t where a < 7 order by 1: this subquery in the executor is not supported
@@ -17,3 +17,4 @@ select k, a[1] in (select x from u) from r order by k: this subquery in the exec
 select name, utc_offset, is_dst from pg_timezone_names() where name in ('UTC', 'Asia/Kolkata', 'Asia/Tokyo', 'Etc/GMT+5') order by name: ZoneNames by reference is not supported yet
 select v from jsonb_array_elements('[5, 6]') with ordinality v: whole-row references is not supported
 select v from jsonb_each('{"a": 1}') v: whole-row references is not supported
+select x from u where exists (select 1 from t where t.a = u.x union select 1 where false): this correlated subquery is not supported

@@ -46,11 +46,6 @@ feature = "TABLESAMPLE"
 reason = "outside the M3 subset; no requirement row asks for it"
 
 [[refused]]
-feature = "UNION, INTERSECT and EXCEPT"
-reason = "FR-Q1 (v1), after the M3 subset: needs an append operator in the executor"
-masks = ["0A000", "42703"]
-
-[[refused]]
 feature = "WITH"
 reason = "FR-Q2 (v1), after the M3 subset"
 masks = ["0A000", "42601:cycle ", "42601:search ", "42601:with a SEARCH", "42701:cycle ",

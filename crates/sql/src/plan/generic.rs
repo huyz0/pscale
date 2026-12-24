@@ -388,6 +388,7 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
             opt(offset, f);
             each_expr(input, f);
         }
+        P::Append { inputs, .. } => inputs.iter_mut().for_each(|i| each_expr(i, f)),
         P::HashJoin {
             left,
             right,

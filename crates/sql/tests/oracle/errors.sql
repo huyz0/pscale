@@ -1001,3 +1001,115 @@ insert into w (a, b) values (1, 'x'), (nope)
 insert into w (a) values (1, nope)
 --# describe
 insert into w values (1, 'x'), (default, default), (2, 'z')
+--# error
+select a from t union select b from t
+--# error
+select b from t union select a from t
+--# error
+select a, b from t union select x from u
+--# error
+select a from t intersect select x, y from u
+--# error
+select a from t except all select x, y from u
+--# error
+select a from t union select from u
+--# error
+select from t union select a from u
+--# error
+select a from t union select x from u order by b
+--# error
+select a from t union select x from u order by x
+--# error
+select a from t union select x from u order by a + 1
+--# error
+select a from t union select x from u order by upper(a)
+--# error
+select a from t union select x from u order by -a
+--# error
+select a from t union select x from u order by a, a + 1
+--# error
+select a from t union select x from u order by t.a
+--# error
+select a from t union select x from u order by 2
+--# error
+select a from t union select x from u order by nope
+--# error
+select a, a from t union select x, x from u order by a
+--# error
+select a from t union select x from u order by count(*)
+--# error
+select a from t union select x from u for update
+--# error
+select a from t for update union select x from u
+--# error
+(select a from t for update) union select x from u
+--# error
+select a from t union (select x from u for share)
+--# error
+(select a from t for no key update) except select x from u
+--# error
+select a from t intersect (select x from u for key share)
+--# error
+select a from t union select 'x'
+--# error
+select 'x' union select a from t
+--# error
+select 1 union select 'abc' union select 2
+--# error
+select a from t union select nope from u
+--# error
+select nope from t union select x from u
+--# error
+select a from t union select x from nope
+--# error
+select a from t union select x from u limit a
+--# error
+select a from t union select x from u limit x
+--# error
+select d from t union select a from t
+--# error
+select true union select 1.5
+--# error
+select '{}'::json union select '{}'::json
+--# error
+select 1, '{}'::json union select 1, '{}'::json
+--# error
+select '{}'::json intersect select '{}'::json
+--# error
+select '{}'::json except all select null
+--# error
+select * from t union select * from u
+--# error
+select t.* from t union select x, y, z from u
+--# error
+select a from t, (select t.a union select 1) s
+--# error
+select a from t where a in (select x, y from u union select 1, 'b')
+--# error
+select a from t where a = (select x, y from u union select 1, 'b')
+--# error
+select a from t union select sum(x) from u where sum(x) > 1
+--# error
+select a, c from t union select b, c from t
+--# error
+insert into w (a) select 1, 2 union select 3, 4
+--# error
+insert into w (a, b, c) select 1, 'a' union select 3, 'b'
+--# error
+insert into w (a) select b from t union select y from u
+--# error
+insert into w (a) select b || 'x' from t union select y from u
+--# error
+insert into w (a) select 'x' union select 'y'
+--# error
+select array[1] union select 1
+--# error
+select a from t union select * from u
+--# error
+select z from (select 1 a union select 2) s
+--# error
+select a from t union select max(x), 1 from u
+--# error
+select a from t union select x into nope from u
+--# error
+select * from (select a into nope from t union select x from u) s

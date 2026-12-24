@@ -25,7 +25,7 @@ is a node's `Service`, `Session` one client's.
 ## Where it differs from Postgres 17
 
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (`WITH`,
-`UNION`, `UPDATE ... FROM`, `FOR UPDATE`, `EXPLAIN`, `COPY`, SQL cursors and `PREPARE`, `serial`,
+`UPDATE ... FROM`, `FOR UPDATE`, `EXPLAIN`, `COPY`, SQL cursors and `PREPARE`, `serial`,
 `CHECK`, temporary tables and others), `DROP INDEX` of an index that keeps an order, schemas but `public`, two-phase commit, settings that would
 have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8.
 
@@ -36,7 +36,8 @@ Answered otherwise:
   `now()` says in a block that has only begun.
 - A numeric has at most 38 digits.
 - Constants that fail (`1/0`) fail when the query runs: in a `CASE` branch that a parameter rules
-  out Postgres drops them first, and before an `OR true` it raises them.
+  out Postgres drops them first, and before an `OR true` it raises them. In a column of a `UNION ALL`
+  that nobody reads they do not fail.
 - A function in `FROM` gives its rows as they are read, where Postgres computes them all first: rows
   may come before its error, and an error that a `LIMIT` stops short of does not.
 - `CREATE TABLE` of a name that a concurrent transaction takes fails with `42P07`, not `23505`.

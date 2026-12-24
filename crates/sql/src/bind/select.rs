@@ -2,7 +2,7 @@
 //! `DISTINCT`, `LIMIT`, and `VALUES`.
 
 use pg_query::protobuf::node::Node as N;
-use pg_query::protobuf::{LimitOption, Node, SelectStmt, SetOperation};
+use pg_query::protobuf::{LimitOption, Node, SelectStmt};
 
 use super::{Binder, Clause, OutputColumn, inner, location};
 use crate::error::{SqlError, SqlResult, SqlState};
@@ -18,22 +18,15 @@ impl Binder<'_> {
         s: &SelectStmt,
         inserted: bool,
     ) -> SqlResult<(Rel, Vec<OutputColumn>)> {
-        if self.scopes.is_empty() {
+        let nested = !self.scopes.is_empty();
+        if !nested {
             self.scopes.push(super::Scope::default());
         }
         if s.with_clause.is_some() {
             return Err(SqlError::unsupported("WITH"));
         }
-        if s.op != SetOperation::SetopNone as i32 && s.op != 0 {
-            // transformSetOperationTree analyses each leg as its own query first, so a leg's
-            // own errors are Postgres's; the set operation is refused after.
-            for leg in [s.larg.as_deref(), s.rarg.as_deref()].into_iter().flatten() {
-                self.scopes.push(super::Scope::default());
-                let bound = self.select_stmt(leg, false);
-                self.scopes.pop();
-                bound?;
-            }
-            return Err(SqlError::unsupported("UNION, INTERSECT and EXCEPT"));
+        if super::setops::is_set_operation(s) {
+            return self.set_operation(s, nested);
         }
         if s.into_clause.is_some() {
             return Err(SqlError::unsupported("SELECT INTO"));
@@ -126,6 +119,11 @@ impl Binder<'_> {
         let limit = self.limit_arg(s.limit_count.as_deref(), "LIMIT")?;
         self.clause = Clause::Other;
 
+        let at = |t: &super::target::Target| match t.source.map(|i| inner(&s.target_list[i])) {
+            Some(Some(N::ResTarget(r))) => r.val.as_deref().map_or(r.location, location),
+            _ => -1,
+        };
+        self.written = targets.iter().filter(|t| !t.junk).map(at).collect();
         // Unknown-typed outputs resolve to text (resolveTargetListUnknowns).
         self.bare.clear();
         for (i, t) in targets.iter_mut().enumerate() {
@@ -255,17 +253,11 @@ impl Binder<'_> {
 
     /// `transformLockingClause`'s name check, then the refusal once analysis ends.
     fn locking_clause(&mut self, list: &[Node]) -> SqlResult<()> {
-        use pg_query::protobuf::LockClauseStrength as S;
         for n in list {
             let Some(N::LockingClause(l)) = inner(n) else {
                 continue;
             };
-            let what = match S::try_from(l.strength) {
-                Ok(S::LcsForkeyshare) => "FOR KEY SHARE",
-                Ok(S::LcsForshare) => "FOR SHARE",
-                Ok(S::LcsFornokeyupdate) => "FOR NO KEY UPDATE",
-                _ => "FOR UPDATE",
-            };
+            let what = lock_name(l.strength);
             for r in &l.locked_rels {
                 let Some(N::RangeVar(rv)) = inner(r) else {
                     continue;
@@ -289,5 +281,16 @@ impl Binder<'_> {
             self.refuse_later("FOR UPDATE and FOR SHARE");
         }
         Ok(())
+    }
+}
+
+/// `LCS_asString`.
+pub(super) fn lock_name(strength: i32) -> &'static str {
+    use pg_query::protobuf::LockClauseStrength as S;
+    match S::try_from(strength) {
+        Ok(S::LcsForkeyshare) => "FOR KEY SHARE",
+        Ok(S::LcsForshare) => "FOR SHARE",
+        Ok(S::LcsFornokeyupdate) => "FOR NO KEY UPDATE",
+        _ => "FOR UPDATE",
     }
 }

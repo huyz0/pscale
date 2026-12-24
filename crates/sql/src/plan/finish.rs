@@ -162,6 +162,10 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             fold_opt(limit, &[], folding)?;
             fold_opt(offset, &[], folding)
         }
+        P::Append { inputs, .. } => {
+            let mut each = inputs.iter_mut();
+            each.try_for_each(|i| finish_in(i, gated, folding))
+        }
         P::NestedLoopJoin {
             left,
             right,

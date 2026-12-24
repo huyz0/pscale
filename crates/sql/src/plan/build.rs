@@ -175,6 +175,22 @@ impl Builder {
                 right,
                 on,
             } => self.join(*kind, left, right, on.as_ref())?,
+            Rel::Append { inputs, cols, .. } => {
+                let build = |i: &Rel| {
+                    let ids: Vec<ColId> = i.output().iter().map(|(id, _)| *id).collect();
+                    super::reorder(self.rel(i)?, &ids)
+                };
+                Built {
+                    plan: P::Append {
+                        inputs: inputs.iter().map(build).collect::<SqlResult<_>>()?,
+                        schema: cols
+                            .iter()
+                            .map(|(id, t)| Ok(Field::new(name(*id), ty(*t)?, true)))
+                            .collect::<SqlResult<_>>()?,
+                    },
+                    layout: cols.iter().map(|(id, _)| *id).collect(),
+                }
+            }
             // `HAVING` alone makes one group, whatever the input holds:
             // Postgres does not read it (`is_degenerate_grouping`).
             Rel::Aggregate { groups, aggs, .. } if groups.is_empty() && aggs.is_empty() => self
