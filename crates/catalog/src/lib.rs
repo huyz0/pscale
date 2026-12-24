@@ -15,6 +15,7 @@ mod define;
 mod directory;
 pub mod entry;
 mod error;
+mod index;
 pub mod key;
 mod names;
 mod remove;

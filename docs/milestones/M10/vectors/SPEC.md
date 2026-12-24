@@ -17,7 +17,7 @@ FR-I4, FR-I7, FR-E3, FR-I6 (the index's way into SQL), NFR-C4, NFR-L7, NFR-E1, O
 - **The index:** `CREATE INDEX ... USING hnsw | ivfflat (v opclass)`, `CONCURRENTLY` or not, with pgvector's `WITH` parameters checked and kept, and its rules: `hnsw` has no default
   class, `ivfflat` has `vector_l2_ops`; at most 2,000 dimensions, and a column that says how many. A new system table beside `INDEXES` holds method, class and parameters, so databases made
   before open as they did. The statement writes catalog rows and no entries, and returns; the service builds after the commit (OQ-78), and until then queries scan. `DROP INDEX`
-  drops these and the ordered ones, `DROP TABLE` the table's. A null vector is not in the index, for cosine a zero vector neither, as in pgvector.
+  drops these, `DROP TABLE` the table's. A null vector is not in the index, for cosine a zero vector neither, as in pgvector.
 - **Its state:** `pscale_index_status(name)`. In the set: `ready`, `behind`, or `building`. Handed over and not in the set: `full` if the set has no room, else `building`. A build whose last try failed and that waits for the next is
   `failed`. A set without room is seen before a build begins, which writes nothing, and looked at again only once the set has shrunk. `pg_index` comes with the system catalogs.
 - **What each bucket is to have** (OQ-82) is what its set has. The set's entry gains the table, the types of its columns up to the last indexed one, class and parameters, counted in its size; folds, seals and searches ask nothing else.
@@ -38,10 +38,11 @@ FR-I4, FR-I7, FR-E3, FR-I6 (the index's way into SQL), NFR-C4, NFR-L7, NFR-E1, O
 - **The service stops when asked:** an index catches up in pieces of at most 1 MiB, and own rows are laid over in such pieces, each followed by a look at the statement's stop. An index left half way goes back to its slot with what it
   took from the tap and has not applied, which still counts towards the tap's limit. A larger commit is applied in several calls at its timestamp, and nobody searches before the last. That needs a promise and a test in `lucene-mvcc`.
 - Not here: `halfvec`, `sparsevec`, `bit` distances, `binary_quantize`, partial and multi-column vector indexes, filters inside the index (FR-I4's second plan), an index for `<+>` (`hnsw` with `vector_l1_ops` is `0A000`),
-  `pg_type` and `pg_index` for clients that look `vector` up by name, indexes on tables of another group than the catalog's (`0A000`), `UPDATE ... ORDER BY`.
+  `pg_type` and `pg_index` for clients that look `vector` up by name, indexes on tables of another group than the catalog's (`0A000`), `DROP INDEX` of an ordered index (`0A000`: its predicate locks go to the table first, OQ-57), `UPDATE ... ORDER BY`.
 - Known differences from pgvector 0.8.0: the last bits of a distance, whose sums have 32 lanes, not 8, and where part of a sum is past the largest `real`, `-Infinity` or `Infinity` for its NaN; a call with nothing but unknown literals, such as
   `vector_dims('[1]')`, is `vector`'s, where pgvector's `halfvec` and `sparsevec` make it ambiguous (`42725`); the functions that only types and aggregates call (`vector_in`, `vector_out`, `vector_send`, `vector_accum`, `vector_avg`, `vector_combine`) are not there by name;
-  `CREATE EXTENSION vector` succeeds each time, with any `VERSION` and without a notice.
+  `CREATE EXTENSION vector` succeeds each time, with any `VERSION` and without a notice; the type is `vector` in a message about a missing class, also where
+  `search_path` lacks `public` and pgvector's says `public.vector`.
 
 ## Acceptance criteria
 
@@ -102,7 +103,7 @@ FR-I4, FR-I7, FR-E3, FR-I6 (the index's way into SQL), NFR-C4, NFR-L7, NFR-E1, O
 
 - M10.20: this spec, decision OQ-82.
 - M10.21: the type, its operators, functions and aggregates (AC-80, AC-82, AC-91).
-- M10.22: `CREATE INDEX ... USING`, `DROP INDEX`, the catalog's method, pgvector's files (AC-81, AC-83, AC-94).
-- M10.23: definitions in the set and from sessions, the service in the node, catching up in pieces (AC-84, AC-89).
+- M10.22: `CREATE INDEX ... USING`, `DROP INDEX`, the catalog's method, pgvector's files (AC-81, AC-83).
+- M10.23: definitions in the set and from sessions, the service in the node, catching up in pieces, `pscale_index_status` (AC-84, AC-89, AC-94).
 - M10.24: the plan node, own rows, the fallback (AC-85, AC-87, AC-88, AC-90).
 - M10.25: recall, measurements, mutation testing, `VERIFIED.md` (AC-86, AC-92, AC-93).

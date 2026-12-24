@@ -1,4 +1,4 @@
-//! The definitions: `CREATE TABLE`, `CREATE INDEX`, and what `DROP TABLE` shares with them.
+//! The definitions: `CREATE TABLE`, and what `CREATE INDEX` and the drops share with it.
 //!
 //! A definition is a transaction's ordinary writes: the relation's name is a unique row, so a
 //! second creator waits for the first; the table's row is its lock; and the version row's commit
@@ -11,9 +11,7 @@ use pscale_exec::scalar::Style;
 use pscale_exec::scalar::ops::output;
 use pscale_exec::types::Datum;
 use pscale_sql::types::{INT8, SqlType};
-use pscale_sql::utility::{
-    CreateIndex, CreateTable, KeyDef, TableName, is_system_column, key_type, on_system_column,
-};
+use pscale_sql::utility::{CreateTable, KeyDef, TableName, key_type};
 use pscale_sql::{ColumnDef, IndexDef, SqlError, SqlState};
 use pscale_store::Txn;
 use pscale_txn::{Insert, LockMode};
@@ -39,24 +37,31 @@ pub struct Notice {
 pub(crate) struct Relation {
     pub schema: String,
     pub id: u32,
-    /// Whether it is a table, not an index.
-    pub is_table: bool,
-    /// The group that the table is in; the anchor for an index.
+    /// Its table, which is itself if it is one.
+    pub table: u32,
+    /// The group that the table is in.
     pub group: u64,
+}
+
+impl Relation {
+    /// Whether it is a table, not an index.
+    pub fn is_table(&self) -> bool {
+        self.id == self.table
+    }
 }
 
 pub(crate) fn error(code: SqlState, message: String) -> Error {
     SqlError::new(code, message).into()
 }
 
-fn exists(name: &str) -> Error {
+pub(crate) fn exists(name: &str) -> Error {
     error(
         SqlState::DUPLICATE_TABLE,
         format!("relation \"{name}\" already exists"),
     )
 }
 
-fn skipped_existing(name: &str) -> Notice {
+pub(crate) fn skipped_existing(name: &str) -> Notice {
     Notice {
         code: "42P07",
         message: format!("relation \"{name}\" already exists, skipping"),
@@ -119,7 +124,7 @@ pub fn key_text(table: &TableRef, columns: &[usize], row: &[Datum], style: &Styl
 impl Database {
     /// Takes `name` for relation `id` of table `table`; false if another relation has it.
     /// Waits for a transaction that may be taking it, or giving it up.
-    async fn claim(
+    pub(crate) async fn claim(
         &self,
         txn: &Txn,
         schema: &str,
@@ -140,7 +145,7 @@ impl Database {
     }
 
     /// Finds a relation by name in the newest catalog and this transaction's own changes.
-    async fn find(
+    pub(crate) async fn find(
         &self,
         txn: &Txn,
         name: &TableName,
@@ -155,15 +160,12 @@ impl Database {
                     c.text()?;
                 }
                 let id = c.id()?;
-                let is_table = c.id()? == id;
+                let table = c.id()?;
                 return Ok(Some(Relation {
                     schema: schema.clone(),
                     id,
-                    is_table,
-                    group: match is_table {
-                        true => self.group_of(txn, id).await?,
-                        false => self.home(),
-                    },
+                    table,
+                    group: self.group_of(txn, table).await?,
                 }));
             }
         }
@@ -183,22 +185,53 @@ impl Database {
             let Some(found) = self.find(txn, name, path).await? else {
                 return Ok(None);
             };
-            if !found.is_table {
+            if !found.is_table() {
                 return Ok(Some(found));
             }
-            self.lock_table(txn, (found.id, found.group), mode).await?;
-            if self
-                .find(txn, name, path)
-                .await?
-                .is_some_and(|r| r.id == found.id)
+            if self.still(txn, name, path, &found, mode).await? {
+                return Ok(Some(found));
+            }
+        }
+    }
+
+    /// The same for an index and the lock of its table.
+    pub(crate) async fn find_index_and_lock(
+        &self,
+        txn: &Txn,
+        name: &TableName,
+        path: &[String],
+    ) -> Result<Option<Relation>, Error> {
+        loop {
+            let Some(found) = self.find(txn, name, path).await? else {
+                return Ok(None);
+            };
+            if found.is_table()
+                || self
+                    .still(txn, name, path, &found, LockMode::Update)
+                    .await?
             {
                 return Ok(Some(found));
             }
         }
     }
 
+    /// Locks the table of `found`: whether `name` still means the same once that is done.
+    async fn still(
+        &self,
+        txn: &Txn,
+        name: &TableName,
+        path: &[String],
+        found: &Relation,
+        mode: LockMode,
+    ) -> Result<bool, Error> {
+        self.lock_table(txn, (found.table, found.group), mode)
+            .await?;
+        let now = self.find(txn, name, path).await?;
+        Ok(now.is_some_and(|r| r.id == found.id))
+    }
+
     /// Takes the name given, or the first free one Postgres would make up.
-    async fn claim_index(
+    pub(crate) async fn claim_index(
         &self,
         txn: &Txn,
         schema: &str,
@@ -220,7 +253,7 @@ impl Database {
         unreachable!("a table has fewer indexes than there are numbers")
     }
 
-    fn put_index(
+    pub(crate) fn put_index(
         &self,
         txn: &Txn,
         table: u32,
@@ -350,83 +383,6 @@ impl Database {
     pub(crate) async fn table(&self, txn: &Txn, id: u32) -> Result<Table, Error> {
         let one = Snapshot::load(txn, self, At::Latest, Some(id), 0).await?;
         one.into_table(id).ok_or_else(corrupt)
-    }
-
-    /// `CREATE INDEX`: once no transaction that wrote the table is open, gives every newest row
-    /// an entry. `style` prints a date in an error.
-    pub async fn create_index(
-        &self,
-        txn: &Txn,
-        c: &CreateIndex,
-        path: &[String],
-        style: &Style,
-    ) -> Result<Option<Notice>, Error> {
-        let found = self
-            .find_and_lock(txn, &c.table, path, LockMode::NoKeyUpdate)
-            .await?;
-        let Some(found) = found else {
-            return Err(undefined("relation", &c.table));
-        };
-        if !found.is_table {
-            return Err(SqlError::new(
-                SqlState::WRONG_OBJECT_TYPE,
-                format!("cannot open relation \"{}\"", c.table.name),
-            )
-            .with_detail("This operation is not supported for indexes.")
-            .into());
-        }
-        let table = self.table(txn, found.id).await?;
-        let names: Vec<&str> = c.columns.iter().map(|n| &**n).collect();
-        let columns: Vec<Option<usize>> = names
-            .iter()
-            .map(|n| {
-                let visible = |d: &ColumnDef| !d.is_hidden() && *d.name == **n;
-                let at = table.def.columns.iter().position(visible);
-                if at.is_none() && !is_system_column(n) {
-                    return Err(error(
-                        SqlState::UNDEFINED_COLUMN,
-                        format!("column \"{n}\" does not exist"),
-                    ));
-                }
-                Ok(at)
-            })
-            .collect::<Result<_, _>>()?;
-        let columns: Option<Vec<usize>> = columns.into_iter().collect();
-        let columns = columns.ok_or_else(on_system_column)?;
-        for c in &columns {
-            key_type(table.def.columns[*c].ty.oid)?;
-        }
-        let id = self.take_id()?;
-        let given = c.name.as_deref();
-        if let Some(n) = given
-            && !self.claim(txn, &found.schema, n, id, found.id).await?
-        {
-            if c.if_not_exists {
-                return Ok(Some(skipped_existing(n)));
-            }
-            return Err(exists(n));
-        }
-        let name = match given {
-            Some(n) => n.to_string(),
-            None => {
-                let made_up = (&*table.def.name, &names[..], "idx");
-                let n = self
-                    .claim_index(txn, &found.schema, None, made_up, (id, found.id))
-                    .await?;
-                n.ok_or_else(corrupt)?
-            }
-        };
-        let index = IndexDef {
-            id,
-            name,
-            columns,
-            unique: c.unique,
-        };
-        self.build(txn, &table, &index, style).await?;
-        self.put_index(txn, found.id, &index, false)?;
-        self.fence(txn, (found.id, found.group)).await?;
-        self.bump(txn)?;
-        Ok(None)
     }
 }
 

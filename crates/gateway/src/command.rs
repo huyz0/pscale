@@ -153,6 +153,9 @@ impl Session {
             }
             Utility::CreateIndex(c) => {
                 self.check_writable(tag)?;
+                if c.concurrently {
+                    self.alone("CREATE INDEX CONCURRENTLY")?;
+                }
                 let txn = self.define()?;
                 let d = self.gucs.get();
                 let path = &d.bind.search_path;
@@ -161,12 +164,18 @@ impl Session {
                 self.block.catalog.changed();
                 self.tell(notice, notices);
             }
-            Utility::DropTable(d) => {
+            Utility::DropTable(d) | Utility::DropIndex(d) => {
                 self.check_writable(tag)?;
                 let txn = self.define()?;
                 let path = &self.gucs.get().bind.search_path;
                 let mut all = Vec::new();
-                let dropped = Box::pin(self.db.data.drop_table(&txn, d, path, &mut all));
+                let db = &self.db.data;
+                let dropped = Box::pin(async {
+                    match u {
+                        Utility::DropIndex(_) => db.drop_index(&txn, d, path, &mut all).await,
+                        _ => db.drop_table(&txn, d, path, &mut all).await,
+                    }
+                });
                 let done = self.stop.unless(pin!(dropped)).await;
                 self.tell(all, notices);
                 done?;

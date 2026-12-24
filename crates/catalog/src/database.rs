@@ -12,7 +12,9 @@ use pscale_txn::{BeginOptions, Isolation, LockMode, SPREAD, TxnError, View};
 
 use crate::Error;
 use crate::snapshot::Snapshot;
-use crate::stored::{At, Cursor, FIRST_ID, FORMAT, INDEXES, PLACES, TABLES, VERSION, id_datum};
+use crate::stored::{
+    At, Cursor, FIRST_ID, FORMAT, INDEXES, PLACES, SEARCHES, TABLES, VERSION, id_datum,
+};
 
 /// The groups that the tables of a database that is spread may lie in.
 #[derive(Clone, Debug, Default)]
@@ -92,10 +94,12 @@ impl Database {
                 last = last.max(c.id_or_null()?.unwrap_or(0));
             }
         }
-        for row in INDEXES.all(&txn, id, At::Latest, None).await?.iter() {
-            let mut c = Cursor::new(row);
-            c.id()?;
-            last = last.max(c.id()?);
+        for kind in [INDEXES, SEARCHES] {
+            for row in kind.all(&txn, id, At::Latest, None).await?.iter() {
+                let mut c = Cursor::new(row);
+                c.id()?;
+                last = last.max(c.id()?);
+            }
         }
         let next = last.checked_add(1).ok_or_else(no_more_ids)?;
         db.next_id.store(next, Ordering::Relaxed);
@@ -329,6 +333,20 @@ impl Database {
     }
 }
 
+/// The search indexes of `s` that nobody has committed.
+async fn own_searches(db: &Database, txn: &Txn, s: &Snapshot) -> Result<BTreeSet<u32>, Error> {
+    let mut own = BTreeSet::new();
+    for t in s.tables() {
+        for i in &t.searches {
+            let key = SEARCHES.key(db.id, &[id_datum(t.def.id), id_datum(i.id)])?;
+            if txn.newest_version(&key).await?.as_u64() == 0 {
+                own.insert(i.id);
+            }
+        }
+    }
+    Ok(own)
+}
+
 /// The catalog as one transaction sees it, statement by statement.
 #[derive(Default)]
 pub struct TxnCatalog {
@@ -412,7 +430,13 @@ impl TxnCatalog {
                 s.map(Arc::new)
             } else {
                 let v = private_version();
-                let s = Arc::new(Box::pin(Snapshot::load(txn, db, At::View(view), None, v)).await?);
+                let s = Box::pin(Snapshot::load(txn, db, At::View(view), None, v)).await?;
+                // Its own search indexes are nowhere yet: they are made after the commit.
+                let own = own_searches(db, txn, &s).await?;
+                let s = Arc::new(match own.is_empty() {
+                    true => s,
+                    false => s.hiding(v, |_, i| own.contains(&i)),
+                });
                 self.private = Some((basis, Arc::clone(&s)));
                 return Ok(s);
             };
@@ -426,6 +450,13 @@ impl TxnCatalog {
             for t in loaded.tables() {
                 for i in &t.indexes {
                     let key = INDEXES.key(db.id, &[id_datum(t.def.id), id_datum(i.id)])?;
+                    let made = txn.newest_version(&key).await?.as_u64();
+                    if made != 0 && made <= snapshot {
+                        shown.insert((t.def.id, i.id));
+                    }
+                }
+                for i in &t.searches {
+                    let key = SEARCHES.key(db.id, &[id_datum(t.def.id), id_datum(i.id)])?;
                     let made = txn.newest_version(&key).await?.as_u64();
                     if made != 0 && made <= snapshot {
                         shown.insert((t.def.id, i.id));

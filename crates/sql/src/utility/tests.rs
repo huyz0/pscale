@@ -189,14 +189,16 @@ fn an_index_and_a_drop() {
             },
             unique: true,
             if_not_exists: true,
+            concurrently: false,
             columns: vec!["b".into(), "a".into()],
+            using: None,
         }))
     );
     let Utility::DropTable(d) = ok("drop table if exists a, s.b cascade") else {
         panic!()
     };
     assert!(d.if_exists && d.cascade);
-    let names: Vec<_> = d.tables.iter().map(TableName::to_string).collect();
+    let names: Vec<_> = d.names.iter().map(TableName::to_string).collect();
     assert_eq!(names, ["a", "s.b"]);
 }
 
@@ -307,10 +309,9 @@ fn what_is_not_supported_says_so() {
         "create index i on t ((a + 1))",
         "create index i on t (a collate \"C\")",
         "create index i on t (a text_ops)",
-        "create index i on t using hash (a)",
         "create index i on t (a) with (fillfactor = 70)",
         "create unique index i on t (a) nulls not distinct",
-        "drop index i",
+        "drop index concurrently i",
         "drop view v",
         "create database d template x",
     ] {
@@ -416,4 +417,35 @@ fn a_default_is_read_under_the_sessions_date_style_and_time() {
         mdy,
         ["'2020-01-02'", "'2000-01-02 00:00:00'", "'2000-01-03'"]
     );
+}
+
+#[test]
+fn a_search_index_and_its_drop() {
+    let Utility::CreateIndex(c) = ok(
+        "create index concurrently on t using hnsw (v public.vector_ip_ops desc) with (m = 8, x.y = on)",
+    ) else {
+        panic!()
+    };
+    assert!(c.concurrently && !c.unique && c.name.is_none());
+    let using = c.using.unwrap();
+    assert_eq!(using.method, "hnsw");
+    assert_eq!(using.class, ["public", "vector_ip_ops"]);
+    assert_eq!(using.order, Some("ASC/DESC"));
+    let given = [("", "m", "8"), ("x", "y", "on")];
+    let given = given.map(|(a, b, c)| (a.into(), b.into(), c.into()));
+    assert_eq!(using.options, given);
+    let Utility::DropIndex(d) = ok("drop index a, s.b") else {
+        panic!()
+    };
+    assert!(!d.if_exists && !d.cascade && d.names.len() == 2);
+    assert_eq!(ok("drop index a").tag(), "DROP INDEX");
+    for sql in [
+        "create index on t using hnsw (v vector_l2_ops) where v is not null",
+        "create index on t using hnsw ((v + v) vector_l2_ops)",
+        "create index on t using hnsw (v collate \"C\" vector_l2_ops)",
+        "create index on t using hnsw (v vector_l2_ops (m = 1))",
+        "create index on t using hnsw (v vector_l2_ops) include (n)",
+    ] {
+        assert_eq!(err(sql).0, "0A000", "{sql}");
+    }
 }

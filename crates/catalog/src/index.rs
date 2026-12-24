@@ -1,0 +1,164 @@
+//! `CREATE INDEX`. An ordered index gets its entries here, in the statement; a search index gets
+//! a row in the catalog, and is built after the commit by the service that keeps them.
+
+use pscale_exec::scalar::Style;
+use pscale_sql::search::{SearchIndex, check_build};
+use pscale_sql::utility::{CreateIndex, is_system_column, key_type, on_system_column};
+use pscale_sql::{ColumnDef, IndexDef, SqlError, SqlState};
+use pscale_store::Txn;
+use pscale_txn::LockMode;
+
+use crate::define::{Notice, Relation, error, exists, skipped_existing, undefined};
+use crate::snapshot::Table;
+use crate::stored::{SEARCHES, corrupt, id_datum, ordinals, text};
+use crate::{Database, Error};
+
+/// The columns that an index names, by ordinal.
+fn columns_of(table: &Table, names: &[&str]) -> Result<Vec<usize>, Error> {
+    let mut system = false;
+    let mut out = Vec::with_capacity(names.len());
+    for name in names {
+        let visible = |d: &ColumnDef| !d.is_hidden() && *d.name == **name;
+        match table.def.columns.iter().position(visible) {
+            Some(at) => out.push(at),
+            None if is_system_column(name) => system = true,
+            None => {
+                return Err(error(
+                    SqlState::UNDEFINED_COLUMN,
+                    format!("column \"{name}\" does not exist"),
+                ));
+            }
+        }
+    }
+    if system {
+        return Err(on_system_column().into());
+    }
+    Ok(out)
+}
+
+impl Database {
+    /// `CREATE INDEX`: once no transaction that wrote the table is open, gives every newest row
+    /// an entry. `style` prints a date in an error.
+    pub async fn create_index(
+        &self,
+        txn: &Txn,
+        c: &CreateIndex,
+        path: &[String],
+        style: &Style,
+    ) -> Result<Option<Notice>, Error> {
+        // Nothing has to be written for a search index before its commit, so writers go on.
+        let mode = match c.using {
+            Some(_) => LockMode::Share,
+            None => LockMode::NoKeyUpdate,
+        };
+        let found = self.find_and_lock(txn, &c.table, path, mode).await?;
+        let Some(found) = found else {
+            return Err(undefined("relation", &c.table));
+        };
+        if !found.is_table() {
+            return Err(SqlError::new(
+                SqlState::WRONG_OBJECT_TYPE,
+                format!("cannot open relation \"{}\"", c.table.name),
+            )
+            .with_detail("This operation is not supported for indexes.")
+            .into());
+        }
+        let table = self.table(txn, found.id).await?;
+        let names: Vec<&str> = c.columns.iter().map(|n| &**n).collect();
+        if c.using.is_some() {
+            return self
+                .create_search(txn, c, path, (&found, &table, &names))
+                .await;
+        }
+        let columns = columns_of(&table, &names)?;
+        for c in &columns {
+            key_type(table.def.columns[*c].ty.oid)?;
+        }
+        let (id, name) = match self.name_index(txn, c, (&found, &table, &names)).await? {
+            Ok(made) => made,
+            Err(notice) => return Ok(Some(notice)),
+        };
+        let index = IndexDef {
+            id,
+            name,
+            columns,
+            unique: c.unique,
+        };
+        self.build(txn, &table, &index, style).await?;
+        self.put_index(txn, found.id, &index, false)?;
+        self.fence(txn, (found.id, found.group)).await?;
+        self.bump(txn)?;
+        Ok(None)
+    }
+
+    /// An id for a new index and its name, or that there is one of that name.
+    async fn name_index(
+        &self,
+        txn: &Txn,
+        c: &CreateIndex,
+        (found, table, names): (&Relation, &Table, &[&str]),
+    ) -> Result<Result<(u32, String), Notice>, Error> {
+        let id = self.take_id()?;
+        let (schema, ids) = (&*found.schema, (id, found.id));
+        let given = c.name.as_deref();
+        let made_up = (&*table.def.name, names, "idx");
+        let taken = self.claim_index(txn, schema, given, made_up, ids).await?;
+        match (taken, given) {
+            (Some(name), _) => Ok(Ok((id, name))),
+            (None, Some(n)) if c.if_not_exists => Ok(Err(skipped_existing(n))),
+            (None, Some(n)) => Err(exists(n)),
+            (None, None) => Err(corrupt()),
+        }
+    }
+
+    /// A search index of a table that is locked. The checks come in pgvector's order.
+    async fn create_search(
+        &self,
+        txn: &Txn,
+        c: &CreateIndex,
+        path: &[String],
+        (found, table, names): (&Relation, &Table, &[&str]),
+    ) -> Result<Option<Notice>, Error> {
+        let using = c.using.as_deref().ok_or_else(corrupt)?;
+        let (method, options) = using.read(c.unique, names.len())?;
+        let columns = columns_of(table, names)?;
+        let ty = table.def.columns[columns[0]].ty;
+        let metric = using.metric(method, ty.oid, path)?;
+        let (id, name) = match self.name_index(txn, c, (found, table, names)).await? {
+            Ok(made) => made,
+            Err(notice) => return Ok(Some(notice)),
+        };
+        check_build((method, metric), ty, &options)?;
+        if found.group != self.home() {
+            let e = "a search index on a table outside its database's anchor group";
+            return Err(SqlError::unsupported(e).into());
+        }
+        let index = SearchIndex {
+            id,
+            name,
+            method,
+            metric,
+            columns,
+            options,
+        };
+        self.put_search(txn, found.id, &index)?;
+        self.bump(txn)?;
+        Ok(None)
+    }
+
+    fn put_search(&self, txn: &Txn, table: u32, index: &SearchIndex) -> Result<(), Error> {
+        SEARCHES.put(
+            txn,
+            self.id(),
+            &[
+                id_datum(table),
+                id_datum(index.id),
+                text(&index.name),
+                text(index.method.name()),
+                text(index.metric.class()),
+                ordinals(&index.columns),
+                text(&index.options.text()),
+            ],
+        )
+    }
+}

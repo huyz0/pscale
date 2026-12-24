@@ -40,7 +40,7 @@ fn record() {
         }
         // An extension's types have other OIDs in every database: the scripts name pscale's.
         let mut oids = Vec::new();
-        if name == "vectors" {
+        if matches!(&*name, "indexes" | "vectors") {
             let mut o = client::Client::login(&addr, &[("database", "o")]).unwrap();
             let made = o.query("create extension vector");
             assert!(!made.iter().any(|l| l.starts_with("error")), "{made:?}");

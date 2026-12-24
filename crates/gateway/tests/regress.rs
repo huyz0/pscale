@@ -47,11 +47,26 @@ fn record() {
         for (sql, a) in run(&mut c, &setup(&text)) {
             assert!(!is_error(&a), "{sql}: {a:?}");
         }
+        // The type's OID there, for that it has in every database here.
+        let mut oid = String::new();
+        // pgvector's need the extension.
+        if name.starts_with("pgvector_") {
+            assert!(!is_error(&c.query("create extension vector")));
+            let a = c.query("select 'vector'::regtype::oid");
+            let row = a.iter().find_map(|l| l.strip_prefix("row "));
+            oid = format!(":{}:", row.expect("an OID").trim());
+        }
         let mut out = String::new();
         for (i, (sql, answer)) in run(&mut c, &text).iter().enumerate() {
             let first = sql.lines().next().unwrap_or_default();
             let _ = writeln!(out, "> {i} {first}");
-            answer.iter().for_each(|l| out += &format!("{l}\n"));
+            for l in answer {
+                let l = match l.starts_with("columns ") && !oid.is_empty() {
+                    true => l.replace(&oid, ":9000:"),
+                    false => l.clone(),
+                };
+                out += &format!("{l}\n");
+            }
         }
         std::fs::write(dir().join(format!("out/{name}.out")), out).unwrap();
     }

@@ -1,0 +1,538 @@
+> create table t (id int primary key, v vector(3), w vector, n int, big vector(2001), most vector(2000), u int unique)
+done CREATE TABLE
+ready I
+> create index on t using foo (v)
+error | S ERROR | C 42704 | M access method "foo" does not exist
+ready I
+> create index on t using "HNSW" (v vector_l2_ops)
+error | S ERROR | C 42704 | M access method "HNSW" does not exist
+ready I
+> create index on nope using foo (v)
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> create index on t_pkey using hnsw (v)
+error | S ERROR | C 42809 | M cannot open relation "t_pkey" | D This operation is not supported for indexes.
+ready I
+> create index on t using hnsw (v)
+error | S ERROR | C 42704 | M data type vector has no default operator class for access method "hnsw" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create index on t using hnsw (n)
+error | S ERROR | C 42704 | M data type integer has no default operator class for access method "hnsw" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create index on t using ivfflat (n)
+error | S ERROR | C 42704 | M data type integer has no default operator class for access method "ivfflat" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create index on t using hnsw (v vector_l2_ops)
+done CREATE INDEX
+ready I
+> create index on t using hnsw (v vector_l2_ops)
+done CREATE INDEX
+ready I
+> create index on t using hnsw (v vector_l2_ops, v vector_ip_ops)
+error | S ERROR | C 0A000 | M access method "hnsw" does not support multicolumn indexes
+ready I
+> create unique index on t using hnsw (v vector_l2_ops)
+error | S ERROR | C 0A000 | M access method "hnsw" does not support unique indexes
+ready I
+> create unique index on t using hnsw (v, v)
+error | S ERROR | C 0A000 | M access method "hnsw" does not support unique indexes
+ready I
+> create unique index on t using hnsw (nope)
+error | S ERROR | C 0A000 | M access method "hnsw" does not support unique indexes
+ready I
+> create index on t using hnsw (v nosuch)
+error | S ERROR | C 42704 | M operator class "nosuch" does not exist for access method "hnsw"
+ready I
+> create index on t using hnsw (v x.nosuch)
+error | S ERROR | C 3F000 | M schema "x" does not exist
+ready I
+> create index on t using hnsw (v x.vector_l2_ops)
+error | S ERROR | C 3F000 | M schema "x" does not exist
+ready I
+> create index on t using hnsw (v pg_catalog.vector_l2_ops)
+error | S ERROR | C 42704 | M operator class "pg_catalog.vector_l2_ops" does not exist for access method "hnsw"
+ready I
+> create index on t using hnsw (v public.vector_l2_ops)
+done CREATE INDEX
+ready I
+> create index on t using hnsw (n vector_l2_ops)
+error | S ERROR | C 42804 | M operator class "vector_l2_ops" does not accept data type integer
+ready I
+> create index on t using hnsw (n public.vector_l2_ops)
+error | S ERROR | C 42804 | M operator class "public.vector_l2_ops" does not accept data type integer
+ready I
+> create index on t using ivfflat (v vector_l1_ops)
+error | S ERROR | C 42704 | M operator class "vector_l1_ops" does not exist for access method "ivfflat"
+ready I
+> create index on t using ivfflat (v vector_ops)
+error | S ERROR | C 42704 | M operator class "vector_ops" does not exist for access method "ivfflat"
+ready I
+> create index on t using hnsw (v vector_l2_ops desc)
+error | S ERROR | C 0A000 | M access method "hnsw" does not support ASC/DESC options
+ready I
+> create index on t using hnsw (v vector_l2_ops asc)
+error | S ERROR | C 0A000 | M access method "hnsw" does not support ASC/DESC options
+ready I
+> create index on t using hnsw (v vector_l2_ops nulls first)
+error | S ERROR | C 0A000 | M access method "hnsw" does not support NULLS FIRST/LAST options
+ready I
+> create index on t using hnsw (v vector_l2_ops nulls last)
+error | S ERROR | C 0A000 | M access method "hnsw" does not support NULLS FIRST/LAST options
+ready I
+> create index on t using hnsw (v vector_l2_ops asc nulls last)
+error | S ERROR | C 0A000 | M access method "hnsw" does not support ASC/DESC options
+ready I
+> create index on t using hnsw (v desc)
+error | S ERROR | C 42704 | M data type vector has no default operator class for access method "hnsw" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create index on t using hnsw (w vector_l2_ops)
+error | S ERROR | C 22023 | M column does not have dimensions
+ready I
+> create index on t using ivfflat (w)
+error | S ERROR | C 22023 | M column does not have dimensions
+ready I
+> create index on t using hnsw (big vector_l2_ops)
+error | S ERROR | C 54000 | M column cannot have more than 2000 dimensions for hnsw index
+ready I
+> create index on t using ivfflat (big)
+error | S ERROR | C 54000 | M column cannot have more than 2000 dimensions for ivfflat index
+ready I
+> create index on t using hnsw (most vector_cosine_ops)
+done CREATE INDEX
+ready I
+> create index on t using hnsw (nope vector_l2_ops)
+error | S ERROR | C 42703 | M column "nope" does not exist
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=1)
+error | S ERROR | C 22023 | M value 1 out of bounds for option "m" | D Valid values are between "2" and "100".
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=2)
+done CREATE INDEX
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=100, ef_construction=200)
+done CREATE INDEX
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=101)
+error | S ERROR | C 22023 | M value 101 out of bounds for option "m" | D Valid values are between "2" and "100".
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m='x')
+error | S ERROR | C 22023 | M invalid value for integer option "m": x
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=x)
+error | S ERROR | C 22023 | M invalid value for integer option "m": x
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=x.y)
+error | S ERROR | C 22023 | M invalid value for integer option "m": x.y
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=1.4)
+error | S ERROR | C 22023 | M value 1.4 out of bounds for option "m" | D Valid values are between "2" and "100".
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=1.5)
+done CREATE INDEX
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m='0x10')
+done CREATE INDEX
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m='010')
+done CREATE INDEX
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m='16 kB')
+error | S ERROR | C 22023 | M invalid value for integer option "m": 16 kB
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=-3)
+error | S ERROR | C 22023 | M value -3 out of bounds for option "m" | D Valid values are between "2" and "100".
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m)
+error | S ERROR | C 22023 | M invalid value for integer option "m": true
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=99999999999)
+error | S ERROR | C 22023 | M invalid value for integer option "m": 99999999999
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (M=16)
+done CREATE INDEX
+ready I
+> create index on t using hnsw (v vector_l2_ops) with ("M"=16)
+error | S ERROR | C 22023 | M unrecognized parameter "M"
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=16, m=17)
+error | S ERROR | C 22023 | M parameter "m" specified more than once
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (ef_construction=3)
+error | S ERROR | C 22023 | M value 3 out of bounds for option "ef_construction" | D Valid values are between "4" and "1000".
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (ef_construction=1001)
+error | S ERROR | C 22023 | M value 1001 out of bounds for option "ef_construction" | D Valid values are between "4" and "1000".
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (ef_construction=31)
+error | S ERROR | C 22023 | M ef_construction must be greater than or equal to 2 * m
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=33)
+error | S ERROR | C 22023 | M ef_construction must be greater than or equal to 2 * m
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (m=16, ef_construction=32)
+done CREATE INDEX
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (lists=1)
+error | S ERROR | C 22023 | M unrecognized parameter "lists"
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (toast.m=1)
+error | S ERROR | C 22023 | M unrecognized parameter namespace "toast"
+ready I
+> create index on t using hnsw (v vector_l2_ops) with (zz=1, a.m=1)
+error | S ERROR | C 22023 | M unrecognized parameter namespace "a"
+ready I
+> create index on t using hnsw (nope) with (m=1)
+error | S ERROR | C 22023 | M value 1 out of bounds for option "m" | D Valid values are between "2" and "100".
+ready I
+> create index on t using hnsw (nope) with (zz=1)
+error | S ERROR | C 22023 | M unrecognized parameter "zz"
+ready I
+> create index on t using hnsw (w vector_l2_ops) with (m=16, ef_construction=31)
+error | S ERROR | C 22023 | M column does not have dimensions
+ready I
+> create index on t using ivfflat (v) with (lists=0)
+error | S ERROR | C 22023 | M value 0 out of bounds for option "lists" | D Valid values are between "1" and "32768".
+ready I
+> create index on t using ivfflat (v) with (lists=32769)
+error | S ERROR | C 22023 | M value 32769 out of bounds for option "lists" | D Valid values are between "1" and "32768".
+ready I
+> create index on t using ivfflat (v vector_ip_ops) with (fillfactor=50)
+error | S ERROR | C 22023 | M unrecognized parameter "fillfactor"
+ready I
+> create index named on t using hnsw (v vector_l2_ops)
+done CREATE INDEX
+ready I
+> create index named on t using hnsw (v vector_l2_ops)
+error | S ERROR | C 42P07 | M relation "named" already exists
+ready I
+> create index named on t using hnsw (w vector_l2_ops)
+error | S ERROR | C 42P07 | M relation "named" already exists
+ready I
+> create index if not exists named on t using hnsw (v vector_l2_ops)
+notice | S NOTICE | C 42P07 | M relation "named" already exists, skipping
+done CREATE INDEX
+ready I
+> create index if not exists named on t using hnsw (w vector_l2_ops)
+notice | S NOTICE | C 42P07 | M relation "named" already exists, skipping
+done CREATE INDEX
+ready I
+> create index if not exists named on t using hnsw (v)
+error | S ERROR | C 42704 | M data type vector has no default operator class for access method "hnsw" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create index if not exists named on t using hnsw (nope)
+error | S ERROR | C 42703 | M column "nope" does not exist
+ready I
+> create index if not exists named on t using nope (nope)
+error | S ERROR | C 42704 | M access method "nope" does not exist
+ready I
+> create index if not exists t on t using hnsw (v vector_l2_ops)
+notice | S NOTICE | C 42P07 | M relation "t" already exists, skipping
+done CREATE INDEX
+ready I
+> create index concurrently c1 on t using hnsw (v vector_ip_ops)
+done CREATE INDEX
+ready I
+> create index concurrently c1 on nope using hnsw (v vector_ip_ops)
+error | S ERROR | C 42P01 | M relation "nope" does not exist
+ready I
+> begin
+done BEGIN
+ready T
+> create index concurrently c2 on nope using hnsw (v vector_l2_ops)
+error | S ERROR | C 25001 | M CREATE INDEX CONCURRENTLY cannot run inside a transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> create index c2 on t using hnsw (v vector_l2_ops)
+done CREATE INDEX
+ready T
+> savepoint a
+done SAVEPOINT
+ready T
+> drop index c2
+done DROP INDEX
+ready T
+> drop index c2
+error | S ERROR | C 42704 | M index "c2" does not exist
+ready E
+> rollback to a
+done ROLLBACK
+ready T
+> insert into t (id, v) values (1, '[1,2,3]'), (2, null), (3, '[0,0,0]')
+done INSERT 0 3
+ready T
+> select id from t order by v <-> '[1,2,2]' limit 2
+columns id:23:4:-1:0
+row 1
+row 3
+done SELECT 2
+ready T
+> rollback
+done ROLLBACK
+ready I
+> drop index c2
+error | S ERROR | C 42704 | M index "c2" does not exist
+ready I
+> insert into t (id, v) values (1, '[1,2,3]'), (2, null), (3, '[0,0,0]'), (4, '[1,2,2]')
+done INSERT 0 4
+ready I
+> insert into t (id, v) values (5, '[1,2]')
+error | S ERROR | C 22000 | M expected 3 dimensions, not 2
+ready I
+> update t set v = '[3,3,3]' where id = 3
+done UPDATE 1
+ready I
+> delete from t where id = 1
+done DELETE 1
+ready I
+> select id, v from t order by v <-> '[1,2,2]' limit 2
+columns id:23:4:-1:0 v:9000:-1:3:0
+row 4 | [1,2,2]
+row 3 | [3,3,3]
+done SELECT 2
+ready I
+> drop index nope
+error | S ERROR | C 42704 | M index "nope" does not exist
+ready I
+> drop index if exists nope
+notice | S NOTICE | C 00000 | M index "nope" does not exist, skipping
+done DROP INDEX
+ready I
+> drop index named, nope
+error | S ERROR | C 42704 | M index "nope" does not exist
+ready I
+> drop index named, named
+done DROP INDEX
+ready I
+> drop index named
+error | S ERROR | C 42704 | M index "named" does not exist
+ready I
+> drop index t
+error | S ERROR | C 42809 | M "t" is not an index | H Use DROP TABLE to remove a table.
+ready I
+> drop index if exists t
+error | S ERROR | C 42809 | M "t" is not an index | H Use DROP TABLE to remove a table.
+ready I
+> drop index t_pkey
+error | S ERROR | C 2BP01 | M cannot drop index t_pkey because constraint t_pkey on table t requires it | H You can drop constraint t_pkey on table t instead.
+ready I
+> drop index if exists c1, t_pkey
+error | S ERROR | C 2BP01 | M cannot drop index t_pkey because constraint t_pkey on table t requires it | H You can drop constraint t_pkey on table t instead.
+ready I
+> drop index t_u_key
+error | S ERROR | C 2BP01 | M cannot drop index t_u_key because constraint t_u_key on table t requires it | H You can drop constraint t_u_key on table t instead.
+ready I
+> drop index x.nope
+error | S ERROR | C 3F000 | M schema "x" does not exist
+ready I
+> drop index if exists x.nope, nope2, t_v_idx
+notice | S NOTICE | C 00000 | M schema "x" does not exist, skipping
+notice | S NOTICE | C 00000 | M index "nope2" does not exist, skipping
+done DROP INDEX
+ready I
+> drop index c1 cascade
+done DROP INDEX
+ready I
+> drop index public.t_v_idx1 restrict
+done DROP INDEX
+ready I
+> drop index t_v_idx2
+done DROP INDEX
+ready I
+> create index on t using hnsw (v vector_l2_ops)
+done CREATE INDEX
+ready I
+> drop index t_v_idx
+done DROP INDEX
+ready I
+> drop table t_v_idx3
+error | S ERROR | C 42809 | M "t_v_idx3" is not a table | H Use DROP INDEX to remove an index.
+ready I
+> create index b on t (n)
+done CREATE INDEX
+ready I
+> select id from t where n = 5
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> drop index b
+done DROP INDEX
+ready I
+> select id from t where n = 5
+columns id:23:4:-1:0
+done SELECT 0
+ready I
+> create index "Odd name" on t using ivfflat (most vector_cosine_ops)
+notice | S NOTICE | C 00000 | M ivfflat index created with little data | D This will cause low recall. | H Drop the index until the table has more data.
+done CREATE INDEX
+ready I
+> drop index "Odd name"
+done DROP INDEX
+ready I
+> create table "Odd" (id int primary key)
+done CREATE TABLE
+ready I
+> drop index "Odd_pkey"
+error | S ERROR | C 2BP01 | M cannot drop index "Odd_pkey" because constraint Odd_pkey on table "Odd" requires it | H You can drop constraint Odd_pkey on table "Odd" instead.
+ready I
+> create table one (v vector(1))
+done CREATE TABLE
+ready I
+> create index on one using ivfflat (v vector_cosine_ops)
+error | S ERROR | C 22023 | M dimensions must be greater than one for this opclass
+ready I
+> create index on one using ivfflat (v vector_ip_ops)
+error | S ERROR | C 22023 | M dimensions must be greater than one for this opclass
+ready I
+> create index on one using hnsw (v vector_cosine_ops)
+done CREATE INDEX
+ready I
+> create index on one using hnsw (v vector_cosine_ops) with (m='0XE', ef_construction=100)
+done CREATE INDEX
+ready I
+> begin read only
+done BEGIN
+ready T
+> create index concurrently on one using hnsw (v vector_l2_ops)
+error | S ERROR | C 25006 | M cannot execute CREATE INDEX in a read-only transaction
+ready E
+> rollback
+done ROLLBACK
+ready I
+> set search_path = ''
+done SET
+ready I
+> create index on public.one using hnsw (v vector_l2_ops)
+error | S ERROR | C 42704 | M operator class "vector_l2_ops" does not exist for access method "hnsw"
+ready I
+> create index on public.one using hnsw (v public.vector_l2_ops)
+done CREATE INDEX
+ready I
+> create index on public.one using hnsw (v vector_nope)
+error | S ERROR | C 42704 | M operator class "vector_nope" does not exist for access method "hnsw"
+ready I
+> drop index public.t_pkey
+error | S ERROR | C 2BP01 | M cannot drop index public.t_pkey because constraint t_pkey on table public.t requires it | H You can drop constraint t_pkey on table public.t instead.
+ready I
+> drop index public.one_v_idx
+done DROP INDEX
+ready I
+> reset search_path
+done RESET
+ready I
+> drop table one
+done DROP TABLE
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> drop index b
+error | S ERROR | C 42704 | M index "b" does not exist
+ready I
+> drop index c1
+error | S ERROR | C 42704 | M index "c1" does not exist
+ready I
+> create table t (id int primary key, v vector(3))
+done CREATE TABLE
+ready I
+> create index on t using hnsw (v vector_l2_ops)
+done CREATE INDEX
+ready I
+> drop index t_v_idx
+done DROP INDEX
+ready I
+> set hnsw.ef_search = 100
+done SET
+ready I
+> show hnsw.ef_search
+columns hnsw.ef_search:25:-1:-1:0
+row 100
+done SHOW
+ready I
+> show hnsw.iterative_scan
+columns hnsw.iterative_scan:25:-1:-1:0
+row off
+done SHOW
+ready I
+> set hnsw.iterative_scan = Strict_Order
+done SET
+ready I
+> show HNSW.iterative_scan
+columns hnsw.iterative_scan:25:-1:-1:0
+row strict_order
+done SHOW
+ready I
+> set hnsw.iterative_scan = on
+error | S ERROR | C 22023 | M invalid value for parameter "hnsw.iterative_scan": "on" | H Available values: off, relaxed_order, strict_order.
+ready I
+> set hnsw.ef_search = 0
+error | S ERROR | C 22023 | M 0 is outside the valid range for parameter "hnsw.ef_search" (1 .. 1000)
+ready I
+> set hnsw.max_scan_tuples = 0
+error | S ERROR | C 22023 | M 0 is outside the valid range for parameter "hnsw.max_scan_tuples" (1 .. 2147483647)
+ready I
+> set hnsw.scan_mem_multiplier = 1000.5
+error | S ERROR | C 22023 | M 1000.5 is outside the valid range for parameter "hnsw.scan_mem_multiplier" (1 .. 1000)
+ready I
+> set hnsw.scan_mem_multiplier = 2.5
+done SET
+ready I
+> show hnsw.scan_mem_multiplier
+columns hnsw.scan_mem_multiplier:25:-1:-1:0
+row 2.5
+done SHOW
+ready I
+> set hnsw.nothing = 1
+error | S ERROR | C 42602 | M invalid configuration parameter name "hnsw.nothing" | D "hnsw" is a reserved prefix.
+ready I
+> set Ivfflat.nothing = 1
+error | S ERROR | C 42602 | M invalid configuration parameter name "ivfflat.nothing" | D "ivfflat" is a reserved prefix.
+ready I
+> show hnsw.nothing
+error | S ERROR | C 42704 | M unrecognized configuration parameter "hnsw.nothing"
+ready I
+> set ivfflat.iterative_scan = strict_order
+error | S ERROR | C 22023 | M invalid value for parameter "ivfflat.iterative_scan": "strict_order" | H Available values: off, relaxed_order.
+ready I
+> set ivfflat.probes = 32769
+error | S ERROR | C 22023 | M 32769 is outside the valid range for parameter "ivfflat.probes" (1 .. 32768)
+ready I
+> set ivfflat.probes = 7
+done SET
+ready I
+> begin
+done BEGIN
+ready T
+> set local ivfflat.probes = 9
+done SET
+ready T
+> show ivfflat.probes
+columns ivfflat.probes:25:-1:-1:0
+row 9
+done SHOW
+ready T
+> rollback
+done ROLLBACK
+ready I
+> show ivfflat.probes
+columns ivfflat.probes:25:-1:-1:0
+row 7
+done SHOW
+ready I
+> reset ivfflat.probes
+done RESET
+ready I
+> show ivfflat.probes
+columns ivfflat.probes:25:-1:-1:0
+row 1
+done SHOW
+ready I
+> show ivfflat.max_probes
+columns ivfflat.max_probes:25:-1:-1:0
+row 32768
+done SHOW
+ready I

@@ -114,16 +114,23 @@ fn check(addr: &str, name: &str, text: &str, rows: &[Difference]) -> (Vec<usize>
 }
 
 /// Runs every script, `at_once` at a time, each against a server that `start` makes for it, and
-/// fails if one answers otherwise than recorded, but for what `differences.toml` and `more` list.
+/// fails if one answers otherwise than recorded, but for what `differences.toml` lists. A server
+/// may have a file of `more` differences, and scripts that it does not run.
 pub fn all_answer_as_recorded<S>(
     at_once: usize,
-    more: Option<&Path>,
+    more: Option<(&Path, &[&str])>,
     start: impl Fn() -> (String, S) + Sync,
 ) {
+    let (more, without) = more.unzip();
+    let without = without.unwrap_or_default();
     let rows = differences(more);
     let mut used = vec![false; rows.len()];
     let mut wrong = String::new();
-    let left = std::sync::Mutex::new(scripts().into_iter());
+    let left = std::sync::Mutex::new(
+        scripts()
+            .into_iter()
+            .filter(|(n, _)| !without.contains(&&**n)),
+    );
     std::thread::scope(|s| {
         let work = || {
             let (mut met, mut wrong) = (Vec::new(), String::new());
@@ -147,6 +154,9 @@ pub fn all_answer_as_recorded<S>(
     });
     if std::env::var("PSCALE_ORACLE_ONLY").is_err() {
         for (d, _) in rows.iter().zip(&used).filter(|(_, u)| !**u) {
+            if without.contains(&&*d.file) {
+                continue;
+            }
             let _ = writeln!(
                 wrong,
                 "differences.toml: no such difference: {}: {}",

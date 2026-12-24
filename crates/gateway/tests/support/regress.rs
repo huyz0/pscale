@@ -18,17 +18,26 @@ fn shared() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../exec/tests/regress/pg17")
 }
 
+/// pgvector's files.
+fn of_pgvector() -> PathBuf {
+    dir().join("pgvector")
+}
+
 /// The files run, by name: all, or the one `PSCALE_ORACLE_ONLY` names, whose refused statements
 /// are then printed too.
 pub fn files() -> Vec<(String, String)> {
     let only = std::env::var("PSCALE_ORACLE_ONLY").ok();
-    let mut all: Vec<(String, String)> = [dir().join("pg17"), shared()]
+    let mut all: Vec<(String, String)> = [dir().join("pg17"), shared(), of_pgvector()]
         .iter()
         .flat_map(|d| std::fs::read_dir(d).unwrap())
         .map(|f| f.unwrap().path())
         .filter(|p| p.extension().is_some_and(|e| e == "sql"))
         .map(|p| {
-            let name = p.file_stem().unwrap().to_str().unwrap().to_string();
+            let name = p.file_stem().unwrap().to_str().unwrap();
+            let name = match p.starts_with(of_pgvector()) {
+                true => format!("pgvector_{name}"),
+                false => name.to_string(),
+            };
             (name, std::fs::read_to_string(&p).unwrap())
         })
         .filter(|(n, _)| n != "test_setup" && only.as_ref().is_none_or(|o| n == o))
@@ -87,14 +96,32 @@ fn load(sql: &str, file: &str) -> Option<String> {
     Some(format!("insert into {table} values {}", rows.join(",")))
 }
 
-/// Runs the statements of `text`; a psql command answers nothing.
+/// `\copy t TO` and then `\copy t2 FROM` a file, as an insert of the rows of the first table
+/// into the second.
+fn copied(command: &str, from: &mut String) -> Option<String> {
+    match words(command).as_slice() {
+        [copy, table, to, ..] if copy == "copy" && to == "to" => {
+            *from = table.clone();
+            None
+        }
+        [copy, table, ..] if copy == "copy" => {
+            Some(format!("insert into {table} select * from {from}"))
+        }
+        _ => None,
+    }
+}
+
+/// Runs the statements of `text`; a psql command answers nothing, but for a copy.
 pub fn run(c: &mut Client, text: &str) -> Vec<(String, Vec<String>)> {
-    let mut file = String::new();
+    let (mut file, mut table) = (String::new(), String::new());
     let mut out = Vec::new();
     for sql in split(text) {
         if sql.starts_with('\\') {
             if let Some((_, f)) = sql.rsplit_once("/data/") {
                 file = f.trim_end_matches('\'').to_string();
+            } else if let Some(insert) = copied(&sql, &mut table) {
+                let answer = normal(&insert, &c.query(&insert));
+                out.push((insert, answer));
             }
             continue;
         }

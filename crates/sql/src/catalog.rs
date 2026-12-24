@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use crate::search::SearchIndex;
 use crate::types::SqlType;
 
 /// A table's column.
@@ -69,6 +70,8 @@ pub struct TableDef {
     pub primary_key: Option<Vec<usize>>,
     /// Secondary indexes.
     pub indexes: Vec<IndexDef>,
+    /// Search indexes.
+    pub searches: Vec<SearchIndex>,
     /// The estimated row count (`pg_class.reltuples`), if known.
     pub rows: Option<f64>,
 }
@@ -184,6 +187,7 @@ mod tests {
                 stats: None,
             }],
             primary_key: Some(vec![0]),
+            searches: Vec::new(),
             indexes: vec![IndexDef {
                 id: id + 1,
                 name: format!("{name}_i"),

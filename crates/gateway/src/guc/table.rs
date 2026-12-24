@@ -1,6 +1,6 @@
 //! Every setting there is, with Postgres 17's defaults and descriptions: the ones below, and in
-//! `planner.tsv` those that only steer Postgres's planner or its upkeep, which are checked, kept
-//! and printed.
+//! `planner.tsv` those that only steer Postgres's planner or its upkeep, and pgvector's, which are
+//! checked, kept and printed.
 
 use std::sync::LazyLock;
 

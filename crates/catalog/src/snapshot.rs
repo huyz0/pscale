@@ -5,11 +5,12 @@ use std::sync::Arc;
 
 use pscale_exec::plan::TableRef;
 use pscale_sql::plan::table_ref;
+use pscale_sql::search::{Method, Metric, Options, SearchIndex};
 use pscale_sql::types::SqlType;
 use pscale_sql::{Catalog, ColumnDef, IndexDef, TableDef};
 use pscale_store::Txn;
 
-use crate::stored::{At, COLUMNS, Cursor, INDEXES, PLACES, TABLES, corrupt};
+use crate::stored::{At, COLUMNS, Cursor, INDEXES, PLACES, SEARCHES, TABLES, corrupt};
 use crate::{Database, Error};
 
 /// A table with what the planner need not know.
@@ -25,6 +26,8 @@ pub struct Table {
     pub primary_key_id: Option<u32>,
     /// Every index, all of which a writer keeps up to date.
     pub indexes: Vec<IndexDef>,
+    /// Every search index, which the search service keeps up to date.
+    pub searches: Vec<SearchIndex>,
     /// The group that its rows, its indexes and its lock are in.
     pub group: u64,
 }
@@ -86,21 +89,27 @@ impl Snapshot {
                     shown.push(i.clone());
                 }
             }
-            out.insert(if shown.len() == t.indexes.len() {
-                Arc::clone(t)
-            } else {
-                Arc::new(Table {
-                    def: Arc::new(TableDef {
-                        indexes: shown,
-                        ..(*t.def).clone()
-                    }),
-                    rows: t.rows.clone(),
-                    primary_key_name: t.primary_key_name.clone(),
-                    primary_key_id: t.primary_key_id,
-                    indexes: t.indexes.clone(),
-                    group: t.group,
-                })
-            });
+            let mut searches = t.searches.clone();
+            searches.retain(|i| !hidden(t.def.id, i.id));
+            out.insert(
+                if (shown.len(), searches.len()) == (t.indexes.len(), t.searches.len()) {
+                    Arc::clone(t)
+                } else {
+                    Arc::new(Table {
+                        def: Arc::new(TableDef {
+                            indexes: shown,
+                            searches,
+                            ..(*t.def).clone()
+                        }),
+                        rows: t.rows.clone(),
+                        primary_key_name: t.primary_key_name.clone(),
+                        primary_key_id: t.primary_key_id,
+                        indexes: t.indexes.clone(),
+                        searches: t.searches.clone(),
+                        group: t.group,
+                    })
+                },
+            );
         }
         out
     }
@@ -151,6 +160,14 @@ impl Snapshot {
                 },
             });
         }
+        let mut searches: BTreeMap<u32, Vec<SearchIndex>> = BTreeMap::new();
+        for row in SEARCHES.all(txn, db, at, only).await?.iter() {
+            let mut c = Cursor::new(row);
+            let table = c.id()?;
+            let width = columns.get(&table).map_or(0, Vec::len);
+            let index = search_index(&mut c, width)?;
+            searches.entry(table).or_default().push(index);
+        }
         let mut out = Snapshot {
             version,
             ..Snapshot::default()
@@ -170,6 +187,7 @@ impl Snapshot {
             }
             let primary_key = Some(c.ordinals(columns.len())?);
             let indexes = indexes.remove(&id).unwrap_or_default();
+            let searches = searches.remove(&id).unwrap_or_default();
             let def = TableDef {
                 id,
                 schema,
@@ -177,6 +195,7 @@ impl Snapshot {
                 columns,
                 primary_key,
                 indexes: indexes.clone(),
+                searches: searches.clone(),
                 rows: None,
             };
             out.insert(Arc::new(Table {
@@ -185,16 +204,31 @@ impl Snapshot {
                 primary_key_name,
                 primary_key_id,
                 indexes,
+                searches,
                 group: groups.get(&id).copied().unwrap_or(of.home()),
             }));
         }
         // What is left belongs to no table.
-        if columns.is_empty() && indexes.is_empty() {
+        if columns.is_empty() && indexes.is_empty() && searches.is_empty() {
             Ok(out)
         } else {
             Err(corrupt())
         }
     }
+}
+
+/// Reads a row of [`SEARCHES`] after its table's id.
+fn search_index(c: &mut Cursor, width: usize) -> Result<SearchIndex, Error> {
+    let (id, name) = (c.id()?, c.text()?);
+    let method = Method::named(&c.text()?).ok_or_else(corrupt)?;
+    Ok(SearchIndex {
+        id,
+        name,
+        method,
+        metric: Metric::of_class(&c.text()?).ok_or_else(corrupt)?,
+        columns: c.ordinals(width)?,
+        options: Options::of_text(method, &c.text()?).ok_or_else(corrupt)?,
+    })
 }
 
 impl Catalog for Snapshot {

@@ -29,6 +29,7 @@ mod split;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use client::Client;
 use nodes::Nodes;
 
 /// At SERIALIZABLE a transaction over several groups learns at `COMMIT` that it cannot go on, and which
@@ -56,10 +57,12 @@ fn start() -> (String, Nodes) {
     (nodes.address(1 + u64::from(n % 3)), nodes)
 }
 
+/// Search indexes are made only where the catalog lies, which `indexes` is about: that one runs on
+/// three nodes in `cluster_sessions.rs`.
 #[test]
 fn sessions_answer_as_postgres_does() {
     let more = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spread/differences.toml");
-    oracle::all_answer_as_recorded(4, Some(&more), start);
+    oracle::all_answer_as_recorded(4, Some((&more, &["indexes"])), start);
 }
 
 #[test]
@@ -69,7 +72,42 @@ fn the_specs_answer_as_postgres_does() {
 
 #[test]
 fn the_files_answer_as_postgres_does() {
-    files::all_answer_as_recorded(&[], start);
+    // These make search indexes, and a table that lies elsewhere gets none.
+    let fewer = [
+        ("pgvector_hnsw_vector", "44\t16"),
+        ("pgvector_ivfflat_vector", "35\t15"),
+    ];
+    files::all_answer_as_recorded(&fewer, start);
+}
+
+/// What is wrong with the statement is said first, as where the index could be made.
+#[test]
+fn a_table_elsewhere_gets_no_search_index() {
+    let (addr, _nodes) = start();
+    let mut c = Client::login(&addr, &[("database", "o")]).unwrap();
+    let mut refused = 0;
+    c.query("create extension vector");
+    for i in 0..3 {
+        c.query(&format!("create table t{i} (v vector(3), w vector)"));
+    }
+    for i in 0..3 {
+        let on = format!("create index i{i} on t{i} using hnsw");
+        let a = c.query(&format!("{on} (w vector_l2_ops)"));
+        assert_eq!(
+            a[0],
+            "error | S ERROR | C 22023 | M column does not have dimensions"
+        );
+        let a = c.query(&format!("{on} (v vector_l2_ops)"));
+        if a[0] != "done CREATE INDEX" {
+            let e =
+                "a search index on a table outside its database's anchor group is not supported";
+            assert_eq!(a[0], format!("error | S ERROR | C 0A000 | M {e}"));
+            refused += 1;
+            // Nor does it leave its name behind.
+            assert!(c.query(&format!("drop index i{i}"))[0].contains("C 42704"));
+        }
+    }
+    assert_eq!(refused, 2);
 }
 
 /// Under a lower level both of a write skew commit, and no order gives that.

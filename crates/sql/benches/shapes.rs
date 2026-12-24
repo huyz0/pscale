@@ -53,6 +53,7 @@ fn define(id: u32, t: &tables::Table) -> (TableDef, TableRef) {
             .collect(),
         primary_key: Some(vec![0]),
         indexes: Vec::new(),
+        searches: Vec::new(),
         rows: Some(t.rows.len() as f64),
     };
     let fields = t.columns.iter().enumerate();

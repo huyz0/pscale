@@ -8,7 +8,9 @@ aggregates:315	an aggregate of the outer query inside a subquery is not bound ye
 aggregates:327	an aggregate of the outer query inside a subquery is not bound yet: another message
 aggregates:329	an aggregate of the outer query inside a subquery is not bound yet: another message
 aggregates:346	the groups come in another order, which the statement does not ask for
+create_index:287	the index was to come with a constraint that was refused (ALTER TABLE)
 create_index:503	a refused function creates the table
+create_index:544	the REINDEX CONCURRENTLY that was to leave the index was refused
 create_index:597	the schema that search_path names was refused
 create_index:599	the schema on its search path was refused
 guc:137	plpgsql is never loaded in Postgres at that point, and its prefix free
@@ -83,3 +85,8 @@ timestamptz:381	pg_proc calls age immutable though it reads the time zone: Postg
 tsrf:65	the operator the file makes was refused (CREATE OPERATOR)
 regex:75	a pattern Postgres finds too complex; the automata here need no such limit
 strings:89	the function is computed in place, so no CONTEXT line names it
+pgvector_vector_type:33	a type modifier that is a string is refused as such, for every type
+pgvector_hnsw_vector:5	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
+pgvector_hnsw_vector:6	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
+pgvector_ivfflat_vector:5	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
+pgvector_ivfflat_vector:6	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)

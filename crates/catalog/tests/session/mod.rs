@@ -65,6 +65,11 @@ impl Session {
                 db.drop_table(t, &d, &p, &mut all).await?;
                 all
             }
+            Utility::DropIndex(d) => {
+                let mut all = Vec::new();
+                db.drop_index(t, &d, &p, &mut all).await?;
+                all
+            }
             other => panic!("{other:?}"),
         })
     }

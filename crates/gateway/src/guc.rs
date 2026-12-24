@@ -88,7 +88,7 @@ impl Values {
     }
 }
 
-/// `valid_custom_variable_name`, and `plpgsql`'s reserved prefix.
+/// `valid_custom_variable_name`, and the reserved prefixes of `plpgsql` and pgvector.
 fn check_custom(name: &str) -> Result<(), SqlError> {
     let bad = |detail: &str| {
         let e = SqlError::new(
@@ -122,6 +122,14 @@ fn check_custom(name: &str) -> Result<(), SqlError> {
                 && !KNOWN.iter().any(|k| k.eq_ignore_ascii_case(rest)) =>
         {
             bad("\"plpgsql\" is a reserved prefix.")
+        }
+        // What they have is in the table of settings.
+        Some((class, _))
+            if let Some(own) = ["hnsw", "ivfflat"]
+                .iter()
+                .find(|c| c.eq_ignore_ascii_case(class)) =>
+        {
+            bad(&format!("\"{own}\" is a reserved prefix."))
         }
         _ => Ok(()),
     }

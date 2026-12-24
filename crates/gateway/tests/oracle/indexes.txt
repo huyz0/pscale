@@ -1,0 +1,170 @@
+# `CREATE INDEX ... USING hnsw | ivfflat` as pgvector takes and refuses it, and `DROP INDEX`.
+create table t (id int primary key, v vector(3), w vector, n int, big vector(2001), most vector(2000), u int unique)
+create index on t using foo (v)
+create index on t using "HNSW" (v vector_l2_ops)
+create index on nope using foo (v)
+create index on t_pkey using hnsw (v)
+create index on t using hnsw (v)
+create index on t using hnsw (n)
+create index on t using ivfflat (n)
+create index on t using hnsw (v vector_l2_ops)
+create index on t using hnsw (v vector_l2_ops)
+create index on t using hnsw (v vector_l2_ops, v vector_ip_ops)
+create unique index on t using hnsw (v vector_l2_ops)
+create unique index on t using hnsw (v, v)
+create unique index on t using hnsw (nope)
+create index on t using hnsw (v nosuch)
+create index on t using hnsw (v x.nosuch)
+create index on t using hnsw (v x.vector_l2_ops)
+create index on t using hnsw (v pg_catalog.vector_l2_ops)
+create index on t using hnsw (v public.vector_l2_ops)
+create index on t using hnsw (n vector_l2_ops)
+create index on t using hnsw (n public.vector_l2_ops)
+create index on t using ivfflat (v vector_l1_ops)
+create index on t using ivfflat (v vector_ops)
+create index on t using hnsw (v vector_l2_ops desc)
+create index on t using hnsw (v vector_l2_ops asc)
+create index on t using hnsw (v vector_l2_ops nulls first)
+create index on t using hnsw (v vector_l2_ops nulls last)
+create index on t using hnsw (v vector_l2_ops asc nulls last)
+create index on t using hnsw (v desc)
+create index on t using hnsw (w vector_l2_ops)
+create index on t using ivfflat (w)
+create index on t using hnsw (big vector_l2_ops)
+create index on t using ivfflat (big)
+create index on t using hnsw (most vector_cosine_ops)
+create index on t using hnsw (nope vector_l2_ops)
+create index on t using hnsw (v vector_l2_ops) with (m=1)
+create index on t using hnsw (v vector_l2_ops) with (m=2)
+create index on t using hnsw (v vector_l2_ops) with (m=100, ef_construction=200)
+create index on t using hnsw (v vector_l2_ops) with (m=101)
+create index on t using hnsw (v vector_l2_ops) with (m='x')
+create index on t using hnsw (v vector_l2_ops) with (m=x)
+create index on t using hnsw (v vector_l2_ops) with (m=x.y)
+create index on t using hnsw (v vector_l2_ops) with (m=1.4)
+create index on t using hnsw (v vector_l2_ops) with (m=1.5)
+create index on t using hnsw (v vector_l2_ops) with (m='0x10')
+create index on t using hnsw (v vector_l2_ops) with (m='010')
+create index on t using hnsw (v vector_l2_ops) with (m='16 kB')
+create index on t using hnsw (v vector_l2_ops) with (m=-3)
+create index on t using hnsw (v vector_l2_ops) with (m)
+create index on t using hnsw (v vector_l2_ops) with (m=99999999999)
+create index on t using hnsw (v vector_l2_ops) with (M=16)
+create index on t using hnsw (v vector_l2_ops) with ("M"=16)
+create index on t using hnsw (v vector_l2_ops) with (m=16, m=17)
+create index on t using hnsw (v vector_l2_ops) with (ef_construction=3)
+create index on t using hnsw (v vector_l2_ops) with (ef_construction=1001)
+create index on t using hnsw (v vector_l2_ops) with (ef_construction=31)
+create index on t using hnsw (v vector_l2_ops) with (m=33)
+create index on t using hnsw (v vector_l2_ops) with (m=16, ef_construction=32)
+create index on t using hnsw (v vector_l2_ops) with (lists=1)
+create index on t using hnsw (v vector_l2_ops) with (toast.m=1)
+create index on t using hnsw (v vector_l2_ops) with (zz=1, a.m=1)
+create index on t using hnsw (nope) with (m=1)
+create index on t using hnsw (nope) with (zz=1)
+create index on t using hnsw (w vector_l2_ops) with (m=16, ef_construction=31)
+create index on t using ivfflat (v) with (lists=0)
+create index on t using ivfflat (v) with (lists=32769)
+create index on t using ivfflat (v vector_ip_ops) with (fillfactor=50)
+create index named on t using hnsw (v vector_l2_ops)
+create index named on t using hnsw (v vector_l2_ops)
+create index named on t using hnsw (w vector_l2_ops)
+create index if not exists named on t using hnsw (v vector_l2_ops)
+create index if not exists named on t using hnsw (w vector_l2_ops)
+create index if not exists named on t using hnsw (v)
+create index if not exists named on t using hnsw (nope)
+create index if not exists named on t using nope (nope)
+create index if not exists t on t using hnsw (v vector_l2_ops)
+create index concurrently c1 on t using hnsw (v vector_ip_ops)
+create index concurrently c1 on nope using hnsw (v vector_ip_ops)
+begin
+create index concurrently c2 on nope using hnsw (v vector_l2_ops)
+rollback
+begin
+create index c2 on t using hnsw (v vector_l2_ops)
+savepoint a
+drop index c2
+drop index c2
+rollback to a
+insert into t (id, v) values (1, '[1,2,3]'), (2, null), (3, '[0,0,0]')
+select id from t order by v <-> '[1,2,2]' limit 2
+rollback
+drop index c2
+insert into t (id, v) values (1, '[1,2,3]'), (2, null), (3, '[0,0,0]'), (4, '[1,2,2]')
+insert into t (id, v) values (5, '[1,2]')
+update t set v = '[3,3,3]' where id = 3
+delete from t where id = 1
+select id, v from t order by v <-> '[1,2,2]' limit 2
+drop index nope
+drop index if exists nope
+drop index named, nope
+drop index named, named
+drop index named
+drop index t
+drop index if exists t
+drop index t_pkey
+drop index if exists c1, t_pkey
+drop index t_u_key
+drop index x.nope
+drop index if exists x.nope, nope2, t_v_idx
+drop index c1 cascade
+drop index public.t_v_idx1 restrict
+drop index t_v_idx2
+create index on t using hnsw (v vector_l2_ops)
+drop index t_v_idx
+drop table t_v_idx3
+create index b on t (n)
+select id from t where n = 5
+drop index b
+select id from t where n = 5
+create index "Odd name" on t using ivfflat (most vector_cosine_ops)
+drop index "Odd name"
+create table "Odd" (id int primary key)
+drop index "Odd_pkey"
+create table one (v vector(1))
+create index on one using ivfflat (v vector_cosine_ops)
+create index on one using ivfflat (v vector_ip_ops)
+create index on one using hnsw (v vector_cosine_ops)
+create index on one using hnsw (v vector_cosine_ops) with (m='0XE', ef_construction=100)
+begin read only
+create index concurrently on one using hnsw (v vector_l2_ops)
+rollback
+set search_path = ''
+create index on public.one using hnsw (v vector_l2_ops)
+create index on public.one using hnsw (v public.vector_l2_ops)
+create index on public.one using hnsw (v vector_nope)
+drop index public.t_pkey
+drop index public.one_v_idx
+reset search_path
+drop table one
+drop table t
+drop index b
+drop index c1
+create table t (id int primary key, v vector(3))
+create index on t using hnsw (v vector_l2_ops)
+drop index t_v_idx
+set hnsw.ef_search = 100
+show hnsw.ef_search
+show hnsw.iterative_scan
+set hnsw.iterative_scan = Strict_Order
+show HNSW.iterative_scan
+set hnsw.iterative_scan = on
+set hnsw.ef_search = 0
+set hnsw.max_scan_tuples = 0
+set hnsw.scan_mem_multiplier = 1000.5
+set hnsw.scan_mem_multiplier = 2.5
+show hnsw.scan_mem_multiplier
+set hnsw.nothing = 1
+set Ivfflat.nothing = 1
+show hnsw.nothing
+set ivfflat.iterative_scan = strict_order
+set ivfflat.probes = 32769
+set ivfflat.probes = 7
+begin
+set local ivfflat.probes = 9
+show ivfflat.probes
+rollback
+show ivfflat.probes
+reset ivfflat.probes
+show ivfflat.probes
+show ivfflat.max_probes
