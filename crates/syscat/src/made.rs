@@ -1,0 +1,273 @@
+//! The rows of a database's own objects in the system tables, made of its catalog.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
+
+use pscale_catalog::{Snapshot, Table as OwnTable};
+use pscale_exec::Result;
+use pscale_exec::memory::Reservation;
+use pscale_exec::scalar::regs::vector;
+use pscale_exec::types::array::{self, Dim};
+use pscale_exec::types::{Datum, TypeKind};
+use pscale_sql::search::Method;
+
+use crate::directory::{Directory, schema};
+use crate::files;
+use crate::objects::OWNER;
+use crate::rows::Rows;
+use crate::tables::Table;
+
+mod relations;
+
+pub(crate) use relations::class;
+
+/// `pg_am`: what tables are kept by, and what indexes.
+const HEAP: u32 = 2;
+const BTREE: u32 = 403;
+const HNSW: u32 = 9100;
+const IVFFLAT: u32 = 9101;
+
+/// Which rows a statement asks for, by the first column of their key.
+#[derive(Clone, Debug)]
+pub(crate) enum Wanted {
+    All,
+    /// These numbers alone, sorted.
+    These(Vec<u32>),
+}
+
+impl Wanted {
+    fn has(&self, oid: u32) -> bool {
+        match self {
+            Wanted::All => true,
+            Wanted::These(all) => all.binary_search(&oid).is_ok(),
+        }
+    }
+
+    /// The tables that a wanted number is of, itself or as an index of it.
+    fn tables<'a>(&self, catalog: &'a Snapshot) -> Vec<&'a Arc<OwnTable>> {
+        match self {
+            Wanted::All => catalog.tables().collect(),
+            Wanted::These(all) => {
+                let found = all.iter().filter_map(|&id| catalog.table_of(id));
+                let by_id: BTreeMap<u32, _> = found.map(|t| (t.def.id, t)).collect();
+                by_id.into_values().collect()
+            }
+        }
+    }
+}
+
+/// What the rows are made of.
+pub(crate) struct Of<'a> {
+    pub(crate) catalog: &'a Snapshot,
+    pub(crate) directory: &'a Directory,
+    /// The database's number.
+    pub(crate) db: u32,
+}
+
+/// An index or a key of a table, as the catalog shows it.
+pub(crate) struct Index<'a> {
+    pub(crate) id: u32,
+    pub(crate) name: &'a str,
+    /// By ordinal.
+    pub(crate) columns: &'a [usize],
+    pub(crate) unique: bool,
+    pub(crate) primary: bool,
+    pub(crate) constraint: bool,
+    pub(crate) method: u32,
+    /// The operator class of its one column, if that is not the type's default.
+    pub(crate) class: Option<&'static str>,
+    /// The parameters it was made with, as `reloptions` has them.
+    pub(crate) options: Option<String>,
+}
+
+/// Those of `t`, its key first.
+pub(crate) fn indexes(t: &OwnTable) -> impl Iterator<Item = Index<'_>> {
+    let key = t.primary_key_id.zip(t.primary_key_name.as_deref());
+    let key = key.map(|(id, name)| Index {
+        id,
+        name,
+        columns: t.def.primary_key.as_deref().unwrap_or_default(),
+        unique: true,
+        primary: true,
+        constraint: true,
+        method: BTREE,
+        class: None,
+        options: None,
+    });
+    let plain = t.indexes.iter().map(|i| Index {
+        id: i.id,
+        name: &i.name,
+        columns: &i.columns,
+        unique: i.unique,
+        primary: false,
+        constraint: t.unique_constraints.contains(&i.name),
+        method: BTREE,
+        class: None,
+        options: None,
+    });
+    let searches = t.searches.iter().map(|i| Index {
+        id: i.id,
+        name: &i.name,
+        columns: &i.columns,
+        unique: false,
+        primary: false,
+        constraint: false,
+        method: match i.method {
+            Method::Hnsw => HNSW,
+            _ => IVFFLAT,
+        },
+        class: Some(i.metric.class()),
+        options: Some(i.options.text()).filter(|o| !o.is_empty()),
+    });
+    key.into_iter().chain(plain).chain(searches)
+}
+
+/// What `pg_type` says of how a type is stored.
+#[derive(Clone, Copy)]
+struct Storage {
+    len: i16,
+    by_value: bool,
+    align: u8,
+    storage: u8,
+    collation: u32,
+}
+
+fn storage(ty: u32) -> Storage {
+    static ALL: OnceLock<BTreeMap<u32, Storage>> = OnceLock::new();
+    let all = ALL.get_or_init(|| {
+        let (f, rows) = files::rows("pg_type");
+        let names = [
+            "oid",
+            "typlen",
+            "typbyval",
+            "typalign",
+            "typstorage",
+            "typcollation",
+        ];
+        let [oid, len, by_value, align, storage, collation] = names.map(|c| f.column(c));
+        let first = |s: &str| s.bytes().next().unwrap_or(b'i');
+        rows.map(|r| {
+            let s = Storage {
+                len: r.text(len).parse().unwrap_or(-1),
+                by_value: r.text(by_value) == "true",
+                align: first(r.text(align)),
+                storage: first(r.text(storage)),
+                collation: r.number(collation),
+            };
+            (r.number(oid), s)
+        })
+        .collect()
+    });
+    let unknown = Storage {
+        len: -1,
+        by_value: false,
+        align: b'i',
+        storage: b'x',
+        collation: 0,
+    };
+    all.get(&ty).copied().unwrap_or(unknown)
+}
+
+fn text(s: &str) -> Datum {
+    Datum::Text(s.into())
+}
+
+fn char(c: u8) -> Datum {
+    Datum::Word(TypeKind::Char, c.into())
+}
+
+fn xid(v: u32) -> Datum {
+    Datum::Word(TypeKind::Xid, v.into())
+}
+
+/// An `int2[]` whose first element is number 1.
+fn shorts(all: impl Iterator<Item = i16>) -> Result<Datum> {
+    list(TypeKind::Int2, all.map(Datum::Int2).collect())
+}
+
+fn list(element: TypeKind, items: Vec<Datum>) -> Result<Datum> {
+    let dims = [Dim {
+        len: items.len() as i32,
+        lower: 1,
+    }];
+    let mut items = items.into_iter();
+    let each = |_| Ok::<_, pscale_exec::ExecError>(items.next().unwrap_or(Datum::Null));
+    Ok(Datum::Array(array::build(element, &dims, each)?))
+}
+
+fn numbers(kind: TypeKind, all: impl Iterator<Item = Datum>) -> Result<Datum> {
+    vector(kind, all.collect())
+}
+
+/// Adds the rows of the database's own objects in `table` whose numbers are `wanted`.
+/// They are paid for from `held`.
+pub(crate) fn make(
+    table: &Table,
+    of: &Of<'_>,
+    wanted: &Wanted,
+    out: &mut Rows,
+    held: &mut Reservation,
+) -> Result<()> {
+    let to = &mut |row: &[Datum]| {
+        out.reserve(held)?;
+        let size = out.size();
+        out.push(&table.rows, row)?;
+        // A row longer than there was room for.
+        held.grow(out.size() - size)
+    };
+    match (&*table.def.schema, &*table.def.name) {
+        ("pg_catalog", "pg_class") => relations::classes(of, wanted, to),
+        ("pg_catalog", "pg_attribute") => relations::attributes(of, wanted, to),
+        ("pg_catalog", "pg_index") => relations::indexes(of, wanted, to),
+        ("pg_catalog", "pg_constraint") => relations::constraints(of, wanted, to),
+        ("pg_catalog", "pg_attrdef") => relations::defaults(of, wanted, to),
+        ("pg_catalog", "pg_authid") => to(&[
+            Datum::Oid(OWNER),
+            text(of.directory.user()),
+            Datum::Bool(true),
+            Datum::Bool(true),
+            Datum::Bool(true),
+            Datum::Bool(true),
+            Datum::Bool(true),
+            Datum::Bool(true),
+            Datum::Bool(true),
+            Datum::Int4(-1),
+            Datum::Null,
+            Datum::Null,
+        ]),
+        ("pg_catalog", "pg_database") => to(&[
+            Datum::Oid(of.db),
+            text(&of.directory.database),
+            Datum::Oid(OWNER),
+            // UTF8, and the order of its bytes.
+            Datum::Int4(6),
+            char(b'c'),
+            Datum::Bool(false),
+            Datum::Bool(true),
+            Datum::Bool(false),
+            Datum::Int4(-1),
+            xid(0),
+            xid(0),
+            Datum::Oid(1663),
+            text("C"),
+            text("C"),
+            Datum::Null,
+            Datum::Null,
+            Datum::Null,
+            Datum::Null,
+        ]),
+        _ => Ok(()),
+    }
+}
+
+/// About how many rows `table` has beside the recorded ones.
+pub(crate) fn count(table: &Table, catalog: &Snapshot) -> usize {
+    let tables = catalog.tables().len();
+    match &*table.def.name {
+        "pg_class" | "pg_index" | "pg_constraint" => 3 * tables,
+        "pg_attribute" => 10 * tables,
+        "pg_attrdef" => tables,
+        "pg_authid" | "pg_database" => 1,
+        _ => 0,
+    }
+}

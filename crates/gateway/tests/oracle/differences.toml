@@ -596,3 +596,49 @@ error | S ERROR | C 42P01 | M relation "own" does not exist | P 38
 ready I
 '''
 why = '''Postgres makes the table before it reads its defaults'''
+
+[[difference]]
+file = '''catalogs'''
+line = '''drop table pg_tables'''
+ours = '''
+error | S ERROR | C 42P01 | M table "pg_tables" does not exist
+ready I
+'''
+why = '''views cannot be dropped yet, and the message knows no other kinds of relations'''
+
+[[difference]]
+file = '''catalogs'''
+line = '''drop index pg_class'''
+ours = '''
+error | S ERROR | C 42704 | M index "pg_class" does not exist
+ready I
+'''
+why = '''as for views: the message knows no other kinds of relations'''
+
+[[difference]]
+file = '''catalogs'''
+line = '''create table pg_catalog.x (a int)'''
+ours = '''
+error | S ERROR | C 0A000 | M a table in a system schema is not supported
+ready I
+'''
+why = '''refused under another code'''
+
+[[difference]]
+file = '''catalogs'''
+line = '''insert into pg_tables values (1)'''
+ours = '''
+error | S ERROR | C 0A000 | M writing to a view is not supported
+ready I
+'''
+why = '''no view can be written to, and why this one could not is not worked out'''
+
+[[difference]]
+file = '''describe'''
+line = '''select pg_get_viewdef('pg_user'::regclass, 80)'''
+ours = '''
+columns pg_get_viewdef:25:-1:-1:0
+error | S ERROR | C 0A000 | M pg_get_viewdef in wide lines is not supported yet
+ready I
+'''
+why = '''a system view's text is recorded, in the two forms that tools ask for'''

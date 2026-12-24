@@ -1,0 +1,4 @@
+# pscale's own rows beside the recorded ones, written by hand: pgvector's objects, by its 0.8.
+oid	typname	typnamespace	typowner	typlen	typbyval	typtype	typcategory	typispreferred	typisdefined	typdelim	typrelid	typsubscript	typelem	typarray	typinput	typoutput	typreceive	typsend	typmodin	typmodout	typanalyze	typalign	typstorage	typnotnull	typbasetype	typtypmod	typndims	typcollation	typdefaultbin	typdefault	typacl
+9000	vector	2200	10	-1	false	b	U	false	true	,	0	0	0	9001	0	0	0	0	0	0	0	i	e	false	0	-1	0	0	\N	\N	\N
+9001	_vector	2200	10	-1	false	b	A	false	true	,	0	6179	9000	0	0	0	0	0	0	0	0	i	e	false	0	-1	0	0	\N	\N	\N

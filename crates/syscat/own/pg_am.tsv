@@ -1,0 +1,4 @@
+# pscale's own rows beside the recorded ones, written by hand: pgvector's objects, by its 0.8.
+oid	amname	amhandler	amtype
+9100	hnsw	0	i
+9101	ivfflat	0	i

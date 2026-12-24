@@ -1,0 +1,163 @@
+> create table d (a int default 1, b text default 'x', c varchar(5) default 'abc', d date default '2020-02-03', e timestamptz default now(), f numeric(5,2) default 1.5, g int default (1 + 2) * 3, h text default null, i bool default true, j int[] default '{1,2}', k text default upper('a' || 'b'), l int not null default -1, m float8 default random(), n text default 'null', o interval default '1 day 2 hours', p int default null::int, q timestamp default current_timestamp, r text default current_user)
+done CREATE TABLE
+ready I
+> select a.attname, a.atthasdef, pg_get_expr(d.adbin, d.adrelid), pg_get_expr(d.adbin, d.adrelid, true) from pg_attribute a left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where a.attrelid = 'd'::regclass and a.attnum > 0 order by a.attnum
+columns attname:19:64:-1:0 atthasdef:16:1:-1:0 pg_get_expr:25:-1:-1:0 pg_get_expr:25:-1:-1:0
+row a | t | 1 | 1
+row b | t | 'x'::text | 'x'::text
+row c | t | 'abc'::character varying | 'abc'::character varying
+row d | t | '2020-02-03'::date | '2020-02-03'::date
+row e | t | now() | now()
+row f | t | 1.5 | 1.5
+row g | t | ((1 + 2) * 3) | (1 + 2) * 3
+row h | f | null | null
+row i | t | true | true
+row j | t | '{1,2}'::integer[] | '{1,2}'::integer[]
+row k | t | upper(('a'::text || 'b'::text)) | upper('a'::text || 'b'::text)
+row l | t | '-1'::integer | '-1'::integer
+row m | t | random() | random()
+row n | t | 'null'::text | 'null'::text
+row o | t | '1 day 02:00:00'::interval | '1 day 02:00:00'::interval
+row p | f | null | null
+row q | t | CURRENT_TIMESTAMP | CURRENT_TIMESTAMP
+row r | t | CURRENT_USER | CURRENT_USER
+done SELECT 18
+ready I
+> set datestyle = 'German'
+done SET
+parameter DateStyle=German, DMY
+ready I
+> set intervalstyle = 'iso_8601'
+done SET
+parameter IntervalStyle=iso_8601
+ready I
+> select pg_get_expr(adbin, adrelid) from pg_attrdef where adrelid = 'd'::regclass and adnum in (4, 15) order by adnum
+columns pg_get_expr:25:-1:-1:0
+row '03.02.2020'::date
+row 'P1DT2H'::interval
+done SELECT 2
+ready I
+> reset datestyle
+done RESET
+parameter DateStyle=ISO, MDY
+ready I
+> reset intervalstyle
+done RESET
+parameter IntervalStyle=postgres
+ready I
+> select count(*), count(distinct oid) from pg_attrdef where adrelid = 'd'::regclass
+columns count:20:8:-1:0 count:20:8:-1:0
+row 16 | 16
+done SELECT 1
+ready I
+> select pg_get_expr(null, 'd'::regclass), pg_get_expr(adbin, null) from pg_attrdef where adrelid = 'd'::regclass and adnum = 1
+columns pg_get_expr:25:-1:-1:0 pg_get_expr:25:-1:-1:0
+row null | null
+done SELECT 1
+ready I
+> create table t (a int check (a > 0), b int, c text constraint named check (c <> 'x' or b is null), primary key (a), unique (b, c), check (a + b < 100 and a <> 3), constraint fixed check (1 < 2), check (b > a) no inherit)
+done CREATE TABLE
+ready I
+> select conname, contype, conkey, convalidated, connoinherit, conindid = 0, conislocal, coninhcount, conparentid, confrelid, condeferrable, pg_get_constraintdef(oid), pg_get_constraintdef(oid, true) from pg_constraint where conrelid = 't'::regclass order by conname
+columns conname:19:64:-1:0 contype:18:1:-1:0 conkey:1005:-1:-1:0 convalidated:16:1:-1:0 connoinherit:16:1:-1:0 ?column?:16:1:-1:0 conislocal:16:1:-1:0 coninhcount:21:2:-1:0 conparentid:26:4:-1:0 confrelid:26:4:-1:0 condeferrable:16:1:-1:0 pg_get_constraintdef:25:-1:-1:0 pg_get_constraintdef:25:-1:-1:0
+row fixed | c | null | t | f | t | t | 0 | 0 | 0 | f | CHECK ((1 < 2)) | CHECK (1 < 2)
+row named | c | {3,2} | t | f | t | t | 0 | 0 | 0 | f | CHECK (((c <> 'x'::text) OR (b IS NULL))) | CHECK (c <> 'x'::text OR b IS NULL)
+row t_a_check | c | {1} | t | f | t | t | 0 | 0 | 0 | f | CHECK ((a > 0)) | CHECK (a > 0)
+row t_b_c_key | u | {2,3} | t | t | f | t | 0 | 0 | 0 | f | UNIQUE (b, c) | UNIQUE (b, c)
+row t_check | c | {1,2} | t | f | t | t | 0 | 0 | 0 | f | CHECK ((((a + b) < 100) AND (a <> 3))) | CHECK ((a + b) < 100 AND a <> 3)
+row t_check1 | c | {2,1} | t | t | t | t | 0 | 0 | 0 | f | CHECK ((b > a)) NO INHERIT | CHECK (b > a) NO INHERIT
+row t_pkey | p | {1} | t | t | f | t | 0 | 0 | 0 | f | PRIMARY KEY (a) | PRIMARY KEY (a)
+done SELECT 7
+ready I
+> select conname, pg_get_expr(conbin, conrelid), pg_get_expr(conbin, conrelid, true) from pg_constraint where conrelid = 't'::regclass and contype = 'c' order by conname
+columns conname:19:64:-1:0 pg_get_expr:25:-1:-1:0 pg_get_expr:25:-1:-1:0
+row fixed | (1 < 2) | 1 < 2
+row named | ((c <> 'x'::text) OR (b IS NULL)) | c <> 'x'::text OR b IS NULL
+row t_a_check | (a > 0) | a > 0
+row t_check | (((a + b) < 100) AND (a <> 3)) | (a + b) < 100 AND a <> 3
+row t_check1 | (b > a) | b > a
+done SELECT 5
+ready I
+> select pg_get_expr(adbin, 0), pg_get_expr(adbin, 999999), pg_get_expr(adbin, 1259) from pg_attrdef where adrelid = 'd'::regclass and adnum = 7
+columns pg_get_expr:25:-1:-1:0 pg_get_expr:25:-1:-1:0 pg_get_expr:25:-1:-1:0
+row ((1 + 2) * 3) | null | ((1 + 2) * 3)
+done SELECT 1
+ready I
+> select conname, pg_get_expr(conbin, 0) from pg_constraint where conrelid = 't'::regclass and conname = 'fixed'
+columns conname:19:64:-1:0 pg_get_expr:25:-1:-1:0
+row fixed | (1 < 2)
+done SELECT 1
+ready I
+> select pg_get_expr(conbin, 0) from pg_constraint where conrelid = 't'::regclass and conname = 'named'
+columns pg_get_expr:25:-1:-1:0
+error | S ERROR | C 22023 | M expression contains variables
+ready I
+> select pg_get_expr(conbin, 999999) from pg_constraint where conrelid = 't'::regclass and conname = 'named'
+columns pg_get_expr:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> create table v (a varchar(5) default null, b text default null::text, c int default null::bigint)
+done CREATE TABLE
+ready I
+> select a.attname, a.atthasdef, pg_get_expr(d.adbin, d.adrelid) from pg_attribute a left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where a.attrelid = 'v'::regclass and a.attnum > 0 order by a.attnum
+columns attname:19:64:-1:0 atthasdef:16:1:-1:0 pg_get_expr:25:-1:-1:0
+row a | t | NULL::character varying
+row b | f | null
+row c | t | NULL::bigint
+done SELECT 3
+ready I
+> select relchecks, relhasindex from pg_class where oid in ('t'::regclass, 'd'::regclass, 't_pkey'::regclass) order by 1
+columns relchecks:21:2:-1:0 relhasindex:16:1:-1:0
+row 0 | f
+row 0 | f
+row 5 | t
+done SELECT 3
+ready I
+> select a.conname from pg_constraint a join pg_constraint b on b.oid = a.oid and b.conname = 'named' where a.contype = 'c'
+columns conname:19:64:-1:0
+row named
+done SELECT 1
+ready I
+> select count(*) from pg_constraint c join pg_class t on t.oid = c.conrelid where t.relname = 't'
+columns count:20:8:-1:0
+row 7
+done SELECT 1
+ready I
+> select pg_get_constraintdef(1)
+columns pg_get_constraintdef:25:-1:-1:0
+row null
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> create table w (a int default 7 check (a < 9))
+done CREATE TABLE
+ready T
+> select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'w'::regclass
+columns pg_get_constraintdef:25:-1:-1:0
+row CHECK ((a < 9))
+done SELECT 1
+ready T
+> select pg_get_expr(adbin, adrelid) from pg_attrdef where adrelid = 'w'::regclass
+columns pg_get_expr:25:-1:-1:0
+row 7
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select count(*) from pg_constraint where conname like 'w%'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> select count(*) from pg_constraint where conname = 'named'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I

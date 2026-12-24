@@ -1,0 +1,10 @@
+# pscale's own rows beside the recorded ones, written by hand: pgvector's objects, by its 0.8.
+oid	opcmethod	opcname	opcnamespace	opcowner	opcfamily	opcintype	opcdefault	opckeytype
+9110	403	vector_ops	2200	10	9120	9000	true	0
+9111	9100	vector_l2_ops	2200	10	9121	9000	false	0
+9112	9100	vector_ip_ops	2200	10	9122	9000	false	0
+9113	9100	vector_cosine_ops	2200	10	9123	9000	false	0
+9114	9100	vector_l1_ops	2200	10	9124	9000	false	0
+9115	9101	vector_l2_ops	2200	10	9125	9000	true	0
+9116	9101	vector_ip_ops	2200	10	9126	9000	false	0
+9117	9101	vector_cosine_ops	2200	10	9127	9000	false	0

@@ -24,6 +24,16 @@ pub fn words(sql: &str) -> Vec<String> {
     out
 }
 
+/// What `sql` names in its texts, if it looks up an object by one.
+pub fn named_in_texts(sql: &str) -> Vec<String> {
+    let takes = |w: &String| ["regclass", "pg_get_viewdef"].contains(&w.as_str());
+    if !words(sql).iter().any(takes) {
+        return Vec::new();
+    }
+    let texts = sql.split('\'').skip(1).step_by(2);
+    texts.flat_map(words).collect()
+}
+
 /// What `sql` creates, drops, changes or writes.
 pub fn targets(sql: &str) -> BTreeSet<String> {
     const BEFORE: &[&str] = &[

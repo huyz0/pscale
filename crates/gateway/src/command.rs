@@ -3,12 +3,13 @@
 use std::pin::pin;
 use std::time::Duration;
 
-use pscale_catalog::Notice;
+use pscale_catalog::{Notice, Snapshot};
 use pscale_exec::batch::{Batch, Column};
 use pscale_exec::types::{Datum, SqlType};
 use pscale_sql::SqlError;
 use pscale_sql::types::TEXT;
-use pscale_sql::utility::{Level, Mode, SetValue, Utility};
+use pscale_sql::utility::{Level, Mode, SetValue, TableName, Utility};
+use pscale_syscat::is_built_in;
 use pscale_wire::{Field, PgError, Severity};
 
 use crate::block::{Modes, level_name};
@@ -84,6 +85,29 @@ fn warn(message: &'static str) -> PgError {
 }
 
 impl Session {
+    /// Refuses to change tables, or indexes, that every database has.
+    async fn not_built_in(&mut self, names: &[TableName], index: bool) -> Result<()> {
+        let is = |path: &[String], n: &TableName, catalog: Option<&Snapshot>| {
+            is_built_in(n.schema.as_deref(), &n.name, path, index, |schema| {
+                catalog.is_some_and(|c| c.relation(schema, &n.name).is_some())
+            })
+        };
+        let path = &self.gucs.get().bind.search_path;
+        if !names.iter().any(|n| is(path, n, None)) {
+            return Ok(());
+        }
+        // The path may lead to a table of the user's before.
+        let seen = self.see().await?;
+        let path = &self.gucs.get().bind.search_path;
+        match names.iter().find(|n| is(path, n, Some(&seen.catalog))) {
+            Some(n) => fail(
+                b"42501",
+                format!("permission denied: \"{}\" is a system catalog", n.name),
+            ),
+            None => Ok(()),
+        }
+    }
+
     /// Runs `u`: its rows and tag, after what it warns of.
     pub(crate) async fn command(
         &mut self,
@@ -157,6 +181,8 @@ impl Session {
             }
             Utility::CreateIndex(c) => {
                 self.check_writable(tag)?;
+                self.not_built_in(std::slice::from_ref(&c.table), false)
+                    .await?;
                 if c.concurrently {
                     self.alone("CREATE INDEX CONCURRENTLY")?;
                 }
@@ -170,6 +196,8 @@ impl Session {
             }
             Utility::DropTable(d) | Utility::DropIndex(d) => {
                 self.check_writable(tag)?;
+                self.not_built_in(&d.names, matches!(u, Utility::DropIndex(_)))
+                    .await?;
                 let txn = self.define()?;
                 let path = &self.gucs.get().bind.search_path;
                 let mut all = Vec::new();

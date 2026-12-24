@@ -8,6 +8,7 @@ mod array;
 mod assign;
 mod call;
 mod check;
+pub use check::check_columns;
 pub(crate) use check::{bind_check, stored};
 mod clause;
 mod coerce;
@@ -23,11 +24,13 @@ mod named_cast;
 mod names;
 mod notation;
 mod ops;
+mod relation;
 mod select;
 mod setops;
 mod sets;
 mod sets_columns;
 mod sublink;
+mod system;
 mod target;
 mod update;
 mod values;
@@ -36,7 +39,7 @@ mod within;
 use pg_query::protobuf::node::Node as N;
 use pg_query::protobuf::{Node, RawStmt};
 
-use crate::catalog::{Catalog, ColumnDef, TableDef};
+use crate::catalog::{Catalog, ColumnDef, TableDef, ViewDef};
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{ColId, Expr, Rel};
 use crate::plan::Sizes;
@@ -140,6 +143,8 @@ pub struct Bound {
     pub next_col: ColId,
     /// The rows of the tables it joins, once they were asked for.
     pub(crate) sizes: Sizes,
+    /// The views it reads.
+    pub(crate) views: Vec<Arc<ViewDef>>,
 }
 
 impl Bound {
@@ -247,6 +252,10 @@ pub(crate) struct Binder<'a> {
     pub merged: Vec<ColId>,
     /// Slots whose literals a decision compared ([`Binder::same`]): bound as plain constants.
     pub pinned: std::cell::RefCell<Vec<u32>>,
+    /// The views that were read.
+    pub views: Vec<Arc<ViewDef>>,
+    /// The first collation that was written.
+    pub collation: Option<String>,
 }
 
 /// The deepest expression nesting bound before `54001`. Postgres's analyser, on its default
@@ -298,6 +307,7 @@ pub fn bind(
         params,
         next_col: b.next_col,
         sizes: Sizes::default(),
+        views: b.views,
     })
 }
 
@@ -350,6 +360,8 @@ impl<'a> Binder<'a> {
             agg_calls: Vec::new(),
             merged: Vec::new(),
             pinned: std::cell::RefCell::default(),
+            views: Vec::new(),
+            collation: None,
         }
     }
 }
@@ -440,37 +452,6 @@ impl Binder<'_> {
                 )),
             })
             .collect()
-    }
-
-    /// Resolves a table name through `search_path`, raising Postgres's `42P01`.
-    pub fn table(&self, schema: &str, name: &str, location: i32) -> SqlResult<Arc<TableDef>> {
-        let found = if schema.is_empty() {
-            self.settings
-                .search_path
-                .iter()
-                .find_map(|s| self.catalog.table(s, name))
-        } else {
-            // parserOpenTable looks the name up with missing_ok, so a missing schema reads as a
-            // missing relation.
-            self.catalog.table(schema, name)
-        };
-        let system = matches!(schema, "" | "pg_catalog" | "information_schema")
-            && crate::pgcat::pg().system_relations.contains(name);
-        if found.is_none() && system {
-            return Err(SqlError::unsupported("system catalogs"));
-        }
-        found.ok_or_else(|| {
-            let shown = if schema.is_empty() {
-                name.to_string()
-            } else {
-                format!("{schema}.{name}")
-            };
-            self.err_at(
-                SqlState::UNDEFINED_TABLE,
-                format!("relation \"{shown}\" does not exist"),
-                location,
-            )
-        })
     }
 }
 

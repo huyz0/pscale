@@ -12,18 +12,21 @@ mod ffi;
 pub mod parse;
 mod pgcat;
 pub mod plan;
+pub mod qualified;
 pub(crate) mod resolve;
 pub mod search;
 mod show;
 pub mod types;
 pub mod utility;
 
-pub use catalog::{Catalog, CheckDef, ColumnDef, ColumnStats, IndexDef, MemCatalog, TableDef};
+pub use catalog::{
+    Catalog, CheckDef, ColumnDef, ColumnStats, IndexDef, MemCatalog, TableDef, ViewDef,
+};
 pub use error::{SqlError, SqlResult, SqlState};
 pub mod bind;
 pub mod ir;
 
-pub use bind::{Bound, OutputColumn, Settings, Statement};
+pub use bind::{Bound, OutputColumn, Settings, Statement, check_columns};
 pub use chain::MAX_CHAIN;
 pub use show::{shown_check, shown_constraint, shown_default};
 

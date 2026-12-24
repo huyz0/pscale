@@ -14,7 +14,7 @@ use common::recorded;
 use pscale_exec::expr::{Expr, Func};
 use pscale_exec::testgen::Rng;
 use pscale_exec::types::{Datum, SqlType, TypeKind};
-use values::values;
+use values::{asks_catalog, values};
 
 /// Functions of a template.
 const FORMATS: [&str; 3] = ["to_char", "to_date", "to_number"];
@@ -81,9 +81,7 @@ fn functions_match_recorded_postgres() {
     ];
     let session = |f: &Func| {
         let name = f.name();
-        // What is there to be named is the server's to know.
-        let objects = name.starts_with("to_reg");
-        f.is_volatile() || asks.contains(&name) || who.contains(&name) || objects
+        f.is_volatile() || asks.contains(&name) || who.contains(&name) || asks_catalog(*f)
     };
     let here = |f: &Func| !session(f) && (f.is_strict() || f.name() == "quote_nullable");
     let whole = ["jsonb_pretty", "jsonb_contains", "jsonb_contained"];

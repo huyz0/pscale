@@ -11,7 +11,7 @@ use common::recorded;
 use pscale_exec::expr::{Expr, Func};
 use pscale_exec::testgen::Rng;
 use pscale_exec::types::{Datum, SqlType, TypeKind};
-use values::values;
+use values::{asks_catalog, values};
 
 fn sign(rng: &mut Rng) -> &'static str {
     ["", "-"][rng.below(2) as usize]
@@ -163,8 +163,7 @@ fn elsewhere(f: Func) -> bool {
     let begins = ["to_char", "to_date", "to_number", "json", "to_json"];
     let ruled = ["regex", "_escape", "part", "trunc", "extract", "age"];
     f.is_volatile()
-        // What is there to be named is the server's to know.
-        || f.name().starts_with("to_reg")
+        || asks_catalog(f)
         || !f.is_strict()
         || f.args().is_empty()
         || asks.contains(&name)

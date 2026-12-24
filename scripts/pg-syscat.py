@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Record the rows that a new Postgres database has in its system tables (OQ-90).
 
-  scripts/pg-syscat.py        write crates/syscat/pg/*.tsv, one file a table, and views.tsv
+  scripts/pg-syscat.py        write crates/syscat/pg/*.tsv, one file a table, and the texts
 
 They are what pscale's system tables hold beside the rows of the user's own objects, and what
 their columns, types and keys are made from. The connection is that of `scripts/pg-oracle.py`
@@ -11,7 +11,8 @@ their columns, types and keys are made from. The connection is that of `scripts/
 A file is what `COPY` writes of the table in the order of its primary key. Left out are tables
 that a new database has no rows in, rows that say something of the server they come from (its
 databases, its locales, statistics) and the trees of views' rules, for which `<>` stands.
-views.tsv has the text of every system view.
+views.tsv has the text of every system view, defaults.tsv those of functions' defaults, and
+checks.tsv those of check constraints: `pg_get_expr` and its like read them there.
 
 Cannot catch: a table that pscale should fill for itself and does not; the tests of
 crates/gateway compare those with Postgres.
@@ -31,7 +32,10 @@ SKIP = {"pg_database", "pg_authid", "pg_auth_members", "pg_statistic", "pg_init_
 WHERE = {"pg_collation": "t.oid < 12000", "pg_class": "t.oid < 16384",
          "pg_type": "t.oid < 16384", "pg_namespace": "t.oid < 16384"}
 # Columns whose value is not kept, and what stands for it.
-INSTEAD = {("pg_rewrite", "ev_action"): "'<>'", ("pg_class", "relfrozenxid"): "'0'",
+INSTEAD = {
+    # A stamp of the server's own, which some minor versions keep there.
+    ("pg_attribute", "attoptions"): "null",
+    ("pg_rewrite", "ev_action"): "'<>'", ("pg_class", "relfrozenxid"): "'0'",
            ("pg_class", "relminmxid"): "'0'", ("pg_class", "relfilenode"): "0",
            ("pg_class", "relpages"): "0", ("pg_class", "relallvisible"): "0",
            ("pg_class", "reltuples"): "-1"}
@@ -101,9 +105,15 @@ def main():
                        f"order by {order}")
         if rows:
             write(name, version, columns, rows)
-    write("views", version, ["oid", "definition"], db.must("""
-        select oid::text, pg_get_viewdef(oid) from pg_class
+    write("views", version, ["oid", "definition", "pretty"], db.must("""
+        select oid::text, pg_get_viewdef(oid), pg_get_viewdef(oid, true) from pg_class
         where relkind = 'v' and oid < 16384 order by oid"""))
+    write("defaults", version, ["oid", "definition"], db.must("""
+        select oid::text, pg_get_expr(proargdefaults, 0) from pg_proc
+        where proargdefaults is not null and oid < 16384 order by oid"""))
+    write("checks", version, ["oid", "definition"], db.must("""
+        select oid::text, pg_get_constraintdef(oid) from pg_constraint
+        where contype = 'c' and oid < 16384 order by oid"""))
     del db
     server.must(f"drop database {FRESH} with (force)")
 

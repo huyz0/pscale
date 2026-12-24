@@ -1,0 +1,31 @@
+# Defaults and conditions as the catalogs show them.
+create table d (a int default 1, b text default 'x', c varchar(5) default 'abc', d date default '2020-02-03', e timestamptz default now(), f numeric(5,2) default 1.5, g int default (1 + 2) * 3, h text default null, i bool default true, j int[] default '{1,2}', k text default upper('a' || 'b'), l int not null default -1, m float8 default random(), n text default 'null', o interval default '1 day 2 hours', p int default null::int, q timestamp default current_timestamp, r text default current_user)
+select a.attname, a.atthasdef, pg_get_expr(d.adbin, d.adrelid), pg_get_expr(d.adbin, d.adrelid, true) from pg_attribute a left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where a.attrelid = 'd'::regclass and a.attnum > 0 order by a.attnum
+set datestyle = 'German'
+set intervalstyle = 'iso_8601'
+select pg_get_expr(adbin, adrelid) from pg_attrdef where adrelid = 'd'::regclass and adnum in (4, 15) order by adnum
+reset datestyle
+reset intervalstyle
+select count(*), count(distinct oid) from pg_attrdef where adrelid = 'd'::regclass
+select pg_get_expr(null, 'd'::regclass), pg_get_expr(adbin, null) from pg_attrdef where adrelid = 'd'::regclass and adnum = 1
+create table t (a int check (a > 0), b int, c text constraint named check (c <> 'x' or b is null), primary key (a), unique (b, c), check (a + b < 100 and a <> 3), constraint fixed check (1 < 2), check (b > a) no inherit)
+select conname, contype, conkey, convalidated, connoinherit, conindid = 0, conislocal, coninhcount, conparentid, confrelid, condeferrable, pg_get_constraintdef(oid), pg_get_constraintdef(oid, true) from pg_constraint where conrelid = 't'::regclass order by conname
+select conname, pg_get_expr(conbin, conrelid), pg_get_expr(conbin, conrelid, true) from pg_constraint where conrelid = 't'::regclass and contype = 'c' order by conname
+select pg_get_expr(adbin, 0), pg_get_expr(adbin, 999999), pg_get_expr(adbin, 1259) from pg_attrdef where adrelid = 'd'::regclass and adnum = 7
+select conname, pg_get_expr(conbin, 0) from pg_constraint where conrelid = 't'::regclass and conname = 'fixed'
+select pg_get_expr(conbin, 0) from pg_constraint where conrelid = 't'::regclass and conname = 'named'
+select pg_get_expr(conbin, 999999) from pg_constraint where conrelid = 't'::regclass and conname = 'named'
+create table v (a varchar(5) default null, b text default null::text, c int default null::bigint)
+select a.attname, a.atthasdef, pg_get_expr(d.adbin, d.adrelid) from pg_attribute a left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where a.attrelid = 'v'::regclass and a.attnum > 0 order by a.attnum
+select relchecks, relhasindex from pg_class where oid in ('t'::regclass, 'd'::regclass, 't_pkey'::regclass) order by 1
+select a.conname from pg_constraint a join pg_constraint b on b.oid = a.oid and b.conname = 'named' where a.contype = 'c'
+select count(*) from pg_constraint c join pg_class t on t.oid = c.conrelid where t.relname = 't'
+select pg_get_constraintdef(1)
+begin
+create table w (a int default 7 check (a < 9))
+select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'w'::regclass
+select pg_get_expr(adbin, adrelid) from pg_attrdef where adrelid = 'w'::regclass
+rollback
+select count(*) from pg_constraint where conname like 'w%'
+drop table t
+select count(*) from pg_constraint where conname = 'named'

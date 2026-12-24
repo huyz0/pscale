@@ -94,6 +94,7 @@
 1067	generate_series	23,23	23	f	i	t	0	t		
 1068	generate_series	20,20,20	20	f	i	t	0	t		
 1069	generate_series	20,20	20	f	i	t	0	t		
+1081	format_type	26,23	25	f	s	f	0	f		
 1141	date_pli	1082,23	1082	f	i	t	0	f		
 1142	date_mii	1082,23	1082	f	i	t	0	f		
 1158	to_timestamp	701	1184	f	i	t	0	f		
@@ -116,8 +117,11 @@
 1194	log10	701	701	f	i	t	0	f		
 1199	age	1184,1184	1186	f	i	t	0	f		
 1200	interval	1186,23	1186	f	i	t	0	f		
+1215	obj_description	26,19	25	f	s	t	0	f		
+1216	col_description	26,23	25	f	s	t	0	f		
 1217	date_trunc	25,1184	1184	f	s	t	0	f		
 1218	date_trunc	25,1186	1186	f	i	t	0	f		
+1264	pg_char_to_encoding	19	23	f	s	t	0	f		
 1268	parse_ident	25,16	1009	f	i	t	0	f	str,strict	true
 1271	overlaps	1266,1266,1266,1266	16	f	i	f	0	f		
 1273	date_part	25,1266	701	f	i	t	0	f		
@@ -151,6 +155,7 @@
 1345	cbrt	701	701	f	i	t	0	f		
 1346	pow	701,701	701	f	i	t	0	f		
 1347	exp	701	701	f	i	t	0	f		
+1348	obj_description	26	25	f	s	t	0	f		
 1359	timestamptz	1082,1266	1184	f	i	t	0	f		
 1362	hostmask	869	869	f	i	t	0	f		
 1367	character_length	1042	23	f	i	t	0	f		
@@ -167,6 +172,7 @@
 1384	date_part	25,1082	701	f	i	t	0	f		
 1385	date_part	25,1083	701	f	i	t	0	f		
 1386	age	1184	1186	f	s	t	0	f		
+1387	pg_get_constraintdef	26	25	f	s	t	0	f		
 1388	timetz	1184	1266	f	s	t	0	f		
 1389	isfinite	1184	16	f	i	t	0	f		
 1390	isfinite	1186	16	f	i	t	0	f		
@@ -176,12 +182,14 @@
 1397	abs	23	23	f	i	t	0	f		
 1398	abs	21	21	f	i	t	0	f		
 1402	current_schema		19	f	s	t	0	f		
+1403	current_schemas	16	1003	f	s	t	0	f		
 1404	overlay	25,25,23,23	25	f	i	t	0	f		
 1405	overlay	25,25,23	25	f	i	t	0	f		
 1419	time	1186	1083	f	i	t	0	f		
 1481	log10	1700	1700	f	i	t	0	f		
 1530	length	601	701	f	i	t	0	f		
 1531	length	602	701	f	i	t	0	f		
+1597	pg_encoding_to_char	23	19	f	s	t	0	f		
 1598	random		701	f	v	t	0	f		
 1599	setseed	701	2278	f	v	t	0	f		
 1600	asin	701	701	f	i	t	0	f		
@@ -201,6 +209,11 @@
 1622	repeat	25,23	25	f	i	t	0	f		
 1623	similar_escape	25,25	25	f	i	f	0	f		
 1637	like_escape	25,25	25	f	i	t	0	f		
+1640	pg_get_viewdef	25	25	f	s	t	0	f		
+1641	pg_get_viewdef	26	25	f	s	t	0	f		
+1642	pg_get_userbyid	26	19	f	s	t	0	f		
+1643	pg_get_indexdef	26	25	f	s	t	0	f		
+1662	pg_get_triggerdef	26	25	f	s	t	0	f		
 1673	bitand	1560,1560	1560	f	i	t	0	f		
 1674	bitor	1560,1560	1560	f	i	t	0	f		
 1675	bitxor	1560,1560	1560	f	i	t	0	f		
@@ -229,6 +242,7 @@
 1713	length	17,19	23	f	s	t	0	f		
 1714	convert_from	17,19	25	f	s	t	0	f		
 1715	cidr	869	650	f	i	t	0	f		
+1716	pg_get_expr	194,26	25	f	s	t	0	f		
 1717	convert_to	25,19	17	f	s	t	0	f		
 1728	mod	1700,1700	1700	f	i	t	0	f		
 1730	sqrt	1700	1700	f	i	t	0	f		
@@ -282,6 +296,7 @@
 1973	div	1700,1700	1700	f	i	t	0	f		
 1986	similar_to_escape	25,25	25	f	i	t	0	f		
 1987	similar_to_escape	25	25	f	i	t	0	f		
+1993	shobj_description	26,19	25	f	s	t	0	f		
 2009	like_escape	17,17	17	f	i	t	0	f		
 2010	length	17	23	f	i	t	0	f		
 2012	substring	17,23,23	17	f	i	t	0	f		
@@ -322,6 +337,11 @@
 2075	bit	20,23	1560	f	i	t	0	f		
 2077	current_setting	25	25	f	s	t	0	f		
 2078	set_config	25,25,16	25	f	v	f	0	f		
+2079	pg_table_is_visible	26	16	f	s	t	0	f		
+2080	pg_type_is_visible	26	16	f	s	t	0	f		
+2081	pg_function_is_visible	26	16	f	s	t	0	f		
+2082	pg_operator_is_visible	26	16	f	s	t	0	f		
+2083	pg_opclass_is_visible	26	16	f	s	t	0	f		
 2084	pg_show_all_settings		2249	f	s	t	0	t		
 2085	substr	17,23,23	17	f	i	t	0	f		
 2086	substr	17,23	17	f	i	t	0	f		
@@ -331,6 +351,7 @@
 2090	to_hex	20	25	f	i	t	0	f		
 2091	array_lower	2277,23	23	f	i	t	0	f		
 2092	array_upper	2277,23	23	f	i	t	0	f		
+2093	pg_conversion_is_visible	26	16	f	s	t	0	f		
 2100	avg	20	1700	a	i	f	0	f		
 2101	avg	23	1700	a	i	f	0	f		
 2102	avg	21	1700	a	i	f	0	f		
@@ -389,10 +410,13 @@
 2157	stddev	700	701	a	i	f	0	f		
 2158	stddev	701	701	a	i	f	0	f		
 2159	stddev	1700	1700	a	i	f	0	f		
+2162	pg_get_function_arguments	26	25	f	s	t	0	f		
+2165	pg_get_function_result	26	25	f	s	t	0	f		
 2167	ceiling	1700	1700	f	i	t	0	f		
 2169	power	1700,1700	1700	f	i	t	0	f		
 2170	width_bucket	1700,1700,1700,23	23	f	i	t	0	f		
 2176	array_length	2277,23	23	f	i	t	0	f		
+2232	pg_get_function_identity_arguments	26	25	f	s	t	0	f		
 2236	bit_and	21	21	a	i	f	0	f		
 2237	bit_or	21	21	a	i	f	0	f		
 2238	bit_and	23	23	a	i	f	0	f		
@@ -425,6 +449,11 @@
 2465	asinh	701	701	f	i	t	0	f		
 2466	acosh	701	701	f	i	t	0	f		
 2467	atanh	701	701	f	i	t	0	f		
+2505	pg_get_viewdef	25,16	25	f	s	t	0	f		
+2506	pg_get_viewdef	26,16	25	f	s	t	0	f		
+2507	pg_get_indexdef	26,23,16	25	f	s	t	0	f		
+2508	pg_get_constraintdef	26,16	25	f	s	t	0	f		
+2509	pg_get_expr	194,26,16	25	f	s	t	0	f		
 2510	pg_prepared_statement		2249	f	s	t	0	t		
 2511	pg_cursor		2249	f	s	t	0	t		
 2517	bool_and	16	16	a	i	f	0	f		
@@ -469,6 +498,7 @@
 2727	stddev_pop	700	701	a	i	f	0	f		
 2728	stddev_pop	701	701	a	i	f	0	f		
 2729	stddev_pop	1700	1700	a	i	f	0	f		
+2730	pg_get_triggerdef	26,16	25	f	s	t	0	f		
 2731	asind	701	701	f	i	t	0	f		
 2732	acosd	701	701	f	i	t	0	f		
 2733	atand	701	701	f	i	t	0	f		
@@ -539,6 +569,7 @@
 3146	macaddr_or	829,829	829	f	i	t	0	f		
 3153	array_to_json	2277	114	f	s	t	0	f		
 3154	array_to_json	2277,16	114	f	s	t	0	f		
+3159	pg_get_viewdef	26,23	25	f	s	t	0	f		
 3166	pg_size_pretty	1700	25	f	i	t	0	f		
 3167	array_remove	5078,5077	5078	f	i	f	0	f		
 3168	array_replace	5078,5077,5077	5078	f	i	f	0	f		
@@ -594,6 +625,7 @@
 3343	jsonb_delete	3802,1009	3802	f	i	t	25	f	from_json,path_elems	
 3344	cash_mul_int8	790,20	790	f	i	t	0	f		
 3345	cash_div_int8	790,20	790	f	i	t	0	f		
+3352	pg_get_partkeydef	26	25	f	s	t	0	f		
 3353	pg_ls_logdir		2249	f	v	t	0	t		
 3354	pg_ls_waldir		2249	f	v	t	0	t		
 3396	regexp_match	25,25	1009	f	i	t	0	f		
@@ -601,6 +633,9 @@
 3399	int8_mul_cash	20,790	790	f	i	t	0	f		
 3400	pg_config		2249	f	s	t	0	t		
 3401	pg_hba_file_rules		2249	f	v	t	0	t		
+3403	pg_statistics_obj_is_visible	26	16	f	s	t	0	f		
+3408	pg_get_partition_constraintdef	26	25	f	s	t	0	f		
+3415	pg_get_statisticsobjdef	26	25	f	s	t	0	f		
 3419	sha224	17	17	f	i	t	0	f		
 3420	sha256	17	17	f	i	t	0	f		
 3421	sha384	17	17	f	i	t	0	f		
@@ -645,17 +680,25 @@
 3714	ts_token_type	25	2249	f	s	t	0	t	parser_name	
 3715	ts_parse	26,25	2249	f	i	t	0	t	parser_oid,txt	
 3716	ts_parse	25,25	2249	f	s	t	0	t	parser_name,txt	
+3756	pg_ts_parser_is_visible	26	16	f	s	t	0	f		
+3757	pg_ts_dict_is_visible	26	16	f	s	t	0	f		
+3758	pg_ts_config_is_visible	26	16	f	s	t	0	f		
+3768	pg_ts_template_is_visible	26	16	f	s	t	0	f		
+3778	pg_tablespace_location	26	25	f	s	t	0	f		
 3781	pg_get_replication_slots		2249	f	s	f	0	t		
 3782	pg_logical_slot_get_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
 3783	pg_logical_slot_get_binary_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
 3784	pg_logical_slot_peek_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
 3785	pg_logical_slot_peek_binary_changes	19,3220,23,1009	2249	f	v	f	25	t	slot_name,upto_lsn,upto_nchanges,options	'{}'::text[]
 3787	to_jsonb	2283	3802	f	s	t	0	f		
+3810	pg_is_in_recovery		16	f	v	t	0	f		
 3811	money	23	790	f	s	t	0	f		
 3812	money	20	790	f	s	t	0	f		
+3815	pg_collation_is_visible	26	16	f	s	t	0	f		
 3819	pg_get_multixact_members	28	2249	f	v	t	0	t	multixid	
 3822	cash_div_cash	790,790	701	f	i	t	0	f		
 3824	money	1700	790	f	s	t	0	f		
+3829	pg_opfamily_is_visible	26	16	f	s	t	0	f		
 3846	make_date	23,23,23	1082	f	i	t	0	f	year,month,day	
 3847	make_time	23,23,701	1083	f	i	t	0	f	hour,min,sec	
 3848	lower	3831	2283	f	i	t	0	f		
@@ -665,6 +708,7 @@
 3935	pg_sleep_for	1186	2278	f	v	t	0	f		
 3936	pg_sleep_until	1184	2278	f	v	t	0	f		
 3940	jsonb_extract_path_text	3802,1009	25	f	i	t	25	f	from_json,path_elems	
+3943	acldefault	18,26	1034	f	i	t	0	f		
 3947	json_object_field	114,25	114	f	i	t	0	f	from_json,field_name	
 3948	json_object_field_text	114,25	25	f	i	t	0	f	from_json,field_name	
 3949	json_array_element	114,23	114	f	i	t	0	f	from_json,element_index	
@@ -741,6 +785,7 @@
 6105	unicode_assigned	25	16	f	i	t	0	f		
 6118	pg_stat_get_subscription	26	2249	f	s	f	0	t	subid	
 6119	pg_get_publication_tables	1009	2249	f	s	t	25	t	pubname	
+6121	pg_relation_is_publishable	2205	16	f	s	t	0	f		
 6159	pg_get_catalog_foreign_keys		2249	f	s	t	0	t		
 6160	string_to_table	25,25	25	f	i	f	0	t		
 6161	string_to_table	25,25,25	25	f	i	f	0	t		
@@ -751,6 +796,7 @@
 6166	bit_xor	20	20	a	i	f	0	f		
 6167	bit_xor	1560	1560	a	i	f	0	f		
 6172	trim_array	2277,23	2277	f	i	t	0	f		
+6174	pg_get_statisticsobjdef_columns	26	25	f	s	t	0	f		
 6177	date_bin	1186,1114,1114	1114	f	i	t	0	f		
 6178	date_bin	1186,1184,1184	1184	f	i	t	0	f		
 6183	ts_debug	3734,25	2249	f	s	t	0	t	config,document	

@@ -88,7 +88,9 @@ fn value(kind: TypeKind, rng: &mut Rng) -> Datum {
                 scale: rng.clone().pick(&[0, 38, 16_383]),
             },
         ])),
-        TypeKind::Text => Datum::Text(word().into()),
+        TypeKind::Text | TypeKind::Name | TypeKind::PgNodeTree => Datum::Text(word().into()),
+        TypeKind::Oid => Datum::Oid(small as u32),
+        TypeKind::Regclass => Datum::Word(kind, small.into()),
         TypeKind::Bpchar => Datum::Bpchar(word().into()),
         TypeKind::Bytea => Datum::Bytea(word().as_bytes().into()),
         TypeKind::Date => Datum::Date(rng.pick(&[i32::MAX, i32::MIN, 0, -7, 8_800, 2_145_031_948])),
@@ -176,7 +178,7 @@ proptest! {
             let n = 9;
             // More arguments, of any type, where they may be.
             let mut kinds = func.args().to_vec();
-            let few = ["quote_nullable", "overlaps", "similar_escape", "set_config"];
+            let few = ["quote_nullable", "overlaps", "similar_escape", "set_config", "format_type"];
             if !func.is_strict() && !few.contains(&func.name()) {
                 let any = [TypeKind::Text, TypeKind::Int4, TypeKind::Bpchar, TypeKind::Bytea];
                 (0..rng.below(4)).for_each(|_| kinds.push(rng.pick(&any)));

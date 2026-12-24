@@ -22,5 +22,9 @@ bench = false
 name = "names"
 harness = false
 
+[[bench]]
+name = "tables"
+harness = false
+
 [lints]
 workspace = true

@@ -1,0 +1,93 @@
+# The system tables: the rows every database has, those of a user's own objects, and what may be done with them.
+create table shop (id int primary key, name varchar(20) not null default 'none', price numeric(10,2) default 1.5, tags text[], at timestamptz(3) default now(), code char(3), unique (name, code))
+create table "Odd Name" ("Key 1" bigint, "Key 2" text, primary key ("Key 1", "Key 2"))
+create table bare (a int, b "char", c name, d uuid, e jsonb)
+create index shop_price on shop (price, id)
+create unique index bare_d on bare (d)
+select relname, relnamespace, relowner, relam, relkind, relnatts, relhasindex, relchecks, relpersistence, relispopulated, relreplident, relispartition, relisshared, relrowsecurity, reltuples, relpages, reltablespace from pg_class where relname in ('shop', 'Odd Name', 'bare', 'shop_pkey', 'shop_name_code_key', 'shop_price', 'bare_d', 'Odd Name_pkey') order by relname
+select oid = 'shop'::regclass, relname from pg_class where oid = 'shop'::regclass
+select c.relname, a.attname, a.atttypid::regtype, a.attlen, a.attnum, a.atttypmod, a.attndims, a.attbyval, a.attalign, a.attstorage, a.attcompression, a.attnotnull, a.atthasdef, a.atthasmissing, a.attidentity, a.attgenerated, a.attisdropped, a.attislocal, a.attinhcount, a.attcollation from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relname in ('shop', 'Odd Name', 'bare') and attnum > 0 order by 1, 5
+select c.relname, a.attname, a.atttypid::regtype, a.attnum, a.atttypmod, a.attnotnull, a.atthasdef from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relkind = 'i' and c.oid >= 16384 and c.relnamespace = 2200 order by 1, 4
+create index bare_names on bare (c, a)
+create table lists (n name[], b bit(4), i int[] primary key)
+select c.relname, a.attname, a.atttypid, a.attlen, a.attnum, a.attcacheoff, a.atttypmod, a.attndims, a.attbyval, a.attalign, a.attstorage, a.attcompression, a.attnotnull, a.atthasdef, a.atthasmissing, a.attidentity, a.attgenerated, a.attisdropped, a.attislocal, a.attinhcount, a.attcollation, a.attstattarget, a.attacl, a.attfdwoptions, a.attmissingval is null from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relname in ('bare', 'bare_names', 'lists', 'lists_pkey') order by 1, 5
+select indexrelid::regclass, indrelid::regclass, indnatts, indnkeyatts, indisunique, indnullsnotdistinct, indisprimary, indisexclusion, indimmediate, indisclustered, indisvalid, indcheckxmin, indisready, indislive, indisreplident, indkey, indcollation, indclass, indoption, indexprs, indpred from pg_index join pg_class t on t.oid = indrelid where t.oid >= 16384 and t.relkind = 'r' order by indexrelid::regclass::text
+select conname, connamespace, contype, condeferrable, condeferred, convalidated, conrelid::regclass, contypid, conindid::regclass, conparentid, confrelid, confupdtype, confdeltype, confmatchtype, conislocal, coninhcount, connoinherit, conkey, confkey from pg_constraint where conrelid >= 16384 order by conname
+select adrelid::regclass, adnum from pg_attrdef order by adnum
+select datname, datdba, encoding, datlocprovider, datistemplate, datallowconn, dathasloginevt, datconnlimit, dattablespace, datcollate, datctype, datlocale, daticurules, datacl from pg_database where datname = current_database()
+select rolname, rolsuper, rolinherit, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication, rolbypassrls, rolconnlimit, rolvaliduntil from pg_authid where oid = 10
+select oid, nspname, nspowner from pg_namespace order by oid
+select count(*), md5(string_agg(concat_ws('|', oid, relname, relnamespace, relowner, relam, relkind, relnatts, relhasindex, relhasrules, relisshared), ',' order by oid)) from pg_class where oid < 9000 or oid between 9200 and 16383
+select count(*), md5(string_agg(concat_ws('|', attrelid, attname, atttypid, attlen, attnum, atttypmod, attbyval, attalign, attstorage, attnotnull, attcollation), ',' order by attrelid, attnum)) from pg_attribute where attrelid < 16384
+select count(*), md5(string_agg(concat_ws('|', oid, typname, typnamespace, typlen, typbyval, typtype, typcategory, typispreferred, typdelim, typrelid, typsubscript, typelem, typarray, typinput, typoutput, typreceive, typsend, typmodin, typmodout, typalign, typstorage, typnotnull, typbasetype, typtypmod, typcollation), ',' order by oid)) from pg_type where oid < 9000 or oid between 9200 and 16383
+select count(*), md5(string_agg(concat_ws('|', oid, proname, pronamespace, prolang, procost, prorows, provariadic, prosupport, prokind, proisstrict, proretset, provolatile, pronargs, pronargdefaults, prorettype, proargtypes, proallargtypes, proargmodes, proargnames, prosrc), ',' order by oid)) from pg_proc where oid < 16384
+select count(*), md5(string_agg(concat_ws('|', oid, oprname, oprkind, oprcanmerge, oprcanhash, oprleft, oprright, oprresult, oprcom, oprnegate, oprcode, oprrest, oprjoin), ',' order by oid)) from pg_operator where oid < 16384
+select count(*), md5(string_agg(concat_ws('|', objoid, classoid, objsubid, description), ',' order by objoid, classoid, objsubid)) from pg_description where classoid <> 3079
+select count(*), md5(string_agg(concat_ws('|', indexrelid, indrelid, indisunique, indisprimary, indkey, indcollation, indclass, indoption), ',' order by indexrelid)) from pg_index where indexrelid < 16384
+select amname, amhandler, amtype from pg_am where oid < 9000 order by oid
+select castsource::regtype, casttarget::regtype, castfunc, castcontext, castmethod from pg_cast where castsource = 23 order by 2
+select t.typname, e.typname from pg_type t join pg_type e on e.oid = t.typelem where t.typname in ('_int4', '_text', 'name', 'point') order by 1
+select count(*) from pg_inherits
+select c.relname, count(*) from pg_class c join pg_attribute a on a.attrelid = c.oid where c.relname like 'pg_ts%' and c.relkind = 'r' and attnum > 0 group by 1 order by 1
+select relname from pg_class where oid in (1259, 1255, 1, 1247) order by oid desc
+select relname from pg_class where oid between 1247 and 1259 and relkind = 'r' order by oid
+select attname from pg_attribute where attrelid = 1259 and attnum = 2
+select attname from pg_attribute where attrelid = 'shop'::regclass and attnum between 2 and 4 order by attnum desc
+select c.oid, a.attname from (values (1259::oid), (2::oid), (1247::oid)) c(oid) join pg_attribute a on a.attrelid = c.oid and a.attnum = 1 order by 1
+select tableoid::regclass, relname from pg_class where relname = 'pg_type'
+select c.tableoid, a.tableoid, a.attname from pg_class c left join pg_attribute a on a.attrelid = c.oid and a.attname = 'nothing' where c.relname = 'shop'
+select tableoid::regclass, id from shop
+select tableoid from pg_class c join pg_type t on t.oid = c.reltype
+select shop.tableoid = 'shop'::regclass from shop
+select tableoid from (select 1) x
+select t.nope from pg_type t
+select relnam from pg_class
+# Views.
+select rolname, rolsuper, rolconnlimit, rolpassword from pg_roles where oid = 10
+select usename, usesysid, usecreatedb, usesuper, passwd from pg_user
+select schemaname, tablename, tableowner, tablespace, hasindexes, hasrules, hastriggers, rowsecurity from pg_tables where schemaname = 'public' order by 2
+select schemaname, tablename, indexname, tablespace, indexdef from pg_indexes where schemaname = 'public' order by 3
+select t.tablename from pg_catalog.pg_tables as t(s) where s = 'public' and t.tablename > 'r'
+select pg_tables.tablename from pg_tables where pg_catalog.pg_tables.tablename = 'pg_type'
+select x.tablename from pg_tables x where pg_tables.tablename = 'pg_type'
+select nope from pg_tables
+select count(*) > 60 from pg_views
+select count(*) from pg_matviews
+select a.tablename, b.indexname from pg_tables a left join pg_indexes b on b.tablename = a.tablename where a.tablename in ('bare', 'Odd Name') order by 1
+# What a path says of them.
+set search_path = public, pg_catalog
+create table pg_class (a int)
+select count(*) from pg_class
+select count(*) > 400 from pg_catalog.pg_class
+drop table pg_type
+create index x on pg_type (typname)
+set search_path = public
+select count(*) > 400 from pg_class
+select count(*) from public.pg_class
+drop table public.pg_class
+set search_path = ''
+select count(*) > 400 from pg_class
+reset search_path
+select count(*) from public.pg_type
+# A statement sees the catalog of its transaction.
+begin
+create table within (a int)
+select relname from pg_class where relname = 'within'
+rollback
+select relname from pg_class where relname = 'within'
+drop table bare
+select count(*) from pg_attribute a left join pg_class c on c.oid = a.attrelid where c.oid is null
+# Nobody defines anything there.
+drop table pg_class
+drop table if exists pg_catalog.pg_type, shop
+drop table pg_tables
+create index x on pg_class (relname)
+create index x on pg_catalog.pg_class (relname)
+drop index pg_class_oid_index
+drop index pg_class
+create table pg_catalog.x (a int)
+create table pg_mine (a int)
+drop table pg_mine
+insert into pg_tables values (1)
+# Rights by default, and who gives them.
+select k, acldefault(k::"char", 10) from unnest('{r,d,c,f}'::text[]) k

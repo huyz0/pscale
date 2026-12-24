@@ -1,0 +1,211 @@
+//! `pg_get_indexdef` and `pg_get_constraintdef`.
+
+use std::sync::OnceLock;
+
+use pscale_exec::error::Result;
+use pscale_exec::func::quote_ident;
+use pscale_exec::scalar::Style;
+use pscale_sql::shown_constraint;
+
+use super::exprs::{check_of, inner};
+use super::{Texts, recorded};
+use crate::directory::schema;
+use crate::files;
+use crate::made::{self, class};
+use crate::names::Path;
+use crate::objects;
+use crate::tables;
+
+/// An index as its definition shows it.
+struct Index {
+    name: String,
+    /// The schema and the name of its table, and the table's number.
+    schema: u32,
+    table: String,
+    of: u32,
+    unique: bool,
+    primary: bool,
+    method: &'static str,
+    keys: Vec<Key>,
+    /// `name=value`, with commas between them.
+    options: Option<String>,
+}
+
+struct Key {
+    column: String,
+    /// The operator class, if it is not the type's own.
+    class: Option<u32>,
+    /// `pg_index.indoption`: 1 for descending, 2 for nulls first.
+    order: u8,
+}
+
+/// An access method's name.
+fn method(oid: u32) -> &'static str {
+    static ALL: OnceLock<Vec<(u32, &'static str)>> = OnceLock::new();
+    let all = ALL.get_or_init(|| {
+        let (f, rows) = files::rows("pg_am");
+        let [oid, name] = ["oid", "amname"].map(|c| f.column(c));
+        rows.map(|r| (r.number(oid), r.text(name))).collect()
+    });
+    all.iter().find(|m| m.0 == oid).map_or("", |m| m.1)
+}
+
+/// The index `oid` of a system table.
+fn built_in(oid: u32) -> Option<Index> {
+    let (f, mut rows) = files::rows("pg_index");
+    let at = f.column("indexrelid");
+    let row = rows.find(|r| r.number(at) == oid)?;
+    let of = row.number(f.column("indrelid"));
+    let (o, table) = (
+        objects::relations().get(oid)?,
+        objects::relations().get(of)?,
+    );
+    let numbers = |name| {
+        row.text(f.column(name))
+            .split(' ')
+            .flat_map(str::parse::<u32>)
+    };
+    let columns = &tables::by_id(of.into())?.def.columns;
+    // Every index of a system table is a B-tree.
+    let btree = 403;
+    let keys = numbers("indkey")
+        .zip(numbers("indclass"))
+        .zip(numbers("indoption"));
+    let keys = keys.filter_map(|((n, given), order)| {
+        let c = columns.get(n as usize - 1)?;
+        Some(Key {
+            column: c.name.to_string(),
+            class: Some(given).filter(|g| *g != class(btree, c.ty.oid, None)),
+            order: order as u8,
+        })
+    });
+    Some(Index {
+        name: o.name.to_string(),
+        schema: table.schema,
+        table: table.name.to_string(),
+        of,
+        unique: row.text(f.column("indisunique")) == "true",
+        primary: row.text(f.column("indisprimary")) == "true",
+        method: method(btree),
+        keys: keys.collect(),
+        options: None,
+    })
+}
+
+impl Path {
+    /// The index `oid`.
+    fn found_index(&self, oid: u32) -> Option<Index> {
+        if oid < tables::FIRST_OWN {
+            return built_in(oid);
+        }
+        let seen = self.directory.seen()?;
+        let t = seen.table_of(oid)?;
+        let i = made::indexes(t).find(|i| i.id == oid)?;
+        let key = |&c: &usize| {
+            let c = &t.def.columns[c];
+            let given = class(i.method, c.ty.oid, i.class);
+            Key {
+                column: c.name.to_string(),
+                class: Some(given).filter(|g| *g != class(i.method, c.ty.oid, None)),
+                order: 0,
+            }
+        };
+        Some(Index {
+            name: i.name.to_string(),
+            schema: schema(&t.def.schema)?,
+            table: t.def.name.clone(),
+            of: t.def.id,
+            unique: i.unique,
+            primary: i.primary,
+            method: method(i.method),
+            keys: i.columns.iter().map(key).collect(),
+            options: i.options.clone(),
+        })
+    }
+
+    /// `pg_get_indexdef`: the whole, or the column `n` of it if that is not 0.
+    pub(super) fn index(&self, oid: u32, n: i32, pretty: bool) -> Option<String> {
+        let i = self.found_index(oid)?;
+        if n != 0 {
+            let key = usize::try_from(n - 1).ok().and_then(|n| i.keys.get(n));
+            return Some(key.map(|k| quote_ident(&k.column)).unwrap_or_default());
+        }
+        let unique = if i.unique { "UNIQUE " } else { "" };
+        let mut out = format!("CREATE {unique}INDEX {} ON ", quote_ident(&i.name));
+        let visible = || self.directory.relation(&self.schemas, &i.table) == Some(i.of);
+        self.push_schema(pretty && visible(), i.schema, &mut out);
+        out.push_str(&format!("{} USING {} (", quote_ident(&i.table), i.method));
+        for (n, k) in i.keys.iter().enumerate() {
+            if n > 0 {
+                out.push_str(", ");
+            }
+            out.push_str(&quote_ident(&k.column));
+            if let Some(o) = k.class.and_then(|c| objects::classes().get(c)) {
+                out.push(' ');
+                self.push_schema(
+                    self.is_visible(objects::classes(), o, true),
+                    o.schema,
+                    &mut out,
+                );
+                out.push_str(&quote_ident(o.name));
+            }
+            out.push_str(match k.order {
+                0 => "",
+                1 => " DESC NULLS LAST",
+                2 => " NULLS FIRST",
+                _ => " DESC",
+            });
+        }
+        out.push(')');
+        if let Some(options) = &i.options {
+            let each = options.split(',').filter_map(|o| o.split_once('='));
+            let each: Vec<String> = each.map(|(name, v)| format!("{name}='{v}'")).collect();
+            out.push_str(&format!(" WITH ({})", each.join(", ")));
+        }
+        Some(out)
+    }
+
+    /// `pg_get_constraintdef`.
+    pub(super) fn constraint(
+        &self,
+        oid: u32,
+        style: &Style,
+        pretty: bool,
+    ) -> Result<Option<String>> {
+        if let Some(key) = self.key(oid) {
+            return Ok(Some(key));
+        }
+        let seen = self.directory.seen();
+        let found = seen.as_deref().and_then(|s| check_of(s, oid));
+        found
+            .map(|(t, c)| shown_constraint(&t.def, c, style, pretty).map_err(inner))
+            .transpose()
+    }
+
+    /// The same of one that is no `CHECK` of the database's own.
+    fn key(&self, oid: u32) -> Option<String> {
+        static CHECKS: OnceLock<Texts> = OnceLock::new();
+        if let Some(check) = recorded(("checks", "definition"), &CHECKS, oid) {
+            return Some(check.to_string());
+        }
+        let index = if oid < tables::FIRST_OWN {
+            let (f, mut rows) = files::rows("pg_constraint");
+            let at = f.column("oid");
+            let row = rows.find(|r| r.number(at) == oid)?;
+            built_in(row.number(f.column("conindid")))?
+        } else {
+            // An index's constraint has its number.
+            let seen = self.directory.seen()?;
+            let t = seen.table_of(oid)?;
+            made::indexes(t).find(|i| i.id == oid && i.constraint)?;
+            self.found_index(oid)?
+        };
+        let keys: Vec<String> = index.keys.iter().map(|k| quote_ident(&k.column)).collect();
+        let what = if index.primary {
+            "PRIMARY KEY"
+        } else {
+            "UNIQUE"
+        };
+        Some(format!("{what} ({})", keys.join(", ")))
+    }
+}

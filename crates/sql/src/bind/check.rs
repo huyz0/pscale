@@ -5,8 +5,8 @@ use pg_query::protobuf::node::Node as N;
 
 use super::dml::strip_slots;
 use super::{Binder, Clause, Scope, Settings, inner, location};
-use crate::catalog::{Catalog, ColumnDef, TableDef};
-use crate::error::{SqlError, SqlResult, SqlState};
+use crate::catalog::{Catalog, CheckDef, ColumnDef, MemCatalog, TableDef};
+use crate::error::{SqlError, SqlResult};
 use crate::ir::{BoolTest, CastKind, ColId, Expr, Form, Value};
 use crate::pgcat::pg;
 use crate::types::{INT4, Oid, SqlType};
@@ -25,6 +25,21 @@ pub(crate) fn bind_check(
     let ids: Vec<ColId> = columns.map(|c| b.new_col(&table.name, &c.name)).collect();
     let e = b.check(condition, table, &ids)?;
     b.pending.map_or(Ok(e), Err)
+}
+
+/// The columns of `table` that `check`, one of its own, reads, in the order that it names them.
+pub fn check_columns(table: &TableDef, check: &CheckDef) -> SqlResult<Vec<usize>> {
+    let condition = stored(&check.expr, &check.name)?;
+    let e = bind_check(&MemCatalog::new(), "", &condition, table)?;
+    let mut found = Vec::new();
+    e.visit(&mut |e| {
+        if let Expr::Col { id, .. } = e
+            && !found.contains(&(*id as usize))
+        {
+            found.push(*id as usize);
+        }
+    });
+    Ok(found)
 }
 
 /// The expression that `text`, kept in the catalog, is.
@@ -80,18 +95,6 @@ fn may_fail(e: &Expr) -> bool {
 }
 
 impl Binder<'_> {
-    /// Why a system column cannot be read here: `scanRTEForColumn`.
-    pub(super) fn system_column(&self, name: &str, loc: i32) -> SqlError {
-        match self.clause {
-            Clause::Check if name != "tableoid" => self.err_at(
-                SqlState::INVALID_COLUMN_REFERENCE,
-                format!("system column \"{name}\" reference in check constraint is invalid"),
-                loc,
-            ),
-            _ => SqlError::unsupported("system columns"),
-        }
-    }
-
     /// A condition over a row of `table` alone, whose columns are `ids`.
     fn check(&mut self, condition: &Node, table: &TableDef, ids: &[ColId]) -> SqlResult<Expr> {
         let clause = std::mem::replace(&mut self.clause, Clause::Check);

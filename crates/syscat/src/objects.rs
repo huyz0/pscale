@@ -3,12 +3,11 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+use crate::files;
 use crate::tsv::{Row, Tsv};
 
 /// The schema `pg_catalog`.
 pub(crate) const PG_CATALOG: u32 = 11;
-/// The schema `public`.
-pub(crate) const PUBLIC: u32 = 2200;
 /// Whom every object belongs to, a database's one user.
 pub(crate) const OWNER: u32 = 10;
 
@@ -40,22 +39,6 @@ impl Object {
         (if is_array { element } else { 0 }, array)
     }
 }
-
-/// The types of pgvector, which every database has.
-const OF_VECTOR: [Object; 2] = [
-    Object {
-        oid: 9000,
-        name: "vector",
-        schema: PUBLIC,
-        args: "0 0 9001",
-    },
-    Object {
-        oid: 9001,
-        name: "_vector",
-        schema: PUBLIC,
-        args: "6179 9000 0",
-    },
-];
 
 /// The objects of a kind.
 pub(crate) struct Objects {
@@ -95,12 +78,12 @@ impl Objects {
 /// Declares each kind's objects: its file, and the columns of the name, the schema and the
 /// arguments.
 macro_rules! kinds {
-    ($($(#[$doc:meta])* $kind:ident $file:literal $name:literal $schema:literal $args:expr, $more:expr;)*) => {
+    ($($(#[$doc:meta])* $kind:ident $file:literal $name:literal $schema:literal $args:expr;)*) => {
         $($(#[$doc])*
         pub(crate) fn $kind() -> &'static Objects {
             static ALL: OnceLock<Objects> = OnceLock::new();
             ALL.get_or_init(|| {
-                let file = Tsv::new(include_str!(concat!("../pg/", $file, ".tsv")));
+                let (file, rows) = files::rows($file);
                 let args: Option<fn(Tsv, Row) -> &'static str> = $args;
                 let [oid, name, schema] = ["oid", $name, $schema].map(|c| file.column(c));
                 let object = |r: Row| Object {
@@ -109,7 +92,7 @@ macro_rules! kinds {
                     schema: r.number(schema),
                     args: args.map_or("", |f| f(file, r)),
                 };
-                Objects::new(file.rows().map(object).chain($more).collect())
+                Objects::new(rows.map(object).collect())
             })
         })*
     };
@@ -117,16 +100,24 @@ macro_rules! kinds {
 
 kinds! {
     /// Tables, views and indexes.
-    relations "pg_class" "relname" "relnamespace" None, [];
-    types "pg_type" "typname" "typnamespace" Some(|f, r| r.several(f.column("typsubscript"), 3)), OF_VECTOR;
-    functions "pg_proc" "proname" "pronamespace" Some(|f, r| r.text(f.column("proargtypes"))), [];
-    operators "pg_operator" "oprname" "oprnamespace" Some(|f, r| r.several(f.column("oprleft"), 2)), [];
-    collations "pg_collation" "collname" "collnamespace" None, [];
+    relations "pg_class" "relname" "relnamespace" None;
+    types "pg_type" "typname" "typnamespace" Some(|f, r| r.several(f.column("typsubscript"), 3));
+    functions "pg_proc" "proname" "pronamespace" Some(|f, r| r.text(f.column("proargtypes")));
+    operators "pg_operator" "oprname" "oprnamespace" Some(|f, r| r.several(f.column("oprleft"), 2));
+    collations "pg_collation" "collname" "collnamespace" None;
     /// Text search configurations.
-    configs "pg_ts_config" "cfgname" "cfgnamespace" None, [];
+    configs "pg_ts_config" "cfgname" "cfgnamespace" None;
     /// Text search dictionaries.
-    dictionaries "pg_ts_dict" "dictname" "dictnamespace" None, [];
-    schemas "pg_namespace" "nspname" "oid" None, [];
+    dictionaries "pg_ts_dict" "dictname" "dictnamespace" None;
+    /// Operator classes, whose names those of another access method may have too, as families'.
+    classes "pg_opclass" "opcname" "opcnamespace" Some(|f, r| r.text(f.column("opcmethod")));
+    families "pg_opfamily" "opfname" "opfnamespace" Some(|f, r| r.text(f.column("opfmethod")));
+    conversions "pg_conversion" "conname" "connamespace" None;
+    /// Text search parsers.
+    parsers "pg_ts_parser" "prsname" "prsnamespace" None;
+    /// Text search templates.
+    templates "pg_ts_template" "tmplname" "tmplnamespace" None;
+    schemas "pg_namespace" "nspname" "oid" None;
 }
 
 #[cfg(test)]
@@ -146,7 +137,7 @@ mod tests {
         assert_eq!(functions().get(1258).unwrap().args, "25 25");
         assert_eq!(operators().get(96).unwrap().args, "23\t23");
         assert_eq!(operators().get(558).unwrap().args, "0\t23");
-        assert_eq!(schemas().get(PUBLIC).unwrap().name, "public");
+        assert_eq!(schemas().get(2200).unwrap().name, "public");
         let elements = |oid| types().get(oid).unwrap().element_and_array();
         assert_eq!((elements(23), elements(1007)), ((0, 1007), (23, 0)));
         assert_eq!((elements(30), elements(9001)), ((0, 1013), (9000, 0)));

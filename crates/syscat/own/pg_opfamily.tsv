@@ -1,0 +1,10 @@
+# pscale's own rows beside the recorded ones, written by hand: pgvector's objects, by its 0.8.
+oid	opfmethod	opfname	opfnamespace	opfowner
+9120	403	vector_ops	2200	10
+9121	9100	vector_l2_ops	2200	10
+9122	9100	vector_ip_ops	2200	10
+9123	9100	vector_cosine_ops	2200	10
+9124	9100	vector_l1_ops	2200	10
+9125	9101	vector_l2_ops	2200	10
+9126	9101	vector_ip_ops	2200	10
+9127	9101	vector_cosine_ops	2200	10

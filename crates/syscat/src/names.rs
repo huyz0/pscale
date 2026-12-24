@@ -5,14 +5,16 @@ use std::sync::Arc;
 
 use pscale_exec::error::{ExecError, Result, SqlState};
 use pscale_exec::func::quote_ident;
+use pscale_exec::scalar::Style;
 use pscale_exec::scalar::regs::Names;
-use pscale_exec::types::TypeKind;
+use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::SqlError;
+use pscale_sql::qualified::qualified;
 use pscale_sql::types::{resolve_type_name, written};
 
 use crate::directory::{Directory, schema};
 use crate::objects::{self, OWNER, Object, Objects, PG_CATALOG};
-use crate::split::{arguments, before_arguments, qualified};
+use crate::split::{arguments, before_arguments};
 
 /// `FUNC_MAX_ARGS`.
 const MAX_ARGUMENTS: usize = 100;
@@ -20,9 +22,11 @@ const MAX_ARGUMENTS: usize = 100;
 /// A session's names under one `search_path`.
 #[derive(Debug)]
 pub struct Path {
-    directory: Arc<Directory>,
+    pub(crate) directory: Arc<Directory>,
     /// The schemas that are there, in the order they are searched in.
-    schemas: Vec<u32>,
+    pub(crate) schemas: Vec<u32>,
+    /// Whether `pg_catalog` is among them though the path does not say so.
+    pub(crate) implicit: bool,
 }
 
 /// Where an object is looked for, and its name.
@@ -42,10 +46,15 @@ impl Path {
                 schemas.push(oid);
             }
         }
-        if !schemas.contains(&PG_CATALOG) {
+        let implicit = !schemas.contains(&PG_CATALOG);
+        if implicit {
             schemas.insert(0, PG_CATALOG);
         }
-        Path { directory, schemas }
+        Path {
+            directory,
+            schemas,
+            implicit,
+        }
     }
 
     /// `DeconstructQualifiedName`.
@@ -231,7 +240,7 @@ impl Path {
     }
 
     /// Appends the schema of an object and a dot, unless the session finds it without.
-    fn push_schema(&self, visible: bool, schema: u32, out: &mut String) {
+    pub(crate) fn push_schema(&self, visible: bool, schema: u32, out: &mut String) {
         if !visible && let Some(s) = objects::schemas().get(schema) {
             out.push_str(&quote_ident(s.name));
             out.push('.');
@@ -240,7 +249,7 @@ impl Path {
 
     /// Whether the session finds `o` by its name (`TypeIsVisible` and its like) and arguments
     /// (`FunctionIsVisible`).
-    fn is_visible(&self, all: &Objects, o: &Object, by_arguments: bool) -> bool {
+    pub(crate) fn is_visible(&self, all: &Objects, o: &Object, by_arguments: bool) -> bool {
         let mut schemas = self.schemas.iter();
         let found = schemas.find_map(|&s| {
             let mut same = all.named(o.name);
@@ -404,6 +413,10 @@ impl Names for Path {
             self.push_arguments(o, out);
         }
         true
+    }
+
+    fn call(&self, oid: u32, args: &[Datum], style: &Style) -> Result<Datum> {
+        self.describe(oid, args, style)
     }
 
     fn find(&self, kind: TypeKind, s: &str) -> Result<u32> {

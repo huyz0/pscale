@@ -1,0 +1,51 @@
+# Functions that describe objects of the catalog.
+create table shop (id int primary key, name varchar(20) not null default 'none', "Two Words" numeric(10,2), unique (name, "Two Words"))
+create index "Shop Index" on shop ("Two Words", id)
+select count(*), md5(string_agg(concat_ws('|', indexrelid, pg_get_indexdef(indexrelid), pg_get_indexdef(indexrelid, 0, true), pg_get_indexdef(indexrelid, 1, true), pg_get_indexdef(indexrelid, 2, false)), ',' order by indexrelid)) from pg_index where indexrelid < 16384
+select count(*), md5(string_agg(concat_ws('|', oid, pg_get_constraintdef(oid), pg_get_constraintdef(oid, true)), ',' order by oid)) from pg_constraint where oid < 16384 and contype <> 'c'
+select conname, pg_get_constraintdef(oid) from pg_constraint where oid < 16384 and contype = 'c' order by 1
+select count(*), md5(string_agg(concat_ws('|', oid, pg_get_function_arguments(oid), pg_get_function_identity_arguments(oid), pg_get_function_result(oid)), ',' order by oid)) from pg_proc where oid < 16384
+select pg_get_function_arguments(3436), pg_get_function_result(3436), pg_get_function_arguments(3464), pg_get_function_arguments(3972), pg_get_function_arguments(3986), pg_get_function_arguments(2160), pg_get_function_result(2084), pg_get_function_arguments(0), pg_get_function_result(null)
+select count(*), md5(string_agg(concat_ws('|', oid, format_type(oid, null), format_type(oid, -1), format_type(oid, 7)), ',' order by oid)) from pg_type where oid not between 9000 and 9100 and oid not in (1186, 1187) and oid < 16384
+select format_type(null, 1), format_type(0, 1), format_type(5, 1), format_type(1700, 655366), format_type(1231, 655366), format_type(1186, 327679), format_type(1185, 3), format_type(1042, 5), format_type(1002, 5)
+select format_type(a.atttypid, a.atttypmod) from pg_attribute a where a.attrelid = 'shop'::regclass and a.attnum > 0 order by a.attnum
+select count(*) filter (where pg_table_is_visible(oid)) from pg_class where oid < 16384
+select count(*) filter (where pg_function_is_visible(oid)) from pg_proc where oid < 16384
+select count(*) filter (where pg_type_is_visible(oid)) from pg_type where oid not between 9000 and 9100 and oid < 16384
+select count(*) filter (where pg_operator_is_visible(oid)) from pg_operator where oid < 16384
+select count(*) filter (where pg_opclass_is_visible(oid)) from pg_opclass where oid not between 9000 and 9200
+select count(*) filter (where pg_opfamily_is_visible(oid)) from pg_opfamily where oid not between 9000 and 9200
+select pg_conversion_is_visible(4403), pg_ts_config_is_visible(3748), pg_ts_dict_is_visible(3765), pg_ts_parser_is_visible(3722), pg_ts_template_is_visible(3727), pg_collation_is_visible(100), pg_statistics_obj_is_visible(1)
+select pg_table_is_visible(5), pg_type_is_visible(5), pg_table_is_visible(null), pg_function_is_visible(5), pg_operator_is_visible(5)
+select pg_table_is_visible('shop'::regclass), pg_table_is_visible('shop_pkey'::regclass)
+set search_path = pg_catalog
+select pg_table_is_visible('public.shop'::regclass), pg_get_indexdef('public.shop_pkey'::regclass, 0, true)
+reset search_path
+select pg_get_indexdef('shop_pkey'::regclass), pg_get_indexdef('"Shop Index"'::regclass), pg_get_indexdef('"Shop Index"'::regclass, 0, true), pg_get_indexdef('"Shop Index"'::regclass, 1, false), pg_get_indexdef('"Shop Index"'::regclass, 3, false), pg_get_indexdef('"Shop Index"'::regclass, -1, false), pg_get_indexdef('shop'::regclass), pg_get_indexdef(5)
+select conname, pg_get_constraintdef(oid), pg_get_constraintdef(oid, true) from pg_constraint where conrelid = 'shop'::regclass order by conname
+select count(*), md5(string_agg(obj_description(oid, 'pg_proc'), ',' order by oid)) from pg_proc where oid < 16384
+select obj_description(11, 'pg_namespace'), obj_description(11, 'none'), obj_description(5, 'pg_proc'), obj_description(1255), col_description(1255, 1), col_description(1255, 0), obj_description('shop'::regclass, 'pg_class')
+select pg_get_userbyid(10), pg_get_userbyid(5), pg_get_userbyid(null)
+select count(*), md5(string_agg(concat_ws('|', oid, pg_get_viewdef(oid), pg_get_viewdef(oid, false), pg_get_viewdef(oid, true), pg_get_viewdef(oid, 0)), ',' order by oid)) from pg_class where relkind = 'v' and oid < 16384
+select md5(pg_get_viewdef('pg_user')), md5(pg_get_viewdef('pg_user', true)), md5(pg_get_viewdef('pg_user', false))
+select pg_get_viewdef('pg_user'::regclass, 80)
+select pg_get_viewdef('pg_tables'::regclass), pg_get_viewdef('shop'::regclass), pg_get_viewdef(5)
+select pg_relation_is_publishable('pg_class'), pg_relation_is_publishable('shop'), pg_relation_is_publishable('shop_pkey'), pg_relation_is_publishable(5)
+select pg_get_triggerdef(5), pg_get_partkeydef('shop'::regclass), pg_get_statisticsobjdef_columns(5), pg_get_expr(null, 5)
+select n, pg_encoding_to_char(n), pg_char_to_encoding(pg_encoding_to_char(n)) from generate_series(-1, 43) n
+select n, pg_char_to_encoding(n) from unnest(array['utf-8', 'UNICODE', 'win', '', 'ISO 8859-1', 'x', 'sjis', '--', 'Latin_1', 'tcvn5712']) n
+select current_schemas(true), current_schemas(false)
+set search_path = pg_catalog, public
+select current_schemas(true), current_schemas(false)
+set search_path = 'none'
+select current_schemas(true), current_schemas(false)
+reset search_path
+select pg_is_in_recovery(), pg_tablespace_location(1663), pg_tablespace_location(0)
+# Texts are in the order of their bytes under every collation.
+select x from (values ('b'), ('B'), ('a'), ('_')) v(x) order by x collate "C"
+select x from (values ('b'), ('B'), ('a'), ('_')) v(x) order by x collate pg_catalog."default"
+select 'a' collate "C" < 'B' collate "C", ('a' || 'b') collate "C", array['b'] collate "C"
+select 1 collate "C"
+select 'a' collate "nope"
+select 'a' collate nope.nope
+select relname collate "C" as n from pg_class where relname collate "C" = 'shop'

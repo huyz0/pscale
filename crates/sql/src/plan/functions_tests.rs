@@ -57,7 +57,9 @@ fn functions_are_as_stable_as_postgres_s() {
         .map(|(p, stable)| format!("{} {stable}", func_signature(p.name, &p.args)))
         .collect();
     let age = "age(timestamp with time zone, timestamp with time zone) true";
-    assert_eq!(more, [age]);
+    // It names the role that the session knows.
+    let acldefault = "acldefault(\"char\", oid) true";
+    assert_eq!(more, [age, acldefault]);
 }
 
 /// The executor's functions on arrays are the catalog's, by the same names.

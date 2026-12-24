@@ -11,18 +11,19 @@ use pscale_exec::ops::{Helpers, Ready, Run, Settings};
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
-use pscale_sql::cache::{CacheKey, Cached, PlanCache};
+use pscale_sql::cache::{Cached, PlanCache};
 use pscale_sql::plan::Program;
 use pscale_sql::plan::program::{Write, WriteKind};
 use pscale_sql::{Catalog, SqlError};
 use pscale_store::{Pin, Txn, blocking};
+use pscale_syscat::Directory;
 use pscale_txn::{LockMode, View};
 use pscale_wire::{Format, Output};
 
 use crate::ahead::{self, Ahead};
 use crate::dml;
 use crate::error::{Failure, Result, fail};
-use crate::guc::{Derived, Look};
+use crate::guc::{Look, follow};
 use crate::pace::Pace;
 use crate::portal::Plan;
 use crate::rows::{Sender, fields};
@@ -61,8 +62,10 @@ pub(crate) struct Statement {
     pub(crate) view: View,
     ahead: Option<Arc<Ahead>>,
     pub(crate) db: u64,
-    /// Where its tables are, if they may lie in several groups.
-    places: Option<Arc<Snapshot>>,
+    catalog: Arc<Snapshot>,
+    /// Its tables may lie in several groups.
+    spread: bool,
+    directory: Arc<Directory>,
     pub(crate) style: Style,
     params: Arc<[Datum]>,
     now: i64,
@@ -100,7 +103,9 @@ impl Statement {
             view: self.view,
             db: self.db,
             ahead: self.ahead.clone(),
-            places: self.places.clone(),
+            catalog: Arc::clone(&self.catalog),
+            spread: self.spread,
+            directory: Arc::clone(&self.directory),
             budget: self.budget.clone(),
             rows: Arc::new(rows),
             keeper: self.keeper.clone(),
@@ -119,17 +124,6 @@ pub(crate) fn planning<T>(text: &str, f: impl FnOnce() -> T) -> T {
         blocking(f)
     } else {
         f()
-    }
-}
-
-/// Makes `key`, but for its catalog version, what `settings` say.
-pub(crate) fn follow(key: &mut CacheKey, settings: &Derived) {
-    if key.search_path != settings.bind.search_path {
-        key.search_path.clone_from(&settings.bind.search_path);
-    }
-    key.standard_conforming_strings = settings.bind.standard_conforming_strings;
-    if key.plan != settings.plan {
-        key.plan = settings.plan.clone();
     }
 }
 
@@ -364,7 +358,9 @@ impl Session {
             view: seen.view,
             ahead: seen.ahead.take().map(Arc::new),
             db: self.db.data.id(),
-            places: { self.db.data.is_spread() }.then(|| Arc::clone(&seen.catalog)),
+            catalog: Arc::clone(&seen.catalog),
+            spread: self.db.data.is_spread(),
+            directory: self.gucs.directory(),
             style: self.gucs.get().style.clone(),
             params,
             now: self.block.now(),
