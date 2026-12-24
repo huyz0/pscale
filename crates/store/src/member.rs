@@ -46,6 +46,11 @@ pub trait Peers: Send + Sync {
     /// voters if that is not known.
     fn tell(&self, group: GroupId, message: &[u8]);
 
+    /// [`Peers::tell`] as [`Peers::send_later`] does.
+    fn tell_later(&self, group: GroupId, message: &[u8]) {
+        self.tell(group, message);
+    }
+
     /// The same to every other node.
     fn tell_all(&self, message: &[u8]);
 

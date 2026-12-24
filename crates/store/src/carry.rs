@@ -11,7 +11,7 @@ use pscale_txn::{Branch, Message, Place, Probe, Say, TxnError, TxnId};
 
 use crate::StoreError;
 use crate::group::State;
-use crate::member::Member;
+use crate::member::{Member, Peers};
 use crate::part::Remote;
 use crate::store::Store;
 
@@ -75,16 +75,21 @@ impl Said {
 impl Member {
     /// Sends what is for groups that other nodes lead.
     pub(crate) fn tell(&self, said: &[(Option<NodeId>, Said)]) {
-        let mut bytes = Vec::new();
-        for (leader, s) in said {
-            s.encode(&mut bytes);
-            match (leader, s.group()) {
-                // Until it comes the deciding group only remembers the outcome.
-                (Some(n), _) if s.is_ack() => self.peers.send_later(*n, &bytes),
-                (Some(n), _) => self.peers.send(*n, &bytes),
-                (None, Some(g)) => self.peers.tell(g, &bytes),
-                (None, None) => self.peers.tell_all(&bytes),
-            }
+        tell(&*self.peers, said);
+    }
+}
+
+fn tell(peers: &dyn Peers, said: &[(Option<NodeId>, Said)]) {
+    let mut bytes = Vec::new();
+    for (leader, s) in said {
+        s.encode(&mut bytes);
+        // Until one that acknowledges comes the deciding group only remembers the outcome.
+        match (leader, s.group()) {
+            (Some(n), _) if s.is_ack() => peers.send_later(*n, &bytes),
+            (Some(n), _) => peers.send(*n, &bytes),
+            (None, Some(g)) if s.is_ack() => peers.tell_later(g, &bytes),
+            (None, Some(g)) => peers.tell(g, &bytes),
+            (None, None) => peers.tell_all(&bytes),
         }
     }
 }
@@ -179,5 +184,79 @@ impl Store {
         s.settle(self.at);
         s.carry();
         Ok(found?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+    use crate::{Later, Pipe};
+
+    /// How each message went, and whether it was one that acknowledges.
+    #[derive(Default)]
+    struct Ways(Mutex<Vec<(&'static str, u64, bool)>>);
+
+    impl Ways {
+        fn went(&self, how: &'static str, to: u64, message: &[u8]) {
+            let ack = Said::decode(&message[1..]).unwrap().is_ack();
+            self.0.lock().unwrap().push((how, to, ack));
+        }
+    }
+
+    impl Peers for Ways {
+        fn send(&self, to: NodeId, message: &[u8]) {
+            self.went("send", to, message);
+        }
+        fn send_later(&self, to: NodeId, message: &[u8]) {
+            self.went("send later", to, message);
+        }
+        fn tell(&self, group: GroupId, message: &[u8]) {
+            self.went("tell", group, message);
+        }
+        fn tell_later(&self, group: GroupId, message: &[u8]) {
+            self.went("tell later", group, message);
+        }
+        fn tell_all(&self, message: &[u8]) {
+            self.went("tell all", 0, message);
+        }
+        fn open(&self, _: Option<NodeId>, _: GroupId) -> Later<'_, Option<Box<dyn Pipe>>> {
+            Box::pin(std::future::ready(None))
+        }
+    }
+
+    /// Whether this node knows the group's leader or has to ask who it is.
+    #[test]
+    fn only_what_acknowledges_an_outcome_may_wait() {
+        let of = |group| Branch {
+            group,
+            term: 1,
+            id: 1,
+        };
+        let said = |leader, say| {
+            let m = Message {
+                to: of(7),
+                from: of(8),
+                db: 1,
+                say,
+            };
+            (leader, Said::Commit(m))
+        };
+        let ways = Ways::default();
+        let all = [
+            said(Some(3), Say::Ack),
+            said(Some(3), Say::Abort),
+            said(None, Say::Ack),
+            said(None, Say::Abort),
+        ];
+        tell(&ways, &all);
+        let want = [
+            ("send later", 3, true),
+            ("send", 3, false),
+            ("tell later", 7, true),
+            ("tell", 7, false),
+        ];
+        assert_eq!(*ways.0.lock().unwrap(), want);
     }
 }

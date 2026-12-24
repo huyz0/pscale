@@ -58,6 +58,16 @@ impl Links {
         (Arc::new(links), inbox)
     }
 
+    /// Has `send` send to who serves `group`, or to each of its voters while that is not known here.
+    fn leading(&self, group: GroupId, send: impl Fn(u64)) {
+        if let Some(guide) = self.guide.get().and_then(Weak::upgrade) {
+            match guide.known(group) {
+                Some(n) => send(n),
+                None => guide.voters(group).iter().for_each(|n| send(*n)),
+            }
+        }
+    }
+
     /// The node whose links these are.
     pub(crate) fn node(&self) -> u64 {
         self.node
@@ -103,16 +113,11 @@ impl Peers for Links {
     }
 
     fn tell(&self, group: GroupId, message: &[u8]) {
-        let Some(guide) = self.guide.get().and_then(Weak::upgrade) else {
-            return;
-        };
-        match guide.known(group) {
-            Some(n) => self.send(n, message),
-            None => guide
-                .voters(group)
-                .iter()
-                .for_each(|n| self.send(*n, message)),
-        }
+        self.leading(group, |n| self.send(n, message));
+    }
+
+    fn tell_later(&self, group: GroupId, message: &[u8]) {
+        self.leading(group, |n| self.send_later(n, message));
     }
 
     fn tell_all(&self, message: &[u8]) {
