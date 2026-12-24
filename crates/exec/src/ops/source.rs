@@ -1,7 +1,7 @@
 //! What the storage layer gives an executor: rows of tables.
 
 use crate::error::{ExecError, Result};
-use crate::plan::{IndexRef, TableRef};
+use crate::plan::{IndexRef, NearRef, TableRef};
 use crate::types::Datum;
 
 /// A cursor over a table's row values, in key order.
@@ -24,6 +24,12 @@ pub trait RowCursor {
     /// Whether to read the whole table costs less than to look up the rows that this cursor finds by
     /// an index, as they are many; asked before the first row, which it may still give then.
     fn is_broad(&mut self) -> Result<bool> {
+        Ok(false)
+    }
+
+    /// Whether it gives more than `rows` rows, if it can tell without looking them up, else false; asked
+    /// before the first row, of a cursor that is not asked for [`RowCursor::covers`].
+    fn has_more(&mut self, _rows: usize) -> Result<bool> {
         Ok(false)
     }
 
@@ -104,5 +110,19 @@ pub trait TableSource {
     ) -> Result<Box<dyn RowCursor + Send>> {
         let _ = (table, index, keys);
         Err(ExecError::unsupported("a scan by several keys"))
+    }
+
+    /// A cursor over the `rows` rows of `table` that `index` says are nearest to `query` (not null), in
+    /// key order, each once. None if the index does not serve now, has fewer rows, or would find so
+    /// many that to scan the table costs less.
+    fn nearest(
+        &self,
+        table: &TableRef,
+        index: &NearRef,
+        query: &Datum,
+        rows: usize,
+    ) -> Result<Option<Box<dyn RowCursor + Send>>> {
+        let _ = (table, index, query, rows);
+        Ok(None)
     }
 }

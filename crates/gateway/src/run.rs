@@ -25,6 +25,7 @@ use crate::guc::Derived;
 use crate::pace::Pace;
 use crate::portal::Plan;
 use crate::rows::{Sender, fields};
+use crate::search::Keeper;
 use crate::see::Seen;
 use crate::service::{Shared, Tenure};
 use crate::session::Session;
@@ -67,6 +68,9 @@ pub(crate) struct Statement {
     calls: Arc<Calls>,
     /// `max_parallel_workers_per_gather`.
     helpers: usize,
+    keeper: Option<Arc<Keeper>>,
+    /// `hnsw.ef_search`.
+    depth: usize,
     /// `enable_indexonlyscan`.
     covered: bool,
     /// What its queries and the rows it keeps may take together.
@@ -97,6 +101,8 @@ impl Statement {
             places: self.places.clone(),
             budget: self.budget.clone(),
             rows: Arc::new(rows),
+            keeper: self.keeper.clone(),
+            depth: self.depth,
             covered: self.covered,
         };
         Ok(Run::new(Arc::clone(query), settings, Arc::new(source))?)
@@ -361,6 +367,8 @@ impl Session {
             now: self.block.now(),
             calls: Arc::clone(&self.calls),
             helpers: self.gucs.get().helpers,
+            keeper: self.db.keeper.clone(),
+            depth: self.gucs.get().depth,
             covered: self.gucs.get().covered,
             budget: MemoryBudget::new(self.node.settings.query_memory),
         }

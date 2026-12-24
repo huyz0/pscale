@@ -28,14 +28,14 @@ FR-I4, FR-I7, FR-E3, FR-I6 (the index's way into SQL), NFR-C4, NFR-L7, NFR-E1, O
 - **A new leader** looks at a bucket's manifest at once if the log has a fold of it, as it does today an hour later, so work half done goes on. In any other bucket it goes on at the next fold or handover: until then
   queries scan.
 - **The plan:** a node `Nearest` gives a table's rows in the order of their distance from a value that does not depend on them. The planner takes it for `ORDER BY v <op> q [ASC] LIMIT k` when an index
-  of that operator serves, under filters too. It asks the index for `k` keys, looks the rows up, checks the statement's conditions, and asks for twice as many until enough pass. Nothing is given out before that, and only the
+  of that operator serves, under filters too. It asks the index for `k` keys, looks the rows up, checks the statement's conditions and sorts by the exact distance; until enough pass it asks for as many as the share that passed calls for and a quarter more, between 2 and 16 times as many. Nothing is given out before that, and only the
   last search counts, so no row comes twice or late. All rounds use one snapshot of the index and the statement's own view and writes. If the index runs out first, or the query is null, or zero for cosine,
-  the node scans: rows without a distance come last, as in Postgres without an index. (pgvector gives fewer rows then.) `EXPLAIN` shows an index scan with `Order By`.
+  the node scans: rows without a distance come last, as in Postgres without an index. (pgvector gives fewer rows then.) It also scans once it would look up more than a quarter of the index's rows by their keys, or more than 20,000, or read more than 64 MiB of vectors in a segment for one search.
+  A row found by its primary key needs no `Nearest`. Where another index serves the conditions, up to 1,024 rows that it finds are read and sorted; if it finds more, the vector index is asked, and where that does not serve, all of them are read. There is no `EXPLAIN` yet; it is to show an index scan with `Order By`.
 - **The transaction's own rows** are laid over the snapshot (`with_own_writes`), up to 16 MiB of them; past that the statement scans.
-- **When the index does not serve** (it is being built, is behind, its snapshot is too old, it lies on a bucket led elsewhere, memory is short) the node scans and sorts, inside the same
+- **When the index does not serve** (it is being built, is behind, its snapshot is too old, the database is spread over several groups, memory is short) the node scans and sorts, inside the same
   plan. No statement fails for its index's sake.
-- **Depth:** pgvector's settings (`hnsw.ef_search`, `iterative_scan`, `max_scan_tuples`, `scan_mem_multiplier`, `ivfflat.probes`, `iterative_scan`, `max_probes`) can be set and shown in its ranges. The first and `probes` are mapped to
-  the clusters read, never below what recall 0.95 takes on the segment's calibration; the others change nothing, since a search always goes on until the limit is met.
+- **Depth:** pgvector's settings (`hnsw.ef_search`, `iterative_scan`, `max_scan_tuples`, `scan_mem_multiplier`, `ivfflat.probes`, `iterative_scan`, `max_probes`) can be set and shown in its ranges. The first is how many candidates of each segment are scored exactly. The clusters read are those that recall 0.95 takes on the segment's calibration; M10.25 maps `probes`, and a greater `ef_search`, to more of them, never fewer. The others change nothing, since a search always goes on until the limit is met.
 - **The service stops when asked:** an index catches up in pieces of at most 1 MiB, and own rows are laid over in such pieces, each followed by a look at the statement's stop. An index left half way goes back to its slot with what it
   took from the tap and has not applied, which still counts towards the tap's limit. A larger commit is applied in several calls at its timestamp, and nobody searches before the last. That needs a promise and a test in `lucene-mvcc`.
 - Not here: `halfvec`, `sparsevec`, `bit` distances, `binary_quantize`, partial and multi-column vector indexes, filters inside the index (FR-I4's second plan), an index for `<+>` (`hnsw` with `vector_l1_ops` is `0A000`),
@@ -61,7 +61,7 @@ FR-I4, FR-I7, FR-E3, FR-I6 (the index's way into SQL), NFR-C4, NFR-L7, NFR-E1, O
 - AC-85: with recall aside, a `Nearest` gives rows a scan of the same transaction has, each once, with their exact distances, in rising order, and as many as the scan up to the limit: also with null and zero vectors in rows and query, and from a cursor with writes after it was opened. Random transactions with own writes, savepoints, updates of other columns, deletes, folds, restarts and all three isolation levels.
 - AC-86: recall@10 is at least 0.95 at default settings against the exact answer, over 200,000 clustered vectors of 128 dimensions, and 50,000 of 960, with no filter and with ones that pass 10% and 1% of the rows. FR-I4's SIFT1M and GIST1M stay open until M10's last part.
 - AC-87: under SERIALIZABLE, write skew through a `Nearest` is refused as through a scan.
-- AC-88: every reason for which an index does not serve gives the scan's rows, and `EXPLAIN` does not change. An index of these methods that the transaction made itself, or that is newer than its snapshot where it has one for all statements, is not planned with, and the rows are the scan's.
+- AC-88: every reason for which an index does not serve gives the scan's rows, and the plan is the same. An index of these methods that the transaction made itself, or that is newer than its snapshot where it has one for all statements, is not planned with, and the rows are the scan's.
 - AC-89: a database with a vector index that nobody uses, be it ready or `full`, makes no request and does not wake its bucket.
 - AC-90: a cancelled statement, one past its timeout, and one out of memory end within 100 ms during a `Nearest`: while the index opens, catches up on 64 MiB (of many commits, and of one), or takes 16 MiB of own rows. A build goes on.
 - AC-91: the distance kernels take at most the time of pgvector's per row and core for 128, 768 and 1,536 dimensions; the goal is half.
@@ -107,4 +107,4 @@ FR-I4, FR-I7, FR-E3, FR-I6 (the index's way into SQL), NFR-C4, NFR-L7, NFR-E1, O
 - M10.22: `CREATE INDEX ... USING`, `DROP INDEX`, the catalog's method, pgvector's files (AC-81, AC-83).
 - M10.23: definitions in the set and from sessions, the service in the node, catching up in pieces, `pscale_index_status` (AC-84, AC-89, AC-94).
 - M10.24: the plan node, own rows, the fallback (AC-85, AC-87, AC-88, AC-90).
-- M10.25: recall, measurements, mutation testing, `VERIFIED.md` (AC-86, AC-92, AC-93).
+- M10.25: a statement scans, and does not wait, while an index that needs seconds to open does so (AC-62's miss, seen from SQL); `ivfflat.probes`; recall, measurements, mutation testing, `VERIFIED.md` (AC-86, AC-92, AC-93).

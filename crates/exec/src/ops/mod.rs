@@ -9,6 +9,7 @@
 mod agg;
 mod append;
 mod basic;
+mod checked;
 mod crew;
 mod cut;
 mod expand;
@@ -17,6 +18,7 @@ mod gate;
 mod hash;
 mod join;
 mod limit;
+mod nearest;
 mod order;
 mod prefix;
 mod project;
@@ -32,22 +34,24 @@ use std::sync::Arc;
 use crew::{Gather, Shared};
 
 use crate::batch::{BATCH_ROWS, Batch};
-use crate::error::{ExecError, Result};
+use crate::error::Result;
 use crate::expr::Expr;
 use crate::interrupt::Interrupt;
 use crate::memory::MemoryBudget;
-use crate::plan::{IndexRef, JoinKind, PhysicalPlan, SetCall, TableRef};
+use crate::plan::{IndexRef, JoinKind, PhysicalPlan, SetCall};
 use crate::scalar::eval::Env;
 use crate::types::{Datum, Field, Schema};
 
 pub use agg::HashAggregate;
 pub use append::Append;
 pub use basic::{Filter, ValuesOp};
+pub(crate) use checked::{Again, Node, check};
 pub use crew::{Crew, Help, Helpers, Known, Part, Pool};
 pub use cut::Cut;
 pub use expand::Expand;
 pub use join::Join;
 pub use limit::Limit;
+pub use nearest::Nearest;
 pub use project::Project;
 pub use query::{Ready, Run, Settings, run_query};
 pub use scan::{Access, Scan, sole_row};
@@ -137,16 +141,6 @@ pub trait Operator {
 /// An operator tree ready to run.
 pub type BoxedOp = Box<dyn Operator + Send>;
 
-/// What building a plan's node needs that only its checked plan knows, kept so
-/// that a plan run many times is checked once.
-#[derive(Debug)]
-pub(crate) struct Node {
-    schema: Arc<Schema>,
-    /// The table it reads.
-    table: Option<Arc<TableRef>>,
-    children: Vec<Node>,
-}
-
 /// Builds `plan` into operators that keep rows against `budget`.
 pub fn build(plan: &PhysicalPlan, budget: &MemoryBudget) -> Result<BoxedOp> {
     build_shared(plan, &check(plan)?, budget, None)
@@ -178,60 +172,6 @@ impl Building<'_> {
             Some(shared) if crew::spreads(plan) => Box::new(Gather::new(op, shared)),
             _ => op,
         })
-    }
-}
-
-/// Every node is one the executor runs.
-pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
-    let schema = plan.schema()?;
-    match plan {
-        PhysicalPlan::Values { .. }
-        | PhysicalPlan::SeqScan { .. }
-        | PhysicalPlan::IndexScan { .. }
-        | PhysicalPlan::IndexProbe { .. }
-        | PhysicalPlan::PkGet { .. }
-        | PhysicalPlan::Keyed { .. }
-        | PhysicalPlan::Filter { .. }
-        | PhysicalPlan::Project { .. }
-        | PhysicalPlan::Expand { .. }
-        | PhysicalPlan::Append { .. }
-        | PhysicalPlan::Sort { .. }
-        | PhysicalPlan::HashAggregate { .. }
-        | PhysicalPlan::Limit { .. }
-        | PhysicalPlan::HashJoin { .. }
-        | PhysicalPlan::NestedLoopJoin { .. } => {}
-        other => {
-            return Err(ExecError::unsupported(format!(
-                "plan node {}",
-                node_name(other)
-            )));
-        }
-    }
-    let table = match plan {
-        PhysicalPlan::SeqScan { table, .. }
-        | PhysicalPlan::IndexScan { table, .. }
-        | PhysicalPlan::IndexProbe { table, .. }
-        | PhysicalPlan::PkGet { table, .. } => Some(table),
-        _ => None,
-    };
-    let children = plan.children().into_iter().map(check);
-    let children: Vec<Node> = children.collect::<Result<_>>()?;
-    if matches!(plan, PhysicalPlan::Append { .. }) {
-        append::fits(children.iter().map(|c| &c.schema[..]), &schema)?;
-    }
-    Ok(Node {
-        schema: Arc::new(schema),
-        table: table.cloned().map(Arc::new),
-        children,
-    })
-}
-
-fn node_name(p: &PhysicalPlan) -> &'static str {
-    match p {
-        PhysicalPlan::Insert { .. } => "Insert",
-        PhysicalPlan::Update { .. } => "Update",
-        PhysicalPlan::Delete { .. } => "Delete",
-        _ => "node",
     }
 }
 
@@ -466,6 +406,12 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
         PhysicalPlan::Sort { input, keys } => {
             let sort = Sort::new(whole(0, input)?, keys.clone(), budget);
             Box::new(sort.with_helpers(with.shared))
+        }
+        PhysicalPlan::Nearest { index, query, .. } => {
+            let sort = node.again.first().expect("checked above");
+            let sorts = (Arc::clone(sort), node.again.get(1).cloned());
+            let of = (index.clone(), query.clone());
+            Box::new(Nearest::new(sorts, of, budget, with.shared))
         }
         PhysicalPlan::Limit {
             input,

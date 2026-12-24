@@ -46,6 +46,20 @@ impl Keys {
         Ok(Keys { at, next: 0, bytes })
     }
 
+    /// These themselves, each once.
+    pub(super) fn whole<'k>(keys: impl Iterator<Item = &'k [u8]>) -> Result<Keys> {
+        let (mut bytes, mut at) = (Vec::new(), Vec::new());
+        for key in keys {
+            let end = |n| u32::try_from(n).map_err(|_| too_many());
+            let from = end(bytes.len())?;
+            bytes.extend_from_slice(key);
+            at.push((from, end(bytes.len())?));
+        }
+        let of = |(from, to): (u32, u32)| &bytes[from as usize..to as usize];
+        at.sort_unstable_by(|a, b| of(*a).cmp(of(*b)));
+        Ok(Keys { at, next: 0, bytes })
+    }
+
     /// From the last to the first, from the start.
     pub(super) fn turn(&mut self) {
         self.at.reverse();
@@ -78,11 +92,20 @@ fn too_many() -> ExecError {
 pub(super) struct Gets {
     pub(super) keys: Keys,
     pub(super) found: Found,
+    /// What the keys take, where they may be many.
+    _held: Option<Reservation>,
 }
 
 impl Gets {
     pub(super) fn new(keys: Keys, found: Found) -> Self {
-        Gets { keys, found }
+        let _held = None;
+        Gets { keys, found, _held }
+    }
+
+    /// Whose keys are in `held`.
+    pub(super) fn holding(mut self, held: Reservation) -> Self {
+        self._held = Some(held);
+        self
     }
 }
 
@@ -122,6 +145,8 @@ impl RowCursor for Gets {
 /// The most entries taken before their rows are read, and about the bytes of those rows' keys.
 const RUN: usize = 2_048;
 const RUN_BYTES: usize = 64 << 10;
+/// About the bytes of keys taken to learn whether there are more rows than some.
+const AHEAD_BYTES: usize = 256 << 10;
 
 /// The rows that a range of index entries stands for.
 pub(super) struct Indexed {
@@ -273,6 +298,11 @@ impl RowCursor for Indexed {
 
     fn is_broad(&mut self) -> Result<bool> {
         self.finds_many()
+    }
+
+    fn has_more(&mut self, rows: usize) -> Result<bool> {
+        self.gather(rows + 1, AHEAD_BYTES)?;
+        Ok(self.ends.len() > rows)
     }
 
     fn covers(&mut self, table: &TableRef, index: &IndexRef, wanted: &[bool]) -> bool {

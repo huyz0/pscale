@@ -1,0 +1,249 @@
+//! The rows nearest to a vector, by a search index as the statement's view sees it: what is committed at its
+//! snapshot, with the transaction's own writes laid over.
+
+use std::ops::ControlFlow;
+use std::pin::pin;
+use std::sync::Arc;
+
+use pscale_catalog::key;
+use pscale_exec::interrupt::Reason;
+use pscale_exec::memory::Reservation;
+use pscale_exec::plan::{Measure, NearRef, TableRef};
+use pscale_exec::scalar::vector::Vector;
+use pscale_exec::types::{Datum, TypeKind};
+use pscale_exec::{ExecError, Result};
+use pscale_search::IndexError;
+
+use pscale_search::vectors::{self, Change, Near, Similarity};
+use pscale_store::KeyRange;
+use tokio::runtime::Handle;
+use tokio::task::block_in_place;
+
+use super::keys::Keys;
+use super::{Reader, settle, store_error};
+use crate::search::about::{self, Vectors};
+
+/// The most bytes of the transaction's own rows that are laid over the index. With more, all rows are scanned.
+const OWN: usize = 16 << 20;
+/// How many of them at once, between two looks at whether the statement is to stop.
+const PIECE: usize = 1 << 20;
+
+/// Of the rows that the index has, one of this many is found at most: to read more by their keys costs
+/// more than to scan all.
+const SHARE: usize = 4;
+
+/// The most rows that one search finds, as many as pgvector goes through by itself (`hnsw.max_scan_tuples`);
+/// and the most bytes of vectors that it reads of a segment to choose them. Nothing ends a search under
+/// way, so it is to be short.
+const MOST: usize = 20_000;
+const MOST_BYTES: usize = 64 << 20;
+
+/// What a row that is found takes besides its key, and what a candidate does, about.
+const HIT: usize = 64;
+const CANDIDATE: usize = 16;
+
+/// The keys of the `rows` rows of `table` whose column is nearest to `query`, and the memory they take. None if the index does not
+/// serve: whatever its reason, the statement does not fail for it.
+pub(super) fn nearest(
+    of: &Reader,
+    table: &TableRef,
+    index: &NearRef,
+    (query, rows): (&Datum, usize),
+) -> Result<Option<(Keys, Reservation)>> {
+    let Datum::Packed(TypeKind::Vector, query) = query else {
+        return Ok(None);
+    };
+    let (Some(keeper), None) = (&of.keeper, of.group_of(table)?) else {
+        return Ok(None);
+    };
+    let similarity = match index.measure {
+        Measure::L2 => Similarity::Euclidean,
+        Measure::InnerProduct => Similarity::InnerProduct,
+        Measure::Cosine => Similarity::Angle,
+    };
+    let Some(vectors) = Vectors::of(&table.columns, index.column, similarity) else {
+        return Ok(None);
+    };
+    let Some(target) = vectors.target(Vector::of(query)) else {
+        return Ok(None);
+    };
+    let Some(depth) = depth(rows, of.depth, usize::from(vectors.dims)) else {
+        return Ok(None);
+    };
+    // Before the search nobody knows how long the keys are, only how long they may be.
+    let mut held = of.budget.reservation();
+    let key = longest(table);
+    if held.grow(rows * (HIT + key) + depth * CANDIDATE).is_err() {
+        return Ok(None);
+    }
+    let range = about::rows_of(of.db, table.id as u32);
+    // Before the index is asked for: it then has all that the view is to see.
+    settle(&of.stop, of.txn.read_index(of.view, &range))?;
+    let asked = || of.stop.interrupt.get().is_some();
+    let near = Near {
+        vector: target,
+        rows,
+        depth,
+        share: SHARE,
+    };
+    let mut own = Own {
+        of,
+        vectors: &vectors,
+        left: range.clone(),
+        room: OWN,
+        held: of.budget.reservation(),
+        failed: None,
+    };
+    // Both may wait for what tasks of this runtime read.
+    let found = block_in_place(|| {
+        let open = pin!(keeper.reader(&range, index.id, &asked));
+        let index = Handle::current().block_on(of.stop.or_stopped(open));
+        let search =
+            |index: Arc<_>| vectors::nearest(&index, of.view.ts().as_u64(), &near, || own.next());
+        Ok(index.map_err(Reason::error)?.and_then(search))
+    })?;
+    if let Some(e) = own.failed {
+        return Err(e);
+    }
+    if let Some(reason) = of.stop.interrupt.get() {
+        return Err(reason.error());
+    }
+    match found {
+        Ok(Some(keys)) => {
+            // Twice: as they were found, and one after the other.
+            let bytes: usize = keys.iter().map(Vec::len).sum();
+            if held.resize(rows * HIT + 2 * bytes).is_err() {
+                return Ok(None);
+            }
+            let keys = Keys::whole(keys.iter().map(Vec::as_slice))?;
+            held.resize(rows * HIT + bytes)?;
+            Ok(Some((keys, held)))
+        }
+        // To say why is for `pscale_index_status`.
+        Ok(None) | Err(_) => Ok(None),
+    }
+}
+
+/// How many vectors of `dims` dimensions a search for `rows` rows is to look at closely, of each segment,
+/// if a session asks for `least`; none if that takes too long.
+fn depth(rows: usize, least: usize, dims: usize) -> Option<usize> {
+    let depth = least.max(rows.saturating_mul(2));
+    let most = least.max(MOST_BYTES / (4 * dims));
+    (rows <= MOST && depth <= most).then_some(depth)
+}
+
+/// How long a row's key in `table` may be.
+fn longest(table: &TableRef) -> usize {
+    let one = |&c: &usize| match table.columns.get(c)?.ty.kind {
+        TypeKind::Int2 | TypeKind::Int4 | TypeKind::Int8 => Some(9),
+        TypeKind::Date | TypeKind::Timestamp | TypeKind::TimestampTz => Some(9),
+        TypeKind::Uuid => Some(17),
+        _ => None,
+    };
+    let columns: Option<usize> = table.primary_key.iter().map(one).sum();
+    columns.map_or(key::MAX, |n| key::PREFIX + n)
+}
+
+/// The transaction's own writes to a table, on their way to a search.
+struct Own<'a> {
+    of: &'a Reader,
+    vectors: &'a Vectors,
+    /// The keys that are not looked at yet.
+    left: KeyRange,
+    /// How many bytes more there may be.
+    room: usize,
+    held: Reservation,
+    /// What the statement fails with.
+    failed: Option<ExecError>,
+}
+
+impl Own<'_> {
+    /// Some of those left, none at the end.
+    fn next(&mut self) -> std::result::Result<Vec<Change>, IndexError> {
+        if self.of.stop.interrupt.get().is_some() {
+            return Err(IndexError::Stopped);
+        }
+        let (mut piece, mut bytes, mut bad) = (Vec::new(), 0, None);
+        let mut last = Vec::new();
+        let read = self
+            .of
+            .txn
+            .own_writes(self.of.view, &self.left, |key, row| {
+                let size = key.len() + row.map_or(0, <[u8]>::len);
+                match self.vectors.read(key, row) {
+                    Ok(change) => piece.push(change),
+                    Err(e) => bad = Some(IndexError::Rows(e)),
+                }
+                bytes += size;
+                if bytes < PIECE && bad.is_none() {
+                    return ControlFlow::Continue(());
+                }
+                last.extend_from_slice(key);
+                ControlFlow::Break(())
+            });
+        if let Err(e) = read {
+            self.failed = Some(store_error(e));
+            return Err(IndexError::Stopped);
+        }
+        if let Some(e) = bad {
+            return Err(e);
+        }
+        self.room = self.room.checked_sub(bytes).ok_or(IndexError::Memory)?;
+        // Twice: here and in the graph over them.
+        self.held.grow(2 * bytes).map_err(|_| IndexError::Memory)?;
+        if last.is_empty() {
+            self.left.end = Some(self.left.start.clone());
+        } else {
+            last.push(0);
+            self.left.start = last;
+        }
+        Ok(piece)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pscale_exec::types::{Field, SqlType};
+
+    use super::*;
+
+    #[test]
+    fn a_search_is_short() {
+        assert_eq!(depth(10, 40, 2), Some(40));
+        assert_eq!(depth(100, 40, 2), Some(200));
+        assert_eq!(depth(20_000, 40, 2), Some(40_000));
+        assert_eq!(depth(20_001, 40, 2), None);
+        // 64 MiB are 32,768 vectors of 2 KiB.
+        assert_eq!(depth(16_384, 40, 512), Some(32_768));
+        assert_eq!(depth(16_385, 40, 512), None);
+        // What a session asks for it gets.
+        assert_eq!(depth(10, 50_000, 512), Some(50_000));
+        assert_eq!(depth(25_000, 50_000, 2), None);
+    }
+
+    #[test]
+    fn a_key_is_as_long_as_its_columns_may_be() {
+        let table = |kinds: &[TypeKind]| TableRef {
+            id: 1,
+            name: "t".into(),
+            columns: kinds
+                .iter()
+                .map(|&k| Field::new("c", SqlType::of(k), false))
+                .collect(),
+            primary_key: (0..kinds.len()).collect(),
+        };
+        let fixed = [
+            (TypeKind::Int8, 9),
+            (TypeKind::TimestampTz, 9),
+            (TypeKind::Uuid, 17),
+        ];
+        for (kind, takes) in fixed {
+            assert_eq!(longest(&table(&[kind])), key::PREFIX + takes);
+            assert_eq!(
+                longest(&table(&[kind, TypeKind::Date])),
+                key::PREFIX + takes + 9
+            );
+        }
+        assert_eq!(longest(&table(&[TypeKind::Int4, TypeKind::Text])), key::MAX);
+    }
+}

@@ -4,7 +4,7 @@
 //! for it. This module tells it what a manifest is to say: the search indexes in a database's committed
 //! catalog, once for each version and term.
 
-mod about;
+pub(crate) mod about;
 mod latest;
 
 use std::collections::BTreeMap;
@@ -14,10 +14,11 @@ use std::time::Duration;
 
 use pscale_catalog::{Database, Snapshot};
 use pscale_exec::{ExecError, SqlState};
-use pscale_search::{Handover, Service, Status, Tasks};
+use pscale_search::service::Stop;
+use pscale_search::{Handover, IndexError, Service, Status, Tasks};
 use pscale_sql::Catalog;
 use pscale_sql::search::SearchIndex;
-use pscale_store::{Ended, StoreError, Txn};
+use pscale_store::{Ended, KeyRange, StoreError, Txn};
 use tokio::sync::oneshot;
 
 use crate::host::exec_error;
@@ -129,7 +130,22 @@ impl Keeper {
         }
     }
 
-    async fn status(&self, table: u32, index: u32) -> Result<Status, pscale_search::IndexError> {
+    /// The search index `index` over the rows with the keys `rows`, open, with all that is committed
+    /// now ([`Service::reader`]).
+    pub(crate) async fn reader(
+        &self,
+        rows: &KeyRange,
+        index: u64,
+        stop: Stop<'_>,
+    ) -> Result<Arc<pscale_search::SearchIndex>, IndexError> {
+        let service = &self.searches.service;
+        let key = (self.data.id(), index);
+        service
+            .reader(self.data.store(), (self.bucket, &rows.start), key, stop)
+            .await
+    }
+
+    async fn status(&self, table: u32, index: u32) -> Result<Status, IndexError> {
         let id = self.data.id();
         let at = about::rows_of(id, table).start;
         let key = (id, u64::from(index));

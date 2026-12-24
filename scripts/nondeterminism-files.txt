@@ -90,3 +90,5 @@ crates/pager/src/member.rs  Instant, for how long who reads a page has waited
 crates/pager/src/tests/refused.rs  the time of a failure that a test makes
 crates/gateway/src/source/sizes.rs  Instant, for how long ago a table's size was asked for: a plan depends on it, no answer does
 crates/bucket/tests/tap_threads.rs  commits on one thread while another empties a tap: only a real one shows that neither waits
+crates/node/tests/nearest_stops.rs  waits by Instant for indexes that a running node builds
+crates/node/tests/support/searching.rs  waits by Instant for indexes that a running node builds
