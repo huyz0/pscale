@@ -153,7 +153,7 @@ build N of them in one process (§8.3). A thin `main` wraps it.
 | 3 Log consumers | `pscale-fold` (fold records, SST build, compaction, GC), `pscale-replica` (zone-replica apply and local fold) | 0–2 |
 | 4 Transactions | `pscale-txn` (lock table, intents, SSI, timestamp ordering, 2PC as participant and coordinator, sans-I/O: messages to other groups go out through the node, OQ-65), `pscale-store` (the async handle over a node's groups: engines and log behind one lock that reads share, messages to the other voters, waits as futures, group commit, replay; OQ-57, OQ-69) | 0–3 |
 | 5 Placement and metadata | `pscale-placement` (gossip, rendezvous, bounded load, leader preferences), `pscale-meta` (directory, meta ranges, project records, cell membership, settings), `pscale-handover` (bucket move: drain, close, fold, CAS with `ts_floor`, open) | 0–4 |
-| 6 SQL | `pscale-catalog`, `pscale-sql` (pg_query binding, binder, planner), `pscale-exec` (executor, distributed fragments), `pscale-search` (vector and text indexes over lucene-rust, v1.x, OQ-64), `pscale-plpgsql` | 0–5 |
+| 6 SQL | `pscale-catalog`, `pscale-syscat` (Postgres's system catalogs, OQ-90), `pscale-sql` (pg_query binding, binder, planner), `pscale-exec` (executor, distributed fragments), `pscale-search` (vector and text indexes over lucene-rust, v1.x, OQ-64), `pscale-plpgsql` | 0–5 |
 | 7 Front | `pscale-wire` (on pgprox-proto), `pscale-gateway` (sessions, auth), `pscale-relay` (clients at any node: sessions passed on to the node that serves their data, OQ-69) | 0–6 |
 | 8 Node | `pscale-obs` (metrics, per-db_id accounting, audit), `pscale-node` (wiring; delivers 2PC messages by placement and meta; operator API) | all |
 

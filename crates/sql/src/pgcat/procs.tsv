@@ -615,9 +615,15 @@
 3464	make_interval	23,23,23,23,23,23,701	1186	f	i	t	0	f	years,months,weeks,days,hours,mins,secs	0, 0, 0, 0, 0, 0, 0.0
 3465	jsonb_array_elements_text	3802	25	f	i	t	0	t	from_json	
 3475	jsonb_populate_recordset	2283,3802	2283	f	s	f	0	t		
+3476	to_regoperator	25	2204	f	s	t	0	f		
 3478	jsonb_object_field	3802,25	3802	f	i	t	0	f	from_json,field_name	
+3479	to_regprocedure	25	2202	f	s	t	0	f		
 3490	jsonb_to_record	3802	2249	f	s	t	0	f		
 3491	jsonb_to_recordset	3802	2249	f	s	f	0	t		
+3492	to_regoper	25	2203	f	s	t	0	f		
+3493	to_regtype	25	2206	f	s	t	0	f		
+3494	to_regproc	25	24	f	s	t	0	f		
+3495	to_regclass	25	2205	f	s	t	0	f		
 3526	max	3500	3500	a	i	f	0	f		
 3527	min	3500	3500	a	i	f	0	f		
 3538	string_agg	25,25	25	a	i	f	0	f	value,delimiter	
@@ -697,6 +703,8 @@
 4053	array_agg	2277	2277	a	i	f	0	f		
 4063	inet_merge	869,869	650	f	i	t	0	f		
 4071	inet_same_family	869,869	16	f	i	t	0	f		
+4086	to_regnamespace	25	4089	f	s	t	0	f		
+4093	to_regrole	25	4096	f	s	t	0	f		
 4112	trunc	774	774	f	i	t	0	f		
 4120	macaddr8_not	774	774	f	i	t	0	f		
 4121	macaddr8_and	774,774	774	f	i	t	0	f		
@@ -706,6 +714,7 @@
 4125	macaddr8_set7bit	774	774	f	i	t	0	f		
 4189	max	3220	3220	a	i	f	0	f		
 4190	min	3220	3220	a	i	f	0	f		
+4195	to_regcollation	25	4191	f	s	t	0	f		
 4235	lower	4537	2283	f	i	t	0	f		
 4236	upper	4537	2283	f	i	t	0	f		
 4350	normalize	25,25	25	f	i	t	0	f		'NFC'::text

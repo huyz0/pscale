@@ -3,3 +3,4 @@
 like_escape(bytea, bytea)	no LIKE of bytea yet
 to_ascii(text, integer)	reads text of another encoding than UTF8, which no database here has
 to_ascii(text, name)	reads text of another encoding than UTF8, which no database here has
+age(xid)	counts transactions, which have no numbers of 32 bits here

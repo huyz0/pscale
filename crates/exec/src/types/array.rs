@@ -11,7 +11,8 @@
 //! - the OID of the elements' type (`u32`), `text` for `varchar`;
 //! - the number of dimensions, 0 to 6, with the top bit set for nulls.
 //!
-//! An array without elements has no dimensions. Two arrays of a type whose
+//! An array without elements has no dimensions, but for an empty `int2vector` or `oidvector`
+//! ([`empty`]), which has one of no length. Two arrays of a type whose
 //! equal values have equal bytes are thus equal if their bytes are.
 
 use std::cmp::Ordering;
@@ -96,7 +97,7 @@ impl<'a> ArrayRef<'a> {
             (0, last) => last.map_or(0, |e| u32::from_le_bytes(*e) as usize),
             _ => len.checked_mul(width)?,
         };
-        let whole = data.len() == filled && ndim <= MAX_DIMS && (ndim == 0) == (len == 0);
+        let whole = data.len() == filled && ndim <= MAX_DIMS && (len > 0 || ndim <= 1);
         whole.then_some(ArrayRef {
             element,
             len,
@@ -130,6 +131,10 @@ impl<'a> ArrayRef<'a> {
             (Some(b), TypeKind::Inet | TypeKind::Cidr) => Net::checked(b, element).is_some(),
             (Some(b), TypeKind::Bit | TypeKind::Varbit) => Bits::checked(b).is_some(),
             (Some(b), TypeKind::Vector) => Vector::checked(b).is_some(),
+            (Some(b), TypeKind::Int2Vector) => {
+                ArrayRef::checked_vector(b, TypeKind::Int2).is_some()
+            }
+            (Some(b), TypeKind::OidVector) => ArrayRef::checked_vector(b, TypeKind::Oid).is_some(),
             (Some(b), TypeKind::Macaddr) => b[6..] == [0, 0],
             (Some(b), TypeKind::Json | TypeKind::JsonPath) => std::str::from_utf8(b).is_ok(),
             (Some(b), k) if k.is_string() => std::str::from_utf8(b).is_ok(),
@@ -147,6 +152,8 @@ impl<'a> ArrayRef<'a> {
                     | TypeKind::Bit
                     | TypeKind::Varbit
                     | TypeKind::Vector
+                    | TypeKind::Int2Vector
+                    | TypeKind::OidVector
                     | TypeKind::Macaddr
             );
         let whole = a.element == tag(element)
@@ -154,6 +161,12 @@ impl<'a> ArrayRef<'a> {
             && a.len <= MAX_ITEMS
             && (!checked || (0..a.len).all(whole));
         whole.then_some(a)
+    }
+
+    /// What `b` holds if it is a whole `int2vector` or `oidvector` of such elements.
+    pub(crate) fn checked_vector(b: &'a [u8], element: TypeKind) -> Option<ArrayRef<'a>> {
+        let a = ArrayRef::checked(b, element)?;
+        (a.dim(0).is_some_and(|d| d.lower == 0) && a.ndim() == 1 && !a.has_nulls()).then_some(a)
     }
 
     /// The elements' kind; `text` where it was `varchar`.
@@ -169,7 +182,7 @@ impl<'a> ArrayRef<'a> {
         self.len
     }
 
-    /// How many dimensions it has: none if it has no elements.
+    /// How many dimensions it has: none if it has no elements, or one of no length.
     #[inline]
     pub fn ndim(&self) -> usize {
         self.dims.len() / 8
@@ -307,6 +320,14 @@ pub(crate) fn compare(a: &[u8], b: &[u8]) -> Ordering {
         .then(x.ndim().cmp(&y.ndim()))
         .then_with(|| dims(|d| d.len))
         .then_with(|| dims(|d| d.lower))
+}
+
+/// An array of one dimension that has no length, and so no elements.
+pub fn empty(element: TypeKind, lower: i32) -> Box<[u8]> {
+    let mut out = Vec::with_capacity(8 + TAIL);
+    end_plain(tag(element), 0, &mut out);
+    out[4..8].copy_from_slice(&lower.to_le_bytes());
+    out.into()
 }
 
 /// Ends an array of one dimension whose `n` packed elements `out` ends with, of a fixed width and

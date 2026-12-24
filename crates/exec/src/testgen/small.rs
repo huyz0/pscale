@@ -3,6 +3,7 @@
 use super::Rng;
 use crate::scalar::bits_made::Writer;
 use crate::scalar::net::Net;
+use crate::scalar::regs::vector;
 use crate::types::{Datum, TypeKind};
 
 /// A value of `kind`, often one of those at an edge.
@@ -54,6 +55,16 @@ pub(super) fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
             rng.pick(&[0, 1, -5, 100, 123_456_789, -99_999, i64::MIN, i64::MAX]),
         ),
         TypeKind::Char => Datum::Word(kind, rng.pick(&[0, 1, 32, 65, 92, 97, 127, 128, 255])),
+        // Of many lengths: the longer `oidvector` is the greater.
+        TypeKind::Int2Vector | TypeKind::OidVector => {
+            let n = rng.pick(&[0usize, 1, 1, 2, 2, 3, 9]);
+            let items = (0..n).map(|_| match kind {
+                TypeKind::Int2Vector => Datum::Int2(rng.pick(&[0, 1, 2, 256, -1, i16::MIN])),
+                _ => Datum::Oid(rng.pick(&[0, 1, 2, 256, u32::MAX])),
+            });
+            vector(kind, items.collect()).expect("few numbers")
+        }
+        k if k.is_oid() => Datum::Word(kind, rng.pick(&[0, 1, 26, 1259, 16_384, u32::MAX]).into()),
         _ => unreachable!("{kind:?} is made elsewhere"),
     }
 }

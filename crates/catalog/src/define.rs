@@ -9,7 +9,7 @@ use std::sync::Arc;
 use pscale_exec::plan::TableRef;
 use pscale_exec::scalar::Style;
 use pscale_exec::scalar::ops::output;
-use pscale_exec::types::Datum;
+use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::types::{INT8, SqlType};
 use pscale_sql::utility::{CreateTable, KeyDef, TableName, key_type};
 use pscale_sql::{ColumnDef, IndexDef, SqlError, SqlState};
@@ -114,6 +114,11 @@ pub fn key_text(table: &TableRef, columns: &[usize], row: &[Datum], style: &Styl
         }
         match &row[*c] {
             Datum::Null => out.push_str("null"),
+            // As the type whose order it has is written: a `regclass` as its number.
+            Datum::Word(kind, v) if kind.is_reg() => out.push_str(&v.to_string()),
+            Datum::Packed(TypeKind::Int2Vector, b) => {
+                output(&Datum::Array(b.clone()), style, &mut out);
+            }
             d => output(d, style, &mut out),
         }
     }

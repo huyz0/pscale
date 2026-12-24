@@ -2,7 +2,7 @@
 # depend on one refused. The first only rises, the second only falls, but for a statement that was
 # refused itself and now runs over what an earlier one left: note it when they do.
 aggregates	282	86
-arrays	319	110
+arrays	329	110
 bit	120	0
 boolean	93	0
 case	44	13
@@ -40,6 +40,7 @@ pgvector_ivfflat_vector	38	13
 pgvector_vector_type	130	0
 random	38	5
 regex	95	0
+regproc	75	0
 returning	0	58
 select	29	26
 select_distinct	43	14

@@ -11,9 +11,11 @@ mod value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use pscale_catalog::Snapshot;
 use pscale_sql::cache::path_bytes;
 use pscale_sql::utility::SetValue;
 use pscale_sql::{SqlError, SqlState};
+use pscale_syscat::Directory;
 
 pub(crate) use derive::{Derived, level};
 use table::{Kind, REPORTED, SETTINGS, Setting};
@@ -39,7 +41,8 @@ pub(crate) struct Saved {
 /// A session's settings.
 #[derive(Clone)]
 pub(crate) struct Gucs {
-    user: String,
+    /// What the session's catalog is, for the names of its objects.
+    directory: Arc<Directory>,
     /// What `RESET` goes back to: the defaults with the startup message's settings.
     base: Arc<Values>,
     /// What holds now.
@@ -161,8 +164,8 @@ fn cannot_change(s: &Setting, more: &str) -> SqlError {
 }
 
 impl Gucs {
-    /// The defaults for `user`.
-    pub(crate) fn new(user: &str, max_connections: usize) -> Self {
+    /// The defaults for `user` in `database`.
+    pub(crate) fn new(database: &str, user: &str, max_connections: usize) -> Self {
         let mut text: Vec<Arc<str>> = SETTINGS.iter().map(|s| s.default.into()).collect();
         if let Some((i, _)) = find("session_authorization") {
             text[i] = user.into();
@@ -170,13 +173,14 @@ impl Gucs {
         if let Some((i, _)) = find("max_connections") {
             text[i] = max_connections.to_string().into();
         }
+        let directory = Arc::new(Directory::new(database, user));
         let values = Arc::new(Values {
-            derived: Derived::new(user, &text),
+            derived: Derived::new(&directory, &text),
             text,
             custom: BTreeMap::new(),
         });
         Gucs {
-            user: user.to_string(),
+            directory,
             base: Arc::clone(&values),
             now: Arc::clone(&values),
             after: values,
@@ -188,7 +192,17 @@ impl Gucs {
     }
 
     pub(crate) fn user(&self) -> &str {
-        &self.user
+        self.directory.user()
+    }
+
+    /// A statement that begins now sees `catalog`.
+    pub(crate) fn see(&self, catalog: &Arc<Snapshot>) {
+        self.directory.see(catalog);
+    }
+
+    /// The transaction is over: no catalog is kept for the next one.
+    pub(crate) fn forget(&self) {
+        self.directory.forget();
     }
 
     /// The settings in the form the session reads them.
@@ -227,7 +241,7 @@ impl Gucs {
         match setting.kind {
             // There are no other roles to become (FR-S5).
             Kind::Internal if setting.name == "session_authorization" => {
-                return if new.first().map(SetValue::as_str) == Some(&*self.user) {
+                return if new.first().map(SetValue::as_str) == Some(self.user()) {
                     Ok(out)
                 } else {
                     Err(SqlError::unsupported("SET SESSION AUTHORIZATION"))
@@ -246,7 +260,7 @@ impl Gucs {
             ));
         }
         out.text[i] = value::check(setting, name, new, &values.text[i])?.into();
-        out.derived = Derived::new(&self.user, &out.text);
+        out.derived = Derived::new(&self.directory, &out.text);
         if let (Kind::SearchPath, Some(w)) = (&setting.kind, written) {
             out.text[i] = w.into();
         }
@@ -274,7 +288,7 @@ impl Gucs {
                 out.custom.insert(name, first);
             }
         }
-        out.derived = Derived::new(&self.user, &out.text);
+        out.derived = Derived::new(&self.directory, &out.text);
         out.bounded(self.names())
     }
 

@@ -1,0 +1,75 @@
+# M3 part: what common Postgres tools need
+
+Part of [M3](../SPEC.md); owns AC-400..449.
+
+## Serves
+
+FR-O1 (`pg_catalog` and `information_schema`), FR-Q4 (`COPY`), FR-Q6 (cursors), FR-Q7 (`EXPLAIN`), FR-O4 (`VACUUM` and `ANALYZE` accepted), the first step to FR-D9 and FR-R1, NFR-L3 (first-contact traffic), NFR-E1 (an idle
+database holds nothing), NFR-L7, OQ-5, OQ-90.
+
+## Delta
+
+psql's `\d`, every ORM's introspection and `pg_dump` read the system catalogs, which the server refused. So did it refuse `COPY`, `EXPLAIN` and SQL cursors. What tools send was recorded from a real Postgres 17.12: psql's
+backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex, Sequelize, TypeORM, Drizzle, Prisma and GORM.
+- **System tables are virtual** (OQ-90): crate `pscale-syscat` has each `pg_catalog` table's definition, the rows every database has (recorded from Postgres 17.12), and the rows made of a database's own catalog when a
+  statement reads them. They are ordinary tables to the binder, the planner and the executor, with a primary key, so a lookup by `oid` reads one row.
+- **System views are SQL text** over those tables, bound as a subquery in `FROM` through `Catalog::view`. `information_schema` is made of them.
+- **Types:** `regclass`, `regtype`, `regproc` and the other names of objects, `oidvector`, `int2vector`, `xid`, `pg_node_tree`, `aclitem`; and the functions that tools call (`format_type`, `pg_get_indexdef`, `pg_table_is_visible`, ...).
+- **`COPY`** from and to the client, in text, CSV and binary, streamed; rows go in through the path of `INSERT`.
+- **Cursors:** `DECLARE`, `FETCH`, `MOVE`, `CLOSE`, `WITH HOLD`; also `PREPARE`, `EXECUTE` and `DEALLOCATE` in SQL, which tools use beside them.
+- **`EXPLAIN`** of the plan that runs, in text and JSON with Postgres's keys, `ANALYZE` with times and rows.
+- Not here: files and programs in `COPY` (they need a server's file system: refused as for a user without the privilege), `SCROLL` cursors that run backwards (v1.x), statistics views (FR-O2), large objects, writes to system tables.
+  Queries of tools that need SQL still missing wait for the parts that add it.
+
+## Acceptance criteria
+
+- AC-400: psql 17's backslash commands print, byte for byte, what they print against Postgres 17.12 over one schema with every kind of object the server has.
+- AC-401: the new types read, print, compare, cast and travel in both formats as Postgres's do; a name that is ambiguous, quoted, not on the search path or not there answers as there.
+- AC-402: for each system table, the rows every database has equal Postgres 17.12's, and the rows of user objects equal its for the same definitions, but for ids and the columns listed with their reason.
+- AC-403: a system table shows what the statement's view shows: the transaction's own definitions, none that is not committed elsewhere, and one snapshot throughout at REPEATABLE READ.
+- AC-404: writes and definitions on system tables are refused as Postgres refuses them (`42501`); a user's table that has the name of a system table is found only by its schema.
+- AC-405: a view's text is bound with its own search path and names, whatever the session's; errors in the query around it have the right position.
+- AC-406: `information_schema`'s views have Postgres's columns and, for the same definitions, its rows.
+- AC-407: a database whose system tables nobody reads holds no memory for them; what one statement makes counts against its budget.
+- AC-410: `COPY FROM STDIN` in text, CSV and binary loads what Postgres loads, over all its options in FR-Q4, and refuses with its codes, messages and `CONTEXT` lines; all of it or nothing.
+- AC-411: `COPY TO STDOUT` of a table, some columns and a query sends Postgres's bytes in the three formats.
+- AC-412: `COPY` in either direction of 1 GiB holds under 64 MiB beyond the table's own rows; a client that stops sending, fails or cancels leaves the session usable.
+- AC-420: cursors and `PREPARE` answer as Postgres's `portals.sql` and `prepare.sql` for all that the server supports, the rest refused with `0A000`; a holdable cursor outlives its transaction.
+- AC-430: `EXPLAIN` in text and JSON parses with the readers of pgAdmin, pganalyze and `auto_explain`'s viewers; its nodes are those that run, and `ANALYZE`'s row counts are the true ones.
+- AC-440: each recorded tool runs its introspection, a migration and a round of reads and writes against the server; each step that fails is listed with the feature it needs, and the list only shrinks.
+- AC-441: `pg_dump` of the common schema restores into Postgres 17.12 and into the server; the two dumps are equal.
+- AC-445: performance, below. AC-446: at least 95% of lines of each new crate; `cargo mutants` leaves every survivor with its reason in VERIFIED.md.
+
+## Test plan
+
+- AC-400: `crates/node/tests/psql/`, scripts recorded from Postgres. AC-401, AC-403 to AC-405: `crates/gateway/tests/oracle/`, seen failing first.
+- AC-402, AC-406: one schema defined in both servers, then `select *` of every system table and view; ids are replaced by the names of what they stand for.
+- AC-410, AC-411, AC-420: oracle transcripts, and Postgres's `copy.sql`, `copy2.sql`, `copyselect.sql`, `portals.sql` and `prepare.sql` in the regress harness. AC-412: a memory test as AC-106's.
+- AC-430: plans parsed by a test that knows the keys Postgres writes, and by the readers' own parsers where those can be had.
+- AC-440, AC-441: a script (M3.146) that runs the real tools, each at a pinned version, and the queries recorded from them as an oracle corpus in the gate.
+
+## Request budget
+
+A catalog read asks the object store for nothing beyond the database's own catalog, which every session has loaded. `COPY` costs what the same `INSERT`s cost. None when idle.
+
+## Performance budget
+
+| Path | Benchmark | Target against Postgres 17 |
+|---|---|---|
+| psql's `\d t`, all its queries | a script of M3.147 | ≤ 1.0 of its time |
+| drivers' and ORMs' introspection | the same | ≤ 1.0, and ≤ 1 ms each when warm (OQ-5) |
+| `COPY FROM`, 10⁶ rows of 5 columns | the same | ≤ 1.0 of its CPU, goal 0.5 |
+| `COPY TO`, the same rows | the same | ≤ 1.0 of its CPU, goal 0.5 |
+| `select_pk`, `insert_one` of the server part | `crates/gateway/benches/session.rs` | as before |
+
+## Risks
+
+- A made-up value in a catalog misleads a tool more quietly than a refusal: AC-402 lists every column that differs.
+- Tools' queries change with their versions: the recorded ones are pinned, and M3.146's script runs the real tools.
+- Three parts change the binder and the catalog at once; each pull request here is small and merges in turn.
+
+## Tasks
+
+- M3.140: this spec, OQ-90, the types (AC-401). M3.141: `pscale-syscat`, system tables and the functions for psql (AC-400, AC-402 to AC-405, AC-407).
+- M3.142: `COPY` (AC-410 to AC-412). M3.143: cursors and `PREPARE` (AC-420). M3.144: `EXPLAIN` (AC-430).
+- M3.145: `information_schema` and the other views (AC-406). M3.146: the real tools and `pg_dump` (AC-440, AC-441). M3.147: speed, mutants, VERIFIED.md (AC-445, AC-446).

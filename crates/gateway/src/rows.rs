@@ -7,7 +7,7 @@ use pscale_exec::scalar::bits::Bits;
 use pscale_exec::scalar::bytes::{format_bytea, format_uuid};
 use pscale_exec::scalar::datetime::{format_date, format_timestamp};
 use pscale_exec::scalar::net::Net;
-use pscale_exec::scalar::ops::word_out;
+use pscale_exec::scalar::ops::{packed_out, word_out};
 use pscale_exec::scalar::text::{format_float4, format_float8};
 use pscale_exec::scalar::time::{format_time, format_timetz};
 use pscale_exec::scalar::timestamptz::format_timestamptz;
@@ -15,7 +15,6 @@ use pscale_exec::scalar::{ByteaOutput, Style, format_interval};
 use pscale_exec::types::array::ArrayRef;
 use pscale_exec::types::{Numeric, TimeTz, TypeKind};
 use pscale_sql::OutputColumn;
-use pscale_sql::types;
 use pscale_wire::{Field, Format, Output};
 
 use crate::arrays;
@@ -147,6 +146,9 @@ impl Scratch {
         data.clear();
         text.clear();
         let shown = format == Format::Text;
+        if !shown && c.ty.kind == TypeKind::AclItem {
+            return arrays::no_output();
+        }
         let values = match &c.values {
             Values::Bool(v) => {
                 let byte = |b: &[u8]| (0..).zip(b).fold(0, |all, (i, one)| all | one << i);
@@ -176,7 +178,10 @@ impl Scratch {
             Values::I64(v) if c.ty.kind == TypeKind::Time && shown => {
                 texts(v, (offsets, text), |t, out| format_time(*t, out))
             }
-            Values::I64(v) if c.ty.kind == TypeKind::Oid => match shown {
+            Values::I64(v) if c.ty.kind.is_oid() => match shown {
+                true if c.ty.kind.is_reg() => texts(v, (offsets, text), |x, out| {
+                    word_out(c.ty.kind, *x, style, out);
+                }),
                 true => W::Int64(v),
                 false => bytes(v, (offsets, data), |x, out| {
                     out.extend_from_slice(&(*x as u32).to_be_bytes());
@@ -189,7 +194,9 @@ impl Scratch {
                 ) =>
             {
                 match shown {
-                    true => texts(v, (offsets, text), |x, out| word_out(c.ty.kind, *x, out)),
+                    true => texts(v, (offsets, text), |x, out| {
+                        word_out(c.ty.kind, *x, style, out)
+                    }),
                     false => bytes(v, (offsets, data), |x, out| {
                         nets::send_word(*x, c.ty.kind, out);
                     }),
@@ -313,7 +320,19 @@ impl Scratch {
             Values::Bytes {
                 offsets: at,
                 data: b,
-            } if let Some(element) = c.ty.kind.element() => {
+            } if shown && c.ty.kind.vector_element().is_some() => {
+                // A null holds no bytes, and no array is so.
+                let each = at.windows(2).map(|w| &b[w[0] as usize..w[1] as usize]);
+                texts(each, (offsets, text), |b, out| {
+                    if !b.is_empty() {
+                        packed_out(c.ty.kind, b, out);
+                    }
+                })
+            }
+            Values::Bytes {
+                offsets: at,
+                data: b,
+            } if let Some(element) = c.ty.kind.element().or(c.ty.kind.vector_element()) => {
                 // A null holds no bytes, and no array is so.
                 let each = at.windows(2).map(|w| &b[w[0] as usize..w[1] as usize]);
                 let each = each.map(ArrayRef::new);
@@ -466,24 +485,8 @@ pub(crate) fn field(name: &str, oid: u32, typmod: i32) -> Field {
         table_oid: 0,
         column: 0,
         type_oid: oid,
-        type_size: type_size(oid),
+        type_size: TypeKind::of_oid(oid).map_or(-1, TypeKind::typlen),
         type_modifier: typmod,
-    }
-}
-
-/// `pg_type.typlen`.
-fn type_size(oid: u32) -> i16 {
-    match oid {
-        types::BOOL | types::CHAR => 1,
-        types::NAME => 64,
-        types::INT2 => 2,
-        types::INT4 | types::DATE | types::FLOAT4 | types::OID | types::VOID => 4,
-        types::INT8 | types::FLOAT8 | types::TIME | types::TIMESTAMP | types::TIMESTAMPTZ => 8,
-        types::MACADDR => 6,
-        types::MACADDR8 | types::MONEY => 8,
-        types::TIMETZ => 12,
-        types::UUID | types::INTERVAL => 16,
-        _ => -1,
     }
 }
 

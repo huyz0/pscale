@@ -1,0 +1,6 @@
+# PostgreSQL 17.12, by scripts/pg-syscat.py. Do not edit.
+oid	lanname	lanowner	lanispl	lanpltrusted	lanplcallfoid	laninline	lanvalidator	lanacl
+12	internal	10	false	false	0	0	2246	\N
+13	c	10	false	false	0	0	2247	\N
+14	sql	10	false	true	0	0	2248	\N
+12765	plpgsql	10	true	true	12762	12763	12764	\N

@@ -1,0 +1,26 @@
+[package]
+name = "pscale-syscat"
+version = "0.1.0"
+description = "Postgres's system catalogs, made of what every database has and of a database's own catalog"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pscale-catalog = { path = "../catalog" }
+pscale-exec = { path = "../exec" }
+pscale-sql = { path = "../sql" }
+
+[dev-dependencies]
+criterion = { version = "=0.8.2", default-features = false }
+
+[lib]
+bench = false
+
+[[bench]]
+name = "names"
+harness = false
+
+[lints]
+workspace = true

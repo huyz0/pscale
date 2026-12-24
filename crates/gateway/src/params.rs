@@ -5,6 +5,7 @@ use pscale_exec::ExecError;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::name::cut;
 use pscale_exec::scalar::ops::cast;
+use pscale_exec::types::array::ArrayRef;
 use pscale_exec::types::{Datum, Interval, Numeric, SqlType as ExecType, TimeTz, TypeKind};
 use pscale_sql::types::{self, SqlType};
 use pscale_wire::{Format, Params, PgError};
@@ -158,11 +159,29 @@ pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of, env: &Env<'_>) -> Result<D
         TypeKind::Int4 => Datum::Int4(i32::from_be_bytes(fixed(v, n)?)),
         TypeKind::Int8 => Datum::Int8(i64::from_be_bytes(fixed(v, n)?)),
         TypeKind::Oid => Datum::Oid(u32::from_be_bytes(fixed(v, n)?)),
+        _ if kind.is_oid() => Datum::Word(kind, u32::from_be_bytes(fixed(v, n)?).into()),
         TypeKind::Float4 => Datum::Float4(f32::from_be_bytes(fixed(v, n)?)),
         TypeKind::Uuid => Datum::Uuid(fixed(v, n)?),
         TypeKind::Bytea => Datum::Bytea(v.into()),
         TypeKind::Bit | TypeKind::Varbit => bits::recv(v, kind, n)?,
         TypeKind::Vector => vectors::recv(v, n)?,
+        TypeKind::Int2Vector | TypeKind::OidVector => {
+            let array = arrays::recv(v, kind.vector_element().unwrap_or(kind), n, env)?;
+            let whole = matches!(&array, Datum::Array(b) if {
+                let a = ArrayRef::new(b);
+                a.is_some_and(|a| {
+                    a.ndim() == 1 && a.dim(0).is_some_and(|d| d.lower == 0) && !a.has_nulls()
+                })
+            });
+            match array {
+                Datum::Array(b) if whole => Datum::Packed(kind, b),
+                _ => return fail(b"22P03", format!("invalid {} data", kind.name())),
+            }
+        }
+        TypeKind::AclItem => {
+            let e = "no binary input function available for type aclitem";
+            return fail(b"42883", e);
+        }
         TypeKind::Inet | TypeKind::Cidr => nets::recv(v, kind, n)?,
         TypeKind::Macaddr | TypeKind::Macaddr8 => nets::recv_mac(v, kind, n)?,
         TypeKind::Char => Datum::Word(kind, fixed::<1>(v, n)?[0].into()),

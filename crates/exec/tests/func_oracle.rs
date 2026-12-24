@@ -79,7 +79,12 @@ fn functions_match_recorded_postgres() {
         "current_database",
         "current_schema",
     ];
-    let session = |f: &Func| f.is_volatile() || asks.contains(&f.name()) || who.contains(&f.name());
+    let session = |f: &Func| {
+        let name = f.name();
+        // What is there to be named is the server's to know.
+        let objects = name.starts_with("to_reg");
+        f.is_volatile() || asks.contains(&name) || who.contains(&name) || objects
+    };
     let here = |f: &Func| !session(f) && (f.is_strict() || f.name() == "quote_nullable");
     let whole = ["jsonb_pretty", "jsonb_contains", "jsonb_contained"];
     let elsewhere = |f: &Func| {

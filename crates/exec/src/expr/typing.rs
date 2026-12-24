@@ -220,8 +220,15 @@ fn comparable(a: TypeKind, b: TypeKind) -> bool {
 
 pub(crate) fn binary_type(op: BinaryOp, l: SqlType, r: SqlType) -> Result<SqlType> {
     if op.is_comparison() {
+        let orders = matches!(
+            op,
+            BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge
+        );
         return if comparable(l.kind, r.kind) {
-            Ok(SqlType::BOOL)
+            match orders && l.kind.is_array() && !l.kind.is_ordered() {
+                true => Err(l.kind.lacks("a comparison function")),
+                false => Ok(SqlType::BOOL),
+            }
         } else if l.kind.is_array() && l.kind == r.kind {
             // An operator of all arrays, which finds its elements to have none.
             l.kind.need(match op {
@@ -285,7 +292,7 @@ fn op_symbol(op: BinaryOp) -> &'static str {
 /// Whether the executor has a cast between the two kinds (the same kind is
 /// always one: a typmod change).
 pub fn can_cast(from: TypeKind, to: TypeKind) -> bool {
-    use TypeKind::{Bool, Float4, Float8, Int2, Int4, Int8, Json, Jsonb, Numeric, Oid};
+    use TypeKind::{Bool, Float4, Float8, Int2, Int4, Int8, Json, Jsonb, Numeric};
     if from == to || (from.is_string() && to.is_string()) {
         return true;
     }
@@ -298,7 +305,10 @@ pub fn can_cast(from: TypeKind, to: TypeKind) -> bool {
         (a, b) if a.is_string() || b.is_string() => true,
         (Json, Jsonb) | (Jsonb, Json) => true,
         (Int4, Bool) | (Bool, Int4) => true,
-        (Int2 | Int4 | Int8, Oid) | (Oid, Int4 | Int8) => true,
+        (Int2 | Int4 | Int8, b) if b.is_oid() => true,
+        (a, Int4 | Int8) if a.is_oid() => true,
+        (a, b) if a.is_oid() && b.is_oid() => true,
+        (a, b) if a.vector_element().is_some() && a.vector_element() == b.element() => true,
         (TypeKind::Cidr, TypeKind::Inet) => true,
         (TypeKind::Bit, TypeKind::Varbit) | (TypeKind::Varbit, TypeKind::Bit) => true,
         _ => Func::casting(from, to).is_some(),

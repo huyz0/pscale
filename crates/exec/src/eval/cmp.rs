@@ -11,7 +11,7 @@ use crate::expr::BinaryOp;
 use crate::scalar::bits::Bits;
 use crate::scalar::vector::Vector;
 use crate::scalar::{numeric, ops};
-use crate::types::{Datum, SqlType, TypeKind, array, bpchar_trim, jsonb};
+use crate::types::{Datum, SqlType, TypeKind, array, bpchar_trim, jsonb, packed};
 
 /// `l op r` as a boolean operand.
 pub(super) fn compare(
@@ -192,6 +192,15 @@ fn jsonb_op(op: BinaryOp, a: &[u8], b: &[u8]) -> bool {
     }
 }
 
+/// An operator on two values of `int2vector` or `oidvector`.
+fn numbers_op(o: BinaryOp, a: &[u8], b: &[u8]) -> bool {
+    match o {
+        BinaryOp::Eq | BinaryOp::IsNotDistinctFrom => a == b,
+        BinaryOp::Ne | BinaryOp::IsDistinctFrom => a != b,
+        _ => ops::compare(o, packed::compare::numbers(a, b)),
+    }
+}
+
 /// Two vectors, of which none has no elements either.
 fn vector_op(op: BinaryOp, a: &[u8], b: &[u8]) -> bool {
     let (a, b) = (Vector::of(a), Vector::of(b));
@@ -293,11 +302,14 @@ fn col_const(op: BinaryOp, c: &Column, d: &Datum, n: usize, sel: Sel<'_>) -> Res
         (Values::Bytes { .. }, Datum::Packed(TypeKind::Vector, x)) => {
             sparse(n, sel, |i| vector_op(o, c.values.bytes(i), x))
         }
+        (Values::Bytes { .. }, Datum::Packed(TypeKind::OidVector, x)) => {
+            sparse(n, sel, |i| numbers_op(o, c.values.bytes(i), x))
+        }
+        (Values::Bytes { .. }, Datum::Array(x) | Datum::Packed(TypeKind::Int2Vector, x)) => {
+            sparse(n, sel, |i| array_op(o, c.values.bytes(i), x))
+        }
         (Values::Bytes { .. }, Datum::Bytea(x) | Datum::Packed(_, x)) => {
             sparse(n, sel, |i| bytes_op(o, c.values.bytes(i), x))
-        }
-        (Values::Bytes { .. }, Datum::Array(x)) => {
-            sparse(n, sel, |i| array_op(o, c.values.bytes(i), x))
         }
         (Values::Bytes { .. }, Datum::Jsonb(x)) => {
             sparse(n, sel, |i| jsonb_op(o, c.values.bytes(i), x))
@@ -326,7 +338,9 @@ fn col_col(op: BinaryOp, a: &Column, b: &Column, n: usize, sel: Sel<'_>) -> Resu
         (Values::Numeric(x), Values::Numeric(y)) => {
             sparse(n, sel, |i| ops::compare(o, numeric::cmp(x[i], y[i])))
         }
-        (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind.is_array() => {
+        (Values::Bytes { .. }, Values::Bytes { .. })
+            if a.ty.kind.is_array() || a.ty.kind == TypeKind::Int2Vector =>
+        {
             sparse(n, sel, |i| {
                 array_op(o, a.values.bytes(i), b.values.bytes(i))
             })
@@ -339,6 +353,11 @@ fn col_col(op: BinaryOp, a: &Column, b: &Column, n: usize, sel: Sel<'_>) -> Resu
         (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind == TypeKind::Vector => {
             sparse(n, sel, |i| {
                 vector_op(o, a.values.bytes(i), b.values.bytes(i))
+            })
+        }
+        (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind == TypeKind::OidVector => {
+            sparse(n, sel, |i| {
+                numbers_op(o, a.values.bytes(i), b.values.bytes(i))
             })
         }
         (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind == TypeKind::Jsonb => {

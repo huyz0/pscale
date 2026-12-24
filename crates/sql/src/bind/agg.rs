@@ -69,6 +69,11 @@ impl Binder<'_> {
                 f.location,
             ));
         }
+        let is_vector = |t: &u32| matches!(*t, types::INT2VECTOR | types::OIDVECTOR);
+        if p.result == types::ANYARRAY && inputs.iter().any(is_vector) {
+            let given = resolve::func_signature(name, &inputs);
+            return Err(SqlError::unsupported(&format!("aggregate {given}")));
+        }
         let result = resolve::resolve_polymorphic(p.result, &inputs, &p.args)?;
         for d in p.args.iter().filter(|d| types::is_polymorphic(**d)) {
             resolve::resolve_polymorphic(*d, &inputs, &p.args)?;
@@ -97,7 +102,13 @@ impl Binder<'_> {
         )?;
         if f.agg_distinct {
             for (e, n) in args.iter().zip(&f.args) {
-                self.compared(e.ty().oid, location(n))?;
+                let (ty, loc) = (e.ty().oid, location(n));
+                self.compared(ty, loc)?;
+                self.ordered(ty, loc).map_err(|mut e| {
+                    let detail = "Aggregates with DISTINCT must be able to sort their inputs.";
+                    (e.detail, e.hint) = (Some(detail.into()), None);
+                    e
+                })?;
             }
         }
         let mut args = args.into_iter();

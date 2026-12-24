@@ -84,7 +84,9 @@ impl Maker<'_, '_> {
             TypeKind::Bool => out.put(if b[0] != 0 { b"true" } else { b"false" }),
             TypeKind::Json => out.put(b),
             TypeKind::Jsonb => print(JsonbRef::of(b), false, out),
-            TypeKind::Array(_) => self.array(&ArrayRef::of(b), false, out),
+            TypeKind::Array(_) | TypeKind::Int2Vector | TypeKind::OidVector => {
+                self.array(&ArrayRef::of(b), false, out)
+            }
             TypeKind::Bytea => self.bytea(b, out),
             _ => {
                 self.print(kind, b)?;
@@ -135,7 +137,11 @@ impl Maker<'_, '_> {
     /// The text of a key that is no string.
     fn key_text(&mut self, kind: TypeKind, b: &[u8]) -> Result<()> {
         match kind {
-            TypeKind::Json | TypeKind::Jsonb | TypeKind::Array(_) => Err(ExecError::new(
+            TypeKind::Json
+            | TypeKind::Jsonb
+            | TypeKind::Array(_)
+            | TypeKind::Int2Vector
+            | TypeKind::OidVector => Err(ExecError::new(
                 SqlState::InvalidParameterValue,
                 "key value must be scalar, not array, composite, or json",
             )),
@@ -196,7 +202,9 @@ impl Maker<'_, '_> {
             _ if kind.is_string() => to.item(Item::string(b)),
             TypeKind::Json => to_jsonb(b, to),
             TypeKind::Jsonb => to.item(Item::whole(b)),
-            TypeKind::Array(_) => self.array_jsonb(&ArrayRef::of(b), to),
+            TypeKind::Array(_) | TypeKind::Int2Vector | TypeKind::OidVector => {
+                self.array_jsonb(&ArrayRef::of(b), to)
+            }
             _ => self.jsonb_fixed(kind, b, to),
         }
     }

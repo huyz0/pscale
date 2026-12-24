@@ -62,6 +62,9 @@ pub(super) fn take(element: TypeKind, mut bytes: &[u8]) -> Result<(Datum, &[u8])
     if array::items(dims).ok() != Some(items.len()) {
         return Err(corrupt());
     }
+    if let ([one], true) = (&*dims, items.is_empty()) {
+        return Ok((Datum::Array(array::empty(element, one.lower)), rest));
+    }
     let mut items = items.into_iter();
     let each = |_| items.next().ok_or_else(corrupt);
     let bytes = array::build::<ExecError>(element, dims, each)?;

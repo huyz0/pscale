@@ -141,6 +141,10 @@ impl Session {
             Utility::Discard(_) | Utility::CreateExtension => {}
             Utility::CreateTable(c) => {
                 self.check_writable(tag)?;
+                if c.may_name_objects() {
+                    // Not otherwise: a block that defines many tables would load them all each time.
+                    self.see().await?;
+                }
                 let txn = self.define()?;
                 let d = self.gucs.get();
                 let reads = (&d.style, Some(self.block.now()));

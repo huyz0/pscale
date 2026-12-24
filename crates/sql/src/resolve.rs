@@ -5,7 +5,9 @@
 
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::pgcat::{OpRow, pg, split_schema};
-use crate::types::{ANY, Oid, UNKNOWN, category, element_type, is_polymorphic, row, type_name};
+use crate::types::{
+    ANY, Oid, UNKNOWN, category, element_type, is_polymorphic, row, subscript_type, type_name,
+};
 
 /// How strong a coercion may be (`CoercionContext`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -49,7 +51,7 @@ pub fn coercion_path(source: Oid, target: Oid, ctx: Ctx) -> Option<Path> {
         });
     }
     // `point` has an element type but is not an array.
-    if is_array(target) && is_array(source) {
+    if element_type(target).is_some() && is_array(source) {
         // The executor's cast of an array casts each element.
         let (s, t) = (
             row(source).map_or(0, |r| r.elem),
@@ -87,8 +89,9 @@ pub fn can_coerce(inputs: &[Oid], targets: &[Oid], ctx: Ctx) -> bool {
     !generics || generic_consistent(inputs, targets)
 }
 
+/// Whether the type is one that `anyarray` takes.
 fn is_array(oid: Oid) -> bool {
-    element_type(oid).is_some()
+    subscript_type(oid).is_some()
 }
 
 fn kind(oid: Oid) -> u8 {

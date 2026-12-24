@@ -1,0 +1,576 @@
+> create table t (a int primary key, b text)
+done CREATE TABLE
+ready I
+> create table "Mixed Case" (a int, constraint "a key" unique (a))
+done CREATE TABLE
+ready I
+> create index t_b on t (b)
+done CREATE INDEX
+ready I
+> select 'pg_class'::regclass, 'pg_class'::regclass::oid, 'pg_catalog.pg_type'::regclass, '1259'::regclass, 1259::regclass, 0::regclass, '-'::regclass, '-'::regclass::oid, 4000000000::oid::regclass
+columns regclass:2205:4:-1:0 oid:26:4:-1:0 regclass:2205:4:-1:0 regclass:2205:4:-1:0 regclass:2205:4:-1:0 regclass:2205:4:-1:0 regclass:2205:4:-1:0 oid:26:4:-1:0 regclass:2205:4:-1:0
+row pg_class | 1259 | pg_type | pg_class | pg_class | - | - | 0 | 4000000000
+done SELECT 1
+ready I
+> select 't'::regclass, 'public.t'::regclass, ' T '::regclass, 't_pkey'::regclass, 't_b'::regclass, '"Mixed Case"'::regclass, 'public."a key"'::regclass
+columns regclass:2205:4:-1:0 regclass:2205:4:-1:0 regclass:2205:4:-1:0 regclass:2205:4:-1:0 regclass:2205:4:-1:0 regclass:2205:4:-1:0 regclass:2205:4:-1:0
+row t | t | t | t_pkey | t_b | "Mixed Case" | "a key"
+done SELECT 1
+ready I
+> select 't'::regclass = 'public.t'::regclass, 't'::regclass::oid > 16383, 't'::regclass::oid = 't_pkey'::regclass
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | f
+done SELECT 1
+ready I
+> select 'no'::regclass
+error | S ERROR | C 42P01 | M relation "no" does not exist | P 8
+ready I
+> select 'no.t'::regclass
+error | S ERROR | C 42P01 | M relation "no.t" does not exist | P 8
+ready I
+> select 'mixed case'::regclass
+error | S ERROR | C 42602 | M invalid name syntax | P 8
+ready I
+> select 'Mixed Case'::regclass
+error | S ERROR | C 42602 | M invalid name syntax | P 8
+ready I
+> select '"t'::regclass
+error | S ERROR | C 42602 | M invalid name syntax | P 8
+ready I
+> select ''::regclass
+error | S ERROR | C 42602 | M invalid name syntax | P 8
+ready I
+> select 'a.b.c.d'::regclass
+error | S ERROR | C 42601 | M improper relation name (too many dotted names): a.b.c.d | P 8
+ready I
+> select 'a.b.c'::regclass
+error | S ERROR | C 0A000 | M cross-database references are not implemented: "a.b.c" | P 8
+ready I
+> select '99999999999'::regclass
+error | S ERROR | C 22003 | M value "99999999999" is out of range for type oid | P 8
+ready I
+> select 'information_schema.tables'::regclass, 'pg_toast.pg_toast_1255'::regclass
+columns regclass:2205:4:-1:0 regclass:2205:4:-1:0
+row information_schema.tables | pg_toast.pg_toast_1255
+done SELECT 1
+ready I
+> select 'tables'::regclass
+error | S ERROR | C 42P01 | M relation "tables" does not exist | P 8
+ready I
+> select 'int4'::regtype, 'integer'::regtype, 'int'::regtype::oid, 'timestamp with time zone'::regtype, 'varchar(3)'::regtype, 'char(3)'::regtype, '"char"'::regtype, 'bit(3)'::regtype, 'bit varying'::regtype
+columns regtype:2206:4:-1:0 regtype:2206:4:-1:0 oid:26:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0
+row integer | integer | 23 | timestamp with time zone | character varying | character | "char" | bit | bit varying
+done SELECT 1
+ready I
+> select 'int[]'::regtype, '_int4'::regtype, 'text[][]'::regtype::oid, 'oidvector'::regtype, 'oidvector[]'::regtype, 'pg_class'::regtype, 'anyarray'::regtype, '"any"'::regtype, 'record[]'::regtype
+columns regtype:2206:4:-1:0 regtype:2206:4:-1:0 oid:26:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0
+row integer[] | integer[] | 1009 | oidvector | oidvector[] | pg_class | anyarray | "any" | record[]
+done SELECT 1
+ready I
+> select 23::regtype, 1009::regtype, 0::regtype, '-'::regtype, 987654::regtype, '25'::regtype, 'information_schema.sql_identifier'::regtype, 'pg_catalog."char"'::regtype
+columns regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0 regtype:2206:4:-1:0
+row integer | text[] | - | - | 987654 | text | information_schema.sql_identifier | "char"
+done SELECT 1
+ready I
+> select t::regtype from (values (16),(17),(18),(19),(20),(21),(700),(701),(1700),(1082),(1083),(1114),(1184),(1266),(1186),(114),(3802),(1042),(1043),(1560),(1562),(2950),(4072),(2205),(24),(2206),(4089),(194),(1033),(28),(29),(30),(22),(1034),(1006),(1013)) v(t)
+columns t:2206:4:-1:0
+row boolean
+row bytea
+row "char"
+row name
+row bigint
+row smallint
+row real
+row double precision
+row numeric
+row date
+row time without time zone
+row timestamp without time zone
+row timestamp with time zone
+row time with time zone
+row interval
+row json
+row jsonb
+row character
+row character varying
+row bit
+row bit varying
+row uuid
+row jsonpath
+row regclass
+row regproc
+row regtype
+row regnamespace
+row pg_node_tree
+row aclitem
+row xid
+row cid
+row oidvector
+row int2vector
+row aclitem[]
+row int2vector[]
+row oidvector[]
+done SELECT 36
+ready I
+> select 'no'::regtype
+error | S ERROR | C 42704 | M type "no" does not exist | P 8
+ready I
+> select 'no.no'::regtype
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 8
+ready I
+> select 'pg_catalog.no'::regtype
+error | S ERROR | C 42704 | M type "pg_catalog.no" does not exist | P 8
+ready I
+> select 'no[]'::regtype
+error | S ERROR | C 42704 | M type "no[]" does not exist | P 8
+ready I
+> select ''::regtype
+error | S ERROR | C 42601 | M invalid type name "" | P 8
+ready I
+> select 'setof int'::regtype
+error | S ERROR | C 42601 | M invalid type name "setof int" | P 8
+ready I
+> select 'int['::regtype
+error | S ERROR | C 42601 | M syntax error at end of input | W invalid type name "int[" | P 8
+ready I
+> select 'int, int'::regtype
+error | S ERROR | C 42601 | M syntax error at or near "," | W invalid type name "int, int" | P 8
+ready I
+> select 'varchar(0)'::regtype
+error | S ERROR | C 22023 | M length for type varchar must be at least 1 | P 8
+ready I
+> select 'numeric(2000)'::regtype
+error | S ERROR | C 22023 | M NUMERIC precision 2000 must be between 1 and 1000 | P 8
+ready I
+> select 'text(3)'::regtype
+error | S ERROR | C 42601 | M type modifier is not allowed for type "text" | P 8
+ready I
+> select 'abs'::regproc::oid
+error | S ERROR | C 42725 | M more than one function named "abs" | P 8
+ready I
+> select 'boolin'::regproc, 'pg_catalog.now'::regproc, 1242::regproc, 1397::regproc, 0::regproc, 99999::regproc
+columns regproc:24:4:-1:0 regproc:24:4:-1:0 regproc:24:4:-1:0 regproc:24:4:-1:0 regproc:24:4:-1:0 regproc:24:4:-1:0
+row boolin | now | boolin | pg_catalog.abs | - | 99999
+done SELECT 1
+ready I
+> select 'no'::regproc
+error | S ERROR | C 42883 | M function "no" does not exist | P 8
+ready I
+> select 'no.boolin'::regproc
+error | S ERROR | C 42883 | M function "no.boolin" does not exist | P 8
+ready I
+> select 'Boolin'::regproc, 'pg_catalog."overlay"'::regproc
+error | S ERROR | C 42725 | M more than one function named "pg_catalog."overlay"" | P 27
+ready I
+> select 'Boolin'::regproc
+columns regproc:24:4:-1:0
+row boolin
+done SELECT 1
+ready I
+> select 'boolin(int)'::regproc
+error | S ERROR | C 42883 | M function "boolin(int)" does not exist | P 8
+ready I
+> select 'abs(int)'::regprocedure, 'abs(numeric)'::regprocedure::oid, 'now()'::regprocedure, 'pg_catalog.substring(text, int4, int)'::regprocedure, 'array_cat(anycompatiblearray,anycompatiblearray)'::regprocedure, 1397::regprocedure, 0::regprocedure
+columns regprocedure:2202:4:-1:0 oid:26:4:-1:0 regprocedure:2202:4:-1:0 regprocedure:2202:4:-1:0 regprocedure:2202:4:-1:0 regprocedure:2202:4:-1:0 regprocedure:2202:4:-1:0
+row abs(integer) | 1705 | now() | "substring"(text,integer,integer) | array_cat(anycompatiblearray,anycompatiblearray) | abs(integer) | -
+done SELECT 1
+ready I
+> select 'position'::regproc
+error | S ERROR | C 42725 | M more than one function named "position" | P 8
+ready I
+> select '"position"(text,text)'::regprocedure, 'array_out(anyarray)'::regprocedure
+columns regprocedure:2202:4:-1:0 regprocedure:2202:4:-1:0
+row "position"(text,text) | array_out(anyarray)
+done SELECT 1
+ready I
+> select 'abs(text)'::regprocedure
+error | S ERROR | C 42883 | M function "abs(text)" does not exist | P 8
+ready I
+> select 'abs'::regprocedure
+error | S ERROR | C 22P02 | M expected a left parenthesis | P 8
+ready I
+> select 'abs('::regprocedure
+error | S ERROR | C 22P02 | M expected a right parenthesis | P 8
+ready I
+> select 'abs(int4,)'::regprocedure
+error | S ERROR | C 22P02 | M expected a type name | P 8
+ready I
+> select 'abs(no)'::regprocedure
+error | S ERROR | C 42704 | M type "no" does not exist | P 8
+ready I
+> select 'abs(int4 int4)'::regprocedure
+error | S ERROR | C 42601 | M syntax error at or near "int4" | W invalid type name "int4 int4" | P 8
+ready I
+> select 'a b(int)'::regprocedure
+error | S ERROR | C 42602 | M invalid name syntax | P 8
+ready I
+> select '!!='::regoper
+error | S ERROR | C 42883 | M operator does not exist: !!= | P 8
+ready I
+> select '||/'::regoper, 597::regoper, 0::regoper, '0'::regoper, 96::regoper, 99999::regoper, 'pg_catalog.||/'::regoper
+columns regoper:2203:4:-1:0 regoper:2203:4:-1:0 regoper:2203:4:-1:0 regoper:2203:4:-1:0 regoper:2203:4:-1:0 regoper:2203:4:-1:0 regoper:2203:4:-1:0
+row ||/ | ||/ | 0 | 0 | pg_catalog.= | 99999 | ||/
+done SELECT 1
+ready I
+> select '='::regoper
+error | S ERROR | C 42725 | M more than one operator named = | P 8
+ready I
+> select '=='::regoper
+error | S ERROR | C 42883 | M operator does not exist: == | P 8
+ready I
+> select '-'::regoper
+error | S ERROR | C 42725 | M more than one operator named - | P 8
+ready I
+> select '=(int,int)'::regoperator, '-(none,int4)'::regoperator, 'pg_catalog.||(text,text)'::regoperator, 96::regoperator, 0::regoperator, '=(int4,int4)'::regoperator::oid, 558::regoperator
+columns regoperator:2204:4:-1:0 regoperator:2204:4:-1:0 regoperator:2204:4:-1:0 regoperator:2204:4:-1:0 regoperator:2204:4:-1:0 oid:26:4:-1:0 regoperator:2204:4:-1:0
+row =(integer,integer) | -(NONE,integer) | ||(text,text) | =(integer,integer) | 0 | 96 | -(NONE,integer)
+done SELECT 1
+ready I
+> select '=(int)'::regoperator
+error | S ERROR | C 42P02 | M missing argument | H Use NONE to denote the missing argument of a unary operator. | P 8
+ready I
+> select '=(int,int,int)'::regoperator
+error | S ERROR | C 54023 | M too many arguments | H Provide two argument types for operator. | P 8
+ready I
+> select '=()'::regoperator
+error | S ERROR | C 54023 | M too many arguments | H Provide two argument types for operator. | P 8
+ready I
+> select '=(int,box)'::regoperator
+error | S ERROR | C 42883 | M operator does not exist: =(int,box) | P 8
+ready I
+> select '='::regoperator
+error | S ERROR | C 22P02 | M expected a left parenthesis | P 8
+ready I
+> select 'pg_catalog'::regnamespace, 'public'::regnamespace, 'public'::regnamespace::oid, 11::regnamespace, 'information_schema'::regnamespace, 5::regnamespace, 0::regnamespace
+columns regnamespace:4089:4:-1:0 regnamespace:4089:4:-1:0 oid:26:4:-1:0 regnamespace:4089:4:-1:0 regnamespace:4089:4:-1:0 regnamespace:4089:4:-1:0 regnamespace:4089:4:-1:0
+row pg_catalog | public | 2200 | pg_catalog | information_schema | 5 | -
+done SELECT 1
+ready I
+> select 'no'::regnamespace
+error | S ERROR | C 3F000 | M schema "no" does not exist | P 8
+ready I
+> select 'a.b'::regnamespace
+error | S ERROR | C 42602 | M invalid name syntax | P 8
+ready I
+> select 'no'::regrole
+error | S ERROR | C 42704 | M role "no" does not exist | P 8
+ready I
+> select 0::regrole, '-'::regrole, 10::regrole::text = quote_ident(current_user), 12345::regrole
+columns regrole:4096:4:-1:0 regrole:4096:4:-1:0 ?column?:16:1:-1:0 regrole:4096:4:-1:0
+row - | - | t | 12345
+done SELECT 1
+ready I
+> select '"C"'::regcollation, '"default"'::regcollation, 'pg_catalog."POSIX"'::regcollation, 100::regcollation, 0::regcollation, 950::regcollation, 5::regcollation
+columns regcollation:4191:4:-1:0 regcollation:4191:4:-1:0 regcollation:4191:4:-1:0 regcollation:4191:4:-1:0 regcollation:4191:4:-1:0 regcollation:4191:4:-1:0 regcollation:4191:4:-1:0
+row "C" | "default" | "POSIX" | "default" | - | "C" | 5
+done SELECT 1
+ready I
+> select 'no'::regcollation
+error | S ERROR | C 42704 | M collation "no" for encoding "UTF8" does not exist | P 8
+ready I
+> select 'c'::regcollation
+error | S ERROR | C 42704 | M collation "c" for encoding "UTF8" does not exist | P 8
+ready I
+> select 'english'::regconfig, 'simple'::regconfig, 'pg_catalog.german'::regconfig, 0::regconfig, 5::regconfig
+columns regconfig:3734:4:-1:0 regconfig:3734:4:-1:0 regconfig:3734:4:-1:0 regconfig:3734:4:-1:0 regconfig:3734:4:-1:0
+row english | simple | german | - | 5
+done SELECT 1
+ready I
+> select 'no'::regconfig
+error | S ERROR | C 42704 | M text search configuration "no" does not exist | P 8
+ready I
+> select 'english_stem'::regdictionary, 'simple'::regdictionary, 5::regdictionary
+columns regdictionary:3769:4:-1:0 regdictionary:3769:4:-1:0 regdictionary:3769:4:-1:0
+row english_stem | simple | 5
+done SELECT 1
+ready I
+> select 'x.no'::regdictionary
+error | S ERROR | C 42704 | M text search dictionary "x.no" does not exist | P 8
+ready I
+> set search_path = pg_catalog
+done SET
+ready I
+> select 't'::regclass
+error | S ERROR | C 42P01 | M relation "t" does not exist | P 8
+ready I
+> select 'public.t'::regclass, 'public.t_pkey'::regclass::text, 'public."Mixed Case"'::regclass, 'public."a key"'::regclass
+columns regclass:2205:4:-1:0 text:25:-1:-1:0 regclass:2205:4:-1:0 regclass:2205:4:-1:0
+row public.t | public.t_pkey | public."Mixed Case" | public."a key"
+done SELECT 1
+ready I
+> set search_path = public, pg_catalog
+done SET
+ready I
+> create table pg_class (a int)
+done CREATE TABLE
+ready I
+> select 'pg_class'::regclass, 'public.pg_class'::regclass, 1259::regclass, 'pg_class'::regclass::oid = 1259
+columns regclass:2205:4:-1:0 regclass:2205:4:-1:0 regclass:2205:4:-1:0 ?column?:16:1:-1:0
+row pg_class | pg_class | pg_catalog.pg_class | f
+done SELECT 1
+ready I
+> reset search_path
+done RESET
+ready I
+> select 'pg_class'::regclass, 'public.pg_class'::regclass
+columns regclass:2205:4:-1:0 regclass:2205:4:-1:0
+row pg_class | public.pg_class
+done SELECT 1
+ready I
+> drop table public.pg_class
+done DROP TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> create table u (a int primary key)
+done CREATE TABLE
+ready T
+> select 'u'::regclass, 'u_pkey'::regclass
+columns regclass:2205:4:-1:0 regclass:2205:4:-1:0
+row u | u_pkey
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select 'u'::regclass
+error | S ERROR | C 42P01 | M relation "u" does not exist | P 8
+ready I
+> select x::regclass from (values ('t'), ('pg_type'), (null), ('t_b')) v(x) order by 1 desc nulls first limit 2
+columns x:2205:4:-1:0
+row null
+row t_b
+done SELECT 2
+ready I
+> select 't'::text::regclass, ('pg_' || 'type')::regclass, 't'::regclass::text || '!', 't'::regclass::varchar
+columns regclass:2205:4:-1:0 regclass:2205:4:-1:0 ?column?:25:-1:-1:0 varchar:1043:-1:-1:0
+row t | pg_type | t! | t
+done SELECT 1
+ready I
+> select 23::int8::regtype, 21::int2::regtype, 'int4'::regtype::int4, 'int4'::regtype::int8, (-1)::regclass
+columns regtype:2206:4:-1:0 regtype:2206:4:-1:0 int4:23:4:-1:0 int8:20:8:-1:0 regclass:2205:4:-1:0
+row integer | smallint | 23 | 23 | 4294967295
+done SELECT 1
+ready I
+> select 1::int8::oid::regtype, 99999999999::regtype
+error | S ERROR | C 22003 | M OID out of range
+ready I
+> select 'int4'::regtype::regclass
+error | S ERROR | C 42846 | M cannot cast type regtype to regclass | P 23
+ready I
+> select 'abs(int4)'::regprocedure::regproc, 'boolin'::regproc::regprocedure
+columns regproc:24:4:-1:0 regprocedure:2202:4:-1:0
+row pg_catalog.abs | boolin(cstring)
+done SELECT 1
+ready I
+> select 't'::regclass < 'pg_class'::regclass, 'pg_class'::regclass = 1259, 'pg_class'::regclass = '1259', 'pg_class'::regclass in (1, 1259), 'int4'::regtype = 'integer'
+error | S ERROR | C 22P02 | M invalid input syntax for type oid: "integer" | P 159
+ready I
+> select '{pg_class,t,NULL,"\"Mixed Case\""}'::regclass[], array['int4'::regtype, 'text'], '{23,text,"timestamp with time zone"}'::regtype[]
+columns regclass:2210:-1:-1:0 array:2211:-1:-1:0 regtype:2211:-1:-1:0
+row {pg_class,t,NULL,"\"Mixed Case\""} | {integer,text} | {integer,text,"timestamp with time zone"}
+done SELECT 1
+ready I
+> select array_agg(x::regtype) from (values (23), (25)) v(x)
+columns array_agg:2211:-1:-1:0
+row {integer,text}
+done SELECT 1
+ready I
+> select min(x::regclass::oid), count(distinct x::regclass) from (values ('pg_class'), ('pg_type'), ('pg_class')) v(x)
+columns min:26:4:-1:0 count:20:8:-1:0
+row 1247 | 2
+done SELECT 1
+ready I
+> select '1259'::text::regclass
+columns regclass:2205:4:-1:0
+error | S ERROR | C 42P01 | M relation "1259" does not exist
+ready I
+> select x::regtype, count(*) from (values (23), (25), (23)) v(x) group by 1 order by 1
+columns x:2206:4:-1:0 count:20:8:-1:0
+row integer | 2
+row text | 1
+done SELECT 2
+ready I
+> create table r (c regclass, y regtype[], v oidvector, i int2vector, x xid, primary key (v))
+done CREATE TABLE
+ready I
+> insert into r values ('pg_class', '{int4,text}', '1 2 3', '-1 5', '7'), ('t', null, '', '', null), (null, '{}', '4', '1', '4294967295')
+done INSERT 0 3
+ready I
+> select c, y, v, i, x from r order by v, i
+columns c:2205:4:-1:0 y:2211:-1:-1:0 v:30:-1:-1:0 i:22:-1:-1:0 x:28:4:-1:0
+row t | null |  |  | null
+row null | {} | 4 | 1 | 4294967295
+row pg_class | {integer,text} | 1 2 3 | -1 5 | 7
+done SELECT 3
+ready I
+> select c from r where v = '1 2 3'
+columns c:2205:4:-1:0
+row pg_class
+done SELECT 1
+ready I
+> select c from r where v > '9' order by v
+columns c:2205:4:-1:0
+row pg_class
+done SELECT 1
+ready I
+> insert into r (v, i) values ('4', '1')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "r_pkey" | D Key (v)=(4) already exists. | s public | t r | n r_pkey
+ready I
+> create table e (d regtype default 'int4', f regclass default 'pg_type', g int)
+done CREATE TABLE
+ready I
+> insert into e (g) values (1) returning *
+columns d:2206:4:-1:0 f:2205:4:-1:0 g:23:4:-1:0
+row integer | pg_type | 1
+done INSERT 0 1
+ready I
+> select '1 2 3'::oidvector, ''::oidvector, ' 1  2 '::oidvector, '1 2 3'::int2vector
+columns oidvector:30:-1:-1:0 oidvector:30:-1:-1:0 oidvector:30:-1:-1:0 int2vector:22:-1:-1:0
+row 1 2 3 |  | 1 2 | 1 2 3
+done SELECT 1
+ready I
+> select '{1,2}'::int2[]::int2vector
+error | S ERROR | C 42846 | M cannot cast type smallint[] to int2vector | P 23
+ready I
+> select '1 a'::oidvector
+error | S ERROR | C 22P02 | M invalid input syntax for type oid: "a" | P 8
+ready I
+> select '1 70000'::int2vector
+error | S ERROR | C 22003 | M value "70000" is out of range for type smallint | P 8
+ready I
+> select 'a'::int2vector
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "a" | P 8
+ready I
+> select ('10 20 30'::oidvector)[0], ('10 20 30'::oidvector)[2], ('10 20 30'::oidvector)[3], ('1 2'::int2vector)[1], ('10 20 30'::oidvector)[1:2]
+columns oidvector:26:4:-1:0 oidvector:26:4:-1:0 oidvector:26:4:-1:0 int2vector:21:2:-1:0 oidvector:1028:-1:-1:0
+row 10 | 30 | null | 2 | {20,30}
+done SELECT 1
+ready I
+> select '1 2'::oidvector::oid[], '1 2'::int2vector::int2[], '1 2'::oidvector::text, array_length('1 2 3'::oidvector, 1), array_lower('1 2'::int2vector, 1), array_upper('1 2'::int2vector, 1)
+columns oid:1028:-1:-1:0 int2:1005:-1:-1:0 text:25:-1:-1:0 array_length:23:4:-1:0 array_lower:23:4:-1:0 array_upper:23:4:-1:0
+row [0:1]={1,2} | [0:1]={1,2} | 1 2 | 3 | 0 | 1
+done SELECT 1
+ready I
+> select '1 2'::oidvector = '1 2', '1 2'::oidvector < '1 2 0', '3'::oidvector < '1 2', 2 = any('1 2'::int2vector), 5::oid = any('1 2'::oidvector), '1 2'::oidvector <> '1 3'
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row t | t | t | t | f | t
+done SELECT 1
+ready I
+> select unnest('5 6'::oidvector), unnest('7 8'::int2vector)
+columns unnest:26:4:-1:0 unnest:21:2:-1:0
+row 5 | 7
+row 6 | 8
+done SELECT 2
+ready I
+> select array_to_string('5 6'::int2vector, ','), 5 = all('5 5'::int2vector)
+columns array_to_string:25:-1:-1:0 ?column?:16:1:-1:0
+row 5,6 | t
+done SELECT 1
+ready I
+> select x from (values ('1 2'::oidvector), ('3'), (''), ('1 1')) v(x) order by x
+columns x:30:-1:-1:0
+row 
+row 3
+row 1 1
+row 1 2
+done SELECT 4
+ready I
+> select '5'::xid, '5'::cid, '5'::xid = '5'::xid, '5'::xid = 5, '5'::xid <> '6', '5'::xid::text, '-1'::xid
+columns xid:28:4:-1:0 cid:29:4:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 text:25:-1:-1:0 xid:28:4:-1:0
+row 5 | 5 | t | t | t | 5 | 4294967295
+done SELECT 1
+ready I
+> select x = 7, x <> 7 from r where x is not null order by 1
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row f | t
+row t | f
+done SELECT 2
+ready I
+> select '5'::xid < '6'::xid
+error | S ERROR | C 42883 | M operator does not exist: xid < xid | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 17
+ready I
+> select x from (values ('5'::xid)) v(x) order by x
+error | S ERROR | C 42883 | M could not identify an ordering operator for type xid | H Use an explicit ordering operator or modify the query. | P 49
+ready I
+> select 'x'::xid
+error | S ERROR | C 22P02 | M invalid input syntax for type xid: "x" | P 8
+ready I
+> select null::pg_node_tree, null::aclitem, null::aclitem[]
+columns pg_node_tree:194:-1:-1:0 aclitem:1033:16:-1:0 aclitem:1034:-1:-1:0
+row null | null | null
+done SELECT 1
+ready I
+> select 'x'::pg_node_tree
+error | S ERROR | C 0A000 | M cannot accept a value of type pg_node_tree | P 8
+ready I
+> \parse p [2205 2206 24 30 22 28 2210] select $1, $2, $3, $4, $5, $6, $7
+> \describe s p
+> \bind - p ['pg_class' 'int4' 'boolin' '1 2' '3 4' '9' '{pg_class,1247}']
+> \execute - 0
+> \bind - p ['pg_class' 'int4' 'boolin' '1 2' '3 4' '9' '{pg_class,1247}'] [1]
+> \execute - 0
+> \bind - p [x'000004eb' x'00000017' x'00000000' x'00000001000000000000001a0000000100000000000000040000000a' x'00000001000000000000001500000001000000000000000200ff' x'ffffffff' null]
+> \execute - 0
+> \bind - p ['no' null null null null null null]
+> \sync
+parsed
+parameters 2205 2206 24 30 22 28 2210
+columns ?column?:2205:4:-1:0 ?column?:2206:4:-1:0 ?column?:24:4:-1:0 ?column?:30:-1:-1:0 ?column?:22:-1:-1:0 ?column?:28:4:-1:0 ?column?:2210:-1:-1:0
+bound
+row pg_class | integer | boolin | 1 2 | 3 4 | 9 | {pg_class,pg_type}
+done SELECT 1
+bound
+row \x000004eb | \x00000017 | \x000004da | \x00000001000000000000001a000000020000000000000004000000010000000400000002 | \x0000000100000000000000150000000200000000000000020003000000020004 | \x00000009 | \x00000001000000000000089d000000020000000100000004000004eb00000004000004df
+done SELECT 1
+bound
+row pg_class | integer | - | 10 | 255 | 4294967295 | null
+done SELECT 1
+error | S ERROR | C 42P01 | M relation "no" does not exist | W unnamed portal parameter $1 = '...'
+ready I
+> \bind - p [null null null x'0000000100000000000000170000000100000000000000040000000a' null null null]
+> \sync
+error | S ERROR | C 42804 | M binary data has array element type 23 (integer) instead of expected 26 (oid) | W unnamed portal parameter $4
+ready I
+> drop table t, "Mixed Case", r, e
+done DROP TABLE
+ready I
+> select to_regclass('pg_class'), to_regclass('no'), to_regclass('1259'), to_regclass('a b'), to_regclass(null), to_regtype('int'), to_regtype('no'), to_regtype(''), to_regtype('no.no'), to_regtype('int[]')
+columns to_regclass:2205:4:-1:0 to_regclass:2205:4:-1:0 to_regclass:2205:4:-1:0 to_regclass:2205:4:-1:0 to_regclass:2205:4:-1:0 to_regtype:2206:4:-1:0 to_regtype:2206:4:-1:0 to_regtype:2206:4:-1:0 to_regtype:2206:4:-1:0 to_regtype:2206:4:-1:0
+row pg_class | null | pg_class | null | null | integer | null | null | null | integer[]
+done SELECT 1
+ready I
+> select to_regclass('a.b.c.d')
+columns to_regclass:2205:4:-1:0
+error | S ERROR | C 42601 | M improper relation name (too many dotted names): a.b.c.d
+ready I
+> select to_regclass('a.b.c')
+columns to_regclass:2205:4:-1:0
+error | S ERROR | C 0A000 | M cross-database references are not implemented: "a.b.c"
+ready I
+> select to_regtype('int[')
+columns to_regtype:2206:4:-1:0
+error | S ERROR | C 42601 | M syntax error at end of input | W invalid type name "int[" | P 5
+ready I
+> select to_regtype('varchar(0)')
+columns to_regtype:2206:4:-1:0
+error | S ERROR | C 22023 | M length for type varchar must be at least 1
+ready I
+> select to_regproc('abs'), to_regproc('now'), to_regprocedure('abs(int)'), to_regprocedure('abs'), to_regprocedure('abs(no)'), to_regoper('||/'), to_regoper('='), to_regoperator('=(int,int)'), to_regoperator('=(int)')
+columns to_regproc:24:4:-1:0 to_regproc:24:4:-1:0 to_regprocedure:2202:4:-1:0 to_regprocedure:2202:4:-1:0 to_regprocedure:2202:4:-1:0 to_regoper:2203:4:-1:0 to_regoper:2203:4:-1:0 to_regoperator:2204:4:-1:0 to_regoperator:2204:4:-1:0
+row null | now | abs(integer) | null | null | ||/ | null | =(integer,integer) | null
+done SELECT 1
+ready I
+> select to_regnamespace('public'), to_regnamespace('a.b'), to_regrole('no'), to_regcollation('"C"'), to_regcollation('no')
+columns to_regnamespace:4089:4:-1:0 to_regnamespace:4089:4:-1:0 to_regrole:4096:4:-1:0 to_regcollation:4191:4:-1:0 to_regcollation:4191:4:-1:0
+row public | null | null | "C" | null
+done SELECT 1
+ready I
+> select x, to_regtype(x) from (values ('int4'), ('no'), ('text')) v(x)
+columns x:25:-1:-1:0 to_regtype:2206:4:-1:0
+row int4 | integer
+row no | null
+row text | text
+done SELECT 3
+ready I

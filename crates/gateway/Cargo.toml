@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 pscale-catalog = { path = "../catalog" }
+pscale-syscat = { path = "../syscat" }
 pscale-crypto = { path = "../crypto" }
 pscale-exec = { path = "../exec" }
 pscale-search = { path = "../search" }

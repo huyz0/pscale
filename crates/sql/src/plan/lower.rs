@@ -147,7 +147,7 @@ impl Lowerer<'_> {
             Expr::Coalesce { args, .. } => X::Coalesce(self.list(args)?),
             Expr::Extreme { greatest, args, ty } => {
                 let one = types::element_type(ty.oid).unwrap_or(ty.oid);
-                if !types::is_comparable(one) {
+                if !types::is_ordered(one) {
                     // Postgres looks for it once it has folded constants, so that it does not
                     // miss one in a branch that is never taken; it has no place to show.
                     let of = types::type_name(ty.oid);
@@ -400,6 +400,9 @@ pub(super) fn common_kind(row: &OpRow, left: &Expr) -> SqlResult<TypeKind> {
     }
     let (a, b) = (ty(SqlType::new(l))?.kind, ty(SqlType::new(r))?.kind);
     if a == b {
+        return Ok(a);
+    }
+    if (a, b) == (TypeKind::Xid, TypeKind::Int4) {
         return Ok(a);
     }
     let rank = |k: TypeKind| match k {

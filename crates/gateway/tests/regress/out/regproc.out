@@ -1,0 +1,475 @@
+> 0 CREATE ROLE regress_regrole_test
+done CREATE ROLE
+ready I
+> 1 SELECT regoper('||/')
+columns regoper:2203:4:-1:0
+row ||/
+done SELECT 1
+ready I
+> 2 SELECT regoperator('+(int4,int4)')
+columns regoperator:2204:4:-1:0
+row +(integer,integer)
+done SELECT 1
+ready I
+> 3 SELECT regproc('now')
+columns regproc:24:4:-1:0
+row now
+done SELECT 1
+ready I
+> 4 SELECT regprocedure('abs(numeric)')
+columns regprocedure:2202:4:-1:0
+row abs(numeric)
+done SELECT 1
+ready I
+> 5 SELECT regclass('pg_class')
+columns regclass:2205:4:-1:0
+row pg_class
+done SELECT 1
+ready I
+> 6 SELECT regtype('int4')
+columns regtype:2206:4:-1:0
+row integer
+done SELECT 1
+ready I
+> 7 SELECT regcollation('"POSIX"')
+columns regcollation:4191:4:-1:0
+row "POSIX"
+done SELECT 1
+ready I
+> 8 SELECT to_regoper('||/')
+columns to_regoper:2203:4:-1:0
+row ||/
+done SELECT 1
+ready I
+> 9 SELECT to_regoperator('+(int4,int4)')
+columns to_regoperator:2204:4:-1:0
+row +(integer,integer)
+done SELECT 1
+ready I
+> 10 SELECT to_regproc('now')
+columns to_regproc:24:4:-1:0
+row now
+done SELECT 1
+ready I
+> 11 SELECT to_regprocedure('abs(numeric)')
+columns to_regprocedure:2202:4:-1:0
+row abs(numeric)
+done SELECT 1
+ready I
+> 12 SELECT to_regclass('pg_class')
+columns to_regclass:2205:4:-1:0
+row pg_class
+done SELECT 1
+ready I
+> 13 SELECT to_regtype('int4')
+columns to_regtype:2206:4:-1:0
+row integer
+done SELECT 1
+ready I
+> 14 SELECT to_regcollation('"POSIX"')
+columns to_regcollation:4191:4:-1:0
+row "POSIX"
+done SELECT 1
+ready I
+> 15 SELECT regoper('pg_catalog.||/')
+columns regoper:2203:4:-1:0
+row ||/
+done SELECT 1
+ready I
+> 16 SELECT regoperator('pg_catalog.+(int4,int4)')
+columns regoperator:2204:4:-1:0
+row +(integer,integer)
+done SELECT 1
+ready I
+> 17 SELECT regproc('pg_catalog.now')
+columns regproc:24:4:-1:0
+row now
+done SELECT 1
+ready I
+> 18 SELECT regprocedure('pg_catalog.abs(numeric)')
+columns regprocedure:2202:4:-1:0
+row abs(numeric)
+done SELECT 1
+ready I
+> 19 SELECT regclass('pg_catalog.pg_class')
+columns regclass:2205:4:-1:0
+row pg_class
+done SELECT 1
+ready I
+> 20 SELECT regtype('pg_catalog.int4')
+columns regtype:2206:4:-1:0
+row integer
+done SELECT 1
+ready I
+> 21 SELECT regcollation('pg_catalog."POSIX"')
+columns regcollation:4191:4:-1:0
+row "POSIX"
+done SELECT 1
+ready I
+> 22 SELECT to_regoper('pg_catalog.||/')
+columns to_regoper:2203:4:-1:0
+row ||/
+done SELECT 1
+ready I
+> 23 SELECT to_regproc('pg_catalog.now')
+columns to_regproc:24:4:-1:0
+row now
+done SELECT 1
+ready I
+> 24 SELECT to_regprocedure('pg_catalog.abs(numeric)')
+columns to_regprocedure:2202:4:-1:0
+row abs(numeric)
+done SELECT 1
+ready I
+> 25 SELECT to_regclass('pg_catalog.pg_class')
+columns to_regclass:2205:4:-1:0
+row pg_class
+done SELECT 1
+ready I
+> 26 SELECT to_regtype('pg_catalog.int4')
+columns to_regtype:2206:4:-1:0
+row integer
+done SELECT 1
+ready I
+> 27 SELECT to_regcollation('pg_catalog."POSIX"')
+columns to_regcollation:4191:4:-1:0
+row "POSIX"
+done SELECT 1
+ready I
+> 28 SELECT regrole('regress_regrole_test')
+columns regrole:4096:4:-1:0
+row regress_regrole_test
+done SELECT 1
+ready I
+> 29 SELECT regrole('"regress_regrole_test"')
+columns regrole:4096:4:-1:0
+row regress_regrole_test
+done SELECT 1
+ready I
+> 30 SELECT regnamespace('pg_catalog')
+columns regnamespace:4089:4:-1:0
+row pg_catalog
+done SELECT 1
+ready I
+> 31 SELECT regnamespace('"pg_catalog"')
+columns regnamespace:4089:4:-1:0
+row pg_catalog
+done SELECT 1
+ready I
+> 32 SELECT to_regrole('regress_regrole_test')
+columns to_regrole:4096:4:-1:0
+row regress_regrole_test
+done SELECT 1
+ready I
+> 33 SELECT to_regrole('"regress_regrole_test"')
+columns to_regrole:4096:4:-1:0
+row regress_regrole_test
+done SELECT 1
+ready I
+> 34 SELECT to_regnamespace('pg_catalog')
+columns to_regnamespace:4089:4:-1:0
+row pg_catalog
+done SELECT 1
+ready I
+> 35 SELECT to_regnamespace('"pg_catalog"')
+columns to_regnamespace:4089:4:-1:0
+row pg_catalog
+done SELECT 1
+ready I
+> 36 DROP ROLE regress_regrole_test
+done DROP ROLE
+ready I
+> 37 SELECT regoper('||//')
+error | S ERROR | C 42883 | M operator does not exist: ||// | P 16
+ready I
+> 38 SELECT regoperator('++(int4,int4)')
+error | S ERROR | C 42883 | M operator does not exist: ++(int4,int4) | P 20
+ready I
+> 39 SELECT regproc('know')
+error | S ERROR | C 42883 | M function "know" does not exist | P 16
+ready I
+> 40 SELECT regprocedure('absinthe(numeric)')
+error | S ERROR | C 42883 | M function "absinthe(numeric)" does not exist | P 21
+ready I
+> 41 SELECT regclass('pg_classes')
+error | S ERROR | C 42P01 | M relation "pg_classes" does not exist | P 17
+ready I
+> 42 SELECT regtype('int3')
+error | S ERROR | C 42704 | M type "int3" does not exist | P 16
+ready I
+> 43 SELECT regoper('ng_catalog.||/')
+error | S ERROR | C 42883 | M operator does not exist: ng_catalog.||/ | P 16
+ready I
+> 44 SELECT regoperator('ng_catalog.+(int4,int4)')
+error | S ERROR | C 42883 | M operator does not exist: ng_catalog.+(int4,int4) | P 20
+ready I
+> 45 SELECT regproc('ng_catalog.now')
+error | S ERROR | C 42883 | M function "ng_catalog.now" does not exist | P 16
+ready I
+> 46 SELECT regprocedure('ng_catalog.abs(numeric)')
+error | S ERROR | C 42883 | M function "ng_catalog.abs(numeric)" does not exist | P 21
+ready I
+> 47 SELECT regclass('ng_catalog.pg_class')
+error | S ERROR | C 42P01 | M relation "ng_catalog.pg_class" does not exist | P 17
+ready I
+> 48 SELECT regtype('ng_catalog.int4')
+error | S ERROR | C 3F000 | M schema "ng_catalog" does not exist | P 16
+ready I
+> 49 SELECT regcollation('ng_catalog."POSIX"')
+error | S ERROR | C 42704 | M collation "ng_catalog.POSIX" for encoding "UTF8" does not exist | P 21
+ready I
+> 50 SELECT regrole('regress_regrole_test')
+error | S ERROR | C 42704 | M role "regress_regrole_test" does not exist | P 16
+ready I
+> 51 SELECT regrole('"regress_regrole_test"')
+error | S ERROR | C 42704 | M role "regress_regrole_test" does not exist | P 16
+ready I
+> 52 SELECT regrole('Nonexistent')
+error | S ERROR | C 42704 | M role "nonexistent" does not exist | P 16
+ready I
+> 53 SELECT regrole('"Nonexistent"')
+error | S ERROR | C 42704 | M role "Nonexistent" does not exist | P 16
+ready I
+> 54 SELECT regrole('foo.bar')
+error | S ERROR | C 42602 | M invalid name syntax | P 16
+ready I
+> 55 SELECT regnamespace('Nonexistent')
+error | S ERROR | C 3F000 | M schema "nonexistent" does not exist | P 21
+ready I
+> 56 SELECT regnamespace('"Nonexistent"')
+error | S ERROR | C 3F000 | M schema "Nonexistent" does not exist | P 21
+ready I
+> 57 SELECT regnamespace('foo.bar')
+error | S ERROR | C 42602 | M invalid name syntax | P 21
+ready I
+> 58 SELECT to_regoper('||//')
+columns to_regoper:2203:4:-1:0
+row null
+done SELECT 1
+ready I
+> 59 SELECT to_regoperator('++(int4,int4)')
+columns to_regoperator:2204:4:-1:0
+row null
+done SELECT 1
+ready I
+> 60 SELECT to_regproc('know')
+columns to_regproc:24:4:-1:0
+row null
+done SELECT 1
+ready I
+> 61 SELECT to_regprocedure('absinthe(numeric)')
+columns to_regprocedure:2202:4:-1:0
+row null
+done SELECT 1
+ready I
+> 62 SELECT to_regclass('pg_classes')
+columns to_regclass:2205:4:-1:0
+row null
+done SELECT 1
+ready I
+> 63 SELECT to_regtype('int3')
+columns to_regtype:2206:4:-1:0
+row null
+done SELECT 1
+ready I
+> 64 SELECT to_regcollation('notacollation')
+columns to_regcollation:4191:4:-1:0
+row null
+done SELECT 1
+ready I
+> 65 SELECT to_regoper('ng_catalog.||/')
+columns to_regoper:2203:4:-1:0
+row null
+done SELECT 1
+ready I
+> 66 SELECT to_regoperator('ng_catalog.+(int4,int4)')
+columns to_regoperator:2204:4:-1:0
+row null
+done SELECT 1
+ready I
+> 67 SELECT to_regproc('ng_catalog.now')
+columns to_regproc:24:4:-1:0
+row null
+done SELECT 1
+ready I
+> 68 SELECT to_regprocedure('ng_catalog.abs(numeric)')
+columns to_regprocedure:2202:4:-1:0
+row null
+done SELECT 1
+ready I
+> 69 SELECT to_regclass('ng_catalog.pg_class')
+columns to_regclass:2205:4:-1:0
+row null
+done SELECT 1
+ready I
+> 70 SELECT to_regtype('ng_catalog.int4')
+columns to_regtype:2206:4:-1:0
+row null
+done SELECT 1
+ready I
+> 71 SELECT to_regcollation('ng_catalog."POSIX"')
+columns to_regcollation:4191:4:-1:0
+row null
+done SELECT 1
+ready I
+> 72 SELECT to_regrole('regress_regrole_test')
+columns to_regrole:4096:4:-1:0
+row null
+done SELECT 1
+ready I
+> 73 SELECT to_regrole('"regress_regrole_test"')
+columns to_regrole:4096:4:-1:0
+row null
+done SELECT 1
+ready I
+> 74 SELECT to_regrole('foo.bar')
+columns to_regrole:4096:4:-1:0
+row null
+done SELECT 1
+ready I
+> 75 SELECT to_regrole('Nonexistent')
+columns to_regrole:4096:4:-1:0
+row null
+done SELECT 1
+ready I
+> 76 SELECT to_regrole('"Nonexistent"')
+columns to_regrole:4096:4:-1:0
+row null
+done SELECT 1
+ready I
+> 77 SELECT to_regrole('foo.bar')
+columns to_regrole:4096:4:-1:0
+row null
+done SELECT 1
+ready I
+> 78 SELECT to_regnamespace('Nonexistent')
+columns to_regnamespace:4089:4:-1:0
+row null
+done SELECT 1
+ready I
+> 79 SELECT to_regnamespace('"Nonexistent"')
+columns to_regnamespace:4089:4:-1:0
+row null
+done SELECT 1
+ready I
+> 80 SELECT to_regnamespace('foo.bar')
+columns to_regnamespace:4089:4:-1:0
+row null
+done SELECT 1
+ready I
+> 81 SELECT to_regtypemod('text')
+columns to_regtypemod:23:4:-1:0
+row -1
+done SELECT 1
+ready I
+> 82 SELECT to_regtypemod('timestamp(4)')
+columns to_regtypemod:23:4:-1:0
+row 4
+done SELECT 1
+ready I
+> 83 SELECT to_regtypemod('no_such_type(4)')
+columns to_regtypemod:23:4:-1:0
+row null
+done SELECT 1
+ready I
+> 84 SELECT format_type(to_regtype('varchar(32)'), to_regtypemod('varchar(32)'))
+columns format_type:25:-1:-1:0
+row character varying(32)
+done SELECT 1
+ready I
+> 85 SELECT format_type(to_regtype('bit'), to_regtypemod('bit'))
+columns format_type:25:-1:-1:0
+row bit(1)
+done SELECT 1
+ready I
+> 86 SELECT format_type(to_regtype('"bit"'), to_regtypemod('"bit"'))
+columns format_type:25:-1:-1:0
+row "bit"
+done SELECT 1
+ready I
+> 87 SELECT * FROM pg_input_error_info('ng_catalog.pg_class', 'regclass')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row relation "ng_catalog.pg_class" does not exist | null | null | 42P01
+done SELECT 1
+ready I
+> 88 SELECT pg_input_is_valid('ng_catalog."POSIX"', 'regcollation')
+columns pg_input_is_valid:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 89 SELECT * FROM pg_input_error_info('no_such_config', 'regconfig')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row text search configuration "no_such_config" does not exist | null | null | 42704
+done SELECT 1
+ready I
+> 90 SELECT * FROM pg_input_error_info('no_such_dictionary', 'regdictionary')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row text search dictionary "no_such_dictionary" does not exist | null | null | 42704
+done SELECT 1
+ready I
+> 91 SELECT * FROM pg_input_error_info('Nonexistent', 'regnamespace')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row schema "nonexistent" does not exist | null | null | 3F000
+done SELECT 1
+ready I
+> 92 SELECT * FROM pg_input_error_info('ng_catalog.||/', 'regoper')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row operator does not exist: ng_catalog.||/ | null | null | 42883
+done SELECT 1
+ready I
+> 93 SELECT * FROM pg_input_error_info('-', 'regoper')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row more than one operator named - | null | null | 42725
+done SELECT 1
+ready I
+> 94 SELECT * FROM pg_input_error_info('ng_catalog.+(int4,int4)', 'regoperator')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row operator does not exist: ng_catalog.+(int4,int4) | null | null | 42883
+done SELECT 1
+ready I
+> 95 SELECT * FROM pg_input_error_info('-', 'regoperator')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row expected a left parenthesis | null | null | 22P02
+done SELECT 1
+ready I
+> 96 SELECT * FROM pg_input_error_info('ng_catalog.now', 'regproc')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row function "ng_catalog.now" does not exist | null | null | 42883
+done SELECT 1
+ready I
+> 97 SELECT * FROM pg_input_error_info('ng_catalog.abs(numeric)', 'regprocedure')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row function "ng_catalog.abs(numeric)" does not exist | null | null | 42883
+done SELECT 1
+ready I
+> 98 SELECT * FROM pg_input_error_info('ng_catalog.abs(numeric', 'regprocedure')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row expected a right parenthesis | null | null | 22P02
+done SELECT 1
+ready I
+> 99 SELECT * FROM pg_input_error_info('regress_regrole_test', 'regrole')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row role "regress_regrole_test" does not exist | null | null | 42704
+done SELECT 1
+ready I
+> 100 SELECT * FROM pg_input_error_info('no_such_type', 'regtype')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+row type "no_such_type" does not exist | null | null | 42704
+done SELECT 1
+ready I
+> 101 SELECT * FROM pg_input_error_info('incorrect type name syntax', 'regtype')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+error | S ERROR | C 42601 | M syntax error at or near "type" | W invalid type name "incorrect type name syntax" | P 11
+ready I
+> 102 SELECT * FROM pg_input_error_info('numeric(1,2,3)', 'regtype')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+error | S ERROR | C 22023 | M invalid NUMERIC type modifier
+ready I
+> 103 SELECT * FROM pg_input_error_info('way.too.many.names', 'regtype')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+error | S ERROR | C 42601 | M improper qualified name (too many dotted names): way.too.many.names
+ready I
+> 104 SELECT * FROM pg_input_error_info('no_such_catalog.schema.name', 'regtype')
+columns message:25:-1:-1:0 detail:25:-1:-1:0 hint:25:-1:-1:0 sql_error_code:25:-1:-1:0
+error | S ERROR | C 0A000 | M cross-database references are not implemented: no_such_catalog.schema.name
+ready I

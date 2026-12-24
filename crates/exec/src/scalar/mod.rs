@@ -45,6 +45,7 @@ pub(crate) mod numeric_log;
 pub mod ops;
 pub(crate) mod patterns;
 pub(crate) mod prng;
+pub mod regs;
 pub mod session;
 pub mod text;
 pub mod time;
@@ -73,6 +74,8 @@ pub struct Style {
     pub interval: IntervalStyle,
     /// `TimeZone`.
     pub zone: tz::Zone,
+    /// What the objects of the catalog are called.
+    pub names: regs::Named,
 }
 
 impl Style {
@@ -86,6 +89,7 @@ impl Style {
         float_digits: 1,
         interval: IntervalStyle::Postgres,
         zone: tz::Zone::GMT,
+        names: regs::Named(None),
     };
 
     /// The session's clock at `now`, microseconds since 2000-01-01 UTC.

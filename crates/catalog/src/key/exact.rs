@@ -19,9 +19,10 @@ fn is_string(kind: TypeKind) -> bool {
 #[inline]
 fn width(kind: TypeKind) -> Option<usize> {
     Some(match kind {
+        _ if kind.is_oid() => 4,
         TypeKind::Bool | TypeKind::Char => 1,
         TypeKind::Int2 => 2,
-        TypeKind::Int4 | TypeKind::Date | TypeKind::Oid => 4,
+        TypeKind::Int4 | TypeKind::Date => 4,
         TypeKind::Int8
         | TypeKind::Time
         | TypeKind::Timestamp
@@ -84,7 +85,9 @@ pub(crate) fn push(kind: TypeKind, value: &[u8], out: &mut Vec<u8>) -> Result<()
             let v = i32::from_be_bytes(array(value)?) ^ i32::MIN;
             out.extend_from_slice(&v.to_le_bytes());
         }
-        TypeKind::Oid => out.extend_from_slice(&u32::from_be_bytes(array(value)?).to_le_bytes()),
+        _ if kind.is_oid() => {
+            out.extend_from_slice(&u32::from_be_bytes(array(value)?).to_le_bytes())
+        }
         TypeKind::Bytea => {
             let at = out.len();
             out.extend_from_slice(&[0; 4]);

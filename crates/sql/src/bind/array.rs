@@ -8,8 +8,8 @@ use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{AggCall, ArrayForm, Bounds, Expr, Rel, SubqueryKind, Value};
 use crate::resolve::{self, Ctx, can_coerce};
 use crate::types::{
-    self, BOOL, INT4, JSONB, Oid, SqlType, TEXT, UNKNOWN, element_type, is_polymorphic,
-    is_supported, type_name,
+    self, BOOL, INT2VECTOR, INT4, JSONB, OIDVECTOR, Oid, SqlType, TEXT, UNKNOWN, element_type,
+    is_polymorphic, is_supported, subscript_type, type_name,
 };
 
 /// `jsonb_extract_path`, which is `#>` too.
@@ -143,7 +143,7 @@ impl Binder<'_> {
 
     /// The type of the elements that subscripts of an `array` name.
     pub(super) fn element_of(&self, array: SqlType, loc: i32) -> SqlResult<Oid> {
-        element_type(array.oid).ok_or_else(|| {
+        subscript_type(array.oid).ok_or_else(|| {
             self.err_at(
                 SqlState::DATATYPE_MISMATCH,
                 format!(
@@ -153,6 +153,48 @@ impl Binder<'_> {
                 loc,
             )
         })
+    }
+
+    /// `e`, an array of the same elements where it is an `int2vector` or `oidvector`.
+    pub(super) fn as_array(&mut self, e: Expr, loc: i32) -> SqlResult<Expr> {
+        match (e.ty().oid, subscript_type(e.ty().oid)) {
+            (INT2VECTOR | OIDVECTOR, Some(of)) => {
+                let array = SqlType::new(types::array_type_or_error(of)?);
+                self.coerce_implicit(e, array, loc)
+            }
+            _ => Ok(e),
+        }
+    }
+
+    /// The arguments of a function or an operator, each [as an array](Self::as_array) where it
+    /// takes one of any type.
+    pub(super) fn as_arrays(
+        &mut self,
+        args: Vec<Expr>,
+        declared: &[Oid],
+        loc: i32,
+    ) -> SqlResult<Vec<Expr>> {
+        let is_any = |i| {
+            let of = declared.get(i);
+            matches!(of, Some(&(types::ANYARRAY | types::ANYCOMPATIBLEARRAY)))
+        };
+        let own = |e: &Expr| Some(e.ty()).filter(|t| matches!(t.oid, INT2VECTOR | OIDVECTOR));
+        let given = args.iter().enumerate();
+        let Some(vector) = given.filter(|(i, _)| is_any(*i)).find_map(|(_, e)| own(e)) else {
+            return Ok(args);
+        };
+        // A literal beside one is read as it is, without braces.
+        let each = |(i, e): (usize, Expr)| match e.ty().oid {
+            _ if !is_any(i) => Ok(e),
+            // `anycompatiblearray` finds one array type for both, and reads it with braces.
+            UNKNOWN if declared.get(i) != Some(&types::ANYARRAY) => Ok(e),
+            UNKNOWN => {
+                let e = self.coerce_implicit(e, vector, loc)?;
+                self.as_array(e, loc)
+            }
+            _ => self.as_array(e, loc),
+        };
+        args.into_iter().enumerate().map(each).collect()
     }
 
     /// `transformContainerSubscripts` of an array.
@@ -168,6 +210,8 @@ impl Binder<'_> {
             });
         }
         let element = self.element_of(array, loc)?;
+        let value = self.as_array(value, loc)?;
+        let array = value.ty();
         let mut args = vec![value];
         let (form, oid) = match self.subscripts(of, &mut args)? {
             Some(bounds) => (ArrayForm::Slice(bounds), array.oid),
@@ -282,7 +326,7 @@ impl Binder<'_> {
         };
         let rt = match at {
             UNKNOWN => UNKNOWN,
-            _ => element_type(at).ok_or_else(|| wrong(self, "array on right side"))?,
+            _ => subscript_type(at).ok_or_else(|| wrong(self, "array on right side"))?,
         };
         let op = resolve::oper(name, Some(lt), rt).map_err(|mut e| {
             e.position = crate::error::char_position(self.sql, a.location);
@@ -303,7 +347,10 @@ impl Binder<'_> {
             .ok_or_else(|| SqlError::unsupported(&format!("operator {name} ANY and ALL")))?;
         let args = vec![
             self.coerce_implicit(left, SqlType::new(op.left), a.location)?,
-            self.coerce_implicit(right, SqlType::new(array), a.location)?,
+            {
+                let right = self.as_array(right, a.location)?;
+                self.coerce_implicit(right, SqlType::new(array), a.location)?
+            },
         ];
         Ok(Expr::Array {
             form: ArrayForm::Any { op: op.oid, all },

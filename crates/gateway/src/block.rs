@@ -278,6 +278,7 @@ impl Block {
         (self.gone, self.untold) = (false, false);
         self.txn = None;
         self.catalog = TxnCatalog::default();
+        gucs.forget();
         self.savepoints.clear();
         self.undone.clear();
         match self.before.take() {

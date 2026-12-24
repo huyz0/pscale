@@ -1,0 +1,134 @@
+select x from (values ('1 2 3'::int2vector), ('2'), (''), ('1 2'), ('-1 5')) v(x) order by x
+select '1 2 3'::int2vector < '2'::int2vector, '1 2 3'::int2vector < '2', '1 2 3'::int2vector = '1 2 3', greatest('1 2 3'::int2vector, '2'), greatest('1 2 3'::oidvector, '2')
+select max(x), min(x), count(distinct x) from (values ('1 2 3'::int2vector), ('2'), ('2')) v(x)
+select max(x) from (values ('1 2 3'::oidvector), ('2'), ('2')) v(x)
+select '1 2'::int2vector = '{1,2}'
+select ''::oidvector, array_length(''::oidvector, 1), array_ndims(''::oidvector), array_upper(''::oidvector, 1), array_lower(''::oidvector, 1), array_dims(''::oidvector), cardinality(''::int2vector)
+select ''::oidvector::oid[], ''::oidvector::oid[] = '{}', ''::oidvector = '', ''::int2vector::int2[] = '{}', ''::int2vector = ''::int2vector, ''::int2vector::int2[] || 5::int2, 3::int2 || ''::int2vector::int2[]
+select (''::oidvector)[0], (''::oidvector)[0:1], unnest(''::oidvector), array_to_string(''::int2vector, ',')
+select array_append(''::int2vector::int2[], 4::int2), array_cat(''::int2vector::int2[], '{7}'), 1 = any(''::int2vector), 1 = all(''::int2vector)
+select '0x10'::int2vector
+select '1_0'::int2vector
+select E'1\t2'::int2vector
+select E'\t1 \n+2 '::int2vector, '1-2'::oidvector, '0x10 010'::oidvector, E'1\t2'::oidvector
+select '99999999999999999999'::int2vector
+select '1 -'::int2vector
+select '1 99999999999 3'::oidvector
+select to_json('1 2'::oidvector), to_json('1 2'::int2vector), to_jsonb('1 2'::oidvector), to_json(''::int2vector), to_json('5'::xid), to_json('pg_class'::regclass)
+select array['1 2'::oidvector, '3', ''], array['1 2'::int2vector]
+select greatest('1'::xid, '2'::xid)
+select least('1'::cid)
+select count(distinct x) from (values ('5'::xid)) v(x)
+select distinct x from (values ('5'::xid), ('5')) v(x)
+select x, count(*) from (values ('5'::xid), ('5')) v(x) group by x
+create table k (x xid primary key)
+create table k (x cid unique)
+create table k (x aclitem primary key)
+create table k (x xid[], v int2vector, o oidvector, c regclass, primary key (v, o, c))
+insert into k values ('{5}', '1 2 3', '1 2 3', 'pg_class'), ('{}', '2', '2', 'pg_type'), (null, '', '', 'k'), (null, '', '', 'pg_class')
+insert into k values (null, '2', '2', 'pg_type')
+select v, o, x from k order by v, o, c
+select v from k where v = '2'
+select o from k where o > '2' order by o
+select o from k where o = ''
+select c = 'k'::regclass from k where v = '' order by c
+create index on k (x)
+drop table k
+create table k (a int primary key)
+\parse d select 'k'::regclass = to_regclass('k'), 'k'::regclass
+\bind - d []
+\execute - 0
+drop table k
+create table k (a int primary key)
+\bind - d []
+\execute - 0
+\parse dd select '{k}'::regclass[] = array[to_regclass('k')]
+drop table k
+create table k (a int primary key)
+\bind - dd []
+\execute - 0
+drop table k
+\bind - dd []
+\sync
+\parse b [2205] select $1 = to_regclass('fresh'), $1
+create table fresh (a int primary key, b int unique)
+\bind - b ['fresh']
+\execute - 0
+\bind - b ['fresh_pkey']
+\execute - 0
+select 'fresh_pkey'::regclass, 'fresh_b_key'::regclass, 'public.fresh_b_key'::regclass
+begin
+create table gone (a int)
+select 'gone'::regclass
+rollback
+\bind - b ['gone']
+\sync
+select 'gone'::regclass
+begin
+create table gone (a int)
+\bind - b ['gone']
+\sync
+rollback
+create table points (a int primary key, r regclass default 'fresh'::regclass, t regtype default 'int4', o regclass[] default '{fresh,pg_class}', n regnamespace default 'public'::regnamespace)
+insert into points (a) values (1)
+set search_path = pg_catalog
+insert into public.points (a) values (2)
+select a, r, t, o, n from public.points order by a
+reset search_path
+select a, r, t, o, n from points order by a
+drop table points
+begin
+create table one (a int)
+create table two (a int, r regclass default 'one')
+insert into two values (1)
+select r from two
+rollback
+select x from (values ('fresh'::regclass), ('pg_class')) v(x) group by x order by x::text
+select 'fresh'::regclass from fresh group by 'fresh'::regclass
+drop table fresh
+\parse v [1013 1006 30] select $1, $2, $3
+\bind - v ['{1 2,"3"}' '{"1 2",3}' '7 8'] [1]
+\execute - 0
+\bind - v ['{"",3}' null ''] [1]
+\execute - 0
+\bind - v [null null x'00000000000000000000001a']
+\sync
+\bind - v [null null x'00000001000000000000001a0000000000000000']
+\sync
+\bind - v [null null x'00000001000000000000001a000000010000000100000004000000ff']
+\sync
+select 'x'::aclitem
+\parse a select null::aclitem
+\bind - a [] [1]
+\execute - 0
+\sync
+\parse a1 [1033] select $1::text
+\bind - a1 [x'00']
+\sync
+\parse a2 select null::aclitem[]
+\bind - a2 [] [1]
+\execute - 0
+\sync
+\parse a3 select '{}'::aclitem[]
+\bind - a3 [] [1]
+\execute - 0
+\sync
+select '1 2'::int2vector || '{3}', array_cat('1 2'::int2vector, '{3}'), array_cat('1 2'::oidvector, '{3}')
+select '1 2'::int2vector || '3 4'
+select any_value(x) from (values ('1 2'::int2vector)) v(x)
+select '{1}'::xid[] = '{1}', '{1}'::xid[] <> '{2}'
+select '{1}'::xid[] < '{2}'::xid[]
+select '{1}'::cid[] >= '{2}'::cid[]
+create table own (r regclass default 'own'::regclass)
+create table made (a int, n name default to_regclass('pg_class')::text::name, r text default 'pg_class'::regclass::text)
+create table via (a int, r oid default coalesce(to_regclass('x'::text), 'made'))
+insert into via values (1)
+select r::regclass from via
+drop table via
+insert into made values (1)
+select * from made
+drop table made
+create table lists (x regclass[])
+insert into lists values ('{pg_class}'), ('{pg_class}')
+create unique index on lists (x)
+drop table lists

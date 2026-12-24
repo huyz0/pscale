@@ -133,7 +133,11 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
             mantissa: rng.below(2_000_000) as i128 - 1_000_000,
             scale: rng.below(4) as u16,
         }),
-        TypeKind::Text | TypeKind::Varchar | TypeKind::Name => Datum::Text(
+        TypeKind::Text
+        | TypeKind::Varchar
+        | TypeKind::Name
+        | TypeKind::PgNodeTree
+        | TypeKind::AclItem => Datum::Text(
             rng.pick(&[
                 "", "a", "ab", "AbC", "é", "ab%", "_x", "10", " 7 ", "x\\y", "true",
             ])
@@ -238,6 +242,7 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
         TypeKind::Json => Datum::Json(json(rng).into()),
         TypeKind::Jsonb => jsonb_in(&json(rng), None).expect("JSON"),
         TypeKind::JsonPath => jsonpath_in(rng.pick(&JSONPATHS), None).expect("a path"),
+        k if k.is_oid() || k.vector_element().is_some() => small::value(rng, kind),
         _ => unreachable!("no generator for {kind:?}"),
     }
 }

@@ -1,0 +1,8 @@
+# PostgreSQL 17.12, by scripts/pg-syscat.py. Do not edit.
+oid	collname	collnamespace	collowner	collprovider	collisdeterministic	collencoding	collcollate	collctype	colllocale	collicurules	collversion
+100	default	11	10	d	true	-1	\N	\N	\N	\N	\N
+811	pg_c_utf8	11	10	b	true	6	\N	\N	C.UTF-8	\N	1
+950	C	11	10	c	true	-1	C	C	\N	\N	\N
+951	POSIX	11	10	c	true	-1	POSIX	POSIX	\N	\N	\N
+962	ucs_basic	11	10	b	true	6	\N	\N	C	\N	1
+963	unicode	11	10	i	true	-1	\N	\N	und	\N	\N

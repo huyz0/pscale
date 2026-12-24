@@ -323,6 +323,14 @@ impl Binder<'_> {
             inputs = args.iter().map(|e| e.ty().oid).collect();
         }
         let declared = p.args_of(inputs.len(), array);
+        let is_vector = |t: &u32| matches!(*t, types::INT2VECTOR | types::OIDVECTOR);
+        if p.result == types::ANYARRAY && inputs.iter().any(is_vector) {
+            // Postgres gives such a function's array out as an `int2vector`.
+            let given = resolve::func_signature(name, &inputs);
+            return Err(SqlError::unsupported(&format!("function {given}")));
+        }
+        let args = self.as_arrays(args, &declared, loc)?;
+        inputs = types_of(&args);
         let result = resolve::resolve_polymorphic(p.result, &inputs, &declared)?;
         // One that gives a single record is an item of `FROM` as one that gives several.
         let gives_rows = p.retset || sets::is_record(p.oid);

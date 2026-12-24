@@ -56,7 +56,7 @@ impl Gucs {
                 None => drop(new.custom.insert(name.into(), value.into())),
             }
         }
-        new.derived = Derived::new(&self.user, &new.text);
+        new.derived = Derived::new(&self.directory, &new.text);
         let new = Arc::new(new);
         self.now = Arc::clone(&new);
         self.after = Arc::clone(&new);
@@ -76,7 +76,7 @@ mod tests {
     }
 
     fn began() -> Gucs {
-        let mut g = Gucs::new("ann", 100);
+        let mut g = Gucs::new("db", "ann", 100);
         g.set_at_startup("application_name", "psql").unwrap();
         g
     }

@@ -21,6 +21,7 @@ use super::slot::{Slot, slot_to_param};
 use crate::bind::{Bound, Statement};
 use crate::error::SqlResult;
 use crate::ir::{Expr, Rel};
+use crate::types::REGCLASS;
 
 /// A plan generic over its slots, and the slots by parameter number past `first`.
 #[derive(Clone, Debug)]
@@ -39,6 +40,12 @@ pub struct Generic {
 }
 
 impl Generic {
+    /// Whether a literal is a `regclass`, whose name may be another relation's once the catalog
+    /// changed. Postgres notes these alone (`fix_expr_common`), and not those in an array.
+    pub(crate) fn names_relations(&self) -> bool {
+        self.slots.iter().any(|s| s.ty.oid == REGCLASS)
+    }
+
     /// The slots' values, as the plan's `text` has them, converted under `env`.
     pub(crate) fn values(&self, env: &Env<'_>, text: &str) -> SqlResult<Vec<Datum>> {
         let slots = self.slots.iter();

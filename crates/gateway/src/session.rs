@@ -10,7 +10,7 @@ use pscale_exec::scalar::session::Session as Calls;
 use pscale_exec::types::Datum;
 use pscale_sql::cache::{CacheKey, PlanCache, Prepared};
 use pscale_sql::parse::{RawStmt, parse};
-use pscale_sql::types::SqlType;
+use pscale_sql::types::{SqlType, names_objects};
 use pscale_sql::utility::{Utility, text_of, utility};
 use pscale_sql::{Catalog, SqlError, SqlState};
 use pscale_wire::startup::Startup;
@@ -68,7 +68,7 @@ impl Session {
         cancel: CancelFlag,
     ) -> Result<Self> {
         let node = place.node();
-        let mut gucs = Gucs::new(&startup.user, node.max_connections());
+        let mut gucs = Gucs::new(&startup.database, &startup.user, node.max_connections());
         for (name, value) in &startup.params {
             if name == "options" {
                 for (name, value) in split_options(value)? {
@@ -434,6 +434,14 @@ impl Session {
             done: false,
         };
         if let Kind::Planned(q) = st.kind() {
+            let named = {
+                let q = q.lock().unwrap_or_else(PoisonError::into_inner);
+                q.prepared.params().iter().any(|t| names_objects(t.oid))
+            };
+            // Names are looked up in the catalog of now, not in the last statement's.
+            if named {
+                self.see().await?;
+            }
             let reads = {
                 let q = q.lock().unwrap_or_else(PoisonError::into_inner);
                 let env = self.env();

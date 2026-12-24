@@ -19,8 +19,8 @@ use crate::scalar::bits;
 use crate::scalar::eval::Env;
 use crate::scalar::net::Net;
 use crate::scalar::{
-    bytes, datetime, format_interval, interval, interval_in, mac, money, name, numeric, ops, text,
-    time, timestamptz,
+    bytes, datetime, format_interval, interval, interval_in, mac, money, name, numeric, ops, regs,
+    text, time, timestamptz,
 };
 use crate::types::{Datum, SqlType, TimeTz, TypeKind};
 
@@ -59,13 +59,14 @@ pub(super) fn related<'b>(
 
 /// Whether [`from_text`] reads `kind`.
 pub(super) fn reads_in(kind: TypeKind) -> bool {
-    kind.is_integer() || kind == TypeKind::Oid || reads(kind)
+    kind.is_integer() || reads(kind)
 }
 
 /// Whether [`from_text`] reads `kind` and [`to_text`] writes it.
 pub(super) fn reads(kind: TypeKind) -> bool {
     use TypeKind::{Bytea, Date, Float4, Float8, Interval, Time, TimeTz, Timestamp, TimestampTz};
-    matches!(kind, Bytea | Float4 | Float8 | TypeKind::Uuid)
+    kind.is_oid()
+        || matches!(kind, Bytea | Float4 | Float8 | TypeKind::Uuid)
         || matches!(kind, TypeKind::Bool | TypeKind::Numeric)
         || matches!(
             kind,
@@ -168,7 +169,9 @@ pub(super) fn from_text(
         TypeKind::Int2 => Values::I16(read(c, n, sel, |b| Ok(int_in(b, to.kind)? as i16))?),
         TypeKind::Int4 => Values::I32(read(c, n, sel, |b| Ok(int_in(b, to.kind)? as i32))?),
         TypeKind::Int8 => Values::I64(read(c, n, sel, |b| int_in(b, to.kind))?),
-        TypeKind::Oid => Values::I64(read(c, n, sel, |b| Ok(bytes::parse_oid(&utf8(b))?.into()))?),
+        k if k.is_oid() => Values::I64(read(c, n, sel, |b| {
+            Ok(regs::read(k, &utf8(b), &style.names)?.into())
+        })?),
         TypeKind::Bool => {
             Values::Bool(read(c, n, sel, |b| Ok(text::parse_bool(&utf8(b))?.into()))?)
         }
@@ -344,7 +347,10 @@ pub(super) fn to_text(
         (
             Values::I64(v),
             k @ (TypeKind::Macaddr | TypeKind::Macaddr8 | TypeKind::Money | TypeKind::Char),
-        ) => write(c, n, 23, |i, out| ops::word_out(k, v[i], out)),
+        ) => write(c, n, 23, |i, out| ops::word_out(k, v[i], style, out)),
+        (Values::I64(v), k) if k.is_oid() => {
+            write(c, n, 16, |i, out| ops::word_out(k, v[i], style, out))
+        }
         (Values::Bytes { .. }, TypeKind::Inet | TypeKind::Cidr) => write(c, n, 18, |i, out| {
             Net::of(c.values.bytes(i)).write(true, out)
         }),

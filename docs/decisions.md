@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -95,6 +95,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-81 | **An index answers alone what it holds:** a scan that reads no column but the indexed ones and the primary key's makes its rows of the entries, for types whose keys hold the exact value. Entries have timestamps, so no visibility map is needed |
 | OQ-82 | **pgvector's type is built in, with fixed OIDs,** and what a bucket indexes is known without its catalogs: the manifest's set carries each index's definition, and the leading node hands on a database's definitions after each change of its catalog, for its term |
 | OQ-83 | **A small database pays for the cluster only what replication costs:** which path a statement takes is told by a bit of the database's id. One that is whole in a group has a thread beside its client, commits with one log record, and one message and answer for each follower. A client can ask to be served by its database's node only |
+| OQ-90 | **System tables are ordinary tables with made-up storage:** fixed definitions and rows recorded from Postgres 17, the user's rows made from the loaded catalog for each statement that reads them, nothing kept for a database. System views are SQL text bound in place |
 | OQ-92 | **Set operations are groupings over one new node that gives its inputs in turn;** a condition on a subquery moves into it, and what nobody reads of one is not computed |
 
 ## Detail
@@ -4064,6 +4065,31 @@ wait. What of that does a small one pay, and who decides which way a statement g
 clients that cannot list nodes.
 
 **Reopen if:** `scripts/replicated-vs-pg.sh` shows a one-row write of one database under Postgres's rate with the client at the leader, or with `PSCALE_TENANTS=6` one under 0.9 of it, or something waits for a follower to apply.
+
+### OQ-90: how the system catalogs are served
+
+**Question.** OQ-5 decided that `pg_catalog` is virtual, cached per catalog version, with the answers to known driver queries computed ahead. How does a query reach it, and what is kept?
+
+**Decision**
+- **To the binder and the planner a system table is a table** with Postgres's own OID, columns and types, and a primary key (`oid`, or what Postgres's unique index has). Joins, filters and lookups by key need no
+  code of their own. Only the source of rows differs: ids under 16,384 are read from `pscale-syscat`, not from the store.
+- **Rows that every database has are one copy per process,** recorded from Postgres 17.12 and encoded once, at first use: types, functions, operators, casts and the system tables' own definitions.
+- **Rows of the user's objects are made from the catalog snapshot that the statement has already,** sorted by key after the fixed ones, as user ids are higher. So they show the transaction's own definitions and are as old as its
+  view. They are made when a statement reads them and charged to its budget. Nothing is kept for a database: with 10 million of them, what is kept for each is what costs.
+- **System views are SQL text,** bound as a subquery where they stand (`Catalog::view`), as Postgres's rewriter does; stored views use the same.
+- **`regclass` and its kin are 32-bit numbers** that are printed by name where a value meets text: a cast, or a result in text format, in arrays and documents too. A column's
+  `DEFAULT` keeps the number, as Postgres does, so that it does not depend on `search_path`. Indexes are found by a map that each version of a loaded catalog makes at the first name asked for; a session keeps no catalog between
+  transactions.
+- **`aclitem` has no values yet,** only nulls: there are no roles to grant to.
+- **Answers to known queries are not computed ahead** as OQ-5 planned: that ties the server to each driver's text of a query, and measured first (AC-445) a plan from the cache over rows in memory should do.
+  OQ-5's bound, 1 ms when warm, still decides.
+
+**Not chosen**
+- *Stored system tables,* as Postgres has: 10 million databases would each hold the same 3 MB, and each definition would write a dozen more rows.
+- *A cache of the made rows by database and version:* a definition's change is rare, but so is a catalog query after the first; the maker is linear in the objects of the database. Reopened by the bound below.
+- *Answering tools by matching the text of their queries:* any new version of a tool breaks it.
+
+**Reopen if:** a tool's catalog query takes over 1 ms when warm on a database of 1,000 tables, or making rows shows in the profile of a workload that does not ask for them.
 
 ### OQ-92: how the rest of the query language is planned and run
 

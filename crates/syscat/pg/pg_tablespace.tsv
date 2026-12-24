@@ -1,0 +1,4 @@
+# PostgreSQL 17.12, by scripts/pg-syscat.py. Do not edit.
+oid	spcname	spcowner	spcacl	spcoptions
+1663	pg_default	10	\N	\N
+1664	pg_global	10	\N	\N

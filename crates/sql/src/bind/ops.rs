@@ -221,7 +221,11 @@ impl Binder<'_> {
 
     fn keyed(&self, ty: u32, what: &str, loc: i32) -> SqlResult<()> {
         let one = types::element_type(ty).unwrap_or(ty);
-        if types::is_comparable(one) {
+        let has = match what {
+            "an ordering" => types::is_ordered(one),
+            _ => types::is_comparable(one),
+        };
+        if has {
             return Ok(());
         }
         Err(self.err_at(
@@ -252,10 +256,12 @@ impl Binder<'_> {
             Some(_) => vec![op.left, op.right],
             None => vec![op.right],
         };
-        let inputs: Vec<u32> = lt.into_iter().chain([rt]).collect();
+        let operands = left.into_iter().chain([right]).collect();
+        let operands = self.as_arrays(operands, &declared, loc)?;
+        let inputs: Vec<u32> = operands.iter().map(|e| e.ty().oid).collect();
         let result = resolve::resolve_polymorphic(op.result, &inputs, &declared)?;
         let mut args = Vec::with_capacity(2);
-        for (e, d) in left.into_iter().chain([right]).zip(&declared) {
+        for (e, d) in operands.into_iter().zip(&declared) {
             let target = if types::is_polymorphic(*d) {
                 SqlType::new(
                     resolve::resolve_polymorphic(*d, &inputs, &declared).unwrap_or(e.ty().oid),

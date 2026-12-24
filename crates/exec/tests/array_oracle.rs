@@ -90,8 +90,13 @@ fn element(rng: &mut Rng, kind: TypeKind) -> Expr {
 
 fn kinds() -> impl Iterator<Item = TypeKind> {
     let kinds = TypeKind::ALL.into_iter();
-    // `vector_oracle` has those of vectors.
-    kinds.filter(|k| k.array().is_some() && k.is_comparable() && *k != TypeKind::Vector)
+    // `vector_oracle` has those of vectors, and `regs.txt` of pscale-gateway those of objects.
+    let elsewhere = |k: TypeKind| {
+        k.is_oid() && k != TypeKind::Oid
+            || k.vector_element().is_some()
+            || matches!(k, TypeKind::Vector | TypeKind::AclItem)
+    };
+    kinds.filter(move |k| k.array().is_some() && k.is_comparable() && !elsewhere(*k))
 }
 
 /// What draws the cases of a kind: those that came later have their own, so

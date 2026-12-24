@@ -1,84 +1,15 @@
 //! Postgres types as OIDs and typmods, the facts about them binding needs, and their names.
 
+mod oids;
+pub mod written;
+
 use pscale_exec::scalar::vector;
 use pscale_exec::types::TypeKind;
 
 use crate::error::{SqlError, SqlResult, SqlState};
 use crate::pgcat::{TypeRow, pg};
 
-/// A Postgres type OID.
-pub type Oid = u32;
-
-/// `bool`.
-pub const BOOL: Oid = 16;
-/// `bytea`.
-pub const BYTEA: Oid = 17;
-/// `int8`.
-pub const INT8: Oid = 20;
-/// `int2`.
-pub const INT2: Oid = 21;
-/// `int4`.
-pub const INT4: Oid = 23;
-/// `text`.
-pub const TEXT: Oid = 25;
-/// `oid`.
-pub const OID: Oid = 26;
-/// `float4`.
-pub const FLOAT4: Oid = 700;
-/// `float8`.
-pub const FLOAT8: Oid = 701;
-/// `unknown`: an untyped string literal or parameter before resolution.
-pub const UNKNOWN: Oid = 705;
-/// `bpchar`, `character(n)`.
-pub const BPCHAR: Oid = 1042;
-/// `varchar`.
-pub const VARCHAR: Oid = 1043;
-/// `date`.
-pub const DATE: Oid = 1082;
-/// `timestamp`.
-pub const TIMESTAMP: Oid = 1114;
-/// `timestamptz`.
-pub const TIMESTAMPTZ: Oid = 1184;
-/// `time`.
-pub const TIME: Oid = 1083;
-/// `interval`.
-pub const INTERVAL: Oid = 1186;
-/// `timetz`.
-pub const TIMETZ: Oid = 1266;
-/// `numeric`.
-pub const NUMERIC: Oid = 1700;
-/// `uuid`.
-pub const UUID: Oid = 2950;
-/// `json`.
-pub const JSON: Oid = 114;
-/// `jsonb`.
-pub const JSONB: Oid = 3802;
-/// `bit`.
-pub const BIT: Oid = 1560;
-/// `varbit`.
-pub const VARBIT: Oid = 1562;
-/// `cidr`.
-pub const CIDR: Oid = 650;
-/// `name`.
-pub const NAME: Oid = 19;
-/// `"char"`.
-pub const CHAR: Oid = 18;
-/// `money`.
-pub const MONEY: Oid = 790;
-/// `macaddr8`.
-pub const MACADDR8: Oid = 774;
-/// `macaddr`.
-pub const MACADDR: Oid = 829;
-/// `inet`.
-pub const INET: Oid = 869;
-/// `jsonpath`.
-pub const JSONPATH: Oid = 4072;
-/// pgvector's `vector`: pscale's own OID, the same in every database.
-pub const VECTOR: Oid = crate::pgcat::EXTENSION;
-/// `void`, what a function without a result returns.
-pub const VOID: Oid = 2278;
-/// The pseudo-type `any` (`count(any)`).
-pub const ANY: Oid = 2276;
+pub use oids::*;
 
 /// `VARHDRSZ`: Postgres stores character typmods as length + 4.
 const VARHDRSZ: i32 = 4;
@@ -168,7 +99,14 @@ pub fn is_supported(oid: Oid) -> bool {
             | TIMESTAMP
             | TIMESTAMPTZ
             | NUMERIC
-    ) || element_type(oid).is_some_and(is_supported)
+            | INT2VECTOR
+            | OIDVECTOR
+            | PG_NODE_TREE
+            | ACLITEM
+            | XID
+            | CID
+    ) || TypeKind::of_oid(oid).is_some_and(TypeKind::is_reg)
+        || element_type(oid).is_some_and(is_supported)
 }
 
 /// The type of an array's elements; `None` if `oid` is not a true array type, as
@@ -179,9 +117,30 @@ pub fn element_type(oid: Oid) -> Option<Oid> {
         .map(|t| t.elem)
 }
 
-/// Whether values of a supported type that is no array have an equality and an order.
+/// The type of the elements of an array, or of an `int2vector` or `oidvector`, which can be
+/// subscripted and searched as one.
+pub fn subscript_type(oid: Oid) -> Option<Oid> {
+    match oid {
+        INT2VECTOR => Some(INT2),
+        OIDVECTOR => Some(OID),
+        _ => element_type(oid),
+    }
+}
+
+/// Whether values of a supported type that is no array have an equality.
 pub fn is_comparable(oid: Oid) -> bool {
-    !matches!(oid, VOID | JSON | JSONPATH)
+    !matches!(oid, VOID | JSON | JSONPATH | PG_NODE_TREE)
+}
+
+/// Whether values are numbers of objects that are read and written as their names, or arrays of
+/// such: `regclass` and its like.
+pub fn names_objects(oid: Oid) -> bool {
+    TypeKind::of_oid(oid).is_some_and(|k| k.element().unwrap_or(k).is_reg())
+}
+
+/// Whether values of a supported type that is no array have an order: some are only equal or not.
+pub fn is_ordered(oid: Oid) -> bool {
+    is_comparable(oid) && TypeKind::of_oid(oid).is_none_or(TypeKind::is_ordered)
 }
 
 /// The type of arrays of a supported type.

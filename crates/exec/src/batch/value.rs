@@ -79,11 +79,12 @@ impl Column {
     pub fn compare_bytes(&self, i: usize, other: &Column, j: usize) -> Ordering {
         let (a, b) = (self.values.bytes(i), other.values.bytes(j));
         match self.ty.kind {
-            TypeKind::Array(_) => array::compare(a, b),
+            TypeKind::Array(_) | TypeKind::Int2Vector => array::compare(a, b),
             TypeKind::Jsonb => jsonb::compare(a, b),
             TypeKind::Bpchar => bpchar_trim(a).cmp(bpchar_trim(b)),
             TypeKind::Bit | TypeKind::Varbit => Bits::of(a).cmp(&Bits::of(b)),
             TypeKind::Vector => Vector::of(a).cmp(&Vector::of(b)),
+            TypeKind::OidVector => packed::compare::numbers(a, b),
             _ => a.cmp(b),
         }
     }
@@ -94,7 +95,9 @@ impl Column {
             (Values::Bool(v), _) => out.push(v[i]),
             (Values::I16(v), _) => out.extend_from_slice(&v[i].to_le_bytes()),
             (Values::I32(v), _) => out.extend_from_slice(&v[i].to_le_bytes()),
-            (Values::I64(v), TypeKind::Oid) => out.extend_from_slice(&(v[i] as u32).to_le_bytes()),
+            (Values::I64(v), k) if k.is_oid() => {
+                out.extend_from_slice(&(v[i] as u32).to_le_bytes())
+            }
             (Values::I64(v), TypeKind::Char) => out.push(v[i] as u8),
             (Values::I64(v), _) => out.extend_from_slice(&v[i].to_le_bytes()),
             (Values::F32(v), _) => out.extend_from_slice(&v[i].to_le_bytes()),
@@ -123,6 +126,7 @@ impl Column {
             (Values::I64(v), TypeKind::TimestampTz) => Datum::TimestampTz(v[i]),
             (Values::I64(v), TypeKind::Time) => Datum::Time(v[i]),
             (Values::I64(v), TypeKind::Oid) => Datum::Oid(v[i] as u32),
+            (Values::I64(v), k) if k.is_oid() => Datum::Word(k, v[i]),
             (
                 Values::I64(v),
                 k @ (TypeKind::Macaddr | TypeKind::Macaddr8 | TypeKind::Money | TypeKind::Char),
@@ -141,7 +145,9 @@ impl Column {
                 | TypeKind::Cidr
                 | TypeKind::Bit
                 | TypeKind::Varbit
-                | TypeKind::Vector),
+                | TypeKind::Vector
+                | TypeKind::Int2Vector
+                | TypeKind::OidVector),
             ) => Datum::Packed(k, self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Array(_)) => Datum::Array(self.values.bytes(i).into()),
             (Values::Bytes { .. }, TypeKind::Jsonb) => Datum::Jsonb(self.values.bytes(i).into()),

@@ -18,6 +18,7 @@ mod error;
 mod index;
 pub mod key;
 mod names;
+mod relations;
 mod remove;
 mod snapshot;
 mod stored;
