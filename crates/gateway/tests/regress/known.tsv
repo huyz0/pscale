@@ -14,6 +14,7 @@ constraints:293	SET SESSION AUTHORIZATION was refused, so the superuser may stil
 constraints:200	the partitioned tables were refused
 constraints:213	the partitioned tables were refused
 constraints:222	the partitioned tables were refused
+create_index:279	the index, which got its name by itself, was refused (an index of an expression)
 create_index:287	the index was to come with a constraint that was refused (ALTER TABLE)
 create_index:430	COMMENT ON was refused
 create_index:432	COMMENT ON was refused

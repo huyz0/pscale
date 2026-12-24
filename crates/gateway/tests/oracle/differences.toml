@@ -2,16 +2,6 @@
 # whose step answers as Postgres does fails the test, so one goes when its feature comes.
 
 [[difference]]
-file = '''indexes'''
-line = '''drop index b'''
-step = 117
-ours = '''
-error | S ERROR | C 0A000 | M DROP INDEX of an index that keeps an order is not supported
-ready I
-'''
-why = '''its predicate locks would have to go to the table first (OQ-57)'''
-
-[[difference]]
 file = '''sequences'''
 line = '''select nextval('fs')'''
 ours = '''

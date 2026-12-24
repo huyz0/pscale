@@ -24,9 +24,9 @@ use std::time::Duration;
 use pscale_clock::Timestamp;
 
 pub use engine::{
-    Base, Chain, Commit, Count, Current, Engine, Insert, Known, LatestReader, Layout, Memory,
-    RowLock, RowOp, RowOps, RowsStop, SPREAD, Settings, Stake, Standing, TxnParts, View, fits,
-    is_spread,
+    Base, Chain, Commit, Count, Current, Engine, INDEX_PREFIX, Insert, Known, LatestReader, Layout,
+    Memory, RowLock, RowOp, RowOps, RowsStop, SPREAD, Settings, Stake, Standing, TxnParts, View,
+    fits, is_spread,
 };
 pub use error::TxnError;
 pub use lock::{LockMode, WaitPolicy};

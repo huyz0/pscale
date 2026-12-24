@@ -245,6 +245,9 @@ impl Session {
             }
             Utility::DropTable(d) | Utility::DropIndex(d) | Utility::DropSequence(d) => {
                 self.check_writable(tag)?;
+                if d.concurrently {
+                    self.alone("DROP INDEX CONCURRENTLY")?;
+                }
                 self.not_built_in(&d.names, matches!(u, Utility::DropIndex(_)))
                     .await?;
                 let txn = self.define()?;

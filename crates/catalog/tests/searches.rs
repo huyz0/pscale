@@ -104,8 +104,16 @@ fn a_dropped_index_is_gone_with_its_name_and_a_tables_go_with_it() {
         let search = t.searches[0].id;
         undone.ddl("drop index s").await.unwrap();
         assert_eq!(seen(&mut undone).await, (vec![], vec![]));
-        // What serializable transactions read of the other would be lost with it.
-        assert_eq!(code(undone.ddl("drop index b").await).0, "0A000");
+        undone.ddl("drop index b").await.unwrap();
+        assert!(
+            undone
+                .catalog()
+                .await
+                .find("public", "t")
+                .unwrap()
+                .indexes
+                .is_empty()
+        );
         drop(undone);
         assert_eq!(seen(&mut Session::new(&db, ReadCommitted)).await.0, ["s"]);
         define(&db, &["drop index s"]).await;

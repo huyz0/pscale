@@ -168,6 +168,10 @@ pub fn an_index_made_among_writers_holds_exactly_the_tables_rows<S>(
             let before = wrote.load(SeqCst);
             done(&mut admin, &format!("create index i{n} on t ({columns})"));
             agrees_at_one_moment(&mut admin, columns);
+            if let Some(gone) = n.checked_sub(2) {
+                done(&mut admin, &format!("drop index i{gone}"));
+                agrees_at_one_moment(&mut admin, COLUMNS[gone % 3]);
+            }
             while wrote.load(SeqCst) < before + 10 && !writers.iter().any(|w| w.is_finished()) {
                 thread::yield_now();
             }

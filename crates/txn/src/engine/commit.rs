@@ -42,7 +42,7 @@ impl Engine {
     #[inline]
     pub(super) fn may_commit(&mut self, id: TxnId, part: bool) -> Result<bool, TxnError> {
         let (state, serial) = match self.txns.get(&id) {
-            Some(t) => (&t.state, t.is_serial()),
+            Some(t) => (&t.state, t.is_serial() || t.drops),
             None => return Err(TxnError::NoSuchTxn),
         };
         match state {
