@@ -117,13 +117,13 @@ pub enum Statement {
     Update {
         /// The table.
         table: Arc<TableDef>,
-        /// The rows to change: a scan of the table, filtered.
+        /// The rows to change: a scan of the table, joined to those of `FROM`, filtered.
         source: Rel,
         /// The table's column ids in `source`.
         cols: Vec<ColId>,
         /// `(column ordinal, new value over source's columns)`.
         assignments: Vec<(usize, Expr)>,
-        /// `RETURNING`: over `row`, the updated row's columns.
+        /// `RETURNING`: over `row`, the updated row's columns, and those of `FROM`.
         returning: Vec<(OutputColumn, Expr)>,
         /// The ids standing for the updated row's columns in `returning`.
         row: Vec<ColId>,
@@ -134,11 +134,11 @@ pub enum Statement {
     Delete {
         /// The table.
         table: Arc<TableDef>,
-        /// The rows to delete.
+        /// The rows to delete: as for an `UPDATE`.
         source: Rel,
         /// The table's column ids in `source`.
         cols: Vec<ColId>,
-        /// `RETURNING`: over `cols`.
+        /// `RETURNING`: over `cols` and the columns of `USING`.
         returning: Vec<(OutputColumn, Expr)>,
     },
 }

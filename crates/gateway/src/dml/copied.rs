@@ -63,6 +63,7 @@ impl Target<'_> {
             ops: from..list.ops.len(),
             failure: None,
             kept: None,
+            seen: None,
         });
         Ok(())
     }

@@ -90,7 +90,11 @@ fn may_take_long(p: &PhysicalPlan) -> bool {
         return false;
     }
     match p {
-        PhysicalPlan::SeqScan { table, .. } if matches!(table.id, WRITTEN_ROWS | COPIED_ROWS) => {
+        PhysicalPlan::SeqScan { table, .. }
+            if [WRITTEN_ROWS, COPIED_ROWS]
+                .map(u64::from)
+                .contains(&table.id) =>
+        {
             false
         }
         // What it reads is an init value, looked at by itself.

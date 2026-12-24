@@ -4,7 +4,7 @@
 //! as it does in Postgres, even when no row would reach it.
 
 use pscale_exec::expr::{Expr as X, Folding};
-use pscale_exec::plan::PhysicalPlan as P;
+use pscale_exec::plan::{Joined, PhysicalPlan as P, TableRef};
 use pscale_exec::types::{Datum, Field, SqlType};
 
 use super::lower::from_exec;
@@ -32,6 +32,20 @@ fn fold_check(check: &mut Option<X>, input: &[Field], f: &Folding<'_>) {
 
 fn fold_named(es: &mut [(X, String)], input: &[Field], f: &Folding<'_>) -> SqlResult<()> {
     es.iter_mut().try_for_each(|(e, _)| fold(e, input, f))
+}
+
+/// Finishes the plan in `joined`; returns the columns that a write to `table` has at hand.
+fn finish_joined(
+    joined: &mut Option<Box<Joined>>,
+    table: &TableRef,
+    f: &Folding<'_>,
+) -> SqlResult<Vec<Field>> {
+    let mut columns = table.columns.clone();
+    if let Some(j) = joined {
+        finish_in(&mut j.recheck, false, f)?;
+        columns.extend_from_slice(&j.columns);
+    }
+    Ok(columns)
 }
 
 fn schema(p: &P) -> SqlResult<Vec<Field>> {
@@ -223,9 +237,11 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             table,
             source,
             returning,
+            joined,
         } => {
             finish_in(source, gated, folding)?;
-            fold_named(returning, &table.columns, folding)
+            let columns = finish_joined(joined, table, folding)?;
+            fold_named(returning, &columns, folding)
         }
         P::Update {
             table,
@@ -233,13 +249,15 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             source,
             returning,
             check,
+            joined,
         } => {
             finish_in(source, gated, folding)?;
+            let columns = finish_joined(joined, table, folding)?;
             let s = schema(source)?;
             assignments
                 .iter_mut()
                 .try_for_each(|(_, e)| fold(e, &s, folding))?;
-            fold_named(returning, &table.columns, folding)?;
+            fold_named(returning, &columns, folding)?;
             fold_check(check, &table.columns, folding);
             Ok(())
         }

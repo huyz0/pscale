@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Ready;
-use pscale_exec::plan::{KeyPart, PhysicalPlan as P, Query, TableRef, range_tests};
+use pscale_exec::plan::{Joined, KeyPart, PhysicalPlan as P, Query, TableRef, range_tests};
 use pscale_exec::scalar::eval::Env;
-use pscale_exec::types::Datum;
+use pscale_exec::types::{Datum, Field};
 
 use super::PlanSettings;
 use crate::bind::Settings;
@@ -20,12 +20,13 @@ use crate::types::SqlType;
 use crate::utility::Given as Written;
 
 /// The table id a [`Write::recheck`] query reads the one changed row under.
-pub const CHANGED_ROW: u64 = u64::MAX;
+pub const CHANGED_ROW: u32 = u32::MAX;
 /// The table id a [`Write::returning`] query reads the written rows under.
-pub const WRITTEN_ROWS: u64 = u64::MAX - 1;
-
-/// The table id that `COPY FROM` reads its rows under: a table's has 32 bits, and none has this one.
-pub const COPIED_ROWS: u64 = u32::MAX as u64;
+pub const WRITTEN_ROWS: u32 = u32::MAX - 1;
+/// The table id under which it reads the [`Write::beside`] values of that row.
+pub const BESIDE_ROW: u32 = u32::MAX - 2;
+/// The table id that `COPY FROM` reads its rows under.
+pub const COPIED_ROWS: u32 = u32::MAX - 4;
 
 /// What to run.
 #[derive(Clone, Debug)]
@@ -41,10 +42,10 @@ pub enum Program {
 pub enum WriteKind {
     /// The source yields the new rows, and which `CHECK` each breaks if there is one.
     Insert,
-    /// The source yields each old row, then a new value for each of these columns, and which
-    /// `CHECK` the new row breaks if there is one.
+    /// The source yields each old row, what it is joined to, then a new value for each of these
+    /// columns, and which `CHECK` the new row breaks if there is one.
     Update(Vec<usize>),
-    /// The source yields the old rows.
+    /// The source yields the old rows, and what they are joined to.
     Delete,
 }
 
@@ -58,6 +59,11 @@ pub struct Write {
     /// Whether the last column of `source` and `recheck` is the number of the first `CHECK` that
     /// the new row breaks, or null.
     pub checked: bool,
+    /// What the rows of `source`, `recheck` and [`WRITTEN_ROWS`] have behind the table's columns:
+    /// those of the tables of `FROM` or `USING` that are read.
+    pub beside: Vec<Field>,
+    /// Whether there are such tables: the source may then have a row several times.
+    pub joined: bool,
     /// The rows: whole rows of the table, as `kind` says. The queries below have the same init
     /// values and go on with those that it computed.
     pub source: Arc<Ready>,
@@ -130,6 +136,7 @@ impl Program {
         };
         let ready = |root: P| Arc::new(Ready::new(part(root)));
         let mut checked = false;
+        let mut joined = &None;
         let (kind, table, source, returning) = match &query.root {
             P::Insert {
                 table,
@@ -151,8 +158,11 @@ impl Program {
                 source,
                 returning,
                 check,
+                joined: j,
             } => {
-                let source = with_values(source, table.columns.len(), assignments, check.as_ref());
+                joined = j;
+                let width = table.columns.len() + width(j);
+                let source = with_values(source, width, assignments, check.as_ref());
                 checked = check.is_some();
                 let columns = assignments.iter().map(|(c, _)| *c).collect();
                 (WriteKind::Update(columns), table, source, returning)
@@ -161,16 +171,32 @@ impl Program {
                 table,
                 source,
                 returning,
-            } => (WriteKind::Delete, table, (**source).clone(), returning),
+                joined: j,
+            } => {
+                joined = j;
+                (WriteKind::Delete, table, (**source).clone(), returning)
+            }
             _ => return Ok(Program::Read(Arc::clone(query))),
         };
-        let recheck = if kind == WriteKind::Insert {
+        let recheck = if let (
+            Some(j),
+            P::Update {
+                assignments, check, ..
+            },
+        ) = (joined, &query.root)
+        {
+            let width = table.columns.len() + j.columns.len();
+            let root = with_values(&j.recheck, width, assignments, check.as_ref());
+            Some(ready(root))
+        } else if let Some(j) = joined {
+            Some(ready(j.recheck.clone()))
+        } else if kind == WriteKind::Insert {
             None
         } else {
             let mut root = source.clone();
             *target(&mut root, table.id)? = P::SeqScan {
                 table: TableRef {
-                    id: CHANGED_ROW,
+                    id: u64::from(CHANGED_ROW),
                     ..table.clone()
                 },
                 projection: match target(&mut source.clone(), table.id)? {
@@ -184,14 +210,17 @@ impl Program {
             };
             Some(ready(root))
         };
+        let beside = joined.as_ref().map_or_else(Vec::new, |j| j.columns.clone());
         let returning = (!returning.is_empty()).then(|| {
+            let columns = [&table.columns[..], &beside].concat();
             ready(P::Project {
                 input: Box::new(P::SeqScan {
+                    projection: (0..columns.len()).collect(),
                     table: TableRef {
-                        id: WRITTEN_ROWS,
+                        id: u64::from(WRITTEN_ROWS),
+                        columns,
                         ..table.clone()
                     },
-                    projection: (0..table.columns.len()).collect(),
                     filter: None,
                 }),
                 exprs: returning.clone(),
@@ -200,6 +229,8 @@ impl Program {
         Ok(Program::Write(Arc::new(Write {
             kind,
             table: table.clone(),
+            beside,
+            joined: joined.is_some(),
             checked,
             // A changed row is checked again with the init values that the source computed.
             source: match recheck {
@@ -210,6 +241,11 @@ impl Program {
             returning,
         })))
     }
+}
+
+/// How many columns `joined` has.
+fn width(joined: &Option<Box<Joined>>) -> usize {
+    joined.as_ref().map_or(0, |j| j.columns.len())
 }
 
 /// `source`'s `width` columns, then `more` computed from them.

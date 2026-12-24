@@ -1451,3 +1451,67 @@ select max(a) over (order by j) from (select '{}'::json as j, 1 as a) q
 select max(a) over (partition by j) from (select '{}'::json as j, 1 as a) q
 --# describe
 with recursive r as (select 1 as n union all select sum(n) over () from r) select * from r
+--# describe
+update t set b = 1 from t
+--# describe
+update t set b = 1 from u t
+--# describe
+update t set b = 1 from u, u
+--# describe
+update t q set b = 1 from u where t.a = 1
+--# describe
+update t set b = 1 from (select t.a) x
+--# describe
+update t set b = 1 from generate_series(1, t.a) g
+--# describe
+update t set b = 1 from u join v on v.a = t.a
+--# describe
+update t set x = 1 from u
+--# describe
+update t set b = x.nope from u x
+--# describe
+update t set b = z from u, (select 1 as z) w
+--# describe
+update t set b = y from u
+--# describe
+update t set b = count(u.x) from u
+--# describe
+update t set b = 1 from u where t.a = max(u.x)
+--# describe
+update t set b = 1 from u where u.x
+--# describe
+update t set b = 1 from nowhere
+--# describe
+update t set b = $1 from u where t.a = u.x and u.y = $2
+--# describe
+delete from t using t
+--# describe
+delete from t using u t
+--# describe
+delete from t using u where a = z and nope = 1
+--# describe
+delete from t q using u where t.a = 1
+--# describe
+delete from t using generate_series(1, t.a) g
+--# describe
+delete from t using (select t.a) x
+--# describe
+delete from t using u returning q.x
+--# describe
+delete from t using lateral (select 1) x
+--# describe
+update t set a = 1 from u returning nope.*
+--# describe
+delete from t q using u returning t.*
+--# describe
+update t set nope = 1 where none = 2
+--# describe
+update t set b = nope where none = 2
+--# describe
+update t set b = nope returning none
+--# describe
+update t set b = 1 where none = 2 returning nope
+--# describe
+update t set b = nope from nowhere where none = 2
+--# describe
+update t set b = $1 where a = $2 returning $1 || 'x'

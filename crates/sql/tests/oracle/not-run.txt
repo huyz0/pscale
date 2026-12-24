@@ -1,4 +1,11 @@
 delete from s where w < '2000-01-01' returning k: DML
+delete from t q using (select x from u where z = 10) w where q.a = w.x returning q.a, w.x, q.b + w.x as s: DML
+delete from t using t x where t.b = x.b and t.a > x.a: DML
+delete from t using u left join s on s.k = u.z where t.a = u.x and s.k is null and u.x <> 2 returning a, x, s.*: DML
+delete from t using u where t.a = u.x and u.x < 3 returning t.a, t.c, u.x: DML
+delete from t using u where t.a = u.x: DML
+delete from t using u, s where t.a = u.x and s.k = u.x returning t.a, k, v: DML
+delete from t using u: DML
 delete from t where a > 100: DML
 delete from t where a in (select x from u union select 9) returning a: DML
 delete from t where a in (select x from u): DML
@@ -6,6 +13,8 @@ delete from t where b = 20 returning a, c: DML
 delete from t where c is null returning a: DML
 delete from t where exists (select 1 from u where z = b) returning a, b: DML
 delete from t: DML
+delete from u using generate_series(1, 2) g where x = g returning x: DML
+delete from u using t where t.a = u.x and t.a in (2, 6): DML
 delete from u where x = 2 returning y: DML
 delete from u where y is null: DML
 insert into s (k, v) select a, c || '         ' from t where a < 4 returning k, v: DML
@@ -45,24 +54,47 @@ select k, (select u.y from u where u.x = any (r.a) order by u.y limit 1) from r 
 select k, a[1] in (select x from u) from r order by k: this subquery in the executor is not supported
 select x from u where exists (select 1 from t where t.a = u.x union select 1 where false): this correlated subquery is not supported
 update s set k = k + 1 where k = 32767: DML
+update s set k = null from t where t.a = s.k and t.a = 1: DML
+update s set v = t.c from t where t.a = s.k and t.a < 3 returning k, v, w, t.d: DML
 update s set v = v || 'x         ' returning k, v: DML
 update s set v = v || 'xxxx' where k = 1 returning k, v: DML
+update t as q set b = q.b + v.n from (values (1, 100), (3, 300), (99, 1)) v(k, n) where q.a = v.k returning *: DML
 update t set a = 1 where a = 2: DML
+update t set a = 5 from u where t.a = u.x and u.x = 1: DML
 update t set a = a + 100 where a > 5: DML
 update t set a = a + 1: DML
+update t set a = t.a + 100, b = u.z from u where t.a = u.x and u.x in (1, 3, 6) returning t.a, x, z: DML
+update t set b = (select max(z) from u) + s.k from s where s.k = t.a returning a, b: DML
 update t set b = (select max(z) from u) where a = 1 returning b: DML
+update t set b = 0 from u: DML
 update t set b = 0 where a in (select x from u intersect select 6) returning a, b: DML
 update t set b = 0: DML
+update t set b = 1 from u where false returning u.x, t.a: DML
 update t set b = 1 where a in (select x from u) returning a: DML
+update t set b = 1/(u.x - 1) from u where t.a = u.x and u.x = 1: DML
+update t set b = 5 from u where t.a = u.x and exists (select from s where s.k = t.a and s.v = 'a') returning a, b, y: DML
+update t set b = 5 from u where t.a = u.x and not exists (select from s where s.k = u.x) returning a, x: DML
 update t set b = b * 2 where b > 1000: DML
 update t set b = b + 1 where a < 4 returning a, b: DML
 update t set b = null where false returning a: DML
+update t set b = u.x from u join s on s.k = u.x where t.a = u.x and u.y = 'one' returning *: DML
+update t set b = u.x from u, s where t.a = u.x and s.k = u.x and s.k = 1 returning t.a, u.x, s.k: DML
+update t set b = u.z from u where t.a = u.x and u.y <> 'deux': DML
+update t set b = u.z from u where t.b = 20 and u.x = 6: DML
+update t set b = u.z, c = u.y || t.c from u where t.a = u.x and u.x = 1 returning t.a, u.y, c, x, z: DML
+update t set b = w.n from (select x, count(*)::int as n from u group by x) w where w.x = t.a and w.n > 1 returning a, w.*: DML
+update t set b = x.b from t x where x.a = t.a + 1 returning t.a, t.b, x.b, x.c: DML
+update t set c = 'x' from u where t.b = u.z and u.x in (1, 11) returning a, c: DML
 update t set c = c || c where c is not null returning a, c: DML
 update t set c = upper(c), d = d * 2 where c like 'a%': DML
 update t set d = d * 10 where a = 5: DML
 update t set f = not f, g = g + 1 where f is not null and g < '9999-01-01': DML
 update t set h = h + 1 where a = 4: DML
+update t set h = s.k, c = s.v from u left join s on u.x = s.k where t.a = u.x and (u.y is null or u.y in ('one', 'two', 'six')) returning t.a, u.x, s.k, s.v: DML
 update u set y = 'dup' where x = 6 returning x, y: DML
+update u set z = t.b from t where t.a = u.x and t.a <> 2: DML
+with n as (select x, max(z) as z from u group by x) update t set b = n.z from n where n.x = t.a returning a, b, n.z, (select count(*) from n): DML
+with n as materialized (select x from u where z = 30) delete from t using n where n.x = t.a returning a, n.x: DML
 with recursive x(n) as (select 201 union all select n + 1 from x where n < 204) insert into t (a, b) select n, n * 2 from x returning a, b: DML
 with x as (select 1 as v) insert into u values ((select v from x), 'w', 3) returning x, y, (select v + 1 from x) as v: DML
 with x as (select a + 100 as a, b from t where a < 4) insert into t (a, b) select a, b from x returning a, b: DML

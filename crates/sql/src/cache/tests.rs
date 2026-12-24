@@ -466,7 +466,10 @@ fn returning_sees_the_other_tables_of_an_update() {
     let c = catalog();
     let mut cache = PlanCache::new(1 << 20);
     let text = "update t set b = x.v from (values (1, 2)) x(k, v) where a = x.k returning a, x.v";
-    let e = cache.plan(&c, &Settings::default(), &key(&c), text, &env());
-    let e = e.err().expect("refused");
-    assert_eq!(e.message, "UPDATE ... FROM is not supported");
+    let hit = cache.plan(&c, &Settings::default(), &key(&c), text, &env());
+    let columns = &hit.unwrap().plan.columns;
+    assert_eq!(
+        columns.iter().map(|c| &*c.name).collect::<Vec<_>>(),
+        ["a", "v"]
+    );
 }

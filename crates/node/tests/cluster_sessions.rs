@@ -192,11 +192,6 @@ fn a_session_counts_where_it_runs() {
     let long = "select count(*) from generate_series(1, 100000) a, generate_series(1, 100000) b where a + b < 0";
     c.send(b'Q', format!("{long}\0").as_bytes());
     let at_work = |n| nodes.up[&n].0.at_work();
-    let start = Instant::now();
-    while at_work(leader) == 0 {
-        assert!(start.elapsed().as_secs() < 30);
-        std::thread::sleep(Duration::from_millis(10));
-    }
     let times = |n| {
         let looks = (0..50).filter(|_| {
             std::thread::sleep(Duration::from_millis(2));
@@ -204,7 +199,11 @@ fn a_session_counts_where_it_runs() {
         });
         looks.count()
     };
-    assert_eq!(times(leader), 50);
+    // Before the query runs its session waits now and then, as while the database is opened.
+    let start = Instant::now();
+    while times(leader) < 50 {
+        assert!(start.elapsed().as_secs() < 30);
+    }
     assert!(times(other) < 25);
     c.cancel_at(&nodes.address(other));
     assert_eq!(code(&c.until_ready()), "57014");

@@ -9,6 +9,7 @@ pub(crate) mod generic;
 mod hashkeys;
 mod inits;
 mod interval;
+mod joined;
 mod joinorder;
 mod keyed;
 pub(crate) mod lower;
@@ -31,6 +32,8 @@ pub(crate) mod slot;
 mod subquery;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_joined;
 #[cfg(test)]
 mod tests_keyed;
 #[cfg(test)]
@@ -239,8 +242,13 @@ pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
 }
 
 /// The columns read above calls that give rows, or in no such call.
-fn beside_sets(stmt: &Statement, inits: &mut [Init]) -> std::collections::BTreeSet<ColId> {
-    let mut out = std::collections::BTreeSet::new();
+fn beside_sets(
+    stmt: &Statement,
+    inits: &mut [Init],
+    beside: Option<&joined::Beside>,
+) -> std::collections::BTreeSet<ColId> {
+    let joined = beside.into_iter().flat_map(|b| &b.cols);
+    let mut out: std::collections::BTreeSet<ColId> = joined.map(|(id, _)| *id).collect();
     let source = match stmt {
         Statement::Select { rel, output } => {
             out.extend(output.iter().map(|c| c.id));
@@ -284,11 +292,16 @@ pub(crate) fn plan_named(
     let mut inits = subquery::Inits::new(next_col);
     subquery::hoist(&mut stmt, &mut inits);
     let mut inits = inits.all;
+    let mut beside = joined::Beside::of(&stmt);
     inits::prepare_all(&mut inits, source(&mut stmt), by)?;
+    if let Some(b) = &mut beside {
+        let rel = std::mem::replace(&mut b.recheck, crate::bind::one_row());
+        b.recheck = prepare(rel, by)?;
+    }
     let mut b = build::Builder {
         names,
-        needed: prune::needed(&mut stmt, &mut inits),
-        beside_sets: beside_sets(&stmt, &mut inits),
+        needed: prune::needed(&mut stmt, &mut inits, &mut beside),
+        beside_sets: beside_sets(&stmt, &mut inits, beside.as_ref()),
         ..build::Builder::default()
     };
     let init = inits.iter().map(|i| b.init(i));
@@ -345,7 +358,8 @@ pub(crate) fn plan_named(
             check,
         } => {
             let built = b.rel(&source)?;
-            let low = lower::Lowerer { layout: &cols };
+            let all = joined::layout(&cols, beside.as_ref());
+            let low = lower::Lowerer { layout: &all };
             let assignments = assignments
                 .iter()
                 .map(|(c, e)| Ok((*c, low.expr(e)?)))
@@ -353,9 +367,13 @@ pub(crate) fn plan_named(
             P::Update {
                 table: written(&table, &cols)?,
                 assignments,
-                source: Box::new(reorder(built, &cols)?),
-                returning: returning(&ret, &row)?,
+                source: Box::new(match beside {
+                    Some(_) => joined::rows(built, &all)?,
+                    None => reorder(built, &all)?,
+                }),
+                returning: returning(&ret, &joined::layout(&row, beside.as_ref()))?,
                 check: over(check.as_ref(), &row)?,
+                joined: beside.map(|j| j.build(&mut b, &cols)).transpose()?,
             }
         }
         Statement::Delete {
@@ -365,10 +383,15 @@ pub(crate) fn plan_named(
             returning: ret,
         } => {
             let built = b.rel(&source)?;
+            let all = joined::layout(&cols, beside.as_ref());
             P::Delete {
                 table: written(&table, &cols)?,
-                source: Box::new(reorder(built, &cols)?),
-                returning: returning(&ret, &cols)?,
+                source: Box::new(match beside {
+                    Some(_) => joined::rows(built, &all)?,
+                    None => reorder(built, &all)?,
+                }),
+                returning: returning(&ret, &all)?,
+                joined: beside.map(|j| j.build(&mut b, &cols)).transpose()?,
             }
         }
     };
@@ -386,6 +409,11 @@ pub(crate) fn plan_named(
     }
     finish::finish(&mut root, &folding)?;
     let mut root = paths::choose(root, &ways, by.1);
+    if let P::Update { joined, .. } | P::Delete { joined, .. } = &mut root
+        && let Some(j) = joined
+    {
+        j.recheck = paths::choose(j.recheck.clone(), &ways, by.1);
+    }
     quals::order_quals(&mut root);
     Ok(Query { init, root })
 }

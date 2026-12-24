@@ -5,25 +5,31 @@
 //! them. The store stops at the first operation that must wait or has another answer; that one is
 //! finished alone, and the list goes on behind it, so the effects and the errors come row by row.
 
+mod alone;
+mod beside;
 mod copied;
 mod entries;
 mod list;
 mod recheck;
 mod refused;
+mod row;
+mod seen;
 
 use pscale_catalog::Table;
 use pscale_catalog::key::PREFIX;
 use pscale_exec::batch::Batch;
 use pscale_exec::ops::Run;
-use pscale_exec::types::Datum;
+use pscale_exec::types::{Datum, Field};
 use pscale_sql::plan::program::{Write, WriteKind};
 use pscale_store::{At, StoreError};
-use pscale_txn::{Current, Insert, LockMode, RowOp, RowOps};
+use pscale_txn::{LockMode, RowOp, RowOps};
 use std::pin::pin;
 
+use alone::Alone;
 pub(crate) use copied::Asked;
 use list::Row;
 pub(crate) use list::{List, Source};
+use seen::{Seen, Stretch};
 
 use crate::error::{Failure, Result, concurrent_update};
 use crate::pace::Pace;
@@ -41,18 +47,14 @@ pub(crate) struct Target<'a> {
     keyed: Vec<usize>,
     /// The rows written, encoded, when `RETURNING` reads them.
     written: Option<Written>,
+    /// What those rows consist of, if they are joined to others: the table's columns and theirs.
+    columns: Vec<Field>,
+    /// The rows found, if they are joined to others.
+    seen: Option<Seen>,
     /// The row that is being written, counted from the first of its list.
     pub(crate) now: usize,
     /// Whether that row broke a constraint that it alone can break.
     pub(crate) refused: bool,
-}
-
-/// How an operation that the store left alone ended.
-enum Alone {
-    /// Done as it would have been in the list.
-    Done,
-    /// The whole row is done, and whether it was written.
-    Row(bool),
 }
 
 /// Runs `w` with the room of `list`; returns how many rows it wrote and, for `RETURNING`, those
@@ -69,17 +71,23 @@ pub(crate) async fn write(
     let (mut batch, mut count) = (Batch::empty(), 0);
     let mut pace = Pace::new(&w.source, &st.node);
     let needs = t.needs();
+    let mut stretch = Stretch::default();
     let mut row = Vec::new();
     while pace.step(&mut run, &mut batch)? {
-        for i in 0..batch.rows() {
+        let mut i = 0;
+        while i < batch.rows() {
             batch.row_into(i, |c| needs.as_ref().is_none_or(|n| n[c]), &mut row);
             let failed = t.add(list, i, &mut row);
-            if failed || list.is_full() {
-                count += t.run(list, Source::Batch(&batch, &mut run)).await?;
+            i += 1;
+            // The last before the source goes on, which may fail.
+            let full = list.is_full() || stretch.is_full(list.rows.len());
+            if failed || full || i == batch.rows() {
+                let (wrote, next) = t.run_some(list, Source::Batch(&batch, &mut run)).await?;
+                count += wrote;
+                stretch.ran(next.is_some());
+                i = next.unwrap_or(i);
             }
         }
-        // Before the source goes on, which may fail.
-        count += t.run(list, Source::Batch(&batch, &mut run)).await?;
     }
     Ok((count, t.written.map(|w| (w, run))))
 }
@@ -101,6 +109,11 @@ impl<'a> Target<'a> {
             write: w,
             keyed,
             written: w.returning.is_some().then(|| Written::new(st)),
+            columns: match w.beside.is_empty() {
+                true => Vec::new(),
+                false => [&table.rows.columns[..], &w.beside].concat(),
+            },
+            seen: w.joined.then(|| Seen::new(st.budget.reservation())),
             now: 0,
             refused: false,
         })
@@ -113,7 +126,8 @@ impl Target<'_> {
     fn needs(&self) -> Option<Vec<bool>> {
         let finds = matches!(self.write.kind, WriteKind::Delete) && self.written.is_none();
         finds.then(|| {
-            let mut needs = vec![false; self.table.rows.columns.len()];
+            let width = self.table.rows.columns.len() + self.write.beside.len();
+            let mut needs = vec![false; width];
             let indexed = self.table.indexes.iter().flat_map(|i| &i.columns);
             for c in self.table.rows.primary_key.iter().chain(indexed) {
                 needs[*c] = true;
@@ -124,15 +138,17 @@ impl Target<'_> {
 
     /// Adds the operations of `row`, the one at `at` in its batch, to `list`; true if it fails
     /// after them.
-    pub(crate) fn add(&self, list: &mut List, at: usize, row: &mut Vec<Datum>) -> bool {
+    pub(crate) fn add(&mut self, list: &mut List, at: usize, row: &mut Vec<Datum>) -> bool {
         let from = list.ops.len();
+        let beside = self.beside(row);
+        let mut seen = None;
         let added = match &self.write.kind {
             WriteKind::Insert => {
                 let broken = self.broken(row);
                 if self.table.has_row_id() {
                     self.put_row_id(row);
                 }
-                self.insert(list, row, broken)
+                self.insert(list, row, broken).map(|()| false)
             }
             WriteKind::Update(columns) => {
                 let broken = self.broken(row);
@@ -141,19 +157,36 @@ impl Target<'_> {
                 let checked = self.check(&new, &broken);
                 checked
                     .and_then(|()| self.key(&old, &mut list.key))
-                    .and_then(|()| {
+                    .and_then(|()| self.find(&list.key, &mut seen))
+                    .and_then(|again| {
+                        if again {
+                            return Ok(true);
+                        }
                         let mode = self.mode(&old, &new);
                         list.ops.push(RowOp::Lock(&list.key, mode));
-                        self.update(list, (&old, &new), mode)
+                        self.update(list, (&old, &new), mode)?;
+                        *row = new;
+                        Ok(false)
                     })
             }
-            WriteKind::Delete => self.key(row, &mut list.key).and_then(|()| {
-                list.ops.push(RowOp::Lock(&list.key, LockMode::Update));
-                self.delete(list, row)
-            }),
+            WriteKind::Delete => { self.key(row, &mut list.key) }
+                .and_then(|()| self.find(&list.key, &mut seen))
+                .and_then(|again| {
+                    if again {
+                        return Ok(true);
+                    }
+                    list.ops.push(RowOp::Lock(&list.key, LockMode::Update));
+                    self.delete(list, row)?;
+                    Ok(false)
+                }),
         };
-        let (kept, failure) = match added {
-            Ok(()) => (self.written.is_some().then(|| list.value.clone()), None),
+        let kept = match added {
+            Ok(true) => return false,
+            Ok(false) => self.kept(list, std::mem::take(row), beside),
+            Err(e) => Err(e),
+        };
+        let (kept, failure) = match kept {
+            Ok(kept) => (kept, None),
             Err(e) => (None, Some(e)),
         };
         let failed = failure.is_some();
@@ -162,8 +195,30 @@ impl Target<'_> {
             ops: from..list.ops.len(),
             failure,
             kept,
+            seen,
         });
         failed
+    }
+
+    /// Notes that a joined write found the row under `key`, and where in `at`; whether it had
+    /// before.
+    fn find(&mut self, key: &[u8], at: &mut Option<u32>) -> Result<bool> {
+        let Some(seen) = &mut self.seen else {
+            return Ok(false);
+        };
+        *at = seen.take(key)?;
+        Ok(at.is_none())
+    }
+
+    /// The row found at `place` was not written, nor were those behind it in the list, `rest`,
+    /// asked for.
+    fn not_written(&mut self, place: Option<u32>, rest: impl Iterator<Item = Row>) -> bool {
+        let (Some(seen), Some(place)) = (&mut self.seen, place) else {
+            return false;
+        };
+        seen.give_back(place);
+        rest.filter_map(|r| r.seen).for_each(|p| seen.give_back(p));
+        true
     }
 
     /// Takes off `row`, one of the source's, the `CHECK` that it breaks.
@@ -172,51 +227,21 @@ impl Target<'_> {
         last.unwrap_or(Datum::Null)
     }
 
-    /// Inserts `row`, which has its row id.
-    fn insert(&self, list: &mut List, row: &[Datum], broken: Datum) -> Result<()> {
-        self.check(row, &broken)?;
-        self.value(row, &mut list.value)?;
-        self.key(row, &mut list.to)?;
-        list.ops.push(RowOp::Insert(&list.to, &list.value));
-        self.index(list, None, Some(row))
+    /// Runs `list`, whose rows are of `source` and are not joined, and empties it; returns how many
+    /// rows it wrote.
+    pub(crate) async fn run(&mut self, list: &mut List, source: Source<'_>) -> Result<u64> {
+        Ok(self.run_some(list, source).await?.0)
     }
 
-    /// Makes `old`, locked in `mode` under `list.key`, `new`.
-    fn update(
-        &self,
+    /// Runs `list`, whose rows are of `source`, and empties it; returns how many rows it wrote. If a
+    /// joined row was not written, for it does not match any more, another match of it may be, which
+    /// the list left out: it stops there, and returns the row to go on with.
+    async fn run_some(
+        &mut self,
         list: &mut List,
-        (old, new): (&[Datum], &[Datum]),
-        mode: LockMode,
-    ) -> Result<()> {
-        self.value(new, &mut list.value)?;
-        self.key(new, &mut list.to)?;
-        let (key, to) = (&list.key[..], &list.to[..]);
-        if to == key {
-            list.ops.push(RowOp::Put(key, &list.value));
-            if mode == LockMode::Update {
-                list.ops.push(RowOp::Moved(key, key));
-            }
-        } else {
-            list.ops.push(RowOp::Insert(to, &list.value));
-            list.ops.push(RowOp::Delete(key));
-            list.ops.push(RowOp::Moved(key, to));
-        }
-        self.index(list, Some(old), Some(new))
-    }
-
-    /// Deletes `row`, locked under `list.key`.
-    fn delete(&self, list: &mut List, row: &[Datum]) -> Result<()> {
-        list.ops.push(RowOp::Delete(&list.key));
-        self.index(list, Some(row), None)?;
-        if self.written.is_some() {
-            self.value(row, &mut list.value)?;
-        }
-        Ok(())
-    }
-
-    /// Runs `list`, whose rows are of `source`, and empties it; returns how many rows it wrote.
-    pub(crate) async fn run(&mut self, list: &mut List, mut source: Source<'_>) -> Result<u64> {
-        let (mut from, mut count) = (0, 0);
+        mut source: Source<'_>,
+    ) -> Result<(u64, Option<usize>)> {
+        let (mut from, mut count, mut next) = (0, 0, None);
         let List { ops, rows, .. } = &mut *list;
         let mut rows = rows.drain(..).peekable();
         loop {
@@ -240,15 +265,19 @@ impl Target<'_> {
                 Alone::Done => done + 1,
                 Alone::Row(written) => {
                     count += u64::from(written);
-                    let end = row.ops.end;
+                    let (end, at, seen) = (row.ops.end, row.at, row.seen);
                     rows.next();
+                    if !written && self.not_written(seen, &mut rows) {
+                        next = Some(at + 1);
+                        break;
+                    }
                     end
                 }
             };
         }
         drop(rows);
         list.clear();
-        Ok(count)
+        Ok((count, next))
     }
 
     /// Runs `ops` from `from` on as far as they go at once ([`pscale_store::Txn::run_rows`]), which
@@ -261,142 +290,6 @@ impl Target<'_> {
         let ran = self.at.run_rows(self.st.view, ops, from);
         let ran = async { Ok::<_, Failure>(ran.await) };
         self.st.stop.unless(pin!(ran)).await
-    }
-
-    /// Asks for `op` alone, one of those of `row`, a row of the source.
-    async fn alone(
-        &mut self,
-        op: RowOp<'_>,
-        mut row: Vec<Datum>,
-        source: &mut Source<'_>,
-    ) -> Result<Alone> {
-        match (op, &self.write.kind) {
-            (RowOp::Lock(key, mode), kind) => match self.lock(key, mode).await? {
-                Current::Same => Ok(Alone::Done),
-                Current::Deleted | Current::SelfModified => Ok(Alone::Row(false)),
-                Current::Changed(now) => {
-                    let Some(row) = self.recheck(&now, source).await? else {
-                        return Ok(Alone::Row(false));
-                    };
-                    self.changed(&now, mode, row, kind).await?;
-                    Ok(Alone::Row(true))
-                }
-            },
-            (RowOp::Insert(key, value), kind) => {
-                if self.claim(key, value).await? {
-                    return Ok(Alone::Done);
-                }
-                // It broke none, or it would not have come to be inserted.
-                self.broken(&mut row);
-                if self.table.has_row_id() && is_row(key) {
-                    self.with_next_id(row).await?;
-                    return Ok(Alone::Row(true));
-                }
-                let row = match kind {
-                    WriteKind::Update(columns) => {
-                        split(row, self.table.rows.columns.len(), columns).1
-                    }
-                    _ => row,
-                };
-                Err(self.key_taken(key, &row))
-            }
-            (RowOp::Object(key, mode), _) => {
-                let locked = self.at.lock_object(key, mode);
-                self.st.stop.unless(pin!(locked)).await?;
-                Ok(Alone::Done)
-            }
-            (op, _) => unreachable!("{op:?} neither waits nor has two answers"),
-        }
-    }
-
-    /// Writes a row that changed since the statement's view: `row` is the source's for what it is
-    /// `now`, under that key, locked in `mode`.
-    async fn changed(
-        &mut self,
-        now: &[u8],
-        mode: LockMode,
-        mut row: Vec<Datum>,
-        kind: &WriteKind,
-    ) -> Result<()> {
-        let broken = self.broken(&mut row);
-        let mut list = List::default();
-        list.key.extend_from_slice(now);
-        let (row, added) = match kind {
-            WriteKind::Update(columns) => {
-                let (old, new) = split(row, self.table.rows.columns.len(), columns);
-                let needs = self.mode(&old, &new);
-                if mode != LockMode::Update && needs == LockMode::Update {
-                    list.ops.push(RowOp::Object(now, LockMode::Update));
-                }
-                let added = { self.check(&new, &broken) }
-                    .and_then(|()| self.update(&mut list, (&old, &new), needs));
-                (new, added)
-            }
-            _ => {
-                let added = self.delete(&mut list, &row);
-                (row, added)
-            }
-        };
-        self.run_one(&list, 0, &row).await?;
-        added?;
-        self.keep(self.written.is_some().then_some(list.value))
-    }
-
-    /// Inserts `row` under a row id that no row has: an id from before a restart with the clock
-    /// set back is passed over.
-    async fn with_next_id(&mut self, mut row: Vec<Datum>) -> Result<()> {
-        let mut list = List::default();
-        loop {
-            list.clear();
-            self.put_row_id(&mut row);
-            let added = self.insert(&mut list, &row, Datum::Null);
-            if list.ops.is_empty() || self.claim(&list.to, &list.value).await? {
-                self.run_one(&list, 1, &row).await?;
-                added?;
-                return self.keep(self.written.is_some().then_some(list.value));
-            }
-        }
-    }
-
-    /// Runs `list`, which is of one row, from the operation at `from` on; `row` is what it writes.
-    async fn run_one(&self, list: &List, mut from: usize, row: &[Datum]) -> Result<()> {
-        loop {
-            let (done, r) = self.ask(&list.ops, from).await?;
-            r.map_err(|e| failed(&list.ops, done, e))?;
-            if done >= list.ops.len() {
-                return Ok(());
-            }
-            match list.ops.get(done) {
-                RowOp::Insert(key, value) => {
-                    if !self.claim(key, value).await? {
-                        return Err(self.key_taken(key, row));
-                    }
-                }
-                RowOp::Object(key, mode) => {
-                    let locked = self.at.lock_object(key, mode);
-                    self.st.stop.unless(pin!(locked)).await?;
-                }
-                op => unreachable!("{op:?} is not of a locked row"),
-            }
-            from = done + 1;
-        }
-    }
-
-    /// Inserts under a key that one row may have; false if another has it.
-    async fn claim(&self, key: &[u8], value: &[u8]) -> Result<bool> {
-        let insert = async {
-            let r = self.at.insert_unique(key, value).await;
-            r.map_err(Failure::from)
-        };
-        Ok(self.st.stop.unless(pin!(insert)).await? == Insert::Inserted)
-    }
-
-    async fn lock(&self, key: &[u8], mode: LockMode) -> Result<Current> {
-        let lock = async {
-            let r = self.at.lock_current(self.st.view, key, mode).await;
-            r.map_err(concurrent_update)
-        };
-        self.st.stop.unless(pin!(lock)).await
     }
 
     /// `HeapDetermineColumnsInfo`: a row lock that lets others refer to the row suffices unless a

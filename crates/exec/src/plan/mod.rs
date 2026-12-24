@@ -6,9 +6,11 @@
 //! for semi and anti joins), and its key and residual expressions refer to
 //! that concatenation.
 
+mod joined;
 mod schema;
 mod test;
 
+pub use joined::Joined;
 pub use test::range_tests;
 
 use crate::expr::{AggExpr, Expr, Frame, WindowFunc};
@@ -400,7 +402,7 @@ pub enum PhysicalPlan {
         /// An `int4` over the row as inserted: which `CHECK` it is the first to break, or null.
         check: Option<Expr>,
     },
-    /// `UPDATE`: the source yields whole rows of the table, as read.
+    /// `UPDATE`: the source yields whole rows of the table, as read, and then `joined`'s columns.
     Update {
         /// The table.
         table: TableRef,
@@ -408,19 +410,23 @@ pub enum PhysicalPlan {
         assignments: Vec<(usize, Expr)>,
         /// The rows to change.
         source: Box<PhysicalPlan>,
-        /// `RETURNING`, over the table's columns as updated.
+        /// `RETURNING`, over the table's columns as updated and `joined`'s.
         returning: Vec<(Expr, String)>,
         /// As for an `INSERT`, over the row as updated.
         check: Option<Expr>,
+        /// With `FROM`.
+        joined: Option<Box<Joined>>,
     },
-    /// `DELETE`: the source yields whole rows of the table, as read.
+    /// `DELETE`: the source yields whole rows of the table, as read, and then `joined`'s columns.
     Delete {
         /// The table.
         table: TableRef,
         /// The rows to delete.
         source: Box<PhysicalPlan>,
-        /// `RETURNING`, over the table's columns as deleted.
+        /// `RETURNING`, over the table's columns as deleted and `joined`'s.
         returning: Vec<(Expr, String)>,
+        /// With `USING`.
+        joined: Option<Box<Joined>>,
     },
 }
 

@@ -1801,3 +1801,17 @@ select pg_catalog.row_number() over (), pg_catalog.sum(a) over () from t
 select count(*) over (order by h range 5 preceding), count(*) over (order by e range 5 preceding), count(*) over (order by d range '5' preceding) from t
 --# describe
 select row_number() over (order by $1) from t
+--# describe
+update t set b = u.x::text from u where t.a = u.x returning *
+--# describe
+update t set b = u.x::text from u where t.a = u.x returning t.*
+--# describe
+update t set b = $1 from u where t.a = u.x and u.y = $2 returning u.y, $3::int
+--# describe
+update t q set b = 'x' from u, u v where q.a = u.x returning q.a, u.x, v.x as other, u.y || q.b
+--# describe
+delete from t using u where t.a = u.x returning *
+--# describe
+delete from t using u, (values (1, 'x')) v(n, m) where t.a = u.x returning v.*, u.y
+--# describe
+delete from t using u where t.a = $1 and u.x = $2

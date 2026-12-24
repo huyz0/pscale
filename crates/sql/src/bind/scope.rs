@@ -55,6 +55,8 @@ pub(crate) struct Scope {
     /// FROM items bound so far but not yet visible, for errorMissingRTE's search.
     /// Each with whether a LATERAL could reach it (`p_lateral_only && p_lateral_ok`).
     pub hidden: Vec<(Item, bool)>,
+    /// The table that an `UPDATE` or a `DELETE` writes, while its other tables are bound.
+    pub target: Vec<Item>,
     /// Items a LATERAL reference may not reach: the left side of a RIGHT or FULL join
     /// (check_lateral_ref_ok), and, with `true`, the target of an `UPDATE` or `DELETE`.
     pub blocked: Vec<(Item, bool)>,
