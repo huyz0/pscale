@@ -15,7 +15,7 @@ use pscale_sql::cache::{Cached, PlanCache};
 use pscale_sql::plan::Program;
 use pscale_sql::plan::program::{Write, WriteKind};
 use pscale_sql::{Catalog, SqlError};
-use pscale_store::{Pin, Txn, blocking};
+use pscale_store::{Pin, Txn};
 use pscale_syscat::Directory;
 use pscale_txn::{LockMode, View};
 use pscale_wire::{Format, Output};
@@ -25,6 +25,7 @@ use crate::dml;
 use crate::error::{Failure, Result, fail};
 use crate::guc::{Look, follow};
 use crate::pace::Pace;
+use crate::planning::planning;
 use crate::portal::Plan;
 use crate::rows::{Sender, fields};
 use crate::search::Keeper;
@@ -114,16 +115,6 @@ impl Statement {
             covered: self.covered,
         };
         Ok(Run::new(Arc::clone(query), settings, Arc::new(source))?)
-    }
-}
-
-/// Parses or plans `text`; one so long that it takes a while moves the other sessions' tasks off
-/// the thread first.
-pub(crate) fn planning<T>(text: &str, f: impl FnOnce() -> T) -> T {
-    if text.len() > 16 << 10 {
-        blocking(f)
-    } else {
-        f()
     }
 }
 
@@ -417,10 +408,15 @@ impl Session {
                 (w.returning.clone(), tag, written)
             }
         };
-        let mut run = query
-            .as_ref()
-            .map(|q| st.run(q, rows.unwrap_or_else(|| Written::new(&st))))
-            .transpose()?;
+        let mut run = match (&query, rows) {
+            (Some(q), Some((rows, mut source))) => {
+                let mut run = st.run(q, rows)?;
+                run.swap_values(&mut source);
+                Some(run)
+            }
+            (Some(q), None) => Some(st.run(q, Written::new(&st))?),
+            (None, _) => None,
+        };
         if let Some(run) = &mut run {
             run.start()?;
         }
@@ -483,7 +479,7 @@ async fn write(
     w: &Write,
     catalog: &Snapshot,
     list: &mut dml::List,
-) -> Result<(u64, Option<Written>)> {
+) -> Result<(u64, Option<(Written, Run)>)> {
     dml::write(st, w, table_of(catalog, w.table.id)?, list).await
 }
 

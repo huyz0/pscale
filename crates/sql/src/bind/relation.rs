@@ -58,11 +58,16 @@ impl Binder<'_> {
             } else {
                 format!("{schema}.{name}")
             };
-            self.err_at(
-                SqlState::UNDEFINED_TABLE,
-                format!("relation \"{shown}\" does not exist"),
-                location,
-            )
+            let message = format!("relation \"{shown}\" does not exist");
+            let e = self.err_at(SqlState::UNDEFINED_TABLE, message, location);
+            match schema.is_empty() && self.is_later(name) {
+                true => e
+                    .with_detail(format!(
+                        "There is a WITH item named \"{name}\", but it cannot be referenced from this part of the query."
+                    ))
+                    .with_hint("Use WITH RECURSIVE, or re-order the WITH items to remove forward references."),
+                false => e,
+            }
         })
     }
 

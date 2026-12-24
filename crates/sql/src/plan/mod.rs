@@ -7,6 +7,7 @@ mod finish;
 mod functions_tests;
 pub(crate) mod generic;
 mod hashkeys;
+mod inits;
 mod interval;
 mod joinorder;
 mod keyed;
@@ -49,6 +50,8 @@ use crate::bind::{Bound, OutputColumn, Statement};
 use crate::error::{SqlError, SqlResult};
 use crate::ir::{ColId, Expr, Rel};
 pub(crate) use sizes::{Sizes, tables};
+
+use inits::Init;
 
 pub use build::table_ref;
 pub use generic::{Generic, plan_generic};
@@ -173,7 +176,6 @@ fn over(e: Option<&Expr>, row: &[ColId]) -> SqlResult<Option<X>> {
     e.map(|e| low.expr(e)).transpose()
 }
 
-/// The statement's relations rewritten: subquery tests into semi and anti joins.
 /// A relation rewritten for planning: subquery tests into semi and anti joins, filters pushed
 /// down, inner joins reordered.
 fn prepare(rel: Rel, (sizes, settings): (&Sizes, &PlanSettings)) -> SqlResult<Rel> {
@@ -182,54 +184,14 @@ fn prepare(rel: Rel, (sizes, settings): (&Sizes, &PlanSettings)) -> SqlResult<Re
     Ok(joinorder::order(rel, settings.join_order.as_deref()))
 }
 
-fn rewrite(stmt: Statement, by: (&Sizes, &PlanSettings)) -> SqlResult<Statement> {
-    Ok(match stmt {
-        Statement::Select { rel, output } => Statement::Select {
-            rel: prepare(rel, by)?,
-            output,
-        },
-        Statement::Insert {
-            table,
-            source,
-            returning,
-            row,
-            check,
-        } => Statement::Insert {
-            table,
-            source: prepare(source, by)?,
-            returning,
-            row,
-            check,
-        },
-        Statement::Update {
-            table,
-            source,
-            cols,
-            assignments,
-            returning,
-            row,
-            check,
-        } => Statement::Update {
-            table,
-            source: prepare(source, by)?,
-            cols,
-            assignments,
-            returning,
-            row,
-            check,
-        },
-        Statement::Delete {
-            table,
-            source,
-            cols,
-            returning,
-        } => Statement::Delete {
-            table,
-            source: prepare(source, by)?,
-            cols,
-            returning,
-        },
-    })
+/// What the statement reads its rows from.
+fn source(stmt: &mut Statement) -> &mut Rel {
+    match stmt {
+        Statement::Select { rel: source, .. }
+        | Statement::Insert { source, .. }
+        | Statement::Update { source, .. }
+        | Statement::Delete { source, .. } => source,
+    }
 }
 
 /// The planner's `enable_*` settings. As in Postgres, turning a path off makes it a last
@@ -272,7 +234,7 @@ pub fn plan_with(bound: &Bound, settings: &PlanSettings) -> SqlResult<Query> {
 }
 
 /// The columns read above calls that give rows, or in no such call.
-fn beside_sets(stmt: &Statement, inits: &[Rel]) -> std::collections::BTreeSet<ColId> {
+fn beside_sets(stmt: &Statement, inits: &mut [Init]) -> std::collections::BTreeSet<ColId> {
     let mut out = std::collections::BTreeSet::new();
     let source = match stmt {
         Statement::Select { rel, output } => {
@@ -288,9 +250,11 @@ fn beside_sets(stmt: &Statement, inits: &[Rel]) -> std::collections::BTreeSet<Co
             source
         }
     };
-    for r in inits.iter().chain([source]) {
-        prune::beside_sets(r, &mut out);
-        out.extend(r.output().first().map(|(id, _)| *id));
+    prune::beside_sets(source, &mut out);
+    out.extend(source.output().first().map(|(id, _)| *id));
+    for i in inits {
+        out.extend(i.output());
+        i.rels_mut().for_each(|r| prune::beside_sets(r, &mut out));
     }
     out
 }
@@ -301,31 +265,17 @@ pub(crate) fn plan_statement(
     next_col: ColId,
     by: (&Sizes, &PlanSettings),
 ) -> SqlResult<Query> {
-    let mut inits = Vec::new();
-    subquery::hoist(
-        &mut stmt,
-        &mut subquery::Inits {
-            rels: &mut inits,
-            next_col,
-        },
-    );
-    stmt = rewrite(stmt, by)?;
-    for r in &mut inits {
-        let taken = std::mem::replace(r, crate::bind::one_row());
-        *r = prepare(taken, by)?;
-    }
+    let mut inits = subquery::Inits::new(next_col);
+    subquery::hoist(&mut stmt, &mut inits);
+    let mut inits = inits.all;
+    inits::prepare_all(&mut inits, source(&mut stmt), by)?;
     let mut b = build::Builder {
         needed: prune::needed(&mut stmt, &mut inits),
-        beside_sets: beside_sets(&stmt, &inits),
+        beside_sets: beside_sets(&stmt, &mut inits),
         ..build::Builder::default()
     };
-    for r in &inits {
-        let built = b.rel(r)?;
-        let first = r.output().first().map(|(id, _)| *id);
-        let plan = reorder(built, &first.into_iter().collect::<Vec<_>>())?;
-        b.init
-            .push(pscale_exec::plan::InitValue::Subquery(Box::new(plan)));
-    }
+    let init = inits.iter().map(|i| b.init(i));
+    let mut init = init.collect::<SqlResult<Vec<_>>>()?;
     let root = match stmt {
         Statement::Select { rel, output } => {
             let built = b.rel(&rel)?;
@@ -405,19 +355,17 @@ pub(crate) fn plan_statement(
             }
         }
     };
+    let ways = (b.indexes, b.near);
     let mut root = root;
-    let (ways, mut init) = ((b.indexes, b.near), b.init);
     let folding = pscale_exec::expr::Folding::default();
-    for v in &mut init {
-        if let pscale_exec::plan::InitValue::Subquery(p) = v {
-            finish::finish(p, &folding)?;
-            let empty = P::Values {
-                schema: Vec::new(),
-                rows: Vec::new(),
-            };
-            **p = paths::choose(std::mem::replace(p, empty), &ways, by.1);
-            quals::order_quals(p);
-        }
+    for p in init.iter_mut().flat_map(|v| v.plans_mut()) {
+        finish::finish(p, &folding)?;
+        let empty = P::Values {
+            schema: Vec::new(),
+            rows: Vec::new(),
+        };
+        *p = paths::choose(std::mem::replace(p, empty), &ways, by.1);
+        quals::order_quals(p);
     }
     finish::finish(&mut root, &folding)?;
     let mut root = paths::choose(root, &ways, by.1);

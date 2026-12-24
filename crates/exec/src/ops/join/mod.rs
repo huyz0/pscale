@@ -55,6 +55,10 @@ pub struct Join {
     residual: Option<Expr>,
     schema: Arc<Schema>,
     hash_mask: u64,
+    /// In a step of a recursion, whether the right side is the same in each.
+    repeats: Option<bool>,
+    /// The right side after it was read, if the next step has to read it.
+    kept: Option<BoxedOp>,
     /// Who helps with a large right side.
     shared: Option<Arc<Shared>>,
     /// Shared with the copies that others run.
@@ -143,6 +147,8 @@ impl Join {
             residual,
             schema,
             hash_mask: u64::MAX,
+            repeats: None,
+            kept: None,
             shared: None,
             build,
             budget: budget.clone(),
@@ -332,8 +338,8 @@ impl Operator for Join {
                 }
                 let mut over = false;
                 if let Some(mut right) = self.right.take() {
-                    self.ask_right(&mut right, cx)?;
-                    self.build(right, cx)?;
+                    let all = self.ask_right(&mut right, cx)?;
+                    self.build(right, all, cx)?;
                     over = self.ask_left(cx)?;
                 }
                 // ExecHashJoin's shortcut; ExecNestLoop reads every outer row.
@@ -410,6 +416,20 @@ impl Operator for Join {
 
     fn finds(&self, columns: &[Option<usize>]) -> bool {
         self.left.finds(&self.of_left(columns))
+    }
+
+    fn again(&mut self) -> bool {
+        self.probing = false;
+        self.gave = false;
+        self.pkeys.clear();
+        (self.pending, self.held, self.ahead) = (None, None, None);
+        if let Some(mut right) = self.kept.take() {
+            if !right.again() {
+                return false;
+            }
+            self.right = Some(right);
+        }
+        self.left.again()
     }
 
     fn only(&mut self, keys: &Wanted) -> Result<()> {

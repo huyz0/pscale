@@ -12,7 +12,7 @@ mod agg;
 mod rel;
 mod written;
 pub use agg::AggCall;
-pub use rel::{JoinKind, Rel, SetCall, SortKey};
+pub use rel::{Common, JoinKind, Rel, SetCall, SortKey};
 pub use written::Form;
 
 /// A column's id, unique within one statement. Expressions name columns by id, so rewrites

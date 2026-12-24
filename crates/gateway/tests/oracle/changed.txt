@@ -1,0 +1,28 @@
+# Rows that another transaction changes while a write waits for them: what the statement computes
+# once is the same for them too.
+create table t (id int primary key, n int)
+insert into t select g, 0 from generate_series(1, 6) g
+begin
+update t set n = 1 where id in (2, 5)
+@B & with x as (select (random() * 1e9)::int + 10 as r) update t set n = (select r from x) + 0 * n returning id, n = (select r from x) as same, n > 5 as changed
+commit
+@B ?
+select count(distinct n), min(n) > 5 as changed from t
+begin
+update t set n = 2 where id in (1, 6)
+@B & update t set n = (select (random() * 1e9)::int + 10) + 0 * n
+commit
+@B ?
+select count(distinct n), min(n) > 5 as changed from t
+begin
+update t set n = 3 where id in (3, 4)
+@B & with x as materialized (select g as id, g * 10 as v from generate_series(1, 5) g) update t set n = (select max(v) from x) + t.id where id in (select id from x) and n <> 0 returning n - id as v
+commit
+@B ?
+begin
+update t set n = -1 where id in (1, 4, 6)
+@B & with x as materialized (select g as id from generate_series(1, 4) g) delete from t where id in (select id from x) and n <> 0 returning (select count(*) from x)
+commit
+@B ?
+select id, n from t order by id
+drop table t

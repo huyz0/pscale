@@ -172,6 +172,11 @@ impl Operator for ValuesOp {
         self.at = end;
         Ok(true)
     }
+
+    fn again(&mut self) -> bool {
+        self.at = 0;
+        true
+    }
 }
 
 /// Moves the columns at `picks` from `from` into `out` (swapping buffers,
@@ -283,6 +288,11 @@ impl Operator for Filter {
         let s = std::mem::take(&mut self.sel);
         self.sel = out.sel.replace(s).unwrap_or_default();
         Ok(true)
+    }
+
+    fn again(&mut self) -> bool {
+        (self.open, self.pending) = (None, None);
+        self.input.again()
     }
 
     fn expect(&mut self, rows: usize) {

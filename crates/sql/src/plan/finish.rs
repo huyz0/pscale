@@ -105,6 +105,7 @@ fn holds_param(p: &P) -> bool {
 
 fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
     match p {
+        P::Common { .. } => Ok(()),
         P::Values { rows, .. } => rows
             .iter_mut()
             .flatten()

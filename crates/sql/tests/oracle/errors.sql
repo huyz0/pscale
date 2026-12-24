@@ -1113,3 +1113,151 @@ select a from t union select max(x), 1 from u
 select a from t union select x into nope from u
 --# error
 select * from (select a into nope from t union select x from u) s
+--# describe
+with x as (select 1), x as (select 2) select * from x
+--# describe
+with recursive x as (select 1), y as (select 1), x as (select 2) select * from x
+--# describe
+with x(a, b) as (select 1) select * from x
+--# describe
+with recursive x(a, b) as (select 1 union all select a from x) select * from x
+--# describe
+with x as (select * from y), y as (select 1) select * from x
+--# describe
+with x as (select * from x) select * from x
+--# describe
+with x as (select 1) select * from public.x
+--# describe
+with x as (select 1 as a) select b from x
+--# describe
+with x as (select 1 as a) select x.b from x
+--# describe
+with x as (select 1 as a) select t.a from x
+--# describe
+with x(a) as (select 1) select * from x as z(b, c)
+--# describe
+with x as (select 1 as a) select * from x, x
+--# describe
+with x as (select a from nope) select 1
+--# describe
+with x as (select nope from t) select 1
+--# describe
+with x as (select 1 as a) insert into x values (1)
+--# describe
+with x as (select 1 as a) delete from x
+--# describe
+with x as (select 1 as a) update x set a = 2
+--# describe
+with x as (select t.a) select * from t, x
+--# describe
+with recursive x(n) as (select n from x) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select n from x union all select n from x) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select a.n from x a, x b) select * from x
+--# describe
+with recursive x(n) as (select n from x union all select 1) select * from x
+--# describe
+with recursive x(n) as (select 1 intersect select n + 1 from x) select * from x
+--# describe
+with recursive x(n) as (select 1 intersect all select n + 1 from x) select * from x
+--# describe
+with recursive x(n) as (select 1 except select n + 1 from x) select * from x
+--# describe
+with recursive x(n) as (select 1 except all select n + 1 from x) select * from x
+--# describe
+with recursive x(n) as (select 1 union all (select n from x except select 1)) select * from x
+--# describe
+with recursive x(n) as (select 1 union all (select 1 except select n from x)) select * from x
+--# describe
+with recursive x(n) as (select 1 union all (select n from x intersect all select 1)) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select 1 from t left join x on true) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select 1 from x right join t on true) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select 1 from x full join t on x.n = t.a) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select 1 where exists (select 1 from x)) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select (select n from x)) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select 1 from t where a in (select n from x)) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select n + 1 from x order by 1) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select n + 1 from x limit 10) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select n + 1 from x offset 1) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select n + 1 from x for update) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select sum(n) from x) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select count(*) from x) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select n + 1.5 from x) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select n || 'a' from x) select * from x
+--# describe
+with recursive x(n) as (select 'a' union all select n || 'a' from x) select 1 / 0
+--# describe
+with recursive x(n) as (select 'a'::varchar(5) union all select n || 'a' from x) select * from x
+--# describe
+with recursive x(n) as (select 1::numeric(5, 2) union all select n + 1 from x) select * from x
+--# describe
+with recursive x(n) as (select null union all select n + 1 from x) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select n, 2 from x) select * from x
+--# describe
+with recursive x(n) as (select 1, 2 union all select n from x) select * from x
+--# describe
+with recursive x as (select 1 from y), y as (select 1 from x) select * from x
+--# describe
+with recursive x as (select 1 from y), y as (select 1 from z), z as (select 1 from x) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select n + 1 from x having true) select * from x limit 1
+--# describe
+with recursive x(n) as (with y as (select n from x) select 1 union all select n from y) select * from x
+--# describe
+with recursive x(j) as (select '1'::json union select j from x) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select n + 1 from x where m < 3) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select n + 1 from x where sum(n) > 3) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select z.n from x) select * from x
+--# describe
+with recursive x(n) as (select 1 union all select y.n from x y where x.n = 1) select * from x
+--# describe
+with recursive x as (select 1 union all select 1 from (select * from x) s, (select * from x) r) select * from x
+--# describe
+with recursive x as (select 1 union all select 1 from x join (select 1 from x) s on true) select * from x
+--# describe
+with x as (select 1 into y) select * from x
+--# describe
+with recursive x as (select 1 into y union all select 1 from x) select * from x
+--# describe
+select * from (with x as (select 1 as a) select a from x) s where x.a = 1
+--# describe
+select (with x as (select 1 as a, 2 as b) select * from x)
+--# describe
+select x.a from t, (with x as (select 1 as a) select a from x) s
+--# describe
+with x as (select 1 as a) select 1 union select a, a from x
+--# describe
+with x as (select 1 as a) select 1 union select 'z' from x
+--# describe
+with x as (select 1/0 as a) select a from x
+--# describe
+with x as materialized (select 1/0 as a) select a from x
+--# describe
+with x as (select 1/0 as a) select 1 from x, x y
+--# describe
+with x as (select a from t for update) select * from x
+--# describe
+with x as (values (1, 2), (3)) select * from x
+--# describe
+with x as (select 1 as a) select x.xmin from x
+--# describe
+select s.ctid from (select a from t) s

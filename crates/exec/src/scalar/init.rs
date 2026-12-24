@@ -4,7 +4,8 @@
 
 use std::fmt;
 
-use crate::error::Result;
+use crate::batch::Batch;
+use crate::error::{ExecError, Result, SqlState};
 use crate::types::Datum;
 
 /// Init values computed on their first read.
@@ -14,6 +15,16 @@ pub trait LazyValues {
     /// Whether init value `index` is already computed, so reading it
     /// cannot raise.
     fn ready(&self, index: usize) -> bool;
+    /// Batch `at` of the rows that init value `index` is, for a reader that has read those
+    /// before it; false after the last.
+    fn rows(&self, index: usize, _at: usize, _out: &mut Batch) -> Result<bool> {
+        Err(no_rows(index))
+    }
+}
+
+fn no_rows(index: usize) -> ExecError {
+    let what = format!("the rows of init value {index} cannot be read here");
+    ExecError::new(SqlState::InternalError, what)
 }
 
 /// Where an expression's [`InitRef`](crate::expr::Expr::InitRef) reads.
@@ -31,6 +42,14 @@ impl<'a> Init<'a> {
         match self {
             Init::Values(v) => Ok(v[index].clone()),
             Init::Lazy(l) => l.get(index),
+        }
+    }
+
+    /// See [`LazyValues::rows`].
+    pub(crate) fn rows(&self, index: usize, at: usize, out: &mut Batch) -> Result<bool> {
+        match self {
+            Init::Values(_) => Err(no_rows(index)),
+            Init::Lazy(l) => l.rows(index, at, out),
         }
     }
 
