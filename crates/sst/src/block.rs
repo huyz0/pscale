@@ -13,7 +13,7 @@ mod table;
 pub use build::BlockBuilder;
 pub use cursor::{BlockCursor, Key, Settled, Slack, prefetch_block};
 pub use find::Point;
-pub(crate) use find::Search;
+pub(crate) use find::{Hint, Search};
 use table::Table;
 pub use table::{fill, room};
 
@@ -105,10 +105,22 @@ impl<'a> Block<'a> {
         Ok(block)
     }
 
-    /// Asks for the entry a lookup of `key` is about to read, if the head table tells where it is.
+    /// Which entry a lookup of `key` begins with, if the block has a head table, and asks for the place
+    /// where that says where it lies.
     #[inline]
-    pub(crate) fn prefetch_entry(&self, key: &[u8]) {
-        if let Some(at) = self.table.as_ref().and_then(|t| t.position(key)) {
+    pub(crate) fn first(&self, key: &[u8]) -> Option<u32> {
+        let table = self.table.as_ref()?;
+        let first = table.first(key);
+        prefetch(table.positions().get(first).map(|p| &p[0]));
+        Some(first as u32)
+    }
+
+    /// Asks for entry `i`, which [`Block::first`] told of.
+    #[inline]
+    pub(crate) fn prefetch_entry(&self, i: u32) {
+        let at = self.table.as_ref();
+        if let Some(at) = at.and_then(|t| t.positions().get(i as usize)) {
+            let at = usize::from(u16::from_le_bytes(*at));
             // The value of a short row lies on the next line as a rule.
             prefetch(self.entries.get(at));
             prefetch(self.entries.get(at + 64));

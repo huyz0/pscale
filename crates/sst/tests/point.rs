@@ -51,6 +51,22 @@ proptest! {
         }
         // The same for the keys of each database together, in either order.
         let asked: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+        // A gap is of keys without any version here, and ends at the first entry.
+        let memo = Memo::new(Uncached(MemObject(bytes.clone())));
+        for run in asked.chunk_by(|a, b| a < b && a.get(..8) == b.get(..8)) {
+            for from in 0..run.len() {
+                let (run, any) = (&run[from..], |k: &&[u8]| rows.iter().any(|r| r.0 == *k));
+                let cold = sst.gap(&memo, run).unwrap();
+                pollster::block_on(sst.get_many(&memo, run, u64::MAX, &mut usize::MAX.clone(), &vec![true; run.len()])).unwrap();
+                let warm = sst.gap(&memo, run).unwrap();
+                let first = rows.iter().map(|r| &r.0[..]).filter(|k| *k >= run[0]).min();
+                let want = run.iter().take_while(|k| first.is_none_or(|f| **k < f)).count();
+                prop_assert!(!run[..want].iter().any(any));
+                prop_assert!(cold == 0 || cold == want);
+                prop_assert_eq!(warm, if tombs.is_empty() { want } else { warm });
+                prop_assert!(warm == 0 || warm == want);
+            }
+        }
         let turned: Vec<&[u8]> = asked.iter().rev().copied().collect();
         for some in [asked, turned].iter().flat_map(|a| a.chunk_by(|a, b| a.get(..8) == b.get(..8))) {
             for t in [0, 1, 7, 15, 20, 39, 40, u64::MAX] {
@@ -58,6 +74,7 @@ proptest! {
                 let mut full = usize::MAX;
                 let memo = Memo::new(Uncached(MemObject(bytes.clone())));
                 for (room, known) in [(usize::MAX, false), (700, false), (usize::MAX, true), (700, true)] {
+                    let known = &vec![known; some.len()][..];
                     let mut at = 0;
                     while at < some.len() {
                         // At hand is what was read before.

@@ -22,6 +22,8 @@ use crate::cursor::{READ_BLOCKS, SCAN_BYTES};
 use crate::manifest::Manifest;
 use crate::store::sst_key;
 
+mod apart;
+
 /// One file.
 pub(crate) struct File {
     /// Its place in the manifest's set.
@@ -37,6 +39,8 @@ pub(crate) struct Chain {
     pub(crate) files: Vec<File>,
     /// The newest version in any of them.
     max_ts: u64,
+    /// Whether to look for keys that it has not.
+    worth: apart::Worth,
 }
 
 impl Chain {
@@ -141,6 +145,7 @@ impl View {
         let groups = sorted_files(&ssts.iter().collect::<Vec<_>>(), &KeyRange::all()).into_iter();
         let mut chains: Vec<Chain> = groups
             .map(|group: Vec<usize>| Chain {
+                worth: apart::Worth::default(),
                 max_ts: group
                     .iter()
                     .map(|&i| ssts[i].meta.max_ts)
@@ -266,8 +271,8 @@ impl View {
     /// hold, so blocks that are not at hand are read together: it takes the rounds of one read, and
     /// no more requests than reads one by one.
     ///
-    /// If all keys are `known` to have a row, those that the newer files at hand say they have not are
-    /// in the oldest ones, whose filters need no look.
+    /// If all keys are `known` to have a row, one that only one chain may have is there, and no filter
+    /// needs a look: the others say they have not, or have nothing where it and its neighbours lie.
     pub async fn get_many(
         &self,
         keys: &[&[u8]],
@@ -275,19 +280,21 @@ impl View {
         known: bool,
     ) -> Result<Vec<Option<Found>>> {
         let at = self.read_ts(ts);
-        let last = self.chains.len().wrapping_sub(1);
+        let apart = self.apart(keys, known)?;
         let mut best: Vec<_> = keys.iter().map(|_| Lookup::Absent).collect();
         // How many keys are answered, and from which chain on each needs a read, if any.
         let mut end = keys.len();
         let mut cold = vec![usize::MAX; keys.len()];
         let mut room = LOOKUP_BYTES;
         for (n, c) in self.chains.iter().enumerate() {
-            let asked = c.asked(self, &keys[..end], &best, at, |i| cold[i] == usize::MAX);
+            let wanted = |i| cold[i] == usize::MAX && apart.may_have(n, i);
+            let asked = c.asked(self, &keys[..end], &best, at, wanted);
             for (f, which) in asked {
                 let some: Vec<&[u8]> = which.iter().map(|i| keys[*i as usize]).collect();
-                let got =
-                    self.sst(f)
-                        .at_hand(&f.object, &some, at, &mut room, known && n == last)?;
+                let sure = apart.sure(n, &which);
+                let got = self
+                    .sst(f)
+                    .at_hand(&f.object, &some, at, &mut room, &sure)?;
                 end = answered(end, &which, got.len());
                 for (i, l) in which.into_iter().zip(got) {
                     match l {
@@ -301,18 +308,22 @@ impl View {
             // No row waits for the others in the page it lies in.
             best = best.into_iter().map(Lookup::detached).collect();
             let asked = (self.chains.iter().enumerate()).flat_map(|(n, c)| {
-                let asked = c.asked(self, &keys[..end], &best, at, |i| cold[i] <= n);
+                let wanted = |i| cold[i] <= n && apart.may_have(n, i);
+                let asked = c.asked(self, &keys[..end], &best, at, wanted);
                 asked.into_iter().map(move |a| (a, n))
             });
             let asked: Vec<_> = asked.collect();
             let share = (SCAN_BYTES / asked.len().max(1)).min(LOOKUP_BYTES);
-            let cold = &cold;
+            let (cold, apart) = (&cold, &apart);
             let reads = asked.into_iter().map(|((f, which), n)| async move {
                 // Not for a key that a newer file, asked at the same time, may still have.
-                let known = known && n == last && which.iter().all(|i| cold[*i as usize] == last);
+                let mut sure = apart.sure(n, &which);
+                for (sure, i) in sure.iter_mut().zip(&which) {
+                    *sure &= cold[*i as usize] == n;
+                }
                 let some: Vec<&[u8]> = which.iter().map(|i| keys[*i as usize]).collect();
                 let (sst, mut room) = (self.sst(f), share);
-                let got = sst.get_many(&f.object, &some, at, &mut room, known).await?;
+                let got = sst.get_many(&f.object, &some, at, &mut room, &sure).await?;
                 let got: Vec<_> = got.into_iter().map(Lookup::detached).collect();
                 Ok((which, got))
             });

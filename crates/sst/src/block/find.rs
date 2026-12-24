@@ -29,6 +29,17 @@ pub enum Point<'a> {
     PastEnd,
 }
 
+/// What is known of where a lookup's entry lies in its block.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Hint {
+    /// Nothing.
+    None,
+    /// What [`Block::first`] said.
+    First(u32),
+    /// A finished search.
+    Search(Search),
+}
+
 /// How far a search of a block's restart points has come: the first at or after the entry looked
 /// for is one of `lo..=hi`.
 #[derive(Clone, Copy, Debug)]
@@ -42,8 +53,14 @@ impl<'a> Block<'a> {
     /// table if it has one that tells. Allocates nothing.
     #[inline]
     pub fn find(&self, key: &[u8], ts: u64) -> Result<Point<'a>> {
+        self.find_by(None, key, ts)
+    }
+
+    /// The same, given what [`Block::first`] said of the key.
+    #[inline]
+    fn find_by(&self, first: Option<u32>, key: &[u8], ts: u64) -> Result<Point<'a>> {
         if let Some(t) = &self.table
-            && let Some(found) = t.find(self.entries, key, ts)?
+            && let Some(found) = t.find(self.entries, first.map(|i| i as usize), key, ts)?
         {
             return Ok(found);
         }
@@ -102,10 +119,14 @@ impl<'a> Block<'a> {
         }
     }
 
-    /// [`Block::find`] from where a finished search ended.
+    /// [`Block::find`] with what `hint` tells.
     #[inline]
-    pub(crate) fn find_from(&self, s: Search, key: &[u8], ts: u64) -> Result<Point<'a>> {
-        self.walk(self.start_of(s), key, ts)
+    pub(crate) fn find_from(&self, hint: Hint, key: &[u8], ts: u64) -> Result<Point<'a>> {
+        match hint {
+            Hint::None => self.find(key, ts),
+            Hint::First(i) => self.find_by(Some(i), key, ts),
+            Hint::Search(s) => self.walk(self.start_of(s), key, ts),
+        }
     }
 
     /// [`Block::find`] without the table, from the entry at `start`. Rebuilds no key: an entry that shares more bytes with the one before it than that one
@@ -235,7 +256,9 @@ mod tests {
                         hi: block.restarts() as u32,
                     };
                     while block.halve(&mut s, &key, ts).unwrap() {}
-                    assert_eq!(block.find_from(s, &key, ts).unwrap(), want);
+                    assert_eq!(block.find_from(Hint::Search(s), &key, ts).unwrap(), want);
+                    let first = block.first(&key).map_or(Hint::None, Hint::First);
+                    assert_eq!(block.find_from(first, &key, ts).unwrap(), want);
                     asked += 1;
                 }
             }

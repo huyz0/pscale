@@ -26,3 +26,4 @@ catalog's key layout: the executor part runs it once the SQL part defines it.
 | [sizes](sizes/SPEC.md) | Table sizes from storage, for index scans and joins (OQ-76) | `pscale-sst`, `pscale-bucket`, `pscale-txn`, `pscale-store`, `pscale-exec`, `pscale-sql`, `pscale-gateway` |
 | [neighbours](neighbours/SPEC.md) | Index ranges of rows that lie side by side (OQ-77) | `pscale-gateway` |
 | [covered](covered/SPEC.md) | Queries answered from an index alone (OQ-81) | `pscale-catalog`, `pscale-exec`, `pscale-gateway` |
+| [apart](apart/SPEC.md) | Many rows by key from files that lie apart (OQ-80) | `pscale-sst`, `pscale-bucket` |
