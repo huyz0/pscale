@@ -268,6 +268,12 @@ impl Engine {
         }))
     }
 
+    /// Whether a commit that `view` does not see changed the row under `key`: from REPEATABLE READ on
+    /// [`Engine::lock_current`] then fails the transaction, unless that wrote the row itself since.
+    pub fn is_changed_since(&self, view: View, key: &[u8], mode: LockMode) -> bool {
+        self.changed_after(key, view.ts, mode).is_some()
+    }
+
     /// The first commit after `seen` that changed what a lock of `key` in `mode` is for: FOR KEY
     /// SHARE is for the row's keys only, which most updates leave alone.
     pub(super) fn changed_after(

@@ -47,6 +47,8 @@ part it runs, over any number of groups. Decision OQ-79 has the rule and its rea
   per second and refusals per commit are recorded beside Postgres's, against OQ-79's rate for a change. So is how long
   the update of one row takes that 8 clients read all the time while they write in two groups. A wait for an outcome that does not come ends after `participant_timeout`.
 - AC-68: mutation testing over the new code: every survivor is killed or explained in `VERIFIED.md`.
+- AC-69: at REPEATABLE READ and SERIALIZABLE too a prepared `UPDATE` or `DELETE` of one row by its key in another group takes one round trip (AC-58 of the spec for spread databases).
+  The transaction's snapshot is still taken before the table's lock is waited for, and a statement's own error comes before that of a row that changed, as in Postgres 17.
 
 ## Test plan
 
@@ -59,6 +61,7 @@ part it runs, over any number of groups. Decision OQ-79 has the rule and its rea
 | 65 | the simulator, planted faults first | cycles that need faults to show |
 | 66 | the isolation specs over a cluster | a silent lower level; a refusal with the wrong code |
 | 67 | callgrind on `benches/`; `scripts/transfer-vs-pg.sh` at SERIALIZABLE | a tax on every other transaction |
+| 69 | a script of two sessions recorded from Postgres 17, over one group and three; counts of waits in the store | a snapshot from after the lock; `40001` for what is a division by zero |
 
 ## Request budget
 
@@ -84,3 +87,4 @@ needs is OQ-65's.
 - M4.22: groups only read as parts, scripted and simulated faults (AC-63, AC-65).
 - M4.23: from SQL, over nodes (AC-66).
 - M4.24: benchmarks, mutation testing, `VERIFIED.md` (AC-67, AC-68).
+- M4.30: one round trip for a write by key at one snapshot (AC-69, AC-67's cost of a transfer).

@@ -477,6 +477,36 @@ ready I
 '''
 
 [[difference]]
+file = '''snapshots'''
+line = '''\sync'''
+ours = '''
+bound
+error | S ERROR | C 42P01 | M relation "t1" does not exist | P 8
+ready E
+'''
+why = '''the table is gone, which Postgres finds when it binds and this server when it runs'''
+
+[[difference]]
+file = '''snapshots'''
+line = '''\sync'''
+ours = '''
+bound
+error | S ERROR | C 42P01 | M relation "t2" does not exist | P 8
+ready E
+'''
+why = '''the table is gone, which Postgres finds when it binds and this server when it runs'''
+
+[[difference]]
+file = '''snapshots'''
+line = '''\sync'''
+ours = '''
+bound
+error | S ERROR | C 42P01 | M relation "t3" does not exist | P 8
+ready E
+'''
+why = '''the table is gone, which Postgres finds when it binds and this server when it runs'''
+
+[[difference]]
 file = '''nets'''
 line = '''select i + 1, 1 + i, i - 1, i - '10.0.0.0'::inet from n where family(i) = 4 order by i desc limit 2'''
 why = '''the same: the two rows of the limit are the last of the index, and none of the others is computed'''

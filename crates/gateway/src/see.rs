@@ -46,46 +46,56 @@ impl Session {
     }
 
     /// Locks table `lock` in its group for a write of its rows if there is one, then starts a
-    /// statement. If the lock is on its way to another group, the row under `row` there is asked for
-    /// too, and locked in its mode if it can be at once.
+    /// statement; with one snapshot for the transaction the statement comes first, as in Postgres. If
+    /// the lock is on its way to another group, the row under `row` there is asked for too, and locked
+    /// in its mode if it can be at once.
     async fn look(&mut self, lock: Option<(u32, u64)>, row: Option<Row>) -> Result<Seen> {
         self.keep_last()?;
         let (db, limits) = (&self.db.data, self.gucs.get().limits);
-        let (elsewhere, here) = match lock {
-            Some((_, group)) if group != db.home() => (lock, None),
+        let one = self.block.one_snapshot();
+        let (apart, here) = match lock {
+            Some((_, group)) if one || group != db.home() => (lock, None),
             _ => (None, lock),
         };
-        let mut ahead = None;
-        if let Some(table) = elsewhere {
-            let txn = self.block.txn(db, limits)?;
-            if let Some((key, mode)) = row {
-                // What it sees is chosen before the lock is there: that does unless the lock had to be
-                // waited for or the table was defined anew, which its answer says.
-                let sight = self.stop.unless(pin!(db.start(&txn, None))).await?;
-                let of = (sight.view, &key[..], mode);
-                let both = Box::pin(db.lock_table_and_read(&txn, table, LockMode::Share, of));
-                let read = self.stop.unless(pin!(both)).await?;
-                if let Some(row) = read {
-                    ahead = Some((sight, Ahead { key, row }));
-                }
+        let here = here.map(|(id, _)| (id, LockMode::Share));
+        let (mut sight, mut ahead) = (None, None);
+        if let Some(table) = apart {
+            // With a row, what the statement sees is chosen before the lock is there: that does unless
+            // the lock had to be waited for or the table was defined anew, which its answer says.
+            let txn = if one || row.is_some() {
+                let (txn, first) = self.block.txn_with(db, limits, None)?;
+                sight = match first {
+                    Some(s) => Some(s),
+                    None => Some(self.stop.unless(pin!(db.start(&txn, None))).await?),
+                };
+                txn
             } else {
-                let lock = Box::pin(db.lock_table(&txn, table, LockMode::Share));
-                self.stop.unless(pin!(lock)).await?;
+                self.block.txn(db, limits)?
+            };
+            match (row, sight) {
+                (Some((key, mode)), Some(s)) => {
+                    let of = (s.view, &key[..], mode);
+                    let both = Box::pin(db.lock_table_and_read(&txn, table, LockMode::Share, of));
+                    let read = self.stop.unless(pin!(both)).await?;
+                    match read {
+                        Some(row) => ahead = Some(Ahead { key, row }),
+                        None => sight = None,
+                    }
+                }
+                _ => {
+                    let lock = Box::pin(db.lock_table(&txn, table, LockMode::Share));
+                    self.stop.unless(pin!(lock)).await?;
+                }
             }
         }
-        let lock = here.map(|(id, _)| (id, LockMode::Share));
-        let (txn, sight, ahead) = match ahead {
-            Some((sight, row)) => (self.block.txn(db, limits)?, Some(sight), Some(row)),
-            None => {
-                let (txn, sight) = self.block.txn_with(db, limits, lock)?;
-                (txn, sight, None)
-            }
+        let (txn, sight) = match sight {
+            Some(s) => (self.block.txn(db, limits)?, Some(s)),
+            None => self.block.txn_with(db, limits, here)?,
         };
         let sight = match sight {
             Some(s) => s,
-            None => self.stop.unless(pin!(db.start(&txn, lock))).await?,
+            None => self.stop.unless(pin!(db.start(&txn, here))).await?,
         };
-        let one = self.block.one_snapshot();
         let catalog = match self.block.catalog.known(db, sight, one) {
             Some(c) => c,
             // Boxed, or every statement would have room for reading a catalog.
@@ -108,8 +118,8 @@ impl Session {
     }
 
     /// [`see`](Self::see) for a prepared write, with its table locked first: what it locks is known
-    /// before the catalog is read, and need not be read twice. `None` for anything else, and where
-    /// Postgres looks first: with one snapshot for the transaction, or if it may not write.
+    /// before the catalog is read, and need not be read twice. `None` for anything else, and in a
+    /// transaction that may not write: that is said first.
     pub(crate) async fn lock_and_see(&mut self, text: Text<'_>) -> Result<Option<(Seen, u64)>> {
         let Text::Prepared(p, params) = text else {
             return Ok(None);
@@ -138,7 +148,7 @@ impl Session {
         let Some((id, group, row)) = written else {
             return Ok(None);
         };
-        if self.block.one_snapshot() || self.block.modes().read_only {
+        if self.block.modes().read_only {
             return Ok(None);
         }
         Ok(Some((self.look(Some((id as u32, group)), row).await?, id)))
