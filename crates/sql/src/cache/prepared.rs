@@ -183,7 +183,7 @@ impl Prepared {
 
     /// The statement planned again for `catalog`'s current version, or `None` if its plan stands:
     /// every table it reads is as it was, those it joins are about as large, and `search_path` is the
-    /// one it was planned under. A new plan whose result row type (column names, types and modifiers) differs fails with `0A000`.
+    /// one it was planned under, and no literal is the name of a relation, which was looked up. A new plan whose result row type (column names, types and modifiers) differs fails with `0A000`.
     pub fn replanned(
         &self,
         catalog: &dyn Catalog,
@@ -193,6 +193,11 @@ impl Prepared {
         let standing = self.stands(catalog, settings)
             || (settings.search_path == self.planned.search_path
                 && !self.planned.sizes.have_changed(catalog)
+                && !self
+                    .planned
+                    .plan
+                    .as_ref()
+                    .is_ok_and(Generic::names_relations)
                 && self.planned.tables.iter().all(|t| {
                     catalog
                         .table(&t.schema, &t.name)

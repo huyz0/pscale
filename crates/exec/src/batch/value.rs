@@ -79,12 +79,12 @@ impl Column {
     pub fn compare_bytes(&self, i: usize, other: &Column, j: usize) -> Ordering {
         let (a, b) = (self.values.bytes(i), other.values.bytes(j));
         match self.ty.kind {
-            TypeKind::Array(_) => array::compare(a, b),
+            TypeKind::Array(_) | TypeKind::Int2Vector => array::compare(a, b),
             TypeKind::Jsonb => jsonb::compare(a, b),
             TypeKind::Bpchar => bpchar_trim(a).cmp(bpchar_trim(b)),
             TypeKind::Bit | TypeKind::Varbit => Bits::of(a).cmp(&Bits::of(b)),
             TypeKind::Vector => Vector::of(a).cmp(&Vector::of(b)),
-            TypeKind::Int2Vector | TypeKind::OidVector => packed::compare::numbers(a, b),
+            TypeKind::OidVector => packed::compare::numbers(a, b),
             _ => a.cmp(b),
         }
     }

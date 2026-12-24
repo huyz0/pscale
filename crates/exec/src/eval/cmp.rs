@@ -302,14 +302,14 @@ fn col_const(op: BinaryOp, c: &Column, d: &Datum, n: usize, sel: Sel<'_>) -> Res
         (Values::Bytes { .. }, Datum::Packed(TypeKind::Vector, x)) => {
             sparse(n, sel, |i| vector_op(o, c.values.bytes(i), x))
         }
-        (Values::Bytes { .. }, Datum::Packed(TypeKind::Int2Vector | TypeKind::OidVector, x)) => {
+        (Values::Bytes { .. }, Datum::Packed(TypeKind::OidVector, x)) => {
             sparse(n, sel, |i| numbers_op(o, c.values.bytes(i), x))
+        }
+        (Values::Bytes { .. }, Datum::Array(x) | Datum::Packed(TypeKind::Int2Vector, x)) => {
+            sparse(n, sel, |i| array_op(o, c.values.bytes(i), x))
         }
         (Values::Bytes { .. }, Datum::Bytea(x) | Datum::Packed(_, x)) => {
             sparse(n, sel, |i| bytes_op(o, c.values.bytes(i), x))
-        }
-        (Values::Bytes { .. }, Datum::Array(x)) => {
-            sparse(n, sel, |i| array_op(o, c.values.bytes(i), x))
         }
         (Values::Bytes { .. }, Datum::Jsonb(x)) => {
             sparse(n, sel, |i| jsonb_op(o, c.values.bytes(i), x))
@@ -338,7 +338,9 @@ fn col_col(op: BinaryOp, a: &Column, b: &Column, n: usize, sel: Sel<'_>) -> Resu
         (Values::Numeric(x), Values::Numeric(y)) => {
             sparse(n, sel, |i| ops::compare(o, numeric::cmp(x[i], y[i])))
         }
-        (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind.is_array() => {
+        (Values::Bytes { .. }, Values::Bytes { .. })
+            if a.ty.kind.is_array() || a.ty.kind == TypeKind::Int2Vector =>
+        {
             sparse(n, sel, |i| {
                 array_op(o, a.values.bytes(i), b.values.bytes(i))
             })
@@ -353,7 +355,7 @@ fn col_col(op: BinaryOp, a: &Column, b: &Column, n: usize, sel: Sel<'_>) -> Resu
                 vector_op(o, a.values.bytes(i), b.values.bytes(i))
             })
         }
-        (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind.vector_element().is_some() => {
+        (Values::Bytes { .. }, Values::Bytes { .. }) if a.ty.kind == TypeKind::OidVector => {
             sparse(n, sel, |i| {
                 numbers_op(o, a.values.bytes(i), b.values.bytes(i))
             })

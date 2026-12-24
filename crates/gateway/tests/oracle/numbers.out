@@ -1,0 +1,350 @@
+> select x from (values ('1 2 3'::int2vector), ('2'), (''), ('1 2'), ('-1 5')) v(x) order by x
+columns x:22:-1:-1:0
+row 
+row -1 5
+row 1 2
+row 1 2 3
+row 2
+done SELECT 5
+ready I
+> select '1 2 3'::int2vector < '2'::int2vector, '1 2 3'::int2vector < '2', '1 2 3'::int2vector = '1 2 3', greatest('1 2 3'::int2vector, '2'), greatest('1 2 3'::oidvector, '2')
+columns ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 greatest:22:-1:-1:0 greatest:30:-1:-1:0
+row t | t | t | 2 | 1 2 3
+done SELECT 1
+ready I
+> select max(x), min(x), count(distinct x) from (values ('1 2 3'::int2vector), ('2'), ('2')) v(x)
+columns max:22:-1:-1:0 min:22:-1:-1:0 count:20:8:-1:0
+row 2 | 1 2 3 | 2
+done SELECT 1
+ready I
+> select max(x) from (values ('1 2 3'::oidvector), ('2'), ('2')) v(x)
+columns max:30:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> select '1 2'::int2vector = '{1,2}'
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "{1,2}" | P 28
+ready I
+> select ''::oidvector, array_length(''::oidvector, 1), array_ndims(''::oidvector), array_upper(''::oidvector, 1), array_lower(''::oidvector, 1), array_dims(''::oidvector), cardinality(''::int2vector)
+columns oidvector:30:-1:-1:0 array_length:23:4:-1:0 array_ndims:23:4:-1:0 array_upper:23:4:-1:0 array_lower:23:4:-1:0 array_dims:25:-1:-1:0 cardinality:23:4:-1:0
+row  | 0 | 1 | -1 | 0 | [0:-1] | 0
+done SELECT 1
+ready I
+> select ''::oidvector::oid[], ''::oidvector::oid[] = '{}', ''::oidvector = '', ''::int2vector::int2[] = '{}', ''::int2vector = ''::int2vector, ''::int2vector::int2[] || 5::int2, 3::int2 || ''::int2vector::int2[]
+columns oid:1028:-1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0 ?column?:1005:-1:-1:0 ?column?:1005:-1:-1:0
+row {} | f | t | f | t | [0:0]={5} | [0:0]={3}
+done SELECT 1
+ready I
+> select (''::oidvector)[0], (''::oidvector)[0:1], unnest(''::oidvector), array_to_string(''::int2vector, ',')
+columns oidvector:26:4:-1:0 oidvector:1028:-1:-1:0 unnest:26:4:-1:0 array_to_string:25:-1:-1:0
+done SELECT 0
+ready I
+> select array_append(''::int2vector::int2[], 4::int2), array_cat(''::int2vector::int2[], '{7}'), 1 = any(''::int2vector), 1 = all(''::int2vector)
+columns array_append:1005:-1:-1:0 array_cat:1005:-1:-1:0 ?column?:16:1:-1:0 ?column?:16:1:-1:0
+row [0:0]={4} | [0:0]={7} | f | t
+done SELECT 1
+ready I
+> select '0x10'::int2vector
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "0x10" | P 8
+ready I
+> select '1_0'::int2vector
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "1_0" | P 8
+ready I
+> select E'1\t2'::int2vector
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "1	2" | P 8
+ready I
+> select E'\t1 \n+2 '::int2vector, '1-2'::oidvector, '0x10 010'::oidvector, E'1\t2'::oidvector
+columns int2vector:22:-1:-1:0 oidvector:30:-1:-1:0 oidvector:30:-1:-1:0 oidvector:30:-1:-1:0
+row 1 2 | 1 4294967294 | 16 8 | 1 2
+done SELECT 1
+ready I
+> select '99999999999999999999'::int2vector
+error | S ERROR | C 22003 | M value "99999999999999999999" is out of range for type smallint | P 8
+ready I
+> select '1 -'::int2vector
+error | S ERROR | C 22P02 | M invalid input syntax for type smallint: "-" | P 8
+ready I
+> select '1 99999999999 3'::oidvector
+error | S ERROR | C 22003 | M value "99999999999 3" is out of range for type oid | P 8
+ready I
+> select to_json('1 2'::oidvector), to_json('1 2'::int2vector), to_jsonb('1 2'::oidvector), to_json(''::int2vector), to_json('5'::xid), to_json('pg_class'::regclass)
+columns to_json:114:-1:-1:0 to_json:114:-1:-1:0 to_jsonb:3802:-1:-1:0 to_json:114:-1:-1:0 to_json:114:-1:-1:0 to_json:114:-1:-1:0
+row ["1","2"] | [1,2] | ["1", "2"] | [] | "5" | "pg_class"
+done SELECT 1
+ready I
+> select array['1 2'::oidvector, '3', ''], array['1 2'::int2vector]
+columns array:1013:-1:-1:0 array:1006:-1:-1:0
+row {"1 2",3,""} | {"1 2"}
+done SELECT 1
+ready I
+> select greatest('1'::xid, '2'::xid)
+error | S ERROR | C 42883 | M could not identify a comparison function for type xid
+ready I
+> select least('1'::cid)
+error | S ERROR | C 42883 | M could not identify a comparison function for type cid
+ready I
+> select count(distinct x) from (values ('5'::xid)) v(x)
+error | S ERROR | C 42883 | M could not identify an ordering operator for type xid | D Aggregates with DISTINCT must be able to sort their inputs. | P 23
+ready I
+> select distinct x from (values ('5'::xid), ('5')) v(x)
+columns x:28:4:-1:0
+row 5
+done SELECT 1
+ready I
+> select x, count(*) from (values ('5'::xid), ('5')) v(x) group by x
+columns x:28:4:-1:0 count:20:8:-1:0
+row 5 | 2
+done SELECT 1
+ready I
+> create table k (x xid primary key)
+error | S ERROR | C 42704 | M data type xid has no default operator class for access method "btree" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create table k (x cid unique)
+error | S ERROR | C 42704 | M data type cid has no default operator class for access method "btree" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create table k (x aclitem primary key)
+error | S ERROR | C 42704 | M data type aclitem has no default operator class for access method "btree" | H You must specify an operator class for the index or define a default operator class for the data type.
+ready I
+> create table k (x xid[], v int2vector, o oidvector, c regclass, primary key (v, o, c))
+done CREATE TABLE
+ready I
+> insert into k values ('{5}', '1 2 3', '1 2 3', 'pg_class'), ('{}', '2', '2', 'pg_type'), (null, '', '', 'k'), (null, '', '', 'pg_class')
+done INSERT 0 4
+ready I
+> insert into k values (null, '2', '2', 'pg_type')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "k_pkey" | D Key (v, o, c)=([0:0]={2}, 2, 1247) already exists. | s public | t k | n k_pkey
+ready I
+> select v, o, x from k order by v, o, c
+columns v:22:-1:-1:0 o:30:-1:-1:0 x:1011:-1:-1:0
+row  |  | null
+row  |  | null
+row 1 2 3 | 1 2 3 | {5}
+row 2 | 2 | {}
+done SELECT 4
+ready I
+> select v from k where v = '2'
+columns v:22:-1:-1:0
+row 2
+done SELECT 1
+ready I
+> select o from k where o > '2' order by o
+columns o:30:-1:-1:0
+row 1 2 3
+done SELECT 1
+ready I
+> select o from k where o = ''
+columns o:30:-1:-1:0
+row 
+row 
+done SELECT 2
+ready I
+> select c = 'k'::regclass from k where v = '' order by c
+columns ?column?:16:1:-1:0
+row f
+row t
+done SELECT 2
+ready I
+> create index on k (x)
+error | S ERROR | C 42883 | M could not identify a comparison function for type xid
+ready I
+> drop table k
+done DROP TABLE
+ready I
+> create table k (a int primary key)
+done CREATE TABLE
+ready I
+> \parse d select 'k'::regclass = to_regclass('k'), 'k'::regclass
+> \bind - d []
+> \execute - 0
+> drop table k
+parsed
+bound
+row t | k
+done SELECT 1
+done DROP TABLE
+ready I
+> create table k (a int primary key)
+done CREATE TABLE
+ready I
+> \bind - d []
+> \execute - 0
+> \parse dd select '{k}'::regclass[] = array[to_regclass('k')]
+> drop table k
+bound
+row t | k
+done SELECT 1
+parsed
+done DROP TABLE
+ready I
+> create table k (a int primary key)
+done CREATE TABLE
+ready I
+> \bind - dd []
+> \execute - 0
+> drop table k
+bound
+row f
+done SELECT 1
+done DROP TABLE
+ready I
+> \bind - dd []
+> \sync
+bound
+ready I
+> \parse b [2205] select $1 = to_regclass('fresh'), $1
+> create table fresh (a int primary key, b int unique)
+parsed
+done CREATE TABLE
+ready I
+> \bind - b ['fresh']
+> \execute - 0
+> \bind - b ['fresh_pkey']
+> \execute - 0
+> select 'fresh_pkey'::regclass, 'fresh_b_key'::regclass, 'public.fresh_b_key'::regclass
+bound
+row t | fresh
+done SELECT 1
+bound
+row f | fresh_pkey
+done SELECT 1
+columns regclass:2205:4:-1:0 regclass:2205:4:-1:0 regclass:2205:4:-1:0
+row fresh_pkey | fresh_b_key | fresh_b_key
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> create table gone (a int)
+done CREATE TABLE
+ready T
+> select 'gone'::regclass
+columns regclass:2205:4:-1:0
+row gone
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> \bind - b ['gone']
+> \sync
+error | S ERROR | C 42P01 | M relation "gone" does not exist | W unnamed portal parameter $1 = '...'
+ready I
+> select 'gone'::regclass
+error | S ERROR | C 42P01 | M relation "gone" does not exist | P 8
+ready I
+> begin
+done BEGIN
+ready T
+> create table gone (a int)
+done CREATE TABLE
+ready T
+> \bind - b ['gone']
+> \sync
+bound
+ready T
+> rollback
+done ROLLBACK
+ready I
+> create table points (a int primary key, r regclass default 'fresh'::regclass, t regtype default 'int4', o regclass[] default '{fresh,pg_class}', n regnamespace default 'public'::regnamespace)
+done CREATE TABLE
+ready I
+> insert into points (a) values (1)
+done INSERT 0 1
+ready I
+> set search_path = pg_catalog
+done SET
+ready I
+> insert into public.points (a) values (2)
+done INSERT 0 1
+ready I
+> select a, r, t, o, n from public.points order by a
+columns a:23:4:-1:0 r:2205:4:-1:0 t:2206:4:-1:0 o:2210:-1:-1:0 n:4089:4:-1:0
+row 1 | public.fresh | integer | {public.fresh,pg_class} | public
+row 2 | public.fresh | integer | {public.fresh,pg_class} | public
+done SELECT 2
+ready I
+> reset search_path
+done RESET
+ready I
+> select a, r, t, o, n from points order by a
+columns a:23:4:-1:0 r:2205:4:-1:0 t:2206:4:-1:0 o:2210:-1:-1:0 n:4089:4:-1:0
+row 1 | fresh | integer | {fresh,pg_class} | public
+row 2 | fresh | integer | {fresh,pg_class} | public
+done SELECT 2
+ready I
+> drop table points
+done DROP TABLE
+ready I
+> begin
+done BEGIN
+ready T
+> create table one (a int)
+done CREATE TABLE
+ready T
+> create table two (a int, r regclass default 'one')
+done CREATE TABLE
+ready T
+> insert into two values (1)
+done INSERT 0 1
+ready T
+> select r from two
+columns r:2205:4:-1:0
+row one
+done SELECT 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> select x from (values ('fresh'::regclass), ('pg_class')) v(x) group by x order by x::text
+columns x:2205:4:-1:0
+row fresh
+row pg_class
+done SELECT 2
+ready I
+> select 'fresh'::regclass from fresh group by 'fresh'::regclass
+columns regclass:2205:4:-1:0
+done SELECT 0
+ready I
+> drop table fresh
+done DROP TABLE
+ready I
+> \parse v [1013 1006 30] select $1, $2, $3
+> \bind - v ['{1 2,"3"}' '{"1 2",3}' '7 8'] [1]
+> \execute - 0
+> \bind - v ['{"",3}' null ''] [1]
+> \execute - 0
+> \bind - v [null null x'00000000000000000000001a']
+> \sync
+parsed
+bound
+row \x00000001000000000000001e00000002000000010000002400000001000000000000001a0000000200000000000000040000000100000004000000020000001c00000001000000000000001a00000001000000000000000400000003 | \x00000001000000000000001600000002000000010000002000000001000000000000001500000002000000000000000200010000000200020000001a0000000100000000000000150000000100000000000000020003 | \x00000001000000000000001a000000020000000000000004000000070000000400000008
+done SELECT 1
+bound
+row \x00000001000000000000001e00000002000000010000001400000001000000000000001a00000000000000000000001c00000001000000000000001a00000001000000000000000400000003 | null | \x00000001000000000000001a0000000000000000
+done SELECT 1
+error | S ERROR | C 22P03 | M invalid oidvector data | W unnamed portal parameter $3
+ready I
+> \bind - v [null null x'00000001000000000000001a0000000000000000']
+> \sync
+error | S ERROR | C 22P03 | M invalid oidvector data | W unnamed portal parameter $3
+ready I
+> \bind - v [null null x'00000001000000000000001a000000010000000100000004000000ff']
+> \sync
+error | S ERROR | C 22P03 | M invalid oidvector data | W unnamed portal parameter $3
+ready I
+> select 'x'::aclitem
+error | S ERROR | C 22P02 | M unrecognized key word: "x" | H ACL key word must be "group" or "user". | P 8
+ready I
+> \parse a select null::aclitem
+> \bind - a [] [1]
+> \execute - 0
+> \sync
+parsed
+bound
+error | S ERROR | C 42883 | M no binary output function available for type aclitem
+ready I
+> \parse a [1033] select $1::text
+> \bind - a [x'00']
+> \sync
+error | S ERROR | C 42P05 | M prepared statement "a" already exists
+ready I

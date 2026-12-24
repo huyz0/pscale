@@ -8,8 +8,8 @@ use crate::error::{SqlError, SqlResult, SqlState};
 use crate::ir::{AggCall, ArrayForm, Bounds, Expr, Rel, SubqueryKind, Value};
 use crate::resolve::{self, Ctx, can_coerce};
 use crate::types::{
-    self, BOOL, INT4, JSONB, Oid, SqlType, TEXT, UNKNOWN, element_type, is_polymorphic,
-    is_supported, subscript_type, type_name,
+    self, BOOL, INT2VECTOR, INT4, JSONB, OIDVECTOR, Oid, SqlType, TEXT, UNKNOWN, element_type,
+    is_polymorphic, is_supported, subscript_type, type_name,
 };
 
 /// `jsonb_extract_path`, which is `#>` too.
@@ -158,7 +158,7 @@ impl Binder<'_> {
     /// `e`, an array of the same elements where it is an `int2vector` or `oidvector`.
     pub(super) fn as_array(&mut self, e: Expr, loc: i32) -> SqlResult<Expr> {
         match (e.ty().oid, subscript_type(e.ty().oid)) {
-            (types::INT2VECTOR | types::OIDVECTOR, Some(of)) => {
+            (INT2VECTOR | OIDVECTOR, Some(of)) => {
                 let array = SqlType::new(types::array_type_or_error(of)?);
                 self.coerce_implicit(e, array, loc)
             }
@@ -174,9 +174,23 @@ impl Binder<'_> {
         declared: &[Oid],
         loc: i32,
     ) -> SqlResult<Vec<Expr>> {
-        let each = |(i, e)| match declared.get(i) {
-            Some(&(types::ANYARRAY | types::ANYCOMPATIBLEARRAY)) => self.as_array(e, loc),
-            _ => Ok(e),
+        let is_any = |i| {
+            let of = declared.get(i);
+            matches!(of, Some(&(types::ANYARRAY | types::ANYCOMPATIBLEARRAY)))
+        };
+        let own = |e: &Expr| Some(e.ty()).filter(|t| matches!(t.oid, INT2VECTOR | OIDVECTOR));
+        let given = args.iter().enumerate();
+        let Some(vector) = given.filter(|(i, _)| is_any(*i)).find_map(|(_, e)| own(e)) else {
+            return Ok(args);
+        };
+        // A literal beside one is read as it is, without braces.
+        let each = |(i, e): (usize, Expr)| match e.ty().oid {
+            _ if !is_any(i) => Ok(e),
+            UNKNOWN => {
+                let e = self.coerce_implicit(e, vector, loc)?;
+                self.as_array(e, loc)
+            }
+            _ => self.as_array(e, loc),
         };
         args.into_iter().enumerate().map(each).collect()
     }

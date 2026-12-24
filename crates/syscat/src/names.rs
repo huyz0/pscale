@@ -119,8 +119,7 @@ impl Path {
                 return Err(ExecError::new(SqlState::SyntaxError, e));
             }
         };
-        let mut schemas = w.schemas.iter();
-        let found = schemas.find_map(|&s| self.directory.relation(s, &w.name));
+        let found = self.directory.relation(&w.schemas, &w.name);
         found.ok_or_else(|| {
             let e = format!("relation \"{}\" does not exist", names.join("."));
             ExecError::new(SqlState::UndefinedTable, e)
@@ -356,14 +355,11 @@ impl Names for Path {
     fn name(&self, kind: TypeKind, oid: u32, out: &mut String) -> bool {
         let all = match kind {
             TypeKind::Regclass => {
-                let Some((schema, name)) = self.directory.relation_name(oid) else {
-                    return false;
-                };
-                let mut schemas = self.schemas.iter();
-                let found = schemas.find_map(|&s| self.directory.relation(s, &name));
-                self.push_schema(found == Some(oid), schema, out);
-                out.push_str(&quote_ident(&name));
-                return true;
+                let directory = &self.directory;
+                return directory.named_relation(oid, &self.schemas, |schema, name, visible| {
+                    self.push_schema(visible, schema, out);
+                    out.push_str(&quote_ident(name));
+                });
             }
             TypeKind::Regtype => return self.push_type(oid, out),
             TypeKind::Regrole => {

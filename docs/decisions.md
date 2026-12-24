@@ -4077,7 +4077,10 @@ clients that cannot list nodes.
 - **Rows of the user's objects are made from the catalog snapshot that the statement has already,** sorted by key after the fixed ones, as user ids are higher. So they show the transaction's own definitions and are as old as its
   view. They are made when a statement reads them and charged to its budget. Nothing is kept for a database: with 10 million of them, what is kept for each is what costs.
 - **System views are SQL text,** bound as a subquery where they stand (`Catalog::view`), as Postgres's rewriter does; stored views use the same.
-- **`regclass` and its kin are 32-bit numbers** that are printed by name where a value meets text: a cast, or a result in text format. In arrays and documents they print by number.
+- **`regclass` and its kin are 32-bit numbers** that are printed by name where a value meets text: a cast, or a result in text format, in arrays and documents too. A column's
+  `DEFAULT` keeps the number, as Postgres does, so that it does not depend on `search_path`. Indexes are found by a map that each version of a loaded catalog makes at the first name asked for; a session keeps no catalog between
+  transactions.
+- **`aclitem` has no values yet,** only nulls: there are no roles to grant to.
 - **Answers to known queries are not computed ahead** as OQ-5 planned: that ties the server to each driver's text of a query, and measured first (AC-445) a plan from the cache over rows in memory should do.
   OQ-5's bound, 1 ms when warm, still decides.
 

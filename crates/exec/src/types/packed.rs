@@ -248,7 +248,11 @@ macro_rules! with_cmp {
                 let $cmp = c::jsonb;
                 $body
             }
-            K::Int2Vector | K::OidVector => {
+            K::Int2Vector => {
+                let $cmp = $crate::types::array::compare;
+                $body
+            }
+            K::OidVector => {
                 let $cmp = c::numbers;
                 $body
             }

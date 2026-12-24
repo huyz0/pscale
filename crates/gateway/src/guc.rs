@@ -200,6 +200,11 @@ impl Gucs {
         self.directory.see(catalog);
     }
 
+    /// The transaction is over: no catalog is kept for the next one.
+    pub(crate) fn forget(&self) {
+        self.directory.forget();
+    }
+
     /// The settings in the form the session reads them.
     pub(crate) fn get(&self) -> &Derived {
         &self.now.derived

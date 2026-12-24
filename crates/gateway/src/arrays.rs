@@ -52,6 +52,11 @@ pub(crate) fn send(
             {
                 out.extend_from_slice(b);
             }
+            Some(b) if let Some(of) = element.vector_element() => {
+                if let Some(vector) = ArrayRef::new(b) {
+                    send(vector, of, printer, out)?;
+                }
+            }
             _ => element_send(&a.datum(i), out),
         }
         let len = (out.len() - at - 4) as i32;

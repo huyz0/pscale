@@ -125,7 +125,8 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Bytea(b) => push_bytea(out, b),
         Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => bits::push(out, b)?,
         Datum::Packed(TypeKind::Vector, b) => vector::push(out, b),
-        Datum::Packed(TypeKind::Int2Vector | TypeKind::OidVector, b) => numbers::push(out, b)?,
+        Datum::Packed(TypeKind::OidVector, b) => numbers::push(out, b)?,
+        Datum::Packed(TypeKind::Int2Vector, b) => array::append(out, b)?,
         Datum::Packed(_, b) => net::push(out, b)?,
         Datum::Array(b) => array::append(out, b)?,
         Datum::Jsonb(b) => jsonb::append(out, b)?,
@@ -281,7 +282,11 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
         TypeKind::Inet | TypeKind::Cidr => net::take(rest, kind)?,
         TypeKind::Bit | TypeKind::Varbit => bits::take(rest, kind)?,
         TypeKind::Vector => vector::take(rest)?,
-        TypeKind::Int2Vector | TypeKind::OidVector => numbers::take(rest, kind)?,
+        TypeKind::OidVector => numbers::take(rest)?,
+        TypeKind::Int2Vector => match array::take(TypeKind::Int2, rest)? {
+            (Datum::Array(b), rest) => (Datum::Packed(kind, b), rest),
+            _ => return Err(corrupt()),
+        },
         TypeKind::Bytea => take_bytea(rest)?,
         TypeKind::Jsonb => jsonb::take(rest)?,
         k if let Some(element) = k.element() => array::take(element, rest)?,
@@ -303,11 +308,7 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
             let (v, rest) = numeric::take(rest)?;
             (Datum::Numeric(v), rest)
         }
-        TypeKind::Text
-        | TypeKind::Varchar
-        | TypeKind::Bpchar
-        | TypeKind::Name
-        | TypeKind::AclItem => {
+        TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Name => {
             let (s, rest) = split_at_byte(rest, 0)?;
             let s = std::str::from_utf8(s).map_err(|_| corrupt())?;
             let d = match kind {

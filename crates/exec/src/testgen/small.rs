@@ -55,7 +55,7 @@ pub(super) fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
             rng.pick(&[0, 1, -5, 100, 123_456_789, -99_999, i64::MIN, i64::MAX]),
         ),
         TypeKind::Char => Datum::Word(kind, rng.pick(&[0, 1, 32, 65, 92, 97, 127, 128, 255])),
-        // Of many lengths, for the longer is the greater.
+        // Of many lengths: the longer `oidvector` is the greater.
         TypeKind::Int2Vector | TypeKind::OidVector => {
             let n = rng.pick(&[0usize, 1, 1, 2, 2, 3, 9]);
             let items = (0..n).map(|_| match kind {

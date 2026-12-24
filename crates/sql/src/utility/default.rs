@@ -11,14 +11,17 @@ use crate::catalog::ColumnDef;
 use crate::error::{SqlError, SqlResult};
 use crate::ir::Value;
 use crate::plan::literals;
-use crate::types::{BOOL, DATE, INTERVAL, TIME, TIMESTAMP, TIMESTAMPTZ, TIMETZ, element_type};
+use crate::types::{
+    BOOL, DATE, INTERVAL, TIME, TIMESTAMP, TIMESTAMPTZ, TIMETZ, element_type, names_objects,
+};
 
 /// `PG_VERSION_NUM` of the vendored grammar, which its printer checks.
 const PG_VERSION: i32 = 170_007;
 
 /// `cookDefault`: checks `default`, which `sql` holds, for `column` and returns its text, to be
 /// parsed again whenever it is used. Postgres reads its strings as their types here, so a date
-/// or a time is rewritten as `env` reads it, in the one form every `DateStyle` reads alike.
+/// or a time is rewritten as `env` reads it, in the one form every `DateStyle` reads alike, and
+/// the name of an object as its number.
 pub(super) fn default_text(
     sql: &str,
     default: &Node,
@@ -43,19 +46,26 @@ pub(super) fn default_text(
             replace(tree, i32::try_from(slot.loc).unwrap_or(-1), whole);
         }
         let value = slot.read(&slot.value, env, sql, slot.loc)?;
-        if matches!(
+        let is_time = matches!(
             element_type(slot.ty.oid).unwrap_or(slot.ty.oid),
             DATE | TIME | TIMETZ | TIMESTAMP | TIMESTAMPTZ | INTERVAL
-        ) {
+        );
+        // What an object is called now it may not be later, or on another `search_path`: with no
+        // names given, it is written as its number.
+        if is_time || names_objects(slot.ty.oid) {
+            let refused = || {
+                let what = if is_time { "a date" } else { "a name" };
+                SqlError::unsupported(&format!("{what} in this DEFAULT expression"))
+            };
             // Read as two types, as BETWEEN and IN may, one text cannot stand for both values.
             if slots.iter().filter(|s| s.loc == slot.loc).count() > 1 {
-                return Err(SqlError::unsupported("a date in this DEFAULT expression"));
+                return Err(refused());
             }
             let mut text = String::new();
             to_text(&value, <&Style>::default(), &mut text);
             let tree = fixed.get_or_insert_with(|| default.clone());
             if !replace(tree, i32::try_from(slot.loc).unwrap_or(-1), &text) {
-                return Err(SqlError::unsupported("a date in this DEFAULT expression"));
+                return Err(refused());
             }
         }
     }

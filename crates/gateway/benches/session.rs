@@ -31,10 +31,16 @@ static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 const ROWS: u64 = 10_000;
 
 /// Each statement's name, its text, and the allocations it may make.
-const STATEMENTS: [(&str, &str, usize); 4] = [
+const STATEMENTS: [(&str, &str, usize); 5] = [
     ("select_pk", "select v from t where id = $1", 34),
     ("insert", "insert into u values ($1, 1, 'some text')", 56),
     ("update_pk", "update t set v = v + 1 where id = $1", 82),
+    // Ten names of a user's table, and the look for each.
+    (
+        "names",
+        "select 't'::regclass from d where $1::int >= 0",
+        66,
+    ),
     ("sum", "select sum(v), max($1::int) from t", 110),
 ];
 

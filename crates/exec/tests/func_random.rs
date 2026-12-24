@@ -163,6 +163,8 @@ fn elsewhere(f: Func) -> bool {
     let begins = ["to_char", "to_date", "to_number", "json", "to_json"];
     let ruled = ["regex", "_escape", "part", "trunc", "extract", "age"];
     f.is_volatile()
+        // What is there to be named is the server's to know.
+        || f.name().starts_with("to_reg")
         || !f.is_strict()
         || f.args().is_empty()
         || asks.contains(&name)

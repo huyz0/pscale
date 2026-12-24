@@ -1,57 +1,20 @@
 //! What a session can name: the objects every database has and those of the catalog that its
 //! statement sees.
 
-use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use pscale_catalog::Snapshot;
 
-use crate::objects::{Object, relations, schemas};
-
-/// A relation's schema and name.
-type Place = (u32, String);
-
-/// The relations of a catalog by number and by name, indexes too. A table's definition is by its
-/// name and its number already, but not an index's.
-#[derive(Debug, Default)]
-struct Relations {
-    by_oid: BTreeMap<u32, Place>,
-    by_name: BTreeMap<Place, u32>,
-}
-
-impl Relations {
-    fn of(catalog: &Snapshot) -> Relations {
-        let mut all = Relations::default();
-        for t in catalog.tables() {
-            let Some(schema) = schema(&t.def.schema) else {
-                continue;
-            };
-            let key = t.primary_key_id.zip(t.primary_key_name.as_deref());
-            let indexes = t.indexes.iter().map(|i| (i.id, &*i.name));
-            let searches = t.searches.iter().map(|i| (i.id, &*i.name));
-            let own = std::iter::once((t.def.id, &*t.def.name));
-            for (oid, name) in own.chain(key).chain(indexes).chain(searches) {
-                all.by_oid.insert(oid, (schema, name.to_string()));
-                all.by_name.insert((schema, name.to_string()), oid);
-            }
-        }
-        all
-    }
-}
-
-/// A catalog, and its relations once somebody asked for one.
-#[derive(Clone, Default)]
-struct Seen {
-    catalog: Arc<Snapshot>,
-    relations: Arc<OnceLock<Relations>>,
-}
+use crate::objects::{relations, schemas};
 
 /// The objects a session can name. Its statements tell it of the catalog they see.
 pub struct Directory {
     pub(crate) database: String,
     pub(crate) user: String,
-    seen: Mutex<Seen>,
+    /// What the statement that runs sees; none between statements, or an idle session would keep a
+    /// catalog that is long gone.
+    seen: Mutex<Option<Arc<Snapshot>>>,
 }
 
 impl fmt::Debug for Directory {
@@ -83,36 +46,53 @@ impl Directory {
     /// The statement that runs now sees `catalog`.
     pub fn see(&self, catalog: &Arc<Snapshot>) {
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        if !Arc::ptr_eq(&seen.catalog, catalog) {
-            *seen = Seen {
-                catalog: Arc::clone(catalog),
-                relations: Arc::default(),
-            };
+        if !seen.as_ref().is_some_and(|s| Arc::ptr_eq(s, catalog)) {
+            *seen = Some(Arc::clone(catalog));
         }
     }
 
-    fn seen(&self) -> Seen {
+    /// The transaction is over, and nothing more is read or printed for it.
+    pub fn forget(&self) {
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        *seen = None;
+    }
+
+    /// The first relation `name` in `schemas`.
+    pub(crate) fn relation(&self, schemas: &[u32], name: &str) -> Option<u32> {
         let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        seen.clone()
+        find(seen.as_deref(), schemas, name)
     }
 
-    /// The relation `name` in the schema.
-    pub(crate) fn relation(&self, schema: u32, name: &str) -> Option<u32> {
-        let fixed = relations().named(name).find(|r| r.schema == schema);
-        fixed.map(|r| r.oid).or_else(|| {
-            let seen = self.seen();
-            let all = seen.relations.get_or_init(|| Relations::of(&seen.catalog));
-            all.by_name.get(&(schema, name.to_string())).copied()
-        })
-    }
-
-    /// The schema and the name of relation `oid`.
-    pub(crate) fn relation_name(&self, oid: u32) -> Option<Place> {
-        if let Some(&Object { schema, name, .. }) = relations().get(oid) {
-            return Some((schema, name.to_string()));
+    /// Calls `print` with the schema and the name of relation `oid`, and whether it is the one that
+    /// `schemas` have under this name; false if there is none.
+    pub(crate) fn named_relation(
+        &self,
+        oid: u32,
+        schemas: &[u32],
+        print: impl FnOnce(u32, &str, bool),
+    ) -> bool {
+        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let catalog = seen.as_deref();
+        let place = match relations().get(oid) {
+            Some(r) => Some((r.schema, r.name)),
+            None => catalog
+                .and_then(|c| c.relation_name(oid))
+                .and_then(|(s, name)| Some((schema(s)?, name))),
+        };
+        if let Some((schema, name)) = place {
+            print(schema, name, find(catalog, schemas, name) == Some(oid));
         }
-        let seen = self.seen();
-        let all = seen.relations.get_or_init(|| Relations::of(&seen.catalog));
-        all.by_oid.get(&oid).cloned()
+        place.is_some()
     }
+}
+
+/// The first relation `name` in `schemas`, of every database or of `catalog`.
+fn find(catalog: Option<&Snapshot>, wanted: &[u32], name: &str) -> Option<u32> {
+    wanted.iter().find_map(|&s| {
+        let fixed = relations().named(name).find(|r| r.schema == s);
+        fixed.map(|r| r.oid).or_else(|| {
+            let schema = schemas().get(s)?;
+            catalog?.relation(schema.name, name)
+        })
+    })
 }

@@ -521,3 +521,39 @@ error | S ERROR | C 42601 | M syntax error at end of input | W invalid type name
 ready I
 '''
 why = '''no position, which in Postgres is one in the type's name, not in the query'''
+
+[[difference]]
+file = '''numbers'''
+line = '''select max(x), min(x), count(distinct x) from (values ('1 2 3'::int2vector), ('2'), ('2')) v(x)'''
+ours = '''
+error | S ERROR | C 0A000 | M aggregate max(int2vector) is not supported
+ready I
+'''
+why = '''Postgres takes it as an array and gives an array out under the vector's name'''
+
+[[difference]]
+file = '''numbers'''
+line = '''select max(x) from (values ('1 2 3'::oidvector), ('2'), ('2')) v(x)'''
+ours = '''
+error | S ERROR | C 0A000 | M aggregate max(oidvector) is not supported
+ready I
+'''
+why = '''the same'''
+
+[[difference]]
+file = '''numbers'''
+line = '''create index on k (x)'''
+ours = '''
+error | S ERROR | C 0A000 | M a key of type xid[] is not supported
+ready I
+'''
+why = '''as for json[]: the key is refused, not its rows'''
+
+[[difference]]
+file = '''numbers'''
+line = '''select 'x'::aclitem'''
+ours = '''
+error | S ERROR | C 0A000 | M a value of type aclitem is not supported yet | P 8
+ready I
+'''
+why = '''there are no roles to name, and every aclitem of the catalogs is null'''

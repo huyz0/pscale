@@ -141,6 +141,8 @@ impl Session {
             Utility::Discard(_) | Utility::CreateExtension => {}
             Utility::CreateTable(c) => {
                 self.check_writable(tag)?;
+                // A default may name an object.
+                self.see().await?;
                 let txn = self.define()?;
                 let d = self.gucs.get();
                 let reads = (&d.style, Some(self.block.now()));

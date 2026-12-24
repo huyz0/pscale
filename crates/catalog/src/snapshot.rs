@@ -11,6 +11,7 @@ use pscale_sql::{Catalog, ColumnDef, IndexDef, TableDef};
 use pscale_store::Txn;
 
 use crate::database::is_private;
+use crate::relations::Indexes;
 use crate::stored::{At, COLUMNS, Cursor, INDEXES, PLACES, SEARCHES, TABLES, corrupt};
 use crate::{Database, Error};
 
@@ -46,6 +47,7 @@ pub struct Snapshot {
     version: u64,
     names: BTreeMap<String, BTreeMap<String, Arc<Table>>>,
     ids: BTreeMap<u32, Arc<Table>>,
+    pub(crate) indexes: Indexes,
 }
 
 impl Snapshot {

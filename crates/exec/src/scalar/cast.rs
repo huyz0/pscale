@@ -444,7 +444,7 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
             let e = "cannot accept a value of type pg_node_tree";
             return Err(ExecError::new(SqlState::FeatureNotSupported, e));
         }
-        TypeKind::AclItem => Datum::Text(s.into()),
+        TypeKind::AclItem => return Err(ExecError::unsupported("a value of type aclitem")),
         _ => cast(&Datum::Text(s.into()), to, env)?,
     })
 }

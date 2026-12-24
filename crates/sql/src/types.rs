@@ -127,9 +127,20 @@ pub fn subscript_type(oid: Oid) -> Option<Oid> {
     }
 }
 
-/// Whether values of a supported type that is no array have an equality and an order.
+/// Whether values of a supported type that is no array have an equality.
 pub fn is_comparable(oid: Oid) -> bool {
     !matches!(oid, VOID | JSON | JSONPATH | PG_NODE_TREE)
+}
+
+/// Whether values are numbers of objects that are read and written as their names, or arrays of
+/// such: `regclass` and its like.
+pub fn names_objects(oid: Oid) -> bool {
+    TypeKind::of_oid(oid).is_some_and(|k| k.element().unwrap_or(k).is_reg())
+}
+
+/// Whether values of a supported type that is no array have an order: some are only equal or not.
+pub fn is_ordered(oid: Oid) -> bool {
+    is_comparable(oid) && !matches!(oid, XID | CID | ACLITEM)
 }
 
 /// The type of arrays of a supported type.

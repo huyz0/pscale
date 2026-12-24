@@ -221,8 +221,20 @@ pub fn format_uuid(u: [u8; 16], out: &mut String) {
 /// hexadecimal, `0b` binary or `0` octal, whose sign wraps; a value that is neither a
 /// `uint32` nor a sign-extended `int32` is `22003`.
 pub fn parse_oid(s: &str, ty: &str) -> Result<u32> {
-    let space = |c: char| matches!(c, ' ' | '\t'..='\r');
-    let t = s.trim_start_matches(space);
+    let (v, rest) = first_oid(s, ty)?;
+    match rest.chars().all(is_space) {
+        true => Ok(v),
+        false => Err(invalid(ty, s)),
+    }
+}
+
+fn is_space(c: char) -> bool {
+    matches!(c, ' ' | '\t'..='\r')
+}
+
+/// The number that `s` begins with, as [`parse_oid`] reads it, and what is after it.
+pub(crate) fn first_oid<'a>(s: &'a str, ty: &str) -> Result<(u32, &'a str)> {
+    let t = s.trim_start_matches(is_space);
     let (neg, t) = match t.strip_prefix('-') {
         Some(t) => (true, t),
         None => (false, t.strip_prefix('+').unwrap_or(t)),
@@ -248,13 +260,10 @@ pub fn parse_oid(s: &str, ty: &str) -> Result<u32> {
         )
     };
     let v = u64::from_str_radix(&t[..digits], radix).map_err(|_| range())?;
-    if !t[digits..].chars().all(space) {
-        return Err(invalid(ty, s));
-    }
     let v = if neg { v.wrapping_neg() } else { v };
     let low = v as u32;
     if v == u64::from(low) || v == i64::from(low as i32) as u64 {
-        Ok(low)
+        Ok((low, &t[digits..]))
     } else {
         Err(range())
     }

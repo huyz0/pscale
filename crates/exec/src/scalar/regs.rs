@@ -6,10 +6,10 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::array::is_space;
-use super::bytes::parse_oid;
-use super::text::{int_text, parse_int, plain_int};
+use super::bytes::{first_oid, parse_oid};
+use super::text::int_text;
 use crate::error::{ExecError, Result, SqlState};
-use crate::types::array::{ArrayRef, Dim, build};
+use crate::types::array::{ArrayRef, Dim, build, empty};
 use crate::types::{Datum, TypeKind};
 
 /// What a session calls the objects of its catalog.
@@ -104,44 +104,73 @@ pub(crate) fn write_vector(b: &[u8], out: &mut String) {
 /// `int2vectorin` and `oidvectorin`.
 pub(crate) fn read_vector(kind: TypeKind, s: &str) -> Result<Datum> {
     let mut items = Vec::new();
-    let mut rest = s.trim_start_matches(|c: char| c.is_ascii() && is_space(c as u8));
+    let mut rest = skip_space(s);
     while !rest.is_empty() {
-        let end = rest.bytes().position(is_space).unwrap_or(rest.len());
-        let (item, after) = rest.split_at(end);
-        items.push(match kind {
-            TypeKind::Int2Vector => Datum::Int2(int2(item, rest)?),
-            _ => Datum::Oid(parse_oid(item, "oid")?),
-        });
-        rest = after.trim_start_matches(|c: char| c.is_ascii() && is_space(c as u8));
+        let (item, after) = match kind {
+            TypeKind::Int2Vector => {
+                let (v, after) = first_int2(rest)?;
+                (Datum::Int2(v), after)
+            }
+            // Numbers need nothing between them, if the next one starts with a sign.
+            _ => {
+                let (v, after) = first_oid(rest, "oid")?;
+                (Datum::Oid(v), after)
+            }
+        };
+        items.push(item);
+        rest = skip_space(after);
     }
     vector(kind, items)
+}
+
+fn skip_space(s: &str) -> &str {
+    s.trim_start_matches(|c: char| c.is_ascii() && is_space(c as u8))
 }
 
 /// The `int2vector` or `oidvector` of `items`, which are of its elements' kind.
 pub fn vector(kind: TypeKind, items: Vec<Datum>) -> Result<Datum> {
     let element = kind.vector_element().unwrap_or(kind);
+    if items.is_empty() {
+        return Ok(Datum::Packed(kind, empty(element, 0)));
+    }
     let dims = [Dim {
         len: items.len() as i32,
         lower: 0,
     }];
-    let dims = if items.is_empty() { &[][..] } else { &dims };
-    let bytes = build(element, dims, |i| Ok::<_, ExecError>(items[i].clone()))?;
+    let bytes = build(element, &dims, |i| Ok::<_, ExecError>(items[i].clone()))?;
     Ok(Datum::Packed(kind, bytes))
 }
 
-/// One number of an `int2vector`, which stands at the start of `rest`.
-fn int2(item: &str, rest: &str) -> Result<i16> {
-    let v = match plain_int(item.as_bytes()) {
-        Some(v) => v,
-        None => parse_int(item, TypeKind::Int8).map_err(|_| {
-            let e = format!("invalid input syntax for type smallint: \"{rest}\"");
-            ExecError::new(SqlState::InvalidTextRepresentation, e)
-        })?,
+/// The number that `s` begins with, and what is after it: `strtol` in base 10, which only a space
+/// may end.
+fn first_int2(s: &str) -> Result<(i16, &str)> {
+    let digits = s.strip_prefix(['-', '+']).unwrap_or(s);
+    let sign = s.len() - digits.len();
+    let end = digits.bytes().position(|b| !b.is_ascii_digit());
+    let end = sign + end.unwrap_or(digits.len());
+    let error =
+        |code, what: &str, tail: &str| ExecError::new(code, format!("{what} \"{s}\"{tail}"));
+    let bad = || {
+        let e = "invalid input syntax for type smallint:";
+        error(SqlState::InvalidTextRepresentation, e, "")
     };
-    i16::try_from(v).map_err(|_| {
-        let e = format!("value \"{rest}\" is out of range for type smallint");
-        ExecError::new(SqlState::NumericValueOutOfRange, e)
-    })
+    if end == sign {
+        return Err(bad());
+    }
+    let (number, after) = s.split_at(end);
+    // Only one that is too long is no `i64`.
+    let v = number
+        .parse::<i64>()
+        .ok()
+        .and_then(|v| i16::try_from(v).ok());
+    let v = v.ok_or_else(|| {
+        let tail = " is out of range for type smallint";
+        error(SqlState::NumericValueOutOfRange, "value", tail)
+    })?;
+    match after.is_empty() || after.starts_with(' ') {
+        true => Ok((v, after)),
+        false => Err(bad()),
+    }
 }
 
 #[cfg(test)]
@@ -222,6 +251,38 @@ mod tests {
             e("40000 1"),
             "value \"40000 1\" is out of range for type smallint"
         );
-        assert!(read(TypeKind::Int2Vector, "\t-1\n 0x10 ").is_ok());
+        assert_eq!(
+            e("0x10"),
+            "invalid input syntax for type smallint: \"0x10\""
+        );
+        assert_eq!(
+            e("1\t2"),
+            "invalid input syntax for type smallint: \"1\t2\""
+        );
+        assert_eq!(e("- 1"), "invalid input syntax for type smallint: \"- 1\"");
+        let long = "99999999999999999999";
+        assert!(e(long).contains("out of range"));
+        assert!(read(TypeKind::Int2Vector, "\t-1 +2 \n 3 ").is_ok());
+        let two = read(TypeKind::OidVector, "1-2").unwrap();
+        assert_eq!(
+            two,
+            vector(
+                TypeKind::OidVector,
+                vec![Datum::Oid(1), Datum::Oid(u32::MAX - 1)]
+            )
+            .unwrap()
+        );
+        assert!(read(TypeKind::OidVector, "1a").is_err());
+        // As `int2[]` are: the elements first.
+        let [a, b] = ["1 2 3", "2"].map(|s| read(TypeKind::Int2Vector, s).unwrap());
+        assert!(cmp(&a, &b).is_lt());
+        let Datum::Packed(_, none) = read(TypeKind::Int2Vector, " ").unwrap() else {
+            panic!("a vector");
+        };
+        let none = ArrayRef::of(&none);
+        assert_eq!(
+            (none.len(), none.dim(0)),
+            (0, Some(Dim { len: 0, lower: 0 }))
+        );
     }
 }

@@ -169,14 +169,18 @@ pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of, env: &Env<'_>) -> Result<D
             let array = arrays::recv(v, kind.vector_element().unwrap_or(kind), n, env)?;
             let whole = matches!(&array, Datum::Array(b) if {
                 let a = ArrayRef::new(b);
-                let mut dims = a.into_iter().flat_map(ArrayRef::dims);
-                let from_0 = dims.next().is_none_or(|d| d.lower == 0);
-                from_0 && dims.next().is_none() && a.is_some_and(|a| !a.has_nulls())
+                a.is_some_and(|a| {
+                    a.ndim() == 1 && a.dim(0).is_some_and(|d| d.lower == 0) && !a.has_nulls()
+                })
             });
             match array {
                 Datum::Array(b) if whole => Datum::Packed(kind, b),
                 _ => return fail(b"22P03", format!("invalid {} data", kind.name())),
             }
+        }
+        TypeKind::AclItem => {
+            let e = "no binary input function available for type aclitem";
+            return fail(b"42883", e);
         }
         TypeKind::Inet | TypeKind::Cidr => nets::recv(v, kind, n)?,
         TypeKind::Macaddr | TypeKind::Macaddr8 => nets::recv_mac(v, kind, n)?,

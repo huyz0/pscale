@@ -174,7 +174,8 @@ pub fn cmp(a: &Datum, b: &Datum) -> Ordering {
         (Datum::Packed(TypeKind::Vector, x), Datum::Packed(_, y)) => {
             Vector::of(x).cmp(&Vector::of(y))
         }
-        (Datum::Packed(TypeKind::Int2Vector | TypeKind::OidVector, x), Datum::Packed(_, y)) => {
+        (Datum::Packed(TypeKind::Int2Vector, x), Datum::Packed(_, y)) => array::compare(x, y),
+        (Datum::Packed(TypeKind::OidVector, x), Datum::Packed(_, y)) => {
             packed::compare::numbers(x, y)
         }
         (Datum::Bytea(x), Datum::Bytea(y)) | (Datum::Packed(_, x), Datum::Packed(_, y)) => x.cmp(y),

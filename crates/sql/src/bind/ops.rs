@@ -221,9 +221,11 @@ impl Binder<'_> {
 
     fn keyed(&self, ty: u32, what: &str, loc: i32) -> SqlResult<()> {
         let one = types::element_type(ty).unwrap_or(ty);
-        // These are only equal or not.
-        let unordered = matches!(one, types::XID | types::CID | types::ACLITEM);
-        if types::is_comparable(one) && !(unordered && what == "an ordering") {
+        let has = match what {
+            "an ordering" => types::is_ordered(one),
+            _ => types::is_comparable(one),
+        };
+        if has {
             return Ok(());
         }
         Err(self.err_at(
