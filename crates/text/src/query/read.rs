@@ -4,7 +4,7 @@ use super::Operator;
 use super::tree::Tree;
 use crate::dictionary::{Configuration, Read, Room};
 use crate::parser::Watch;
-use crate::refused::{LIMIT, PARAMETER, Refused, SYNTAX, refused};
+use crate::refused::{LIMIT, PARAMETER, Refused, SYNTAX, TOO_DEEP, refused};
 use crate::vector::{Fault, LAST_PLACE, Lexer, is_operator, is_space};
 
 /// The most operators that can wait for their right side in one pair of
@@ -23,7 +23,7 @@ pub struct Notice {
 }
 
 /// Why no query came of a text.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failed<S> {
     /// It is none.
     Refused(Refused),
@@ -73,7 +73,14 @@ struct Morphed<'r, W> {
     room: &'r mut Room,
     watch: W,
     long: bool,
+    /// How many it has read.
+    words: usize,
 }
+
+/// After how many words, however short, the watch is asked.
+const WORDS: usize = 1 << 10;
+/// How deep parentheses go. Postgres refuses fewer, for its stack.
+const DEEP: usize = 1 << 16;
 
 impl<W: Watch> Words for Morphed<'_, W> {
     type Stop = W::Stop;
@@ -85,8 +92,11 @@ impl<W: Watch> Words for Morphed<'_, W> {
         flags: u8,
         text: &str,
     ) -> Result<(), Failed<Self::Stop>> {
-        let watch = Lent(&mut self.watch);
-        let mut reader = self.configuration.read(word, self.room, watch);
+        self.words += 1;
+        if self.words.is_multiple_of(WORDS) {
+            self.watch.go_on().map_err(Failed::Stopped)?;
+        }
+        let mut reader = self.configuration.read(word, self.room, &mut self.watch);
         // The place of the last word read, and that of the last one that is in,
         // which may still be to be joined with those before.
         let (mut place, mut last, mut apart) = (0u32, 0u32, false);
@@ -129,21 +139,6 @@ impl<W: Watch> Words for Morphed<'_, W> {
             tree.stop();
         }
         Ok(())
-    }
-}
-
-/// A watch that is used for one word after the other.
-struct Lent<'a, W>(&'a mut W);
-
-impl<W: Watch> Watch for Lent<'_, W> {
-    type Stop = W::Stop;
-
-    fn hold(&mut self, bytes: usize) -> Result<(), Self::Stop> {
-        self.0.hold(bytes)
-    }
-
-    fn go_on(&mut self) -> Result<(), Self::Stop> {
-        self.0.go_on()
     }
 }
 
@@ -269,6 +264,7 @@ fn morphed<W: Watch>(
         room,
         watch,
         long: false,
+        words: 0,
     }
 }
 
@@ -308,6 +304,9 @@ fn standard<M: Words>(
                 continue;
             }
             Some(b'(') => {
+                if waiting.open.len() == DEEP {
+                    return Err(refused(TOO_DEEP, "stack depth limit exceeded").into());
+                }
                 waiting.open.push(waiting.operators.len());
                 (lexer.at, first) = (lexer.at + 1, false);
                 continue;

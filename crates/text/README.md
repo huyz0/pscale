@@ -14,7 +14,7 @@ that the configuration's dictionary makes of each, or that it is a stop word.
   `build.rs` is `to_tsvector`. The same content always gives the same bytes.
 - `query.rs`, `query/`: values of `tsquery`, in a layout of this crate, the four ways to read one, and what
   combines them.
-- `search.rs`, `stack.rs`: whether a vector has what a query asks for (`@@`). `rank.rs`: `ts_rank` and `ts_rank_cd`.
+- `search.rs`, `stack.rs`, `steps.rs`: whether a vector has what a query asks for (`@@`). `rank.rs`: `ts_rank` and `ts_rank_cd`.
 - `qsort.rs`: Postgres's sort, as the order of equal places and words shows in results.
 
 A `Room` or `Builder` that is used again makes reading a text free of allocations. No function calls itself, so a

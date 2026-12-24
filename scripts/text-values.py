@@ -46,6 +46,7 @@ OPERATIONS = {
     "ts_rank_of": ("vqf", "encode(float4send(ts_rank($3::float4[], $1::tsvector, $2::tsquery)), 'hex')"),
     "ts_rank_cd_of": ("vqf", "encode(float4send(ts_rank_cd($3::float4[], $1::tsvector, $2::tsquery)), 'hex')"),
     "vector_receive": ("m", "pg_temp.receive('tsvector', $1)"),
+    "vector_asked": ("mq", "pg_temp.received($1, $2::tsquery)"),
     "query_receive": ("M", "pg_temp.receive('tsquery', $1)"),
     "to_tsvector": ("tc", "to_tsvector($2::regconfig, $1)::text"),
     "to_tsquery": ("Tc", "to_tsquery($2::regconfig, $1)::text"),
@@ -150,12 +151,13 @@ def message(r, parts):
 
 def vector_message(r):
     def part():
-        some = sorted(r.sample(range(1, r.choice([9, 16384])), r.choice([0, 1, 2, 5])))
+        # A place 0 is taken, though no text has one.
+        some = sorted(r.sample(range(r.random() > 0.1, r.choice([9, 16384])), r.choice([0, 1, 2, 5])))
         if r.random() < 0.05:
             some.reverse()
         places = b"".join((at | r.randrange(4) << 14).to_bytes(2) for at in some)
         return r.choice(LEXEMES).encode() + b"\0" + len(some).to_bytes(2) + places
-    return message(r, [part() for _ in range(r.choice([0, 1, 2, 5]))])
+    return message(r, [part() for _ in range(r.choice([0, 1, 2, 5, 7, 12, 50]))])
 
 
 def query_message(r):
@@ -281,6 +283,14 @@ begin
     copy queries from '{FILE}' (format binary);
     select tsquery::text into answer from queries;
   end if;
+  return answer;
+end $f$;
+create function pg_temp.received(message text, q tsquery) returns text language plpgsql as $f$
+declare answer text;
+begin
+  perform pg_temp.receive('tsvector', message);
+  select concat_ws(' ', (tsvector @@ q)::text, encode(float4send(ts_rank(tsvector, q)), 'hex'),
+                   encode(float4send(ts_rank_cd(tsvector, q)), 'hex')) into answer from vectors;
   return answer;
 end $f$;
 copy (select op, a, b, c, pg_temp.answer(expression, a, b, c) from t join o using (op) order by n) to stdout;

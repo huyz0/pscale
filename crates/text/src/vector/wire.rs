@@ -3,6 +3,7 @@
 use super::{MAX_BYTES, MAX_PLACES, Place, Vector, Weight, Writer};
 use crate::dictionary::MAX_LEXEME;
 use crate::message::Message;
+use crate::qsort::qsort;
 use crate::refused::{INTERNAL, Refused, refused};
 use std::io::Write;
 
@@ -88,7 +89,8 @@ pub fn receive(message: &mut Message<'_>, out: &mut Vec<u8>) -> Result<(), Refus
     if bytes > MAX_BYTES {
         return bad("invalid tsvector: maximum total lexeme length exceeded");
     }
-    words.sort_by_key(|(lexeme, _)| *lexeme);
+    // Lexemes that are there twice stay, in the order that Postgres gives them.
+    qsort(&mut words, &|a, b| a.0.cmp(b.0));
     let mut writer = Writer::new(out, words.len(), bytes + words.len());
     for (lexeme, of) in words {
         writer.push(lexeme, places[of].iter().copied());

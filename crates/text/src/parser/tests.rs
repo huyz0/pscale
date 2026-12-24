@@ -43,21 +43,21 @@ fn the_table_has_each_states_first_item() {
     }
 }
 
-/// Allows so many bytes and questions, and keeps the most that was asked for.
+/// Allows so many bytes and questions, and keeps how many bytes were asked for.
 struct Allowed {
     bytes: usize,
     questions: usize,
     held: usize,
 }
 
-impl Watch for &mut Allowed {
+impl Watch for Allowed {
     type Stop = &'static str;
 
     fn hold(&mut self, bytes: usize) -> Result<(), &'static str> {
-        if bytes > self.bytes {
+        if self.held + bytes > self.bytes {
             return Err("memory");
         }
-        self.held = bytes;
+        self.held += bytes;
         Ok(())
     }
 
@@ -94,7 +94,7 @@ fn a_token_that_needs_much_is_refused() {
         "{held}"
     );
     assert_eq!(read(&text, held, 9), (Ok(2001), held));
-    assert_eq!(read(&text, held - 1, 9), (Err("memory"), held / 2));
+    assert_eq!(read(&text, held - 1, 9).0, Err("memory"));
 
     // One word, a turn for each letter.
     let word = "a".repeat(3 * TURNS as usize - 9);

@@ -237,7 +237,18 @@ fn answer(name: &str, [a, b, c]: [&str; 3]) -> Answer {
         }
         "match" => {
             let (v, q) = (vector(a)?, query(b)?);
-            Ok(truth(search::finds(Vector::new(&v), Query::new(&q))))
+            let Ok(found) = search::finds(Vector::new(&v), Query::new(&q), Unwatched);
+            Ok(truth(found))
+        }
+        "vector_asked" => {
+            let q = query(b)?;
+            let v = received(a, vector::receive)?;
+            let (v, q) = (Vector::new(&v), Query::new(&q));
+            let Ok(found) = search::finds(v, q, Unwatched);
+            let Ok(rank) = rank::rank(rank::WEIGHTS, v, q, 0, Unwatched);
+            let Ok(covers) = rank::rank_covers(rank::WEIGHTS, v, q, 0, Unwatched);
+            let [rank, covers] = [rank, covers].map(|rank| hex(&rank.to_be_bytes()));
+            Ok(format!("{} {rank} {covers}", truth(found)))
         }
         "ts_rank" => rank(a, b, None, c, rank::rank),
         "ts_rank_cd" => rank(a, b, None, c, rank::rank_covers),

@@ -31,6 +31,11 @@ struct Part {
     after: i32,
 }
 
+/// As in Postgres, what does not fit wraps.
+fn add(a: i32, b: i32, c: i32) -> i32 {
+    a.wrapping_add(b).wrapping_add(c)
+}
+
 impl Tree {
     pub fn word(&mut self, word: &str, flags: u8, text: &str) -> Result<(), Refused> {
         let too = |what| Err(refused(LIMIT, format!("{what} in tsquery: \"{text}\"")));
@@ -75,7 +80,7 @@ impl Tree {
         let part = match (left.empty, right.empty) {
             (true, true) => {
                 let all = if phrase {
-                    left.before + apart + right.before
+                    add(left.before, apart, right.before)
                 } else {
                     left.before.max(right.before)
                 };
@@ -86,18 +91,17 @@ impl Tree {
                 }
             }
             (true, false) if phrase => Part {
-                before: left.before + apart + right.before,
+                before: add(left.before, apart, right.before),
                 ..right
             },
             (true, false) => right,
             (false, true) if phrase => Part {
-                after: left.after + apart + right.after,
+                after: add(left.after, apart, right.after),
                 ..left
             },
             (false, true) => left,
             (false, false) if phrase => {
-                // As in Postgres, what does not fit wraps.
-                let apart = (apart + left.after + right.before) as i16;
+                let apart = add(apart, left.after, right.before) as i16;
                 self.nodes.push(Node::operator(operator, apart));
                 Part {
                     empty: false,

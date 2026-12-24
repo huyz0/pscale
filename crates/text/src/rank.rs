@@ -5,6 +5,7 @@ use crate::qsort::qsort;
 use crate::query::{Item, Operator, Query, Word};
 use crate::refused::{PARAMETER, Refused, refused};
 use crate::search::{Answer, Hit, Terms, execute};
+use crate::steps::Steps;
 use crate::vector::{LAST_PLACE, Place, Places, Stored, Vector, Weight};
 use std::borrow::Cow;
 use std::sync::LazyLock;
@@ -45,11 +46,13 @@ fn length(vector: Vector<'_>) -> usize {
 }
 
 /// The words of a query, in order and each once.
-fn words(query: Query<'_>) -> Vec<Word<'_>> {
-    let mut words: Vec<_> = query.words().collect();
+fn words<'a, W: Watch>(query: Query<'a>, steps: &mut Steps<W>) -> Result<Vec<Word<'a>>, W::Stop> {
+    let mut words = vec![];
+    steps.grow(&mut words, query.words().count())?;
+    words.extend(query.words());
     qsort(&mut words, &|a, b| a.lexeme.cmp(b.lexeme));
     words.dedup_by_key(|word| word.lexeme);
-    words
+    Ok(words)
 }
 
 /// Places, or the one that a lexeme without any is taken to have.
@@ -77,8 +80,9 @@ pub fn rank<W: Watch>(
     vector: Vector<'_>,
     query: Query<'_>,
     normal: i32,
-    mut watch: W,
+    watch: W,
 ) -> Result<f32, W::Stop> {
+    let steps = &mut Steps::new(watch);
     if vector.is_empty() || query.is_empty() {
         return Ok(0.0);
     }
@@ -89,11 +93,11 @@ pub fn rank<W: Watch>(
             ..
         }
     );
-    let words = words(query);
+    let words = words(query, steps)?;
     let mut rank = if all && words.len() > 1 {
-        near(weights, vector, &words, &mut watch)?
+        near(weights, vector, &words, steps)?
     } else {
-        often(weights, vector, &words)
+        often(weights, vector, &words, steps)?
     };
     if rank < 0.0 {
         rank = 1e-20;
@@ -131,19 +135,21 @@ fn near<W: Watch>(
     weights: [f32; 4],
     vector: Vector<'_>,
     words: &[Word<'_>],
-    watch: &mut W,
+    steps: &mut Steps<W>,
 ) -> Result<f32, W::Stop> {
     let weight = |place: Place| weights[place.weight() as usize];
     let mut rank = -1.0f32;
     // Of each word before, the places of the last lexeme it stands for.
     let mut before: Vec<Taken<'_>> = vec![];
+    steps.grow(&mut before, words.len())?;
     for word in words {
         let mut last = None;
         for n in vector.matching(*word) {
             let these = Taken::new(vector.places(n), Place::new(u32::from(LAST_PLACE)));
             last = Some(these);
+            steps.take(1)?;
             for those in &before {
-                watch.go_on()?;
+                steps.take(1 + these.places.len() * those.places.len())?;
                 let none = these.places.is_empty() || those.places.is_empty();
                 for here in these.iter() {
                     for there in those.iter() {
@@ -168,11 +174,17 @@ fn near<W: Watch>(
     Ok(rank)
 }
 
-fn often(weights: [f32; 4], vector: Vector<'_>, words: &[Word<'_>]) -> f32 {
+fn often<W: Watch>(
+    weights: [f32; 4],
+    vector: Vector<'_>,
+    words: &[Word<'_>],
+    steps: &mut Steps<W>,
+) -> Result<f32, W::Stop> {
     let mut rank = 0.0f32;
     for word in words {
         for n in vector.matching(*word) {
             let places = Taken::new(vector.places(n), Place::new(0));
+            steps.take(1 + places.places.len())?;
             let (mut sum, mut best, mut at) = (0.0f32, -1.0f32, 0);
             for (n, place) in (1..).zip(places.iter()) {
                 let weight = weights[place.weight() as usize];
@@ -186,32 +198,44 @@ fn often(weights: [f32; 4], vector: Vector<'_>, words: &[Word<'_>]) -> f32 {
             rank = (f64::from(rank) + f64::from(one) / 1.644_934_066_85) as f32;
         }
     }
-    rank / words.len() as f32
+    Ok(rank / words.len() as f32)
 }
 
 /// A place where the vector has words of the query.
 struct Spot {
     place: Place,
+    /// Which of [`Found::words`] are there.
+    words: (u32, u32),
+}
+
+/// Where the vector has the query's words.
+#[derive(Default)]
+struct Found {
+    /// In order.
+    spots: Vec<Spot>,
     /// Which words, and which of its places this is for each.
-    words: Vec<(usize, usize)>,
+    words: Vec<(u32, u32)>,
+    /// The number of the word that is this item. Those that ask for the same
+    /// have the same.
+    numbers: Vec<u32>,
+    /// All places of each word, one word after the other.
+    places: Vec<Stored>,
+    /// Where those of a word start.
+    starts: Vec<u32>,
 }
 
 /// The places of a query's words between two spots.
 struct Between<'a> {
-    /// All places of the word that is this item.
-    all: &'a [Vec<Stored>],
-    /// Which of them.
-    these: Vec<(usize, usize)>,
+    found: &'a Found,
+    /// Which of its places, for each word.
+    these: Vec<(u32, u32)>,
 }
 
 impl Between<'_> {
-    fn clear(&mut self) {
-        self.these.fill((0, 0));
-    }
-
     fn add(&mut self, spot: &Spot) {
-        for &(word, n) in &spot.words {
-            let (start, end) = &mut self.these[word];
+        let (from, to) = spot.words;
+        for &(word, n) in &self.found.words[from as usize..to as usize] {
+            let (start, end) = &mut self.these[word as usize];
             if start == end {
                 (*start, *end) = (n, n + 1);
             } else {
@@ -222,51 +246,120 @@ impl Between<'_> {
 }
 
 impl<'a> Terms<'a> for Between<'a> {
-    fn has(&self, n: usize, _: Word<'_>) -> Answer {
-        let (start, end) = self.these[n];
-        if start < end { Answer::Yes } else { Answer::No }
+    #[inline]
+    fn has<W: Watch>(&self, n: usize, _: Word<'_>, _: &mut Steps<W>) -> Result<Answer, W::Stop> {
+        let (start, end) = self.these[self.found.numbers[n] as usize];
+        Ok(if start < end { Answer::Yes } else { Answer::No })
     }
 
-    fn hit(&self, n: usize, word: Word<'_>, hit: &mut Hit<'a>) -> Answer {
-        let (start, end) = self.these[n];
-        hit.places = Cow::Borrowed(&self.all[n][start..end]);
-        self.has(n, word)
+    fn hit<W: Watch>(
+        &self,
+        n: usize,
+        word: Word<'_>,
+        hit: &mut Hit<'a>,
+        steps: &mut Steps<W>,
+    ) -> Result<Answer, W::Stop> {
+        let number = self.found.numbers[n] as usize;
+        let (start, end) = self.these[number];
+        let places = &self.found.places[self.found.starts[number] as usize..];
+        hit.places = Cow::Borrowed(&places[start as usize..end as usize]);
+        self.has(n, word, steps)
     }
 }
 
-/// The places of the query's words in the vector, in order, and for each word
-/// its own.
-fn spots(vector: Vector<'_>, query: Query<'_>) -> (Vec<Spot>, Vec<Vec<Stored>>) {
-    let mut found: Vec<(u16, Weight, usize, usize)> = vec![];
-    for (item, word) in query.iter().enumerate() {
-        let Item::Word(word) = word else { continue };
-        for n in vector.matching(word) {
-            let places = vector.places(n).iter();
-            let taken = places.filter(|place| word.takes(place.weight()));
-            found.extend(taken.map(|place| (place.at(), place.weight(), n, item)));
-        }
-    }
-    found.sort_unstable();
-    let mut all = vec![vec![]; query.len()];
-    let spots = found
-        .chunk_by(|a, b| (a.0, a.1, a.2) == (b.0, b.1, b.2))
-        .map(|same| {
-            let (at, weight, ..) = same[0];
-            let words = same.iter().map(|&(.., item)| {
-                let own: &mut Vec<Stored> = &mut all[item];
-                let at = Place::new(u32::from(at)).stored();
-                if own.last() != Some(&at) {
-                    own.push(at);
-                }
-                (item, own.len() - 1)
-            });
-            Spot {
-                words: words.collect(),
-                place: Place::new(u32::from(at)).weighing(weight),
+/// A place of a word.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct One {
+    at: u16,
+    weight: Weight,
+    lexeme: u32,
+    word: u32,
+}
+
+impl Found {
+    fn new<W: Watch>(
+        vector: Vector<'_>,
+        query: Query<'_>,
+        steps: &mut Steps<W>,
+    ) -> Result<Self, W::Stop> {
+        let mut found = Self::default();
+        let words = found.number(query, steps)?;
+        let mut all: Vec<One> = vec![];
+        steps.grow(&mut found.starts, words.len() + 1)?;
+        found.starts.push(0);
+        for (number, word) in (0..).zip(&words) {
+            for n in vector.matching(*word) {
+                let places = vector.places(n);
+                steps.take(1 + places.len())?;
+                steps.grow(&mut all, places.len())?;
+                let taken = places.iter().filter(|place| word.takes(place.weight()));
+                all.extend(taken.map(|place| One {
+                    at: place.at(),
+                    weight: place.weight(),
+                    lexeme: n as u32,
+                    word: number,
+                }));
             }
-        })
-        .collect();
-    (spots, all)
+            found.starts.push(all.len() as u32);
+        }
+        all.sort_unstable();
+        steps.grow(&mut found.words, all.len())?;
+        steps.grow(&mut found.places, all.len())?;
+        found.places.resize(all.len(), [0; 2]);
+        // How many places of each word are known.
+        let mut known: Vec<u32> = vec![];
+        steps.grow(&mut known, words.len())?;
+        known.resize(words.len(), 0);
+        let same = |a: &One, b: &One| (a.at, a.weight, a.lexeme) == (b.at, b.weight, b.lexeme);
+        for spot in all.chunk_by(same) {
+            steps.take(spot.len())?;
+            steps.grow(&mut found.spots, 1)?;
+            let place = Place::new(u32::from(spot[0].at)).stored();
+            let from = found.words.len() as u32;
+            for one in spot {
+                let start = found.starts[one.word as usize];
+                let known = &mut known[one.word as usize];
+                // Two lexemes of a word may be at one place.
+                if *known == 0 || found.places[(start + *known - 1) as usize] != place {
+                    found.places[(start + *known) as usize] = place;
+                    *known += 1;
+                }
+                found.words.push((one.word, *known - 1));
+            }
+            found.spots.push(Spot {
+                place: Place::load(place).weighing(spot[0].weight),
+                words: (from, found.words.len() as u32),
+            });
+        }
+        Ok(found)
+    }
+
+    /// Numbers the words, and gives them by their numbers.
+    fn number<'a, W: Watch>(
+        &mut self,
+        query: Query<'a>,
+        steps: &mut Steps<W>,
+    ) -> Result<Vec<Word<'a>>, W::Stop> {
+        let mut words: Vec<(Word<'a>, u32)> = vec![];
+        steps.grow(&mut words, query.words().count())?;
+        words.extend((0..).zip(query.iter()).filter_map(|(n, item)| match item {
+            Item::Word(word) => Some((word, n)),
+            Item::Operator { .. } => None,
+        }));
+        let key = |word: &Word<'a>| (word.lexeme, word.prefix, word.weights);
+        words.sort_unstable_by(|(a, _), (b, _)| key(a).cmp(&key(b)));
+        steps.grow(&mut self.numbers, query.len())?;
+        self.numbers.resize(query.len(), 0);
+        let mut each: Vec<Word<'a>> = vec![];
+        steps.grow(&mut each, words.len())?;
+        for (word, item) in words {
+            if each.last().is_none_or(|last| key(last) != key(&word)) {
+                each.push(word);
+            }
+            self.numbers[item as usize] = each.len() as u32 - 1;
+        }
+        Ok(each)
+    }
 }
 
 /// By how dense the stretches are that have what the query asks for.
@@ -275,20 +368,24 @@ pub fn rank_covers<W: Watch>(
     vector: Vector<'_>,
     query: Query<'_>,
     normal: i32,
-    mut watch: W,
+    watch: W,
 ) -> Result<f32, W::Stop> {
-    let (spots, all) = spots(vector, query);
+    let steps = &mut Steps::new(watch);
+    let found = Found::new(vector, query, steps)?;
+    let spots = &found.spots;
     if spots.is_empty() {
         return Ok(0.0);
     }
     let parts = weights.map(|weight| 1.0 / f64::from(weight));
     let mut between = Between {
-        all: &all,
-        these: vec![(0, 0); query.len()],
+        found: &found,
+        these: vec![],
     };
+    steps.grow(&mut between.these, found.starts.len() - 1)?;
+    between.these.resize(found.starts.len() - 1, (0, 0));
     let (mut rank, mut sum, mut before, mut covers) = (0.0f64, 0.0f64, 0.0f64, 0);
     let mut from = 0;
-    while let Some((start, end)) = cover(&spots, query, &mut between, from, &mut watch)? {
+    while let Some((start, end)) = cover(query, &mut between, from, steps)? {
         from = start + 1;
         let place = |n: usize| i32::from(spots[n].place.at());
         let stretch = &spots[start..=end];
@@ -335,18 +432,18 @@ pub fn rank_covers<W: Watch>(
 /// The first stretch after `from` that has what the query asks for, and
 /// nothing shorter at its end does.
 fn cover<W: Watch>(
-    spots: &[Spot],
     query: Query<'_>,
     between: &mut Between<'_>,
     from: usize,
-    watch: &mut W,
+    steps: &mut Steps<W>,
 ) -> Result<Option<(usize, usize)>, W::Stop> {
+    steps.take(between.these.len())?;
+    let spots = &between.found.spots;
     let mut fits = |between: &mut Between<'_>, n: usize| {
         between.add(&spots[n]);
-        watch.go_on()?;
-        Ok(execute(query, between, false) != Answer::No)
+        Ok(execute(query, between, false, steps)? != Answer::No)
     };
-    between.clear();
+    between.these.fill((0, 0));
     let mut end = from;
     loop {
         if end == spots.len() {
@@ -357,7 +454,11 @@ fn cover<W: Watch>(
         }
         end += 1;
     }
-    between.clear();
+    // Only binary values have a place 0, and Postgres stops at it.
+    if spots[end].place.at() == 0 {
+        return Ok(None);
+    }
+    between.these.fill((0, 0));
     let mut start = end;
     while !fits(between, start)? {
         if start == from {

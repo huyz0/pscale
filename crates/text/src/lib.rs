@@ -10,6 +10,7 @@ mod refused;
 pub mod search;
 mod stack;
 pub mod stem;
+mod steps;
 pub mod vector;
 
 pub use message::Message;

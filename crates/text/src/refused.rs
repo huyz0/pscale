@@ -13,6 +13,8 @@ pub struct Refused {
 pub(crate) const SYNTAX: &str = "42601";
 /// `program_limit_exceeded`.
 pub(crate) const LIMIT: &str = "54000";
+/// `statement_too_complex`.
+pub(crate) const TOO_DEEP: &str = "54001";
 /// `invalid_parameter_value`.
 pub(crate) const PARAMETER: &str = "22023";
 /// `protocol_violation`.

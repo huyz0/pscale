@@ -1,7 +1,7 @@
 //! Makes a vector of what a configuration reads in a text.
 
 use super::{LAST_PLACE, MAX_PLACES, Place, Writer, head};
-use crate::dictionary::{Configuration, Read, Room};
+use crate::dictionary::{Configuration, MAX_LEXEME, Read, Room};
 use crate::parser::Watch;
 use crate::refused::Refused;
 use std::hash::{BuildHasher, RandomState};
@@ -50,7 +50,8 @@ const SMALL: usize = 64;
 
 impl Builder {
     /// Reads one more text. Between the words of one and the next there is a
-    /// place that no word has.
+    /// place that no word has. After a stop, [`Builder::clear`] forgets what it
+    /// has read by then.
     pub fn read<W: Watch>(
         &mut self,
         configuration: Configuration,
@@ -62,6 +63,10 @@ impl Builder {
         let mut some = false;
         let mut reader = configuration.read(text, &mut room, watch);
         let done = loop {
+            // Before the next word, which is part of the reader's room.
+            if let Err(stop) = self.widen(reader.watch()) {
+                break Err(stop);
+            }
             match reader.read() {
                 Ok(Some((_, Read::Lexeme(lexeme)))) => {
                     self.place = self.place.saturating_add(1);
@@ -92,10 +97,23 @@ impl Builder {
             + self.table.capacity() * 8
     }
 
-    fn add(&mut self, lexeme: &[u8]) {
+    /// Makes room for one more word.
+    #[inline]
+    fn widen<W: Watch>(&mut self, watch: &mut W) -> Result<(), W::Stop> {
+        widen(&mut self.text, MAX_LEXEME, watch)?;
+        widen(&mut self.words, 1, watch)?;
+        widen(&mut self.places, 1, watch)?;
         if self.table.len() < 2 * (self.words.len() + 1) {
-            self.grow();
+            let size = (2 * self.table.len()).max(SMALL);
+            if size > self.table.capacity() {
+                watch.hold(8 * size)?;
+            }
+            self.grow(size);
         }
+        Ok(())
+    }
+
+    fn add(&mut self, lexeme: &[u8]) {
         let hash = hash(lexeme);
         let mask = self.table.len() - 1;
         let mut slot = hash as usize & mask;
@@ -143,9 +161,9 @@ impl Builder {
         }
     }
 
-    fn grow(&mut self) {
-        let size = (2 * self.table.len()).max(SMALL);
+    fn grow(&mut self, size: usize) {
         self.table.clear();
+        self.table.reserve_exact(size);
         self.table.resize(size, FREE);
         for (n, word) in self.words.iter().enumerate() {
             let hash = hash(&self.text[word.at as usize..][..usize::from(word.len)]);
@@ -199,6 +217,17 @@ impl Builder {
         self.place = 0;
         self.long = false;
     }
+}
+
+/// Makes room for so many more. The ones there are were held before.
+#[inline]
+fn widen<T, W: Watch>(all: &mut Vec<T>, more: usize, watch: &mut W) -> Result<(), W::Stop> {
+    if all.capacity() - all.len() < more {
+        let size = (2 * all.capacity()).max(all.len() + more).max(SMALL);
+        watch.hold(size * size_of::<T>())?;
+        all.reserve_exact(size - all.len());
+    }
+    Ok(())
 }
 
 /// Nobody can choose words whose hashes meet without knowing the seeds.

@@ -140,18 +140,32 @@ const START: Place = Place {
     from: 0,
 };
 
-/// Whom a [`Parser`] asks whether it may go on. A single token can need memory
-/// and time in proportion to the text, or more, whatever comes of it.
+/// Whom a call asks whether it may go on, whose memory or time grows with what
+/// it is given. A single token can need both in proportion to its text, or more,
+/// and a short query can make much of a long vector.
 pub trait Watch {
     /// Why it may not.
     type Stop;
 
-    /// Asked before the places it may go back to take so many bytes, in place
-    /// of what they took; the first [`FREE`] are not asked for.
+    /// Asked before the call holds so many bytes more than it ever has. It does
+    /// not say when it gives them back; at its end it has, but for what a
+    /// [`Room`] or a builder keeps. A few thousand are not asked for.
     fn hold(&mut self, bytes: usize) -> Result<(), Self::Stop>;
 
-    /// Asked every [`TURNS`] turns, which take less than a millisecond.
+    /// Asked about once in a millisecond, or more often.
     fn go_on(&mut self) -> Result<(), Self::Stop>;
+}
+
+impl<W: Watch> Watch for &mut W {
+    type Stop = W::Stop;
+
+    fn hold(&mut self, bytes: usize) -> Result<(), W::Stop> {
+        (**self).hold(bytes)
+    }
+
+    fn go_on(&mut self) -> Result<(), W::Stop> {
+        (**self).go_on()
+    }
 }
 
 /// Lets a parser take what it needs.
@@ -264,13 +278,19 @@ impl<'a, W: Watch> Parser<'a, W> {
         Ok(taken > 0)
     }
 
+    pub(crate) fn watch(&mut self) -> &mut W {
+        &mut self.watch
+    }
+
     fn push(&mut self, place: Place) -> Result<(), W::Stop> {
         let (len, capacity) = (self.tried.len(), self.tried.capacity());
         if len == capacity {
             let more = (2 * capacity).max(16);
             if more > MANY {
-                // Those there are move, so for a moment both are held.
-                self.watch.hold((capacity + more) * size_of::<Place>())?;
+                // Those there are move, so for a moment both are held, and
+                // before both the last and the ones before it were.
+                let known = if capacity > MANY { capacity / 2 } else { 0 };
+                self.watch.hold((more - known) * size_of::<Place>())?;
             }
             self.tried.reserve_exact(more - len);
         }

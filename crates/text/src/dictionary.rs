@@ -198,6 +198,10 @@ pub struct Reader<'a, 'r, W: Watch> {
 }
 
 impl<'a, W: Watch> Reader<'a, '_, W> {
+    pub(crate) fn watch(&mut self) -> &mut W {
+        self.parser.watch()
+    }
+
     /// The next one.
     pub fn read(&mut self) -> Result<Option<(Token<'a>, Read<'_>)>, W::Stop> {
         loop {

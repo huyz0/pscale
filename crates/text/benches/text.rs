@@ -49,7 +49,9 @@ fn read(text: &str, builder: &mut Builder, out: &mut Vec<u8>) {
 fn ask(what: Ask, vector: &[u8], query: &[u8]) -> f32 {
     let (vector, query) = black_box((Vector::new(vector), Query::new(query)));
     let Ok(rank) = match what {
-        Ask::Find => Ok(f32::from(u8::from(search::finds(vector, query)))),
+        Ask::Find => {
+            search::finds(vector, query, Unwatched).map(|found| f32::from(u8::from(found)))
+        }
         Ask::Rank => rank::rank(rank::WEIGHTS, vector, query, 0, Unwatched),
         Ask::RankCovers => rank::rank_covers(rank::WEIGHTS, vector, query, 0, Unwatched),
     };
