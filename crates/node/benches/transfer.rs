@@ -6,6 +6,8 @@
 //!   transfer <transactions> <clients> <two-phase | fdw> <address> <pid> <address> <pid>
 //!   transfer hold <binary> <directory>
 //!
+//! `PSCALE_LEVEL` is the isolation level that each transaction asks for, if it is set.
+//!
 //! - `pscale`: a table in each of two groups, on two nodes with a voter of one group each, or on three
 //!   with one of both.
 //! - `two-phase`: two Postgres servers with a table each. The client updates both and commits with
@@ -21,86 +23,29 @@
 mod client;
 #[path = "../tests/support/cluster.rs"]
 mod cluster;
+#[path = "support/nodes.rs"]
+mod nodes;
 mod support;
 
 use std::io::Write as _;
-use std::net::{TcpListener, TcpStream};
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
 use std::time::{Duration, Instant};
 
 use client::Client;
-use cluster::Files;
-use support::{execute, login, parse, run, ticks};
+use nodes::{made, soon, start};
+use support::{execute, login, parse, run, ticks, try_run};
 
 const ROWS: u64 = 100_000;
 const TABLE: &str = "(id int primary key, balance int, filler text)";
 const TAKE: &str = "update accounts set balance = balance - $1 where id = $2";
 const GIVE: &str = "update savings set balance = balance + $1 where id = $2";
 
-/// Nodes that are killed at the end.
-struct Nodes(Vec<Child>);
-
-impl Drop for Nodes {
-    fn drop(&mut self) {
-        for c in &mut self.0 {
-            let _ = c.kill();
-            let _ = c.wait();
-        }
+/// How each transaction begins.
+fn begin() -> String {
+    match std::env::var("PSCALE_LEVEL") {
+        Ok(level) => format!("begin isolation level {level}"),
+        Err(_) => "begin".into(),
     }
-}
-
-/// Starts the nodes; where each listens.
-fn start(binary: &str, dir: &str, voters: &str) -> (Nodes, Vec<String>) {
-    let (n, groups) = match voters {
-        "1" => (2, "group 1 1\ngroup 2 2\n"),
-        "3" => (3, "group 1 1 2 3\ngroup 2 1 2 3\n"),
-        _ => panic!("1 or 3 voters"),
-    };
-    let files = Files::new(dir.into(), n);
-    let (places, _) = files.text.split_once("group").expect("a group");
-    std::fs::write(files.path("cluster"), format!("{places}{groups}")).expect("a cluster file");
-    let ports: Vec<_> = (0..n)
-        .map(|_| TcpListener::bind("127.0.0.1:0").expect("a port"))
-        .collect();
-    let at: Vec<String> = ports
-        .iter()
-        .map(|l| l.local_addr().expect("bound").to_string())
-        .collect();
-    drop(ports);
-    let all = (1..=n).zip(&at).map(|(n, address)| {
-        Command::new(binary)
-            .arg(format!("--data={}", files.data(n).display()))
-            .arg(format!("--listen={address}"))
-            .arg("--clock-error=100")
-            .args(files.options(n))
-            .env("PSCALE_PASSWORD", "secret")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("starts")
-    });
-    (Nodes(all.collect()), at)
-}
-
-/// What `f` comes to, tried again for 30 s.
-fn soon<T>(mut f: impl FnMut() -> Result<T, String>) -> T {
-    let until = Instant::now() + Duration::from_secs(30);
-    loop {
-        match f() {
-            Ok(done) => return done,
-            Err(e) => assert!(Instant::now() < until, "{e}"),
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-}
-
-/// Makes the database `bank`, once the nodes have a leader, and answers with a session in it.
-fn made(address: &str, how: &str) -> Client {
-    soon(|| TcpStream::connect(address).map_err(|e| e.to_string()));
-    // The first leader makes the database `postgres`.
-    let mut c = soon(|| Client::login(address, &[("database", "postgres")]));
-    run(&mut c, &format!("create database bank with {how}"));
-    login(address, "bank")
 }
 
 fn fill(c: &mut Client, table: &str) {
@@ -113,8 +58,10 @@ fn fill(c: &mut Client, table: &str) {
 }
 
 /// The transfers of client `who` of `n`, over one session or one at each server. Each client has
-/// accounts of its own: a row that two want is refused where it is read at one snapshot.
-fn work(all: &mut [Client], count: u64, (who, n): (u64, u64)) {
+/// accounts of its own: a row that two want is refused where it is read at one snapshot. Returns how
+/// many were refused, and done again: Postgres refuses for rows of one page of an index at SERIALIZABLE.
+fn work(all: &mut [Client], count: u64, (who, n): (u64, u64)) -> u64 {
+    let mut refused = 0;
     let mut x = who.wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     let mut account = move || {
         x ^= x << 13;
@@ -124,29 +71,49 @@ fn work(all: &mut [Client], count: u64, (who, n): (u64, u64)) {
     };
     for k in 0..count {
         let (from, to) = (account(), account());
-        match all {
-            [c] => {
-                execute(c, 0, &[]);
-                execute(c, 1, &from);
-                execute(c, 2, &to);
-                execute(c, 3, &[]);
-            }
-            [a, b] => {
-                execute(a, 0, &[]);
-                execute(b, 0, &[]);
-                execute(a, 1, &from);
-                execute(b, 1, &to);
-                for what in ["prepare transaction", "commit prepared"] {
-                    run(a, &format!("{what} 't{who}_{k}'"));
-                    run(b, &format!("{what} 't{who}_{k}'"));
-                }
-            }
-            _ => unreachable!("one or two servers"),
+        while !transfer(all, &format!("t{who}_{k}"), &from, &to) {
+            refused += 1;
         }
+    }
+    refused
+}
+
+/// One transfer; false if it is refused, and rolled back.
+fn transfer(all: &mut [Client], name: &str, from: &[String], to: &[String]) -> bool {
+    match all {
+        [c] => {
+            let done = execute(c, 0, &[]) && execute(c, 1, from) && execute(c, 2, to);
+            if done && execute(c, 3, &[]) {
+                return true;
+            }
+            run(c, "rollback");
+            false
+        }
+        [a, b] => {
+            let mut done = execute(a, 0, &[]) && execute(b, 0, &[]);
+            done = done && execute(a, 1, from) && execute(b, 1, to);
+            let prepare = format!("prepare transaction '{name}'");
+            let held = [&mut *a, &mut *b].map(|c| {
+                done = done && try_run(c, &prepare);
+                done
+            });
+            let end = if done { "commit" } else { "rollback" };
+            for (c, held) in [a, b].into_iter().zip(held) {
+                let end = if held {
+                    format!("{end} prepared '{name}'")
+                } else {
+                    "rollback".into()
+                };
+                run(c, &end);
+            }
+            done
+        }
+        _ => unreachable!("one or two servers"),
     }
 }
 
-/// Prints transfers per second and microseconds of CPU for each of `count` transfers by `n` clients.
+/// Prints transfers per second, microseconds of CPU for each of `count` transfers by `n` clients, and how
+/// many were refused for each.
 fn measure(what: &str, (count, n): (u64, u64), pids: &[u32], open: impl Fn() -> Vec<Client>) {
     let mut all: Vec<Vec<Client>> = (0..n).map(|_| open()).collect();
     for (who, c) in (0..).zip(&mut all) {
@@ -155,18 +122,20 @@ fn measure(what: &str, (count, n): (u64, u64), pids: &[u32], open: impl Fn() -> 
     std::thread::sleep(Duration::from_millis(1_100));
     let cpu = || pids.iter().map(|p| ticks(*p)).sum::<u64>();
     let (before, start) = (cpu(), Instant::now());
-    std::thread::scope(|s| {
-        for (who, c) in (0..).zip(&mut all) {
-            s.spawn(move || work(c, count / n, (who, n)));
-        }
+    let refused: u64 = std::thread::scope(|s| {
+        let each = (0..).zip(&mut all);
+        let each = each.map(|(who, c)| s.spawn(move || work(c, count / n, (who, n))));
+        let each: Vec<_> = each.collect();
+        each.into_iter().map(|c| c.join().expect("a client")).sum()
     });
     let (wall, cpu) = (start.elapsed(), cpu() - before);
     let done = (count / n * n) as f64;
     let _ = writeln!(
         std::io::stdout(),
-        "{what} {n} {:.0} {:.1}",
+        "{what} {n} {:.0} {:.1} {:.3}",
         done / wall.as_secs_f64(),
-        cpu as f64 * 10_000.0 / done
+        cpu as f64 * 10_000.0 / done,
+        refused as f64 / done
     );
 }
 
@@ -197,12 +166,12 @@ fn postgres(what: &str, size: (u64, u64), [a, b]: [&str; 2], pids: [&str; 2]) {
     measure(what, size, &pids, || {
         let mut one = login(a, "postgres");
         if what == "fdw" {
-            parse(&mut one, &["begin", TAKE, GIVE, "commit"]);
+            parse(&mut one, &[&begin(), TAKE, GIVE, "commit"]);
             return vec![one];
         }
         let mut two = login(b, "postgres");
-        parse(&mut one, &["begin", TAKE]);
-        parse(&mut two, &["begin", GIVE]);
+        parse(&mut one, &[&begin(), TAKE]);
+        parse(&mut two, &[&begin(), GIVE]);
         vec![one, two]
     });
 }
@@ -228,7 +197,7 @@ fn main() {
             let pids: Vec<u32> = nodes.0.iter().map(Child::id).collect();
             measure(&format!("pscale-{voters}"), size(count, n), &pids, || {
                 let mut c = login(&at[0], "bank");
-                parse(&mut c, &["begin", TAKE, GIVE, "commit"]);
+                parse(&mut c, &[&begin(), TAKE, GIVE, "commit"]);
                 vec![c]
             });
         }

@@ -193,6 +193,7 @@ impl Engine {
         end: Bound<&[u8]>,
     ) -> Result<(), TxnError> {
         if self.remembers(id) {
+            self.data.watch(start, end);
             return self.remember(id, |r| r.range(start, end));
         }
         if !self.is_ssi(id) {

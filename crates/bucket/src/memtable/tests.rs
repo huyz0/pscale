@@ -273,3 +273,38 @@ fn sorted_writes_out_of_order_are_refused() {
     assert_eq!(m.first_after(&[9], ts(5)), Some(ts(6)));
     assert_eq!(m.first_after(&[9], ts(6)), None);
 }
+
+/// In a range longer than the keys noted last too, however many commits ago the reader began.
+#[test]
+fn a_long_range_is_known_to_have_changed() {
+    let mut rng = pscale_sim::Entropy::new(7);
+    let key = |i: u64| Box::<[u8]>::from(i.to_be_bytes());
+    let mut m = Memtable::new();
+    let writes = |from, n| (from..from + n).map(|i| (key(i), Some(Box::from([1]))));
+    m.apply_sorted(ts(1), writes(0, 20_000)).unwrap();
+    let mut newest = vec![1; 20_000];
+    let mut said = [0; 2];
+    for t in 2..600 {
+        if t == 50 {
+            m.watch();
+        }
+        let (n, held) = (1 + rng.below(40), m.bytes());
+        let from = rng.below(20_000 - n);
+        m.apply_sorted(ts(t), writes(from, n)).unwrap();
+        assert!(m.bytes() - held <= n as usize * (VERSION_OVERHEAD + 1 + 32));
+        newest[from as usize..(from + n) as usize].fill(t);
+        for _ in 0..4 {
+            let back = [4, 300][rng.below(2) as usize];
+            let since = t - rng.below(t.min(back));
+            let from = rng.below(20_000);
+            let to = from + rng.below(20_001 - from);
+            let range = &newest[from as usize..to as usize];
+            let is = range.iter().any(|at| *at > since);
+            let (a, b) = (key(from), key(to));
+            let got = m.changed(Bound::Included(&a), Bound::Excluded(&b), ts(since));
+            assert_eq!(got, is, "{from}..{to} since {since} at {t}");
+            said[usize::from(got)] += 1;
+        }
+    }
+    assert!(said.iter().all(|n| *n > 300), "{said:?}");
+}

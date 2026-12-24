@@ -7,11 +7,16 @@ pub fn login(address: &str, database: &str) -> Client {
 }
 
 pub fn run(c: &mut Client, sql: &str) {
+    assert!(try_run(c, sql), "{sql}: 40001");
+}
+
+/// The same; false if it is refused with `40001`.
+pub fn try_run(c: &mut Client, sql: &str) -> bool {
     let end = c.query(sql);
-    assert!(
-        !end.iter().any(|l| l.starts_with("error")),
-        "{sql}: {end:?}"
-    );
+    let refused = end.iter().find(|l| l.starts_with("error"));
+    let again = refused.is_some_and(|e| e.contains("| C 40001 |"));
+    assert!(again || refused.is_none(), "{sql}: {end:?}");
+    !again
 }
 
 /// Prepares `sqls` as statements `s0`, `s1` and so on.
@@ -24,8 +29,9 @@ pub fn parse(c: &mut Client, sqls: &[&str]) {
     }
 }
 
-/// `Bind` of statement `s{i}`, `Describe`, `Execute` and `Sync`, and their answers.
-pub fn execute(c: &mut Client, i: usize, params: &[String]) {
+/// `Bind` of statement `s{i}`, `Describe`, `Execute` and `Sync`, and their answers. False if it is refused with `40001`.
+#[must_use]
+pub fn execute(c: &mut Client, i: usize, params: &[String]) -> bool {
     let mut b = format!("\0s{i}\0\0\0").into_bytes();
     b.extend_from_slice(&(params.len() as u16).to_be_bytes());
     for p in params {
@@ -38,11 +44,16 @@ pub fn execute(c: &mut Client, i: usize, params: &[String]) {
     all.extend_from_slice(&client::message(b'E', &[0; 5]));
     all.extend_from_slice(&client::message(b'S', b""));
     c.raw(&all);
+    let mut done = true;
     loop {
         let (tag, body) = c.message().expect("answers");
-        assert!(tag != b'E', "{}", String::from_utf8_lossy(&body));
+        if tag == b'E' {
+            let text = String::from_utf8_lossy(&body);
+            assert!(text.contains("\0C40001\0"), "{text}");
+            done = false;
+        }
         if tag == b'Z' {
-            return;
+            return done;
         }
     }
 }

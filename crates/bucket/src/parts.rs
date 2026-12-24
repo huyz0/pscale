@@ -263,6 +263,11 @@ impl Parts {
             .find_map(|p| p.first_delete_from(key, ts))
     }
 
+    /// Notes the last keys committed from now on, for [`Parts::changed`] in long ranges.
+    pub fn watch(&mut self) {
+        self.active.watch();
+    }
+
     /// Whether a key of the range has a version in memory newer than `ts`.
     pub fn changed(&self, start: Bound<&[u8]>, end: Bound<&[u8]>, ts: Timestamp) -> bool {
         self.newest_first().any(|p| p.changed(start, end, ts))

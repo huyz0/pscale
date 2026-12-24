@@ -41,9 +41,13 @@ impl Engine {
     /// on an error.
     #[inline]
     pub(super) fn may_commit(&mut self, id: TxnId, part: bool) -> Result<bool, TxnError> {
-        match self.txns.get(&id).map(|t| &t.state) {
-            Some(State::Active) => {}
-            Some(State::Failed) => {
+        let (state, serial) = match self.txns.get(&id) {
+            Some(t) => (&t.state, t.is_serial()),
+            None => return Err(TxnError::NoSuchTxn),
+        };
+        match state {
+            State::Active => {}
+            State::Failed => {
                 self.rollback(id)?;
                 return Ok(false);
             }
@@ -53,7 +57,7 @@ impl Engine {
             e
         } else if self.ssi.is_doomed(id)
             || self.doubted_by(id).is_some()
-            || self.is_overtaken(id, part)
+            || (serial && self.is_overtaken(id, part))
         {
             TxnError::SerializationFailure
         } else if self.memory_is_full() && !self.txns[&id].writes.is_empty() {

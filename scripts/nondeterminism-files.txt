@@ -20,6 +20,9 @@ crates/store/benches/store.rs  benchmarks the commit path with the production se
 crates/gateway/benches/session.rs  benchmarks a session's statements with the production seal, ModuleAead
 crates/node/benches/load.rs  times a running server's throughput under several clients: Instant and threads
 crates/node/benches/transfer.rs  times transfers between running servers under several clients: Instant and threads
+crates/node/benches/contend.rs  times clients that are in each other's way at running servers: Instant and threads
+crates/node/benches/support/nodes.rs  waits for running servers by Instant
+crates/txn/benches/spread.rs  times two parts of one iteration apart by Instant, which Criterion does not do
 crates/exec/src/scalar/jsonpath/run/tests.rs  evaluates the deepest paths and documents on a thread with the stack that a server's have
 crates/exec/src/scalar/jsonpath/tests.rs  the depth test runs on a thread with the stack a server's have, which only a spawned thread can be given
 crates/exec/src/tests/run.rs  a session cancels a query from another thread while a semi join is inside one call; only a second thread can

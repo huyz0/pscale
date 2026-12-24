@@ -29,6 +29,11 @@ use client::Client;
 use shapes::{SHAPES, Shape};
 use support::{execute, run, ticks};
 
+/// Nobody is in its way here.
+fn step(c: &mut Client, i: usize, params: &[String]) {
+    assert!(execute(c, i, params), "refused");
+}
+
 const ACCOUNTS: u64 = 100_000;
 const BIG: u64 = 1_000_000;
 
@@ -242,26 +247,26 @@ fn work(c: &mut Client, load: Load, count: u64, who: u64) {
                 let delta = (random(10_000) as i64 - 5_000).to_string();
                 let tid = (random(10) + 1).to_string();
                 let bid = "1".to_string();
-                execute(c, 0, &[]);
-                execute(c, 1, &[delta.clone(), aid.clone()]);
-                execute(c, 2, std::slice::from_ref(&aid));
-                execute(c, 3, &[delta.clone(), tid.clone()]);
-                execute(c, 4, &[delta.clone(), bid.clone()]);
-                execute(c, 5, &[tid, bid, aid, delta]);
-                execute(c, 6, &[]);
+                step(c, 0, &[]);
+                step(c, 1, &[delta.clone(), aid.clone()]);
+                step(c, 2, std::slice::from_ref(&aid));
+                step(c, 3, &[delta.clone(), tid.clone()]);
+                step(c, 4, &[delta.clone(), bid.clone()]);
+                step(c, 5, &[tid, bid, aid, delta]);
+                step(c, 6, &[]);
             }
             "insert_one" | "insert_indexed" => {
-                execute(c, 0, &[(who * 10_000_000 + k).to_string(), aid]);
+                step(c, 0, &[(who * 10_000_000 + k).to_string(), aid]);
             }
             "insert_100" => {
-                execute(c, 0, &[(who * 10_000_000 + k * 100).to_string(), aid]);
+                step(c, 0, &[(who * 10_000_000 + k * 100).to_string(), aid]);
             }
-            "update_pk" | "update_100" => execute(c, 0, &["1".to_string(), aid]),
-            "delete_pk" => execute(c, 0, &[(who * 10_000_000 + k).to_string()]),
-            "delete_100" => execute(c, 0, &[(who * 10_000_000 + k * 100).to_string()]),
-            "copy_10k" => (0..5).for_each(|i| execute(c, i, &[])),
-            "agg_scan" | "big_sort" | "big_join" => execute(c, 0, &[]),
-            _ => execute(c, 0, &[aid]),
+            "update_pk" | "update_100" => step(c, 0, &["1".to_string(), aid]),
+            "delete_pk" => step(c, 0, &[(who * 10_000_000 + k).to_string()]),
+            "delete_100" => step(c, 0, &[(who * 10_000_000 + k * 100).to_string()]),
+            "copy_10k" => (0..5).for_each(|i| step(c, i, &[])),
+            "agg_scan" | "big_sort" | "big_join" => step(c, 0, &[]),
+            _ => step(c, 0, &[aid]),
         }
     }
 }

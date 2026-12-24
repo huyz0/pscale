@@ -13,7 +13,8 @@ Evidence per acceptance criterion. Run in a cloud session on 4 shared cores.
 - AC-65: `whoever_commits_saw_the_newest` and `and_so_it_is_with_leaders_and_messages_lost` in the gate; their `long` over 750 seeds of each kind found nothing. 18 faults planted in
   the engine are all noticed. Over whole nodes that die, are cut off and are held up, checked for any cycle: every third seed of `transfers_are_whole_whatever_happens_to_the_nodes`.
 - AC-66: `the_specs_answer_as_postgres_does`, `sessions_answer_as_postgres_does`, `the_files_answer_as_postgres_does` (`crates/node/tests/cluster_spread.rs`); see below.
-- AC-67: NOT-RUN: M4.24, but for the wait's bound: `a_commit_does_not_wait_for_ever_for_the_outcome_of_another`.
+- AC-67: measured, see below. OBSERVED-NOT: a transfer costs 1.5 times the CPU of two Postgres servers with 8 clients and 2.3 with one, and is to cost at most as
+  much. The rest holds. The wait's bound: `a_commit_does_not_wait_for_ever_for_the_outcome_of_another`.
 - AC-68: NOT-RUN: M4.24.
 
 ## Postgres's isolation specs with their tables in several groups
@@ -37,8 +38,40 @@ runs the transactions that committed one after another in every order, until one
 Where as many are refused, it is at `COMMIT` and not at the statement before, the other of the two, or with `40001` for a key that was taken
 since the snapshot where Postgres has `23505`.
 
+## What it costs
+
+Provisional: one shared cloud host, whose speed varies by a third.
+
+- **Lower levels** (callgrind, `PSCALE_TXN_LOOP` and `PSCALE_SPREAD_LOOP`, before this part and after it): a commit in one group 12,464 and 12,573 instructions (0.9% more), one over two
+  groups 0.2% more, and 0.4% beside transactions at SERIALIZABLE that read ranges there: each write is then noted, at most 4,096 after the last such read, some 200 instructions and
+  one allocation a row (`PSCALE_SPREAD_LEVEL=beside`). To a commit in one group that would be 1.5%, over AC-67's 1%, for as long as such reads go on. Otherwise no budget of allocations in `crates/txn/benches` changed.
+- **The look at `COMMIT`** (`benches/spread.rs`, `txn_serial`): after a scan of 100,000 rows with 1,000 changed outside 0.06 ms, 1/26 of the scan. It took 0.77 ms, half of the scan, while it
+  went through all rows; now a memtable that is read at this level notes the last 4,096 keys committed, or 256 KiB of them. With more changed since the snapshot it goes through
+  all rows as before.
+- **A commit over two groups that read a row in each** costs their leaders 22% more instructions than one at READ COMMITTED that only writes (295,000 for both, with the seal and the log).
+- **A transfer** (`PSCALE_LEVEL=serializable scripts/transfer-vs-pg.sh`), CPU µs of all servers, best of three rounds:
+
+  | Clients | pscale | two Postgres servers | Transfers/s of each |
+  |---|---|---|---|
+  | 1 | 958 | 420 | 898, 1,015 |
+  | 8 | 743 | 496 | 3,262, 4,329 |
+
+  With 8 clients, in turns on the same build, the medians were 667 at SERIALIZABLE, 621 at REPEATABLE READ and 485 at READ COMMITTED: the look and the hold are 7%, and most of the rest is that a
+  write at one snapshot is waited for, where READ COMMITTED posts it.
+- **In each other's way** (`scripts/contend-vs-pg.sh`), median of three rounds. Postgres is one server, which needs no two-phase commit:
+
+  | Load | Commits/s | Refused for each | p50, p99 ms |
+  |---|---|---|---|
+  | 8 clients read one of 16 pairs of rows and update one of the two | 2,904 (Postgres 6,728) | 0.295 (0.361) | 2.17, 11.6 (0.92, 4.8) |
+  | 8 clients read one row and update one of their own in each group | 3,292 (8,446) | 0.071 (0.000) | 2.27, 4.8 (0.87, 2.2) |
+  | the update of that row, 20 ms after the last | 38 (48) | 0 (0) | 4.45, 30 (0.78, 12) |
+  | one client reads in one group and updates in the other | 1,162 (2,398) | 0 | 0.79, 2.0 (0.37, 1.0) |
+  | the same at REPEATABLE READ, where the first has no part in the commit | 1,271 (2,712) | 0 | 0.69, 1.6 (0.33, 0.9) |
+
+  The last two say what the append in a group only read adds: 14% of the time, under OQ-79's fifth. The second is over its 5%: see there.
+
 ## Planted faults that no test notices
 
-Of 12 in the store's part two change what is asked for and no answer: a `READ ONLY` transaction whose reads are asked about, or made alone.
+Of 13 in the store's part two change what is asked for and no answer: a `READ ONLY` transaction whose reads are asked about, or made alone.
 One is caught again by the engine, which makes the reads of SSI alone whatever the store says. One is not covered:
 a commit's patience that begins anew with every outcome it waited for.

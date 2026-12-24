@@ -10,6 +10,7 @@
 #   pscale-1   two nodes, a group of one voter each: like for like, as no Postgres here has a replica
 #   pscale-3   three nodes, groups of three voters: each commit is on two of them
 #
+# PSCALE_LEVEL=serializable has each transaction ask for that level; one that is refused is done again.
 # The best rate and the lowest CPU time may be of different rounds. Each client has its own accounts,
 # and each server its default isolation, so the rates say less than the CPU does. In pscale-3 one node may
 # come to lead both groups; a transfer then stays on it and costs about half.
@@ -73,14 +74,15 @@ import sys
 
 best = {}
 for line in open(sys.argv[1]):
-    what, n, tps, us = line.split()
-    old = best.get((int(n), what), (0.0, 1e9))
-    best[int(n), what] = (max(old[0], float(tps)), min(old[1], float(us)))
-print(f"{'clients':>7} {'what':10} {'tps':>8} {'cpu us':>8} {'of two-phase':>13}")
+    what, n, *numbers = line.split()
+    tps, us, refused = map(float, numbers)
+    old = best.get((int(n), what), (0.0, 1e9, 1e9))
+    best[int(n), what] = (max(old[0], tps), min(old[1], us), min(old[2], refused))
+print(f"{'clients':>7} {'what':10} {'tps':>8} {'cpu us':>8} {'of two-phase':>13} {'refused':>8}")
 slow = False
-for (n, what), (tps, us) in sorted(best.items()):
+for (n, what), (tps, us, refused) in sorted(best.items()):
     ratio = us / best[n, "two-phase"][1]
     slow |= what == "pscale-1" and ratio > 1
-    print(f"{n:7} {what:10} {tps:8.0f} {us:8.1f} {ratio:13.2f}")
+    print(f"{n:7} {what:10} {tps:8.0f} {us:8.1f} {ratio:13.2f} {refused:8.3f}")
 sys.exit(slow)
 E

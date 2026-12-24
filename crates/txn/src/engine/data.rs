@@ -1,6 +1,8 @@
 //! The group's committed data: each bucket's memory, the files behind it, and what the log says
 //! about both (decision OQ-58).
 
+mod span;
+
 use std::collections::BTreeMap;
 use std::ops::{Bound, ControlFlow};
 use std::sync::Arc;
@@ -374,34 +376,6 @@ impl Data {
     /// The oldest delete of `key` in memory at `ts` or later, for the same.
     pub(super) fn first_delete_from(&self, key: &[u8], ts: Timestamp) -> Option<Timestamp> {
         self.of(key).parts.first_delete_from(key, ts)
-    }
-
-    /// The buckets a range meets.
-    pub(super) fn over(&self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> &[Bucket] {
-        let first = match start {
-            Bound::Included(k) | Bound::Excluded(k) => self.index(k),
-            Bound::Unbounded => 0,
-        };
-        let last = match end {
-            Bound::Included(k) => self.index(k),
-            Bound::Excluded(k) => self.list[1..].partition_point(|b| b.start[..] < *k),
-            Bound::Unbounded => self.list.len() - 1,
-        };
-        &self.list[first..=last.max(first)]
-    }
-
-    /// The buckets of database `db`.
-    pub(super) fn of_db(&self, db: u64) -> &[Bucket] {
-        let end = db.checked_add(1).map(u64::to_be_bytes);
-        let end = end
-            .as_ref()
-            .map_or(Bound::Unbounded, |e| Bound::Excluded(&e[..]));
-        self.over(Bound::Included(&db.to_be_bytes()), end)
-    }
-
-    /// Whether a range meets one bucket only.
-    pub(super) fn is_one(&self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> bool {
-        self.over(start, end).len() == 1
     }
 
     /// Every key of the range with a version in memory, with the one visible at `ts`.
