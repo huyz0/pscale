@@ -23,7 +23,7 @@ mod storage;
 
 use std::collections::{BTreeSet, VecDeque};
 
-use pscale_clock::Bounds;
+use pscale_clock::{Bounds, Timestamp};
 use pscale_fold::Tenure;
 use pscale_raft::{Index, ProposeError, Role, Term};
 use pscale_sim::LogDisk;
@@ -181,6 +181,17 @@ impl Replica {
     /// alone lets it serve.
     pub fn waits_to_show(&self) -> bool {
         self.is_leader() && !self.engine.is_settled()
+    }
+
+    /// The first commit of a spread database that waits for every clock to be past it, to be answered, or
+    /// shown to someone who waits: once they are, [`Replica::advance_within`] and [`Replica::pursue`] do so.
+    /// Any call on the engine may change it.
+    pub fn shows(&self) -> Option<Timestamp> {
+        self.engine
+            .shows()
+            .into_iter()
+            .chain(self.spread.shows())
+            .min()
     }
 
     /// Physical time for the engine's clock, before each call.

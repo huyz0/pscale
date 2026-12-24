@@ -17,6 +17,14 @@ pub enum Stake {
     Writes,
 }
 
+impl Txn {
+    /// Whether it is SERIALIZABLE in a spread database.
+    #[inline]
+    pub(super) fn is_serial(&self) -> bool {
+        self.opts.isolation == Isolation::Serializable && self.opts.spread.is_some()
+    }
+}
+
 impl Engine {
     /// What `id` has here to be committed. Nothing if it is over or has failed.
     pub(crate) fn stake(&self, id: TxnId) -> Stake {
@@ -31,10 +39,8 @@ impl Engine {
     /// Whether `id` remembers what it reads: a READ ONLY one is as if at its snapshot.
     #[inline]
     pub(super) fn remembers(&self, id: TxnId) -> bool {
-        self.txns.get(&id).is_some_and(|t| {
-            let o = &t.opts;
-            o.isolation == Isolation::Serializable && o.spread.is_some() && !o.read_only
-        })
+        let txn = self.txns.get(&id);
+        txn.is_some_and(|t| t.is_serial() && !t.opts.read_only)
     }
 
     /// Adds to what `id` read, and charges it.
@@ -75,9 +81,7 @@ impl Engine {
     /// Those whose outcome is not known and matters to `id`: they write what `id` read, or are prepared at
     /// SERIALIZABLE and read what `id` writes.
     pub(super) fn in_the_way(&self, id: TxnId) -> impl Iterator<Item = TxnId> {
-        let at_level =
-            |t: &&Txn| t.opts.isolation == Isolation::Serializable && t.opts.spread.is_some();
-        let txn = self.txns.get(&id).filter(at_level);
+        let txn = self.txns.get(&id).filter(|t| t.is_serial());
         txn.into_iter().flat_map(move |t| {
             let others = self.committing.iter().copied();
             others.filter(move |u| *u != id && self.is_in_the_way(t, *u))

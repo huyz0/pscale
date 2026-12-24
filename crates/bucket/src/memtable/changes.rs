@@ -4,7 +4,11 @@ use std::ops::Bound;
 
 use pscale_clock::Timestamp;
 
-use super::{Memtable, Slot};
+use super::{Memtable, Recent, Slot};
+
+/// A range with more marks than this is long. To note thousands of writes costs those who write as much as a
+/// look through some 40,000 keys costs the reader.
+const LONG: usize = 40;
 
 impl Memtable {
     /// The timestamp of the oldest version of `key` newer than `ts`: the
@@ -18,8 +22,22 @@ impl Memtable {
         chain.get(i).map(|v| v.ts)
     }
 
+    /// Notes the last keys committed from now on, for [`Memtable::changed`] in long ranges, until nobody
+    /// called this for some thousand writes. What that takes counts as bytes held, for as long as this
+    /// memtable is.
+    pub fn watch(&mut self) {
+        let newest = self.newest;
+        let recent = (self.recent).get_or_insert_with(|| Box::new(Recent::new(newest)));
+        recent.ask(newest);
+    }
+
+    /// Whether the range has so many keys that it is worth to note what is written.
+    pub fn is_long(&self, start: Bound<&[u8]>, end: Bound<&[u8]>) -> bool {
+        self.marks(start, end).nth(LONG - 1).is_some()
+    }
+
     /// Whether a key of the range has a version newer than `ts`. It looks at every key, unless no
-    /// commit is as new.
+    /// commit is as new, or there are more than the last keys committed and those reach back to `ts`.
     pub fn changed(&self, start: Bound<&[u8]>, end: Bound<&[u8]>, ts: Timestamp) -> bool {
         if self.newest <= ts {
             return false;
@@ -30,7 +48,12 @@ impl Memtable {
             return self.first_after(a, ts).is_some();
         }
         let newer = |(_, chain): Slot<'_>| chain.last().is_some_and(|v| v.ts > ts);
-        self.range(start, end).any(newer)
+        let mut range = self.range(start, end);
+        let Some(recent) = self.recent.as_ref().filter(|r| r.reaches(ts)) else {
+            return range.any(newer);
+        };
+        range.by_ref().take(recent.len()).any(newer)
+            || range.next().is_some() && recent.any((start, end), ts)
     }
 
     /// The timestamp of the oldest delete of `key` at `ts` or later.

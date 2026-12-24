@@ -5,6 +5,7 @@ use std::ops::Bound;
 
 use pscale_clock::Timestamp;
 use pscale_sst::block::prefetch;
+use recent::Recent;
 use smallvec::{SmallVec, smallvec};
 
 pub use refused::ApplyError;
@@ -13,6 +14,7 @@ pub use tree::TOGETHER;
 use tree::Tree;
 
 mod changes;
+mod recent;
 mod refused;
 mod scan;
 mod tree;
@@ -90,6 +92,8 @@ pub struct Memtable {
     /// Every [`KEYS_PER_MARK`]th key in the order they came: about as many keys lie between two
     /// neighbours, whatever the keys are.
     marks: BTreeSet<Box<[u8]>>,
+    /// Once asked for ([`Memtable::watch`]).
+    recent: Option<Box<Recent>>,
 }
 
 impl Memtable {
@@ -153,6 +157,8 @@ impl Memtable {
         }
         let version = Version { ts, value };
         let mut size = version.size();
+        let recent = (self.recent.as_ref()).is_some_and(|r| r.is_on());
+        let recent = recent.then(|| key.clone());
         let marked = (self.keys.len() + 1).is_multiple_of(KEYS_PER_MARK);
         match self.keys.find(&key) {
             Ok(place) => {
@@ -167,6 +173,9 @@ impl Memtable {
                 }
                 self.keys.insert(place, key, smallvec![version]);
             }
+        }
+        if let (Some(recent), Some(key)) = (&mut self.recent, recent) {
+            size += recent.add(key, ts);
         }
         self.count(ts, 1, size);
         Ok(())
@@ -218,7 +227,7 @@ impl Memtable {
         while let Some((key, _)) = &next
             && let Some((_, chain)) = self.keys.at_mut(place).filter(|(k, _)| *k == &**key)
         {
-            let value = next.take().and_then(|(_, value)| value);
+            let (key, value) = next.take().expect("one is next");
             let version = Version { ts, value };
             let bytes = version.size();
             done = push(chain, version);
@@ -226,6 +235,9 @@ impl Memtable {
                 break;
             }
             (n, size) = (n + 1, size + bytes);
+            if let Some(recent) = self.recent.as_mut().filter(|r| r.is_on()) {
+                size += recent.add(key, ts);
+            }
             next = writes.next();
             place = self.keys.after(place);
         }

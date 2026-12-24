@@ -84,6 +84,8 @@ pub(super) struct Spread {
     /// Transactions decided here that something happened to since they were last gone on with. The
     /// rest are looked at now and then.
     stirred: Vec<Branch>,
+    /// The first commit decided here whose client waits only for the clocks.
+    shows: Option<Timestamp>,
     /// Those whose commit was logged and nobody told of.
     news: Vec<Branch>,
     /// When it last looked for silence.
@@ -93,6 +95,10 @@ pub(super) struct Spread {
 impl Spread {
     fn name_of(&self, id: TxnId) -> Option<TxnName> {
         self.named.get(&id).copied()
+    }
+
+    pub(super) fn shows(&self) -> Option<Timestamp> {
+        self.shows
     }
 
     fn is_logging(&self, b: &Branch) -> bool {

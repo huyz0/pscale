@@ -49,6 +49,10 @@ harness = false
 name = "transfer"
 harness = false
 
+[[bench]]
+name = "contend"
+harness = false
+
 [package.metadata.pscale]
 cold = "wiring: each statement runs in the crates it joins; the sessions' benchmarks are pscale-gateway's"
 

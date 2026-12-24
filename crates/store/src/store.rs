@@ -14,6 +14,7 @@ use pscale_txn::{Commit, Engine, Replica, TxnId};
 use crate::StoreError;
 use crate::carry::Others;
 use crate::disk::{SharedDisk, StagedDisk};
+use crate::due::Due;
 use crate::files::{Buckets, FileSettings};
 use crate::group::{Group, State};
 use crate::keys::Keys;
@@ -73,6 +74,7 @@ pub(crate) struct Shared {
     pub(crate) asking: Asking,
     disk: SharedDisk,
     pub(crate) clock: Time,
+    pub(crate) due: Due,
     /// Each group's buckets' files; none for data kept in memory.
     files: Vec<Buckets>,
     /// Each group's id.
@@ -196,6 +198,7 @@ impl Store {
                 clock: Box::new(clock),
                 error: settings.clock_error,
             },
+            due: Due::default(),
             files,
             member,
         };
@@ -274,6 +277,9 @@ impl Store {
         let e = g.replica.engine().ok_or(StoreError::NotServing)?;
         let r = f(e);
         g.wake();
+        // Who waits now may wait for the clocks.
+        let shows = g.replica.shows();
+        s.note_shows(shows);
         Ok(r)
     }
 
@@ -423,7 +429,9 @@ impl Store {
             };
             g.flushing = true;
             let start = self.all.clock.now();
-            let stays = flush.is_small() && (g.quick || g.shared_until <= start);
+            let small = flush.is_small();
+            g.brief = small && g.quick;
+            let stays = small && (g.quick || g.shared_until <= start);
             drop(g);
             let broken = Broken(self);
             // Meanwhile this thread serves nobody: a session that comes now waits for one short

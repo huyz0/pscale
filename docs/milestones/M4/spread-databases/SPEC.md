@@ -68,6 +68,8 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
   waited for where it cannot but succeed. No part is prepared before every write posted to it is done,
   however messages overtake each other. If one fails after all, so do the part's next operation and the
   `COMMIT`, with its reason, and no group commits; a `ROLLBACK TO` a savepoint older than the write mends it.
+- AC-59: a commit is answered and shown once every clock is past it, whatever else the node does: it waits for no tick of the log, unless a write of the log that should be short is not. One client that updates one row a
+  transaction in one group has no commit in a hundred that takes over 5 ms where the clock is right to 0.1 ms.
 
 
 ## Test plan
@@ -81,6 +83,7 @@ them all. It builds on [several nodes](../several-nodes/SPEC.md) and on the
 | 51, 54 | counts of records, messages and bytes | 2PC for everybody; a whole table in memory |
 | 52, 53 | a node without the option; a cold leader | an order no clock backs |
 | 58 | the model first, with a rule taken away; a question to prepare that overtakes a write; a posted write too large | half a commit; a lost write that nobody is told of |
+| 59 | the store tells when, on a clock that a test moves | a commit that waits for a tick; one shown too soon |
 | 56 | a script beside `scripts/server-vs-pg.sh` | a commit dearer than Postgres's |
 
 ## Request budget
@@ -110,3 +113,4 @@ No object-store request is added: each group folds its own bucket as today.
   something writes it to the network itself.
 - M4.16: the last write and the question to prepare in one message.
 - M4.17: what AC-56 still lacks: fewer threads woken.
+- M4.18: a commit is shown when the clocks allow it, not at a tick (AC-59).

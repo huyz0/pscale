@@ -25,6 +25,7 @@ mod chunk;
 mod commit;
 mod cut;
 mod disk;
+mod due;
 mod error;
 mod few;
 mod files;

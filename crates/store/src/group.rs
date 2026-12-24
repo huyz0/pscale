@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
+use pscale_clock::Timestamp;
 use pscale_raft::{Index, NodeId, ProposeError, Term};
 use pscale_sim::SimTime;
 use pscale_txlog::{Applied, Batch, ConfigRequest, Dropped, GroupId, Host, Node, SealError};
@@ -222,6 +223,8 @@ pub(crate) struct State {
     /// What the groups here have to say to those that other nodes lead.
     /// Each with that node, if this one has a voter of the group and knows its leader.
     pub(crate) said: Vec<(Option<NodeId>, Said)>,
+    /// The first commit found lately that someone waits for until the clocks are past it.
+    pub(crate) shows: Option<Timestamp>,
     /// Questions to prepare that go to a part along with its last write.
     pub(crate) asked: Vec<(Arc<Remote>, pscale_txn::Message)>,
     /// There are other nodes.
@@ -238,6 +241,8 @@ pub(crate) struct State {
     pub(crate) flushing: bool,
     /// The last flush was quick.
     pub(crate) quick: bool,
+    /// The flush under way is small and the last one was quick.
+    pub(crate) brief: bool,
     /// The first record that a replica could not apply.
     fault: Option<RecordError>,
     /// The log or the replay failed: nothing is served until a restart.
@@ -256,6 +261,7 @@ impl State {
             io: Events::default(),
             groups,
             said: Vec::new(),
+            shows: None,
             asked: Vec::new(),
             linked,
             named: 0,
@@ -264,6 +270,7 @@ impl State {
             ticked: now,
             flushing: false,
             quick: false,
+            brief: false,
             fault: None,
             stopped: false,
         }
@@ -278,9 +285,7 @@ impl State {
             &mut self.node,
             &mut Hosts::all(&mut self.groups, &mut self.io),
         );
-        for at in 0..self.groups.len() {
-            self.settle(at);
-        }
+        self.settle_all();
         self.carry();
         r
     }
@@ -302,6 +307,21 @@ impl State {
         )
     }
 
+    #[inline]
+    pub(crate) fn note_shows(&mut self, shows: Option<Timestamp>) {
+        if shows.is_some() {
+            self.shows = self.shows.into_iter().chain(shows).min();
+        }
+    }
+
+    /// Settles every group, and so finds anew what waits for the clocks.
+    pub(crate) fn settle_all(&mut self) {
+        self.shows = None;
+        for at in 0..self.groups.len() {
+            self.settle(at);
+        }
+    }
+
     /// Follows the role of the group at `at`, drops the log folds made needless, and files the
     /// commits that are settled.
     pub(crate) fn settle(&mut self, at: usize) {
@@ -313,6 +333,8 @@ impl State {
         let group = &mut self.groups[at];
         self.fault = group.replica.take_fault().or(self.fault);
         group.settle();
+        let shows = group.replica.shows();
+        self.note_shows(shows);
         if self.node.failed() || self.io.fault.is_some() || self.fault.is_some() {
             self.stop();
         }

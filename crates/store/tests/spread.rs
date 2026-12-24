@@ -73,6 +73,43 @@ fn a_commit_is_answered_and_shown_once_every_clock_is_past_it() {
     });
 }
 
+/// Not only at the next tick: the store says when to ask, and that then is late enough and no sooner than
+/// it need be.
+#[test]
+fn a_commit_is_shown_when_the_store_says_so() {
+    run(async {
+        let (disk, clock) = (Disk::default(), Strides::default());
+        let s = open(&disk, &clock, Some(ERROR));
+        s.show();
+        assert_eq!(s.shown_in(), None);
+        let txns = [1, 2, 3].map(|k| (k, begin(&s, ReadCommitted)));
+        let mut all = Vec::new();
+        for (k, t) in &txns {
+            t.write(&key(*k), Some(b"1")).unwrap();
+            let mut commit = Box::pin(t.commit());
+            assert!(waits(&mut commit).await);
+            all.push(commit);
+            let wait = s.shown_in().expect("it waits for the clocks");
+            assert!(wait <= 2 * ERROR + Duration::from_micros(1), "{wait:?}");
+            clock.0.jump(ERROR / 2);
+        }
+        // The first one's turn, then each other's. The clock moves on whenever it is read.
+        for mut commit in all {
+            let wait = s.shown_in().expect("it waits for the clocks");
+            clock
+                .0
+                .jump(wait.saturating_sub(Duration::from_micros(200)));
+            s.show();
+            assert!(waits(&mut commit).await);
+            clock.0.jump(s.shown_in().expect("it still waits"));
+            s.show();
+            assert_eq!(commit.await, Ok(Ended::Committed));
+        }
+        assert_eq!(s.shown_in(), None);
+        assert_eq!(newest(&s).await.as_deref(), Some(&b"1"[..]));
+    });
+}
+
 /// A store opens with such commits in its log: it waits until they may be shown, by its bound or
 /// without one, and then takes writes only with one.
 #[test]

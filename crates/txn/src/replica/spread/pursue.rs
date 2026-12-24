@@ -24,6 +24,7 @@ impl Replica {
     /// Goes on with what the log, the clock or a silence allows: to be called after
     /// [`Replica::observe`], and at least every tick while a transaction is open.
     pub fn pursue<D: LogDisk, C: Ciphers, H: Host>(&mut self, node: &mut Node<D, C>, host: &mut H) {
+        self.spread.shows = None;
         // What is in the log is so, lease or not.
         let logged = self.take_prepared();
         for (id, _) in logged {
@@ -197,9 +198,10 @@ impl Replica {
                 }
                 _ => {}
             }
-            if d.client && matches!(d.outcome, Some(Some(_))) {
+            if let (true, Some(Some(ts))) = (d.client, d.outcome) {
                 // The clock says when.
                 self.spread.stirred.push(*b);
+                self.spread.shows = self.spread.shows.into_iter().chain([ts]).min();
             }
             if let (Some(ts), Some(_)) = (d.outcome, own) {
                 let keep = ts.map_or(vec![], |_| d.others.iter().map(|o| o.branch).collect());

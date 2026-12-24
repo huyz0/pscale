@@ -52,6 +52,22 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Sleeps for `time`, but for commits that the clocks let be shown before: `show` does so, `due` says
+/// when. However many there are, it ends in time.
+fn rest(time: Duration, due: impl Fn() -> Option<Duration>, show: impl Fn()) {
+    let start = Instant::now();
+    loop {
+        let left = time.saturating_sub(start.elapsed());
+        if left.is_zero() {
+            return;
+        }
+        match due() {
+            Some(d) if d.is_zero() => show(),
+            due => thread::park_timeout(due.map_or(left, |d| d.min(left))),
+        }
+    }
+}
+
 /// A thread of its own ticks: a runtime busy with long queries must not stop the clock that ends
 /// them.
 pub(crate) fn tick(
@@ -63,9 +79,10 @@ pub(crate) fn tick(
     let body = move || {
         let _watched = Watched(Arc::clone(&state));
         let start = Instant::now();
+        store.shown_by(thread::current());
         let elsewhere = cores::online().saturating_sub(pool.cores());
         while !state.stop.load(Ordering::Relaxed) {
-            thread::sleep(TICK);
+            rest(TICK, || store.shown_in(), || store.show());
             deadlines.tick(start.elapsed());
             pool.observe(cores::running(), elsewhere);
             if let Err(e) = store.tick()
@@ -186,6 +203,55 @@ mod tests {
             ticks.join().unwrap();
             let failed = lock(&state.failed).as_ref().map(ToString::to_string);
             assert_eq!(failed, Some(StoreError::Stopped.to_string()));
+        });
+    }
+
+    /// The tick comes though there is always one more commit to show.
+    #[test]
+    fn a_rest_ends_in_time() {
+        let time = Duration::from_millis(20);
+        let shown = std::cell::Cell::new(0);
+        let show = || shown.set(shown.get() + 1);
+        let start = Instant::now();
+        rest(time, || Some(Duration::ZERO), show);
+        assert!(shown.get() > 0 && start.elapsed() >= time);
+        // It shows nothing before it is due.
+        shown.set(0);
+        rest(time, || Some(Duration::from_millis(1)), show);
+        rest(time, || None, show);
+        assert!(shown.get() == 0 && start.elapsed() >= 3 * time);
+    }
+
+    /// The thread sleeps on for a minute, longer than the test may take, if nobody wakes it.
+    #[test]
+    fn a_commit_wakes_who_shows_it() {
+        common::run(async {
+            let settings = pscale_store::Settings {
+                clock_error: Some(Duration::from_millis(5)),
+                ..pscale_store::Settings::default()
+            };
+            let keys = pscale_store::Keys::new(common::Seeded(pscale_sim::Entropy::new(3)));
+            let disk = common::Disk::default();
+            let store = Store::open(disk, keys, crate::clock::SystemClock, settings).unwrap();
+            let sleeper = store.clone();
+            thread::Builder::new()
+                .spawn(move || {
+                    sleeper.shown_by(thread::current());
+                    rest(
+                        Duration::from_secs(120),
+                        || sleeper.shown_in(),
+                        || sleeper.show(),
+                    );
+                })
+                .unwrap();
+            for k in 0..3 {
+                // It sleeps by then, most likely.
+                thread::sleep(Duration::from_millis(20));
+                let t = common::begin(&store, pscale_txn::Isolation::ReadCommitted);
+                let key = [&(pscale_txn::SPREAD | 7).to_be_bytes()[..], &[k]].concat();
+                t.write(&key, Some(b"1")).unwrap();
+                t.commit().await.unwrap();
+            }
         });
     }
 

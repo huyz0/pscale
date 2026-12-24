@@ -193,7 +193,13 @@ impl Engine {
         end: Bound<&[u8]>,
     ) -> Result<(), TxnError> {
         if self.remembers(id) {
-            return self.remember(id, |r| r.range(start, end));
+            self.remember(id, |r| r.range(start, end))?;
+            // With the chunks before it.
+            let reads = self.txns[&id].reads.as_deref();
+            if let Some((start, end)) = reads.and_then(|r| r.around(start)) {
+                self.data.watch(start, end);
+            }
+            return Ok(());
         }
         if !self.is_ssi(id) {
             return Ok(());

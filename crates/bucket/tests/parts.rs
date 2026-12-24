@@ -17,6 +17,7 @@ enum Op {
     /// Writes, and how far below its log index the timestamp is: a transaction prepared long ago.
     Commit(Vec<(u8, Option<u8>)>, u64),
     Freeze,
+    Watch,
 }
 
 fn ops() -> impl Strategy<Value = Vec<Op>> {
@@ -26,6 +27,7 @@ fn ops() -> impl Strategy<Value = Vec<Op>> {
             4 => (proptest::collection::vec(write, 1..4), prop_oneof![Just(0), 0u64..40])
                 .prop_map(|(w, back)| Op::Commit(w, back)),
             1 => Just(Op::Freeze),
+            1 => Just(Op::Watch),
         ],
         0..40,
     )
@@ -56,6 +58,7 @@ fn build(ops: &[Op]) -> (Parts, Model) {
                 }
             }
             Op::Freeze => parts.freeze(index),
+            Op::Watch => parts.watch(),
         }
     }
     (parts, model)
@@ -124,6 +127,8 @@ proptest! {
         let cut = |from: u64| (from..=s).any(|i| matches!(ops.get(i as usize - 1), Some(Op::Freeze)));
         let left = model.iter().filter(|(.., i)| !cut(*i)).map(|v| v.1).min();
         prop_assert_eq!(parts.oldest_after(s).map(Timestamp::as_u64), left);
+        let newer = model.iter().any(|(k, t, ..)| *t > s && inside(*k, &lo, &hi));
+        prop_assert_eq!(parts.changed(as_ref(&lo), as_ref(&hi), ts(s)), newer);
         let want: Vec<_> = (0..8u8)
             .filter(|k| inside(*k, &lo, &hi))
             .filter_map(|k| Some((k, at(&model, k, s), at(&model, k, u64::MAX)?.0)))
