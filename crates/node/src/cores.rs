@@ -1,10 +1,28 @@
 //! What the system says of the machine's cores, and how helpers stand back on them.
 
-use std::fs;
+use std::fs::{self, File};
+use std::os::unix::fs::FileExt;
 
-/// Threads of all processes that run or want a core now, this one not counted.
-pub fn running() -> Option<usize> {
-    parse(&fs::read_to_string("/proc/loadavg").ok()?)
+/// What the system says of its threads. It stays open: each look is one call, and there are a hundred
+/// a second.
+pub struct Load(Option<File>);
+
+impl Load {
+    pub fn open() -> Self {
+        Load(File::open("/proc/loadavg").ok())
+    }
+
+    /// Threads of all processes that run or want a core now, this one not counted.
+    pub fn running(&self) -> Option<usize> {
+        self.look(parse)
+    }
+
+    fn look<T>(&self, f: impl FnOnce(&str) -> Option<T>) -> Option<T> {
+        // Read from its beginning it is written anew. The longest is some 60 bytes.
+        let mut line = [0; 128];
+        let n = self.0.as_ref()?.read_at(&mut line, 0).ok()?;
+        f(std::str::from_utf8(&line[..n]).ok()?)
+    }
 }
 
 /// `0.20 0.18 0.12 1/80 11206`: the number before the slash.
@@ -51,7 +69,21 @@ mod tests {
         let cores = fs::read_to_string("/proc/cpuinfo").unwrap();
         let cores = cores.lines().filter(|l| l.starts_with("processor"));
         assert_eq!(online(), cores.count());
-        assert!(running().is_some());
+        assert_eq!(Load(None).running(), None);
+    }
+
+    /// Each look says what is so then, not when it was opened.
+    #[test]
+    fn each_look_is_a_new_one() {
+        let load = Load::open();
+        assert!(load.running().is_some());
+        // Its end is the id of the newest process.
+        let newest = || load.look(|l| Some(l.split_whitespace().last()?.to_owned()));
+        let before = newest();
+        assert!(before.is_some());
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        child.wait().unwrap();
+        assert_ne!(newest(), before);
     }
 
     #[test]

@@ -3200,8 +3200,10 @@ session run, and how do a database's tables come to lie in several groups?
   worker finds two tasks to run, and that one wakes the next. A part that is asked to prepare ends its task then, not when the next transaction's first message comes, and an
   acknowledgement that goes to a group with no voter here waits for company like the others. With one client a transfer woke
   1.9 and 2.0 threads on the two nodes and now wakes 0.3 on each, for 673 and now 547 µs; with 8 clients 483 and 463 (medians of seven rounds in turns).
-  Against Postgres that is 1.03 times its CPU with 8 clients and 1.41 with one, so AC-56 is still not met, though 1.05 and 1.16 of its transfers a second are.
-  With one worker thread a node it is 467 and 370 µs, but 8 clients then get 2,911 transfers a second instead of 4,937, so the threads stay. The deciding group could log its writes with the outcome, one
+  With one worker thread a node it was 467 and 370 µs, but 8 clients then got 2,911 transfers a second instead of 4,937, so the threads stay.
+  Then a part's opening with its first operation, and their answers in one message unless the operation has to wait (M4.25): 553 to 530 µs and 468 to 452 (medians of six rounds in turns).
+  That includes one call instead of five for each look at the machine's load, which every node takes a hundred times a second (OQ-70). Against Postgres it is
+  0.98 times its CPU with 8 clients, so AC-56 is met there in that run, though by less than runs differ, and 1.36 with one, where it is not, at 1.07 and 1.09 of its transfers a second. About half of what is left with one client is spent in the kernel. The deciding group could log its writes with the outcome, one
   append less, but the client then waits for one append more, which is why OQ-65 does not.
 - **Whoever reads the newest catalog waits for a prepared writer of it.** With a table's lock in one group and its
   catalog rows in another, the lock can be free while the rows are still in doubt: a writer would miss an index

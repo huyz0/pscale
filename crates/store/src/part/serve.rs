@@ -9,7 +9,9 @@ use pscale_txn::{Isolation, SPREAD, Say, Stake, TxnError};
 
 use super::hosted::Hosted;
 use super::remote::Pipe;
-use super::said::{Head, Message, Op, Opening, PART, Point, Rows, ScanOf, Tell, apart, put_some};
+use super::said::{
+    Head, Message, Op, Opening, PART, Point, Rows, ScanOf, Tell, apart, both, put_some,
+};
 use crate::store::Store;
 use crate::{Chunk, Ended, StoreError};
 
@@ -20,14 +22,21 @@ const WAITING: usize = 4_096;
 const WAITING_BYTES: usize = 8 << 20;
 
 impl Store {
-    /// Serves the part that `first` opens, the first message of `pipe`, until the other end is gone;
+    /// Serves the part that `first`, the first message of `pipe`, opens, maybe with the first
+    /// operation behind it, until the other end is gone;
     /// then it is rolled back, unless its `COMMIT` was asked for. Asked to prepare by the pipe, it is
     /// the groups' and no longer served, once it need not wait. Another first message ends it at once.
     pub async fn serve_part(&self, first: Bytes, pipe: impl Pipe) {
-        let opening = first.strip_prefix(&[PART]).and_then(Opening::read);
-        let Some(how) = opening.filter(|o| o.db & SPREAD != 0) else {
+        let Some(mut rest) = first.strip_prefix(&[PART]) else {
             return;
         };
+        let Some(how) = Opening::take(&mut rest).filter(|o| o.db & SPREAD != 0) else {
+            return;
+        };
+        let mut waiting = VecDeque::new();
+        if !rest.is_empty() {
+            waiting.push_back(first.slice(first.len() - rest.len()..));
+        }
         let of = (how.db, how.group);
         let remembers = how.isolation == Isolation::Serializable && !how.read_only;
         let part = match self.group(how.group) {
@@ -42,9 +51,11 @@ impl Store {
             holds: Some(Stake::Nothing),
             failed: None,
         };
+        // Goes with the first operation's answer if that is there at once.
+        let mut opened;
         let part = match part {
             Ok(part) => {
-                pipe.send(answer(&head, |out| part.branch().put(out)));
+                opened = Some(answer(&head, |out| part.branch().put(out)));
                 part
             }
             Err(e) => {
@@ -63,11 +74,11 @@ impl Store {
             posts: 0,
             failed: None,
         };
-        let mut waiting = VecDeque::new();
         loop {
             let m = match waiting.pop_front() {
                 Some(m) => m,
                 None => {
+                    opened.take().into_iter().for_each(|o| pipe.send(o));
                     let Some(m) = pipe.recv().await else {
                         return;
                     };
@@ -97,7 +108,13 @@ impl Store {
                 Some(Message::Ask(n, now, op)) => {
                     let mut body = Vec::new();
                     let Some(done) = served
-                        .unless_cancelled(n, (now, op), &mut body, &pipe, &mut waiting)
+                        .unless_cancelled(
+                            n,
+                            (now, op),
+                            &mut body,
+                            (&pipe, &mut opened),
+                            &mut waiting,
+                        )
                         .await
                     else {
                         return;
@@ -113,7 +130,11 @@ impl Store {
                         holds: served.holds,
                         failed: r.err(),
                     };
-                    pipe.send(answer(&head, |out| out.extend_from_slice(&body)));
+                    let done = answer(&head, |out| out.extend_from_slice(&body));
+                    pipe.send(match opened.take() {
+                        Some(o) => both(&o, &done),
+                        None => done,
+                    });
                 }
                 None => return,
             }
@@ -184,15 +205,19 @@ impl Served {
         n: u64,
         (now, op): (Point, Op<'_>),
         body: &mut Vec<u8>,
-        pipe: &impl Pipe,
+        (pipe, opened): (&impl Pipe, &mut Option<Vec<u8>>),
         waiting: &mut VecDeque<Bytes>,
     ) -> Option<Option<Result<(), StoreError>>> {
         let mut run = pin!(self.run(now, op, body));
         loop {
+            let next = async {
+                opened.take().into_iter().for_each(|o| pipe.send(o));
+                pipe.recv().await
+            };
             tokio::select! {
                 biased;
                 r = &mut run => return Some(Some(r)),
-                m = pipe.recv() => {
+                m = next => {
                     let (m, next) = apart(m?);
                     let len = m.len() + next.as_ref().map_or(0, Bytes::len);
                     match Message::decode(&m) {

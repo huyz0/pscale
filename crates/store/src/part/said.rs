@@ -166,11 +166,14 @@ pub(crate) enum Message<'a> {
     Vote(pscale_txn::Message),
 }
 
-/// One message that is `first` and then `second`.
+/// One message that is `first` and then `second`. An opening stays the beginning, as that says whose
+/// the channel is; it says itself where it ends.
 pub(crate) fn both(first: &[u8], second: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(5 + first.len() + second.len());
-    out.push(BOTH);
-    out.extend_from_slice(&(first.len() as u32).to_be_bytes());
+    if first.first() != Some(&PART) {
+        out.push(BOTH);
+        out.extend_from_slice(&(first.len() as u32).to_be_bytes());
+    }
     out.extend_from_slice(first);
     out.extend_from_slice(second);
     out
