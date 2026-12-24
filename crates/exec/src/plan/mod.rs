@@ -11,7 +11,7 @@ mod test;
 
 pub use test::range_tests;
 
-use crate::expr::{AggExpr, Expr};
+use crate::expr::{AggExpr, Expr, Frame, WindowFunc};
 use crate::sets::SetFunc;
 use crate::types::{Field, Schema};
 
@@ -312,6 +312,20 @@ pub enum PhysicalPlan {
         group_by: Vec<(Expr, String)>,
         /// Aggregates with their names.
         aggs: Vec<(AggExpr, String)>,
+    },
+    /// Every row of the input, which come sorted by partition and order, then its functions'
+    /// results.
+    Window {
+        /// The input.
+        input: Box<PhysicalPlan>,
+        /// The columns that partitions differ in, by ordinal.
+        partition: Vec<usize>,
+        /// The order in a partition; each key is a column.
+        order: Vec<SortKey>,
+        /// The rows that a row's functions read.
+        frame: Box<Frame>,
+        /// The functions with their names.
+        calls: Vec<(WindowFunc, String)>,
     },
     /// Rows in key order.
     Sort {

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use super::inits::Init;
 use crate::bind::Statement;
-use crate::ir::{ColId, Expr, Rel};
+use crate::ir::{ColId, Expr, Rel, SortKey};
 
 fn expr(e: &Expr, out: &mut BTreeSet<ColId>) {
     e.visit(&mut |x| match x {
@@ -75,8 +75,77 @@ pub(crate) fn rel(r: &mut Rel, out: &mut BTreeSet<ColId>) {
         }
         _ => {}
     }
+    if let Rel::Window { calls, .. } = r {
+        calls.retain(|(id, c)| wanted(id, out) || c.is_volatile());
+        if calls.is_empty() {
+            unsorted(r);
+            return rel(r, out);
+        }
+    }
     r.each_expr(|e| expr(e, out));
+    let sorted = shared_sort(r);
     r.inputs_mut().for_each(|i| rel(i, out));
+    if let (Rel::Window { input, .. }, Some(keys)) = (r, sorted)
+        && !sort_below(input).is_some_and(|below| below.starts_with(&keys))
+    {
+        // What sorted for both windows went with the one below.
+        let rows = std::mem::replace(input.as_mut(), crate::bind::one_row());
+        **input = match rows {
+            Rel::Sort { input, .. } => Rel::Sort { input, keys },
+            rows => Rel::Sort {
+                input: Box::new(rows),
+                keys,
+            },
+        };
+    }
+}
+
+/// The keys of the sort that `r` is, or that is under it with nothing but windows between.
+fn sort_below(r: &Rel) -> Option<&[SortKey]> {
+    match r {
+        Rel::Window { input, .. } => sort_below(input),
+        Rel::Sort { keys, .. } => Some(keys),
+        _ => None,
+    }
+}
+
+/// What `r` needs its input sorted by, if it is a window over another one, whose sort it shares.
+fn shared_sort(r: &Rel) -> Option<Vec<SortKey>> {
+    let Rel::Window {
+        input,
+        partition,
+        order,
+        ..
+    } = r
+    else {
+        return None;
+    };
+    if !matches!(input.as_ref(), Rel::Window { .. }) {
+        return None;
+    }
+    let keys = sort_below(input)?;
+    let needs = |k: &SortKey| partition.contains(&k.expr) || order.iter().any(|o| o.expr == k.expr);
+    let count = keys.iter().rposition(needs).map_or(0, |at| at + 1);
+    (count > 0).then(|| keys[..count].to_vec())
+}
+
+/// `r`, a window that computes nothing, as its input without the sort for it.
+fn unsorted(r: &mut Rel) {
+    let Rel::Window {
+        input,
+        partition,
+        order,
+        ..
+    } = std::mem::replace(r, crate::bind::one_row())
+    else {
+        return;
+    };
+    let of_window =
+        |k: &SortKey| partition.contains(&k.expr) || order.iter().any(|o| o.expr == k.expr);
+    *r = match *input {
+        Rel::Sort { input, keys } if keys.iter().all(of_window) => *input,
+        other => other,
+    };
 }
 
 /// The same for a subquery within an expression, which is left as it is.

@@ -542,7 +542,6 @@ row               Group Key: s2.s2
 row               ->  Function Scan on pg_catalog.generate_series s2
 row                     Output: s2.s2
 row                     Function Call: generate_series(1, 3)
-row Query Identifier: 555981945272769730
 done EXPLAIN
 ready I
 > 109 select s1, s2, sm
@@ -560,20 +559,19 @@ done SELECT 9
 ready I
 > 110 explain (verbose, costs off)
 columns QUERY PLAN:25:-1:-1:0
-row Function Scan on pg_catalog.generate_series x
-row   Output: ARRAY(SubPlan 1)
-row   Function Call: generate_series(1, 3)
-row   SubPlan 1
-row     ->  Sort
+row                       Function Call: generate_series(1, 3)
+row                       Output: y.y
+row                 ->  Function Scan on pg_catalog.generate_series y
+row                 Group Key: y.y
+row                 Output: sum((x.x + y.y)), y.y
+row           ->  HashAggregate
 row           Output: (sum((x.x + y.y))), y.y
 row           Sort Key: (sum((x.x + y.y)))
-row           ->  HashAggregate
-row                 Output: sum((x.x + y.y)), y.y
-row                 Group Key: y.y
-row                 ->  Function Scan on pg_catalog.generate_series y
-row                       Output: y.y
-row                       Function Call: generate_series(1, 3)
-row Query Identifier: -400956144849933006
+row     ->  Sort
+row   Function Call: generate_series(1, 3)
+row   Output: ARRAY(SubPlan 1)
+row   SubPlan 1
+row Function Scan on pg_catalog.generate_series x
 done EXPLAIN
 ready I
 > 111 select array(select sum(x+y) s
@@ -1118,52 +1116,52 @@ done DROP TABLE
 ready I
 > 208 explain (costs off)
 columns QUERY PLAN:25:-1:-1:0
-row Aggregate
-row   ->  Sort
-row         Sort Key: four
 row         ->  Seq Scan on tenk1
+row         Sort Key: four
+row   ->  Sort
+row Aggregate
 done EXPLAIN
 ready I
 > 209 explain (costs off)
 columns QUERY PLAN:25:-1:-1:0
-row Aggregate
-row   ->  Sort
-row         Sort Key: two
 row         ->  Seq Scan on tenk1
+row         Sort Key: two
+row   ->  Sort
+row Aggregate
 done EXPLAIN
 ready I
 > 210 explain (costs off)
 columns QUERY PLAN:25:-1:-1:0
-row Aggregate
-row   ->  Sort
-row         Sort Key: four
 row         ->  Seq Scan on tenk1
+row         Sort Key: four
+row   ->  Sort
+row Aggregate
 done EXPLAIN
 ready I
 > 211 explain (costs off)
 columns QUERY PLAN:25:-1:-1:0
-row Aggregate
-row   ->  Sort
-row         Sort Key: ten
 row         ->  Seq Scan on tenk1
+row         Sort Key: ten
+row   ->  Sort
+row Aggregate
 done EXPLAIN
 ready I
 > 212 explain (costs off)
 columns QUERY PLAN:25:-1:-1:0
-row GroupAggregate
-row   Group Key: ten
-row   ->  Sort
-row         Sort Key: ten, two, four
 row         ->  Seq Scan on tenk1
+row         Sort Key: ten, two, four
+row   ->  Sort
+row   Group Key: ten
+row GroupAggregate
 done EXPLAIN
 ready I
 > 213 explain (costs off)
 columns QUERY PLAN:25:-1:-1:0
-row GroupAggregate
-row   Group Key: ten
-row   ->  Sort
-row         Sort Key: ten, four, two
 row         ->  Seq Scan on tenk1
+row         Sort Key: ten, four, two
+row   ->  Sort
+row   Group Key: ten
+row GroupAggregate
 done EXPLAIN
 ready I
 > 214 select array_agg(distinct val)
@@ -1176,8 +1174,8 @@ done SET
 ready I
 > 216 explain (costs off)
 columns QUERY PLAN:25:-1:-1:0
-row Aggregate
 row   ->  Seq Scan on tenk1
+row Aggregate
 done EXPLAIN
 ready I
 > 217 reset enable_presorted_aggregate
@@ -1185,10 +1183,10 @@ done RESET
 ready I
 > 218 explain (costs off)
 columns QUERY PLAN:25:-1:-1:0
-row Aggregate
-row   ->  Sort
-row         Sort Key: two
 row         ->  Seq Scan on tenk1
+row         Sort Key: two
+row   ->  Sort
+row Aggregate
 done EXPLAIN
 ready I
 > 219 explain (costs off)
@@ -2030,12 +2028,12 @@ done EXPLAIN
 ready I
 > 412 EXPLAIN (COSTS OFF) SELECT count(*)
 columns QUERY PLAN:25:-1:-1:0
-row GroupAggregate
-row   Group Key: btg.x, btg.y, btg.w, btg.z
-row   ->  Incremental Sort
-row         Sort Key: btg.x, btg.y, btg.w, btg.z
-row         Presorted Key: btg.x, btg.y
 row         ->  Index Scan using btg_x_y_idx on btg
+row         Presorted Key: btg.x, btg.y
+row         Sort Key: btg.x, btg.y, btg.w, btg.z
+row   ->  Incremental Sort
+row   Group Key: btg.x, btg.y, btg.w, btg.z
+row GroupAggregate
 done EXPLAIN
 ready I
 > 413 SET enable_hashjoin = off
@@ -2099,7 +2097,6 @@ row   ->  Index Only Scan using btg_y_x_w_idx on public.btg
 row   Group Key: btg.y, btg.x
 row   Output: y, x, array_agg(DISTINCT w)
 row GroupAggregate
-row Query Identifier: 6394559212740974551
 done EXPLAIN
 ready I
 > 422 CREATE TABLE group_agg_pk AS SELECT
@@ -2116,18 +2113,18 @@ done SET
 ready I
 > 426 EXPLAIN (COSTS OFF)
 columns QUERY PLAN:25:-1:-1:0
-row GroupAggregate
-row   Group Key: c1.w, c1.z
-row   ->  Sort
-row         Sort Key: c1.w, c1.z, c1.x, c1.y
-row         ->  Merge Join
-row               Merge Cond: (c1.x = c2.x)
-row               ->  Sort
-row                     Sort Key: c1.x
 row                     ->  Seq Scan on group_agg_pk c1
-row               ->  Sort
-row                     Sort Key: c2.x
 row                     ->  Seq Scan on group_agg_pk c2
+row                     Sort Key: c1.x
+row                     Sort Key: c2.x
+row               ->  Sort
+row               ->  Sort
+row               Merge Cond: (c1.x = c2.x)
+row         ->  Merge Join
+row         Sort Key: c1.w, c1.z, c1.x, c1.y
+row   ->  Sort
+row   Group Key: c1.w, c1.z
+row GroupAggregate
 done EXPLAIN
 ready I
 > 427 SELECT avg(c1.f ORDER BY c1.x, c1.y)
@@ -2312,7 +2309,6 @@ row         Workers Planned: 4
 row   ->  Gather
 row   Output: variance(tenk1.unique1), sum((tenk1.unique1)::bigint), regr_count((tenk1.unique1)::double precision, (tenk1.unique1)::double precision)
 row Finalize Aggregate
-row Query Identifier: 8666333150462138212
 done EXPLAIN
 ready T
 > 466 SELECT variance(unique1::int4), sum(unique1::int8), regr_count(unique1::float8, unique1::float8)
@@ -2338,7 +2334,6 @@ row         Workers Planned: 4
 row   ->  Gather
 row   Output: variance((tenk1.unique1)::bigint), avg((tenk1.unique1)::numeric)
 row Finalize Aggregate
-row Query Identifier: 4515886125380548311
 done EXPLAIN
 ready T
 > 468 SELECT variance(unique1::int8), avg(unique1::numeric)

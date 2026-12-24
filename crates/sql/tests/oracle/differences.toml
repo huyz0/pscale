@@ -73,12 +73,6 @@ feature = "system columns"
 reason = "ctid, xmin and the rest have no meaning in pscale's storage"
 
 [[refused]]
-feature = "window functions"
-reason = "FR-Q2 (v1), after the M3 subset"
-masks = ["0A000:RANGE with offset", "42809:OVER specified", "42P20:GROUPS mode",
-         "42P20:RANGE with offset", "42P20:window functions are not allowed in window definitions"]
-
-[[refused]]
 feature = "DELETE ... USING"
 reason = "FR-Q3 (v1), after the M3 subset"
 
@@ -117,11 +111,6 @@ masks = ["42601"]
 [[refused]]
 feature = "ON CONFLICT"
 reason = "upsert arrives with the executor's unique-index probes; parse-only until then"
-
-[[refused]]
-feature = "WINDOW"
-reason = "named windows arrive with window functions"
-masks = ["0A000"]
 
 [[refused]]
 feature = "function numeric_inc"

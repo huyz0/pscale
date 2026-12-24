@@ -382,7 +382,7 @@ ready I
 error | S ERROR | C 42601 | M syntax error at or near ":" | P 1
 ready I
 > 95 UPDATE range_parted set c = 95 WHERE a = 'b' and b > 10 and c > 100 returning (range_parted), *
-columns range_parted:22248:-1:-1:0 a:25:-1:-1:0 b:20:8:-1:0 c:1700:-1:-1:0 d:23:4:-1:0 e:1043:-1:-1:0
+columns range_parted:19613:-1:-1:0 a:25:-1:-1:0 b:20:8:-1:0 c:1700:-1:-1:0 d:23:4:-1:0 e:1043:-1:-1:0
 done UPDATE 0
 ready I
 > 96 :show_data

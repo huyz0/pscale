@@ -141,6 +141,8 @@ impl Pick {
             let (x, kept) = (c.values.bytes(r), &mut kept[g]);
             if !self.set[g] {
                 let before = kept.capacity();
+                // What a frame before had.
+                kept.clear();
                 kept.extend_from_slice(x);
                 *heap += kept.capacity() - before;
                 self.set[g] = true;

@@ -30,6 +30,7 @@ mod scan;
 mod sort;
 mod source;
 mod wanted;
+mod window;
 
 use std::sync::Arc;
 
@@ -60,6 +61,7 @@ pub use scan::{Access, Scan, sole_row};
 pub use sort::Sort;
 pub use source::{KeyEnd, RowCursor, TableSource};
 pub use wanted::{Wanted, WantedKeys};
+pub use window::Window;
 
 /// What every operator reads while running: parameters, init values, the
 /// table source and whether to stop.
@@ -448,6 +450,19 @@ fn build_node(plan: &PhysicalPlan, node: &Node, with: Building<'_>) -> Result<Bo
             let sorts = (Arc::clone(sort), node.again.get(1).cloned());
             let of = (index.clone(), query.clone());
             Box::new(Nearest::new(sorts, of, budget, with.shared))
+        }
+        PhysicalPlan::Window {
+            input,
+            partition,
+            order,
+            frame,
+            calls,
+        } => {
+            let input = whole(0, input)?;
+            let funcs = calls.iter().map(|(f, _)| f.clone()).collect();
+            Box::new(Window::new(
+                input, partition, order, frame, funcs, schema, budget,
+            ))
         }
         PhysicalPlan::Limit {
             input,

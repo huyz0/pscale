@@ -73,6 +73,12 @@ pub enum SqlState {
     InternalError,
     /// `22023`: a time zone name that is not known.
     InvalidParameterValue,
+    /// `22013`: a negative distance in a window's frame.
+    InvalidPrecedingOrFollowingSize,
+    /// `22014`: `ntile` of no buckets.
+    InvalidArgumentForNtile,
+    /// `22016`: `nth_value` of no row's number.
+    InvalidArgumentForNthValue,
     /// `2201W`: a negative `LIMIT`.
     InvalidRowCountInLimitClause,
     /// `2201X`: a negative `OFFSET`.
@@ -146,6 +152,9 @@ impl SqlState {
             SqlState::IntervalFieldOverflow => "22015",
             SqlState::InternalError => "XX000",
             SqlState::InvalidParameterValue => "22023",
+            SqlState::InvalidPrecedingOrFollowingSize => "22013",
+            SqlState::InvalidArgumentForNtile => "22014",
+            SqlState::InvalidArgumentForNthValue => "22016",
             SqlState::InvalidRowCountInLimitClause => "2201W",
             SqlState::InvalidRowCountInResultOffsetClause => "2201X",
             SqlState::SyntaxError => "42601",

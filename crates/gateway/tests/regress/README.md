@@ -4,7 +4,8 @@
 `src/test/regress/sql/`; `../../../exec/tests/regress/pg17/` more of them, which the executor's
 harness shares. `out/` is what a Postgres 17.12 answered to them, `setup.sql` the tables of
 `test_setup.sql` they read (columns of type `name` as `text`), `known.tsv` and `floors.tsv` what
-differs and how much matches. `../regress.rs` runs them on the server.
+differs and how much matches. `../regress.rs` runs them on the server; the temporary tables of
+`window` are plain ones there.
 
 `pgvector/` holds files copied unchanged from pgvector 0.8.0, directory `test/sql/`, under the same
 licence as Postgres; their names here begin with `pgvector_`.

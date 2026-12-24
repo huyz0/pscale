@@ -4457,3 +4457,273 @@ select a, l.* from t, unnest(setweight(to_tsvector(t.c || ' a apple pie apple'),
 select * from unnest('a:1A,2 b'::tsvector, array[1, 2, 3], 'z'::tsvector)
 --# rows
 select sum(cardinality(positions)) from t, unnest(to_tsvector(t.c)) u where 'A' <> all (weights)
+--# rows
+select a, row_number() over (order by a) from t
+--# rows
+select a, b, rank() over (partition by f order by b), dense_rank() over (partition by f order by b), percent_rank() over (partition by f order by b), cume_dist() over (partition by f order by b) from t
+--# rows
+select a, b, rank() over (order by b desc nulls last), rank() over (order by b desc) from t
+--# rows
+select a, ntile(3) over (order by a), ntile(4) over (order by a desc), ntile(100) over (order by a), ntile(null) over (order by a) from t
+--# rows
+select ntile(0) over () from t
+--# rows
+select ntile(a - 1) over (order by a) from t
+--# rows
+select ntile(0) over () from t where a > 100
+--# rows
+select a, lag(b) over (order by a), lead(b) over (order by a), lag(b, 2) over (order by a), lead(b, 0) over (order by a), lag(b, -1) over (order by a) from t
+--# rows
+select a, lag(b, a % 3, a) over (order by a), lead(c, 2, 'none') over (order by a), lead(d, 1, 0) over (order by a) from t
+--# rows
+select a, lag(a, null) over (order by a), lag(a, null, 5) over (order by a), lag(a, 20, -a) over (order by a), lead(a, 2147483647, 7) over (order by a) from t
+--# rows
+select a, lag(a, 1, 2.5) over (order by a) from t
+--# rows
+select a, first_value(c) over (partition by b order by a), last_value(c) over (partition by b order by a), nth_value(c, 2) over (partition by b order by a) from t
+--# rows
+select a, nth_value(a, a - 3) over (order by a) from t where a > 3
+--# rows
+select a, nth_value(a, 0) over (order by a) from t
+--# rows
+select a, nth_value(a, null) over (order by a), nth_value(a, 3) over (), nth_value(a, 30) over () from t where a < 5
+--# rows
+select a, sum(b::int8) over (order by a), count(b) over (order by a), count(*) over (order by a), avg(b) over (order by a) from t
+--# rows
+select a, min(b) over (order by a), max(b) over (order by a), min(c) over (order by a), max(c) over (order by a) from t
+--# rows
+select a, sum(d) over (order by a rows between 1 preceding and 1 following), avg(d) over (order by a rows between 1 preceding and 1 following), sum(e) over (order by a rows 2 preceding) from t where a not in (5, 8)
+--# rows
+select a, sum(d) over (order by a rows between 2 following and 3 following), count(*) over (order by a rows between 3 preceding and 2 preceding) from t
+--# rows
+select a, sum(e) over (order by a rows between 1 preceding and current row), avg(e) over (order by a rows between current row and unbounded following) from t
+--# rows
+select a, min(b) over (order by a rows between 2 preceding and 1 following), max(d) over (order by a rows between 1 following and 3 following), min(g) over (order by a rows between 2 preceding and 1 preceding) from t
+--# rows
+select a, b, sum(a) over (order by b range between unbounded preceding and current row), sum(a) over (order by b rows unbounded preceding exclude ties) from t where b <> 20
+--# rows
+select a, b, count(*) over (order by b range between current row and unbounded following) from t
+--# rows
+select a, b, count(*) over (order by b groups between 1 preceding and 1 following), min(a) over (order by b groups between 1 preceding and current row exclude current row), max(a) over (order by b groups between 1 following and 2 following) from t
+--# rows
+select a, b, count(*) over (order by b groups between unbounded preceding and 1 following exclude group), sum(a) over (order by b groups between current row and current row exclude ties), sum(a) over (order by b groups 1 preceding exclude current row) from t
+--# rows
+select a, b, count(*) over (order by b range between 10 preceding and 10 following), sum(a) over (order by b desc range between 10 preceding and 5 following) from t
+--# rows
+select a, b, array_agg(a) over (order by b range between 10 preceding and current row exclude ties) from (select * from t order by a offset 0) t where b is null or b <> 20
+--# rows
+select a, h, count(*) over (order by h range between 100 preceding and 100 following), count(*) over (order by h nulls first range between 1 following and unbounded following) from t
+--# rows
+select a, h, count(*) over (order by h range between 9223372036854775807 preceding and 9223372036854775807 following) from t
+--# rows
+select k, count(*) over (order by k range between 1 preceding and 1 following), count(*) over (order by k range between 65536::int8 preceding and 2::int2 following) from s
+--# rows
+select a, d, count(*) over (order by d range between 1.5 preceding and 1.5 following), sum(d) over (order by d desc range between 2 preceding and current row) from t
+--# rows
+select a, e, count(*) over (order by e range between 1.5 preceding and 1.5 following), count(*) over (order by e range between 'infinity' preceding and 0 following) from t
+--# rows
+select a, e, count(*) over (order by e range between 'nan' preceding and 0 following) from t
+--# rows
+select a, g, count(*) over (order by g range between '2 mons' preceding and '1 day' following), min(a) over (order by g desc range between '1 year' preceding and current row) from t where a not in (7, 8)
+--# rows
+select a, g, count(*) over (order by g range between '1 day' preceding and '1 day' following) from t
+--# rows
+select k, h, count(*) over (order by h range between '2:00' preceding and '1:00' following) from m
+--# rows
+select k, ht, count(*) over (order by ht range between '2:00' preceding and '1:00' following) from m
+--# rows
+select k, z, count(*) over (order by z range between '1 day' preceding and '100 years' following) from m where k <> 7
+--# rows
+select k, g, count(*) over (order by g range between 'infinity' preceding and 'infinity' following) from m
+--# rows
+select k, iv, count(*) over (order by iv range between '1 day' preceding and '1 mon' following) from m
+--# rows
+select k, w, count(*) over (order by w range between '1 second' preceding and current row) from s
+--# rows
+select a, count(*) over (order by g range between '-1 day' preceding and current row) from t
+--# rows
+select a, count(*) over (order by b range between -1 preceding and current row) from t
+--# rows
+select a, count(*) over (order by b rows between -1 preceding and current row) from t
+--# rows
+select a, count(*) over (order by b rows between current row and -1 following) from t
+--# rows
+select a, count(*) over (order by b rows null preceding) from t
+--# rows
+select a, count(*) over (order by b groups between current row and null following) from t
+--# rows
+select a, count(*) over (order by b range between current row and null following) from t
+--# rows
+select a, count(*) over (order by b rows null preceding) from t where a > 100
+--# rows
+select a, row_number() over (order by a rows null preceding) from t
+--# rows
+select a, row_number() over w, sum(a) over (w rows between 1 preceding and current row), sum(a) over w from t window w as (partition by f order by a)
+--# rows
+select a, count(*) over w2, sum(a) over w1 from t window w1 as (partition by b), w2 as (w1 order by a)
+--# rows
+select a, b, sum(count(*)) over (order by b), rank() over (order by sum(a) desc, b) from t group by b, a
+--# rows
+select b, count(*), sum(count(*)) over (), sum(sum(a)) over (order by b), avg(count(*)) over (partition by count(*) > 1) from t group by b
+--# rows
+select b, sum(sum(a)) over (order by b) from t group by b having count(*) > 1 order by b
+--# rows
+select x, count(*) over () from u where x > 100
+--# rows
+select count(*) over () from t limit 3
+--# rows
+select distinct count(*) over (partition by b) from t
+--# rows
+select distinct b, count(*) over (partition by b) as n from t order by n, b
+--# rows ordered
+select a, row_number() over (order by b, a) as rn from t order by rn desc
+--# rows ordered
+select a, b from t order by rank() over (order by b), a desc
+--# rows ordered
+select a from t order by row_number() over (order by a desc) limit 3
+--# rows ordered
+select a, sum(a) over (order by a) from t order by a limit 4 offset 2
+--# rows
+select a from (select a, row_number() over (partition by b order by a) as rn from t) s where rn = 1
+--# rows
+select a, n from (select a, b, count(*) over (partition by b) as n from t) s where b = 20
+--# rows
+select a, n from (select a, b, count(*) over (partition by b order by a) as n from t) s where b = 20 and a > 2
+--# rows
+select a, n from (select a, b, count(*) over (partition by b) as n, sum(a) over (partition by f) as m from t) s where b = 20
+--# rows
+select count(*) from (select row_number() over (order by a) from t) s
+--# rows
+select b, n from (select b, sum(a) over (partition by b) as n, lag(a) over (order by c, a) from t) s
+--# rows
+select a, x, count(*) over (partition by x), row_number() over (partition by a order by z, y) from t join u on a = x
+--# rows
+select a, count(*) filter (where b = 20) over (order by a), sum(a) filter (where f) over (partition by b), array_agg(a) filter (where a > 3) over (order by a rows 2 preceding) from t
+--# rows
+select a, string_agg(c, ',') over (order by a), array_agg(b) over (order by a rows between 1 preceding and 1 following), bool_or(f) over (order by a), bool_and(f) over (order by a rows 1 preceding) from t
+--# rows
+select a, string_agg(c, ',') over (order by a rows between 2 preceding and current row exclude current row) from t
+--# rows
+select a, stddev(b::float8) over (order by a rows between 3 preceding and current row), var_pop(a) over (order by a rows between 2 preceding and 2 following), corr(a, b) over (order by a rows between 4 preceding and current row) from t where b < 1000000 or b is null
+--# rows
+select a, bit_and(a) over (order by a rows 1 preceding), bit_or(a) over (order by a), bit_xor(a) over (order by a rows between 2 preceding and current row) from t
+--# rows
+select a, sum(a) over (order by a) + sum(a) over (order by a desc), sum(a) over () - a from t
+--# rows
+select a, case when row_number() over (order by a) % 2 = 0 then 'even' else 'odd' end from t
+--# rows
+select a, coalesce(lag(c) over (order by a), 'start') || '-' || coalesce(c, '?') from t
+--# rows
+select a, sum(a + 1) over (order by a + 1), rank() over (order by abs(b - 15), a) from t where b < 100
+--# rows
+select a, first_value(a) over (partition by a % 3 order by a desc), a % 3 from t
+--# rows
+select row_number() over (order by a), generate_series(1, 2) from t where a < 3
+--# rows
+select generate_series(1, 3) as g, row_number() over (order by generate_series(1, 3))
+--# rows
+select g, sum(g) over (order by g desc) from generate_series(1, 5) g
+--# rows
+select g, sum(g) over (order by g rows between (select 1) preceding and (select 2) following) from generate_series(1, 6) g
+--# rows
+select row_number() over ()
+--# rows
+select sum(1) over (), count(*) over (), lag(5) over (), first_value('x'::text) over ()
+--# rows
+select row_number() over () from t where false
+--# rows
+select a, rank() over (order by 'x'), rank() over (partition by 1 order by a), rank() over (order by a, a, a desc) from t
+--# rows
+select a, b, sum(a) over (partition by b, b order by b) from t
+--# rows
+select a, b, sum(a) over (partition by b order by b range between 0 preceding and 0 following) from t
+--# rows
+select row_number() over (order by a) from t union all select count(*) over () from u
+--# rows
+with w as (select a, row_number() over (order by a desc) as rn from t) select x.a, y.a from w x join w y on x.rn = y.rn + 1
+--# rows
+with recursive r as (select 1::int8 as n, 1::int8 as d union all select n + row_number() over (order by n), d + 1 from r where d < 5) select * from r
+--# rows
+select a, (select sum(x) over (order by x) from u where x is not null order by 1 desc limit 1) from t where a < 3
+--# rows
+select a from t where a in (select rank() over (order by x) from u)
+--# rows
+select a from t where a = any (select row_number() over (order by x) from u where z = 20)
+--# rows
+select a, last_value(b) over (partition by f order by b, a range between unbounded preceding and unbounded following) from t
+--# rows
+select a, first_value(b) over (order by a rows between 2 following and 4 following), last_value(b) over (order by a rows between 3 preceding and 2 preceding), nth_value(b, 2) over (order by a rows between 2 preceding and 2 following exclude current row) from t
+--# rows
+select a, first_value(a) over (order by b groups between 1 preceding and 1 following exclude group), last_value(a) over (order by b, a groups between 1 preceding and 1 following exclude ties) from t where b is not null
+--# rows
+select k, sum(k) over (order by k rows between 1 preceding and current row) from s
+--# rows
+select k, sum(iv) over (order by k rows between 1 preceding and current row) from m where k in (1, 2, 3, 6)
+--# rows
+select k, avg(iv) over (order by k) from m where k in (1, 2, 3, 6)
+--# rows
+select k, max(z) over (order by k rows 1 preceding), min(h) over (order by k), max(ht) over (order by k rows between current row and 1 following), min(iv) over (order by k rows 1 preceding) from m
+--# rows
+select k, lag(a) over (order by k), lead(b) over (order by k), first_value(d) over (order by k rows 1 preceding), array_agg(k) over (partition by a) from r
+--# rows
+select k, rank() over (order by a), max(a) over (order by k rows 1 preceding) from r where k <> 5 and k <> 6
+--# rows
+select a, sum(b) over (order by a) from t
+--# rows
+select a, sum(h) over (order by a rows between 1 preceding and current row) from t
+--# rows
+select a, sum(h / 2) over (order by a rows between 1 preceding and current row) from t
+--# rows
+select a, percent_rank() over (partition by a), cume_dist() over (partition by a) from t where a < 3
+--# rows
+select a, count(*) over (partition by b order by c) from t
+--# rows
+select a, 1 / (row_number() over (order by a) - 3) from t
+--# rows
+select a, sum(1 / (a - 3)) over (order by a) from t
+--# rows
+select a, rank() over w from t where a < 5 window w as (order by b), unused as (partition by c order by d)
+--# rows
+select max(rn) from (select row_number() over (partition by b order by a) as rn, b from t) s group by b
+--# rows
+select a, rn from (select a, row_number() over (order by a) as rn from t) s where rn <= 3
+--# rows
+select a, rn from (select a, b, rank() over (partition by b order by a) as rn from t) s where rn < 2 and a > 1
+--# rows
+select a, count(*) over (order by a range between 2 preceding and 1 following exclude current row), count(*) over (order by a desc range between 2 preceding and 1 following exclude group) from t
+--# rows
+select a, s from (select a, sum(b) over (partition by a % 3) s, row_number() over (partition by a % 3 order by b, a) r from t) q order by a
+--# rows
+select a, s from (select a, sum(a) over (partition by a % 3 order by b) s, row_number() over (partition by a % 3 order by b, a) r from t) q order by a
+--# rows
+select a, s from (select a, count(*) over (partition by a % 3) s, rank() over (partition by a % 3 order by b) r, rank() over (order by b) from t) q order by a
+--# rows
+select a, x from (select a, sum(a) over (order by b) x, sum(a) over (order by b, a) y, sum(a) over (order by b, a, e) z from t) q order by a
+--# rows
+select a, y from (select a, sum(a) over (order by b) x, sum(a) over (order by b, a) y, sum(a) over (order by b, a, e) z from t) q order by a
+--# rows
+select a, sum(b) over (order by a rows 1 preceding), count(*) over (order by a rows 1 preceding) from t
+--# rows
+select a, sum(b) over (partition by a % 3), count(*) over (partition by a % 3) from t
+--# rows
+select a, stddev(b) over (order by a rows 2 preceding), var_pop(d) over (order by a rows 3 preceding), stddev_pop(d) over (order by a rows between 2 preceding and 1 following) from t
+--# rows
+select a, bool_and(b > 10) over (order by a rows 2 preceding), bool_or(b > 40) over (order by a rows 2 preceding), every(b > 5) over (order by a rows between 1 following and 2 following) from t
+--# rows
+select a, sum(make_interval(days => b)) over (order by a rows 2 preceding), avg(make_interval(hours => a)) over (order by a rows between 1 preceding and 1 following) from t
+--# rows
+select a, sum(x) over (order by a rows 1 preceding) from (select a, case a when 2 then 'infinity' when 5 then '-infinity' else '1 day' end::interval x from t where a <> 6) s
+--# rows
+select a, sum(b::money) over (order by a rows 1 preceding), sum(nullif(a, 3)::money) over (order by a rows between 1 preceding and 1 preceding) from t
+--# rows
+select a, string_agg(case when a % 3 = 0 then a::text end, ',') over (order by a), string_agg(a::text, '+') over (order by a rows 2 preceding), string_agg(a::text, '-') filter (where a % 2 = 0) over (order by a rows between 2 preceding and 1 following) from t
+--# rows
+select a, array_agg(a) filter (where a % 4 = 0) over (order by a), array_agg(b) over (order by a rows 1 preceding), array_agg(a) filter (where a > 3) over (order by a rows between 1 preceding and 1 following) from t
+--# rows
+select a, array_agg(a) over (partition by a % 2 order by a), array_agg(b) over (partition by a % 2), string_agg(b::text, ',') filter (where false) over () from t
+--# rows
+select a, max(a::text) over (order by a rows 2 preceding), min(a::text) over (order by a rows between 1 preceding and 2 following) from t
+--# rows
+select a, json_agg(a) over (order by a rows 1 preceding), json_object_agg(a, b) over (order by a rows 1 preceding) from t
+--# rows ordered
+select g, bit_or(g::bit(4)) over (order by g rows current row), bit_xor(g::bit(4)) over (order by g rows 1 preceding), bit_and(g::bit(4)) over (partition by g % 2) from generate_series(1,6) g order by g

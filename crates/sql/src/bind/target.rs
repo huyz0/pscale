@@ -406,6 +406,12 @@ impl Binder<'_> {
         let e = self.expr(n)?;
         // transformLimitClause coerces first, then refuses variables.
         let e = self.coerce_to(e, SqlType::new(INT8), what, location(n))?;
+        self.no_variables(&e, what, location(n))?;
+        Ok(Some(e))
+    }
+
+    /// `checkExprIsVarFree`: fails if `e`, the argument of `what`, reads a column.
+    pub(super) fn no_variables(&mut self, e: &Expr, what: &str, loc: i32) -> SqlResult<()> {
         if !e.is_constant() || matches!(e, Expr::Subquery { .. }) {
             // Only this query level's columns (contain_vars_of_level 0): an outer one is a
             // parameter of the subquery.
@@ -421,10 +427,10 @@ impl Binder<'_> {
                 return Err(self.err_at(
                     SqlState::INVALID_COLUMN_REFERENCE,
                     format!("argument of {what} must not contain variables"),
-                    location(n),
+                    loc,
                 ));
             }
         }
-        Ok(Some(e))
+        Ok(())
     }
 }

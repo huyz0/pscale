@@ -13,6 +13,7 @@ mod joinorder;
 mod keyed;
 pub(crate) mod lower;
 mod lower_array;
+mod lower_window;
 mod nearest;
 mod operator;
 mod order;
@@ -42,6 +43,8 @@ mod tests_paths;
 mod tests_probes;
 #[cfg(test)]
 mod tests_rewrite;
+#[cfg(test)]
+mod tests_window;
 
 use pscale_exec::expr::Expr as X;
 use pscale_exec::plan::{PhysicalPlan as P, Query};

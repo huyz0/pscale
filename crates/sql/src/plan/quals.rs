@@ -214,6 +214,7 @@ pub(crate) fn order_quals(p: &mut P) {
         P::Project { input, .. }
         | P::Expand { input, .. }
         | P::HashAggregate { input, .. }
+        | P::Window { input, .. }
         | P::Sort { input, .. }
         | P::Limit { input, .. } => order_quals(input),
         P::Append { inputs, .. } => inputs.iter_mut().for_each(order_quals),
@@ -412,6 +413,7 @@ mod tests {
             | P::Project { input, .. }
             | P::Expand { input, .. }
             | P::HashAggregate { input, .. }
+            | P::Window { input, .. }
             | P::Sort { input, .. }
             | P::Nearest { input, .. }
             | P::Limit { input, .. }

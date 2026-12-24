@@ -46,6 +46,8 @@ pub(crate) struct Scope {
     pub aggs: Vec<crate::ir::AggCall>,
     /// The direct arguments of those of `aggs` that have some, as written.
     pub directs: Vec<(usize, Vec<Node>)>,
+    /// Its windows and the functions called over them.
+    pub windows: super::window::Windows,
     /// Set while binding an aggregate's arguments, to refuse nesting.
     pub in_agg: bool,
     /// Whether any expression of this level read a column of an outer level.

@@ -38,7 +38,7 @@ Not here: `SEARCH` and `CYCLE`, which make arrays of records; `MERGE`; `LATERAL`
 ## Test plan
 
 - AC-350, AC-352, AC-354: the corpora of `crates/sql/tests/oracle` (`describe`, `errors`, `results`), which run on the reference evaluator and the executor under each planner setting; `crates/gateway/tests/oracle/queries.txt` through the server.
-- AC-350, AC-351: random set operations against a model that counts rows, in `crates/sql/tests/setops.rs`; AC-354: random windows against recorded answers, in `crates/exec/tests`.
+- AC-350, AC-351: random set operations against a model that counts rows, in `crates/sql/tests/setops.rs`; AC-354: random windows against recorded answers, in `crates/sql/tests/windows.rs`.
 - AC-351: unit tests of the plans in `crates/sql/src/plan`, and the result corpus with each planner setting.
 - AC-353: the same, and `crates/gateway/tests/limits.rs` for memory, cancelling and endless queries.
 - AC-355 to AC-358: `crates/gateway/tests/oracle/queries.txt`, Postgres's isolation specs in `crates/gateway/tests/isolation`, and random concurrent upserts in `workload.rs`.

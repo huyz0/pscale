@@ -1,0 +1,4096 @@
+> 0 CREATE TABLE empsalary (
+done CREATE TABLE
+ready I
+> 1 INSERT INTO empsalary VALUES
+done INSERT 0 10
+ready I
+> 2 SELECT depname, empno, salary, sum(salary) OVER (PARTITION BY depname) FROM empsalary ORDER BY depname, salary
+columns depname:1043:-1:-1:0 empno:20:8:-1:0 salary:23:4:-1:0 sum:20:8:-1:0
+row develop | 7 | 4200 | 25100
+row develop | 9 | 4500 | 25100
+row develop | 11 | 5200 | 25100
+row develop | 10 | 5200 | 25100
+row develop | 8 | 6000 | 25100
+row personnel | 5 | 3500 | 7400
+row personnel | 2 | 3900 | 7400
+row sales | 3 | 4800 | 14600
+row sales | 4 | 4800 | 14600
+row sales | 1 | 5000 | 14600
+done SELECT 10
+ready I
+> 3 SELECT depname, empno, salary, rank() OVER (PARTITION BY depname ORDER BY salary) FROM empsalary
+columns depname:1043:-1:-1:0 empno:20:8:-1:0 salary:23:4:-1:0 rank:20:8:-1:0
+row develop | 10 | 5200 | 3
+row develop | 11 | 5200 | 3
+row develop | 7 | 4200 | 1
+row develop | 8 | 6000 | 5
+row develop | 9 | 4500 | 2
+row personnel | 2 | 3900 | 2
+row personnel | 5 | 3500 | 1
+row sales | 1 | 5000 | 3
+row sales | 3 | 4800 | 1
+row sales | 4 | 4800 | 1
+done SELECT 10
+ready I
+> 4 SELECT four, ten, SUM(SUM(four)) OVER (PARTITION BY four), AVG(ten) FROM tenk1
+columns four:23:4:-1:0 ten:23:4:-1:0 sum:1700:-1:-1:0 avg:1700:-1:-1:0
+row 0 | 0 | 0 | 0.00000000000000000000
+row 0 | 2 | 0 | 2.0000000000000000
+row 0 | 4 | 0 | 4.0000000000000000
+row 0 | 6 | 0 | 6.0000000000000000
+row 0 | 8 | 0 | 8.0000000000000000
+row 1 | 1 | 2500 | 1.00000000000000000000
+row 1 | 3 | 2500 | 3.0000000000000000
+row 1 | 5 | 2500 | 5.0000000000000000
+row 1 | 7 | 2500 | 7.0000000000000000
+row 1 | 9 | 2500 | 9.0000000000000000
+row 2 | 0 | 5000 | 0.00000000000000000000
+row 2 | 2 | 5000 | 2.0000000000000000
+row 2 | 4 | 5000 | 4.0000000000000000
+row 2 | 6 | 5000 | 6.0000000000000000
+row 2 | 8 | 5000 | 8.0000000000000000
+row 3 | 1 | 7500 | 1.00000000000000000000
+row 3 | 3 | 7500 | 3.0000000000000000
+row 3 | 5 | 7500 | 5.0000000000000000
+row 3 | 7 | 7500 | 7.0000000000000000
+row 3 | 9 | 7500 | 9.0000000000000000
+done SELECT 20
+ready I
+> 5 SELECT depname, empno, salary, sum(salary) OVER w FROM empsalary WINDOW w AS (PARTITION BY depname)
+columns depname:1043:-1:-1:0 empno:20:8:-1:0 salary:23:4:-1:0 sum:20:8:-1:0
+row develop | 10 | 5200 | 25100
+row develop | 11 | 5200 | 25100
+row develop | 7 | 4200 | 25100
+row develop | 8 | 6000 | 25100
+row develop | 9 | 4500 | 25100
+row personnel | 2 | 3900 | 7400
+row personnel | 5 | 3500 | 7400
+row sales | 1 | 5000 | 14600
+row sales | 3 | 4800 | 14600
+row sales | 4 | 4800 | 14600
+done SELECT 10
+ready I
+> 6 SELECT depname, empno, salary, rank() OVER w FROM empsalary WINDOW w AS (PARTITION BY depname ORDER BY salary) ORDER BY rank() OVER w
+columns depname:1043:-1:-1:0 empno:20:8:-1:0 salary:23:4:-1:0 rank:20:8:-1:0
+row develop | 7 | 4200 | 1
+row personnel | 5 | 3500 | 1
+row sales | 3 | 4800 | 1
+row sales | 4 | 4800 | 1
+row personnel | 2 | 3900 | 2
+row develop | 9 | 4500 | 2
+row sales | 1 | 5000 | 3
+row develop | 11 | 5200 | 3
+row develop | 10 | 5200 | 3
+row develop | 8 | 6000 | 5
+done SELECT 10
+ready I
+> 7 SELECT COUNT(*) OVER () FROM tenk1 WHERE unique2 < 10
+columns count:20:8:-1:0
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+done SELECT 10
+ready I
+> 8 SELECT COUNT(*) OVER w FROM tenk1 WHERE unique2 < 10 WINDOW w AS ()
+columns count:20:8:-1:0
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+row 10
+done SELECT 10
+ready I
+> 9 SELECT four FROM tenk1 WHERE FALSE WINDOW w AS (PARTITION BY ten)
+columns four:23:4:-1:0
+done SELECT 0
+ready I
+> 10 SELECT sum(four) OVER (PARTITION BY ten ORDER BY unique2) AS sum_1, ten, four FROM tenk1 WHERE unique2 < 10
+columns sum_1:20:8:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 0 | 0 | 0
+row 0 | 4 | 0
+row 1 | 7 | 1
+row 1 | 9 | 1
+row 2 | 0 | 2
+row 3 | 1 | 3
+row 3 | 3 | 3
+row 4 | 1 | 1
+row 5 | 1 | 1
+done SELECT 10
+ready I
+> 11 SELECT row_number() OVER (ORDER BY unique2) FROM tenk1 WHERE unique2 < 10
+columns row_number:20:8:-1:0
+row 1
+row 10
+row 2
+row 3
+row 4
+row 5
+row 6
+row 7
+row 8
+row 9
+done SELECT 10
+ready I
+> 12 SELECT rank() OVER (PARTITION BY four ORDER BY ten) AS rank_1, ten, four FROM tenk1 WHERE unique2 < 10
+columns rank_1:20:8:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 1 | 0 | 0
+row 1 | 0 | 0
+row 1 | 0 | 2
+row 1 | 1 | 1
+row 1 | 1 | 1
+row 1 | 1 | 3
+row 2 | 3 | 3
+row 3 | 4 | 0
+row 3 | 7 | 1
+row 4 | 9 | 1
+done SELECT 10
+ready I
+> 13 SELECT dense_rank() OVER (PARTITION BY four ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10
+columns dense_rank:20:8:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 1 | 0 | 0
+row 1 | 0 | 0
+row 1 | 0 | 2
+row 1 | 1 | 1
+row 1 | 1 | 1
+row 1 | 1 | 3
+row 2 | 3 | 3
+row 2 | 4 | 0
+row 2 | 7 | 1
+row 3 | 9 | 1
+done SELECT 10
+ready I
+> 14 SELECT percent_rank() OVER (PARTITION BY four ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10
+columns percent_rank:701:8:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 0 | 0 | 0
+row 0 | 0 | 2
+row 0 | 1 | 1
+row 0 | 1 | 1
+row 0 | 1 | 3
+row 0.6666666666666666 | 7 | 1
+row 1 | 3 | 3
+row 1 | 4 | 0
+row 1 | 9 | 1
+done SELECT 10
+ready I
+> 15 SELECT cume_dist() OVER (PARTITION BY four ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10
+columns cume_dist:701:8:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0.5 | 1 | 1
+row 0.5 | 1 | 1
+row 0.5 | 1 | 3
+row 0.6666666666666666 | 0 | 0
+row 0.6666666666666666 | 0 | 0
+row 0.75 | 7 | 1
+row 1 | 0 | 2
+row 1 | 3 | 3
+row 1 | 4 | 0
+row 1 | 9 | 1
+done SELECT 10
+ready I
+> 16 SELECT ntile(3) OVER (ORDER BY ten, four), ten, four FROM tenk1 WHERE unique2 < 10
+columns ntile:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 1 | 0 | 0
+row 1 | 0 | 0
+row 1 | 0 | 2
+row 1 | 1 | 1
+row 2 | 1 | 1
+row 2 | 1 | 3
+row 2 | 3 | 3
+row 3 | 4 | 0
+row 3 | 7 | 1
+row 3 | 9 | 1
+done SELECT 10
+ready I
+> 17 SELECT ntile(NULL) OVER (ORDER BY ten, four), ten, four FROM tenk1 LIMIT 2
+columns ntile:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row null | 0 | 0
+row null | 0 | 0
+done SELECT 2
+ready I
+> 18 SELECT lag(ten) OVER (PARTITION BY four ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10
+columns lag:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 0 | 4 | 0
+row 1 | 1 | 1
+row 1 | 3 | 3
+row 1 | 7 | 1
+row 7 | 9 | 1
+row null | 0 | 0
+row null | 0 | 2
+row null | 1 | 1
+row null | 1 | 3
+done SELECT 10
+ready I
+> 19 SELECT lag(ten, four) OVER (PARTITION BY four ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10
+columns lag:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 0 | 0 | 0
+row 1 | 1 | 1
+row 1 | 7 | 1
+row 4 | 4 | 0
+row 7 | 9 | 1
+row null | 0 | 2
+row null | 1 | 1
+row null | 1 | 3
+row null | 3 | 3
+done SELECT 10
+ready I
+> 20 SELECT lag(ten, four, 0) OVER (PARTITION BY four ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10
+columns lag:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 0 | 0 | 0
+row 0 | 0 | 2
+row 0 | 1 | 1
+row 0 | 1 | 3
+row 0 | 3 | 3
+row 1 | 1 | 1
+row 1 | 7 | 1
+row 4 | 4 | 0
+row 7 | 9 | 1
+done SELECT 10
+ready I
+> 21 SELECT lag(ten, four, 0.7) OVER (PARTITION BY four ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10 ORDER BY four, ten
+columns lag:1700:-1:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 0 | 0 | 0
+row 4 | 4 | 0
+row 0.7 | 1 | 1
+row 1 | 1 | 1
+row 1 | 7 | 1
+row 7 | 9 | 1
+row 0.7 | 0 | 2
+row 0.7 | 1 | 3
+row 0.7 | 3 | 3
+done SELECT 10
+ready I
+> 22 SELECT lead(ten) OVER (PARTITION BY four ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10
+columns lead:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 1 | 1 | 1
+row 3 | 1 | 3
+row 4 | 0 | 0
+row 7 | 1 | 1
+row 9 | 7 | 1
+row null | 0 | 2
+row null | 3 | 3
+row null | 4 | 0
+row null | 9 | 1
+done SELECT 10
+ready I
+> 23 SELECT lead(ten * 2, 1) OVER (PARTITION BY four ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10
+columns lead:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 14 | 1 | 1
+row 18 | 7 | 1
+row 2 | 1 | 1
+row 6 | 1 | 3
+row 8 | 0 | 0
+row null | 0 | 2
+row null | 3 | 3
+row null | 4 | 0
+row null | 9 | 1
+done SELECT 10
+ready I
+> 24 SELECT lead(ten * 2, 1, -1) OVER (PARTITION BY four ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10
+columns lead:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row -1 | 0 | 2
+row -1 | 3 | 3
+row -1 | 4 | 0
+row -1 | 9 | 1
+row 0 | 0 | 0
+row 14 | 1 | 1
+row 18 | 7 | 1
+row 2 | 1 | 1
+row 6 | 1 | 3
+row 8 | 0 | 0
+done SELECT 10
+ready I
+> 25 SELECT lead(ten * 2, 1, -1.4) OVER (PARTITION BY four ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10 ORDER BY four, ten
+columns lead:1700:-1:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 8 | 0 | 0
+row -1.4 | 4 | 0
+row 2 | 1 | 1
+row 14 | 1 | 1
+row 18 | 7 | 1
+row -1.4 | 9 | 1
+row -1.4 | 0 | 2
+row 6 | 1 | 3
+row -1.4 | 3 | 3
+done SELECT 10
+ready I
+> 26 SELECT first_value(ten) OVER (PARTITION BY four ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10
+columns first_value:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 0 | 0 | 0
+row 0 | 0 | 2
+row 0 | 4 | 0
+row 1 | 1 | 1
+row 1 | 1 | 1
+row 1 | 1 | 3
+row 1 | 3 | 3
+row 1 | 7 | 1
+row 1 | 9 | 1
+done SELECT 10
+ready I
+> 27 SELECT last_value(four) OVER (ORDER BY ten), ten, four FROM tenk1 WHERE unique2 < 10
+columns last_value:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 0 | 0 | 0
+row 0 | 0 | 2
+row 0 | 4 | 0
+row 1 | 1 | 1
+row 1 | 1 | 1
+row 1 | 1 | 3
+row 1 | 7 | 1
+row 1 | 9 | 1
+row 3 | 3 | 3
+done SELECT 10
+ready I
+> 28 SELECT last_value(ten) OVER (PARTITION BY four), ten, four FROM
+columns last_value:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 4 | 0 | 0
+row 4 | 0 | 0
+row 4 | 4 | 0
+row 9 | 1 | 1
+row 9 | 1 | 1
+row 9 | 7 | 1
+row 9 | 9 | 1
+row 0 | 0 | 2
+row 3 | 1 | 3
+row 3 | 3 | 3
+done SELECT 10
+ready I
+> 29 SELECT nth_value(ten, four + 1) OVER (PARTITION BY four), ten, four
+columns nth_value:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 0 | 0 | 0
+row 0 | 4 | 0
+row 1 | 1 | 1
+row 1 | 1 | 1
+row 1 | 7 | 1
+row 1 | 9 | 1
+row null | 0 | 2
+row null | 1 | 3
+row null | 3 | 3
+done SELECT 10
+ready I
+> 30 SELECT ten, two, sum(hundred) AS gsum, sum(sum(hundred)) OVER (PARTITION BY two ORDER BY ten) AS wsum
+columns ten:23:4:-1:0 two:23:4:-1:0 gsum:20:8:-1:0 wsum:1700:-1:-1:0
+row 0 | 0 | 45000 | 45000
+row 1 | 1 | 46000 | 46000
+row 2 | 0 | 47000 | 92000
+row 3 | 1 | 48000 | 94000
+row 4 | 0 | 49000 | 141000
+row 5 | 1 | 50000 | 144000
+row 6 | 0 | 51000 | 192000
+row 7 | 1 | 52000 | 196000
+row 8 | 0 | 53000 | 245000
+row 9 | 1 | 54000 | 250000
+done SELECT 10
+ready I
+> 31 SELECT count(*) OVER (PARTITION BY four), four FROM (SELECT * FROM tenk1 WHERE two = 1)s WHERE unique2 < 10
+columns count:20:8:-1:0 four:23:4:-1:0
+row 2 | 3
+row 2 | 3
+row 4 | 1
+row 4 | 1
+row 4 | 1
+row 4 | 1
+done SELECT 6
+ready I
+> 32 SELECT (count(*) OVER (PARTITION BY four ORDER BY ten) +
+columns cntsum:1043:-1:-1:0
+row 136
+row 22
+row 22
+row 24
+row 24
+row 51
+row 82
+row 87
+row 92
+row 92
+done SELECT 10
+ready I
+> 33 SELECT * FROM(
+columns total:20:8:-1:0 fourcount:20:8:-1:0 twosum:20:8:-1:0
+done SELECT 0
+ready I
+> 34 SELECT avg(four) OVER (PARTITION BY four ORDER BY thousand / 100) FROM tenk1 WHERE unique2 < 10
+columns avg:1700:-1:-1:0
+row 0.00000000000000000000
+row 0.00000000000000000000
+row 0.00000000000000000000
+row 1.00000000000000000000
+row 1.00000000000000000000
+row 1.00000000000000000000
+row 1.00000000000000000000
+row 2.0000000000000000
+row 3.0000000000000000
+row 3.0000000000000000
+done SELECT 10
+ready I
+> 35 SELECT ten, two, sum(hundred) AS gsum, sum(sum(hundred)) OVER win AS wsum
+columns ten:23:4:-1:0 two:23:4:-1:0 gsum:20:8:-1:0 wsum:1700:-1:-1:0
+row 0 | 0 | 45000 | 45000
+row 1 | 1 | 46000 | 46000
+row 2 | 0 | 47000 | 92000
+row 3 | 1 | 48000 | 94000
+row 4 | 0 | 49000 | 141000
+row 5 | 1 | 50000 | 144000
+row 6 | 0 | 51000 | 192000
+row 7 | 1 | 52000 | 196000
+row 8 | 0 | 53000 | 245000
+row 9 | 1 | 54000 | 250000
+done SELECT 10
+ready I
+> 36 SELECT sum(salary),
+columns sum:20:8:-1:0 row_number:20:8:-1:0 sum:1700:-1:-1:0
+row 14600 | 3 | 14600
+row 25100 | 1 | 47100
+row 7400 | 2 | 22000
+done SELECT 3
+ready I
+> 37 SELECT sum(salary) OVER w1, count(*) OVER w2
+columns sum:20:8:-1:0 count:20:8:-1:0
+row 11600 | 3
+row 16100 | 4
+row 25700 | 6
+row 25700 | 6
+row 30700 | 7
+row 3500 | 1
+row 41100 | 9
+row 41100 | 9
+row 47100 | 10
+row 7400 | 2
+done SELECT 10
+ready I
+> 38 SELECT lead(ten, (SELECT two FROM tenk1 WHERE s.unique2 = unique2)) OVER (PARTITION BY four ORDER BY ten)
+columns lead:23:4:-1:0
+row 0
+row 0
+row 0
+row 1
+row 3
+row 4
+row 7
+row 9
+row null
+row null
+done SELECT 10
+ready I
+> 39 SELECT count(*) OVER (PARTITION BY four) FROM (SELECT * FROM tenk1 WHERE FALSE)s
+columns count:20:8:-1:0
+done SELECT 0
+ready I
+> 40 SELECT sum(salary) OVER w, rank() OVER w FROM empsalary WINDOW w AS (PARTITION BY depname ORDER BY salary DESC)
+columns sum:20:8:-1:0 rank:20:8:-1:0
+row 14600 | 2
+row 14600 | 2
+row 16400 | 2
+row 16400 | 2
+row 20900 | 4
+row 25100 | 5
+row 3900 | 1
+row 5000 | 1
+row 6000 | 1
+row 7400 | 2
+done SELECT 10
+ready I
+> 41 SELECT empno, depname, salary, bonus, depadj, MIN(bonus) OVER (ORDER BY empno), MAX(depadj) OVER () FROM(
+columns empno:20:8:-1:0 depname:1043:-1:-1:0 salary:23:4:-1:0 bonus:1700:-1:-1:0 depadj:23:4:-1:0 min:1700:-1:-1:0 max:23:4:-1:0
+row 1 | sales | 5000 | 1000 | 200 | 1000 | 200
+row 10 | develop | 5200 | 500 | 200 | 500 | 200
+row 11 | develop | 5200 | 500 | 200 | 500 | 200
+row 2 | personnel | 3900 | 1000 | 200 | 1000 | 200
+row 3 | sales | 4800 | 500 | null | 500 | 200
+row 4 | sales | 4800 | 500 | null | 500 | 200
+row 5 | personnel | 3500 | 500 | null | 500 | 200
+row 7 | develop | 4200 | null | null | 500 | 200
+row 8 | develop | 6000 | 1000 | 200 | 500 | 200
+row 9 | develop | 4500 | null | null | 500 | 200
+done SELECT 10
+ready I
+> 42 SELECT SUM(COUNT(f1)) OVER () FROM int4_tbl WHERE f1=42
+columns sum:1700:-1:-1:0
+row 0
+done SELECT 1
+ready I
+> 43 select ten,
+columns ten:23:4:-1:0 res:20:8:-1:0 rank:20:8:-1:0
+row 0 | 9976146 | 4
+row 1 | 10114187 | 9
+row 2 | 10059554 | 8
+row 3 | 9878541 | 1
+row 4 | 9881005 | 2
+row 5 | 9981670 | 5
+row 6 | 9947099 | 3
+row 7 | 10120309 | 10
+row 8 | 9991305 | 6
+row 9 | 10040184 | 7
+done SELECT 10
+ready I
+> 44 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on tenk1
+row         Group Key: (tenk1.ten + tenk1.four)
+row   ->  HashAggregate
+row WindowAgg
+done EXPLAIN
+ready I
+> 45 select x, lag(x, 1) over (order by x), lead(x, 3) over (order by x)
+columns x:1700:-1:-1:0 lag:1700:-1:-1:0 lead:1700:-1:-1:0
+row 1 | null | 4
+row 10 | 9 | null
+row 2 | 1 | 5
+row 3 | 2 | 6
+row 4 | 3 | 7
+row 5 | 4 | 8
+row 6 | 5 | 9
+row 7 | 6 | 10
+row 8 | 7 | null
+row 9 | 8 | null
+done SELECT 10
+ready I
+> 46 SELECT four, ten,
+columns four:23:4:-1:0 ten:23:4:-1:0 sum:20:8:-1:0 last_value:23:4:-1:0
+row 0 | 0 | 0 | 0
+row 0 | 2 | 2 | 2
+row 0 | 4 | 6 | 4
+row 0 | 6 | 12 | 6
+row 0 | 8 | 20 | 8
+row 1 | 1 | 1 | 1
+row 1 | 3 | 4 | 3
+row 1 | 5 | 9 | 5
+row 1 | 7 | 16 | 7
+row 1 | 9 | 25 | 9
+row 2 | 0 | 0 | 0
+row 2 | 2 | 2 | 2
+row 2 | 4 | 6 | 4
+row 2 | 6 | 12 | 6
+row 2 | 8 | 20 | 8
+row 3 | 1 | 1 | 1
+row 3 | 3 | 4 | 3
+row 3 | 5 | 9 | 5
+row 3 | 7 | 16 | 7
+row 3 | 9 | 25 | 9
+done SELECT 20
+ready I
+> 47 SELECT four, ten,
+columns four:23:4:-1:0 ten:23:4:-1:0 sum:20:8:-1:0 last_value:23:4:-1:0
+row 0 | 0 | 0 | 0
+row 0 | 2 | 2 | 2
+row 0 | 4 | 6 | 4
+row 0 | 6 | 12 | 6
+row 0 | 8 | 20 | 8
+row 1 | 1 | 1 | 1
+row 1 | 3 | 4 | 3
+row 1 | 5 | 9 | 5
+row 1 | 7 | 16 | 7
+row 1 | 9 | 25 | 9
+row 2 | 0 | 0 | 0
+row 2 | 2 | 2 | 2
+row 2 | 4 | 6 | 4
+row 2 | 6 | 12 | 6
+row 2 | 8 | 20 | 8
+row 3 | 1 | 1 | 1
+row 3 | 3 | 4 | 3
+row 3 | 5 | 9 | 5
+row 3 | 7 | 16 | 7
+row 3 | 9 | 25 | 9
+done SELECT 20
+ready I
+> 48 SELECT four, ten,
+columns four:23:4:-1:0 ten:23:4:-1:0 sum:20:8:-1:0 last_value:23:4:-1:0
+row 0 | 0 | 20 | 8
+row 0 | 2 | 20 | 8
+row 0 | 4 | 20 | 8
+row 0 | 6 | 20 | 8
+row 0 | 8 | 20 | 8
+row 1 | 1 | 25 | 9
+row 1 | 3 | 25 | 9
+row 1 | 5 | 25 | 9
+row 1 | 7 | 25 | 9
+row 1 | 9 | 25 | 9
+row 2 | 0 | 20 | 8
+row 2 | 2 | 20 | 8
+row 2 | 4 | 20 | 8
+row 2 | 6 | 20 | 8
+row 2 | 8 | 20 | 8
+row 3 | 1 | 25 | 9
+row 3 | 3 | 25 | 9
+row 3 | 5 | 25 | 9
+row 3 | 7 | 25 | 9
+row 3 | 9 | 25 | 9
+done SELECT 20
+ready I
+> 49 SELECT four, ten/4 as two,
+columns four:23:4:-1:0 two:23:4:-1:0 sum:20:8:-1:0 last_value:23:4:-1:0
+row 0 | 0 | 0 | 0
+row 0 | 0 | 0 | 0
+row 0 | 1 | 2 | 1
+row 0 | 1 | 2 | 1
+row 0 | 2 | 4 | 2
+row 1 | 0 | 0 | 0
+row 1 | 0 | 0 | 0
+row 1 | 1 | 2 | 1
+row 1 | 1 | 2 | 1
+row 1 | 2 | 4 | 2
+row 2 | 0 | 0 | 0
+row 2 | 0 | 0 | 0
+row 2 | 1 | 2 | 1
+row 2 | 1 | 2 | 1
+row 2 | 2 | 4 | 2
+row 3 | 0 | 0 | 0
+row 3 | 0 | 0 | 0
+row 3 | 1 | 2 | 1
+row 3 | 1 | 2 | 1
+row 3 | 2 | 4 | 2
+done SELECT 20
+ready I
+> 50 SELECT four, ten/4 as two,
+columns four:23:4:-1:0 two:23:4:-1:0 sum:20:8:-1:0 last_value:23:4:-1:0
+row 0 | 0 | 0 | 0
+row 0 | 0 | 0 | 0
+row 0 | 1 | 1 | 1
+row 0 | 1 | 2 | 1
+row 0 | 2 | 4 | 2
+row 1 | 0 | 0 | 0
+row 1 | 0 | 0 | 0
+row 1 | 1 | 1 | 1
+row 1 | 1 | 2 | 1
+row 1 | 2 | 4 | 2
+row 2 | 0 | 0 | 0
+row 2 | 0 | 0 | 0
+row 2 | 1 | 1 | 1
+row 2 | 1 | 2 | 1
+row 2 | 2 | 4 | 2
+row 3 | 0 | 0 | 0
+row 3 | 0 | 0 | 0
+row 3 | 1 | 1 | 1
+row 3 | 1 | 2 | 1
+row 3 | 2 | 4 | 2
+done SELECT 20
+ready I
+> 51 SELECT sum(unique1) over (order by four range between current row and unbounded following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 3 | 3
+row 10 | 7 | 3
+row 18 | 2 | 2
+row 18 | 6 | 2
+row 33 | 1 | 1
+row 33 | 5 | 1
+row 33 | 9 | 1
+row 45 | 0 | 0
+row 45 | 4 | 0
+row 45 | 8 | 0
+done SELECT 10
+ready I
+> 52 SELECT sum(unique1) over (rows between current row and unbounded following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 10 | 3 | 3
+row 15 | 5 | 1
+row 23 | 8 | 0
+row 32 | 9 | 1
+row 38 | 6 | 2
+row 39 | 1 | 1
+row 41 | 2 | 2
+row 45 | 4 | 0
+row 7 | 7 | 3
+done SELECT 10
+ready I
+> 53 SELECT sum(unique1) over (rows between 2 preceding and 2 following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 0 | 0
+row 13 | 2 | 2
+row 15 | 7 | 3
+row 22 | 1 | 1
+row 23 | 3 | 3
+row 26 | 6 | 2
+row 29 | 9 | 1
+row 31 | 8 | 0
+row 32 | 5 | 1
+row 7 | 4 | 0
+done SELECT 10
+ready I
+> 54 SELECT sum(unique1) over (rows between 2 preceding and 2 following exclude no others),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 0 | 0
+row 13 | 2 | 2
+row 15 | 7 | 3
+row 22 | 1 | 1
+row 23 | 3 | 3
+row 26 | 6 | 2
+row 29 | 9 | 1
+row 31 | 8 | 0
+row 32 | 5 | 1
+row 7 | 4 | 0
+done SELECT 10
+ready I
+> 55 SELECT sum(unique1) over (rows between 2 preceding and 2 following exclude current row),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 0 | 0
+row 11 | 2 | 2
+row 20 | 3 | 3
+row 20 | 6 | 2
+row 20 | 9 | 1
+row 21 | 1 | 1
+row 23 | 8 | 0
+row 27 | 5 | 1
+row 3 | 4 | 0
+row 8 | 7 | 3
+done SELECT 10
+ready I
+> 56 SELECT sum(unique1) over (rows between 2 preceding and 2 following exclude group),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row null | 0 | 0
+row null | 1 | 1
+row null | 2 | 2
+row null | 3 | 3
+row null | 4 | 0
+row null | 5 | 1
+row null | 6 | 2
+row null | 7 | 3
+row null | 8 | 0
+row null | 9 | 1
+done SELECT 10
+ready I
+> 57 SELECT sum(unique1) over (rows between 2 preceding and 2 following exclude ties),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 1 | 1 | 1
+row 2 | 2 | 2
+row 3 | 3 | 3
+row 4 | 4 | 0
+row 5 | 5 | 1
+row 6 | 6 | 2
+row 7 | 7 | 3
+row 8 | 8 | 0
+row 9 | 9 | 1
+done SELECT 10
+ready I
+> 58 SELECT first_value(unique1) over (ORDER BY four rows between current row and 2 following exclude current row),
+columns first_value:23:4:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 1 | 9 | 1
+row 2 | 6 | 2
+row 3 | 2 | 2
+row 4 | 8 | 0
+row 5 | 4 | 0
+row 6 | 1 | 1
+row 7 | 3 | 3
+row 8 | 0 | 0
+row 9 | 5 | 1
+row null | 7 | 3
+done SELECT 10
+ready I
+> 59 SELECT first_value(unique1) over (ORDER BY four rows between current row and 2 following exclude group),
+columns first_value:23:4:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 3 | 2 | 2
+row 3 | 6 | 2
+row 5 | 4 | 0
+row 5 | 8 | 0
+row 6 | 1 | 1
+row 6 | 9 | 1
+row null | 0 | 0
+row null | 3 | 3
+row null | 5 | 1
+row null | 7 | 3
+done SELECT 10
+ready I
+> 60 SELECT first_value(unique1) over (ORDER BY four rows between current row and 2 following exclude ties),
+columns first_value:23:4:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 1 | 1 | 1
+row 2 | 2 | 2
+row 3 | 3 | 3
+row 4 | 4 | 0
+row 5 | 5 | 1
+row 6 | 6 | 2
+row 7 | 7 | 3
+row 8 | 8 | 0
+row 9 | 9 | 1
+done SELECT 10
+ready I
+> 61 SELECT last_value(unique1) over (ORDER BY four rows between current row and 2 following exclude current row),
+columns last_value:23:4:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 1 | 5 | 1
+row 2 | 1 | 1
+row 3 | 6 | 2
+row 4 | 0 | 0
+row 5 | 8 | 0
+row 6 | 9 | 1
+row 7 | 2 | 2
+row 7 | 3 | 3
+row 9 | 4 | 0
+row null | 7 | 3
+done SELECT 10
+ready I
+> 62 SELECT last_value(unique1) over (ORDER BY four rows between current row and 2 following exclude group),
+columns last_value:23:4:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 2 | 1 | 1
+row 3 | 6 | 2
+row 5 | 8 | 0
+row 6 | 9 | 1
+row 7 | 2 | 2
+row 9 | 4 | 0
+row null | 0 | 0
+row null | 3 | 3
+row null | 5 | 1
+row null | 7 | 3
+done SELECT 10
+ready I
+> 63 SELECT last_value(unique1) over (ORDER BY four rows between current row and 2 following exclude ties),
+columns last_value:23:4:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 2 | 1 | 1
+row 3 | 3 | 3
+row 3 | 6 | 2
+row 5 | 5 | 1
+row 5 | 8 | 0
+row 6 | 9 | 1
+row 7 | 2 | 2
+row 7 | 7 | 3
+row 9 | 4 | 0
+done SELECT 10
+ready I
+> 64 SELECT sum(unique1) over (rows between 2 preceding and 1 preceding),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 0 | 0
+row 13 | 3 | 3
+row 15 | 8 | 0
+row 17 | 5 | 1
+row 3 | 6 | 2
+row 4 | 2 | 2
+row 6 | 1 | 1
+row 7 | 9 | 1
+row 8 | 7 | 3
+row null | 4 | 0
+done SELECT 10
+ready I
+> 65 SELECT sum(unique1) over (rows between 1 following and 3 following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 0 | 7 | 3
+row 10 | 5 | 1
+row 15 | 8 | 0
+row 16 | 2 | 2
+row 16 | 9 | 1
+row 22 | 6 | 2
+row 23 | 1 | 1
+row 7 | 3 | 3
+row 9 | 4 | 0
+row null | 0 | 0
+done SELECT 10
+ready I
+> 66 SELECT sum(unique1) over (rows between unbounded preceding and 1 following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 13 | 1 | 1
+row 22 | 6 | 2
+row 30 | 9 | 1
+row 35 | 8 | 0
+row 38 | 5 | 1
+row 45 | 0 | 0
+row 45 | 3 | 3
+row 45 | 7 | 3
+row 6 | 4 | 0
+row 7 | 2 | 2
+done SELECT 10
+ready I
+> 67 SELECT sum(unique1) over (w range between current row and unbounded following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 3 | 3
+row 10 | 7 | 3
+row 18 | 2 | 2
+row 18 | 6 | 2
+row 33 | 1 | 1
+row 33 | 5 | 1
+row 33 | 9 | 1
+row 45 | 0 | 0
+row 45 | 4 | 0
+row 45 | 8 | 0
+done SELECT 10
+ready I
+> 68 SELECT sum(unique1) over (w range between unbounded preceding and current row exclude current row),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 12 | 0 | 0
+row 18 | 9 | 1
+row 22 | 5 | 1
+row 26 | 1 | 1
+row 29 | 6 | 2
+row 33 | 2 | 2
+row 38 | 7 | 3
+row 4 | 8 | 0
+row 42 | 3 | 3
+row 8 | 4 | 0
+done SELECT 10
+ready I
+> 69 SELECT sum(unique1) over (w range between unbounded preceding and current row exclude group),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 12 | 1 | 1
+row 12 | 5 | 1
+row 12 | 9 | 1
+row 27 | 2 | 2
+row 27 | 6 | 2
+row 35 | 3 | 3
+row 35 | 7 | 3
+row null | 0 | 0
+row null | 4 | 0
+row null | 8 | 0
+done SELECT 10
+ready I
+> 70 SELECT sum(unique1) over (w range between unbounded preceding and current row exclude ties),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 13 | 1 | 1
+row 17 | 5 | 1
+row 21 | 9 | 1
+row 29 | 2 | 2
+row 33 | 6 | 2
+row 38 | 3 | 3
+row 4 | 4 | 0
+row 42 | 7 | 3
+row 8 | 8 | 0
+done SELECT 10
+ready I
+> 71 SELECT first_value(unique1) over w,
+columns first_value:23:4:-1:0 nth_2:23:4:-1:0 last_value:23:4:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 0 | 8 | 7 | 0 | 0
+row 0 | 8 | 7 | 4 | 0
+row 0 | 8 | 7 | 8 | 0
+row 3 | 7 | 7 | 3 | 3
+row 3 | 7 | 7 | 7 | 3
+row 5 | 9 | 7 | 1 | 1
+row 5 | 9 | 7 | 5 | 1
+row 5 | 9 | 7 | 9 | 1
+row 6 | 2 | 7 | 2 | 2
+row 6 | 2 | 7 | 6 | 2
+done SELECT 10
+ready I
+> 72 SELECT sum(unique1) over
+columns sum:20:8:-1:0 unique1:23:4:-1:0
+row 0 | 0
+row 1 | 1
+row 11 | 6
+row 13 | 7
+row 15 | 8
+row 17 | 9
+row 3 | 2
+row 5 | 3
+row 7 | 4
+row 9 | 5
+done SELECT 10
+ready I
+> 73 CREATE TEMP VIEW v_window AS
+done CREATE VIEW
+ready I
+> 74 SELECT * FROM v_window
+columns i:23:4:-1:0 sum_rows:20:8:-1:0
+row 1 | 3
+row 10 | 19
+row 2 | 6
+row 3 | 9
+row 4 | 12
+row 5 | 15
+row 6 | 18
+row 7 | 21
+row 8 | 24
+row 9 | 27
+done SELECT 10
+ready I
+> 75 SELECT pg_get_viewdef('v_window')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420692c0a2020202073756d286929204f56455220284f52444552204259206920524f5753204245545745454e203120505245434544494e4720414e44203120464f4c4c4f57494e47292041532073756d5f726f77730a20202046524f4d2067656e65726174655f73657269657328312c2031302920692869293b
+done SELECT 1
+ready I
+> 76 CREATE OR REPLACE TEMP VIEW v_window AS
+done CREATE VIEW
+ready I
+> 77 SELECT * FROM v_window
+columns i:23:4:-1:0 sum_rows:20:8:-1:0
+row 1 | 2
+row 10 | 9
+row 2 | 4
+row 3 | 6
+row 4 | 8
+row 5 | 10
+row 6 | 12
+row 7 | 14
+row 8 | 16
+row 9 | 18
+done SELECT 10
+ready I
+> 78 SELECT pg_get_viewdef('v_window')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420692c0a2020202073756d286929204f56455220284f52444552204259206920524f5753204245545745454e203120505245434544494e4720414e44203120464f4c4c4f57494e47204558434c5544452043555252454e5420524f57292041532073756d5f726f77730a20202046524f4d2067656e65726174655f73657269657328312c2031302920692869293b
+done SELECT 1
+ready I
+> 79 CREATE OR REPLACE TEMP VIEW v_window AS
+done CREATE VIEW
+ready I
+> 80 SELECT * FROM v_window
+columns i:23:4:-1:0 sum_rows:20:8:-1:0
+row 1 | 2
+row 10 | 9
+row 2 | 4
+row 3 | 6
+row 4 | 8
+row 5 | 10
+row 6 | 12
+row 7 | 14
+row 8 | 16
+row 9 | 18
+done SELECT 10
+ready I
+> 81 SELECT pg_get_viewdef('v_window')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420692c0a2020202073756d286929204f56455220284f52444552204259206920524f5753204245545745454e203120505245434544494e4720414e44203120464f4c4c4f57494e47204558434c5544452047524f5550292041532073756d5f726f77730a20202046524f4d2067656e65726174655f73657269657328312c2031302920692869293b
+done SELECT 1
+ready I
+> 82 CREATE OR REPLACE TEMP VIEW v_window AS
+done CREATE VIEW
+ready I
+> 83 SELECT * FROM v_window
+columns i:23:4:-1:0 sum_rows:20:8:-1:0
+row 1 | 3
+row 10 | 19
+row 2 | 6
+row 3 | 9
+row 4 | 12
+row 5 | 15
+row 6 | 18
+row 7 | 21
+row 8 | 24
+row 9 | 27
+done SELECT 10
+ready I
+> 84 SELECT pg_get_viewdef('v_window')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420692c0a2020202073756d286929204f56455220284f52444552204259206920524f5753204245545745454e203120505245434544494e4720414e44203120464f4c4c4f57494e47204558434c5544452054494553292041532073756d5f726f77730a20202046524f4d2067656e65726174655f73657269657328312c2031302920692869293b
+done SELECT 1
+ready I
+> 85 CREATE OR REPLACE TEMP VIEW v_window AS
+done CREATE VIEW
+ready I
+> 86 SELECT * FROM v_window
+columns i:23:4:-1:0 sum_rows:20:8:-1:0
+row 1 | 3
+row 10 | 19
+row 2 | 6
+row 3 | 9
+row 4 | 12
+row 5 | 15
+row 6 | 18
+row 7 | 21
+row 8 | 24
+row 9 | 27
+done SELECT 10
+ready I
+> 87 SELECT pg_get_viewdef('v_window')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420692c0a2020202073756d286929204f56455220284f52444552204259206920524f5753204245545745454e203120505245434544494e4720414e44203120464f4c4c4f57494e47292041532073756d5f726f77730a20202046524f4d2067656e65726174655f73657269657328312c2031302920692869293b
+done SELECT 1
+ready I
+> 88 CREATE OR REPLACE TEMP VIEW v_window AS
+done CREATE VIEW
+ready I
+> 89 SELECT * FROM v_window
+columns i:23:4:-1:0 sum_rows:20:8:-1:0
+row 1 | 3
+row 10 | 19
+row 2 | 6
+row 3 | 9
+row 4 | 12
+row 5 | 15
+row 6 | 18
+row 7 | 21
+row 8 | 24
+row 9 | 27
+done SELECT 10
+ready I
+> 90 SELECT pg_get_viewdef('v_window')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420692c0a2020202073756d286929204f56455220284f5244455220425920692047524f555053204245545745454e203120505245434544494e4720414e44203120464f4c4c4f57494e47292041532073756d5f726f77730a20202046524f4d2067656e65726174655f73657269657328312c2031302920692869293b
+done SELECT 1
+ready I
+> 91 DROP VIEW v_window
+done DROP VIEW
+ready I
+> 92 CREATE TEMP VIEW v_window AS
+done CREATE VIEW
+ready I
+> 93 SELECT pg_get_viewdef('v_window')
+columns pg_get_viewdef:25:-1:-1:0
+row \x2053454c45435420692c0a202020206d696e286929204f56455220284f5244455220425920692052414e4745204245545745454e20273120646179273a3a696e74657276616c20505245434544494e4720414e44202731302064617973273a3a696e74657276616c20464f4c4c4f57494e4729204153206d696e5f690a20202046524f4d2067656e65726174655f736572696573286e6f7728292c20286e6f772829202b20273130302064617973273a3a696e74657276616c292c202730313a30303a3030273a3a696e74657276616c2920692869293b
+done SELECT 1
+ready I
+> 94 SELECT sum(unique1) over (rows between current row and 9223372036854775807 following exclude current row),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 0 | 7 | 3
+row 10 | 5 | 1
+row 15 | 8 | 0
+row 23 | 9 | 1
+row 32 | 6 | 2
+row 38 | 1 | 1
+row 39 | 2 | 2
+row 41 | 4 | 0
+row 7 | 3 | 3
+row null | 0 | 0
+done SELECT 10
+ready I
+> 95 SELECT sum(unique1) over (rows between 9223372036854775807 following and 1 following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row null | 0 | 0
+row null | 1 | 1
+row null | 2 | 2
+row null | 3 | 3
+row null | 4 | 0
+row null | 5 | 1
+row null | 6 | 2
+row null | 7 | 3
+row null | 8 | 0
+row null | 9 | 1
+done SELECT 10
+ready I
+> 96 SELECT last_value(unique1) over (ORDER BY four rows between current row and 9223372036854775807 following exclude current row),
+columns last_value:23:4:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 7 | 0 | 0
+row 7 | 1 | 1
+row 7 | 2 | 2
+row 7 | 3 | 3
+row 7 | 4 | 0
+row 7 | 5 | 1
+row 7 | 6 | 2
+row 7 | 8 | 0
+row 7 | 9 | 1
+row null | 7 | 3
+done SELECT 10
+ready I
+> 97 SELECT sum(unique1) over (ORDER BY four groups between current row and 9223372036854775807 following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 3 | 3
+row 10 | 7 | 3
+row 18 | 2 | 2
+row 18 | 6 | 2
+row 33 | 1 | 1
+row 33 | 5 | 1
+row 33 | 9 | 1
+row 45 | 0 | 0
+row 45 | 4 | 0
+row 45 | 8 | 0
+done SELECT 10
+ready I
+> 98 SELECT sum(unique1) over (ORDER BY four groups between 9223372036854775807 following and unbounded following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row null | 0 | 0
+row null | 1 | 1
+row null | 2 | 2
+row null | 3 | 3
+row null | 4 | 0
+row null | 5 | 1
+row null | 6 | 2
+row null | 7 | 3
+row null | 8 | 0
+row null | 9 | 1
+done SELECT 10
+ready I
+> 99 SELECT sum(unique1) over (order by four range between 2::int8 preceding and 1::int2 preceding),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 12 | 1 | 1
+row 12 | 5 | 1
+row 12 | 9 | 1
+row 23 | 3 | 3
+row 23 | 7 | 3
+row 27 | 2 | 2
+row 27 | 6 | 2
+row null | 0 | 0
+row null | 4 | 0
+row null | 8 | 0
+done SELECT 10
+ready I
+> 100 SELECT sum(unique1) over (order by four desc range between 2::int8 preceding and 1::int2 preceding),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 2 | 2
+row 10 | 6 | 2
+row 18 | 1 | 1
+row 18 | 5 | 1
+row 18 | 9 | 1
+row 23 | 0 | 0
+row 23 | 4 | 0
+row 23 | 8 | 0
+row null | 3 | 3
+row null | 7 | 3
+done SELECT 10
+ready I
+> 101 SELECT sum(unique1) over (order by four range between 2::int8 preceding and 1::int2 preceding exclude no others),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 12 | 1 | 1
+row 12 | 5 | 1
+row 12 | 9 | 1
+row 23 | 3 | 3
+row 23 | 7 | 3
+row 27 | 2 | 2
+row 27 | 6 | 2
+row null | 0 | 0
+row null | 4 | 0
+row null | 8 | 0
+done SELECT 10
+ready I
+> 102 SELECT sum(unique1) over (order by four range between 2::int8 preceding and 1::int2 preceding exclude current row),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 12 | 1 | 1
+row 12 | 5 | 1
+row 12 | 9 | 1
+row 23 | 3 | 3
+row 23 | 7 | 3
+row 27 | 2 | 2
+row 27 | 6 | 2
+row null | 0 | 0
+row null | 4 | 0
+row null | 8 | 0
+done SELECT 10
+ready I
+> 103 SELECT sum(unique1) over (order by four range between 2::int8 preceding and 1::int2 preceding exclude group),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 12 | 1 | 1
+row 12 | 5 | 1
+row 12 | 9 | 1
+row 23 | 3 | 3
+row 23 | 7 | 3
+row 27 | 2 | 2
+row 27 | 6 | 2
+row null | 0 | 0
+row null | 4 | 0
+row null | 8 | 0
+done SELECT 10
+ready I
+> 104 SELECT sum(unique1) over (order by four range between 2::int8 preceding and 1::int2 preceding exclude ties),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 12 | 1 | 1
+row 12 | 5 | 1
+row 12 | 9 | 1
+row 23 | 3 | 3
+row 23 | 7 | 3
+row 27 | 2 | 2
+row 27 | 6 | 2
+row null | 0 | 0
+row null | 4 | 0
+row null | 8 | 0
+done SELECT 10
+ready I
+> 105 SELECT sum(unique1) over (order by four range between 2::int8 preceding and 6::int2 following exclude ties),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 26 | 3 | 3
+row 30 | 7 | 3
+row 31 | 1 | 1
+row 33 | 0 | 0
+row 35 | 5 | 1
+row 37 | 4 | 0
+row 39 | 2 | 2
+row 39 | 9 | 1
+row 41 | 8 | 0
+row 43 | 6 | 2
+done SELECT 10
+ready I
+> 106 SELECT sum(unique1) over (order by four range between 2::int8 preceding and 6::int2 following exclude group),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 23 | 3 | 3
+row 23 | 7 | 3
+row 30 | 1 | 1
+row 30 | 5 | 1
+row 30 | 9 | 1
+row 33 | 0 | 0
+row 33 | 4 | 0
+row 33 | 8 | 0
+row 37 | 2 | 2
+row 37 | 6 | 2
+done SELECT 10
+ready I
+> 107 SELECT sum(unique1) over (partition by four order by unique1 range between 5::int8 preceding and 6::int2 following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 3 | 3
+row 10 | 7 | 3
+row 12 | 4 | 0
+row 12 | 8 | 0
+row 14 | 9 | 1
+row 15 | 5 | 1
+row 4 | 0 | 0
+row 6 | 1 | 1
+row 8 | 2 | 2
+row 8 | 6 | 2
+done SELECT 10
+ready I
+> 108 SELECT sum(unique1) over (partition by four order by unique1 range between 5::int8 preceding and 6::int2 following
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 5 | 1
+row 2 | 6 | 2
+row 3 | 7 | 3
+row 4 | 0 | 0
+row 4 | 8 | 0
+row 5 | 1 | 1
+row 5 | 9 | 1
+row 6 | 2 | 2
+row 7 | 3 | 3
+row 8 | 4 | 0
+done SELECT 10
+ready I
+> 109 select sum(salary) over (order by enroll_date range between '1 year'::interval preceding and '1 year'::interval following),
+columns sum:20:8:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 32200 | 4200 | 2008-01-01
+row 32200 | 4500 | 2008-01-01
+row 34900 | 5000 | 2006-10-01
+row 34900 | 6000 | 2006-10-01
+row 36100 | 3500 | 2007-12-10
+row 38400 | 3900 | 2006-12-23
+row 47100 | 4800 | 2007-08-01
+row 47100 | 4800 | 2007-08-08
+row 47100 | 5200 | 2007-08-01
+row 47100 | 5200 | 2007-08-15
+done SELECT 10
+ready I
+> 110 select sum(salary) over (order by enroll_date desc range between '1 year'::interval preceding and '1 year'::interval following),
+columns sum:20:8:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 32200 | 4200 | 2008-01-01
+row 32200 | 4500 | 2008-01-01
+row 34900 | 5000 | 2006-10-01
+row 34900 | 6000 | 2006-10-01
+row 36100 | 3500 | 2007-12-10
+row 38400 | 3900 | 2006-12-23
+row 47100 | 4800 | 2007-08-01
+row 47100 | 4800 | 2007-08-08
+row 47100 | 5200 | 2007-08-01
+row 47100 | 5200 | 2007-08-15
+done SELECT 10
+ready I
+> 111 select sum(salary) over (order by enroll_date desc range between '1 year'::interval following and '1 year'::interval following),
+columns sum:20:8:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row null | 3500 | 2007-12-10
+row null | 3900 | 2006-12-23
+row null | 4200 | 2008-01-01
+row null | 4500 | 2008-01-01
+row null | 4800 | 2007-08-01
+row null | 4800 | 2007-08-08
+row null | 5000 | 2006-10-01
+row null | 5200 | 2007-08-01
+row null | 5200 | 2007-08-15
+row null | 6000 | 2006-10-01
+done SELECT 10
+ready I
+> 112 select sum(salary) over (order by enroll_date range between '1 year'::interval preceding and '1 year'::interval following
+columns sum:20:8:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 27700 | 4500 | 2008-01-01
+row 28000 | 4200 | 2008-01-01
+row 28900 | 6000 | 2006-10-01
+row 29900 | 5000 | 2006-10-01
+row 32600 | 3500 | 2007-12-10
+row 34500 | 3900 | 2006-12-23
+row 41900 | 5200 | 2007-08-01
+row 41900 | 5200 | 2007-08-15
+row 42300 | 4800 | 2007-08-01
+row 42300 | 4800 | 2007-08-08
+done SELECT 10
+ready I
+> 113 select sum(salary) over (order by enroll_date range between '1 year'::interval preceding and '1 year'::interval following
+columns sum:20:8:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 23500 | 4200 | 2008-01-01
+row 23500 | 4500 | 2008-01-01
+row 23900 | 5000 | 2006-10-01
+row 23900 | 6000 | 2006-10-01
+row 32600 | 3500 | 2007-12-10
+row 34500 | 3900 | 2006-12-23
+row 37100 | 4800 | 2007-08-01
+row 37100 | 5200 | 2007-08-01
+row 41900 | 5200 | 2007-08-15
+row 42300 | 4800 | 2007-08-08
+done SELECT 10
+ready I
+> 114 select sum(salary) over (order by enroll_date range between '1 year'::interval preceding and '1 year'::interval following
+columns sum:20:8:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 27700 | 4200 | 2008-01-01
+row 28000 | 4500 | 2008-01-01
+row 28900 | 5000 | 2006-10-01
+row 29900 | 6000 | 2006-10-01
+row 36100 | 3500 | 2007-12-10
+row 38400 | 3900 | 2006-12-23
+row 41900 | 4800 | 2007-08-01
+row 42300 | 5200 | 2007-08-01
+row 47100 | 4800 | 2007-08-08
+row 47100 | 5200 | 2007-08-15
+done SELECT 10
+ready I
+> 115 select first_value(salary) over(order by salary range between 1000 preceding and 1000 following),
+columns first_value:23:4:-1:0 lead:23:4:-1:0 nth_value:23:4:-1:0 salary:23:4:-1:0
+row 3500 | 3900 | 3500 | 3500
+row 3500 | 4200 | 3500 | 3900
+row 3500 | 4500 | 3500 | 4200
+row 3500 | 4800 | 3500 | 4500
+row 3900 | 4800 | 3900 | 4800
+row 3900 | 5000 | 3900 | 4800
+row 4200 | 5200 | 4200 | 5000
+row 4200 | 5200 | 4200 | 5200
+row 4200 | 6000 | 4200 | 5200
+row 5000 | null | 5000 | 6000
+done SELECT 10
+ready I
+> 116 select last_value(salary) over(order by salary range between 1000 preceding and 1000 following),
+columns last_value:23:4:-1:0 lag:23:4:-1:0 salary:23:4:-1:0
+row 4500 | null | 3500
+row 4800 | 3500 | 3900
+row 5200 | 3900 | 4200
+row 5200 | 4200 | 4500
+row 5200 | 4500 | 4800
+row 5200 | 4800 | 4800
+row 6000 | 4800 | 5000
+row 6000 | 5000 | 5200
+row 6000 | 5200 | 5200
+row 6000 | 5200 | 6000
+done SELECT 10
+ready I
+> 117 select first_value(salary) over(order by salary range between 1000 following and 3000 following
+columns first_value:23:4:-1:0 lead:23:4:-1:0 nth_value:23:4:-1:0 salary:23:4:-1:0
+row 4500 | 3900 | 4500 | 3500
+row 5000 | 4200 | 5000 | 3900
+row 5200 | 4500 | 5200 | 4200
+row 6000 | 4800 | 6000 | 4500
+row 6000 | 4800 | 6000 | 4800
+row 6000 | 5000 | 6000 | 4800
+row 6000 | 5200 | 6000 | 5000
+row null | 5200 | null | 5200
+row null | 6000 | null | 5200
+row null | null | null | 6000
+done SELECT 10
+ready I
+> 118 select last_value(salary) over(order by salary range between 1000 following and 3000 following
+columns last_value:23:4:-1:0 lag:23:4:-1:0 salary:23:4:-1:0
+row 6000 | 3500 | 3900
+row 6000 | 3900 | 4200
+row 6000 | 4200 | 4500
+row 6000 | 4500 | 4800
+row 6000 | 4800 | 4800
+row 6000 | 4800 | 5000
+row 6000 | null | 3500
+row null | 5000 | 5200
+row null | 5200 | 5200
+row null | 5200 | 6000
+done SELECT 10
+ready I
+> 119 select first_value(salary) over(order by enroll_date range between unbounded preceding and '1 year'::interval following
+columns first_value:23:4:-1:0 last_value:23:4:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 5000 | 3500 | 3900 | 2006-12-23
+row 5000 | 4200 | 3500 | 2007-12-10
+row 5000 | 4200 | 4200 | 2008-01-01
+row 5000 | 4200 | 4500 | 2008-01-01
+row 5000 | 4200 | 4800 | 2007-08-01
+row 5000 | 4200 | 4800 | 2007-08-08
+row 5000 | 4200 | 5200 | 2007-08-01
+row 5000 | 4200 | 5200 | 2007-08-15
+row 5000 | 5200 | 5000 | 2006-10-01
+row 6000 | 5200 | 6000 | 2006-10-01
+done SELECT 10
+ready I
+> 120 select first_value(salary) over(order by enroll_date range between unbounded preceding and '1 year'::interval following
+columns first_value:23:4:-1:0 last_value:23:4:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 5000 | 3500 | 3900 | 2006-12-23
+row 5000 | 4200 | 3500 | 2007-12-10
+row 5000 | 4200 | 4200 | 2008-01-01
+row 5000 | 4200 | 4800 | 2007-08-01
+row 5000 | 4200 | 4800 | 2007-08-08
+row 5000 | 4200 | 5200 | 2007-08-01
+row 5000 | 4200 | 5200 | 2007-08-15
+row 5000 | 4500 | 4500 | 2008-01-01
+row 5000 | 5200 | 5000 | 2006-10-01
+row 6000 | 5200 | 6000 | 2006-10-01
+done SELECT 10
+ready I
+> 121 select first_value(salary) over(order by enroll_date range between unbounded preceding and '1 year'::interval following
+columns first_value:23:4:-1:0 last_value:23:4:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 3900 | 5200 | 5000 | 2006-10-01
+row 3900 | 5200 | 6000 | 2006-10-01
+row 5000 | 3500 | 3900 | 2006-12-23
+row 5000 | 3500 | 4200 | 2008-01-01
+row 5000 | 3500 | 4500 | 2008-01-01
+row 5000 | 4200 | 3500 | 2007-12-10
+row 5000 | 4200 | 4800 | 2007-08-01
+row 5000 | 4200 | 4800 | 2007-08-08
+row 5000 | 4200 | 5200 | 2007-08-01
+row 5000 | 4200 | 5200 | 2007-08-15
+done SELECT 10
+ready I
+> 122 select first_value(salary) over(order by enroll_date range between unbounded preceding and '1 year'::interval following
+columns first_value:23:4:-1:0 last_value:23:4:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 5000 | 3500 | 3900 | 2006-12-23
+row 5000 | 4200 | 3500 | 2007-12-10
+row 5000 | 4200 | 4500 | 2008-01-01
+row 5000 | 4200 | 4800 | 2007-08-01
+row 5000 | 4200 | 4800 | 2007-08-08
+row 5000 | 4200 | 5200 | 2007-08-01
+row 5000 | 4200 | 5200 | 2007-08-15
+row 5000 | 4500 | 4200 | 2008-01-01
+row 5000 | 5200 | 6000 | 2006-10-01
+row 6000 | 5200 | 5000 | 2006-10-01
+done SELECT 10
+ready I
+> 123 select x, y,
+columns x:23:4:-1:0 y:23:4:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 1 | 1 | 1 | 3
+row 2 | 2 | 1 | 4
+row 3 | 3 | 1 | 5
+row 4 | 4 | 2 | 5
+row 5 | 5 | 3 | 5
+row null | 42 | 42 | 43
+row null | 43 | 42 | 43
+done SELECT 7
+ready I
+> 124 select x, y,
+columns x:23:4:-1:0 y:23:4:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 1 | 1 | 1 | 3
+row 2 | 2 | 1 | 4
+row 3 | 3 | 1 | 5
+row 4 | 4 | 2 | 5
+row 5 | 5 | 3 | 5
+row null | 42 | 42 | 43
+row null | 43 | 42 | 43
+done SELECT 7
+ready I
+> 125 select x, y,
+columns x:23:4:-1:0 y:23:4:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 1 | 1 | 3 | 1
+row 2 | 2 | 4 | 1
+row 3 | 3 | 5 | 1
+row 4 | 4 | 5 | 2
+row 5 | 5 | 5 | 3
+row null | 42 | 43 | 42
+row null | 43 | 43 | 42
+done SELECT 7
+ready I
+> 126 select x, y,
+columns x:23:4:-1:0 y:23:4:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 1 | 1 | 3 | 1
+row 2 | 2 | 4 | 1
+row 3 | 3 | 5 | 1
+row 4 | 4 | 5 | 2
+row 5 | 5 | 5 | 3
+row null | 42 | 42 | 43
+row null | 43 | 42 | 43
+done SELECT 7
+ready I
+> 127 CREATE FUNCTION unbounded_syntax_test1a(x int) RETURNS TABLE (a int, b int, c int)
+error | S ERROR | C 42601 | M syntax error at end of input | P 235
+ready I
+> 128 END
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+ready I
+> 129 CREATE FUNCTION unbounded_syntax_test1b(x int) RETURNS TABLE (a int, b int, c int)
+done CREATE FUNCTION
+ready I
+> 130 SELECT * FROM unbounded_syntax_test1a(2)
+error | S ERROR | C 42883 | M function unbounded_syntax_test1a(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 15
+ready I
+> 131 SELECT * FROM unbounded_syntax_test1b(2)
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0
+row 10 | 0 | 0
+row 13 | 2 | 2
+row 15 | 7 | 3
+row 22 | 1 | 1
+row 23 | 3 | 3
+row 26 | 6 | 2
+row 29 | 9 | 1
+row 31 | 8 | 0
+row 32 | 5 | 1
+row 7 | 4 | 0
+done SELECT 10
+ready I
+> 132 CREATE FUNCTION unbounded_syntax_test2a(unbounded int) RETURNS TABLE (a int, b int, c int)
+error | S ERROR | C 42601 | M syntax error at end of input | P 259
+ready I
+> 133 END
+notice | S WARNING | C 25P01 | M there is no transaction in progress
+done COMMIT
+ready I
+> 134 CREATE FUNCTION unbounded_syntax_test2b(unbounded int) RETURNS TABLE (a int, b int, c int)
+done CREATE FUNCTION
+ready I
+> 135 SELECT * FROM unbounded_syntax_test2a(2)
+error | S ERROR | C 42883 | M function unbounded_syntax_test2a(integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 15
+ready I
+> 136 SELECT * FROM unbounded_syntax_test2b(2)
+columns a:23:4:-1:0 b:23:4:-1:0 c:23:4:-1:0
+row 45 | 0 | 0
+row 45 | 1 | 1
+row 45 | 2 | 2
+row 45 | 3 | 3
+row 45 | 4 | 0
+row 45 | 5 | 1
+row 45 | 6 | 2
+row 45 | 7 | 3
+row 45 | 8 | 0
+row 45 | 9 | 1
+done SELECT 10
+ready I
+> 137 DROP FUNCTION unbounded_syntax_test1a, unbounded_syntax_test1b,
+error | S ERROR | C 42883 | M could not find a function named "unbounded_syntax_test1a"
+ready I
+> 138 CREATE FUNCTION unbounded(x int) RETURNS int LANGUAGE SQL IMMUTABLE RETURN x
+done CREATE FUNCTION
+ready I
+> 139 SELECT sum(unique1) over (rows between 1 preceding and 1 following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 7 | 3
+row 15 | 3 | 3
+row 16 | 5 | 1
+row 16 | 6 | 2
+row 22 | 8 | 0
+row 23 | 9 | 1
+row 6 | 4 | 0
+row 7 | 0 | 0
+row 7 | 2 | 2
+row 9 | 1 | 1
+done SELECT 10
+ready I
+> 140 SELECT sum(unique1) over (rows between unbounded(1) preceding and unbounded(1) following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 7 | 3
+row 15 | 3 | 3
+row 16 | 5 | 1
+row 16 | 6 | 2
+row 22 | 8 | 0
+row 23 | 9 | 1
+row 6 | 4 | 0
+row 7 | 0 | 0
+row 7 | 2 | 2
+row 9 | 1 | 1
+done SELECT 10
+ready I
+> 141 SELECT sum(unique1) over (rows between unbounded.x preceding and unbounded.x following),
+error | S ERROR | C 42P10 | M argument of ROWS must not contain variables | P 40
+ready I
+> 142 DROP FUNCTION unbounded
+done DROP FUNCTION
+ready I
+> 143 select x, last_value(x) over (order by x::smallint range between current row and 2147450884 following)
+columns x:23:4:-1:0 last_value:23:4:-1:0
+row 32764 | 32766
+row 32765 | 32766
+row 32766 | 32766
+done SELECT 3
+ready I
+> 144 select x, last_value(x) over (order by x::smallint desc range between current row and 2147450885 following)
+columns x:23:4:-1:0 last_value:23:4:-1:0
+row -32764 | -32766
+row -32765 | -32766
+row -32766 | -32766
+done SELECT 3
+ready I
+> 145 select x, last_value(x) over (order by x range between current row and 4 following)
+columns x:23:4:-1:0 last_value:23:4:-1:0
+row 2147483644 | 2147483646
+row 2147483645 | 2147483646
+row 2147483646 | 2147483646
+done SELECT 3
+ready I
+> 146 select x, last_value(x) over (order by x desc range between current row and 5 following)
+columns x:23:4:-1:0 last_value:23:4:-1:0
+row -2147483644 | -2147483646
+row -2147483645 | -2147483646
+row -2147483646 | -2147483646
+done SELECT 3
+ready I
+> 147 select x, last_value(x) over (order by x range between current row and 4 following)
+columns x:20:8:-1:0 last_value:20:8:-1:0
+row 9223372036854775804 | 9223372036854775806
+row 9223372036854775805 | 9223372036854775806
+row 9223372036854775806 | 9223372036854775806
+done SELECT 3
+ready I
+> 148 select x, last_value(x) over (order by x desc range between current row and 5 following)
+columns x:20:8:-1:0 last_value:20:8:-1:0
+row -9223372036854775804 | -9223372036854775806
+row -9223372036854775805 | -9223372036854775806
+row -9223372036854775806 | -9223372036854775806
+done SELECT 3
+ready I
+> 149 create table numerics(
+done CREATE TABLE
+ready I
+> 150 insert into numerics values
+done INSERT 0 10
+ready I
+> 151 select id, f_float4, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_float4:700:4:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 0
+row 1 | -3 | 1 | 1
+row 2 | -1 | 2 | 3
+row 3 | 0 | 2 | 3
+row 4 | 1.1 | 4 | 6
+row 5 | 1.12 | 4 | 6
+row 6 | 2 | 4 | 6
+row 7 | 100 | 7 | 7
+row 8 | Infinity | 8 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 152 select id, f_float4, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_float4:700:4:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 0
+row 1 | -3 | 1 | 1
+row 2 | -1 | 2 | 3
+row 3 | 0 | 2 | 4
+row 4 | 1.1 | 4 | 6
+row 5 | 1.12 | 4 | 6
+row 6 | 2 | 4 | 6
+row 7 | 100 | 7 | 7
+row 8 | Infinity | 8 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 153 select id, f_float4, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_float4:700:4:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 8
+row 1 | -3 | 0 | 8
+row 2 | -1 | 0 | 8
+row 3 | 0 | 0 | 8
+row 4 | 1.1 | 0 | 8
+row 5 | 1.12 | 0 | 8
+row 6 | 2 | 0 | 8
+row 7 | 100 | 0 | 8
+row 8 | Infinity | 0 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 154 select id, f_float4, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_float4:700:4:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 0
+row 1 | -3 | 0 | 0
+row 2 | -1 | 0 | 0
+row 3 | 0 | 0 | 0
+row 4 | 1.1 | 0 | 0
+row 5 | 1.12 | 0 | 0
+row 6 | 2 | 0 | 0
+row 7 | 100 | 0 | 0
+row 8 | Infinity | 0 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 155 select id, f_float4, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_float4:700:4:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 8
+row 1 | -3 | 8 | 8
+row 2 | -1 | 8 | 8
+row 3 | 0 | 8 | 8
+row 4 | 1.1 | 8 | 8
+row 5 | 1.12 | 8 | 8
+row 6 | 2 | 8 | 8
+row 7 | 100 | 8 | 8
+row 8 | Infinity | 8 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 156 select id, f_float4, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_float4:700:4:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 157 select id, f_float8, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_float8:701:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 0
+row 1 | -3 | 1 | 1
+row 2 | -1 | 2 | 3
+row 3 | 0 | 2 | 3
+row 4 | 1.1 | 4 | 6
+row 5 | 1.12 | 4 | 6
+row 6 | 2 | 4 | 6
+row 7 | 100 | 7 | 7
+row 8 | Infinity | 8 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 158 select id, f_float8, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_float8:701:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 0
+row 1 | -3 | 1 | 1
+row 2 | -1 | 2 | 3
+row 3 | 0 | 2 | 4
+row 4 | 1.1 | 4 | 6
+row 5 | 1.12 | 4 | 6
+row 6 | 2 | 4 | 6
+row 7 | 100 | 7 | 7
+row 8 | Infinity | 8 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 159 select id, f_float8, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_float8:701:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 8
+row 1 | -3 | 0 | 8
+row 2 | -1 | 0 | 8
+row 3 | 0 | 0 | 8
+row 4 | 1.1 | 0 | 8
+row 5 | 1.12 | 0 | 8
+row 6 | 2 | 0 | 8
+row 7 | 100 | 0 | 8
+row 8 | Infinity | 0 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 160 select id, f_float8, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_float8:701:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 0
+row 1 | -3 | 0 | 0
+row 2 | -1 | 0 | 0
+row 3 | 0 | 0 | 0
+row 4 | 1.1 | 0 | 0
+row 5 | 1.12 | 0 | 0
+row 6 | 2 | 0 | 0
+row 7 | 100 | 0 | 0
+row 8 | Infinity | 0 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 161 select id, f_float8, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_float8:701:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 8
+row 1 | -3 | 8 | 8
+row 2 | -1 | 8 | 8
+row 3 | 0 | 8 | 8
+row 4 | 1.1 | 8 | 8
+row 5 | 1.12 | 8 | 8
+row 6 | 2 | 8 | 8
+row 7 | 100 | 8 | 8
+row 8 | Infinity | 8 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 162 select id, f_float8, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_float8:701:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 163 select id, f_numeric, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_numeric:1700:-1:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 0
+row 1 | -3 | 1 | 1
+row 2 | -1 | 2 | 3
+row 3 | 0 | 2 | 3
+row 4 | 1.1 | 4 | 6
+row 5 | 1.12 | 4 | 6
+row 6 | 2 | 4 | 6
+row 7 | 100 | 7 | 7
+row 8 | Infinity | 8 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 164 select id, f_numeric, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_numeric:1700:-1:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 0
+row 1 | -3 | 1 | 1
+row 2 | -1 | 2 | 3
+row 3 | 0 | 2 | 4
+row 4 | 1.1 | 4 | 6
+row 5 | 1.12 | 4 | 6
+row 6 | 2 | 4 | 6
+row 7 | 100 | 7 | 7
+row 8 | Infinity | 8 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 165 select id, f_numeric, first_value(id) over w, last_value(id) over w
+error | S ERROR | C 0A000 | M RANGE with offset PRECEDING/FOLLOWING is not supported for column type numeric and offset type double precision | H Cast the offset value to an appropriate type. | P 158
+ready I
+> 166 select id, f_numeric, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_numeric:1700:-1:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 8
+row 1 | -3 | 0 | 8
+row 2 | -1 | 0 | 8
+row 3 | 0 | 0 | 8
+row 4 | 1.1 | 0 | 8
+row 5 | 1.12 | 0 | 8
+row 6 | 2 | 0 | 8
+row 7 | 100 | 0 | 8
+row 8 | Infinity | 0 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 167 select id, f_numeric, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_numeric:1700:-1:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 0
+row 1 | -3 | 0 | 0
+row 2 | -1 | 0 | 0
+row 3 | 0 | 0 | 0
+row 4 | 1.1 | 0 | 0
+row 5 | 1.12 | 0 | 0
+row 6 | 2 | 0 | 0
+row 7 | 100 | 0 | 0
+row 8 | Infinity | 0 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 168 select id, f_numeric, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_numeric:1700:-1:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -Infinity | 0 | 8
+row 1 | -3 | 8 | 8
+row 2 | -1 | 8 | 8
+row 3 | 0 | 8 | 8
+row 4 | 1.1 | 8 | 8
+row 5 | 1.12 | 8 | 8
+row 6 | 2 | 8 | 8
+row 7 | 100 | 8 | 8
+row 8 | Infinity | 8 | 8
+row 9 | NaN | 9 | 9
+done SELECT 10
+ready I
+> 169 select id, f_numeric, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_numeric:1700:-1:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 170 create table datetimes(
+done CREATE TABLE
+ready I
+> 171 insert into datetimes values
+done INSERT 0 12
+ready I
+> 172 select id, f_time, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_time:1083:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | 10:00:00 | 0 | 2
+row 1 | 11:00:00 | 0 | 3
+row 10 | 20:00:00 | 9 | 11
+row 11 | 21:00:00 | 10 | 11
+row 2 | 12:00:00 | 1 | 4
+row 3 | 13:00:00 | 2 | 6
+row 4 | 14:00:00 | 3 | 6
+row 5 | 15:00:00 | 4 | 7
+row 6 | 15:00:00 | 4 | 7
+row 7 | 17:00:00 | 7 | 9
+row 8 | 18:00:00 | 7 | 10
+row 9 | 19:00:00 | 8 | 11
+done SELECT 12
+ready I
+> 173 select id, f_time, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_time:1083:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | 10:00:00 | 1 | 0
+row 1 | 11:00:00 | 2 | 0
+row 10 | 20:00:00 | 11 | 8
+row 11 | 21:00:00 | 11 | 9
+row 2 | 12:00:00 | 3 | 0
+row 3 | 13:00:00 | 4 | 1
+row 4 | 14:00:00 | 6 | 2
+row 5 | 15:00:00 | 6 | 3
+row 6 | 15:00:00 | 6 | 3
+row 7 | 17:00:00 | 8 | 5
+row 8 | 18:00:00 | 9 | 7
+row 9 | 19:00:00 | 10 | 7
+done SELECT 12
+ready I
+> 174 select id, f_time, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_time:1083:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 175 select id, f_time, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_time:1083:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | 10:00:00 | 0 | 11
+row 1 | 11:00:00 | 0 | 11
+row 10 | 20:00:00 | 0 | 11
+row 11 | 21:00:00 | 0 | 11
+row 2 | 12:00:00 | 0 | 11
+row 3 | 13:00:00 | 0 | 11
+row 4 | 14:00:00 | 0 | 11
+row 5 | 15:00:00 | 0 | 11
+row 6 | 15:00:00 | 0 | 11
+row 7 | 17:00:00 | 0 | 11
+row 8 | 18:00:00 | 0 | 11
+row 9 | 19:00:00 | 0 | 11
+done SELECT 12
+ready I
+> 176 select id, f_time, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_time:1083:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | 10:00:00 | null | null
+row 1 | 11:00:00 | null | null
+row 10 | 20:00:00 | null | null
+row 11 | 21:00:00 | null | null
+row 2 | 12:00:00 | null | null
+row 3 | 13:00:00 | null | null
+row 4 | 14:00:00 | null | null
+row 5 | 15:00:00 | null | null
+row 6 | 15:00:00 | null | null
+row 7 | 17:00:00 | null | null
+row 8 | 18:00:00 | null | null
+row 9 | 19:00:00 | null | null
+done SELECT 12
+ready I
+> 177 select id, f_time, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_time:1083:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | 10:00:00 | null | null
+row 1 | 11:00:00 | null | null
+row 10 | 20:00:00 | null | null
+row 11 | 21:00:00 | null | null
+row 2 | 12:00:00 | null | null
+row 3 | 13:00:00 | null | null
+row 4 | 14:00:00 | null | null
+row 5 | 15:00:00 | null | null
+row 6 | 15:00:00 | null | null
+row 7 | 17:00:00 | null | null
+row 8 | 18:00:00 | null | null
+row 9 | 19:00:00 | null | null
+done SELECT 12
+ready I
+> 178 select id, f_time, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_time:1083:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 179 select id, f_timetz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timetz:1266:12:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | 10:00:00+01 | 0 | 2
+row 1 | 11:00:00+01 | 0 | 3
+row 10 | 20:00:00+01 | 9 | 11
+row 11 | 21:00:00+01 | 10 | 11
+row 2 | 12:00:00+01 | 1 | 4
+row 3 | 13:00:00+01 | 2 | 6
+row 4 | 14:00:00+01 | 3 | 6
+row 5 | 15:00:00+01 | 4 | 7
+row 6 | 15:00:00+01 | 4 | 7
+row 7 | 17:00:00+01 | 7 | 9
+row 8 | 18:00:00+01 | 7 | 10
+row 9 | 19:00:00+01 | 8 | 11
+done SELECT 12
+ready I
+> 180 select id, f_timetz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timetz:1266:12:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | 10:00:00+01 | 1 | 0
+row 1 | 11:00:00+01 | 2 | 0
+row 10 | 20:00:00+01 | 11 | 8
+row 11 | 21:00:00+01 | 11 | 9
+row 2 | 12:00:00+01 | 3 | 0
+row 3 | 13:00:00+01 | 4 | 1
+row 4 | 14:00:00+01 | 6 | 2
+row 5 | 15:00:00+01 | 6 | 3
+row 6 | 15:00:00+01 | 6 | 3
+row 7 | 17:00:00+01 | 8 | 5
+row 8 | 18:00:00+01 | 9 | 7
+row 9 | 19:00:00+01 | 10 | 7
+done SELECT 12
+ready I
+> 181 select id, f_timetz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timetz:1266:12:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 182 select id, f_timetz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timetz:1266:12:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | 10:00:00+01 | 0 | 11
+row 1 | 11:00:00+01 | 0 | 11
+row 10 | 20:00:00+01 | 0 | 11
+row 11 | 21:00:00+01 | 0 | 11
+row 2 | 12:00:00+01 | 0 | 11
+row 3 | 13:00:00+01 | 0 | 11
+row 4 | 14:00:00+01 | 0 | 11
+row 5 | 15:00:00+01 | 0 | 11
+row 6 | 15:00:00+01 | 0 | 11
+row 7 | 17:00:00+01 | 0 | 11
+row 8 | 18:00:00+01 | 0 | 11
+row 9 | 19:00:00+01 | 0 | 11
+done SELECT 12
+ready I
+> 183 select id, f_timetz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timetz:1266:12:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | 10:00:00+01 | null | null
+row 1 | 11:00:00+01 | null | null
+row 10 | 20:00:00+01 | null | null
+row 11 | 21:00:00+01 | null | null
+row 2 | 12:00:00+01 | null | null
+row 3 | 13:00:00+01 | null | null
+row 4 | 14:00:00+01 | null | null
+row 5 | 15:00:00+01 | null | null
+row 6 | 15:00:00+01 | null | null
+row 7 | 17:00:00+01 | null | null
+row 8 | 18:00:00+01 | null | null
+row 9 | 19:00:00+01 | null | null
+done SELECT 12
+ready I
+> 184 select id, f_timetz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timetz:1266:12:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | 10:00:00+01 | null | null
+row 1 | 11:00:00+01 | null | null
+row 10 | 20:00:00+01 | null | null
+row 11 | 21:00:00+01 | null | null
+row 2 | 12:00:00+01 | null | null
+row 3 | 13:00:00+01 | null | null
+row 4 | 14:00:00+01 | null | null
+row 5 | 15:00:00+01 | null | null
+row 6 | 15:00:00+01 | null | null
+row 7 | 17:00:00+01 | null | null
+row 8 | 18:00:00+01 | null | null
+row 9 | 19:00:00+01 | null | null
+done SELECT 12
+ready I
+> 185 select id, f_timetz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timetz:1266:12:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 186 select id, f_interval, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_interval:1186:16:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 0
+row 1 | 1 year | 1 | 2
+row 10 | 10 years | 9 | 10
+row 11 | infinity | 11 | 11
+row 2 | 2 years | 1 | 3
+row 3 | 3 years | 2 | 4
+row 4 | 4 years | 3 | 6
+row 5 | 5 years | 4 | 6
+row 6 | 5 years | 4 | 6
+row 7 | 7 years | 7 | 8
+row 8 | 8 years | 7 | 9
+row 9 | 9 years | 8 | 10
+done SELECT 12
+ready I
+> 187 select id, f_interval, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_interval:1186:16:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 0
+row 1 | 1 year | 2 | 1
+row 10 | 10 years | 10 | 9
+row 11 | infinity | 11 | 11
+row 2 | 2 years | 3 | 1
+row 3 | 3 years | 4 | 2
+row 4 | 4 years | 6 | 3
+row 5 | 5 years | 6 | 4
+row 6 | 5 years | 6 | 4
+row 7 | 7 years | 8 | 7
+row 8 | 8 years | 9 | 7
+row 9 | 9 years | 10 | 8
+done SELECT 12
+ready I
+> 188 select id, f_interval, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_interval:1186:16:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 189 select id, f_interval, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_interval:1186:16:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 11
+row 1 | 1 year | 0 | 11
+row 10 | 10 years | 0 | 11
+row 11 | infinity | 0 | 11
+row 2 | 2 years | 0 | 11
+row 3 | 3 years | 0 | 11
+row 4 | 4 years | 0 | 11
+row 5 | 5 years | 0 | 11
+row 6 | 5 years | 0 | 11
+row 7 | 7 years | 0 | 11
+row 8 | 8 years | 0 | 11
+row 9 | 9 years | 0 | 11
+done SELECT 12
+ready I
+> 190 select id, f_interval, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_interval:1186:16:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 0
+row 1 | 1 year | 0 | 0
+row 10 | 10 years | 0 | 0
+row 11 | infinity | 0 | 11
+row 2 | 2 years | 0 | 0
+row 3 | 3 years | 0 | 0
+row 4 | 4 years | 0 | 0
+row 5 | 5 years | 0 | 0
+row 6 | 5 years | 0 | 0
+row 7 | 7 years | 0 | 0
+row 8 | 8 years | 0 | 0
+row 9 | 9 years | 0 | 0
+done SELECT 12
+ready I
+> 191 select id, f_interval, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_interval:1186:16:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 11
+row 1 | 1 year | 11 | 11
+row 10 | 10 years | 11 | 11
+row 11 | infinity | 11 | 11
+row 2 | 2 years | 11 | 11
+row 3 | 3 years | 11 | 11
+row 4 | 4 years | 11 | 11
+row 5 | 5 years | 11 | 11
+row 6 | 5 years | 11 | 11
+row 7 | 7 years | 11 | 11
+row 8 | 8 years | 11 | 11
+row 9 | 9 years | 11 | 11
+done SELECT 12
+ready I
+> 192 select id, f_interval, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_interval:1186:16:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 193 select id, f_timestamptz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamptz:1184:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 0
+row 1 | 2000-10-19 09:23:54+00 | 1 | 3
+row 10 | 2008-10-19 09:23:54+00 | 9 | 10
+row 11 | infinity | 11 | 11
+row 2 | 2001-10-19 09:23:54+00 | 1 | 4
+row 3 | 2001-10-19 09:23:54+00 | 1 | 4
+row 4 | 2002-10-19 09:23:54+00 | 2 | 5
+row 5 | 2003-10-19 09:23:54+00 | 4 | 6
+row 6 | 2004-10-19 09:23:54+00 | 5 | 7
+row 7 | 2005-10-19 09:23:54+00 | 6 | 8
+row 8 | 2006-10-19 09:23:54+00 | 7 | 9
+row 9 | 2007-10-19 09:23:54+00 | 8 | 10
+done SELECT 12
+ready I
+> 194 select id, f_timestamptz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamptz:1184:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 0
+row 1 | 2000-10-19 09:23:54+00 | 3 | 1
+row 10 | 2008-10-19 09:23:54+00 | 10 | 9
+row 11 | infinity | 11 | 11
+row 2 | 2001-10-19 09:23:54+00 | 4 | 1
+row 3 | 2001-10-19 09:23:54+00 | 4 | 1
+row 4 | 2002-10-19 09:23:54+00 | 5 | 2
+row 5 | 2003-10-19 09:23:54+00 | 6 | 4
+row 6 | 2004-10-19 09:23:54+00 | 7 | 5
+row 7 | 2005-10-19 09:23:54+00 | 8 | 6
+row 8 | 2006-10-19 09:23:54+00 | 9 | 7
+row 9 | 2007-10-19 09:23:54+00 | 10 | 8
+done SELECT 12
+ready I
+> 195 select id, f_timestamptz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamptz:1184:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 196 select id, f_timestamptz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamptz:1184:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 11
+row 1 | 2000-10-19 09:23:54+00 | 0 | 11
+row 10 | 2008-10-19 09:23:54+00 | 0 | 11
+row 11 | infinity | 0 | 11
+row 2 | 2001-10-19 09:23:54+00 | 0 | 11
+row 3 | 2001-10-19 09:23:54+00 | 0 | 11
+row 4 | 2002-10-19 09:23:54+00 | 0 | 11
+row 5 | 2003-10-19 09:23:54+00 | 0 | 11
+row 6 | 2004-10-19 09:23:54+00 | 0 | 11
+row 7 | 2005-10-19 09:23:54+00 | 0 | 11
+row 8 | 2006-10-19 09:23:54+00 | 0 | 11
+row 9 | 2007-10-19 09:23:54+00 | 0 | 11
+done SELECT 12
+ready I
+> 197 select id, f_timestamptz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamptz:1184:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 0
+row 1 | 2000-10-19 09:23:54+00 | 0 | 0
+row 10 | 2008-10-19 09:23:54+00 | 0 | 0
+row 11 | infinity | 0 | 11
+row 2 | 2001-10-19 09:23:54+00 | 0 | 0
+row 3 | 2001-10-19 09:23:54+00 | 0 | 0
+row 4 | 2002-10-19 09:23:54+00 | 0 | 0
+row 5 | 2003-10-19 09:23:54+00 | 0 | 0
+row 6 | 2004-10-19 09:23:54+00 | 0 | 0
+row 7 | 2005-10-19 09:23:54+00 | 0 | 0
+row 8 | 2006-10-19 09:23:54+00 | 0 | 0
+row 9 | 2007-10-19 09:23:54+00 | 0 | 0
+done SELECT 12
+ready I
+> 198 select id, f_timestamptz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamptz:1184:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 11
+row 1 | 2000-10-19 09:23:54+00 | 11 | 11
+row 10 | 2008-10-19 09:23:54+00 | 11 | 11
+row 11 | infinity | 11 | 11
+row 2 | 2001-10-19 09:23:54+00 | 11 | 11
+row 3 | 2001-10-19 09:23:54+00 | 11 | 11
+row 4 | 2002-10-19 09:23:54+00 | 11 | 11
+row 5 | 2003-10-19 09:23:54+00 | 11 | 11
+row 6 | 2004-10-19 09:23:54+00 | 11 | 11
+row 7 | 2005-10-19 09:23:54+00 | 11 | 11
+row 8 | 2006-10-19 09:23:54+00 | 11 | 11
+row 9 | 2007-10-19 09:23:54+00 | 11 | 11
+done SELECT 12
+ready I
+> 199 select id, f_timestamptz, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamptz:1184:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 200 select id, f_timestamp, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamp:1114:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 0
+row 1 | 2000-10-19 10:23:54 | 1 | 3
+row 10 | 2008-10-19 10:23:54 | 9 | 10
+row 11 | infinity | 11 | 11
+row 2 | 2001-10-19 10:23:54 | 1 | 4
+row 3 | 2001-10-19 10:23:54 | 1 | 4
+row 4 | 2002-10-19 10:23:54 | 2 | 5
+row 5 | 2003-10-19 10:23:54 | 4 | 6
+row 6 | 2004-10-19 10:23:54 | 5 | 7
+row 7 | 2005-10-19 10:23:54 | 6 | 8
+row 8 | 2006-10-19 10:23:54 | 7 | 9
+row 9 | 2007-10-19 10:23:54 | 8 | 10
+done SELECT 12
+ready I
+> 201 select id, f_timestamp, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamp:1114:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 0
+row 1 | 2000-10-19 10:23:54 | 3 | 1
+row 10 | 2008-10-19 10:23:54 | 10 | 9
+row 11 | infinity | 11 | 11
+row 2 | 2001-10-19 10:23:54 | 4 | 1
+row 3 | 2001-10-19 10:23:54 | 4 | 1
+row 4 | 2002-10-19 10:23:54 | 5 | 2
+row 5 | 2003-10-19 10:23:54 | 6 | 4
+row 6 | 2004-10-19 10:23:54 | 7 | 5
+row 7 | 2005-10-19 10:23:54 | 8 | 6
+row 8 | 2006-10-19 10:23:54 | 9 | 7
+row 9 | 2007-10-19 10:23:54 | 10 | 8
+done SELECT 12
+ready I
+> 202 select id, f_timestamp, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamp:1114:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 203 select id, f_timestamp, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamp:1114:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 11
+row 1 | 2000-10-19 10:23:54 | 0 | 11
+row 10 | 2008-10-19 10:23:54 | 0 | 11
+row 11 | infinity | 0 | 11
+row 2 | 2001-10-19 10:23:54 | 0 | 11
+row 3 | 2001-10-19 10:23:54 | 0 | 11
+row 4 | 2002-10-19 10:23:54 | 0 | 11
+row 5 | 2003-10-19 10:23:54 | 0 | 11
+row 6 | 2004-10-19 10:23:54 | 0 | 11
+row 7 | 2005-10-19 10:23:54 | 0 | 11
+row 8 | 2006-10-19 10:23:54 | 0 | 11
+row 9 | 2007-10-19 10:23:54 | 0 | 11
+done SELECT 12
+ready I
+> 204 select id, f_timestamp, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamp:1114:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 0
+row 1 | 2000-10-19 10:23:54 | 0 | 0
+row 10 | 2008-10-19 10:23:54 | 0 | 0
+row 11 | infinity | 0 | 11
+row 2 | 2001-10-19 10:23:54 | 0 | 0
+row 3 | 2001-10-19 10:23:54 | 0 | 0
+row 4 | 2002-10-19 10:23:54 | 0 | 0
+row 5 | 2003-10-19 10:23:54 | 0 | 0
+row 6 | 2004-10-19 10:23:54 | 0 | 0
+row 7 | 2005-10-19 10:23:54 | 0 | 0
+row 8 | 2006-10-19 10:23:54 | 0 | 0
+row 9 | 2007-10-19 10:23:54 | 0 | 0
+done SELECT 12
+ready I
+> 205 select id, f_timestamp, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamp:1114:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+row 0 | -infinity | 0 | 11
+row 1 | 2000-10-19 10:23:54 | 11 | 11
+row 10 | 2008-10-19 10:23:54 | 11 | 11
+row 11 | infinity | 11 | 11
+row 2 | 2001-10-19 10:23:54 | 11 | 11
+row 3 | 2001-10-19 10:23:54 | 11 | 11
+row 4 | 2002-10-19 10:23:54 | 11 | 11
+row 5 | 2003-10-19 10:23:54 | 11 | 11
+row 6 | 2004-10-19 10:23:54 | 11 | 11
+row 7 | 2005-10-19 10:23:54 | 11 | 11
+row 8 | 2006-10-19 10:23:54 | 11 | 11
+row 9 | 2007-10-19 10:23:54 | 11 | 11
+done SELECT 12
+ready I
+> 206 select id, f_timestamp, first_value(id) over w, last_value(id) over w
+columns id:23:4:-1:0 f_timestamp:1114:8:-1:0 first_value:23:4:-1:0 last_value:23:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 207 select sum(salary) over (order by enroll_date, salary range between '1 year'::interval preceding and '2 years'::interval following
+error | S ERROR | C 42P20 | M RANGE with offset PRECEDING/FOLLOWING requires exactly one ORDER BY column | P 25
+ready I
+> 208 select sum(salary) over (range between '1 year'::interval preceding and '2 years'::interval following
+error | S ERROR | C 42P20 | M RANGE with offset PRECEDING/FOLLOWING requires exactly one ORDER BY column | P 25
+ready I
+> 209 select sum(salary) over (order by depname range between '1 year'::interval preceding and '2 years'::interval following
+error | S ERROR | C 0A000 | M RANGE with offset PRECEDING/FOLLOWING is not supported for column type text | P 57
+ready I
+> 210 select max(enroll_date) over (order by enroll_date range between 1 preceding and 2 following
+error | S ERROR | C 0A000 | M RANGE with offset PRECEDING/FOLLOWING is not supported for column type date and offset type integer | H Cast the offset value to an appropriate type. | P 66
+ready I
+> 211 select max(enroll_date) over (order by salary range between -1 preceding and 2 following
+columns max:1082:4:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 212 select max(enroll_date) over (order by salary range between 1 preceding and -2 following
+columns max:1082:4:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 213 select max(enroll_date) over (order by salary range between '1 year'::interval preceding and '2 years'::interval following
+error | S ERROR | C 0A000 | M RANGE with offset PRECEDING/FOLLOWING is not supported for column type integer and offset type interval | H Cast the offset value to an appropriate type. | P 61
+ready I
+> 214 select max(enroll_date) over (order by enroll_date range between '1 year'::interval preceding and '-2 years'::interval following
+columns max:1082:4:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+error | S ERROR | C 22013 | M invalid preceding or following size in window function
+ready I
+> 215 SELECT sum(unique1) over (order by four groups between unbounded preceding and current row),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 12 | 0 | 0
+row 12 | 4 | 0
+row 12 | 8 | 0
+row 27 | 1 | 1
+row 27 | 5 | 1
+row 27 | 9 | 1
+row 35 | 2 | 2
+row 35 | 6 | 2
+row 45 | 3 | 3
+row 45 | 7 | 3
+done SELECT 10
+ready I
+> 216 SELECT sum(unique1) over (order by four groups between unbounded preceding and unbounded following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 45 | 0 | 0
+row 45 | 1 | 1
+row 45 | 2 | 2
+row 45 | 3 | 3
+row 45 | 4 | 0
+row 45 | 5 | 1
+row 45 | 6 | 2
+row 45 | 7 | 3
+row 45 | 8 | 0
+row 45 | 9 | 1
+done SELECT 10
+ready I
+> 217 SELECT sum(unique1) over (order by four groups between current row and unbounded following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 3 | 3
+row 10 | 7 | 3
+row 18 | 2 | 2
+row 18 | 6 | 2
+row 33 | 1 | 1
+row 33 | 5 | 1
+row 33 | 9 | 1
+row 45 | 0 | 0
+row 45 | 4 | 0
+row 45 | 8 | 0
+done SELECT 10
+ready I
+> 218 SELECT sum(unique1) over (order by four groups between 1 preceding and unbounded following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 18 | 3 | 3
+row 18 | 7 | 3
+row 33 | 2 | 2
+row 33 | 6 | 2
+row 45 | 0 | 0
+row 45 | 1 | 1
+row 45 | 4 | 0
+row 45 | 5 | 1
+row 45 | 8 | 0
+row 45 | 9 | 1
+done SELECT 10
+ready I
+> 219 SELECT sum(unique1) over (order by four groups between 1 following and unbounded following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 2 | 2
+row 10 | 6 | 2
+row 18 | 1 | 1
+row 18 | 5 | 1
+row 18 | 9 | 1
+row 33 | 0 | 0
+row 33 | 4 | 0
+row 33 | 8 | 0
+row null | 3 | 3
+row null | 7 | 3
+done SELECT 10
+ready I
+> 220 SELECT sum(unique1) over (order by four groups between unbounded preceding and 2 following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 35 | 0 | 0
+row 35 | 4 | 0
+row 35 | 8 | 0
+row 45 | 1 | 1
+row 45 | 2 | 2
+row 45 | 3 | 3
+row 45 | 5 | 1
+row 45 | 6 | 2
+row 45 | 7 | 3
+row 45 | 9 | 1
+done SELECT 10
+ready I
+> 221 SELECT sum(unique1) over (order by four groups between 2 preceding and 1 preceding),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 12 | 1 | 1
+row 12 | 5 | 1
+row 12 | 9 | 1
+row 23 | 3 | 3
+row 23 | 7 | 3
+row 27 | 2 | 2
+row 27 | 6 | 2
+row null | 0 | 0
+row null | 4 | 0
+row null | 8 | 0
+done SELECT 10
+ready I
+> 222 SELECT sum(unique1) over (order by four groups between 2 preceding and 1 following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 27 | 0 | 0
+row 27 | 4 | 0
+row 27 | 8 | 0
+row 33 | 3 | 3
+row 33 | 7 | 3
+row 35 | 1 | 1
+row 35 | 5 | 1
+row 35 | 9 | 1
+row 45 | 2 | 2
+row 45 | 6 | 2
+done SELECT 10
+ready I
+> 223 SELECT sum(unique1) over (order by four groups between 0 preceding and 0 following),
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 10 | 3 | 3
+row 10 | 7 | 3
+row 12 | 0 | 0
+row 12 | 4 | 0
+row 12 | 8 | 0
+row 15 | 1 | 1
+row 15 | 5 | 1
+row 15 | 9 | 1
+row 8 | 2 | 2
+row 8 | 6 | 2
+done SELECT 10
+ready I
+> 224 SELECT sum(unique1) over (order by four groups between 2 preceding and 1 following
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 19 | 8 | 0
+row 23 | 4 | 0
+row 26 | 7 | 3
+row 26 | 9 | 1
+row 27 | 0 | 0
+row 30 | 3 | 3
+row 30 | 5 | 1
+row 34 | 1 | 1
+row 39 | 6 | 2
+row 43 | 2 | 2
+done SELECT 10
+ready I
+> 225 SELECT sum(unique1) over (order by four groups between 2 preceding and 1 following
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 15 | 0 | 0
+row 15 | 4 | 0
+row 15 | 8 | 0
+row 20 | 1 | 1
+row 20 | 5 | 1
+row 20 | 9 | 1
+row 23 | 3 | 3
+row 23 | 7 | 3
+row 37 | 2 | 2
+row 37 | 6 | 2
+done SELECT 10
+ready I
+> 226 SELECT sum(unique1) over (order by four groups between 2 preceding and 1 following
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0
+row 15 | 0 | 0
+row 19 | 4 | 0
+row 21 | 1 | 1
+row 23 | 8 | 0
+row 25 | 5 | 1
+row 26 | 3 | 3
+row 29 | 9 | 1
+row 30 | 7 | 3
+row 39 | 2 | 2
+row 43 | 6 | 2
+done SELECT 10
+ready I
+> 227 SELECT sum(unique1) over (partition by ten
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0 ten:23:4:-1:0
+row 0 | 0 | 0 | 0
+row 1 | 1 | 1 | 1
+row 2 | 2 | 2 | 2
+row 3 | 3 | 3 | 3
+row 4 | 4 | 0 | 4
+row 5 | 5 | 1 | 5
+row 6 | 6 | 2 | 6
+row 7 | 7 | 3 | 7
+row 8 | 8 | 0 | 8
+row 9 | 9 | 1 | 9
+done SELECT 10
+ready I
+> 228 SELECT sum(unique1) over (partition by ten
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0 ten:23:4:-1:0
+row null | 0 | 0 | 0
+row null | 1 | 1 | 1
+row null | 2 | 2 | 2
+row null | 3 | 3 | 3
+row null | 4 | 0 | 4
+row null | 5 | 1 | 5
+row null | 6 | 2 | 6
+row null | 7 | 3 | 7
+row null | 8 | 0 | 8
+row null | 9 | 1 | 9
+done SELECT 10
+ready I
+> 229 SELECT sum(unique1) over (partition by ten
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0 ten:23:4:-1:0
+row null | 0 | 0 | 0
+row null | 1 | 1 | 1
+row null | 2 | 2 | 2
+row null | 3 | 3 | 3
+row null | 4 | 0 | 4
+row null | 5 | 1 | 5
+row null | 6 | 2 | 6
+row null | 7 | 3 | 7
+row null | 8 | 0 | 8
+row null | 9 | 1 | 9
+done SELECT 10
+ready I
+> 230 SELECT sum(unique1) over (partition by ten
+columns sum:20:8:-1:0 unique1:23:4:-1:0 four:23:4:-1:0 ten:23:4:-1:0
+row 0 | 0 | 0 | 0
+row 1 | 1 | 1 | 1
+row 2 | 2 | 2 | 2
+row 3 | 3 | 3 | 3
+row 4 | 4 | 0 | 4
+row 5 | 5 | 1 | 5
+row 6 | 6 | 2 | 6
+row 7 | 7 | 3 | 7
+row 8 | 8 | 0 | 8
+row 9 | 9 | 1 | 9
+done SELECT 10
+ready I
+> 231 select first_value(salary) over(order by enroll_date groups between 1 preceding and 1 following),
+columns first_value:23:4:-1:0 lead:23:4:-1:0 nth_value:23:4:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 3500 | 4200 | 3500 | 4500 | 2008-01-01
+row 3500 | null | 3500 | 4200 | 2008-01-01
+row 3900 | 4800 | 3900 | 5200 | 2007-08-01
+row 3900 | 5200 | 3900 | 4800 | 2007-08-01
+row 4800 | 3500 | 4800 | 5200 | 2007-08-15
+row 4800 | 5200 | 4800 | 4800 | 2007-08-08
+row 5000 | 3900 | 5000 | 6000 | 2006-10-01
+row 5000 | 4800 | 5000 | 3900 | 2006-12-23
+row 5000 | 6000 | 5000 | 5000 | 2006-10-01
+row 5200 | 4500 | 5200 | 3500 | 2007-12-10
+done SELECT 10
+ready I
+> 232 select last_value(salary) over(order by enroll_date groups between 1 preceding and 1 following),
+columns last_value:23:4:-1:0 lag:23:4:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 3500 | 4800 | 5200 | 2007-08-15
+row 3900 | 5000 | 6000 | 2006-10-01
+row 3900 | null | 5000 | 2006-10-01
+row 4200 | 3500 | 4500 | 2008-01-01
+row 4200 | 4500 | 4200 | 2008-01-01
+row 4200 | 5200 | 3500 | 2007-12-10
+row 4800 | 3900 | 4800 | 2007-08-01
+row 4800 | 4800 | 5200 | 2007-08-01
+row 5200 | 5200 | 4800 | 2007-08-08
+row 5200 | 6000 | 3900 | 2006-12-23
+done SELECT 10
+ready I
+> 233 select first_value(salary) over(order by enroll_date groups between 1 following and 3 following
+columns first_value:23:4:-1:0 lead:23:4:-1:0 nth_value:23:4:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 3500 | 3500 | 3500 | 5200 | 2007-08-15
+row 3900 | 3900 | 3900 | 6000 | 2006-10-01
+row 3900 | 6000 | 3900 | 5000 | 2006-10-01
+row 4500 | 4500 | 4500 | 3500 | 2007-12-10
+row 4800 | 4800 | 4800 | 3900 | 2006-12-23
+row 4800 | 4800 | 4800 | 5200 | 2007-08-01
+row 4800 | 5200 | 4800 | 4800 | 2007-08-01
+row 5200 | 5200 | 5200 | 4800 | 2007-08-08
+row null | 4200 | null | 4500 | 2008-01-01
+row null | null | null | 4200 | 2008-01-01
+done SELECT 10
+ready I
+> 234 select last_value(salary) over(order by enroll_date groups between 1 following and 3 following
+columns last_value:23:4:-1:0 lag:23:4:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0
+row 3500 | 3900 | 4800 | 2007-08-01
+row 3500 | 4800 | 5200 | 2007-08-01
+row 4200 | 4800 | 5200 | 2007-08-15
+row 4200 | 5200 | 3500 | 2007-12-10
+row 4200 | 5200 | 4800 | 2007-08-08
+row 4800 | 5000 | 6000 | 2006-10-01
+row 4800 | null | 5000 | 2006-10-01
+row 5200 | 6000 | 3900 | 2006-12-23
+row null | 3500 | 4500 | 2008-01-01
+row null | 4500 | 4200 | 2008-01-01
+done SELECT 10
+ready I
+> 235 WITH cte (x) AS (
+columns x:23:4:-1:0 sum:20:8:-1:0
+row 1 | 4
+row 11 | 33
+row 13 | 39
+row 15 | 45
+row 17 | 51
+row 19 | 57
+row 21 | 63
+row 23 | 69
+row 25 | 75
+row 27 | 81
+row 29 | 87
+row 3 | 9
+row 31 | 93
+row 33 | 99
+row 35 | 68
+row 5 | 15
+row 7 | 21
+row 9 | 27
+done SELECT 18
+ready I
+> 236 WITH cte (x) AS (
+columns x:23:4:-1:0 sum:20:8:-1:0
+row 1 | 1
+row 11 | 11
+row 13 | 13
+row 15 | 15
+row 17 | 17
+row 19 | 19
+row 21 | 21
+row 23 | 23
+row 25 | 25
+row 27 | 27
+row 29 | 29
+row 3 | 3
+row 31 | 31
+row 33 | 33
+row 35 | 35
+row 5 | 5
+row 7 | 7
+row 9 | 9
+done SELECT 18
+ready I
+> 237 WITH cte (x) AS (
+columns x:23:4:-1:0 sum:20:8:-1:0
+row 1 | 4
+row 11 | 33
+row 13 | 39
+row 15 | 45
+row 17 | 51
+row 19 | 57
+row 21 | 63
+row 23 | 69
+row 25 | 75
+row 27 | 81
+row 29 | 87
+row 3 | 9
+row 31 | 93
+row 33 | 99
+row 35 | 68
+row 5 | 15
+row 7 | 21
+row 9 | 27
+done SELECT 18
+ready I
+> 238 WITH cte (x) AS (
+columns x:23:4:-1:0 sum:20:8:-1:0
+row 1 | 2
+row 1 | 3
+row 1 | 7
+row 11 | 33
+row 13 | 39
+row 15 | 45
+row 17 | 51
+row 19 | 57
+row 21 | 63
+row 23 | 69
+row 25 | 75
+... 17 more lines, df51d23085b40fd1
+ready I
+> 239 WITH cte (x) AS (
+columns x:23:4:-1:0 sum:20:8:-1:0
+row 1 | 3
+row 1 | 3
+row 1 | 3
+row 11 | 11
+row 13 | 13
+row 15 | 15
+row 17 | 17
+row 19 | 19
+row 21 | 21
+row 23 | 23
+row 25 | 25
+... 17 more lines, f6435f44e0e10e4c
+ready I
+> 240 WITH cte (x) AS (
+columns x:23:4:-1:0 sum:20:8:-1:0
+row 1 | 8
+row 1 | 8
+row 1 | 8
+row 11 | 33
+row 13 | 39
+row 15 | 45
+row 17 | 51
+row 19 | 57
+row 21 | 63
+row 23 | 69
+row 25 | 75
+... 17 more lines, 3ebc0d4d5ae73f9d
+ready I
+> 241 SELECT count(*) OVER (PARTITION BY four) FROM (SELECT * FROM tenk1 UNION ALL SELECT * FROM tenk2)s LIMIT 0
+error | S ERROR | C 42P01 | M relation "tenk2" does not exist | P 92
+ready I
+> 242 create table t1 (f1 int, f2 int8)
+done CREATE TABLE
+ready I
+> 243 insert into t1 values (1,1),(1,2),(2,2)
+done INSERT 0 3
+ready I
+> 244 select f1, sum(f1) over (partition by f1
+error | S ERROR | C 42P20 | M RANGE with offset PRECEDING/FOLLOWING requires exactly one ORDER BY column | P 25
+ready I
+> 245 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               Filter: (f1 = f2)
+row         ->  Seq Scan on t1
+row         Sort Key: f1
+row   ->  Sort
+row WindowAgg
+done EXPLAIN
+ready I
+> 246 select f1, sum(f1) over (partition by f1 order by f2
+columns f1:23:4:-1:0 sum:20:8:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> 247 select f1, sum(f1) over (partition by f1, f1 order by f2
+columns f1:23:4:-1:0 sum:20:8:-1:0
+row 1 | null
+row 2 | null
+done SELECT 2
+ready I
+> 248 select f1, sum(f1) over (partition by f1, f2 order by f2
+columns f1:23:4:-1:0 sum:20:8:-1:0
+row 1 | null
+row 2 | null
+done SELECT 2
+ready I
+> 249 select f1, sum(f1) over (partition by f1
+error | S ERROR | C 42P20 | M GROUPS mode requires an ORDER BY clause | P 25
+ready I
+> 250 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row               Filter: (f1 = f2)
+row         ->  Seq Scan on t1
+row         Sort Key: f1
+row   ->  Sort
+row WindowAgg
+done EXPLAIN
+ready I
+> 251 select f1, sum(f1) over (partition by f1 order by f2
+columns f1:23:4:-1:0 sum:20:8:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> 252 select f1, sum(f1) over (partition by f1, f1 order by f2
+columns f1:23:4:-1:0 sum:20:8:-1:0
+row 1 | null
+row 2 | null
+done SELECT 2
+ready I
+> 253 select f1, sum(f1) over (partition by f1, f2 order by f2
+columns f1:23:4:-1:0 sum:20:8:-1:0
+row 1 | null
+row 2 | null
+done SELECT 2
+ready I
+> 254 SELECT rank() OVER (ORDER BY length('abc'))
+columns rank:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 255 SELECT rank() OVER (ORDER BY rank() OVER (ORDER BY random()))
+error | S ERROR | C 42P20 | M window functions are not allowed in window definitions | P 30
+ready I
+> 256 SELECT * FROM empsalary WHERE row_number() OVER (ORDER BY salary) < 10
+error | S ERROR | C 42P20 | M window functions are not allowed in WHERE | P 31
+ready I
+> 257 SELECT * FROM empsalary INNER JOIN tenk1 ON row_number() OVER (ORDER BY salary) < 10
+error | S ERROR | C 42P20 | M window functions are not allowed in JOIN conditions | P 45
+ready I
+> 258 SELECT rank() OVER (ORDER BY 1), count(*) FROM empsalary GROUP BY 1
+error | S ERROR | C 42P20 | M window functions are not allowed in GROUP BY | P 8
+ready I
+> 259 SELECT * FROM rank() OVER (ORDER BY random())
+error | S ERROR | C 42601 | M syntax error at or near "ORDER" | P 28
+ready I
+> 260 DELETE FROM empsalary WHERE (rank() OVER (ORDER BY random())) > 10
+error | S ERROR | C 42P20 | M window functions are not allowed in WHERE | P 30
+ready I
+> 261 DELETE FROM empsalary RETURNING rank() OVER (ORDER BY random())
+error | S ERROR | C 42P20 | M window functions are not allowed in RETURNING | P 33
+ready I
+> 262 SELECT count(*) OVER w FROM tenk1 WINDOW w AS (ORDER BY unique1), w AS (ORDER BY unique1)
+error | S ERROR | C 42P20 | M window "w" is already defined | P 72
+ready I
+> 263 SELECT rank() OVER (PARTITION BY four, ORDER BY ten) FROM tenk1
+error | S ERROR | C 42601 | M syntax error at or near "ORDER" | P 40
+ready I
+> 264 SELECT count() OVER () FROM tenk1
+error | S ERROR | C 42809 | M count(*) must be used to call a parameterless aggregate function | P 8
+ready I
+> 265 SELECT generate_series(1, 100) OVER () FROM empsalary
+error | S ERROR | C 42809 | M OVER specified, but generate_series is not a window function nor an aggregate function | P 8
+ready I
+> 266 SELECT ntile(0) OVER (ORDER BY ten), ten, four FROM tenk1
+columns ntile:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+error | S ERROR | C 22014 | M argument of ntile must be greater than zero
+ready I
+> 267 SELECT nth_value(four, 0) OVER (ORDER BY ten), ten, four FROM tenk1
+columns nth_value:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+error | S ERROR | C 22016 | M argument of nth_value must be greater than zero
+ready I
+> 268 SELECT sum(salary), row_number() OVER (ORDER BY depname), sum(
+columns sum:20:8:-1:0 row_number:20:8:-1:0 filtered_sum:1700:-1:-1:0 depname:1043:-1:-1:0
+row 14600 | 3 | null | sales
+row 25100 | 1 | 22600 | develop
+row 7400 | 2 | 3500 | personnel
+done SELECT 3
+ready I
+> 269 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on empsalary
+row         Sort Key: depname, enroll_date
+row   ->  Sort
+row WindowAgg
+done EXPLAIN
+ready I
+> 270 EXPLAIN (COSTS OFF, VERBOSE)
+columns QUERY PLAN:25:-1:-1:0
+row                     Output: depname, enroll_date, empno
+row               ->  Seq Scan on public.empsalary
+row               Output: depname, enroll_date, empno
+row               Sort Key: empsalary.depname, empsalary.enroll_date
+row         ->  Sort
+row         Output: depname, enroll_date, empno, row_number() OVER (?), rank() OVER (?)
+row   ->  WindowAgg
+row   Output: empno, depname, (row_number() OVER (?)), (rank() OVER (?)), count(*) OVER (?), enroll_date
+row WindowAgg
+done EXPLAIN
+ready I
+> 271 SELECT
+columns empno:20:8:-1:0 depname:1043:-1:-1:0 rn:20:8:-1:0 rnk:20:8:-1:0 cnt:20:8:-1:0
+row 1 | sales | 1 | 1 | 1
+row 10 | develop | 2 | 2 | 1
+row 11 | develop | 3 | 3 | 1
+row 2 | personnel | 1 | 1 | 1
+row 3 | sales | 2 | 2 | 1
+row 4 | sales | 3 | 3 | 1
+row 5 | personnel | 2 | 2 | 1
+row 7 | develop | 5 | 4 | 2
+row 8 | develop | 1 | 1 | 1
+row 9 | develop | 4 | 4 | 2
+done SELECT 10
+ready I
+> 272 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                           Filter: ((depname)::text = 'sales'::text)
+row                     ->  Seq Scan on empsalary
+row                     Sort Key: (((empsalary.depname)::text || 'A'::text))
+row               ->  Sort
+row         ->  WindowAgg
+row   ->  WindowAgg
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 273 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                           ->  Seq Scan on empsalary
+row                           Sort Key: empsalary.depname
+row                     ->  Sort
+row               ->  WindowAgg
+row               Sort Key: empsalary.enroll_date
+row         ->  Sort
+row   ->  WindowAgg
+row   Filter: ((emp.depname)::text = 'sales'::text)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 274 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on empsalary
+row         Sort Key: empsalary.empno
+row   ->  Sort
+row   Run Condition: (row_number() OVER (?) < 3)
+row WindowAgg
+done EXPLAIN
+ready I
+> 275 SELECT * FROM
+columns empno:20:8:-1:0 rn:20:8:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> 276 SELECT * FROM
+columns empno:20:8:-1:0 rn:20:8:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> 277 SELECT * FROM
+columns empno:20:8:-1:0 rn:20:8:-1:0
+row 1 | 1
+row 2 | 2
+done SELECT 2
+ready I
+> 278 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on empsalary
+row         Sort Key: empsalary.salary DESC
+row   ->  Sort
+row   Run Condition: (rank() OVER (?) <= 3)
+row WindowAgg
+done EXPLAIN
+ready I
+> 279 SELECT * FROM
+columns empno:20:8:-1:0 salary:23:4:-1:0 r:20:8:-1:0
+row 10 | 5200 | 2
+row 11 | 5200 | 2
+row 8 | 6000 | 1
+done SELECT 3
+ready I
+> 280 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.salary DESC
+row         ->  Sort
+row         Run Condition: (dense_rank() OVER (?) <= 1)
+row   ->  WindowAgg
+row   Filter: (emp.dr = 1)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 281 SELECT * FROM
+columns empno:20:8:-1:0 salary:23:4:-1:0 dr:20:8:-1:0
+row 8 | 6000 | 1
+done SELECT 1
+ready I
+> 282 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on empsalary
+row         Sort Key: empsalary.salary DESC
+row   ->  Sort
+row   Run Condition: (count(*) OVER (?) <= 3)
+row WindowAgg
+done EXPLAIN
+ready I
+> 283 SELECT * FROM
+columns empno:20:8:-1:0 salary:23:4:-1:0 c:20:8:-1:0
+row 10 | 5200 | 3
+row 11 | 5200 | 3
+row 8 | 6000 | 1
+done SELECT 3
+ready I
+> 284 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on empsalary
+row         Sort Key: empsalary.salary DESC
+row   ->  Sort
+row   Run Condition: (count(empsalary.empno) OVER (?) <= 3)
+row WindowAgg
+done EXPLAIN
+ready I
+> 285 SELECT * FROM
+columns empno:20:8:-1:0 salary:23:4:-1:0 c:20:8:-1:0
+row 10 | 5200 | 3
+row 11 | 5200 | 3
+row 8 | 6000 | 1
+done SELECT 3
+ready I
+> 286 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on empsalary
+row         Sort Key: empsalary.salary DESC
+row   ->  Sort
+row   Run Condition: (count(*) OVER (?) >= 3)
+row WindowAgg
+done EXPLAIN
+ready I
+> 287 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Seq Scan on empsalary
+row   Run Condition: (11 <= count(*) OVER (?))
+row WindowAgg
+done EXPLAIN
+ready I
+> 288 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.salary DESC
+row         ->  Sort
+row         Run Condition: (dense_rank() OVER (?) <= 1)
+row   ->  WindowAgg
+row   Filter: (emp.dr = 1)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 289 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on empsalary
+row         Sort Key: empsalary.depname, empsalary.empno
+row   ->  Sort
+row   Run Condition: (row_number() OVER (?) < 3)
+row WindowAgg
+done EXPLAIN
+ready I
+> 290 SELECT * FROM
+columns empno:20:8:-1:0 depname:1043:-1:-1:0 rn:20:8:-1:0
+row 1 | sales | 1
+row 2 | personnel | 1
+row 3 | sales | 2
+row 5 | personnel | 2
+row 7 | develop | 1
+row 8 | develop | 2
+done SELECT 6
+ready I
+> 291 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.depname, empsalary.empno
+row         ->  Sort
+row         Run Condition: (row_number() OVER (?) < 3)
+row   ->  WindowAgg
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 292 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on empsalary
+row         Sort Key: empsalary.depname, empsalary.salary DESC
+row   ->  Sort
+row   Run Condition: (count(empsalary.empno) OVER (?) <= 3)
+row WindowAgg
+done EXPLAIN
+ready I
+> 293 SELECT * FROM
+columns empno:20:8:-1:0 depname:1043:-1:-1:0 salary:23:4:-1:0 c:20:8:-1:0
+row 1 | sales | 5000 | 1
+row 10 | develop | 5200 | 3
+row 11 | develop | 5200 | 3
+row 2 | personnel | 3900 | 1
+row 3 | sales | 4800 | 3
+row 4 | sales | 4800 | 3
+row 5 | personnel | 3500 | 2
+row 8 | develop | 6000 | 1
+done SELECT 8
+ready I
+> 294 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Seq Scan on empsalary
+row   Run Condition: (count(empsalary.empno) OVER (?) = 1)
+row WindowAgg
+done EXPLAIN
+ready I
+> 295 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Seq Scan on empsalary
+row   Run Condition: (count(empsalary.empno) OVER (?) <= 3)
+row WindowAgg
+done EXPLAIN
+ready I
+> 296 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on empsalary
+row   ->  WindowAgg
+row   Filter: (emp.c > 1)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 297 SELECT * FROM
+columns rn:20:8:-1:0 n_dep:25:-1:-1:0
+done SELECT 0
+ready I
+> 298 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                                       ->  Seq Scan on empsalary
+row                                       Sort Key: ((''::text || (empsalary.depname)::text))
+row                                 ->  Sort
+row                           ->  WindowAgg
+row                           Sort Key: empsalary.depname
+row                     ->  Sort
+row                     Run Condition: ((row_number() OVER (?) <= 1) AND (ntile(2) OVER (?) < 2))
+row               ->  WindowAgg
+row               Sort Key: (((empsalary.depname)::text || ''::text))
+row         ->  Sort
+row         Filter: (((row_number() OVER (?)) <= 1) AND ((ntile(2) OVER (?)) < 2))
+row         Run Condition: (count(empsalary.salary) OVER (?) <= 3)
+row   ->  WindowAgg
+row Subquery Scan on e
+done EXPLAIN
+ready I
+> 299 SELECT * FROM
+columns depname:1043:-1:-1:0 empno:20:8:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0 c1:20:8:-1:0 rn:20:8:-1:0 c2:20:8:-1:0 c3:20:8:-1:0 nt:23:4:-1:0
+row personnel | 5 | 3500 | 2007-12-10 | 2 | 1 | 2 | 2 | 1
+row sales | 3 | 4800 | 2007-08-01 | 3 | 1 | 3 | 3 | 1
+done SELECT 2
+ready I
+> 300 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                           ->  Seq Scan on empsalary e1
+row                           ->  Seq Scan on empsalary e2
+row                           Sort Key: e1.empno
+row                           Sort Key: e2.empno
+row                     ->  Sort
+row                     ->  Sort
+row                     Merge Cond: (e1.empno = e2.empno)
+row               ->  Merge Join
+row               Sort Key: e1.depname
+row         ->  Sort
+row         Run Condition: (ntile(e2.salary) OVER (?) <= 1)
+row   ->  WindowAgg
+row   Filter: (s.c = 1)
+row Subquery Scan on s
+done EXPLAIN
+ready I
+> 301 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row           ->  Result
+row         ->  Result
+row         InitPlan 1
+row         Run Condition: (ntile((InitPlan 1).col1) OVER (?) <= 1)
+row   ->  WindowAgg
+row   Filter: (s.c = 1)
+row Subquery Scan on s
+done EXPLAIN
+ready I
+> 302 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.salary DESC
+row         ->  Sort
+row   ->  WindowAgg
+row   Filter: (emp.c <= 3)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 303 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.salary
+row         ->  Sort
+row   ->  WindowAgg
+row   Filter: (3 <= emp.c)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 304 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.empno DESC
+row         ->  Sort
+row   ->  WindowAgg
+row   Filter: (emp.c = 1)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 305 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.empno DESC
+row           ->  Result
+row         ->  Sort
+row         InitPlan 1
+row   ->  WindowAgg
+row   Filter: (emp.c = 1)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 306 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on empsalary
+row         Sort Key: empsalary.salary
+row   ->  Sort
+row   Run Condition: (count(*) OVER (?) <= 3)
+row WindowAgg
+done EXPLAIN
+ready I
+> 307 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on empsalary
+row         Sort Key: empsalary.salary
+row   ->  Sort
+row   Run Condition: (count(*) OVER (?) <= 3)
+row WindowAgg
+done EXPLAIN
+ready I
+> 308 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row         ->  Seq Scan on empsalary
+row         Sort Key: empsalary.salary
+row   ->  Sort
+row   Run Condition: (count(*) OVER (?) <= 3)
+row WindowAgg
+done EXPLAIN
+ready I
+> 309 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.salary
+row         ->  Sort
+row   ->  WindowAgg
+row   Filter: (emp.c <= 3)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 310 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.salary
+row         ->  Sort
+row   ->  WindowAgg
+row   Filter: (emp.c <= 3)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 311 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.salary
+row         ->  Sort
+row   ->  WindowAgg
+row   Filter: (emp.c <= 3)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 312 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.salary
+row         ->  Sort
+row   ->  WindowAgg
+row   Filter: (emp.c <= 3)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 313 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.salary
+row         ->  Sort
+row   ->  WindowAgg
+row   Filter: (emp.c <= 3)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 314 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: empsalary.salary
+row         ->  Sort
+row   ->  WindowAgg
+row   Filter: (emp.c <= 3)
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 315 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                           Filter: ((depname)::text = 'sales'::text)
+row                     ->  Seq Scan on empsalary
+row                     Sort Key: empsalary.empno, empsalary.enroll_date
+row               ->  Sort
+row         ->  WindowAgg
+row   ->  WindowAgg
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 316 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row WindowAgg
+row   ->  Incremental Sort
+row         Sort Key: depname, empno
+row         Presorted Key: depname
+row         ->  WindowAgg
+row               ->  Sort
+row                     Sort Key: depname, enroll_date
+row                     ->  Seq Scan on empsalary
+done EXPLAIN
+ready I
+> 317 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row WindowAgg
+row   ->  Incremental Sort
+row         Sort Key: depname, enroll_date
+row         Presorted Key: depname
+row         ->  WindowAgg
+row               ->  Sort
+row                     Sort Key: depname, empno
+row                     ->  Seq Scan on empsalary
+done EXPLAIN
+ready I
+> 318 SET enable_hashagg TO off
+done SET
+ready I
+> 319 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row Unique
+row   ->  Incremental Sort
+row         Sort Key: depname, enroll_date, empno, (sum(salary) OVER (?)), (min(salary) OVER (?))
+row         Presorted Key: depname, enroll_date
+row         ->  WindowAgg
+row               ->  Incremental Sort
+row                     Sort Key: depname, enroll_date
+row                     Presorted Key: depname
+row                     ->  WindowAgg
+row                           ->  Sort
+row                                 Sort Key: depname, empno
+row                                 ->  Seq Scan on empsalary
+done EXPLAIN
+ready I
+> 320 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row Unique
+row   ->  Incremental Sort
+row         Sort Key: depname, empno, enroll_date, (sum(salary) OVER (?)), (min(salary) OVER (?))
+row         Presorted Key: depname, empno
+row         ->  WindowAgg
+row               ->  Incremental Sort
+row                     Sort Key: depname, empno
+row                     Presorted Key: depname
+row                     ->  WindowAgg
+row                           ->  Sort
+row                                 Sort Key: depname, enroll_date
+row                                 ->  Seq Scan on empsalary
+done EXPLAIN
+ready I
+> 321 RESET enable_hashagg
+done RESET
+ready I
+> 322 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Seq Scan on empsalary
+row               Sort Key: depname, salary, enroll_date, empno
+row         ->  Sort
+row   ->  WindowAgg
+row WindowAgg
+done EXPLAIN
+ready I
+> 323 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                           ->  Seq Scan on empsalary
+row                           Sort Key: empsalary.depname, empsalary.enroll_date DESC
+row                     ->  Sort
+row               ->  WindowAgg
+row               Presorted Key: empsalary.depname
+row               Sort Key: empsalary.depname, empsalary.enroll_date
+row         ->  Incremental Sort
+row   ->  WindowAgg
+row   Filter: ((emp.first_emp = 1) OR (emp.last_emp = 1))
+row Subquery Scan on emp
+done EXPLAIN
+ready I
+> 324 SELECT * FROM
+columns depname:1043:-1:-1:0 empno:20:8:-1:0 salary:23:4:-1:0 enroll_date:1082:4:-1:0 first_emp:20:8:-1:0 last_emp:20:8:-1:0
+row develop | 7 | 4200 | 2008-01-01 | 5 | 1
+row develop | 8 | 6000 | 2006-10-01 | 1 | 5
+row personnel | 2 | 3900 | 2006-12-23 | 1 | 2
+row personnel | 5 | 3500 | 2007-12-10 | 2 | 1
+row sales | 1 | 5000 | 2006-10-01 | 1 | 3
+row sales | 4 | 4800 | 2007-08-08 | 3 | 1
+done SELECT 6
+ready I
+> 325 DROP TABLE empsalary
+done DROP TABLE
+ready I
+> 326 CREATE FUNCTION nth_value_def(val anyelement, n integer = 1) RETURNS anyelement
+done CREATE FUNCTION
+ready I
+> 327 SELECT nth_value_def(n := 2, val := ten) OVER (PARTITION BY four), ten, four
+columns nth_value_def:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 0 | 0 | 0
+row 0 | 4 | 0
+row 1 | 1 | 1
+row 1 | 1 | 1
+row 1 | 7 | 1
+row 1 | 9 | 1
+row 3 | 1 | 3
+row 3 | 3 | 3
+row null | 0 | 2
+done SELECT 10
+ready I
+> 328 SELECT nth_value_def(ten) OVER (PARTITION BY four), ten, four
+columns nth_value_def:23:4:-1:0 ten:23:4:-1:0 four:23:4:-1:0
+row 0 | 0 | 0
+row 0 | 0 | 0
+row 0 | 0 | 2
+row 0 | 4 | 0
+row 1 | 1 | 1
+row 1 | 1 | 1
+row 1 | 1 | 3
+row 1 | 3 | 3
+row 1 | 7 | 1
+row 1 | 9 | 1
+done SELECT 10
+ready I
+> 329 CREATE FUNCTION logging_sfunc_nonstrict(text, anyelement) RETURNS text AS
+done CREATE FUNCTION
+ready I
+> 330 CREATE FUNCTION logging_msfunc_nonstrict(text, anyelement) RETURNS text AS
+done CREATE FUNCTION
+ready I
+> 331 CREATE FUNCTION logging_minvfunc_nonstrict(text, anyelement) RETURNS text AS
+done CREATE FUNCTION
+ready I
+> 332 CREATE AGGREGATE logging_agg_nonstrict (anyelement)
+done CREATE AGGREGATE
+ready I
+> 333 CREATE AGGREGATE logging_agg_nonstrict_initcond (anyelement)
+done CREATE AGGREGATE
+ready I
+> 334 CREATE FUNCTION logging_sfunc_strict(text, anyelement) RETURNS text AS
+done CREATE FUNCTION
+ready I
+> 335 CREATE FUNCTION logging_msfunc_strict(text, anyelement) RETURNS text AS
+done CREATE FUNCTION
+ready I
+> 336 CREATE FUNCTION logging_minvfunc_strict(text, anyelement) RETURNS text AS
+done CREATE FUNCTION
+ready I
+> 337 CREATE AGGREGATE logging_agg_strict (text)
+done CREATE AGGREGATE
+ready I
+> 338 CREATE AGGREGATE logging_agg_strict_initcond (anyelement)
+done CREATE AGGREGATE
+ready I
+> 339 SELECT
+columns row:25:-1:-1:0 nstrict:25:-1:-1:0 nstrict_init:25:-1:-1:0 strict:25:-1:-1:0 strict_init:25:-1:-1:0
+row 1,1:NULL | +NULL | MI+NULL | null | MI
+row 1,2:a | +NULL+'a' | MI+NULL+'a' | a | MI+'a'
+row 1,3:b | +NULL+'a'-NULL+'b' | MI+NULL+'a'-NULL+'b' | a+'b' | MI+'a'+'b'
+row 1,4:NULL | +NULL+'a'-NULL+'b'-'a'+NULL | MI+NULL+'a'-NULL+'b'-'a'+NULL | a+'b'-'a' | MI+'a'+'b'-'a'
+row 1,5:NULL | +NULL+'a'-NULL+'b'-'a'+NULL-'b'+NULL | MI+NULL+'a'-NULL+'b'-'a'+NULL-'b'+NULL | null | MI
+row 1,6:c | +NULL+'a'-NULL+'b'-'a'+NULL-'b'+NULL-NULL+'c' | MI+NULL+'a'-NULL+'b'-'a'+NULL-'b'+NULL-NULL+'c' | c | MI+'c'
+row 2,1:NULL | +NULL | MI+NULL | null | MI
+row 2,2:x | +NULL+'x' | MI+NULL+'x' | x | MI+'x'
+row 3,1:z | +'z' | MI+'z' | z | MI+'z'
+done SELECT 9
+ready I
+> 340 SELECT
+columns row:25:-1:-1:0 nstrict_filt:25:-1:-1:0 nstrict_init_filt:25:-1:-1:0 strict_filt:25:-1:-1:0 strict_init_filt:25:-1:-1:0
+row 1,1:NULL | +NULL | MI+NULL | null | MI
+row 1,2:- | +NULL | MI+NULL | null | MI
+row 1,3:b | +'b' | MI+'b' | b | MI+'b'
+row 1,4:- | +'b' | MI+'b' | b | MI+'b'
+row 1,5:- | null | MI | null | MI
+row 1,6:- | null | MI | null | MI
+row 2,1:- | null | MI | null | MI
+row 2,2:x | +'x' | MI+'x' | x | MI+'x'
+row 3,1:z | +'z' | MI+'z' | z | MI+'z'
+done SELECT 9
+ready I
+> 341 SELECT
+columns row:25:-1:-1:0 inverse:25:-1:-1:0 noinverse:25:-1:-1:0
+row 1:a | a | a
+row 2:b | a+'b' | a*'b'
+row 3:c | a+'b'-'a'+'c' | b*'c'
+done SELECT 3
+ready I
+> 342 SELECT
+columns row:25:-1:-1:0 inverse:25:-1:-1:0 noinverse:25:-1:-1:0
+row 1:a | a | a
+row 2:b | a+'b' | a*'b'
+row 3:c | a+'b'-'a'+'c' | b*'c'
+done SELECT 3
+ready I
+> 343 SELECT
+columns logging_agg_strict:25:-1:-1:0
+row a
+row b
+row c
+done SELECT 3
+ready I
+> 344 CREATE FUNCTION sum_int_randrestart_minvfunc(int4, int4) RETURNS int4 AS
+done CREATE FUNCTION
+ready I
+> 345 CREATE AGGREGATE sum_int_randomrestart (int4)
+done CREATE AGGREGATE
+ready I
+> 346 WITH
+columns eq1:16:1:-1:0 eq2:16:1:-1:0 eq3:16:1:-1:0
+row t | t | t
+done SELECT 1
+ready I
+> 347 SELECT i,AVG(v::bigint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 avg:1700:-1:-1:0
+row 1 | 1.5000000000000000
+row 2 | 2.0000000000000000
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 348 SELECT i,AVG(v::int) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 avg:1700:-1:-1:0
+row 1 | 1.5000000000000000
+row 2 | 2.0000000000000000
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 349 SELECT i,AVG(v::smallint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 avg:1700:-1:-1:0
+row 1 | 1.5000000000000000
+row 2 | 2.0000000000000000
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 350 SELECT i,AVG(v::numeric) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 avg:1700:-1:-1:0
+row 1 | 2.0000000000000000
+row 2 | 2.5000000000000000
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 351 SELECT i,AVG(v::interval) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 avg:1186:16:-1:0
+row 1 | 00:00:01.5
+row 2 | 00:00:02
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 352 SELECT  x
+columns x:1186:16:-1:0 curr_next_avg:1186:16:-1:0 prev_curr_avg:1186:16:-1:0 curr_next_sum:1186:16:-1:0 prev_curr_sum:1186:16:-1:0
+row -178956970 years -8 mons -2147483648 days -2562047788:00:54.775807 | -infinity | infinity | -infinity | infinity
+row -infinity | -infinity | -infinity | -infinity | -infinity
+row -infinity | -infinity | -infinity | -infinity | -infinity
+row 178956970 years 7 mons 2147483647 days 2562047788:00:54.775806 | infinity | -infinity | infinity | -infinity
+row 6 days | 6 days 12:00:00 | infinity | 13 days | infinity
+row 7 days | 7 days | 6 days 12:00:00 | 7 days | 13 days
+row infinity | infinity | infinity | infinity | infinity
+row infinity | infinity | infinity | infinity | infinity
+row null | -infinity | 7 days | -infinity | 7 days
+row null | infinity | null | infinity | null
+done SELECT 10
+ready I
+> 353 SELECT x, avg(x) OVER(ROWS BETWEEN CURRENT ROW AND 2 FOLLOWING)
+columns x:1186:16:-1:0 avg:1186:16:-1:0
+row 3 days | infinity
+row null | infinity
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 354 SELECT x, sum(x) OVER(ROWS BETWEEN CURRENT ROW AND 2 FOLLOWING)
+columns x:1186:16:-1:0 sum:1186:16:-1:0
+row 3 days | infinity
+row null | infinity
+error | S ERROR | C 22008 | M interval out of range
+ready I
+> 355 SELECT i,SUM(v::smallint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 sum:20:8:-1:0
+row 1 | 3
+row 2 | 2
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 356 SELECT i,SUM(v::int) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 sum:20:8:-1:0
+row 1 | 3
+row 2 | 2
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 357 SELECT i,SUM(v::bigint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 sum:1700:-1:-1:0
+row 1 | 3
+row 2 | 2
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 358 SELECT i,SUM(v::money) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 sum:790:8:-1:0
+row 1 | $3.30
+row 2 | $2.20
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 359 SELECT i,SUM(v::interval) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 sum:1186:16:-1:0
+row 1 | 00:00:03
+row 2 | 00:00:02
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 360 SELECT i,SUM(v::numeric) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 sum:1700:-1:-1:0
+row 1 | 3.3
+row 2 | 2.2
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 361 SELECT SUM(n::numeric) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns sum:1700:-1:-1:0
+row 3
+row 5
+row 6.01
+done SELECT 3
+ready I
+> 362 SELECT i,COUNT(v) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 count:20:8:-1:0
+row 1 | 2
+row 2 | 1
+row 3 | 0
+row 4 | 0
+done SELECT 4
+ready I
+> 363 SELECT i,COUNT(*) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns i:23:4:-1:0 count:20:8:-1:0
+row 1 | 4
+row 2 | 3
+row 3 | 2
+row 4 | 1
+done SELECT 4
+ready I
+> 364 SELECT VAR_POP(n::bigint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns var_pop:1700:-1:-1:0
+row 0
+row 11266.666666666667
+row 13868.750000000000
+row 21704.000000000000
+row 4225.0000000000000000
+done SELECT 5
+ready I
+> 365 SELECT VAR_POP(n::int) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns var_pop:1700:-1:-1:0
+row 0
+row 11266.666666666667
+row 13868.750000000000
+row 21704.000000000000
+row 4225.0000000000000000
+done SELECT 5
+ready I
+> 366 SELECT VAR_POP(n::smallint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns var_pop:1700:-1:-1:0
+row 0
+row 11266.666666666667
+row 13868.750000000000
+row 21704.000000000000
+row 4225.0000000000000000
+done SELECT 5
+ready I
+> 367 SELECT VAR_POP(n::numeric) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns var_pop:1700:-1:-1:0
+row 0
+row 11266.666666666667
+row 13868.750000000000
+row 21704.000000000000
+row 4225.0000000000000000
+done SELECT 5
+ready I
+> 368 SELECT VAR_SAMP(n::bigint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns var_samp:1700:-1:-1:0
+row 16900.000000000000
+row 18491.666666666667
+row 27130.000000000000
+row 8450.0000000000000000
+row null
+done SELECT 5
+ready I
+> 369 SELECT VAR_SAMP(n::int) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns var_samp:1700:-1:-1:0
+row 16900.000000000000
+row 18491.666666666667
+row 27130.000000000000
+row 8450.0000000000000000
+row null
+done SELECT 5
+ready I
+> 370 SELECT VAR_SAMP(n::smallint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns var_samp:1700:-1:-1:0
+row 16900.000000000000
+row 18491.666666666667
+row 27130.000000000000
+row 8450.0000000000000000
+row null
+done SELECT 5
+ready I
+> 371 SELECT VAR_SAMP(n::numeric) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns var_samp:1700:-1:-1:0
+row 16900.000000000000
+row 18491.666666666667
+row 27130.000000000000
+row 8450.0000000000000000
+row null
+done SELECT 5
+ready I
+> 372 SELECT VARIANCE(n::bigint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns variance:1700:-1:-1:0
+row 16900.000000000000
+row 18491.666666666667
+row 27130.000000000000
+row 8450.0000000000000000
+row null
+done SELECT 5
+ready I
+> 373 SELECT VARIANCE(n::int) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns variance:1700:-1:-1:0
+row 16900.000000000000
+row 18491.666666666667
+row 27130.000000000000
+row 8450.0000000000000000
+row null
+done SELECT 5
+ready I
+> 374 SELECT VARIANCE(n::smallint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns variance:1700:-1:-1:0
+row 16900.000000000000
+row 18491.666666666667
+row 27130.000000000000
+row 8450.0000000000000000
+row null
+done SELECT 5
+ready I
+> 375 SELECT VARIANCE(n::numeric) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns variance:1700:-1:-1:0
+row 16900.000000000000
+row 18491.666666666667
+row 27130.000000000000
+row 8450.0000000000000000
+row null
+done SELECT 5
+ready I
+> 376 SELECT STDDEV_POP(n::bigint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns stddev_pop:1700:-1:-1:0
+row 0
+row 106.144555520604
+row 117.765657133139
+row 147.322774885623
+row 147.322774885623
+row 65.0000000000000000
+done SELECT 6
+ready I
+> 377 SELECT STDDEV_POP(n::int) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns stddev_pop:1700:-1:-1:0
+row 0
+row 106.144555520604
+row 117.765657133139
+row 147.322774885623
+row 147.322774885623
+row 65.0000000000000000
+done SELECT 6
+ready I
+> 378 SELECT STDDEV_POP(n::smallint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns stddev_pop:1700:-1:-1:0
+row 0
+row 106.144555520604
+row 117.765657133139
+row 147.322774885623
+row 147.322774885623
+row 65.0000000000000000
+done SELECT 6
+ready I
+> 379 SELECT STDDEV_POP(n::numeric) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns stddev_pop:1700:-1:-1:0
+row 0
+row 106.144555520604
+row 117.765657133139
+row 147.322774885623
+row 147.322774885623
+row 65.0000000000000000
+done SELECT 6
+ready I
+> 380 SELECT STDDEV_SAMP(n::bigint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns stddev_samp:1700:-1:-1:0
+row 130.000000000000
+row 135.984067694222
+row 164.711869639076
+row 164.711869639076
+row 91.9238815542511782
+row null
+done SELECT 6
+ready I
+> 381 SELECT STDDEV_SAMP(n::int) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns stddev_samp:1700:-1:-1:0
+row 130.000000000000
+row 135.984067694222
+row 164.711869639076
+row 164.711869639076
+row 91.9238815542511782
+row null
+done SELECT 6
+ready I
+> 382 SELECT STDDEV_SAMP(n::smallint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns stddev_samp:1700:-1:-1:0
+row 130.000000000000
+row 135.984067694222
+row 164.711869639076
+row 164.711869639076
+row 91.9238815542511782
+row null
+done SELECT 6
+ready I
+> 383 SELECT STDDEV_SAMP(n::numeric) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns stddev_samp:1700:-1:-1:0
+row 130.000000000000
+row 135.984067694222
+row 164.711869639076
+row 164.711869639076
+row 91.9238815542511782
+row null
+done SELECT 6
+ready I
+> 384 SELECT STDDEV(n::bigint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns stddev:1700:-1:-1:0
+row 130.000000000000
+row 135.984067694222
+row 164.711869639076
+row 164.711869639076
+row 91.9238815542511782
+row null
+done SELECT 6
+ready I
+> 385 SELECT STDDEV(n::int) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns stddev:1700:-1:-1:0
+row 130.000000000000
+row 135.984067694222
+row 164.711869639076
+row 164.711869639076
+row 91.9238815542511782
+row null
+done SELECT 6
+ready I
+> 386 SELECT STDDEV(n::smallint) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns stddev:1700:-1:-1:0
+row 130.000000000000
+row 135.984067694222
+row 164.711869639076
+row 164.711869639076
+row 91.9238815542511782
+row null
+done SELECT 6
+ready I
+> 387 SELECT STDDEV(n::numeric) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
+columns stddev:1700:-1:-1:0
+row 130.000000000000
+row 135.984067694222
+row 164.711869639076
+row 164.711869639076
+row 91.9238815542511782
+row null
+done SELECT 6
+ready I
+> 388 SELECT i,SUM(v::int) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND CURRENT ROW)
+columns i:23:4:-1:0 sum:20:8:-1:0
+row 1 | 1
+row 2 | 2
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 389 SELECT i,SUM(v::int) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND 1 FOLLOWING)
+columns i:23:4:-1:0 sum:20:8:-1:0
+row 1 | 3
+row 2 | 2
+row 3 | null
+row 4 | null
+done SELECT 4
+ready I
+> 390 SELECT i,SUM(v::int) OVER (ORDER BY i ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING)
+columns i:23:4:-1:0 sum:20:8:-1:0
+row 1 | 3
+row 2 | 6
+row 3 | 9
+row 4 | 7
+done SELECT 4
+ready I
+> 391 SELECT a, b,
+columns a:23:4:-1:0 b:1700:-1:-1:0 sum:1700:-1:-1:0
+row 1 | 1 | 1
+row 2 | 2 | 3
+row 3 | NaN | NaN
+row 4 | 3 | NaN
+row 5 | 4 | 7
+done SELECT 5
+ready I
+> 392 SELECT to_char(SUM(n::float8) OVER (ORDER BY i ROWS BETWEEN CURRENT ROW AND 1 FOLLOWING),'999999999999999999999D9')
+columns to_char:25:-1:-1:0
+row                      1.0
+row  100000000000000000000
+done SELECT 2
+ready I
+> 393 SELECT i, b, bool_and(b) OVER w, bool_or(b) OVER w
+columns i:23:4:-1:0 b:16:1:-1:0 bool_and:16:1:-1:0 bool_or:16:1:-1:0
+row 1 | t | t | t
+row 2 | t | f | t
+row 3 | f | f | f
+row 4 | f | f | t
+row 5 | t | t | t
+done SELECT 5
+ready I
+> 394 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Seq Scan on tenk1 t2
+row                     Sort Key: t2.tenthous
+row               ->  Index Only Scan using tenk1_unique1 on tenk1 t1
+row               ->  Sort
+row               Merge Cond: (t1.unique1 = t2.tenthous)
+row         ->  Merge Join
+row   ->  WindowAgg
+row Limit
+done EXPLAIN
+ready I
+> 395 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                           Filter: (two = 1)
+row                     ->  Seq Scan on tenk1 t2
+row               ->  Hash
+row               ->  Seq Scan on tenk1 t1
+row               Hash Cond: (t1.unique1 = t2.tenthous)
+row         ->  Hash Join
+row   ->  WindowAgg
+row Limit
+done EXPLAIN
+ready I
+> 396 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Seq Scan on tenk1 t2
+row                     Sort Key: t2.tenthous
+row               ->  Index Only Scan using tenk1_unique1 on tenk1 t1
+row               ->  Sort
+row               Merge Cond: (t1.unique1 = t2.tenthous)
+row         ->  Merge Join
+row   ->  WindowAgg
+row Limit
+done EXPLAIN
+ready I
+> 397 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row                     ->  Seq Scan on tenk1 t2
+row                     Sort Key: t2.tenthous
+row               ->  Index Only Scan using tenk1_unique1 on tenk1 t1
+row               ->  Sort
+row               Merge Cond: (t1.unique1 = t2.tenthous)
+row         ->  Merge Join
+row   ->  WindowAgg
+row Limit
+done EXPLAIN
+ready I
+> 398 SELECT array_agg(i) OVER w
+columns array_agg:1007:-1:-1:0
+row {1,2}
+row {1}
+row {2,3}
+row {3,4}
+row {4,5}
+done SELECT 5
+ready I
+> 399 CREATE FUNCTION pg_temp.f(group_size BIGINT) RETURNS SETOF integer[]
+done CREATE FUNCTION
+ready I
+> 400 EXPLAIN (costs off) SELECT * FROM pg_temp.f(2)
+columns QUERY PLAN:25:-1:-1:0
+row               ->  Function Scan on generate_series s
+row               Sort Key: s.s
+row         ->  Sort
+row   ->  WindowAgg
+row Subquery Scan on f
+done EXPLAIN
+ready I
+> 401 SELECT * FROM pg_temp.f(2)
+columns f:1007:-1:-1:0
+row {1,2,3}
+row {2,3,4}
+row {3,4,5}
+row {4,5}
+row {5}
+done SELECT 5
+ready I
