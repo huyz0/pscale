@@ -4,11 +4,12 @@
 //! so a `CASE` arm, an `AND` decided earlier or an empty input never runs
 //! it (and never raises its `21000`).
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use super::common::{self, Rows};
 use super::crew::{Helpers, Shared};
 use super::{BoxedOp, Context, Node, TableSource, build, build_shared, check};
 use crate::batch::Batch;
@@ -23,36 +24,57 @@ use crate::types::{Datum, Schema};
 
 /// The init values of one run, each computed once: its value or its
 /// error, so a failing subquery is not run again by a later read.
-struct Values {
-    values: Vec<OnceCell<Result<Datum>>>,
+pub(super) struct Values {
+    values: Vec<RefCell<Option<Result<Datum>>>>,
+    /// Those that are rows, if any is.
+    pub(super) rows: Vec<RefCell<Rows>>,
     /// The kept values' heap bytes.
     held: RefCell<Reservation>,
     patterns: Patterns,
 }
 
 impl Values {
-    fn new(q: &Query, budget: &MemoryBudget, interrupt: Option<Arc<Interrupt>>) -> Values {
+    /// None yet; `readers` as [`common::readers`] counts them.
+    fn new(
+        q: &Query,
+        readers: &[usize],
+        budget: &MemoryBudget,
+        interrupt: Option<Arc<Interrupt>>,
+    ) -> Values {
+        let rows = |n: &usize| RefCell::new(Rows::new(*n, budget));
         Values {
-            values: q.init.iter().map(|_| OnceCell::new()).collect(),
+            values: q.init.iter().map(|_| RefCell::default()).collect(),
+            rows: readers.iter().map(rows).collect(),
             held: RefCell::new(budget.reservation()),
             patterns: Patterns::new(interrupt),
         }
     }
+
+    /// Has init value `index` computed anew by its next reader.
+    pub(super) fn forget(&self, index: usize) {
+        if let Some(Ok(d)) = self.values[index].take() {
+            let mut held = self.held.borrow_mut();
+            let less = held.bytes().saturating_sub(heap_bytes(&d));
+            // It never grows.
+            let _ = held.resize(less);
+        }
+        self.rows[index].borrow_mut().forget();
+    }
 }
 
 /// The init values with what computing them reads, for one call.
-struct Lazy<'q> {
-    init: &'q [InitValue],
-    kept: &'q Values,
+pub(super) struct Lazy<'q> {
+    pub(super) init: &'q [InitValue],
+    pub(super) kept: &'q Values,
     env: Env<'q>,
     source: &'q dyn TableSource,
     interrupt: Option<&'q Interrupt>,
-    budget: &'q MemoryBudget,
-    shared: Option<&'q Arc<Shared>>,
+    pub(super) budget: &'q MemoryBudget,
+    pub(super) shared: Option<&'q Arc<Shared>>,
 }
 
 impl Lazy<'_> {
-    fn context(&self) -> Context<'_> {
+    pub(super) fn context(&self) -> Context<'_> {
         Context {
             env: Env {
                 init: Init::Lazy(self),
@@ -72,7 +94,7 @@ impl Lazy<'_> {
                 InitValue::Expr(_) => {
                     self.get(i)?;
                 }
-                InitValue::Subquery(_) => {}
+                _ => {}
             }
         }
         Ok(())
@@ -99,6 +121,10 @@ impl Lazy<'_> {
                 }
                 Ok(value.unwrap_or(Datum::Null))
             }
+            _ => {
+                let what = format!("init value {index} is not one value");
+                Err(ExecError::new(SqlState::InternalError, what))
+            }
         }
     }
 }
@@ -106,19 +132,31 @@ impl Lazy<'_> {
 impl LazyValues for Lazy<'_> {
     fn get(&self, index: usize) -> Result<Datum> {
         let kept = &self.kept.values[index];
-        if let Some(v) = kept.get() {
+        if let Some(v) = &*kept.borrow() {
             return v.clone();
         }
         let v = self.compute(index).and_then(|d| {
             self.kept.held.borrow_mut().grow(heap_bytes(&d))?;
             Ok(d)
         });
-        kept.get_or_init(|| v).clone()
+        kept.replace(Some(v.clone()));
+        v
     }
 
     fn ready(&self, index: usize) -> bool {
-        matches!(self.kept.values[index].get(), Some(Ok(_)))
+        matches!(&*self.kept.values[index].borrow(), Some(Ok(_)))
     }
+
+    fn rows(&self, index: usize, at: usize, out: &mut Batch) -> Result<bool> {
+        self.read_rows(index, at, out)
+    }
+}
+
+/// What a plan is found to be when it is checked.
+#[derive(Debug)]
+struct Checked {
+    root: Node,
+    readers: Vec<usize>,
 }
 
 fn heap_bytes(d: &Datum) -> usize {
@@ -130,7 +168,9 @@ fn heap_bytes(d: &Datum) -> usize {
 #[derive(Debug)]
 pub struct Ready {
     query: Query,
-    checked: OnceLock<Result<Node>>,
+    /// Whether others read its init values too, any number of times ([`Run::swap_values`]).
+    lends: bool,
+    checked: OnceLock<Result<Checked>>,
     quick: AtomicBool,
 }
 
@@ -139,8 +179,18 @@ impl Ready {
     pub fn new(query: Query) -> Ready {
         Ready {
             query,
+            lends: false,
             checked: OnceLock::new(),
             quick: AtomicBool::new(false),
+        }
+    }
+
+    /// The same, whose runs lend their init values to runs of other queries: their rows are kept
+    /// to the end.
+    pub fn lending(query: Query) -> Ready {
+        Ready {
+            lends: true,
+            ..Ready::new(query)
         }
     }
 
@@ -156,10 +206,17 @@ impl Ready {
         }
     }
 
-    fn checked(&self) -> Result<&Node> {
+    fn checked(&self) -> Result<&Checked> {
         let checked = self.checked.get_or_init(|| {
             self.query.schema()?;
-            check(&self.query.root)
+            let mut readers = common::readers(&self.query);
+            if self.lends {
+                readers.fill(usize::MAX);
+            }
+            Ok(Checked {
+                root: check(&self.query.root)?,
+                readers,
+            })
         });
         checked.as_ref().map_err(Clone::clone)
     }
@@ -241,10 +298,15 @@ impl Run {
     ) -> Result<Run> {
         let helpers = settings.helpers.clone().filter(|h| h.most > 0);
         let shared = helpers.map(|h| Arc::new(Shared::new(h, &settings, &source, &query)));
-        let node = query.checked()?;
+        let Checked { root, readers } = query.checked()?;
         Ok(Run {
-            kept: Values::new(&query, &settings.budget, settings.interrupt.clone()),
-            op: build_shared(&query.root, node, &settings.budget, shared.as_ref())?,
+            kept: Values::new(
+                &query,
+                readers,
+                &settings.budget,
+                settings.interrupt.clone(),
+            ),
+            op: build_shared(&query.root, root, &settings.budget, shared.as_ref())?,
             shared,
             query,
             settings,
@@ -256,6 +318,12 @@ impl Run {
     /// Says, before the first batch, that every row will be asked for ([`Operator::all`](super::Operator::all)).
     pub fn all(&mut self) {
         self.op.all();
+    }
+
+    /// Trades the init values computed so far with those of `other`, whose query has the same:
+    /// those of a statement that runs as several queries are computed once for all.
+    pub fn swap_values(&mut self, other: &mut Run) {
+        std::mem::swap(&mut self.kept, &mut other.kept);
     }
 
     /// The output columns.
@@ -288,6 +356,9 @@ impl Run {
     /// Lets go of what others may need until the next [`Run::next`], which may be long in coming.
     pub fn rest(&mut self) {
         self.op.rest();
+        for rows in &self.kept.rows {
+            rows.borrow_mut().rest();
+        }
     }
 }
 
@@ -300,7 +371,7 @@ pub fn run_query(
     source: &dyn TableSource,
 ) -> Result<Vec<Vec<Datum>>> {
     q.schema()?;
-    let kept = &Values::new(q, budget, None);
+    let kept = &Values::new(q, &common::readers(q), budget, None);
     let lazy = Lazy {
         init: &q.init,
         kept,

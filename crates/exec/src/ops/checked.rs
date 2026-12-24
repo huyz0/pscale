@@ -40,6 +40,7 @@ pub(crate) fn check(plan: &PhysicalPlan) -> Result<Node> {
         | PhysicalPlan::Project { .. }
         | PhysicalPlan::Expand { .. }
         | PhysicalPlan::Append { .. }
+        | PhysicalPlan::Common { .. }
         | PhysicalPlan::Sort { .. }
         | PhysicalPlan::Nearest { .. }
         | PhysicalPlan::HashAggregate { .. }

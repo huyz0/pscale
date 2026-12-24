@@ -125,7 +125,7 @@ impl Binder<'_> {
     }
 
     /// The relation of `rows`, whose columns become `cols`.
-    pub(super) fn seal(&mut self, rows: Rows, cols: &mut [Column]) -> Rel {
+    pub(in crate::bind) fn seal(&mut self, rows: Rows, cols: &mut [Column]) -> Rel {
         let u = match rows {
             Rows::One(rel) => return rel,
             Rows::Union(u) => u,

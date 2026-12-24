@@ -90,7 +90,9 @@ fn may_take_long(p: &PhysicalPlan) -> bool {
     }
     match p {
         PhysicalPlan::SeqScan { table, .. } if table.id == WRITTEN_ROWS => false,
-        PhysicalPlan::Values { .. }
+        // What it reads is an init value, looked at by itself.
+        PhysicalPlan::Common { .. }
+        | PhysicalPlan::Values { .. }
         | PhysicalPlan::PkGet { .. }
         | PhysicalPlan::IndexScan { .. } => false,
         // A list long enough takes a while.
@@ -111,8 +113,9 @@ impl Pace {
     pub(crate) fn new(query: &Arc<Ready>, node: &Arc<Shared>) -> Self {
         let q: &Query = query;
         let init = q.init.iter().any(|v| match v {
-            InitValue::Expr(_) => false,
-            InitValue::Subquery(p) => may_take_long(p),
+            // How many steps it takes is not known.
+            InitValue::Recursion(_) => true,
+            v => v.plans().any(may_take_long),
         });
         let long = init || may_take_long(&q.root);
         Pace(long.then(|| {

@@ -41,6 +41,8 @@ The vectorized executor (OQ-53): what a planned query runs on.
   and expressions it does not run with `0A000`. Rows are read through `TableSource`,
   whose cursors own what they read. `Run` is a query pulled a batch at a time: it borrows nothing,
   so a session keeps it as a portal; `run_query` runs one to its end.
+- `ops::common`, `ops::recursion`: the queries of a `WITH` (OQ-92): rows that are computed once, as far as they are
+  read, for several readers, and a recursion whose step's operators go from step to step.
 - `ops::crew`: one query on several cores (OQ-70): a scan cut into parts, helpers that come and leave after any
   batch, rows gathered in order, and the node's `Pool` of helper threads. `tests/helpers.rs` compares it with
   one thread.

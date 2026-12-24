@@ -19,6 +19,7 @@ mod nets;
 mod options;
 mod pace;
 mod params;
+mod planning;
 mod portal;
 mod rows;
 mod run;

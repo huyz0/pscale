@@ -289,3 +289,11 @@ fn describe(tag: u8, b: &[u8]) -> String {
         other => format!("{} {}", other as char, shown(b)),
     }
 }
+
+/// A table of 1,000 rows, so that joining it four times never ends.
+pub fn thousand(c: &mut Client, more: &str) {
+    c.query(&format!("create table t (a int primary key, b int{more})"));
+    let rows: Vec<String> = (0..1_000).map(|i| format!("({i},{})", i % 7)).collect();
+    let sql = format!("insert into t (a, b) values {}", rows.join(","));
+    assert_eq!(c.query(&sql)[0], "done INSERT 0 1000");
+}

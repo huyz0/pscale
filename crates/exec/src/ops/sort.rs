@@ -51,6 +51,8 @@ pub struct Sort {
     candidates: Vec<u32>,
     sorted: bool,
     at: usize,
+    /// In a recursion, whether each step gives it the same rows.
+    repeats: bool,
 }
 
 impl Sort {
@@ -86,7 +88,14 @@ impl Sort {
             candidates: Vec::new(),
             sorted: false,
             at: 0,
+            repeats: false,
         }
+    }
+
+    /// Says that each step of a recursion gives it the same rows, if `repeats`.
+    pub(crate) fn repeating(mut self, repeats: bool) -> Sort {
+        self.repeats = repeats;
+        self
     }
 
     /// Lets other threads help with a long one that keeps every row.
@@ -259,6 +268,21 @@ impl Operator for Sort {
 
     fn rest(&mut self) {
         self.input.rest();
+    }
+
+    fn again(&mut self) -> bool {
+        self.at = 0;
+        // A limit may be another one now.
+        if self.sorted && self.repeats && self.bound.is_none() {
+            return true;
+        }
+        (self.bound, self.threshold) = (None, None);
+        (self.sorted, self.kept) = (false, 0);
+        self.rows.clear();
+        (self.order, self.scratch) = (Vec::new(), Vec::new());
+        self.reservation = self.reservation.none();
+        self.work = self.work.none();
+        self.input.again()
     }
 
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {

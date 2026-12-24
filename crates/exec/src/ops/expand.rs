@@ -231,6 +231,13 @@ impl Operator for Expand {
         self.input.rest();
     }
 
+    fn again(&mut self) -> bool {
+        self.rows.clear();
+        (self.at, self.given, self.matched) = (0, None, false);
+        self.failed = None;
+        self.input.again()
+    }
+
     fn next(&mut self, cx: &Context<'_>, out: &mut Batch) -> Result<bool> {
         cx.check()?;
         if let Some(e) = self.failed.take() {

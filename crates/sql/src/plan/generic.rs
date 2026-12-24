@@ -245,17 +245,8 @@ fn weight(q: &mut Query) -> usize {
     }
     let mut n = 0;
     let mut f = |e: &mut X| count(e, &mut n);
-    for v in &mut q.init {
-        match v {
-            InitValue::Subquery(p) => each_expr(p, &mut f),
-            InitValue::Expr(e) => f(e),
-        }
-    }
-    each_expr(&mut q.root, &mut f);
-    let subqueries = q.init.iter().filter_map(|v| match v {
-        InitValue::Subquery(p) => Some(&**p),
-        InitValue::Expr(_) => None,
-    });
+    every_expr(q, &mut f);
+    let subqueries = q.init.iter().flat_map(InitValue::plans);
     let columns: usize = subqueries.chain([&q.root]).map(columns).sum();
     1024 + 2 * n * std::mem::size_of::<X>() + 2 * columns
 }
@@ -292,35 +283,24 @@ fn hoist(q: &mut Query, first: u32) {
     let mut extra = Vec::new();
     let mut sets = false;
     let mut look = |e: &mut X| sets |= calls(e, "set_config");
-    for v in &mut q.init {
-        if let InitValue::Subquery(p) = v {
-            each_expr(p, &mut look);
-        }
-    }
-    each_expr(&mut q.root, &mut look);
+    every_expr(q, &mut look);
     let mut f = |e: &mut X| {
         if !(sets && calls(e, "current_setting")) {
             hoist_expr(e, first, own, &mut extra);
         }
     };
-    for v in &mut q.init {
-        if let InitValue::Subquery(p) = v {
-            each_expr(p, &mut f);
-        }
-    }
-    each_expr(&mut q.root, &mut f);
+    every_expr(q, &mut f);
     if extra.is_empty() {
         return;
     }
     let moved = extra.len();
     let mut renumber = |e: &mut X| shift_inits(e, own, moved);
+    every_expr(q, &mut renumber);
     for v in &mut q.init {
-        match v {
-            InitValue::Subquery(p) => each_expr(p, &mut renumber),
-            InitValue::Expr(e) => renumber(e),
+        if let InitValue::Recursion(r) = v {
+            r.work += moved;
         }
     }
-    each_expr(&mut q.root, &mut renumber);
     q.init.splice(0..0, extra);
 }
 
@@ -337,7 +317,19 @@ fn shift_inits(e: &mut X, own: usize, moved: usize) {
     children_mut(e, &mut |c| shift_inits(c, own, moved));
 }
 
-/// Calls `f` on every expression of `p` and its inputs.
+/// Calls `f` on every expression of `q`.
+fn every_expr(q: &mut Query, f: &mut impl FnMut(&mut X)) {
+    for v in &mut q.init {
+        if let InitValue::Expr(e) = v {
+            f(e);
+        }
+        v.plans_mut().for_each(|p| each_expr(p, f));
+    }
+    each_expr(&mut q.root, f);
+}
+
+/// Calls `f` on every expression of `p` and its inputs, and on the reference to an init value that
+/// a `Common` is.
 fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
     let opt = |e: &mut Option<X>, f: &mut dyn FnMut(&mut X)| {
         if let Some(e) = e {
@@ -346,6 +338,14 @@ fn each_expr(p: &mut P, f: &mut impl FnMut(&mut X)) {
     };
     match p {
         P::Values { rows, .. } => rows.iter_mut().flatten().for_each(&mut *f),
+        P::Common { index, .. } => {
+            let ty = pscale_exec::types::SqlType::BOOL;
+            let mut e = X::InitRef { index: *index, ty };
+            f(&mut e);
+            if let X::InitRef { index: now, .. } = e {
+                *index = now;
+            }
+        }
         P::SeqScan { filter, .. } => opt(filter, f),
         P::IndexScan { lo, hi, filter, .. } => {
             for b in lo.iter_mut().chain(hi.iter_mut()) {
