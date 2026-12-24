@@ -160,3 +160,9 @@ insert into g values (1, 1)
 \bind - h ['6']
 \execute - 0
 \sync
+# The name of an object is looked up once.
+create table names (a int, r regclass check (r <> 'g'::regclass), check (a <> 'y'::regclass::oid::int8))
+insert into names values (1, 'g')
+insert into names values (1, 'y')
+insert into names values (1, null)
+create table names2 (a int check (a <> 'missing'::regclass::oid::int8))

@@ -460,3 +460,18 @@ ready I
 bound
 error | S ERROR | C 22012 | M division by zero
 ready I
+> create table names (a int, r regclass check (r <> 'g'::regclass), check (a <> 'y'::regclass::oid::int8))
+done CREATE TABLE
+ready I
+> insert into names values (1, 'g')
+error | S ERROR | C 23514 | M new row for relation "names" violates check constraint "names_r_check" | D Failing row contains (1, g). | s public | t names | n names_r_check
+ready I
+> insert into names values (1, 'y')
+done INSERT 0 1
+ready I
+> insert into names values (1, null)
+done INSERT 0 1
+ready I
+> create table names2 (a int check (a <> 'missing'::regclass::oid::int8))
+error | S ERROR | C 42P01 | M relation "missing" does not exist | P 40
+ready I
