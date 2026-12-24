@@ -12,79 +12,78 @@
 //! middle of a step.
 
 use std::future::poll_fn;
-use std::io::{self, Read, Write};
-use std::net::TcpStream as Blocking;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::task::{Context, Poll, ready};
+use std::task::Poll;
 use std::thread::Builder;
-use std::time::Duration;
 
-use tokio::io::{AsyncRead, AsyncWriteExt, ReadBuf};
 use tokio::net::TcpStream;
 use tokio::runtime::Handle;
 use tokio::time::Instant;
 
-use crate::conn::Transport;
 use crate::net::Watch;
-use crate::out::Out;
-
-/// A client is busy if it takes no longer than this to send its next message.
-const SOON: Duration = Duration::from_millis(10);
-/// Messages that a busy client sends, one soon after the other, before it gets a thread.
-const STREAK: u32 = 8;
-/// Messages answered without a wait for other than the client, after one with such a wait, before
-/// a connection gets a thread.
-const CALM: u32 = 64;
-/// A thread waits this long for its client's next message before it gives the connection back.
-const IDLE: Duration = Duration::from_millis(100);
-/// A thread waits this long for a client that does not read its answer before it gives the
-/// connection back: it counts as at work meanwhile.
-const STALL: Duration = SOON;
-/// Bytes read at once by a thread of a connection's own at most.
-const AT_ONCE: usize = 64 << 10;
+use crate::stream::Stream;
 
 /// Whether a client is busy is counted anew after so many milliseconds.
 const WINDOW: u64 = 100;
 
 /// The threads that connections may have of their own: one for every busy one while they are few,
 /// none once they are more. A few with threads would only take the cores from the shared ones.
-pub(crate) struct Seats {
+///
+/// How many are few depends on where the clients are. One on this machine shares its cores: it sleeps
+/// while its statement runs, so its own thread runs in its place, however many there are.
+pub struct Seats {
     most: usize,
+    /// The same for clients on this machine.
+    near: usize,
     /// Bytes of each one's stack.
     stack: usize,
     taken: AtomicUsize,
     start: Instant,
     /// The window it is, how many were busy in the one before, and how many in this one so far.
     busy: Mutex<(u64, usize, usize)>,
-    few: AtomicBool,
+    /// The busy ones as last counted.
+    seen: AtomicUsize,
     /// To the thread that starts them; none if that could not be started.
     starter: OnceLock<Option<Sender<Start>>>,
 }
 
 impl Seats {
-    pub(crate) fn new(most: usize, stack: usize) -> Self {
+    /// Threads for as many as `most` busy connections, with `stack` bytes for each one's stack.
+    pub fn new(most: usize, stack: usize) -> Self {
         Seats {
             most,
+            near: most,
             stack,
             taken: AtomicUsize::new(0),
             start: Instant::now(),
             busy: Mutex::default(),
-            few: AtomicBool::new(true),
+            seen: AtomicUsize::new(0),
             starter: OnceLock::new(),
         }
     }
 
-    /// Counts a connection that is busy at `now` and was last counted in window `last`; whether
-    /// they are few.
-    fn are_few(&self, now: Instant, last: &mut u64) -> bool {
+    /// Up to `near` for clients on this machine.
+    pub fn with_near(mut self, near: usize) -> Self {
+        self.near = near;
+        self
+    }
+
+    /// As many busy connections as are few, for one whose client is on this machine if `near`.
+    fn most(&self, near: bool) -> usize {
+        if near { self.near } else { self.most }
+    }
+
+    /// Counts a connection that is busy at `now` and was last counted in window `last`; how many
+    /// are.
+    fn count(&self, now: Instant, last: &mut u64) -> usize {
         // The first window is 1: a connection that was never counted has 0.
         let window = (now - self.start).as_millis() as u64 / WINDOW + 1;
         // Each is counted once in a window, and only then takes the lock.
         if *last == window {
-            return self.few.load(Ordering::Relaxed);
+            return self.seen.load(Ordering::Relaxed);
         }
         *last = window;
         let mut busy = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
@@ -94,17 +93,18 @@ impl Seats {
             (*at, *count) = (window, 0);
         }
         *count += 1;
-        let few = self.most >= *before.max(count);
-        self.few.store(few, Ordering::Relaxed);
-        few
+        let seen = *before.max(count);
+        self.seen.store(seen, Ordering::Relaxed);
+        seen
     }
 
-    pub(crate) fn taken(&self) -> usize {
+    /// The connections that have a thread of their own now.
+    pub fn taken(&self) -> usize {
         self.taken.load(Ordering::Relaxed)
     }
 
-    fn take(&self) -> bool {
-        let next = |n| (n < self.most).then_some(n + 1);
+    fn take(&self, most: usize) -> bool {
+        let next = |n| (n < most).then_some(n + 1);
         let taken = &self.taken;
         taken
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, next)
@@ -117,31 +117,43 @@ impl Seats {
 }
 
 /// What a connection's stream and who runs its future tell each other.
-struct Place {
+pub(crate) struct Place {
     seats: Arc<Seats>,
+    /// As many busy connections as are few for this one's client.
+    most: usize,
     /// The stream asks for a thread of its own.
-    wanted: AtomicBool,
+    pub(crate) wanted: AtomicBool,
     /// It holds one of the seats, from when it asks until it is off the thread.
     held: AtomicBool,
     /// It has one.
-    own: AtomicBool,
+    pub(crate) own: AtomicBool,
     /// The stream waits for its client.
-    reading: AtomicBool,
+    pub(crate) reading: AtomicBool,
     /// The connection waited for something else since the last message.
-    waited: AtomicBool,
+    pub(crate) waited: AtomicBool,
 }
 
 impl Place {
+    /// Whether it may have a thread at all.
+    pub(crate) fn may(&self) -> bool {
+        self.most > 0
+    }
+
+    /// Counts it as busy at `now`, last counted in window `last`; whether the busy are few.
+    pub(crate) fn among_few(&self, now: Instant, last: &mut u64) -> bool {
+        self.seats.count(now, last) <= self.most
+    }
+
     /// Asks for a thread; not if all seats are taken.
-    fn ask(&self) {
-        if self.held.load(Ordering::Relaxed) || self.seats.take() {
+    pub(crate) fn ask(&self) {
+        if self.held.load(Ordering::Relaxed) || self.seats.take(self.most) {
             self.held.store(true, Ordering::Relaxed);
             self.wanted.store(true, Ordering::Relaxed);
         }
     }
 
     /// Asks for a shared thread. The seat is free once the connection is there.
-    fn leave(&self) {
+    pub(crate) fn leave(&self) {
         self.wanted.store(false, Ordering::Relaxed);
         if !self.own.load(Ordering::Relaxed) {
             self.free();
@@ -161,172 +173,6 @@ impl Drop for Place {
     }
 }
 
-enum Socket {
-    Shared(TcpStream),
-    Own(Blocking),
-    /// Changing from one to the other failed.
-    Lost,
-}
-
-/// A client's connection, read and written in the way of where it is served.
-pub(crate) struct Stream {
-    socket: Socket,
-    place: Arc<Place>,
-    watch: Arc<Watch>,
-    /// Since when it waits for the client.
-    since: Option<Instant>,
-    streak: u32,
-    /// Messages since one whose answer waited for other than the client.
-    calm: u32,
-    /// The window it was last counted as busy in.
-    counted: u64,
-}
-
-impl Stream {
-    /// Makes the socket one of the kind that `own` says.
-    fn turn(&mut self, own: bool) -> io::Result<()> {
-        self.socket = match std::mem::replace(&mut self.socket, Socket::Lost) {
-            Socket::Shared(s) if own => {
-                let s = s.into_std()?;
-                s.set_nonblocking(false)?;
-                s.set_read_timeout(Some(IDLE))?;
-                s.set_write_timeout(Some(STALL))?;
-                Socket::Own(s)
-            }
-            Socket::Own(s) if !own => {
-                s.set_nonblocking(true)?;
-                Socket::Shared(TcpStream::from_std(s)?)
-            }
-            same => same,
-        };
-        Ok(())
-    }
-
-    /// Notes that the client's message came after a wait since `since`.
-    fn came(&mut self, since: Instant) {
-        let (now, seats) = (Instant::now(), &self.place.seats);
-        self.streak = match now - since < SOON {
-            true => self.streak.saturating_add(1),
-            false => 0,
-        };
-        self.calm = match self.place.waited.swap(false, Ordering::Relaxed) {
-            true => 0,
-            false => self.calm.saturating_add(1),
-        };
-        if self.streak < STREAK || seats.most == 0 {
-            return;
-        }
-        let few = seats.are_few(now, &mut self.counted);
-        if self.place.wanted.load(Ordering::Relaxed) {
-            if !few || self.calm < CALM {
-                self.place.leave();
-            }
-        } else if few && self.calm >= CALM {
-            self.place.ask();
-        }
-    }
-
-    /// Waits in the read; none if the client is idle.
-    fn wait(&mut self, buf: &mut ReadBuf<'_>) -> io::Result<Option<usize>> {
-        self.turn(true)?;
-        let Socket::Own(s) = &mut self.socket else {
-            return Err(io::ErrorKind::NotConnected.into());
-        };
-        // Of the room for a long message, no more is cleared at a time than may come at once.
-        let room = buf.remaining().min(AT_ONCE);
-        // The thread is not at work meanwhile.
-        (self.watch)(false);
-        let read = loop {
-            match s.read(buf.initialize_unfilled_to(room)) {
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                read => break read,
-            }
-        };
-        (self.watch)(true);
-        match read {
-            Ok(n) => Ok(Some(n)),
-            Err(e) if is_late(&e) => Ok(None),
-            Err(e) => Err(e),
-        }
-    }
-}
-
-impl AsyncRead for Stream {
-    fn poll_read(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<io::Result<()>> {
-        let me = self.get_mut();
-        if me.place.own.load(Ordering::Relaxed) && me.place.wanted.load(Ordering::Relaxed) {
-            let since = Instant::now();
-            // It never waits here as a task does.
-            me.place.reading.store(false, Ordering::Relaxed);
-            if let Some(n) = me.wait(buf)? {
-                buf.advance(n);
-                me.came(since);
-                return Poll::Ready(Ok(()));
-            }
-            me.streak = 0;
-            me.place.leave();
-        }
-        me.turn(false)?;
-        let Socket::Shared(s) = &mut me.socket else {
-            return Poll::Ready(Err(io::ErrorKind::NotConnected.into()));
-        };
-        let since = *me.since.get_or_insert_with(Instant::now);
-        let read = Pin::new(s).poll_read(cx, buf);
-        let reading = &me.place.reading;
-        reading.store(read.is_pending(), Ordering::Relaxed);
-        ready!(read)?;
-        me.since = None;
-        me.came(since);
-        Poll::Ready(Ok(()))
-    }
-}
-
-impl Transport for Stream {
-    async fn send(&mut self, out: &mut Out) -> io::Result<()> {
-        let mut rest = out.bytes();
-        if let Socket::Own(s) = &mut self.socket {
-            rest = write(s, rest)?;
-            if rest.is_empty() {
-                return Ok(());
-            }
-            // The client does not read: a task waits for it.
-            self.streak = 0;
-            self.place.leave();
-            self.turn(false)?;
-        }
-        match &mut self.socket {
-            Socket::Shared(s) => s.write_all(rest).await,
-            _ => Err(io::ErrorKind::NotConnected.into()),
-        }
-    }
-}
-
-/// Writes `bytes` until the client does not take them for [`STALL`]; what is left of them.
-fn write<'a>(s: &mut Blocking, mut bytes: &'a [u8]) -> io::Result<&'a [u8]> {
-    while !bytes.is_empty() {
-        match s.write(bytes) {
-            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-            Ok(n) => bytes = &bytes[n..],
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e) if is_late(&e) => break,
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(bytes)
-}
-
-/// Whether `e` says that a socket's time was over.
-fn is_late(e: &io::Error) -> bool {
-    matches!(
-        e.kind(),
-        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-    )
-}
-
 type Work = Pin<Box<dyn Future<Output = ()> + Send>>;
 
 /// Serves `stream` by what `serve` makes of it, until that ends.
@@ -339,6 +185,7 @@ pub(crate) fn seat<F>(
     F: Future<Output = ()> + Send + 'static,
 {
     let place = Arc::new(Place {
+        most: seats.most(is_near(&stream)),
         seats,
         wanted: AtomicBool::new(false),
         held: AtomicBool::new(false),
@@ -346,16 +193,16 @@ pub(crate) fn seat<F>(
         reading: AtomicBool::new(false),
         waited: AtomicBool::new(false),
     });
-    let stream = Stream {
-        socket: Socket::Shared(stream),
-        place: Arc::clone(&place),
-        watch,
-        since: None,
-        streak: 0,
-        calm: CALM,
-        counted: 0,
-    };
+    let stream = Stream::new(stream, Arc::clone(&place), watch);
     go_on(Box::pin(serve(stream)), place);
+}
+
+/// Whether the client of `stream` is on this machine.
+fn is_near(stream: &TcpStream) -> bool {
+    match (stream.peer_addr(), stream.local_addr()) {
+        (Ok(peer), Ok(local)) => peer.ip() == local.ip(),
+        _ => false,
+    }
 }
 
 /// Runs `work` on the shared threads, and on one of its own while it wants that.
@@ -466,23 +313,34 @@ async fn here(work: Work, place: &Place, own: bool) -> Option<Work> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     #[test]
     fn the_busy_are_few_until_more_than_the_most_come_in_a_window() {
         let seats = Seats::new(2, 0);
         let at = |ms| seats.start + Duration::from_millis(ms);
+        let few = |ms, last: &mut u64| seats.count(at(ms), last) <= seats.most(false);
         let (mut a, mut b, mut c) = (0, 0, 0);
-        assert!(seats.are_few(at(0), &mut a) && seats.are_few(at(1), &mut b));
+        assert!(few(0, &mut a) && few(1, &mut b));
         // Again in the same window: counted once.
-        assert!(seats.are_few(at(2), &mut a) && seats.are_few(at(3), &mut b));
-        assert!(!seats.are_few(at(99), &mut c));
-        assert!(!seats.are_few(at(99), &mut a), "known to the others too");
+        assert!(few(2, &mut a) && few(3, &mut b));
+        assert!(!few(99, &mut c));
+        assert!(!few(99, &mut a), "known to the others too");
         // The window before counts until this one is over.
-        assert!(!seats.are_few(at(100), &mut a) && !seats.are_few(at(150), &mut b));
-        assert!(seats.are_few(at(200), &mut a) && seats.are_few(at(201), &mut b));
-        assert!(!seats.are_few(at(202), &mut c));
+        assert!(!few(100, &mut a) && !few(150, &mut b));
+        assert!(few(200, &mut a) && few(201, &mut b));
+        assert!(!few(202, &mut c));
         // After a window without anybody nothing is known.
-        assert!(seats.are_few(at(400), &mut a));
+        assert!(few(400, &mut a));
+    }
+
+    #[test]
+    fn more_are_few_for_a_client_on_this_machine() {
+        let seats = Seats::new(1, 0).with_near(3);
+        assert_eq!((seats.most(false), seats.most(true)), (1, 3));
+        assert!(seats.take(1) && !seats.take(1), "one for those elsewhere");
+        assert!(seats.take(3) && seats.take(3) && !seats.take(3));
     }
 }

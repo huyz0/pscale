@@ -43,6 +43,6 @@ Evidence per acceptance criterion, on 4 shared cloud cores; times are provisiona
 
 ## Not done
 
-- A cluster's sessions stay on the shared threads.
+- A cluster's sessions stay on the shared threads (done since: M4 `whole`).
 - Without statistics a join by an index with few distinct keys may read many rows for each key.
 - No mutation run over this part yet.

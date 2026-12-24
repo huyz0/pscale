@@ -19,7 +19,8 @@ use tokio::net::{TcpListener, TcpStream};
 use crate::budget::MemoryBudget;
 use crate::conn::{Config, Connection, DEFAULT_MAX_MESSAGE, Flow, IDLE_BUFFER};
 use crate::engine::{CancelFlag, Service};
-use crate::seat::{Seats, Stream, seat};
+use crate::seat::{Seats, seat};
+use crate::stream::Stream;
 
 /// How long the listener waits after a failed accept.
 pub const ACCEPT_BACKOFF: Duration = Duration::from_millis(50);
@@ -35,13 +36,38 @@ impl Accept for TcpListener {
     }
 }
 
-/// Serves each connection that `listener` takes, for as long as the task runs, one task each.
-pub async fn listen<F>(mut listener: TcpListener, serve: impl Fn(TcpStream) -> F)
-where
+/// Serves each connection that `listener` takes as `serve` says, for as long as the task runs, each as a
+/// task or, while it is busy, on a thread of its own if `seats` has one. `watch` is told of the threads
+/// that run them.
+pub async fn listen<F>(
+    mut listener: TcpListener,
+    seats: Arc<Seats>,
+    watch: Arc<Watch>,
+    serve: impl Fn(Stream) -> F,
+) where
     F: Future<Output = io::Result<()>> + Send + 'static,
 {
-    // A connection's I/O error ends that connection only.
-    each(&mut listener, |stream| drop(tokio::spawn(serve(stream)))).await;
+    accept_all(&mut listener, &seats, &watch, serve).await;
+}
+
+async fn accept_all<F>(
+    listener: &mut impl Accept,
+    seats: &Arc<Seats>,
+    watch: &Arc<Watch>,
+    serve: impl Fn(Stream) -> F,
+) where
+    F: Future<Output = io::Result<()>> + Send + 'static,
+{
+    each(listener, |stream: TcpStream| {
+        if stream.set_nodelay(true).is_ok() {
+            seat(stream, Arc::clone(seats), Arc::clone(watch), |stream| {
+                let (work, watch) = (serve(stream), Arc::clone(watch));
+                // A connection's I/O error ends that connection only.
+                async move { drop(watched(&*watch, work).await) }
+            });
+        }
+    })
+    .await;
 }
 
 /// A failed accept (out of descriptors, a connection reset before it was
@@ -169,11 +195,10 @@ impl<S: Service> Server<S> {
         self
     }
 
-    /// The same server, of whose busy connections as many as `most` have a
-    /// thread of their own, with `stack` bytes for its stack.
+    /// The same server, whose busy connections have a thread of their own while `seats` has one.
     #[must_use]
-    pub fn with_own_threads(mut self, most: usize, stack: usize) -> Self {
-        self.seats = Arc::new(Seats::new(most, stack));
+    pub fn with_own_threads(mut self, seats: Arc<Seats>) -> Self {
+        self.seats = seats;
         self
     }
 
@@ -196,17 +221,11 @@ impl<S: Service> Server<S> {
     }
 
     async fn accept_loop(&self, listener: &mut impl Accept) {
-        let serve = |stream: TcpStream| {
+        let serve = |stream| {
             let server = self.clone();
-            let (seats, watch) = (Arc::clone(&self.seats), Arc::clone(&self.watch));
-            // A connection's I/O error ends that connection only.
-            if stream.set_nodelay(true).is_ok() {
-                seat(stream, seats, watch, |stream| async move {
-                    let _ = watched(&*server.watch, server.serve(stream)).await;
-                });
-            }
+            async move { server.serve(stream).await }
         };
-        each(listener, serve).await;
+        accept_all(listener, &self.seats, &self.watch, serve).await;
     }
 
     /// Runs one connection to its end.

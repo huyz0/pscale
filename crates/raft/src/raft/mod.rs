@@ -142,6 +142,8 @@ struct Progress {
     inflight: VecDeque<Index>,
     active: bool,
     acked_ctx: u64,
+    /// The commit index an append told it.
+    told: Index,
 }
 
 impl Progress {
@@ -154,6 +156,7 @@ impl Progress {
             inflight: VecDeque::new(),
             active: false,
             acked_ctx: 0,
+            told: 0,
         }
     }
 }
@@ -196,6 +199,8 @@ pub struct Raft {
     hs_dirty: bool,
     /// The commit index moved and nothing else in the hard state did.
     commit_dirty: bool,
+    /// A follower may not have been told of the commit index yet.
+    untold: bool,
 
     role: Role,
     leader: Option<NodeId>,
@@ -277,6 +282,7 @@ impl Raft {
             conf_index: hard_state.conf_index,
             hs_dirty: false,
             commit_dirty: false,
+            untold: false,
             role: Role::Follower,
             leader: None,
             log,

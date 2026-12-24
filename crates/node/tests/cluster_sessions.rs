@@ -15,6 +15,7 @@ mod running;
 #[allow(dead_code)]
 mod script;
 
+use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -273,4 +274,83 @@ fn what_is_made_through_all_nodes_is_apart() {
             [format!("row {i}"), "done SELECT 1".into(), "ready I".into()]
         );
     }
+}
+
+/// A database that is whole on the node its client is connected to is served as by a node alone: by a
+/// thread that waits for this client only. One whose client is elsewhere is passed on by the shared ones.
+#[test]
+fn a_busy_session_where_its_database_is_has_a_thread_of_its_own() {
+    let nodes = Nodes::three("own-threads");
+    let (leader, mut c) = nodes.login();
+    c.query("create table t (a int primary key)");
+    c.query("insert into t values (1)");
+    let own = |n: u64| nodes.up[&n].0.own_threads();
+    let busy = |c: &mut Client, done: &dyn Fn() -> bool| {
+        (0..20_000).any(|_| {
+            assert_eq!(c.query("select a from t")[1], "row 1");
+            done()
+        })
+    };
+    assert!(busy(&mut c, &|| own(leader) == 1));
+    // It writes from the shared threads, and has its own again once it only reads.
+    let gave_back = (2..30).any(|n| {
+        let done = c.query(&format!("insert into t values ({n})"));
+        assert_eq!(done[0], "done INSERT 0 1");
+        own(leader) == 0
+    });
+    assert!(gave_back);
+    c.query("delete from t where a > 1");
+    assert!(busy(&mut c, &|| own(leader) == 1));
+    drop(c);
+    let other = nodes.other(leader);
+    let mut c = nodes.client(other);
+    for _ in 0..300 {
+        c.query("select a from t");
+        assert_eq!(own(other), 0);
+    }
+}
+
+/// Clients that list several nodes find the one that serves their database, if they ask to be nowhere else.
+#[test]
+fn psql_finds_the_node_that_serves_its_database() {
+    let nodes = Nodes::three("direct");
+    // Its first leader has made the database once somebody is let in.
+    let (leader, _) = nodes.login();
+    let ports = |all: &[u64]| -> Vec<String> {
+        let port = |n: &u64| nodes.address(*n).rsplit_once(':').unwrap().1.to_owned();
+        all.iter().map(port).collect()
+    };
+    let others: Vec<u64> = (1..=3).filter(|n| *n != leader).collect();
+    let psql = |at: &[String], database: &str, options: &str| {
+        let out = Command::new("psql")
+            .args(["-X", "-A", "-t", "-c", "select 1", "-c", "\\echo :PORT"])
+            .envs([("PGHOST", "127.0.0.1"), ("PGPORT", &at.join(","))])
+            .env("PGHOST", vec!["127.0.0.1"; at.len()].join(","))
+            .envs([("PGUSER", "postgres"), ("PGDATABASE", database)])
+            .envs([("PGPASSWORD", "secret"), ("PGOPTIONS", options)])
+            .output()
+            .unwrap();
+        let text = |b| String::from_utf8(b).unwrap();
+        (text(out.stdout), text(out.stderr))
+    };
+    let direct = "-c pscale.direct=on";
+    let at = ports(&[others[0], others[1], leader]);
+    let (said, errors) = psql(&at, "postgres", direct);
+    assert_eq!(said, format!("1\n{}\n", at[2]), "{errors}");
+    for options in ["", "-c pscale.direct=off"] {
+        let (said, _) = psql(&at, "postgres", options);
+        assert_eq!(said, format!("1\n{}\n", at[0]), "passed on by the first");
+    }
+    let (said, errors) = psql(&at[..2], "postgres", direct);
+    assert_eq!(said, "");
+    assert!(
+        errors.contains("this node does not serve the database"),
+        "{errors}"
+    );
+    // One that nobody has is refused as ever.
+    let (_, errors) = psql(&at[..1], "none", direct);
+    assert!(
+        errors.contains("database \"none\" does not exist"),
+        "{errors}"
+    );
 }

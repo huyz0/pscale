@@ -5,6 +5,7 @@
 pub mod pipes;
 
 mod db;
+mod line;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -17,7 +18,7 @@ use pscale_relay::{MAX_FIRST, Nodes, Relay, Settings};
 use pscale_rpc::{Channel, Handler, Lane, Network, NodeId};
 use pscale_wire::scram::Verifier;
 use pscale_wire::testkit::{log_in, message};
-use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, split};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::runtime::Handle;
 
 use db::{Db, World};
@@ -174,8 +175,7 @@ impl Cluster {
         let (here, there) = tokio::io::duplex(16 << 10);
         let relay = Arc::clone(self.relay(node));
         let served = tokio::spawn(async move {
-            let (r, w) = split(there);
-            let _ = relay.serve(r, w, |r, w| Ok((r, w))).await;
+            let _ = relay.serve(line::Pipe(there)).await;
         });
         Client {
             io: here,

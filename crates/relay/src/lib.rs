@@ -14,6 +14,7 @@
 mod client;
 mod front;
 mod host;
+mod line;
 mod link;
 mod said;
 mod track;
@@ -26,10 +27,12 @@ use std::time::Duration;
 
 use pscale_rpc::{Channel, Lane, NodeId};
 use pscale_wire::budget::MemoryBudget;
+use pscale_wire::startup::Startup;
 use pscale_wire::{CancelFlag, DEFAULT_MESSAGE_BUDGET, Service};
 use tokio::runtime::Handle;
 
 pub use host::MAX as MAX_FIRST;
+pub use line::Line;
 use said::Hello;
 pub use said::KINDS;
 
@@ -42,6 +45,11 @@ pub trait Nodes: Send + Sync + 'static {
     fn find(&self, database: &str) -> impl Future<Output = Option<Self::Home>> + Send;
     /// The node that serves `home`, none if that cannot be told now. It may ask, too.
     fn serving(&self, home: &Self::Home) -> impl Future<Output = Option<NodeId>> + Send;
+    /// Whether the client that began with `startup` wants to be refused by a node that does not serve its
+    /// database, for it to try the next it knows, rather than to be passed on.
+    fn wants_direct(&self, _startup: &Startup) -> bool {
+        false
+    }
     /// Whether that is still `node`, as far as this one knows.
     fn is_still(&self, home: &Self::Home, node: NodeId) -> bool;
     /// A channel to `node`, if it is reached.
@@ -56,9 +64,6 @@ pub trait Nodes: Send + Sync + 'static {
         None
     }
 }
-
-/// Both ends of a client's connection, made anew for the runtime this is called on.
-pub type Renew<R, W> = fn(R, W) -> io::Result<(R, W)>;
 
 /// How clients are served.
 #[derive(Clone, Copy, Debug)]

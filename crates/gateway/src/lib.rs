@@ -31,6 +31,7 @@ mod vectors;
 mod written;
 
 pub use databases::{Asked, DIRECTORY, Databases, Elsewhere, Wanted};
+pub use options::wants_direct;
 pub use portal::{Portal, Statement};
 pub use service::{Gateway, Settings};
 pub use session::Session;

@@ -18,7 +18,7 @@ ones read a whole table where Postgres reads a few rows, 20 to 1,100 times its C
 - **A busy session has a thread of its own** that waits in the socket's read, while such sessions are few.
 - Two faults: `VALUES` lists of different lengths are refused with `42601`; a scan of a key range hands its thread over.
 - Not here: statistics (without them a scan's cost is guessed while it runs), nested loops over expressions,
-  joins of columns of two types by key, clients of a cluster's nodes, whose sessions stay on the shared threads.
+  joins of columns of two types by key, clients of a cluster's nodes, whose sessions stay on the shared threads (since M4 `whole` they do not).
 
 ## Acceptance criteria
 

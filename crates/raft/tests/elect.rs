@@ -20,6 +20,9 @@ fn a_leader_heartbeats_every_heartbeat_ticks_and_no_more() {
     let mut c = Cluster::new(3, 30, Faults::none());
     let l = c.elect();
     c.quiesce();
+    // Tells the followers that the term's first entry is committed: no heartbeat, but as empty.
+    c.raft_mut(l).tick();
+    c.quiesce();
     let hb = common::default_cfg(l).heartbeat_ticks;
     // Align: tick until a heartbeat goes out.
     loop {

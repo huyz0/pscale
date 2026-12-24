@@ -2,6 +2,8 @@
 //! front end itself. Everything runs on one thread over pipes in memory, so without the kernel's
 //! part and TLS.
 
+#[path = "../tests/common/line.rs"]
+mod line;
 #[path = "../../rpc/tests/common/mod.rs"]
 mod pipes;
 
@@ -14,7 +16,7 @@ use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use pscale_relay::{MAX_FIRST, Nodes, Relay, Settings};
 use pscale_rpc::{Channel, Handler, Network, NodeId};
 use pscale_wire::testkit::{ConstService, log_in, message};
-use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, split};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::runtime::{Builder, Runtime};
 
 type Way = Arc<OnceLock<Weak<Network>>>;
@@ -87,8 +89,8 @@ fn client(rt: &Runtime, at: NodeId) -> (DuplexStream, Vec<Arc<Network>>) {
             way.set(Arc::downgrade(&net)).unwrap();
             nets.push(net);
             if node == at {
-                let (r, w) = split(there.take().unwrap());
-                tokio::spawn(async move { relay.serve(r, w, |r, w| Ok((r, w))).await });
+                let line = line::Pipe(there.take().unwrap());
+                tokio::spawn(async move { relay.serve(line).await });
             }
         }
         tokio::time::sleep(Duration::from_millis(500)).await;

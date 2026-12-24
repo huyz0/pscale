@@ -42,6 +42,7 @@ impl Raft {
                 self.heartbeat_elapsed = 0;
                 self.broadcast_heartbeat();
             }
+            self.tell_commit();
             self.process_reads();
         } else {
             self.election_elapsed += 1;

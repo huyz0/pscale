@@ -6,7 +6,8 @@
 //!   load <address> <pid> mixed <workload> <clients> <per second> <scans> <helpers> <seconds>
 //!
 //! Several processes that serve together are given as `<pid>,<pid>`; their CPU time is added up. The
-//! database is `postgres`, or what `PSCALE_LOAD_DATABASE` names.
+//! database is `postgres`, or what `PSCALE_LOAD_DATABASE` names. Of several databases and addresses, given
+//! in the same way, the clients take turns, and each database is set up.
 //!
 //! `mixed` is short statements among long ones: `clients` run the workload, each `per second`
 //! times or, with 0, one after another, while `scans` clients run `agg_scan`, or what
@@ -271,9 +272,21 @@ fn work(c: &mut Client, load: Load, count: u64, who: u64) {
     }
 }
 
+fn databases() -> Vec<String> {
+    let all = std::env::var("PSCALE_LOAD_DATABASE");
+    let all = all.as_deref().unwrap_or("postgres");
+    all.split(',').map(str::to_owned).collect()
+}
+
+/// Client `who` of those that take turns with the addresses and databases.
+fn login_as(address: &str, who: u64) -> Client {
+    let (at, of): (Vec<&str>, _) = (address.split(',').collect(), databases());
+    let who = who as usize;
+    support::login(at[who % at.len()], &of[who % of.len()])
+}
+
 fn login(address: &str) -> Client {
-    let database = std::env::var("PSCALE_LOAD_DATABASE");
-    support::login(address, database.as_deref().unwrap_or("postgres"))
+    login_as(address, 0)
 }
 
 /// CPU time of the processes `pids`, separated by commas, in 1/100 s.
@@ -380,8 +393,10 @@ fn main() {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let mut out = std::io::stdout();
     match args[..] {
-        [address, _, "setup"] => setup(&mut login(address), true),
-        [address, _, "setup-small"] => setup(&mut login(address), false),
+        [address, _, how @ ("setup" | "setup-small")] => {
+            let of = databases().len() as u64;
+            (0..of).for_each(|i| setup(&mut login_as(address, i), how == "setup"));
+        }
         [
             address,
             pids,
@@ -406,8 +421,11 @@ fn main() {
         [address, pids, name, count, clients] => {
             let (count, n): (u64, u64) = (count.parse().expect("n"), clients.parse().expect("n"));
             let load = Load::find(name).expect("a workload");
-            let fresh = prepare(&mut login(address), load, count / n, n);
-            let mut all: Vec<Client> = (0..n).map(|_| login(address)).collect();
+            let of = databases().len() as u64;
+            let fresh = (0..of)
+                .map(|i| prepare(&mut login_as(address, i), load, count / n, n))
+                .fold(false, |a, b| a | b);
+            let mut all: Vec<Client> = (0..n).map(|who| login_as(address, who)).collect();
             for (who, c) in (0..).zip(&mut all) {
                 load.begin(c);
                 if !fresh {

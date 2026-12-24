@@ -7,7 +7,9 @@ crates/crypto/src/module.rs  the module's DRBG (ModuleRandom) and module-chosen 
 crates/crypto/benches/crypto.rs  benchmarks the production seal, ModuleAead
 crates/wire/src/net.rs  the listener: spawns one Tokio task per connection and draws each cancel key from the module's DRBG (ModuleRandom); the protocol it drives is sans-I/O and takes a SecureRandom
 crates/wire/src/seat.rs  moves a busy connection between a Tokio task and a thread of its own, by Tokio's Instant; no protocol is in it
+crates/wire/src/stream.rs  how long a client takes for its next message, by Tokio's Instant
 crates/wire/tests/own_threads.rs  a client that sends from one thread while it does not read
+crates/wire/tests/streams.rs  measures how long a task waits for its turn on the only shared thread while a client reads slowly
 crates/wire/tests/oracle.rs  runs the listener on a Tokio runtime in its own thread so the oracle's blocking client can talk to it over TCP, as Postgres's clients do
 crates/wire/tests/clients.rs  runs the listener on a Tokio runtime in its own thread for psql, pgbench and 1,000 blocking idle sockets
 crates/sql/tests/oracle.rs  the depth oracle runs on a thread with the documented parse stack (STACK_BYTES), which only a spawned thread can be given

@@ -20,8 +20,8 @@ Usage: pscale --data DIR [options]
   --max-connections N     clients served at once (default 100)
   --threads N             threads that all sessions share (default: one per core)
   --own-threads N         while no more than N sessions are busy, each has a thread of its own
-                          beside those: 512 at most (default: two per core; 0: never). Not for
-                          sessions of a node that serves with others
+                          beside those: 512 at most (default: two per core; 0: never). For
+                          clients on this machine eight times as many
   --query-memory MB       what one query may keep in memory (default 256)
   --data-memory MB        what all rows in memory may take (default 1024)
   --store URL             keep rows in an object store, s3://BUCKET or gs://BUCKET, and only the

@@ -8,7 +8,8 @@ Raft for one txlog group, as a sans-I/O state machine: one `Raft` per voter, dri
   candidate was sent `TimeoutNow`. A new leader appends a no-op and commits only entries of its
   own term by count.
 - **Replication:** probe then pipelined appends, at most `max_inflight` in flight and
-  `max_append_bytes` each; one shared entry slice per broadcast. A leader counts its own copy
+  `max_append_bytes` each; one shared entry slice per broadcast. An entry costs a follower one
+  message and one answer; what is committed goes with the next entry or at the next tick (OQ-83). A leader counts its own copy
   only once durable. Six voters, two per AZ, commit on four.
 - **Membership:** joint consensus, one change at a time, learners, which the caller promotes
   once `matched` shows them caught up; at most `MAX_VOTERS` (16) voters; the config record is CASed before the joint entry and before leaving joint (OQ-50), and

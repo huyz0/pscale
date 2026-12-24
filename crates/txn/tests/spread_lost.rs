@@ -143,7 +143,7 @@ fn nothing_is_abandoned_once_it_committed() {
 fn a_part_in_doubt_that_asks_hears_of_the_commit() {
     let (mut s, parts) = told_to_the_client_alone();
     let said = s.asked(parts[0], Say::Inquire);
-    let ts = s.newest(0, 1).unwrap().0;
+    let ts = s.newest_led(0, 1).unwrap().0;
     assert_eq!(said, [Say::Commit(ts)]);
 }
 

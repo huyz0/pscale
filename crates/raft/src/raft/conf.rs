@@ -14,10 +14,10 @@ impl Raft {
         let nodes = self.membership.nodes();
         self.progress.retain(|n, _| nodes.contains(n));
         for n in nodes {
-            if n != self.cfg.id {
-                self.progress
-                    .entry(n)
-                    .or_insert_with(|| Progress::new(next));
+            if n != self.cfg.id && !self.progress.contains_key(&n) {
+                self.progress.insert(n, Progress::new(next));
+                // Asked at once what it holds: no proposal may follow for a while.
+                self.send_append(n, true);
             }
         }
         if let Some((t, _, _)) = self.transfer

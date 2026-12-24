@@ -282,6 +282,7 @@ fn a_follower_behind_the_purge_point_is_reported_and_begins_anew() {
         c.raft_mut(l).propose(Bytes::from_static(b"p")).unwrap();
     }
     c.quiesce();
+    c.tick_all(1);
     let commit = c.raft(l).commit();
     c.purge(l);
     assert_eq!(c.raft(l).first_index(), commit + 1);

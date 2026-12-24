@@ -5,6 +5,8 @@
 //!   transfer <transactions> <clients> pscale <binary> <directory> <voters>
 //!   transfer <transactions> <clients> <two-phase | fdw> <address> <pid> <address> <pid>
 //!   transfer hold <binary> <directory>
+//!   transfer hold-whole <binary> <directory>
+//!   transfer hold-many <binary> <directory> <databases>
 //!
 //! `PSCALE_LEVEL` is the isolation level that each transaction asks for, if it is set.
 //!
@@ -18,6 +20,11 @@
 //! - `hold`: starts the two nodes, makes the database `bank` in the group of the first, prints each
 //!   node's address and process, and keeps them until its input ends: `scripts/relay-vs-pgbouncer.sh`
 //!   has load relayed by the second.
+//! - `hold-whole`: the same with three nodes that each have all of one group, the one that leads it
+//!   first, for `scripts/replicated-vs-pg.sh`.
+//! - `hold-many`: three nodes with twelve groups that each have a voter on all, and as many databases
+//!   as asked for, `tenant0` and so on; prints `node <address> <pid>` for each node, then each database
+//!   and the node that leads it.
 
 #[path = "../../gateway/tests/support/client.rs"]
 mod client;
@@ -176,6 +183,25 @@ fn postgres(what: &str, size: (u64, u64), [a, b]: [&str; 2], pids: [&str; 2]) {
     });
 }
 
+/// Which of `nodes` runs the sessions of `bank`: a client there keeps no other node busy.
+fn leader(nodes: &[Child], at: &[String], of: &str) -> usize {
+    let pids: Vec<u32> = nodes.iter().map(Child::id).collect();
+    let cpu = || -> Vec<u64> { pids.iter().map(|p| ticks(*p)).collect() };
+    soon(|| {
+        for (i, address) in at.iter().enumerate() {
+            let mut c = login(address, of);
+            parse(&mut c, &["select 1"]);
+            let before = cpu();
+            (0..5_000).for_each(|_| assert!(execute(&mut c, 0, &[]), "refused"));
+            let spent: Vec<u64> = cpu().iter().zip(before).map(|(a, b)| a - b).collect();
+            if spent.iter().sum::<u64>() < spent[i] * 5 / 4 {
+                return Ok(i);
+            }
+        }
+        Err("each node passes its clients on".into())
+    })
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().filter(|a| a != "--bench").collect();
     let args: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
@@ -201,12 +227,35 @@ fn main() {
                 vec![c]
             });
         }
-        ["hold", binary, dir] => {
-            let (nodes, at) = start(binary, dir, "1");
+        [how @ ("hold" | "hold-whole"), binary, dir] => {
+            let whole = how == "hold-whole";
+            let (nodes, at) = start(binary, dir, if whole { "whole" } else { "1" });
             made(&at[0], "anchor = 1");
+            let first = if whole {
+                leader(&nodes.0, &at, "bank")
+            } else {
+                0
+            };
+            let mut all: Vec<_> = nodes.0.iter().zip(&at).collect();
+            all.swap(0, first);
             let mut out = std::io::stdout();
-            for (node, at) in nodes.0.iter().zip(&at) {
+            for (node, at) in all {
                 let _ = writeln!(out, "{at} {}", node.id());
+            }
+            let _ = std::io::stdin().read_line(&mut String::new());
+        }
+        ["hold-many", binary, dir, count] => {
+            let (nodes, at) = start(binary, dir, "many");
+            let mut out = std::io::stdout();
+            let mut c = made(&at[0], "anchor = 1");
+            for (node, at) in nodes.0.iter().zip(&at) {
+                let _ = writeln!(out, "node {at} {}", node.id());
+            }
+            for i in 0..count.parse().expect("a number of databases") {
+                let name = format!("tenant{i}");
+                run(&mut c, &format!("create database {name}"));
+                soon(|| Client::login(&at[0], &[("database", &name)]).map(drop));
+                let _ = writeln!(out, "{name} {}", at[leader(&nodes.0, &at, &name)]);
             }
             let _ = std::io::stdin().read_line(&mut String::new());
         }

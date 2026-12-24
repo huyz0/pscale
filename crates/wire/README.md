@@ -26,6 +26,7 @@ error texts, length patching in one output buffer, and batch encoders.
 | `conn` | `Connection`: the sans-I/O protocol state machine, from startup to `Terminate` |
 | `extended` | the ready phase: simple query, `Parse`/`Bind`/`Describe`/`Execute`/`Close`/`Sync`/`Flush` |
 | `net` | `Server`: the Tokio listener, one task per connection, the cancel-key table |
+| `stream` | `Stream`: a client's connection, read and written in the way of where it is served; it can be taken in two and joined again |
 | `seat` | Where a connection is served: a shared thread, or one of its own while its client is busy (OQ-74) |
 | `testkit` | (feature `testkit`) `ScriptService`, an engine answering the oracle's statements as Postgres does |
 

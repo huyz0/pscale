@@ -264,18 +264,16 @@ impl Groups {
 
     /// The newest version of key `k` in group `g`: every node there must have the same.
     pub fn newest(&self, g: usize, k: u8) -> Option<(Timestamp, u8)> {
-        let all = self.g[g].reps.iter().map(|r| {
-            let (mut ts, mut v) = (Timestamp::ZERO, None);
-            while let Some(next) = r.memory().first_after(&key(k), ts) {
-                ts = next;
-                let value = r.memory().get(&key(k), ts).unwrap().value;
-                v = value.map(|v| (ts, v[0]));
-            }
-            v
-        });
-        let all: Vec<_> = all.collect();
+        let all: Vec<_> = self.g[g].reps.iter().map(|r| newest_at(r, k)).collect();
         assert!(all.iter().all(|v| *v == all[0]), "group {g}: {all:?}");
         all[0]
+    }
+
+    /// The newest version of key `k` at the leader of group `g`: the others may hear of its
+    /// commit a tick later.
+    pub fn newest_led(&mut self, g: usize, k: u8) -> Option<(Timestamp, u8)> {
+        let l = self.leader(g).expect("serves");
+        newest_at(&self.g[g].reps[l], k)
     }
 
     /// Nothing is in doubt, held or kept anywhere, and every key can be written.
@@ -331,4 +329,14 @@ pub fn begun(n: u64) -> (Groups, Vec<Branch>) {
     let parts: Vec<Branch> = (0..n as usize).map(|g| s.write(g, name(1), 1, 7)).collect();
     s.commit(0, &parts).unwrap();
     (s, parts)
+}
+
+fn newest_at(r: &Replica, k: u8) -> Option<(Timestamp, u8)> {
+    let (mut ts, mut v) = (Timestamp::ZERO, None);
+    while let Some(next) = r.memory().first_after(&key(k), ts) {
+        ts = next;
+        let value = r.memory().get(&key(k), ts).unwrap().value;
+        v = value.map(|v| (ts, v[0]));
+    }
+    v
 }

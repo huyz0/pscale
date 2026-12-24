@@ -15,6 +15,7 @@ use pscale_relay::Nodes;
 use pscale_rpc::{Channel, Lane};
 use pscale_store::Store;
 use pscale_txlog::GroupId;
+use pscale_wire::startup::Startup;
 use pscale_wire::{PgError, code};
 use tokio::runtime::Handle;
 use tokio::sync::Mutex;
@@ -275,6 +276,10 @@ impl Nodes for Ways {
             Some(group) => self.guide.serving(*group).await,
             None => Some(self.guide.links.node()),
         }
+    }
+
+    fn wants_direct(&self, startup: &Startup) -> bool {
+        pscale_gateway::wants_direct(startup)
     }
 
     fn is_still(&self, home: &Self::Home, node: u64) -> bool {
