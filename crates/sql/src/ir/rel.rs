@@ -3,9 +3,26 @@
 use pscale_exec::sets::SetFunc;
 use std::sync::Arc;
 
-use super::{AggCall, ColId, Expr, JoinKind};
+use super::{AggCall, ColId, Expr};
 use crate::catalog::TableDef;
 use crate::types::SqlType;
+
+/// A join's kind, as written; `RIGHT` is kept for describe and swapped by the planner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JoinKind {
+    /// `INNER` or `CROSS`.
+    Inner,
+    /// `LEFT`.
+    Left,
+    /// `RIGHT`.
+    Right,
+    /// `FULL`.
+    Full,
+    /// Rows of the left side with a match (from `EXISTS` and `IN`).
+    Semi,
+    /// Rows of the left side without a match (from `NOT EXISTS`).
+    Anti,
+}
 
 /// A call of a function that gives rows.
 #[derive(Clone, Debug, PartialEq)]

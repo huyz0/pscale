@@ -8,7 +8,7 @@ mod array;
 mod assign;
 mod call;
 mod check;
-pub(crate) use check::bind_check;
+pub(crate) use check::{bind_check, stored};
 mod clause;
 mod coerce;
 mod common;

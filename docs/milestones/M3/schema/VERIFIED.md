@@ -34,4 +34,6 @@ Numbers were taken on a shared 4-core cloud host and are provisional.
 - AC-457: NOT-RUN: not built yet, it comes with M3.134.
 - AC-458: NOT-RUN: not built yet, it comes with M3.134.
 - AC-459: NOT-RUN: not built yet, it comes with M3.135.
-- AC-460: NOT-RUN: not built yet, it comes with M3.131.
+- AC-460: `expressions_are_written_back_as_postgres_does` in `crates/catalog/tests/shown.rs`: about 430 conditions and defaults of `oracle/shown.sql`,
+  plain and pretty, against what Postgres 17.12 wrote. Four differ, each with its reason in the test, and mean the same.
+  `a_deep_check_is_read_and_kept` in `crates/sql/tests/oracle.rs` writes chains of 3,000 to 5,000 operators back.

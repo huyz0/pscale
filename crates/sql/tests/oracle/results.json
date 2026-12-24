@@ -1,4 +1,4 @@
-{"server_version": 170012, "corpus_sha256": "08485c0349fbc79a4433af5768b19d394258ef3c44851c733313f21c38e79fe3", "cases": [
+{"server_version": 170012, "corpus_sha256": "5796470eb6e10badcaacfcf4879683415b046aa38b63fc8cb1a063f396795705", "cases": [
 {"mode": "rows", "sql": "select a, b from t", "describe": {"columns": [["a", 23, -1], ["b", 23, -1]], "params": []}, "rows": [["1", "10"], ["2", "20"], ["3", "10"], ["4", null], ["5", "30"], ["6", "20"], ["7", "-2147483648"], ["8", "2147483647"], ["9", "20"], ["10", null]]},
 {"mode": "rows", "sql": "select a from t order by a", "args": "ordered", "describe": {"columns": [["a", 23, -1]], "params": []}, "rows": [["1"], ["2"], ["3"], ["4"], ["5"], ["6"], ["7"], ["8"], ["9"], ["10"]]},
 {"mode": "rows", "sql": "select a, b from t order by b, a", "args": "ordered", "describe": {"columns": [["a", 23, -1], ["b", 23, -1]], "params": []}, "rows": [["7", "-2147483648"], ["1", "10"], ["3", "10"], ["2", "20"], ["6", "20"], ["9", "20"], ["5", "30"], ["8", "2147483647"], ["4", null], ["10", null]]},
@@ -2086,5 +2086,7 @@
 {"mode": "rows", "sql": "select * from (select 1.0 a except select 1.00) s where a::text = '1.0'", "describe": {"columns": [["a", 1700, -1]], "params": []}, "rows": []},
 {"mode": "rows", "sql": "select * from (select 1.0 a except all select 1.00) s where a::text = '1.0'", "describe": {"columns": [["a", 1700, -1]], "params": []}, "rows": []},
 {"mode": "rows", "sql": "select * from (select 0::float8 a except select '-0'::float8) s where a::text = '0'", "describe": {"columns": [["a", 701, -1]], "params": []}, "rows": []},
-{"mode": "rows", "sql": "select * from (select 1.0 a intersect select 1.0) s where a::text = '1.0'", "describe": {"columns": [["a", 1700, -1]], "params": []}, "rows": [["1.0"]]}
+{"mode": "rows", "sql": "select * from (select 1.0 a intersect select 1.0) s where a::text = '1.0'", "describe": {"columns": [["a", 1700, -1]], "params": []}, "rows": [["1.0"]]},
+{"mode": "rows", "sql": "select '5'::interval::interval year, interval '5' year, '1.25'::interval::interval(1), '7'::interval year", "describe": {"columns": [["interval", 1186, 327679], ["interval", 1186, 327679], ["interval", 1186, 2147418113], ["interval", 1186, 327679]], "params": []}, "rows": [["00:00:00", "5 years", "00:00:01.3", "7 years"]]},
+{"mode": "rows", "sql": "select x, x is distinct from null, null is distinct from x, x is not distinct from null, null is not distinct from null from (values (1), (null)) t(x)", "describe": {"columns": [["x", 23, -1], ["?column?", 16, -1], ["?column?", 16, -1], ["?column?", 16, -1], ["?column?", 16, -1]], "params": []}, "rows": [["1", "t", "t", "f", "t"], [null, "f", "f", "t", "t"]]}
 ]}

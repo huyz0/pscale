@@ -10,8 +10,10 @@ use crate::types::{Oid, SqlType};
 
 mod agg;
 mod rel;
+mod written;
 pub use agg::AggCall;
-pub use rel::{Rel, SetCall, SortKey};
+pub use rel::{JoinKind, Rel, SetCall, SortKey};
+pub use written::Form;
 
 /// A column's id, unique within one statement. Expressions name columns by id, so rewrites
 /// can move them between relations without renumbering.
@@ -101,6 +103,8 @@ pub enum Expr {
         ty: SqlType,
         /// How it converts.
         kind: CastKind,
+        /// Whether the text asks for it.
+        form: Form,
     },
     /// An operator call, by `pg_operator` OID.
     Op {
@@ -119,6 +123,8 @@ pub enum Expr {
         args: Vec<Expr>,
         /// The result type.
         ty: SqlType,
+        /// How it was written.
+        form: Form,
     },
     /// `AND`, two or more.
     And(Vec<Expr>),
@@ -161,6 +167,8 @@ pub enum Expr {
         otherwise: Option<Box<Expr>>,
         /// The result type.
         ty: SqlType,
+        /// Whether it is the simple form.
+        form: Form,
     },
     /// `COALESCE`.
     Coalesce {
@@ -292,23 +300,6 @@ pub enum SubqueryKind {
     },
     /// `(SELECT one column)`: its single row's value.
     Scalar,
-}
-
-/// A join's kind, as written; `RIGHT` is kept for describe and swapped by the planner.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JoinKind {
-    /// `INNER` or `CROSS`.
-    Inner,
-    /// `LEFT`.
-    Left,
-    /// `RIGHT`.
-    Right,
-    /// `FULL`.
-    Full,
-    /// Rows of the left side with a match (from `EXISTS` and `IN`).
-    Semi,
-    /// Rows of the left side without a match (from `NOT EXISTS`).
-    Anti,
 }
 
 impl Expr {

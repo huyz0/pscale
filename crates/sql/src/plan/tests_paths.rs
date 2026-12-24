@@ -286,6 +286,16 @@ fn a_column_read_as_the_type_of_its_operators_is_still_a_key() {
         matches!(&p, P::PkGet { key, .. } if key.len() == 2),
         "{p:?}"
     );
+    // Its values are the same without the modifier of its type, but not with another.
+    for (of, keyed) in [
+        ("v::varchar", true),
+        ("(v::varchar)::text", true),
+        ("v::varchar(8)", false),
+    ] {
+        let get = format!("select m from n where c = '10/8' and {of} = 'a'");
+        let p = body(&get, PlanSettings::default());
+        assert_eq!(matches!(&p, P::PkGet { .. }), keyed, "{p:?}");
+    }
     let range = "select m from n where c < inet '10.0.0.1/8'";
     let p = body(range, PlanSettings::default());
     assert!(

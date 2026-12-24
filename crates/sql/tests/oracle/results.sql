@@ -4215,3 +4215,7 @@ select * from (select 1.0 a except all select 1.00) s where a::text = '1.0'
 select * from (select 0::float8 a except select '-0'::float8) s where a::text = '0'
 --# rows
 select * from (select 1.0 a intersect select 1.0) s where a::text = '1.0'
+--# rows
+select '5'::interval::interval year, interval '5' year, '1.25'::interval::interval(1), '7'::interval year
+--# rows
+select x, x is distinct from null, null is distinct from x, x is not distinct from null, null is not distinct from null from (values (1), (null)) t(x)

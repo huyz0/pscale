@@ -1,12 +1,12 @@
 //! `transformFuncCall`: functions and aggregates.
 
-use pg_query::protobuf::FuncCall;
 use pg_query::protobuf::node::Node as N;
+use pg_query::protobuf::{CoercionForm, FuncCall};
 
 use super::named_cast::{cast_by_name, no_cast_by_name};
 use super::{Binder, inner, last_name, location, notation, qualifier, sets};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{ArrayForm, Expr};
+use crate::ir::{ArrayForm, CastKind, Expr, Form, Value};
 use crate::resolve::{self, Ctx};
 use crate::types::{self, SqlType, UNKNOWN, is_supported};
 
@@ -231,8 +231,24 @@ impl Binder<'_> {
             && let Some(ty) = cast_by_name(&name, arg)
         {
             let arg = args.remove(0);
+            let digits = matches!(
+                arg,
+                Expr::Const {
+                    value: Value::Numeric(_),
+                    ..
+                }
+            );
             let e = self.coerce(arg, SqlType::new(ty), Ctx::Explicit, f.location)?;
-            return e.ok_or_else(|| SqlError::internal("a cast that is not there"));
+            let e = e.ok_or_else(|| SqlError::internal("a cast that is not there"))?;
+            // Where a function does it, it is a call of that.
+            let call = match &e {
+                Expr::Cast { kind, .. } => matches!(kind, CastKind::Func(_)) || digits,
+                _ => false,
+            };
+            return Ok(match pg.types_by_name.get_key_value(name.as_str()) {
+                Some((name, _)) if call => e.written(Form::Called(name)),
+                _ => e,
+            });
         }
         let unlisted =
             !pg.procs_by_name.contains_key(name.as_str()) && pg.proc_names.contains(name.as_str());
@@ -279,7 +295,13 @@ impl Binder<'_> {
             Some(a) if f.func_variadic => Some(location(a)),
             _ => None,
         };
-        self.make_func(&shown, args, &names, (f.location, sets), variadic)
+        let words = f.funcformat == CoercionForm::CoerceSqlSyntax as i32;
+        let call = self.make_func(&shown, args, &names, (f.location, sets), variadic)?;
+        Ok(if words {
+            call.written(Form::Words)
+        } else {
+            call
+        })
     }
 
     /// Resolves and coerces a plain function call, whose last arguments have these names;
@@ -318,6 +340,10 @@ impl Binder<'_> {
         }
         // An array is given as one, or is the default.
         let array = variadic.is_some() || args.len() < p.args.len();
+        let form = match args.len() < p.args.len() || !names.is_empty() {
+            true => Form::Given(at.as_slice().into(), args.len() - names.len()),
+            false => Form::Plain,
+        };
         let args = notation::ordered(p, args, &at);
         if args.len() != inputs.len() || !names.is_empty() {
             inputs = args.iter().map(|e| e.ty().oid).collect();
@@ -385,7 +411,12 @@ impl Binder<'_> {
             return self.set_call(p, args, ty, loc, sets);
         }
         Ok(match spread {
-            None => Expr::Func { oid, args, ty },
+            None => Expr::Func {
+                oid,
+                args,
+                ty,
+                form,
+            },
             Some(_) => Expr::Array {
                 form: ArrayForm::Variadic(oid),
                 args,

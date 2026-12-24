@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::{Binder, Clause, Item, ScopeCol, inner, last_name, location};
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{Expr, Rel, SetCall, SortKey};
+use crate::ir::{Expr, Form, Rel, SetCall, SortKey};
 use crate::pgcat::ProcRow;
 use crate::types::{INT8, SqlType};
 
@@ -92,6 +92,7 @@ impl Binder<'_> {
                 oid,
                 args,
                 ty: SqlType::new(crate::types::array_type(ty.oid).unwrap_or(ty.oid)),
+                form: Form::Plain,
             };
             return Ok(Expr::Set {
                 oid: UNNEST,

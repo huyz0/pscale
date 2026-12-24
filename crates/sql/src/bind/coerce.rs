@@ -2,7 +2,7 @@
 //! Postgres's parser does, with the same failures.
 
 use crate::error::{SqlError, SqlResult, SqlState};
-use crate::ir::{CastKind, Expr, Value};
+use crate::ir::{CastKind, Expr, Form, Value};
 use crate::pgcat::pg;
 use crate::resolve::{Ctx, Path, coercion_path};
 use crate::types::{
@@ -23,6 +23,7 @@ impl Binder<'_> {
     ) -> SqlResult<Option<Expr>> {
         let source = e.ty();
         let explicit = ctx == Ctx::Explicit;
+        let form = form_of(explicit);
         let base = SqlType::new(target.oid);
         let converted = if source.oid == target.oid {
             e
@@ -36,6 +37,7 @@ impl Binder<'_> {
                     arg: Box::new(other),
                     ty: base,
                     kind: CastKind::Io,
+                    form,
                 },
             }
         } else if let Expr::Const {
@@ -47,10 +49,19 @@ impl Binder<'_> {
             && matches!(target.oid, FLOAT4 | FLOAT8)
         {
             // The digits are read as the float: a `numeric` between need not hold them.
-            Expr::Const {
+            let read = Expr::Const {
                 value: value.clone(),
                 ty: base,
                 slot: *slot,
+            };
+            match explicit {
+                true => Expr::Cast {
+                    arg: Box::new(read),
+                    ty: base,
+                    kind: CastKind::Relabel,
+                    form,
+                },
+                false => read,
             }
         } else {
             let Some(path) = coercion_path(source.oid, target.oid, ctx) else {
@@ -72,15 +83,27 @@ impl Binder<'_> {
                 arg: Box::new(e),
                 ty,
                 kind,
+                form,
             }
         };
-        Ok(Some(self.coerce_typmod(converted, target, explicit)))
+        let made = source.oid != target.oid;
+        Ok(Some(self.coerce_typmod(converted, target, explicit, made)))
     }
 
     /// `coerce_type_typmod`: applies the target's modifier through its length coercion
-    /// function, when it has one and the value's modifier differs.
-    pub(crate) fn coerce_typmod(&self, e: Expr, target: SqlType, explicit: bool) -> Expr {
+    /// function, when it has one and the value's modifier differs. `made` says that the same cast
+    /// made `e`, whose conversion is then not shown beside it (`hide_coercion_node`).
+    fn coerce_typmod(&self, e: Expr, target: SqlType, explicit: bool, made: bool) -> Expr {
         let ty = e.ty();
+        if explicit && target.typmod < 0 && ty.typmod >= 0 && !made {
+            // `applyRelabelType`: the modifier is gone, and nothing else changes.
+            return Expr::Cast {
+                arg: Box::new(e),
+                ty: target,
+                kind: CastKind::Relabel,
+                form: Form::Explicit,
+            };
+        }
         if target.typmod < 0 || ty.typmod == target.typmod {
             return e;
         }
@@ -93,9 +116,10 @@ impl Binder<'_> {
             return e;
         }
         Expr::Cast {
-            arg: Box::new(e),
+            arg: Box::new(if made { e.written(Form::Plain) } else { e }),
             ty: target,
             kind: CastKind::Typmod { explicit },
+            form: form_of(explicit),
         }
     }
 
@@ -203,5 +227,12 @@ impl Binder<'_> {
                     ),
                 )
             })
+    }
+}
+
+fn form_of(explicit: bool) -> Form {
+    match explicit {
+        true => Form::Explicit,
+        false => Form::Plain,
     }
 }

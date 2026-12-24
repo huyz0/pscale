@@ -10,6 +10,20 @@ use crate::resolve::{self};
 use crate::types::{self, BOOL, SqlType, is_supported, type_name};
 
 impl Binder<'_> {
+    /// `transformNullTest`.
+    pub(super) fn null_test(&mut self, of: &Node, negated: bool) -> SqlResult<Expr> {
+        let arg = self.expr(of)?;
+        // It does not coerce, so an unknown parameter stays undetermined.
+        let arg = match self.leave_untyped(&arg) {
+            true => arg,
+            false => self.resolve_unknown_as_text(arg),
+        };
+        Ok(Expr::IsNull {
+            arg: Box::new(arg),
+            negated,
+        })
+    }
+
     /// `transformAExpr`.
     pub(crate) fn a_expr(&mut self, a: &AExpr) -> SqlResult<Expr> {
         let kind = AExprKind::try_from(a.kind).unwrap_or(AExprKind::Undefined);
@@ -27,7 +41,16 @@ impl Binder<'_> {
                 self.make_op(&name, left, right, a.location)
             }
             AExprKind::AexprDistinct | AExprKind::AexprNotDistinct => {
-                let left = self.expr(l.unwrap_or(&empty))?;
+                let negated = kind == AExprKind::AexprNotDistinct;
+                let l = l.unwrap_or(&empty);
+                // `transformAExprDistinct`: from a bare NULL it is a test for null of the other.
+                let null = |n: &Node| matches!(inner(n), Some(N::AConst(c)) if c.isnull);
+                if null(r) {
+                    return self.null_test(l, !negated);
+                } else if null(l) {
+                    return self.null_test(r, !negated);
+                }
+                let left = self.expr(l)?;
                 let right = self.expr(r)?;
                 let Expr::Op { oid, args, .. } =
                     self.make_op("=", Some(left), right, a.location)?
@@ -37,7 +60,7 @@ impl Binder<'_> {
                 Ok(Expr::Distinct {
                     eq: oid,
                     args,
-                    negated: kind == AExprKind::AexprNotDistinct,
+                    negated,
                 })
             }
             AExprKind::AexprNullif => {

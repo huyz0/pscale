@@ -58,24 +58,25 @@ fn flip(op: BinaryOp) -> Option<BinaryOp> {
 }
 
 /// The column whose values `e` has, and orders as: the column itself, or it as the type whose
-/// operators its own has: a `cidr` as an `inet`, a `varchar` or a `name` as `text`.
+/// operators its own has: a `cidr` as an `inet`, a `varchar` or a `name` as `text`; also without
+/// the modifier of its type, which its values keep to all the same.
 pub(super) fn column(e: &X, cols: &[Field]) -> Option<usize> {
-    let (c, to) = match e {
-        X::Column(c) => (*c, None),
-        X::Cast { arg, to } => match arg.as_ref() {
-            X::Column(c) => (*c, Some(to.kind)),
-            _ => return None,
-        },
+    read_as(e, cols).map(|(c, _)| c)
+}
+
+/// The column that `e` has the values of, and the kind it reads them as.
+fn read_as(e: &X, cols: &[Field]) -> Option<(usize, TypeKind)> {
+    let (arg, to) = match e {
+        X::Column(c) => return Some((*c, cols.get(*c)?.ty.kind)),
+        X::Cast { arg, to } => (arg, to),
         _ => return None,
     };
-    let from = cols.get(c)?.ty.kind;
+    let (c, from) = read_as(arg, cols)?;
     let alike = matches!(
-        (from, to),
-        (_, None)
-            | (TypeKind::Cidr, Some(TypeKind::Inet))
-            | (TypeKind::Varchar | TypeKind::Name, Some(TypeKind::Text))
+        (from, to.kind),
+        (TypeKind::Cidr, TypeKind::Inet) | (TypeKind::Varchar | TypeKind::Name, TypeKind::Text)
     );
-    alike.then_some(c)
+    (to.typmod < 0 && (alike || from == to.kind)).then_some((c, to.kind))
 }
 
 /// `column op value`, where the value is the same for every row and has the column's type, so it can be
