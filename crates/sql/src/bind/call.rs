@@ -175,21 +175,23 @@ impl Binder<'_> {
             return self.window_call(f);
         }
         let pg = crate::pgcat::pg();
-        if let Some(s) = qualifier(&f.funcname)
-            && !pg.has_func(s, last_name(&f.funcname))
-        {
+        let (schema, name) = (qualifier(&f.funcname), last_name(&f.funcname));
+        // No function has a point in its name, which would be taken for a schema's.
+        if !schema.map_or(!name.contains('.'), |s| pg.has_func(s, name)) {
             // It is not there: the schema must exist, then the call fails as an unmatched one,
             // named with its argument types.
-            self.known_schema(s, f.location)?;
+            if let Some(s) = schema {
+                self.known_schema(s, f.location)?;
+            }
             let (args, names) = self.call_args(&f.args)?;
             let mut types = types_of(&args);
             if f.agg_within_group {
                 types.extend(self.keys_within(f)?);
             }
-            let name = format!("{s}.{}", last_name(&f.funcname));
+            let name = schema.map_or(name.to_string(), |s| format!("{s}.{name}"));
             return Err(self.no_function(&name, &types, &names, f.location));
         }
-        let name = last_name(&f.funcname).to_string();
+        let name = name.to_string();
         let kinds = |k: u8| {
             pg.procs_by_name
                 .get(name.as_str())
@@ -200,7 +202,7 @@ impl Binder<'_> {
         let window = kinds(b'w');
         if kinds(b'a') && !(window && !f.agg_within_group) {
             // With its schema, where a function of that name is in each.
-            let name = match qualifier(&f.funcname) {
+            let name = match schema {
                 Some(s) => format!("{s}.{name}"),
                 None => name,
             };

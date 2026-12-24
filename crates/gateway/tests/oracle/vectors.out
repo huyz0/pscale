@@ -335,6 +335,54 @@ ready I
 > select '[1]'::vector operator(public.<->) 1
 error | S ERROR | C 42883 | M operator does not exist: vector public.<-> integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 22
 ready I
+> select 1 operator(public.=) any(array[1])
+error | S ERROR | C 42883 | M operator does not exist: integer public.= integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 10
+ready I
+> select 1 operator(pg_catalog.=) any(array[1])
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select '[1]'::vector operator(public.=) any(array['[1]'::vector])
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> select '[1]'::vector operator(pg_catalog.=) any(array['[1]'::vector])
+error | S ERROR | C 42883 | M operator does not exist: vector pg_catalog.= vector | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 22
+ready I
+> select 1 operator(public.=) any(select 1)
+error | S ERROR | C 42883 | M operator does not exist: integer public.= integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 10
+ready I
+> select id from t where v operator(public.=) any(select v from t where id = 2)
+columns id:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> select 1 operator(public.~~~~) 1
+error | S ERROR | C 42883 | M operator does not exist: integer public.~~~~ integer | H No operator matches the given name and argument types. You might need to add explicit type casts. | P 10
+ready I
+> select 1 operator(nowhere.=) 1
+error | S ERROR | C 3F000 | M schema "nowhere" does not exist | P 10
+ready I
+> select "public.l2_distance"('[1]'::vector, '[2]'::vector)
+error | S ERROR | C 42883 | M function public.l2_distance(vector, vector) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select "public.sum"(v) from t
+error | S ERROR | C 42883 | M function public.sum(vector) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select '[3,4,0]' <=> v, v <=> v from t where id < 9 order by id
+columns ?column?:701:8:-1:0 ?column?:701:8:-1:0
+row 0.41202526779266635 | 0
+row 1.278610413258797 | 0
+row 1 | 0
+row 0.39999998553226335 | 0
+row 0.41202526779266635 | 0
+row 0.363367292059796 | 0
+row 0.2389643518651977 | 0
+row 0.24248991811552056 | 0
+done SELECT 8
+ready I
 > select ('[1' || repeat('0', 400) || 'e-1]')::vector
 error | S ERROR | C 22003 | M "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e-1" is out of range for type vector
 ready I

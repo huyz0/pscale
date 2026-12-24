@@ -15,6 +15,7 @@ times=${TIMES:-200}
 calls="l2|v <-> q
 ip|v <#> q
 cosine|v <=> q
+cosines|v <=> v
 l1|v <+> q
 norm|vector_norm(v)
 normalize|l2_normalize(v)

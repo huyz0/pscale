@@ -109,6 +109,14 @@ pub fn products(a: &[u8], b: &[u8]) -> (f32, f32) {
     (ab, aa)
 }
 
+/// [`products`], and that of `b` with itself.
+pub fn products_of_both(a: &[u8], b: &[u8]) -> (f32, f32, f32) {
+    let [ab, aa, bb] = sums::<32, 128, 3>(a, b, |[ab, aa, bb], a, b| {
+        [a.mul_add(b, ab), a.mul_add(a, aa), b.mul_add(b, bb)]
+    });
+    (ab, aa, bb)
+}
+
 /// The sum of the differences.
 pub fn l1(a: &[u8], b: &[u8]) -> f32 {
     let [sum] = sums::<32, 128, 1>(a, b, |[sum], a, b| [sum + (a - b).abs()]);

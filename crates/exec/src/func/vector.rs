@@ -7,7 +7,7 @@ use super::{Entry, Run, table};
 use crate::batch::Column;
 use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::numeric;
-use crate::scalar::vector::{Vector as Value, check_dims, check_element, check_expected};
+use crate::scalar::vector::{Last, Vector as Value, check_dims, check_element, check_expected};
 use crate::types::array::{ArrayRef, end_plain};
 use crate::types::packed::{self, le};
 use crate::types::{Datum, TypeKind};
@@ -103,7 +103,7 @@ pub(super) static COSINE: &[Entry] = &[Entry {
                 Reader::<Vector>::new(&args[0]),
                 Reader::<Vector>::new(&args[1]),
             );
-            let last = Cell::new(None);
+            let last = Cell::new(Last::None);
             fixed::<Float8>(args, n, sel, |i| Value::cosines(&last, a.get(i), b.get(i)))
         },
         |args, _| {

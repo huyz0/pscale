@@ -133,13 +133,6 @@ impl PgCatalog {
         known || all.into_iter().any(|&i| is_in(schema, self.procs[i].oid))
     }
 
-    /// Whether an operator `name` is in the schema.
-    pub fn has_operator(&self, schema: &str, name: &str) -> bool {
-        let all = self.ops_by_name.get(name).into_iter().flatten();
-        all.into_iter()
-            .any(|&i| is_in(schema, self.operators[i].oid))
-    }
-
     /// Whether `public.name` is a type of an extension.
     pub fn has_public_type(&self, name: &str) -> bool {
         let oid = self.types_by_name.get(name);

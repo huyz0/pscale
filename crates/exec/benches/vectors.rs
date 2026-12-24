@@ -61,6 +61,8 @@ fn bench(c: &mut Criterion) {
             ("l2", f(9016, vec![col(0), query.clone()])),
             ("ip", f(9036, vec![col(0), query.clone()])),
             ("cosine", f(9018, vec![col(0), query.clone()])),
+            // Of each row with itself: nothing is the same in two rows.
+            ("cosines", f(9018, vec![col(0), col(0)])),
             ("l1", f(9019, vec![col(0), query.clone()])),
             ("norm", f(9021, vec![col(0)])),
             ("normalize", f(9022, vec![col(0)])),

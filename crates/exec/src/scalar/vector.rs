@@ -75,6 +75,29 @@ pub fn check_element(v: f32) -> Result<()> {
     ))
 }
 
+/// What [`Vector::cosines`] knows of the row before.
+#[derive(Clone, Copy)]
+pub(crate) enum Last<'a> {
+    /// There was none.
+    None,
+    /// Its two values, neither of which was in the row before it.
+    Row(Vector<'a>, Vector<'a>),
+    /// The value that was in it and in the one before, and its product with itself.
+    Fixed(Vector<'a>, f32),
+}
+
+/// The cosine distance of two values by their product and by that of each with itself.
+#[inline]
+fn cosine(ab: f32, aa: f32, bb: f32) -> f64 {
+    let like = f64::from(ab) / (f64::from(aa) * f64::from(bb)).sqrt();
+    // Branches, which are foreseen: `clamp` waits for the root and the quotient.
+    match like {
+        1.0.. => 0.0,
+        ..=-1.0 => 2.0,
+        _ => 1.0 - like,
+    }
+}
+
 impl<'a> Vector<'a> {
     /// The value whose bytes these are.
     #[inline]
@@ -171,34 +194,32 @@ impl<'a> Vector<'a> {
     #[inline]
     pub fn cosine(self, other: Vector<'_>) -> Result<f64> {
         self.check_same(other)?;
-        let bb = dist::inner(other.0, other.0);
-        Ok(self.cosine_to(other, bb))
+        let (ab, aa, bb) = dist::products_of_both(self.0, other.0);
+        Ok(cosine(ab, aa, bb))
     }
 
-    /// [`Vector::cosine`] to one of as many dimensions, whose product with itself is `bb`.
+    /// [`Vector::cosine`] of one row after another, where one side may be the same in each, that of a
+    /// search: its product with itself is had once then.
     #[inline]
-    fn cosine_to(self, other: Vector<'_>, bb: f32) -> f64 {
-        let (ab, aa) = dist::products(self.0, other.0);
-        let like = f64::from(ab) / (f64::from(aa) * f64::from(bb)).sqrt();
-        // Branches, which are foreseen: `clamp` waits for the root and the quotient.
-        match like {
-            1.0.. => 0.0,
-            ..=-1.0 => 2.0,
-            _ => 1.0 - like,
-        }
-    }
-
-    /// [`Vector::cosine`] of one value after another, that of a search to each row's: the product of
-    /// `other` with itself is had once for as long as it is the same.
-    #[inline]
-    pub(crate) fn cosines(last: &Cell<Option<(Vector<'a>, f32)>>, a: Self, b: Self) -> Result<f64> {
+    pub(crate) fn cosines(last: &Cell<Last<'a>>, a: Self, b: Self) -> Result<f64> {
         a.check_same(b)?;
-        let bb = match last.get() {
-            Some((other, bb)) if std::ptr::eq(other.0, b.0) => bb,
-            _ => dist::inner(b.0, b.0),
+        let same = |x: Self, y: Self| std::ptr::eq(x.0, y.0);
+        let (row, fixed, own) = match last.get() {
+            Last::Fixed(v, own) if same(v, b) => (a, v, own),
+            Last::Fixed(v, own) if same(v, a) => (b, v, own),
+            Last::Row(x, y) if same(x, a) || same(y, b) => {
+                let (row, fixed) = if same(y, b) { (a, b) } else { (b, a) };
+                let own = dist::inner(fixed.0, fixed.0);
+                last.set(Last::Fixed(fixed, own));
+                (row, fixed, own)
+            }
+            _ => {
+                last.set(Last::Row(a, b));
+                return a.cosine(b);
+            }
         };
-        last.set(Some((b, bb)));
-        Ok(a.cosine_to(b, bb))
+        let (ab, aa) = dist::products(row.0, fixed.0);
+        Ok(cosine(ab, aa, own))
     }
 
     /// `l1_distance`, `<+>`.

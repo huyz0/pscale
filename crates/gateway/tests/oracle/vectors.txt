@@ -70,6 +70,17 @@ select 1 operator(pg_catalog.=) 1
 select '[1]'::vector operator(pg_catalog.<->) '[1]'
 select '[1]'::vector operator(pg_catalog.=) '[1]'
 select '[1]'::vector operator(public.<->) 1
+select 1 operator(public.=) any(array[1])
+select 1 operator(pg_catalog.=) any(array[1])
+select '[1]'::vector operator(public.=) any(array['[1]'::vector])
+select '[1]'::vector operator(pg_catalog.=) any(array['[1]'::vector])
+select 1 operator(public.=) any(select 1)
+select id from t where v operator(public.=) any(select v from t where id = 2)
+select 1 operator(public.~~~~) 1
+select 1 operator(nowhere.=) 1
+select "public.l2_distance"('[1]'::vector, '[2]'::vector)
+select "public.sum"(v) from t
+select '[3,4,0]' <=> v, v <=> v from t where id < 9 order by id
 select ('[1' || repeat('0', 400) || 'e-1]')::vector
 select ('[1' || repeat('0', 400) || 'e-400]')::vector
 select ('[0.' || repeat('0', 400) || '1]')::vector, ('[-0.' || repeat('0', 400) || '1e+2]')::vector
