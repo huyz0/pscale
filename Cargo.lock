@@ -2122,6 +2122,7 @@ dependencies = [
  "pscale-crypto",
  "pscale-fold",
  "pscale-pager",
+ "pscale-raft",
  "pscale-sim",
  "pscale-sst",
  "pscale-store",

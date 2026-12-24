@@ -45,7 +45,11 @@ pub struct Cell {
     pub blob: Option<Blob>,
     /// The cache of each process so far.
     pub caches: Vec<Cache>,
+    /// Gives a node's process what else it has.
+    pub equip: Option<Equip>,
 }
+
+pub type Equip = Arc<dyn Fn(&mut Shared<NoZones>) + Send + Sync>;
 
 /// Files of a few blocks, merged at every second one.
 pub fn eager() -> pscale_fold::Settings {
@@ -100,6 +104,7 @@ impl Default for Cell {
             endpoint: None,
             blob: None,
             caches: Vec::new(),
+            equip: None,
         }
     }
 }
@@ -121,6 +126,7 @@ impl Cell {
             endpoint: self.endpoint.clone(),
             blob: None,
             caches: Vec::new(),
+            equip: self.equip.clone(),
         }
     }
 
@@ -158,7 +164,7 @@ impl Cell {
         self.blob = Some(blob.clone());
         self.caches.push(cache.clone());
         let seed = self.seed.clone();
-        Shared {
+        let mut shared = Shared {
             manifests: Arc::new(ObjectManifests::new(blob.clone())),
             storage: Storage {
                 blob,
@@ -174,7 +180,11 @@ impl Cell {
                 u128::from(e.next_u64()) << 64 | u128::from(e.next_u64())
             }),
             indexes: None,
+        };
+        if let Some(equip) = &self.equip {
+            equip(&mut shared);
         }
+        shared
     }
 
     /// Starts the process.
