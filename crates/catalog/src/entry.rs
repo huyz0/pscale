@@ -53,8 +53,9 @@ pub fn index_entry(
     Ok(alone)
 }
 
-/// Writes the key of the row that an index entry stands for over `out`.
-pub fn row_of_entry(out: &mut Vec<u8>, entry: &[u8], value: &[u8]) -> Result<()> {
+/// The row's key columns, as an index entry has them.
+#[inline]
+pub(crate) fn own_columns<'a>(entry: &'a [u8], value: &'a [u8]) -> Result<&'a [u8]> {
     let own = match value {
         [HERE, own @ ..] => Some(own),
         [TAIL, a, b] => entry
@@ -64,12 +65,18 @@ pub fn row_of_entry(out: &mut Vec<u8>, entry: &[u8], value: &[u8]) -> Result<()>
             .and_then(|at| entry.get(at..)),
         _ => None,
     };
-    let (Some(own), Some(table)) = (own, entry.get(..key::PREFIX - 4)) else {
-        return Err(ExecError::new(
-            SqlState::DataCorrupted,
-            "corrupt index entry",
-        ));
-    };
+    own.ok_or_else(corrupt)
+}
+
+#[cold]
+fn corrupt() -> ExecError {
+    ExecError::new(SqlState::DataCorrupted, "corrupt index entry")
+}
+
+/// Writes the key of the row that an index entry stands for over `out`.
+pub fn row_of_entry(out: &mut Vec<u8>, entry: &[u8], value: &[u8]) -> Result<()> {
+    let own = own_columns(entry, value)?;
+    let table = entry.get(..key::PREFIX - 4).ok_or_else(corrupt)?;
     out.clear();
     out.extend_from_slice(table);
     out.extend_from_slice(&0u32.to_be_bytes());

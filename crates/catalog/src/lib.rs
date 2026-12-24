@@ -1,7 +1,7 @@
 //! What a database's tables are and where their rows live.
 //!
 //! - [`key`]: the order-preserving encoding of rows and index entries, and [`entry`], which
-//!   builds a row's own keys with it.
+//!   builds a row's own keys with it; [`covered`] reads rows back from index entries alone.
 //! - [`Database`]: the catalog stored as ordinary rows under the database's prefix, read as a
 //!   [`Snapshot`] at a view and cached by version, and the definitions that change it.
 //! - [`Directory`]: the databases of a server, and the groups they are in.
@@ -9,6 +9,7 @@
 //! Design: decision OQ-57.
 
 mod build;
+pub mod covered;
 mod database;
 mod define;
 mod directory;

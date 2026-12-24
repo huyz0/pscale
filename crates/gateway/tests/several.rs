@@ -65,7 +65,11 @@ fn keys_of_an_index_give_all_their_rows_however_many() {
     };
     let every: Vec<usize> = (0..100).collect();
     let few: Vec<usize> = (0..100).filter(|c| rows(*c) < 4).collect();
-    for keys in [&every[..], &few, &[30], &[7, 8, 17], &[0, 4, 200]] {
+    let lists = [&every[..], &few, &[30], &[7, 8, 17], &[0, 4, 200]];
+    // Each row looked up, and answered by the index, which has all that is read.
+    let both = ["off", "on"].map(|on| lists.map(|keys| (on, keys)));
+    for (on, keys) in both.into_iter().flatten() {
+        c.query(&format!("set enable_indexonlyscan = {on}"));
         let want = of(keys);
         let list = keys
             .iter()

@@ -15,8 +15,9 @@ use crate::testgen::source::MemSource;
 use crate::types::array::{self, Dim};
 use crate::types::{Datum, Field, SqlType, TypeKind};
 
-/// What an index finds, said to be most of the table.
-struct Broad(Box<dyn RowCursor + Send>);
+/// What an index finds, said to be most of the table; whether it has the columns `id`, `a` and `b` that
+/// are read.
+struct Broad(Box<dyn RowCursor + Send>, [bool; 3]);
 
 impl RowCursor for Broad {
     fn next_row(&mut self) -> Result<Option<&[u8]>> {
@@ -25,6 +26,11 @@ impl RowCursor for Broad {
 
     fn is_broad(&mut self) -> Result<bool> {
         Ok(true)
+    }
+
+    fn covers(&mut self, table: &TableRef, index: &IndexRef, wanted: &[bool]) -> bool {
+        assert_eq!((table.columns.len(), index.id), (3, 9));
+        wanted.iter().zip(self.1).all(|(w, has)| has || !w)
     }
 
     fn turn(&mut self) -> Result<()> {
@@ -36,13 +42,15 @@ impl RowCursor for Broad {
 struct Source {
     source: MemSource,
     broad: bool,
+    /// Which columns the index has, it says.
+    has: [bool; 3],
     scans: AtomicUsize,
 }
 
 impl Source {
     fn found(&self, rows: Box<dyn RowCursor + Send>) -> Box<dyn RowCursor + Send> {
         match self.broad {
-            true => Box::new(Broad(rows)),
+            true => Box::new(Broad(rows, self.has)),
             false => rows,
         }
     }
@@ -113,9 +121,15 @@ fn int(v: i32) -> Expr {
 
 /// The rows of `plan`, sorted, and how many tables it read whole.
 fn read(plan: &PhysicalPlan, broad: bool, few: bool) -> (Vec<String>, usize) {
+    read_with(plan, broad, few, [false; 3])
+}
+
+/// The same with an index that has the columns `has`.
+fn read_with(plan: &PhysicalPlan, broad: bool, few: bool, has: [bool; 3]) -> (Vec<String>, usize) {
     let source = Source {
         source: numbers().0,
         broad,
+        has,
         scans: AtomicUsize::new(0),
     };
     let cx = Context {
@@ -284,4 +298,58 @@ fn a_join_by_key_reads_the_table_whole() {
         *only = true;
     }
     assert_eq!(read(&join(&few, &index_only), true, false).1, 0);
+}
+
+#[test]
+fn an_index_that_has_all_that_is_read_is_never_too_broad() {
+    let few = PhysicalPlan::Values {
+        schema: vec![Field::new("v", SqlType::INT4, true)],
+        rows: (1..3).map(|v| vec![int(v)]).collect(),
+    };
+    let join = |projection| PhysicalPlan::HashJoin {
+        left: Box::new(few.clone()),
+        right: Box::new(PhysicalPlan::Keyed {
+            input: Box::new(PhysicalPlan::SeqScan {
+                table: numbers().1,
+                projection,
+                filter: None,
+            }),
+            index: by_a_b(),
+            one: false,
+            only: false,
+        }),
+        kind: JoinKind::Inner,
+        keys: vec![(Expr::col(0), Expr::col(0))],
+        residual: None,
+    };
+    let filtered = |mut plan| {
+        if let PhysicalPlan::IndexScan { filter, .. } | PhysicalPlan::IndexProbe { filter, .. } =
+            &mut plan
+        {
+            *filter = Some(Expr::col(2).binary(BinaryOp::Gt, int(1)));
+        }
+        plan
+    };
+    let all = || range(None, None, false);
+    let one = || probe(vec![KeyPart::One(int(1))]);
+    let scans = |plan: &PhysicalPlan, has| {
+        let (rows, scans) = read_with(plan, true, false, has);
+        assert_eq!(rows, read(plan, false, false).0);
+        scans
+    };
+    let (id, id_b, id_a) = (
+        [true, false, false],
+        [true, false, true],
+        [true, true, false],
+    );
+    for plan in [all(), one()] {
+        assert_eq!(scans(&plan, id), 0);
+        assert_eq!(scans(&plan, [false, true, true]), 1);
+        // A filter reads its columns too.
+        let plan = filtered(plan);
+        assert_eq!(scans(&plan, id), 1);
+        assert_eq!(scans(&plan, id_b), 0);
+    }
+    assert_eq!(scans(&join(vec![1, 0]), id_a), 0);
+    assert_eq!(scans(&join(vec![1, 0, 2]), id_a), 1);
 }

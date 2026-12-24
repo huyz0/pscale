@@ -19,6 +19,7 @@
 
 mod array;
 mod bits;
+pub(crate) mod exact;
 mod jsonb;
 mod net;
 mod numeric;
@@ -173,7 +174,7 @@ fn float_bits(v: f64) -> u64 {
 }
 
 #[cold]
-fn corrupt() -> ExecError {
+pub(crate) fn corrupt() -> ExecError {
     ExecError::new(SqlState::DataCorrupted, "corrupt key")
 }
 

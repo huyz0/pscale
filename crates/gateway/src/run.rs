@@ -67,6 +67,8 @@ pub(crate) struct Statement {
     calls: Arc<Calls>,
     /// `max_parallel_workers_per_gather`.
     helpers: usize,
+    /// `enable_indexonlyscan`.
+    covered: bool,
     /// What its queries and the rows it keeps may take together.
     pub(crate) budget: MemoryBudget,
 }
@@ -95,6 +97,7 @@ impl Statement {
             places: self.places.clone(),
             budget: self.budget.clone(),
             rows: Arc::new(rows),
+            covered: self.covered,
         };
         Ok(Run::new(Arc::clone(query), settings, Arc::new(source))?)
     }
@@ -358,6 +361,7 @@ impl Session {
             now: self.block.now(),
             calls: Arc::clone(&self.calls),
             helpers: self.gucs.get().helpers,
+            covered: self.gucs.get().covered,
             budget: MemoryBudget::new(self.node.settings.query_memory),
         }
     }

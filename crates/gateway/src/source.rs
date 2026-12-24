@@ -24,6 +24,7 @@ mod broad;
 mod chunks;
 mod found;
 mod keys;
+mod only;
 mod several;
 pub(crate) mod sizes;
 
@@ -78,6 +79,8 @@ pub(crate) struct Reader {
     pub(crate) budget: MemoryBudget,
     /// What [`CHANGED_ROW`] or [`WRITTEN_ROWS`] stands for.
     pub(crate) rows: Arc<Written>,
+    /// Whether scans by an index that holds all they read look up no rows.
+    pub(crate) covered: bool,
 }
 
 impl Reader {
@@ -114,6 +117,12 @@ impl Reader {
             held,
             rest,
         ))
+    }
+
+    /// The rows that the entries of an index stand for.
+    fn indexed(&self, entries: Chunks) -> Cursor {
+        let rows = Indexed::new(entries, self.budget.reservation());
+        Box::new(rows.coverable(self.covered))
     }
 
     fn prefix(&self, table: &TableRef, index: u64) -> Vec<u8> {
@@ -168,7 +177,7 @@ impl TableSource for Reader {
         if index.id == 0 {
             return Ok(Box::new(Rows::of(chunks)));
         }
-        Ok(Box::new(Indexed::new(chunks, self.budget.reservation())))
+        Ok(self.indexed(chunks))
     }
 
     fn range(
@@ -184,7 +193,7 @@ impl TableSource for Reader {
         if index.id == 0 {
             return Ok(Box::new(Rows::of(chunks)));
         }
-        Ok(Box::new(Indexed::new(chunks, self.budget.reservation())))
+        Ok(self.indexed(chunks))
     }
 }
 

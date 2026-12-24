@@ -1,15 +1,18 @@
 //! Several keys to look up: in order, each once.
 
+use pscale_catalog::covered::Covered;
 use pscale_catalog::entry::row_of_entry;
 use pscale_catalog::key;
 use pscale_exec::memory::Reservation;
 use pscale_exec::ops::RowCursor;
+use pscale_exec::plan::{IndexRef, TableRef};
 use pscale_exec::types::Datum;
 use pscale_exec::{ExecError, Result, SqlState};
 
 use super::beside::Beside;
 use super::chunks::Chunks;
 use super::found::Found;
+use super::only::Only;
 use super::{Cursor, corrupt};
 
 /// Keys, or beginnings of keys, in order and each once.
@@ -137,6 +140,10 @@ pub(super) struct Indexed {
     found: Found,
     /// Those after them are scanned.
     pub(super) beside: Beside,
+    /// None of them is: the entries hold all that is read of the rows.
+    only: Only,
+    /// Whether that may be so.
+    coverable: bool,
 }
 
 /// Key `i` of those that end at `ends`.
@@ -163,7 +170,15 @@ impl Indexed {
             alone: 0,
             one: Vec::new(),
             found,
+            only: Only::default(),
+            coverable: true,
         }
+    }
+
+    /// Whether it may answer by its entries alone, which it does unless told so.
+    pub(super) fn coverable(mut self, coverable: bool) -> Self {
+        self.coverable = coverable;
+        self
     }
 
     /// Takes entries until it holds the keys of `most` rows, or `bytes` of them. False if there are no
@@ -240,6 +255,9 @@ pub(super) fn lost() -> ExecError {
 
 impl RowCursor for Indexed {
     fn next_row(&mut self) -> Result<Option<&[u8]>> {
+        if self.only.covers() {
+            return self.only.next(&mut self.entries);
+        }
         Ok(match self.step()? {
             Some(Next::Found(i)) => Some(self.found.row(i)),
             Some(Next::Beside(i)) => Some(self.beside.row(i)),
@@ -257,14 +275,24 @@ impl RowCursor for Indexed {
         self.finds_many()
     }
 
+    fn covers(&mut self, table: &TableRef, index: &IndexRef, wanted: &[bool]) -> bool {
+        if self.coverable {
+            self.only = Only::new(Covered::of(table, index, wanted));
+        }
+        self.only.covers()
+    }
+
     /// While rows are scanned: those looked up are few at a time.
     fn lends(&self) -> bool {
-        self.beside.lends()
+        self.only.covers() || self.beside.lends()
     }
 
     fn rows<'a>(&'a mut self, max: usize, rows: &mut Vec<&'a [u8]>) -> Result<()> {
         if max == 0 {
             return Ok(());
+        }
+        if self.only.covers() {
+            return self.only.lend(&mut self.entries, max, rows);
         }
         match self.step()? {
             Some(Next::Found(i)) => self.found.lend(i, max, rows),
@@ -294,7 +322,11 @@ impl RowCursor for Indexed {
         let parts = self.entries.split()?;
         Ok(parts
             .into_iter()
-            .map(|c| Box::new(Indexed::new(c, self.found.another())) as Cursor)
+            .map(|c| {
+                let mut part = Indexed::new(c, self.found.another());
+                part.only = self.only.another();
+                Box::new(part) as Cursor
+            })
             .collect())
     }
 }
