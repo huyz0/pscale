@@ -17,7 +17,7 @@ use pscale_sql::utility::SetValue;
 use pscale_sql::{SqlError, SqlState};
 use pscale_syscat::Directory;
 
-pub(crate) use derive::{Derived, level};
+pub(crate) use derive::{Derived, Look, level};
 use table::{Kind, REPORTED, SETTINGS, Setting};
 pub(crate) use value::boolean;
 

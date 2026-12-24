@@ -33,14 +33,15 @@ const PIECE: usize = 1 << 20;
 const ROW: Duration = Duration::from_nanos(200);
 const BYTES_PER_NANO: u64 = 8;
 
-/// Of the rows that the index has, one of this many is found at most: to read more by their keys costs
-/// more than to scan all.
-const SHARE: usize = 4;
+/// Of the rows that the index has, one of this many is found at most. To find a row and read it by its key
+/// takes as long as to scan about so many (3 and 0.1 us with 128 dimensions, 10 and 0.35 us with 960).
+const SHARE: usize = 32;
 
 /// The most rows that one search finds, as many as pgvector goes through by itself (`hnsw.max_scan_tuples`);
-/// and the most bytes of vectors that it reads of a segment to choose them. Nothing ends a search under
-/// way, so it is to be short.
+/// how many vectors a segment reads for each to choose them; and the most bytes of these. Nothing ends a
+/// search under way, so it is to be short.
 const MOST: usize = 20_000;
+const CHOICE: usize = 8;
 const MOST_BYTES: usize = 64 << 20;
 
 /// What a row that is found takes besides its key, and what a candidate does, about.
@@ -72,7 +73,7 @@ pub(super) fn nearest(
     let Some(target) = vectors.target(Vector::of(query)) else {
         return Ok(None);
     };
-    let Some(depth) = depth(rows, of.depth, usize::from(vectors.dims)) else {
+    let Some(depth) = depth(rows, of.look.depth, usize::from(vectors.dims)) else {
         return Ok(None);
     };
     // Before the search nobody knows how long the keys are, only how long they may be.
@@ -94,6 +95,7 @@ pub(super) fn nearest(
         vector: target,
         rows,
         depth,
+        clusters: of.look.clusters,
         share: SHARE,
     };
     let mut own = Own {
@@ -140,7 +142,7 @@ pub(super) fn nearest(
 /// if a session asks for `least`; none if that takes too long.
 fn depth(rows: usize, least: usize, dims: usize) -> Option<usize> {
     let depth = least.max(rows.saturating_mul(2));
-    let most = least.max(MOST_BYTES / (4 * dims));
+    let most = least.max(MOST_BYTES / (4 * dims * CHOICE));
     (rows <= MOST && depth <= most).then_some(depth)
 }
 
@@ -240,12 +242,12 @@ mod tests {
     #[test]
     fn a_search_is_short() {
         assert_eq!(depth(10, 40, 2), Some(40));
-        assert_eq!(depth(100, 40, 2), Some(200));
-        assert_eq!(depth(20_000, 40, 2), Some(40_000));
+        assert_eq!(depth(100, 40, 2), Some(100));
+        assert_eq!(depth(20_000, 40, 2), Some(20_000));
         assert_eq!(depth(20_001, 40, 2), None);
         // 64 MiB are 32,768 vectors of 2 KiB.
-        assert_eq!(depth(16_384, 40, 512), Some(32_768));
-        assert_eq!(depth(16_385, 40, 512), None);
+        assert_eq!(depth(4096, 40, 512), Some(4096));
+        assert_eq!(depth(4097, 40, 512), None);
         // What a session asks for it gets.
         assert_eq!(depth(10, 50_000, 512), Some(50_000));
         assert_eq!(depth(25_000, 50_000, 2), None);

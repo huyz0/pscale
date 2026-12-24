@@ -22,7 +22,7 @@ use pscale_wire::{Format, Output};
 use crate::ahead::{self, Ahead};
 use crate::dml;
 use crate::error::{Failure, Result, fail};
-use crate::guc::Derived;
+use crate::guc::{Derived, Look};
 use crate::pace::Pace;
 use crate::portal::Plan;
 use crate::rows::{Sender, fields};
@@ -70,8 +70,7 @@ pub(crate) struct Statement {
     /// `max_parallel_workers_per_gather`.
     helpers: usize,
     keeper: Option<Arc<Keeper>>,
-    /// `hnsw.ef_search`.
-    depth: usize,
+    look: Look,
     /// [`Settings::search_wait`](crate::Settings::search_wait).
     wait: Duration,
     /// `enable_indexonlyscan`.
@@ -105,7 +104,7 @@ impl Statement {
             budget: self.budget.clone(),
             rows: Arc::new(rows),
             keeper: self.keeper.clone(),
-            depth: self.depth,
+            look: self.look,
             wait: self.wait,
             covered: self.covered,
         };
@@ -372,7 +371,7 @@ impl Session {
             calls: Arc::clone(&self.calls),
             helpers: self.gucs.get().helpers,
             keeper: self.db.keeper.clone(),
-            depth: self.gucs.get().depth,
+            look: self.gucs.get().look,
             wait: self.node.settings.search_wait,
             covered: self.gucs.get().covered,
             budget: MemoryBudget::new(self.node.settings.query_memory),

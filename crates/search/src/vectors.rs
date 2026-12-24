@@ -3,8 +3,8 @@
 use lucene_codecs::field_infos::{FieldInfo, VectorEncoding, VectorSimilarityFunction};
 use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
 pub use lucene_mvcc::Change;
-use lucene_mvcc::{Document, Hit, Schema};
-use lucene_search::knn_search::KnnTarget;
+use lucene_mvcc::{Document, Schema};
+use lucene_search::knn_search::{KnnTarget, Probes};
 
 use crate::index::{IndexError, Refused, Result};
 use crate::{Definition, SearchIndex};
@@ -12,10 +12,10 @@ use crate::{Definition, SearchIndex};
 /// The field that the vectors are in.
 const FIELD: &str = "vector";
 /// How many vectors are together in one cluster, about: what a search reads and scores at once.
-const CLUSTER: u32 = 64;
-/// As many as this a search finds in the clusters that a segment was calibrated for.
-const CALIBRATED: usize = 32;
-/// For each row wanted, clusters are read that hold about so many.
+const CLUSTER: u32 = 256;
+/// As many as this a search looks at closely in the clusters that a segment was calibrated for.
+const CALIBRATED: usize = 40;
+/// For each row beyond, clusters are read that hold about so many, at the least.
 const SPARE: usize = 8;
 
 /// What makes one vector nearer than another.
@@ -72,6 +72,8 @@ pub struct Near {
     pub rows: usize,
     /// How many it is to look at closely, of each segment: `rows` at least.
     pub depth: usize,
+    /// How many clusters of each segment it reads at the least. It chooses more by itself, and with 0 or 1 how many.
+    pub clusters: usize,
     /// It is not to search if it would find more than one row of this many.
     pub share: usize,
 }
@@ -100,25 +102,21 @@ pub fn nearest(
             return Ok(Ok(None));
         }
         let target = KnnTarget::Float(near.vector.clone());
-        let find = |clusters| {
+        let find = |probes| {
             let depth = near.depth.max(near.rows);
-            seen.knn(FIELD, &target, near.rows, depth, clusters, None)
+            seen.knn_with(FIELD, &target, near.rows, depth, probes, None)
         };
-        // The clusters that a segment was calibrated for hold the nearest few. For more rows, some of
-        // which are farther away than others that these clusters have, also as many as hold several
-        // times the rows wanted: of the two the one that found the nearer rows read more. Where many
-        // rows were deleted lately, more again.
-        let mut hits = find(0)?;
-        for spare in [SPARE, 8 * SPARE] {
-            let enough = hits.len() == near.rows;
-            if enough && (near.rows <= CALIBRATED || spare > SPARE) {
-                break;
-            }
-            let more = find(spare + near.rows * spare / CLUSTER as usize)?;
-            let last = |hits: &[Hit]| hits.last().map_or(f32::NEG_INFINITY, |h| h.score);
-            if (more.len(), last(&more)) > (hits.len(), last(&hits)) {
-                hits = more;
-            }
+        // The clusters that a segment was calibrated for hold the nearest few. More rows, and those that lie
+        // behind many deleted ones, are looked for in ever more clusters until these bring next to none.
+        let few = near.depth.max(near.rows) <= CALIBRATED && near.clusters <= 1;
+        let mut hits = if few { find(Probes::Auto)? } else { Vec::new() };
+        if hits.len() < near.rows {
+            let hold = near.depth.max(near.rows).saturating_mul(SPARE) / CLUSTER as usize;
+            hits = find(Probes::Growing {
+                least: hold.max(near.clusters),
+                most: usize::MAX,
+                hits: near.depth.max(near.rows),
+            })?;
         }
         let found = hits.len() == near.rows;
         Ok(Ok(found.then(|| hits.into_iter().map(|h| h.key).collect())))

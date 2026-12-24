@@ -34,7 +34,8 @@ fn near(index: &SearchIndex, x: f32, rows: usize, share: usize) -> Option<Vec<u3
     let near = Near {
         vector: vec![x, 0.0],
         rows,
-        depth: 2 * rows,
+        depth: rows,
+        clusters: 0,
         share,
     };
     let found = nearest(index, 2, &near, || Ok(Vec::new())).unwrap()?;

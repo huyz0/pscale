@@ -20,6 +20,7 @@ use pscale_txn::View;
 use tokio::runtime::Handle;
 
 use crate::ahead::Ahead;
+use crate::guc::Look;
 use crate::search::Keeper;
 mod beside;
 mod broad;
@@ -84,8 +85,8 @@ pub(crate) struct Reader {
     pub(crate) rows: Arc<Written>,
     /// What has the database's search indexes, if anything does.
     pub(crate) keeper: Option<Arc<Keeper>>,
-    /// `hnsw.ef_search`.
-    pub(crate) depth: usize,
+    /// How closely a search index is looked at, at the least.
+    pub(crate) look: Look,
     /// How long it waits for a search index at least, even if a scan takes less.
     pub(crate) wait: Duration,
     /// Whether scans by an index that holds all they read look up no rows.
