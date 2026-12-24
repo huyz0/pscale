@@ -2,7 +2,7 @@
 
 use bytes::Bytes;
 
-use crate::block::{Block, Point, Search};
+use crate::block::{Block, Hint, Point};
 use crate::entry::Kind;
 use crate::error::{Error, Result};
 use crate::source::Sections;
@@ -70,22 +70,18 @@ pub(crate) fn newest(point: Option<Entry>, tomb: Option<u64>) -> Lookup {
 /// An entry's timestamp and value, `None` for a Delete.
 pub(crate) type Entry = (u64, Option<Bytes>);
 
-/// The entry a block holds for `(key, ts)`, which a `search` may have found the place of; its value
+/// The entry a block holds for `(key, ts)`, of whose place `hint` may tell; its value
 /// may hold the page.
 #[inline]
 pub(crate) fn entry_in<S: Sections>(
     page: S::Page,
-    search: Option<Search>,
+    hint: Hint,
     key: &[u8],
     ts: u64,
 ) -> Result<Option<Entry>> {
     let bytes = page.as_ref();
     let block = Block::open(bytes)?;
-    let found = match search {
-        Some(s) => block.find_from(s, key, ts)?,
-        None => block.find(key, ts)?,
-    };
-    let (ts, value) = match found {
+    let (ts, value) = match block.find_from(hint, key, ts)? {
         Point::At { ts, kind, value } => {
             // Where in the page the value, a part of it, lies.
             let from = value.as_ptr().addr() - bytes.as_ptr().addr();

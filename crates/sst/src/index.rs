@@ -253,6 +253,13 @@ pub fn fill(page: &mut [u8], stored: usize) -> Result<()> {
     Ok(())
 }
 
+/// Where the last search in a partition ended: so many fences have heads below that one.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Near {
+    head: u64,
+    at: usize,
+}
+
 /// A partition, borrowed: fences and handles are read in place.
 #[derive(Clone, Copy, Debug)]
 pub struct PartitionView<'a> {
@@ -383,6 +390,12 @@ impl<'a> PartitionView<'a> {
 
     /// The first entry whose fence is at or after `(key, ts)`.
     pub fn find(&self, key: &[u8], ts: u64) -> Result<Option<usize>> {
+        self.find_near(&mut Near::default(), key, ts)
+    }
+
+    /// The same for one of several keys, quicker if it lies soon after that of the last call with
+    /// `near`, which is for this partition alone.
+    pub(crate) fn find_near(&self, near: &mut Near, key: &[u8], ts: u64) -> Result<Option<usize>> {
         let p = self.prefix.len();
         match cmp_key(&key[..key.len().min(p)], self.prefix) {
             Ordering::Less => return Ok((self.n > 0).then_some(0)),
@@ -392,7 +405,8 @@ impl<'a> PartitionView<'a> {
         let (mut lo, mut hi) = (0, self.n);
         if let Some(heads) = &self.heads {
             let want = head(key, p, HEAD);
-            lo = heads.below(want);
+            lo = heads.below_from(if near.head <= want { near.at } else { 0 }, want);
+            (near.head, near.at) = (want, lo);
             // Fences with the key's head: versions of a key, or keys told apart further on.
             hi = match want.checked_add(1) {
                 _ if heads.get(lo) != Some(want) => lo,

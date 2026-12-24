@@ -20,6 +20,10 @@ pub struct Counted {
     pub bytes: f64,
 }
 
+/// How many of the blocks that a range has in a partition are looked at, or up to twice as many: those
+/// of one table are much alike, and a query asks before it reads anything.
+const LOOKED_AT: usize = 16;
+
 /// The blocks that a range meets of the index partitions it begins and ends in.
 #[derive(Default)]
 struct Met {
@@ -38,23 +42,33 @@ impl Met {
         self.all += view.len();
         self.partitions += 1;
         let first = view.find(&range.start, u64::MAX)?.unwrap_or(view.len());
-        for i in first..view.len() {
+        let end = range.end.as_deref();
+        // The block that the range ends in.
+        let ends = end.map_or(Ok(None), |end| view.find(end, u64::MAX))?;
+        let to = ends.map_or(view.len(), |i| i + 1);
+        let each = (to.saturating_sub(first) / LOOKED_AT).max(1);
+        let mut i = first;
+        while i < to {
             let block = view.block(i, row.data_start, row.data_end)?;
-            let end = range.end.as_deref();
-            let ends = end.is_some_and(|end| block.last_key >= end);
+            let edges = [i == first, ends == Some(i)];
+            // It stands for those up to the next one looked at.
+            let next = match edges {
+                [false, false] => (i + each).min(to - usize::from(ends.is_some())),
+                _ => i + 1,
+            };
+            let blocks = (next - i) as f64;
             // The first block of a partition may begin before the range too, which its fence does
             // not tell: a block more or less.
-            let part = [i == first, ends].iter().filter(|edge| **edge).count();
+            let part = edges.iter().filter(|edge| **edge).count();
             let part = 0.5f64.powi(part as i32);
-            let (entries, bytes) = (f64::from(block.entries), f64::from(block.handle.len));
+            let entries = blocks * f64::from(block.entries);
+            let bytes = blocks * f64::from(block.handle.len);
             self.whole.entries += entries;
             self.whole.bytes += bytes;
             self.inside.entries += part * entries;
             self.inside.bytes += part * bytes;
-            self.blocks += 1;
-            if ends {
-                break;
-            }
+            self.blocks += next - i;
+            i = next;
         }
         Ok(())
     }

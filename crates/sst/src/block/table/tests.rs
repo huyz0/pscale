@@ -139,7 +139,11 @@ fn same(bytes: &[u8], key: &[u8], ts: u64) -> bool {
     };
     let (a, b) = (with.find(key, ts).unwrap(), without.find(key, ts).unwrap());
     assert_eq!(a, b, "{key:?} at {ts}");
-    let told = with.table.unwrap().find(with.entries, key, ts).unwrap();
+    let told = with
+        .table
+        .unwrap()
+        .find(with.entries, None, key, ts)
+        .unwrap();
     told.is_some()
 }
 

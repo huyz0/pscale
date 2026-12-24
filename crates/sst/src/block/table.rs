@@ -227,18 +227,22 @@ impl<'a> Table<'a> {
         Ok((rest, Some(table)))
     }
 
-    /// Where the first entry with `key`'s head begins, for a key with the block's prefix.
+    /// The number of the first entry whose head is not below `key`'s, for a key with the block's prefix.
     #[inline]
-    pub(super) fn position(&self, key: &[u8]) -> Option<usize> {
-        let first = self.heads.below(head(key, self.prefix.len(), self.width));
-        let at = self.positions.get(first)?;
-        Some(usize::from(u16::from_le_bytes(*at)))
+    pub(super) fn first(&self, key: &[u8]) -> usize {
+        self.heads.below(head(key, self.prefix.len(), self.width))
     }
 
     /// The newest entry of `key` at or below `ts` in the block whose entries are `entries`; none
-    /// if the table does not tell.
+    /// if the table does not tell. `first` is what [`Table::first`] says of the key, if that was asked.
     #[inline]
-    pub(super) fn find(&self, entries: &'a [u8], key: &[u8], ts: u64) -> Result<Option<Point<'a>>> {
+    pub(super) fn find(
+        &self,
+        entries: &'a [u8],
+        first: Option<usize>,
+        key: &[u8],
+        ts: u64,
+    ) -> Result<Option<Point<'a>>> {
         let p = self.prefix.len();
         match cmp_key(&key[..key.len().min(p)], self.prefix) {
             Ordering::Less => return Ok(Some(Point::Absent)),
@@ -246,7 +250,7 @@ impl<'a> Table<'a> {
             Ordering::Equal => {}
         }
         let (want, told) = (head(key, p, self.width), p + self.width);
-        let first = self.heads.below(want);
+        let first = first.unwrap_or_else(|| self.heads.below(want));
         // Whether the entry before is of `key`: then one that adds nothing to it is as well.
         let mut same = false;
         for i in first..first + STEPS {

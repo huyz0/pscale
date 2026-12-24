@@ -1,5 +1,6 @@
 //! Reads over a bucket's files, warm: a point read of a compacted table and of one with L0
-//! files on top, an absent key, and a scan per row alone and under a memory overlay (AC-139).
+//! files on top, an absent key, and a scan per row alone and under a memory overlay (AC-139); and 64
+//! rows known to be there, in files that lie apart and in files that lie over one another (AC-311).
 //! Reports time (criterion) and allocations per operation.
 
 use std::alloc::System;
@@ -52,6 +53,21 @@ fn view(l0: u64) -> (World, Arc<View>) {
         w.keys.clone(),
     ));
     (w, v)
+}
+
+/// Four files, each with the rows that came after those of the one before.
+fn apart() -> (World, Arc<View>) {
+    let mut w = World::new(32 * 1024);
+    let all = rows(0, 1, 1);
+    for (i, some) in all.chunks(all.len() / 4).enumerate() {
+        w.file(u8::from(i == 0), some, &KeyRange::all());
+    }
+    let v = View::new(
+        Arc::new(w.manifest.clone()),
+        &w.roomy_cache(),
+        w.keys.clone(),
+    );
+    (w, Arc::new(v))
 }
 
 /// Fails the bench when an operation allocates more than `most` times: 4 for a point read (its
@@ -146,6 +162,21 @@ fn bench(c: &mut Criterion) {
         g.bench_function(format!("scan_{l0}_l0_under_memory_per_row"), |b| {
             b.iter(|| black_box(scan_merged(&w, &v, &parts)))
         });
+    }
+    g.throughput(Throughput::Elements(64));
+    for (name, (w, v)) in [("apart", apart()), ("over", view(3))] {
+        // The rows of a join's key: every 40th.
+        let mut i = 0;
+        let mut look = || {
+            i = (i + 7_919) % (KEYS - 64 * 40);
+            let keys: Vec<_> = (0..64).map(|n| key(1, 1, (i + n * 40) * 2)).collect();
+            let keys: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+            let got = block_on(&w.time, v.get_many(&keys, ts(99), true)).unwrap();
+            assert!(got.iter().all(Option::is_some));
+            black_box(got);
+        };
+        (0..2_000).for_each(|_| look());
+        g.bench_function(format!("get_64_known_{name}"), |b| b.iter(&mut look));
     }
     g.finish();
 }

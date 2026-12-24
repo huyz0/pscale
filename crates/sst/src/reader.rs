@@ -3,7 +3,7 @@
 //! metadata region, then the block) and three for a large one (filter, index partition, block).
 //! Every section comes through [`Sections`], decoded once per miss.
 
-use crate::block::prefetch_table;
+use crate::block::{Hint, prefetch_table};
 use crate::bound::db_of;
 use crate::crypt::{Keyring, SectionKind};
 use crate::decode::{database_decoder, raw, region_decoder, section_decoder};
@@ -251,7 +251,7 @@ impl<'m> Sst<'m> {
             .page(src, row, handle, SectionKind::Block, MAX_BLOCK)
             .await?;
         prefetch_table(page.as_ref());
-        entry_in::<S>(page, None, key, ts)
+        entry_in::<S>(page, Hint::None, key, ts)
     }
 
     /// Bytes of data this file holds of `range`'s database.

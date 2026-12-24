@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -3121,6 +3121,11 @@ session run, and how do a database's tables come to lie in several groups?
   connections. A node of n nodes and l lanes has 2(n - 1)(2 + l) connections to others: its limit of open files must allow for
   them beside its clients. Not taken: sending `splice`d bytes, since TLS is on one
   side only; one connection for each client, as PgBouncer has, which costs a handshake and memory for each.
+- **What is left of the hop is the kernel's** (measured again for OQ-83, provisional: three nodes and the clients on 4 shared cores). A key lookup through another node costs 58 µs of CPU with one client and 38 with eight, one at its own node 22 and 11.
+  The node that passes on reads, writes and waits once for each side, and the node that answers once: 9 system calls for a lookup with one client and fewer with more, no thread woken by another. 79% of the first node's time and 61% of the second's
+  is in the kernel, most of it waking the thread that a packet is for. Two or four lanes instead of the one that four cores get gave no more lookups with 1 to 16 clients: 31,500 a second instead of 34,900 with four, and between 57,000 and 69,000 with
+  sixteen, whichever it was. With 32 clients two lanes may give a little more (75,000 to 87,000 instead of 71,000 to 76,000). Not tried: a thread that polls its sockets before it sleeps. It would save a wake only where answers come sooner than it gives up, and takes a core from sessions meanwhile. So a client that must be without the
+  hop goes to the node itself, with `pscale.direct`; else only reads at a follower in its own node (OQ-22) take it away.
 - **A request is sent once.** If its connection breaks, its transaction fails: `40001` before `COMMIT`,
   `08007` during it. The other side drops a part when its connection ends or when nobody names it for
   `participant_timeout`.
@@ -3939,13 +3944,20 @@ a wait for memory, and none of the waits can overlap those of another key. What 
 - **Rows known to be there need no filter** in the oldest files: if no newer file has the key, they do. An index entry has a row, so index scans
   and joins by an index say so. While a newer file has yet to be read from the object store, the filter is asked as ever: without it, rows
   that are only in the newer file would each read a block of the oldest for nothing. Lookups on another node do not say so yet. If it is wrong, the read costs more and the answer is the same.
-- **No switch.** Every query through the server costs the same or less.
+- **One look a file tells which keys it cannot have** (revised, M3.119). Most files of a table that grew lie apart, so for 12 or more known keys that rise, the first entry at or after the first key is
+  looked up in each file at hand: the keys below it lie in a gap. That costs about one lookup a file and saves a filter a key. A row that only one file may have needs no filter there, be it the oldest or not.
+  Files that lie over one another have no such gaps, and looks at them cost 12%: after one that tells of fewer than 12 keys a file is passed over for 1, 3, 7, 15 and then 31 runs, and that cost is gone.
+- **No switch.** Every query through the server costs the same or less. The three steps of a lookup make one point read of a single file 3% slower in the microbenchmark (814 to 837 ns): 23 ns, beside the tens of µs of a query.
 
 **Left out.** Whole keys inside the nodes: tried earlier for the write path, scans took 6% longer. A skip list or a radix tree: either waits for
-memory at each step, and our keys share long starts. Remembering the last index partition across keys: gained nothing.
+memory at each step, and our keys share long starts. Remembering the last index partition across keys: gained nothing. (As one of several steps for sorted keys it is in use since M3.119.)
 
-**Reopen if:** joins that match 1 in 1,000 rows, with rows in files, must cost less than 1.5 times Postgres's CPU time (each row is a search in
-a page now), or `Memtable::apply_sorted` takes more than a tenth of an update's CPU time in a profile (new versions of hot rows cost up to 33 ns a
+**Evidence** for files that lie apart `[code]`, provisional: [VERIFIED.md](milestones/M3/apart/VERIFIED.md). 64 rows in four files take 18 µs instead of 33. Ten neighbouring keys of 500 rows each take 1.07 to 1.14 times Postgres's CPU
+time instead of 1.4 to 1.8, of 50 rows 1.3 to 1.5 instead of 1.6 to 1.9. With ten keys that are not neighbours, 0.6 and 1.1. The difference is Postgres's plan: for neighbours it merges with the index, whose
+entries lie side by side, and our lookups cost the same for either. The profile of ours is flat: finding pages in the cache is the most, with 12%.
+
+**Reopen if:** joins by neighbouring keys of 50 rows each must cost less than 1.3 times Postgres's CPU time with rows in files (then a page found
+in the cache should serve several keys without a count of its readers, or the join should merge), or `Memtable::apply_sorted` takes more than a tenth of an update's CPU time in a profile (new versions of hot rows cost up to 33 ns a
 row more in the tree).
 
 ### OQ-81: when an index answers a query alone
@@ -4036,7 +4048,7 @@ wait. What of that does a small one pay, and who decides which way a statement g
 **Evidence** `[code]`, provisional: 4 shared cores for all servers and clients, [VERIFIED.md](milestones/M4/whole/VERIFIED.md).
 - Against Postgres with two standbys, before and after, with 4, 8 and 16 clients: `select_pk` 0.33, 0.54, 0.74 and 0.96, 0.92, 1.39 of its rate; `update_pk` 0.81, 0.75, 0.82 and 1.20, 1.29, 1.24.
 - 4 clients that update one database, with threads of their own only in the second: 38 writes to sockets a commit before, 2.6 after.
-- With each client at any of three nodes, so that most are passed on, key lookups of 4 clients have 0.21 of Postgres's rate and with 12 clients 0.60, one-row updates 0.85 and 0.79. That compares two hops with one on the same cores;
+- With each client at any of three nodes, so that most are passed on, key lookups of 4 clients have 0.21 of Postgres's rate and with 12 clients 0.60, one-row updates 0.85 and 0.79. What that hop costs, and why more lanes do not help, is in OQ-69. That compares two hops with one on the same cores;
   against Postgres behind PgBouncer they are about even (OQ-69, AC-41).
 - With six databases in twelve groups, the client at the leader, writes of 12 clients miss Postgres's rate, by 0.95: three leaders flush three logs, on the same cores.
 - `skip_bcast_commit` in TiKV's raft-rs leaves out the same message, for the same reason `[mem]`.

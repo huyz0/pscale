@@ -100,6 +100,26 @@ impl<'a> Heads<'a> {
         }
     }
 
+    /// The same if the first `from` are known to be: quick if few more are.
+    #[inline]
+    pub(crate) fn below_from(&self, mut from: usize, head: u64) -> usize {
+        if from == 0 {
+            return self.below(head);
+        }
+        let mut step = 1;
+        while self.get(from + step - 1).is_some_and(|h| h < head) {
+            from += step;
+            step *= 2;
+        }
+        // The first of these is not below, or there is none, `step` further on at most.
+        let to = self.bytes.len().min((from + step - 1) * self.width);
+        let some = Heads {
+            bytes: &self.bytes[from * self.width..to],
+            ..*self
+        };
+        from + some.below(head)
+    }
+
     /// Head `i`, if there are as many.
     #[inline]
     pub(crate) fn get(&self, i: usize) -> Option<u64> {
@@ -182,6 +202,9 @@ mod tests {
                     for h in [at.saturating_sub(1), at, at.saturating_add(1).min(top)] {
                         let want = all.iter().filter(|&&x| x < h).count();
                         assert_eq!(heads.below(h), want, "{h} of {n}, {width} wide");
+                        for from in [0, want / 2, want.saturating_sub(1), want] {
+                            assert_eq!(heads.below_from(from, h), want, "{h} from {from}");
+                        }
                     }
                 }
                 assert!((0..n).all(|i| heads.get(i) == Some(all[i])));

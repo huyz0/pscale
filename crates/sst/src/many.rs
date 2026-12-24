@@ -2,13 +2,13 @@
 //! the next, so that what one key waits for, a line of memory or a block, is on its way while
 //! others are looked at, and the blocks not at hand are read in one round.
 
-use crate::block::{Block, Search, prefetch_table};
+use crate::block::{Block, Hint, Search, prefetch_table};
 use crate::bound::db_of;
 use crate::crypt::SectionKind;
 use crate::decode::section_decoder;
 use crate::entry::cmp_key;
 use crate::error::{Error, Result};
-use crate::index::{Handle, PartitionView};
+use crate::index::{Handle, Near, PartitionView};
 use crate::lookup::{Lookup, entry_in, newest};
 use crate::meta::DbRow;
 use crate::reader::{MAX_BLOCK, MAX_PARTITION, Sst};
@@ -21,7 +21,11 @@ use futures_util::future::FutureExt;
 /// once is of no use.
 const AHEAD: usize = 8;
 
+mod gap;
 mod likely;
+mod partition;
+
+use partition::Partition;
 
 /// A key that a step still has to do with.
 pub(crate) struct Want {
@@ -169,16 +173,16 @@ impl Sst<'_> {
     /// as have their blocks in `room` bytes, and of one at least. What the blocks take is taken from
     /// `room`. It asks for no more than those reads would one by one, in as many rounds as one of
     /// them takes; sorted keys share the most work. It holds the pages of the blocks the keys lie in
-    /// until it ends, and those with a row until the caller drops it. If the keys are `known` to
-    /// have entries here, no filter is asked: the answers are the same, but one for a key without any
-    /// may take a read more.
+    /// until it ends, and those with a row until the caller drops it. For a key `known` to have
+    /// an entry here, by its number, no filter is asked: the answer is the same, but one for a key
+    /// without any may take a read more. None is known if `known` is empty.
     pub async fn get_many<S: Sections>(
         &self,
         src: &S,
         keys: &[&[u8]],
         ts: u64,
         room: &mut usize,
-        known: bool,
+        known: &[bool],
     ) -> Result<Vec<Lookup>> {
         let found = self.look(src, keys, ts, room, known, Missing::Read);
         let found = found.await?;
@@ -195,7 +199,7 @@ impl Sst<'_> {
         keys: &[&[u8]],
         ts: u64,
         room: &mut usize,
-        known: bool,
+        known: &[bool],
     ) -> Result<Vec<Option<Lookup>>> {
         let look = self.look(src, keys, ts, room, known, Missing::Leave);
         look.now_or_never()
@@ -208,7 +212,7 @@ impl Sst<'_> {
         keys: &[&[u8]],
         ts: u64,
         room: &mut usize,
-        known: bool,
+        known: &[bool],
         missing: Missing,
     ) -> Result<Vec<Option<Lookup>>> {
         let mut found: Vec<_> = keys.iter().map(|_| Some(Lookup::Absent)).collect();
@@ -240,13 +244,8 @@ impl Sst<'_> {
         // Those not at hand, for `Missing::Leave`.
         let mut cold = Vec::new();
         let within = Within { row, sec, region };
-        let (held, mut end) = if known {
-            let held = (0..keys.len()).filter(|i| self.clip.contains(keys[*i]));
-            (held.map(|i| i as u32).collect(), keys.len())
-        } else {
-            let asked = self.likely(src, &within, (keys, ts), *room, missing, &mut cold);
-            asked.await?
-        };
+        let asked = self.likely(src, &within, (keys, ts), known, *room, missing, &mut cold);
+        let (held, mut end) = asked.await?;
 
         let sought = Sought {
             keys,
@@ -265,25 +264,43 @@ impl Sst<'_> {
         *room = blocks.room;
 
         let searches = search_all(&blocks.pages, &wants, (keys, ts), |b| b.search())?;
+        let mut hints: Vec<Hint> = (searches.into_iter())
+            .map(|s| s.map_or(Hint::None, Hint::Search))
+            .collect();
+        // Each key's block is asked for its table, then that for the entry's place, then for the entry.
         let ask_table = |pages: &[Option<S::Page>], i: usize| {
             let page = wants.get(i).and_then(|w| pages[w.part as usize].as_ref());
             page.iter().for_each(|p| prefetch_table(p.as_ref()));
         };
-        let ask = |pages: &[Option<S::Page>], i: usize| {
+        let ask_place = |pages: &[Option<S::Page>], hints: &mut [Hint], i: usize| {
             if let Some(w) = wants.get(i)
+                && let Hint::None = hints[i]
                 && let Some(page) = &pages[w.part as usize]
                 && let Ok(b) = Block::open(page.as_ref())
             {
-                b.prefetch_entry(keys[w.key as usize]);
+                hints[i] = b
+                    .first(keys[w.key as usize])
+                    .map_or(Hint::None, Hint::First);
+            }
+        };
+        let ask_entry = |pages: &[Option<S::Page>], hints: &[Hint], i: usize| {
+            if let Some(w) = wants.get(i)
+                && let Hint::First(first) = hints[i]
+                && let Some(page) = &pages[w.part as usize]
+                && let Ok(b) = Block::open(page.as_ref())
+            {
+                b.prefetch_entry(first);
             }
         };
         let mut uses = vec![0u32; blocks.handles.len()];
         wants.iter().for_each(|w| uses[w.part as usize] += 1);
-        (0..2 * AHEAD).for_each(|i| ask_table(&blocks.pages, i));
-        (0..AHEAD).for_each(|i| ask(&blocks.pages, i));
+        (0..3 * AHEAD).for_each(|i| ask_table(&blocks.pages, i));
+        (0..2 * AHEAD).for_each(|i| ask_place(&blocks.pages, &mut hints, i));
+        (0..AHEAD).for_each(|i| ask_entry(&blocks.pages, &hints, i));
         for (i, w) in wants.iter().enumerate() {
-            ask_table(&blocks.pages, i + 2 * AHEAD);
-            ask(&blocks.pages, i + AHEAD);
+            ask_table(&blocks.pages, i + 3 * AHEAD);
+            ask_place(&blocks.pages, &mut hints, i + 2 * AHEAD);
+            ask_entry(&blocks.pages, &hints, i + AHEAD);
             let (part, at) = (w.part as usize, &mut blocks.pages[w.part as usize]);
             uses[part] -= 1;
             // The last key of a block takes the page: no second count of its readers.
@@ -294,7 +311,7 @@ impl Sst<'_> {
             };
             let page = page.ok_or(Error::Corrupt("no page"))?;
             let key = w.key as usize;
-            let point = entry_in::<S>(page, searches[i], keys[key], ts)?;
+            let point = entry_in::<S>(page, hints[i], keys[key], ts)?;
             let tomb = found[key].as_ref().and_then(Lookup::rank);
             found[key] = Some(newest(point, tomb.map(|(t, _)| t)));
         }
@@ -318,8 +335,9 @@ impl Sst<'_> {
         let (mut cold, mut stopped) = (Vec::new(), None);
         let mut parts = Parts::new(4, room);
         let mut wants = Vec::with_capacity(held.len());
+        let mut near = Partition::default();
         'keys: for &key in held {
-            let Some(first) = sec.find_index(keys[key as usize], ts)? else {
+            let Some(first) = near.find(&sec, keys[key as usize], ts)? else {
                 continue;
             };
             let end = ends.get(key as usize).copied();
@@ -352,12 +370,16 @@ impl Sst<'_> {
         let mut blocks = Parts::new(wants.len(), room);
         let mut sought = Vec::with_capacity(wants.len());
         let mut cut = u32::MAX;
+        let mut near = (u32::MAX, Near::default());
         'keys: for w in &wants {
             if w.key == cut {
                 continue;
             }
             let view = &views[w.part as usize];
-            let Some(first) = view.find(keys[w.key as usize], ts)? else {
+            if near.0 != w.part {
+                near = (w.part, Near::default());
+            }
+            let Some(first) = view.find_near(&mut near.1, keys[w.key as usize], ts)? else {
                 return Err(Error::Corrupt("index partition and section disagree"));
             };
             let end = ends.get(w.key as usize).copied();
