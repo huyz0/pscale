@@ -177,6 +177,9 @@ impl CommitLog for TxlogLog {
         self.nodes[l].close_windows(&mut self.hosts[l]);
         let index = self.hosts[l].proposed.take().expect("proposed");
         self.exchange();
+        // The followers hear at the next tick what is committed.
+        self.nodes[l].tick(&mut self.hosts[l]);
+        self.exchange();
         for n in &self.nodes {
             assert!(n.applied(G).unwrap() >= index, "applied everywhere");
         }

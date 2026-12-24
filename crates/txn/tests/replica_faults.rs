@@ -163,6 +163,8 @@ fn a_follower_whose_key_is_revoked_parks_the_database_and_the_group_goes_on() {
         t.reps[l].parked().is_empty(),
         "the leader applied its plaintext"
     );
+    // The follower hears of the commit with the leader's next tick.
+    t.tick(&[l]);
     assert_eq!(t.reps[f].parked(), &BTreeSet::from([DB]));
     assert!(t.reps[f].memory().latest(&key(0)).is_none(), "skipped");
     assert_eq!(t.hosts[f].parked.len(), 1, "forwarded to the runtime");

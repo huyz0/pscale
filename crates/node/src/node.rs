@@ -14,9 +14,8 @@ use pscale_relay::{MAX_NODES, Relay};
 use pscale_rpc::{Network, Tls};
 use pscale_store::{Cluster, GroupSettings, Keys, Store, blocking};
 use pscale_txlog::{ConfigClient, GroupId};
-use pscale_wire::{Server, watched};
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::net::{TcpListener, TcpStream};
+use pscale_wire::{Seats, Server};
+use tokio::net::TcpListener;
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::task::JoinSet;
 
@@ -31,6 +30,8 @@ use crate::{Config, Error, Membership};
 
 /// Busy sessions that have a thread of their own, for each core.
 const OWN_FOR_EACH_CORE: usize = 2;
+/// As many times more where the clients are on this machine, whose cores they share.
+const OWN_FOR_NEAR: usize = 8;
 /// And in all.
 pub(crate) const MOST_OWN: usize = 512;
 
@@ -51,10 +52,12 @@ fn lanes_of(cores: usize, peers: usize) -> usize {
     (cores / CORES_A_LANE).clamp(1, most)
 }
 
-/// A client's connection, for the runtime this is called on.
-fn renewed(from: OwnedReadHalf, to: OwnedWriteHalf) -> io::Result<(OwnedReadHalf, OwnedWriteHalf)> {
-    let whole = from.reunite(to).map_err(io::Error::other)?;
-    Ok(TcpStream::from_std(whole.into_std()?)?.into_split())
+/// The threads that busy sessions of clients of this node have of their own.
+fn seats(own: Option<usize>, pool: &Pool) -> Arc<Seats> {
+    let most = own.unwrap_or(OWN_FOR_EACH_CORE * pool.cores());
+    let near = most.saturating_mul(OWN_FOR_NEAR).min(MOST_OWN);
+    let seats = Seats::new(most.min(MOST_OWN), pscale_sql::STACK_BYTES);
+    Arc::new(seats.with_near(near))
 }
 
 /// Says each time that this node comes to serve the databases of group `id`, `store`. If that is the
@@ -98,6 +101,8 @@ pub struct Node {
     state: Arc<State>,
     /// The threads that help long queries, and who else has a core.
     pool: Arc<Pool>,
+    /// The threads that busy sessions have of their own.
+    seats: Arc<Seats>,
     /// The groups it has a voter of.
     groups: BTreeMap<GroupId, Store>,
     _network: Option<Arc<Network>>,
@@ -121,6 +126,7 @@ impl Node {
             threads: Vec::new(),
             state: Arc::default(),
             pool: Arc::clone(&pool),
+            seats: seats(config.own_threads, &pool),
             groups: BTreeMap::new(),
             _network: None,
             _tasks: JoinSet::new(),
@@ -162,11 +168,8 @@ impl Node {
         }
         let made = gateway.databases().ensure_here(&config.database).await;
         made.map_err(Error::Catalog)?;
-        let own = config.own_threads;
-        let own = own.unwrap_or(OWN_FOR_EACH_CORE * self.pool.cores());
-        let own = own.min(MOST_OWN);
         let server = Server::new(gateway).with_watch(watch(&self.pool));
-        let server = server.with_own_threads(own, pscale_sql::STACK_BYTES);
+        let server = server.with_own_threads(Arc::clone(&self.seats));
         tokio::spawn(server.run(listener));
         Ok(())
     }
@@ -290,14 +293,12 @@ impl Node {
         for id in others {
             self._tasks.spawn(Arc::clone(&guide).keep_up(id));
         }
-        tokio::spawn(pscale_wire::listen(listener, move |stream| {
-            let clients = Arc::clone(&clients);
-            async move {
-                stream.set_nodelay(true)?;
-                let (from, to) = stream.into_split();
-                watched(&*clients.watch, clients.relay.serve(from, to, renewed)).await
-            }
-        }));
+        let (seats, watch) = (Arc::clone(&self.seats), Arc::clone(&clients.watch));
+        let serve = move |line| {
+            let relay = Arc::clone(&clients.relay);
+            async move { relay.serve(line).await }
+        };
+        tokio::spawn(pscale_wire::listen(listener, seats, watch, serve));
         Ok(())
     }
 
@@ -327,6 +328,11 @@ impl Node {
     /// Threads that run sessions now, whichever node their clients reached.
     pub fn at_work(&self) -> usize {
         self.pool.sessions()
+    }
+
+    /// Its clients whose sessions have a thread of their own now.
+    pub fn own_threads(&self) -> usize {
+        self.seats.taken()
     }
 
     /// Where it listens for clients.

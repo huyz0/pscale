@@ -119,6 +119,7 @@ fn adoption_refusals_and_repeated_installs() {
     let l = c.elect();
     c.raft_mut(l).propose(Bytes::from_static(b"a")).unwrap();
     c.quiesce();
+    c.tick_all(1);
     let s = (1..=3).find(|&n| n != l).unwrap();
     // Not promised: adopt, adopt-from and install are ignored.
     c.raft_mut(s).step(msg(

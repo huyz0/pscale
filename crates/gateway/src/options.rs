@@ -2,8 +2,10 @@
 //! line would have them (`pg_split_opts`, `process_postgres_switches`).
 
 use pscale_wire::PgError;
+use pscale_wire::startup::Startup;
 
 use crate::error::{Result, fail};
+use crate::guc::boolean;
 
 /// The settings that `options` gives.
 pub(crate) fn split_options(options: &str) -> Result<Vec<(String, String)>> {
@@ -27,6 +29,27 @@ pub(crate) fn split_options(options: &str) -> Result<Vec<(String, String)>> {
         out.push((name.replace('-', "_"), value.to_string()));
     }
     Ok(out)
+}
+
+/// Whether a client asked with `pscale.direct`, as a parameter or among its options, to be served by
+/// the node that it is connected to or by none.
+pub fn wants_direct(startup: &Startup) -> bool {
+    let mut wants = false;
+    let mut note = |name: &str, value: &str| {
+        if name.eq_ignore_ascii_case("pscale.direct") {
+            wants = boolean(value) == Some(true);
+        }
+    };
+    for (name, value) in &startup.params {
+        if name == "options" {
+            // Those that are wrong are refused when the session begins.
+            let all = split_options(value).unwrap_or_default();
+            all.iter().for_each(|(name, value)| note(name, value));
+        } else {
+            note(name, value);
+        }
+    }
+    wants
 }
 
 /// Words between spaces; a backslash keeps the character after it.
@@ -59,5 +82,27 @@ mod tests {
         assert!(split_options("  ").unwrap().is_empty());
         assert!(split_options("-c").is_err() && split_options("-c a").is_err());
         assert!(split_options("-x").is_err());
+    }
+
+    #[test]
+    fn a_client_asks_to_be_served_here_or_nowhere() {
+        let wants = |params: &[(&str, &str)]| {
+            let params = params.iter().map(|(n, v)| (n.to_string(), v.to_string()));
+            wants_direct(&Startup {
+                params: params.collect(),
+                ..Startup::default()
+            })
+        };
+        assert!(!wants(&[]) && !wants(&[("search_path", "on")]));
+        assert!(wants(&[("pscale.direct", "on")]) && wants(&[("PSCALE.Direct", "1")]));
+        assert!(wants(&[("options", "-c a=1 --pscale.direct=true")]));
+        assert!(!wants(&[("options", "-c pscale.direct=off")]));
+        // The last one counts, as for any setting; what is wrong is not for this to say.
+        assert!(!wants(&[(
+            "options",
+            "-c pscale.direct=on -c pscale.direct=no"
+        )]));
+        assert!(!wants(&[("options", "-c pscale.direct=on -x")]));
+        assert!(!wants(&[("pscale.direct", "maybe")]));
     }
 }

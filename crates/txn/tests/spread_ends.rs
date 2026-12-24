@@ -94,9 +94,9 @@ fn a_commit_that_nobody_waits_for_says_nothing() {
         assert_eq!(s.commit(0, &parts), Ok(true));
         s.until(|s| {
             assert_eq!(s.rep(1).shows(), None);
-            s.newest(1, 1).is_some()
+            s.newest_led(1, 1).is_some()
         });
-        let ts = s.newest(1, 1).map(|(ts, _)| ts);
+        let ts = s.newest_led(1, 1).map(|(ts, _)| ts);
         assert_eq!(s.rep(1).shows(), None);
         let e = s.rep(1).engine().unwrap();
         let id = e.begin(BeginOptions::new(RC));
@@ -109,6 +109,7 @@ fn a_commit_that_nobody_waits_for_says_nothing() {
         assert_eq!(waits, Ok(true));
         assert_eq!(s.rep(1).shows(), ts);
         s.until(|s| s.rep(1).shows().is_none());
+        assert_eq!(s.newest(1, 1).map(|(ts, _)| ts), ts);
     }
 }
 
@@ -126,8 +127,10 @@ fn a_commit_of_many_keys_says_until_when_it_waits() {
             assert!(matches!(wrote, Ok(Step::Done(()))));
         }
         assert_eq!(s.commit(0, &parts), Ok(true));
-        s.until(|s| s.newest(1, 1).is_some());
+        s.until(|s| s.newest_led(1, 1).is_some());
         assert_eq!(s.rep(1).shows().is_some(), keys == 9, "{keys}");
+        s.step();
+        assert_eq!(s.newest(1, 1), s.newest_led(1, 1));
     }
 }
 

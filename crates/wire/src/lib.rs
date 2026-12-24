@@ -26,6 +26,7 @@ pub mod scram;
 mod seat;
 pub mod startup;
 mod statements;
+mod stream;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 
@@ -41,3 +42,5 @@ pub use out::Out;
 pub use output::Output;
 pub use portable::{Malformed, Pending, Portable};
 pub use rows::{Batch, Column, Values};
+pub use seat::Seats;
+pub use stream::{Rest, Stream};

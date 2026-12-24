@@ -41,7 +41,9 @@ fn a_part_prepares_once_all_its_writes_are_there() {
     assert_eq!(s.end(parts[0]), Some(End::Committed));
     assert!(matches!(answers(&s)[..], [Say::Yes(_)]));
     assert!(prepares(&s) <= before + 1);
-    s.until(|s| s.newest(1, 1).is_some());
+    s.until(|s| s.newest_led(1, 1).is_some());
+    s.step();
+    assert_eq!(s.newest(1, 1), s.newest_led(1, 1));
 }
 
 #[test]

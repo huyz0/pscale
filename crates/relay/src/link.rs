@@ -88,7 +88,11 @@ impl Link<'_> {
     }
 
     /// Passes on what the session says, to its end.
-    pub(crate) async fn down<W: AsyncWrite + Unpin>(&self, c: &mut Client<W>) -> io::Result<End> {
+    pub(crate) async fn down(
+        &self,
+        c: &mut Client,
+        to: &mut (impl AsyncWrite + Unpin),
+    ) -> io::Result<End> {
         loop {
             let Ok(Some(message)) = self.channel.recv(MAX).await else {
                 return Ok(End::Lost);
@@ -101,7 +105,7 @@ impl Link<'_> {
             let skipping = (t.skipping || t.ready.is_some()).then_some(skipping);
             c.kept.note(state, t.ready.is_some())?;
             if !output.is_empty() {
-                c.to.write_all(output).await?;
+                to.write_all(output).await?;
             }
             // Not before the client has it all: `up` ends this once nothing is under way.
             lock(&self.track).answered(t.settled, skipping);

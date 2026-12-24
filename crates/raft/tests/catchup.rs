@@ -90,7 +90,186 @@ fn followers_learn_a_commit_without_waiting_for_a_heartbeat() {
     c.quiesce();
     assert_eq!(c.raft(l).commit(), idx);
     for f in (1..=3).filter(|&n| n != l) {
-        assert_eq!(c.raft(f).commit(), idx, "follower {f} without a tick");
+        assert!(c.raft(f).commit() < idx, "follower {f} is told with a tick");
+    }
+    // The first tick tells them; a heartbeat is a few away.
+    c.raft_mut(l).tick();
+    c.quiesce();
+    for f in (1..=3).filter(|&n| n != l) {
+        assert_eq!(c.raft(f).commit(), idx, "follower {f} after one tick");
+    }
+    // Told once: the next tick has nothing to say.
+    c.raft_mut(l).tick();
+    assert_eq!(delivered(&mut c), 0);
+}
+
+/// Delivers everything until quiet and counts the messages.
+fn delivered(c: &mut Cluster) -> usize {
+    let mut n = 0;
+    loop {
+        c.flush_ready();
+        for id in 1..=3 {
+            while c.durable(id) {}
+        }
+        c.flush_ready();
+        if c.net.is_empty() {
+            return n;
+        }
+        // In order, as a connection delivers: `deliver` fills the gap with the last message.
+        let first = c.net.remove(0);
+        c.net.push(first);
+        c.deliver(c.net.len() - 1);
+        n += 1;
+    }
+}
+
+#[test]
+fn an_entry_costs_one_message_and_one_answer_a_follower() {
+    let mut c = Cluster::new(3, 23, Faults::none());
+    let l = c.elect();
+    c.raft_mut(l).tick();
+    c.quiesce();
+    let mut idx = 0;
+    // Eight on their way at once: no ack of one makes the leader ask after the others.
+    for _ in 0..8 {
+        (_, idx) = c.raft_mut(l).propose(Bytes::from_static(b"x")).unwrap();
+        c.flush_ready();
+    }
+    assert_eq!(delivered(&mut c), 8 * 2 * 2);
+    assert_eq!(c.raft(l).commit(), idx);
+    // The next entry tells the followers what is committed.
+    c.raft_mut(l).propose(Bytes::from_static(b"y")).unwrap();
+    assert_eq!(delivered(&mut c), 2 * 2);
+    for f in (1..=3).filter(|&n| n != l) {
+        assert_eq!(c.raft(f).commit(), idx);
+    }
+    // Then it rests: one tick tells of the last commit, and a heartbeat asks for nothing more.
+    let ticks = 2 * common::default_cfg(1).heartbeat_ticks;
+    let mut said = 0;
+    for _ in 0..ticks {
+        c.raft_mut(l).tick();
+        said += delivered(&mut c);
+    }
+    assert_eq!(said, (1 + 2) * 2 * 2);
+}
+
+#[test]
+fn a_follower_with_no_room_for_an_append_hears_of_the_commit_once_it_has() {
+    let mut c = Cluster::with_cfg(3, 25, Faults::none(), |id| {
+        let mut cfg = common::default_cfg(id);
+        (cfg.max_inflight, cfg.heartbeat_ticks) = (1, 14);
+        cfg
+    });
+    let l = c.elect();
+    c.quiesce();
+    let f = (1..=3).find(|&n| n != l).unwrap();
+    // Until a heartbeat has just gone out: the next one is far.
+    while c.net.is_empty() {
+        c.raft_mut(l).tick();
+        c.flush_ready();
+    }
+    c.quiesce();
+    c.raft_mut(l).tick();
+    c.quiesce();
+    let (_, idx) = c.raft_mut(l).propose(Bytes::from_static(b"x")).unwrap();
+    c.flush_ready();
+    let (late, now) = std::mem::take(&mut c.net)
+        .into_iter()
+        .partition(|m| m.to == f);
+    c.net = now;
+    c.quiesce();
+    assert_eq!(c.raft(l).commit(), idx, "the other follower has it");
+    // Its one append is still on the way.
+    c.raft_mut(l).tick();
+    c.quiesce();
+    c.net = late;
+    c.quiesce();
+    assert!(c.raft(f).last_index() == idx && c.raft(f).commit() < idx);
+    c.raft_mut(l).tick();
+    c.quiesce();
+    assert_eq!(c.raft(f).commit(), idx);
+}
+
+#[test]
+fn only_an_answer_to_a_heartbeat_that_moves_nothing_tells_of_a_loss() {
+    let mut c = Cluster::new(3, 26, Faults::none());
+    let l = c.elect();
+    c.raft_mut(l).tick();
+    c.quiesce();
+    let f = (1..=3).find(|&n| n != l).unwrap();
+    let matched = c.raft(l).matched(f).unwrap();
+    for _ in 0..3 {
+        c.raft_mut(l).propose(Bytes::from_static(b"x")).unwrap();
+    }
+    c.flush_ready();
+    c.net.clear();
+    let term = c.raft(l).term();
+    let mut answers = |index, ctx| {
+        c.raft_mut(l).step(Message {
+            from: f,
+            to: l,
+            term,
+            epoch: 0,
+            body: Body::AppendResp {
+                reject: false,
+                index,
+                ctx,
+            },
+        });
+        let rd = c.raft_mut(l).ready();
+        rd.messages.iter().filter(|m| m.to == f).count()
+    };
+    let ctx = 1 << 40;
+    assert_eq!(answers(matched, 0), 0, "one said twice");
+    assert_eq!(answers(matched + 1, ctx), 0, "newer, and it moves");
+    assert_eq!(answers(matched + 1, ctx + 1), 1, "it does not move");
+}
+
+#[test]
+fn a_learner_of_a_quiet_group_catches_up_at_once() {
+    let mut c = Cluster::new(4, 27, Faults::none());
+    let l = c.elect();
+    c.quiesce();
+    let voters = c.raft(l).membership().voters.clone();
+    c.raft_mut(l)
+        .change_membership(voters, common::set(&[9]))
+        .unwrap();
+    let mut asked = 0;
+    for _ in 0..200 {
+        c.flush_ready();
+        (1..=4).for_each(|n| while c.durable(n) {});
+        c.flush_ready();
+        asked += c.net.iter().filter(|m| m.to == 9).count();
+        c.net.retain(|m| m.to != 9);
+        if c.net.is_empty() {
+            break;
+        }
+        c.deliver(0);
+    }
+    assert_eq!(asked, 1, "it is asked what it holds, before any tick");
+}
+
+#[test]
+fn a_lost_last_append_is_sent_again_after_a_heartbeat() {
+    // Lost to one follower the entry commits; lost to both nothing but the heartbeat can tell.
+    for lost_to in [1, 2] {
+        let mut c = Cluster::new(3, 24, Faults::none());
+        let l = c.elect();
+        c.raft_mut(l).tick();
+        c.quiesce();
+        let lost: Vec<u64> = (1..=3).filter(|&n| n != l).take(lost_to).collect();
+        let (_, idx) = c.raft_mut(l).propose(Bytes::from_static(b"x")).unwrap();
+        c.flush_ready();
+        c.net.retain(|m| !lost.contains(&m.to));
+        c.quiesce();
+        assert_eq!(c.raft(l).commit() == idx, lost_to == 1);
+        for _ in 0..common::default_cfg(1).heartbeat_ticks + 1 {
+            c.raft_mut(l).tick();
+            c.quiesce();
+        }
+        for n in 1..=3 {
+            assert_eq!(c.raft(n).commit(), idx, "voter {n}, lost to {lost_to}");
+        }
     }
 }
 

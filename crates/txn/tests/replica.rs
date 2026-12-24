@@ -214,6 +214,8 @@ fn commits_sharing_a_window_are_acknowledged_together() {
     t.tick(&[]);
     assert_eq!(t.reps[l].take_acked().collect::<Vec<_>>(), ids.to_vec());
     assert_eq!(t.reps[l].in_flight(), 0);
+    // The others hear of it with the leader's next tick.
+    t.tick(&[l]);
     for r in &t.reps {
         assert_eq!(r.memory().latest(&key(1)).unwrap().value, Some(&[2u8][..]));
     }

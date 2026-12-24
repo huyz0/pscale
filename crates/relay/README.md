@@ -19,6 +19,8 @@ As in Postgres, a client that closes its connection does not end the statement i
   return other columns than before. A session takes at most 128 MiB of statements along.
 - **Where it runs:** `Nodes::lane` may name another runtime for clients that are passed on. `serve` moves the client there
   and back, by a function that makes its connection anew.
+- **Not to be passed on:** a client that asked for it (`Nodes::wants_direct`, `pscale.direct`) is refused with `57P03` by
+  a node that does not serve its database, before it is let in, so that libpq tries its next host.
 - **Process ids** tell the client's node: 10 bits for its place among the cluster's nodes, 21 for the session. So
   a `CancelRequest` to any node finds its way in at most two steps.
 
@@ -26,6 +28,7 @@ As in Postgres, a client that closes its connection does not end the statement i
 |---|---|
 | `front.rs` | the client's side: from login to the end, node after node |
 | `client.rs` | what outlives a session's node |
+| `line.rs` | what a client's connection must do to be passed on and come back |
 | `link.rs` | both directions to a session elsewhere |
 | `host.rs` | the session's side |
 | `track.rs` | what was sent and has no answer |

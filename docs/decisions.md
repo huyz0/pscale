@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -94,6 +94,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-80 | **The memtable is a B+tree of our own,** whose nodes keep a few bytes of each key side by side, so that 64 lookups go down together and wait for memory together. Keys that an index gives are looked up in the oldest files without the filter |
 | OQ-81 | **An index answers alone what it holds:** a scan that reads no column but the indexed ones and the primary key's makes its rows of the entries, for types whose keys hold the exact value. Entries have timestamps, so no visibility map is needed |
 | OQ-82 | **pgvector's type is built in, with fixed OIDs,** and what a bucket indexes is known without its catalogs: the manifest's set carries each index's definition, and the leading node hands on a database's definitions after each change of its catalog, for its term |
+| OQ-83 | **A small database pays for the cluster only what replication costs:** which path a statement takes is told by a bit of the database's id. One that is whole in a group has a thread beside its client, commits with one log record, and one message and answer for each follower. A client can ask to be served by its database's node only |
 
 ## Detail
 
@@ -3636,7 +3637,7 @@ choose plans by. Which ways to the rows does it need, who chooses them, and when
   and 64 since it last waited for anything but its next message, its connection moves to a new thread that waits in the socket's read, and back after 100 ms without one, or once the client
   does not take an answer for 10 ms. That only while at most
   `--own-threads` sessions are busy, two for each core by default: with more, all go back to the shared threads.
-  0 turns it off.
+  0 turns it off. For clients on the server's own machine the bound is eight times as high (OQ-83).
 
 **Evidence** (4 shared cores, one client on the same machine, CPU per transaction as a part of Postgres 17's, provisional) `[code]`
 - Before and after, the build as shipped: twenty keys in a text 1,220 and 0.52; `= ANY` of three 422 and 0.83; `OR` of two 482 and 0.83; the ten
@@ -3677,7 +3678,7 @@ choose plans by. Which ways to the rows does it need, who chooses them, and when
 
 **Reopen if:** a join by an index with few distinct keys shows as slower than a scan (a key may find any number of rows, and only
 the number of keys is bounded; then statistics, or a bound on the rows); a shared machine runs more than two busy sessions
-a core, where a higher `--own-threads` wins on lookups; a cluster's sessions, which stay on shared threads now, are measured on shared cores.
+a core, where a higher `--own-threads` wins on lookups; a cluster's sessions, which have such threads since OQ-83, are slower with them where a node has cores of its own.
 
 ### OQ-75: how the rows of many keys are looked up
 
@@ -4003,3 +4004,41 @@ service that keeps search indexes (OQ-78) asks which indexes a bucket is to have
 - *`CREATE INDEX` that waits for the build,* as Postgres does: a statement of minutes that a lost leader ends, for an index that goes on by itself.
 
 **Reopen if:** Postgres gives out an OID that is used here, or a driver or tool that people use counts on an index that serves once `CREATE INDEX` returns.
+
+### OQ-83: what a small database pays for being in a large cluster
+
+**Question.** A cluster has many nodes and very many databases. Nearly all are small: whole on one machine, with whole replicas on others. Spread databases need remote parts, two-phase commit and a commit
+wait. What of that does a small one pay, and who decides which way a statement goes?
+
+**Decision**
+- **Two paths, chosen by the database, not by the statement.** Bit 47 of its id (OQ-69) says whether a database is spread. If not, every statement, read or write, runs in the process of its group's leader
+  over local memory and files: no lookup of places, no parts, no prepare, no wait for clocks, one log record a commit. Nothing is estimated or tried first, so there is nothing to get wrong, and the check is one test of
+  a bit. In a spread database a transaction that touches one group commits there alone, too.
+- **A session at its database's node is served as by a node alone.** The relay hands its connection to the session, with a thread of its own while it is busy (OQ-74), and takes it back to
+  pass it on when the data moves.
+- **An entry costs a follower one message and one answer.** The leader tells what is committed with the next entry, or at its next tick (10 ms) if none came. A new member is asked at once what it holds. Only a heartbeat's answer that moves nothing
+  is a sign of a lost append; before, every answer with later entries on their way was taken for one. No safety rule changes: when a follower hears of a commit was never bounded.
+- **The bound on threads of their own is eight times as high for clients with the server's own address.** They share its cores, so such a thread runs where its client sleeps.
+  With clients on other cores the same bound costs 14 to 18%, so it stays at two a core for them. All busy sessions are counted together: while many local ones are, those from elsewhere have none.
+- **`pscale.direct=on`,** a start-up option, has a node refuse a client whose database it does not serve, with `57P03`, before it says that the client is let in: libpq and others then try the next host of
+  their list. Off by default, since a client behind a load balancer would not get in. It is asked at the login only: when the data moves later, the session is passed on rather than ended. It is the only way over plain Postgres clients to be without the hop, which has no message
+  that sends one elsewhere.
+
+**Evidence** `[code]`, provisional: 4 shared cores for all servers and clients, [VERIFIED.md](milestones/M4/whole/VERIFIED.md).
+- Against Postgres with two standbys, before and after, with 4, 8 and 16 clients: `select_pk` 0.33, 0.54, 0.74 and 0.96, 0.92, 1.39 of its rate; `update_pk` 0.81, 0.75, 0.82 and 1.20, 1.29, 1.24.
+- 4 clients that update one database, with threads of their own only in the second: 38 writes to sockets a commit before, 2.6 after.
+- With each client at any of three nodes, so that most are passed on, key lookups of 4 clients have 0.21 of Postgres's rate and with 12 clients 0.60, one-row updates 0.85 and 0.79. That compares two hops with one on the same cores;
+  against Postgres behind PgBouncer they are about even (OQ-69, AC-41).
+- With six databases in twelve groups, the client at the leader, writes of 12 clients miss Postgres's rate, by 0.95: three leaders flush three logs, on the same cores.
+- `skip_bcast_commit` in TiKV's raft-rs leaves out the same message, for the same reason `[mem]`.
+
+**Not chosen**
+- *A path for each statement by its cost:* the groups that a transaction touches are known only while it runs, and the bit already keeps the small ones out of all of it.
+- *`in_hot_standby=on` from nodes that pass on,* for `target_session_attrs=primary`: every node would be refused by drivers that ask for a primary through a load balancer (FR-W10).
+- *Moving a group's lead to where its clients are:* a group holds many databases with clients anywhere.
+- *Commits told at once if nothing is on its way:* four more messages for each commit of a lone client, for followers that nobody reads from.
+
+**Open:** a follower in the client's zone that serves reads (OQ-22) needs commits sooner than a tick, or asks for them by its question to the leader. A name for each database that leads to its node, for
+clients that cannot list nodes.
+
+**Reopen if:** `scripts/replicated-vs-pg.sh` shows a one-row write of one database under Postgres's rate with the client at the leader, or with `PSCALE_TENANTS=6` one under 0.9 of it, or something waits for a follower to apply.

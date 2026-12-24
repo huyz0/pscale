@@ -20,7 +20,7 @@ use crate::client::{Client, Held, Kept};
 use crate::link::{End, Link, malformed, split};
 use crate::said::{Hello, Kind};
 use crate::track::Track;
-use crate::{Finally, Nodes, Place, Relay, Renew, lock};
+use crate::{Finally, Line, Nodes, Place, Relay, lock};
 
 /// Between two looks for a node that serves the database.
 const LOOK: Duration = Duration::from_millis(20);
@@ -38,6 +38,14 @@ fn nobody() -> PgError {
         "the database system is not accepting queries",
     )
     .with_detail("No node serves the database now.")
+}
+
+fn not_here() -> PgError {
+    PgError::fatal(
+        code::CANNOT_CONNECT_NOW,
+        "this node does not serve the database",
+    )
+    .with_detail("The client asked not to be passed on, by \"pscale.direct\".")
 }
 
 fn full() -> PgError {
@@ -62,12 +70,12 @@ enum Next {
 }
 
 /// The way to the client from a session on this node.
-struct Here<'a, W>(&'a mut W, &'a mut Kept);
+struct Here<'a, L>(&'a mut L, &'a mut Kept);
 
-impl<W: AsyncWrite + Send + Unpin> Transport for Here<'_, W> {
+impl<L: Line> Transport for Here<'_, L> {
     async fn send(&mut self, out: &mut Out) -> io::Result<()> {
         self.1.note(out.state(), out.ready_status().is_some())?;
-        self.0.write_all(out.bytes()).await
+        self.0.say(out.bytes()).await
     }
 }
 
@@ -89,18 +97,8 @@ async fn discard(
 }
 
 impl<S: Service, N: Nodes> Relay<S, N> {
-    /// Serves one client to its end: who it is, then its session, wherever that runs. `renew` takes
-    /// its connection to another runtime ([`Nodes::lane`]).
-    pub async fn serve<R, W>(
-        self: &Arc<Self>,
-        mut from: R,
-        mut to: W,
-        renew: Renew<R, W>,
-    ) -> io::Result<()>
-    where
-        R: AsyncRead + Send + Unpin + 'static,
-        W: AsyncWrite + Send + Unpin + 'static,
-    {
+    /// Serves one client to its end: who it is, then its session, wherever that runs.
+    pub async fn serve<L: Line>(self: &Arc<Self>, mut line: L) -> io::Result<()> {
         let mut rng = ModuleRandom::new();
         let mut key = [0; 4];
         rng.fill(&mut key)
@@ -112,12 +110,20 @@ impl<S: Service, N: Nodes> Relay<S, N> {
         let mut conn = self.connection(pid, key, &flag);
         let mut greeter = Vec::new();
         let flow = loop {
-            if fill(conn.input(), &mut from).await? == 0 {
+            if fill(conn.input(), &mut line).await? == 0 {
                 return Ok(());
             }
             greeter.clear();
             let flow = conn.process(&*self.svc, &mut rng, &mut greeter).await?;
-            to.write_all(&greeter).await?;
+            // Before it hears that it is let in: libpq tries its next host only until then.
+            if flow == Flow::Authenticated
+                && self.nodes.wants_direct(conn.startup())
+                && !self.serves(&conn.startup().database).await
+            {
+                refuse(&mut line, &not_here()).await?;
+                return Ok(());
+            }
+            line.say(&greeter).await?;
             if flow != Flow::Continue {
                 break flow;
             }
@@ -136,7 +142,6 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             startup: conn.startup().clone(),
             input: std::mem::take(conn.input()),
             held: None,
-            to,
             discard: 0,
             began: false,
             kept: Kept::default(),
@@ -145,7 +150,15 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             skip: false,
         };
         drop(conn);
-        self.follow(client, from, renew, rng).await
+        self.follow(client, line, rng).await
+    }
+
+    /// Whether this node serves `database`, as far as can be told now.
+    async fn serves(&self, database: &str) -> bool {
+        match self.nodes.find(database).await {
+            Some(home) => self.nodes.serving(&home).await == Some(self.me),
+            None => false,
+        }
     }
 
     fn connection(&self, pid: u32, key: u32, flag: &CancelFlag) -> Connection<S> {
@@ -160,17 +173,12 @@ impl<S: Service, N: Nodes> Relay<S, N> {
     }
 
     /// Runs the client's session wherever its data is served, from node to node.
-    async fn follow<R, W>(
+    async fn follow<L: Line>(
         self: &Arc<Self>,
-        mut c: Client<W>,
-        mut from: R,
-        renew: Renew<R, W>,
+        mut c: Client,
+        mut line: L,
         mut rng: ModuleRandom,
-    ) -> io::Result<()>
-    where
-        R: AsyncRead + Send + Unpin + 'static,
-        W: AsyncWrite + Send + Unpin + 'static,
-    {
+    ) -> io::Result<()> {
         let mut since = Instant::now();
         let mut home = None;
         loop {
@@ -179,11 +187,11 @@ impl<S: Service, N: Nodes> Relay<S, N> {
                 c.held = Held::take(&self.budget, c.input.len());
             }
             if c.held.is_none() {
-                refuse(&mut c.to, &full()).await?;
+                refuse(&mut line, &full()).await?;
                 return Ok(());
             }
             if since.elapsed() >= self.settings.wait {
-                refuse(&mut c.to, &nobody()).await?;
+                refuse(&mut line, &nobody()).await?;
                 return Ok(());
             }
             // One that is not there yet may be at the next look.
@@ -200,10 +208,10 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             };
             let began = Instant::now();
             let next = if at == self.me {
-                self.here(&mut c, &mut from, &mut rng).await?
+                self.here(&mut c, &mut line, &mut rng).await?
             } else {
                 let next;
-                (next, c, from) = self.apart((at, home), c, from, renew).await?;
+                (next, c, line) = self.apart((at, home), c, line).await?;
                 next
             };
             match next {
@@ -222,16 +230,12 @@ impl<S: Service, N: Nodes> Relay<S, N> {
     }
 
     /// Runs the session on this node; also whether it ran at all.
-    async fn here<R, W>(
+    async fn here<L: Line>(
         &self,
-        c: &mut Client<W>,
-        from: &mut R,
+        c: &mut Client,
+        line: &mut L,
         rng: &mut ModuleRandom,
-    ) -> io::Result<(Next, bool)>
-    where
-        R: AsyncRead + Send + Unpin,
-        W: AsyncWrite + Send + Unpin,
-    {
+    ) -> io::Result<(Next, bool)> {
         // A new one: who waits for the old one's is the session that has ended.
         let flag = CancelFlag::new();
         let conn = self.connection(c.pid, c.key, &flag);
@@ -240,23 +244,23 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             if is_elsewhere(&e) {
                 return Ok((Next::Elsewhere, false));
             }
-            return refuse(&mut c.to, &e).await;
+            return refuse(line, &e).await;
         }
         self.place(c.pid, Place::Here(flag));
-        let mut to = Here(&mut c.to, &mut c.kept);
-        conn.greet(&mut to).await?;
-        if !discard(&mut c.discard, &mut c.input, from).await? {
+        conn.greet(&mut Here(line, &mut c.kept)).await?;
+        if !discard(&mut c.discard, &mut c.input, line).await? {
             return Ok((Next::Over, true));
         }
         // What came with the last bytes is handled before more is read.
         *conn.input() = std::mem::take(&mut c.input);
         c.held = None;
         let flow = loop {
+            let mut to = Here(line, &mut c.kept);
             match conn.process(&*self.svc, rng, &mut to).await? {
                 Flow::Continue => {}
                 flow => break flow,
             }
-            if fill(conn.input(), from).await? == 0 {
+            if fill(conn.input(), line).await? == 0 {
                 break Flow::Close;
             }
         };
@@ -271,33 +275,31 @@ impl<S: Service, N: Nodes> Relay<S, N> {
     }
 
     /// [`Relay::there`], on the runtime for that if there is one.
-    async fn apart<R, W>(
+    async fn apart<L: Line>(
         self: &Arc<Self>,
         (at, home): (NodeId, &N::Home),
-        mut c: Client<W>,
-        mut from: R,
-        renew: Renew<R, W>,
-    ) -> io::Result<((Next, bool), Client<W>, R)>
-    where
-        R: AsyncRead + Send + Unpin + 'static,
-        W: AsyncWrite + Send + Unpin + 'static,
-    {
+        mut c: Client,
+        line: L,
+    ) -> io::Result<((Next, bool), Client, L)> {
+        let (mut from, mut to, rest) = line.part()?;
         let Some((on, lane)) = self.nodes.lane(c.pid) else {
-            let next = self.there((at, home), None, &mut c, &mut from).await?;
-            return Ok((next, c, from));
+            let ends = (&mut from, &mut to);
+            let next = self.there((at, home), None, &mut c, ends).await?;
+            return Ok((next, c, L::join(from, to, rest)?));
         };
         let (this, home) = (Arc::clone(self), home.clone());
         let run = on.spawn(async move {
-            (from, c.to) = renew(from, c.to)?;
-            let next = this.there((at, &home), Some(lane), &mut c, &mut from);
-            io::Result::Ok((next.await?, c, from))
+            let (mut from, mut to) = L::renew(from, to)?;
+            let ends = (&mut from, &mut to);
+            let next = this.there((at, &home), Some(lane), &mut c, ends);
+            io::Result::Ok((next.await?, c, from, to))
         });
         // It ends with this one.
         let abort = run.abort_handle();
         let _ends = Finally(|| abort.abort());
-        let (next, mut c, mut from) = run.await.map_err(io::Error::other)??;
-        (from, c.to) = renew(from, c.to)?;
-        Ok((next, c, from))
+        let (next, c, from, to) = run.await.map_err(io::Error::other)??;
+        let (from, to) = L::renew(from, to)?;
+        Ok((next, c, L::join(from, to, rest)?))
     }
 
     /// Has node `at` run the session, and passes on what both sides say.
@@ -305,8 +307,8 @@ impl<S: Service, N: Nodes> Relay<S, N> {
         &self,
         (at, home): (NodeId, &N::Home),
         lane: Option<Lane>,
-        c: &mut Client<W>,
-        from: &mut R,
+        c: &mut Client,
+        (from, to): (&mut R, &mut W),
     ) -> io::Result<(Next, bool)>
     where
         R: AsyncRead + Send + Unpin,
@@ -338,19 +340,19 @@ impl<S: Service, N: Nodes> Relay<S, N> {
             Kind::Refused => return elsewhere,
             Kind::Moved => return Err(malformed()),
             Kind::End => {
-                c.to.write_all(output).await?;
+                to.write_all(output).await?;
                 return Ok((Next::Over, true));
             }
             Kind::Output => {}
         }
         c.kept.note(state, t.ready.is_some())?;
-        c.to.write_all(output).await?;
+        to.write_all(output).await?;
         c.status = t.ready.unwrap_or(c.status);
         c.began = true;
         if !discard(&mut c.discard, &mut c.input, from).await? {
             return Ok((Next::Over, true));
         }
-        self.pass((at, home), &channel, c, from).await
+        self.pass((at, home), &channel, c, (from, to)).await
     }
 
     /// Passes on what the client and node at the other end of `channel` say, until one is done or lost.
@@ -358,8 +360,8 @@ impl<S: Service, N: Nodes> Relay<S, N> {
         &self,
         (at, home): (NodeId, &N::Home),
         channel: &Channel,
-        c: &mut Client<W>,
-        from: &mut R,
+        c: &mut Client,
+        (from, to): (&mut R, &mut W),
     ) -> io::Result<(Next, bool)>
     where
         R: AsyncRead + Send + Unpin,
@@ -377,7 +379,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
         let (mut input, mut held) = (std::mem::take(&mut c.input), c.held.take());
         let end = tokio::select! {
             biased;
-            end = link.down(c) => end?,
+            end = link.down(c, to) => end?,
             end = link.up((&mut input, &mut held), from, there) => end?,
         };
         match end {
@@ -409,7 +411,7 @@ impl<S: Service, N: Nodes> Relay<S, N> {
                 c.kept.forget();
                 (c.skip, c.discard, c.input) = (l.skip, l.discard, l.head);
                 c.input.append(&mut input);
-                c.to.write_all(out.bytes()).await?;
+                to.write_all(out.bytes()).await?;
                 if link.ended.load(Relaxed) && c.input.is_empty() {
                     // It has all its answers and asks for nothing more.
                     return Ok((Next::Over, true));
@@ -421,9 +423,9 @@ impl<S: Service, N: Nodes> Relay<S, N> {
 }
 
 /// Tells the client why it has no session.
-async fn refuse(to: &mut (impl AsyncWrite + Unpin), e: &PgError) -> io::Result<(Next, bool)> {
+async fn refuse(to: &mut impl Line, e: &PgError) -> io::Result<(Next, bool)> {
     let mut out = Out::default();
     out.error(e);
-    to.write_all(out.bytes()).await?;
+    to.say(out.bytes()).await?;
     Ok((Next::Over, true))
 }

@@ -3,10 +3,11 @@
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::sync::Arc;
 use std::time::Duration;
 
-use pscale_wire::Server;
 use pscale_wire::testkit::ConstService;
+use pscale_wire::{Seats, Server};
 use support::{login, message, send};
 use tokio::runtime::{Builder, Runtime};
 
@@ -19,7 +20,12 @@ fn start(most: usize) -> (SocketAddr, Server<ConstService>, Runtime) {
 
 /// The same with `stack` bytes for each thread's stack.
 fn start_with(most: usize, stack: usize) -> (SocketAddr, Server<ConstService>, Runtime) {
-    let server = Server::new(ConstService::default()).with_own_threads(most, stack);
+    start_as(Seats::new(most, stack))
+}
+
+/// The same with `seats` for busy connections.
+fn start_as(seats: Seats) -> (SocketAddr, Server<ConstService>, Runtime) {
+    let server = Server::new(ConstService::default()).with_own_threads(Arc::new(seats));
     let mut b = Builder::new_multi_thread();
     let rt = b.worker_threads(2).enable_all().build().unwrap();
     let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0"));
@@ -223,4 +229,18 @@ fn a_client_that_does_not_read_keeps_no_thread() {
         c.until_ready();
     }
     sending.join().unwrap();
+}
+
+/// Clients on the server's machine share its cores: more of them may have a thread.
+#[test]
+fn a_client_on_this_machine_counts_by_the_bound_for_those() {
+    let (addr, server, _rt) = start_as(Seats::new(1, 2 << 20).with_near(3));
+    let mut clients: Vec<Client> = (0..3).map(|_| Client::new(addr)).collect();
+    let mut turn = || {
+        for c in &mut clients {
+            c.query();
+        }
+        server.own_threads()
+    };
+    assert!((0..20_000).any(|_| turn() == 3));
 }

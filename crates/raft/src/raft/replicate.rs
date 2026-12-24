@@ -260,14 +260,16 @@ impl Raft {
         } else {
             // Commit can move only when a match passes it.
             let may_commit = index > pr.matched && index > self.commit;
-            if index > pr.matched {
+            let progress = index > pr.matched;
+            if progress {
                 pr.matched = index;
             }
             pr.next = pr.next.max(index + 1);
             pr.inflight.retain(|&i| i > index);
-            // A heartbeat's answer below what is in flight: appends may have been lost. Free
-            // one slot and send, so a gap meets the follower's reject and resets the window.
-            let lost = !pr.probing && index == pr.matched && !pr.inflight.is_empty();
+            // A heartbeat's answer that moves nothing while appends are in flight: they may have
+            // been lost. Free one slot and send, so a gap meets the follower's reject and resets
+            // the window. The answer to an append says nothing of the ones after it.
+            let lost = ctx_up && !progress && !pr.probing && !pr.inflight.is_empty();
             if lost && pr.inflight.len() >= self.cfg.max_inflight {
                 pr.inflight.pop_front();
             }
@@ -337,6 +339,8 @@ impl Raft {
         let last_sent = entries.last().map(|e| e.index);
         let (commit, ctx) = (self.commit, self.ctx);
         let pr = self.progress.get_mut(&to).expect("checked");
+        // What it can commit on this append: no further than the append reaches.
+        pr.told = pr.told.max(commit.min(last_sent.unwrap_or(prev_index)));
         if pr.probing {
             pr.probe_sent = true;
         } else if let Some(l) = last_sent {
@@ -371,10 +375,20 @@ impl Raft {
         self.peers = peers;
     }
 
-    pub(super) fn broadcast_commit(&mut self) {
+    /// Tells the followers what is committed, if no append did: at a tick, so that commits cost
+    /// no messages of their own while entries follow each other. A probing one hears it once its
+    /// log is found.
+    pub(super) fn tell_commit(&mut self) {
+        if !std::mem::take(&mut self.untold) {
+            return;
+        }
         let peers = self.take_peers();
         for &p in &peers {
-            self.send_append(p, true);
+            let behind = |r: &Self| r.progress[&p].told < r.commit;
+            if behind(self) && !self.progress[&p].probing {
+                self.send_append(p, true);
+            }
+            self.untold |= behind(self);
         }
         self.peers = peers;
     }
@@ -436,7 +450,7 @@ impl Raft {
             }
         }
         if moved && self.role == Role::Leader {
-            self.broadcast_commit();
+            self.untold = true;
             if self.committed_in_term() && !self.reads_waiting_commit.is_empty() {
                 let waiting = std::mem::take(&mut self.reads_waiting_commit);
                 for id in waiting {

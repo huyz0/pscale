@@ -8,11 +8,10 @@ use pscale_wire::startup::Startup;
 use pscale_wire::{Block, IDLE_BUFFER, Malformed, Pending, Portable, Resume, TxStatus};
 
 /// What the client's node keeps of a session, which outlives any node that runs it.
-pub(crate) struct Client<W> {
+pub(crate) struct Client {
     pub(crate) pid: u32,
     pub(crate) key: u32,
     pub(crate) startup: Startup,
-    pub(crate) to: W,
     /// What the client sent and no session has taken.
     pub(crate) input: Vec<u8>,
     /// The room for it.
@@ -79,7 +78,7 @@ impl Kept {
     }
 }
 
-impl<W> Client<W> {
+impl Client {
     /// How the session goes on, or none if it has not begun.
     pub(crate) fn resume(&self) -> Option<Resume> {
         self.began.then(|| Resume {

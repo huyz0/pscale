@@ -37,6 +37,9 @@ fn a_follower_syncs_once_per_commit_too() {
         a.submit(&mut ha, G, 10, &[i]).unwrap();
         a.close_windows(&mut ha);
         exchange(&mut a, &mut ha, &mut b, &mut hb);
+        // The leader says at its next tick what is committed.
+        a.tick(&mut ha);
+        exchange(&mut a, &mut ha, &mut b, &mut hb);
         assert_eq!(hb.applied.last().unwrap().3, [i]);
     }
     assert_eq!(b.disk_mut().stats().syncs - before, 10);
