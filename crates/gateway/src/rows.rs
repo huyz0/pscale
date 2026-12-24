@@ -314,8 +314,9 @@ impl Scratch {
             Values::Bytes {
                 offsets: at,
                 data: b,
-            } if c.ty.kind == TypeKind::Vector => {
-                vectors::column((at, b), rows, shown, (offsets, text, data), printer(), held)?
+            } if vectors::is(c.ty.kind) => {
+                let (from, to) = ((c.ty.kind, &**at, &**b), (offsets, text, data));
+                vectors::column(from, rows, shown, to, printer(), held)?
             }
             Values::Bytes {
                 offsets: at,

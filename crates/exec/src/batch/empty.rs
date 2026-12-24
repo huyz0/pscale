@@ -52,6 +52,8 @@ impl Values {
             | TypeKind::Bit
             | TypeKind::Varbit
             | TypeKind::Vector
+            | TypeKind::Tsvector
+            | TypeKind::Tsquery
             | TypeKind::Int2Vector
             | TypeKind::OidVector
             | TypeKind::PgNodeTree

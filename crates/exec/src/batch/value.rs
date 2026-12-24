@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 
 use super::{Column, Values};
 use crate::scalar::bits::Bits;
+use crate::scalar::search;
 use crate::scalar::vector::Vector;
 use crate::types::{Datum, TimeTz, TypeKind, array, bpchar_trim, jsonb, packed};
 
@@ -70,6 +71,7 @@ impl Column {
             TypeKind::Jsonb => jsonb::equal(a, b),
             TypeKind::Bpchar => bpchar_trim(a) == bpchar_trim(b),
             TypeKind::Vector => Vector::of(a) == Vector::of(b),
+            k if search::is(k) => search::equal(k, a, b),
             _ => a == b,
         }
     }
@@ -84,6 +86,7 @@ impl Column {
             TypeKind::Bpchar => bpchar_trim(a).cmp(bpchar_trim(b)),
             TypeKind::Bit | TypeKind::Varbit => Bits::of(a).cmp(&Bits::of(b)),
             TypeKind::Vector => Vector::of(a).cmp(&Vector::of(b)),
+            k if search::is(k) => search::compare(k, a, b),
             TypeKind::OidVector => packed::compare::numbers(a, b),
             _ => a.cmp(b),
         }
@@ -146,6 +149,8 @@ impl Column {
                 | TypeKind::Bit
                 | TypeKind::Varbit
                 | TypeKind::Vector
+                | TypeKind::Tsvector
+                | TypeKind::Tsquery
                 | TypeKind::Int2Vector
                 | TypeKind::OidVector),
             ) => Datum::Packed(k, self.values.bytes(i).into()),

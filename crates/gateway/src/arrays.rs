@@ -4,6 +4,7 @@ use pscale_exec::scalar::array::Printer;
 use pscale_exec::scalar::bits::Bits;
 use pscale_exec::scalar::eval::Env;
 use pscale_exec::scalar::net::Net;
+use pscale_exec::scalar::search;
 use pscale_exec::scalar::vector::Vector;
 use pscale_exec::types::array::{self, ArrayRef, Dim, MAX_DIMS};
 use pscale_exec::types::{Datum, TypeKind};
@@ -101,6 +102,7 @@ fn element_send(d: &Datum, out: &mut Vec<u8>) {
         Datum::Word(kind, v) => nets::send_word(*v, *kind, out),
         Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => bits::send(Bits::of(b), out),
         Datum::Packed(TypeKind::Vector, b) => vectors::send(Vector::of(b), out),
+        Datum::Packed(kind, b) if search::is(*kind) => search::send(*kind, b, out),
         Datum::Packed(kind, b) => {
             if let Some(net) = Net::unpack(b) {
                 nets::send(net, *kind, out);

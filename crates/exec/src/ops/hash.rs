@@ -66,6 +66,13 @@ fn vector(b: &[u8]) -> u64 {
     each.fold(b.len() as u64, |h, v| mix(h, (v + 0.0).to_bits().into()))
 }
 
+/// A `tsquery`'s hash, of what counts when two are compared.
+fn query(b: &[u8]) -> u64 {
+    let mut key = Vec::new();
+    pscale_text::query::key(pscale_text::query::Query::new(b), &mut key);
+    bytes(&key)
+}
+
 /// An array's hash: of its bytes, where they are equal if it is.
 fn array(b: &[u8]) -> u64 {
     let a = ArrayRef::of(b);
@@ -84,6 +91,7 @@ fn array(b: &[u8]) -> u64 {
         TypeKind::Bpchar => each(|b| bytes(bpchar_trim(b))),
         TypeKind::Jsonb => each(document),
         TypeKind::Vector => each(vector),
+        TypeKind::Tsquery => each(query),
         _ => bytes(b),
     }
 }
@@ -128,6 +136,9 @@ pub(super) fn hash_column(c: &Column, rows: &[u32], hashes: &mut [u64]) {
         }
         Values::Bytes { .. } if c.ty.kind == TypeKind::Vector => {
             each!(|r: usize| vector(c.values.bytes(r)))
+        }
+        Values::Bytes { .. } if c.ty.kind == TypeKind::Tsquery => {
+            each!(|r: usize| query(c.values.bytes(r)))
         }
         Values::Bytes { .. } => each!(|r: usize| bytes(c.key_bytes(r))),
     }

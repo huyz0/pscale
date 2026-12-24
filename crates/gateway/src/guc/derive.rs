@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pscale_exec::scalar::regs::Named;
+use pscale_exec::scalar::search::Configuration;
 use pscale_exec::scalar::{ByteaOutput, IntervalStyle, Style, datetime::DateStyle, tz::Zone};
 use pscale_sql::cache::CacheKey;
 use pscale_sql::plan::PlanSettings;
@@ -20,8 +21,8 @@ pub struct Derived {
     pub bind: pscale_sql::Settings,
     /// The planner's `enable_*`.
     pub plan: PlanSettings,
-    /// `DateStyle`, `IntervalStyle`, `TimeZone`, `bytea_output` and
-    /// `extra_float_digits`.
+    /// `DateStyle`, `IntervalStyle`, `TimeZone`, `bytea_output`,
+    /// `extra_float_digits` and `default_text_search_config`.
     pub style: Style,
     /// `statement_timeout`, unless 0.
     pub statement_timeout: Option<Duration>,
@@ -110,6 +111,11 @@ impl Derived {
                 zone: Zone::named(get("TimeZone").as_bytes()).unwrap_or(Zone::GMT),
                 float_digits: get("extra_float_digits").parse().unwrap_or(1),
                 names: Named(Some(Arc::new(names))),
+                search: get("default_text_search_config")
+                    .rsplit('.')
+                    .next()
+                    .and_then(Configuration::named)
+                    .unwrap_or(Configuration::Simple),
             },
             statement_timeout: time("statement_timeout"),
             limits: pscale_store::Limits {

@@ -55,6 +55,8 @@ pub struct Session {
     pub(crate) dropped: bool,
     /// What prepared statements, savepoints and settings of the client's own making may take.
     pub(crate) memory: MemoryBudget,
+    /// What reading a literal or a parameter may take, as much as a query.
+    reading: MemoryBudget,
     _place: Place,
 }
 
@@ -78,6 +80,7 @@ impl Session {
             }
         }
         let memory = MemoryBudget::new(node.settings.session_memory);
+        let reading = MemoryBudget::new(node.settings.query_memory);
         let stop = Arc::<Stop>::default();
         let asked = Arc::clone(&stop);
         cancel.on_cancel(move || asked.ask(Reason::Cancel));
@@ -108,6 +111,7 @@ impl Session {
             list: dml::List::default(),
             dropped: false,
             memory,
+            reading,
         })
     }
 
@@ -161,6 +165,7 @@ impl Session {
         Env {
             style: &self.gucs.get().style,
             now: Some(self.block.now()),
+            budget: Some(&self.reading),
             session: Some(&self.calls),
             ..Env::default()
         }

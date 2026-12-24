@@ -33,6 +33,7 @@ pub(crate) mod out;
 mod overlaps;
 mod parts;
 pub(crate) mod regex;
+mod search;
 mod sequence;
 mod sizes;
 mod string;
@@ -164,6 +165,8 @@ static TABLES: &[&[Entry]] = &[
     name::TABLE,
     vector::TABLE,
     vector::COSINE,
+    search::TABLE,
+    search::READ,
 ];
 
 /// Whether a value of kind `given` is passed as `declared` without a cast.

@@ -86,6 +86,8 @@ pub fn is_supported(oid: Oid) -> bool {
             | CHAR
             | JSONPATH
             | VECTOR
+            | TSVECTOR
+            | TSQUERY
             | FLOAT4
             | FLOAT8
             | UNKNOWN

@@ -10,7 +10,7 @@ use super::define::{MAX_KEYS, TableName, table_name, too_many_keys};
 use crate::bind::{inner, string};
 use crate::error::{SqlError, SqlResult};
 use crate::search::{Using, Written, no_default_class};
-use crate::types::{Oid, element_type, is_ordered, type_name};
+use crate::types::{Oid, TSQUERY, TSVECTOR, element_type, is_ordered, type_name};
 
 /// `CREATE INDEX`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,6 +140,13 @@ fn option(n: &Node) -> SqlResult<Written> {
 
 /// `GetDefaultOpClass`: refuses a type that a key cannot be of, as it has no order.
 pub fn key_type(ty: Oid) -> SqlResult<()> {
+    if matches!(element_type(ty).unwrap_or(ty), TSVECTOR | TSQUERY) {
+        // Postgres takes one, though only its order comes of it and no search.
+        return Err(SqlError::unsupported(&format!(
+            "a key of type {}",
+            type_name(ty)
+        )));
+    }
     if element_type(ty).is_some_and(|t| !is_ordered(t)) {
         // Postgres takes one, and refuses the second row.
         return Err(SqlError::unsupported(&format!(

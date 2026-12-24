@@ -1,6 +1,6 @@
 //! Writes a vector, lexeme by lexeme.
 
-use super::{MAX_BYTES, Place, too_long};
+use super::{MAX_BYTES, Place, Places, too_long};
 use crate::refused::Refused;
 
 /// Appends a vector to `out`. The lexemes come in order, each once.
@@ -50,8 +50,48 @@ impl<'a> Writer<'a> {
             // A lexeme has at most 256.
             self.out[counted..counted + 2].copy_from_slice(&(count as u16).to_le_bytes());
         }
+        self.entry(at, lexeme.len(), has);
+    }
+
+    /// A lexeme and its places as they are.
+    #[inline]
+    pub fn copy(&mut self, lexeme: &[u8], places: Places<'_>) {
+        self.join(lexeme, places, []);
+    }
+
+    /// The same and more places after them. There are some, or none of either.
+    #[inline]
+    pub fn join(
+        &mut self,
+        lexeme: &[u8],
+        places: Places<'_>,
+        more: impl IntoIterator<Item = Place>,
+    ) {
+        let data = self.data();
+        let (at, has) = (self.out.len() - data, !places.is_empty());
+        self.out.extend_from_slice(lexeme);
+        if has {
+            if (self.out.len() - data) % 2 == 1 {
+                self.out.push(0);
+            }
+            // A lexeme has at most 256.
+            let counted = self.out.len();
+            let mut count = places.len() as u16;
+            self.out.extend_from_slice(&count.to_le_bytes());
+            self.out.extend_from_slice(places.0.as_flattened());
+            for place in more {
+                self.out.extend_from_slice(&place.stored());
+                count += 1;
+            }
+            self.out[counted..counted + 2].copy_from_slice(&count.to_le_bytes());
+        }
+        self.entry(at, lexeme.len(), has);
+    }
+
+    #[inline]
+    fn entry(&mut self, at: usize, len: usize, has: bool) {
         // What does not fit is found at the end.
-        let entry = (at as u32) << 12 | (lexeme.len() as u32) << 1 | u32::from(has);
+        let entry = (at as u32) << 12 | (len as u32) << 1 | u32::from(has);
         let slot = self.start + 4 + 4 * self.count;
         self.out[slot..slot + 4].copy_from_slice(&entry.to_le_bytes());
         self.count += 1;

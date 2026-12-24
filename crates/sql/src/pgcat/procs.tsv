@@ -625,7 +625,13 @@
 3305	jsonb_set	3802,1009,3802,16	3802	f	i	t	0	f	jsonb_in,path,replacement,create_if_missing	true
 3306	jsonb_pretty	3802	25	f	i	t	0	f		
 3318	pg_stat_get_progress_info	25	2249	f	s	t	0	t	cmdtype	
+3319	ts_filter	3614,1002	3614	f	i	t	0	f		
+3320	setweight	3614,18,1009	3614	f	i	t	0	f		
+3321	ts_delete	3614,25	3614	f	i	t	0	f		
 3322	unnest	3614	2249	f	i	t	0	t	tsvector	
+3323	ts_delete	3614,1009	3614	f	i	t	0	f		
+3326	tsvector_to_array	3614	1009	f	i	t	0	f		
+3327	array_to_tsvector	1009	3614	f	i	t	0	f		
 3329	pg_show_all_file_settings		2249	f	v	t	0	t		
 3334	pg_size_bytes	25	20	f	i	t	0	f		
 3343	jsonb_delete	3802,1009	3802	f	i	t	25	f	from_json,path_elems	
@@ -678,17 +684,60 @@
 3565	min	869	869	a	i	f	0	f		
 3566	pg_event_trigger_dropped_objects		2249	f	s	t	0	t		
 3579	jsonb_insert	3802,1009,3802,16	3802	f	i	t	0	f	jsonb_in,path,replacement,insert_after	false
+3616	tsvector_lt	3614,3614	16	f	i	t	0	f		
+3617	tsvector_le	3614,3614	16	f	i	t	0	f		
+3618	tsvector_eq	3614,3614	16	f	i	t	0	f		
+3619	tsvector_ne	3614,3614	16	f	i	t	0	f		
+3620	tsvector_ge	3614,3614	16	f	i	t	0	f		
+3621	tsvector_gt	3614,3614	16	f	i	t	0	f		
+3622	tsvector_cmp	3614,3614	23	f	i	t	0	f		
+3623	strip	3614	3614	f	i	t	0	f		
+3624	setweight	3614,18	3614	f	i	t	0	f		
+3625	tsvector_concat	3614,3614	3614	f	i	t	0	f		
+3634	ts_match_vq	3614,3615	16	f	i	t	0	f		
+3635	ts_match_qv	3615,3614	16	f	i	t	0	f		
+3662	tsquery_lt	3615,3615	16	f	i	t	0	f		
+3663	tsquery_le	3615,3615	16	f	i	t	0	f		
+3664	tsquery_eq	3615,3615	16	f	i	t	0	f		
+3665	tsquery_ne	3615,3615	16	f	i	t	0	f		
+3666	tsquery_ge	3615,3615	16	f	i	t	0	f		
+3667	tsquery_gt	3615,3615	16	f	i	t	0	f		
+3668	tsquery_cmp	3615,3615	23	f	i	t	0	f		
+3669	tsquery_and	3615,3615	3615	f	i	t	0	f		
+3670	tsquery_or	3615,3615	3615	f	i	t	0	f		
+3671	tsquery_not	3615	3615	f	i	t	0	f		
+3672	numnode	3615	23	f	i	t	0	f		
+3673	querytree	3615	25	f	i	t	0	f		
 3689	ts_stat	25	2249	f	v	t	0	t	query	
 3690	ts_stat	25,25	2249	f	v	t	0	t	query,weights	
+3691	tsq_mcontains	3615,3615	16	f	i	t	0	f		
+3692	tsq_mcontained	3615,3615	16	f	i	t	0	f		
 3696	starts_with	25,25	16	f	i	t	0	f		
+3703	ts_rank	1021,3614,3615,23	700	f	i	t	0	f		
+3704	ts_rank	1021,3614,3615	700	f	i	t	0	f		
+3705	ts_rank	3614,3615,23	700	f	i	t	0	f		
+3706	ts_rank	3614,3615	700	f	i	t	0	f		
+3707	ts_rank_cd	1021,3614,3615,23	700	f	i	t	0	f		
+3708	ts_rank_cd	1021,3614,3615	700	f	i	t	0	f		
+3709	ts_rank_cd	3614,3615,23	700	f	i	t	0	f		
+3710	ts_rank_cd	3614,3615	700	f	i	t	0	f		
 3711	length	3614	23	f	i	t	0	f		
 3713	ts_token_type	26	2249	f	i	t	0	t	parser_oid	
 3714	ts_token_type	25	2249	f	s	t	0	t	parser_name	
 3715	ts_parse	26,25	2249	f	i	t	0	t	parser_oid,txt	
 3716	ts_parse	25,25	2249	f	s	t	0	t	parser_name,txt	
+3745	to_tsvector	3734,25	3614	f	i	t	0	f		
+3746	to_tsquery	3734,25	3615	f	i	t	0	f		
+3747	plainto_tsquery	3734,25	3615	f	i	t	0	f		
+3749	to_tsvector	25	3614	f	s	t	0	f		
+3750	to_tsquery	25	3615	f	s	t	0	f		
+3751	plainto_tsquery	25	3615	f	s	t	0	f		
 3756	pg_ts_parser_is_visible	26	16	f	s	t	0	f		
 3757	pg_ts_dict_is_visible	26	16	f	s	t	0	f		
 3758	pg_ts_config_is_visible	26	16	f	s	t	0	f		
+3759	get_current_ts_config		3734	f	s	t	0	f		
+3760	ts_match_tt	25,25	16	f	s	t	0	f		
+3761	ts_match_tq	25,3615	16	f	s	t	0	f		
 3768	pg_ts_template_is_visible	26	16	f	s	t	0	f		
 3778	pg_tablespace_location	26	25	f	s	t	0	f		
 3781	pg_get_replication_slots		2249	f	s	f	0	t		
@@ -766,12 +815,26 @@
 4189	max	3220	3220	a	i	f	0	f		
 4190	min	3220	3220	a	i	f	0	f		
 4195	to_regcollation	25	4191	f	s	t	0	f		
+4209	to_tsvector	3802	3614	f	s	t	0	f		
+4210	to_tsvector	114	3614	f	s	t	0	f		
+4211	to_tsvector	3734,3802	3614	f	i	t	0	f		
+4212	to_tsvector	3734,114	3614	f	i	t	0	f		
+4213	jsonb_to_tsvector	3802,3802	3614	f	s	t	0	f		
+4214	jsonb_to_tsvector	3734,3802,3802	3614	f	i	t	0	f		
+4215	json_to_tsvector	114,3802	3614	f	s	t	0	f		
+4216	json_to_tsvector	3734,114,3802	3614	f	i	t	0	f		
 4235	lower	4537	2283	f	i	t	0	f		
 4236	upper	4537	2283	f	i	t	0	f		
 4350	normalize	25,25	25	f	i	t	0	f		'NFC'::text
 4351	is_normalized	25,25	16	f	i	t	0	f		'NFC'::text
 4549	unicode_version		25	f	i	t	0	f		
 4568	pg_event_trigger_ddl_commands		2249	f	s	t	0	t		
+5001	phraseto_tsquery	25	3615	f	s	t	0	f		
+5003	tsquery_phrase	3615,3615	3615	f	i	t	0	f		
+5004	tsquery_phrase	3615,3615,23	3615	f	i	t	0	f		
+5006	phraseto_tsquery	3734,25	3615	f	i	t	0	f		
+5007	websearch_to_tsquery	3734,25	3615	f	i	t	0	f		
+5009	websearch_to_tsquery	25	3615	f	s	t	0	f		
 5029	pg_ls_tmpdir		2249	f	v	t	0	t		
 5030	pg_ls_tmpdir	26	2249	f	v	t	0	t	tablespace	
 5031	pg_ls_archive_statusdir		2249	f	v	t	0	t		

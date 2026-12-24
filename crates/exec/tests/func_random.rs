@@ -178,6 +178,8 @@ fn elsewhere(f: Func) -> bool {
         || (name == "age" && f.args().len() == 1)
         // pgvector's: `vector_oracle`.
         || f.oid() >= 9000
+        // `search_oracle`.
+        || common::is_search(f)
         || f.args().iter().any(other)
         || begins.iter().any(|b| name.starts_with(b))
         || (f.args().contains(&TypeKind::Text) && ruled.iter().any(|r| name.contains(r)))

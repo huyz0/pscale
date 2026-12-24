@@ -33,22 +33,8 @@ guc:158	Postgres reports the user again though it did not change
 guc:169	CREATE SCHEMA was refused
 json:36	the hint names the limit that is, not the one max_stack_depth was set to
 json:37	the hint names the limit that is, not the one max_stack_depth was set to
-json:454	there is no text search yet (tsquery)
-json:455	there is no text search yet (tsquery)
-json:456	there is no text search yet (tsquery)
-json:457	there is no text search yet (tsquery)
-json:458	there is no text search yet (tsquery)
-json:459	there is no text search yet (tsquery)
-json:460	there is no text search yet (tsquery)
 jsonb:36	the hint names the limit that is, not the one max_stack_depth was set to
 jsonb:37	the hint names the limit that is, not the one max_stack_depth was set to
-jsonb:1046	there is no text search yet (tsquery)
-jsonb:1047	there is no text search yet (tsquery)
-jsonb:1048	there is no text search yet (tsquery)
-jsonb:1049	there is no text search yet (tsquery)
-jsonb:1050	there is no text search yet (tsquery)
-jsonb:1051	there is no text search yet (tsquery)
-jsonb:1052	there is no text search yet (tsquery)
 jsonb:1067	a numeric has at most 38 digits (OQ-53)
 jsonb_jsonpath:245	ids of keyvalue() count bytes of our own form of a document (OQ-66)
 jsonb_jsonpath:247	ids of keyvalue() count bytes of our own form of a document (OQ-66)
@@ -116,6 +102,10 @@ sequence:159	the temporary sequence was refused
 sequence:163	the temporary sequence was refused
 subselect:217	the temporary sequence was refused
 subselect:218	the temporary sequence was refused
+tsearch:389	no notice that a query has no words: a function has no way to send one
+tsearch:439	no notice that a query has no words: a function has no way to send one
+tsearch:443	no notice that a query has no words: a function has no way to send one
+tsearch:446	no notice that a query has no words: a function has no way to send one
 pgvector_hnsw_vector:5	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
 pgvector_hnsw_vector:6	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
 pgvector_ivfflat_vector:5	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)

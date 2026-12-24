@@ -1,0 +1,2194 @@
+> 0 SELECT oid, prsname
+columns oid:26:4:-1:0 prsname:19:64:-1:0
+done SELECT 0
+ready I
+> 1 SELECT oid, dictname
+columns oid:26:4:-1:0 dictname:19:64:-1:0
+done SELECT 0
+ready I
+> 2 SELECT oid, tmplname
+columns oid:26:4:-1:0 tmplname:19:64:-1:0
+done SELECT 0
+ready I
+> 3 SELECT oid, cfgname
+columns oid:26:4:-1:0 cfgname:19:64:-1:0
+done SELECT 0
+ready I
+> 4 SELECT mapcfg, maptokentype, mapseqno
+columns mapcfg:26:4:-1:0 maptokentype:23:4:-1:0 mapseqno:23:4:-1:0
+done SELECT 0
+ready I
+> 5 SELECT * FROM
+columns cfgid:26:4:-1:0 tokid:23:4:-1:0 mapcfg:26:4:-1:0 maptokentype:23:4:-1:0 mapseqno:23:4:-1:0 mapdict:26:4:-1:0
+done SELECT 0
+ready I
+> 6 CREATE TABLE test_tsvector(
+done CREATE TABLE
+ready I
+> 7 COPY test_tsvector FROM :'filename'
+done INSERT 0 508
+ready I
+> 8 ANALYZE test_tsvector
+done ANALYZE
+ready I
+> 9 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr|qh'
+columns count:20:8:-1:0
+row 158
+done SELECT 1
+ready I
+> 10 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr&qh'
+columns count:20:8:-1:0
+row 17
+done SELECT 1
+ready I
+> 11 SELECT count(*) FROM test_tsvector WHERE a @@ 'eq&yt'
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> 12 SELECT count(*) FROM test_tsvector WHERE a @@ 'eq|yt'
+columns count:20:8:-1:0
+row 98
+done SELECT 1
+ready I
+> 13 SELECT count(*) FROM test_tsvector WHERE a @@ '(eq&yt)|(wr&qh)'
+columns count:20:8:-1:0
+row 23
+done SELECT 1
+ready I
+> 14 SELECT count(*) FROM test_tsvector WHERE a @@ '(eq|yt)&(wr|qh)'
+columns count:20:8:-1:0
+row 39
+done SELECT 1
+ready I
+> 15 SELECT count(*) FROM test_tsvector WHERE a @@ 'w:*|q:*'
+columns count:20:8:-1:0
+row 494
+done SELECT 1
+ready I
+> 16 SELECT count(*) FROM test_tsvector WHERE a @@ any ('{wr,qh}')
+columns count:20:8:-1:0
+row 158
+done SELECT 1
+ready I
+> 17 SELECT count(*) FROM test_tsvector WHERE a @@ 'no_such_lexeme'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 18 SELECT count(*) FROM test_tsvector WHERE a @@ '!no_such_lexeme'
+columns count:20:8:-1:0
+row 508
+done SELECT 1
+ready I
+> 19 SELECT count(*) FROM test_tsvector WHERE a @@ 'pl <-> yh'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 20 SELECT count(*) FROM test_tsvector WHERE a @@ 'yh <-> pl'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 21 SELECT count(*) FROM test_tsvector WHERE a @@ 'qe <2> qt'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 22 SELECT count(*) FROM test_tsvector WHERE a @@ '!pl <-> yh'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 23 SELECT count(*) FROM test_tsvector WHERE a @@ '!pl <-> !yh'
+columns count:20:8:-1:0
+row 432
+done SELECT 1
+ready I
+> 24 SELECT count(*) FROM test_tsvector WHERE a @@ '!yh <-> pl'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 25 SELECT count(*) FROM test_tsvector WHERE a @@ '!qe <2> qt'
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> 26 SELECT count(*) FROM test_tsvector WHERE a @@ '!(pl <-> yh)'
+columns count:20:8:-1:0
+row 507
+done SELECT 1
+ready I
+> 27 SELECT count(*) FROM test_tsvector WHERE a @@ '!(yh <-> pl)'
+columns count:20:8:-1:0
+row 508
+done SELECT 1
+ready I
+> 28 SELECT count(*) FROM test_tsvector WHERE a @@ '!(qe <2> qt)'
+columns count:20:8:-1:0
+row 507
+done SELECT 1
+ready I
+> 29 SELECT count(*) FROM test_tsvector WHERE a @@ 'wd:A'
+columns count:20:8:-1:0
+row 56
+done SELECT 1
+ready I
+> 30 SELECT count(*) FROM test_tsvector WHERE a @@ 'wd:D'
+columns count:20:8:-1:0
+row 58
+done SELECT 1
+ready I
+> 31 SELECT count(*) FROM test_tsvector WHERE a @@ '!wd:A'
+columns count:20:8:-1:0
+row 452
+done SELECT 1
+ready I
+> 32 SELECT count(*) FROM test_tsvector WHERE a @@ '!wd:D'
+columns count:20:8:-1:0
+row 450
+done SELECT 1
+ready I
+> 33 create index wowidx on test_tsvector using gist (a)
+done CREATE INDEX
+ready I
+> 34 SET enable_seqscan=OFF
+done SET
+ready I
+> 35 SET enable_indexscan=ON
+done SET
+ready I
+> 36 SET enable_bitmapscan=OFF
+done SET
+ready I
+> 37 explain (costs off) SELECT count(*) FROM test_tsvector WHERE a @@ 'wr|qh'
+columns QUERY PLAN:25:-1:-1:0
+row         Index Cond: (a @@ '''wr'' | ''qh'''::tsquery)
+row   ->  Index Scan using wowidx on test_tsvector
+row Aggregate
+done EXPLAIN
+ready I
+> 38 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr|qh'
+columns count:20:8:-1:0
+row 158
+done SELECT 1
+ready I
+> 39 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr&qh'
+columns count:20:8:-1:0
+row 17
+done SELECT 1
+ready I
+> 40 SELECT count(*) FROM test_tsvector WHERE a @@ 'eq&yt'
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> 41 SELECT count(*) FROM test_tsvector WHERE a @@ 'eq|yt'
+columns count:20:8:-1:0
+row 98
+done SELECT 1
+ready I
+> 42 SELECT count(*) FROM test_tsvector WHERE a @@ '(eq&yt)|(wr&qh)'
+columns count:20:8:-1:0
+row 23
+done SELECT 1
+ready I
+> 43 SELECT count(*) FROM test_tsvector WHERE a @@ '(eq|yt)&(wr|qh)'
+columns count:20:8:-1:0
+row 39
+done SELECT 1
+ready I
+> 44 SELECT count(*) FROM test_tsvector WHERE a @@ 'w:*|q:*'
+columns count:20:8:-1:0
+row 494
+done SELECT 1
+ready I
+> 45 SELECT count(*) FROM test_tsvector WHERE a @@ any ('{wr,qh}')
+columns count:20:8:-1:0
+row 158
+done SELECT 1
+ready I
+> 46 SELECT count(*) FROM test_tsvector WHERE a @@ 'no_such_lexeme'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 47 SELECT count(*) FROM test_tsvector WHERE a @@ '!no_such_lexeme'
+columns count:20:8:-1:0
+row 508
+done SELECT 1
+ready I
+> 48 SELECT count(*) FROM test_tsvector WHERE a @@ 'pl <-> yh'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 49 SELECT count(*) FROM test_tsvector WHERE a @@ 'yh <-> pl'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 50 SELECT count(*) FROM test_tsvector WHERE a @@ 'qe <2> qt'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 51 SELECT count(*) FROM test_tsvector WHERE a @@ '!pl <-> yh'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 52 SELECT count(*) FROM test_tsvector WHERE a @@ '!pl <-> !yh'
+columns count:20:8:-1:0
+row 432
+done SELECT 1
+ready I
+> 53 SELECT count(*) FROM test_tsvector WHERE a @@ '!yh <-> pl'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 54 SELECT count(*) FROM test_tsvector WHERE a @@ '!qe <2> qt'
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> 55 SELECT count(*) FROM test_tsvector WHERE a @@ '!(pl <-> yh)'
+columns count:20:8:-1:0
+row 507
+done SELECT 1
+ready I
+> 56 SELECT count(*) FROM test_tsvector WHERE a @@ '!(yh <-> pl)'
+columns count:20:8:-1:0
+row 508
+done SELECT 1
+ready I
+> 57 SELECT count(*) FROM test_tsvector WHERE a @@ '!(qe <2> qt)'
+columns count:20:8:-1:0
+row 507
+done SELECT 1
+ready I
+> 58 SELECT count(*) FROM test_tsvector WHERE a @@ 'wd:A'
+columns count:20:8:-1:0
+row 56
+done SELECT 1
+ready I
+> 59 SELECT count(*) FROM test_tsvector WHERE a @@ 'wd:D'
+columns count:20:8:-1:0
+row 58
+done SELECT 1
+ready I
+> 60 SELECT count(*) FROM test_tsvector WHERE a @@ '!wd:A'
+columns count:20:8:-1:0
+row 452
+done SELECT 1
+ready I
+> 61 SELECT count(*) FROM test_tsvector WHERE a @@ '!wd:D'
+columns count:20:8:-1:0
+row 450
+done SELECT 1
+ready I
+> 62 SET enable_indexscan=OFF
+done SET
+ready I
+> 63 SET enable_bitmapscan=ON
+done SET
+ready I
+> 64 explain (costs off) SELECT count(*) FROM test_tsvector WHERE a @@ 'wr|qh'
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: (a @@ '''wr'' | ''qh'''::tsquery)
+row         ->  Bitmap Index Scan on wowidx
+row         Recheck Cond: (a @@ '''wr'' | ''qh'''::tsquery)
+row   ->  Bitmap Heap Scan on test_tsvector
+row Aggregate
+done EXPLAIN
+ready I
+> 65 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr|qh'
+columns count:20:8:-1:0
+row 158
+done SELECT 1
+ready I
+> 66 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr&qh'
+columns count:20:8:-1:0
+row 17
+done SELECT 1
+ready I
+> 67 SELECT count(*) FROM test_tsvector WHERE a @@ 'eq&yt'
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> 68 SELECT count(*) FROM test_tsvector WHERE a @@ 'eq|yt'
+columns count:20:8:-1:0
+row 98
+done SELECT 1
+ready I
+> 69 SELECT count(*) FROM test_tsvector WHERE a @@ '(eq&yt)|(wr&qh)'
+columns count:20:8:-1:0
+row 23
+done SELECT 1
+ready I
+> 70 SELECT count(*) FROM test_tsvector WHERE a @@ '(eq|yt)&(wr|qh)'
+columns count:20:8:-1:0
+row 39
+done SELECT 1
+ready I
+> 71 SELECT count(*) FROM test_tsvector WHERE a @@ 'w:*|q:*'
+columns count:20:8:-1:0
+row 494
+done SELECT 1
+ready I
+> 72 SELECT count(*) FROM test_tsvector WHERE a @@ any ('{wr,qh}')
+columns count:20:8:-1:0
+row 158
+done SELECT 1
+ready I
+> 73 SELECT count(*) FROM test_tsvector WHERE a @@ 'no_such_lexeme'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 74 SELECT count(*) FROM test_tsvector WHERE a @@ '!no_such_lexeme'
+columns count:20:8:-1:0
+row 508
+done SELECT 1
+ready I
+> 75 SELECT count(*) FROM test_tsvector WHERE a @@ 'pl <-> yh'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 76 SELECT count(*) FROM test_tsvector WHERE a @@ 'yh <-> pl'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 77 SELECT count(*) FROM test_tsvector WHERE a @@ 'qe <2> qt'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 78 SELECT count(*) FROM test_tsvector WHERE a @@ '!pl <-> yh'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 79 SELECT count(*) FROM test_tsvector WHERE a @@ '!pl <-> !yh'
+columns count:20:8:-1:0
+row 432
+done SELECT 1
+ready I
+> 80 SELECT count(*) FROM test_tsvector WHERE a @@ '!yh <-> pl'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 81 SELECT count(*) FROM test_tsvector WHERE a @@ '!qe <2> qt'
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> 82 SELECT count(*) FROM test_tsvector WHERE a @@ '!(pl <-> yh)'
+columns count:20:8:-1:0
+row 507
+done SELECT 1
+ready I
+> 83 SELECT count(*) FROM test_tsvector WHERE a @@ '!(yh <-> pl)'
+columns count:20:8:-1:0
+row 508
+done SELECT 1
+ready I
+> 84 SELECT count(*) FROM test_tsvector WHERE a @@ '!(qe <2> qt)'
+columns count:20:8:-1:0
+row 507
+done SELECT 1
+ready I
+> 85 SELECT count(*) FROM test_tsvector WHERE a @@ 'wd:A'
+columns count:20:8:-1:0
+row 56
+done SELECT 1
+ready I
+> 86 SELECT count(*) FROM test_tsvector WHERE a @@ 'wd:D'
+columns count:20:8:-1:0
+row 58
+done SELECT 1
+ready I
+> 87 SELECT count(*) FROM test_tsvector WHERE a @@ '!wd:A'
+columns count:20:8:-1:0
+row 452
+done SELECT 1
+ready I
+> 88 SELECT count(*) FROM test_tsvector WHERE a @@ '!wd:D'
+columns count:20:8:-1:0
+row 450
+done SELECT 1
+ready I
+> 89 CREATE INDEX wowidx1 ON test_tsvector USING gist (a tsvector_ops(foo=1))
+error | S ERROR | C 22023 | M unrecognized parameter "foo"
+ready I
+> 90 CREATE INDEX wowidx1 ON test_tsvector USING gist (a tsvector_ops(siglen=0))
+error | S ERROR | C 22023 | M value 0 out of bounds for option "siglen" | D Valid values are between "1" and "2024".
+ready I
+> 91 CREATE INDEX wowidx1 ON test_tsvector USING gist (a tsvector_ops(siglen=2048))
+error | S ERROR | C 22023 | M value 2048 out of bounds for option "siglen" | D Valid values are between "1" and "2024".
+ready I
+> 92 CREATE INDEX wowidx1 ON test_tsvector USING gist (a tsvector_ops(siglen=100,foo='bar'))
+error | S ERROR | C 22023 | M unrecognized parameter "foo"
+ready I
+> 93 CREATE INDEX wowidx1 ON test_tsvector USING gist (a tsvector_ops(siglen=100, siglen = 200))
+error | S ERROR | C 22023 | M parameter "siglen" specified more than once
+ready I
+> 94 CREATE INDEX wowidx2 ON test_tsvector USING gist (a tsvector_ops(siglen=1))
+done CREATE INDEX
+ready I
+> 95 DROP INDEX wowidx
+done DROP INDEX
+ready I
+> 96 EXPLAIN (costs off) SELECT count(*) FROM test_tsvector WHERE a @@ 'wr|qh'
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: (a @@ '''wr'' | ''qh'''::tsquery)
+row         ->  Bitmap Index Scan on wowidx2
+row         Recheck Cond: (a @@ '''wr'' | ''qh'''::tsquery)
+row   ->  Bitmap Heap Scan on test_tsvector
+row Aggregate
+done EXPLAIN
+ready I
+> 97 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr|qh'
+columns count:20:8:-1:0
+row 158
+done SELECT 1
+ready I
+> 98 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr&qh'
+columns count:20:8:-1:0
+row 17
+done SELECT 1
+ready I
+> 99 SELECT count(*) FROM test_tsvector WHERE a @@ 'eq&yt'
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> 100 SELECT count(*) FROM test_tsvector WHERE a @@ 'eq|yt'
+columns count:20:8:-1:0
+row 98
+done SELECT 1
+ready I
+> 101 SELECT count(*) FROM test_tsvector WHERE a @@ '(eq&yt)|(wr&qh)'
+columns count:20:8:-1:0
+row 23
+done SELECT 1
+ready I
+> 102 SELECT count(*) FROM test_tsvector WHERE a @@ '(eq|yt)&(wr|qh)'
+columns count:20:8:-1:0
+row 39
+done SELECT 1
+ready I
+> 103 SELECT count(*) FROM test_tsvector WHERE a @@ 'w:*|q:*'
+columns count:20:8:-1:0
+row 494
+done SELECT 1
+ready I
+> 104 SELECT count(*) FROM test_tsvector WHERE a @@ any ('{wr,qh}')
+columns count:20:8:-1:0
+row 158
+done SELECT 1
+ready I
+> 105 SELECT count(*) FROM test_tsvector WHERE a @@ 'no_such_lexeme'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 106 SELECT count(*) FROM test_tsvector WHERE a @@ '!no_such_lexeme'
+columns count:20:8:-1:0
+row 508
+done SELECT 1
+ready I
+> 107 SELECT count(*) FROM test_tsvector WHERE a @@ 'pl <-> yh'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 108 SELECT count(*) FROM test_tsvector WHERE a @@ 'yh <-> pl'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 109 SELECT count(*) FROM test_tsvector WHERE a @@ 'qe <2> qt'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 110 SELECT count(*) FROM test_tsvector WHERE a @@ '!pl <-> yh'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 111 SELECT count(*) FROM test_tsvector WHERE a @@ '!pl <-> !yh'
+columns count:20:8:-1:0
+row 432
+done SELECT 1
+ready I
+> 112 SELECT count(*) FROM test_tsvector WHERE a @@ '!yh <-> pl'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 113 SELECT count(*) FROM test_tsvector WHERE a @@ '!qe <2> qt'
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> 114 SELECT count(*) FROM test_tsvector WHERE a @@ '!(pl <-> yh)'
+columns count:20:8:-1:0
+row 507
+done SELECT 1
+ready I
+> 115 SELECT count(*) FROM test_tsvector WHERE a @@ '!(yh <-> pl)'
+columns count:20:8:-1:0
+row 508
+done SELECT 1
+ready I
+> 116 SELECT count(*) FROM test_tsvector WHERE a @@ '!(qe <2> qt)'
+columns count:20:8:-1:0
+row 507
+done SELECT 1
+ready I
+> 117 SELECT count(*) FROM test_tsvector WHERE a @@ 'wd:A'
+columns count:20:8:-1:0
+row 56
+done SELECT 1
+ready I
+> 118 SELECT count(*) FROM test_tsvector WHERE a @@ 'wd:D'
+columns count:20:8:-1:0
+row 58
+done SELECT 1
+ready I
+> 119 SELECT count(*) FROM test_tsvector WHERE a @@ '!wd:A'
+columns count:20:8:-1:0
+row 452
+done SELECT 1
+ready I
+> 120 SELECT count(*) FROM test_tsvector WHERE a @@ '!wd:D'
+columns count:20:8:-1:0
+row 450
+done SELECT 1
+ready I
+> 121 DROP INDEX wowidx2
+done DROP INDEX
+ready I
+> 122 CREATE INDEX wowidx ON test_tsvector USING gist (a tsvector_ops(siglen=484))
+done CREATE INDEX
+ready I
+> 123 EXPLAIN (costs off) SELECT count(*) FROM test_tsvector WHERE a @@ 'wr|qh'
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: (a @@ '''wr'' | ''qh'''::tsquery)
+row         ->  Bitmap Index Scan on wowidx
+row         Recheck Cond: (a @@ '''wr'' | ''qh'''::tsquery)
+row   ->  Bitmap Heap Scan on test_tsvector
+row Aggregate
+done EXPLAIN
+ready I
+> 124 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr|qh'
+columns count:20:8:-1:0
+row 158
+done SELECT 1
+ready I
+> 125 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr&qh'
+columns count:20:8:-1:0
+row 17
+done SELECT 1
+ready I
+> 126 SELECT count(*) FROM test_tsvector WHERE a @@ 'eq&yt'
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> 127 SELECT count(*) FROM test_tsvector WHERE a @@ 'eq|yt'
+columns count:20:8:-1:0
+row 98
+done SELECT 1
+ready I
+> 128 SELECT count(*) FROM test_tsvector WHERE a @@ '(eq&yt)|(wr&qh)'
+columns count:20:8:-1:0
+row 23
+done SELECT 1
+ready I
+> 129 SELECT count(*) FROM test_tsvector WHERE a @@ '(eq|yt)&(wr|qh)'
+columns count:20:8:-1:0
+row 39
+done SELECT 1
+ready I
+> 130 SELECT count(*) FROM test_tsvector WHERE a @@ 'w:*|q:*'
+columns count:20:8:-1:0
+row 494
+done SELECT 1
+ready I
+> 131 SELECT count(*) FROM test_tsvector WHERE a @@ any ('{wr,qh}')
+columns count:20:8:-1:0
+row 158
+done SELECT 1
+ready I
+> 132 SELECT count(*) FROM test_tsvector WHERE a @@ 'no_such_lexeme'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 133 SELECT count(*) FROM test_tsvector WHERE a @@ '!no_such_lexeme'
+columns count:20:8:-1:0
+row 508
+done SELECT 1
+ready I
+> 134 SELECT count(*) FROM test_tsvector WHERE a @@ 'pl <-> yh'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 135 SELECT count(*) FROM test_tsvector WHERE a @@ 'yh <-> pl'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 136 SELECT count(*) FROM test_tsvector WHERE a @@ 'qe <2> qt'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 137 SELECT count(*) FROM test_tsvector WHERE a @@ '!pl <-> yh'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 138 SELECT count(*) FROM test_tsvector WHERE a @@ '!pl <-> !yh'
+columns count:20:8:-1:0
+row 432
+done SELECT 1
+ready I
+> 139 SELECT count(*) FROM test_tsvector WHERE a @@ '!yh <-> pl'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 140 SELECT count(*) FROM test_tsvector WHERE a @@ '!qe <2> qt'
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> 141 SELECT count(*) FROM test_tsvector WHERE a @@ '!(pl <-> yh)'
+columns count:20:8:-1:0
+row 507
+done SELECT 1
+ready I
+> 142 SELECT count(*) FROM test_tsvector WHERE a @@ '!(yh <-> pl)'
+columns count:20:8:-1:0
+row 508
+done SELECT 1
+ready I
+> 143 SELECT count(*) FROM test_tsvector WHERE a @@ '!(qe <2> qt)'
+columns count:20:8:-1:0
+row 507
+done SELECT 1
+ready I
+> 144 SELECT count(*) FROM test_tsvector WHERE a @@ 'wd:A'
+columns count:20:8:-1:0
+row 56
+done SELECT 1
+ready I
+> 145 SELECT count(*) FROM test_tsvector WHERE a @@ 'wd:D'
+columns count:20:8:-1:0
+row 58
+done SELECT 1
+ready I
+> 146 SELECT count(*) FROM test_tsvector WHERE a @@ '!wd:A'
+columns count:20:8:-1:0
+row 452
+done SELECT 1
+ready I
+> 147 SELECT count(*) FROM test_tsvector WHERE a @@ '!wd:D'
+columns count:20:8:-1:0
+row 450
+done SELECT 1
+ready I
+> 148 RESET enable_seqscan
+done RESET
+ready I
+> 149 RESET enable_indexscan
+done RESET
+ready I
+> 150 RESET enable_bitmapscan
+done RESET
+ready I
+> 151 DROP INDEX wowidx
+done DROP INDEX
+ready I
+> 152 CREATE INDEX wowidx ON test_tsvector USING gin (a)
+done CREATE INDEX
+ready I
+> 153 SET enable_seqscan=OFF
+done SET
+ready I
+> 154 explain (costs off) SELECT count(*) FROM test_tsvector WHERE a @@ 'wr|qh'
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: (a @@ '''wr'' | ''qh'''::tsquery)
+row         ->  Bitmap Index Scan on wowidx
+row         Recheck Cond: (a @@ '''wr'' | ''qh'''::tsquery)
+row   ->  Bitmap Heap Scan on test_tsvector
+row Aggregate
+done EXPLAIN
+ready I
+> 155 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr|qh'
+columns count:20:8:-1:0
+row 158
+done SELECT 1
+ready I
+> 156 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr&qh'
+columns count:20:8:-1:0
+row 17
+done SELECT 1
+ready I
+> 157 SELECT count(*) FROM test_tsvector WHERE a @@ 'eq&yt'
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> 158 SELECT count(*) FROM test_tsvector WHERE a @@ 'eq|yt'
+columns count:20:8:-1:0
+row 98
+done SELECT 1
+ready I
+> 159 SELECT count(*) FROM test_tsvector WHERE a @@ '(eq&yt)|(wr&qh)'
+columns count:20:8:-1:0
+row 23
+done SELECT 1
+ready I
+> 160 SELECT count(*) FROM test_tsvector WHERE a @@ '(eq|yt)&(wr|qh)'
+columns count:20:8:-1:0
+row 39
+done SELECT 1
+ready I
+> 161 SELECT count(*) FROM test_tsvector WHERE a @@ 'w:*|q:*'
+columns count:20:8:-1:0
+row 494
+done SELECT 1
+ready I
+> 162 SELECT count(*) FROM test_tsvector WHERE a @@ any ('{wr,qh}')
+columns count:20:8:-1:0
+row 158
+done SELECT 1
+ready I
+> 163 SELECT count(*) FROM test_tsvector WHERE a @@ 'no_such_lexeme'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 164 SELECT count(*) FROM test_tsvector WHERE a @@ '!no_such_lexeme'
+columns count:20:8:-1:0
+row 508
+done SELECT 1
+ready I
+> 165 SELECT count(*) FROM test_tsvector WHERE a @@ 'pl <-> yh'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 166 SELECT count(*) FROM test_tsvector WHERE a @@ 'yh <-> pl'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 167 SELECT count(*) FROM test_tsvector WHERE a @@ 'qe <2> qt'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 168 SELECT count(*) FROM test_tsvector WHERE a @@ '!pl <-> yh'
+columns count:20:8:-1:0
+row 3
+done SELECT 1
+ready I
+> 169 SELECT count(*) FROM test_tsvector WHERE a @@ '!pl <-> !yh'
+columns count:20:8:-1:0
+row 432
+done SELECT 1
+ready I
+> 170 SELECT count(*) FROM test_tsvector WHERE a @@ '!yh <-> pl'
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 171 SELECT count(*) FROM test_tsvector WHERE a @@ '!qe <2> qt'
+columns count:20:8:-1:0
+row 6
+done SELECT 1
+ready I
+> 172 SELECT count(*) FROM test_tsvector WHERE a @@ '!(pl <-> yh)'
+columns count:20:8:-1:0
+row 507
+done SELECT 1
+ready I
+> 173 SELECT count(*) FROM test_tsvector WHERE a @@ '!(yh <-> pl)'
+columns count:20:8:-1:0
+row 508
+done SELECT 1
+ready I
+> 174 SELECT count(*) FROM test_tsvector WHERE a @@ '!(qe <2> qt)'
+columns count:20:8:-1:0
+row 507
+done SELECT 1
+ready I
+> 175 SELECT count(*) FROM test_tsvector WHERE a @@ 'wd:A'
+columns count:20:8:-1:0
+row 56
+done SELECT 1
+ready I
+> 176 SELECT count(*) FROM test_tsvector WHERE a @@ 'wd:D'
+columns count:20:8:-1:0
+row 58
+done SELECT 1
+ready I
+> 177 SELECT count(*) FROM test_tsvector WHERE a @@ '!wd:A'
+columns count:20:8:-1:0
+row 452
+done SELECT 1
+ready I
+> 178 SELECT count(*) FROM test_tsvector WHERE a @@ '!wd:D'
+columns count:20:8:-1:0
+row 450
+done SELECT 1
+ready I
+> 179 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: (a @@ '!''qh'''::tsquery)
+row         ->  Bitmap Index Scan on wowidx
+row         Recheck Cond: (a @@ '!''qh'''::tsquery)
+row   ->  Bitmap Heap Scan on test_tsvector
+row Aggregate
+done EXPLAIN
+ready I
+> 180 SELECT count(*) FROM test_tsvector WHERE a @@ '!qh'
+columns count:20:8:-1:0
+row 410
+done SELECT 1
+ready I
+> 181 EXPLAIN (COSTS OFF)
+columns QUERY PLAN:25:-1:-1:0
+row               Index Cond: ((a @@ '''wr'''::tsquery) AND (a @@ '!''qh'''::tsquery))
+row         ->  Bitmap Index Scan on wowidx
+row         Recheck Cond: ((a @@ '''wr'''::tsquery) AND (a @@ '!''qh'''::tsquery))
+row   ->  Bitmap Heap Scan on test_tsvector
+row Aggregate
+done EXPLAIN
+ready I
+> 182 SELECT count(*) FROM test_tsvector WHERE a @@ 'wr' AND a @@ '!qh'
+columns count:20:8:-1:0
+row 60
+done SELECT 1
+ready I
+> 183 RESET enable_seqscan
+done RESET
+ready I
+> 184 INSERT INTO test_tsvector VALUES ('???', 'DFG:1A,2B,6C,10 FGH')
+done INSERT 0 1
+ready I
+> 185 SELECT * FROM ts_stat('SELECT a FROM test_tsvector') ORDER BY ndoc DESC, nentry DESC, word LIMIT 10
+columns word:25:-1:-1:0 ndoc:23:4:-1:0 nentry:23:4:-1:0
+row qq | 108 | 108
+row qt | 102 | 102
+row qe | 100 | 101
+row qh | 98 | 99
+row qw | 98 | 98
+row qa | 97 | 97
+row ql | 94 | 94
+row qs | 94 | 94
+row qr | 92 | 93
+row qi | 92 | 92
+done SELECT 10
+ready I
+> 186 SELECT * FROM ts_stat('SELECT a FROM test_tsvector', 'AB') ORDER BY ndoc DESC, nentry DESC, word
+columns word:25:-1:-1:0 ndoc:23:4:-1:0 nentry:23:4:-1:0
+row DFG | 1 | 2
+done SELECT 1
+ready I
+> 187 SELECT ts_lexize('english_stem', 'skies')
+columns ts_lexize:1009:-1:-1:0
+row {sky}
+done SELECT 1
+ready I
+> 188 SELECT ts_lexize('english_stem', 'identity')
+columns ts_lexize:1009:-1:-1:0
+row {ident}
+done SELECT 1
+ready I
+> 189 SELECT * FROM ts_token_type('default')
+columns tokid:23:4:-1:0 alias:25:-1:-1:0 description:25:-1:-1:0
+row 1 | asciiword | Word, all ASCII
+row 10 | hword_part | Hyphenated word part, all letters
+row 11 | hword_asciipart | Hyphenated word part, all ASCII
+row 12 | blank | Space symbols
+row 13 | tag | XML tag
+row 14 | protocol | Protocol head
+row 15 | numhword | Hyphenated word, letters and digits
+row 16 | asciihword | Hyphenated word, all ASCII
+row 17 | hword | Hyphenated word, all letters
+row 18 | url_path | URL path
+row 19 | file | File or path name
+... 14 more lines, e9064034ef36fd32
+ready I
+> 190 SELECT * FROM ts_parse('default', '345 qwe@efd.r '' http://www.com/ http://aew.werc.ewr/?ad=qwe&dw 1aew.werc.ewr/?ad=qwe&dw 2aew.werc.ewr http://3aew.werc.ewr/?ad=qwe&dw http://4aew.werc.ewr http://5aew.werc.ewr:8100/?  ad=qwe&dw 6aew.werc.ewr:8100/?ad=qwe&dw 7aew.werc.ewr:8100/?ad=qwe&dw=%20%32 +4.0e-10 qwe qwe qwqwe 234.435 455 5.005 teodor@stack.net teodor@123-stack.net 123_teodor@stack.net 123-teodor@stack.net qwe-wer asdf <fr>qwer jf sdjk<we hjwer <werrwe> ewr1> ewri2 <a href="qwe<qwe>">
+columns tokid:23:4:-1:0 token:25:-1:-1:0
+row 1 | ad
+row 1 | asdf
+row 1 | dw
+row 1 | hjwer
+row 1 | i
+row 1 | jf
+row 1 | jqw
+row 1 | qwe
+row 1 | qwe
+row 1 | qwe
+row 1 | qwe
+... 130 more lines, 3a52244eec338d60
+ready I
+> 191 SELECT to_tsvector('english', '345 qwe@efd.r '' http://www.com/ http://aew.werc.ewr/?ad=qwe&dw 1aew.werc.ewr/?ad=qwe&dw 2aew.werc.ewr http://3aew.werc.ewr/?ad=qwe&dw http://4aew.werc.ewr http://5aew.werc.ewr:8100/?  ad=qwe&dw 6aew.werc.ewr:8100/?ad=qwe&dw 7aew.werc.ewr:8100/?ad=qwe&dw=%20%32 +4.0e-10 qwe qwe qwqwe 234.435 455 5.005 teodor@stack.net teodor@123-stack.net 123_teodor@stack.net 123-teodor@stack.net qwe-wer asdf <fr>qwer jf sdjk<we hjwer <werrwe> ewr1> ewri2 <a href="qwe<qwe>">
+columns to_tsvector:3614:-1:-1:0
+row '+4.0e-10':28 '-4.2':63,65 '/?':18 '/?ad=qwe&dw':7,10,14,24 '/?ad=qwe&dw=%20%32':27 '/awdf/dwqe/4325':51 '/usr/local/fff':50 '/wqe-324/ewr':54 '123-teodor@stack.net':38 '123_teodor@stack.net':37 '1aew.werc.ewr':9 '1aew.werc.ewr/?ad=qwe&dw':8 '234':66 '234.435':32 '2aew.werc.ewr':11 '345':1 '3aew.werc.ewr':13 '3aew.werc.ewr/?ad=qwe&dw':12 '4.2':59,60,61 '455':33 '4aew.werc.ewr':15 '5.005':34 '5aew.werc.ewr:8100':17 '5aew.werc.ewr:8100/?':16 '6aew.werc.ewr:8100':23 '6aew.werc.ewr:8100/?ad=qwe&dw':22 '7aew.werc.ewr:8100':26 '7aew.werc.ewr:8100/?ad=qwe&dw=%20%32':25 'ad':19 'aew.werc.ewr':6 'aew.werc.ewr/?ad=qwe&dw':5 'asdf':42 'dw':21 'efd.r':3 'ewr1':48 'ewri2':49 'gist.c':57 'gist.h':55 'gist.h.c':56 'hjwer':47 'jf':44 'jqw':69 'qwe':2,20,29,30,40 'qwe-wer':39 'qwer':43 'qwerti':70 'qwqwe':31 'readlin':58,62,64 'rewt/ewr':52 'sdjk':45 'teodor@123-stack.net':36 'teodor@stack.net':35 'wefjn':53 'wer':41 'wow':68 'www.com':4
+done SELECT 1
+ready I
+> 192 SELECT length(to_tsvector('english', '345 qwe@efd.r '' http://www.com/ http://aew.werc.ewr/?ad=qwe&dw 1aew.werc.ewr/?ad=qwe&dw 2aew.werc.ewr http://3aew.werc.ewr/?ad=qwe&dw http://4aew.werc.ewr http://5aew.werc.ewr:8100/?  ad=qwe&dw 6aew.werc.ewr:8100/?ad=qwe&dw 7aew.werc.ewr:8100/?ad=qwe&dw=%20%32 +4.0e-10 qwe qwe qwqwe 234.435 455 5.005 teodor@stack.net teodor@123-stack.net 123_teodor@stack.net 123-teodor@stack.net qwe-wer asdf <fr>qwer jf sdjk<we hjwer <werrwe> ewr1> ewri2 <a href="qwe<qwe>">
+columns length:23:4:-1:0
+row 56
+done SELECT 1
+ready I
+> 193 SELECT * from ts_debug('english', '<myns:foo-bar_baz.blurfl>abc&nm1;def&#xa9;ghi&#245;jkl</myns:foo-bar_baz.blurfl>')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row asciiword | Word, all ASCII | abc | {english_stem} | english_stem | {abc}
+row asciiword | Word, all ASCII | def | {english_stem} | english_stem | {def}
+row asciiword | Word, all ASCII | ghi | {english_stem} | english_stem | {ghi}
+row asciiword | Word, all ASCII | jkl | {english_stem} | english_stem | {jkl}
+row entity | XML entity | &#245; | {} | null | null
+row entity | XML entity | &#xa9; | {} | null | null
+row entity | XML entity | &nm1; | {} | null | null
+row tag | XML tag | </myns:foo-bar_baz.blurfl> | {} | null | null
+row tag | XML tag | <myns:foo-bar_baz.blurfl> | {} | null | null
+done SELECT 9
+ready I
+> 194 SELECT * from ts_debug('english', 'http://www.harewoodsolutions.co.uk/press.aspx</span>')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row host | Host | www.harewoodsolutions.co.uk | {simple} | simple | {www.harewoodsolutions.co.uk}
+row protocol | Protocol head | http:// | {} | null | null
+row tag | XML tag | </span> | {} | null | null
+row url | URL | www.harewoodsolutions.co.uk/press.aspx | {simple} | simple | {www.harewoodsolutions.co.uk/press.aspx}
+row url_path | URL path | /press.aspx | {simple} | simple | {/press.aspx}
+done SELECT 5
+ready I
+> 195 SELECT * from ts_debug('english', 'http://aew.wer0c.ewr/id?ad=qwe&dw<span>')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row host | Host | aew.wer0c.ewr | {simple} | simple | {aew.wer0c.ewr}
+row protocol | Protocol head | http:// | {} | null | null
+row tag | XML tag | <span> | {} | null | null
+row url | URL | aew.wer0c.ewr/id?ad=qwe&dw | {simple} | simple | {aew.wer0c.ewr/id?ad=qwe&dw}
+row url_path | URL path | /id?ad=qwe&dw | {simple} | simple | {/id?ad=qwe&dw}
+done SELECT 5
+ready I
+> 196 SELECT * from ts_debug('english', 'http://5aew.werc.ewr:8100/?')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row host | Host | 5aew.werc.ewr:8100 | {simple} | simple | {5aew.werc.ewr:8100}
+row protocol | Protocol head | http:// | {} | null | null
+row url | URL | 5aew.werc.ewr:8100/? | {simple} | simple | {5aew.werc.ewr:8100/?}
+row url_path | URL path | /? | {simple} | simple | {/?}
+done SELECT 4
+ready I
+> 197 SELECT * from ts_debug('english', '5aew.werc.ewr:8100/?xx')
+columns alias:25:-1:-1:0 description:25:-1:-1:0 token:25:-1:-1:0 dictionaries:3770:-1:-1:0 dictionary:3769:4:-1:0 lexemes:1009:-1:-1:0
+row host | Host | 5aew.werc.ewr:8100 | {simple} | simple | {5aew.werc.ewr:8100}
+row url | URL | 5aew.werc.ewr:8100/?xx | {simple} | simple | {5aew.werc.ewr:8100/?xx}
+row url_path | URL path | /?xx | {simple} | simple | {/?xx}
+done SELECT 3
+ready I
+> 198 SELECT token, alias,
+columns token:25:-1:-1:0 alias:25:-1:-1:0 dictionaries:3770:-1:-1:0 dnull:16:1:-1:0 ddims:25:-1:-1:0 lexemes:1009:-1:-1:0 lnull:16:1:-1:0 ldims:25:-1:-1:0
+row   | blank | {} | f | null | null | t | null
+row a | asciiword | {english_stem} | f | [1:1] | {} | f | null
+row title | asciiword | {english_stem} | f | [1:1] | {titl} | f | [1:1]
+done SELECT 3
+ready I
+> 199 SELECT to_tsquery('english', 'qwe & sKies ')
+columns to_tsquery:3615:-1:-1:0
+row 'qwe' & 'sky'
+done SELECT 1
+ready I
+> 200 SELECT to_tsquery('simple', 'qwe & sKies ')
+columns to_tsquery:3615:-1:-1:0
+row 'qwe' & 'skies'
+done SELECT 1
+ready I
+> 201 SELECT to_tsquery('english', '''the wether'':dc & ''           sKies '':BC ')
+columns to_tsquery:3615:-1:-1:0
+row 'wether':CD & 'sky':BC
+done SELECT 1
+ready I
+> 202 SELECT to_tsquery('english', 'asd&(and|fghj)')
+columns to_tsquery:3615:-1:-1:0
+row 'asd' & 'fghj'
+done SELECT 1
+ready I
+> 203 SELECT to_tsquery('english', '(asd&and)|fghj')
+columns to_tsquery:3615:-1:-1:0
+row 'asd' | 'fghj'
+done SELECT 1
+ready I
+> 204 SELECT to_tsquery('english', '(asd&!and)|fghj')
+columns to_tsquery:3615:-1:-1:0
+row 'asd' | 'fghj'
+done SELECT 1
+ready I
+> 205 SELECT to_tsquery('english', '(the|and&(i&1))&fghj')
+columns to_tsquery:3615:-1:-1:0
+row '1' & 'fghj'
+done SELECT 1
+ready I
+> 206 SELECT plainto_tsquery('english', 'the and z 1))& fghj')
+columns plainto_tsquery:3615:-1:-1:0
+row 'z' & '1' & 'fghj'
+done SELECT 1
+ready I
+> 207 SELECT plainto_tsquery('english', 'foo bar') && plainto_tsquery('english', 'asd')
+columns ?column?:3615:-1:-1:0
+row 'foo' & 'bar' & 'asd'
+done SELECT 1
+ready I
+> 208 SELECT plainto_tsquery('english', 'foo bar') || plainto_tsquery('english', 'asd fg')
+columns ?column?:3615:-1:-1:0
+row 'foo' & 'bar' | 'asd' & 'fg'
+done SELECT 1
+ready I
+> 209 SELECT plainto_tsquery('english', 'foo bar') || !!plainto_tsquery('english', 'asd fg')
+columns ?column?:3615:-1:-1:0
+row 'foo' & 'bar' | !( 'asd' & 'fg' )
+done SELECT 1
+ready I
+> 210 SELECT plainto_tsquery('english', 'foo bar') && 'asd | fg'
+columns ?column?:3615:-1:-1:0
+row 'foo' & 'bar' & ( 'asd' | 'fg' )
+done SELECT 1
+ready I
+> 211 SELECT to_tsquery('english', '!(a & !b) & c')
+columns to_tsquery:3615:-1:-1:0
+row !!'b' & 'c'
+done SELECT 1
+ready I
+> 212 SELECT to_tsquery('english', '!(a & !b)')
+columns to_tsquery:3615:-1:-1:0
+row !!'b'
+done SELECT 1
+ready I
+> 213 SELECT to_tsquery('english', '(1 <-> 2) <-> a')
+columns to_tsquery:3615:-1:-1:0
+row '1' <-> '2'
+done SELECT 1
+ready I
+> 214 SELECT to_tsquery('english', '(1 <-> a) <-> 2')
+columns to_tsquery:3615:-1:-1:0
+row '1' <2> '2'
+done SELECT 1
+ready I
+> 215 SELECT to_tsquery('english', '(a <-> 1) <-> 2')
+columns to_tsquery:3615:-1:-1:0
+row '1' <-> '2'
+done SELECT 1
+ready I
+> 216 SELECT to_tsquery('english', 'a <-> (1 <-> 2)')
+columns to_tsquery:3615:-1:-1:0
+row '1' <-> '2'
+done SELECT 1
+ready I
+> 217 SELECT to_tsquery('english', '1 <-> (a <-> 2)')
+columns to_tsquery:3615:-1:-1:0
+row '1' <2> '2'
+done SELECT 1
+ready I
+> 218 SELECT to_tsquery('english', '1 <-> (2 <-> a)')
+columns to_tsquery:3615:-1:-1:0
+row '1' <-> '2'
+done SELECT 1
+ready I
+> 219 SELECT to_tsquery('english', '(1 <-> 2) <3> a')
+columns to_tsquery:3615:-1:-1:0
+row '1' <-> '2'
+done SELECT 1
+ready I
+> 220 SELECT to_tsquery('english', '(1 <-> a) <3> 2')
+columns to_tsquery:3615:-1:-1:0
+row '1' <4> '2'
+done SELECT 1
+ready I
+> 221 SELECT to_tsquery('english', '(a <-> 1) <3> 2')
+columns to_tsquery:3615:-1:-1:0
+row '1' <3> '2'
+done SELECT 1
+ready I
+> 222 SELECT to_tsquery('english', 'a <3> (1 <-> 2)')
+columns to_tsquery:3615:-1:-1:0
+row '1' <-> '2'
+done SELECT 1
+ready I
+> 223 SELECT to_tsquery('english', '1 <3> (a <-> 2)')
+columns to_tsquery:3615:-1:-1:0
+row '1' <4> '2'
+done SELECT 1
+ready I
+> 224 SELECT to_tsquery('english', '1 <3> (2 <-> a)')
+columns to_tsquery:3615:-1:-1:0
+row '1' <3> '2'
+done SELECT 1
+ready I
+> 225 SELECT to_tsquery('english', '(1 <3> 2) <-> a')
+columns to_tsquery:3615:-1:-1:0
+row '1' <3> '2'
+done SELECT 1
+ready I
+> 226 SELECT to_tsquery('english', '(1 <3> a) <-> 2')
+columns to_tsquery:3615:-1:-1:0
+row '1' <4> '2'
+done SELECT 1
+ready I
+> 227 SELECT to_tsquery('english', '(a <3> 1) <-> 2')
+columns to_tsquery:3615:-1:-1:0
+row '1' <-> '2'
+done SELECT 1
+ready I
+> 228 SELECT to_tsquery('english', 'a <-> (1 <3> 2)')
+columns to_tsquery:3615:-1:-1:0
+row '1' <3> '2'
+done SELECT 1
+ready I
+> 229 SELECT to_tsquery('english', '1 <-> (a <3> 2)')
+columns to_tsquery:3615:-1:-1:0
+row '1' <4> '2'
+done SELECT 1
+ready I
+> 230 SELECT to_tsquery('english', '1 <-> (2 <3> a)')
+columns to_tsquery:3615:-1:-1:0
+row '1' <-> '2'
+done SELECT 1
+ready I
+> 231 SELECT to_tsquery('english', '((a <-> 1) <-> 2) <-> s')
+columns to_tsquery:3615:-1:-1:0
+row '1' <-> '2'
+done SELECT 1
+ready I
+> 232 SELECT to_tsquery('english', '(2 <-> (a <-> 1)) <-> s')
+columns to_tsquery:3615:-1:-1:0
+row '2' <2> '1'
+done SELECT 1
+ready I
+> 233 SELECT to_tsquery('english', '((1 <-> a) <-> 2) <-> s')
+columns to_tsquery:3615:-1:-1:0
+row '1' <2> '2'
+done SELECT 1
+ready I
+> 234 SELECT to_tsquery('english', '(2 <-> (1 <-> a)) <-> s')
+columns to_tsquery:3615:-1:-1:0
+row '2' <-> '1'
+done SELECT 1
+ready I
+> 235 SELECT to_tsquery('english', 's <-> ((a <-> 1) <-> 2)')
+columns to_tsquery:3615:-1:-1:0
+row '1' <-> '2'
+done SELECT 1
+ready I
+> 236 SELECT to_tsquery('english', 's <-> (2 <-> (a <-> 1))')
+columns to_tsquery:3615:-1:-1:0
+row '2' <2> '1'
+done SELECT 1
+ready I
+> 237 SELECT to_tsquery('english', 's <-> ((1 <-> a) <-> 2)')
+columns to_tsquery:3615:-1:-1:0
+row '1' <2> '2'
+done SELECT 1
+ready I
+> 238 SELECT to_tsquery('english', 's <-> (2 <-> (1 <-> a))')
+columns to_tsquery:3615:-1:-1:0
+row '2' <-> '1'
+done SELECT 1
+ready I
+> 239 SELECT to_tsquery('english', '((a <-> 1) <-> s) <-> 2')
+columns to_tsquery:3615:-1:-1:0
+row '1' <2> '2'
+done SELECT 1
+ready I
+> 240 SELECT to_tsquery('english', '(s <-> (a <-> 1)) <-> 2')
+columns to_tsquery:3615:-1:-1:0
+row '1' <-> '2'
+done SELECT 1
+ready I
+> 241 SELECT to_tsquery('english', '((1 <-> a) <-> s) <-> 2')
+columns to_tsquery:3615:-1:-1:0
+row '1' <3> '2'
+done SELECT 1
+ready I
+> 242 SELECT to_tsquery('english', '(s <-> (1 <-> a)) <-> 2')
+columns to_tsquery:3615:-1:-1:0
+row '1' <2> '2'
+done SELECT 1
+ready I
+> 243 SELECT to_tsquery('english', '2 <-> ((a <-> 1) <-> s)')
+columns to_tsquery:3615:-1:-1:0
+row '2' <2> '1'
+done SELECT 1
+ready I
+> 244 SELECT to_tsquery('english', '2 <-> (s <-> (a <-> 1))')
+columns to_tsquery:3615:-1:-1:0
+row '2' <3> '1'
+done SELECT 1
+ready I
+> 245 SELECT to_tsquery('english', '2 <-> ((1 <-> a) <-> s)')
+columns to_tsquery:3615:-1:-1:0
+row '2' <-> '1'
+done SELECT 1
+ready I
+> 246 SELECT to_tsquery('english', '2 <-> (s <-> (1 <-> a))')
+columns to_tsquery:3615:-1:-1:0
+row '2' <2> '1'
+done SELECT 1
+ready I
+> 247 SELECT to_tsquery('english', 'foo <-> (a <-> (the <-> bar))')
+columns to_tsquery:3615:-1:-1:0
+row 'foo' <3> 'bar'
+done SELECT 1
+ready I
+> 248 SELECT to_tsquery('english', '((foo <-> a) <-> the) <-> bar')
+columns to_tsquery:3615:-1:-1:0
+row 'foo' <3> 'bar'
+done SELECT 1
+ready I
+> 249 SELECT to_tsquery('english', 'foo <-> a <-> the <-> bar')
+columns to_tsquery:3615:-1:-1:0
+row 'foo' <3> 'bar'
+done SELECT 1
+ready I
+> 250 SELECT phraseto_tsquery('english', 'PostgreSQL can be extended by the user in many ways')
+columns phraseto_tsquery:3615:-1:-1:0
+row 'postgresql' <3> 'extend' <3> 'user' <2> 'mani' <-> 'way'
+done SELECT 1
+ready I
+> 251 SELECT ts_rank_cd(to_tsvector('english', '
+columns ts_rank_cd:700:4:-1:0
+row 0.05
+done SELECT 1
+ready I
+> 252 SELECT ts_rank_cd(to_tsvector('english', '
+columns ts_rank_cd:700:4:-1:0
+row 0.008333334
+done SELECT 1
+ready I
+> 253 SELECT ts_rank_cd(to_tsvector('english', '
+columns ts_rank_cd:700:4:-1:0
+row 0.1
+done SELECT 1
+ready I
+> 254 SELECT ts_rank_cd(to_tsvector('english', '
+columns ts_rank_cd:700:4:-1:0
+row 0.1
+done SELECT 1
+ready I
+> 255 SELECT ts_rank_cd(strip(to_tsvector('both stripped')),
+columns ts_rank_cd:700:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 256 SELECT ts_rank_cd(to_tsvector('unstripped') || strip(to_tsvector('stripped')),
+columns ts_rank_cd:700:4:-1:0
+row 0
+done SELECT 1
+ready I
+> 257 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x3c623e7061696e7465643c2f623e204f6365616e2e0a3c623e57617465723c2f623e2c203c623e77617465723c2f623e2c2065766572792077686572650a2020416e6420616c6c2074686520626f617264732064696420736872696e6b3b0a3c623e57617465723c2f623e2c203c623e77617465723c2f623e2c206576657279
+done SELECT 1
+ready I
+> 258 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x3c623e6272656174683c2f623e206e6f72203c623e6d6f74696f6e3c2f623e2c0a41732069646c652061732061207061696e74656420536869700a202055706f6e2061207061696e746564204f6365616e2e0a3c623e57617465723c2f623e2c203c623e77617465723c2f623e
+done SELECT 1
+ready I
+> 259 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x3c623e4f6365616e3c2f623e2e0a57617465722c2077617465722c2065766572792077686572650a2020416e6420616c6c2074686520626f617264732064696420736872696e6b3b0a57617465722c2077617465722c206576657279207768657265
+done SELECT 1
+ready I
+> 260 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x3c623e6461793c2f623e2c0a2020576520737475636b2c206e6f7220627265617468206e6f72206d6f74696f6e2c0a41732069646c652061732061207061696e74656420536869700a202055706f6e2061207061696e746564204f6365616e2e0a57617465722c2077617465722c2065766572792077686572650a2020416e6420616c6c2074686520626f617264732064696420736872696e6b3b0a57617465722c2077617465722c2065766572792077686572652c0a20204e6f7220616e792064726f70
+done SELECT 1
+ready I
+> 261 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x3c623e4461793c2f623e206166746572203c623e6461793c2f623e2c203c623e6461793c2f623e206166746572203c623e6461793c2f623e2c0a2020576520737475636b2c206e6f7220627265617468206e6f72206d6f74696f6e2c0a41732069646c652061732061207061696e746564
+done SELECT 1
+ready I
+> 262 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x3c623e4461793c2f623e206166746572203c623e6461793c2f623e2c203c623e6461793c2f623e206166746572203c623e6461793c2f623e2c0a2020576520737475636b2c206e6f7220627265617468206e6f72206d6f74696f6e2c0a41732069646c652061732061207061696e746564
+done SELECT 1
+ready I
+> 263 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x3c623e7061696e7465643c2f623e203c623e536869703c2f623e0a202055706f6e2061203c623e7061696e7465643c2f623e204f6365616e2e0a57617465722c2077617465722c2065766572792077686572650a2020416e6420616c6c2074686520626f617264732064696420736872696e6b3b0a57617465722c2077617465722c2065766572792077686572652c0a20204e6f7220616e792064726f7020746f203c623e6472696e6b3c2f623e
+done SELECT 1
+ready I
+> 264 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x3c623e7061696e7465643c2f623e203c623e536869703c2f623e0a202055706f6e2061203c623e7061696e7465643c2f623e204f6365616e2e0a57617465722c2077617465722c2065766572792077686572650a2020416e6420616c6c2074686520626f617264732064696420736872696e6b
+done SELECT 1
+ready I
+> 265 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x3c623e7061696e7465643c2f623e203c623e536869703c2f623e0a202055706f6e2061203c623e7061696e7465643c2f623e204f6365616e2e0a57617465722c2077617465722c2065766572792077686572650a2020416e6420616c6c2074686520626f617264732064696420736872696e6b
+done SELECT 1
+ready I
+> 266 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x3c623e7061696e7465643c2f623e203c623e4f6365616e3c2f623e2e0a57617465722c2077617465722c2065766572792077686572650a2020416e6420616c6c2074686520626f617264732064696420736872696e6b3b0a57617465722c2077617465722c206576657279
+done SELECT 1
+ready I
+> 267 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x3c623e69646c653c2f623e2061732061203c623e7061696e7465643c2f623e203c623e536869703c2f623e0a202055706f6e2061203c623e7061696e7465643c2f623e204f6365616e2e0a57617465722c2077617465722c2065766572792077686572650a2020416e6420616c6c2074686520626f61726473
+done SELECT 1
+ready I
+> 268 SELECT ts_headline('english',
+columns ts_headline:25:-1:-1:0
+row <b>Lorem</b> ipsum <b>urna</b>.  Nullam nullam <b>ullamcorper</b> <b>urna</b>
+done SELECT 1
+ready I
+> 269 SELECT ts_headline('english',
+columns ts_headline:25:-1:-1:0
+row <b>urna</b>.  Nullam nullam <b>ullamcorper</b> <b>urna</b>.
+done SELECT 1
+ready I
+> 270 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x0a3c68746d6c3e0a3c212d2d20736f6d6520636f6d6d656e74202d2d3e0a3c626f64793e0a3c623e5365613c2f623e207669657720776f77203c753e3c623e666f6f3c2f623e206261723c2f753e203c693e71713c2f693e0a3c6120687265663d22687474703a2f2f7777772e676f6f676c652e636f6d2f666f6f2e6261722e68746d6c22207461726765743d225f626c616e6b223e59455320266e6273703b3c2f613e0a66662d62670a3c7363726970743e0a20202020202020646f63756d656e742e7772697465283135293b0a3c2f7363726970743e0a3c2f626f64793e0a3c2f68746d6c3e
+done SELECT 1
+ready I
+> 271 SELECT ts_headline('simple', '1 2 3 1 3'::text, '1 <-> 3', 'MaxWords=2, MinWords=1')
+columns ts_headline:25:-1:-1:0
+row <b>1</b> <b>3</b>
+done SELECT 1
+ready I
+> 272 SELECT ts_headline('simple', '1 2 3 1 3'::text, '1 & 3', 'MaxWords=4, MinWords=1')
+columns ts_headline:25:-1:-1:0
+row <b>1</b> 2 <b>3</b>
+done SELECT 1
+ready I
+> 273 SELECT ts_headline('simple', '1 2 3 1 3'::text, '1 <-> 3', 'MaxWords=4, MinWords=1')
+columns ts_headline:25:-1:-1:0
+row <b>1</b> <b>3</b>
+done SELECT 1
+ready I
+> 274 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x6166746572206461792c0a2020576520737475636b2c206e6f7220627265617468206e6f72206d6f74696f6e2c0a41732069646c652061732061207061696e74656420536869700a202055706f6e2061207061696e746564203c623e4f6365616e3c2f623e2e0a57617465722c2077617465722c2065766572792077686572650a2020416e6420616c6c2074686520626f617264732064696420736872696e6b3b0a57617465722c2077617465722c2065766572792077686572652c0a20204e6f7220616e792064726f70
+done SELECT 1
+ready I
+> 275 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x6166746572206461792c20646179206166746572206461792c0a20205765203c623e737475636b3c2f623e2c206e6f7220627265617468206e6f72206d6f74696f6e2c0a41732069646c652061732061207061696e74656420536869700a202055706f6e2061207061696e746564204f6365616e2e0a57617465722c2077617465722c2065766572792077686572650a2020416e6420616c6c2074686520626f617264732064696420736872696e6b3b0a57617465722c2077617465722c206576657279207768657265202e2e2e2064726f7020746f206472696e6b2e0a532e20542e203c623e436f6c6572696467653c2f623e
+done SELECT 1
+ready I
+> 276 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x0a446179206166746572206461792c20646179206166746572206461792c0a2020576520737475636b2c206e6f7220627265617468206e6f72206d6f74696f6e2c0a41732069646c65206173
+done SELECT 1
+ready I
+> 277 SELECT ts_headline('english', '
+columns ts_headline:25:-1:-1:0
+row \x6166746572206461792c20646179206166746572206461792c0a20205765203c623e737475636b3c2f623e2c206e6f7220627265617468206e6f72206d6f74696f6e2c0a41732069646c652061732061207061696e74656420536869700a202055706f6e2061207061696e746564204f6365616e2e0a57617465722c2077617465722c2065766572792077686572650a2020416e6420616c6c2074686520626f617264732064696420736872696e6b3b0a57617465722c2077617465722c2065766572792077686572652a2a2a64726f7020746f206472696e6b2e0a532e20542e203c623e436f6c6572696467653c2f623e
+done SELECT 1
+ready I
+> 278 SELECT ts_headline('english',
+columns ts_headline:25:-1:-1:0
+row <b>Lorem</b> ipsum <b>urna</b>.  Nullam nullam <b>ullamcorper</b> <b>urna</b>
+done SELECT 1
+ready I
+> 279 SELECT ts_headline('english',
+notice | S NOTICE | C 00000 | M text-search query doesn't contain lexemes: ""
+columns ts_headline:25:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 280 SELECT ts_headline('english',
+notice | S NOTICE | C 00000 | M text-search query doesn't contain lexemes: ""
+columns ts_headline:25:-1:-1:0
+row foo bar
+done SELECT 1
+ready I
+> 281 SELECT ts_headline('english', 'foo barbar', to_tsquery('english', 'foo'),
+error | S ERROR | C 22023 | M value for "StartSel" is too long
+ready I
+> 282 SELECT ts_headline('english', 'foo barbar', to_tsquery('english', 'foo'),
+error | S ERROR | C 22023 | M value for "StopSel" is too long
+ready I
+> 283 SELECT ts_headline('english', 'foo barbar', to_tsquery('english', 'foo'),
+error | S ERROR | C 22023 | M value for "FragmentDelimiter" is too long
+ready I
+> 284 CREATE TABLE test_tsquery (txtkeyword TEXT, txtsample TEXT)
+done CREATE TABLE
+ready I
+> 285 insert into test_tsquery select * from 
+error | S ERROR | C 42601 | M syntax error at end of input | P 40
+ready I
+> 286 'New York'	new <-> york | big <-> apple | nyc
+error | S ERROR | C 42601 | M syntax error at or near "'New York'" | P 1
+ready I
+> 287 ALTER TABLE test_tsquery ADD COLUMN keyword tsquery
+done ALTER TABLE
+ready I
+> 288 UPDATE test_tsquery SET keyword = to_tsquery('english', txtkeyword)
+done UPDATE 0
+ready I
+> 289 ALTER TABLE test_tsquery ADD COLUMN sample tsquery
+done ALTER TABLE
+ready I
+> 290 UPDATE test_tsquery SET sample = to_tsquery('english', txtsample::text)
+done UPDATE 0
+ready I
+> 291 SELECT COUNT(*) FROM test_tsquery WHERE keyword <  'new <-> york'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 292 SELECT COUNT(*) FROM test_tsquery WHERE keyword <= 'new <-> york'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 293 SELECT COUNT(*) FROM test_tsquery WHERE keyword = 'new <-> york'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 294 SELECT COUNT(*) FROM test_tsquery WHERE keyword >= 'new <-> york'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 295 SELECT COUNT(*) FROM test_tsquery WHERE keyword >  'new <-> york'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 296 CREATE UNIQUE INDEX bt_tsq ON test_tsquery (keyword)
+done CREATE INDEX
+ready I
+> 297 SET enable_seqscan=OFF
+done SET
+ready I
+> 298 SELECT COUNT(*) FROM test_tsquery WHERE keyword <  'new <-> york'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 299 SELECT COUNT(*) FROM test_tsquery WHERE keyword <= 'new <-> york'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 300 SELECT COUNT(*) FROM test_tsquery WHERE keyword = 'new <-> york'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 301 SELECT COUNT(*) FROM test_tsquery WHERE keyword >= 'new <-> york'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 302 SELECT COUNT(*) FROM test_tsquery WHERE keyword >  'new <-> york'
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 303 RESET enable_seqscan
+done RESET
+ready I
+> 304 SELECT ts_rewrite('foo & bar & qq & new & york',  'new & york'::tsquery, 'big & apple | nyc | new & york & city')
+columns ts_rewrite:3615:-1:-1:0
+row 'foo' & 'bar' & 'qq' & ( 'city' & 'new' & 'york' | 'nyc' | 'big' & 'apple' )
+done SELECT 1
+ready I
+> 305 SELECT ts_rewrite(ts_rewrite('new & !york ', 'york', '!jersey'),
+columns ts_rewrite:3615:-1:-1:0
+row 'new' & !!'mexico'
+done SELECT 1
+ready I
+> 306 SELECT ts_rewrite('moscow', 'SELECT keyword, sample FROM test_tsquery'::text )
+columns ts_rewrite:3615:-1:-1:0
+row 'moscow'
+done SELECT 1
+ready I
+> 307 SELECT ts_rewrite('moscow & hotel', 'SELECT keyword, sample FROM test_tsquery'::text )
+columns ts_rewrite:3615:-1:-1:0
+row 'moscow' & 'hotel'
+done SELECT 1
+ready I
+> 308 SELECT ts_rewrite('bar & qq & foo & (new <-> york)', 'SELECT keyword, sample FROM test_tsquery'::text )
+columns ts_rewrite:3615:-1:-1:0
+row 'foo' & 'bar' & 'qq' & 'new' <-> 'york'
+done SELECT 1
+ready I
+> 309 SELECT ts_rewrite( 'moscow', 'SELECT keyword, sample FROM test_tsquery')
+columns ts_rewrite:3615:-1:-1:0
+row 'moscow'
+done SELECT 1
+ready I
+> 310 SELECT ts_rewrite( 'moscow & hotel', 'SELECT keyword, sample FROM test_tsquery')
+columns ts_rewrite:3615:-1:-1:0
+row 'moscow' & 'hotel'
+done SELECT 1
+ready I
+> 311 SELECT ts_rewrite( 'bar & qq & foo & (new <-> york)', 'SELECT keyword, sample FROM test_tsquery')
+columns ts_rewrite:3615:-1:-1:0
+row 'foo' & 'bar' & 'qq' & 'new' <-> 'york'
+done SELECT 1
+ready I
+> 312 SELECT ts_rewrite('1 & (2 <-> 3)', 'SELECT keyword, sample FROM test_tsquery'::text )
+columns ts_rewrite:3615:-1:-1:0
+row '1' & '2' <-> '3'
+done SELECT 1
+ready I
+> 313 SELECT ts_rewrite('1 & (2 <2> 3)', 'SELECT keyword, sample FROM test_tsquery'::text )
+columns ts_rewrite:3615:-1:-1:0
+row '1' & '2' <2> '3'
+done SELECT 1
+ready I
+> 314 SELECT ts_rewrite('5 <-> (1 & (2 <-> 3))', 'SELECT keyword, sample FROM test_tsquery'::text )
+columns ts_rewrite:3615:-1:-1:0
+row '5' <-> ( '1' & '2' <-> '3' )
+done SELECT 1
+ready I
+> 315 SELECT ts_rewrite('5 <-> (6 | 8)', 'SELECT keyword, sample FROM test_tsquery'::text )
+columns ts_rewrite:3615:-1:-1:0
+row '5' <-> ( '6' | '8' )
+done SELECT 1
+ready I
+> 316 SELECT ts_rewrite(to_tsquery('5 & (6 | 5)'), to_tsquery('5'), to_tsquery(''))
+columns ts_rewrite:3615:-1:-1:0
+notice | S NOTICE | C 00000 | M text-search query doesn't contain lexemes: ""
+row '6'
+done SELECT 1
+ready I
+> 317 SELECT ts_rewrite(to_tsquery('!5'), to_tsquery('5'), to_tsquery(''))
+columns ts_rewrite:3615:-1:-1:0
+notice | S NOTICE | C 00000 | M text-search query doesn't contain lexemes: ""
+row 
+done SELECT 1
+ready I
+> 318 SELECT keyword FROM test_tsquery WHERE keyword @> 'new'
+columns keyword:3615:-1:-1:0
+done SELECT 0
+ready I
+> 319 SELECT keyword FROM test_tsquery WHERE keyword @> 'moscow'
+columns keyword:3615:-1:-1:0
+done SELECT 0
+ready I
+> 320 SELECT keyword FROM test_tsquery WHERE keyword <@ 'new'
+columns keyword:3615:-1:-1:0
+done SELECT 0
+ready I
+> 321 SELECT keyword FROM test_tsquery WHERE keyword <@ 'moscow'
+columns keyword:3615:-1:-1:0
+done SELECT 0
+ready I
+> 322 SELECT ts_rewrite( query, 'SELECT keyword, sample FROM test_tsquery' ) FROM to_tsquery('english', 'moscow') AS query
+columns ts_rewrite:3615:-1:-1:0
+row 'moscow'
+done SELECT 1
+ready I
+> 323 SELECT ts_rewrite( query, 'SELECT keyword, sample FROM test_tsquery' ) FROM to_tsquery('english', 'moscow & hotel') AS query
+columns ts_rewrite:3615:-1:-1:0
+row 'moscow' & 'hotel'
+done SELECT 1
+ready I
+> 324 SELECT ts_rewrite( query, 'SELECT keyword, sample FROM test_tsquery' ) FROM to_tsquery('english', 'bar & qq & foo & (new <-> york)') AS query
+columns ts_rewrite:3615:-1:-1:0
+row 'foo' & 'bar' & 'qq' & 'new' <-> 'york'
+done SELECT 1
+ready I
+> 325 SELECT ts_rewrite( query, 'SELECT keyword, sample FROM test_tsquery' ) FROM to_tsquery('english', 'moscow') AS query
+columns ts_rewrite:3615:-1:-1:0
+row 'moscow'
+done SELECT 1
+ready I
+> 326 SELECT ts_rewrite( query, 'SELECT keyword, sample FROM test_tsquery' ) FROM to_tsquery('english', 'moscow & hotel') AS query
+columns ts_rewrite:3615:-1:-1:0
+row 'moscow' & 'hotel'
+done SELECT 1
+ready I
+> 327 SELECT ts_rewrite( query, 'SELECT keyword, sample FROM test_tsquery' ) FROM to_tsquery('english', 'bar & qq & foo & (new <-> york)') AS query
+columns ts_rewrite:3615:-1:-1:0
+row 'foo' & 'bar' & 'qq' & 'new' <-> 'york'
+done SELECT 1
+ready I
+> 328 CREATE INDEX qq ON test_tsquery USING gist (keyword tsquery_ops)
+done CREATE INDEX
+ready I
+> 329 SET enable_seqscan=OFF
+done SET
+ready I
+> 330 SELECT keyword FROM test_tsquery WHERE keyword @> 'new'
+columns keyword:3615:-1:-1:0
+done SELECT 0
+ready I
+> 331 SELECT keyword FROM test_tsquery WHERE keyword @> 'moscow'
+columns keyword:3615:-1:-1:0
+done SELECT 0
+ready I
+> 332 SELECT keyword FROM test_tsquery WHERE keyword <@ 'new'
+columns keyword:3615:-1:-1:0
+done SELECT 0
+ready I
+> 333 SELECT keyword FROM test_tsquery WHERE keyword <@ 'moscow'
+columns keyword:3615:-1:-1:0
+done SELECT 0
+ready I
+> 334 SELECT ts_rewrite( query, 'SELECT keyword, sample FROM test_tsquery' ) FROM to_tsquery('english', 'moscow') AS query
+columns ts_rewrite:3615:-1:-1:0
+row 'moscow'
+done SELECT 1
+ready I
+> 335 SELECT ts_rewrite( query, 'SELECT keyword, sample FROM test_tsquery' ) FROM to_tsquery('english', 'moscow & hotel') AS query
+columns ts_rewrite:3615:-1:-1:0
+row 'moscow' & 'hotel'
+done SELECT 1
+ready I
+> 336 SELECT ts_rewrite( query, 'SELECT keyword, sample FROM test_tsquery' ) FROM to_tsquery('english', 'bar & qq & foo & (new <-> york)') AS query
+columns ts_rewrite:3615:-1:-1:0
+row 'foo' & 'bar' & 'qq' & 'new' <-> 'york'
+done SELECT 1
+ready I
+> 337 SELECT ts_rewrite( query, 'SELECT keyword, sample FROM test_tsquery' ) FROM to_tsquery('english', 'moscow') AS query
+columns ts_rewrite:3615:-1:-1:0
+row 'moscow'
+done SELECT 1
+ready I
+> 338 SELECT ts_rewrite( query, 'SELECT keyword, sample FROM test_tsquery' ) FROM to_tsquery('english', 'moscow & hotel') AS query
+columns ts_rewrite:3615:-1:-1:0
+row 'moscow' & 'hotel'
+done SELECT 1
+ready I
+> 339 SELECT ts_rewrite( query, 'SELECT keyword, sample FROM test_tsquery' ) FROM to_tsquery('english', 'bar & qq & foo & (new <-> york)') AS query
+columns ts_rewrite:3615:-1:-1:0
+row 'foo' & 'bar' & 'qq' & 'new' <-> 'york'
+done SELECT 1
+ready I
+> 340 SELECT ts_rewrite(tsquery_phrase('foo', 'foo'), 'foo', 'bar | baz')
+columns ts_rewrite:3615:-1:-1:0
+row ( 'bar' | 'baz' ) <-> ( 'bar' | 'baz' )
+done SELECT 1
+ready I
+> 341 SELECT to_tsvector('foo bar') @@
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 342 SELECT to_tsvector('bar baz') @@
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 343 RESET enable_seqscan
+done RESET
+ready I
+> 344 SET default_text_search_config=simple
+done SET
+ready I
+> 345 SELECT to_tsvector('SKIES My booKs')
+columns to_tsvector:3614:-1:-1:0
+row 'books':3 'my':2 'skies':1
+done SELECT 1
+ready I
+> 346 SELECT plainto_tsquery('SKIES My booKs')
+columns plainto_tsquery:3615:-1:-1:0
+row 'skies' & 'my' & 'books'
+done SELECT 1
+ready I
+> 347 SELECT to_tsquery('SKIES & My | booKs')
+columns to_tsquery:3615:-1:-1:0
+row 'skies' & 'my' | 'books'
+done SELECT 1
+ready I
+> 348 SET default_text_search_config=english
+done SET
+ready I
+> 349 SELECT to_tsvector('SKIES My booKs')
+columns to_tsvector:3614:-1:-1:0
+row 'book':3 'sky':1
+done SELECT 1
+ready I
+> 350 SELECT plainto_tsquery('SKIES My booKs')
+columns plainto_tsquery:3615:-1:-1:0
+row 'sky' & 'book'
+done SELECT 1
+ready I
+> 351 SELECT to_tsquery('SKIES & My | booKs')
+columns to_tsquery:3615:-1:-1:0
+row 'sky' | 'book'
+done SELECT 1
+ready I
+> 352 CREATE TRIGGER tsvectorupdate
+done CREATE TRIGGER
+ready I
+> 353 SELECT count(*) FROM test_tsvector WHERE a @@ to_tsquery('345&qwerty')
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 354 INSERT INTO test_tsvector (t) VALUES ('345 qwerty')
+done INSERT 0 1
+ready I
+> 355 SELECT count(*) FROM test_tsvector WHERE a @@ to_tsquery('345&qwerty')
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 356 UPDATE test_tsvector SET t = null WHERE t = '345 qwerty'
+done UPDATE 1
+ready I
+> 357 SELECT count(*) FROM test_tsvector WHERE a @@ to_tsquery('345&qwerty')
+columns count:20:8:-1:0
+row 0
+done SELECT 1
+ready I
+> 358 INSERT INTO test_tsvector (t) VALUES ('345 qwerty')
+done INSERT 0 1
+ready I
+> 359 SELECT count(*) FROM test_tsvector WHERE a @@ to_tsquery('345&qwerty')
+columns count:20:8:-1:0
+row 1
+done SELECT 1
+ready I
+> 360 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   ->  Function Scan on to_tsquery q
+row   ->  Seq Scan on test_tsquery
+row   Join Filter: (test_tsquery.txtsample @@ q.q)
+row Nested Loop
+done EXPLAIN
+ready I
+> 361 explain (costs off)
+columns QUERY PLAN:25:-1:-1:0
+row   Filter: (txtsample @@ '''new'''::tsquery)
+row Seq Scan on test_tsquery
+done EXPLAIN
+ready I
+> 362 create temp table pendtest (ts tsvector)
+done CREATE TABLE
+ready I
+> 363 create index pendtest_idx on pendtest using gin(ts)
+done CREATE INDEX
+ready I
+> 364 insert into pendtest values (to_tsvector('Lore ipsam'))
+done INSERT 0 1
+ready I
+> 365 insert into pendtest values (to_tsvector('Lore ipsum'))
+done INSERT 0 1
+ready I
+> 366 select * from pendtest where 'ipsu:*'::tsquery @@ ts
+columns ts:3614:-1:-1:0
+row 'ipsum':2 'lore':1
+done SELECT 1
+ready I
+> 367 select * from pendtest where 'ipsa:*'::tsquery @@ ts
+columns ts:3614:-1:-1:0
+row 'ipsam':2 'lore':1
+done SELECT 1
+ready I
+> 368 select * from pendtest where 'ips:*'::tsquery @@ ts
+columns ts:3614:-1:-1:0
+row 'ipsam':2 'lore':1
+row 'ipsum':2 'lore':1
+done SELECT 2
+ready I
+> 369 select * from pendtest where 'ipt:*'::tsquery @@ ts
+columns ts:3614:-1:-1:0
+done SELECT 0
+ready I
+> 370 select * from pendtest where 'ipi:*'::tsquery @@ ts
+columns ts:3614:-1:-1:0
+done SELECT 0
+ready I
+> 371 create temp table phrase_index_test(fts tsvector)
+done CREATE TABLE
+ready I
+> 372 insert into phrase_index_test values ('A fat cat has just eaten a rat.')
+done INSERT 0 1
+ready I
+> 373 insert into phrase_index_test values (to_tsvector('english', 'A fat cat has just eaten a rat.'))
+done INSERT 0 1
+ready I
+> 374 create index phrase_index_test_idx on phrase_index_test using gin(fts)
+done CREATE INDEX
+ready I
+> 375 set enable_seqscan = off
+done SET
+ready I
+> 376 select * from phrase_index_test where fts @@ phraseto_tsquery('english', 'fat cat')
+columns fts:3614:-1:-1:0
+row 'cat':3 'eaten':6 'fat':2 'rat':8
+done SELECT 1
+ready I
+> 377 set enable_seqscan = on
+done SET
+ready I
+> 378 select websearch_to_tsquery('simple', 'I have a fat:*ABCD cat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'i' & 'have' & 'a' & 'fat' & 'abcd' & 'cat'
+done SELECT 1
+ready I
+> 379 select websearch_to_tsquery('simple', 'orange:**AABBCCDD')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'orange' & 'aabbccdd'
+done SELECT 1
+ready I
+> 380 select websearch_to_tsquery('simple', 'fat:A!cat:B|rat:C<')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' & 'a' & 'cat' & 'b' & 'rat' & 'c'
+done SELECT 1
+ready I
+> 381 select websearch_to_tsquery('simple', 'fat:A : cat:B')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' & 'a' & 'cat' & 'b'
+done SELECT 1
+ready I
+> 382 select websearch_to_tsquery('simple', 'fat*rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' <-> 'rat'
+done SELECT 1
+ready I
+> 383 select websearch_to_tsquery('simple', 'fat-rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat-rat' <-> 'fat' <-> 'rat'
+done SELECT 1
+ready I
+> 384 select websearch_to_tsquery('simple', 'fat_rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' <-> 'rat'
+done SELECT 1
+ready I
+> 385 select websearch_to_tsquery('simple', 'abc : def')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'def'
+done SELECT 1
+ready I
+> 386 select websearch_to_tsquery('simple', 'abc:def')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'def'
+done SELECT 1
+ready I
+> 387 select websearch_to_tsquery('simple', 'a:::b')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'a' & 'b'
+done SELECT 1
+ready I
+> 388 select websearch_to_tsquery('simple', 'abc:d')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'd'
+done SELECT 1
+ready I
+> 389 select websearch_to_tsquery('simple', ':')
+notice | S NOTICE | C 00000 | M text-search query contains only stop words or doesn't contain lexemes, ignored
+columns websearch_to_tsquery:3615:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 390 select websearch_to_tsquery('simple', 'abc & def')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'def'
+done SELECT 1
+ready I
+> 391 select websearch_to_tsquery('simple', 'abc | def')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'def'
+done SELECT 1
+ready I
+> 392 select websearch_to_tsquery('simple', 'abc <-> def')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'def'
+done SELECT 1
+ready I
+> 393 select websearch_to_tsquery('simple', 'abc (pg or class)')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'pg' | 'class'
+done SELECT 1
+ready I
+> 394 select websearch_to_tsquery('simple', '(foo bar) or (ding dong)')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'foo' & 'bar' | 'ding' & 'dong'
+done SELECT 1
+ready I
+> 395 select websearch_to_tsquery('english', 'My brand new smartphone')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'brand' & 'new' & 'smartphon'
+done SELECT 1
+ready I
+> 396 select websearch_to_tsquery('english', 'My brand "new smartphone"')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'brand' & 'new' <-> 'smartphon'
+done SELECT 1
+ready I
+> 397 select websearch_to_tsquery('english', 'My brand "new -smartphone"')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'brand' & 'new' <-> 'smartphon'
+done SELECT 1
+ready I
+> 398 select websearch_to_tsquery('simple', 'cat or rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'cat' | 'rat'
+done SELECT 1
+ready I
+> 399 select websearch_to_tsquery('simple', 'cat OR rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'cat' | 'rat'
+done SELECT 1
+ready I
+> 400 select websearch_to_tsquery('simple', 'cat "OR" rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'cat' & 'or' & 'rat'
+done SELECT 1
+ready I
+> 401 select websearch_to_tsquery('simple', 'cat OR')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'cat' & 'or'
+done SELECT 1
+ready I
+> 402 select websearch_to_tsquery('simple', 'OR rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'or' & 'rat'
+done SELECT 1
+ready I
+> 403 select websearch_to_tsquery('simple', '"fat cat OR rat"')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' <-> 'cat' <-> 'or' <-> 'rat'
+done SELECT 1
+ready I
+> 404 select websearch_to_tsquery('simple', 'fat (cat OR rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' & 'cat' | 'rat'
+done SELECT 1
+ready I
+> 405 select websearch_to_tsquery('simple', 'or OR or')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'or' | 'or'
+done SELECT 1
+ready I
+> 406 select websearch_to_tsquery('simple', '"fat cat"or"fat rat"')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' <-> 'cat' | 'fat' <-> 'rat'
+done SELECT 1
+ready I
+> 407 select websearch_to_tsquery('simple', 'fat or(rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' | 'rat'
+done SELECT 1
+ready I
+> 408 select websearch_to_tsquery('simple', 'fat or)rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' | 'rat'
+done SELECT 1
+ready I
+> 409 select websearch_to_tsquery('simple', 'fat or&rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' | 'rat'
+done SELECT 1
+ready I
+> 410 select websearch_to_tsquery('simple', 'fat or|rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' | 'rat'
+done SELECT 1
+ready I
+> 411 select websearch_to_tsquery('simple', 'fat or!rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' | 'rat'
+done SELECT 1
+ready I
+> 412 select websearch_to_tsquery('simple', 'fat or<rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' | 'rat'
+done SELECT 1
+ready I
+> 413 select websearch_to_tsquery('simple', 'fat or>rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' | 'rat'
+done SELECT 1
+ready I
+> 414 select websearch_to_tsquery('simple', 'fat or ')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' & 'or'
+done SELECT 1
+ready I
+> 415 select websearch_to_tsquery('simple', 'abc orange')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'orange'
+done SELECT 1
+ready I
+> 416 select websearch_to_tsquery('simple', 'abc OR1234')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'or1234'
+done SELECT 1
+ready I
+> 417 select websearch_to_tsquery('simple', 'abc or-abc')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'or-abc' <-> 'or' <-> 'abc'
+done SELECT 1
+ready I
+> 418 select websearch_to_tsquery('simple', 'abc OR_abc')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'or' <-> 'abc'
+done SELECT 1
+ready I
+> 419 select websearch_to_tsquery('english', '"pg_class pg')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'pg' <-> 'class' <-> 'pg'
+done SELECT 1
+ready I
+> 420 select websearch_to_tsquery('english', 'pg_class pg"')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'pg' <-> 'class' & 'pg'
+done SELECT 1
+ready I
+> 421 select websearch_to_tsquery('english', '"pg_class pg"')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'pg' <-> 'class' <-> 'pg'
+done SELECT 1
+ready I
+> 422 select websearch_to_tsquery('english', '"pg_class : pg"')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'pg' <-> 'class' <-> 'pg'
+done SELECT 1
+ready I
+> 423 select websearch_to_tsquery('english', 'abc "pg_class pg"')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'pg' <-> 'class' <-> 'pg'
+done SELECT 1
+ready I
+> 424 select websearch_to_tsquery('english', '"pg_class pg" def')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'pg' <-> 'class' <-> 'pg' & 'def'
+done SELECT 1
+ready I
+> 425 select websearch_to_tsquery('english', 'abc "pg pg_class pg" def')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'pg' <-> 'pg' <-> 'class' <-> 'pg' & 'def'
+done SELECT 1
+ready I
+> 426 select websearch_to_tsquery('english', ' or "pg pg_class pg" or ')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'pg' <-> 'pg' <-> 'class' <-> 'pg'
+done SELECT 1
+ready I
+> 427 select websearch_to_tsquery('english', '""pg pg_class pg""')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'pg' & 'pg' <-> 'class' & 'pg'
+done SELECT 1
+ready I
+> 428 select websearch_to_tsquery('english', 'abc """"" def')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'def'
+done SELECT 1
+ready I
+> 429 select websearch_to_tsquery('english', 'cat -"fat rat"')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'cat' & !( 'fat' <-> 'rat' )
+done SELECT 1
+ready I
+> 430 select websearch_to_tsquery('english', 'cat -"fat rat" cheese')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'cat' & !( 'fat' <-> 'rat' ) & 'chees'
+done SELECT 1
+ready I
+> 431 select websearch_to_tsquery('english', 'abc "def -"')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'def'
+done SELECT 1
+ready I
+> 432 select websearch_to_tsquery('english', 'abc "def :"')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' & 'def'
+done SELECT 1
+ready I
+> 433 select websearch_to_tsquery('english', '"A fat cat" has just eaten a -rat.')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' <-> 'cat' & 'eaten' & !'rat'
+done SELECT 1
+ready I
+> 434 select websearch_to_tsquery('english', '"A fat cat" has just eaten OR !rat.')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' <-> 'cat' & 'eaten' | 'rat'
+done SELECT 1
+ready I
+> 435 select websearch_to_tsquery('english', '"A fat cat" has just (+eaten OR -rat)')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' <-> 'cat' & 'eaten' | !'rat'
+done SELECT 1
+ready I
+> 436 select websearch_to_tsquery('english', 'this is ----fine')
+columns websearch_to_tsquery:3615:-1:-1:0
+row !!!!'fine'
+done SELECT 1
+ready I
+> 437 select websearch_to_tsquery('english', '(()) )))) this ||| is && -fine, "dear friend" OR good')
+columns websearch_to_tsquery:3615:-1:-1:0
+row !'fine' & 'dear' <-> 'friend' | 'good'
+done SELECT 1
+ready I
+> 438 select websearch_to_tsquery('english', 'an old <-> cat " is fine &&& too')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'old' & 'cat' & 'fine'
+done SELECT 1
+ready I
+> 439 select websearch_to_tsquery('english', '"A the" OR just on')
+notice | S NOTICE | C 00000 | M text-search query contains only stop words or doesn't contain lexemes, ignored
+columns websearch_to_tsquery:3615:-1:-1:0
+row 
+done SELECT 1
+ready I
+> 440 select websearch_to_tsquery('english', '"a fat cat" ate a rat')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'fat' <-> 'cat' & 'ate' & 'rat'
+done SELECT 1
+ready I
+> 441 select to_tsvector('english', 'A fat cat ate a rat') @@
+columns ?column?:16:1:-1:0
+row t
+done SELECT 1
+ready I
+> 442 select to_tsvector('english', 'A fat grey cat ate a rat') @@
+columns ?column?:16:1:-1:0
+row f
+done SELECT 1
+ready I
+> 443 select websearch_to_tsquery('''')
+columns websearch_to_tsquery:3615:-1:-1:0
+notice | S NOTICE | C 00000 | M text-search query contains only stop words or doesn't contain lexemes, ignored
+row 
+done SELECT 1
+ready I
+> 444 select websearch_to_tsquery('''abc''''def''')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc' <-> 'def'
+done SELECT 1
+ready I
+> 445 select websearch_to_tsquery('\abc')
+columns websearch_to_tsquery:3615:-1:-1:0
+row 'abc'
+done SELECT 1
+ready I
+> 446 select websearch_to_tsquery('\')
+columns websearch_to_tsquery:3615:-1:-1:0
+notice | S NOTICE | C 00000 | M text-search query contains only stop words or doesn't contain lexemes, ignored
+row 
+done SELECT 1
+ready I

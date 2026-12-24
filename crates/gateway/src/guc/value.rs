@@ -1,5 +1,6 @@
 //! Reading and printing one setting's value, with Postgres's errors.
 
+use pscale_exec::scalar::search::Configuration;
 use pscale_exec::scalar::tz::Zone;
 use pscale_exec::scalar::{Style, interval_in};
 use pscale_sql::plan::from_exec;
@@ -83,6 +84,7 @@ pub(super) fn check(
             all.join(", ")
         }
         Kind::DateStyle => date_style(s.name, new, old)?,
+        Kind::Search => search(typed, v)?,
         Kind::TimeZone => time_zone(s.name, &new[0])?,
         Kind::Encoding => {
             let plain: String = v.chars().filter(char::is_ascii_alphanumeric).collect();
@@ -304,6 +306,11 @@ fn quoted(name: &str) -> String {
 /// `SplitIdentifierString`: names with commas between them, quoted or folded to lower case;
 /// `None` if it is no such list.
 pub(super) fn split_list(text: &str) -> Option<Vec<String>> {
+    split(text, ',')
+}
+
+/// The same with another mark between them.
+fn split(text: &str, mark: char) -> Option<Vec<String>> {
     let mut out = Vec::new();
     let mut rest = text.trim();
     if rest.is_empty() {
@@ -327,7 +334,7 @@ pub(super) fn split_list(text: &str) -> Option<Vec<String>> {
             }
         } else {
             let at = rest
-                .find(|c: char| c == ',' || c.is_whitespace())
+                .find(|c: char| c == mark || c.is_whitespace())
                 .unwrap_or(rest.len());
             name = rest[..at].to_ascii_lowercase();
             rest = &rest[at..];
@@ -340,8 +347,31 @@ pub(super) fn split_list(text: &str) -> Option<Vec<String>> {
         if rest.is_empty() {
             return Some(out);
         }
-        rest = rest.strip_prefix(',')?.trim_start();
+        rest = rest.strip_prefix(mark)?.trim_start();
     }
+}
+
+/// `check_default_text_search_config`: a configuration with its schema.
+fn search(name: &str, v: &str) -> Result<String, SqlError> {
+    let names = split(v, '.').unwrap_or_default();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let found = match names[..] {
+        [config] | ["pg_catalog", config] => Configuration::named(config),
+        [_, _, _, _, ..] => {
+            let whole = names.join(".");
+            let e = format!("improper qualified name (too many dotted names): {whole}");
+            return Err(SqlError::new(SqlState::SYNTAX_ERROR, e));
+        }
+        // A database: not even the session's own is taken.
+        [_, _, _] => {
+            let whole = names.join(".");
+            let e = format!("cross-database references are not implemented: {whole}");
+            return Err(SqlError::new(SqlState::FEATURE_NOT_SUPPORTED, e));
+        }
+        _ => None,
+    };
+    let found = found.ok_or_else(|| invalid(name, v))?;
+    Ok(format!("pg_catalog.{}", found.name()))
 }
 
 /// `check_datestyle`: words for the output style and the field order, each at most once.

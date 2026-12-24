@@ -165,6 +165,7 @@ pub(crate) fn binary(v: &[u8], kind: TypeKind, n: Of, env: &Env<'_>) -> Result<D
         TypeKind::Bytea => Datum::Bytea(v.into()),
         TypeKind::Bit | TypeKind::Varbit => bits::recv(v, kind, n)?,
         TypeKind::Vector => vectors::recv(v, n)?,
+        TypeKind::Tsvector | TypeKind::Tsquery => vectors::recv_search(v, kind, n, env)?,
         TypeKind::Int2Vector | TypeKind::OidVector => {
             let array = arrays::recv(v, kind.vector_element().unwrap_or(kind), n, env)?;
             let whole = matches!(&array, Datum::Array(b) if {

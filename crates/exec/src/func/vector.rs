@@ -31,7 +31,7 @@ impl Arg for Vector {
     }
 }
 
-/// Arrays of the kinds of numbers that a vector is made of.
+/// Arrays of a kind.
 macro_rules! array_kind {
     ($name:ident, $element:ident) => {
         #[doc = concat!("Arrays of `", stringify!($element), "`.")]
@@ -54,6 +54,8 @@ macro_rules! array_kind {
         }
     };
 }
+
+pub(super) use array_kind;
 
 array_kind!(Int4s, Int4);
 array_kind!(Float4s, Float4);

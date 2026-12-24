@@ -14,6 +14,7 @@ use super::{
 };
 use crate::error::{ExecError, Result, SqlState};
 use crate::func::Func;
+use crate::scalar::search;
 use crate::types::array::ArrayRef;
 use crate::types::{Datum, Numeric, SqlType, TypeKind};
 
@@ -396,6 +397,12 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
             let mut out = Vec::new();
             vector::read(s, &mut out)?;
             lengthened(Datum::Packed(to.kind, out.into()), to, true, env)?
+        }
+        k if search::is(k) => {
+            let _held = search::reading(env.budget, s.len())?;
+            let mut out = Vec::new();
+            search::read(k, s, &mut out)?;
+            Datum::Packed(k, out.into())
         }
         TypeKind::Numeric => {
             let n = numeric::parse(s)?;

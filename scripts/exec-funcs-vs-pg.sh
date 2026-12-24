@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Times the functions of crates/exec/benches/funcs.rs, times.rs, draws.rs, formats.rs, arrays.rs,
-# json.rs, patterns.rs, nets.rs, bits.rs, money.rs and names.rs on Postgres 17 and on pscale-exec, per call: Postgres over a million rows, less the same scan without the call. The numbers are
+# json.rs, patterns.rs, nets.rs, bits.rs, money.rs, names.rs and searches.rs on Postgres 17 and on pscale-exec, per call: Postgres over a million rows, less the same scan without the call. The numbers are
 # provisional on a shared machine; run it with nothing else running.
 #   PSCALE_PG17=<conninfo> scripts/exec-funcs-vs-pg.sh
 # PSCALE_ONLY is a pattern of the names to run, such as 'jsonb?_.*'; all by default.
@@ -205,7 +205,27 @@ convert_from|convert_from(nb, '\''UTF8'\'')|nb
 convert_to|convert_to(nl, '\''LATIN1'\'')|nl
 jsonb_path_before|jsonb_path_exists(jd, '\''$ ? (@.datetime() < "2012-07-01".datetime())'\'')|jd
 jsonb_path_time|jsonb_path_query_first(jd, '\''$.datetime()'\'')|jd
-jsonb_path_form|jsonb_path_query_first(jd, '\''$.datetime("yyyy-mm-dd\"T\"HH24:MI:SS.US")'\'')|jd'
+jsonb_path_form|jsonb_path_query_first(jd, '\''$.datetime("yyyy-mm-dd\"T\"HH24:MI:SS.US")'\'')|jd
+tsv_vector|to_tsvector('\''english'\'', doc)|doc
+tsv_query|plainto_tsquery('\''english'\'', nl)|nl
+tsv_match|sv @@ '\''databas & search'\''|sv
+tsv_match_none|sv @@ '\''zebra | apple'\''|sv
+tsv_match_phrase|sv @@ '\''index <-> document'\''|sv
+tsv_match_prefix|sv @@ '\''wareh:*'\''|sv
+tsv_match_text|doc @@ '\''search'\''::tsquery|doc
+tsv_rank|ts_rank(sv, '\''databas & search'\'')|sv
+tsv_rank_cd|ts_rank_cd(sv, '\''databas & search'\'')|sv
+tsv_out|sv::text|sv
+tsv_in|svt::tsvector|svt
+tsv_concat|sv || sv|sv
+tsv_strip|strip(sv)|sv
+tsv_weight|setweight(sv, '\''A'\'')|sv
+tsv_length|length(sv)|sv
+tsv_eq|sv = sv|sv
+tsv_array|tsvector_to_array(sv)|sv
+tsq_out|sq::text|sq
+tsq_in|sqt::tsquery|sqt
+tsq_and|sq && '\''row'\''|sq'
 calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
 
 {
@@ -237,19 +257,28 @@ calls=$(grep -E "^(${PSCALE_ONLY:-.*})\|" <<<"$calls")
     lateral (select format('10.%s.%s.%s/24', n >> 16, n >> 8 & 255, n & 255) as at,
       format('2001:db8:%s::%s', to_hex(n % 65536), to_hex(n / 7)) as a6t,
       lpad(to_hex(n * 2654435761 % (1::int8 << 48)), 12, '0') as mt) k;
+  -- Apart, for values in rows so wide would be kept out of line, and reading them would count.
+  create temp table fs as select doc, to_tsvector('english', doc) as sv, to_tsvector('english', doc)::text as svt,
+    sqt::tsquery as sq, sqt, repeat('pg_index_é', 7) || n as nl
+    from generate_series(0, $((rows - 1))::int8) i, lateral (select i * 7919 % 100003 as n) n,
+    lateral (select format('Row %s of the running databases stores indexed documents about searching rows quickly, while the merchants of harbour %s were worried that their warehouses would stand empty', n, n % 97) as doc,
+      format('word_%s & (databas | !search) <-> index:*A', n) as sqt) s;
+  analyze fs;
   analyze fb; set jit = off; set max_parallel_workers_per_gather = 0;"
   while read -r line; do
     # A call may hold a `|`, a name and a column never.
     name=${line%%|*} column=${line##*|} call=${line#*|} call=${call%|*}
+    from=fb
+    [[ $name != tsv_* && $name != tsq_* ]] || from=fs
     for e in "$column" "$call"; do
       # The best of three.
-      for _ in 1 2 3; do echo "\\echo $name"; echo "explain (analyze, timing off, summary on) select $e from fb;"; done
+      for _ in 1 2 3; do echo "\\echo $name"; echo "explain (analyze, timing off, summary on) select $e from $from;"; done
     done
   done <<<"$calls"
 } >"$tmp/pg.sql"
 psql -X -q -A -t -v ON_ERROR_STOP=1 "$PSCALE_PG17" -f "$tmp/pg.sql" >"$tmp/pg.txt"
 cargo bench -q -p pscale-exec --bench funcs --bench times --bench draws \
-  --bench formats --bench arrays --bench json --bench patterns --bench nets --bench bits --bench money --bench names -- --warm-up-time 0.3 --measurement-time 0.7 \
+  --bench formats --bench arrays --bench json --bench patterns --bench nets --bench bits --bench money --bench names --bench searches -- --warm-up-time 0.3 --measurement-time 0.7 \
   --sample-size 20 --output-format bencher "funcs/(${PSCALE_ONLY:-.*})\$" >"$tmp/ours.txt"
 
 python3 - "$tmp" "$rows" <<'P'

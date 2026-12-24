@@ -11,6 +11,7 @@ use crate::scalar::bits::Bits;
 use crate::scalar::eval::Env;
 use crate::scalar::json;
 use crate::scalar::jsonpath::{self, Path};
+use crate::scalar::search;
 use crate::scalar::vector::{self, Vector};
 use crate::types::array::ArrayRef;
 use crate::types::jsonb::{Builder, JsonbRef};
@@ -157,6 +158,43 @@ pub(super) fn vectors_out(
     let (offsets, out) = write_rows(n, sel, env.budget, |i, out| match c.is_valid(i) {
         true => Vector::of(c.values.bytes(i)).texts(|text| out.put(text)),
         false => Ok(()),
+    })?;
+    Ok(out.column(to, offsets, c.validity.clone()))
+}
+
+/// Texts read as `tsvector` or `tsquery`.
+pub(super) fn search_in(
+    c: &Column,
+    kind: TypeKind,
+    n: usize,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+) -> Result<Val<'static>> {
+    let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
+        if !c.is_valid(i) {
+            return Ok(());
+        }
+        let text = c.values.bytes(i);
+        let _beside = out.beside(search::READING * text.len())?;
+        search::read(kind, &utf8(text), out.buffer())
+    })?;
+    Ok(out.column(SqlType::of(kind), offsets, c.validity.clone()))
+}
+
+/// A column of either as text.
+pub(super) fn search_out(
+    c: &Column,
+    to: SqlType,
+    n: usize,
+    sel: Sel<'_>,
+    env: &Env<'_>,
+) -> Result<Val<'static>> {
+    let (offsets, out) = write_rows(n, sel, env.budget, |i, out| {
+        if c.is_valid(i) {
+            let b = c.values.bytes(i);
+            search::print(c.ty.kind, b, out.spare(search::TEXT * b.len())?);
+        }
+        Ok(())
     })?;
     Ok(out.column(to, offsets, c.validity.clone()))
 }

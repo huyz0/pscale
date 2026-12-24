@@ -98,6 +98,40 @@ impl<'a> Query<'a> {
         }
     }
 
+    /// The value in stored bytes, if they are one.
+    pub fn checked(bytes: &'a [u8]) -> Option<Self> {
+        let (count, rest) = bytes.split_first_chunk()?;
+        let items = rest.as_chunks::<ITEM>().0;
+        items.get(..u32::from_le_bytes(*count) as usize)?;
+        let query = Self::new(bytes);
+        // The stretches of items that are to be a side each.
+        let mut sides = vec![];
+        if !query.is_empty() {
+            sides.push((0, query.len()));
+        }
+        while let Some((start, end)) = sides.pop() {
+            let [kind, _, a, b, long @ ..] = query.items[start];
+            let long = u32::from_le_bytes(long) as usize;
+            let left = start.checked_add(long)?;
+            match kind {
+                0 => {
+                    let len = usize::from(u16::from_le_bytes([a, b]));
+                    let word = query.text.get(long..)?.get(..len)?;
+                    if start + 1 != end || str::from_utf8(word).is_err() {
+                        return None;
+                    }
+                }
+                1 if start + 1 < end => sides.push((start + 1, end)),
+                2..=4 if start + 1 < left && left < end => {
+                    sides.push((start + 1, left));
+                    sides.push((left, end));
+                }
+                _ => return None,
+            }
+        }
+        Some(query)
+    }
+
     /// How many words and operators it has.
     pub fn len(self) -> usize {
         self.items.len()

@@ -208,6 +208,8 @@ pub fn value(rng: &mut Rng, kind: TypeKind) -> Datum {
         | TypeKind::Macaddr8
         | TypeKind::Money
         | TypeKind::Vector
+        | TypeKind::Tsvector
+        | TypeKind::Tsquery
         | TypeKind::Char => small::value(rng, kind),
         TypeKind::Time => Datum::Time(time_of_day(rng, edge)),
         // Many at one instant on different clocks, which are not equal.

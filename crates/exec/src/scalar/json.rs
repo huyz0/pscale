@@ -4,6 +4,7 @@ pub(crate) mod get;
 mod lex;
 pub(crate) mod make;
 mod parse;
+pub(crate) mod parts;
 mod print;
 #[cfg(test)]
 mod tests;

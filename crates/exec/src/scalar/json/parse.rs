@@ -8,7 +8,7 @@ use crate::types::jsonb::{Builder, Item, MAX_DEPTH, Shape};
 
 /// What is made of a text while it is parsed. A string comes as part of the
 /// text, or, if it had escapes, as bytes that do not last.
-trait Sink<'a> {
+pub(super) trait Sink<'a> {
     fn begin(&mut self, shape: Shape) -> Result<()>;
     fn end(&mut self, shape: Shape);
     /// A key.
@@ -66,7 +66,7 @@ impl Nest {
 }
 
 /// `pg_parse_json`, which keeps its place in containers itself.
-fn parse<'a>(lexer: &mut Lexer<'a>, sink: &mut impl Sink<'a>) -> Result<()> {
+pub(super) fn parse<'a>(lexer: &mut Lexer<'a>, sink: &mut impl Sink<'a>) -> Result<()> {
     let mut around = Nest::default();
     lexer.next()?;
     'value: loop {

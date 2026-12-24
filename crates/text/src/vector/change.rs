@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 pub fn strip(vector: Vector<'_>, out: &mut Vec<u8>) {
     let mut writer = Writer::new(out, vector.len(), vector.data.len());
     for (lexeme, _) in vector.iter() {
-        writer.push(lexeme, []);
+        writer.copy(lexeme, Places::default());
     }
     // What is shorter than a vector is not too long.
     let _ = writer.finish();
@@ -18,19 +18,21 @@ pub fn strip(vector: Vector<'_>, out: &mut Vec<u8>) {
 /// With this weight at each place; of the lexemes for which `chosen` is, if it
 /// is given.
 pub fn weigh(vector: Vector<'_>, weight: Weight, chosen: Option<&[bool]>, out: &mut Vec<u8>) {
-    let mut writer = Writer::new(out, vector.len(), vector.data.len());
-    for (n, (lexeme, places)) in vector.iter().enumerate() {
-        let changed = chosen.is_none_or(|chosen| chosen[n]);
-        let of = |place: Place| {
-            if changed {
-                place.weighing(weight)
-            } else {
-                place
+    let count = vector.len() as u32;
+    out.reserve(4 + 4 * vector.len() + vector.data.len());
+    out.extend(count.to_le_bytes());
+    out.extend_from_slice(vector.entries.as_flattened());
+    let data = out.len();
+    out.extend_from_slice(vector.data);
+    let data = &mut out[data..];
+    let bits = (weight as u8) << 6;
+    for n in 0..vector.len() {
+        if chosen.is_none_or(|chosen| chosen[n]) {
+            for [_, high] in data[vector.places_at(n)].as_chunks_mut().0 {
+                *high = *high & 0x3f | bits;
             }
-        };
-        writer.push(lexeme, places.iter().map(of));
+        }
     }
-    let _ = writer.finish();
 }
 
 /// Which lexemes of a vector are among these.
@@ -49,7 +51,7 @@ pub fn delete(vector: Vector<'_>, chosen: &[bool], out: &mut Vec<u8>) -> Result<
     let mut writer = Writer::new(out, vector.len(), vector.data.len());
     for (n, (lexeme, places)) in vector.iter().enumerate() {
         if !chosen[n] {
-            writer.push(lexeme, places.iter());
+            writer.copy(lexeme, places);
         }
     }
     writer.finish()
@@ -113,7 +115,7 @@ fn moved(places: Places<'_>, before: Places<'_>, by: u16) -> impl Iterator<Item 
 /// first.
 pub fn join(first: Vector<'_>, second: Vector<'_>, out: &mut Vec<u8>) -> Result<(), Refused> {
     let by = (0..first.len())
-        .filter_map(|n| first.places(n).iter().map(Place::at).max())
+        .filter_map(|n| first.places(n).iter().next_back().map(Place::at))
         .max()
         .unwrap_or(0);
     let (room, bytes) = (
@@ -142,7 +144,11 @@ pub fn join(first: Vector<'_>, second: Vector<'_>, out: &mut Vec<u8>) -> Result<
             right = second.places(b);
             b += 1;
         }
-        writer.push(lexeme, left.iter().chain(moved(right, left, by)));
+        if left.is_empty() {
+            writer.push(lexeme, moved(right, left, by));
+        } else {
+            writer.join(lexeme, left, moved(right, left, by));
+        }
     }
     writer.finish()
 }

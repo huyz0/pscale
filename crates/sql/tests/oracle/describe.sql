@@ -1741,3 +1741,23 @@ with x as (select 1 as a) select * from (with y as (select a, 'b'::char(5) as k 
 with x as (values (1, 'a'::varchar(3)), (2, 'b')) select * from x
 --# describe
 with x as (select 1 as a), y as (select a, 2.5 as b from x) select y.*, x.* from y, x
+--# describe
+select 'a'::tsvector, 'a'::tsquery, 'a'::tsvector || 'b', 'a'::tsquery && 'b', !! 'a'::tsquery, 'a'::tsquery <-> 'b'
+--# describe
+select c @@ 'x', c @@ 'x'::tsquery, 'x'::tsvector @@ c::tsquery, 'x' @@ 'x', c::varchar @@ c from t
+--# describe
+select to_tsvector(c), to_tsvector('simple', c), to_tsquery(c), websearch_to_tsquery('english', c) from t
+--# describe
+select $1 @@ $2, to_tsvector($3), to_tsvector('english', $4), $5::tsvector @@ $6
+--# describe
+select ts_rank(to_tsvector(c), $1), ts_rank_cd($2, to_tsvector(c), $3, $4) from t
+--# describe
+select length(to_tsvector(c)), strip(to_tsvector(c)), setweight(to_tsvector(c), 'A'), ts_delete(to_tsvector(c), 'x'), ts_filter(to_tsvector(c), '{a}') from t
+--# describe
+select array['a'::tsvector, 'b'], array_agg(c::tsquery), tsvector_to_array('a') from t
+--# describe
+select case when a = 1 then 'x'::tsvector else 'y' end, coalesce(null, 'a'::tsquery) from t
+--# describe
+select 'a'::tsvector union select c::tsvector from t
+--# describe
+select get_current_ts_config(), numnode($1), querytree($2)

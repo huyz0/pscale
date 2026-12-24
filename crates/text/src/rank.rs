@@ -1,5 +1,6 @@
 //! How well a vector answers a query: `ts_rank` and `ts_rank_cd`.
 
+use crate::list::List;
 use crate::parser::Watch;
 use crate::qsort::qsort;
 use crate::query::{Item, Operator, Query, Word};
@@ -46,12 +47,15 @@ fn length(vector: Vector<'_>) -> usize {
 }
 
 /// The words of a query, in order and each once.
-fn words<'a, W: Watch>(query: Query<'a>, steps: &mut Steps<W>) -> Result<Vec<Word<'a>>, W::Stop> {
-    let mut words = vec![];
-    steps.grow(&mut words, query.words().count())?;
-    words.extend(query.words());
-    qsort(&mut words, &|a, b| a.lexeme.cmp(b.lexeme));
-    words.dedup_by_key(|word| word.lexeme);
+fn words<'a, W: Watch>(query: Query<'a>, steps: &mut Steps<W>) -> Result<List<Word<'a>>, W::Stop> {
+    let none = Word {
+        lexeme: &[],
+        weights: 0,
+        prefix: false,
+    };
+    let mut words = List::new(none, query.words().count(), query.words(), steps)?;
+    qsort(words.all(), &|a, b| a.lexeme.cmp(b.lexeme));
+    words.dedup(|a, b| a.lexeme == b.lexeme);
     Ok(words)
 }
 
@@ -93,11 +97,12 @@ pub fn rank<W: Watch>(
             ..
         }
     );
-    let words = words(query, steps)?;
+    let mut words = words(query, steps)?;
+    let words = words.all();
     let mut rank = if all && words.len() > 1 {
-        near(weights, vector, &words, steps)?
+        near(weights, vector, words, steps)?
     } else {
-        often(weights, vector, &words, steps)?
+        often(weights, vector, words, steps)?
     };
     if rank < 0.0 {
         rank = 1e-20;
@@ -140,8 +145,8 @@ fn near<W: Watch>(
     let weight = |place: Place| weights[place.weight() as usize];
     let mut rank = -1.0f32;
     // Of each word before, the places of the last lexeme it stands for.
-    let mut before: Vec<Taken<'_>> = vec![];
-    steps.grow(&mut before, words.len())?;
+    let none = Taken::new(Places::default(), Place::new(0));
+    let mut before = List::new(none, words.len(), std::iter::empty(), steps)?;
     for word in words {
         steps.take(1)?;
         let mut last = None;
@@ -149,7 +154,7 @@ fn near<W: Watch>(
             let these = Taken::new(vector.places(n), Place::new(u32::from(LAST_PLACE)));
             last = Some(these);
             steps.take(1)?;
-            for those in &before {
+            for those in before.all().iter() {
                 steps.take(1 + these.places.len() * those.places.len())?;
                 let none = these.places.is_empty() || those.places.is_empty();
                 for here in these.iter() {
@@ -170,7 +175,9 @@ fn near<W: Watch>(
                 }
             }
         }
-        before.extend(last);
+        if let Some(last) = last {
+            before.push(last);
+        }
     }
     Ok(rank)
 }

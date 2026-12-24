@@ -9,6 +9,7 @@ use crate::error::Result;
 use crate::eval::Val;
 use crate::eval::room::Room;
 use crate::memory::{MemoryBudget, Reservation};
+use crate::scalar::search;
 use crate::types::jsonb::Notes;
 use crate::types::{Datum, SqlType, TypeKind};
 
@@ -262,6 +263,7 @@ pub(crate) fn one(
         TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit | TypeKind::Vector => {
             Datum::Packed(ty, out.data.into())
         }
+        k if search::is(k) => Datum::Packed(ty, out.data.into()),
         TypeKind::Array(_) => Datum::Array(out.data.into()),
         TypeKind::Json => Datum::Json(String::from_utf8_lossy(&out.data).into()),
         TypeKind::JsonPath => Datum::JsonPath(String::from_utf8_lossy(&out.data).into()),

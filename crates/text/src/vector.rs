@@ -23,6 +23,7 @@ pub(crate) use write::Writer;
 
 use crate::refused::{LIMIT, PARAMETER, Refused, refused};
 use std::cmp::Ordering;
+use std::ops::Range;
 
 /// The most bytes of lexemes and places in a vector.
 pub(crate) const MAX_BYTES: usize = (1 << 20) - 1;
@@ -161,6 +162,23 @@ impl<'a> Vector<'a> {
         }
     }
 
+    /// The value in stored bytes, if each lexeme is within them. Places that
+    /// are not are left out when they are read.
+    pub fn checked(bytes: &'a [u8]) -> Option<Self> {
+        let (count, rest) = bytes.split_first_chunk()?;
+        let entries = rest
+            .as_chunks()
+            .0
+            .get(..u32::from_le_bytes(*count) as usize)?;
+        let data = &rest[4 * entries.len()..];
+        let end = |entry: &[u8; 4]| {
+            let entry = u32::from_le_bytes(*entry);
+            (entry >> 12) + (entry >> 1 & 0x7ff)
+        };
+        let end = entries.iter().map(end).fold(0, u32::max);
+        (end as usize <= data.len()).then_some(Self { entries, data })
+    }
+
     /// How many lexemes it has.
     pub fn len(self) -> usize {
         self.entries.len()
@@ -188,13 +206,26 @@ impl<'a> Vector<'a> {
     /// The places of a lexeme.
     #[inline]
     pub fn places(self, n: usize) -> Places<'a> {
+        Places(self.data[self.places_at(n)].as_chunks().0)
+    }
+
+    /// Where the places of a lexeme are.
+    #[inline]
+    fn places_at(self, n: usize) -> Range<usize> {
         if self.entries[n][0] & 1 == 0 {
-            return Places::default();
+            return 0..0;
         }
         let (at, len) = self.span(n);
-        let rest = self.data[(at + len).next_multiple_of(2)..].as_chunks().0;
-        let (count, rest) = rest.split_first().unwrap_or((&[0; 2], &[]));
-        Places(&rest[..usize::from(u16::from_le_bytes(*count))])
+        let at = (at + len).next_multiple_of(2);
+        let count = self.data.get(at..).and_then(<[u8]>::first_chunk);
+        let count = usize::from(u16::from_le_bytes(*count.unwrap_or(&[0; 2])));
+        let places = at + 2..at + 2 + 2 * count;
+        // Damaged ones are none.
+        if places.end <= self.data.len() {
+            places
+        } else {
+            0..0
+        }
     }
 
     /// Each lexeme with its places.
