@@ -79,7 +79,8 @@ pub(crate) fn tick(
     let body = move || {
         let _watched = Watched(Arc::clone(&state));
         let start = Instant::now();
-        store.shown_by(thread::current());
+        store.shown_by(thread::current(), cores::sleep);
+        cores::exact();
         let elsewhere = cores::online().saturating_sub(pool.cores());
         let load = cores::Load::open();
         while !state.stop.load(Ordering::Relaxed) {
@@ -237,7 +238,7 @@ mod tests {
             let sleeper = store.clone();
             thread::Builder::new()
                 .spawn(move || {
-                    sleeper.shown_by(thread::current());
+                    sleeper.shown_by(thread::current(), |_| panic!("it is not that short"));
                     rest(
                         Duration::from_secs(120),
                         || sleeper.shown_in(),

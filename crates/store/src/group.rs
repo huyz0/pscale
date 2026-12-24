@@ -139,6 +139,8 @@ pub(crate) struct Group {
     settled: Vec<(TxnId, Result<(), StoreError>)>,
     /// The term it serves in.
     pub(crate) serving: Option<Term>,
+    /// A session was woken since the last [`State::settle`].
+    woke: bool,
 }
 
 impl Group {
@@ -150,6 +152,7 @@ impl Group {
             committing: VecDeque::new(),
             settled: Vec::new(),
             serving: None,
+            woke: false,
         }
     }
 
@@ -168,6 +171,7 @@ impl Group {
         for id in self.replica.take_deadlocked() {
             if let Some(w) = self.sessions.get(&id) {
                 w.pick();
+                self.woke = true;
             }
         }
         let serving = self.replica.tenure().map(|t| t.fence().term);
@@ -187,6 +191,7 @@ impl Group {
         }
         if let Some(w) = self.sessions.remove(&id) {
             w.tell(outcome);
+            self.woke = true;
         }
     }
 
@@ -197,12 +202,14 @@ impl Group {
         for id in e.take_woken() {
             if let Some(w) = self.sessions.get(&id) {
                 w.wake();
+                self.woke = true;
             }
         }
     }
 
-    fn wake_all(&self) {
+    fn wake_all(&mut self) {
         self.sessions.values().for_each(|w| w.wake());
+        self.woke |= !self.sessions.is_empty();
     }
 
     /// Whoever waits learns that the store stopped, a commit on its way that its outcome is
@@ -225,6 +232,8 @@ pub(crate) struct State {
     pub(crate) said: Vec<(Option<NodeId>, Said)>,
     /// The first commit found lately that someone waits for until the clocks are past it.
     pub(crate) shows: Option<Timestamp>,
+    /// Who holds the lock woke a session: that may wait for this very thread to run it.
+    pub(crate) woke: bool,
     /// Questions to prepare that go to a part along with its last write.
     pub(crate) asked: Vec<(Arc<Remote>, pscale_txn::Message)>,
     /// There are other nodes.
@@ -262,6 +271,7 @@ impl State {
             groups,
             said: Vec::new(),
             shows: None,
+            woke: false,
             asked: Vec::new(),
             linked,
             named: 0,
@@ -333,6 +343,7 @@ impl State {
         let group = &mut self.groups[at];
         self.fault = group.replica.take_fault().or(self.fault);
         group.settle();
+        self.woke |= std::mem::take(&mut group.woke);
         let shows = group.replica.shows();
         self.note_shows(shows);
         if self.node.failed() || self.io.fault.is_some() || self.fault.is_some() {

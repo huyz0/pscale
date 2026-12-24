@@ -48,7 +48,7 @@ impl Store {
             }
             asking.lower();
         }
-        let state = got.unwrap_or_else(|e| {
+        let mut state = got.unwrap_or_else(|e| {
             let TryLockError::Poisoned(poisoned) = e else {
                 unreachable!("waited for");
             };
@@ -60,9 +60,11 @@ impl Store {
             }
             g
         });
+        state.woke = false;
         Locked {
             state: Some(state),
             all: &self.all,
+            idle: false,
         }
     }
 

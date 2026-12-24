@@ -28,7 +28,7 @@ pscale-txlog = { path = "../txlog" }
 pscale-txn = { path = "../txn" }
 pscale-wire = { path = "../wire" }
 libc = "0.2"
-rustix = { version = "1", default-features = false, features = ["std", "time"] }
+rustix = { version = "1", default-features = false, features = ["std", "thread", "time"] }
 tikv-jemallocator = "0.6"
 tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 

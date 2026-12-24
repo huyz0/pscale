@@ -5,6 +5,7 @@
 pub(crate) mod cell;
 #[path = "../tests/common/mod.rs"]
 pub(crate) mod common;
+mod idle;
 
 use std::ops::Bound::{Excluded, Included, Unbounded};
 use std::time::Duration;
