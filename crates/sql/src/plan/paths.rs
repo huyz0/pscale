@@ -211,22 +211,26 @@ fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
             columns,
             source,
             returning,
+            check,
         } => P::Insert {
             table,
             columns,
             source: g(source),
             returning,
+            check,
         },
         P::Update {
             table,
             assignments,
             source,
             returning,
+            check,
         } => P::Update {
             table,
             assignments,
             source: g(source),
             returning,
+            check,
         },
         P::Delete {
             table,

@@ -13,7 +13,7 @@ use pscale_txn::{BeginOptions, Isolation, LockMode, SPREAD, TxnError, View};
 use crate::Error;
 use crate::snapshot::Snapshot;
 use crate::stored::{
-    At, Cursor, FIRST_ID, FORMAT, INDEXES, PLACES, SEARCHES, TABLES, VERSION, id_datum,
+    At, CHECKS, Cursor, FIRST_ID, FORMAT, INDEXES, PLACES, SEARCHES, TABLES, VERSION, id_datum,
 };
 
 /// The groups that the tables of a database that is spread may lie in.
@@ -99,7 +99,7 @@ impl Database {
                 last = last.max(c.id_or_null()?.unwrap_or(0));
             }
         }
-        for kind in [INDEXES, SEARCHES] {
+        for kind in [INDEXES, SEARCHES, CHECKS] {
             for row in kind.all(&txn, id, At::Latest, None).await?.iter() {
                 let mut c = Cursor::new(row);
                 c.id()?;

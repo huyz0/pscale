@@ -17,7 +17,10 @@ use pg_query::protobuf::{
 use pscale_exec::scalar::{Style, interval, interval_in, ops::to_text};
 use pscale_exec::types::Datum;
 
-pub use define::{CreateTable, KeyDef, NewTable, TableName, is_system_column, on_system_column};
+pub use define::{
+    CreateTable, KeyDef, NameCheck, NewCheck, NewTable, TableName, is_system_column,
+    on_system_column,
+};
 pub use index::{CreateIndex, Drop, key_type};
 
 use crate::bind::{inner, string};

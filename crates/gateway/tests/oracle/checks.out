@@ -1,0 +1,436 @@
+> create table t (id int primary key, a int not null check (a > 0), b int, c text default 'x' check (length(c) < 5), constraint order_ab check (a < b), check (b <> 7))
+done CREATE TABLE
+ready I
+> insert into t values (1, 1, 2)
+done INSERT 0 1
+ready I
+> insert into t values (2, 0, 2)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check" | D Failing row contains (2, 0, 2, x). | s public | t t | n t_a_check
+ready I
+> insert into t values (2, 5, 2)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "order_ab" | D Failing row contains (2, 5, 2, x). | s public | t t | n order_ab
+ready I
+> insert into t values (2, 0, 0, 'much too long')
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "order_ab" | D Failing row contains (2, 0, 0, much too long). | s public | t t | n order_ab
+ready I
+> insert into t values (2, 1, 7)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_b_check" | D Failing row contains (2, 1, 7, x). | s public | t t | n t_b_check
+ready I
+> insert into t values (2, null, 7)
+error | S ERROR | C 23502 | M null value in column "a" of relation "t" violates not-null constraint | D Failing row contains (2, null, 7, x). | s public | t t | c a
+ready I
+> insert into t values (2, 1, null)
+done INSERT 0 1
+ready I
+> insert into t values (3, 1, 2, null)
+done INSERT 0 1
+ready I
+> insert into t values (1, 9, 8)
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "order_ab" | D Failing row contains (1, 9, 8, x). | s public | t t | n order_ab
+ready I
+> insert into t (id, a, b, c) values (4, 1, 2, 'ok'), (5, 1, 2, 'not ok at all'), (4, 1, 2, 'ok')
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_c_check" | D Failing row contains (5, 1, 2, not ok at all). | s public | t t | n t_c_check
+ready I
+> insert into t (id, a, b, c) values (4, 1, 2, 'ok'), (4, 1, 2, 'ok'), (5, 1, 2, 'not ok at all')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(4) already exists. | s public | t t | n t_pkey
+ready I
+> insert into t select g, g, g + 1 from generate_series(10, 20) g
+done INSERT 0 11
+ready I
+> insert into t select g, g, 40 - g from generate_series(18, 25) g
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(18) already exists. | s public | t t | n t_pkey
+ready I
+> select count(*) from t
+columns count:20:8:-1:0
+row 14
+done SELECT 1
+ready I
+> update t set a = b where id = 1
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "order_ab" | D Failing row contains (1, 2, 2, x). | s public | t t | n order_ab
+ready I
+> update t set a = a - 10
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check" | D Failing row contains (1, -9, 2, x). | s public | t t | n t_a_check
+ready I
+> update t set c = 'longer than it may be' where id = 1
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_c_check" | D Failing row contains (1, 1, 2, longer than it may be). | s public | t t | n t_c_check
+ready I
+> update t set b = b + 1 where id = 1 returning *
+columns id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 1 | 1 | 3 | x
+done UPDATE 1
+ready I
+> update t set a = 0, b = null where id = 1
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check" | D Failing row contains (1, 0, null, x). | s public | t t | n t_a_check
+ready I
+> update t set id = 1, a = -1 where id = 3
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check" | D Failing row contains (1, -1, 2, null). | s public | t t | n t_a_check
+ready I
+> update t set c = c || c || c || c || c || c where id = 2
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_c_check" | D Failing row contains (2, 1, null, xxxxxx). | s public | t t | n t_c_check
+ready I
+> update t set a = null where id = 2
+error | S ERROR | C 23502 | M null value in column "a" of relation "t" violates not-null constraint | D Failing row contains (2, null, null, x). | s public | t t | c a
+ready I
+> update t set b = 0 where id = 999
+done UPDATE 0
+ready I
+> delete from t where id = 20
+done DELETE 1
+ready I
+> select * from t order by id
+columns id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 1 | 1 | 3 | x
+row 2 | 1 | null | x
+row 3 | 1 | 2 | null
+row 10 | 10 | 11 | x
+row 11 | 11 | 12 | x
+row 12 | 12 | 13 | x
+row 13 | 13 | 14 | x
+row 14 | 14 | 15 | x
+row 15 | 15 | 16 | x
+row 16 | 16 | 17 | x
+row 17 | 17 | 18 | x
+row 18 | 18 | 19 | x
+row 19 | 19 | 20 | x
+done SELECT 13
+ready I
+> create table n (a int, constraint z check (a > 0), constraint "B" check (a > 1), constraint b check (a > 2))
+done CREATE TABLE
+ready I
+> insert into n values (0)
+error | S ERROR | C 23514 | M new row for relation "n" violates check constraint "B" | D Failing row contains (0). | s public | t n | n B
+ready I
+> insert into n values (1)
+error | S ERROR | C 23514 | M new row for relation "n" violates check constraint "B" | D Failing row contains (1). | s public | t n | n B
+ready I
+> insert into n values (2)
+error | S ERROR | C 23514 | M new row for relation "n" violates check constraint "b" | D Failing row contains (2). | s public | t n | n b
+ready I
+> insert into n values (3)
+done INSERT 0 1
+ready I
+> create table e (a int not null, b int not null, constraint a_first check (a <> 1), constraint b_then check (10 / b > 0))
+done CREATE TABLE
+ready I
+> insert into e values (1, 0)
+error | S ERROR | C 23514 | M new row for relation "e" violates check constraint "a_first" | D Failing row contains (1, 0). | s public | t e | n a_first
+ready I
+> insert into e values (2, 0)
+error | S ERROR | C 22012 | M division by zero
+ready I
+> insert into e values (null, 0)
+error | S ERROR | C 23502 | M null value in column "a" of relation "e" violates not-null constraint | D Failing row contains (null, 0). | s public | t e | c a
+ready I
+> insert into e values (2, 20)
+error | S ERROR | C 23514 | M new row for relation "e" violates check constraint "b_then" | D Failing row contains (2, 20). | s public | t e | n b_then
+ready I
+> insert into e values (2, 5)
+done INSERT 0 1
+ready I
+> update e set b = 0
+error | S ERROR | C 22012 | M division by zero
+ready I
+> update e set b = null
+error | S ERROR | C 23502 | M null value in column "b" of relation "e" violates not-null constraint | D Failing row contains (2, null). | s public | t e | c b
+ready I
+> create table k (s varchar(10) check (s in ('new', 'done')), d date check (d >= '2020-01-01'), j jsonb check (j ? 'x'), v int[] check (v[1] = 1), f float8 check (f between 0 and 1), g bool check (g), u text check (u ~ '^[a-z]+$' and u is not null), n numeric(5, 2) check (n = round(n)))
+done CREATE TABLE
+ready I
+> insert into k values ('new', '2020-01-01', '{"x": 1}', '{1,2}', 0.5, true, 'abc', 3)
+done INSERT 0 1
+ready I
+> insert into k (s, u) values ('old', 'abc')
+error | S ERROR | C 23514 | M new row for relation "k" violates check constraint "k_s_check" | D Failing row contains (old, null, null, null, null, null, abc, null). | s public | t k | n k_s_check
+ready I
+> insert into k (d, u) values ('2019-12-31', 'abc')
+error | S ERROR | C 23514 | M new row for relation "k" violates check constraint "k_d_check" | D Failing row contains (null, 2019-12-31, null, null, null, null, abc, null). | s public | t k | n k_d_check
+ready I
+> insert into k (j, u) values ('{}', 'abc')
+error | S ERROR | C 23514 | M new row for relation "k" violates check constraint "k_j_check" | D Failing row contains (null, null, {}, null, null, null, abc, null). | s public | t k | n k_j_check
+ready I
+> insert into k (v, u) values ('{2}', 'abc')
+error | S ERROR | C 23514 | M new row for relation "k" violates check constraint "k_v_check" | D Failing row contains (null, null, null, {2}, null, null, abc, null). | s public | t k | n k_v_check
+ready I
+> insert into k (f, u) values (1.5, 'abc')
+error | S ERROR | C 23514 | M new row for relation "k" violates check constraint "k_f_check" | D Failing row contains (null, null, null, null, 1.5, null, abc, null). | s public | t k | n k_f_check
+ready I
+> insert into k (g, u) values (false, 'abc')
+error | S ERROR | C 23514 | M new row for relation "k" violates check constraint "k_g_check" | D Failing row contains (null, null, null, null, null, f, abc, null). | s public | t k | n k_g_check
+ready I
+> insert into k (n, u) values (1.5, 'abc')
+error | S ERROR | C 23514 | M new row for relation "k" violates check constraint "k_n_check" | D Failing row contains (null, null, null, null, null, null, abc, 1.50). | s public | t k | n k_n_check
+ready I
+> insert into k (s) values ('new')
+error | S ERROR | C 23514 | M new row for relation "k" violates check constraint "k_u_check" | D Failing row contains (new, null, null, null, null, null, null, null). | s public | t k | n k_u_check
+ready I
+> insert into k (u) values ('ABC')
+error | S ERROR | C 23514 | M new row for relation "k" violates check constraint "k_u_check" | D Failing row contains (null, null, null, null, null, null, ABC, null). | s public | t k | n k_u_check
+ready I
+> select * from k
+columns s:1043:-1:14:0 d:1082:4:-1:0 j:3802:-1:-1:0 v:1007:-1:-1:0 f:701:8:-1:0 g:16:1:-1:0 u:25:-1:-1:0 n:1700:-1:327686:0
+row new | 2020-01-01 | {"x": 1} | {1,2} | 0.5 | t | abc | 3.00
+done SELECT 1
+ready I
+> set datestyle to 'german, dmy'
+done SET
+parameter DateStyle=German, DMY
+ready I
+> insert into k (d, u) values ('31.12.2019', 'abc')
+error | S ERROR | C 23514 | M new row for relation "k" violates check constraint "k_d_check" | D Failing row contains (null, 31.12.2019, null, null, null, null, abc, null). | s public | t k | n k_d_check
+ready I
+> insert into k (d, u) values ('02.01.2020', 'abc')
+done INSERT 0 1
+ready I
+> reset datestyle
+done RESET
+parameter DateStyle=ISO, MDY
+ready I
+> create table w (at timestamptz default '2020-01-01 UTC', until timestamptz, check (until > now()))
+done CREATE TABLE
+ready I
+> insert into w (until) values ('2001-01-01')
+error | S ERROR | C 23514 | M new row for relation "w" violates check constraint "w_until_check" | D Failing row contains (2020-01-01 00:00:00+00, 2001-01-01 00:00:00+00). | s public | t w | n w_until_check
+ready I
+> insert into w (until) values (null)
+done INSERT 0 1
+ready I
+> create table q ("Odd col" int check ("Odd col" > 0), "check" int check (q."check" > public.q."Odd col"))
+done CREATE TABLE
+ready I
+> insert into q values (0, 1)
+error | S ERROR | C 23514 | M new row for relation "q" violates check constraint "q_Odd col_check" | D Failing row contains (0, 1). | s public | t q | n q_Odd col_check
+ready I
+> insert into q values (2, 1)
+error | S ERROR | C 23514 | M new row for relation "q" violates check constraint "q_check" | D Failing row contains (2, 1). | s public | t q | n q_check
+ready I
+> insert into q values (1, 2)
+done INSERT 0 1
+ready I
+> begin
+done BEGIN
+ready T
+> create table r (a int check (a > 0))
+done CREATE TABLE
+ready T
+> insert into r values (1)
+done INSERT 0 1
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> insert into r values (0)
+error | S ERROR | C 23514 | M new row for relation "r" violates check constraint "r_a_check" | D Failing row contains (0). | s public | t r | n r_a_check
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> insert into r values (2)
+done INSERT 0 1
+ready T
+> commit
+done COMMIT
+ready I
+> select * from r
+columns a:23:4:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> begin
+done BEGIN
+ready T
+> create table gone (a int check (a > 0))
+done CREATE TABLE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> create table gone (a int)
+done CREATE TABLE
+ready I
+> insert into gone values (0)
+done INSERT 0 1
+ready I
+> drop table gone
+done DROP TABLE
+ready I
+> create table gone (a int check (a < 0))
+done CREATE TABLE
+ready I
+> insert into gone values (0)
+error | S ERROR | C 23514 | M new row for relation "gone" violates check constraint "gone_a_check" | D Failing row contains (0). | s public | t gone | n gone_a_check
+ready I
+> begin
+done BEGIN
+ready T
+> update t set a = 1, b = 100 where id = 1
+done UPDATE 1
+ready T
+> @B & update t set a = a + 98 where id = 1
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "order_ab" | D Failing row contains (1, 99, 3, x). | s public | t t | n order_ab
+ready I
+> commit
+done COMMIT
+ready I
+> @B ?
+no answer
+> begin
+done BEGIN
+ready T
+> update t set b = 101 where id = 1
+done UPDATE 1
+ready T
+> @B & update t set a = a + 2 where id = 1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 1
+ready I
+> select * from t where id = 1
+columns id:23:4:-1:0 a:23:4:-1:0 b:23:4:-1:0 c:25:-1:-1:0
+row 1 | 3 | 101 | x
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> update t set b = 50 where id = 1
+done UPDATE 1
+ready T
+> @B & update t set a = a + 60 where id = 1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "order_ab" | D Failing row contains (1, 63, 50, x). | s public | t t | n order_ab
+ready I
+> begin
+done BEGIN
+ready T
+> delete from t where id = 1
+done DELETE 1
+ready T
+> @B & update t set a = a + 1 where id = 1
+waits
+> commit
+done COMMIT
+ready I
+> @B ?
+done UPDATE 0
+ready I
+> insert into t values (1, 1, 2)
+done INSERT 0 1
+ready I
+> begin isolation level repeatable read
+done BEGIN
+ready T
+> update t set a = 0 where id = 1
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "t_a_check" | D Failing row contains (1, 0, 2, x). | s public | t t | n t_a_check
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin isolation level serializable
+done BEGIN
+ready T
+> update t set a = 5, b = 5 where id = 1
+error | S ERROR | C 23514 | M new row for relation "t" violates check constraint "order_ab" | D Failing row contains (1, 5, 5, x). | s public | t t | n order_ab
+ready E
+> rollback
+done ROLLBACK
+ready I
+> create table p (a int primary key, b int check (b > 0))
+done CREATE TABLE
+ready I
+> \parse i insert into p values ($1, $2)
+> \bind - i ['1' '1']
+> \execute - 0
+> \sync
+parsed
+bound
+done INSERT 0 1
+ready I
+> \bind - i ['2' '0']
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 23514 | M new row for relation "p" violates check constraint "p_b_check" | D Failing row contains (2, 0). | s public | t p | n p_b_check
+ready I
+> @B begin
+done BEGIN
+ready T
+> @B drop table p
+done DROP TABLE
+ready T
+> @B create table p (a int primary key, b int, check (b < 0))
+done CREATE TABLE
+ready T
+> @B commit
+done COMMIT
+ready I
+> \bind - i ['2' '0']
+> \execute - 0
+> \sync
+bound
+error | S ERROR | C 23514 | M new row for relation "p" violates check constraint "p_b_check" | D Failing row contains (2, 0). | s public | t p | n p_b_check
+ready I
+> \bind - i ['2' '-1']
+> \execute - 0
+> \sync
+bound
+done INSERT 0 1
+ready I
+> create table v (a int primary key, b int unique, constraint v_pkey check (a > 0), constraint v_b_key check (b > 0))
+done CREATE TABLE
+ready I
+> insert into v values (1, 1)
+done INSERT 0 1
+ready I
+> insert into v values (1, 2)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "v_pkey1" | D Key (a)=(1) already exists. | s public | t v | n v_pkey1
+ready I
+> insert into v values (2, 1)
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "v_b_key1" | D Key (b)=(1) already exists. | s public | t v | n v_b_key1
+ready I
+> create table v2 (a int check (a > 0) check (a > 1), b int, constraint v2_a_check1 check (a > 2), check (a > b), check (b > a - 9))
+error | S ERROR | C 42710 | M check constraint "v2_a_check1" already exists
+ready I
+> insert into v2 values (0, 0)
+error | S ERROR | C 42P01 | M relation "v2" does not exist | P 13
+ready I
+> insert into v2 values (1, 0)
+error | S ERROR | C 42P01 | M relation "v2" does not exist | P 13
+ready I
+> insert into v2 values (2, 0)
+error | S ERROR | C 42P01 | M relation "v2" does not exist | P 13
+ready I
+> insert into v2 values (3, 4)
+error | S ERROR | C 42P01 | M relation "v2" does not exist | P 13
+ready I
+> insert into v2 values (30, 4)
+error | S ERROR | C 42P01 | M relation "v2" does not exist | P 13
+ready I
+> create table "a_rather_long_table_name_of_more_than_half" (a_rather_long_column_name_that_goes_on int check (a_rather_long_column_name_that_goes_on > 0))
+done CREATE TABLE
+ready I
+> insert into "a_rather_long_table_name_of_more_than_half" values (0)
+error | S ERROR | C 23514 | M new row for relation "a_rather_long_table_name_of_more_than_half" violates check constraint "a_rather_long_table_name_of__a_rather_long_column_name_th_check" | D Failing row contains (0). | s public | t a_rather_long_table_name_of_more_than_half | n a_rather_long_table_name_of__a_rather_long_column_name_th_check
+ready I
+> create table y (a int not null, p text check ('a' ~ p) check ('a' like p))
+done CREATE TABLE
+ready I
+> insert into y values (null, '[')
+error | S ERROR | C 23502 | M null value in column "a" of relation "y" violates not-null constraint | D Failing row contains (null, [). | s public | t y | c a
+ready I
+> insert into y values (1, '[')
+error | S ERROR | C 2201B | M invalid regular expression: brackets [] not balanced
+ready I
+> insert into y values (1, null)
+done INSERT 0 1
+ready I
+> insert into y values (1, 'b')
+error | S ERROR | C 23514 | M new row for relation "y" violates check constraint "y_p_check" | D Failing row contains (1, b). | s public | t y | n y_p_check
+ready I

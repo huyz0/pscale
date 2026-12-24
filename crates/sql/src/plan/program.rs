@@ -27,9 +27,10 @@ pub enum Program {
 /// Which write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WriteKind {
-    /// The source yields the new rows.
+    /// The source yields the new rows, and which `CHECK` each breaks if there is one.
     Insert,
-    /// The source yields each old row, then a new value for each of these columns.
+    /// The source yields each old row, then a new value for each of these columns, and which
+    /// `CHECK` the new row breaks if there is one.
     Update(Vec<usize>),
     /// The source yields the old rows.
     Delete,
@@ -42,6 +43,9 @@ pub struct Write {
     pub kind: WriteKind,
     /// The table.
     pub table: TableRef,
+    /// Whether the last column of `source` and `recheck` is the number of the first `CHECK` that
+    /// the new row breaks, or null.
+    pub checked: bool,
     /// The rows: whole rows of the table, as `kind` says.
     pub source: Arc<Ready>,
     /// The same over one row alone, read from [`CHANGED_ROW`], for a row that changed after the
@@ -54,26 +58,37 @@ pub struct Write {
 impl Program {
     /// Splits `query`.
     pub fn new(query: &Arc<Ready>) -> SqlResult<Program> {
-        let with = |root: P| {
+        let ready = |root: P| {
             Arc::new(Ready::new(Query {
                 init: query.init.clone(),
                 root,
             }))
         };
+        let mut checked = false;
         let (kind, table, source, returning) = match &query.root {
             P::Insert {
                 table,
                 source,
                 returning,
+                check,
                 ..
-            } => (WriteKind::Insert, table, (**source).clone(), returning),
+            } => {
+                let source = match check {
+                    Some(e) => with(source, table.columns.len(), [e.clone()]),
+                    None => (**source).clone(),
+                };
+                checked = check.is_some();
+                (WriteKind::Insert, table, source, returning)
+            }
             P::Update {
                 table,
                 assignments,
                 source,
                 returning,
+                check,
             } => {
-                let source = with_values(source, table.columns.len(), assignments);
+                let source = with_values(source, table.columns.len(), assignments, check.as_ref());
+                checked = check.is_some();
                 let columns = assignments.iter().map(|(c, _)| *c).collect();
                 (WriteKind::Update(columns), table, source, returning)
             }
@@ -102,10 +117,10 @@ impl Program {
                 },
                 filter: test_of(target(&mut source.clone(), table.id)?),
             };
-            Some(with(root))
+            Some(ready(root))
         };
         let returning = (!returning.is_empty()).then(|| {
-            with(P::Project {
+            ready(P::Project {
                 input: Box::new(P::SeqScan {
                     table: TableRef {
                         id: WRITTEN_ROWS,
@@ -120,18 +135,31 @@ impl Program {
         Ok(Program::Write(Arc::new(Write {
             kind,
             table: table.clone(),
-            source: with(source),
+            checked,
+            source: ready(source),
             recheck,
             returning,
         })))
     }
 }
 
-/// `source`'s `width` columns, then the assigned values.
-fn with_values(source: &P, width: usize, assignments: &[(usize, X)]) -> P {
-    let mut exprs: Vec<(X, String)> = (0..width).map(|i| (X::Column(i), String::new())).collect();
-    exprs.extend(assignments.iter().map(|(_, e)| (e.clone(), String::new())));
-    super::compose_over(source.clone(), exprs)
+/// `source`'s `width` columns, then `more` computed from them.
+fn with(source: &P, width: usize, more: impl IntoIterator<Item = X>) -> P {
+    let all = (0..width).map(X::Column).chain(more);
+    super::compose_over(source.clone(), all.map(|e| (e, String::new())).collect())
+}
+
+/// `source`'s `width` columns, then the assigned values, then `check` over the row as assigned.
+fn with_values(source: &P, width: usize, assignments: &[(usize, X)], check: Option<&X>) -> P {
+    let values = with(source, width, assignments.iter().map(|(_, e)| e.clone()));
+    let Some(mut check) = check.cloned() else {
+        return values;
+    };
+    super::renumber(&mut check, &|i| {
+        let assigned = assignments.iter().position(|(c, _)| *c == i);
+        assigned.map_or(i, |at| width + at)
+    });
+    with(&values, width + assignments.len(), [check])
 }
 
 /// The scan of the table written: every node above it passes its rows through on the left.

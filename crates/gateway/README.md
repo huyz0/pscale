@@ -26,12 +26,13 @@ is a node's `Service`, `Session` one client's.
 
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (`WITH`,
 `UPDATE ... FROM`, `FOR UPDATE`, `EXPLAIN`, `COPY`, SQL cursors and `PREPARE`, `serial`,
-`CHECK`, temporary tables and others), `DROP INDEX` of an index that keeps an order, schemas but `public`, two-phase commit, settings that would
+temporary tables and others), `DROP INDEX` of an index that keeps an order, schemas but `public`, two-phase commit, settings that would
 have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8.
 
 Answered otherwise:
 
 - Rows without an `ORDER BY` come in key order, not in the heap's.
+- A name made up for a key's constraint avoids those of the same table's `CHECK`s, not of other tables'.
 - `random()` after `setseed` begins anew when the session goes on at another node, as does what
   `now()` says in a block that has only begun.
 - A numeric has at most 38 digits.

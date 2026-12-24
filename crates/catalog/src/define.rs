@@ -11,16 +11,16 @@ use pscale_exec::scalar::Style;
 use pscale_exec::scalar::ops::output;
 use pscale_exec::types::{Datum, TypeKind};
 use pscale_sql::types::{INT8, SqlType};
-use pscale_sql::utility::{CreateTable, KeyDef, TableName, key_type};
-use pscale_sql::{ColumnDef, IndexDef, SqlError, SqlState};
+use pscale_sql::utility::{CreateTable, KeyDef, NewCheck, TableName, key_type};
+use pscale_sql::{CheckDef, ColumnDef, IndexDef, SqlError, SqlState};
 use pscale_store::Txn;
 use pscale_txn::{Insert, LockMode};
 
 use crate::names::candidate;
 use crate::snapshot::{Snapshot, Table};
 use crate::stored::{
-    At, COLUMNS, Cursor, INDEXES, PLACES, RELATIONS, TABLES, corrupt, id_datum, number, ordinals,
-    text,
+    At, CHECKS, COLUMNS, Cursor, INDEXES, PLACES, RELATIONS, TABLES, corrupt, id_datum, number,
+    ordinals, text,
 };
 use crate::{Database, Error};
 
@@ -235,7 +235,8 @@ impl Database {
         Ok(now.is_some_and(|r| r.id == found.id))
     }
 
-    /// Takes the name given, or the first free one Postgres would make up.
+    /// Takes the name given, or the first free one Postgres would make up, unlike those of the
+    /// constraints `others`.
     pub(crate) async fn claim_index(
         &self,
         txn: &Txn,
@@ -243,15 +244,24 @@ impl Database {
         given: Option<&str>,
         made_up: (&str, &[&str], &str),
         ids: (u32, u32),
+        others: &[NewCheck],
     ) -> Result<Option<String>, Error> {
         if let Some(name) = given {
             let ours = self.claim(txn, schema, name, ids.0, ids.1).await?;
+            if ours && others.iter().any(|c| c.name == name) {
+                let table = made_up.0;
+                return Err(error(
+                    SqlState::DUPLICATE_OBJECT,
+                    format!("constraint \"{name}\" for relation \"{table}\" already exists"),
+                ));
+            }
             return Ok(ours.then(|| name.to_string()));
         }
         let (table, columns, label) = made_up;
         for pass in 0.. {
             let name = candidate(table, columns, label, pass);
-            if self.claim(txn, schema, &name, ids.0, ids.1).await? {
+            let clash = others.iter().any(|c| c.name == name);
+            if !clash && self.claim(txn, schema, &name, ids.0, ids.1).await? {
                 return Ok(Some(name));
             }
         }
@@ -279,6 +289,18 @@ impl Database {
         )
     }
 
+    pub(crate) fn put_check(&self, txn: &Txn, table: u32, c: &CheckDef) -> Result<(), Error> {
+        let row = [
+            id_datum(table),
+            id_datum(c.id),
+            text(&c.name),
+            text(&c.expr),
+            Datum::Bool(c.valid),
+            Datum::Bool(c.no_inherit),
+        ];
+        CHECKS.put(txn, self.id(), &row)
+    }
+
     /// `CREATE TABLE`. `path` is the search path; `style` and `now`, the transaction's start, are
     /// what defaults are read under. The checks come in Postgres's order.
     pub async fn create_table(
@@ -299,7 +321,20 @@ impl Database {
         if !free {
             return Err(exists(name));
         }
-        new.settle(style, now)?;
+        // Names of constraints are looked up only to make one up.
+        let made_up = new.names_checks();
+        let known = match made_up {
+            true => Box::pin(Snapshot::load(txn, self, At::Latest, None, 0)).await?,
+            false => Snapshot::default(),
+        };
+        new.settle(schema, style, now, &mut |column, before| {
+            let column = column.as_slice();
+            let free = |n: &String| {
+                !known.has_constraint(schema, n) && before.iter().all(|c| c.name != *n)
+            };
+            let mut names = (0..).map(|pass| candidate(name, column, "check", pass));
+            names.find(free).unwrap_or_default()
+        })?;
         let group = self.place(id, new.group)?;
         if group != self.home() {
             PLACES.put(txn, db, &[id_datum(id), number(group)?])?;
@@ -322,7 +357,7 @@ impl Database {
                 let key = self.take_id()?;
                 let given = k.name.as_deref();
                 let n = self
-                    .claim_index(txn, schema, given, made_up, (key, id))
+                    .claim_index(txn, schema, given, made_up, (key, id), &new.checks)
                     .await?;
                 let n = text(&n.ok_or_else(|| taken(k))?);
                 (id_datum(key), n, k.columns.clone())
@@ -344,7 +379,7 @@ impl Database {
             let made_up = (name, &names[..], "key");
             let given = k.name.as_deref();
             let n = self
-                .claim_index(txn, schema, given, made_up, (index, id))
+                .claim_index(txn, schema, given, made_up, (index, id), &new.checks)
                 .await?;
             let def = IndexDef {
                 id: index,
@@ -353,6 +388,16 @@ impl Database {
                 unique: true,
             };
             self.put_index(txn, id, &def, true)?;
+        }
+        for c in &new.checks {
+            let check = CheckDef {
+                id: self.take_id()?,
+                name: c.name.clone(),
+                expr: c.expr.clone(),
+                valid: true,
+                no_inherit: c.no_inherit,
+            };
+            self.put_check(txn, id, &check)?;
         }
         for (i, c) in (0..).zip(&columns) {
             COLUMNS.put(

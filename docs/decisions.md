@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.40, 2026-12-24 (OQ-91 added). v0.39, 2026-12-24 (OQ-90 added). v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -96,6 +96,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-82 | **pgvector's type is built in, with fixed OIDs,** and what a bucket indexes is known without its catalogs: the manifest's set carries each index's definition, and the leading node hands on a database's definitions after each change of its catalog, for its term |
 | OQ-83 | **A small database pays for the cluster only what replication costs:** which path a statement takes is told by a bit of the database's id. One that is whole in a group has a thread beside its client, commits with one log record, and one message and answer for each follower. A client can ask to be served by its database's node only |
 | OQ-90 | **System tables are ordinary tables with made-up storage:** fixed definitions and rows recorded from Postgres 17, the user's rows made from the loaded catalog for each statement that reads them, nothing kept for a database. System views are SQL text bound in place |
+| OQ-91 | **A write's own query tests its `CHECK`s,** by the batch, and says which one a row breaks first. Sequences hand out numbers that the log has already, 32 or more at a time; columns are added and dropped in the catalog alone |
 | OQ-92 | **Set operations are groupings over one new node that gives its inputs in turn;** a condition on a subquery moves into it, and what nobody reads of one is not computed |
 
 ## Detail
@@ -4090,6 +4091,37 @@ clients that cannot list nodes.
 - *Answering tools by matching the text of their queries:* any new version of a tool breaks it.
 
 **Reopen if:** a tool's catalog query takes over 1 ms when warm on a database of 1,000 tables, or making rows shows in the profile of a workload that does not ask for them.
+
+### OQ-91: constraints, sequences and changed tables
+
+**Question.** Postgres tests a `CHECK` for each row as it writes it, gives a sequence a row in a table of its own that nobody locks, and lets a table's rows keep fewer columns than the table has. What of
+that fits an engine that runs by the batch over a store of keys and versions, with a log that is written on several nodes?
+
+**Decision**
+- **The query that gives a write its rows also computes one number for each:** which `CHECK` it breaks first, or null: `CASE WHEN c1 IS FALSE THEN 0 WHEN c2 IS FALSE THEN 1 END`, in the order of the constraints' names, as Postgres
+  tests them. So conditions run by the batch with the kernels that filters have, share a plan with the statement and are tested again by the same query for a row that changed meanwhile. If a condition may fail to compute,
+  nulls where none may be come first in the `CASE`, since Postgres tells of those before.
+- **A row is refused before its lock is asked for,** when the version of the snapshot breaks a constraint, as in Postgres.
+- **A condition is kept as text,** as a `DEFAULT` is, with dates and times written out in the one form that every session reads alike, and without the table's name, so that the table can be renamed. It is bound with each plan. Renaming a column rewrites it.
+- **New kinds of objects are new tables of the catalog,** beside those that are there, so that a database from before opens as it is.
+- **A sequence's row is moved on by a transaction of its own,** 32 numbers or more at a time, and the node that leads the database gives them out from memory. A lost leader loses what it had not given out; gaps are what Postgres's own crash leaves.
+  In the transaction that creates or restarts a sequence, the row is written with it.
+- **`ADD COLUMN` and `DROP COLUMN` change the catalog only.** A row says how many columns it has. The decoder gives those it lacks the default as it was computed when the column came. A dropped column keeps its place without a name.
+- **Foreign keys lock the row referred to for key share,** in the current version and not the snapshot's, by the batch at the end of the statement. Actions are writes of their own; deferred ones run at `COMMIT`.
+
+**Evidence**
+- `ExecRelCheck` goes by the relation cache's list, which `CheckConstraintFetch` sorts by name; `ExecConstraints` tests `NOT NULL` first; `ExecUpdateAct` calls it before `table_tuple_update`, which waits
+  (`execMain.c`, `relcache.c`, `nodeModifyTable.c`, 17.12) `[src]`. All of it is in `crates/gateway/tests/oracle/checks.txt`, recorded.
+- `SEQ_LOG_VALS` is 32: Postgres logs a sequence that many numbers ahead, and skips them after a crash (`sequence.c`) `[src]`.
+- `attmissingval` keeps the default of an added column in Postgres since 11 (`heap_getnextattr`, `catalog/pg_attribute.h`) `[src]`.
+
+**Not chosen**
+- *A test of each row in the writer:* one more evaluator, by the row, for what the batch does already.
+- *The bound expression in the catalog's rows:* each change of the planner's types would need rows to be converted, and the text is needed anyway, to be shown.
+- *A sequence's numbers in the transaction that takes them:* every session that inserts would wait for the one before to commit.
+- *A block of numbers for each node:* numbers out of order over sessions, which `serial` keys and their indexes would show. One node leads a database's catalog anyway.
+
+**Reopen if:** `scripts/server-vs-pg.sh` shows an insert with constraints or a `serial` key that takes more CPU than Postgres's, or a table in a spread database waits for numbers from its anchor for more than a tenth of its inserts' time.
 
 ### OQ-92: how the rest of the query language is planned and run
 

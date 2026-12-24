@@ -20,10 +20,17 @@ pub(crate) enum Clause {
     InsertTarget,
     Filter,
     Default,
+    /// A `CHECK` constraint.
+    Check,
     Other,
 }
 
 impl Clause {
+    /// Whether it is part of a definition, which has no parameters.
+    pub(super) fn is_defined(self) -> bool {
+        matches!(self, Clause::Default | Clause::Check)
+    }
+
     pub(super) fn aggregate_error(self) -> Option<&'static str> {
         Some(match self {
             Clause::Where => "aggregate functions are not allowed in WHERE",
@@ -40,6 +47,7 @@ impl Clause {
             Clause::InsertTarget => "aggregate functions are not allowed in INSERT",
             Clause::Filter => "aggregate functions are not allowed in FILTER",
             Clause::Default => "aggregate functions are not allowed in DEFAULT expressions",
+            Clause::Check => "aggregate functions are not allowed in check constraints",
             Clause::Select | Clause::Having | Clause::OrderBy | Clause::Other => return None,
         })
     }
@@ -60,6 +68,7 @@ impl Clause {
             Clause::InsertTarget => "window functions are not allowed in INSERT",
             Clause::Filter => "window functions are not allowed in FILTER",
             Clause::Default => "window functions are not allowed in DEFAULT expressions",
+            Clause::Check => "window functions are not allowed in check constraints",
             Clause::Select | Clause::OrderBy | Clause::Other => return None,
         })
     }
@@ -77,6 +86,7 @@ impl Clause {
             Clause::UpdateSet => "UPDATE",
             Clause::Filter => "FILTER",
             Clause::Default => "DEFAULT expressions",
+            Clause::Check => "check constraints",
             Clause::Select
             | Clause::GroupBy
             | Clause::OrderBy

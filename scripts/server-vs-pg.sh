@@ -8,6 +8,7 @@
 #
 #   scripts/server-vs-pg.sh                     every workload
 #   scripts/server-vs-pg.sh select_pk 8         one workload, one number of clients
+#   scripts/server-vs-pg.sh 'checked_*'         those whose names fit, here of a table with CHECKs
 #   PSCALE_CORES=separate scripts/server-vs-pg.sh select_pk 8
 #   scripts/server-vs-pg.sh mixed               one query on several cores (OQ-70)
 #   PSCALE_LONG=big_sort scripts/server-vs-pg.sh mixed    the same with a sort as the long query
@@ -132,13 +133,14 @@ fi
 # Workload and transactions, enough for a second or so of either server's CPU time.
 sizes=("select_pk 40000" "select_range 10000" "tpcb_like 4000" "insert_one 16000" "agg_scan 8"
   "insert_indexed 16000" "insert_100 1500" "update_pk 10000" "update_100 1000" "delete_pk 10000"
-  "delete_100 1000" "copy_10k 10")
+  "delete_100 1000" "copy_10k 10" "checked_insert_1 16000" "checked_insert_100 1500" "checked_update_1 10000"
+  "checked_update_100 1000")
 slow=0
 printf '%-14s %7s %10s %10s %10s %10s %6s\n' \
   workload clients pg_tps ps_tps pg_us ps_us ratio
 for s in "${sizes[@]}"; do
   read -r name count <<<"$s"
-  [[ -z "${1:-}" || "$1" == "$name" ]] || continue
+  [[ -z "${1:-}" || "$name" == $1 ]] || continue
   for clients in ${2:-1 8}; do
     : >"$tmp/pg.out"
     : >"$tmp/ps.out"

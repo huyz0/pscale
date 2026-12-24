@@ -1,18 +1,18 @@
 //! The catalog as of one version.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use pscale_exec::plan::TableRef;
 use pscale_sql::plan::table_ref;
 use pscale_sql::search::{Method, Metric, Options, SearchIndex};
 use pscale_sql::types::SqlType;
-use pscale_sql::{Catalog, ColumnDef, IndexDef, TableDef};
+use pscale_sql::{Catalog, CheckDef, ColumnDef, IndexDef, TableDef};
 use pscale_store::Txn;
 
 use crate::database::is_private;
 use crate::relations::Indexes;
-use crate::stored::{At, COLUMNS, Cursor, INDEXES, PLACES, SEARCHES, TABLES, corrupt};
+use crate::stored::{At, CHECKS, COLUMNS, Cursor, INDEXES, PLACES, SEARCHES, TABLES, corrupt};
 use crate::{Database, Error};
 
 /// A table with what the planner need not know.
@@ -30,6 +30,8 @@ pub struct Table {
     pub indexes: Vec<IndexDef>,
     /// Every search index, which the search service keeps up to date.
     pub searches: Vec<SearchIndex>,
+    /// The names of those of its indexes that a `UNIQUE` constraint made.
+    pub unique_constraints: BTreeSet<String>,
     /// The group that its rows, its indexes and its lock are in.
     pub group: u64,
 }
@@ -64,6 +66,21 @@ impl Snapshot {
     /// The table with this id.
     pub fn by_id(&self, id: u32) -> Option<&Arc<Table>> {
         self.ids.get(&id)
+    }
+
+    /// Whether a constraint of a table in `schema` is named `name`. Each has a name of its own in its
+    /// table alone, so several may be.
+    pub(crate) fn has_constraint(&self, schema: &str, name: &str) -> bool {
+        let tables = self
+            .names
+            .get(schema)
+            .into_iter()
+            .flat_map(BTreeMap::values);
+        tables.into_iter().any(|t| {
+            t.primary_key_name.as_deref() == Some(name)
+                || t.def.checks.iter().any(|c| c.name == name)
+                || t.unique_constraints.contains(name)
+        })
     }
 
     /// Its tables, by id.
@@ -114,6 +131,7 @@ impl Snapshot {
                         primary_key_id: t.primary_key_id,
                         indexes: t.indexes.clone(),
                         searches: t.searches.clone(),
+                        unique_constraints: t.unique_constraints.clone(),
                         group: t.group,
                     })
                 },
@@ -154,18 +172,20 @@ impl Snapshot {
             });
         }
         let mut indexes: BTreeMap<u32, Vec<IndexDef>> = BTreeMap::new();
+        let mut constraints: BTreeMap<u32, BTreeSet<String>> = BTreeMap::new();
         for row in INDEXES.all(txn, db, at, only).await?.iter() {
             let mut c = Cursor::new(row);
             let table = c.id()?;
             let width = columns.get(&table).map_or(0, Vec::len);
+            let (id, name, unique) = (c.id()?, c.text()?, c.flag()?);
+            if c.flag()? {
+                constraints.entry(table).or_default().insert(name.clone());
+            }
             indexes.entry(table).or_default().push(IndexDef {
-                id: c.id()?,
-                name: c.text()?,
-                unique: c.flag()?,
-                columns: {
-                    c.flag()?;
-                    c.ordinals(width)?
-                },
+                id,
+                name,
+                unique,
+                columns: c.ordinals(width)?,
             });
         }
         let mut searches: BTreeMap<u32, Vec<SearchIndex>> = BTreeMap::new();
@@ -175,6 +195,17 @@ impl Snapshot {
             let width = columns.get(&table).map_or(0, Vec::len);
             let index = search_index(&mut c, width)?;
             searches.entry(table).or_default().push(index);
+        }
+        let mut checks: BTreeMap<u32, Vec<CheckDef>> = BTreeMap::new();
+        for row in CHECKS.all(txn, db, at, only).await?.iter() {
+            let mut c = Cursor::new(row);
+            checks.entry(c.id()?).or_default().push(CheckDef {
+                id: c.id()?,
+                name: c.text()?,
+                expr: c.text()?,
+                valid: c.flag()?,
+                no_inherit: c.flag()?,
+            });
         }
         let mut out = Snapshot {
             version,
@@ -196,6 +227,8 @@ impl Snapshot {
             let primary_key = Some(c.ordinals(columns.len())?);
             let indexes = indexes.remove(&id).unwrap_or_default();
             let searches = searches.remove(&id).unwrap_or_default();
+            let mut checks = checks.remove(&id).unwrap_or_default();
+            checks.sort_by(|a, b| a.name.cmp(&b.name));
             let def = TableDef {
                 id,
                 schema,
@@ -204,6 +237,7 @@ impl Snapshot {
                 primary_key,
                 indexes: indexes.clone(),
                 searches: searches.clone(),
+                checks,
                 rows: None,
             };
             out.insert(Arc::new(Table {
@@ -213,15 +247,21 @@ impl Snapshot {
                 primary_key_id,
                 indexes,
                 searches,
+                unique_constraints: constraints.remove(&id).unwrap_or_default(),
                 group: groups.get(&id).copied().unwrap_or(of.home()),
             }));
         }
         // What is left belongs to no table.
-        if columns.is_empty() && indexes.is_empty() && searches.is_empty() {
-            Ok(out)
-        } else {
-            Err(corrupt())
+        let left = [
+            columns.is_empty(),
+            indexes.is_empty(),
+            searches.is_empty(),
+            checks.is_empty(),
+        ];
+        if left.contains(&false) {
+            return Err(corrupt());
         }
+        Ok(out)
     }
 }
 

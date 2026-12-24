@@ -41,7 +41,7 @@ impl Binder<'_> {
                 // Postgres allows numbers up to MaxAllocSize / 4 here, so `$70000` alone fails
                 // there with 42P18 at the end; the protocol binds at most 65,535 parameters, and
                 // a higher number would size the parameter list by the text, so it is 42P02 here.
-                let none = self.no_params || self.clause == super::Clause::Default;
+                let none = self.no_params || self.clause.is_defined();
                 if none || p.number < 1 || p.number > 65_535 {
                     return Err(self.err_at(
                         SqlState::UNDEFINED_PARAMETER,
@@ -332,7 +332,7 @@ impl Binder<'_> {
                 && rel_found
             {
                 if SYSTEM_COLUMNS.contains(&col) {
-                    return Err(SqlError::unsupported("system columns"));
+                    return Err(self.system_column(col, loc));
                 }
                 return Err(self.missing_column(Some(r), col, loc));
             }

@@ -102,7 +102,9 @@ impl Database {
         let (schema, ids) = (&*found.schema, (id, found.id));
         let given = c.name.as_deref();
         let made_up = (&*table.def.name, names, "idx");
-        let taken = self.claim_index(txn, schema, given, made_up, ids).await?;
+        let taken = self
+            .claim_index(txn, schema, given, made_up, ids, &[])
+            .await?;
         match (taken, given) {
             (Some(name), _) => Ok(Ok((id, name))),
             (None, Some(n)) if c.if_not_exists => Ok(Err(skipped_existing(n))),

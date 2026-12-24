@@ -1,0 +1,163 @@
+//! `CHECK` constraints: bound when they are defined, and by every write of their table.
+
+use pg_query::protobuf::Node;
+use pg_query::protobuf::node::Node as N;
+
+use super::dml::strip_slots;
+use super::{Binder, Clause, Scope, Settings, inner, location};
+use crate::catalog::{Catalog, ColumnDef, TableDef};
+use crate::error::{SqlError, SqlResult, SqlState};
+use crate::ir::{BoolTest, CastKind, ColId, Expr, Value};
+use crate::pgcat::pg;
+use crate::types::{INT4, Oid, SqlType};
+
+/// Binds the condition of a `CHECK` of `table`, where `sql` holds it, as `cookConstraint` does:
+/// a column's id is its ordinal.
+pub(crate) fn bind_check(
+    catalog: &dyn Catalog,
+    sql: &str,
+    condition: &Node,
+    table: &TableDef,
+) -> SqlResult<Expr> {
+    let settings = Settings::default();
+    let mut b = Binder::new(catalog, &settings, sql);
+    let columns = table.columns.iter();
+    let ids: Vec<ColId> = columns.map(|c| b.new_col(&table.name, &c.name)).collect();
+    let e = b.check(condition, table, &ids)?;
+    b.pending.map_or(Ok(e), Err)
+}
+
+/// The expression that `text`, kept in the catalog, is.
+pub(super) fn stored(text: &str, of: &str) -> SqlResult<Node> {
+    let bad = |e: &str| SqlError::internal(&format!("bad expression of {of}: {e}"));
+    let parsed = crate::ffi::parse(&format!("SELECT {text}"), true).map_err(|e| bad(&e.message))?;
+    let select = parsed.stmts.first().and_then(|s| s.stmt.as_deref());
+    let target = match select.and_then(inner) {
+        Some(N::SelectStmt(s)) => s.target_list.first().and_then(inner),
+        _ => None,
+    };
+    match target {
+        Some(N::ResTarget(r)) => r.val.as_deref().cloned().ok_or_else(|| bad("none")),
+        _ => Err(bad("no expression")),
+    }
+}
+
+/// Whether the operator only compares two values: a pattern may turn out not to be one.
+fn compares(oid: Oid) -> bool {
+    let at = pg().op_by_oid.get(&oid);
+    at.is_some_and(|at| {
+        matches!(
+            pg().operators[*at].name,
+            "=" | "<>" | "<" | "<=" | ">" | ">="
+        )
+    })
+}
+
+/// Whether computing `e` may fail for some row.
+fn may_fail(e: &Expr) -> bool {
+    let mut may = false;
+    e.visit(&mut |e| {
+        may |= match e {
+            Expr::Op { oid, .. } => !compares(*oid),
+            // One of a constant is computed when the write is planned.
+            Expr::Cast { arg, kind, .. } => {
+                *kind != CastKind::Relabel && !matches!(**arg, Expr::Const { .. })
+            }
+            Expr::Col { .. }
+            | Expr::Const { .. }
+            | Expr::And(_)
+            | Expr::Or(_)
+            | Expr::Not(_)
+            | Expr::IsNull { .. }
+            | Expr::BoolTest { .. }
+            | Expr::Case { .. }
+            | Expr::Coalesce { .. }
+            | Expr::InList { .. } => false,
+            _ => true,
+        }
+    });
+    may
+}
+
+impl Binder<'_> {
+    /// Why a system column cannot be read here: `scanRTEForColumn`.
+    pub(super) fn system_column(&self, name: &str, loc: i32) -> SqlError {
+        match self.clause {
+            Clause::Check if name != "tableoid" => self.err_at(
+                SqlState::INVALID_COLUMN_REFERENCE,
+                format!("system column \"{name}\" reference in check constraint is invalid"),
+                loc,
+            ),
+            _ => SqlError::unsupported("system columns"),
+        }
+    }
+
+    /// A condition over a row of `table` alone, whose columns are `ids`.
+    fn check(&mut self, condition: &Node, table: &TableDef, ids: &[ColId]) -> SqlResult<Expr> {
+        let clause = std::mem::replace(&mut self.clause, Clause::Check);
+        // Only the row is there to be named.
+        let outer = std::mem::take(&mut self.scopes);
+        self.scopes.push(Scope {
+            items: vec![Self::table_item(table, ids, &table.name, true)],
+            ..Scope::default()
+        });
+        let e = self.expr(condition);
+        let e = e.and_then(|e| self.coerce_boolean(e, "CHECK", location(condition)));
+        self.scopes = outer;
+        self.clause = clause;
+        e
+    }
+
+    /// Which `CHECK` of `table` a new row with the columns `row` is the first to break, by its
+    /// place among them, or null: `ExecRelCheck`. None if there are none.
+    pub(crate) fn checks(&mut self, table: &TableDef, row: &[ColId]) -> SqlResult<Option<Expr>> {
+        if table.checks.is_empty() {
+            return Ok(None);
+        }
+        let ty = SqlType::new(INT4);
+        let constant = |value| Expr::Const {
+            value,
+            ty,
+            slot: None,
+        };
+        let mut whens = Vec::with_capacity(table.checks.len() + 1);
+        for (c, i) in table.checks.iter().zip(0..) {
+            let node = stored(&c.expr, &c.name)?;
+            // Literals and places of errors are the catalog's text's, not the statement's.
+            let sql = std::mem::take(&mut self.sql);
+            let e = self.check(&node, table, row);
+            self.sql = sql;
+            let mut e = e?;
+            strip_slots(&mut e);
+            let broken = Expr::BoolTest {
+                arg: Box::new(e),
+                test: BoolTest::IsFalse,
+            };
+            whens.push((broken, constant(Value::Int(i))));
+        }
+        // A null where none may be is told before any condition is computed.
+        if whens.iter().any(|(e, _)| may_fail(e)) {
+            let is_null = |(c, id): (&ColumnDef, &ColId)| {
+                (c.not_null && !c.is_hidden()).then(|| Expr::IsNull {
+                    arg: Box::new(Expr::Col { id: *id, ty: c.ty }),
+                    negated: false,
+                })
+            };
+            let mut nulls: Vec<Expr> = { table.columns.iter().zip(row) }
+                .filter_map(is_null)
+                .collect();
+            let any = match nulls.len() {
+                0 => None,
+                1 => nulls.pop(),
+                _ => Some(Expr::Or(nulls)),
+            };
+            whens.splice(0..0, any.map(|e| (e, constant(Value::Null))));
+        }
+        Ok(Some(Expr::Case {
+            operand: None,
+            whens,
+            otherwise: None,
+            ty,
+        }))
+    }
+}

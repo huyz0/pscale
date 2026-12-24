@@ -186,9 +186,14 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             table,
             source,
             returning,
+            check,
             ..
+        } => {
+            finish_in(source, gated, folding)?;
+            fold_named(returning, &table.columns, folding)?;
+            fold_opt(check, &table.columns, folding)
         }
-        | P::Delete {
+        P::Delete {
             table,
             source,
             returning,
@@ -201,13 +206,15 @@ fn fold_node(p: &mut P, gated: bool, folding: &Folding<'_>) -> SqlResult<()> {
             assignments,
             source,
             returning,
+            check,
         } => {
             finish_in(source, gated, folding)?;
             let s = schema(source)?;
             assignments
                 .iter_mut()
                 .try_for_each(|(_, e)| fold(e, &s, folding))?;
-            fold_named(returning, &table.columns, folding)
+            fold_named(returning, &table.columns, folding)?;
+            fold_opt(check, &table.columns, folding)
         }
         other => Err(crate::error::SqlError::internal(&format!(
             "finishing an unknown plan node {other:?}"

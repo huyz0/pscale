@@ -162,6 +162,12 @@ fn returning(r: &[(OutputColumn, Expr)], row: &[ColId]) -> SqlResult<Vec<(X, Str
         .collect()
 }
 
+/// `e` over a row whose columns are `row`.
+fn over(e: Option<&Expr>, row: &[ColId]) -> SqlResult<Option<X>> {
+    let low = lower::Lowerer { layout: row };
+    e.map(|e| low.expr(e)).transpose()
+}
+
 /// The statement's relations rewritten: subquery tests into semi and anti joins.
 /// A relation rewritten for planning: subquery tests into semi and anti joins, filters pushed
 /// down, inner joins reordered.
@@ -182,11 +188,13 @@ fn rewrite(stmt: Statement, by: (&Sizes, &PlanSettings)) -> SqlResult<Statement>
             source,
             returning,
             row,
+            check,
         } => Statement::Insert {
             table,
             source: prepare(source, by)?,
             returning,
             row,
+            check,
         },
         Statement::Update {
             table,
@@ -195,6 +203,7 @@ fn rewrite(stmt: Statement, by: (&Sizes, &PlanSettings)) -> SqlResult<Statement>
             assignments,
             returning,
             row,
+            check,
         } => Statement::Update {
             table,
             source: prepare(source, by)?,
@@ -202,6 +211,7 @@ fn rewrite(stmt: Statement, by: (&Sizes, &PlanSettings)) -> SqlResult<Statement>
             assignments,
             returning,
             row,
+            check,
         },
         Statement::Delete {
             table,
@@ -341,6 +351,7 @@ pub(crate) fn plan_statement(
             source,
             returning: ret,
             row,
+            check,
         } => {
             let built = b.rel(&source)?;
             let ids: Vec<ColId> = source.output().iter().map(|(id, _)| *id).collect();
@@ -349,6 +360,7 @@ pub(crate) fn plan_statement(
                 columns: (0..table.columns.len()).collect(),
                 source: Box::new(reorder(built, &ids)?),
                 returning: returning(&ret, &row)?,
+                check: over(check.as_ref(), &row)?,
             }
         }
         Statement::Update {
@@ -358,6 +370,7 @@ pub(crate) fn plan_statement(
             assignments,
             returning: ret,
             row,
+            check,
         } => {
             let built = b.rel(&source)?;
             let low = lower::Lowerer { layout: &cols };
@@ -370,6 +383,7 @@ pub(crate) fn plan_statement(
                 assignments,
                 source: Box::new(reorder(built, &cols)?),
                 returning: returning(&ret, &row)?,
+                check: over(check.as_ref(), &row)?,
             }
         }
         Statement::Delete {

@@ -23,12 +23,14 @@ fn unsupported_plans_fail_with_0a000_at_build() {
             columns: vec![0],
             source: Box::new(ok.clone()),
             returning: vec![],
+            check: None,
         },
         PhysicalPlan::Update {
             table: t2.clone(),
             assignments: vec![],
             source: Box::new(ok.clone()),
             returning: vec![],
+            check: None,
         },
         PhysicalPlan::Delete {
             table: t2.clone(),

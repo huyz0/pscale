@@ -17,7 +17,7 @@ pub mod search;
 pub mod types;
 pub mod utility;
 
-pub use catalog::{Catalog, ColumnDef, ColumnStats, IndexDef, MemCatalog, TableDef};
+pub use catalog::{Catalog, CheckDef, ColumnDef, ColumnStats, IndexDef, MemCatalog, TableDef};
 pub use error::{SqlError, SqlResult, SqlState};
 pub mod bind;
 pub mod ir;

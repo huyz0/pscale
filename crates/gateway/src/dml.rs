@@ -111,18 +111,24 @@ impl Target<'_> {
         let from = list.ops.len();
         let added = match &self.write.kind {
             WriteKind::Insert => {
+                let broken = self.broken(row);
                 if self.table.has_row_id() {
                     self.put_row_id(row);
                 }
-                self.insert(list, row)
+                self.insert(list, row, broken)
             }
             WriteKind::Update(columns) => {
+                let broken = self.broken(row);
                 let (old, new) = split(std::mem::take(row), self.table.rows.columns.len(), columns);
-                self.key(&old, &mut list.key).and_then(|()| {
-                    let mode = self.mode(&old, &new);
-                    list.ops.push(RowOp::Lock(&list.key, mode));
-                    self.update(list, &old, &new, mode)
-                })
+                // Before the lock: a row refused as the snapshot has it waits for nobody.
+                let checked = self.check(&new, &broken);
+                checked
+                    .and_then(|()| self.key(&old, &mut list.key))
+                    .and_then(|()| {
+                        let mode = self.mode(&old, &new);
+                        list.ops.push(RowOp::Lock(&list.key, mode));
+                        self.update(list, (&old, &new), mode)
+                    })
             }
             WriteKind::Delete => self.key(row, &mut list.key).and_then(|()| {
                 list.ops.push(RowOp::Lock(&list.key, LockMode::Update));
@@ -143,9 +149,15 @@ impl Target<'_> {
         failed
     }
 
+    /// Takes off `row`, one of the source's, the `CHECK` that it breaks.
+    fn broken(&self, row: &mut Vec<Datum>) -> Datum {
+        let last = self.write.checked.then(|| row.pop()).flatten();
+        last.unwrap_or(Datum::Null)
+    }
+
     /// Inserts `row`, which has its row id.
-    fn insert(&self, list: &mut List, row: &[Datum]) -> Result<()> {
-        self.check_nulls(row)?;
+    fn insert(&self, list: &mut List, row: &[Datum], broken: Datum) -> Result<()> {
+        self.check(row, &broken)?;
         self.value(row, &mut list.value)?;
         self.key(row, &mut list.to)?;
         list.ops.push(RowOp::Insert(&list.to, &list.value));
@@ -153,8 +165,12 @@ impl Target<'_> {
     }
 
     /// Makes `old`, locked in `mode` under `list.key`, `new`.
-    fn update(&self, list: &mut List, old: &[Datum], new: &[Datum], mode: LockMode) -> Result<()> {
-        self.check_nulls(new)?;
+    fn update(
+        &self,
+        list: &mut List,
+        (old, new): (&[Datum], &[Datum]),
+        mode: LockMode,
+    ) -> Result<()> {
         self.value(new, &mut list.value)?;
         self.key(new, &mut list.to)?;
         let (key, to) = (&list.key[..], &list.to[..]);
@@ -265,7 +281,7 @@ impl Target<'_> {
     }
 
     /// Asks for `op` alone, one of those of `row`, a row of the source.
-    async fn alone(&mut self, op: RowOp<'_>, row: Vec<Datum>) -> Result<Alone> {
+    async fn alone(&mut self, op: RowOp<'_>, mut row: Vec<Datum>) -> Result<Alone> {
         match (op, &self.write.kind) {
             (RowOp::Lock(key, mode), kind) => match self.lock(key, mode).await? {
                 Current::Same => Ok(Alone::Done),
@@ -282,6 +298,8 @@ impl Target<'_> {
                 if self.claim(key, value).await? {
                     return Ok(Alone::Done);
                 }
+                // It broke none, or it would not have come to be inserted.
+                self.broken(&mut row);
                 if self.table.has_row_id() && is_row(key) {
                     self.with_next_id(row).await?;
                     return Ok(Alone::Row(true));
@@ -309,9 +327,10 @@ impl Target<'_> {
         &mut self,
         now: &[u8],
         mode: LockMode,
-        row: Vec<Datum>,
+        mut row: Vec<Datum>,
         kind: &WriteKind,
     ) -> Result<()> {
+        let broken = self.broken(&mut row);
         let mut list = List::default();
         list.key.extend_from_slice(now);
         let (row, added) = match kind {
@@ -321,7 +340,8 @@ impl Target<'_> {
                 if mode != LockMode::Update && needs == LockMode::Update {
                     list.ops.push(RowOp::Object(now, LockMode::Update));
                 }
-                let added = self.update(&mut list, &old, &new, needs);
+                let added = { self.check(&new, &broken) }
+                    .and_then(|()| self.update(&mut list, (&old, &new), needs));
                 (new, added)
             }
             _ => {
@@ -341,7 +361,7 @@ impl Target<'_> {
         loop {
             list.clear();
             self.put_row_id(&mut row);
-            let added = self.insert(&mut list, &row);
+            let added = self.insert(&mut list, &row, Datum::Null);
             if list.ops.is_empty() || self.claim(&list.to, &list.value).await? {
                 self.run_one(&list, 1, &row).await?;
                 added?;

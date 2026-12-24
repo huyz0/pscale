@@ -51,8 +51,28 @@ impl Target<'_> {
         self.violation(e, None, Some(name))
     }
 
-    /// `ExecConstraints`.
-    pub(super) fn check_nulls(&self, row: &[Datum]) -> Result<()> {
+    /// `ExecConstraints`: `broken` is the first `CHECK` that `row` breaks, or null.
+    pub(super) fn check(&self, row: &[Datum], broken: &Datum) -> Result<()> {
+        self.check_nulls(row)?;
+        let Datum::Int4(at) = broken else {
+            return Ok(());
+        };
+        let check = usize::try_from(*at)
+            .ok()
+            .and_then(|i| self.table.def.checks.get(i));
+        let name = check.map_or("", |c| &c.name);
+        let e = SqlError::new(
+            SqlState::CHECK_VIOLATION,
+            format!(
+                "new row for relation \"{}\" violates check constraint \"{name}\"",
+                self.table.def.name
+            ),
+        )
+        .with_detail(format!("Failing row contains {}.", self.shown(row)));
+        Err(self.violation(e, None, Some(name)))
+    }
+
+    fn check_nulls(&self, row: &[Datum]) -> Result<()> {
         let columns = &self.table.def.columns;
         let bad = columns
             .iter()
