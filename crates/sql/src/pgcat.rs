@@ -202,6 +202,8 @@ const VECTOR_TYPES: &str = include_str!("pgcat/vector_types.tsv");
 const VECTOR_OPERATORS: &str = include_str!("pgcat/vector_operators.tsv");
 const VECTOR_CASTS: &str = include_str!("pgcat/vector_casts.tsv");
 const VECTOR_PROCS: &str = include_str!("pgcat/vector_procs.tsv");
+/// pscale's own functions.
+const OWN_PROCS: &str = include_str!("pgcat/own_procs.tsv");
 const PROCNAMES: &str = include_str!("pgcat/procnames.tsv");
 const RELNAMES: &str = include_str!("pgcat/relnames.tsv");
 
@@ -286,6 +288,7 @@ fn load() -> PgCatalog {
     let procs: Vec<ProcRow> = rows(PROCS)
         .chain(rows(LATER_PROCS))
         .chain(rows(VECTOR_PROCS))
+        .chain(rows(OWN_PROCS))
         .map(|r| ProcRow {
             oid: oid(r[0]),
             name: r[1],

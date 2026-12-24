@@ -177,6 +177,16 @@ impl Store {
         me.is_none() || self.leader() == me
     }
 
+    /// Whether the term that this is for is over, so that this node will not serve in it again. Not so
+    /// while the node leads and only does not serve for the moment.
+    pub fn is_over(&self) -> bool {
+        let g = self.lock();
+        let serving = g.groups[self.at].serving;
+        let stopped = g.stopped;
+        drop(g);
+        stopped || !self.leads() || serving.is_some() && serving != self.term
+    }
+
     /// Whether this node serves the group now, and still in the term that this is for, if it is for
     /// one.
     pub fn serves(&self) -> bool {

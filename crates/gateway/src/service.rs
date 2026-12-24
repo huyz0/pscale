@@ -18,6 +18,7 @@ use pscale_wire::{CancelFlag, PgError, Service};
 use crate::databases::{DIRECTORY, Databases};
 use crate::error::{Result, elsewhere};
 use crate::host::{Caller, Lent};
+use crate::search::{Keeper, Searches};
 use crate::session::Session;
 use crate::source::sizes::Sizes;
 use crate::stop::{Deadlines, Stop};
@@ -58,6 +59,8 @@ pub(crate) struct Open {
     pub(crate) data: Arc<Database>,
     pub(crate) plans: Mutex<PlanCache>,
     pub(crate) sizes: Sizes,
+    /// What keeps its search indexes, on a server that has any.
+    pub(crate) keeper: Option<Arc<Keeper>>,
 }
 
 /// What this process counts and keeps of the databases, as long as it leads their group: another
@@ -77,6 +80,7 @@ pub(crate) struct Shared {
     pub(crate) settings: Settings,
     pub(crate) deadlines: Arc<Deadlines>,
     pub(crate) databases: Databases,
+    searches: Option<Searches>,
     clock: Box<dyn Clock + Send + Sync>,
     /// Makes a session its source of random bytes.
     random: Randoms,
@@ -127,12 +131,14 @@ impl Shared {
     pub(crate) fn calls(
         self: &Arc<Self>,
         database: &str,
+        open: &Arc<Open>,
         lent: &Arc<Lent>,
         stop: &Arc<Stop>,
     ) -> Arc<Calls> {
         let node = Arc::clone(self);
         let caller = Caller {
             database: database.into(),
+            open: Arc::downgrade(open),
             lent: Arc::clone(lent),
             stop: Arc::clone(stop),
             asleep: Arc::clone(&self.asleep),
@@ -175,10 +181,14 @@ impl Tenure {
             in_turn: node.settings.tables_in_turn,
         };
         let data = Database::open_among(self.store.clone(), id, groups).await?;
+        let data = Arc::new(data);
+        let searches = node.searches.as_ref();
+        let keeper = searches.and_then(|s| Keeper::new(s, &data, self.term));
         let new = Arc::new(Open {
-            data: Arc::new(data),
+            data,
             plans: Mutex::new(PlanCache::new(node.settings.plan_cache)),
             sizes: Sizes::default(),
+            keeper,
         });
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.insert(id, Arc::clone(&new));
@@ -237,6 +247,7 @@ impl Gateway {
                 settings,
                 deadlines: Arc::default(),
                 databases,
+                searches: None,
                 clock: Box::new(clock),
                 random,
                 sessions: AtomicUsize::new(0),
@@ -247,6 +258,15 @@ impl Gateway {
             users,
             secret,
         }
+    }
+
+    /// The same with search indexes, which `searches` keeps. Before it serves anybody.
+    #[must_use]
+    pub fn with_searches(mut self, searches: Searches) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.searches = Some(searches);
+        }
+        self
     }
 
     /// The deadlines of its statements, which the node's clock ticks.

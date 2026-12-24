@@ -273,7 +273,8 @@ impl Func {
     /// Whether a call does something beside giving a value, sets or waits, so that it is made
     /// once for each row that is asked for, and for no other.
     pub fn acts(self) -> bool {
-        self.0.name == "set_config" || self.0.name.starts_with("pg_sleep")
+        let name = self.0.name;
+        matches!(name, "set_config" | "pscale_index_status") || name.starts_with("pg_sleep")
     }
 
     /// Whether it may be null though no argument is.

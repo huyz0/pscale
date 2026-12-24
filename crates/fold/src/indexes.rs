@@ -80,11 +80,9 @@ pub trait Indexes: Send + Sync {
     /// of the store's locks held.
     fn rest(&self);
 
-    /// Whether there are to be any: then a new leader looks for work that another left half done.
-    fn any(&self) -> bool;
-
-    /// When to ask for a job again though nothing was committed. Asked every second. Neither this nor
-    /// [`Indexes::any`] waits for the rows.
+    /// When to ask for a job again though nothing was committed. Asked every second. It does not wait for
+    /// the rows. A new leader asks for one by itself where the log has a fold of the bucket: another may
+    /// have left work half done.
     fn next(&self) -> Option<Timestamp>;
 }
 

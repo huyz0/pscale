@@ -485,3 +485,10 @@ fn a_chunk_waits_for_a_commit_in_progress_below_it() {
     e.on_durable(w);
     assert_eq!(rows(&mut e, view, &c), Some(2));
 }
+
+#[test]
+fn a_bucket_holds_the_databases_up_to_the_next_ones_first() {
+    let layout = Layout::new([(3, 1), (10, 2), (11, 3)]);
+    let of = |db| layout.bucket_of(db);
+    assert_eq!([0, 3, 9, 10, 11, u64::MAX].map(of), [1, 1, 1, 2, 3, 3]);
+}

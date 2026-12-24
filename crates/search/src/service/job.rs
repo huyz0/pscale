@@ -13,9 +13,10 @@ use pscale_fold::indexes::{Done, Job, Sealed, Turn};
 use pscale_fold::{Indexes, Rows};
 
 use super::build::Building;
+use super::open::Open;
 use super::part::{Part, Plans, Work};
 use super::task::{choose, nothing, task};
-use super::{Edit, Wanted, WantedIndexes};
+use super::{Edit, Meaning};
 use crate::index::{IndexError, Refused, Result, lock};
 use crate::open::keep;
 use crate::set::{Index, IndexKey, Merge, State};
@@ -27,7 +28,8 @@ const BUILDS: usize = 4;
 /// An index to begin, or to begin anew.
 struct Begin {
     key: IndexKey,
-    wanted: Arc<Wanted>,
+    about: Arc<[u8]>,
+    of: Arc<Meaning>,
 }
 
 /// Why a merge came to nothing.
@@ -48,12 +50,12 @@ impl From<Unmerged> for IndexError {
 
 impl Part {
     /// Whether `key` is open here with all that its set may lack.
-    fn is_live(&self, key: IndexKey, wanted: &Wanted) -> Option<bool> {
+    pub(super) fn is_live(&self, key: IndexKey) -> Option<bool> {
         let Some(slot) = self.slot(key) else {
             return Some(false);
         };
         let open = slot.open.try_lock()?;
-        Some(open.as_ref().is_some_and(|o| o.serves(wanted)))
+        Some(open.as_ref().is_some_and(Open::serves))
     }
 
     /// The set as it is to be after what needs no pack: without indexes that nobody wants, and
@@ -69,17 +71,18 @@ impl Part {
         task(0, move |_| {
             async move {
                 let mut from = None;
-                if let Some(Begin { key, wanted }) = begin {
+                if let Some(Begin { key, about, of }) = begin {
                     // Without the lock on the plans, which the store's may not wait for.
-                    let reading = rows.read(&wanted.range);
+                    let reading = rows.read(&of.range);
                     let mut plans = lock(&part.plans);
                     // Until it is seen to be complete.
                     plans.fails(key, Work::Build, at);
                     if let Ok(reading) = reading {
-                        from = Some((key, wanted.version, reading.ts().as_u64()));
+                        from = Some((key, about, reading.ts().as_u64()));
                         plans.builds.insert(key, Building::new(reading));
                     }
                 }
+                let snapshot = from.is_some();
                 let edit = Edit::of(&part, move |set, at| {
                     if set.position() != at {
                         // It went by without the indexes: each lacks it.
@@ -88,18 +91,18 @@ impl Part {
                     for key in &drops {
                         set.remove(*key);
                     }
-                    match from {
-                        Some((key, version, ts)) if set.get(key).is_some() => {
-                            set.rebuild(key, version, ts, at).map(drop)
+                    match &from {
+                        Some((key, about, ts)) if set.get(*key).is_some() => {
+                            set.rebuild(*key, about, *ts, at).map(drop)
                         }
-                        Some((key, version, ts)) => set.create(key, version, ts, at).map(drop),
+                        Some((key, about, ts)) => set.create(*key, about, *ts, at).map(drop),
                         None => Ok(()),
                     }
                 });
                 Some(Done {
                     packs: Vec::new(),
                     change: Some(edit),
-                    snapshot: from.is_some(),
+                    snapshot,
                 })
             }
             .boxed()
@@ -116,6 +119,7 @@ impl Part {
             async move {
                 let done = run(&part, *names.first()?).await;
                 let mut plans = lock(&part.plans);
+                plans.turn = None;
                 if done.is_err() {
                     plans.fails(key, work, at);
                 } else if work == Work::Merge {
@@ -132,14 +136,13 @@ impl Part {
         self: &Arc<Self>,
         key: IndexKey,
         build: u64,
-        wanted: &Arc<Wanted>,
+        of: Arc<Meaning>,
         mut building: Building,
         at: Timestamp,
     ) -> Box<dyn Job> {
-        let wanted = Arc::clone(wanted);
         self.write(key, Work::Build, at, move |part, name| {
             async move {
-                let done = part.turn(key, build, &wanted, &mut building, name).await?;
+                let done = part.turn(key, build, &of, &mut building, name).await?;
                 // Without it, whatever went wrong, it is begun anew.
                 lock(&part.plans).builds.insert(key, building);
                 Ok(done)
@@ -193,13 +196,12 @@ impl Part {
     fn merge(
         self: &Arc<Self>,
         key: IndexKey,
-        wanted: &Arc<Wanted>,
+        meaning: Arc<Meaning>,
         set: Arc<IndexSet>,
         of: Range<usize>,
         horizon: u64,
         at: Timestamp,
     ) -> Box<dyn Job> {
-        let wanted = Arc::clone(wanted);
         self.write(key, Work::Merge, at, move |part, name| {
             async move {
                 let slot = part.slot(key);
@@ -208,7 +210,7 @@ impl Part {
                     None => None,
                 };
                 let here = open.as_mut().and_then(|o| o.take());
-                if let Some(o) = here.filter(|o| o.serves(&wanted)) {
+                if let Some(o) = here.filter(Open::serves) {
                     let o = o.follow(&part.node, &set).await?;
                     // Searches go on with it; what they apply meanwhile the merge does not mind.
                     let index = Arc::clone(&o.index);
@@ -227,7 +229,7 @@ impl Part {
                     return done.map_err(Unmerged::into);
                 }
                 drop(open);
-                let (_files, index) = part.node.load(&set, key, &wanted).await?;
+                let (_files, index) = part.node.load(&set, key, &meaning).await?;
                 let done = part.merged(&index, key, of, horizon, name).await;
                 done.map_err(Unmerged::into)
             }
@@ -291,12 +293,12 @@ impl Part {
         plans: &Plans,
         key: IndexKey,
         index: Option<&Index>,
-        wanted: &Wanted,
+        about: &Arc<[u8]>,
     ) -> Option<bool> {
         let Some(index) = index else {
             return Some(true);
         };
-        if index.definition != wanted.version {
+        if index.about != *about {
             return Some(true);
         }
         Some(match index.state {
@@ -307,12 +309,11 @@ impl Part {
                     |b: &Building| (b.from(), b.written) == (index.built_from, index.built.len());
                 index.behind || !building.is_some_and(same)
             }
-            State::Ready => index.behind && !self.is_live(key, wanted)?,
+            State::Ready => index.behind && !self.is_live(key)?,
         })
     }
 
     fn plan(self: &Arc<Self>, turn: Turn<'_>) -> Option<Box<dyn Job>> {
-        let wanted = self.node.definitions.of(self.bucket);
         // Builds given up end a transaction, which is not to happen under the lock on the plans.
         let mut gone = Vec::new();
         let mut plans = lock(&self.plans);
@@ -321,20 +322,25 @@ impl Part {
             gone.extend(std::mem::take(&mut plans.builds).into_values());
             plans.fence = Some(turn.fence);
         }
-        if !Arc::ptr_eq(&plans.wanted, &wanted) {
-            // What failed for one definition may do for the next.
-            let old = std::mem::replace(&mut plans.wanted, Arc::clone(&wanted));
-            let version = |of: &WantedIndexes, key: &IndexKey| of.get(key).map(|w| w.version);
-            let same = |key: &IndexKey| version(&old, key) == version(&wanted, key);
-            plans.failed.retain(|(key, _), _| same(key));
-        }
+        plans.turn = None;
         let rows = turn.rows?;
         let (at, seq) = turn.now.map_or((0, 0), |m| (m.freeze_index, m.seq));
         let set = match turn.now.and_then(|m| m.search.as_ref()) {
-            Some(search) => self.node.decode(self.bucket, search).ok()?,
+            Some(search) => match self.node.decode(self.bucket, search) {
+                Ok(set) => set,
+                // This counts as work that failed, so that later tries come ever later.
+                Err(_) => return Some(task(0, |_| async { None }.boxed())),
+            },
             None => IndexSet::new(self.bucket, at),
         };
         let set = Arc::new(set);
+        let wanted = plans.handed.wanted(turn.fence.term, &set);
+        // What failed for one definition may do for the next.
+        let old = std::mem::replace(&mut plans.wanted, wanted.clone());
+        let same = |key: &IndexKey| old.get(key) == wanted.get(key);
+        plans.failed.retain(|(key, _), _| same(key));
+        self.forget_meanings(&wanted);
+        plans.left = true;
         let due = self
             .tend_at(&plans)
             .is_some_and(|due| due <= turn.at || seq != plans.tended.1);
@@ -343,10 +349,10 @@ impl Part {
         if due && !tended {
             plans.tended = (turn.at, seq);
             plans.just_tended = true;
-            let (part, wanted, now) = (Arc::clone(self), Arc::clone(&wanted), turn.at);
+            let (part, now) = (Arc::clone(self), turn.at);
             return Some(task(0, move |_| {
                 async move {
-                    part.tend(&set, &wanted, now).await;
+                    part.tend(&set, now).await;
                     Some(nothing())
                 }
                 .boxed()
@@ -364,15 +370,19 @@ impl Part {
         gone.extend(plans.builds.extract_if(.., |k, _| !goes_on(k)).map(|b| b.1));
         let mut all = true;
         let mut begin = None;
-        for (&key, wanted) in &*wanted {
-            match self.needs_build(&plans, key, set.get(key), wanted) {
+        for (&key, about) in &wanted {
+            let Some(of) = self.meaning(key, about) else {
+                continue;
+            };
+            match self.needs_build(&plans, key, set.get(key), about) {
                 Some(true) => {
                     all = false;
                     gone.extend(plans.builds.remove(&key));
                     if begin.is_none() && !plans.waits(key, Work::Build, turn.at) {
                         begin = Some(Begin {
                             key,
-                            wanted: Arc::clone(wanted),
+                            about: Arc::clone(about),
+                            of,
                         });
                     }
                 }
@@ -386,13 +396,10 @@ impl Part {
         if begin.is_some() || !drops.is_empty() || lags {
             return Some(self.edit(drops, begin, Arc::clone(rows), turn.at));
         }
-        self.segments(&mut plans, &set, &wanted, turn).or_else(|| {
-            // Those that wait say when.
-            if all {
-                plans.seen = Some(wanted);
-            }
-            None
-        })
+        let job = self.segments(&mut plans, &set, turn);
+        // Those that wait say when.
+        plans.left = job.is_some() || !all;
+        job
     }
 
     /// Work that writes a segment.
@@ -400,7 +407,6 @@ impl Part {
         self: &Arc<Self>,
         plans: &mut Plans,
         set: &Arc<IndexSet>,
-        wanted: &WantedIndexes,
         turn: Turn<'_>,
     ) -> Option<Box<dyn Job>> {
         let through = turn.now.map_or(0, |m| m.folded_through);
@@ -410,10 +416,12 @@ impl Part {
         let pages = settings.pages.map_or(0, |p| p.bytes);
         let memory = settings.memory.saturating_sub(pages) as u64;
         for (&key, index) in set.indexes() {
-            let wanted = &wanted[&key];
             if index.state != State::Ready {
                 continue;
             }
+            let Some(meaning) = self.meaning(key, &index.about) else {
+                continue;
+            };
             let here = (set.position(), index.segments.len());
             let again = plans.merged.get(&key) == Some(&here);
             if !again && !plans.waits(key, Work::Merge, turn.at) {
@@ -422,7 +430,7 @@ impl Part {
                 if let Some(of) = choose(&sizes, settings.fanout, settings.largest, memory) {
                     let set = Arc::clone(set);
                     plans.merged.insert(key, here);
-                    return Some(self.merge(key, wanted, set, of, horizon, turn.at));
+                    return Some(self.merge(key, meaning, set, of, horizon, turn.at));
                 }
             }
             if index.behind && !plans.waits(key, Work::Build, turn.at) {
@@ -433,8 +441,10 @@ impl Part {
         let next = plans.builds.iter().map(|(key, b)| (b.turns, *key)).min();
         let (_, key) = next?;
         let building = plans.builds.remove(&key)?;
-        let (index, wanted) = (set.get(key)?, &wanted[&key]);
-        Some(self.build(key, index.build, wanted, building, turn.at))
+        let index = set.get(key)?;
+        let of = self.meaning(key, &index.about)?;
+        plans.turn = Some(key);
+        Some(self.build(key, index.build, of, building, turn.at))
     }
 }
 
@@ -459,22 +469,12 @@ impl Indexes for Folded {
         self.0.rest();
     }
 
-    fn any(&self) -> bool {
-        !self.0.node.definitions.of(self.0.bucket).is_empty()
-    }
-
     fn next(&self) -> Option<Timestamp> {
-        let wanted = self.0.node.definitions.of(self.0.bucket);
         let plans = lock(&self.0.plans);
         // Other definitions are looked at once, whatever failed before.
-        let none = plans.wanted.is_empty() && wanted.is_empty();
-        if !none && !Arc::ptr_eq(&plans.wanted, &wanted) {
+        if plans.handed.new {
             return Some(Timestamp::ZERO);
         }
-        let new = match &plans.seen {
-            Some(seen) => !Arc::ptr_eq(seen, &wanted),
-            None => !wanted.is_empty(),
-        };
         // A build that failed is tried again; others go at once. A merge can wait for the next
         // commit: a database that nobody uses is not to wake for it.
         let builds = plans
@@ -482,8 +482,8 @@ impl Indexes for Folded {
             .iter()
             .filter(|((_, work), _)| *work == Work::Build);
         let failed = builds.filter_map(|(_, f)| f.next()).min();
-        let new = new.then(|| failed.unwrap_or(Timestamp::ZERO));
+        let left = plans.left.then(|| failed.unwrap_or(Timestamp::ZERO));
         let tend = self.0.tend_at(&plans);
-        [new, failed, tend].into_iter().flatten().min()
+        [left, failed, tend].into_iter().flatten().min()
     }
 }

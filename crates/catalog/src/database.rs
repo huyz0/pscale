@@ -56,6 +56,11 @@ fn private_version() -> u64 {
     PRIVATE.fetch_sub(1, Ordering::Relaxed)
 }
 
+/// Whether `version` is one of those.
+pub(crate) fn is_private(version: u64) -> bool {
+    version > PRIVATE.load(Ordering::Relaxed)
+}
+
 impl Database {
     /// Opens database `id` of a server with one group, reading its catalog.
     pub async fn open(store: Store, id: u64) -> Result<Self, Error> {
@@ -319,6 +324,13 @@ impl Database {
         Ok(new)
     }
 
+    /// The newest catalog that was committed before this was called, or a later one.
+    pub async fn last_committed(&self) -> Result<Arc<Snapshot>, Error> {
+        let reader = self.reader()?;
+        let view = reader.view()?;
+        self.committed(&reader, view.into()).await
+    }
+
     /// The newest committed catalog, whatever `txn`'s snapshot.
     async fn newest(&self, txn: &Txn) -> Result<Arc<Snapshot>, Error> {
         let version = txn.newest_version(&self.version_key).await?.as_u64();
@@ -327,9 +339,7 @@ impl Database {
         if cached.version() == version {
             return Ok(cached);
         }
-        let reader = self.reader()?;
-        let view = reader.view()?;
-        self.committed(&reader, view.into()).await
+        self.last_committed().await
     }
 }
 

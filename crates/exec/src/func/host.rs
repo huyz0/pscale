@@ -1,5 +1,5 @@
 //! Functions that ask the server which runs the session: its settings, its
-//! version, a pause; and UUIDs of version 7, which it stamps with the time.
+//! version, how far an index is, a pause; and UUIDs of version 7, which it stamps with the time.
 
 use std::time::Duration;
 
@@ -10,6 +10,7 @@ use super::kernel::{
 };
 use super::parts::Uuid;
 use super::{Entry, Run};
+use crate::arrays::each_part;
 use crate::error::{ExecError, Result, SqlState};
 use crate::scalar::eval::Env;
 use crate::scalar::name::cut;
@@ -165,6 +166,24 @@ pub(super) static TABLE: &[Entry] = &[
             let local = args[2] == Datum::Bool(true);
             let now = session(env)?.host()?.set(text(&args[0]), value, local)?;
             Ok(Datum::Text(now.into()))
+        }),
+    ),
+    // pscale's own, under one of its OIDs.
+    entry(
+        9200,
+        "pscale_index_status",
+        &[TypeKind::Text],
+        TypeKind::Text,
+        Run::Row(|args, env| {
+            let mut parts = Vec::new(); // ALLOC: at most the text's length
+            let bad = |_| ExecError::new(SqlState::Source("42602"), "invalid name syntax");
+            each_part(text(&args[0]).as_bytes(), true, bad, |part| {
+                let cut = &part[..cut(part)];
+                parts.push(String::from_utf8_lossy(cut).into_owned());
+                Ok(())
+            })?;
+            let status = session(env)?.host()?.index_status(&parts)?;
+            Ok(Datum::Text(status.into()))
         }),
     ),
     entry(

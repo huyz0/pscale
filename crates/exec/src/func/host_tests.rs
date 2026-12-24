@@ -36,6 +36,10 @@ impl Host for Fake {
         Ok(format!("{name}={value:?} {local}"))
     }
 
+    fn index_status(&self, name: &[String]) -> Result<String> {
+        Ok(name.join("/"))
+    }
+
     fn sleep(&self, time: Duration) -> Result<()> {
         self.0.lock().unwrap().push(time);
         Ok(())
@@ -350,4 +354,38 @@ fn the_time_of_day_is_that_of_the_sessions_zone() {
     let now = eval_row(&call("timeofday", &[], vec![]), &[], &env).unwrap();
     let there = "Wed Feb 28 19:00:00.123456 2024 EST";
     assert_eq!(now, Datum::Text(there.into()));
+}
+
+/// An index is named as in a statement, with its schema or without.
+#[test]
+fn an_index_is_named_like_a_relation() {
+    let s = session_at(|| NOW).with_host(Box::new(Fake::default()));
+    let status = |name: Datum| {
+        let name = Expr::Literal {
+            value: name,
+            ty: SqlType::of(TypeKind::Text),
+        };
+        let e = call("pscale_index_status", &[TypeKind::Text], vec![name]);
+        eval_row(&e, &[], &env(&s))
+    };
+    let long = "x".repeat(70);
+    for (name, want) in [
+        ("i", "i"),
+        (" Public . \"A \"\"b\"\"\" ", "public/A \"b\""),
+        ("a.b.c", "a/b/c"),
+        (&*long, &long[..63]),
+    ] {
+        assert_eq!(
+            status(Datum::Text(name.into())).unwrap(),
+            Datum::Text(want.into())
+        );
+    }
+    assert_eq!(status(Datum::Null).unwrap(), Datum::Null);
+    for name in ["", "a b", "a.", ".a", "\"a", "\"\"", "1"] {
+        let e = status(Datum::Text(name.into())).unwrap_err();
+        assert_eq!(
+            (e.state.code(), &*e.message),
+            ("42602", "invalid name syntax")
+        );
+    }
 }

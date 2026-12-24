@@ -12,10 +12,16 @@ use pscale_blob::{
     Attempt, BlobError, ByteRange, Got, Head, ListPage, MemStore, ObjectKey, PutCondition,
     Transport, Version,
 };
-use pscale_search::service::{Definitions, Service, Settings, Wanted, WantedIndexes};
-use pscale_search::{IndexError, IndexSet, Limits, Tasks};
+use pscale_bucket::{Frozen, Manifest};
+use pscale_clock::Timestamp;
+use pscale_crypto::MacKey;
+use pscale_fold::indexes::{Job, Sealed, Turn};
+use pscale_fold::{Indexes, Shared};
+use pscale_search::service::{Handover, Meaning, Meanings, Service, Settings};
+use pscale_search::{IndexError, IndexSet, Limits, SearchIndex, Status, Tasks};
 use pscale_sim::Entropy;
 use pscale_sst::KeyRange;
+use pscale_sst::zone::NoZones;
 use pscale_store::{FileSettings, Keys, Store};
 use pscale_txn::Isolation::ReadCommitted;
 use tokio::runtime::{Builder, Runtime};
@@ -53,6 +59,8 @@ pub const OTHERS: u64 = 1 << 32;
 pub const BAD: &[u8] = b"bad";
 /// The version of an index that has no use for those.
 pub const LENIENT: u32 = 100;
+/// One that no node can read.
+pub const UNREAD: u32 = 101;
 /// One at which the reader panics.
 pub const PANIC: &[u8] = b"panic";
 
@@ -66,39 +74,39 @@ fn read(key: &[u8], value: Option<&[u8]>) -> Result<Change, &'static str> {
     Ok(change(&(n, of.map(row))))
 }
 
-/// Which indexes there are to be.
+/// What a definition says is its version.
 #[derive(Clone, Default)]
-pub struct Catalog(
-    Arc<Mutex<WantedIndexes>>,
-    /// This clock goes on by two seconds each time somebody asks.
-    pub Arc<Mutex<Option<Steps>>>,
-);
-
-impl Catalog {
-    fn set(&self, of: &BTreeMap<u64, u32>) {
-        let wanted = |(&id, &version): (&u64, &u32)| {
-            let wanted = Wanted {
-                version,
-                definition: definition(),
-                range: range(),
-                read: Arc::new(move |key, value| {
-                    let bad = value == Some(BAD) && version == LENIENT;
-                    Ok(read(key, value.filter(|_| !bad))?)
-                }),
-            };
-            (index(id), Arc::new(wanted))
-        };
-        *self.0.lock().unwrap() = Arc::new(of.iter().map(wanted).collect());
-    }
+pub struct Versions {
+    /// The next row that an index reads cannot be read.
+    pub fails: Arc<AtomicBool>,
+    /// This clock goes on by two seconds each time an index reads a row.
+    pub clock: Arc<Mutex<Option<Steps>>>,
 }
 
-impl Definitions for Catalog {
-    fn of(&self, bucket: u64) -> WantedIndexes {
-        assert_eq!(bucket, BUCKET);
-        if let Some(clock) = &*self.1.lock().unwrap() {
-            clock.jump(Duration::from_secs(2));
-        }
-        self.0.lock().unwrap().clone()
+/// What is said about an index at `version`.
+pub fn about(version: u32) -> Arc<[u8]> {
+    version.to_be_bytes().into()
+}
+
+impl Meanings for Versions {
+    fn of(&self, key: (u64, u64), about: &[u8]) -> Option<Meaning> {
+        assert_eq!(key.0, DB);
+        let version = u32::from_be_bytes(*about.first_chunk().unwrap());
+        let (clock, fails) = (Arc::clone(&self.clock), Arc::clone(&self.fails));
+        (version != UNREAD).then(|| Meaning {
+            definition: definition(),
+            range: range(),
+            read: Arc::new(move |key, value| {
+                if let Some(clock) = &*clock.lock().unwrap() {
+                    clock.jump(Duration::from_secs(2));
+                }
+                if fails.swap(false, Ordering::Relaxed) {
+                    return Err("once".into());
+                }
+                let bad = value == Some(BAD) && version == LENIENT;
+                Ok(read(key, value.filter(|_| !bad))?)
+            }),
+        })
     }
 }
 
@@ -191,7 +199,9 @@ pub struct World {
     pub cell: Cell,
     pub store: Store,
     pub service: Service,
-    pub catalog: Catalog,
+    pub versions: Versions,
+    /// How often it was said which indexes there are to be.
+    said: u64,
     pub settings: Settings,
     /// The store takes no packs.
     pub refuses: Arc<AtomicBool>,
@@ -199,23 +209,55 @@ pub struct World {
     pub lost: Arc<AtomicU64>,
     /// After so many writes more none ends.
     pub hangs: Arc<AtomicU64>,
+    /// A process begun from now on finds no set that it can read.
+    pub misread: bool,
+    /// How often a bucket was asked for work.
+    pub asked: Arc<AtomicU64>,
     pub rows: Rows,
     pub rng: Rng,
 }
 
-fn start(cell: &mut Cell, catalog: &Catalog, settings: Settings) -> (Store, Service) {
+/// A bucket's indexes, and how often they were asked for work.
+struct Asked(Arc<dyn Indexes>, Arc<AtomicU64>);
+
+impl Indexes for Asked {
+    fn seal<'a>(
+        &'a self,
+        now: &'a Manifest,
+        part: &'a Arc<Frozen>,
+        name: u128,
+    ) -> BoxFuture<'a, Sealed> {
+        self.0.seal(now, part, name)
+    }
+
+    fn job(&self, turn: Turn<'_>) -> Option<Box<dyn Job>> {
+        self.1.fetch_add(1, Ordering::Relaxed);
+        self.0.job(turn)
+    }
+
+    fn rest(&self) {
+        self.0.rest();
+    }
+
+    fn next(&self) -> Option<Timestamp> {
+        self.0.next()
+    }
+}
+
+/// `misread` as on [`World`].
+fn start(
+    cell: &mut Cell,
+    versions: &Versions,
+    settings: Settings,
+    (misread, asked): (bool, &Arc<AtomicU64>),
+) -> (Store, Service) {
     let mut shared = cell.shared(1);
-    let of = &shared.storage;
-    let service = Service::new(
-        of.cache.clone(),
-        of.keys.clone(),
-        shared.mac.clone(),
-        Arc::new(Fetches),
-        Arc::new(catalog.clone()),
-        settings,
-    );
+    let service = serve(&shared, versions, settings, misread);
     let indexes = service.clone();
-    shared.indexes = Some(Arc::new(move |bucket| indexes.indexes(bucket)));
+    let asked = asked.clone();
+    shared.indexes = Some(Arc::new(move |bucket| {
+        Arc::new(Asked(indexes.indexes(bucket), asked.clone()))
+    }));
     let seed = (shared.random)() as u64;
     let files = FileSettings {
         shared,
@@ -225,6 +267,26 @@ fn start(cell: &mut Cell, catalog: &Catalog, settings: Settings) -> (Store, Serv
     let (disk, clock) = (cell.disk.clone(), cell.clock.clone());
     let store = Store::open_with_files(disk, keys, clock, small(), files).unwrap();
     (store, service)
+}
+
+fn serve(
+    shared: &Shared<NoZones>,
+    versions: &Versions,
+    settings: Settings,
+    misread: bool,
+) -> Service {
+    let of = &shared.storage;
+    Service::new(
+        of.cache.clone(),
+        of.keys.clone(),
+        match misread {
+            true => MacKey::from_slice(&[9; 32]).into(),
+            false => shared.mac.clone(),
+        },
+        Arc::new(Fetches),
+        Arc::new(versions.clone()),
+        settings,
+    )
 }
 
 impl World {
@@ -244,30 +306,64 @@ impl World {
             lost: lost.clone(),
             hangs: hangs.clone(),
         }));
-        let catalog = Catalog::default();
-        let (store, service) = start(&mut cell, &catalog, settings);
+        let versions = Versions::default();
+        let asked = Arc::default();
+        let (store, service) = start(&mut cell, &versions, settings, (false, &asked));
         World {
             cell,
             store,
             service,
-            catalog,
+            versions,
+            said: 0,
             settings,
             refuses,
             lost,
             hangs,
+            misread: false,
+            asked,
             rows: BTreeMap::new(),
             rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
         }
     }
 
+    /// From now on searches go through a service that no store holds the buckets of.
+    pub fn search_apart(&mut self) {
+        let shared = self.cell.shared(1);
+        self.service = serve(&shared, &self.versions, self.settings, false);
+    }
+
     /// There are to be just these indexes, each at a version.
-    pub fn wants(&self, of: &BTreeMap<u64, u32>) {
-        self.catalog.set(of);
+    pub fn wants(&mut self, of: &BTreeMap<u64, u32>) {
+        self.said += 1;
+        let (term, _) = self.store.in_this_term().unwrap();
+        self.hand_over(term, self.said, of);
+    }
+
+    pub fn hand_over(&self, term: u64, version: u64, of: &BTreeMap<u64, u32>) {
+        let indexes = of.iter().map(|(id, v)| (*id, about(*v))).collect();
+        self.hand_over_as(term, version, indexes);
+    }
+
+    /// What is said about an index at version 1, in so many bytes.
+    pub fn long(bytes: usize) -> Arc<[u8]> {
+        let mut about = about(1).to_vec();
+        about.resize(bytes, 0);
+        about.into()
+    }
+
+    pub fn hand_over_as(&self, term: u64, version: u64, indexes: BTreeMap<u64, Arc<[u8]>>) {
+        let handover = Handover {
+            term,
+            version,
+            indexes,
+        };
+        self.service.hand_over(BUCKET, DB, handover);
     }
 
     /// The process ends, and another begins.
     pub fn restart(&mut self) {
-        (self.store, self.service) = start(&mut self.cell, &self.catalog, self.settings);
+        let of = (self.misread, &self.asked);
+        (self.store, self.service) = start(&mut self.cell, &self.versions, self.settings, of);
     }
 
     /// Commits `n` changes of rows below `most` in one transaction, or rolls them back.
@@ -320,11 +416,25 @@ impl World {
         let txn = begin(&self.store, ReadCommitted);
         let view = txn.view().unwrap();
         txn.read_index(view, &range()).await.unwrap();
-        let index = self.service.reader(&self.store, BUCKET, index(id)).await?;
+        let index = self.reader(id).await?;
         let (rows, rng) = (&self.rows, &mut self.rng);
         let found = index.search(view.ts().as_u64(), |s| Ok(compare(s, rows, false, rng)))?;
         found.unwrap_or_else(|e| panic!("wrong answer: {e}"));
         Ok(())
+    }
+
+    pub async fn reader(&self, id: u64) -> Result<Arc<SearchIndex>, IndexError> {
+        let (at, never) = (key("t"), || false);
+        let service = &self.service;
+        service
+            .reader(&self.store, (BUCKET, &at), index(id), &never)
+            .await
+    }
+
+    pub async fn status(&self, id: u64) -> Status {
+        let at = key("t");
+        let status = self.service.status(&self.store, (BUCKET, &at), index(id));
+        status.await.unwrap()
     }
 
     pub async fn maintain(&self) {
@@ -357,7 +467,7 @@ impl World {
     pub async fn set(&self) -> Option<IndexSet> {
         let files = self.store.files_at(&key("t")).await.unwrap()?;
         let search = files.manifest().search.clone()?;
-        let mac = pscale_crypto::MacKey::from_slice(&[3; 32]);
+        let mac = MacKey::from_slice(&[3; 32]);
         Some(IndexSet::decode(BUCKET, &search.set, &mac).unwrap())
     }
 }

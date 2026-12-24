@@ -14,11 +14,14 @@ use pscale_blob::{
 };
 use pscale_bucket::store::{ObjectManifests, claim_key};
 use pscale_cache::{BlockDevice, Cache, CacheSettings, FileDevice, PageLock, PageSettings};
-use pscale_fold::{Shared, Storage};
+use pscale_fold::{BoxFuture, Shared, Storage};
+use pscale_gateway::{Definitions, Searches};
+use pscale_search::{Limits, Service, Tasks};
 use pscale_sst::zone::NoZones;
 use pscale_store::FileSettings;
 use pscale_txlog::GroupId;
 use pscale_txn::Layout;
+use tokio::runtime::Handle;
 
 use crate::Config;
 use crate::keys::{MasterKey, random, replace};
@@ -101,7 +104,7 @@ fn is_name(bucket: &str) -> bool {
 /// How much of the files a node keeps close.
 #[derive(Clone, Debug)]
 pub struct Close {
-    /// Decoded blocks, in bytes of memory.
+    /// Decoded blocks, in bytes of memory. Open search indexes take half as much more at most.
     pub memory: usize,
     /// Blocks as they are in the store, in bytes of the data directory's disk; 0 for none.
     pub disk: u64,
@@ -113,6 +116,11 @@ impl Close {
     /// The least disk the cache can use: two of its regions.
     pub const DISK_MIN: u64 = 128 << 20;
 
+    /// What open search indexes may take beside it.
+    fn search(&self) -> usize {
+        self.memory / 2
+    }
+
     /// The cache's shares of the memory: a fifth for what finds blocks, the rest for blocks.
     fn cache(&self) -> CacheSettings {
         let meta = self.memory / 5;
@@ -122,7 +130,7 @@ impl Close {
             pages: PageSettings {
                 arena_bytes: self.memory + self.memory / 8,
                 overflow_bytes: (self.memory / 16).max(16 << 20),
-                span_bytes: 0,
+                span_bytes: self.search(),
                 lock: if self.unlocked {
                     PageLock::AllowUnlocked
                 } else {
@@ -193,14 +201,42 @@ fn other(e: impl fmt::Display) -> io::Error {
     io::Error::other(e.to_string())
 }
 
-/// What the store needs to keep the files of each of `groups` in `objects`.
+/// Runs what search indexes wait for on the node's threads.
+struct Runtime(Handle);
+
+impl Tasks for Runtime {
+    fn run(&self, task: BoxFuture<'static, ()>) {
+        drop(self.0.spawn(task));
+    }
+}
+
+/// How search indexes share the memory that `close` gives them: one database's may take all of it.
+fn search(close: &Close) -> pscale_search::service::Settings {
+    let all = pscale_search::service::Settings::default();
+    let memory = all.memory.min(close.search());
+    let part = |of: usize| of.min(memory / 4);
+    let pages = all.pages.map(|p| Limits {
+        bytes: part(p.bytes),
+        ..p
+    });
+    pscale_search::service::Settings {
+        memory,
+        pages,
+        tap: part(all.tap),
+        build: part(all.build),
+        ..all
+    }
+}
+
+/// What the store needs to keep the files of each of `groups` in `objects`, and what keeps the
+/// search indexes there. Within the node's runtime.
 pub(crate) fn settings(
     config: &Config,
     key: &MasterKey,
     objects: &Objects,
     node: u64,
     groups: &[GroupId],
-) -> io::Result<BTreeMap<GroupId, FileSettings>> {
+) -> io::Result<(BTreeMap<GroupId, FileSettings>, Searches)> {
     let (data, close, direct) = (&config.data, &config.cache, config.direct);
     let timer = Arc::new(TokioTimer::new());
     let blob = Blob::new(
@@ -224,25 +260,35 @@ pub(crate) fn settings(
             "the cache: {e} (memory that may not be locked needs --unlocked-cache)"
         ))
     })?;
+    let (keys, mac) = (Arc::new(key.files()), Arc::new(key.manifests()));
+    let tasks: Arc<dyn Tasks> = Arc::new(Runtime(Handle::current()));
+    let searches = Searches {
+        service: Service::new(
+            cache.clone(),
+            keys.clone(),
+            Arc::clone(&mac),
+            Arc::clone(&tasks),
+            Arc::new(Definitions),
+            search(close),
+        ),
+        tasks,
+    };
+    let service = searches.service.clone();
     let shared = Shared {
         manifests: Arc::new(ObjectManifests::new(blob.clone())),
-        storage: Storage {
-            blob,
-            cache,
-            keys: Arc::new(key.files()),
-        },
-        mac: key.manifests().into(),
+        storage: Storage { blob, cache, keys },
+        mac,
         node,
         settings: pscale_fold::Settings::default(),
         zones: NoZones,
         random: Arc::new(random),
-        indexes: None,
+        indexes: Some(Arc::new(move |bucket| service.indexes(bucket))),
     };
     let of = |&g| FileSettings {
         shared: shared.clone(),
         layout: Layout::one(key.bucket(g)),
     };
-    Ok(groups.iter().map(|g| (*g, of(g))).collect())
+    Ok((groups.iter().map(|g| (*g, of(g))).collect(), searches))
 }
 
 #[cfg(test)]
@@ -293,6 +339,25 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn search_indexes_share_half_as_much_as_blocks_have() {
+        let of = |memory| {
+            let close = Close {
+                memory,
+                disk: 0,
+                unlocked: true,
+            };
+            let s = search(&close);
+            (s.memory, s.pages.unwrap().bytes, s.tap, s.build)
+        };
+        let small = 4 << 20;
+        assert_eq!(of(2 * small), (small, small / 4, small / 4, small / 4));
+        // With much of it each takes no more than it does by itself.
+        let own = pscale_search::service::Settings::default();
+        let pages = own.pages.unwrap().bytes;
+        assert_eq!(of(1 << 40), (own.memory, pages, own.tap, own.build));
     }
 
     #[test]
@@ -348,11 +413,11 @@ mod tests {
                 direct: false,
                 ..Config::default()
             };
-            let s = settings(&config, &key, &rows, 1, &[1, 2]).unwrap();
+            let (s, searches) = settings(&config, &key, &rows, 1, &[1, 2]).unwrap();
             let size = fs::metadata(dir.join("cache")).map(|m| m.len());
             assert_eq!(size.ok(), (disk > 0).then_some(disk));
             buckets.extend(s.values().flat_map(|f| f.layout.buckets()));
-            drop(s);
+            drop((s, searches));
             fs::remove_dir_all(dir).unwrap();
         }
         assert_eq!(buckets.len(), 4);

@@ -27,9 +27,9 @@ derived from the rows: it can be dropped and built again, and a search that cann
 - `service::Service`: a node's indexes. It opens one at its first search, or for a build or a merge, hands it
   what was committed, and closes it when nobody searches. To a bucket's folder it is the `Indexes` that
   gives the seals of a fold, and the work between folds: building, merging, catching up and dropping.
-  What there is to be, and how a row is read, `Definitions` says.
+  What there is to be is handed over (OQ-82), and `Meanings` says how a definition is read.
 
-Not here yet: SQL, which will define the indexes and choose when to search them.
+`vectors` has what SQL's vector indexes are made of. Not here yet: queries that choose to search them.
 
 Design: [search](../../docs/design/search.md); spec M10 [storage](../../docs/milestones/M10/storage/SPEC.md),
 [paged reads](../../docs/milestones/M10/paged/SPEC.md) and [commits](../../docs/milestones/M10/commits/SPEC.md).

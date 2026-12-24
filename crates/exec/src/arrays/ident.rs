@@ -36,8 +36,23 @@ pub(super) fn parse(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Res
         }
     };
     // Parts are no longer than the text; what is left of it is copied first.
-    let mut part = Vec::new(); // ALLOC: at most the text's length
     let (writer, data) = out.array(name.len())?;
+    each_part(name, *strict != [0], bad, |part| {
+        writer.push(Some(part), data)
+    })?;
+    let len = writer.len() as i32;
+    out.finish(&[Dim { len, lower: 1 }])
+}
+
+/// Gives each part of the qualified name `name` to `take`. `bad` makes an error of what is wrong with
+/// it; if it is not `strict`, what follows the last part does not matter.
+pub(crate) fn each_part<E>(
+    name: &[u8],
+    strict: bool,
+    bad: impl Fn(&'static str) -> E,
+    mut take: impl FnMut(&[u8]) -> std::result::Result<(), E>,
+) -> std::result::Result<(), E> {
+    let mut part = Vec::new(); // ALLOC: at most the text's length
     let mut rest = trim(name);
     let mut dot = false;
     loop {
@@ -68,14 +83,12 @@ pub(super) fn parse(_: &Cx<'_>, args: &[Arg<'_>], out: &mut Sink<'_, '_>) -> Res
             _ if dot => return Err(bad("No valid identifier after \".\".")),
             _ => return Err(bad("")),
         }
-        writer.push(Some(&part), data)?;
+        take(&part)?;
         rest = trim(rest);
         match rest {
             [b'.', more @ ..] => (dot, rest) = (true, trim(more)),
-            [_, ..] if *strict != [0] => return Err(bad("")),
-            _ => break,
+            [_, ..] if strict => return Err(bad("")),
+            _ => return Ok(()),
         }
     }
-    let len = writer.len() as i32;
-    out.finish(&[Dim { len, lower: 1 }])
 }

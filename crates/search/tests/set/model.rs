@@ -68,8 +68,8 @@ proptest! {
                 Step::Rebuild { ago } => {
                     let from = now - ago;
                     let build = match index {
-                        Some(_) => set.rebuild(A, 1, 1, from),
-                        None => set.create(A, 1, 1, from),
+                        Some(_) => set.rebuild(A, b"1", 1, from),
+                        None => set.create(A, b"1", 1, from),
                     };
                     let build = build.unwrap();
                     built.push((build, new(Holds { build, from: (0, 0), to: (log, from) }, &mut holds)));

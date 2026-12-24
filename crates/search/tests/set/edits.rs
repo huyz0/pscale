@@ -123,9 +123,9 @@ fn a_merge_takes_the_place_of_its_sources() {
 #[test]
 fn a_build_puts_the_old_rows_first() {
     let mut set = IndexSet::new(7, 10);
-    refused(&mut set, |s| s.create(A, 1, 5, 11).map(drop));
-    let first = set.create(A, 1, 15, 10).unwrap();
-    refused(&mut set, |s| s.create(A, 1, 5, 10).map(drop));
+    refused(&mut set, |s| s.create(A, b"1", 5, 11).map(drop));
+    let first = set.create(A, b"1", 15, 10).unwrap();
+    refused(&mut set, |s| s.create(A, b"1", 5, 10).map(drop));
     assert_eq!(set.get(A).unwrap().usable(99), Err(Unusable::Building));
     fold(&mut set, 20, [(A, seal(10, 20, &[5]))]);
     let many = (0..MAX_SEGMENTS as u64).map(segment).collect();
@@ -144,18 +144,18 @@ fn a_build_puts_the_old_rows_first() {
 
     set.invalidate(A).unwrap();
     assert!(set.packs().is_empty());
-    refused(&mut set, |s| s.rebuild(A, 2, 40, 31).map(drop));
+    refused(&mut set, |s| s.rebuild(A, b"2", 40, 31).map(drop));
     // A fold went by since it was decided from where to read the log.
-    set.rebuild(A, 2, 40, 20).unwrap();
+    set.rebuild(A, b"2", 40, 20).unwrap();
     let index = set.get(A).unwrap();
     assert_eq!((index.state, index.behind), (State::Building, true));
-    set.rebuild(A, 2, 40, 30).unwrap();
+    set.rebuild(A, b"2", 40, 30).unwrap();
     let index = set.get(A).unwrap();
     assert_eq!((index.state, index.behind), (State::Building, false));
-    assert_eq!((index.definition, index.built_from), (2, 40));
+    assert_eq!((&*index.about, index.built_from), (&b"2"[..], 40));
     assert!(set.remove(A));
     assert!(!set.remove(A));
-    refused(&mut set, |s| s.rebuild(A, 2, 40, 30).map(drop));
+    refused(&mut set, |s| s.rebuild(A, b"2", 40, 30).map(drop));
     refused(&mut set, |s| s.invalidate(A));
 }
 
@@ -163,7 +163,7 @@ fn a_build_puts_the_old_rows_first() {
 #[test]
 fn a_build_is_kept_as_it_is_written() {
     let mut set = IndexSet::new(7, 10);
-    let first = set.create(A, 1, 15, 10).unwrap();
+    let first = set.create(A, b"1", 15, 10).unwrap();
     let kept = |set: &IndexSet, of: &[u64]| {
         let packs = of.iter().map(|n| segment(*n).at.pack).collect();
         assert_eq!(set.packs(), packs);
@@ -188,7 +188,7 @@ fn a_build_is_kept_as_it_is_written() {
     assert_eq!(full.fold(30, late).unwrap()[0].why, Why::Full);
 
     for gone in [
-        |s: &mut IndexSet| s.rebuild(A, 1, 25, 20).map(drop),
+        |s: &mut IndexSet| s.rebuild(A, b"1", 25, 20).map(drop),
         |s: &mut IndexSet| s.invalidate(A),
         |s: &mut IndexSet| {
             s.fold(30, BTreeMap::new()).unwrap();
@@ -212,12 +212,12 @@ fn a_build_is_kept_as_it_is_written() {
 fn an_older_builds_work_is_refused() {
     for drop_it in [false, true] {
         let mut set = IndexSet::new(7, 10);
-        let old = set.create(A, 1, 5, 10).unwrap();
+        let old = set.create(A, b"1", 5, 10).unwrap();
         let new = if drop_it {
             set.remove(A);
-            set.create(A, 1, 9, 10).unwrap()
+            set.create(A, b"1", 9, 10).unwrap()
         } else {
-            set.rebuild(A, 1, 9, 10).unwrap()
+            set.rebuild(A, b"1", 9, 10).unwrap()
         };
         assert_ne!(old, new);
         refused(&mut set, |s| s.complete(A, old, vec![segment(1)]));
@@ -305,7 +305,7 @@ fn a_split_gives_each_side_its_keys_of_the_same_segments() {
     // An index built anew keeps its keys.
     let mut right = right;
     let start = right.get(A).unwrap().start.clone();
-    right.rebuild(A, 1, 20, 20).unwrap();
+    right.rebuild(A, b"1", 20, 20).unwrap();
     assert_eq!(right.get(A).unwrap().start, start);
 }
 
@@ -374,7 +374,24 @@ fn a_rebuild_is_for_the_same_keys() {
     );
     let set = ready(&[A]);
     let mut set = set.split(8, BTreeMap::from([(A, bounds.clone())])).unwrap();
-    set.rebuild(A, 1, 7, 10).unwrap();
+    set.rebuild(A, b"1", 7, 10).unwrap();
     let index = set.get(A).unwrap();
     assert_eq!((index.start.clone(), index.end.clone()), bounds);
+}
+
+/// An index that is built anew needs only the room that it has, unless what is said of it grew.
+#[test]
+fn a_rebuild_takes_the_room_of_what_was_there() {
+    let long = |n: usize| vec![b'1'; n];
+    let mut set = ready(&[]);
+    // Of two as long as this only one fits.
+    let most = MAX_BYTES / 3;
+    let build = set.create(A, &long(most), 7, 10).unwrap();
+    assert!(set.fits(A, &long(most)) && !set.fits(B, &long(most)));
+    let anew = set.rebuild(A, &long(most), 8, 10).unwrap();
+    assert_ne!(build, anew);
+    assert!(!set.fits(A, &long(2 * most)));
+    refused(&mut set, |s| {
+        s.rebuild(A, &long(2 * most), 9, 10).map(|_| ())
+    });
 }

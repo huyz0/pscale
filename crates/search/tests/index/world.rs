@@ -110,7 +110,7 @@ impl World {
         let store = MemStore::new(Arc::new(time.clone()), seed);
         let mut set = IndexSet::new(7, 0);
         for key in INDEXES {
-            let build = set.create(key, 1, 0, 0).unwrap();
+            let build = set.create(key, b"1", 0, 0).unwrap();
             set.complete(key, build, vec![]).unwrap();
         }
         let bucket = Bucket {

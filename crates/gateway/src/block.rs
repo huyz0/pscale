@@ -14,6 +14,7 @@ use pscale_wire::{PgError, Severity, TxStatus, moved};
 
 use crate::error::{Result, fail};
 use crate::guc::{Gucs, Saved};
+use crate::search::Keeper;
 
 mod begin;
 mod modes;
@@ -63,6 +64,8 @@ pub(crate) struct Block {
     now: i64,
     before: Option<Saved>,
     savepoints: Vec<Savepoint>,
+    /// What keeps the database's search indexes: it is to hear of each new catalog.
+    keeper: Option<Arc<Keeper>>,
     /// The session's number, by which the store tells it from others.
     session: u64,
     /// Counts what portals can outlive: never goes back.
@@ -89,7 +92,7 @@ fn no_transaction() -> PgError {
 const ACTIVE: &[u8; 5] = b"25001";
 
 impl Block {
-    pub(crate) fn new(session: u64) -> Self {
+    pub(crate) fn new(session: u64, keeper: Option<Arc<Keeper>>) -> Self {
         Block {
             state: State::Idle,
             txn: None,
@@ -104,6 +107,7 @@ impl Block {
             savepoints: Vec::new(),
             clock: 0,
             session,
+            keeper,
             first: 0,
             undone: Vec::new(),
             gone: false,
@@ -292,7 +296,10 @@ impl Block {
             self.leave(gucs, true);
             return Ok(true);
         };
-        let r = txn.commit().await;
+        let r = match &self.keeper {
+            Some(keeper) if self.catalog.is_private() => keeper.commit(txn).await,
+            _ => txn.commit().await,
+        };
         let kept = r == Ok(Ended::Committed);
         self.leave(gucs, kept);
         Ok(r? == Ended::Committed)

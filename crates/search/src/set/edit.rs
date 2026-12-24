@@ -70,7 +70,7 @@ pub struct Refused {
 /// The keys of an index that go to one side of a split.
 pub type Bounds = (Option<Bound>, Option<Bound>);
 
-/// Bytes that a segment with a pack of its own, and an index but for its bounds and segments,
+/// Bytes that a segment with a pack of its own, and an index but for its definition, bounds and segments,
 /// encode to at most.
 const SEGMENT_BYTES: usize = 64;
 const INDEX_BYTES: usize = 80;
@@ -142,7 +142,7 @@ impl Index {
     fn weight(&self) -> usize {
         let bound = |b: &Bound| 16 + b.id.len() + b.rest.as_ref().map_or(0, |s| s.bytes.len());
         let bounds: usize = self.start.iter().chain(&self.end).map(bound).sum();
-        INDEX_BYTES + bounds + self.named().count() * SEGMENT_BYTES
+        INDEX_BYTES + self.about.len() + bounds + self.named().count() * SEGMENT_BYTES
     }
 }
 
@@ -169,14 +169,14 @@ impl IndexSet {
     }
 
     /// A build that begins now.
-    fn begin(&mut self, definition: u32, built_from: u64, reached: u64) -> Result<Index> {
+    fn begin(&mut self, about: &[u8], built_from: u64, reached: u64) -> Result<Index> {
         if reached > self.position {
             return Err(Error::Internal("a search index past the last fold"));
         }
         self.builds += 1;
         Ok(Index {
             build: self.builds,
-            definition,
+            about: about.into(),
             start: None,
             end: None,
             state: State::Building,
@@ -190,23 +190,29 @@ impl IndexSet {
         })
     }
 
+    /// Whether there is room for an index `about` this: a new one, or `key` anew.
+    pub fn fits(&self, key: IndexKey, about: &[u8]) -> bool {
+        let gone = self.indexes.get(&key).map_or(0, Index::weight);
+        self.weight() - gone + INDEX_BYTES + about.len() <= BUDGET
+    }
+
     /// Adds an index that takes the commits after the log position `reached`, while the rows
     /// that a reader at `built_from` sees are written to segments of their own. Gives its
     /// [`Index::build`].
     pub fn create(
         &mut self,
         key: IndexKey,
-        definition: u32,
+        about: &[u8],
         built_from: u64,
         reached: u64,
     ) -> Result<u64> {
         if self.indexes.contains_key(&key) {
             return Err(Error::Stale("the search index is there already"));
         }
-        if self.weight() + INDEX_BYTES > BUDGET {
+        if !self.fits(key, about) {
             return Err(Error::TooLarge("the search indexes of a bucket"));
         }
-        let index = self.begin(definition, built_from, reached)?;
+        let index = self.begin(about, built_from, reached)?;
         let build = index.build;
         self.indexes.insert(key, index);
         Ok(build)
@@ -315,16 +321,20 @@ impl IndexSet {
         Ok(())
     }
 
-    /// Starts an index anew, as [`IndexSet::create`] does, for the keys it is for.
+    /// Starts an index anew, as [`IndexSet::create`] does, for the keys it is for. As it was, there is room
+    /// for it, whatever the bounds that a split gave it.
     pub fn rebuild(
         &mut self,
         key: IndexKey,
-        definition: u32,
+        about: &[u8],
         built_from: u64,
         reached: u64,
     ) -> Result<u64> {
-        self.index(key)?;
-        let anew = self.begin(definition, built_from, reached)?;
+        let now = self.index(key)?;
+        if *now.about != *about && !self.fits(key, about) {
+            return Err(Error::TooLarge("the search indexes of a bucket"));
+        }
+        let anew = self.begin(about, built_from, reached)?;
         let index = self.index(key)?;
         *index = Index {
             start: index.start.take(),

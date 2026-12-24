@@ -356,10 +356,6 @@ impl Indexes for Stand {
 
     fn rest(&self) {}
 
-    fn any(&self) -> bool {
-        true
-    }
-
     fn next(&self) -> Option<Timestamp> {
         let w = self.wishes.lock().unwrap();
         let (bad, next) = (w.bad, w.next);

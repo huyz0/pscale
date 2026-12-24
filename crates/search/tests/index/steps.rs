@@ -224,7 +224,10 @@ impl World {
         let before = self.ts;
         let bucket = self.buckets.get_mut(&b).unwrap();
         let position = bucket.set.position();
-        let build = bucket.set.rebuild(INDEXES[n], 1, before, position).unwrap();
+        let build = bucket
+            .set
+            .rebuild(INDEXES[n], b"1", before, position)
+            .unwrap();
         bucket.version += 1;
         let rows = self.rows_at(n, before, &self.buckets[&b].keys);
         let mut by_commit: BTreeMap<u64, Vec<_>> = BTreeMap::new();
@@ -486,7 +489,7 @@ fn misplace(set: &mut pscale_search::IndexSet, n: usize, last: Segment) {
     segments.push(last);
     set.remove(INDEXES[n]);
     let build = set
-        .create(INDEXES[n], 1, index.built_from, index.reached)
+        .create(INDEXES[n], b"1", index.built_from, index.reached)
         .unwrap();
     set.complete(INDEXES[n], build, segments).unwrap();
 }

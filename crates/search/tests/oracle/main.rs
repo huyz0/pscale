@@ -84,7 +84,7 @@ struct Old {
 async fn history(seed: u64) -> Tally {
     let mut w = World::new(seed);
     let mut wanted = BTreeMap::from([(1, 1)]);
-    w.catalog.set(&wanted);
+    w.wants(&wanted);
     let mut tally = Tally::default();
     let mut old: Vec<Old> = Vec::new();
     for _ in 0..120 {
@@ -94,6 +94,7 @@ async fn history(seed: u64) -> Tally {
             w.run(200).await;
             continue;
         };
+        w.tell(node);
         match w.rng.next(60) {
             0..28 => {
                 let txn = spanning::begin(&w.w, node, ReadCommitted);
@@ -141,7 +142,7 @@ async fn history(seed: u64) -> Tally {
                     1 => drop(wanted.entry(id).and_modify(|v| *v += 1)),
                     _ => drop(wanted.entry(id).or_insert(1)),
                 }
-                w.catalog.set(&wanted);
+                w.wants(&wanted);
             }
             55 | 56 if w.away.is_empty() => {
                 let id = if w.rng.one_in(3) {
@@ -176,6 +177,7 @@ async fn history(seed: u64) -> Tally {
         for _ in 0..600 {
             w.run(200).await;
             let Some(node) = w.leader() else { continue };
+            w.tell(node);
             let txn = spanning::begin(&w.w, node, RepeatableRead);
             let Ok(view) = txn.view() else { continue };
             found = w.search(node, &txn, view, *id).await;

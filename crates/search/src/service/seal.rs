@@ -10,7 +10,7 @@ use pscale_fold::indexes::Sealed;
 
 use super::open::apply;
 use super::part::Part;
-use super::{Edit, Wanted};
+use super::{Edit, Meaning};
 use crate::index::Result;
 use crate::open::keep;
 use crate::set::{Index, IndexKey, State};
@@ -38,19 +38,20 @@ impl Part {
         &self,
         set: &IndexSet,
         key: IndexKey,
-        wanted: &Wanted,
+        of: &Meaning,
         part: &Frozen,
     ) -> Result<Ready> {
         if let Some(slot) = self.slot(key) {
             let mut open = slot.open.lock().await;
-            if let Some(o) = open.take().filter(|o| o.serves(wanted))
+            if let Some(o) = open.take().filter(|o| o.serves())
                 && let Ok(o) = o.follow(&self.node, set).await
             {
                 return Ok((Arc::clone(&open.insert(o).index), None));
             }
         }
-        let (files, index) = self.node.load(set, key, wanted).await?;
-        apply(&index, &*wanted.read, &Taken::of(part, &wanted.range))?;
+        let (files, index) = self.node.load(set, key, of).await?;
+        let taken = Taken::of(part, &of.range);
+        apply(&index, &*of.read, &taken, 0, (usize::MAX, &|| false))?;
         Ok((Arc::new(index), Some(files)))
     }
 
@@ -61,26 +62,25 @@ impl Part {
         part: &Frozen,
         pack: &mut PackWriter<'_>,
     ) -> BTreeMap<IndexKey, Seal> {
-        let wanted = self.node.definitions.of(self.bucket);
         let to = part.index();
         let mut seals = BTreeMap::new();
         let mut changed = Vec::new();
         for (&key, index) in set.indexes() {
-            let wanted = wanted.get(&key);
-            let wanted = wanted.filter(|w| w.version == index.definition);
-            let Some(wanted) = wanted.filter(|_| index.state != State::Invalid && !index.behind)
-            else {
+            if index.state == State::Invalid || index.behind {
+                continue;
+            }
+            let Some(of) = self.meaning(key, &index.about) else {
                 continue;
             };
-            if part.has(&wanted.range) {
-                changed.push((key, wanted));
+            if part.has(&of.range) {
+                changed.push((key, of));
             } else {
                 seals.insert(key, nothing(set, index, to));
             }
         }
         let mut opening = Vec::with_capacity(changed.len());
-        for (key, wanted) in changed {
-            let ready = self.ready(set, key, wanted, part);
+        for (key, of) in &changed {
+            let (key, ready) = (*key, self.ready(set, *key, of, part));
             opening.push(ready.map(move |ready| (key, ready)));
         }
         let mut ready = stream::iter(opening).buffered(AT_ONCE);

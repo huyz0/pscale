@@ -121,6 +121,11 @@ impl Taken {
         Self::new(rows, Some(part.index()), Log::default())
     }
 
+    /// The bytes it holds.
+    pub fn bytes(&self) -> usize {
+        self.copied.bytes() + self.log.bytes()
+    }
+
     /// Whether there is nothing.
     pub fn is_empty(&self) -> bool {
         self.iter().next().is_none()
@@ -151,6 +156,8 @@ pub enum Untapped {
 #[derive(Debug, Default)]
 struct Waiting {
     log: Log,
+    /// Bytes that its holder took and has yet to apply ([`Tap::keep`]).
+    kept: usize,
     ended: Option<Untapped>,
     /// The part that took commits when the tap was taken, if a freeze cut it before it was copied.
     cut: Option<Arc<Frozen>>,
@@ -208,6 +215,12 @@ impl Tap {
     /// Why it ended, if it did.
     pub fn ended(&self) -> Option<Untapped> {
         self.shared.lock().ended
+    }
+
+    /// Its holder has `bytes` of what it took still to apply: they count towards the limit, as if they
+    /// waited in it. A commit past that ends it.
+    pub fn keep(&self, bytes: usize) {
+        self.shared.lock().kept = bytes;
     }
 
     /// How often [`Tap::take`] is to be called for all that is in it now.

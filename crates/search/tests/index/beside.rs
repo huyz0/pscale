@@ -103,7 +103,7 @@ fn a_merge_holds_nothing_up() {
 fn the_end_of_a_build_waits_for_a_merge() {
     let (gate, definition) = Gate::new();
     let table = Table::new(definition);
-    let build = table.shared().set.rebuild(KEY, 1, 0, 0).unwrap();
+    let build = table.shared().set.rebuild(KEY, b"1", 0, 0).unwrap();
     let mut rng = Rng(81);
     let a = table.open(0, &table.set());
     for _ in 0..2 {
@@ -142,7 +142,7 @@ fn a_build_ends_after_a_merge_beside_it() {
     let before = table.shared().ts;
     let at = table.freeze(&[&old]);
     table.fold(0, &old, at, 0).unwrap();
-    let build = table.shared().set.rebuild(KEY, 1, before, at).unwrap();
+    let build = table.shared().set.rebuild(KEY, b"1", before, at).unwrap();
     let a = table.open(0, &table.set());
     for _ in 0..2 {
         table.commit(&[&a], &mut rng);
@@ -241,7 +241,7 @@ fn an_instance_takes_over_what_another_wrote() {
                     let (build, before) = {
                         let mut shared = table.shared();
                         let (ts, at) = (shared.ts, shared.set.position());
-                        (shared.set.rebuild(KEY, 1, ts, at).unwrap(), ts)
+                        (shared.set.rebuild(KEY, b"1", ts, at).unwrap(), ts)
                     };
                     let set = table.set();
                     both = (table.open(0, &set), table.open(1, &set));

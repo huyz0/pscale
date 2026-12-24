@@ -8,64 +8,23 @@ mod cell;
 mod cluster;
 #[path = "../../store/tests/common/mod.rs"]
 mod common;
+#[path = "support/sessions.rs"]
+mod sessions;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use cluster::World;
 use pscale_catalog::Directory;
-use pscale_crypto::{SecureRandom, SeededRandom};
 use pscale_gateway::{Gateway, Settings};
-use pscale_sim::{Clock, Entropy, SimTime};
 use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
-use pscale_wire::testkit::{CountingRandom, logged_in, message, messages};
+use pscale_wire::testkit::{CountingRandom, logged_in, message};
 use pscale_wire::{
     Block, CancelFlag, Config, Connection, Flow, Out, Portable, Resume, Service, Severity,
     Transport, TxStatus,
 };
-
-/// The same instant for all, so that what is counted from it is the same on every node.
-struct Still;
-
-impl Clock for Still {
-    fn now(&self) -> SimTime {
-        SimTime::from_nanos(1_706_788_800_000_000_000)
-    }
-}
-
-fn random() -> Box<dyn SecureRandom + Send> {
-    Box::new(SeededRandom::new(Entropy::new(1)))
-}
-
-struct Client(Connection<Gateway>);
-
-/// Lets `g` answer `sql`: the first column of the rows as text, or the error's fields.
-async fn query(
-    w: &mut World,
-    g: &Gateway,
-    c: &mut Client,
-    sql: &str,
-) -> Result<Vec<String>, String> {
-    let mut out = Vec::new();
-    let mut rng = CountingRandom(0);
-    c.0.feed(&message(b'Q', format!("{sql}\0").as_bytes()));
-    let flow = w
-        .until(Box::pin(c.0.process(g, &mut rng, &mut out)))
-        .await
-        .unwrap();
-    let text = |b: &[u8]| String::from_utf8_lossy(b).replace('\0', " ");
-    let mut rows = Vec::new();
-    for (tag, body) in messages(&out) {
-        match tag {
-            b'E' => return Err(format!("{flow:?} {}", text(body))),
-            b'D' => rows.push(text(&body[6..])),
-            _ => {}
-        }
-    }
-    assert_eq!(flow, Flow::Continue);
-    Ok(rows)
-}
+use sessions::{Client, Still, give, query, random};
 
 /// What `g` sends for `sql`, and what it notes of what goes along.
 async fn said(w: &mut World, g: &Gateway, c: &mut Client, sql: &str) -> (Vec<u8>, Vec<u8>) {
@@ -94,22 +53,6 @@ async fn moves(g: &Gateway, c: &mut Client) -> usize {
     let flow = Box::pin(c.0.process(g, &mut rng, &mut out)).await;
     assert_eq!((flow.unwrap(), out.len()), (Flow::Moved, 0));
     c.0.input().len()
-}
-
-/// Makes `leader` the only one that can lead, by cutting off whoever does instead.
-fn give(w: &mut World, leader: u64) {
-    for _ in 0..600 {
-        let serving = w.serving(1);
-        if serving == [leader] {
-            w.net.lock().unwrap().alone.clear();
-            return;
-        }
-        if let Some(&other) = serving.iter().find(|n| **n != leader) {
-            w.net.lock().unwrap().alone = [other].into();
-        }
-        w.run(Duration::from_secs(1));
-    }
-    panic!("node {leader} never leads");
 }
 
 #[test]
@@ -417,4 +360,23 @@ fn a_node_that_does_not_serve_names_the_one_that_does_but_not_itself() {
         assert!(w.store(leader, 1).leads());
         assert_eq!(refusal(&w, leader).await, None);
     });
+}
+
+/// What a node keeps for a term is of no use once another leads, nor when it leads itself again; that it
+/// does not serve for a moment changes nothing.
+#[test]
+fn a_term_is_over_when_another_began_and_not_before() {
+    let mut w = World::new(4, 3, 1);
+    w.start_all();
+    w.elect(1);
+    give(&mut w, 1);
+    let (_, first) = w.store(1, 1).in_this_term().unwrap();
+    assert!(!first.is_over());
+    give(&mut w, 2);
+    w.run(Duration::from_secs(5));
+    assert!(first.is_over());
+    let (_, second) = w.store(2, 1).in_this_term().unwrap();
+    assert!(!second.is_over());
+    give(&mut w, 1);
+    assert!(first.is_over());
 }

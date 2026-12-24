@@ -61,6 +61,7 @@ crates/relay/src/host.rs  the DRBG that a connection wants
 crates/relay/tests/common/mod.rs  serves clients as tasks of a one-thread runtime whose clock is paused
 crates/node/tests/files.rs  how long a stopping node takes, and waiting for its thread that folds
 crates/node/tests/kill.rs  writers on real threads while the binary is killed under them
+crates/node/tests/search.rs  a real node with clients, waited for by Instant
 crates/gateway/tests/parallel.rs  runs queries with helper threads behind a server: only real threads meet in its store
 crates/rpc/src/network.rs  a Tokio task for each connection to a peer and for each channel a peer opens; the rules they follow are sans-I/O (conn.rs), and the simulator's nodes talk through a Dial of their own
 crates/rpc/src/drive_tests.rs  a writer that finds the connection's own task writing, as tasks of a one-thread runtime

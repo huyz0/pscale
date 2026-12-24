@@ -47,6 +47,7 @@ struct Pace {
 
 #[derive(Default)]
 pub(crate) struct Buckets {
+    layout: Layout,
     list: BTreeMap<u64, pscale_fold::Files<NoZones>>,
     pace: Mutex<BTreeMap<u64, Pace>>,
     random: Option<Arc<dyn Fn() -> u128 + Send + Sync>>,
@@ -58,6 +59,7 @@ impl Buckets {
         let files = |id| (id, pscale_fold::Files::new(id, s.shared.clone()));
         Self {
             list: s.layout.buckets().map(files).collect(),
+            layout: s.layout.clone(),
             pace: Mutex::default(),
             random: Some(s.shared.random.clone()),
             retire_after: s.shared.settings.retire_after,
@@ -75,6 +77,12 @@ impl Buckets {
 }
 
 impl Store {
+    /// The bucket that holds database `db`; none if the data stays in memory.
+    pub fn bucket_of(&self, db: u64) -> Option<u64> {
+        let files = self.files();
+        (!files.list.is_empty()).then(|| files.layout.bucket_of(db))
+    }
+
     /// Does what the buckets' files need now: folds memory that is due, compacts, tells the
     /// group, deletes what is no longer named. The runtime calls it again and again beside
     /// [`Store::tick`], a second or so after it returned; with nothing to do it makes no request.
@@ -147,7 +155,7 @@ impl Store {
     fn work_on(&self, bucket: u64) -> Option<Tenure> {
         // Whoever answers has locks of its own, and may hold them while it asks for rows.
         let indexes = self.files().of(bucket).indexes();
-        let (any, indexes) = indexes.map_or((false, None), |i| (i.any(), i.next()));
+        let (any, indexes) = indexes.map_or((false, None), |i| (true, i.next()));
         let mut g = self.lock();
         if g.stopped {
             return None;
@@ -163,8 +171,8 @@ impl Store {
                 // once their time has come.
                 let look = later(now, self.files().retire_after);
                 p.again = folded.then_some(look);
-                // And work on its indexes half done, which is not to wait for a commit.
-                if any {
+                // And work on its indexes half done, which is not to wait for a commit nor for that.
+                if folded && any {
                     p.again = Some(now);
                 }
                 p.fence = Some(tenure.fence());

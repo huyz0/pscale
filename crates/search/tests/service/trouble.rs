@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use pscale_search::service::Handover;
 use pscale_search::{IndexError, Refused, State};
 
 use crate::built;
@@ -202,7 +203,7 @@ fn a_revoked_key_closes_the_indexes() {
             for cache in &w.cell.caches {
                 cache.revoke(index(1).0);
             }
-            let of = w.service.reader(&w.store, BUCKET, index(1)).await;
+            let of = w.reader(1).await;
             assert!(of.is_err());
             w.cell.keys.grant(index(1).0);
             w.settle().await;
@@ -252,7 +253,7 @@ fn a_panic_at_a_row_is_no_wrong_answer() {
                 w.maintain().await;
             }
             for _ in 0..2 {
-                let of = w.service.reader(&w.store, BUCKET, index(1)).await;
+                let of = w.reader(1).await;
                 assert!(matches!(
                     of,
                     Err(IndexError::Panicked | IndexError::Refused(_))
@@ -276,12 +277,12 @@ fn slow_upkeep_leaves_time_for_other_work() {
         // With a clock that runs so fast it is not to count as idle.
         let idle = Duration::from_secs(1 << 30);
         let mut w = built(pscale_search::service::Settings { idle, ..settings() }).await;
-        *w.catalog.1.lock().unwrap() = Some(w.cell.clock.clone());
+        *w.versions.clock.lock().unwrap() = Some(w.cell.clock.clone());
         w.wants(&BTreeMap::from([(1, 1), (2, 1)]));
         for _ in 0..12 {
             w.maintain_and_write().await;
         }
-        *w.catalog.1.lock().unwrap() = None;
+        *w.versions.clock.lock().unwrap() = None;
         let set = w.set().await.unwrap();
         assert_eq!(set.get(index(2)).unwrap().state, State::Ready);
         w.check(1).await.unwrap();
@@ -294,7 +295,7 @@ fn slow_upkeep_leaves_time_for_other_work() {
 fn a_node_that_leads_no_more_closes_its_indexes() {
     run(async {
         let mut w = built(settings()).await;
-        let held = w.service.reader(&w.store, BUCKET, index(1)).await.unwrap();
+        let held = w.reader(1).await.unwrap();
         w.service.indexes(BUCKET).rest();
         assert_eq!(w.service.open(), 0);
         drop(held);
@@ -370,5 +371,44 @@ fn a_failed_merge_wakes_no_idle_database() {
         assert_eq!(w.lost.load(Ordering::Relaxed), lost);
         assert_eq!(w.cell.served(), served);
         assert_eq!(w.service.indexes(BUCKET).next(), None);
+    });
+}
+
+/// What goes wrong with an open index is not wrong with the next: that has the rows from the files and
+/// from memory.
+#[test]
+fn an_index_that_fails_once_is_opened_again() {
+    run(async {
+        let mut w = built(settings()).await;
+        w.write(20, 200, true).await;
+        w.versions.fails.store(true, Ordering::Relaxed);
+        w.check(1).await.unwrap();
+        assert!(!w.versions.fails.load(Ordering::Relaxed));
+        // One that was just opened has nothing better to be opened from.
+        w.restart();
+        w.versions.fails.store(true, Ordering::Relaxed);
+        assert!(matches!(w.check(1).await, Err(IndexError::Rows(_))));
+        w.check(1).await.unwrap();
+    });
+}
+
+/// A search in a bucket keeps it known, however many others are asked about.
+#[test]
+fn many_buckets_let_go_of_none_that_is_open() {
+    run(async {
+        let mut w = built(settings()).await;
+        w.search_apart();
+        w.check(1).await.unwrap();
+        assert_eq!(w.service.open(), 1);
+        for bucket in 1_000..1_500 {
+            let nothing = Handover {
+                term: 1,
+                version: 1,
+                indexes: BTreeMap::new(),
+            };
+            w.service.hand_over(bucket, 1, nothing);
+        }
+        assert_eq!(w.service.open(), 1);
+        w.check(1).await.unwrap();
     });
 }

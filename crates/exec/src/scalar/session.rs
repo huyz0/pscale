@@ -47,6 +47,9 @@ pub trait Host: Send + Sync {
     /// The error for a setting that there is not.
     fn no_setting(&self, name: &str) -> ExecError;
 
+    /// How far the index is whose name has the parts `name`, in one word. It may wait for a file.
+    fn index_status(&self, name: &[String]) -> Result<String>;
+
     /// Waits for so long, unless the query is asked to stop.
     fn sleep(&self, time: Duration) -> Result<()>;
 }
