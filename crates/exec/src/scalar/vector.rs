@@ -294,7 +294,7 @@ impl<'a> Vector<'a> {
         let (start, count) = (i64::from(start), i64::from(count));
         let end = (start + count).min(n + 1);
         let start = start.max(1);
-        if count < 1 || start > n || end <= start {
+        if end <= start {
             check_dims(0)?;
         }
         Ok(Vector(

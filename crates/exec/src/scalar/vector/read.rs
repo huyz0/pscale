@@ -25,19 +25,9 @@ fn number(b: &[u8]) -> usize {
         b.get(..word.len())
             .is_some_and(|b| b.eq_ignore_ascii_case(word))
     };
-    if starts(b"infinity") {
-        return 8;
-    }
-    if starts(b"inf") {
+    // The rest of the word is not looked at: neither may be an element.
+    if starts(b"inf") || starts(b"nan") {
         return 3;
-    }
-    if starts(b"nan") {
-        // A note in brackets belongs to it.
-        let word = digits(b.get(4..).unwrap_or_default(), |b| {
-            b.is_ascii_alphanumeric() || *b == b'_'
-        });
-        let note = b.get(3) == Some(&b'(') && b.get(4 + word) == Some(&b')');
-        return if note { 5 + word } else { 3 };
     }
     if starts(b"0x") {
         let n = mantissa(&b[2..], u8::is_ascii_hexdigit);
@@ -87,7 +77,6 @@ fn element(text: &str) -> Result<Option<(f32, usize)>> {
     let word = &text[..n];
     let v = match b[sign] {
         b'n' | b'N' => f32::NAN,
-        b'i' | b'I' => f32::INFINITY,
         _ => match parse_float4(word) {
             Ok(v) => v,
             // Which is so for one that is too large and for one too small.

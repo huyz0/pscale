@@ -361,9 +361,92 @@ columns vector:9000:-1:-1:0
 row [0]
 done SELECT 1
 ready I
+> select ('[' || repeat('0', 400) || '1e-50]')::vector
+columns vector:9000:-1:-1:0
+row [0]
+done SELECT 1
+ready I
+> select '[0.01e99999999999999999999]'::vector
+error | S ERROR | C 22003 | M "0.01e99999999999999999999" is out of range for type vector | P 8
+ready I
+> select ('[0x0.' || repeat('0', 400) || '1p+800]')::vector
+columns vector:9000:-1:-1:0
+row [0]
+done SELECT 1
+ready I
 > select '[1e-99999999999999999999]'::vector
 columns vector:9000:-1:-1:0
 row [0]
+done SELECT 1
+ready I
+> select pg_catalog.percentile_cont(0.5) within group (order by id), pg_catalog.rank(3) within group (order by id) from t
+columns percentile_cont:701:8:-1:0 rank:20:8:-1:0
+row 5 | 3
+done SELECT 1
+ready I
+> select public.percentile_cont(0.5) within group (order by id) from t
+error | S ERROR | C 42883 | M function public.percentile_cont(numeric, integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select pg_catalog.sum(3) within group (order by id) from t
+error | S ERROR | C 42883 | M function pg_catalog.sum(integer, integer) does not exist | H No function matches the given name and argument types. You might need to add explicit type casts. | P 8
+ready I
+> select a <=> b, b <=> a from (values ('[1,2]'::vector, '[3,1]'::vector), ('[2,2]', '[0,5]'), ('[1,0]', null), ('[7,1]', '[1,1]')) s(a, b)
+columns ?column?:701:8:-1:0 ?column?:701:8:-1:0
+row 0.29289321881345254 | 0.29289321881345254
+row 0.29289321881345254 | 0.29289321881345254
+row null | null
+row 0.19999999999999996 | 0.19999999999999996
+done SELECT 4
+ready I
+> select count(*) from (values ('[0,1]'::vector), ('[-0,1]'), ('[1]')) s(a) group by a order by 1
+columns count:20:8:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select count(*) from (values (array['[0,1]'::vector]), (array['[-0,1]'::vector]), (array['[1]'::vector])) s(a) group by a order by 1
+columns count:20:8:-1:0
+row 1
+row 2
+done SELECT 2
+ready I
+> select a, b from (values ('[0,1]'::vector), ('[2,1]')) s(a) join (values ('[-0,1]'::vector), ('[1]'), ('[2,1]')) r(b) on a = b order by a
+columns a:9000:-1:-1:0 b:9000:-1:-1:0
+row [0,1] | [-0,1]
+row [2,1] | [2,1]
+done SELECT 2
+ready I
+> select a from (values ('[0,1]'::vector), ('[2,1]')) s(a) where a in (select b from (values ('[-0,1]'::vector), ('[1]')) r(b))
+columns a:9000:-1:-1:0
+row [0,1]
+done SELECT 1
+ready I
+> select '[1e38,1e-38]'::vector * '[1e38,1e-38]', 1
+error | S ERROR | C 22003 | M value out of range: overflow
+ready I
+> select '[1e-38,1e38]'::vector * '[1e-38,1e38]', 1
+error | S ERROR | C 22003 | M value out of range: underflow
+ready I
+> select vector_dims(('[1' || repeat(',1', 15999) || ']')::vector), vector_dims(('[1' || repeat(',1', 15999) || ']')::vector(16000))
+columns vector_dims:23:4:-1:0 vector_dims:23:4:-1:0
+row 16000 | 16000
+done SELECT 1
+ready I
+> select ('[1' || repeat(',1', 16000) || ']')::vector
+error | S ERROR | C 54000 | M vector cannot have more than 16000 dimensions
+ready I
+> select '[1]'::vector(1), '[1]'::vector(16000)
+error | S ERROR | C 22000 | M expected 16000 dimensions, not 1
+ready I
+> select '[1]'::vector(0)
+error | S ERROR | C 22023 | M dimensions for type vector must be at least 1 | P 15
+ready I
+> select vector_dims(('[1' || repeat(',1', 15999) || ']')::vector || '[1]')
+error | S ERROR | C 54000 | M vector cannot have more than 16000 dimensions
+ready I
+> select vector_dims(('[1' || repeat(',1', 15998) || ']')::vector || '[1]')
+columns vector_dims:23:4:-1:0
+row 16000
 done SELECT 1
 ready I
 > select '[1e99999999999999999999]'::vector

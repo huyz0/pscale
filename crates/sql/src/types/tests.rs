@@ -20,6 +20,10 @@ fn typmods_round_trip() {
     assert_eq!(type_name_with_typmod(t), "timestamp without time zone");
     let i = resolve_type_name(None, "int4", &[], true).unwrap();
     assert_eq!(type_name_with_typmod(i), "integer");
+    let v = resolve_type_name(None, "vector", &[3], true).unwrap();
+    assert_eq!(type_name_with_typmod(v), "vector(3)");
+    let v = resolve_type_name(None, "vector", &[], true).unwrap();
+    assert_eq!(type_name_with_typmod(v), "vector");
     assert_eq!(type_name(ANY), "\"any\"");
 }
 
