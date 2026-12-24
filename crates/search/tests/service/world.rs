@@ -125,6 +125,8 @@ struct Gate {
     refuses: Arc<AtomicBool>,
     /// The next so many reads of packs fail.
     lost: Arc<AtomicU64>,
+    /// After so many writes more none ends.
+    hangs: Arc<AtomicU64>,
 }
 
 impl Transport for Gate {
@@ -147,6 +149,10 @@ impl Transport for Gate {
         if self.refuses.load(Ordering::Relaxed) && key.as_str().contains("/search/") {
             return Box::pin(async { Err(BlobError::Refused("no packs".into())) });
         }
+        if self.hangs.load(Ordering::Relaxed) == 0 {
+            return Box::pin(std::future::pending());
+        }
+        self.hangs.fetch_sub(1, Ordering::Relaxed);
         self.objects.put(key, body, c)
     }
     fn delete(&self, key: &ObjectKey) -> Attempt<()> {
@@ -191,6 +197,8 @@ pub struct World {
     pub refuses: Arc<AtomicBool>,
     /// The next so many reads of packs fail.
     pub lost: Arc<AtomicU64>,
+    /// After so many writes more none ends.
+    pub hangs: Arc<AtomicU64>,
     pub rows: Rows,
     pub rng: Rng,
 }
@@ -229,10 +237,12 @@ impl World {
         cell.span_bytes = 256 << 20;
         let refuses = Arc::new(AtomicBool::new(false));
         let lost = Arc::new(AtomicU64::new(0));
+        let hangs = Arc::new(AtomicU64::new(u64::MAX));
         cell.endpoint = Some(Arc::new(Gate {
             objects: cell.objects.clone(),
             refuses: refuses.clone(),
             lost: lost.clone(),
+            hangs: hangs.clone(),
         }));
         let catalog = Catalog::default();
         let (store, service) = start(&mut cell, &catalog, settings);
@@ -244,6 +254,7 @@ impl World {
             settings,
             refuses,
             lost,
+            hangs,
             rows: BTreeMap::new(),
             rng: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1),
         }

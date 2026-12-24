@@ -12,6 +12,7 @@ mod trouble;
 mod world;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use common::run;
@@ -178,4 +179,39 @@ fn an_index_without_commits_takes_part_in_no_fold() {
             w.check(1).await.unwrap();
         }
     });
+}
+
+/// Whoever leads next commits above the snapshot of a build, however far behind its clock is, and wherever
+/// the last leader stopped.
+#[test]
+fn no_commit_comes_below_the_snapshot_of_a_build() {
+    let mut building = 0;
+    for writes in 0..10 {
+        run(async {
+            let mut w = World::new(3);
+            w.write(50, 200, true).await;
+            w.maintain().await;
+            w.cell.clock.jump(Duration::from_secs(1_000));
+            w.wants(&BTreeMap::from([(1, 1)]));
+            w.hangs.store(writes, Ordering::Relaxed);
+            {
+                let store = w.store.clone();
+                let mut work = std::pin::pin!(store.maintain());
+                let _ = futures_util::poll!(&mut work);
+            }
+            w.hangs.store(u64::MAX, Ordering::Relaxed);
+            w.cell.clock = common::Steps::default();
+            w.restart();
+            w.write(5, 200, true).await;
+            let Some(set) = w.set().await else { return };
+            let index = set.get(index(1)).unwrap();
+            building += u64::from(index.state == State::Building);
+            let txn = common::begin(&w.store, pscale_txn::Isolation::ReadCommitted);
+            assert!(
+                txn.view().unwrap().ts().as_u64() > index.built_from,
+                "{writes} writes"
+            );
+        });
+    }
+    assert!(building > 0, "it never stopped in time");
 }
