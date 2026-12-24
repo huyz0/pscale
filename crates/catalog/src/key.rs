@@ -23,6 +23,7 @@ mod bits;
 pub(crate) mod exact;
 mod jsonb;
 mod net;
+mod numbers;
 mod numeric;
 mod vector;
 
@@ -104,6 +105,7 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Int2(v) => out.extend_from_slice(&(*v ^ i16::MIN).to_be_bytes()),
         Datum::Int4(v) | Datum::Date(v) => out.extend_from_slice(&(*v ^ i32::MIN).to_be_bytes()),
         Datum::Word(TypeKind::Char, v) => out.push(*v as u8),
+        Datum::Word(kind, v) if kind.is_oid() => out.extend_from_slice(&(*v as u32).to_be_bytes()),
         Datum::Int8(v)
         | Datum::Time(v)
         | Datum::Timestamp(v)
@@ -123,6 +125,7 @@ fn append(out: &mut Vec<u8>, value: &Datum) -> Result<()> {
         Datum::Bytea(b) => push_bytea(out, b),
         Datum::Packed(TypeKind::Bit | TypeKind::Varbit, b) => bits::push(out, b)?,
         Datum::Packed(TypeKind::Vector, b) => vector::push(out, b),
+        Datum::Packed(TypeKind::Int2Vector | TypeKind::OidVector, b) => numbers::push(out, b)?,
         Datum::Packed(_, b) => net::push(out, b)?,
         Datum::Array(b) => array::append(out, b)?,
         Datum::Jsonb(b) => jsonb::append(out, b)?,
@@ -255,6 +258,10 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
             let (a, rest) = split(rest)?;
             (Datum::Oid(u32::from_be_bytes(a)), rest)
         }
+        _ if kind.is_oid() => {
+            let (a, rest) = split(rest)?;
+            (Datum::Word(kind, u32::from_be_bytes(a).into()), rest)
+        }
         TypeKind::Uuid => {
             let (a, rest) = split(rest)?;
             (Datum::Uuid(a), rest)
@@ -274,6 +281,7 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
         TypeKind::Inet | TypeKind::Cidr => net::take(rest, kind)?,
         TypeKind::Bit | TypeKind::Varbit => bits::take(rest, kind)?,
         TypeKind::Vector => vector::take(rest)?,
+        TypeKind::Int2Vector | TypeKind::OidVector => numbers::take(rest, kind)?,
         TypeKind::Bytea => take_bytea(rest)?,
         TypeKind::Jsonb => jsonb::take(rest)?,
         k if let Some(element) = k.element() => array::take(element, rest)?,
@@ -295,7 +303,11 @@ pub fn take(kind: TypeKind, bytes: &[u8]) -> Result<(Datum, &[u8])> {
             let (v, rest) = numeric::take(rest)?;
             (Datum::Numeric(v), rest)
         }
-        TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Name => {
+        TypeKind::Text
+        | TypeKind::Varchar
+        | TypeKind::Bpchar
+        | TypeKind::Name
+        | TypeKind::AclItem => {
             let (s, rest) = split_at_byte(rest, 0)?;
             let s = std::str::from_utf8(s).map_err(|_| corrupt())?;
             let d = match kind {

@@ -3,9 +3,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use pscale_exec::scalar::regs::Named;
 use pscale_exec::scalar::{ByteaOutput, IntervalStyle, Style, datetime::DateStyle, tz::Zone};
 use pscale_sql::plan::PlanSettings;
 use pscale_sql::utility::Level;
+use pscale_syscat::{Directory, Path};
 
 use super::{find, value};
 
@@ -51,7 +53,7 @@ pub(crate) fn level(name: &str) -> Level {
 }
 
 impl Derived {
-    pub(super) fn new(user: &str, text: &[Arc<str>]) -> Self {
+    pub(super) fn new(directory: &Arc<Directory>, text: &[Arc<str>]) -> Self {
         let get = |name: &str| find(name).map_or("", |(i, _)| &*text[i]);
         let on = |name: &str| get(name) == "on";
         let time = |name: &str| {
@@ -59,11 +61,19 @@ impl Derived {
             (ms > 0).then(|| Duration::from_millis(ms))
         };
         let path = value::split_list(get("search_path")).unwrap_or_default();
-        let user_schema = |s: String| if s == "$user" { user.to_string() } else { s };
+        let user_schema = |s: String| {
+            if s == "$user" {
+                directory.user().to_string()
+            } else {
+                s
+            }
+        };
         let messages = get("client_min_messages");
+        let path: Vec<String> = path.into_iter().map(user_schema).collect();
+        let names = Path::new(Arc::clone(directory), &path);
         Derived {
             bind: pscale_sql::Settings {
-                search_path: path.into_iter().map(user_schema).collect(),
+                search_path: path,
                 standard_conforming_strings: on("standard_conforming_strings"),
             },
             plan: PlanSettings {
@@ -87,6 +97,7 @@ impl Derived {
                 },
                 zone: Zone::named(get("TimeZone").as_bytes()).unwrap_or(Zone::GMT),
                 float_digits: get("extra_float_digits").parse().unwrap_or(1),
+                names: Named(Some(Arc::new(names))),
             },
             statement_timeout: time("statement_timeout"),
             limits: pscale_store::Limits {

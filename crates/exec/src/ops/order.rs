@@ -158,6 +158,7 @@ pub(super) fn normalized(
         }
         Values::Bytes { .. }
             if !c.ty.kind.is_array()
+                && c.ty.kind.vector_element().is_none()
                 && !matches!(c.ty.kind, TypeKind::Jsonb | TypeKind::Vector) =>
         {
             let mut longest = 0;

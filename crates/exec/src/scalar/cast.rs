@@ -10,7 +10,7 @@ use super::ops::{
 use super::{
     array, bits, bytes, datetime, interval_in, json,
     jsonpath::{jsonpath_in, jsonpath_out},
-    mac, money, name, numeric, text, time, timestamptz, vector,
+    mac, money, name, numeric, regs, text, time, timestamptz, vector,
 };
 use crate::error::{ExecError, Result, SqlState};
 use crate::func::Func;
@@ -172,6 +172,23 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         (Datum::Array(_), TypeKind::Array(_)) => {
             array::cast(d, to.element().unwrap_or(to), env, cast)?
         }
+        // One number of an object to another; as text it was above.
+        (Datum::Oid(_) | Datum::Word(..), _)
+            if k.is_oid() && d.kind().is_some_and(TypeKind::is_oid) =>
+        {
+            oid(k, oid_of(d))
+        }
+        (Datum::Word(from, x), TypeKind::Int4 | TypeKind::Int8) if from.is_oid() => {
+            cast(&Datum::Oid(*x as u32), to, env)?
+        }
+        (Datum::Int2(_) | Datum::Int4(_) | Datum::Int8(_), _)
+            if k.is_oid() && k != TypeKind::Oid =>
+        {
+            oid(k, oid_of(&cast(d, SqlType::OID, env)?))
+        }
+        (Datum::Packed(from, b), TypeKind::Array(_)) if from.vector_element().is_some() => {
+            cast(&Datum::Array(b.clone()), to, env)?
+        }
         (Datum::Oid(x), TypeKind::Int4) => Datum::Int4(*x as i32),
         (Datum::Oid(x), TypeKind::Int8) => Datum::Int8((*x).into()),
         (Datum::Int4(x), TypeKind::Oid) => Datum::Oid(*x as u32),
@@ -227,8 +244,7 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         (Datum::Bool(_), TypeKind::Bool) => d.clone(),
         (Datum::Date(_), TypeKind::Date)
         | (Datum::Bytea(_), TypeKind::Bytea)
-        | (Datum::Uuid(_), TypeKind::Uuid)
-        | (Datum::Oid(_), TypeKind::Oid) => d.clone(),
+        | (Datum::Uuid(_), TypeKind::Uuid) => d.clone(),
         _ if d.kind() == Some(k) => rounded(d.clone(), to, env)?,
         _ if let Some(f) = d.kind().and_then(|from| Func::casting(from, k)) => {
             rounded(f.call(std::slice::from_ref(d), env)?, to, env)?
@@ -236,6 +252,23 @@ pub fn cast(d: &Datum, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         _ => return Err(ExecError::unsupported(format!("cast of {d:?} to {to}"))),
     };
     Ok(out)
+}
+
+/// The number of an object as a value of `kind`.
+fn oid(kind: TypeKind, x: u32) -> Datum {
+    match kind {
+        TypeKind::Oid => Datum::Oid(x),
+        _ => Datum::Word(kind, x.into()),
+    }
+}
+
+/// The number that a value of such a kind is.
+fn oid_of(d: &Datum) -> u32 {
+    match d {
+        Datum::Oid(x) => *x,
+        Datum::Word(_, x) => *x as u32,
+        _ => 0,
+    }
 }
 
 /// A float rounded to the integer type `k`, to even from half way.
@@ -347,7 +380,8 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         }
         TypeKind::Uuid => Datum::Uuid(bytes::parse_uuid(s)?),
         TypeKind::Void => Datum::Text("".into()),
-        TypeKind::Oid => Datum::Oid(bytes::parse_oid(s)?),
+        k if k.is_oid() => oid(k, regs::read(k, s, &env.style.names)?),
+        k @ (TypeKind::Int2Vector | TypeKind::OidVector) => regs::read_vector(k, s)?,
         TypeKind::Macaddr => Datum::Word(to.kind, mac::parse(s)? as i64),
         TypeKind::Macaddr8 => Datum::Word(to.kind, mac::wide_key(mac::parse8(s)?)),
         TypeKind::Money => Datum::Word(to.kind, money::parse(b)?),
@@ -406,8 +440,11 @@ pub fn parse(s: &str, to: SqlType, env: &Env<'_>) -> Result<Datum> {
         }
         TypeKind::Jsonb => json::jsonb_in(s, env.budget)?,
         TypeKind::JsonPath => jsonpath_in(s, env.budget)?,
-        TypeKind::Text | TypeKind::Varchar | TypeKind::Bpchar | TypeKind::Name => {
-            cast(&Datum::Text(s.into()), to, env)?
+        TypeKind::PgNodeTree => {
+            let e = "cannot accept a value of type pg_node_tree";
+            return Err(ExecError::new(SqlState::FeatureNotSupported, e));
         }
+        TypeKind::AclItem => Datum::Text(s.into()),
+        _ => cast(&Datum::Text(s.into()), to, env)?,
     })
 }

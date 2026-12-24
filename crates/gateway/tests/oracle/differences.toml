@@ -500,3 +500,24 @@ error | S ERROR | C 22000 | M expected 3 dimensions, not 2
 ready I
 '''
 why = '''Postgres computes what does not depend on rows when it binds; so for every type'''
+
+[[difference]]
+file = '''regs'''
+line = '''select '1259'::text::regclass'''
+ours = '''
+columns regclass:2205:4:-1:0
+row pg_class
+done SELECT 1
+ready I
+'''
+why = '''the cast from text reads what the type itself reads, a number too'''
+
+[[difference]]
+file = '''regs'''
+line = '''select to_regtype('int[')'''
+ours = '''
+columns to_regtype:2206:4:-1:0
+error | S ERROR | C 42601 | M syntax error at end of input | W invalid type name "int["
+ready I
+'''
+why = '''no position, which in Postgres is one in the type's name, not in the query'''

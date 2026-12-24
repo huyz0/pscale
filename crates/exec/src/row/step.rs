@@ -65,7 +65,7 @@ impl Step {
             | TypeKind::TimestampTz => Step::I64,
             TypeKind::Float4 => Step::F32,
             TypeKind::Float8 => Step::F64,
-            TypeKind::Oid => Step::Oid,
+            _ if kind.is_oid() => Step::Oid,
             TypeKind::Uuid => Step::Uuid,
             TypeKind::TimeTz => Step::TimeTz,
             TypeKind::Interval => Step::Interval,
@@ -76,6 +76,8 @@ impl Step {
             | TypeKind::Cidr
             | TypeKind::Bit
             | TypeKind::Varbit
+            | TypeKind::Int2Vector
+            | TypeKind::OidVector
             | TypeKind::Vector => Step::Packed(kind),
             TypeKind::Macaddr => Step::Mac,
             TypeKind::Char => Step::Char,

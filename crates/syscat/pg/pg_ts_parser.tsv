@@ -1,0 +1,3 @@
+# PostgreSQL 17.12, by scripts/pg-syscat.py. Do not edit.
+oid	prsname	prsnamespace	prsstart	prstoken	prsend	prsheadline	prslextype
+3722	default	11	3717	3718	3719	3720	3721

@@ -6,7 +6,7 @@ use super::*;
 
 #[test]
 fn a_loop_of_savepoints_keeps_one_range() {
-    let mut gucs = Gucs::new("u", 1);
+    let mut gucs = Gucs::new("db", "u", 1);
     let memory = MemoryBudget::new(1 << 20);
     let mut b = Block::new(1, None);
     b.begin(&[]).unwrap();

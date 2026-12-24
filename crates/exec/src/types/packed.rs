@@ -13,9 +13,10 @@ use crate::scalar::vector::Vector;
 #[inline]
 pub(crate) const fn width(kind: TypeKind) -> Option<usize> {
     Some(match kind {
+        _ if kind.is_oid() => 4,
         TypeKind::Bool | TypeKind::Char => 1,
         TypeKind::Int2 => 2,
-        TypeKind::Int4 | TypeKind::Date | TypeKind::Float4 | TypeKind::Oid => 4,
+        TypeKind::Int4 | TypeKind::Date | TypeKind::Float4 => 4,
         TypeKind::Int8
         | TypeKind::Float8
         | TypeKind::Time
@@ -47,6 +48,7 @@ pub(crate) fn pack(d: &Datum, out: &mut Vec<u8>) {
         Datum::Int2(x) => out.extend_from_slice(&x.to_le_bytes()),
         Datum::Int4(x) | Datum::Date(x) => out.extend_from_slice(&x.to_le_bytes()),
         Datum::Word(TypeKind::Char, x) => out.push(*x as u8),
+        Datum::Word(kind, x) if kind.is_oid() => out.extend_from_slice(&(*x as u32).to_le_bytes()),
         Datum::Int8(x)
         | Datum::Time(x)
         | Datum::Timestamp(x)
@@ -128,9 +130,26 @@ pub(crate) fn unpack(kind: TypeKind, b: &[u8]) -> Datum {
         TypeKind::Time => Datum::Time(int8()),
         TypeKind::Macaddr | TypeKind::Macaddr8 | TypeKind::Money => Datum::Word(kind, int8()),
         TypeKind::Char => Datum::Word(kind, b[0].into()),
-        TypeKind::Inet | TypeKind::Cidr | TypeKind::Bit | TypeKind::Varbit | TypeKind::Vector => {
-            Datum::Packed(kind, b.into())
-        }
+        TypeKind::Regproc
+        | TypeKind::Regprocedure
+        | TypeKind::Regoper
+        | TypeKind::Regoperator
+        | TypeKind::Regclass
+        | TypeKind::Regtype
+        | TypeKind::Regrole
+        | TypeKind::Regnamespace
+        | TypeKind::Regcollation
+        | TypeKind::Regconfig
+        | TypeKind::Regdictionary
+        | TypeKind::Xid
+        | TypeKind::Cid => Datum::Word(kind, u32::from_le_bytes(le(b)).into()),
+        TypeKind::Inet
+        | TypeKind::Cidr
+        | TypeKind::Bit
+        | TypeKind::Varbit
+        | TypeKind::Vector
+        | TypeKind::Int2Vector
+        | TypeKind::OidVector => Datum::Packed(kind, b.into()),
         TypeKind::Timestamp => Datum::Timestamp(int8()),
         TypeKind::TimestampTz => Datum::TimestampTz(int8()),
         TypeKind::TimeTz => Datum::TimeTz(timetz(b)),
@@ -143,7 +162,12 @@ pub(crate) fn unpack(kind: TypeKind, b: &[u8]) -> Datum {
         TypeKind::Json => Datum::Json(text()),
         TypeKind::JsonPath => Datum::JsonPath(text()),
         TypeKind::Jsonb => Datum::Jsonb(b.into()),
-        TypeKind::Text | TypeKind::Varchar | TypeKind::Name | TypeKind::Void => Datum::Text(text()),
+        TypeKind::Text
+        | TypeKind::Varchar
+        | TypeKind::Name
+        | TypeKind::Void
+        | TypeKind::PgNodeTree
+        | TypeKind::AclItem => Datum::Text(text()),
     }
 }
 
@@ -188,7 +212,7 @@ macro_rules! with_cmp {
                 let $cmp = c::int8;
                 $body
             }
-            K::Oid => {
+            k if k.is_oid() => {
                 let $cmp = c::oid;
                 $body
             }
@@ -222,6 +246,10 @@ macro_rules! with_cmp {
             }
             K::Jsonb => {
                 let $cmp = c::jsonb;
+                $body
+            }
+            K::Int2Vector | K::OidVector => {
+                let $cmp = c::numbers;
                 $body
             }
             K::Vector => {
@@ -300,6 +328,14 @@ pub(crate) mod compare {
     #[inline(always)]
     pub(crate) fn vector(a: &[u8], b: &[u8]) -> Ordering {
         Vector::of(a).cmp(&Vector::of(b))
+    }
+
+    /// `btoidvectorcmp`: the shorter first.
+    #[inline(always)]
+    pub(crate) fn numbers(a: &[u8], b: &[u8]) -> Ordering {
+        a.len()
+            .cmp(&b.len())
+            .then_with(|| crate::types::array::compare(a, b))
     }
 
     /// `boolean`, `uuid`, `text`, `bytea`, `inet` and `cidr`.

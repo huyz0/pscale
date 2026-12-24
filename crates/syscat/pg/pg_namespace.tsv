@@ -1,0 +1,6 @@
+# PostgreSQL 17.12, by scripts/pg-syscat.py. Do not edit.
+oid	nspname	nspowner	nspacl
+11	pg_catalog	10	{postgres=UC/postgres,=U/postgres}
+99	pg_toast	10	\N
+2200	public	6171	{pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}
+12411	information_schema	10	{postgres=UC/postgres,=U/postgres}

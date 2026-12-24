@@ -65,10 +65,6 @@ feature = "system columns"
 reason = "ctid, xmin and the rest have no meaning in pscale's storage"
 
 [[refused]]
-feature = "type regclass"
-reason = "object identifier types are outside the M3 types"
-
-[[refused]]
 feature = "window functions"
 reason = "FR-Q2 (v1), after the M3 subset"
 masks = ["0A000:RANGE with offset", "42809:OVER specified", "42P20:GROUPS mode",

@@ -26,6 +26,7 @@ mod money;
 mod name;
 mod net;
 pub(crate) mod numeric;
+mod objects;
 pub(crate) mod out;
 mod overlaps;
 mod parts;
@@ -134,6 +135,7 @@ static TABLES: &[&[Entry]] = &[
     draws::CLOCKS,
     draws::TABLE,
     host::TABLE,
+    objects::TABLE,
     encoding::TABLE,
     parts::NOW,
     parts::TABLE,

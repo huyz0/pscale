@@ -20,6 +20,7 @@ pub(crate) fn send_word(v: i64, kind: TypeKind, out: &mut Vec<u8>) {
     match kind {
         TypeKind::Macaddr => out.extend_from_slice(&mac::of_key(v).to_be_bytes()[2..]),
         TypeKind::Char => out.push(v as u8),
+        _ if kind.is_oid() => out.extend_from_slice(&(v as u32).to_be_bytes()),
         TypeKind::Money => out.extend_from_slice(&v.to_be_bytes()),
         _ => out.extend_from_slice(&mac::of_wide_key(v).to_be_bytes()),
     }

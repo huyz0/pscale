@@ -1995,6 +1995,7 @@ dependencies = [
  "pscale-sql",
  "pscale-sst",
  "pscale-store",
+ "pscale-syscat",
  "pscale-txlog",
  "pscale-txn",
  "pscale-wire",
@@ -2200,6 +2201,16 @@ dependencies = [
  "pscale-txn",
  "stats_alloc",
  "tokio",
+]
+
+[[package]]
+name = "pscale-syscat"
+version = "0.1.0"
+dependencies = [
+ "criterion 0.8.2",
+ "pscale-catalog",
+ "pscale-exec",
+ "pscale-sql",
 ]
 
 [[package]]

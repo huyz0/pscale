@@ -18,7 +18,7 @@ use crate::error::{ExecError, Result, SqlState};
 use crate::expr::BinaryOp;
 use crate::func::kernel::LONGEST;
 use crate::types::array::{self, ArrayRef};
-use crate::types::{Datum, Numeric, TypeKind, bpchar_trim, float8_cmp, jsonb};
+use crate::types::{Datum, Numeric, TypeKind, bpchar_trim, float8_cmp, jsonb, packed};
 
 /// `22003` with the message `int2pl` and friends raise.
 pub fn int_out_of_range(kind: TypeKind) -> ExecError {
@@ -174,6 +174,9 @@ pub fn cmp(a: &Datum, b: &Datum) -> Ordering {
         (Datum::Packed(TypeKind::Vector, x), Datum::Packed(_, y)) => {
             Vector::of(x).cmp(&Vector::of(y))
         }
+        (Datum::Packed(TypeKind::Int2Vector | TypeKind::OidVector, x), Datum::Packed(_, y)) => {
+            packed::compare::numbers(x, y)
+        }
         (Datum::Bytea(x), Datum::Bytea(y)) | (Datum::Packed(_, x), Datum::Packed(_, y)) => x.cmp(y),
         (Datum::Array(x), Datum::Array(y)) => array::compare(x, y),
         (Datum::Jsonb(x), Datum::Jsonb(y)) => jsonb::compare(x, y),
@@ -273,8 +276,9 @@ pub fn to_text(d: &Datum, style: &Style, out: &mut String) {
 }
 
 /// What a type whose values are numbers of a column prints one as.
-pub fn word_out(kind: TypeKind, x: i64, out: &mut String) {
+pub fn word_out(kind: TypeKind, x: i64, style: &Style, out: &mut String) {
     match kind {
+        _ if kind.is_oid() => super::regs::write(kind, x as u32, &style.names, out),
         TypeKind::Macaddr8 => mac::write(mac::of_wide_key(x), 8, out),
         TypeKind::Money => super::money::write(x, out),
         TypeKind::Char => super::name::write_char(x as u8, out),
@@ -283,10 +287,11 @@ pub fn word_out(kind: TypeKind, x: i64, out: &mut String) {
 }
 
 /// What a type whose values are packed bytes prints one as.
-pub(crate) fn packed_out(kind: TypeKind, b: &[u8], out: &mut String) {
+pub fn packed_out(kind: TypeKind, b: &[u8], out: &mut String) {
     match kind {
         TypeKind::Bit | TypeKind::Varbit => Bits::of(b).write(out),
         TypeKind::Vector => Vector::of(b).write(out),
+        TypeKind::Int2Vector | TypeKind::OidVector => super::regs::write_vector(b, out),
         _ => Net::of(b).write(kind == TypeKind::Cidr, out),
     }
 }
@@ -309,7 +314,7 @@ pub fn output(d: &Datum, style: &Style, out: &mut String) {
         Datum::Bytea(b) => bytes::format_bytea(b, style.bytea, out),
         Datum::Uuid(u) => bytes::format_uuid(*u, out),
         Datum::Oid(x) => write!(out, "{x}").unwrap_or(()),
-        Datum::Word(kind, x) => word_out(*kind, *x, out),
+        Datum::Word(kind, x) => word_out(*kind, *x, style, out),
         Datum::Packed(kind, b) => packed_out(*kind, b, out),
         Datum::Date(x) => datetime::format_date(*x, style.date, out),
         Datum::Timestamp(x) => datetime::format_timestamp(*x, style.date, out),

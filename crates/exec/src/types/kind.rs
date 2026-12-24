@@ -147,6 +147,40 @@ kinds! {
     Name "name" 19 1003 64;
     /// `"char"`: one byte.
     Char "\"char\"" 18 1002 1;
+    /// `regproc`: a function's number, shown as its name.
+    Regproc "regproc" 24 1008 4;
+    /// `regprocedure`: likewise, with its arguments.
+    Regprocedure "regprocedure" 2202 2207 4;
+    /// `regoper`: an operator's.
+    Regoper "regoper" 2203 2208 4;
+    /// `regoperator`: likewise, with its operands.
+    Regoperator "regoperator" 2204 2209 4;
+    /// `regclass`: a relation's.
+    Regclass "regclass" 2205 2210 4;
+    /// `regtype`: a type's.
+    Regtype "regtype" 2206 2211 4;
+    /// `regrole`: a role's.
+    Regrole "regrole" 4096 4097 4;
+    /// `regnamespace`: a schema's.
+    Regnamespace "regnamespace" 4089 4090 4;
+    /// `regcollation`: a collation's.
+    Regcollation "regcollation" 4191 4192 4;
+    /// `regconfig`: a text search configuration's.
+    Regconfig "regconfig" 3734 3735 4;
+    /// `regdictionary`: a text search dictionary's.
+    Regdictionary "regdictionary" 3769 3770 4;
+    /// `xid`: a transaction's number.
+    Xid "xid" 28 1011 4;
+    /// `cid`: a command's number.
+    Cid "cid" 29 1012 4;
+    /// `int2vector`: an array of `smallint` from 0 on, with a text of its own.
+    Int2Vector "int2vector" 22 1006 -1;
+    /// `oidvector`: likewise of `oid`.
+    OidVector "oidvector" 30 1013 -1;
+    /// `pg_node_tree`: an expression as Postgres stores it, a text.
+    PgNodeTree "pg_node_tree" 194 0 -1;
+    /// `aclitem`: a privilege, as its text.
+    AclItem "aclitem" 1033 1034 16;
     /// pgvector's `vector`, under an OID of pscale's own (OQ-82).
     Vector "vector" 9000 9001 -1;
     /// `void`, what a function without a result returns: an empty string.
@@ -170,6 +204,40 @@ impl TypeKind {
         let kind = self.element().unwrap_or(self);
         let message = format!("could not identify {what} for type {}", kind.name());
         Err(ExecError::new(SqlState::UndefinedFunction, message))
+    }
+
+    /// Whether this names an object of the catalog: `regclass` and its like.
+    pub const fn is_reg(self) -> bool {
+        use TypeKind as K;
+        matches!(
+            self,
+            K::Regproc
+                | K::Regprocedure
+                | K::Regoper
+                | K::Regoperator
+                | K::Regclass
+                | K::Regtype
+                | K::Regrole
+                | K::Regnamespace
+                | K::Regcollation
+                | K::Regconfig
+                | K::Regdictionary
+        )
+    }
+
+    /// Whether values are numbers of four bytes without a sign: `oid`, those that name an
+    /// object, `xid` and `cid`.
+    pub const fn is_oid(self) -> bool {
+        matches!(self, TypeKind::Oid | TypeKind::Xid | TypeKind::Cid) || self.is_reg()
+    }
+
+    /// The kind of the elements of `int2vector` and `oidvector`.
+    pub const fn vector_element(self) -> Option<TypeKind> {
+        match self {
+            TypeKind::Int2Vector => Some(TypeKind::Int2),
+            TypeKind::OidVector => Some(TypeKind::Oid),
+            _ => None,
+        }
     }
 
     /// Whether this is an array.
@@ -211,7 +279,7 @@ mod tests {
         for k in TypeKind::ALL {
             assert_eq!(TypeKind::of_oid(k.oid()), Some(k));
             let Some(a) = k.array() else {
-                assert_eq!(k, TypeKind::Void);
+                assert!(matches!(k, TypeKind::Void | TypeKind::PgNodeTree));
                 continue;
             };
             assert_eq!(TypeKind::of_oid(a.oid()), Some(a));

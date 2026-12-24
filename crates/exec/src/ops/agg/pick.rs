@@ -52,7 +52,10 @@ impl Pick {
                     Kept::Bytes(Vec::new(), 0)
                 }
                 T::Bytea | T::Json | T::Jsonb | T::JsonPath if any => Kept::Bytes(Vec::new(), 0),
-                T::Vector if any => Kept::Bytes(Vec::new(), 0),
+                _ if any && kind.is_oid() => Kept::Ints(Vec::new()),
+                T::Vector | T::Int2Vector | T::OidVector | T::PgNodeTree | T::AclItem if any => {
+                    Kept::Bytes(Vec::new(), 0)
+                }
                 T::Uuid if any => Kept::Wides(Vec::new()),
                 T::Bit if matches!(func, AggFunc::BitAnd | AggFunc::BitOr | AggFunc::BitXor) => {
                     Kept::Bytes(Vec::new(), 0)

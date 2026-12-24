@@ -217,10 +217,10 @@ pub fn format_uuid(u: [u8; 16], out: &mut String) {
     }
 }
 
-/// `oidin` (`uint32in_subr` over `strtoul` with base 0): decimal, `0x`
+/// `oidin`, or the like for the type `ty` (`uint32in_subr` over `strtoul` with base 0): decimal, `0x`
 /// hexadecimal, `0b` binary or `0` octal, whose sign wraps; a value that is neither a
 /// `uint32` nor a sign-extended `int32` is `22003`.
-pub fn parse_oid(s: &str) -> Result<u32> {
+pub fn parse_oid(s: &str, ty: &str) -> Result<u32> {
     let space = |c: char| matches!(c, ' ' | '\t'..='\r');
     let t = s.trim_start_matches(space);
     let (neg, t) = match t.strip_prefix('-') {
@@ -239,17 +239,17 @@ pub fn parse_oid(s: &str) -> Result<u32> {
     };
     let digits = t.find(|c: char| !c.is_digit(radix)).unwrap_or(t.len());
     if digits == 0 {
-        return Err(invalid("oid", s));
+        return Err(invalid(ty, s));
     }
     let range = || {
         ExecError::new(
             SqlState::NumericValueOutOfRange,
-            format!("value \"{s}\" is out of range for type oid"),
+            format!("value \"{s}\" is out of range for type {ty}"),
         )
     };
     let v = u64::from_str_radix(&t[..digits], radix).map_err(|_| range())?;
     if !t[digits..].chars().all(space) {
-        return Err(invalid("oid", s));
+        return Err(invalid(ty, s));
     }
     let v = if neg { v.wrapping_neg() } else { v };
     let low = v as u32;

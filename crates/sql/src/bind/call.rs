@@ -323,6 +323,8 @@ impl Binder<'_> {
             inputs = args.iter().map(|e| e.ty().oid).collect();
         }
         let declared = p.args_of(inputs.len(), array);
+        let args = self.as_arrays(args, &declared, loc)?;
+        inputs = types_of(&args);
         let result = resolve::resolve_polymorphic(p.result, &inputs, &declared)?;
         // One that gives a single record is an item of `FROM` as one that gives several.
         let gives_rows = p.retset || sets::is_record(p.oid);

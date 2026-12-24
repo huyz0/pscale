@@ -74,7 +74,9 @@ pub(super) fn to_varchar(
 /// An integer or `oid` column cast to `text`: digits written straight into the
 /// result's byte buffer, no allocation per row. `None` for other kinds.
 pub(super) fn int_to_text(c: &Column, n: usize) -> Result<Option<Val<'static>>> {
-    if !c.ty.kind.is_integer() && c.ty.kind != TypeKind::Oid {
+    if !c.ty.kind.is_integer()
+        && !matches!(c.ty.kind, TypeKind::Oid | TypeKind::Xid | TypeKind::Cid)
+    {
         return Ok(None); // dates and timestamps share the integer layouts
     }
     let values = match &c.values {

@@ -351,8 +351,9 @@ fn stable_cast(from: TypeKind, to: TypeKind) -> bool {
     let time = |k| matches!(k, TypeKind::Time | TypeKind::TimeTz);
     let datetime = |k| k == TypeKind::Date || Func::rounding(k).is_some();
     let styled = (datetime(from) && !time(from))
+        || from.is_reg()
         || matches!(from, TypeKind::Bytea | TypeKind::Float4 | TypeKind::Float8);
-    (text(from) && datetime(to))
+    (text(from) && (datetime(to) || to.is_reg()))
         || (styled && text(to))
         || Func::casting(from, to).is_some_and(Func::is_stable)
 }

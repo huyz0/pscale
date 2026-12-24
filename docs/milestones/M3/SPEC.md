@@ -28,3 +28,4 @@ catalog's key layout: the executor part runs it once the SQL part defines it.
 | [covered](covered/SPEC.md) | Queries answered from an index alone (OQ-81) | `pscale-catalog`, `pscale-exec`, `pscale-gateway` |
 | [apart](apart/SPEC.md) | Many rows by key from files that lie apart (OQ-80) | `pscale-sst`, `pscale-bucket` |
 | [queries](queries/SPEC.md) | Set operations, `WITH`, windows, joined writes, `ON CONFLICT`, row locks (OQ-92) | `pscale-exec`, `pscale-sql`, `pscale-gateway` |
+| [tools](tools/SPEC.md) | What common tools need: system catalogs, `COPY`, cursors, `EXPLAIN` (OQ-90) | `pscale-syscat`, `pscale-exec`, `pscale-sql`, `pscale-gateway`, `pscale-wire` |

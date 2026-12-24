@@ -8,6 +8,8 @@ aggregates:315	an aggregate of the outer query inside a subquery is not bound ye
 aggregates:327	an aggregate of the outer query inside a subquery is not bound yet: another message
 aggregates:329	an aggregate of the outer query inside a subquery is not bound yet: another message
 aggregates:346	the groups come in another order, which the statement does not ask for
+arrays:299	an array is never made as an oidvector: refused for its type before its bounds
+arrays:300	an array is never made as an int2vector: refused for its type before its bounds
 create_index:287	the index was to come with a constraint that was refused (ALTER TABLE)
 create_index:503	a refused function creates the table
 create_index:544	the REINDEX CONCURRENTLY that was to leave the index was refused
@@ -90,3 +92,7 @@ pgvector_hnsw_vector:5	an ORDER BY by an index gives the rows without a distance
 pgvector_hnsw_vector:6	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
 pgvector_ivfflat_vector:5	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
 pgvector_ivfflat_vector:6	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
+regproc:28	the role was refused (CREATE ROLE)
+regproc:29	the role was refused (CREATE ROLE)
+regproc:32	the role was refused (CREATE ROLE)
+regproc:33	the role was refused (CREATE ROLE)

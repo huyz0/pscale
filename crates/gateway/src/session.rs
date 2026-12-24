@@ -68,7 +68,7 @@ impl Session {
         cancel: CancelFlag,
     ) -> Result<Self> {
         let node = place.node();
-        let mut gucs = Gucs::new(&startup.user, node.max_connections());
+        let mut gucs = Gucs::new(&startup.database, &startup.user, node.max_connections());
         for (name, value) in &startup.params {
             if name == "options" {
                 for (name, value) in split_options(value)? {

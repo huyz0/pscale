@@ -253,10 +253,18 @@ pub fn eval<'b>(e: &Expr, batch: &'b Batch, sel: Sel<'_>, env: &Env<'_>) -> Resu
                 Val::Const(..) => generic::per_row(e, ty()?, batch, sel, env)?,
             }
         }
+        Expr::Cast { arg, to } | Expr::AssignCast { arg, to }
+            if relabels(arg_kind(arg, batch)?, to.kind) =>
+        {
+            match eval(arg, batch, sel, env)? {
+                Val::Col(c) => typed(Val::Col(c), *to),
+                Val::Const(..) => generic::per_row(e, *to, batch, sel, env)?,
+            }
+        }
         Expr::Cast { arg, to }
             if *to == SqlType::TEXT && {
                 let k = arg_kind(arg, batch)?;
-                k.is_integer() || k == TypeKind::Oid
+                k.is_integer() || matches!(k, TypeKind::Oid | TypeKind::Xid | TypeKind::Cid)
             } =>
         {
             match eval(arg, batch, sel, env)? {
@@ -401,6 +409,12 @@ pub fn filter(
         }
     }
     Ok(())
+}
+
+/// Whether a column of `from` is one of `to` under another name.
+fn relabels(from: TypeKind, to: TypeKind) -> bool {
+    let vector = from.vector_element().and_then(TypeKind::array);
+    from.is_oid() && to.is_oid() || vector.is_some_and(|array| array == to)
 }
 
 /// `v` under the type `to`, of its own kind.

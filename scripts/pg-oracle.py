@@ -122,7 +122,9 @@ FUNCTIONS = ["abbrev", "abs", "acos", "acosd", "acosh", "age", "any_value", "arr
              "text", "time", "timeofday", "timestamp", "timestamp_mi_interval",
              "timestamp_pl_interval", "timestamptz", "timetz", "timezone", "to_ascii",
              "to_bin", "to_char", "to_date", "to_hex", "to_json", "to_jsonb", "to_number",
-             "to_oct", "to_timestamp", "transaction_timestamp", "translate", "trim_array",
+             "to_oct", "to_regclass", "to_regcollation", "to_regnamespace", "to_regoper",
+             "to_regoperator", "to_regproc", "to_regprocedure", "to_regrole", "to_regtype",
+             "to_timestamp", "transaction_timestamp", "translate", "trim_array",
              "trim_scale", "trunc", "unicode_assigned", "unicode_version", "unistr", "upper",
              "uuid_extract_timestamp", "uuid_extract_version", "var_pop", "var_samp", "varbit",
              "variance", "version", "width_bucket"]

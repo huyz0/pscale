@@ -402,6 +402,9 @@ pub(super) fn common_kind(row: &OpRow, left: &Expr) -> SqlResult<TypeKind> {
     if a == b {
         return Ok(a);
     }
+    if (a, b) == (TypeKind::Xid, TypeKind::Int4) {
+        return Ok(a);
+    }
     let rank = |k: TypeKind| match k {
         TypeKind::Int2 => Some((0, 1)),
         TypeKind::Int4 => Some((0, 2)),

@@ -97,6 +97,7 @@ impl Session {
         if let Some(keeper) = &self.db.keeper {
             keeper.hand_over(&catalog);
         }
+        self.gucs.see(&catalog);
         let view = sight.view;
         Ok(Seen {
             txn,

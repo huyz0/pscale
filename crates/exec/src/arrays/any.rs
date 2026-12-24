@@ -157,7 +157,7 @@ pub(super) fn fast(
     let hits = match (&c.values, a.element()) {
         (Values::I16(v), _) => among(v, &numbers(&a, i16::from_le_bytes), n),
         (Values::I32(v), _) => among(v, &numbers(&a, i32::from_le_bytes), n),
-        (Values::I64(v), TypeKind::Oid) => {
+        (Values::I64(v), k) if k.is_oid() => {
             among(v, &numbers(&a, |b| u32::from_le_bytes(b).into()), n)
         }
         (Values::I64(v), TypeKind::Char) => among(v, &numbers(&a, |[b]: [u8; 1]| b.into()), n),

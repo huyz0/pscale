@@ -130,6 +130,10 @@ impl<'a> ArrayRef<'a> {
             (Some(b), TypeKind::Inet | TypeKind::Cidr) => Net::checked(b, element).is_some(),
             (Some(b), TypeKind::Bit | TypeKind::Varbit) => Bits::checked(b).is_some(),
             (Some(b), TypeKind::Vector) => Vector::checked(b).is_some(),
+            (Some(b), TypeKind::Int2Vector) => {
+                ArrayRef::checked_vector(b, TypeKind::Int2).is_some()
+            }
+            (Some(b), TypeKind::OidVector) => ArrayRef::checked_vector(b, TypeKind::Oid).is_some(),
             (Some(b), TypeKind::Macaddr) => b[6..] == [0, 0],
             (Some(b), TypeKind::Json | TypeKind::JsonPath) => std::str::from_utf8(b).is_ok(),
             (Some(b), k) if k.is_string() => std::str::from_utf8(b).is_ok(),
@@ -147,6 +151,8 @@ impl<'a> ArrayRef<'a> {
                     | TypeKind::Bit
                     | TypeKind::Varbit
                     | TypeKind::Vector
+                    | TypeKind::Int2Vector
+                    | TypeKind::OidVector
                     | TypeKind::Macaddr
             );
         let whole = a.element == tag(element)
@@ -154,6 +160,12 @@ impl<'a> ArrayRef<'a> {
             && a.len <= MAX_ITEMS
             && (!checked || (0..a.len).all(whole));
         whole.then_some(a)
+    }
+
+    /// What `b` holds if it is a whole `int2vector` or `oidvector` of such elements.
+    pub(crate) fn checked_vector(b: &'a [u8], element: TypeKind) -> Option<ArrayRef<'a>> {
+        let a = ArrayRef::checked(b, element)?;
+        (a.ndim() <= 1 && !a.has_nulls()).then_some(a)
     }
 
     /// The elements' kind; `text` where it was `varchar`.

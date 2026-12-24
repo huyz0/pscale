@@ -405,22 +405,10 @@ impl Binder<'_> {
             return Err(SqlError::unsupported("%TYPE and SETOF"));
         }
         let name = last_name(&t.names);
-        let mut mods = Vec::with_capacity(t.typmods.len());
-        for m in &t.typmods {
-            match inner(m) {
-                Some(N::AConst(AConst {
-                    val: Some(a_const::Val::Ival(i)),
-                    ..
-                })) => mods.push(i.ival),
-                _ => {
-                    return Err(self.err_at(
-                        SqlState::SYNTAX_ERROR,
-                        "type modifiers must be simple constants or identifiers",
-                        t.location,
-                    ));
-                }
-            }
-        }
+        let Some(mods) = types::written::modifiers(t) else {
+            let e = "type modifiers must be simple constants or identifiers";
+            return Err(self.err_at(SqlState::SYNTAX_ERROR, e, t.location));
+        };
         // The grammar writes `char` with no length as pg_catalog.bpchar with typmod 1, and the
         // bare name `bpchar` with none; both arrive here with their modifiers spelled out.
         if let Some(s) = qualifier(&t.names)

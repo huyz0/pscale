@@ -125,7 +125,12 @@ impl Datum {
             Some(TypeKind::Text) => {
                 matches!(
                     ty.kind,
-                    TypeKind::Text | TypeKind::Varchar | TypeKind::Name | TypeKind::Void
+                    TypeKind::Text
+                        | TypeKind::Varchar
+                        | TypeKind::Name
+                        | TypeKind::Void
+                        | TypeKind::PgNodeTree
+                        | TypeKind::AclItem
                 )
             }
             Some(k) => {
