@@ -316,6 +316,23 @@ impl Chunks {
         Ok(())
     }
 
+    /// Goes on over the next rows, `max` at most, of one chunk; how many, none only at the end.
+    pub(super) fn pass(&mut self, max: usize) -> Result<usize> {
+        if max == 0 || self.advance()?.is_none() {
+            return Ok(0);
+        }
+        let left = match self.back {
+            Some(_) => self.next,
+            None => self.chunk.len() - self.next,
+        };
+        let more = left.min(max - 1);
+        match self.back {
+            Some(_) => self.next -= more,
+            None => self.next += more,
+        }
+        Ok(1 + more)
+    }
+
     /// Holds no page of the cache until the next row is asked for, which may be long.
     pub(super) fn pause(&mut self) {
         self.chunk.pause();

@@ -8,13 +8,15 @@ use crate::plan::range_tests;
 
 impl Scan {
     /// The rows of `cursor`, which gave none yet, or those of the whole table if that is less work and
-    /// more than a few are wanted; which of the two.
+    /// more than a few are wanted; which of the two. It is never less work if the index has all that is
+    /// read of the rows: they are not looked up then.
     pub(super) fn unless_broad(
         &self,
         mut cursor: Box<dyn RowCursor + Send>,
+        covered: bool,
         cx: &Context<'_>,
     ) -> Result<(Rows, bool)> {
-        let broad = self.most == OUT_ROWS && cursor.is_broad()?;
+        let broad = !covered && self.most == OUT_ROWS && cursor.is_broad()?;
         if broad {
             cursor = cx.source.scan(&self.table)?;
         }
@@ -26,15 +28,21 @@ impl Scan {
     /// failing on other rows.
     pub(super) fn found(
         &mut self,
-        cursor: Box<dyn RowCursor + Send>,
+        mut cursor: Box<dyn RowCursor + Send>,
         backward: bool,
         free: bool,
         cx: &Context<'_>,
     ) -> Result<Rows> {
+        let covered = match &self.access {
+            Access::Range { index, .. } | Access::Probe { index, .. } => {
+                cursor.covers(&self.table, index, &self.wanted)
+            }
+            Access::All | Access::Key(_) => false,
+        };
         if !free {
             return self.begun(cursor, backward);
         }
-        let (rows, broad) = self.unless_broad(cursor, cx)?;
+        let (rows, broad) = self.unless_broad(cursor, covered, cx)?;
         if broad {
             let mut tests = self.access.tests(&self.table);
             match self.filter.take() {

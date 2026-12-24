@@ -90,7 +90,7 @@ fn in_order(c: &mut Client) {
         "most between 1 and 2",
     ] {
         let column = range.split(' ').next().unwrap();
-        let sql = format!("select id from t where {range}");
+        let sql = format!("select id, pad from t where {range}");
         let mut all = rows(c, &format!("{sql} order by {column}, id"));
         assert!(all.len() > 900 && rows(c, &sql) == all, "{range}");
         // Read from the end, as many are equal in what they are sorted by.
@@ -146,7 +146,8 @@ fn in_parts(s: &Running, back: &str) {
     let mut c = login(s);
     rows(&mut c, "set enable_seqscan = off");
     fill(&mut c);
-    let sql = format!("select id from t where near between 1 and 4 order by near{back}, id{back}");
+    let sql =
+        format!("select id, pad from t where near between 1 and 4 order by near{back}, id{back}");
     let all = rows(&mut c, &sql);
     assert_eq!(all.len(), 12_000);
     c.query("begin");
@@ -204,7 +205,7 @@ fn an_entry_without_its_row_is_an_error() {
         (11_999, "near between 3 and 3"),
         (17, "far between 3 and 3"),
     ] {
-        let sql = format!("select id from t where {range}");
+        let sql = format!("select id, pad from t where {range}");
         assert_eq!(rows(&mut c, &sql).len(), 3_000, "{range}");
         rows(
             &mut c,

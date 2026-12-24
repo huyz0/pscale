@@ -89,16 +89,20 @@ fn same(c: &mut Client, seeds: std::ops::Range<u64>) {
     }
 }
 
-/// Whether a scan of `t` gave its rows in the table's order.
+/// Whether a scan of `t` gave its rows in the table's order. It reads a column that no index has beside
+/// the others, so rows are looked up.
 fn whole(c: &mut Client, rest: &str) -> bool {
     let of = |l: &String| {
         let digits: String = l.chars().filter(char::is_ascii_digit).collect();
         digits.parse::<u64>().unwrap()
     };
-    let ids: Vec<u64> = rows(c, &format!("select id from t where {rest}"))
-        .iter()
-        .map(of)
-        .collect();
+    let ids: Vec<u64> = rows(
+        c,
+        &format!("select id, nullif(a + b + c, a + b + c) from t where {rest}"),
+    )
+    .iter()
+    .map(of)
+    .collect();
     assert!(ids.len() > 1, "{rest}");
     ids.is_sorted()
 }

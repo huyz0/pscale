@@ -48,6 +48,22 @@ pub fn encode(row: &[Datum], schema: &[Field], out: &mut Vec<u8>) -> Result<()> 
     r
 }
 
+/// Appends what the rows of a table begin with if just the `wanted` columns, a flag each, are not null:
+/// their values, in the table's order, make it a row. [`set_null`] is for one that is null.
+pub fn begin(wanted: &[bool], out: &mut Vec<u8>) -> Result<()> {
+    let n = u16::try_from(wanted.len()).map_err(|_| corrupt("more than 65,535 columns".into()))?;
+    out.extend_from_slice(&n.to_le_bytes());
+    let null = |w: &[bool]| (0..w.len()).fold(0, |b, i| b | u8::from(!w[i]) << i);
+    out.extend(wanted.chunks(8).map(null));
+    Ok(())
+}
+
+/// Notes that `column` of `row`, which has no value for it, is null.
+#[inline]
+pub fn set_null(row: &mut [u8], column: usize) {
+    row[2 + column / 8] |= 1 << (column % 8);
+}
+
 fn encode_row(row: &[Datum], schema: &[Field], out: &mut Vec<u8>) -> Result<()> {
     if row.len() != schema.len() {
         return Err(corrupt(format!(

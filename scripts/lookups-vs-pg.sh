@@ -6,6 +6,7 @@
 #   scripts/lookups-vs-pg.sh [rounds] [name=binary ..]
 #   PSCALE_ROWS=memory scripts/lookups-vs-pg.sh        without an object store: no files
 #   PSCALE_SHAPES=shares scripts/lookups-vs-pg.sh      an index's values with ever more of the rows
+#   PSCALE_SHAPES=covered scripts/lookups-vs-pg.sh     queries that read no more than an index holds
 #
 # With no binary it builds this tree's as shipped (some six minutes on four cores); two of them, of
 # before and after a change, are compared in one run. A million rows of 100 bytes lie in files of
@@ -77,21 +78,23 @@ retry() {
   cat "$tmp/refused" >&2
   return 1
 }
-for n in "${names[@]}"; do
-  q "$n" -c "create table big (id int primary key, c int, ten int, pad text)" -c "create table small (k int, ten int)"
-  for i in $(seq 0 9); do
-    retry "$n" -c "insert into big select g, (g::bigint * 7919 % 1000000)::int,
-      (g::bigint * 7919 % 1000000)::int / 10, repeat('x', 80)
-      from generate_series($((i * 100000)), $((i * 100000 + 99999))) g"
+if [[ "${PSCALE_SHAPES:-few}" == few ]]; then
+  for n in "${names[@]}"; do
+    q "$n" -c "create table big (id int primary key, c int, ten int, pad text)" -c "create table small (k int, ten int)"
+    for i in $(seq 0 9); do
+      retry "$n" -c "insert into big select g, (g::bigint * 7919 % 1000000)::int,
+        (g::bigint * 7919 % 1000000)::int / 10, repeat('x', 80)
+        from generate_series($((i * 100000)), $((i * 100000 + 99999))) g"
+    done
+    retry "$n" -c "create index on big (c)"
+    retry "$n" -c "create index on big (ten)"
+    retry "$n" -c "insert into small select k, k / 10 from (select (g::bigint * 611953 % 1000000)::int as k
+      from generate_series(1, 1000) g) s"
   done
-  retry "$n" -c "create index on big (c)"
-  retry "$n" -c "create index on big (ten)"
-  retry "$n" -c "insert into small select k, k / 10 from (select (g::bigint * 611953 % 1000000)::int as k
-    from generate_series(1, 1000) g) s"
-done
+fi
 # Columns whose values have one row in 2, in 10 and so on, all over the table, and one whose
 # rows lie together.
-if [[ "${PSCALE_SHAPES:-few}" == shares ]]; then
+if [[ "${PSCALE_SHAPES:-few}" != few ]]; then
   for n in "${names[@]}"; do
     columns="" values=""
     for s in 2 10 30 100 1000 10000; do
@@ -134,6 +137,20 @@ if [[ "${PSCALE_SHAPES:-few}" == shares ]]; then
     "near_back 100 select v from fact where near between 7 and 8 order by near desc"
     "far_back 40 select v from fact where s1000 between 1 and 2 order by s1000 desc"
     "near_join 40 select sum(v) from ten join fact on near = a and a < 2")
+fi
+if [[ "${PSCALE_SHAPES:-few}" == covered ]]; then
+  queries=()
+  for s in 2 10 30 1000 10000; do
+    n=$((s < 1000 ? 5 * s : 2 * s))
+    queries+=("count_$s $n select count(*) from fact where s$s = 1"
+      "ids_$s $n select id from fact where s$s = 1")
+  done
+  queries+=("ids_back 100 select id from fact where s1000 between 1 and 20 order by s1000 desc"
+    "ids_sum 100 select s30, sum(id) from fact where s30 < 3 and id % 2 = 0 group by s30"
+    "in_index 300 select count(*), max(id) from fact where s1000 in (1, 5, 9, 77, 500)"
+    "count_join 300 select count(*) from ten join fact on s1000 = a"
+    "exists_join 3000 select count(*) from ten where exists (select 1 from fact where s10000 = a)"
+    "one_id 9000 select id from fact where s10000 = 5 limit 1")
 fi
 for query in "${queries[@]}"; do
   read -r name count sql <<<"$query"

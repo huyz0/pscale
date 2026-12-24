@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -92,6 +92,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-78 | **Commits reach a search index through a tap on the memtable,** taken when a search or a fold needs the index, so commits wait for nothing and restarts need no log reading of their own. Only the leader has open indexes; one that misses a fold is rebuilt |
 | OQ-79 | **SERIALIZABLE in a spread database** is the snapshot of REPEATABLE READ, checked at `COMMIT`: each group a writing transaction read in prepares, if what was read there is still the newest, and until the outcome no other SERIALIZABLE transaction commits a write of it |
 | OQ-80 | **The memtable is a B+tree of our own,** whose nodes keep a few bytes of each key side by side, so that 64 lookups go down together and wait for memory together. Keys that an index gives are looked up in the oldest files without the filter |
+| OQ-81 | **An index answers alone what it holds:** a scan that reads no column but the indexed ones and the primary key's makes its rows of the entries, for types whose keys hold the exact value. Entries have timestamps, so no visibility map is needed |
 
 ## Detail
 
@@ -3922,3 +3923,37 @@ memory at each step, and our keys share long starts. Remembering the last index 
 **Reopen if:** joins that match 1 in 1,000 rows, with rows in files, must cost less than 1.5 times Postgres's CPU time (each row is a search in
 a page now), or `Memtable::apply_sorted` takes more than a tenth of an update's CPU time in a profile (new versions of hot rows cost up to 33 ns a
 row more in the tree).
+
+### OQ-81: when an index answers a query alone
+
+**Question.** A scan by an index looked up the row of each entry, even for `count(*)` or for the primary key, which the entry ends with. 16,667 rows all over a table took 10 ms in files and, after OQ-80, 3.8 in memory;
+Postgres's index-only scan takes 1.0. Who decides that the rows are not needed, what does an entry give, and for which types?
+
+**Decision**
+- **The scan asks its cursor** (`RowCursor::covers`) when it opens, with the columns that the filter and all above read. The planner's paths do not change: the ways by an index are the
+  same ones, each cheaper. So joins by key, several keys, `EXISTS`, backwards ranges and cached plans gain without a word of their own.
+- **An entry is seen as a row is.** It is a key with a timestamp and is written in its row's commit, so a snapshot has exactly the entries of the rows it sees. Postgres must ask its visibility map, and
+  looks up rows of pages written since the last vacuum.
+- **The key gives the value,** nothing is stored twice. That needs a key that decodes to the very value, not to one that is equal: integers, dates and times, `uuid`, `oid`, `money`,
+  `macaddr`, `text`, `varchar`, `bytea`, `"char"`. Not `numeric` (scale), floats (`-0`), `char(n)` (padding), `interval` (a month is thirty days there), `timetz`, `bit`, `inet`,
+  arrays, `jsonb`. The list names the types allowed, so a new type looks up its rows until somebody shows that it need not.
+- **Rows are made as rows,** in the stored format with nulls for what nobody reads. The executor's decoder, filters and helper threads take them as any others. A query that reads no column gets
+  one row lent again and again.
+- **Never the whole table instead** (OQ-76), however many rows are found: entries are smaller than rows, by a factor that grows with the rows' width.
+- **`enable_indexonlyscan` is the setting,** Postgres's own, on by default: off, each row is looked up, or the table read, as before. One measured case wants it off: half a table of short
+  rows, in files, on idle cores. An index of less than 4 MB is not cut into parts for helper threads, so one thread reads 250,000 entries in 1.3 times the wall time that several need for
+  the whole table, at 0.8 of their CPU.
+- **Serializable transactions** note the range of the index that they read, not the rows. A change of what they read changes an entry in that range; one of another column is no conflict.
+
+**Evidence** `[code]`, provisional: AC-305 in [VERIFIED.md](milestones/M3/covered/VERIFIED.md). 16,667 ids by an index take 2.5 ms instead of 5.4 in memory and 2.7 instead of 13 in files, Postgres 10.
+
+**Not chosen**
+- *Values stored in the entry,* as `INCLUDE` does: it serves the inexact types too, but makes every index larger and every write dearer. `INCLUDE` itself (FR-I1) can come as an entry's value beside
+  the place of the row.
+- *Columns filled from the key without a row between:* it saves a copy of some 15 ns a row, and needs its own way through filters, late columns and helpers.
+- *An index read instead of the table* where no condition names it (`count(*)` of a wide table): a choice for the planner, with sizes. Open.
+
+**Open:** queries that only count. Every shape that gives values takes at most two thirds of Postgres's time, but `count_30`, `count_join` and `exists_join` take up to 1.23 times its time:
+a scan copies each entry into a chunk before anything is counted, which Postgres does not. The numbers are with AC-305.
+
+**Reopen if:** a shape of `PSCALE_SHAPES=covered scripts/lookups-vs-pg.sh` takes more than 1.4 times Postgres's time, or one that gives values more than 1.0 times.

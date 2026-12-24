@@ -214,12 +214,13 @@ impl Scan {
         }
         let key = |k: &Vec<Datum>| parts.iter().map(|&p| k[p].clone()).collect();
         let keys: Vec<Vec<Datum>> = keys.iter().map(key).collect();
-        let found = cx.source.probe(&self.table, index, &keys)?;
+        let mut found = cx.source.probe(&self.table, index, &keys)?;
+        let covered = found.covers(&self.table, index, &self.wanted);
         if *only {
             return self.begun(found, false);
         }
         // Who asked for the keys tests them, whatever rows there are.
-        self.unless_broad(found, cx).map(|(rows, _)| rows)
+        self.unless_broad(found, covered, cx).map(|(rows, _)| rows)
     }
 
     /// Finds the rows and plans their decoding.
