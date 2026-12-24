@@ -1,7 +1,7 @@
 //! Word stemmers: Snowball's algorithms, as Postgres 17 has them.
 //!
 //! `lang/` is written by `scripts/snowball.py` from what Snowball's own
-//! compiler gives; the runtime under it, [`env`], is ours.
+//! compiler gives; the runtime under it, `env`, is ours.
 
 mod env;
 

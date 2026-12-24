@@ -1,7 +1,7 @@
 //! Postgres's default parser: `wparser_def.c`.
 //!
 //! A text is cut into tokens of 23 kinds, one after another and with nothing left out. The parser goes from character
-//! to character through the states of [`states`]; where a text could go on in two ways it tries the longer one
+//! to character through the states of `states`; where a text could go on in two ways it tries the longer one
 //! first, and comes back if that comes to nothing.
 
 mod states;
