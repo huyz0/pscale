@@ -20,8 +20,8 @@ pub struct Counted {
     pub bytes: f64,
 }
 
-/// About how many of the blocks that a range has in a partition are looked at: those of one table are
-/// much alike, and a query asks before it reads anything.
+/// How many of the blocks that a range has in a partition are looked at, or up to twice as many: those
+/// of one table are much alike, and a query asks before it reads anything.
 const LOOKED_AT: usize = 16;
 
 /// The blocks that a range meets of the index partitions it begins and ends in.

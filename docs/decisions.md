@@ -3942,7 +3942,7 @@ a wait for memory, and none of the waits can overlap those of another key. What 
 - **One look a file tells which keys it cannot have** (revised, M3.119). Most files of a table that grew lie apart, so for 12 or more known keys that rise, the first entry at or after the first key is
   looked up in each file at hand: the keys below it lie in a gap. That costs about one lookup a file and saves a filter a key. A row that only one file may have needs no filter there, be it the oldest or not.
   Files that lie over one another have no such gaps, and looks at them cost 12%: after one that tells of fewer than 12 keys a file is passed over for 1, 3, 7, 15 and then 31 runs, and that cost is gone.
-- **No switch.** Every query through the server costs the same or less.
+- **No switch.** Every query through the server costs the same or less. The three steps of a lookup make one point read of a single file 3% slower in the microbenchmark (814 to 837 ns): 23 ns, beside the tens of µs of a query.
 
 **Left out.** Whole keys inside the nodes: tried earlier for the write path, scans took 6% longer. A skip list or a radix tree: either waits for
 memory at each step, and our keys share long starts. Remembering the last index partition across keys: gained nothing. (As one of several steps for sorted keys it is in use since M3.119.)

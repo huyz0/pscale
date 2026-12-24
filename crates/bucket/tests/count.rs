@@ -21,7 +21,13 @@ fn of(table: u32, from: u32, to: u32) -> KeyRange {
 
 /// Two tables whose rows are of very different lengths, in a run of four files and two newer ones.
 fn world() -> World {
+    world_of(1024)
+}
+
+/// The same with index partitions of `partition` bytes.
+fn world_of(partition: usize) -> World {
     let mut w = World::new(1024);
+    w.writer.index_partition = partition;
     for i in 0..3 {
         let part = (i * 20_000, (i + 1) * 20_000);
         w.file(1, &rows(1, part, 1, 20, 1), &KeyRange::all());
@@ -38,7 +44,37 @@ fn world() -> World {
 
 #[test]
 fn a_count_is_near_the_truth() {
-    let w = world();
+    near_the_truth(&world());
+}
+
+/// So many blocks in a partition that only some are looked at.
+#[test]
+fn a_count_from_some_of_the_blocks_is_near_the_truth() {
+    near_the_truth(&world_of(64 * 1024));
+    // Rows that grow threefold half way.
+    let mut w = World::new(1024);
+    w.writer.index_partition = 64 * 1024;
+    let uneven = [
+        rows(1, (0, 20_000), 1, 20, 1),
+        rows(1, (20_000, 40_000), 1, 60, 1),
+    ];
+    w.file(1, &uneven.concat(), &KeyRange::all());
+    let v = w.view();
+    for (from, to) in [
+        (0, 40_000),
+        (5_000, 35_000),
+        (1_000, 15_000),
+        (25_000, 39_000),
+    ] {
+        let (got, real) = (
+            w.run(v.count(&of(1, from, to))).unwrap(),
+            f64::from(to - from),
+        );
+        assert!((got - real).abs() <= real * 0.5, "{got} in {from}..{to}");
+    }
+}
+
+fn near_the_truth(w: &World) {
     let v = w.view();
     // Each range, and how many entries it has with those of the newer files.
     for (table, from, to, real) in [

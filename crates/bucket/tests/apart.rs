@@ -110,3 +110,31 @@ fn runs_over_both_files_find_their_rows() {
         }
     }
 }
+
+/// A chain cut into two files, whose first has rows left behind its bounds: a gap of one says nothing of the other.
+#[test]
+fn a_run_goes_on_in_the_next_file_of_a_chain() {
+    let mut w = World::new(1024);
+    let up_to = |k| KeyRange {
+        start: key(1, 1, 0),
+        end: Some(key(1, 1, k)),
+    };
+    let from = |k| KeyRange {
+        start: key(1, 1, k),
+        end: Some(key(1, 1, 5_000)),
+    };
+    // So short that the rows on both sides of the first file's end share a block.
+    let few = |from, n| {
+        let few = rows(from, n, 1).into_iter();
+        few.map(|(k, t, _)| (k, t, Some(vec![7])))
+            .collect::<Vec<Row>>()
+    };
+    w.file(1, &[few(90, 5), few(1_000, 5)].concat(), &up_to(200));
+    w.file(1, &few(200, 20), &from(200));
+    w.file(0, &rows(110, 10, 2), &KeyRange::all());
+    let run = |from: u32, n: u32| (0..n).map(move |i| key(1, 1, from + 2 * i));
+    let keys: Vec<_> = run(110, 10).chain(run(200, 20)).collect();
+    let warm = [key(1, 1, 98), key(1, 1, 110), key(1, 1, 200)];
+    let want = [vec![2; 10], vec![1; 20]].concat();
+    assert_eq!(cost(&w, &keys, &warm, true).0, want);
+}

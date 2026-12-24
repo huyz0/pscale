@@ -14,7 +14,7 @@ file before the one that has it: three filters for nothing with four files. Yet 
   file can have needs no filter there either.
 - A file whose looks tell little, as it lies over the others, is looked at less and less.
 - A lookup in a block asks for its table, the entry's place and the entry in three steps, each while other keys are looked at, and searches the table once.
-- Searches of sorted keys in an index go on from where the last one ended. A count of a range looks at some 16 of its blocks in a partition instead of all.
+- Searches of sorted keys in an index go on from where the last one ended. A count of a range looks at 16 to 32 of its blocks in a partition instead of all.
 - Not here: a merge join over two indexes, which is how Postgres joins keys that are neighbours. Lookups on another node.
 
 ## Acceptance criteria

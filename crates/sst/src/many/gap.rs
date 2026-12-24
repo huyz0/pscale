@@ -13,27 +13,27 @@ use crate::source::Sections;
 impl Sst<'_> {
     /// How many of the first of `keys`, which rise and are of one database, lie before the first entry
     /// at or after the first of them: the file tells nothing of those. It costs about one lookup, for
-    /// all keys together, and no read: none are told of if it needs one.
-    pub fn gap<S: Sections>(&self, src: &S, keys: &[&[u8]]) -> Result<usize> {
+    /// all keys together, and no read: `None` if it needs one.
+    pub fn gap<S: Sections>(&self, src: &S, keys: &[&[u8]]) -> Result<Option<usize>> {
         let (Some(first), Some(last)) = (keys.first(), keys.last()) else {
-            return Ok(0);
+            return Ok(Some(0));
         };
         let db = db_of(first);
         if db != db_of(last) {
             return Err(Error::Internal("keys of several databases"));
         }
         let Some(row) = db.and_then(|db| self.meta.row(db)) else {
-            return Ok(keys.len());
+            return Ok(Some(keys.len()));
         };
         if row.has_tombstones() {
-            return Ok(0);
+            return Ok(Some(0));
         }
         let Some(opened) = self.section_at_hand(src, row)? else {
-            return Ok(0);
+            return Ok(None);
         };
         let sec = opened.view()?;
         if sec.entries() == 0 {
-            return Ok(keys.len());
+            return Ok(Some(keys.len()));
         }
         let region = opened.region()?;
         let sought = Sought {
@@ -48,11 +48,11 @@ impl Sst<'_> {
             parts, wants, cold, ..
         } = found.unwrap_or(Err(Error::Internal("a lookup at hand waits")))?;
         if !cold.is_empty() {
-            return Ok(0);
+            return Ok(None);
         }
         let Some(want) = wants.first() else {
             // Behind its last entry.
-            return Ok(keys.len());
+            return Ok(Some(keys.len()));
         };
         let page = parts.pages[want.part as usize].as_ref();
         let page = page.ok_or(Error::Corrupt("no page"))?.as_ref();
@@ -63,8 +63,9 @@ impl Sst<'_> {
             return Err(Error::Corrupt("block and fence disagree"));
         }
         if cmp_key(c.key(), last).is_gt() {
-            return Ok(keys.len());
+            return Ok(Some(keys.len()));
         }
-        Ok(keys.partition_point(|k| cmp_key(k, c.key()).is_lt()))
+        let before = keys.partition_point(|k| cmp_key(k, c.key()).is_lt());
+        Ok(Some(before))
     }
 }

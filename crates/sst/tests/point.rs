@@ -62,9 +62,9 @@ proptest! {
                 let first = rows.iter().map(|r| &r.0[..]).filter(|k| *k >= run[0]).min();
                 let want = run.iter().take_while(|k| first.is_none_or(|f| **k < f)).count();
                 prop_assert!(!run[..want].iter().any(any));
-                prop_assert!(cold == 0 || cold == want);
-                prop_assert_eq!(warm, if tombs.is_empty() { want } else { warm });
-                prop_assert!(warm == 0 || warm == want);
+                prop_assert!(cold.is_none_or(|n| n == 0 || n == want));
+                let warm = warm.expect("all of it was read");
+                prop_assert!(warm == want || warm == 0 && !tombs.is_empty());
             }
         }
         let turned: Vec<&[u8]> = asked.iter().rev().copied().collect();

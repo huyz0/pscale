@@ -119,7 +119,9 @@ impl View {
             for (n, c) in self.chains.iter().enumerate() {
                 let none = match c.file(first) {
                     Some(f) if f.extent.contains(last) && c.worth.look() => {
-                        let none = self.sst(f).gap(&f.object, run)?;
+                        let Some(none) = self.sst(f).gap(&f.object, run)? else {
+                            continue;
+                        };
                         c.worth.told(none);
                         none
                     }
