@@ -17,8 +17,9 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-TLA_VERSION=1.8.0
-TLA_SHA256=b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7
+# The file of v1.8.0 is built anew from master now and then, under the same name.
+TLA_VERSION=1.7.4
+TLA_SHA256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 TLA_URL="https://github.com/tlaplus/tlaplus/releases/download/v${TLA_VERSION}/tla2tools.jar"
 
 deep=0
@@ -70,7 +71,7 @@ tlc() {
   ran=$((ran + 1))
   local module=$1 cfg=$2 expect=$3 label=$4 out started=$SECONDS
   out="$work/$label.out"
-  java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -deadlock -noGenerateSpecTE \
+  java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -deadlock \
     -metadir "$work/meta-$label" -config "$cfg" "model/$module.tla" >"$out" 2>&1 || true
   local got=error
   if grep -q "Model checking completed. No error has been found." "$out"; then
