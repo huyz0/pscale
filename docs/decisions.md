@@ -88,7 +88,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-74 | **The ways to a few rows:** an index is read for several keys at once, in its order from either end, and by a join that finds one side small while it runs; prepared plans are shared by a database's sessions; a busy session waits in a thread of its own while such sessions are at most two for each core |
 | OQ-75 | **Rows are looked up 64 keys at a time** by index scans and joins by key, and so are the entries of an index that is not unique: each step is done for all keys before the next, so waits for memory and for the object store overlap. The first batch is 8 keys, or what a `LIMIT` wants |
 | OQ-76 | **Table sizes come from storage, when asked:** the memtable's marks and the files' block index tell about how many keys a range has, so there is no `ANALYZE` to wait for. An index scan that finds itself broad reads the table instead; joins are ordered by size |
-| OQ-77 | **Neighbours are scanned, not looked up:** where an index range gives a stretch of rising keys that lie close together in the table, one scan of the table from the first to the last reads their rows, in the index's order |
+| OQ-77 | **Neighbours are scanned, not looked up:** where an index range gives a stretch of rising or falling keys that lie close together in the table, one scan of the table from the first to the last reads their rows, in the index's order |
 | OQ-78 | **Commits reach a search index through a tap on the memtable,** taken when a search or a fold needs the index, so commits wait for nothing and restarts need no log reading of their own. Only the leader has open indexes; one that misses a fold is rebuilt |
 
 ## Detail
@@ -3731,7 +3731,7 @@ finds rows that lie one after another. Each was still looked up by its key, 64 a
 memory, Postgres 0.7 to 0.9 ms, as its next row is on the page at hand. How do we get the same?
 
 **Decision**
-- **A scan beside the entries.** An index range takes up to 2,048 entries, more each time. In them it looks for stretches of at least 256 rising keys, asks the
+- **A scan beside the entries.** An index range takes up to 2,048 entries, more each time. In them it looks for stretches of at least 256 keys that all rise or all fall, asks the
   storage how many rows lie from the first to the last (`weigh`, OQ-76), and if that is at most four times as many, scans the table there and
   passes the rows in between. Everything else is looked up. Once 32 times as many lie there the keys are spread over the table, and the rest of the range is not
   asked about: a question costs as much as some hundred lookups.
@@ -3750,10 +3750,16 @@ a few percent. In the scan the largest is the decoding of entries, a quarter. Th
   of files for each key, which are the larger part.
 - *The choice in the planner,* by a stored correlation as Postgres's: it differs from range to range, and the keys at hand show it.
 
-**A known gap:** a range read backwards gives falling keys, which are looked up: 10,000 rows, `near_back`, take 1.3 times Postgres's time in memory and 2.2 times in files.
-A scan of the stretch from its last row back would close it. A join by key reads each key's stretch by a scan (`near_join`, 0.95 and 1.05).
+**Falling keys** are a stretch as well: a range read backwards gives them, and so does an index that goes against the table. One scan reads theirs from the last row
+back, as the primary key read backwards does. A stretch says itself which way it goes, so the plan needs not. It is scanned if at most one and a half times as many rows lie there, not
+four times: a scan backwards reads the parts of long rows twice, first to find where its chunks begin. At four times, rows of 1,500 bytes took 15 to 16 ms instead of 9, at twice still 9.2 instead of 8.3. To read them
+once, by smaller parts, gained some 10% of a scan in memory and nothing in files, and was not kept. As memory tells sizes in steps of 1,021 keys, falling stretches there of fewer
+than 681 are often looked up although their rows lie side by side.
 
-**Reopen if:** `near_1`, `near_5` or `near_join` of `scripts/lookups-vs-pg.sh` take more than 1.1 times Postgres's time, or `near_back` is to be brought there.
+A join by key reads each key's stretch by a scan (`near_join`).
+
+**Reopen if:** `near_1`, `near_5`, `near_back` or `near_join` of `scripts/lookups-vs-pg.sh` take more than 1.1 times Postgres's time, or a scan backwards comes to
+cost what one forwards does: then four times is right for both.
 
 ### OQ-78: how commits reach a search index
 

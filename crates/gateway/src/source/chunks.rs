@@ -43,6 +43,16 @@ struct Back {
     keys: usize,
 }
 
+impl Default for Back {
+    fn default() -> Self {
+        Back {
+            starts: Vec::new(),
+            whole: false,
+            keys: BACK,
+        }
+    }
+}
+
 /// The bound of what comes before `start`.
 fn before(start: Bound<Vec<u8>>) -> Bound<Vec<u8>> {
     match start {
@@ -83,7 +93,25 @@ impl Chunks {
         Chunks::new(self.rows.clone(), self.view, nothing, held, None)
     }
 
-    /// Scans `range` instead, from its start.
+    /// Which way the ranges go that are asked for with [`Chunks::again`].
+    pub(super) fn set_backward(&mut self, backward: bool) {
+        self.back = backward.then(Back::default);
+    }
+
+    /// The place after row `i` of the chunk held, the way it goes: what [`Chunks::next`] is then.
+    pub(super) fn after(&self, i: usize) -> usize {
+        if self.is_backward() { i } else { i + 1 }
+    }
+
+    /// The row of the chunk held that comes at place `next`, if one does.
+    pub(super) fn held_at(&self, next: usize) -> Option<usize> {
+        match self.is_backward() {
+            false => (next < self.chunk.len()).then_some(next),
+            true => next.checked_sub(1),
+        }
+    }
+
+    /// Scans `range` instead, from where it begins the way it goes.
     pub(super) fn again(&mut self, (lo, hi): key::KeyRange) {
         (self.lo, self.hi) = (lo, hi);
         self.chunk.restart();
@@ -93,11 +121,7 @@ impl Chunks {
 
     /// Goes from the last row to the first from now on; asked before the first row.
     pub(super) fn turn(&mut self) {
-        self.back = Some(Back {
-            starts: Vec::new(),
-            whole: false,
-            keys: BACK,
-        });
+        self.back = Some(Back::default());
         if let Some(rest) = &mut self.rest {
             rest.turn();
             self.next_key();

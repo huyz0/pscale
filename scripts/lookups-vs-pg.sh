@@ -132,6 +132,7 @@ if [[ "${PSCALE_SHAPES:-few}" == shares ]]; then
     "near_5 40 select sum(v) from fact where near between 7 and 11"
     "near_50 20 select sum(v) from fact where near between 7 and 56"
     "near_back 100 select v from fact where near between 7 and 8 order by near desc"
+    "far_back 40 select v from fact where s1000 between 1 and 2 order by s1000 desc"
     "near_join 40 select sum(v) from ten join fact on near = a and a < 2")
 fi
 for query in "${queries[@]}"; do
