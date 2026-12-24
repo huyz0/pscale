@@ -1,6 +1,6 @@
 # Decisions on the open questions
 
-**Status:** v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
+**Status:** v0.38, 2026-12-24 (OQ-92 added). v0.37, 2026-12-24 (OQ-80 revised: files that lie apart). v0.36, 2026-12-24 (OQ-83 added). v0.35, 2026-12-24 (OQ-82 added). v0.34, 2026-12-24 (OQ-81 added). v0.33, 2026-12-24 (OQ-80 added). v0.32, 2026-12-24 (OQ-79 added). v0.31, 2026-12-23 (OQ-78 added). v0.30, 2026-12-23 (OQ-75 revised: ranges). v0.29, 2026-12-23 (OQ-75 added). v0.28, 2026-12-23 (OQ-73 added). v0.27, 2026-12-22 (OQ-70 added). v0.26, 2026-12-22 (OQ-72 added). v0.25, 2026-12-22 (OQ-68 added). v0.24, 2026-12-22 (OQ-67 added). v0.23, 2026-12-22 (OQ-65 added). v0.22, 2026-12-22 (OQ-66 added). v0.21, 2026-12-22 (OQ-64: built and measured). v0.20, 2026-12-22 (OQ-64 revised: realtime's buffers under `lucene-mvcc`). v0.19, 2026-12-22 (OQ-63 and OQ-64 added). v0.18, 2026-12-22 (OQ-59, OQ-60 and OQ-62 revised: storage per database, metadata backup). v0.17, 2026-12-21 (OQ-57 added). v0.16, 2026-12-21 (OQ-59 to OQ-62 added). v0.15, 2026-12-21 (OQ-55 added). v0.14, 2026-12-21 (OQ-53 added). v0.13, 2026-12-21 (OQ-52 added). v0.12, 2026-12-21 (OQ-50 added). v0.11, 2026-12-20 (OQ-48 added; BYOK moved to v1). Every open question from the proposal (§7) is decided here, and each
 decision cites the evidence it rests on.
 **Why decided now:** Huy asked that open questions be researched and decided, not sent back as
 questions. A decision here is not a measurement. Each row names the number that would **reopen**
@@ -95,6 +95,7 @@ the named repository, `[design]` follows from pscale's own design documents.
 | OQ-81 | **An index answers alone what it holds:** a scan that reads no column but the indexed ones and the primary key's makes its rows of the entries, for types whose keys hold the exact value. Entries have timestamps, so no visibility map is needed |
 | OQ-82 | **pgvector's type is built in, with fixed OIDs,** and what a bucket indexes is known without its catalogs: the manifest's set carries each index's definition, and the leading node hands on a database's definitions after each change of its catalog, for its term |
 | OQ-83 | **A small database pays for the cluster only what replication costs:** which path a statement takes is told by a bit of the database's id. One that is whole in a group has a thread beside its client, commits with one log record, and one message and answer for each follower. A client can ask to be served by its database's node only |
+| OQ-92 | **Set operations are groupings over one new node that gives its inputs in turn;** a condition on a subquery moves into it, and what nobody reads of one is not computed |
 
 ## Detail
 
@@ -4063,3 +4064,23 @@ wait. What of that does a small one pay, and who decides which way a statement g
 clients that cannot list nodes.
 
 **Reopen if:** `scripts/replicated-vs-pg.sh` shows a one-row write of one database under Postgres's rate with the client at the leader, or with `PSCALE_TENANTS=6` one under 0.9 of it, or something waits for a follower to apply.
+
+### OQ-92: how the rest of the query language is planned and run
+
+**Question.** Postgres has a node of its own for each of set operations, common table expressions, windows and row locks. Which of them does the executor need, and what can be plans of what it has?
+
+**Decision**
+- **One node for set operations:** `Append` gives the rows of its inputs one input after the other, and does not ask an input for a row before the one before it has ended. `UNION` groups its rows by all columns. `INTERSECT` and `EXCEPT` number the
+  two sides, group by all columns and count each side's rows; a filter over the counts, or for `ALL` a `generate_series` as long as they say, gives the result. So they have the grouping's speed, memory limit and errors, and nothing new can be wrong about nulls.
+- **Unions of unions are one,** as in `plan_union_children`: a `UNION` groups once whatever is below it.
+- **A condition on a subquery moves into it** through projections, sorts, the keys of a grouping and into every member of a union or `INTERSECT` (`subquery_push_qual`), unless it is volatile, reads a volatile column or would pass a `LIMIT`. Never into an `EXCEPT`: `1.0` and `1.00` are equal to it and not to every condition, so a row left out on one side would no longer take away the other.
+- **What nobody reads of a subquery is not computed** (`remove_unused_subquery_outputs`): columns of its projections, aggregates of a grouping with keys, columns of a union's members. Volatile ones stay.
+- **The first rows of a sorted union** are the first of each member that an index has in that order, sorted together. Postgres merges the members (`MergeAppend`) and reads fewer rows, at most the limit's from each more here.
+
+**Evidence** `[code]`, provisional, one core, tables in memory: 16 shapes of set operations take 0.09 to 0.44 of Postgres 17's time (`scripts/shapes-vs-pg.sh`, `PSCALE_ONLY='(union|intersect|except)_.*'`).
+
+**Not chosen**
+- *A hash table for set operations alone,* as Postgres's `SetOp`: it can leave out rows of the right side that the left does not have, and so take less memory, but it would be a second table with keys of every type.
+- *`INTERSECT` and `EXCEPT` as semi and anti joins:* nulls are equal here and not in a join's keys, and `ALL` has no join.
+
+**Reopen if:** an `EXCEPT` of a small and a large side fails for memory where Postgres's does not, or a shape falls under Postgres's speed.

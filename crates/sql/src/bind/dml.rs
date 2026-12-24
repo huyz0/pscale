@@ -241,10 +241,7 @@ impl Binder<'_> {
                 let (rel, output) = q?;
                 if output.len() > columns.len() {
                     // At the first extra expression, as exprLocation finds it.
-                    let loc = match sel.target_list.get(columns.len()).and_then(inner) {
-                        Some(N::ResTarget(r)) => r.val.as_deref().map_or(r.location, location),
-                        _ => -1,
-                    };
+                    let loc = self.written.get(columns.len()).copied().unwrap_or(-1);
                     return Err(self.err_at(
                         SqlState::SYNTAX_ERROR,
                         "INSERT has more expressions than target columns",
@@ -308,20 +305,14 @@ impl Binder<'_> {
                 let mut bare = std::mem::take(&mut self.bare);
                 let mut given: Vec<Option<Expr>> = vec![None; width];
                 // An assignment error points at the query's output expression.
-                let sel = match source_node {
-                    Some(N::SelectStmt(sel)) => Some(sel),
-                    _ => None,
-                };
+                let written = std::mem::take(&mut self.written);
                 for (k, c) in output.iter().enumerate() {
                     // A literal without a type becomes the column's own.
                     let e = match bare.iter().position(|(i, _)| *i == k) {
                         Some(i) => bare.swap_remove(i).1,
                         None => Expr::Col { id: c.id, ty: c.ty },
                     };
-                    let loc = match sel.and_then(|s| s.target_list.get(k)).and_then(inner) {
-                        Some(N::ResTarget(r)) => r.val.as_deref().map_or(r.location, location),
-                        _ => -1,
-                    };
+                    let loc = written.get(k).copied().unwrap_or(-1);
                     let e = self.inserted(&table, columns[k], e, loc)?;
                     put(&mut given, &table, columns[k].col, e)?;
                 }

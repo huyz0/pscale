@@ -59,6 +59,7 @@ fn is_few(p: &PhysicalPlan) -> bool {
         | PhysicalPlan::Sort { input, .. }
         | PhysicalPlan::HashAggregate { input, .. }
         | PhysicalPlan::Limit { input, .. } => is_few(input),
+        PhysicalPlan::Append { inputs, .. } => inputs.iter().all(is_few),
         PhysicalPlan::HashJoin {
             left, right, kind, ..
         } => match (is_few(left), is_few(right)) {
@@ -101,6 +102,7 @@ fn may_take_long(p: &PhysicalPlan) -> bool {
         PhysicalPlan::Filter { input, .. }
         | PhysicalPlan::Project { input, .. }
         | PhysicalPlan::Limit { input, .. } => may_take_long(input),
+        PhysicalPlan::Append { inputs, .. } => inputs.iter().any(may_take_long),
         _ => true,
     }
 }

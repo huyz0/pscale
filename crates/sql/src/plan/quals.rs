@@ -216,6 +216,7 @@ pub(crate) fn order_quals(p: &mut P) {
         | P::HashAggregate { input, .. }
         | P::Sort { input, .. }
         | P::Limit { input, .. } => order_quals(input),
+        P::Append { inputs, .. } => inputs.iter_mut().for_each(order_quals),
         P::Insert { source, .. } | P::Update { source, .. } | P::Delete { source, .. } => {
             order_quals(source)
         }
@@ -412,6 +413,7 @@ mod tests {
             | P::Insert { source: input, .. }
             | P::Update { source: input, .. }
             | P::Delete { source: input, .. } => quals(input, out),
+            P::Append { inputs, .. } => inputs.iter().for_each(|i| quals(i, out)),
             _ => {}
         }
     }

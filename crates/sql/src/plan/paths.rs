@@ -15,7 +15,7 @@ use pscale_exec::types::{Field, TypeKind};
 use super::PlanSettings;
 use super::hashkeys::hashed;
 use super::keyed::keyed;
-use super::order::ordered;
+use super::order::{members_first, ordered};
 use super::scans::scan_path;
 
 /// The indexes of each table, the primary key's first, the plan scans, by table id.
@@ -110,6 +110,11 @@ pub(crate) fn choose(p: P, indexes: &Indexes, settings: &PlanSettings) -> P {
     if indexed && let Some(p) = ordered(&p, indexes) {
         return p;
     }
+    let p = if indexed {
+        members_first(p, indexes)
+    } else {
+        p
+    };
     let p = map_children(p, &mut |c| choose(c, indexes, settings));
     // An index path is the only alternative to a scan here, so only turning index scans off
     // while sequential scans stay on removes it; turning both off leaves the index path.
@@ -185,6 +190,10 @@ fn map_children(p: P, f: &mut impl FnMut(P) -> P) -> P {
             input: g(input),
             limit,
             offset,
+        },
+        P::Append { inputs, schema } => P::Append {
+            inputs: inputs.into_iter().map(f).collect(),
+            schema,
         },
         P::NestedLoopJoin {
             left,

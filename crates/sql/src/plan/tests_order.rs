@@ -254,3 +254,60 @@ fn a_volatile_call_keeps_the_rows_of_min_and_max() {
     let sql = "select max(id) from (select id, a as x from t) s";
     assert_eq!(way(sql).1, "t_pkey");
 }
+
+/// The indexes that the members of a sorted union are read by, `sort` for one that is read whole.
+fn members(sql: &str) -> Vec<String> {
+    let mut c = crate::MemCatalog::new();
+    c.apply_ddl(
+        "create table t (id int4 primary key, a int4, b int4); create index t_a on t (a); \
+         create table u (x int8 not null, y int4); create index u_x on u (x)",
+    )
+    .expect("ddl");
+    let b = crate::bind_sql(&c, &crate::Settings::default(), sql, &[]).expect("binds");
+    let plan = super::plan_with(&b, &PlanSettings::default()).expect("plans");
+    let mut p = &plan.root;
+    while !matches!(p, P::Append { .. }) {
+        p = p.children()[0];
+    }
+    let P::Append { inputs, .. } = p else {
+        unreachable!("found above")
+    };
+    let way = |mut p: &P| {
+        let limited = matches!(p, P::Limit { .. });
+        while !p.children().is_empty() {
+            assert!(!matches!(p, P::Sort { .. }), "{p:?}");
+            p = p.children()[0];
+        }
+        match p {
+            P::IndexScan { index, .. } if limited => index.name.clone(),
+            _ => "sort".to_owned(),
+        }
+    };
+    inputs.iter().map(way).collect()
+}
+
+#[test]
+fn the_first_rows_of_a_sorted_union_are_the_first_of_each_member() {
+    let one = |tail: &str| {
+        members(&format!(
+            "select id, a from t union all select a, b from t union all select b, id from t {tail}"
+        ))
+    };
+    assert_eq!(one("order by id limit 5"), ["t_pkey", "t_a", "sort"]);
+    assert_eq!(
+        one("order by id limit 5 offset 2"),
+        ["t_pkey", "t_a", "sort"]
+    );
+    // All rows are read, or nobody knows how many before it runs.
+    assert_eq!(one("order by id"), ["sort"; 3]);
+    assert_eq!(one("order by id offset 5"), ["sort"; 3]);
+    assert_eq!(one("order by id limit null offset 2"), ["sort"; 3]);
+    assert_eq!(one("order by id limit 5 offset $1"), ["sort"; 3]);
+    assert_eq!(one("limit 5"), ["sort"; 3]);
+    // A union without `ALL` groups them all.
+    let sql = "select id from t union select x from u order by 1 limit 2";
+    assert_eq!(members(sql), ["sort"; 2]);
+    // A member that is cast to the type of the others is read whole.
+    let sql = "select id from t union all select x from u order by 1 desc nulls last limit 2";
+    assert_eq!(members(sql), ["sort", "u_x"]);
+}

@@ -426,6 +426,13 @@ impl Eval<'_, '_> {
                 returning,
             } => self.delete(table, source, returning)?,
             P::Expand { .. } => self.expand(p)?,
+            P::Append { inputs, .. } => {
+                let mut out = Vec::new();
+                for i in inputs {
+                    out.extend(self.node(i)?);
+                }
+                out
+            }
             other => panic!("the reference evaluator on {other:?}"),
         })
     }

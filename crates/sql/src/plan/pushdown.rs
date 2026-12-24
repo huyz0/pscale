@@ -4,10 +4,13 @@
 //! strict on an outer join's nullable side (it cannot be true when that side's columns are all
 //! null) turns the join inner first; an inner join's conjuncts reading both sides join its
 //! condition; a conjunct over the keys of a grouping, a `HAVING` without aggregates, moves below it
-//! as in `subquery_planner`, so that no aggregate sees the rows of a group that is not asked for.
+//! as in `subquery_planner`, so that no aggregate sees the rows of a group that is not asked for; one
+//! over a subquery's columns moves into it, and into each member of a union or `INTERSECT`
+//! (`subquery_push_qual`).
 
 use super::subquery::holds_subquery;
 use crate::ir::{AggCall, BoolTest, ColId, Expr, JoinKind, Rel};
+use crate::types::SqlType;
 
 fn conjuncts(e: Expr, out: &mut Vec<Expr>) {
     match e {
@@ -151,8 +154,10 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
             aggs,
         } => {
             let (mut below, mut above) = (Vec::new(), Vec::new());
+            // `EXCEPT` compares what the condition may tell apart (`recurse_pushdown_safe`).
+            let whole = matches!(*input, Rel::Append { whole: true, .. });
             for p in preds {
-                match over_input(&p, &groups, &aggs) {
+                match over_input(&p, &groups, &aggs).filter(|_| !whole) {
                     Some(b) => {
                         below.push(b);
                         // Without `GROUP BY` there is a group even of no rows.
@@ -170,8 +175,92 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
             };
             filter(rel, above)
         }
+        // What a filter reads of a projection is computed below it instead.
+        Rel::Project { input, exprs } => {
+            let (below, above) = through(preds, |id| {
+                exprs.iter().find(|(c, _)| *c == id).map(|(_, e)| e.clone())
+            });
+            let rel = Rel::Project {
+                input: Box::new(push_filter(*input, below)),
+                exprs,
+            };
+            filter(rel, above)
+        }
+        Rel::Sort { input, keys } => {
+            let (below, above) = preds.into_iter().partition(|p| !p.is_volatile());
+            let rel = Rel::Sort {
+                input: Box::new(push_filter(*input, below)),
+                keys,
+            };
+            filter(rel, above)
+        }
+        Rel::Append {
+            inputs,
+            whole: false,
+            cols,
+        } => {
+            let (below, above): (Vec<Expr>, _) = preds
+                .into_iter()
+                .partition(|p| moves(p) && reads_only(p, &cols));
+            let each = |input: Rel| {
+                let own = input.output();
+                let column = |id| {
+                    let at = cols.iter().position(|(c, _)| *c == id)?;
+                    let (id, ty) = own[at];
+                    Some(Expr::Col { id, ty })
+                };
+                let (below, _) = through(below.clone(), column);
+                push_filter(input, below)
+            };
+            let rel = Rel::Append {
+                inputs: inputs.into_iter().map(each).collect(),
+                whole: false,
+                cols: cols.clone(),
+            };
+            filter(rel, above)
+        }
         other => filter(push(other), preds),
     }
+}
+
+/// Whether `e` has the same value wherever it is computed, and is not a subquery's.
+fn moves(e: &Expr) -> bool {
+    !e.is_volatile() && !holds_subquery(e)
+}
+
+/// Whether `e` reads columns, and none but `of`.
+fn reads_only(e: &Expr, of: &[(ColId, SqlType)]) -> bool {
+    let read = cols(e);
+    !read.is_empty() && read.iter().all(|c| of.iter().any(|(id, _)| id == c))
+}
+
+/// Those of `preds` that can be computed below a node, with what `column` says in place of each of
+/// its columns, and the others.
+fn through(preds: Vec<Expr>, column: impl Fn(ColId) -> Option<Expr>) -> (Vec<Expr>, Vec<Expr>) {
+    let (mut below, mut above) = (Vec::new(), Vec::new());
+    for p in preds {
+        let mut b = p.clone();
+        match !cols(&p).is_empty() && put(&mut b, &column) && moves(&b) {
+            true => below.push(b),
+            false => above.push(p),
+        }
+    }
+    (below, above)
+}
+
+/// Replaces each column of `e` by what `column` says; false if there is one it does not know.
+fn put(e: &mut Expr, column: &impl Fn(ColId) -> Option<Expr>) -> bool {
+    if let Expr::Col { id, .. } = e {
+        return match column(*id) {
+            Some(x) => {
+                *e = x;
+                true
+            }
+            None => false,
+        };
+    }
+    let mut all = e.children_mut().into_iter();
+    all.all(|c| put(c, column))
 }
 
 /// `pred`, which filters a grouping, over the grouping's input: with each key in place of its
@@ -179,21 +268,18 @@ fn push_filter(input: Rel, mut preds: Vec<Expr>) -> Rel {
 /// one evaluation for each row (a volatile function, a subquery that
 /// is not computed once before).
 fn over_input(pred: &Expr, groups: &[(ColId, Expr)], aggs: &[(ColId, AggCall)]) -> Option<Expr> {
-    fn put(e: &mut Expr, groups: &[(ColId, Expr)]) {
-        if let Expr::Col { id, .. } = e
-            && let Some((_, key)) = groups.iter().find(|(k, _)| k == id)
-        {
-            *e = key.clone();
-            return;
-        }
-        e.children_mut().into_iter().for_each(|c| put(c, groups));
-    }
     if cols(pred).iter().any(|c| aggs.iter().any(|(a, _)| a == c)) {
         return None;
     }
     let mut below = pred.clone();
-    put(&mut below, groups);
-    (!below.is_volatile() && !holds_subquery(&below)).then_some(below)
+    let key = |id| {
+        groups
+            .iter()
+            .find(|(k, _)| *k == id)
+            .map(|(_, e)| e.clone())
+    };
+    put(&mut below, &key);
+    moves(&below).then_some(below)
 }
 
 /// A join with `above` filtering its result, conjuncts moved down where they may go.

@@ -4023,3 +4023,195 @@ select a from (values (1), (2)) t (a) where a = any (array[a, (select y from (va
 select a from (values (1), (2)) t (a) where a <> all (array[a, (select 1 / y from (values (0)) u (y))])
 --# rows
 select x::int from (values (repeat(' ', 17) || '5'), ('-' || repeat('0', 17) || '7')) t (x)
+--# rows
+select a, c from t union all select x, y from u order by 1, 2
+--# rows
+select b from t union select z from u
+--# rows
+select b from t union all select z from u order by 1 nulls first
+--# rows
+select b from t intersect select z from u
+--# rows
+select b from t intersect all select z from u
+--# rows
+select z from u intersect all select b from t
+--# rows
+select b from t except select z from u
+--# rows
+select b from t except all select z from u
+--# rows
+select z from u except all select b from t
+--# rows
+select z from u except all select 30
+--# rows
+select z from u except select z from u
+--# rows
+select z from u except all select z from u
+--# rows
+select z from u intersect all select z from u
+--# rows
+select null union select null
+--# rows
+select null::int intersect select null
+--# rows
+select null::int except select null
+--# rows
+select null::int except all select null
+--# rows
+select x, z from u union select x, z from u
+--# rows
+select x, z from u union all select x, z from u union select x, null from u
+--# rows
+select x, z from u union select x, z from u union all select 6, 30
+--# rows
+select x, z from u intersect select 6, 30 union all select 6, 30
+--# rows
+select x, y, z from u except select 6, 'six', 30
+--# rows
+select a from t except select x from u except select 10
+--# rows
+select a from t except (select x from u except select 10)
+--# rows
+select 1 union select 1.0 union select 1.00
+--# rows
+select 1.0 union all select 1 union all select 2.50
+--# rows
+select e from t union select a from t
+--# rows
+select 'NaN'::float8 union select 'NaN' union select '-0' union select 0
+--# rows
+select 'a'::char(3) union select 'a  '::char(3) union select 'b'
+--# rows
+select 'a'::char(3) union select 'a'::text
+--# rows
+select g from t union select '2024-03-09'
+--# rows ordered
+select a from t union all select x from u order by a desc nulls last limit 5
+--# rows ordered
+select a from t union all select x from u order by a offset 3 limit 5
+--# rows ordered
+(select a from t order by a desc limit 2) union all (select x from u where x is not null order by x limit 2) order by 1
+--# rows ordered
+select a from t union all select 100 limit 2
+--# rows
+select count(*) from (select a, c from t union all select x, y from u) s
+--# rows
+select count(*), max(a) from (select a, c from t union all select x, y from u) s where a > 2
+--# rows
+select a, sum(n) from (select a, 1 n from t union all select x, 10 from u) s group by a having sum(n) > 1
+--# rows
+select * from (select a, c from t union all select x, y from u) s where a = 2
+--# rows
+select * from (select a, c from t union select x, y from u) s where a = 2
+--# rows
+select * from (select a from t except select x from u) s where a > 4
+--# rows
+select * from (select a from t intersect all select x from u) s where a > 4
+--# rows
+select * from (select a from t union all select x from u) s where a is null
+--# rows
+select * from (select a, random() < 2 r from t union all select x, true from u) s where r and a < 3
+--# rows
+select * from (select a + 1 p, c from t union all select x * 2, y from u) s where p % 2 = 0 and c <> 'six'
+--# rows
+select * from (select a, 'l' side from t union all select x, 'r' from u) s where side = 'r'
+--# rows
+select s.a, t.b from (select a from t union select x from u) s join t on t.a = s.a where s.a < 4
+--# rows
+select s.a, t.b from t left join (select x a from u union all select 5) s on t.a = s.a where t.a < 8
+--# rows
+select a from t where a in (select x from u union select 9)
+--# rows
+select a from t where a not in (select x from u where x is not null union all select 9)
+--# rows
+select a from t where a not in (select x from u union all select 9)
+--# rows
+select a, (select max(x) from (select x from u union all select 77) m) from t where a < 3
+--# rows
+select exists (select 1 from t where a = 99 union select x from u where x = 99)
+--# rows
+select exists (select 1 from t where a = 99 union all select x from u where x = 11)
+--# rows
+select array(select x from u where x < 3 union all select 9)
+--# rows
+select a from t union all select 1 / (a - a) from t where a > 100
+--# rows
+select sum(a) from t union select sum(x) from u union select null
+--# rows
+select count(*) from t union all select count(*) from u
+--# rows
+select x from generate_series(1, 1200) x except select x from generate_series(3, 1200) x
+--# rows
+select count(*) from (select x % 7 from generate_series(1, 1200) x intersect all select x % 5 from generate_series(1, 700) x) s
+--# rows
+select count(*) from (select x from generate_series(1, 700) x union select x from generate_series(500, 1200) x) s
+--# rows
+select generate_series(1, 3) union all select generate_series(2, 4)
+--# rows
+select a, generate_series(1, 2) from t where a < 3 union select 1, 1
+--# rows
+select from t union select from u
+--# rows
+select from t union all select from u
+--# rows
+select from t intersect select from u
+--# rows
+select from t except select from u
+--# rows
+select from t except select from u where x = 99
+--# rows
+select from t intersect all select from u
+--# rows
+select from t except all select from u
+--# rows
+select from t where a = 99 union select from u where x = 99
+--# rows
+select from t where a = 99 intersect select from u
+--# rows
+values (1, 'a'), (2, 'b') union values (2, 'b'), (3, null)
+--# rows
+values (1), (2), (2) except all values (2)
+--# rows
+select b[1], a from r union select 'z', '{9}'
+--# rows
+select f, count(*) from t group by f union all select null, count(*) from u
+--# rows
+select distinct z from u union all select distinct z from u
+--# rows
+select 1 union all select 1 / 0 limit 1
+--# rows
+select 1 union all select 1 / 0
+--# rows
+select iv from m union select '1 mon'
+--# rows
+select ht from m union all select null
+--# rows
+select k from s union all select a from t
+--# rows
+select v from s union select c from t
+--# rows
+select b, count(*) c from (select b from t where a < 5 union all select z from u) s group by b
+--# rows
+select (select a from t where a = 3 union select 3)
+--# rows
+select (select a from t union select 3)
+--# rows
+select x from u where exists (select 1 from t where t.a = u.x union select 1 where false)
+--# rows
+insert into u (x, y) select a, c from t where a < 3 union all select 50, 'new' returning x, y
+--# rows
+delete from t where a in (select x from u union select 9) returning a
+--# rows
+update t set b = 0 where a in (select x from u intersect select 6) returning a, b
+--# rows
+select a from t union select x from u offset -1
+--# rows
+select * from (select 1 union select 2)
+--# rows
+select * from (select 1.0 a except select 1.00) s where a::text = '1.0'
+--# rows
+select * from (select 1.0 a except all select 1.00) s where a::text = '1.0'
+--# rows
+select * from (select 0::float8 a except select '-0'::float8) s where a::text = '0'
+--# rows
+select * from (select 1.0 a intersect select 1.0) s where a::text = '1.0'

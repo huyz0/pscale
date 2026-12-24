@@ -242,6 +242,14 @@ fn col_non_null(id: ColId, r: &Rel) -> bool {
                 || aggs.iter().any(|(c, a)| *c == id && a.name == "count")
         }
         Rel::Expand { input, .. } => has(input) && col_non_null(id, input),
+        // Its columns are the inputs' by place.
+        Rel::Append { inputs, cols, .. } => {
+            let at = cols.iter().position(|(c, _)| *c == id);
+            at.is_some_and(|at| {
+                let mut each = inputs.iter();
+                each.all(|i| col_non_null(i.output()[at].0, i))
+            })
+        }
         Rel::Values { .. } => false,
     }
 }

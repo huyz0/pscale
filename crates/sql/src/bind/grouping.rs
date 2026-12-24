@@ -311,63 +311,6 @@ fn remap_outer(e: &mut Expr, groups: &[(ColId, Expr)]) {
 }
 
 fn remap_rel(r: &mut Rel, groups: &[(ColId, Expr)]) {
-    match r {
-        Rel::Scan { .. } => {}
-        Rel::Values { rows, .. } => rows
-            .iter_mut()
-            .flatten()
-            .for_each(|e| remap_outer(e, groups)),
-        Rel::Filter { input, pred } => {
-            remap_outer(pred, groups);
-            remap_rel(input, groups);
-        }
-        Rel::Project { input, exprs } => {
-            exprs.iter_mut().for_each(|(_, e)| remap_outer(e, groups));
-            remap_rel(input, groups);
-        }
-        Rel::Expand {
-            input, sets, on, ..
-        } => {
-            let args = sets.iter_mut().flat_map(|s| &mut s.args);
-            args.chain(on).for_each(|e| remap_outer(e, groups));
-            remap_rel(input, groups);
-        }
-        Rel::Join {
-            left, right, on, ..
-        } => {
-            if let Some(o) = on {
-                remap_outer(o, groups);
-            }
-            remap_rel(left, groups);
-            remap_rel(right, groups);
-        }
-        Rel::Aggregate {
-            input,
-            groups: g,
-            aggs,
-        } => {
-            g.iter_mut().for_each(|(_, e)| remap_outer(e, groups));
-            for (_, a) in aggs.iter_mut() {
-                a.exprs_mut().for_each(|x| remap_outer(x, groups));
-                a.direct.iter_mut().for_each(|x| remap_outer(x, groups));
-            }
-            remap_rel(input, groups);
-        }
-        Rel::Sort { input, keys } => {
-            keys.iter_mut()
-                .for_each(|k| remap_outer(&mut k.expr, groups));
-            remap_rel(input, groups);
-        }
-        Rel::Limit {
-            input,
-            limit,
-            offset,
-        } => {
-            limit
-                .iter_mut()
-                .chain(offset.iter_mut())
-                .for_each(|e| remap_outer(e, groups));
-            remap_rel(input, groups);
-        }
-    }
+    r.each_expr_mut(|e| remap_outer(e, groups));
+    r.inputs_mut().for_each(|i| remap_rel(i, groups));
 }

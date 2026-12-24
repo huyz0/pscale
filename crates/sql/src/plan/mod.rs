@@ -295,14 +295,17 @@ pub(crate) fn plan_statement(
         },
     );
     stmt = rewrite(stmt, by)?;
+    for r in &mut inits {
+        let taken = std::mem::replace(r, crate::bind::one_row());
+        *r = prepare(taken, by)?;
+    }
     let mut b = build::Builder {
-        needed: prune::needed(&stmt, &inits),
+        needed: prune::needed(&mut stmt, &mut inits),
         beside_sets: beside_sets(&stmt, &inits),
         ..build::Builder::default()
     };
     for r in &inits {
-        let r = prepare(r.clone(), by)?;
-        let built = b.rel(&r)?;
+        let built = b.rel(r)?;
         let first = r.output().first().map(|(id, _)| *id);
         let plan = reorder(built, &first.into_iter().collect::<Vec<_>>())?;
         b.init

@@ -127,6 +127,54 @@ pub(super) fn ordered(p: &P, indexes: &Indexes) -> Option<P> {
     }
 }
 
+/// `p`, the first rows of a sorted `UNION ALL`, with only the first rows of each member that an
+/// index gives in that order (`generate_orderedappend_paths`).
+pub(super) fn members_first(mut p: P, indexes: &Indexes) -> P {
+    let P::Limit {
+        input,
+        limit: Some(limit),
+        offset,
+    } = &mut p
+    else {
+        return p;
+    };
+    let P::Sort { input, keys } = &mut **input else {
+        return p;
+    };
+    let (P::Append { inputs, .. }, Some(rows)) = (&mut **input, first_rows(limit, offset)) else {
+        return p;
+    };
+    let few = is_few(Some(&rows), None);
+    for i in inputs {
+        if let Some(first) = in_order(i, keys, few, indexes) {
+            *i = P::Limit {
+                input: Box::new(first),
+                limit: Some(rows.clone()),
+                offset: None,
+            };
+        }
+    }
+    p
+}
+
+/// How many rows are read to skip `offset` and give `limit`, where that is known.
+fn first_rows(limit: &X, offset: &Option<X>) -> Option<X> {
+    let count = |e: &X| match e {
+        X::Literal {
+            value: Datum::Int8(n @ 0..),
+            ..
+        } => Some(*n),
+        _ => None,
+    };
+    match offset {
+        None => (!limit.is_volatile()).then(|| limit.clone()),
+        Some(o) => {
+            let rows = count(limit)?.checked_add(count(o)?)?;
+            Some(X::lit(Datum::Int8(rows)))
+        }
+    }
+}
+
 /// Whether a limit leaves a few rows, as far as is known.
 fn is_few(limit: Option<&X>, offset: Option<&X>) -> bool {
     let count = |e: Option<&X>, none: i64| match e {

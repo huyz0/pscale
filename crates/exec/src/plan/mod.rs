@@ -263,6 +263,13 @@ pub enum PhysicalPlan {
         /// With `outer`, the join's condition, over the output's columns.
         on: Option<Expr>,
     },
+    /// The rows of each input after those of the one before (`UNION ALL`).
+    Append {
+        /// The inputs, whose columns have the types of `schema`.
+        inputs: Vec<PhysicalPlan>,
+        /// The output columns.
+        schema: Schema,
+    },
     /// Groups and aggregates: output is the group columns then the
     /// aggregates. No group keys is a plain aggregate: one row, even over
     /// no input. No aggregates is `DISTINCT`.
