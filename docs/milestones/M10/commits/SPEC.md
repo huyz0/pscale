@@ -93,8 +93,9 @@ A pack is deleted once, with the SSTs. LIST is never used.
   indexes are the remedy, once zone replicas exist.
 - *A rebuild reads the whole table* where a fold's file would do. How often seals fail decides (OQ-78).
 - *A build of more than about 8 GB of rows in one bucket fails:* an index has at most 64 segments, and each turn writes one of at most 256 MiB of rows, or what a quarter of the
-  database's memory for indexes holds (`memory` less the pages: some 120 to 200 MiB as it is set by default). Merging a build's segments
-  as it goes lifts that (M10.19).
+  database's memory for indexes holds (`memory` less the pages: some 120 to 200 MiB as it is set by default). A bucket is meant to split at
+  256 MiB (OQ-11), a thirtieth of that; one that has not cannot be indexed, and is scanned. Merging a build's segments as it goes would not
+  lift it: a merge holds about 7 times its bytes, so by default it makes segments of some 100 MiB, no larger than what a turn writes.
 - *Commits that wait for an open index are outside its database's memory budget,* up to 64 MiB each (a setting). They are applied each second, so little waits unless applying is slow.
 - *A fold opens a closed index* to seal what was committed to it, and closes it after: a bucket with many small indexes that nobody searches pays for that in reads from NVMe.
 - *A long merge or turn of a build holds up the bucket's folds,* as a compaction does. Both are bounded by bytes.
@@ -108,4 +109,3 @@ A pack is deleted once, with the SSTs. LIST is never used.
 - M10.16: the service: open, apply, seal, search, close, create, build, merge, rebuild, drop (AC-55, AC-56).
 - M10.17: the oracle over the store and the planted faults (AC-57, AC-58).
 - M10.18: measurements, mutation testing, `VERIFIED.md` (AC-61 to AC-63).
-- M10.19: merges among the segments of a build that goes on, so that a build has no largest size.
