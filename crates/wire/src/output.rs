@@ -48,8 +48,15 @@ impl<'o> Output<'o> {
     /// `Describe`, and Postgres sends none.
     pub fn fields(&mut self, fields: &[Field]) {
         if self.simple {
-            self.out.row_description(fields, &[]);
+            let binary = self.formats == [Format::Binary];
+            let formats: &[i16] = if binary { &[1] } else { &[] };
+            self.out.row_description(fields, formats);
         }
+    }
+
+    /// The rows of a simple query go in binary, as those of a `BINARY` cursor do.
+    pub fn binary(&mut self) {
+        self.formats = &[Format::Binary];
     }
 
     /// One `DataRow` per row of `batch`.

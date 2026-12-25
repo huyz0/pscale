@@ -7,12 +7,17 @@ use std::sync::Arc;
 use pscale_exec::expr::Expr as X;
 use pscale_exec::ops::Ready;
 use pscale_exec::plan::{KeyPart, PhysicalPlan as P, Query, TableRef, range_tests};
+use pscale_exec::scalar::eval::Env;
+use pscale_exec::types::Datum;
 
 use super::PlanSettings;
 use crate::bind::Settings;
 use crate::bind::copy::{CopyFrom, copy_from};
+use crate::bind::execute::{Given, values_of};
 use crate::catalog::Catalog;
 use crate::error::{SqlError, SqlResult};
+use crate::types::SqlType;
+use crate::utility::Given as Written;
 
 /// The table id a [`Write::recheck`] query reads the one changed row under.
 pub const CHANGED_ROW: u64 = u64::MAX;
@@ -87,6 +92,33 @@ pub fn plan_copy(
         }),
         Program::Read(_) => Err(SqlError::internal("a COPY that writes nothing")),
     }
+}
+
+/// The values that an `EXECUTE` gives.
+#[derive(Debug)]
+pub enum Values {
+    /// They are literals: here they are.
+    Row(Vec<Datum>),
+    /// The query of one row that they are, and its parameters.
+    Query(Arc<Ready>, Vec<Datum>),
+}
+
+/// Plans `values`, which an `EXECUTE` gives to parameters of `types`; literals are read under `env`.
+pub fn plan_values(
+    catalog: &dyn Catalog,
+    settings: &Settings,
+    plan_settings: &PlanSettings,
+    values: &Written,
+    types: &[SqlType],
+    env: &Env<'_>,
+) -> SqlResult<Values> {
+    Ok(match values_of(catalog, settings, values, types, env)? {
+        Given::Row(row) => Values::Row(row),
+        Given::Query(bound, params) => {
+            let plan = super::plan_generic(*bound, plan_settings)?;
+            Values::Query(plan.query, params)
+        }
+    })
 }
 
 impl Program {

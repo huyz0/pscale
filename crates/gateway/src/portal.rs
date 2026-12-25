@@ -8,7 +8,7 @@ use pscale_exec::memory::Reservation;
 use pscale_exec::types::Datum;
 use pscale_sql::SqlError;
 use pscale_sql::cache::Prepared;
-use pscale_sql::utility::Utility;
+use pscale_sql::utility::{Declare, Utility};
 use pscale_wire::Format;
 
 use crate::answer::Rows;
@@ -35,6 +35,19 @@ pub(crate) enum Kind {
     Empty(#[expect(dead_code, reason = "held")] Reservation),
     Command(Utility, #[expect(dead_code, reason = "held")] Reservation),
     Planned(Mutex<Plan>),
+    /// A cursor's declaration, and its query, prepared: only so may that have parameters.
+    Declared(Box<Declare>, Statement),
+}
+
+impl Kind {
+    /// The plan of what it runs, whose parameters are its own.
+    pub(crate) fn plan(&self) -> Option<&Mutex<Plan>> {
+        match self {
+            Kind::Planned(plan) => Some(plan),
+            Kind::Declared(_, query) => query.kind().plan(),
+            _ => None,
+        }
+    }
 }
 
 /// A planned statement with its part of the session's memory, which a running portal keeps for as

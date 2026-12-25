@@ -16,9 +16,9 @@ backslash commands, `pg_dump`, psycopg, asyncpg, SQLAlchemy, Django, Rails, Knex
 - **System views are SQL text** over those tables, bound as a subquery in `FROM` through `Catalog::view`. `information_schema` is made of them.
 - **Types:** `regclass`, `regtype`, `regproc` and the other names of objects, `oidvector`, `int2vector`, `xid`, `pg_node_tree`, `aclitem`; and the functions that tools call (`format_type`, `pg_get_indexdef`, `pg_table_is_visible`, ...).
 - **`COPY`** from and to the client, in text, CSV and binary, streamed; rows go in through the path of `INSERT`.
-- **Cursors:** `DECLARE`, `FETCH`, `MOVE`, `CLOSE`, `WITH HOLD`; also `PREPARE`, `EXECUTE` and `DEALLOCATE` in SQL, which tools use beside them.
+- **Cursors:** `DECLARE`, `FETCH`, `MOVE`, `CLOSE`, `SCROLL`, `WITH HOLD`; also `PREPARE`, `EXECUTE` and `DEALLOCATE` in SQL, which tools use beside them.
 - **`EXPLAIN`** of the plan that runs, in text and JSON with Postgres's keys, `ANALYZE` with times and rows.
-- Not here: files and programs in `COPY` (they need a server's file system: refused as for a user without the privilege), `SCROLL` cursors that run backwards (v1.x), statistics views (FR-O2), large objects, writes to system tables.
+- Not here: files and programs in `COPY` (they need a server's file system: refused as for a user without the privilege), statistics views (FR-O2), large objects, writes to system tables.
   Queries of tools that need SQL still missing wait for the parts that add it.
 
 ## Acceptance criteria
@@ -59,6 +59,7 @@ A catalog read asks the object store for nothing beyond the database's own catal
 | psql's `\d t`, all its queries | a script of M3.147 | ≤ 1.0 of its time |
 | drivers' and ORMs' introspection | the same | ≤ 1.0, and ≤ 1 ms each when warm (OQ-5) |
 | `COPY FROM`, 10⁶ rows of 5 columns | the same | ≤ 1.0 of its CPU, goal 0.5 |
+| cursors, `PREPARE`, `EXECUTE` | `scripts/cursors-vs-pg.sh` | ≤ 1.0 of its CPU |
 | `COPY TO`, the same rows | the same | ≤ 1.0 of its CPU, goal 0.5 |
 | `select_pk`, `insert_one` of the server part | `crates/gateway/benches/session.rs` | as before |
 

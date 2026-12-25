@@ -5,12 +5,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use pscale_sql::cache::{PlanCache, Prepared};
 use pscale_sql::parse::parse;
 use pscale_sql::types::SqlType;
-use pscale_sql::utility::utility;
+use pscale_sql::utility::{Given, Utility, utility};
 use pscale_sql::{Catalog, SqlError, SqlState};
 use pscale_wire::StatementDesc;
 
 use super::Session;
-use crate::command;
 use crate::error::Result;
 use crate::guc::follow;
 use crate::planning::planning;
@@ -18,7 +17,7 @@ use crate::portal::{Kind, Plan, Statement};
 use crate::rows::fields;
 
 impl Session {
-    pub(super) async fn prepare(
+    pub(crate) async fn prepare(
         &mut self,
         sql: &str,
         types: &[u32],
@@ -40,18 +39,46 @@ impl Session {
                 return Err(SqlError::new(SqlState::SYNTAX_ERROR, e).into());
             }
         };
-        if let Some(u) = utility(raw, sql)? {
-            if !u.ends_failed_block() {
-                self.block.check_failed()?;
+        let command = utility(raw, sql);
+        if !matches!(&command, Ok(Some(u)) if u.ends_failed_block()) {
+            self.block.check_failed()?;
+        }
+        if let Some(u) = command? {
+            if let Utility::Declare(d) = u {
+                let query = match self.prepare_again(&d.query.text, &types).await? {
+                    Some(st) => st,
+                    None => {
+                        let made = self.plan_query(&d.query.text, &types).await;
+                        made.map_err(|e| e.moved(d.query.before))?
+                    }
+                };
+                let (query, desc) = query;
+                let desc = StatementDesc {
+                    params: desc.params,
+                    fields: None,
+                };
+                return Ok((Statement::new(Kind::Declared(d, query)), desc));
             }
             let desc = StatementDesc {
                 params: types.iter().map(|t| t.oid).collect(),
-                fields: command::fields(&u),
+                fields: self.fields(&u),
             };
-            let held = self.hold(512 + 4 * sql.len())?;
+            let values = match &u {
+                Utility::Execute(e) => e.values.as_ref().map_or(0, Given::len),
+                _ => 0,
+            };
+            let held = self.hold(512 + 4 * sql.len() + 512 * values)?;
             return Ok((Statement::new(Kind::Command(u, held)), desc));
         }
-        self.block.check_failed()?;
+        self.plan_query(sql, &types).await
+    }
+
+    /// Plans `sql`, one statement, and keeps the plan for other sessions.
+    async fn plan_query(
+        &mut self,
+        sql: &str,
+        types: &[SqlType],
+    ) -> Result<(Statement, StatementDesc)> {
         self.enter()?;
         let seen = self.see().await?;
         let version = seen.catalog.version();
@@ -59,7 +86,7 @@ impl Session {
         if shared && version != self.key.catalog_version {
             // This session's first statement, or the first after a change of the catalog.
             self.key.catalog_version = version;
-            let found = self.plans().prepared(&self.key, sql, &types);
+            let found = self.plans().prepared(&self.key, sql, types);
             if let Some(found) = found {
                 let p = found.prepare(&self.env())?;
                 return self.planned(p);
@@ -68,7 +95,7 @@ impl Session {
         let d = self.gucs.get();
         let env = self.env();
         let p = planning(sql, || {
-            Prepared::new(&self.sized(&seen), &d.bind, &d.plan, sql, &types, &env)
+            Prepared::new(&self.sized(&seen), &d.bind, &d.plan, sql, types, &env)
         })?;
         if shared {
             follow(&mut self.key, d);

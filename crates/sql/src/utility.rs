@@ -5,6 +5,7 @@
 //! column named twice) is refused here with Postgres's error.
 
 mod copy;
+mod cursor;
 mod default;
 mod define;
 mod index;
@@ -20,6 +21,7 @@ use pscale_exec::scalar::{Style, interval, interval_in, ops::to_text};
 use pscale_exec::types::Datum;
 
 pub use copy::{Columns, Copied, Copy, CopyFormat, CopyOptions, Header, Part};
+pub use cursor::{Declare, Execute, Fetch, Given, Prepare, Towards};
 pub use define::{
     CreateTable, KeyDef, NameCheck, NewCheck, NewSequence, NewTable, TableName, is_system_column,
     on_system_column,
@@ -141,6 +143,18 @@ pub enum Utility {
     DropSequence(Drop),
     /// `COPY`.
     Copy(Box<Copy>),
+    /// `DECLARE`.
+    Declare(Box<Declare>),
+    /// `FETCH` or `MOVE`.
+    Fetch(Fetch),
+    /// `CLOSE` of a cursor, or of all.
+    Close(Option<String>),
+    /// `PREPARE`.
+    Prepare(Box<Prepare>),
+    /// `EXECUTE`.
+    Execute(Box<Execute>),
+    /// `DEALLOCATE` of one statement.
+    Deallocate(String),
     /// `CREATE EXTENSION vector`, which every database has already.
     CreateExtension,
     /// `CREATE DATABASE name [WITH anchor = group, spread = true]`.
@@ -180,6 +194,15 @@ impl Utility {
             Utility::AlterSequence(_) => "ALTER SEQUENCE",
             Utility::DropSequence(_) => "DROP SEQUENCE",
             Utility::Copy(_) => "COPY",
+            Utility::Declare(_) => "DECLARE CURSOR",
+            Utility::Fetch(f) if f.moves => "MOVE",
+            Utility::Fetch(_) => "FETCH",
+            Utility::Close(Some(_)) => "CLOSE CURSOR",
+            Utility::Close(None) => "CLOSE CURSOR ALL",
+            Utility::Prepare(_) => "PREPARE",
+            // It answers as what it runs.
+            Utility::Execute(_) => "EXECUTE",
+            Utility::Deallocate(_) => "DEALLOCATE",
             Utility::CreateExtension => "CREATE EXTENSION",
             Utility::CreateDatabase { .. } => "CREATE DATABASE",
         }
@@ -222,6 +245,20 @@ pub fn utility(raw: &RawStmt, sql: &str) -> SqlResult<Option<Utility>> {
             _ => Utility::DiscardAll,
         },
         N::DeallocateStmt(d) if d.isall => Utility::DeallocateAll,
+        N::DeallocateStmt(d) => Utility::Deallocate(d.name.clone()),
+        N::DeclareCursorStmt(d) => {
+            Utility::Declare(Box::new(cursor::declare(sql, text_of(sql, raw), d)?))
+        }
+        N::FetchStmt(f) => Utility::Fetch(cursor::fetch(f)?),
+        N::ClosePortalStmt(c) => {
+            Utility::Close((!c.portalname.is_empty()).then(|| c.portalname.clone()))
+        }
+        N::PrepareStmt(p) => {
+            Utility::Prepare(Box::new(cursor::prepare(sql, text_of(sql, raw), p)?))
+        }
+        N::ExecuteStmt(e) => {
+            Utility::Execute(Box::new(cursor::execute(sql, text_of(sql, raw), e)?))
+        }
         N::CreateStmt(c) => Utility::CreateTable(Box::new(define::create_table(c, sql)?)),
         N::IndexStmt(i) => Utility::CreateIndex(Box::new(index::create_index(sql, i)?)),
         N::DropStmt(d) => index::drop(d)?,

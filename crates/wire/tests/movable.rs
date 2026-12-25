@@ -7,9 +7,9 @@ use pscale_wire::scram::Verifier;
 use pscale_wire::startup::Startup;
 use pscale_wire::testkit::{CountingRandom, message, messages, now};
 use pscale_wire::{
-    Batch, Block, CancelFlag, Column, Config, Connection, Field, Flow, Format, Out, Output, Params,
-    PgError, Portable, Progress, Resume, Service, Session, StatementDesc, Transport, TxStatus,
-    Values,
+    Batch, Block, CancelFlag, Change, Column, Config, Connection, Field, Flow, Format, Out, Output,
+    Params, PgError, Portable, Progress, Resume, Service, Session, StatementDesc, Transport,
+    TxStatus, Values,
 };
 
 /// What the world is for the sessions of [`Db`].
@@ -148,8 +148,8 @@ impl Session for Work {
         Ok(Progress::Done)
     }
 
-    fn dropped_statements(&mut self) -> bool {
-        std::mem::take(&mut self.2)
+    fn changed_statement(&mut self) -> Option<Change<Self::Statement>> {
+        std::mem::take(&mut self.2).then_some(Change::DroppedAll)
     }
 
     async fn sync(&mut self) -> Result<(), PgError> {

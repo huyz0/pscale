@@ -24,6 +24,8 @@ pub(crate) enum Clause {
     Default,
     /// A `CHECK` constraint.
     Check,
+    /// A value given to a prepared statement.
+    Execute,
     Other,
 }
 
@@ -53,6 +55,7 @@ impl Clause {
             Clause::Filter => "aggregate functions are not allowed in FILTER",
             Clause::Default => "aggregate functions are not allowed in DEFAULT expressions",
             Clause::Check => "aggregate functions are not allowed in check constraints",
+            Clause::Execute => "aggregate functions are not allowed in EXECUTE parameters",
             Clause::Select | Clause::Having | Clause::OrderBy | Clause::Other => return None,
         })
     }
@@ -75,6 +78,7 @@ impl Clause {
             Clause::Filter => "window functions are not allowed in FILTER",
             Clause::Default => "window functions are not allowed in DEFAULT expressions",
             Clause::Check => "window functions are not allowed in check constraints",
+            Clause::Execute => "window functions are not allowed in EXECUTE parameters",
             Clause::Select | Clause::OrderBy | Clause::Other => return None,
         })
     }
@@ -94,6 +98,7 @@ impl Clause {
             Clause::Filter => "FILTER",
             Clause::Default => "DEFAULT expressions",
             Clause::Check => "check constraints",
+            Clause::Execute => "EXECUTE parameters",
             Clause::Select
             | Clause::GroupBy
             | Clause::OrderBy

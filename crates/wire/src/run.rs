@@ -25,8 +25,9 @@ impl<S: Service> Connection<S> {
         loop {
             let mut output = Output::simple(out);
             let progress = session.next(&mut portal, u64::MAX, &mut output).await;
-            prepared.follow(session, movable.then_some(&mut out.state));
+            let followed = prepared.follow(session, movable.then_some(&mut out.state));
             let progress = progress?;
+            followed?;
             if out.is_full() {
                 io.send(out).await?;
                 out.clear();
@@ -93,7 +94,8 @@ impl<S: Service> Connection<S> {
                 Err(e) => break Err(e),
             }
         };
-        prepared.follow(session, movable.then_some(&mut out.state));
+        let followed = prepared.follow(session, movable.then_some(&mut out.state));
+        let result = result.and(followed);
         if result.is_err() {
             self.drop_portal(name);
         }

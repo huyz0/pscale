@@ -1,0 +1,443 @@
+> create table t (id int primary key, a text, d date)
+done CREATE TABLE
+ready I
+> prepare i as insert into t values ($1, $2, $3)
+done PREPARE
+ready I
+> execute i (1, 'x', '2020-01-01')
+done INSERT 0 1
+ready I
+> execute i (1+1, upper('y'), now()::date - now()::date + date '2021-02-03')
+done INSERT 0 1
+ready I
+> execute i ('3', null, null)
+done INSERT 0 1
+ready I
+> execute i (4)
+error | S ERROR | C 42601 | M wrong number of parameters for prepared statement "i" | D Expected 3 parameters but got 1.
+ready I
+> execute i (1, 'x', '2020-01-01')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> execute i ('q', 'x', '2020-01-01')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "q" | P 12
+ready I
+> execute i (true, 'x', '2020-01-01')
+error | S ERROR | C 42804 | M parameter $1 of type boolean cannot be coerced to the expected type integer | H You will need to rewrite or cast the expression. | P 12
+ready I
+> execute i (4.6, 5, '2020-01-01')
+done INSERT 0 1
+ready I
+> execute i (nope, 'x', '2020-01-01')
+error | S ERROR | C 42703 | M column "nope" does not exist | P 12
+ready I
+> prepare s (int) as select * from t where id >= $1 order by id
+done PREPARE
+ready I
+> execute s (2)
+columns id:23:4:-1:0 a:25:-1:-1:0 d:1082:4:-1:0
+row 2 | Y | 2021-02-03
+row 3 | null | null
+row 5 | 5 | 2020-01-01
+done SELECT 3
+ready I
+> execute s (2::bigint)
+columns id:23:4:-1:0 a:25:-1:-1:0 d:1082:4:-1:0
+row 2 | Y | 2021-02-03
+row 3 | null | null
+row 5 | 5 | 2020-01-01
+done SELECT 3
+ready I
+> execute s
+error | S ERROR | C 42601 | M wrong number of parameters for prepared statement "s" | D Expected 1 parameters but got 0.
+ready I
+> prepare s as select 1
+error | S ERROR | C 42P05 | M prepared statement "s" already exists
+ready I
+> prepare n as select 1 as one, 'x'
+done PREPARE
+ready I
+> execute n
+columns one:23:4:-1:0 ?column?:25:-1:-1:0
+row 1 | x
+done SELECT 1
+ready I
+> execute n (1)
+columns one:23:4:-1:0 ?column?:25:-1:-1:0
+row 1 | x
+done SELECT 1
+ready I
+> deallocate n
+done DEALLOCATE
+ready I
+> execute n
+error | S ERROR | C 26000 | M prepared statement "n" does not exist
+ready I
+> deallocate n
+error | S ERROR | C 26000 | M prepared statement "n" does not exist
+ready I
+> deallocate prepare s
+done DEALLOCATE
+ready I
+> deallocate all
+done DEALLOCATE ALL
+ready I
+> execute i (1,2,3)
+error | S ERROR | C 26000 | M prepared statement "i" does not exist
+ready I
+> prepare w (nosuch) as select $1
+error | S ERROR | C 42704 | M type "nosuch" does not exist | P 12
+ready I
+> prepare w as select $1
+done PREPARE
+ready I
+> execute w ('a')
+columns ?column?:25:-1:-1:0
+row a
+done SELECT 1
+ready I
+> prepare w2 as select nope
+error | S ERROR | C 42703 | M column "nope" does not exist | P 22
+ready I
+> prepare w3 as select $1 + 1, $2::text || 'a'
+done PREPARE
+ready I
+> execute w3 (2, 3)
+columns ?column?:23:4:-1:0 ?column?:25:-1:-1:0
+row 3 | 3a
+done SELECT 1
+ready I
+> execute w3 (2, 'x')
+columns ?column?:23:4:-1:0 ?column?:25:-1:-1:0
+row 3 | xa
+done SELECT 1
+ready I
+> prepare u as update t set a = $1 where id = $2 returning *
+done PREPARE
+ready I
+> execute u ('new', 2)
+columns id:23:4:-1:0 a:25:-1:-1:0 d:1082:4:-1:0
+row 2 | new | 2021-02-03
+done UPDATE 1
+ready I
+> execute u ('new', 200)
+columns id:23:4:-1:0 a:25:-1:-1:0 d:1082:4:-1:0
+done UPDATE 0
+ready I
+> prepare dd as delete from t where id = $1
+done PREPARE
+ready I
+> execute dd (3)
+done DELETE 1
+ready I
+> begin
+done BEGIN
+ready T
+> execute nope
+error | S ERROR | C 26000 | M prepared statement "nope" does not exist
+ready E
+> execute u('b',1)
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> execute u ((select 1), 2)
+error | S ERROR | C 0A000 | M cannot use subquery in EXECUTE parameter | P 12
+ready I
+> execute u (count(*), 2)
+error | S ERROR | C 42803 | M aggregate functions are not allowed in EXECUTE parameters | P 12
+ready I
+> execute u ($1, 2)
+error | S ERROR | C 42P02 | M there is no parameter $1 | P 12
+ready I
+> prepare v as values (1,2),(3,4)
+done PREPARE
+ready I
+> execute v
+columns column1:23:4:-1:0 column2:23:4:-1:0
+row 1 | 2
+row 3 | 4
+done SELECT 2
+ready I
+> drop table t
+done DROP TABLE
+ready I
+> create table t (id int primary key, a text)
+done CREATE TABLE
+ready I
+> execute dd (1)
+done DELETE 0
+ready I
+> execute u ('a', 1)
+error | S ERROR | C 0A000 | M cached plan must not change result type
+ready I
+> discard all
+done DISCARD ALL
+ready I
+> execute v
+error | S ERROR | C 26000 | M prepared statement "v" does not exist
+ready I
+> prepare ar (int[], numeric(4,1), varchar(3)) as select $1, $2, $3
+done PREPARE
+ready I
+> execute ar ('{1,2}', 12.345, 'abcdef')
+columns ?column?:1007:-1:-1:0 ?column?:1700:-1:-1:0 ?column?:1043:-1:-1:0
+row {1,2} | 12.345 | abcdef
+done SELECT 1
+ready I
+> execute ar (array[1,2], 12.345, 'abcdef')
+columns ?column?:1007:-1:-1:0 ?column?:1700:-1:-1:0 ?column?:1043:-1:-1:0
+row {1,2} | 12.345 | abcdef
+done SELECT 1
+ready I
+> prepare k (int, text) as select $1, $2
+done PREPARE
+ready I
+> execute k (1 + 1, 'a' || 'b')
+columns ?column?:23:4:-1:0 ?column?:25:-1:-1:0
+row 2 | ab
+done SELECT 1
+ready I
+> execute k (length('four'), current_setting('work_mem'))
+columns ?column?:23:4:-1:0 ?column?:25:-1:-1:0
+row 4 | 4MB
+done SELECT 1
+ready I
+> execute k (- 5, null)
+columns ?column?:23:4:-1:0 ?column?:25:-1:-1:0
+row -5 | null
+done SELECT 1
+ready I
+> execute k (1 / 0, 'x')
+error | S ERROR | C 22012 | M division by zero
+ready I
+> execute k ('1', 'x', 3)
+error | S ERROR | C 42601 | M wrong number of parameters for prepared statement "k" | D Expected 2 parameters but got 3.
+ready I
+> execute k (array[1], 'x')
+error | S ERROR | C 42804 | M parameter $1 of type integer[] cannot be coerced to the expected type integer | H You will need to rewrite or cast the expression. | P 12
+ready I
+> execute k (1.5, 2)
+columns ?column?:23:4:-1:0 ?column?:25:-1:-1:0
+row 2 | 2
+done SELECT 1
+ready I
+> execute k (99999999999, 'x')
+error | S ERROR | C 22003 | M integer out of range
+ready I
+> execute   k(1,'é'  , nope)
+error | S ERROR | C 42601 | M wrong number of parameters for prepared statement "k" | D Expected 2 parameters but got 3.
+ready I
+> /* a comment */ execute k ('é', 'x')
+error | S ERROR | C 22P02 | M invalid input syntax for type integer: "é" | P 28
+ready I
+> prepare z as select 'é', nope
+error | S ERROR | C 42703 | M column "nope" does not exist | P 26
+ready I
+> prepare "Quoted" as select 1
+done PREPARE
+ready I
+> execute quoted
+error | S ERROR | C 26000 | M prepared statement "quoted" does not exist
+ready I
+> execute "Quoted"
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> prepare z (int) as select $1; execute z (1); deallocate z
+done PREPARE
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+done DEALLOCATE
+ready I
+> prepare z as insert into t values (1, 'x'), (1, 'y'), ($1, $2)
+done PREPARE
+ready I
+> execute z (5, 'z')
+error | S ERROR | C 23505 | M duplicate key value violates unique constraint "t_pkey" | D Key (id)=(1) already exists. | s public | t t | n t_pkey
+ready I
+> execute z (6)
+error | S ERROR | C 42601 | M wrong number of parameters for prepared statement "z" | D Expected 2 parameters but got 1.
+ready I
+> deallocate z
+done DEALLOCATE
+ready I
+> \parse p select a, id from t where id = $1
+> \sync
+parsed
+ready I
+> execute p (1)
+columns a:25:-1:-1:0 id:23:4:-1:0
+done SELECT 0
+ready I
+> prepare p as select 1
+error | S ERROR | C 42P05 | M prepared statement "p" already exists
+ready I
+> deallocate p
+done DEALLOCATE
+ready I
+> \bind - p ['1']
+> \sync
+error | S ERROR | C 26000 | M prepared statement "p" does not exist
+ready I
+> prepare p as select $1::int + 1 as next
+done PREPARE
+ready I
+> \describe s p
+> \bind - p ['41']
+> \execute - 0
+> \parse p select 1
+> \sync
+parameters 23
+columns next:23:4:-1:0
+bound
+row 42
+done SELECT 1
+error | S ERROR | C 42P05 | M prepared statement "p" already exists
+ready I
+> \close s p
+> \sync
+closed statement or portal
+ready I
+> execute p (1)
+error | S ERROR | C 26000 | M prepared statement "p" does not exist
+ready I
+> prepare p as select 7 as seven
+done PREPARE
+ready I
+> \parse e execute p
+> \describe s e
+> \bind - e
+> \describe p -
+> \execute - 0
+> \sync
+parsed
+parameters 
+columns seven:23:4:-1:0
+bound
+columns seven:23:4:-1:0
+row 7
+done SELECT 1
+ready I
+> \bind - e [] [1]
+> \execute - 1
+> \execute - 0
+> \sync
+bound
+row \x00000007
+suspended
+done SELECT 0
+ready I
+> deallocate all
+done DEALLOCATE ALL
+ready I
+> \bind - p
+> \sync
+error | S ERROR | C 26000 | M prepared statement "p" does not exist
+ready I
+> \describe s e
+> \sync
+error | S ERROR | C 26000 | M prepared statement "e" does not exist
+ready I
+> begin
+done BEGIN
+ready T
+> prepare p as select 1
+done PREPARE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> execute p
+columns ?column?:23:4:-1:0
+row 1
+done SELECT 1
+ready I
+> begin
+done BEGIN
+ready T
+> nope
+error | S ERROR | C 42601 | M syntax error at or near "nope" | P 1
+ready E
+> execute p
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> deallocate p
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> deallocate p
+done DEALLOCATE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> execute p
+error | S ERROR | C 26000 | M prepared statement "p" does not exist
+ready I
+> prepare p as select date '2020-02-03', $1::float8
+done PREPARE
+ready I
+> execute p (0.1)
+columns date:1082:4:-1:0 float8:701:8:-1:0
+row 2020-02-03 | 0.1
+done SELECT 1
+ready I
+> set datestyle = german
+done SET
+parameter DateStyle=German, DMY
+ready I
+> execute p (0.1)
+columns date:1082:4:-1:0 float8:701:8:-1:0
+row 03.02.2020 | 0.1
+done SELECT 1
+ready I
+> \parse c show datestyle
+> \sync
+parsed
+ready I
+> execute c
+columns DateStyle:25:-1:-1:0
+row German, DMY
+done SHOW
+ready I
+> \parse c2 begin
+> \sync
+parsed
+ready I
+> \parse w execute nothing
+> \describe s w
+> \bind - w
+> \execute - 0
+> \sync
+parsed
+parameters 
+no data
+bound
+error | S ERROR | C 26000 | M prepared statement "nothing" does not exist
+ready I
+> prepare "p(q" (int) as select $1 as a
+done PREPARE
+ready I
+> execute "p(q" (nope)
+error | S ERROR | C 42703 | M column "nope" does not exist | P 16
+ready I
+> execute "p(q" (3) /* ) */
+columns a:23:4:-1:0
+row 3
+done SELECT 1
+ready I
+> execute "p(q" (nope) -- )
+error | S ERROR | C 42703 | M column "nope" does not exist | P 16
+ready I
+> execute /* ( */ "p(q" (nope)
+error | S ERROR | C 42703 | M column "nope" does not exist | P 24
+ready I

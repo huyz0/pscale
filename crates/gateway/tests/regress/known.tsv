@@ -115,6 +115,7 @@ pgvector_hnsw_vector:6	an ORDER BY by an index gives the rows without a distance
 pgvector_ivfflat_vector:5	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
 pgvector_ivfflat_vector:6	an ORDER BY by an index gives the rows without a distance too, as Postgres does without one (OQ-82)
 pgvector_vector_type:33	a type modifier that is a string is refused as such, for every type
+prepare:15	the database here is not called postgres
 regex:75	a pattern Postgres finds too complex; the automata here need no such limit
 regproc:28	the role was refused (CREATE ROLE)
 regproc:29	the role was refused (CREATE ROLE)

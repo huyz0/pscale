@@ -245,6 +245,37 @@ pub enum Block {
     Failed,
 }
 
+/// What a command did to a session's named prepared statements.
+#[derive(Debug)]
+pub enum Change<S> {
+    /// `PREPARE` made one.
+    Prepared {
+        /// Its name, which no other has.
+        name: String,
+        /// Its text, without the `PREPARE`.
+        sql: String,
+        /// As [`Session::parse`] gives it.
+        statement: S,
+        /// As [`Session::parse`] gives it.
+        desc: StatementDesc,
+    },
+    /// `DEALLOCATE` dropped the one of this name.
+    Dropped(String),
+    /// `DISCARD ALL` or `DEALLOCATE ALL` dropped every one.
+    DroppedAll,
+}
+
+/// What a client's message made of a named statement.
+#[derive(Clone, Copy, Debug)]
+pub enum Named<'a, S> {
+    /// It was prepared.
+    Here(&'a S),
+    /// It was prepared from this text and these types at the node that the session comes from.
+    Elsewhere(&'a str, &'a [u32]),
+    /// It was closed.
+    Closed,
+}
+
 /// One client session's engine.
 pub trait Session: Send {
     /// A prepared statement.
@@ -329,10 +360,16 @@ pub trait Session: Send {
         true
     }
 
-    /// Whether what just ran dropped every named prepared statement (`DISCARD ALL`, `DEALLOCATE
-    /// ALL`); asked once after each statement.
-    fn dropped_statements(&mut self) -> bool {
-        false
+    /// What the commands that just ran did to the named prepared statements, one after the other;
+    /// asked after each statement until there is no more.
+    fn changed_statement(&mut self) -> Option<Change<Self::Statement>> {
+        None
+    }
+
+    /// A client's message, or a move from another node, changed what statement `name` is, so that
+    /// `EXECUTE` finds it.
+    fn note_statement(&mut self, name: &str, now: Named<'_, Self::Statement>) {
+        let _ = (name, now);
     }
 
     /// `Sync`: ends the implicit transaction of an extended-query batch.

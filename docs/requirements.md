@@ -122,7 +122,7 @@ cheap, and cuts the second.
 | FR-Q3 | `INSERT ... ON CONFLICT`; `RETURNING`, including `OLD`/`NEW`; `UPDATE ... FROM`; `DELETE ... USING`; `MERGE` | v1 | broad | `insert_conflict.sql`, `merge.sql`, `returning.sql` |
 | FR-Q4 | `COPY FROM/TO STDIN` in text, CSV and binary, streamed with bounded memory. Options: `HEADER [MATCH]`, `FORCE_QUOTE`, `FORCE_NOT_NULL`, `FORCE_NULL`, `FREEZE` (accepted as a no-op), `WHERE`, `ON_ERROR ignore`; also `COPY (query) TO` and psql `\copy` | v1 | everyone | `copy.sql`, `copy2.sql`, plus a 10 GiB load inside the memory budget, once NFR-S4 lets one transaction write as much (M4) |
 | FR-Q5 | `TRUNCATE`, transactional | v1 | DSQL, Span N | `truncate.sql` |
-| FR-Q6 | Cursors: `DECLARE`, `FETCH`, `MOVE`, `WITH HOLD` in v1; `SCROLL` in v1.x | v1 | CRDB forward only | `portals.sql` |
+| FR-Q6 | Cursors: `DECLARE`, `FETCH`, `MOVE`, `WITH HOLD`, `SCROLL` in v1, of rows that fit the session's memory | v1 | CRDB forward only | `portals.sql` |
 | FR-Q7 | `EXPLAIN` and `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` in Postgres's shape, with pscale's own plan nodes added | v1 | tools parse it | parse fixtures from pganalyze and pgAdmin |
 | FR-Q8 | Text comparison and `ORDER BY` follow the database's collation. ICU collations (icu4x) are deterministic and versioned. libc locale names map to their ICU equivalents. Nondeterministic collations come in v1.x | v1 | DSQL supports C only | `collate.icu.utf8.sql` plus a documented list of deviations |
 | FR-Q9 | Full-text search: `tsvector`, `tsquery`, ranking, built-in dictionaries; the index is FR-I3's (OQ-63) | v1.x | CRDB P | `tsearch.sql` |

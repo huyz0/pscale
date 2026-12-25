@@ -156,24 +156,6 @@ why = '''not supported yet, and refused as such'''
 
 [[difference]]
 file = '''statements'''
-line = '''declare c cursor for select 1'''
-ours = '''
-error | S ERROR | C 0A000 | M this statement is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
-line = '''prepare p as select 1'''
-ours = '''
-error | S ERROR | C 0A000 | M PREPARE is not supported
-ready I
-'''
-why = '''not supported yet, and refused as such'''
-
-[[difference]]
-file = '''statements'''
 line = '''do $$ begin end $$'''
 ours = '''
 error | S ERROR | C 0A000 | M DO is not supported
@@ -714,3 +696,21 @@ error | S ERROR | C 42601 | M syntax error at end of input | W invalid type name
 ready I
 '''
 why = '''no position, which in Postgres is one in the type's name, not in the statement'''
+
+[[difference]]
+file = '''executes'''
+line = '''execute c'''
+ours = '''
+error | S ERROR | C 0A000 | M EXECUTE of a statement that is not a query or a write is not supported
+ready I
+'''
+why = '''only the protocol prepares a command, and only the protocol runs it'''
+
+[[difference]]
+file = '''cursors'''
+line = '''declare l cursor for select id from t for update'''
+ours = '''
+error | S ERROR | C 0A000 | M FOR UPDATE and FOR SHARE is not supported
+ready E
+'''
+why = '''the locking clauses come with the query language'''

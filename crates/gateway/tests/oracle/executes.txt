@@ -1,0 +1,145 @@
+# PREPARE, EXECUTE and DEALLOCATE.
+create table t (id int primary key, a text, d date)
+prepare i as insert into t values ($1, $2, $3)
+execute i (1, 'x', '2020-01-01')
+execute i (1+1, upper('y'), now()::date - now()::date + date '2021-02-03')
+execute i ('3', null, null)
+execute i (4)
+execute i (1, 'x', '2020-01-01')
+execute i ('q', 'x', '2020-01-01')
+execute i (true, 'x', '2020-01-01')
+execute i (4.6, 5, '2020-01-01')
+execute i (nope, 'x', '2020-01-01')
+prepare s (int) as select * from t where id >= $1 order by id
+execute s (2)
+execute s (2::bigint)
+execute s
+prepare s as select 1
+prepare n as select 1 as one, 'x'
+execute n
+execute n (1)
+deallocate n
+execute n
+deallocate n
+deallocate prepare s
+deallocate all
+execute i (1,2,3)
+prepare w (nosuch) as select $1
+prepare w as select $1
+execute w ('a')
+prepare w2 as select nope
+prepare w3 as select $1 + 1, $2::text || 'a'
+execute w3 (2, 3)
+execute w3 (2, 'x')
+prepare u as update t set a = $1 where id = $2 returning *
+execute u ('new', 2)
+execute u ('new', 200)
+prepare dd as delete from t where id = $1
+execute dd (3)
+begin
+execute nope
+execute u('b',1)
+rollback
+execute u ((select 1), 2)
+execute u (count(*), 2)
+execute u ($1, 2)
+prepare v as values (1,2),(3,4)
+execute v
+drop table t
+create table t (id int primary key, a text)
+execute dd (1)
+execute u ('a', 1)
+discard all
+execute v
+prepare ar (int[], numeric(4,1), varchar(3)) as select $1, $2, $3
+execute ar ('{1,2}', 12.345, 'abcdef')
+execute ar (array[1,2], 12.345, 'abcdef')
+# Values that are no literals.
+prepare k (int, text) as select $1, $2
+execute k (1 + 1, 'a' || 'b')
+execute k (length('four'), current_setting('work_mem'))
+execute k (- 5, null)
+execute k (1 / 0, 'x')
+execute k ('1', 'x', 3)
+execute k (array[1], 'x')
+execute k (1.5, 2)
+execute k (99999999999, 'x')
+execute   k(1,'é'  , nope)
+/* a comment */ execute k ('é', 'x')
+prepare z as select 'é', nope
+prepare "Quoted" as select 1
+execute quoted
+execute "Quoted"
+prepare z (int) as select $1; execute z (1); deallocate z
+prepare z as insert into t values (1, 'x'), (1, 'y'), ($1, $2)
+execute z (5, 'z')
+execute z (6)
+deallocate z
+# One table of names for both ways to prepare.
+\parse p select a, id from t where id = $1
+\sync
+execute p (1)
+prepare p as select 1
+deallocate p
+\bind - p ['1']
+\sync
+prepare p as select $1::int + 1 as next
+\describe s p
+\bind - p ['41']
+\execute - 0
+\parse p select 1
+\sync
+\close s p
+\sync
+execute p (1)
+prepare p as select 7 as seven
+\parse e execute p
+\describe s e
+\bind - e
+\describe p -
+\execute - 0
+\sync
+\bind - e [] [1]
+\execute - 1
+\execute - 0
+\sync
+deallocate all
+\bind - p
+\sync
+\describe s e
+\sync
+# A statement stays when the transaction that made it is undone.
+begin
+prepare p as select 1
+rollback
+execute p
+begin
+nope
+execute p
+deallocate p
+rollback
+begin
+deallocate p
+rollback
+execute p
+# Settings of now.
+prepare p as select date '2020-02-03', $1::float8
+execute p (0.1)
+set datestyle = german
+execute p (0.1)
+# What is run may be a command, prepared by the protocol.
+\parse c show datestyle
+\sync
+execute c
+\parse c2 begin
+\sync
+\parse w execute nothing
+\describe s w
+\bind - w
+\execute - 0
+\sync
+prepare "p(q" (int) as select $1 as a
+execute "p(q" (nope)
+execute "p(q" (3) /* ) */
+execute "p(q" (nope) -- )
+execute /* ( */ "p(q" (nope)

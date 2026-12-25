@@ -1,0 +1,977 @@
+> create table t (id int primary key, a text)
+done CREATE TABLE
+ready I
+> insert into t select g, 'r' || g from generate_series(1, 3000) g
+done INSERT 0 3000
+ready I
+> declare c cursor for select 1
+error | S ERROR | C 25P01 | M DECLARE CURSOR can only be used in transaction blocks
+ready I
+> fetch c
+error | S ERROR | C 34000 | M cursor "c" does not exist
+ready I
+> close c
+error | S ERROR | C 34000 | M cursor "c" does not exist
+ready I
+> begin
+done BEGIN
+ready T
+> declare c scroll cursor for select * from t order by id
+done DECLARE CURSOR
+ready T
+> fetch c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | r1
+done FETCH 1
+ready T
+> fetch 2 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 2 | r2
+row 3 | r3
+done FETCH 2
+ready T
+> fetch forward 3 in c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 4 | r4
+row 5 | r5
+row 6 | r6
+done FETCH 3
+ready T
+> fetch prior c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 5 | r5
+done FETCH 1
+ready T
+> fetch backward 2 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 4 | r4
+row 3 | r3
+done FETCH 2
+ready T
+> fetch 0 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 3 | r3
+done FETCH 1
+ready T
+> fetch relative 0 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 3 | r3
+done FETCH 1
+ready T
+> fetch absolute 5 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 5 | r5
+done FETCH 1
+ready T
+> fetch absolute -1 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 3000 | r3000
+done FETCH 1
+ready T
+> fetch next c
+columns id:23:4:-1:0 a:25:-1:-1:0
+done FETCH 0
+ready T
+> fetch next c
+columns id:23:4:-1:0 a:25:-1:-1:0
+done FETCH 0
+ready T
+> fetch prior c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 3000 | r3000
+done FETCH 1
+ready T
+> fetch last c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 3000 | r3000
+done FETCH 1
+ready T
+> fetch first c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | r1
+done FETCH 1
+ready T
+> fetch relative -2 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+done FETCH 0
+ready T
+> fetch relative 3 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 3 | r3
+done FETCH 1
+ready T
+> move 10 c
+done MOVE 10
+ready T
+> fetch c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 14 | r14
+done FETCH 1
+ready T
+> move backward all c
+done MOVE 13
+ready T
+> fetch c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | r1
+done FETCH 1
+ready T
+> move forward all c
+done MOVE 2999
+ready T
+> move 0 c
+done MOVE 0
+ready T
+> fetch 0 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+done FETCH 0
+ready T
+> move backward 5 c
+done MOVE 5
+ready T
+> move 0 c
+done MOVE 1
+ready T
+> fetch backward 3 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 2995 | r2995
+row 2994 | r2994
+row 2993 | r2993
+done FETCH 3
+ready T
+> fetch absolute 0 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+done FETCH 0
+ready T
+> fetch c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | r1
+done FETCH 1
+ready T
+> fetch forward -1 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+done FETCH 0
+ready T
+> fetch backward -2 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | r1
+row 2 | r2
+done FETCH 2
+ready T
+> move absolute 2500 c
+done MOVE 1
+ready T
+> fetch 2 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 2501 | r2501
+row 2502 | r2502
+done FETCH 2
+ready T
+> fetch absolute 1400 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1400 | r1400
+done FETCH 1
+ready T
+> fetch backward 3 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1399 | r1399
+row 1398 | r1398
+row 1397 | r1397
+done FETCH 3
+ready T
+> fetch absolute 4000 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+done FETCH 0
+ready T
+> fetch backward 1 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 3000 | r3000
+done FETCH 1
+ready T
+> move absolute -4000 c
+done MOVE 0
+ready T
+> fetch 1 c
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | r1
+done FETCH 1
+ready T
+> fetch absolute 9223372036854775807 c
+error | S ERROR | C 42601 | M syntax error at or near "9223372036854775807" | P 16
+ready E
+> close c
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> close c
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare n no scroll cursor for select * from t order by id limit 5
+done DECLARE CURSOR
+ready T
+> move backward all n
+done MOVE 0
+ready T
+> fetch 2 n
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | r1
+row 2 | r2
+done FETCH 2
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> fetch prior n
+error | S ERROR | C 55000 | M cursor can only scan forward | H Declare it with SCROLL option to enable backward scan.
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> fetch n
+error | S ERROR | C 55000 | M portal "n" cannot be run
+ready E
+> declare m no scroll cursor for select * from t order by id limit 5
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> fetch 3 m
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> fetch absolute 4 m
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> fetch 5 m
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> fetch m
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> savepoint s
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> declare z cursor for select 5
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> fetch m
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> fetch z
+error | S ERROR | C 34000 | M cursor "z" does not exist
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> declare m cursor for select 1
+done DECLARE CURSOR
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare h scroll cursor with hold for select id, a from t order by id
+done DECLARE CURSOR
+ready T
+> declare h2 no scroll cursor with hold for select id from t order by id
+done DECLARE CURSOR
+ready T
+> declare h3 cursor for select 1
+done DECLARE CURSOR
+ready T
+> fetch 3 h
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | r1
+row 2 | r2
+row 3 | r3
+done FETCH 3
+ready T
+> fetch 5 h2
+columns id:23:4:-1:0
+row 1
+row 2
+row 3
+row 4
+row 5
+done FETCH 5
+ready T
+> commit
+done COMMIT
+ready I
+> fetch 2 h
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 4 | r4
+row 5 | r5
+done FETCH 2
+ready I
+> fetch 2 h2
+columns id:23:4:-1:0
+row 6
+row 7
+done FETCH 2
+ready I
+> fetch h3
+error | S ERROR | C 34000 | M cursor "h3" does not exist
+ready I
+> fetch absolute 2 h
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 2 | r2
+done FETCH 1
+ready I
+> fetch last h
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 3000 | r3000
+done FETCH 1
+ready I
+> fetch last h2
+error | S ERROR | C 55000 | M cursor can only scan forward | H Declare it with SCROLL option to enable backward scan.
+ready I
+> fetch prior h2
+error | S ERROR | C 55000 | M portal "h2" cannot be run
+ready I
+> fetch h2
+error | S ERROR | C 55000 | M portal "h2" cannot be run
+ready I
+> delete from t
+done DELETE 3000
+ready I
+> fetch 2 h
+columns id:23:4:-1:0 a:25:-1:-1:0
+done FETCH 0
+ready I
+> fetch first h
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | r1
+done FETCH 1
+ready I
+> close all
+done CLOSE CURSOR ALL
+ready I
+> fetch h
+error | S ERROR | C 34000 | M cursor "h" does not exist
+ready I
+> declare q cursor with hold for select 7 as x, 'a'::text
+done DECLARE CURSOR
+ready I
+> fetch all q
+columns x:23:4:-1:0 text:25:-1:-1:0
+row 7 | a
+done FETCH 1
+ready I
+> fetch q
+columns x:23:4:-1:0 text:25:-1:-1:0
+done FETCH 0
+ready I
+> begin
+done BEGIN
+ready T
+> declare q3 cursor with hold for select 1/(x-2) from generate_series(1,3) x
+done DECLARE CURSOR
+ready T
+> commit
+error | S ERROR | C 22012 | M division by zero
+ready I
+> fetch q3
+error | S ERROR | C 34000 | M cursor "q3" does not exist
+ready I
+> fetch q
+columns x:23:4:-1:0 text:25:-1:-1:0
+done FETCH 0
+ready I
+> begin
+done BEGIN
+ready T
+> declare q4 cursor with hold for select 1
+done DECLARE CURSOR
+ready T
+> rollback
+done ROLLBACK
+ready I
+> fetch q4
+error | S ERROR | C 34000 | M cursor "q4" does not exist
+ready I
+> discard all
+done DISCARD ALL
+ready I
+> fetch q
+error | S ERROR | C 34000 | M cursor "q" does not exist
+ready I
+> begin
+done BEGIN
+ready T
+> declare b binary cursor for select 1::int4, 'abc'::text
+done DECLARE CURSOR
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare d cursor for select nope from t
+error | S ERROR | C 42703 | M column "nope" does not exist | P 29
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> insert into t values (1,'x'),(2,'y')
+done INSERT 0 2
+ready T
+> declare d cursor for select * from t order by id
+done DECLARE CURSOR
+ready T
+> insert into t values (3,'z')
+done INSERT 0 1
+ready T
+> fetch all d
+columns id:23:4:-1:0 a:25:-1:-1:0
+row 1 | x
+row 2 | y
+done FETCH 2
+ready T
+> declare e cursor for insert into t values (1)
+error | S ERROR | C 42601 | M syntax error at or near "insert" | P 22
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare d scroll cursor for select 1 where false
+done DECLARE CURSOR
+ready T
+> fetch d
+columns ?column?:23:4:-1:0
+done FETCH 0
+ready T
+> fetch prior d
+columns ?column?:23:4:-1:0
+done FETCH 0
+ready T
+> fetch d
+columns ?column?:23:4:-1:0
+done FETCH 0
+ready T
+> move all d
+done MOVE 0
+ready T
+> move backward all d
+done MOVE 0
+ready T
+> move 0 d
+done MOVE 0
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> declare d no scroll cursor for select 1 where false
+done DECLARE CURSOR
+ready T
+> fetch d
+columns ?column?:23:4:-1:0
+done FETCH 0
+ready T
+> move backward all d
+error | S ERROR | C 55000 | M cursor can only scan forward | H Declare it with SCROLL option to enable backward scan.
+ready E
+> commit
+done ROLLBACK
+ready I
+> begin; declare c cursor for select 1; fetch c; commit
+done BEGIN
+done DECLARE CURSOR
+columns ?column?:23:4:-1:0
+row 1
+done FETCH 1
+done COMMIT
+ready I
+> declare c cursor for select 1 as one; fetch c; close c; select 2
+done DECLARE CURSOR
+columns one:23:4:-1:0
+row 1
+done FETCH 1
+done CLOSE CURSOR
+columns ?column?:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> declare c cursor with hold for select 1 as one; select 2
+done DECLARE CURSOR
+columns ?column?:23:4:-1:0
+row 2
+done SELECT 1
+ready I
+> fetch c; fetch c
+columns one:23:4:-1:0
+row 1
+done FETCH 1
+columns one:23:4:-1:0
+done FETCH 0
+ready I
+> close c
+done CLOSE CURSOR
+ready I
+> begin
+done BEGIN
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare c scroll cursor for select a from t order by id
+done DECLARE CURSOR
+ready T
+> delete from t where id = 1
+done DELETE 0
+ready T
+> fetch 2 c
+columns a:25:-1:-1:0
+done FETCH 0
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> insert into t values (9, 'nine')
+done INSERT 0 1
+ready T
+> fetch all c
+columns a:25:-1:-1:0
+done FETCH 0
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> fetch first c
+columns a:25:-1:-1:0
+done FETCH 0
+ready T
+> commit
+done COMMIT
+ready I
+> begin
+done BEGIN
+ready T
+> nope
+error | S ERROR | C 42601 | M syntax error at or near "nope" | P 1
+ready E
+> fetch c
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> close c
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> declare c scroll no scroll cursor for select 1
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> rollback
+done ROLLBACK
+ready I
+> declare c scroll no scroll cursor for select 1
+error | S ERROR | C 42P11 | M cannot specify both SCROLL and NO SCROLL
+ready I
+> declare c asensitive insensitive cursor for select 1
+error | S ERROR | C 42P11 | M cannot specify both ASENSITIVE and INSENSITIVE
+ready I
+> begin
+done BEGIN
+ready T
+> declare c binary insensitive scroll cursor without hold for (select a from (values (1), (null)) v (a))
+done DECLARE CURSOR
+ready T
+> fetch all from c
+columns a:23:4:-1:1
+row \x00000001
+row null
+done FETCH 2
+ready T
+> fetch backward all from c
+columns a:23:4:-1:1
+row null
+row \x00000001
+done FETCH 2
+ready T
+> move backward all c
+done MOVE 0
+ready T
+> move last from c
+done MOVE 1
+ready T
+> fetch forward all in c
+columns a:23:4:-1:1
+done FETCH 0
+ready T
+> move next in c
+done MOVE 0
+ready T
+> move prior c
+done MOVE 1
+ready T
+> move first c
+done MOVE 1
+ready T
+> move absolute 2 c
+done MOVE 1
+ready T
+> move relative -1 c
+done MOVE 1
+ready T
+> move relative 0 c
+done MOVE 1
+ready T
+> move backward c
+done MOVE 0
+ready T
+> move forward 0 c
+done MOVE 0
+ready T
+> fetch backward 0 c
+columns a:23:4:-1:1
+done FETCH 0
+ready T
+> declare e cursor for select 1 / (3 - x) from generate_series(1, 5) x
+done DECLARE CURSOR
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> fetch 2 e
+columns ?column?:23:4:-1:0
+row 0
+row 1
+done FETCH 2
+ready T
+> fetch 2 e
+error | S ERROR | C 22012 | M division by zero
+ready E
+> rollback to s
+done ROLLBACK
+ready T
+> fetch e
+error | S ERROR | C 55000 | M portal "e" cannot be run
+ready E
+> close e
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> declare e cursor for select 1 / (3 - x) from generate_series(1, 5) x
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> fetch e
+error | S ERROR | C 25P02 | M current transaction is aborted, commands ignored until end of transaction block
+ready E
+> commit
+done ROLLBACK
+ready I
+> \parse d declare c cursor for select id, a from t where id > $1 and a <> $2 order by id
+> \describe s d
+> \bind - d ['1' 'x']
+> \execute - 0
+> \parse f fetch 2 from c
+> \describe s f
+> \sync
+parsed
+parameters 23 25
+no data
+bound
+error | S ERROR | C 25P01 | M DECLARE CURSOR can only be used in transaction blocks
+ready I
+> begin
+done BEGIN
+ready T
+> \bind - d ['1' 'x']
+> \describe p -
+> \execute - 0
+> \parse g fetch 2 from c
+> \describe s g
+> \bind - g
+> \describe p -
+> \execute - 0
+> \bind - g [] [1]
+> \execute - 0
+> \execute - 0
+> \describe p c
+> \sync
+bound
+no data
+done DECLARE CURSOR
+parsed
+parameters 
+columns id:23:4:-1:0 a:25:-1:-1:0
+bound
+columns id:23:4:-1:0 a:25:-1:-1:0
+done FETCH 0
+bound
+done FETCH 0
+done FETCH 0
+columns id:23:4:-1:0 a:25:-1:-1:0
+ready T
+> \bind c g
+> \sync
+error | S ERROR | C 42P03 | M cursor "c" already exists
+ready E
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> \bind - d ['1' 'x']
+> \execute - 0
+> \bind - g
+> \execute - 0
+> \close p c
+> \bind - g
+> \execute - 0
+> \sync
+bound
+done DECLARE CURSOR
+bound
+done FETCH 0
+closed statement or portal
+bound
+error | S ERROR | C 34000 | M cursor "c" does not exist
+ready E
+> rollback
+done ROLLBACK
+ready I
+> \parse m move all c
+> \describe s m
+> \sync
+parsed
+parameters 
+no data
+ready I
+> \parse x declare c cursor for select nope
+> \sync
+error | S ERROR | C 42703 | M column "nope" does not exist | P 29
+ready I
+> \parse x declare c cursor for insert into t values (1, 'x')
+> \sync
+error | S ERROR | C 42601 | M syntax error at or near "insert" | P 22
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor for select id from t order by id
+done DECLARE CURSOR
+ready T
+> fetch 2 c
+columns id:23:4:-1:0
+done FETCH 0
+ready T
+> savepoint s
+done SAVEPOINT
+ready T
+> fetch prior c
+columns id:23:4:-1:0
+done FETCH 0
+ready T
+> rollback to s
+done ROLLBACK
+ready T
+> declare l cursor for select id from t for update
+done DECLARE CURSOR
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor for select x from generate_series(1, 10) x
+done DECLARE CURSOR
+ready T
+> \parse f fetch 5 from c
+> \bind g f
+> \execute g 2
+> \sync
+parsed
+bound
+row 1
+row 2
+suspended
+ready T
+> fetch 2 from c
+columns x:23:4:-1:0
+row 6
+row 7
+done FETCH 2
+ready T
+> \execute g 2
+> \sync
+row 3
+row 4
+suspended
+ready T
+> close c
+done CLOSE CURSOR
+ready T
+> \execute g 5
+> \sync
+row 5
+done FETCH 1
+ready T
+> \execute g 5
+> \sync
+done FETCH 0
+ready T
+> declare c scroll cursor for select x, 'r' || x from generate_series(1, 3000) x
+done DECLARE CURSOR
+ready T
+> move 2500 c
+done MOVE 2500
+ready T
+> \parse b fetch backward 2400 from c
+> \bind h b
+> \execute h 3
+> \sync
+parsed
+bound
+row 2499 | r2499
+row 2498 | r2498
+row 2497 | r2497
+suspended
+ready T
+> fetch c
+columns x:23:4:-1:0 ?column?:25:-1:-1:0
+row 101 | r101
+done FETCH 1
+ready T
+> close c
+done CLOSE CURSOR
+ready T
+> declare c scroll cursor for select 'other'
+done DECLARE CURSOR
+ready T
+> \execute h 2
+> \execute h 2
+> \sync
+row 2496 | r2496
+row 2495 | r2495
+suspended
+row 2494 | r2494
+row 2493 | r2493
+suspended
+ready T
+> \parse a fetch all from c
+> \bind i a
+> \execute i 1
+> \execute i 1
+> \sync
+parsed
+bound
+row other
+suspended
+done FETCH 0
+ready T
+> fetch prior c
+columns ?column?:25:-1:-1:0
+row other
+done FETCH 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare c no scroll cursor for select x from generate_series(1, 3) x
+done DECLARE CURSOR
+ready T
+> fetch relative 0 c
+columns x:23:4:-1:0
+done FETCH 0
+ready T
+> fetch forward 0 c
+columns x:23:4:-1:0
+done FETCH 0
+ready T
+> move backward 0 c
+done MOVE 0
+ready T
+> fetch backward 0 c
+error | S ERROR | C 55000 | M cursor can only scan forward | H Declare it with SCROLL option to enable backward scan.
+ready E
+> rollback
+done ROLLBACK
+ready I
+> create sequence cursed
+done CREATE SEQUENCE
+ready I
+> begin
+done BEGIN
+ready T
+> create table defined (a int)
+done CREATE TABLE
+ready T
+> declare c cursor for select nextval('cursed'), x from generate_series(1, 5) x
+done DECLARE CURSOR
+ready T
+> fetch 2 from c
+columns nextval:20:8:-1:0 x:23:4:-1:0
+row 1 | 1
+row 2 | 2
+done FETCH 2
+ready T
+> insert into defined values (1)
+done INSERT 0 1
+ready T
+> select currval('cursed')
+columns currval:20:8:-1:0
+row 2
+done SELECT 1
+ready T
+> fetch 1 from c
+columns nextval:20:8:-1:0 x:23:4:-1:0
+row 3 | 3
+done FETCH 1
+ready T
+> alter sequence cursed restart 100
+done ALTER SEQUENCE
+ready T
+> fetch 1 from c
+columns nextval:20:8:-1:0 x:23:4:-1:0
+row 100 | 4
+done FETCH 1
+ready T
+> rollback
+done ROLLBACK
+ready I
+> begin
+done BEGIN
+ready T
+> declare c cursor for select nextval('cursed') from generate_series(1, 5)
+done DECLARE CURSOR
+ready T
+> fetch 1 from c
+columns nextval:20:8:-1:0
+row 4
+done FETCH 1
+ready T
+> drop sequence cursed
+done DROP SEQUENCE
+ready T
+> rollback
+done ROLLBACK
+ready I
+> drop sequence cursed
+done DROP SEQUENCE
+ready I
+> discard all
+done DISCARD ALL
+ready I

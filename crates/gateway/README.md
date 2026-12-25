@@ -18,18 +18,25 @@ is a node's `Service`, `Session` one client's.
   value goes straight into the encoded row (`pscale_exec::row::Writer`); only what a key needs is a value
   besides. Up to 1,000 rows go to the store at once. With defaults, a condition or columns in another order
   the rows go through a query first, planned as an `INSERT`. Out, batches are encoded as for any result.
+- **Cursors** (`cursor.rs`) hold the query's run and read on as `FETCH` asks, within one snapshot: a batch goes to
+  the client as it is. To go back, `SCROLL` keeps the rows read; `WITH HOLD` reads what is left before the commit.
+  Both count against `session_memory`, as do the rows of a `FETCH` whose client asks for a few at a time: they
+  are taken from the cursor at once, as it may go elsewhere in between.
+- **`PREPARE` and `EXECUTE`** (`named.rs`) share one table of names with the protocol's statements; the wire front
+  end hears of each change (`Session::changed_statement`), so they move to other nodes with the session. Values
+  that are literals are read without a plan.
 - **Stopping** (`stop.rs`): a cancel, `statement_timeout` and a shutdown set one flag; a running
   query looks between batches, a waiting one is woken. `Deadlines::tick` is the clock.
 - **Idle** in a READ COMMITTED block, a session holds no snapshot but that of its open portals.
-- **Bounds:** `query_memory` per query, `max_connections`, `plan_cache` per database; the store
+- **Bounds:** `query_memory` for the statement of a session and its open cursors and portals together, `max_connections`, `plan_cache` per database; the store
   bounds rows and buffered writes. What `RETURNING` keeps counts against `query_memory`, a
-  session's prepared statements, portals and savepoints against `session_memory` (64 MiB); its
+  session's prepared statements, portals, cursors and savepoints against `session_memory` (64 MiB); its
   settings take at most 1 MiB. Loaded catalogs are not charged yet.
 
 ## Where it differs from Postgres 17
 
 Refused with `0A000`, naming the feature: what `pscale-sql` and `pscale-exec` refuse (window functions,
-`UPDATE ... FROM`, `FOR UPDATE`, `EXPLAIN`, SQL cursors and `PREPARE`, `serial`,
+`UPDATE ... FROM`, `FOR UPDATE`, `EXPLAIN`, `serial`,
 temporary tables and others), `DROP INDEX` of an index that keeps an order, schemas but `public`, two-phase commit, settings that would
 have to act and do not (`idle_in_transaction_session_timeout`), client encodings but UTF8.
 
@@ -49,6 +56,9 @@ Answered otherwise:
 - `CREATE TABLE` of a name that a concurrent transaction takes fails with `42P07`, not `23505`.
 - `max_parallel_workers_per_gather` is 1024 by default, not 2: as many helpers as the node has idle cores
   (OQ-70). Rows come in the same order with helpers and without, except those of a LEFT JOIN without a match.
+- A cursor computes its rows under the settings (`DateStyle`, `TimeZone`) of its `DECLARE`, not of each `FETCH`.
+- The error of a prepared statement that is planned again at `EXECUTE` has its position in the statement's own text, not in
+  that of the `PREPARE`.
 - `RowDescription` gives no table and column of origin.
 - `COPY` reads and writes the client only: a file or a program is refused with `42501`, as Postgres refuses it to
   a user without the privilege, and so is a system table as its target. `FREEZE` is accepted and changes
@@ -56,6 +66,12 @@ Answered otherwise:
   Postgres looks through the whole buffer that they came in before its first line.
   A line or a binary row of over 16 MiB is refused with `54000`: no row of over 1 MiB can be stored. What one transaction loads
   is limited as all that it writes (FR-X7, 256 MiB with what the store keeps of a row: 1.7 million rows of two short columns), so more goes in several `COPY`s.
+- A cursor declared neither `SCROLL` nor `NO SCROLL` goes back until it has read 1 MiB of rows, where Postgres
+  goes by the plan. One that keeps more than the session's memory allows fails with `53200`: nothing goes to disk.
+  `WHERE CURRENT OF` is refused. So is `EXECUTE` of a command, which only the protocol can prepare, and an
+  `EXECUTE` whose values are the protocol's parameters. An `Execute` message does not find a cursor of SQL, and
+  `DECLARE` does not mind a portal of its name.
+- A cursor `WITH HOLD` ends with the node that runs its session: at another one it is not there (`34000`).
 - A duplicate that `CREATE UNIQUE INDEX` finds in a `regclass[]` names a user's relation by its number.
   A table's own `DEFAULT` cannot name the table.
 - `DROP TABLE` neither waits for readers nor is refused while a portal reads the table.

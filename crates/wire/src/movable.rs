@@ -3,7 +3,7 @@
 use std::io;
 
 use crate::conn::{Connection, Phase, Slot, Transport};
-use crate::engine::{Block, Service, Session, TxStatus};
+use crate::engine::{Block, Named, Service, Session, TxStatus};
 use crate::error::PgError;
 use crate::portable::Portable;
 
@@ -63,7 +63,7 @@ impl<S: Service> Connection<S> {
             }
             Some(r) => {
                 session.resume(&r.portable.settings, r.block, r.portable.modes)?;
-                self.prepared.recall(r.portable.statements);
+                self.prepared.recall(r.portable.statements, &mut session);
                 self.skip_until_sync = r.skip;
             }
         }
@@ -108,6 +108,9 @@ impl<S: Service> Connection<S> {
     pub(crate) fn forget(&mut self, name: &str) {
         let to = self.movable.then_some(&mut self.out.state);
         self.prepared.remove(name, to);
+        if let (false, Some(session)) = (name.is_empty(), &mut self.session) {
+            session.note_statement(name, Named::Closed);
+        }
     }
 
     /// Prepares statement `name` again if it was prepared elsewhere.

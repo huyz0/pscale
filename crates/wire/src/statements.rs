@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::engine::{Service, Session, StatementDesc};
+use crate::engine::{Change, Named, Service, Session, StatementDesc};
 use crate::error::{PgError, code};
 use crate::portable::{DROPPED, Portable, Sources};
 
@@ -61,7 +61,10 @@ impl<S: Service> Statements<S> {
         }
     }
 
-    pub(crate) fn recall(&mut self, all: Sources) {
+    pub(crate) fn recall(&mut self, all: Sources, session: &mut S::Session) {
+        for (name, s) in all.iter().filter(|(name, _)| !name.is_empty()) {
+            session.note_statement(name, Named::Elsewhere(&s.sql, &s.types));
+        }
         self.bytes = all.iter().map(|(n, s)| size(n, &s.sql, &s.types)).sum();
         self.recalled = all;
     }
@@ -138,17 +141,37 @@ impl<S: Service> Statements<S> {
         }
     }
 
-    /// Forgets the named ones if the session dropped them, whether or not what ran then failed.
-    pub(crate) fn follow(&mut self, session: &mut S::Session, to: Option<&mut Vec<u8>>) {
-        if session.dropped_statements() {
-            self.named.clear();
-            self.recalled.retain(|name, _| name.is_empty());
-            let unnamed = self.recalled.values().map(|s| size("", &s.sql, &s.types));
-            self.bytes = unnamed.sum::<usize>() + self.unnamed.as_ref().map_or(0, |s| s.bytes);
-            if let Some(to) = to {
-                to.push(DROPPED);
+    fn clear(&mut self, to: Option<&mut Vec<u8>>) {
+        self.named.clear();
+        self.recalled.retain(|name, _| name.is_empty());
+        let unnamed = self.recalled.values().map(|s| size("", &s.sql, &s.types));
+        self.bytes = unnamed.sum::<usize>() + self.unnamed.as_ref().map_or(0, |s| s.bytes);
+        if let Some(to) = to {
+            to.push(DROPPED);
+        }
+    }
+
+    /// Makes and forgets the named ones that the session's commands did, whether or not what ran
+    /// then failed.
+    pub(crate) fn follow(
+        &mut self,
+        session: &mut S::Session,
+        mut to: Option<&mut Vec<u8>>,
+    ) -> Result<(), PgError> {
+        while let Some(change) = session.changed_statement() {
+            let to = to.as_deref_mut();
+            match change {
+                Change::Prepared {
+                    name,
+                    sql,
+                    statement,
+                    desc,
+                } => self.add(&name, &sql, (statement, desc), to)?,
+                Change::Dropped(name) => self.remove(&name, to),
+                Change::DroppedAll => self.clear(to),
             }
         }
+        Ok(())
     }
 
     /// Prepares statement `name` again if it was prepared elsewhere.
@@ -168,6 +191,9 @@ impl<S: Service> Statements<S> {
         }
         let bytes = size(name, &s.sql, &s.types);
         let desc = Arc::new(desc);
+        if !name.is_empty() {
+            session.note_statement(name, Named::Here(&stmt));
+        }
         self.recalled.remove(name);
         self.put(name, Stmt { stmt, desc, bytes });
         Ok(())

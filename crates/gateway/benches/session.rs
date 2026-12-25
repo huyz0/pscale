@@ -57,9 +57,21 @@ const STATEMENTS: [(&str, &str, usize); 7] = [
 /// The rows that a `COPY FROM` brings.
 const COPIED: u64 = 100;
 
-const COPIES: [(&str, &str, usize); 2] = [
-    ("copy_in", "copy c from stdin", 0),
-    ("copy_out", "copy t to stdout", 0),
+/// Simple queries, `$1` a number.
+const QUERIES: [(&str, &str, usize); 5] = [
+    ("copy_in", "copy c from stdin", 613),
+    ("copy_out", "copy t to stdout", 175),
+    ("execute", "execute select_pk ('$1')", 72),
+    (
+        "execute_now",
+        "execute select_pk ($1 + length('a') - 1)",
+        138,
+    ),
+    (
+        "cursor",
+        "begin; declare c cursor for select id, v from t; fetch 100 c; fetch 100 c; commit",
+        342,
+    ),
 ];
 
 struct Prod;
@@ -207,8 +219,8 @@ impl Bench {
         self.send(m);
     }
 
-    /// `sql`, and the rows it asks for.
-    fn copy(&mut self, sql: &str, m: &mut Vec<u8>) {
+    /// `sql`, and the rows it asks for, if any.
+    fn query(&mut self, sql: &str, m: &mut Vec<u8>) {
         m.clear();
         m.extend(message(b'Q', format!("{sql}\0").as_bytes()));
         if sql.contains("from") {
@@ -222,8 +234,13 @@ impl Bench {
     }
 
     fn any(&mut self, name: &str, m: &mut Vec<u8>) {
-        match COPIES.iter().find(|c| c.0 == name) {
-            Some((_, sql, _)) => self.copy(sql, m),
+        match QUERIES.iter().find(|c| c.0 == name) {
+            Some((_, sql, _)) if sql.contains("$1") => {
+                self.at += 1;
+                let id = self.at * 7_919 % ROWS;
+                self.query(&sql.replace("$1", &id.to_string()), m);
+            }
+            Some((_, sql, _)) => self.query(sql, m),
             None => self.run(name, m),
         }
     }
@@ -239,7 +256,8 @@ fn bench(c: &mut Criterion) {
         }
         std::process::exit(0);
     }
-    for (name, _, budget) in STATEMENTS.into_iter().chain(COPIES) {
+    let mut over = Vec::new();
+    for (name, _, budget) in STATEMENTS.into_iter().chain(QUERIES) {
         for _ in 0..100 {
             b.any(name, &mut m);
         }
@@ -251,14 +269,14 @@ fn bench(c: &mut Criterion) {
         }
         let stats = region.change();
         let each = (stats.allocations + stats.reallocations).div_ceil(100);
-        assert!(
-            each <= budget,
-            "{name}: {each} allocations, budget {budget}"
-        );
+        if each > budget {
+            over.push(format!("{name}: {each} allocations, budget {budget}"));
+        }
         c.bench_function(&format!("session/{name}"), |x| {
             x.iter(|| b.any(name, &mut m))
         });
     }
+    assert!(over.is_empty(), "{over:#?}");
 }
 
 criterion_group!(benches, bench);

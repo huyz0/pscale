@@ -1,7 +1,8 @@
 //! The session as the front end drives it.
 
 use pscale_wire::{
-    Block as Resumed, Format, Output, Params, PgError, Progress, StatementDesc, TxStatus,
+    Block as Resumed, Change, Field, Format, Named, Output, Params, PgError, Progress,
+    StatementDesc, TxStatus,
 };
 
 use pscale_exec::batch::Batch;
@@ -107,8 +108,20 @@ impl pscale_wire::Session for Session {
         }
     }
 
-    fn dropped_statements(&mut self) -> bool {
-        std::mem::take(&mut self.dropped)
+    fn changed_statement(&mut self) -> Option<Change<Statement>> {
+        self.statements.change()
+    }
+
+    fn note_statement(&mut self, name: &str, now: Named<'_, Statement>) {
+        self.statements.note(name, now);
+    }
+
+    fn cursor_fields(&self, name: &str) -> Option<Option<Vec<Field>>> {
+        self.cursors.fields(name).map(|f| Some(f.to_vec()))
+    }
+
+    fn close_cursor(&mut self, name: &str) {
+        self.cursors.close(name);
     }
 
     fn serves(&self) -> bool {
@@ -136,6 +149,7 @@ impl pscale_wire::Session for Session {
     fn error_sent(&mut self) {
         self.deadline = None;
         self.block.error(&mut self.gucs);
+        self.drop_cursors(false);
     }
 
     async fn revalidate(&mut self, statement: &Statement) -> Answer<Option<StatementDesc>> {

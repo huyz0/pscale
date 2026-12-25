@@ -16,6 +16,7 @@ mod common;
 pub(crate) mod copy;
 pub use common::location;
 mod dml;
+pub(crate) mod execute;
 mod expr;
 mod from;
 mod grouping;

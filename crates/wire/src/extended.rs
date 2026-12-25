@@ -7,7 +7,7 @@ use std::io;
 use std::sync::Arc;
 
 use crate::conn::{Connection, Flow, IDLE_BUFFER, Slot, Step, Transport};
-use crate::engine::{Field, Format, Params, Service, Session, TxStatus};
+use crate::engine::{Field, Format, Named, Params, Service, Session, TxStatus};
 use crate::error::{PgError, Severity, code};
 use crate::failure::{Failure, no_portal, no_statement};
 use crate::frontend::{self, Header, Msg, Target};
@@ -236,6 +236,9 @@ impl<S: Service> Connection<S> {
             .into());
         }
         prepared.add(name, sql, made, movable.then_some(&mut out.state))?;
+        if let (false, Some(s)) = (name.is_empty(), prepared.get(name)) {
+            session.note_statement(name, Named::Here(&s.stmt));
+        }
         self.out.parse_complete();
         Ok(())
     }
